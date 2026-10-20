@@ -6,13 +6,16 @@ import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
 import com.github.retrooper.packetevents.util.Vector3d;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerChangeGameState;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerDestroyEntities;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRelativeMove;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRelativeMoveAndRotation;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRotation;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityTeleport;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerJoinGame;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerKeepAlive;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerPositionAndLook;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerRespawn;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnPlayer;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWindowConfirmation;
 import com.rajozost.anticheat.core.ConnectionEvents;
@@ -84,6 +87,14 @@ final class OutboundBridge implements PacketListener {
                     look.getRelativeFlags().getMask());
         } else if (type == PacketType.Play.Server.RESPAWN) {
             sink.serverRespawn(now);
+            sink.serverGameMode(now, new WrapperPlayServerRespawn(event).getGameMode().getId());
+        } else if (type == PacketType.Play.Server.JOIN_GAME) {
+            sink.serverGameMode(now, new WrapperPlayServerJoinGame(event).getGameMode().getId());
+        } else if (type == PacketType.Play.Server.CHANGE_GAME_STATE) {
+            WrapperPlayServerChangeGameState state = new WrapperPlayServerChangeGameState(event);
+            if (state.getReason() == WrapperPlayServerChangeGameState.Reason.CHANGE_GAME_MODE) {
+                sink.serverGameMode(now, (int) state.getValue());
+            }
         } else if (type == PacketType.Play.Server.KEEP_ALIVE) {
             sink.serverKeepAlive(now, new WrapperPlayServerKeepAlive(event).getId());
         }

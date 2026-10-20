@@ -49,4 +49,16 @@ class TraceRoundTripTest {
         assertTrue(liveAttacks.size() > 10);
         assertEquals(liveAttacks, replayedAttacks);
     }
+
+    @Test
+    void gameModeRecordRoundTrips() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (TraceWriter writer = new TraceWriter(bytes, "gm", uuid, "")) {
+            writer.serverGameMode(1L, 1);
+        }
+        PlayerContext replayed = new PlayerContext(uuid, "gm");
+        new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(replayed);
+        assertEquals(1, replayed.gameMode().latest());
+    }
 }

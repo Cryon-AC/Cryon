@@ -203,6 +203,16 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
         }
     }
 
+    @Override
+    public void serverGameMode(long nanos, int gameMode) {
+        try {
+            head(TraceFormat.SERVER_GAME_MODE, nanos);
+            out.writeByte(gameMode);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
     public void flush() throws IOException {
         out.flush();
     }

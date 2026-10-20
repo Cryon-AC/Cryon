@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.combat.AttackGeometry;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
+import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.EntityTracker;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
@@ -32,6 +33,7 @@ public final class PlayerContext implements ConnectionEvents {
     private final LatencyTracker latency = new LatencyTracker();
     private final SelfState self = new SelfState();
     private final EntityTracker entities = new EntityTracker();
+    private final GameModeTracker gameMode = new GameModeTracker();
     private final AttackGeometry geometry = new AttackGeometry();
     private final AttackResult attackResult = new AttackResult();
     private final CopyOnWriteArrayList<AttackListener> attackListeners = new CopyOnWriteArrayList<>();
@@ -133,6 +135,7 @@ public final class PlayerContext implements ConnectionEvents {
     public void clientTransaction(long nanos, int windowId, short actionId, boolean accepted) {
         if (LatencyTracker.isOwnTransaction(windowId, actionId, accepted)) {
             latency.onTransactionAck(actionId, nanos);
+            gameMode.onAcked(latency.ackedSequence());
             // A transaction written after a teleport is answered after the teleport answer (TCP keeps the order).
             // If that answer never matched, the client did not answer as vanilla does; stop waiting for it.
             while (teleportCount > 0 && latency.ackedSequence() > teleportSeqs[0]) {
@@ -209,6 +212,11 @@ public final class PlayerContext implements ConnectionEvents {
         pendingCount = 0;
     }
 
+    @Override
+    public void serverGameMode(long nanos, int mode) {
+        gameMode.onServerGameMode(mode, latency.sentSequence());
+    }
+
     // ---- attack resolution -------------------------------------------------------------------------------------
 
     private void resolveAttacks(float curYaw, float curPitch) {
@@ -234,6 +242,10 @@ public final class PlayerContext implements ConnectionEvents {
                 r.arrivalNanos = pendingNanos[i];
                 r.clientTick = self.tick();
             }
+            // 1.8.9 getMouseOver: 6.0 in creative (PlayerControllerMP.extendedReach), otherwise 3.0.
+            r.reachLimit = gameMode.possibly(GameModeTracker.CREATIVE)
+                    ? AttackResult.CREATIVE_REACH : AttackResult.SURVIVAL_REACH;
+            r.spectatorPossible = gameMode.possibly(GameModeTracker.SPECTATOR);
             for (AttackListener listener : attackListeners) {
                 listener.onAttack(this, r);
             }
@@ -269,6 +281,10 @@ public final class PlayerContext implements ConnectionEvents {
 
     public EntityTracker entities() {
         return entities;
+    }
+
+    public GameModeTracker gameMode() {
+        return gameMode;
     }
 
     /** Attacks dropped because more than {@value #MAX_PENDING_ATTACKS} arrived in one client tick. */

@@ -28,7 +28,21 @@ Requires network access to Maven Central, `hub.spigotmc.org` and `repo.codemc.io
 
 1. Install [PacketEvents](https://modrinth.com/plugin/packetevents) 2.14.0 or newer as a plugin.
 2. Drop `AntiCheat189-<version>.jar` into `plugins/`.
-3. `/ac info <player>`, `/ac debug <player>` (live attack geometry), `/ac trace <player>` (record a replayable trace
-   to `plugins/AntiCheat189/traces/`).
+3. Commands (permission `anticheat.admin`):
+   - `/ac checks` lists every check with its settings; `/ac toggle <check>` turns one on or off (saved to
+     `config.yml`); `/ac reload` reloads `config.yml`.
+   - `/ac alerts` turns your own alerts on or off (alerts need `anticheat.alerts`).
+   - `/ac info <player>`, `/ac debug <player>` (live attack geometry), `/ac trace <player>` (record a replayable trace
+     to `plugins/AntiCheat189/traces/`).
 
-Phase 1 only measures; it does not flag or punish.
+Checks raise alerts and write `plugins/AntiCheat189/violations.log`; nothing is punished yet.
+
+## Trace corpus
+
+Real traces from the test server live in `replay/src/test/resources/corpus/` with labels in `corpus.tsv`, and
+`CorpusTest` replays all of them on every build. To inspect one trace:
+
+```
+java -cp replay/build/classes/java/main:core/build/classes/java/main:geometry/build/classes/java/main \
+  com.rajozost.anticheat.replay.TraceReport <file.actrace> [--attacks]
+```

@@ -1,0 +1,10 @@
+# Real traces from the private test server (PaperSpigot 1.8.8, 1.8.9 clients), recorded 2026-10-20.
+# file	label	expected	notes
+legit-pvp-a-01.actrace	legit	-	player vs player, both moving; light autoclicker
+legit-pvp-b-01.actrace	legit	-	the opponent's side of the same fight; light autoclicker
+reach-vape-3.25.actrace	cheat	ReachA	Vape v4 Reach 3.25, only while sprinting
+reach-drip-3.36.actrace	cheat	ReachA	Drip Lite reach, max range 3.36
+reach-vape-4.0.actrace	cheat	ReachA,ReachB	Vape v4 Reach 4.0, only while sprinting
+reach-drip-4.09.actrace	cheat	ReachA,ReachB	Drip Lite reach, max range 4.09
+killaura-vape-360.actrace	cheat	HitboxA,ReachA	Vape v4 KillAura, 360 deg, 1 target, attack/swing range 4.2, 100 APS setting
+hitbox-vape-2x.actrace	cheat	HitboxA	Vape v4 Hitboxes 2x, hitting from varied angles

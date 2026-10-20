@@ -10,12 +10,13 @@ import org.bukkit.scheduler.BukkitTask;
 import java.io.File;
 
 /**
- * Plugin entry point. Phase 1 only builds the server-authoritative model (latency, own state, other players as each
- * client sees them, attack geometry) and its diagnostics; it does not flag or punish anything yet.
+ * Plugin entry point: the server-authoritative model (latency, own state, other players as each client sees them,
+ * attack geometry), the combat checks built on it, and diagnostics. Checks raise alerts; nothing is punished.
  */
 public final class AntiCheatPlugin extends JavaPlugin {
 
-    private final SessionRegistry sessions = new SessionRegistry();
+    private final CheckService checks = new CheckService(this);
+    private final SessionRegistry sessions = new SessionRegistry(checks);
     private PacketListenerCommon inbound;
     private PacketListenerCommon outbound;
     private BukkitTask pinger;
@@ -23,6 +24,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
 
     @Override
     public void onEnable() {
+        checks.load();
         inbound = PacketEvents.getAPI().getEventManager()
                 .registerListener(new InboundBridge(sessions), PacketListenerPriority.LOWEST);
         outbound = PacketEvents.getAPI().getEventManager()
@@ -36,12 +38,12 @@ public final class AntiCheatPlugin extends JavaPlugin {
         }, 1L, 1L);
 
         File traceDir = new File(getDataFolder(), "traces");
-        diagnostics = new Diagnostics(this, sessions, traceDir);
+        diagnostics = new Diagnostics(this, sessions, checks, traceDir);
         PluginCommand command = getCommand("ac");
         if (command != null) {
             command.setExecutor(diagnostics);
         }
-        getLogger().info("Phase 1 model active: tracking latency, attacker state and client-side entity positions.");
+        getLogger().info("Combat checks active: ReachA, ReachB, HitboxA (alerts only, nothing is punished).");
     }
 
     @Override
@@ -59,5 +61,6 @@ public final class AntiCheatPlugin extends JavaPlugin {
             diagnostics.closeAll();
         }
         sessions.clear();
+        checks.close();
     }
 }

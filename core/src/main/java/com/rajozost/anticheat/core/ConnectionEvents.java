@@ -18,6 +18,11 @@ public interface ConnectionEvents {
     int ACTION_START_SPRINTING = 3;
     int ACTION_STOP_SPRINTING = 4;
 
+    int GAME_MODE_SURVIVAL = 0;
+    int GAME_MODE_CREATIVE = 1;
+    int GAME_MODE_ADVENTURE = 2;
+    int GAME_MODE_SPECTATOR = 3;
+
     /** {@code C03}-{@code C06}. Position is feet position; {@code hasPos}/{@code hasLook} say which fields were sent. */
     void clientFlying(long nanos, boolean hasPos, double x, double y, double z,
                       boolean hasLook, float yaw, float pitch, boolean onGround);
@@ -63,4 +68,10 @@ public interface ConnectionEvents {
 
     /** {@code S07 Respawn} (death respawn or world change). */
     void serverRespawn(long nanos);
+
+    /**
+     * The game mode the client switches to: from {@code S01 JoinGame}, {@code S07 Respawn} (sent right after
+     * {@link #serverRespawn}) and {@code S2B ChangeGameState} reason 3. Uses the {@code GAME_MODE_*} constants.
+     */
+    void serverGameMode(long nanos, int gameMode);
 }

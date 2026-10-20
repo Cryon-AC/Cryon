@@ -20,6 +20,10 @@ public final class AttackResult {
         DEGRADED
     }
 
+    /** {@code EntityRenderer.getMouseOver}: entities farther than this along the ray are not hit. */
+    public static final double SURVIVAL_REACH = 3.0D;
+    public static final double CREATIVE_REACH = 6.0D;
+
     public Status status = Status.OK;
     public int targetId;
     public long arrivalNanos;
@@ -34,6 +38,11 @@ public final class AttackResult {
     public double minPointDistance;
     /** Smallest uniform box expansion that would let some legitimate ray hit; 0 if one already does. */
     public double requiredExpansion;
+
+    /** The client's entity reach: {@link #CREATIVE_REACH} if the client may be in creative, else {@link #SURVIVAL_REACH}. */
+    public double reachLimit = SURVIVAL_REACH;
+    /** True if the client may be in spectator mode (attacks are not real hits there). */
+    public boolean spectatorPossible;
 
     /** Number of (eye, rotation, box) combinations evaluated. */
     public int combinations;
@@ -54,6 +63,8 @@ public final class AttackResult {
         targetCandidates = 0;
         lowResolution = false;
         attackerPositionApproximate = false;
+        reachLimit = SURVIVAL_REACH;
+        spectatorPossible = false;
     }
 
     @Override

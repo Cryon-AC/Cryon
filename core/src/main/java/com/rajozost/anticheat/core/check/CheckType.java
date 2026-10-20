@@ -1,0 +1,48 @@
+package com.rajozost.anticheat.core.check;
+
+/**
+ * Every released sub-check. IDs never change meaning once released; a replaced algorithm gets a new letter, so logs
+ * stay interpretable (design §5.J).
+ */
+public enum CheckType {
+
+    /** The attack's target was beyond reach along every legitimate look ray. */
+    REACH_A("Reach", "A", "ray distance beyond reach"),
+    /** The attack's target was beyond reach from the eye in any direction (rotation-free lower bound). */
+    REACH_B("Reach", "B", "nearest-point distance beyond reach"),
+    /** No legitimate look ray hits the target's vanilla hitbox. */
+    HITBOX_A("Hitbox", "A", "look ray misses the hitbox");
+
+    private final String family;
+    private final String letter;
+    private final String description;
+
+    CheckType(String family, String letter, String description) {
+        this.family = family;
+        this.letter = letter;
+        this.description = description;
+    }
+
+    public String family() {
+        return family;
+    }
+
+    /** Stable ID such as {@code ReachA}. */
+    public String id() {
+        return family + letter;
+    }
+
+    public String description() {
+        return description;
+    }
+
+    /** Case-insensitive lookup by {@link #id()}; null if unknown. */
+    public static CheckType byId(String id) {
+        for (CheckType t : values()) {
+            if (t.id().equalsIgnoreCase(id)) {
+                return t;
+            }
+        }
+        return null;
+    }
+}

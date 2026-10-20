@@ -5,6 +5,7 @@ import com.github.retrooper.packetevents.protocol.player.User;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWindowConfirmation;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CombatChecks;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -22,6 +23,7 @@ public final class Session {
     private final AtomicBoolean postTransactionScheduled = new AtomicBoolean();
     private volatile ConnectionEvents sink;
     private volatile boolean inWorld;
+    private volatile CombatChecks combatChecks;
 
     Session(User user) {
         this.user = user;
@@ -43,6 +45,15 @@ public final class Session {
     /** True for 1.8.x clients, the only ones the combat model is built for. */
     public boolean nativeClient() {
         return nativeClient;
+    }
+
+    /** The combat checks running on this connection, or null when the client is not a native 1.8 client. */
+    public CombatChecks combatChecks() {
+        return combatChecks;
+    }
+
+    void setCombatChecks(CombatChecks checks) {
+        this.combatChecks = checks;
     }
 
     ConnectionEvents sink() {

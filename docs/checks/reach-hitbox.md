@@ -1,0 +1,59 @@
+# ReachA, ReachB, HitboxA
+
+All three read the same `AttackResult` (`core/.../combat/AttackGeometry.java`): for every attack, the most
+favourable legitimate interpretation of where the attacker's 1.8.9 client looked from, where it looked and where it
+showed the target (design §4.3). A legitimate client therefore fails none of them. **A legitimate failure is a model
+bug and becomes a regression trace, never a reason to raise a threshold.**
+
+| Check | Fails an attack when | Magnitude |
+|---|---|---|
+| ReachA | some legitimate ray hits the target, but every one enters its box beyond the reach limit | `minRayDistance - limit` |
+| ReachB | even the nearest point of the target's box (any direction) is beyond the reach limit | `minPointDistance - limit` |
+| HitboxA | no legitimate ray touches the target's box at all | `requiredExpansion` (box growth needed for a hit) |
+
+Reach limit: 3.0, or 6.0 while the client may be in creative (`GameModeTracker`, transaction-bracketed).
+Attacks are skipped (no buffer change) when the attack could not be evaluated (unknown target, target not yet on the
+client, attacker state unknown or teleport pending, degraded tracking) or the client may be in spectator mode.
+ReachA only judges attacks where some ray hits; a full miss is HitboxA evidence. ReachB is weaker but independent of
+rotations, so it survives rotation-model mistakes.
+
+## Buffer and flags
+
+Per player and check (`CheckSettings`): a failed attack adds `1 + min(1, magnitude / 0.25)`; a passed attack removes
+`decay` (0.05). A flag is raised each time a failed attack leaves the buffer at or above `threshold` (2.5), so one
+attack can never flag. Decay is per attack, not per time. Flags go to staff with `anticheat.alerts` (rate-limited
+per player and check, `alerts.cooldown-ms`) and every flag goes to `violations.log`.
+
+## Measured on the real corpus (2026-10-20)
+
+PaperSpigot 1.8.8 test server, 8–16 ms ping, default settings. `failed / flags` per check; "first flag" counts
+evaluated attacks.
+
+| Trace | Attacks | ReachA | ReachB | HitboxA | First flag |
+|---|---|---|---|---|---|
+| legit PvP, player A | 393 | 0 / 0 | 0 / 0 | 0 / 0 | none |
+| legit PvP, player B | 192 | 0 / 0 | 0 / 0 | 0 / 0 | none |
+| legit vs Citizens NPC (not in corpus, recorded before spawn snapshots) | 333 | 0 | 0 | 0 | none |
+| Vape Reach 3.25 (sprint only) | 189 | 19 / 17 | 13 / 11 | 0 / 0 | 16 |
+| Drip Reach 3.36 | 147 | 22 / 21 | 16 / 15 | 2 / 0 | 43 |
+| Vape Reach 4.0 (sprint only) | 239 | 106 / 105 | 97 / 96 | 0 / 0 | 5 |
+| Drip Reach 4.09 | 107 | 24 / 23 | 23 / 22 | 3 / 1 | 14 |
+| Vape KillAura 360°, range 4.2 | 708 | 114 / 113 | 251 / 249 | 513 / 512 | 2 |
+| Vape Hitboxes 2x | 335 | 76 / 75 | 160 / 158 | 247 / 246 | 2 |
+
+Legit maxima: favourable ray 2.992, nearest point 2.970, required expansion 0.
+
+## Limitations
+
+- The legit corpus is small and low-ping only. High-ping, jitter and packet-loss traces are still needed before the
+  defaults stop being provisional (Phase 2 acceptance).
+- A reach cheat that only extends reach a little (≤ ~0.05 beyond 3.0) or only on a few hits is detected slowly or not
+  at all, by design.
+- Global backtrack / fake lag that delays transactions too makes the client's view genuinely older; the hit then
+  looks legitimate here. That is BacktrackA/B's job (Phase 4).
+- Clients joining through ViaVersion (not protocol 47) are not checked.
+- Citizens NPCs are checked like players (they are spawned as players); this is useful for testing and has shown no
+  false flags. Block occlusion (hits through walls) is not modelled.
+- No mitigation: the hit is not cancelled. Hit cancellation needs the verdict before the attack reaches the server,
+  but the verdict needs the rotation from the flying packet that follows it; planned with the scoring engine
+  (Phase 6).

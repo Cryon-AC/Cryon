@@ -11,9 +11,15 @@ public final class SessionRegistry {
 
     private final ConcurrentHashMap<User, Session> byUser = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, Session> byUuid = new ConcurrentHashMap<>();
+    private final CheckService checks;
+
+    SessionRegistry(CheckService checks) {
+        this.checks = checks;
+    }
 
     Session create(User user) {
         Session session = new Session(user);
+        checks.attach(session);
         byUser.put(user, session);
         if (user.getUUID() != null) {
             byUuid.put(user.getUUID(), session);

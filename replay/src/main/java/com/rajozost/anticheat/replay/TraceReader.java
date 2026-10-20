@@ -129,6 +129,9 @@ public final class TraceReader {
             case TraceFormat.SERVER_RESPAWN:
                 sink.serverRespawn(nanos);
                 break;
+            case TraceFormat.SERVER_GAME_MODE:
+                sink.serverGameMode(nanos, in.readUnsignedByte());
+                break;
             default:
                 throw new IOException("unknown record type " + type);
         }

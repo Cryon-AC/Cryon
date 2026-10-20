@@ -33,6 +33,7 @@ public final class TraceFormat {
     public static final byte SERVER_DESTROY_ENTITIES = 25;
     public static final byte SERVER_PLAYER_POS_LOOK = 26;
     public static final byte SERVER_RESPAWN = 27;
+    public static final byte SERVER_GAME_MODE = 28;
 
     private TraceFormat() {
     }

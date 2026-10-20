@@ -2,6 +2,9 @@ package com.rajozost.anticheat.replay;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.combat.AttackResult;
 
 import java.io.BufferedInputStream;
@@ -31,10 +34,10 @@ public final class TraceReport {
             PlayerContext ctx = new PlayerContext(reader.uuid(), reader.playerName());
             Counter counter = new Counter();
             Map<AttackResult.Status, Integer> statuses = new EnumMap<>(AttackResult.Status.class);
-            double[] stats = {Double.POSITIVE_INFINITY, 0, 0, 0}; // min ray, max ray, sum ray, ok count
+            double[] stats = {Double.POSITIVE_INFINITY, 0, 0, 0}; // min ray, max ray, sum ray, count
             ctx.addAttackListener((p, a) -> {
                 statuses.merge(a.status, 1, Integer::sum);
-                if (a.status == AttackResult.Status.OK) {
+                if (a.status == AttackResult.Status.OK && a.minRayDistance != Double.POSITIVE_INFINITY) {
                     stats[0] = Math.min(stats[0], a.minRayDistance);
                     stats[1] = Math.max(stats[1], a.minRayDistance);
                     stats[2] += a.minRayDistance;
@@ -44,6 +47,12 @@ public final class TraceReport {
                     System.out.println("  tick " + a.clientTick + " " + a);
                 }
             });
+            CombatChecks checks = new CombatChecks(CheckConfig::defaults, v -> {
+                if (listAttacks) {
+                    System.out.println("  VIOLATION " + v);
+                }
+            });
+            ctx.addAttackListener(checks);
             long records = reader.replay(new ConnectionEventsTee(counter, ctx));
             double seconds = (counter.lastNanos - counter.firstNanos) / 1e9;
 
@@ -59,16 +68,24 @@ public final class TraceReport {
                     ctx.pendingTeleports());
             System.out.println("attack statuses " + statuses);
             if (stats[3] > 0) {
-                System.out.printf("favourable ray distance: min %.3f, mean %.3f, max %.3f over %d hits%n",
-                        stats[0], stats[2] / stats[3], stats[1], (long) stats[3]);
+                System.out.printf("favourable ray distance (hits that a ray reaches): min %.3f, max %.3f%n",
+                        stats[0], stats[1]);
             }
+            System.out.printf("game-mode packets %d, last game mode %d%n", counter.gameModes, ctx.gameMode().latest());
+            StringBuilder line = new StringBuilder("checks (default settings) over " + checks.evaluatedAttacks()
+                    + " evaluated attacks:");
+            for (CheckType t : CheckType.values()) {
+                line.append(String.format(" %s failed %d / violations %d;", t.id(), checks.failedAttacks(t),
+                        checks.violations(t)));
+            }
+            System.out.println(line);
         }
     }
 
     private static final class Counter implements ConnectionEvents {
         long firstNanos = Long.MIN_VALUE;
         long lastNanos;
-        long flying, attacks, swings, txOut, txIn, teleports, spawns, moves, entityTeleports, destroys;
+        long flying, attacks, swings, txOut, txIn, teleports, spawns, moves, entityTeleports, destroys, gameModes;
 
         private void at(long nanos) {
             if (firstNanos == Long.MIN_VALUE) {
@@ -156,6 +173,12 @@ public final class TraceReport {
         @Override
         public void serverRespawn(long nanos) {
             at(nanos);
+        }
+
+        @Override
+        public void serverGameMode(long nanos, int gameMode) {
+            at(nanos);
+            gameModes++;
         }
     }
 }

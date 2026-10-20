@@ -2,6 +2,10 @@ package com.rajozost.anticheat.spigot;
 
 import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckSettings;
+import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
@@ -27,27 +31,59 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * {@code /ac info <player>}, {@code /ac debug <player>} (live attack geometry), {@code /ac trace <player>}
- * (start/stop recording a replayable trace to {@code plugins/AntiCheat189/traces}).
+ * (start/stop recording a replayable trace to {@code plugins/AntiCheat189/traces}), and check control:
+ * {@code /ac checks}, {@code /ac toggle <check>}, {@code /ac alerts}, {@code /ac reload}.
  */
 final class Diagnostics implements CommandExecutor {
 
     private final Plugin plugin;
     private final SessionRegistry sessions;
+    private final CheckService checks;
     private final File traceDir;
     private final Map<UUID, TraceWriter> traces = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> debugWatchers = new ConcurrentHashMap<>(); // watched player -> watcher
     private final Map<UUID, Boolean> debugAttached = new ConcurrentHashMap<>();
 
-    Diagnostics(Plugin plugin, SessionRegistry sessions, File traceDir) {
+    Diagnostics(Plugin plugin, SessionRegistry sessions, CheckService checks, File traceDir) {
         this.plugin = plugin;
         this.sessions = sessions;
+        this.checks = checks;
         this.traceDir = traceDir;
     }
 
+    private static final String USAGE = "/ac info|debug|trace <player>, /ac checks, /ac toggle <check>, /ac alerts, "
+            + "/ac reload";
+
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (args.length == 0) {
+            sender.sendMessage(ChatColor.GRAY + USAGE);
+            return true;
+        }
+        switch (args[0].toLowerCase()) {
+            case "checks":
+                listChecks(sender);
+                return true;
+            case "toggle":
+                toggleCheck(sender, args);
+                return true;
+            case "alerts":
+                if (!(sender instanceof Player)) {
+                    sender.sendMessage(ChatColor.RED + "Only players receive alerts in chat.");
+                } else {
+                    boolean on = checks.toggleAlerts(((Player) sender).getUniqueId());
+                    sender.sendMessage(ChatColor.GRAY + "Alerts " + (on ? "on" : "off"));
+                }
+                return true;
+            case "reload":
+                checks.load();
+                sender.sendMessage(ChatColor.GRAY + "Configuration reloaded.");
+                return true;
+            default:
+                break;
+        }
         if (args.length < 2) {
-            sender.sendMessage(ChatColor.GRAY + "/ac info|debug|trace <player>");
+            sender.sendMessage(ChatColor.GRAY + USAGE);
             return true;
         }
         Player target = Bukkit.getPlayerExact(args[1]);
@@ -67,9 +103,36 @@ final class Diagnostics implements CommandExecutor {
                 toggleTrace(sender, session);
                 return true;
             default:
-                sender.sendMessage(ChatColor.GRAY + "/ac info|debug|trace <player>");
+                sender.sendMessage(ChatColor.GRAY + USAGE);
                 return true;
         }
+    }
+
+    private void listChecks(CommandSender sender) {
+        CheckConfig cfg = checks.config();
+        for (CheckType type : CheckType.values()) {
+            CheckSettings s = cfg.get(type);
+            sender.sendMessage((s.enabled ? ChatColor.GREEN + "ON  " : ChatColor.RED + "OFF ") + ChatColor.WHITE
+                    + type.id() + ChatColor.GRAY + " - " + type.description() + ChatColor.DARK_GRAY + " (" + s + ")");
+        }
+    }
+
+    private void toggleCheck(CommandSender sender, String[] args) {
+        CheckType type = args.length < 2 ? null : CheckType.byId(args[1]);
+        if (type == null) {
+            sender.sendMessage(ChatColor.RED + "Unknown check. Checks: " + checkIds());
+            return;
+        }
+        boolean on = checks.toggle(type);
+        sender.sendMessage(ChatColor.GRAY + type.id() + " is now " + (on ? ChatColor.GREEN + "ON" : ChatColor.RED + "OFF"));
+    }
+
+    private static String checkIds() {
+        StringBuilder b = new StringBuilder();
+        for (CheckType type : CheckType.values()) {
+            b.append(b.length() == 0 ? "" : ", ").append(type.id());
+        }
+        return b.toString();
     }
 
     private void info(CommandSender sender, Session session) {
@@ -85,7 +148,19 @@ final class Diagnostics implements CommandExecutor {
         sender.sendMessage(ChatColor.GRAY + " client tick " + ctx.self().tick() + ", tracked players "
                 + ctx.entities().size() + ", pending teleports " + ctx.pendingTeleports()
                 + ", unanswered teleports " + ctx.unansweredTeleports()
-                + ", attacks without swing " + ctx.attacksWithoutSwing());
+                + ", attacks without swing " + ctx.attacksWithoutSwing()
+                + ", game mode " + ctx.gameMode().latest());
+        CombatChecks combat = session.combatChecks();
+        if (combat == null) {
+            sender.sendMessage(ChatColor.GRAY + " combat checks: not running (client is not 1.8.x)");
+            return;
+        }
+        StringBuilder line = new StringBuilder(" " + combat.evaluatedAttacks() + " attacks checked:");
+        for (CheckType type : CheckType.values()) {
+            line.append(String.format(" %s %d failed / %d flags (buffer %.2f);", type.id(),
+                    combat.failedAttacks(type), combat.violations(type), combat.buffer(type)));
+        }
+        sender.sendMessage(ChatColor.GRAY + line.toString());
     }
 
     private void toggleDebug(CommandSender sender, Session session) {
@@ -166,8 +241,13 @@ final class Diagnostics implements CommandExecutor {
                 // A trace started mid-session has missed the spawns of players already visible; write their
                 // current server positions as synthetic spawns so the replay knows every target.
                 long now = System.nanoTime();
-                session.context().entities().forEach(p -> writer.serverSpawnPlayer(now, p.entityId(),
+                PlayerContext ctx = session.context();
+                ctx.entities().forEach(p -> writer.serverSpawnPlayer(now, p.entityId(),
                         p.serverFixedX(), p.serverFixedY(), p.serverFixedZ()));
+                writer.serverGameMode(now, ctx.gameMode().applied());
+                if (ctx.gameMode().latest() != ctx.gameMode().applied()) {
+                    writer.serverGameMode(now, ctx.gameMode().latest());
+                }
                 session.setSink(new ConnectionEventsTee(writer, session.context()));
             });
             sender.sendMessage(ChatColor.GRAY + "Tracing " + session.context().name() + " to " + file.getName());

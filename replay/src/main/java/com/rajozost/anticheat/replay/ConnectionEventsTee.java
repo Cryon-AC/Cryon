@@ -97,4 +97,10 @@ public final class ConnectionEventsTee implements ConnectionEvents {
         first.serverRespawn(nanos);
         second.serverRespawn(nanos);
     }
+
+    @Override
+    public void serverGameMode(long nanos, int gameMode) {
+        first.serverGameMode(nanos, gameMode);
+        second.serverGameMode(nanos, gameMode);
+    }
 }

@@ -1,6 +1,23 @@
 # Status
 
-## Phase 1 — Protocol instrumentation, player state, test infrastructure (in review)
+## Phase 2 — Reach and Hitbox (in progress)
+
+### Done
+- Checks ReachA, ReachB, HitboxA (`core/.../check/CombatChecks`) with per-check buffers and settings, documented in
+  `docs/checks/reach-hitbox.md` with measured results.
+- Game mode tracking (`GameModeTracker`): creative raises the reach limit to 6.0, spectator attacks are skipped.
+  New contract event `serverGameMode` and trace record type 28.
+- Plugin: `config.yml` per check (enabled, alerts, threshold, decay, margin), `/ac checks|toggle|alerts|reload`,
+  staff alerts (`anticheat.alerts`) and `violations.log`. Only native 1.8.x clients are checked.
+- Real trace corpus (8 traces: 2 legit, 6 cheats from Vape v4 and Drip) replayed on every build by `CorpusTest`:
+  legit attacks must never fail a check, cheats must flag.
+- Traces started mid-session now begin with a snapshot (visible players and game mode).
+
+### Still needed for Phase 2 acceptance
+- Legit traces at high ping / jitter / packet loss (owner records with Clumsy).
+- Live check on the test server that alerts and `/ac toggle` behave as expected.
+
+## Phase 1 — Protocol instrumentation, player state, test infrastructure (accepted 2026-10-20)
 
 ### Done
 - Gradle multi-module build, Java 8 bytecode (`geometry`, `core`, `replay`, `platform-spigot18`).
@@ -31,7 +48,6 @@ These numbers come from a simulator written from the same reference, so they pro
 real-world accuracy. Real traces from the test server are the next validation step.
 
 ### Not done in Phase 1 / known risks
-- No checks, scoring or mitigation yet (Phase 2+). Nothing is flagged.
 - Not yet run on the real PaperSpigot 1.8.8 server. Needed: verify transaction ordering on build 445, that
   PacketEvents and ProtocolLib/ViaVersion/LightAntiCheat coexist, and that `/ac debug` distances match real hits.
 - Clients joining through ViaVersion (not protocol 47) are tracked but must be exempt from combat checks.
