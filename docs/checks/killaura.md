@@ -15,8 +15,9 @@ only).
 
 KillAuraC (aim geometry) is not built: it overlaps HitboxA and does not separate the KillAura traces from the Hitboxes
 2x trace. That trace misses by up to 1.48 blocks of expansion and up to 135 degrees at 1.5-2 blocks, so aim geometry
-only separates 8% of the aura attacks (more than 45 degrees off at 2 blocks or more) from it. Aim that misses the hitbox is HitboxA's job (`docs/checks/reach-hitbox.md`); on the Vape traces below it is
-what catches an aura that does not rotate.
+only separates 8% of the aura attacks (more than 45 degrees off at 2 blocks or more) from it. Aim that misses the hitbox
+is HitboxA's job (`docs/checks/reach-hitbox.md`); on the Vape traces below it is what catches an aura that does not
+rotate.
 
 Code: `core/.../check/killaura/` (`KillAuraChecks` for A and B, `RotationCheck` and `MouseStep` for D).
 
@@ -106,9 +107,9 @@ failures, confirmed violations, buffers and the learned mouse step.
 
 ## Measured (2026-10-20)
 
-**Real traces** (PaperSpigot 1.8.8 test server, Vape v4, default settings). `failed / confirmed`; in brackets the
-events judged (attacks, ticks with attacks, combat rotations). HitboxA (geometry) is listed because it is what catches these Vape
-settings. "Step not learned": too little calm mouse movement in the trace for KillAuraD to learn the mouse step
+**Real traces** (PaperSpigot 1.8.8 test server, Vape v4, default settings). `failed / confirmed`; in brackets the events
+judged (attacks, ticks with attacks, combat rotations). HitboxA (geometry) is listed because it is what catches these
+Vape settings. "Step not learned": too little calm mouse movement in the trace for KillAuraD to learn the mouse step
 (fewer than 24 calm pitch changes; these recordings start in the fight).
 
 | Trace | Attacks | KillAuraA | KillAuraB | KillAuraD | HitboxA | First confirmed attack |
@@ -191,9 +192,8 @@ fighting.
 ## Ideas from other anticheats
 
 Studied for ideas only, no code copied. NoCheatPlus (GPLv3): `NoSwing`, the multi-target `Angle` heuristic, `Visible`
-(hits through blocks by ray tracing the server's world; WallA proves a wall instead and tracks what the client had). Hawk
-(GPLv3): `FightMulti` (several entities in one tick), `FightSynchronized` (attacks timed with movement packets) and
-occlusion checks. GrimAC (GPLv3): packet-order checks
-(`PacketOrder`, `Post`), `MultiInteract` (several entities in one tick) and the aim processor's sensitivity estimate
-from the greatest common divisor of rotation changes, which KillAuraD replaces with a fit of the vanilla step formula
-over calm pitch changes only.
+(hits through blocks by ray tracing the server's world; WallA proves a wall instead and tracks what the client had).
+Hawk (GPLv3): `FightMulti` (several entities in one tick), `FightSynchronized` (attacks timed with movement packets) and
+occlusion checks. GrimAC (GPLv3): packet-order checks (`PacketOrder`, `Post`), `MultiInteract` (several entities in one
+tick) and the aim processor's sensitivity estimate from the greatest common divisor of rotation changes, which KillAuraD
+replaces with a fit of the vanilla step formula over calm pitch changes only.
