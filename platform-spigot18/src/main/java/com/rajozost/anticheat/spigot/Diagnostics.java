@@ -6,6 +6,8 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
+import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
+import com.rajozost.anticheat.core.check.killaura.WallChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
@@ -169,7 +171,7 @@ final class Diagnostics implements CommandExecutor {
         }
         StringBuilder line = new StringBuilder(" " + combat.evaluatedAttacks() + " attacks checked:");
         for (CheckType type : CheckType.values()) {
-            if (type.family().equals("Timer")) {
+            if (type.family().equals("Timer") || type.family().equals("KillAura")) {
                 continue;
             }
             line.append(String.format(" %s %d failed / %d flags (buffer %.2f);", type.id(),
@@ -184,6 +186,24 @@ final class Diagnostics implements CommandExecutor {
                     timer.failedTicks(CheckType.TIMER_A), timer.violations(CheckType.TIMER_A),
                     timer.buffer(CheckType.TIMER_A), timer.failedTicks(CheckType.TIMER_B),
                     timer.violations(CheckType.TIMER_B), timer.buffer(CheckType.TIMER_B)));
+        }
+        KillAuraChecks aura = session.killAuraChecks();
+        if (aura != null) {
+            StringBuilder b = new StringBuilder(" KillAura:");
+            for (CheckType type : CheckType.values()) {
+                if (KillAuraChecks.judges(type)) {
+                    b.append(String.format(" %s %d judged, %d failed / %d flags (buffer %.2f);", type.id(),
+                            aura.judged(type), aura.failures(type), aura.violations(type), aura.buffer(type)));
+                }
+            }
+            double step = aura.mouseStep();
+            b.append(step > 0 ? String.format(" mouse step %.5f deg", step) : " mouse step not learned yet");
+            sender.sendMessage(ChatColor.GRAY + b.toString());
+        }
+        WallChecks walls = session.wallChecks();
+        if (walls != null) {
+            sender.sendMessage(ChatColor.GRAY + String.format(" KillAuraH %d judged, %d failed / %d flags (buffer %.2f)",
+                    walls.judged(), walls.failures(), walls.violations(), walls.buffer()));
         }
     }
 

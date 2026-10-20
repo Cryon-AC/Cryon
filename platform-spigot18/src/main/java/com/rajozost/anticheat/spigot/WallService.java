@@ -1,0 +1,283 @@
+package com.rajozost.anticheat.spigot;
+
+import com.rajozost.anticheat.core.check.killaura.BlockSync;
+import com.rajozost.anticheat.core.check.killaura.WallChecks;
+import org.bukkit.World;
+import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
+import org.bukkit.block.BlockState;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.HandlerList;
+import org.bukkit.event.Listener;
+import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockBurnEvent;
+import org.bukkit.event.block.BlockExplodeEvent;
+import org.bukkit.event.block.BlockFadeEvent;
+import org.bukkit.event.block.BlockFormEvent;
+import org.bukkit.event.block.BlockGrowEvent;
+import org.bukkit.event.block.BlockMultiPlaceEvent;
+import org.bukkit.event.block.BlockPistonExtendEvent;
+import org.bukkit.event.block.BlockPistonRetractEvent;
+import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.block.BlockSpreadEvent;
+import org.bukkit.event.block.LeavesDecayEvent;
+import org.bukkit.event.entity.EntityChangeBlockEvent;
+import org.bukkit.event.entity.EntityExplodeEvent;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerRespawnEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
+import org.bukkit.event.world.StructureGrowEvent;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitTask;
+
+import java.util.ArrayDeque;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * The main-thread half of KillAuraH: every tick it judges the attacks each session's {@link WallChecks} captured, with
+ * a {@link BukkitBlockView} of the player's world, after queueing a mark on the player's network thread that tells
+ * when the block packets written so far have been recorded. It also feeds that view what packets cannot tell yet:
+ * block changes the server made in the last {@link BlockSync#WINDOW_NANOS} (their packets may not be written yet), and
+ * the time of each player's last teleport, respawn, join or world change (chunks around the new position may still be
+ * on their way to the client).
+ */
+final class WallService implements Listener {
+
+    private final JavaPlugin plugin;
+    private final SessionRegistry sessions;
+    private final RecentChanges recent = new RecentChanges();
+    private final BukkitBlockView view = new BukkitBlockView(recent);
+    private BukkitTask task;
+
+    WallService(JavaPlugin plugin, SessionRegistry sessions) {
+        this.plugin = plugin;
+        this.sessions = sessions;
+    }
+
+    void start() {
+        plugin.getServer().getPluginManager().registerEvents(this, plugin);
+        task = plugin.getServer().getScheduler().runTaskTimer(plugin, this::tick, 1L, 1L);
+    }
+
+    void stop() {
+        if (task != null) {
+            task.cancel();
+        }
+        HandlerList.unregisterAll(this);
+    }
+
+    private void tick() {
+        long now = System.nanoTime();
+        recent.prune(now);
+        for (Session session : sessions.all()) {
+            WallChecks checks = session.wallChecks();
+            if (checks == null || !checks.hasQueued()) {
+                continue;
+            }
+            UUID id = session.user().getUUID();
+            Player player = id == null ? null : plugin.getServer().getPlayer(id);
+            if (player == null) {
+                checks.clear();
+                continue;
+            }
+            long mark = session.queueMark();
+            view.use(player.getWorld(), session.blockSync(), now);
+            checks.drain(view, now, session.serverTeleportNanos(), mark, session.markDone());
+        }
+    }
+
+    // ---- teleports -------------------------------------------------------------------------------------------------
+
+    private void teleported(Player player) {
+        Session session = sessions.get(player.getUniqueId());
+        if (session != null) {
+            session.markServerTeleport(System.nanoTime());
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onTeleport(PlayerTeleportEvent event) {
+        teleported(event.getPlayer());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onRespawn(PlayerRespawnEvent event) {
+        teleported(event.getPlayer());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onWorldChange(PlayerChangedWorldEvent event) {
+        teleported(event.getPlayer());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onJoin(PlayerJoinEvent event) {
+        teleported(event.getPlayer());
+    }
+
+    // ---- block changes (also cancelled ones: the client may have shown them before the server undid them) ---------
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onPlace(BlockPlaceEvent event) {
+        mark(event.getBlock());
+        if (event instanceof BlockMultiPlaceEvent) {
+            for (BlockState state : ((BlockMultiPlaceEvent) event).getReplacedBlockStates()) {
+                mark(state.getBlock());
+            }
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onBreak(BlockBreakEvent event) {
+        mark(event.getBlock());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onPistonExtend(BlockPistonExtendEvent event) {
+        piston(event.getBlock(), event.getBlocks(), event.getDirection());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onPistonRetract(BlockPistonRetractEvent event) {
+        piston(event.getBlock(), event.getBlocks(), event.getDirection());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onEntityChangeBlock(EntityChangeBlockEvent event) {
+        mark(event.getBlock());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onForm(BlockFormEvent event) {
+        mark(event.getBlock());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onFade(BlockFadeEvent event) {
+        mark(event.getBlock());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onGrow(BlockGrowEvent event) {
+        mark(event.getBlock());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onSpread(BlockSpreadEvent event) {
+        mark(event.getBlock());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onStructureGrow(StructureGrowEvent event) {
+        for (BlockState state : event.getBlocks()) {
+            mark(state.getBlock());
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onLeavesDecay(LeavesDecayEvent event) {
+        mark(event.getBlock());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onBurn(BlockBurnEvent event) {
+        mark(event.getBlock());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onEntityExplode(EntityExplodeEvent event) {
+        for (Block block : event.blockList()) {
+            mark(block);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onBlockExplode(BlockExplodeEvent event) {
+        for (Block block : event.blockList()) {
+            mark(block);
+        }
+    }
+
+    private void piston(Block piston, List<Block> moved, BlockFace direction) {
+        long now = System.nanoTime();
+        recent.mark(piston, now);
+        // The head (extending) or the block pulled back into it (sticky retract), both sides of every moved block.
+        recent.mark(piston.getRelative(direction), now);
+        recent.mark(piston.getRelative(direction, 2), now);
+        for (Block block : moved) {
+            recent.mark(block, now);
+            recent.mark(block.getRelative(direction), now);
+            recent.mark(block.getRelative(direction.getOppositeFace()), now);
+        }
+    }
+
+    private void mark(Block block) {
+        recent.mark(block, System.nanoTime());
+    }
+
+    /**
+     * Blocks changed by server events in the last {@link BlockSync#WINDOW_NANOS}, per world. Main thread only; entries
+     * expire in the order they were added.
+     */
+    static final class RecentChanges {
+
+        private static final class Change {
+            final UUID world;
+            final long key;
+            final long nanos;
+
+            Change(UUID world, long key, long nanos) {
+                this.world = world;
+                this.key = key;
+                this.nanos = nanos;
+            }
+        }
+
+        private final Map<UUID, Map<Long, Long>> byWorld = new HashMap<>();
+        private final ArrayDeque<Change> order = new ArrayDeque<>();
+
+        void mark(Block block, long now) {
+            UUID world = block.getWorld().getUID();
+            long key = key(block.getX(), block.getY(), block.getZ());
+            Map<Long, Long> blocks = byWorld.get(world);
+            if (blocks == null) {
+                blocks = new HashMap<>();
+                byWorld.put(world, blocks);
+            }
+            blocks.put(key, now);
+            order.addLast(new Change(world, key, now));
+        }
+
+        boolean changed(World world, int x, int y, int z, long now) {
+            Map<Long, Long> blocks = byWorld.get(world.getUID());
+            Long at = blocks == null ? null : blocks.get(key(x, y, z));
+            return at != null && now - at < BlockSync.WINDOW_NANOS;
+        }
+
+        void prune(long now) {
+            Change c;
+            while ((c = order.peekFirst()) != null && now - c.nanos >= BlockSync.WINDOW_NANOS) {
+                order.pollFirst();
+                Map<Long, Long> blocks = byWorld.get(c.world);
+                Long at = blocks == null ? null : blocks.get(c.key);
+                // Only if no later change of the same block renewed the entry.
+                if (at != null && at == c.nanos) {
+                    blocks.remove(c.key);
+                    if (blocks.isEmpty()) {
+                        byWorld.remove(c.world);
+                    }
+                }
+            }
+        }
+
+        private static long key(int x, int y, int z) {
+            return ((long) x & 0x3FFFFFFL) << 38 | ((long) y & 0xFFFL) << 26 | ((long) z & 0x3FFFFFFL);
+        }
+    }
+}

@@ -1,15 +1,20 @@
 package com.rajozost.anticheat.spigot;
 
+import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.player.User;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWindowConfirmation;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CombatChecks;
+import com.rajozost.anticheat.core.check.killaura.BlockSync;
+import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
+import com.rajozost.anticheat.core.check.killaura.WallChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * One connection: its PacketEvents user, its core context and the sink that receives its packets. The sink and the
@@ -27,6 +32,12 @@ public final class Session {
     private volatile CombatChecks combatChecks;
     private final AtomicInteger cancelledAttacks = new AtomicInteger();
     private volatile TimerChecks timerChecks;
+    private volatile KillAuraChecks killAuraChecks;
+    private volatile WallChecks wallChecks;
+    private final BlockSync blockSync = new BlockSync();
+    private volatile long serverTeleportNanos = WallChecks.NEVER;
+    private final AtomicLong marks = new AtomicLong();
+    private volatile long markDone;
 
     Session(User user) {
         this.user = user;
@@ -75,6 +86,53 @@ public final class Session {
 
     void setTimerChecks(TimerChecks checks) {
         this.timerChecks = checks;
+    }
+
+    /** KillAuraA, B and D on this connection, or null when the client is not a native 1.8 client. */
+    public KillAuraChecks killAuraChecks() {
+        return killAuraChecks;
+    }
+
+    void setKillAuraChecks(KillAuraChecks checks) {
+        this.killAuraChecks = checks;
+    }
+
+    /** KillAuraH on this connection (judged on the main thread), or null when the client is not a native 1.8 client. */
+    public WallChecks wallChecks() {
+        return wallChecks;
+    }
+
+    void setWallChecks(WallChecks checks) {
+        this.wallChecks = checks;
+    }
+
+    /** What this client was sent about blocks; written on the network thread, read by KillAuraH on the main thread. */
+    BlockSync blockSync() {
+        return blockSync;
+    }
+
+    /** Time of the player's last teleport, respawn, join or world change as the server saw it (main thread). */
+    long serverTeleportNanos() {
+        return serverTeleportNanos;
+    }
+
+    void markServerTeleport(long nanos) {
+        this.serverTeleportNanos = nanos;
+    }
+
+    /**
+     * Queues the next mark (1, 2, ...) on this connection's network thread. Packets the main thread wrote before are
+     * queued there too, so once {@link #markDone()} reaches the mark, the outbound listeners have seen all of them.
+     */
+    long queueMark() {
+        long mark = marks.incrementAndGet();
+        ChannelHelper.runInEventLoop(user.getChannel(), () -> markDone = mark);
+        return mark;
+    }
+
+    /** The last mark that has run on the network thread. */
+    long markDone() {
+        return markDone;
     }
 
     ConnectionEvents sink() {

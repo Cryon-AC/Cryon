@@ -2,24 +2,30 @@ package com.rajozost.anticheat.spigot;
 
 import com.github.retrooper.packetevents.event.PacketListener;
 import com.github.retrooper.packetevents.event.PacketSendEvent;
+import com.github.retrooper.packetevents.netty.buffer.ByteBufHelper;
 import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
 import com.github.retrooper.packetevents.util.Vector3d;
+import com.github.retrooper.packetevents.util.Vector3i;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerAttachEntity;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerBlockChange;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerChangeGameState;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerDestroyEntities;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRelativeMove;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRelativeMoveAndRotation;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRotation;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityTeleport;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerExplosion;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerJoinGame;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerKeepAlive;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerMultiBlockChange;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerPositionAndLook;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerRespawn;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnPlayer;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWindowConfirmation;
 import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.check.killaura.BlockSync;
 
 /**
  * Server-to-client packets into the core. Registered at monitor priority so it sees the final packet after every
@@ -28,6 +34,9 @@ import com.rajozost.anticheat.core.ConnectionEvents;
  * <p>After every burst of entity packets it schedules one transaction on the connection's event loop, so updates are
  * bracketed tightly: the client can then only disagree with us about an update when a frame boundary falls between
  * the update and that transaction.
+ *
+ * <p>Chunks and block changes are recorded in the session's {@link BlockSync} for KillAuraH, stamped with the
+ * transaction sequence at the time they were written.
  */
 final class OutboundBridge implements PacketListener {
 
@@ -86,10 +95,40 @@ final class OutboundBridge implements PacketListener {
             WrapperPlayServerPlayerPositionAndLook look = new WrapperPlayServerPlayerPositionAndLook(event);
             sink.serverPlayerPosLook(now, look.getX(), look.getY(), look.getZ(), look.getYaw(), look.getPitch(),
                     look.getRelativeFlags().getMask());
+        } else if (type == PacketType.Play.Server.BLOCK_CHANGE) {
+            if (session.wallChecks() != null) {
+                Vector3i p = new WrapperPlayServerBlockChange(event).getBlockPosition();
+                blockChanged(session, p.getX(), p.getY(), p.getZ(), now);
+            }
+        } else if (type == PacketType.Play.Server.MULTI_BLOCK_CHANGE) {
+            if (session.wallChecks() != null) {
+                for (WrapperPlayServerMultiBlockChange.EncodedBlock b
+                        : new WrapperPlayServerMultiBlockChange(event).getBlocks()) {
+                    blockChanged(session, b.getX(), b.getY(), b.getZ(), now);
+                }
+            }
+        } else if (type == PacketType.Play.Server.EXPLOSION) {
+            if (session.wallChecks() != null) {
+                // The client removes these blocks itself when it handles the explosion.
+                for (Vector3i p : new WrapperPlayServerExplosion(event).getRecords()) {
+                    blockChanged(session, p.getX(), p.getY(), p.getZ(), now);
+                }
+            }
+        } else if (type == PacketType.Play.Server.CHUNK_DATA) {
+            if (session.wallChecks() != null) {
+                chunkData(event, session, now);
+            }
+        } else if (type == PacketType.Play.Server.MAP_CHUNK_BULK) {
+            if (session.wallChecks() != null) {
+                chunkBulk(event, session, now);
+            }
         } else if (type == PacketType.Play.Server.RESPAWN) {
+            // The client builds a new world: none of its chunks survive.
+            session.blockSync().clear();
             sink.serverRespawn(now);
             sink.serverGameMode(now, new WrapperPlayServerRespawn(event).getGameMode().getId());
         } else if (type == PacketType.Play.Server.JOIN_GAME) {
+            session.blockSync().clear();
             WrapperPlayServerJoinGame join = new WrapperPlayServerJoinGame(event);
             sink.serverJoinGame(now, join.getEntityId());
             sink.serverGameMode(now, join.getGameMode().getId());
@@ -106,6 +145,58 @@ final class OutboundBridge implements PacketListener {
             }
         } else if (type == PacketType.Play.Server.KEEP_ALIVE) {
             sink.serverKeepAlive(now, new WrapperPlayServerKeepAlive(event).getId());
+        }
+    }
+
+    private static void blockChanged(Session session, int x, int y, int z, long now) {
+        session.blockSync().blockChanged(x, y, z, session.context().latency().sentSequence(), now,
+                session.context().latency().ackedSequence());
+    }
+
+    /**
+     * 1.8 chunk data: int x, int z, boolean ground-up, unsigned short section mask, then the sections. Only the header
+     * is read (a full decode would cost far more than everything else here); the reader index is restored.
+     */
+    private static void chunkData(PacketSendEvent event, Session session, long now) {
+        Object buf = event.getByteBuf();
+        int start = ByteBufHelper.readerIndex(buf);
+        try {
+            int x = ByteBufHelper.readInt(buf);
+            int z = ByteBufHelper.readInt(buf);
+            boolean groundUp = ByteBufHelper.readBoolean(buf);
+            int sections = ByteBufHelper.readUnsignedShort(buf);
+            BlockSync sync = session.blockSync();
+            long sequence = session.context().latency().sentSequence();
+            if (groundUp && sections == 0) {
+                // How 1.8 unloads a chunk on the client.
+                sync.chunkUnloaded(x, z);
+            } else if (groundUp) {
+                sync.chunkLoaded(x, z, sequence, now);
+            } else {
+                sync.chunkUpdated(x, z, sequence, now);
+            }
+        } finally {
+            ByteBufHelper.readerIndex(buf, start);
+        }
+    }
+
+    /** 1.8 chunk bulk: boolean sky light, var-int count, then int x, int z, unsigned short mask per chunk. */
+    private static void chunkBulk(PacketSendEvent event, Session session, long now) {
+        Object buf = event.getByteBuf();
+        int start = ByteBufHelper.readerIndex(buf);
+        try {
+            ByteBufHelper.readBoolean(buf);
+            int count = ByteBufHelper.readVarInt(buf);
+            BlockSync sync = session.blockSync();
+            long sequence = session.context().latency().sentSequence();
+            for (int i = 0; i < count; i++) {
+                int x = ByteBufHelper.readInt(buf);
+                int z = ByteBufHelper.readInt(buf);
+                ByteBufHelper.readUnsignedShort(buf);
+                sync.chunkLoaded(x, z, sequence, now);
+            }
+        } finally {
+            ByteBufHelper.readerIndex(buf, start);
         }
     }
 

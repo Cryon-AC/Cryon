@@ -21,6 +21,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
     private PacketListenerCommon inbound;
     private PacketListenerCommon outbound;
     private BukkitTask pinger;
+    private WallService walls;
     private Diagnostics diagnostics;
     private CheckMenu menu;
 
@@ -38,6 +39,9 @@ public final class AntiCheatPlugin extends JavaPlugin {
                 session.sendTransaction();
             }
         }, 1L, 1L);
+        // KillAuraH needs blocks, which only the main thread may read.
+        walls = new WallService(this, sessions);
+        walls.start();
 
         File traceDir = new File(getDataFolder(), "traces");
         menu = new CheckMenu(this, checks);
@@ -47,13 +51,17 @@ public final class AntiCheatPlugin extends JavaPlugin {
         if (command != null) {
             command.setExecutor(diagnostics);
         }
-        getLogger().info("Checks active: ReachA, ReachB, HitboxA, TimerA, TimerB (alerts only, nothing is punished).");
+        getLogger().info("Checks active: ReachA, ReachB, HitboxA, KillAuraA, KillAuraB, KillAuraD, KillAuraH, TimerA, "
+                + "TimerB (alerts only, nothing is punished).");
     }
 
     @Override
     public void onDisable() {
         if (pinger != null) {
             pinger.cancel();
+        }
+        if (walls != null) {
+            walls.stop();
         }
         if (inbound != null) {
             PacketEvents.getAPI().getEventManager().unregisterListener(inbound);

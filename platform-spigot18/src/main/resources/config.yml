@@ -31,6 +31,34 @@ checks:
     threshold: 2.5
     decay: 0.05
     margin: 0.0
+  # KillAura checks (see docs/checks/killaura.md). Buffers work as above, but what counts as one judged event differs:
+  # KillAuraA judges every attack, KillAuraB every client tick with attacks, KillAuraD every combat rotation (a failed
+  # stretch of a fight counts once) and KillAuraH every attack it can judge. `margin` is only used by KillAuraD, as
+  # the fraction of a mouse step a combat rotation may be off and still pass.
+  KillAuraA:  # attack packets in an order a 1.8.9 client never sends (no arm swing, after sprint/sneak, after the tick)
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+  KillAuraB:  # two different players attacked in one client tick
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+  KillAuraD:  # rotations during fights that a mouse cannot make at the player's own sensitivity
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+  KillAuraH:  # attack through a solid wall: every line of sight to the target crosses full blocks
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
   # Timer checks judge every client tick (20 per second) instead of every attack: a failed tick adds 1-2 to the
   # buffer, a passed tick removes `decay`, and `margin` is in milliseconds. See docs/checks/timer.md.
   TimerA:   # the client ran more ticks than 20 per second allow (each extra tick fails once)
