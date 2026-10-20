@@ -1,0 +1,280 @@
+package com.rajozost.anticheat.core;
+
+import com.rajozost.anticheat.core.combat.AttackGeometry;
+import com.rajozost.anticheat.core.combat.AttackListener;
+import com.rajozost.anticheat.core.combat.AttackResult;
+import com.rajozost.anticheat.core.latency.LatencyTracker;
+import com.rajozost.anticheat.core.self.SelfState;
+import com.rajozost.anticheat.core.tracking.EntityTracker;
+import com.rajozost.anticheat.core.tracking.TrackedPlayer;
+
+import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+/**
+ * Everything the anti-cheat knows about one connection. Single writer: every {@link ConnectionEvents} method must be
+ * called on the connection's network thread, in wire order. Other threads may only read values documented as safe.
+ *
+ * <h2>Attack timing</h2>
+ * An attack ({@code C02}) is sent during client tick k, before the flying packet that ends tick k. Its geometry needs
+ * the rotation from that flying packet, so attacks are queued and resolved when it arrives, before the tracked
+ * entities are advanced by that tick.
+ */
+public final class PlayerContext implements ConnectionEvents {
+
+    private static final int MAX_PENDING_ATTACKS = 16;
+    private static final int TELEPORT_CAPACITY = 16;
+    /** X, Y and Z bits of the S08 relative-flags field. */
+    private static final int RELATIVE_POSITION_FLAGS = 0x07;
+
+    private final UUID uuid;
+    private final String name;
+    private final LatencyTracker latency = new LatencyTracker();
+    private final SelfState self = new SelfState();
+    private final EntityTracker entities = new EntityTracker();
+    private final AttackGeometry geometry = new AttackGeometry();
+    private final AttackResult attackResult = new AttackResult();
+    private final CopyOnWriteArrayList<AttackListener> attackListeners = new CopyOnWriteArrayList<>();
+    private final CopyOnWriteArrayList<TickListener> tickListeners = new CopyOnWriteArrayList<>();
+
+    // Attacks waiting for the end of their tick.
+    private final int[] pendingTargets = new int[MAX_PENDING_ATTACKS];
+    private final long[] pendingNanos = new long[MAX_PENDING_ATTACKS];
+    private int pendingCount;
+    private long droppedAttacks;
+
+    // Teleports (S08) the client has not confirmed yet, as transaction sequence written before each.
+    private final long[] teleportSeqs = new long[TELEPORT_CAPACITY];
+    private final double[] teleportX = new double[TELEPORT_CAPACITY];
+    private final double[] teleportY = new double[TELEPORT_CAPACITY];
+    private final double[] teleportZ = new double[TELEPORT_CAPACITY];
+    private int teleportCount;
+
+    private int swingsThisTick;
+    private long attacksWithoutSwing;
+
+    public PlayerContext(UUID uuid, String name) {
+        this.uuid = uuid;
+        this.name = name;
+    }
+
+    /** Receives a callback at the end of every client tick (after attacks of that tick were resolved). */
+    public interface TickListener {
+        void onClientTick(PlayerContext player, long nanos);
+    }
+
+    public void addAttackListener(AttackListener listener) {
+        attackListeners.add(listener);
+    }
+
+    public void addTickListener(TickListener listener) {
+        tickListeners.add(listener);
+    }
+
+    // ---- inbound -----------------------------------------------------------------------------------------------
+
+    @Override
+    public void clientFlying(long nanos, boolean hasPos, double x, double y, double z,
+                             boolean hasLook, float yaw, float pitch, boolean onGround) {
+        boolean teleportAnswer = false;
+        if (teleportCount > 0 && hasPos && hasLook && !onGround) {
+            // The client answers a processed teleport immediately from the packet handler with a C06 at exactly the
+            // teleport position and onGround=false (NetHandlerPlayClient.handlePlayerPosLook).
+            if (latency.ackedSequence() > teleportSeqs[0]
+                    && x == teleportX[0] && y == teleportY[0] && z == teleportZ[0]) {
+                teleportAnswer = true;
+                removeFirstTeleport();
+            }
+        }
+
+        if (!teleportAnswer) {
+            resolveAttacks(hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch());
+            entities.tick(latency.ackedSequence());
+        }
+        // A teleport answer is sent from the packet handler, not from a tick, so it does not end a tick.
+        self.onFlying(nanos, hasPos, x, y, z, hasLook, yaw, pitch, onGround);
+        swingsThisTick = 0;
+        if (!teleportAnswer) {
+            for (TickListener listener : tickListeners) {
+                listener.onClientTick(this, nanos);
+            }
+        }
+    }
+
+    @Override
+    public void clientAttack(long nanos, int entityId) {
+        if (swingsThisTick == 0) {
+            // 1.8.9 clickMouse() swings before attacking. Recorded as a fact for KillAura checks.
+            attacksWithoutSwing++;
+        }
+        if (pendingCount == MAX_PENDING_ATTACKS) {
+            droppedAttacks++;
+            return;
+        }
+        pendingTargets[pendingCount] = entityId;
+        pendingNanos[pendingCount] = nanos;
+        pendingCount++;
+    }
+
+    @Override
+    public void clientSwing(long nanos) {
+        swingsThisTick++;
+    }
+
+    @Override
+    public void clientEntityAction(long nanos, int action) {
+        self.onEntityAction(action, ACTION_START_SNEAKING, ACTION_STOP_SNEAKING,
+                ACTION_START_SPRINTING, ACTION_STOP_SPRINTING);
+    }
+
+    @Override
+    public void clientTransaction(long nanos, int windowId, short actionId, boolean accepted) {
+        if (LatencyTracker.isOwnTransaction(windowId, actionId, accepted)) {
+            latency.onTransactionAck(actionId, nanos);
+        }
+    }
+
+    @Override
+    public void clientKeepAlive(long nanos, long id) {
+        latency.onKeepAliveAck(id, nanos);
+    }
+
+    // ---- outbound ----------------------------------------------------------------------------------------------
+
+    @Override
+    public void serverTransaction(long nanos, int windowId, short actionId, boolean accepted) {
+        if (LatencyTracker.isOwnTransaction(windowId, actionId, accepted)) {
+            latency.onTransactionSent(actionId, nanos);
+        }
+    }
+
+    @Override
+    public void serverKeepAlive(long nanos, long id) {
+        latency.onKeepAliveSent(id, nanos);
+    }
+
+    @Override
+    public void serverSpawnPlayer(long nanos, int entityId, int fixedX, int fixedY, int fixedZ) {
+        entities.onSpawn(entityId, fixedX, fixedY, fixedZ, latency.sentSequence());
+    }
+
+    @Override
+    public void serverEntityRelativeMove(long nanos, int entityId, int deltaX, int deltaY, int deltaZ, boolean onGround) {
+        entities.onRelativeMove(entityId, deltaX, deltaY, deltaZ, latency.sentSequence());
+    }
+
+    @Override
+    public void serverEntityTeleport(long nanos, int entityId, int fixedX, int fixedY, int fixedZ, boolean onGround) {
+        entities.onTeleport(entityId, fixedX, fixedY, fixedZ, latency.sentSequence());
+    }
+
+    @Override
+    public void serverDestroyEntities(long nanos, int[] entityIds) {
+        long seq = latency.sentSequence();
+        for (int id : entityIds) {
+            entities.onDestroy(id, seq);
+        }
+    }
+
+    @Override
+    public void serverPlayerPosLook(long nanos, double x, double y, double z, float yaw, float pitch, int relativeFlags) {
+        if ((relativeFlags & RELATIVE_POSITION_FLAGS) != 0) {
+            // Relative positions cannot be matched to an exact answer; treat the attacker state as unknown until the
+            // next full position. Relative rotation flags do not matter: the position is still absolute.
+            self.reset();
+            return;
+        }
+        if (teleportCount == TELEPORT_CAPACITY) {
+            removeFirstTeleport();
+        }
+        teleportSeqs[teleportCount] = latency.sentSequence();
+        teleportX[teleportCount] = x;
+        teleportY[teleportCount] = y;
+        teleportZ[teleportCount] = z;
+        teleportCount++;
+    }
+
+    @Override
+    public void serverRespawn(long nanos) {
+        entities.clear();
+        self.reset();
+        pendingCount = 0;
+    }
+
+    // ---- attack resolution -------------------------------------------------------------------------------------
+
+    private void resolveAttacks(float curYaw, float curPitch) {
+        for (int i = 0; i < pendingCount; i++) {
+            AttackResult r = attackResult;
+            r.targetId = pendingTargets[i];
+            r.arrivalNanos = pendingNanos[i];
+            r.clientTick = self.tick();
+            TrackedPlayer target = entities.get(pendingTargets[i]);
+            if (target == null) {
+                r.status = AttackResult.Status.UNKNOWN_TARGET;
+            } else if (!target.spawnedOnClient(latency.ackedSequence())) {
+                r.status = AttackResult.Status.NOT_ON_CLIENT;
+            } else if (!self.hasPosition() || !self.hasLook() || teleportCount > 0) {
+                r.status = AttackResult.Status.NO_ATTACKER_STATE;
+            } else if (target.degraded()) {
+                r.status = AttackResult.Status.DEGRADED;
+            } else {
+                geometry.evaluate(self.x(), self.y(), self.z(), self.positionExact(),
+                        self.sneaking(), self.sneakChangedWithin(1),
+                        self.yaw(), self.pitch(), curYaw, curPitch, target, r);
+                r.targetId = pendingTargets[i];
+                r.arrivalNanos = pendingNanos[i];
+                r.clientTick = self.tick();
+            }
+            for (AttackListener listener : attackListeners) {
+                listener.onAttack(this, r);
+            }
+        }
+        pendingCount = 0;
+    }
+
+    private void removeFirstTeleport() {
+        System.arraycopy(teleportSeqs, 1, teleportSeqs, 0, teleportCount - 1);
+        System.arraycopy(teleportX, 1, teleportX, 0, teleportCount - 1);
+        System.arraycopy(teleportY, 1, teleportY, 0, teleportCount - 1);
+        System.arraycopy(teleportZ, 1, teleportZ, 0, teleportCount - 1);
+        teleportCount--;
+    }
+
+    // ---- accessors ---------------------------------------------------------------------------------------------
+
+    public UUID uuid() {
+        return uuid;
+    }
+
+    public String name() {
+        return name;
+    }
+
+    public LatencyTracker latency() {
+        return latency;
+    }
+
+    public SelfState self() {
+        return self;
+    }
+
+    public EntityTracker entities() {
+        return entities;
+    }
+
+    /** Attacks dropped because more than {@value #MAX_PENDING_ATTACKS} arrived in one client tick. */
+    public long droppedAttacks() {
+        return droppedAttacks;
+    }
+
+    /** Attacks that arrived without a swing earlier in the same client tick. */
+    public long attacksWithoutSwing() {
+        return attacksWithoutSwing;
+    }
+
+    /** Teleports sent but not yet answered by the client. */
+    public int pendingTeleports() {
+        return teleportCount;
+    }
+}

@@ -1,0 +1,215 @@
+package com.rajozost.anticheat.replay;
+
+import com.rajozost.anticheat.core.ConnectionEvents;
+
+import java.io.Closeable;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.io.UncheckedIOException;
+import java.util.UUID;
+
+/**
+ * Records {@link ConnectionEvents} into the {@link TraceFormat}. Not thread-safe; call it from the connection thread
+ * (typically chained in front of the player's context) and let the stream do buffering.
+ */
+public final class TraceWriter implements ConnectionEvents, Closeable {
+
+    private final DataOutputStream out;
+
+    public TraceWriter(OutputStream stream, String playerName, UUID uuid, String comment) throws IOException {
+        this.out = new DataOutputStream(stream);
+        out.writeInt(TraceFormat.MAGIC);
+        out.writeShort(TraceFormat.VERSION);
+        out.writeUTF(playerName);
+        out.writeLong(uuid.getMostSignificantBits());
+        out.writeLong(uuid.getLeastSignificantBits());
+        out.writeUTF(comment == null ? "" : comment);
+    }
+
+    private void head(byte type, long nanos) throws IOException {
+        out.writeByte(type);
+        out.writeLong(nanos);
+    }
+
+    @Override
+    public void clientFlying(long nanos, boolean hasPos, double x, double y, double z,
+                             boolean hasLook, float yaw, float pitch, boolean onGround) {
+        try {
+            head(TraceFormat.CLIENT_FLYING, nanos);
+            out.writeByte((hasPos ? 1 : 0) | (hasLook ? 2 : 0) | (onGround ? 4 : 0));
+            if (hasPos) {
+                out.writeDouble(x);
+                out.writeDouble(y);
+                out.writeDouble(z);
+            }
+            if (hasLook) {
+                out.writeFloat(yaw);
+                out.writeFloat(pitch);
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void clientAttack(long nanos, int entityId) {
+        try {
+            head(TraceFormat.CLIENT_ATTACK, nanos);
+            out.writeInt(entityId);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void clientSwing(long nanos) {
+        try {
+            head(TraceFormat.CLIENT_SWING, nanos);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void clientEntityAction(long nanos, int action) {
+        try {
+            head(TraceFormat.CLIENT_ENTITY_ACTION, nanos);
+            out.writeInt(action);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void clientTransaction(long nanos, int windowId, short actionId, boolean accepted) {
+        try {
+            head(TraceFormat.CLIENT_TRANSACTION, nanos);
+            out.writeInt(windowId);
+            out.writeShort(actionId);
+            out.writeBoolean(accepted);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void clientKeepAlive(long nanos, long id) {
+        try {
+            head(TraceFormat.CLIENT_KEEP_ALIVE, nanos);
+            out.writeLong(id);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverTransaction(long nanos, int windowId, short actionId, boolean accepted) {
+        try {
+            head(TraceFormat.SERVER_TRANSACTION, nanos);
+            out.writeInt(windowId);
+            out.writeShort(actionId);
+            out.writeBoolean(accepted);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverKeepAlive(long nanos, long id) {
+        try {
+            head(TraceFormat.SERVER_KEEP_ALIVE, nanos);
+            out.writeLong(id);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverSpawnPlayer(long nanos, int entityId, int fixedX, int fixedY, int fixedZ) {
+        try {
+            head(TraceFormat.SERVER_SPAWN_PLAYER, nanos);
+            out.writeInt(entityId);
+            out.writeInt(fixedX);
+            out.writeInt(fixedY);
+            out.writeInt(fixedZ);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverEntityRelativeMove(long nanos, int entityId, int deltaX, int deltaY, int deltaZ, boolean onGround) {
+        try {
+            head(TraceFormat.SERVER_ENTITY_RELATIVE_MOVE, nanos);
+            out.writeInt(entityId);
+            out.writeByte(deltaX);
+            out.writeByte(deltaY);
+            out.writeByte(deltaZ);
+            out.writeBoolean(onGround);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverEntityTeleport(long nanos, int entityId, int fixedX, int fixedY, int fixedZ, boolean onGround) {
+        try {
+            head(TraceFormat.SERVER_ENTITY_TELEPORT, nanos);
+            out.writeInt(entityId);
+            out.writeInt(fixedX);
+            out.writeInt(fixedY);
+            out.writeInt(fixedZ);
+            out.writeBoolean(onGround);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverDestroyEntities(long nanos, int[] entityIds) {
+        try {
+            head(TraceFormat.SERVER_DESTROY_ENTITIES, nanos);
+            out.writeInt(entityIds.length);
+            for (int id : entityIds) {
+                out.writeInt(id);
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverPlayerPosLook(long nanos, double x, double y, double z, float yaw, float pitch, int relativeFlags) {
+        try {
+            head(TraceFormat.SERVER_PLAYER_POS_LOOK, nanos);
+            out.writeDouble(x);
+            out.writeDouble(y);
+            out.writeDouble(z);
+            out.writeFloat(yaw);
+            out.writeFloat(pitch);
+            out.writeByte(relativeFlags);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverRespawn(long nanos) {
+        try {
+            head(TraceFormat.SERVER_RESPAWN, nanos);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    public void flush() throws IOException {
+        out.flush();
+    }
+
+    @Override
+    public void close() throws IOException {
+        out.writeByte(TraceFormat.TYPE_END);
+        out.close();
+    }
+}

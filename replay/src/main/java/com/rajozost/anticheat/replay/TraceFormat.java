@@ -1,0 +1,39 @@
+package com.rajozost.anticheat.replay;
+
+/**
+ * Binary trace format, version 1. Big-endian ({@link java.io.DataOutputStream}).
+ *
+ * <pre>
+ * header : int magic 'ACTR' | short version | utf playerName | long uuidMost | long uuidLeast | utf comment
+ * record : byte type | long nanos | type-specific payload (see {@link TraceWriter})
+ * end    : byte TYPE_END
+ * </pre>
+ *
+ * Records mirror {@link com.rajozost.anticheat.core.ConnectionEvents} one to one, so a trace replays into the core
+ * exactly as the live connection did. New record types may be added; existing ones never change meaning (bump the
+ * version instead).
+ */
+public final class TraceFormat {
+
+    public static final int MAGIC = 0x41435452; // "ACTR"
+    public static final short VERSION = 1;
+
+    public static final byte TYPE_END = 0;
+    public static final byte CLIENT_FLYING = 1;
+    public static final byte CLIENT_ATTACK = 2;
+    public static final byte CLIENT_SWING = 3;
+    public static final byte CLIENT_ENTITY_ACTION = 4;
+    public static final byte CLIENT_TRANSACTION = 5;
+    public static final byte CLIENT_KEEP_ALIVE = 6;
+    public static final byte SERVER_TRANSACTION = 20;
+    public static final byte SERVER_KEEP_ALIVE = 21;
+    public static final byte SERVER_SPAWN_PLAYER = 22;
+    public static final byte SERVER_ENTITY_RELATIVE_MOVE = 23;
+    public static final byte SERVER_ENTITY_TELEPORT = 24;
+    public static final byte SERVER_DESTROY_ENTITIES = 25;
+    public static final byte SERVER_PLAYER_POS_LOOK = 26;
+    public static final byte SERVER_RESPAWN = 27;
+
+    private TraceFormat() {
+    }
+}

@@ -1,0 +1,100 @@
+package com.rajozost.anticheat.replay;
+
+import com.rajozost.anticheat.core.ConnectionEvents;
+
+/** Forwards every event to two sinks in order (e.g. a {@link TraceWriter} and the live player context). */
+public final class ConnectionEventsTee implements ConnectionEvents {
+
+    private final ConnectionEvents first;
+    private final ConnectionEvents second;
+
+    public ConnectionEventsTee(ConnectionEvents first, ConnectionEvents second) {
+        this.first = first;
+        this.second = second;
+    }
+
+    @Override
+    public void clientFlying(long nanos, boolean hasPos, double x, double y, double z,
+                             boolean hasLook, float yaw, float pitch, boolean onGround) {
+        first.clientFlying(nanos, hasPos, x, y, z, hasLook, yaw, pitch, onGround);
+        second.clientFlying(nanos, hasPos, x, y, z, hasLook, yaw, pitch, onGround);
+    }
+
+    @Override
+    public void clientAttack(long nanos, int entityId) {
+        first.clientAttack(nanos, entityId);
+        second.clientAttack(nanos, entityId);
+    }
+
+    @Override
+    public void clientSwing(long nanos) {
+        first.clientSwing(nanos);
+        second.clientSwing(nanos);
+    }
+
+    @Override
+    public void clientEntityAction(long nanos, int action) {
+        first.clientEntityAction(nanos, action);
+        second.clientEntityAction(nanos, action);
+    }
+
+    @Override
+    public void clientTransaction(long nanos, int windowId, short actionId, boolean accepted) {
+        first.clientTransaction(nanos, windowId, actionId, accepted);
+        second.clientTransaction(nanos, windowId, actionId, accepted);
+    }
+
+    @Override
+    public void clientKeepAlive(long nanos, long id) {
+        first.clientKeepAlive(nanos, id);
+        second.clientKeepAlive(nanos, id);
+    }
+
+    @Override
+    public void serverTransaction(long nanos, int windowId, short actionId, boolean accepted) {
+        first.serverTransaction(nanos, windowId, actionId, accepted);
+        second.serverTransaction(nanos, windowId, actionId, accepted);
+    }
+
+    @Override
+    public void serverKeepAlive(long nanos, long id) {
+        first.serverKeepAlive(nanos, id);
+        second.serverKeepAlive(nanos, id);
+    }
+
+    @Override
+    public void serverSpawnPlayer(long nanos, int entityId, int fixedX, int fixedY, int fixedZ) {
+        first.serverSpawnPlayer(nanos, entityId, fixedX, fixedY, fixedZ);
+        second.serverSpawnPlayer(nanos, entityId, fixedX, fixedY, fixedZ);
+    }
+
+    @Override
+    public void serverEntityRelativeMove(long nanos, int entityId, int deltaX, int deltaY, int deltaZ, boolean onGround) {
+        first.serverEntityRelativeMove(nanos, entityId, deltaX, deltaY, deltaZ, onGround);
+        second.serverEntityRelativeMove(nanos, entityId, deltaX, deltaY, deltaZ, onGround);
+    }
+
+    @Override
+    public void serverEntityTeleport(long nanos, int entityId, int fixedX, int fixedY, int fixedZ, boolean onGround) {
+        first.serverEntityTeleport(nanos, entityId, fixedX, fixedY, fixedZ, onGround);
+        second.serverEntityTeleport(nanos, entityId, fixedX, fixedY, fixedZ, onGround);
+    }
+
+    @Override
+    public void serverDestroyEntities(long nanos, int[] entityIds) {
+        first.serverDestroyEntities(nanos, entityIds);
+        second.serverDestroyEntities(nanos, entityIds);
+    }
+
+    @Override
+    public void serverPlayerPosLook(long nanos, double x, double y, double z, float yaw, float pitch, int relativeFlags) {
+        first.serverPlayerPosLook(nanos, x, y, z, yaw, pitch, relativeFlags);
+        second.serverPlayerPosLook(nanos, x, y, z, yaw, pitch, relativeFlags);
+    }
+
+    @Override
+    public void serverRespawn(long nanos) {
+        first.serverRespawn(nanos);
+        second.serverRespawn(nanos);
+    }
+}

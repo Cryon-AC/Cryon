@@ -1,0 +1,185 @@
+package com.rajozost.anticheat.spigot;
+
+import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.combat.AttackListener;
+import com.rajozost.anticheat.core.combat.AttackResult;
+import com.rajozost.anticheat.core.latency.LatencyTracker;
+import com.rajozost.anticheat.replay.ConnectionEventsTee;
+import com.rajozost.anticheat.replay.TraceWriter;
+import org.bukkit.Bukkit;
+import org.bukkit.ChatColor;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandExecutor;
+import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Player;
+import org.bukkit.plugin.Plugin;
+
+import java.io.BufferedOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * {@code /ac info <player>}, {@code /ac debug <player>} (live attack geometry), {@code /ac trace <player>}
+ * (start/stop recording a replayable trace to {@code plugins/AntiCheat189/traces}).
+ */
+final class Diagnostics implements CommandExecutor {
+
+    private final Plugin plugin;
+    private final SessionRegistry sessions;
+    private final File traceDir;
+    private final Map<UUID, TraceWriter> traces = new ConcurrentHashMap<>();
+    private final Map<UUID, UUID> debugWatchers = new ConcurrentHashMap<>(); // watched player -> watcher
+    private final Map<UUID, Boolean> debugAttached = new ConcurrentHashMap<>();
+
+    Diagnostics(Plugin plugin, SessionRegistry sessions, File traceDir) {
+        this.plugin = plugin;
+        this.sessions = sessions;
+        this.traceDir = traceDir;
+    }
+
+    @Override
+    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (args.length < 2) {
+            sender.sendMessage(ChatColor.GRAY + "/ac info|debug|trace <player>");
+            return true;
+        }
+        Player target = Bukkit.getPlayerExact(args[1]);
+        Session session = target == null ? null : sessions.get(target.getUniqueId());
+        if (session == null) {
+            sender.sendMessage(ChatColor.RED + "No anti-cheat session for " + args[1]);
+            return true;
+        }
+        switch (args[0].toLowerCase()) {
+            case "info":
+                info(sender, session);
+                return true;
+            case "debug":
+                toggleDebug(sender, session);
+                return true;
+            case "trace":
+                toggleTrace(sender, session);
+                return true;
+            default:
+                sender.sendMessage(ChatColor.GRAY + "/ac info|debug|trace <player>");
+                return true;
+        }
+    }
+
+    private void info(CommandSender sender, Session session) {
+        // Read-only snapshot from the main thread; values are primitives written by the network thread.
+        PlayerContext ctx = session.context();
+        LatencyTracker lat = ctx.latency();
+        sender.sendMessage(ChatColor.AQUA + ctx.name() + ChatColor.GRAY + " (client "
+                + (session.nativeClient() ? "1.8.x" : "via-translated, combat model not applied") + ")");
+        sender.sendMessage(ChatColor.GRAY + " transaction RTT: " + ms(lat.lastRttNanos()) + " ms, median "
+                + ms(lat.medianRttNanos()) + " ms, pending " + lat.pendingCount()
+                + ", anomalies " + lat.anomalyCount());
+        sender.sendMessage(ChatColor.GRAY + " keep-alive RTT: " + ms(lat.lastKeepAliveRttNanos()) + " ms");
+        sender.sendMessage(ChatColor.GRAY + " client tick " + ctx.self().tick() + ", tracked players "
+                + ctx.entities().size() + ", pending teleports " + ctx.pendingTeleports()
+                + ", attacks without swing " + ctx.attacksWithoutSwing());
+    }
+
+    private void toggleDebug(CommandSender sender, Session session) {
+        UUID watched = session.context().uuid();
+        if (!(sender instanceof Player)) {
+            sender.sendMessage(ChatColor.RED + "Only players can watch debug output.");
+            return;
+        }
+        UUID watcher = ((Player) sender).getUniqueId();
+        if (watcher.equals(debugWatchers.get(watched))) {
+            debugWatchers.remove(watched);
+            sender.sendMessage(ChatColor.GRAY + "Debug off for " + session.context().name());
+            return;
+        }
+        debugWatchers.put(watched, watcher);
+        if (debugAttached.putIfAbsent(watched, Boolean.TRUE) == null) {
+            session.context().addAttackListener(new DebugListener(watched));
+        }
+        sender.sendMessage(ChatColor.GRAY + "Debug on for " + session.context().name());
+    }
+
+    private final class DebugListener implements AttackListener {
+        private final UUID watched;
+
+        DebugListener(UUID watched) {
+            this.watched = watched;
+        }
+
+        @Override
+        public void onAttack(PlayerContext player, AttackResult a) {
+            UUID watcher = debugWatchers.get(watched);
+            if (watcher == null) {
+                return;
+            }
+            String line = a.status != AttackResult.Status.OK
+                    ? String.format("%s hit #%d: %s", player.name(), a.targetId, a.status)
+                    : String.format("%s hit #%d ray %.3f (vanilla %.3f) point %.3f expand %.3f cand %d%s%s",
+                    player.name(), a.targetId, a.minRayDistance, a.vanillaRayDistance, a.minPointDistance,
+                    a.requiredExpansion, a.targetCandidates, a.lowResolution ? " lowres" : "",
+                    a.attackerPositionApproximate ? " approx" : "");
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                Player p = Bukkit.getPlayer(watcher);
+                if (p != null) {
+                    p.sendMessage(ChatColor.DARK_GRAY + "[ac] " + ChatColor.GRAY + line);
+                }
+            });
+        }
+    }
+
+    private void toggleTrace(CommandSender sender, Session session) {
+        UUID id = session.context().uuid();
+        Object channel = session.user().getChannel();
+        TraceWriter running = traces.remove(id);
+        if (running != null) {
+            // Swap back and close on the network thread so no event is written after close.
+            ChannelHelper.runInEventLoop(channel, () -> {
+                session.setSink(session.context());
+                try {
+                    running.close();
+                } catch (IOException e) {
+                    plugin.getLogger().warning("Closing trace failed: " + e);
+                }
+            });
+            sender.sendMessage(ChatColor.GRAY + "Trace stopped for " + session.context().name());
+            return;
+        }
+        if (!traceDir.isDirectory() && !traceDir.mkdirs()) {
+            sender.sendMessage(ChatColor.RED + "Cannot create " + traceDir);
+            return;
+        }
+        String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss").format(new Date());
+        File file = new File(traceDir, session.context().name() + "-" + stamp + ".actrace");
+        try {
+            TraceWriter writer = new TraceWriter(new BufferedOutputStream(new FileOutputStream(file), 1 << 16),
+                    session.context().name(), id, "recorded by " + sender.getName());
+            traces.put(id, writer);
+            ChannelHelper.runInEventLoop(channel, () -> session.setSink(new ConnectionEventsTee(writer, session.context())));
+            sender.sendMessage(ChatColor.GRAY + "Tracing " + session.context().name() + " to " + file.getName());
+        } catch (IOException e) {
+            sender.sendMessage(ChatColor.RED + "Cannot start trace: " + e.getMessage());
+        }
+    }
+
+    void closeAll() {
+        for (TraceWriter writer : traces.values()) {
+            try {
+                writer.close();
+            } catch (IOException ignored) {
+                // Shutting down; nothing else to do.
+            }
+        }
+        traces.clear();
+    }
+
+    private static String ms(long nanos) {
+        return nanos < 0 ? "-" : String.format("%.1f", nanos / 1_000_000.0);
+    }
+}

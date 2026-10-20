@@ -1,0 +1,66 @@
+package com.rajozost.anticheat.core;
+
+/**
+ * The normalized packet contract between a platform adapter and the core. Every method corresponds to one packet as
+ * seen on the wire for one player connection, in wire order, and must be called on that connection's network thread.
+ *
+ * <p>Inbound methods are named {@code client*}, outbound methods {@code server*}. Positions in outbound entity
+ * packets are the protocol's fixed-point values (1/32 block), exactly as written, because the client rebuilds its
+ * view of other players from those integers. {@code nanos} is {@link System#nanoTime()} when the packet was read or
+ * written by the network layer.
+ *
+ * <p>The same contract is what traces record and replay, so anything a check needs must arrive through here.
+ */
+public interface ConnectionEvents {
+
+    int ACTION_START_SNEAKING = 0;
+    int ACTION_STOP_SNEAKING = 1;
+    int ACTION_START_SPRINTING = 3;
+    int ACTION_STOP_SPRINTING = 4;
+
+    /** {@code C03}-{@code C06}. Position is feet position; {@code hasPos}/{@code hasLook} say which fields were sent. */
+    void clientFlying(long nanos, boolean hasPos, double x, double y, double z,
+                      boolean hasLook, float yaw, float pitch, boolean onGround);
+
+    /** {@code C02 UseEntity} with action ATTACK. */
+    void clientAttack(long nanos, int entityId);
+
+    /** {@code C0A Animation} (arm swing). */
+    void clientSwing(long nanos);
+
+    /** {@code C0B EntityAction}; {@code action} uses the {@code ACTION_*} constants (other values are passed through). */
+    void clientEntityAction(long nanos, int action);
+
+    /** {@code C0F ConfirmTransaction}. */
+    void clientTransaction(long nanos, int windowId, short actionId, boolean accepted);
+
+    /** {@code C00 KeepAlive}. */
+    void clientKeepAlive(long nanos, long id);
+
+    /** {@code S32 ConfirmTransaction}. */
+    void serverTransaction(long nanos, int windowId, short actionId, boolean accepted);
+
+    /** {@code S00 KeepAlive}. */
+    void serverKeepAlive(long nanos, long id);
+
+    /** {@code S0C SpawnPlayer}. */
+    void serverSpawnPlayer(long nanos, int entityId, int fixedX, int fixedY, int fixedZ);
+
+    /**
+     * {@code S15}/{@code S16}/{@code S17} entity relative move and/or look. Deltas are in 1/32 block (zero for a
+     * look-only packet, which still restarts the client's interpolation).
+     */
+    void serverEntityRelativeMove(long nanos, int entityId, int deltaX, int deltaY, int deltaZ, boolean onGround);
+
+    /** {@code S18 EntityTeleport}. */
+    void serverEntityTeleport(long nanos, int entityId, int fixedX, int fixedY, int fixedZ, boolean onGround);
+
+    /** {@code S13 DestroyEntities}. */
+    void serverDestroyEntities(long nanos, int[] entityIds);
+
+    /** {@code S08 PlayerPosLook} sent to this player. {@code relativeFlags} is the protocol bit set. */
+    void serverPlayerPosLook(long nanos, double x, double y, double z, float yaw, float pitch, int relativeFlags);
+
+    /** {@code S07 Respawn} (death respawn or world change). */
+    void serverRespawn(long nanos);
+}

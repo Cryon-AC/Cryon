@@ -1,0 +1,95 @@
+package com.rajozost.anticheat.spigot;
+
+import com.github.retrooper.packetevents.event.PacketListener;
+import com.github.retrooper.packetevents.event.PacketReceiveEvent;
+import com.github.retrooper.packetevents.event.UserDisconnectEvent;
+import com.github.retrooper.packetevents.event.UserLoginEvent;
+import com.github.retrooper.packetevents.protocol.packettype.PacketType;
+import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
+import com.github.retrooper.packetevents.protocol.world.Location;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientEntityAction;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientInteractEntity;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientKeepAlive;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerFlying;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientWindowConfirmation;
+import com.rajozost.anticheat.core.ConnectionEvents;
+
+/**
+ * Client-to-server packets into the core. Registered at the lowest priority so it sees every packet the client sent,
+ * before other plugins cancel or rewrite them. Also owns the session lifecycle. Runs on the connection's network
+ * thread.
+ */
+final class InboundBridge implements PacketListener {
+
+    private final SessionRegistry sessions;
+
+    InboundBridge(SessionRegistry sessions) {
+        this.sessions = sessions;
+    }
+
+    @Override
+    public void onUserLogin(UserLoginEvent event) {
+        sessions.create(event.getUser());
+    }
+
+    @Override
+    public void onUserDisconnect(UserDisconnectEvent event) {
+        sessions.remove(event.getUser());
+    }
+
+    @Override
+    public void onPacketReceive(PacketReceiveEvent event) {
+        Session session = sessions.get(event.getUser());
+        if (session == null) {
+            return;
+        }
+        long now = System.nanoTime();
+        ConnectionEvents sink = session.sink();
+        PacketTypeCommon type = event.getPacketType();
+
+        if (type == PacketType.Play.Client.PLAYER_FLYING
+                || type == PacketType.Play.Client.PLAYER_POSITION
+                || type == PacketType.Play.Client.PLAYER_ROTATION
+                || type == PacketType.Play.Client.PLAYER_POSITION_AND_ROTATION) {
+            session.markInWorld();
+            WrapperPlayClientPlayerFlying flying = new WrapperPlayClientPlayerFlying(event);
+            Location loc = flying.getLocation();
+            boolean hasPos = flying.hasPositionChanged();
+            boolean hasLook = flying.hasRotationChanged();
+            sink.clientFlying(now, hasPos, hasPos ? loc.getX() : 0, hasPos ? loc.getY() : 0, hasPos ? loc.getZ() : 0,
+                    hasLook, hasLook ? loc.getYaw() : 0F, hasLook ? loc.getPitch() : 0F, flying.isOnGround());
+        } else if (type == PacketType.Play.Client.INTERACT_ENTITY) {
+            WrapperPlayClientInteractEntity interact = new WrapperPlayClientInteractEntity(event);
+            if (interact.getAction() == WrapperPlayClientInteractEntity.InteractAction.ATTACK) {
+                sink.clientAttack(now, interact.getEntityId());
+            }
+        } else if (type == PacketType.Play.Client.ANIMATION) {
+            sink.clientSwing(now);
+        } else if (type == PacketType.Play.Client.ENTITY_ACTION) {
+            WrapperPlayClientEntityAction action = new WrapperPlayClientEntityAction(event);
+            WrapperPlayClientEntityAction.Action a = action.getAction();
+            int code;
+            if (a == WrapperPlayClientEntityAction.Action.START_SNEAKING) {
+                code = ConnectionEvents.ACTION_START_SNEAKING;
+            } else if (a == WrapperPlayClientEntityAction.Action.STOP_SNEAKING) {
+                code = ConnectionEvents.ACTION_STOP_SNEAKING;
+            } else if (a == WrapperPlayClientEntityAction.Action.START_SPRINTING) {
+                code = ConnectionEvents.ACTION_START_SPRINTING;
+            } else if (a == WrapperPlayClientEntityAction.Action.STOP_SPRINTING) {
+                code = ConnectionEvents.ACTION_STOP_SPRINTING;
+            } else {
+                return;
+            }
+            sink.clientEntityAction(now, code);
+        } else if (type == PacketType.Play.Client.WINDOW_CONFIRMATION) {
+            WrapperPlayClientWindowConfirmation tx = new WrapperPlayClientWindowConfirmation(event);
+            sink.clientTransaction(now, tx.getWindowId(), tx.getActionId(), tx.isAccepted());
+            if (tx.getWindowId() == 0 && tx.getActionId() < 0) {
+                // Our own ping; the server has no use for it.
+                event.setCancelled(true);
+            }
+        } else if (type == PacketType.Play.Client.KEEP_ALIVE) {
+            sink.clientKeepAlive(now, new WrapperPlayClientKeepAlive(event).getId());
+        }
+    }
+}

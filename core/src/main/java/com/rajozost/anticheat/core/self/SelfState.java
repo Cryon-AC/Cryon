@@ -1,0 +1,144 @@
+package com.rajozost.anticheat.core.self;
+
+/**
+ * The attacker's own client state as reported by its movement packets. One client tick ends with exactly one flying
+ * packet in 1.8.9 ({@code EntityPlayerSP.onUpdateWalkingPlayer}), so a flying packet is the tick boundary.
+ *
+ * <p>Position omission: the client only sends its position when it moved more than {@code sqrt(9.0E-4) = 0.03}
+ * blocks from the last reported position, or every 20 ticks. When omitted, the true position is within
+ * {@link #OMITTED_POSITION_RADIUS} of the last reported one.
+ */
+public final class SelfState {
+
+    public static final double OMITTED_POSITION_RADIUS = 0.03D;
+    /** {@code EntityPlayer.getEyeHeight()}: 1.62F, minus 0.08F while sneaking, computed in float. */
+    public static final double EYE_HEIGHT = (double) 1.62F;
+    public static final double EYE_HEIGHT_SNEAKING = (double) (1.62F - 0.08F);
+
+    private long tick;
+    private boolean hasPosition;
+    private double x;
+    private double y;
+    private double z;
+    private boolean positionExact;
+    private float yaw;
+    private float pitch;
+    private boolean hasLook;
+    private boolean onGround;
+    private long lastFlyingNanos;
+
+    private boolean sneaking;
+    private long sneakChangedTick = Long.MIN_VALUE;
+    private boolean sprinting;
+
+    /** Applies a flying packet and advances the tick counter. */
+    public void onFlying(long nanos, boolean hasPos, double x, double y, double z,
+                         boolean look, float yaw, float pitch, boolean onGround) {
+        tick++;
+        if (hasPos) {
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.hasPosition = true;
+            this.positionExact = true;
+        } else {
+            this.positionExact = false;
+        }
+        if (look) {
+            this.yaw = yaw;
+            this.pitch = pitch;
+            this.hasLook = true;
+        }
+        this.onGround = onGround;
+        this.lastFlyingNanos = nanos;
+    }
+
+    public void onEntityAction(int action, int startSneaking, int stopSneaking, int startSprinting, int stopSprinting) {
+        if (action == startSneaking || action == stopSneaking) {
+            boolean now = action == startSneaking;
+            if (now != sneaking) {
+                sneaking = now;
+                sneakChangedTick = tick;
+            }
+        } else if (action == startSprinting) {
+            sprinting = true;
+        } else if (action == stopSprinting) {
+            sprinting = false;
+        }
+    }
+
+    /** Server-forced position (teleport accepted). Rotation is left alone; the client echoes it in its answer. */
+    public void forcePosition(double x, double y, double z) {
+        this.x = x;
+        this.y = y;
+        this.z = z;
+        this.hasPosition = true;
+        this.positionExact = true;
+    }
+
+    public void reset() {
+        hasPosition = false;
+        hasLook = false;
+        sneaking = false;
+        sprinting = false;
+        sneakChangedTick = Long.MIN_VALUE;
+    }
+
+    public long tick() {
+        return tick;
+    }
+
+    public boolean hasPosition() {
+        return hasPosition;
+    }
+
+    public boolean hasLook() {
+        return hasLook;
+    }
+
+    public double x() {
+        return x;
+    }
+
+    public double y() {
+        return y;
+    }
+
+    public double z() {
+        return z;
+    }
+
+    /** False when the last flying packet omitted the position; see {@link #OMITTED_POSITION_RADIUS}. */
+    public boolean positionExact() {
+        return positionExact;
+    }
+
+    public float yaw() {
+        return yaw;
+    }
+
+    public float pitch() {
+        return pitch;
+    }
+
+    public boolean onGround() {
+        return onGround;
+    }
+
+    public boolean sneaking() {
+        return sneaking;
+    }
+
+    /** True if the sneak state changed in the last {@code ticks} ticks, so both eye heights are plausible. */
+    public boolean sneakChangedWithin(int ticks) {
+        return sneakChangedTick != Long.MIN_VALUE && tick - sneakChangedTick <= ticks;
+    }
+
+    public boolean sprinting() {
+        return sprinting;
+    }
+
+    public long lastFlyingNanos() {
+        return lastFlyingNanos;
+    }
+}
