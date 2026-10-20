@@ -71,17 +71,21 @@ public final class CombatChecks implements AttackListener {
         failedAttacks[i]++;
         double weight = 1.0D + Math.min(1.0D, magnitude / FULL_WEIGHT_AT);
         buffers[i] = Math.min(2.0D * s.threshold, buffers[i] + weight);
-        if (buffers[i] >= s.threshold) {
+        boolean confirmed = buffers[i] >= s.threshold;
+        if (confirmed) {
             violations[i]++;
-            sink.onViolation(new Violation(type, player.uuid(), player.name(), violations[i], buffers[i], magnitude,
-                    detail, player.latency().medianRttNanos()));
         }
+        // Every failed attack is reported (owner requirement: each reach hit is shown); only confirmed ones count
+        // as violations for punishment.
+        sink.onViolation(new Violation(type, player.uuid(), player.name(), (int) failedAttacks[i], confirmed,
+                buffers[i], magnitude, detail, player.latency().medianRttNanos()));
     }
 
     public double buffer(CheckType type) {
         return buffers[type.ordinal()];
     }
 
+    /** Failed attacks that left the buffer at or above the threshold (confirmed violations). */
     public int violations(CheckType type) {
         return violations[type.ordinal()];
     }

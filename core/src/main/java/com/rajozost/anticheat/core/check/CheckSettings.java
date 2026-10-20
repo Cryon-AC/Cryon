@@ -7,13 +7,14 @@ package com.rajozost.anticheat.core.check;
  * Every failed attack adds {@code 1 + min(1, magnitude / fullWeightAt)} to the check's buffer (so between 1 and 2,
  * and a single attack can never reach a threshold above 2); every passed attack removes {@code decay}. Decay is per
  * attack, not per time, so an idle player does not recover. A violation is raised each time a failed attack leaves
- * the buffer at or above {@code threshold}. The buffer is capped at {@code 2 * threshold}.
+ * the buffer at or above {@code threshold}; every failed attack is still reported, marked confirmed or not. The buffer
+ * is capped at {@code 2 * threshold}.
  */
 public final class CheckSettings {
 
     public final boolean enabled;
     public final boolean alerts;
-    /** Buffer level at which failed attacks raise violations. */
+    /** Buffer level at which failed attacks count as confirmed violations. */
     public final double threshold;
     /** Buffer removed per passed attack. */
     public final double decay;

@@ -17,19 +17,22 @@ client, attacker state unknown or teleport pending, degraded tracking) or the cl
 ReachA only judges attacks where some ray hits; a full miss is HitboxA evidence. ReachB is weaker but independent of
 rotations, so it survives rotation-model mistakes.
 
-## Buffer and flags
+## Alerts, buffer and confirmation
 
-Per player and check (`CheckSettings`): a failed attack adds `1 + min(1, magnitude / 0.25)`; a passed attack removes
-`decay` (0.05). A flag is raised each time a failed attack leaves the buffer at or above `threshold` (2.5), so one
-attack can never flag. Decay is per attack, not per time. Flags go to staff with `anticheat.alerts` (rate-limited
-per player and check, `alerts.cooldown-ms`) and every flag goes to `violations.log`.
+Every failed attack is reported: a chat alert to staff with `anticheat.alerts` (orange check name) and a line in
+`violations.log` (owner requirement: every reach hit shows up). Per player and check (`CheckSettings`) a buffer
+decides whether it is **confirmed**: a failed attack adds `1 + min(1, magnitude / 0.25)`, a passed attack removes
+`decay` (0.05), and a failed attack that leaves the buffer at or above `threshold` (2.5) is confirmed (red check name
+and `!`). One attack can never be confirmed. Only confirmed violations will count towards punishment (Phase 6).
+`alerts.cooldown-ms` (default 0) can thin out chat alerts; the log always gets every one.
 
 ## Measured on the real corpus (2026-10-20)
 
-PaperSpigot 1.8.8 test server, 8–16 ms ping, default settings. `failed / flags` per check; "first flag" counts
-evaluated attacks.
+PaperSpigot 1.8.8 test server, 8–16 ms ping, default settings. `failed / confirmed` per check; "first confirmed"
+counts evaluated attacks. The first alert comes at the first hit that is measurably beyond reach (attack 1–4 for
+Vape, 13–39 for Drip, whose earlier hits stayed within 3.0).
 
-| Trace | Attacks | ReachA | ReachB | HitboxA | First flag |
+| Trace | Attacks | ReachA | ReachB | HitboxA | First confirmed |
 |---|---|---|---|---|---|
 | legit PvP, player A | 393 | 0 / 0 | 0 / 0 | 0 / 0 | none |
 | legit PvP, player B | 192 | 0 / 0 | 0 / 0 | 0 / 0 | none |

@@ -48,9 +48,13 @@ class CorpusTest {
 
     private static void check(String file, String label, String expected) throws IOException {
         long[] firstFlagAt = {-1};
+        long[] firstAlertAt = {-1};
         CombatChecks[] holder = new CombatChecks[1];
         CombatChecks checks = new CombatChecks(CheckConfig::defaults, v -> {
-            if (firstFlagAt[0] < 0) {
+            if (firstAlertAt[0] < 0) {
+                firstAlertAt[0] = holder[0].evaluatedAttacks();
+            }
+            if (firstFlagAt[0] < 0 && v.confirmed) {
                 firstFlagAt[0] = holder[0].evaluatedAttacks();
             }
         });
@@ -73,7 +77,8 @@ class CorpusTest {
         for (CheckType t : CheckType.values()) {
             summary.append(String.format(" %s %d/%d", t.id(), checks.failedAttacks(t), checks.violations(t)));
         }
-        summary.append(firstFlagAt[0] < 0 ? "; no flag" : "; first flag at attack " + firstFlagAt[0]);
+        summary.append(firstAlertAt[0] < 0 ? "; no alert" : "; first alert at attack " + firstAlertAt[0]
+                + ", first confirmed at attack " + firstFlagAt[0]);
         System.out.println(summary);
 
         assertEquals(0, notOk[0], "every attack in the corpus should be evaluable");

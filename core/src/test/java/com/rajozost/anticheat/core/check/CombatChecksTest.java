@@ -29,7 +29,9 @@ class CombatChecksTest {
     @Test
     void oneFarHitNeverFlags() {
         checks.onAttack(player, hit(5.0, 4.9, 0));
-        assertTrue(raised.isEmpty());
+        assertEquals(2, raised.size(), "ReachA and ReachB report the hit");
+        assertTrue(raised.stream().noneMatch(v -> v.confirmed), "but a single hit is never confirmed");
+        assertEquals(0, checks.violations(CheckType.REACH_A));
         assertEquals(1, checks.failedAttacks(CheckType.REACH_A));
         assertEquals(2.0, checks.buffer(CheckType.REACH_A), 1e-12);
     }
@@ -44,6 +46,7 @@ class CombatChecksTest {
         checks.onAttack(player, hit(2.5, 2.4, 0));
         assertEquals(before - CheckConfig.DEFAULT_SETTINGS.decay, checks.buffer(CheckType.REACH_A), 1e-12);
         assertEquals("ReachA", raised.get(0).check.id());
+        assertTrue(raised.stream().anyMatch(v -> v.check == CheckType.REACH_A && v.confirmed));
     }
 
     @Test
@@ -71,6 +74,7 @@ class CombatChecksTest {
         }
         assertEquals(0, checks.failedAttacks(CheckType.REACH_A));
         assertEquals(3, checks.failedAttacks(CheckType.HITBOX_A));
+        assertEquals(3, raised.size());
         assertEquals(2, checks.violations(CheckType.HITBOX_A));
     }
 

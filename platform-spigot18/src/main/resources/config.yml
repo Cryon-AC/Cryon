@@ -4,7 +4,9 @@
 #   - a failed attack adds between 1 and 2 (more the further beyond the limit), so one attack never raises a flag
 #     when threshold > 2;
 #   - a passed attack removes `decay`;
-#   - a flag (alert + violations.log line) is raised each time a failed attack leaves the buffer >= threshold.
+#   - every failed attack is shown as an alert and written to violations.log (orange check name);
+#   - when the buffer is >= threshold the alert is marked confirmed (red check name and "!"). Only confirmed
+#     violations will ever count towards punishment.
 # `margin` is extra distance (blocks) beyond the vanilla limit that still counts as a pass. The model already allows
 # for latency, interpolation and rounding, so legitimate players measure at or below the limit; 0 is the default.
 # Nothing is punished: there is no auto-ban yet (it will be added as a setting, off by default).
@@ -30,5 +32,6 @@ checks:
     margin: 0.0
 
 alerts:
-  # Minimum time between two alerts for the same player and check (every flag is still written to violations.log).
-  cooldown-ms: 2000
+  # Minimum time between two chat alerts for the same player and check; 0 = every failed attack is shown.
+  # Every failed attack is always written to violations.log.
+  cooldown-ms: 0

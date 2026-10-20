@@ -2,14 +2,20 @@ package com.rajozost.anticheat.core.check;
 
 import java.util.UUID;
 
-/** One raised violation, with the evidence that raised it. Immutable; safe to hand to other threads. */
+/**
+ * One failed attack, with its evidence. Raised for every failed attack; {@link #confirmed} says whether the check's
+ * buffer reached its threshold (only confirmed violations may ever lead to punishment). Immutable; safe to hand to
+ * other threads.
+ */
 public final class Violation {
 
     public final CheckType check;
     public final UUID player;
     public final String playerName;
-    /** Violations of this check by this player so far this session, including this one. */
+    /** Failed attacks of this check by this player so far this session, including this one. */
     public final int count;
+    /** True if the buffer is at or above the threshold: repeated, not a single failed attack. */
+    public final boolean confirmed;
     public final double buffer;
     /** How far beyond the limit the attack was (blocks of distance or of hitbox expansion). */
     public final double magnitude;
@@ -18,12 +24,13 @@ public final class Violation {
     /** Median transaction round trip at the time, or -1 if unknown. */
     public final long pingNanos;
 
-    public Violation(CheckType check, UUID player, String playerName, int count, double buffer, double magnitude,
-                     String detail, long pingNanos) {
+    public Violation(CheckType check, UUID player, String playerName, int count, boolean confirmed, double buffer,
+                     double magnitude, String detail, long pingNanos) {
         this.check = check;
         this.player = player;
         this.playerName = playerName;
         this.count = count;
+        this.confirmed = confirmed;
         this.buffer = buffer;
         this.magnitude = magnitude;
         this.detail = detail;
@@ -32,7 +39,7 @@ public final class Violation {
 
     @Override
     public String toString() {
-        return String.format("%s failed %s x%d (%s, buffer %.2f, ping %s)", playerName, check.id(), count, detail,
-                buffer, pingNanos < 0 ? "-" : String.format("%.0fms", pingNanos / 1e6));
+        return String.format("%s failed %s x%d%s (%s, buffer %.2f, ping %s)", playerName, check.id(), count,
+                confirmed ? " confirmed" : "", detail, buffer, pingNanos < 0 ? "-" : String.format("%.0fms", pingNanos / 1e6));
     }
 }

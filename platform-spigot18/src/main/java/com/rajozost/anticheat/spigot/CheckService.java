@@ -39,7 +39,7 @@ final class CheckService implements ViolationSink {
 
     private final JavaPlugin plugin;
     private volatile CheckConfig config = CheckConfig.defaults();
-    private volatile long alertCooldownNanos = TimeUnit.SECONDS.toNanos(2);
+    private volatile long alertCooldownNanos;
     private final ConcurrentHashMap<String, Long> lastAlert = new ConcurrentHashMap<>();
     private final Set<UUID> alertsMuted = ConcurrentHashMap.newKeySet();
     private final ExecutorService logWriter = Executors.newSingleThreadExecutor(r -> {
@@ -76,7 +76,7 @@ final class CheckService implements ViolationSink {
             }
         }
         config = next;
-        alertCooldownNanos = TimeUnit.MILLISECONDS.toNanos(Math.max(0L, file.getLong("alerts.cooldown-ms", 2000L)));
+        alertCooldownNanos = TimeUnit.MILLISECONDS.toNanos(Math.max(0L, file.getLong("alerts.cooldown-ms", 0L)));
     }
 
     CheckConfig config() {
@@ -133,8 +133,9 @@ final class CheckService implements ViolationSink {
         }
         lastAlert.put(key, now);
         String message = ChatColor.DARK_GRAY + "[" + ChatColor.RED + "AC" + ChatColor.DARK_GRAY + "] "
-                + ChatColor.WHITE + v.playerName + ChatColor.GRAY + " failed " + ChatColor.RED + v.check.id()
-                + ChatColor.GRAY + " x" + v.count + ChatColor.DARK_GRAY + " (" + ChatColor.GRAY + v.detail
+                + ChatColor.WHITE + v.playerName + ChatColor.GRAY + " failed "
+                + (v.confirmed ? ChatColor.RED : ChatColor.GOLD) + v.check.id()
+                + ChatColor.GRAY + " x" + v.count + (v.confirmed ? ChatColor.RED + " !" : "") + ChatColor.DARK_GRAY + " (" + ChatColor.GRAY + v.detail
                 + ChatColor.DARK_GRAY + ") " + ChatColor.GRAY + "ping "
                 + (v.pingNanos < 0 ? "-" : Math.round(v.pingNanos / 1e6) + "ms");
         Bukkit.getScheduler().runTask(plugin, () -> {
@@ -149,7 +150,7 @@ final class CheckService implements ViolationSink {
 
     private void writeLog(Violation v) {
         String line = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS").format(new Date()) + " " + v.playerName
-                + " " + v.player + " " + v.check.id() + " count=" + v.count
+                + " " + v.player + " " + v.check.id() + " count=" + v.count + " confirmed=" + v.confirmed
                 + String.format(" buffer=%.2f magnitude=%.4f ping=%s ", v.buffer, v.magnitude,
                 v.pingNanos < 0 ? "-" : String.format("%.1fms", v.pingNanos / 1e6)) + v.detail;
         logWriter.execute(() -> {
