@@ -84,6 +84,7 @@ final class Diagnostics implements CommandExecutor {
         sender.sendMessage(ChatColor.GRAY + " keep-alive RTT: " + ms(lat.lastKeepAliveRttNanos()) + " ms");
         sender.sendMessage(ChatColor.GRAY + " client tick " + ctx.self().tick() + ", tracked players "
                 + ctx.entities().size() + ", pending teleports " + ctx.pendingTeleports()
+                + ", unanswered teleports " + ctx.unansweredTeleports()
                 + ", attacks without swing " + ctx.attacksWithoutSwing());
     }
 

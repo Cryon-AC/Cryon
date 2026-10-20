@@ -50,6 +50,7 @@ public final class PlayerContext implements ConnectionEvents {
     private final double[] teleportZ = new double[TELEPORT_CAPACITY];
     private int teleportCount;
 
+    private long unansweredTeleports;
     private int swingsThisTick;
     private long attacksWithoutSwing;
 
@@ -79,8 +80,9 @@ public final class PlayerContext implements ConnectionEvents {
         boolean teleportAnswer = false;
         if (teleportCount > 0 && hasPos && hasLook && !onGround) {
             // The client answers a processed teleport immediately from the packet handler with a C06 at exactly the
-            // teleport position and onGround=false (NetHandlerPlayClient.handlePlayerPosLook).
-            if (latency.ackedSequence() > teleportSeqs[0]
+            // teleport position and onGround=false (NetHandlerPlayClient.handlePlayerPosLook). It can only do so after
+            // processing the transaction written before the teleport; the one written after it is answered later.
+            if (latency.ackedSequence() >= teleportSeqs[0]
                     && x == teleportX[0] && y == teleportY[0] && z == teleportZ[0]) {
                 teleportAnswer = true;
                 removeFirstTeleport();
@@ -131,6 +133,12 @@ public final class PlayerContext implements ConnectionEvents {
     public void clientTransaction(long nanos, int windowId, short actionId, boolean accepted) {
         if (LatencyTracker.isOwnTransaction(windowId, actionId, accepted)) {
             latency.onTransactionAck(actionId, nanos);
+            // A transaction written after a teleport is answered after the teleport answer (TCP keeps the order).
+            // If that answer never matched, the client did not answer as vanilla does; stop waiting for it.
+            while (teleportCount > 0 && latency.ackedSequence() > teleportSeqs[0]) {
+                removeFirstTeleport();
+                unansweredTeleports++;
+            }
         }
     }
 
@@ -271,6 +279,11 @@ public final class PlayerContext implements ConnectionEvents {
     /** Attacks that arrived without a swing earlier in the same client tick. */
     public long attacksWithoutSwing() {
         return attacksWithoutSwing;
+    }
+
+    /** Teleports the client processed without the exact vanilla answer (a protocol anomaly). */
+    public long unansweredTeleports() {
+        return unansweredTeleports;
     }
 
     /** Teleports sent but not yet answered by the client. */
