@@ -74,6 +74,21 @@ checks:
     threshold: 2.5
     decay: 0.002
     margin: 300.0
+  # Velocity checks judge every knockback the server sends (S12) in the client's first tick after it applied it, and
+  # only in open air (no blocks, liquids, cobwebs or ladders around). `margin` is in blocks of missing movement.
+  # See docs/checks/velocity.md.
+  VelocityA:  # the player moved up less than the vertical knockback the server sent
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+  VelocityB:  # no vanilla key input explains the player's horizontal move after knockback
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
 
 alerts:
   # Minimum time between two chat alerts for the same player and check; 0 = every failed attack is shown.

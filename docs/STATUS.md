@@ -1,5 +1,15 @@
 # Status
 
+## Velocity (in progress, own branch)
+
+- VelocityA (vertical) and VelocityB (horizontal) in `core/.../check/velocity/VelocityChecks`, documented in
+  `docs/checks/velocity.md`. The first tick after a knockback must match the velocity up to one key input, a jump and
+  the 0.6 slowdown of hitting back; judged only in open air (main-thread block check).
+- New contract events (additive): `serverEntityVelocity`, `serverExplosion`, `serverEntityEffect`,
+  `serverRemoveEntityEffect`; trace records 32-35.
+- Zero failures in 4 simulated hours across 4 network profiles; partial-knockback clients (down to 90%) confirmed.
+- Still needed: real legit traces with knockback and Vape/Drip Velocity traces.
+
 ## Timer (in progress, own branch)
 
 - TimerA (fast) and TimerB (slow) in `core/.../check/timer/TimerChecks`, documented with measured results in

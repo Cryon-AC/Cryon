@@ -41,6 +41,19 @@ Sources were read from a public MCP 1.8.9 workspace; no Mojang code is copied in
 | P6 | `S0C` spawns place the player directly at `pos / 32` with no interpolation. | `NetHandlerPlayClient.handleSpawnPlayer` |
 | P7 | Other players' motion (`S12`) does not move them on the client: `EntityOtherPlayerMP.onLivingUpdate` never calls `moveEntity`. | `EntityOtherPlayerMP.onLivingUpdate` |
 
+## Own motion (Velocity checks)
+
+| # | Fact | Where |
+|---|------|-------|
+| V1 | `S12` for the player's own entity sets `motionX/Y/Z = velocity / 8000.0D` (replacing the old motion), from the packet handler at the start of a frame. | `NetHandlerPlayClient.handleEntityVelocity`, `Entity.setVelocity` |
+| V2 | `S27` adds the packet's player motion fields to `motionX/Y/Z`. | `NetHandlerPlayClient.handleExplosion` |
+| V3 | `onLivingUpdate` zeroes motion components under `0.005D`, handles jumping, scales `moveStrafing`/`moveForward` by 0.98, then `moveEntityWithHeading` calls `moveFlying` and `moveEntity(motion)`; friction (x0.91, x slipperiness on ground) and gravity (`(motionY - 0.08) * 0.98`) are applied after the move. | `EntityLivingBase.onLivingUpdate`, `moveEntityWithHeading` |
+| V4 | `moveFlying(strafe, forward, friction)` adds `friction` along the key direction turned by the yaw (`MathHelper.sin/cos(yaw * PI / 180)`), normalised only when the input length is at least 1, so its size is at most `friction`. Friction is `getAIMoveSpeed() * 0.16277136F / (slipperiness * 0.91F)^3` on ground (0.1, x1.3 sprinting, x(1 + 0.2 per speed level); 0.13 sprinting on normal blocks) and `jumpMovementFactor` in air (0.02, 0.026 sprinting). `jump()` sets `motionY = 0.42F` (+0.1F per jump boost level) and, sprinting, subtracts `sin(yaw) * 0.2F` from x and adds `cos(yaw) * 0.2F` to z. | `Entity.moveFlying`, `EntityLivingBase.moveEntityWithHeading`, `EntityLivingBase.jump`, `EntityPlayer.onLivingUpdate` |
+| V5 | Attacking in a tick (`clickMouse`, before the player's tick in `runTick`) with knockback (sprinting or a knockback item) multiplies `motionX/Z` by 0.6 and stops sprinting; `EntityOtherPlayerMP.attackEntityFrom` returns true, so this happens on every hit on a player. | `EntityPlayer.attackTargetEntityWithCurrentItem` |
+| V6 | On a ladder or vine x/z are clamped to +-0.15 before the move; in a cobweb the move is scaled by 0.25 / 0.05; in water or lava flow is added and `moveFlying` uses 0.02. | `EntityLivingBase.moveEntityWithHeading`, `Entity.moveEntity`, `Entity.handleWaterMovement` |
+| V7 | Sneaking on the ground, `moveEntity` shortens x/z so the player does not leave an edge. | `Entity.moveEntity` |
+| V8 | Using an item scales the key input by 0.2 and sneaking by 0.3; both only shrink the acceleration. | `EntityPlayerSP.onLivingUpdate`, `MovementInputFromOptions` |
+
 ## Still to verify
 
 - Server side (PaperSpigot 1.8.8 build 445): entity tracker interval and order within a tick, and whether the scheduler task that sends the tick-start transaction runs before the tracker. The model is correct either way (it brackets with whatever transactions it sees), but tighter brackets mean fewer candidates.

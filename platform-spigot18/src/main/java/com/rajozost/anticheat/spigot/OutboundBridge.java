@@ -6,6 +6,7 @@ import com.github.retrooper.packetevents.netty.buffer.ByteBufHelper;
 import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
+import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.util.Vector3i;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerAttachEntity;
@@ -15,13 +16,16 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerCh
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerDestroyEntities;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRelativeMove;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRelativeMoveAndRotation;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityEffect;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRotation;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityTeleport;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityVelocity;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerExplosion;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerJoinGame;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerKeepAlive;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerMultiBlockChange;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerPositionAndLook;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerRemoveEntityEffect;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerRespawn;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnPlayer;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWindowConfirmation;
@@ -42,6 +46,9 @@ import com.rajozost.anticheat.core.check.wall.BlockSync;
  * another entity.
  */
 final class OutboundBridge implements PacketListener {
+
+    /** Potion ids as the 1.8 protocol numbers them. */
+    private static final ClientVersion CLIENT = ClientVersion.V_1_8;
 
     private final SessionRegistry sessions;
 
@@ -111,11 +118,34 @@ final class OutboundBridge implements PacketListener {
                 }
             }
         } else if (type == PacketType.Play.Server.EXPLOSION) {
+            WrapperPlayServerExplosion explosion = new WrapperPlayServerExplosion(event);
             if (session.wallChecks() != null) {
                 // The client removes these blocks itself when it handles the explosion.
-                for (Vector3i p : new WrapperPlayServerExplosion(event).getRecords()) {
+                for (Vector3i p : explosion.getRecords()) {
                     blockChanged(session, p.getX(), p.getY(), p.getZ(), now);
                 }
+            }
+            Vector3d motion = explosion.getKnockback();
+            sink.serverExplosion(now, (float) motion.getX(), (float) motion.getY(), (float) motion.getZ());
+            schedulePostTransaction(event, session);
+        } else if (type == PacketType.Play.Server.ENTITY_VELOCITY) {
+            WrapperPlayServerEntityVelocity velocity = new WrapperPlayServerEntityVelocity(event);
+            Vector3d v = velocity.getVelocity();
+            sink.serverEntityVelocity(now, velocity.getEntityId(), velocityShort(v.getX()), velocityShort(v.getY()),
+                    velocityShort(v.getZ()));
+            if (velocity.getEntityId() == session.context().selfEntityId()) {
+                schedulePostTransaction(event, session);
+            }
+        } else if (type == PacketType.Play.Server.ENTITY_EFFECT) {
+            WrapperPlayServerEntityEffect effect = new WrapperPlayServerEntityEffect(event);
+            if (effect.getEntityId() == session.context().selfEntityId()) {
+                sink.serverEntityEffect(now, effect.getEntityId(), effect.getPotionType().getId(CLIENT),
+                        effect.getEffectAmplifier());
+            }
+        } else if (type == PacketType.Play.Server.REMOVE_ENTITY_EFFECT) {
+            WrapperPlayServerRemoveEntityEffect effect = new WrapperPlayServerRemoveEntityEffect(event);
+            if (effect.getEntityId() == session.context().selfEntityId()) {
+                sink.serverRemoveEntityEffect(now, effect.getEntityId(), effect.getPotionType().getId(CLIENT));
             }
         } else if (type == PacketType.Play.Server.CHUNK_DATA) {
             if (session.wallChecks() != null) {
@@ -218,6 +248,11 @@ final class OutboundBridge implements PacketListener {
             session.releasePostTransaction();
             session.sendTransaction();
         }));
+    }
+
+    /** 1.8 sends velocity as shorts in 1/8000 block per tick; PacketEvents divides by 8000. */
+    private static int velocityShort(double blocksPerTick) {
+        return (int) Math.round(blocksPerTick * 8000.0D);
     }
 
     /**

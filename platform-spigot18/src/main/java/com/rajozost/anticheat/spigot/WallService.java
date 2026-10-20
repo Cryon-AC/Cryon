@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.spigot;
 
+import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import org.bukkit.World;
@@ -40,7 +41,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * The main-thread half of WallA: every tick it judges the attacks each session's {@link WallChecks} captured, with
+ * The main-thread half of WallA (and of VelocityA/B, see {@link #drainVelocity}): every tick it judges the attacks each session's {@link WallChecks} captured, with
  * a {@link BukkitBlockView} of the player's world, after queueing a mark on the player's network thread that tells
  * when the block packets written so far have been recorded. It also feeds that view what packets cannot tell yet:
  * block changes the server made in the last {@link BlockSync#WINDOW_NANOS} (their packets may not be written yet), and
@@ -53,6 +54,7 @@ final class WallService implements Listener {
     private final SessionRegistry sessions;
     private final RecentChanges recent = new RecentChanges();
     private final BukkitBlockView view = new BukkitBlockView(recent);
+    private final BukkitMotionView motionView = new BukkitMotionView(recent);
     private BukkitTask task;
 
     WallService(JavaPlugin plugin, SessionRegistry sessions) {
@@ -76,6 +78,10 @@ final class WallService implements Listener {
         long now = System.nanoTime();
         recent.prune(now);
         for (Session session : sessions.all()) {
+            VelocityChecks velocity = session.velocityChecks();
+            if (velocity != null && velocity.hasQueued()) {
+                drainVelocity(session, velocity, now);
+            }
             WallChecks checks = session.wallChecks();
             if (checks == null || !checks.hasQueued()) {
                 continue;
@@ -90,6 +96,16 @@ final class WallService implements Listener {
             view.use(player.getWorld(), session.blockSync(), now);
             checks.drain(view, now, session.serverTeleportNanos(), mark, session.markDone());
         }
+    }
+
+    private void drainVelocity(Session session, VelocityChecks velocity, long now) {
+        UUID id = session.user().getUUID();
+        Player player = id == null ? null : plugin.getServer().getPlayer(id);
+        if (player == null) {
+            return;
+        }
+        motionView.use(player, session.blockSync(), now);
+        velocity.drain(motionView);
     }
 
     // ---- teleports -------------------------------------------------------------------------------------------------

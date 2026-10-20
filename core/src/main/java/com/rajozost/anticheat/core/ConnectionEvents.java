@@ -83,4 +83,16 @@ public interface ConnectionEvents {
      * {@code vehicleId} is -1.
      */
     void serverAttachEntity(long nanos, int entityId, int vehicleId);
+
+    /** {@code S12 EntityVelocity}. Velocity as the raw protocol shorts, in 1/8000 block per tick. */
+    void serverEntityVelocity(long nanos, int entityId, int velX, int velY, int velZ);
+
+    /** {@code S27 Explosion}: only the player motion fields, which the client adds to its own motion. */
+    void serverExplosion(long nanos, float motionX, float motionY, float motionZ);
+
+    /** {@code S1D EntityEffect}; {@code effectId} is the potion id, {@code amplifier} 0 for level I. */
+    void serverEntityEffect(long nanos, int entityId, int effectId, int amplifier);
+
+    /** {@code S1E RemoveEntityEffect}. */
+    void serverRemoveEntityEffect(long nanos, int entityId, int effectId);
 }

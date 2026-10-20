@@ -138,6 +138,18 @@ public final class TraceReader {
             case TraceFormat.SERVER_ATTACH_ENTITY:
                 sink.serverAttachEntity(nanos, in.readInt(), in.readInt());
                 break;
+            case TraceFormat.SERVER_ENTITY_VELOCITY:
+                sink.serverEntityVelocity(nanos, in.readInt(), in.readShort(), in.readShort(), in.readShort());
+                break;
+            case TraceFormat.SERVER_EXPLOSION:
+                sink.serverExplosion(nanos, in.readFloat(), in.readFloat(), in.readFloat());
+                break;
+            case TraceFormat.SERVER_ENTITY_EFFECT:
+                sink.serverEntityEffect(nanos, in.readInt(), in.readUnsignedByte(), in.readByte());
+                break;
+            case TraceFormat.SERVER_REMOVE_ENTITY_EFFECT:
+                sink.serverRemoveEntityEffect(nanos, in.readInt(), in.readUnsignedByte());
+                break;
             default:
                 throw new IOException("unknown record type " + type);
         }

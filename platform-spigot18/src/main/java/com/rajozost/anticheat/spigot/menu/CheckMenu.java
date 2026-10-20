@@ -476,6 +476,8 @@ public final class CheckMenu implements Listener {
                 return Material.COMPASS;
             case "Timer":
                 return Material.WATCH;
+            case "Velocity":
+                return Material.SLIME_BALL;
             default:
                 return Material.PAPER;
         }

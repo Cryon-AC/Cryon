@@ -36,6 +36,11 @@ public final class TraceFormat {
     public static final byte SERVER_GAME_MODE = 28;
     public static final byte SERVER_JOIN_GAME = 29;
     public static final byte SERVER_ATTACH_ENTITY = 30;
+    // 31 is reserved for SERVER_CAMERA (KillAura branch).
+    public static final byte SERVER_ENTITY_VELOCITY = 32;
+    public static final byte SERVER_EXPLOSION = 33;
+    public static final byte SERVER_ENTITY_EFFECT = 34;
+    public static final byte SERVER_REMOVE_ENTITY_EFFECT = 35;
 
     private TraceFormat() {
     }

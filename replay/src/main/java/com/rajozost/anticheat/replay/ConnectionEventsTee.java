@@ -115,4 +115,28 @@ public final class ConnectionEventsTee implements ConnectionEvents {
         first.serverAttachEntity(nanos, entityId, vehicleId);
         second.serverAttachEntity(nanos, entityId, vehicleId);
     }
+
+    @Override
+    public void serverEntityVelocity(long nanos, int entityId, int velX, int velY, int velZ) {
+        first.serverEntityVelocity(nanos, entityId, velX, velY, velZ);
+        second.serverEntityVelocity(nanos, entityId, velX, velY, velZ);
+    }
+
+    @Override
+    public void serverExplosion(long nanos, float motionX, float motionY, float motionZ) {
+        first.serverExplosion(nanos, motionX, motionY, motionZ);
+        second.serverExplosion(nanos, motionX, motionY, motionZ);
+    }
+
+    @Override
+    public void serverEntityEffect(long nanos, int entityId, int effectId, int amplifier) {
+        first.serverEntityEffect(nanos, entityId, effectId, amplifier);
+        second.serverEntityEffect(nanos, entityId, effectId, amplifier);
+    }
+
+    @Override
+    public void serverRemoveEntityEffect(long nanos, int entityId, int effectId) {
+        first.serverRemoveEntityEffect(nanos, entityId, effectId);
+        second.serverRemoveEntityEffect(nanos, entityId, effectId);
+    }
 }

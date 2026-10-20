@@ -23,7 +23,11 @@ public enum CheckType {
     /** The client ran more ticks than 20 per second of its own clock allow. */
     TIMER_A("Timer", "A", "client ticks faster than 20 per second"),
     /** The client ran fewer ticks than 20 per second while it kept processing packets. */
-    TIMER_B("Timer", "B", "client ticks slower than 20 per second");
+    TIMER_B("Timer", "B", "client ticks slower than 20 per second"),
+    /** The client moved up less than the vertical velocity the server set, in open air. */
+    VELOCITY_A("Velocity", "A", "took less vertical knockback than sent"),
+    /** No vanilla input explains the client's horizontal move after the server set its velocity, in open air. */
+    VELOCITY_B("Velocity", "B", "took less horizontal knockback than sent");
 
     private final String family;
     private final String letter;
