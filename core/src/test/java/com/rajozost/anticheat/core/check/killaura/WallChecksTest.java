@@ -1,0 +1,269 @@
+package com.rajozost.anticheat.core.check.killaura;
+
+import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckSettings;
+import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.Violation;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * KillAuraH end to end: the player at (0.5, 64, 0.5) attacks a target at (3.5, 64, 0.5); a wall of full blocks is the
+ * layer x = {@link #wallX} when {@link #wall} is set, and counts only for attacks after the client answered transaction
+ * {@link #wallSentAfter} and until {@link #wallChanged} (a change the view learned of).
+ */
+class WallChecksTest {
+
+    private static final long MS = 1_000_000L;
+    private static final int TARGET = 7;
+    private static final int FAR_TARGET = 8;
+
+    private final PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
+    private final List<Violation> raised = new ArrayList<>();
+    private CheckConfig config = CheckConfig.defaults();
+    private final WallChecks checks = new WallChecks(() -> config, raised::add);
+    private boolean wall = true;
+    private int wallX = 2;
+    private long wallSentAfter;
+    private boolean wallChanged;
+    private final BlockView blocks = (x, y, z, acked) -> wall && !wallChanged && acked > wallSentAfter
+            && x == wallX && y >= 60 && y <= 70 && z >= -5 && z <= 5;
+    private long now;
+    private long mark;
+    private short nextTransaction = -3;
+
+    WallChecksTest() {
+        ctx.addAttackListener(checks);
+        ctx.addTickListener(checks);
+        ctx.serverJoinGame(now, 1);
+        ctx.serverPlayerPosLook(now, 0.5, 64, 0.5, -90F, 0F, 0);
+        ctx.clientFlying(now += MS, true, 0.5, 64, 0.5, true, -90F, 0F, false);
+        ctx.serverTransaction(now += MS, 0, (short) -1, false);
+        ctx.serverSpawnPlayer(now, TARGET, 112, 64 * 32, 16);
+        // 5.6 blocks away: within creative reach, beyond the creative block trace.
+        ctx.serverSpawnPlayer(now, FAR_TARGET, 196, 64 * 32, 16);
+        ctx.serverTransaction(now, 0, (short) -2, false);
+        ctx.clientTransaction(now += MS, 0, (short) -1, true);
+        ctx.clientTransaction(now, 0, (short) -2, true);
+        // Well past the join teleport's grace period.
+        for (int i = 0; i < 80; i++) {
+            tick();
+        }
+    }
+
+    private void tick() {
+        ctx.clientFlying(now += 50 * MS, true, 0.5, 64, 0.5, true, -90F, 0F, true);
+    }
+
+    private void attack() {
+        attack(TARGET);
+    }
+
+    private void attack(int target) {
+        ctx.clientSwing(now += MS);
+        ctx.clientAttack(now += MS, target);
+        tick();
+    }
+
+    /** Two drains a tick apart, every mark run at once: the first finds walls, the second confirms them. */
+    private void drain(long at) {
+        drain(at, WallChecks.NEVER);
+    }
+
+    private void drain(long at, long serverTeleportNanos) {
+        checks.drain(blocks, at, serverTeleportNanos, ++mark, mark);
+        checks.drain(blocks, at + 50 * MS, serverTeleportNanos, ++mark, mark);
+    }
+
+    private void creative() {
+        short id = nextTransaction--;
+        ctx.serverTransaction(now, 0, id, false);
+        ctx.serverGameMode(now, ConnectionEvents.GAME_MODE_CREATIVE);
+        ctx.serverTransaction(now, 0, nextTransaction--, false);
+        ctx.clientTransaction(now += MS, 0, id, true);
+        ctx.clientTransaction(now, 0, (short) (id - 1), true);
+    }
+
+    @Test
+    void attackThroughAWallFails() {
+        attack();
+        attack();
+        drain(now + WallChecks.SETTLE_NANOS);
+        assertEquals(2, checks.judged());
+        assertEquals(2, checks.failures());
+        assertTrue(raised.get(0).detail.contains("x=2 (+)"), raised.get(0).detail);
+        assertTrue(raised.get(1).confirmed);
+    }
+
+    @Test
+    void openLineOfSightPasses() {
+        wall = false;
+        attack();
+        drain(now + WallChecks.SETTLE_NANOS);
+        assertEquals(1, checks.judged());
+        assertTrue(raised.isEmpty());
+    }
+
+    @Test
+    void attacksWaitUntilTheySettled() {
+        attack();
+        long arrival = now - 50 * MS;
+        for (int i = 0; i < 3; i++) {
+            checks.drain(blocks, arrival + WallChecks.SETTLE_NANOS - 1, WallChecks.NEVER, ++mark, mark);
+        }
+        assertEquals(0, checks.judged());
+        drain(arrival + WallChecks.SETTLE_NANOS);
+        assertEquals(1, checks.judged());
+    }
+
+    @Test
+    void aWallIsConfirmedOnlyAfterTheNextDrainsMarkHasRun() {
+        attack();
+        long at = now + WallChecks.SETTLE_NANOS;
+        checks.drain(blocks, at, WallChecks.NEVER, 1, 1);
+        // The mark queued on this drain has not run on the network thread yet.
+        checks.drain(blocks, at + 50 * MS, WallChecks.NEVER, 2, 1);
+        assertTrue(checks.hasQueued());
+        assertEquals(0, checks.judged());
+        checks.drain(blocks, at + 100 * MS, WallChecks.NEVER, 3, 2);
+        assertEquals(1, checks.judged());
+        assertEquals(1, checks.failures());
+        assertFalse(checks.hasQueued());
+    }
+
+    @Test
+    void aWallTheClientLearnedOfOnlyAfterTheFirstLookPasses() {
+        // A plugin set the wall without an event; its block packet was recorded after the first drain had seen it.
+        attack();
+        long at = now + WallChecks.SETTLE_NANOS;
+        checks.drain(blocks, at, WallChecks.NEVER, 1, 1);
+        wallChanged = true;
+        checks.drain(blocks, at + 50 * MS, WallChecks.NEVER, 2, 2);
+        assertEquals(1, checks.judged());
+        assertEquals(0, checks.failures());
+    }
+
+    @Test
+    void onlyTheWallFoundFirstCanConfirm() {
+        attack();
+        long at = now + WallChecks.SETTLE_NANOS;
+        checks.drain(blocks, at, WallChecks.NEVER, 1, 1);
+        // The first wall is gone and another one stands now; its packets may not be recorded yet.
+        wallX = 3;
+        checks.drain(blocks, at + 50 * MS, WallChecks.NEVER, 2, 2);
+        assertEquals(1, checks.judged());
+        assertEquals(0, checks.failures());
+    }
+
+    @Test
+    void attacksNearAPlatformTeleportAreDropped() {
+        attack();
+        drain(now + WallChecks.SETTLE_NANOS, now - WallChecks.GRACE_NANOS / 2);
+        attack();
+        drain(now + WallChecks.SETTLE_NANOS, now + 10 * MS);
+        assertEquals(0, checks.judged());
+        assertTrue(raised.isEmpty());
+    }
+
+    @Test
+    void aTeleportBeforeTheConfirmationDropsTheProof() {
+        attack();
+        long at = now + WallChecks.SETTLE_NANOS;
+        checks.drain(blocks, at, WallChecks.NEVER, 1, 1);
+        checks.drain(blocks, at + 50 * MS, at, 2, 2);
+        assertEquals(0, checks.judged());
+        assertFalse(checks.hasQueued());
+    }
+
+    @Test
+    void attacksAfterAServerRotationWaitForTheGracePeriod() {
+        ctx.serverPlayerPosLook(now, 0.5, 64, 0.5, -90F, 0F, 0x18);
+        short id = nextTransaction--;
+        ctx.serverTransaction(now, 0, id, false);
+        ctx.clientFlying(now += MS, true, 0.5, 64, 0.5, true, -90F, 0F, false);
+        ctx.clientTransaction(now += MS, 0, id, true);
+        tick();
+        attack();
+        drain(now + WallChecks.SETTLE_NANOS);
+        assertEquals(0, checks.judged());
+        while (now < WallChecks.GRACE_NANOS * 3) {
+            tick();
+        }
+        attack();
+        drain(now + WallChecks.SETTLE_NANOS);
+        assertEquals(1, checks.judged());
+        assertEquals(1, checks.failures());
+    }
+
+    @Test
+    void creativeAttacksWithinTheCreativeBlockTraceFail() {
+        creative();
+        attack();
+        drain(now + WallChecks.SETTLE_NANOS);
+        assertEquals(1, checks.judged());
+        assertEquals(1, checks.failures());
+    }
+
+    @Test
+    void creativeAttacksBeyondTheCreativeBlockTracePass() {
+        creative();
+        attack(FAR_TARGET);
+        drain(now + WallChecks.SETTLE_NANOS);
+        assertEquals(1, checks.judged());
+        assertTrue(raised.isEmpty());
+    }
+
+    @Test
+    void survivalAttacksOnAFarTargetFail() {
+        // Not a vanilla hit at all (beyond 3 blocks), and the 4.5 block trace would have hit the wall.
+        attack(FAR_TARGET);
+        drain(now + WallChecks.SETTLE_NANOS);
+        assertEquals(1, checks.failures());
+    }
+
+    @Test
+    void blocksTheClientMayNotHaveHadDoNotCount() {
+        // The wall was sent after the client's last answered transaction: it may not have been on its screen yet.
+        wallSentAfter = ctx.latency().ackedSequence();
+        attack();
+        drain(now + WallChecks.SETTLE_NANOS);
+        assertEquals(1, checks.judged());
+        assertEquals(0, checks.failures());
+        short id = nextTransaction--;
+        ctx.serverTransaction(now, 0, id, false);
+        ctx.clientTransaction(now += MS, 0, id, true);
+        attack();
+        drain(now + WallChecks.SETTLE_NANOS);
+        assertEquals(1, checks.failures());
+    }
+
+    @Test
+    void disabledCheckIsNotJudged() {
+        config = config.with(CheckType.KILLAURA_H, new CheckSettings(false, true, 2.5D, 0.05D, 0.0D));
+        attack();
+        drain(now + WallChecks.SETTLE_NANOS);
+        assertEquals(0, checks.judged());
+    }
+
+    @Test
+    void clearDropsQueuedAttacks() {
+        attack();
+        checks.clear();
+        drain(now + WallChecks.SETTLE_NANOS);
+        assertEquals(0, checks.judged());
+        attack();
+        checks.drain(blocks, now + WallChecks.SETTLE_NANOS, WallChecks.NEVER, ++mark, mark);
+        assertTrue(checks.hasQueued());
+        checks.clear();
+        assertFalse(checks.hasQueued());
+    }
+}

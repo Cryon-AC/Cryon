@@ -12,6 +12,14 @@ public enum CheckType {
     REACH_B("Reach", "B", "nearest-point distance beyond reach"),
     /** No legitimate look ray hits the target's vanilla hitbox. */
     HITBOX_A("Hitbox", "A", "look ray misses the hitbox"),
+    /** Attack packets in an order the 1.8.9 client never sends: no arm swing, after sprint/sneak, or after the tick. */
+    KILLAURA_A("KillAura", "A", "attack packet order a vanilla client never sends"),
+    /** Two different players attacked in one client tick, with no single look ray hitting both. */
+    KILLAURA_B("KillAura", "B", "two targets attacked in one tick"),
+    /** Rotations in combat that are not whole mouse steps, while the player's other rotations are. */
+    KILLAURA_D("KillAura", "D", "combat rotation not made by a mouse"),
+    /** Every line of sight from the eye to the target crosses a solid block. */
+    KILLAURA_H("KillAura", "H", "attack through a solid wall"),
     /** The client ran more ticks than 20 per second of its own clock allow. */
     TIMER_A("Timer", "A", "client ticks faster than 20 per second"),
     /** The client ran fewer ticks than 20 per second while it kept processing packets. */

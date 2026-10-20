@@ -9,6 +9,19 @@
   traces sped up 1-10% are detected (1%: 15-26 s to the first alert, 10%: 1-7 s).
 - Still needed: real high-ping / low-fps legit traces, a real timer client trace, live check on the test server.
 
+## KillAura (in progress, own branch)
+
+- KillAuraA (packet order: no swing, after sprint/sneak, after the tick), KillAuraB (two targets in one tick),
+  KillAuraD (combat rotations that are not whole mouse steps) and KillAuraH (hits through solid walls, judged on the
+  main thread against the blocks the client had), documented with measured results in `docs/checks/killaura.md`.
+  KillAuraC (aim geometry) is left to HitboxA.
+- Zero failures on every legit trace (corpus plus the owner's two lag traces) and in 8 simulated hours across 21 hostile
+  profiles. Simulated auras: A and B confirmed within 1 s of the first fight, D within 15 s. On the real Vape v4
+  traces B confirms the two-target tests; the low-angle and wall tests are caught by HitboxA (Vape sent vanilla packet
+  order and no rotations of its own).
+- Still needed: a live test of KillAuraH on the server, a real trace of a rotating aura, and a click-pattern check for
+  auras that only hit what is under the crosshair.
+
 ## Phase 2 — Reach and Hitbox (in progress)
 
 ### Done

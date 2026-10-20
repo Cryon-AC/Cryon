@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
+import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import org.junit.jupiter.api.DynamicTest;
@@ -25,7 +26,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Replays every real trace in {@code corpus/corpus.tsv} through the core and the default checks. Legit traces must
  * not fail a single attack in any check (any failure is a model bug, never a threshold to raise); cheat traces must
- * raise violations in their expected checks. No trace in the corpus used a timer, so no trace may fail a timer check.
+ * raise violations in their expected checks. Only the timer traces used a timer, so no other trace may fail a timer
+ * check. KillAuraH needs the world's blocks, which traces do not carry, so it is not replayed.
  */
 class CorpusTest {
 
@@ -61,18 +63,25 @@ class CorpusTest {
         });
         holder[0] = checks;
         TimerChecks timer = new TimerChecks(CheckConfig::defaults, v -> { });
+        KillAuraChecks killAura = new KillAuraChecks(CheckConfig::defaults, v -> { });
         int[] notOk = new int[1];
         int[] cancelled = new int[1];
+        boolean[] stateKnown = new boolean[1];
         try (InputStream in = new BufferedInputStream(resource(file))) {
             TraceReader reader = new TraceReader(in);
             PlayerContext ctx = new PlayerContext(reader.uuid(), reader.playerName());
             ctx.addAttackListener((p, a) -> {
-                if (a.status != AttackResult.Status.OK) {
+                // A trace started mid-session knows the attacker's position and look only once packets carried them.
+                if (a.status != AttackResult.Status.OK
+                        && !(a.status == AttackResult.Status.NO_ATTACKER_STATE && !stateKnown[0])) {
                     notOk[0]++;
                 }
             });
+            ctx.addTickListener((p, nanos) -> stateKnown[0] |= p.self().hasPosition() && p.self().hasLook());
             ctx.addAttackListener(checks);
             ctx.addTickListener(timer);
+            ctx.addAttackListener(killAura);
+            ctx.addTickListener(killAura);
             reader.replay(new ConnectionEventsTee(ctx, new NoOpConnectionEvents() {
                 @Override
                 public void clientAttack(long nanos, int entityId) {
@@ -90,7 +99,9 @@ class CorpusTest {
         for (CheckType t : CheckType.values()) {
             if (t.family().equals("Timer")) {
                 summary.append(String.format(" %s %d/%d", t.id(), timer.failedTicks(t), timer.violations(t)));
-            } else {
+            } else if (KillAuraChecks.judges(t)) {
+                summary.append(String.format(" %s %d/%d", t.id(), killAura.failures(t), killAura.violations(t)));
+            } else if (t != CheckType.KILLAURA_H) {
                 summary.append(String.format(" %s %d/%d", t.id(), checks.failedAttacks(t), checks.violations(t)));
             }
         }
@@ -109,16 +120,18 @@ class CorpusTest {
         if (label.equals("legit")) {
             assertEquals(0, cancelled[0], "a legit attack would have been cancelled");
             for (CheckType t : CheckType.values()) {
-                if (t.family().equals("Timer")) {
+                if (t.family().equals("Timer") || t == CheckType.KILLAURA_H) {
                     continue;
                 }
-                assertEquals(0, checks.failedAttacks(t), t.id() + " failed a legit attack");
+                long failed = KillAuraChecks.judges(t) ? killAura.failures(t) : checks.failedAttacks(t);
+                assertEquals(0, failed, t.id() + " failed legit play");
             }
         } else {
             for (String id : expected.split(",")) {
                 CheckType t = CheckType.byId(id);
                 assertNotNull(t, id);
-                int raised = t.family().equals("Timer") ? timer.violations(t) : checks.violations(t);
+                int raised = t.family().equals("Timer") ? timer.violations(t)
+                        : KillAuraChecks.judges(t) ? killAura.violations(t) : checks.violations(t);
                 assertTrue(raised > 0, t.id() + " raised no violation");
             }
         }

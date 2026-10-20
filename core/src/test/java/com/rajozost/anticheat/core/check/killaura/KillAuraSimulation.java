@@ -1,0 +1,823 @@
+package com.rajozost.anticheat.core.check.killaura;
+
+import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.geometry.Aabb;
+import com.rajozost.anticheat.geometry.Intersections;
+import com.rajozost.anticheat.geometry.LookVector;
+import com.rajozost.anticheat.geometry.Vec3;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+
+/**
+ * Frame-level simulation of a 1.8.9 client fighting other players, for the KillAura checks. Produces the server-side
+ * wire log of one connection ({@link ConnectionEvents} calls in arrival or write order), following the client's code
+ * (docs/reference/client-1.8.9.md):
+ * <ul>
+ *   <li>A frame first handles every server packet that has arrived (transactions are answered, teleports applied and
+ *       answered with a C06 at the new position, a respawn replaces the player and turns it to yaw -180), then runs
+ *       the ticks {@code Minecraft.Timer} grants, then renders. Rendering applies the mouse: integer counts times the
+ *       sensitivity factor, rounded to float in every frame ({@code EntityRenderer.updateCameraAndRender},
+ *       {@code Entity.setAngles}), or the smoothed camera (cinematic, OptiFine zoom) with its {@code MouseFilter}
+ *       updated once per tick and scaled by the partial tick in every frame.</li>
+ *   <li>A tick computes the mouse-over first (head yaw of the previous tick, live pitch, reach 3), handles the clicks
+ *       ({@code C0A} then {@code C02} for each; an attack while sprinting stops the sprint), updates the camera filter,
+ *       and sends the sprint change and the flying packet ({@code C03}-{@code C06} by what changed; position at least
+ *       every 20 ticks).</li>
+ *   <li>Both directions are in-order streams with latency and jitter.</li>
+ * </ul>
+ * The player alternates calm periods (looking around) and fights (aiming at the player in front and clicking). An
+ * {@link Aura} replaces parts of this the way cheat clients do. The server writes one transaction per tick and the
+ * teleports and respawns of the profile.
+ */
+final class KillAuraSimulation {
+
+    enum Aura {
+        /** A legitimate client. */
+        NONE,
+        /** Attacks without the arm swing. */
+        NO_SWING,
+        /** Attacks after the tick's flying packet ("post" aura). */
+        POST,
+        /** Sends a sprint stop and start right before every attack (keep-sprint, super knockback). */
+        SPRINT_RESET,
+        /** Attacks the player in front and the one behind in the same tick. */
+        MULTI,
+        /**
+         * Attacks two players standing in one line in front in the same tick, whenever the crosshair ray passes through
+         * both ("piercing"); no failure expected, since one look ray hits both.
+         */
+        MULTI_ALIGNED,
+        /** Turns the camera exactly onto the target in every tick of a fight and attacks in the movement event. */
+        ROTATE_VISIBLE,
+        /** Sends the aim rotation in the flying packet only; the camera stays with the mouse. */
+        ROTATE_SILENT,
+        /** Like {@link #ROTATE_VISIBLE}, but rounds every turn to whole mouse steps ("GCD fix"). */
+        ROTATE_GCD
+    }
+
+    static final class Profile {
+        String name = "default";
+        double durationMs = 120_000;
+        double pingMs = 40;
+        double jitterMs = 10;
+        double fps = 120;
+        double fpsJitter = 0.3;
+        /** Chance per second of a frame that takes 100-400 ms (several ticks in one frame). */
+        double stutterPerSecond = 0.05;
+        float sensitivity = 0.5F;
+        double cps = 9;
+        /** Each fight lasts between these, uniformly. */
+        double fightMinMs = 2000;
+        double fightMaxMs = 6000;
+        float startYaw;
+        boolean sprint = true;
+        /** Cinematic camera (F8) the whole time. */
+        boolean cinematic;
+        /** Chance per second, during fights, of switching the cinematic camera on for 0.5-3 s. */
+        double cinematicInFightPerSecond;
+        /** Chance per second of an OptiFine zoom (smoothed camera, filters reset on release) for 0.2-2 s. */
+        double zoomPerSecond;
+        /** Chance per second of a zoom that scales the mouse by a quarter instead of smoothing it, for 0.2-2 s. */
+        double scaledZoomPerSecond;
+        /** Chance per minute, outside fights, of opening the options for 1-3 s and picking another sensitivity. */
+        double sensitivityChangesPerMinute;
+        /** Chance per second of a server teleport (S08) with a random rotation, absolute or relative. */
+        double teleportPerSecond;
+        /** Time of a respawn (S07 then S08), or negative for none. */
+        double respawnAtMs = -1;
+        Aura aura = Aura.NONE;
+
+        Profile named(String n) {
+            name = n;
+            return this;
+        }
+
+        Profile aura(Aura a) {
+            aura = a;
+            return this;
+        }
+
+        @Override
+        public String toString() {
+            return name;
+        }
+    }
+
+    /** What the simulated client did. */
+    static final class Stats {
+        long frames;
+        long ticks;
+        long attacks;
+        long fightTicks;
+        long smoothedFrames;
+        long scaledFrames;
+        long teleports;
+        long sensitivityChanges;
+        long rotatedTicks;
+        /** Start of the first fight, in seconds from the join. */
+        double firstFightSeconds;
+    }
+
+    static final int SELF_ID = 1;
+    static final int FRONT_ID = 10;
+    static final int BACK_ID = 11;
+
+    private static final double REACH = 3.0D;
+    private static final double EYE = (double) 1.62F;
+    private static final double STRAFE = 0.6D;
+    private static final double STRAFE_PERIOD_TICKS = 60.0D;
+    private static final int RELATIVE_YAW = 0x08;
+    private static final int RELATIVE_PITCH = 0x10;
+
+    private interface WireEvent {
+        void apply(ConnectionEvents sink, long nanos);
+    }
+
+    private static final class Timed {
+        final double t;
+        final long order;
+        final WireEvent event;
+
+        Timed(double t, long order, WireEvent event) {
+            this.t = t;
+            this.order = order;
+            this.event = event;
+        }
+    }
+
+    private static final int S_TX = 0;
+    private static final int S_POSLOOK = 1;
+    private static final int S_RESPAWN = 2;
+    private static final int S_SPAWN = 3;
+
+    private static final class Down {
+        final double arrival;
+        final int type;
+        final short txId;
+        final int entityId;
+        final double x;
+        final double y;
+        final double z;
+        final float yaw;
+        final float pitch;
+        final int flags;
+
+        Down(double arrival, int type, short txId, int entityId, double x, double y, double z, float yaw, float pitch,
+             int flags) {
+            this.arrival = arrival;
+            this.type = type;
+            this.txId = txId;
+            this.entityId = entityId;
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.yaw = yaw;
+            this.pitch = pitch;
+            this.flags = flags;
+        }
+    }
+
+    private static final class MouseFilter {
+        private float a;
+        private float b;
+        private float c;
+
+        /** {@code MouseFilter.smooth}, 1.8.9. */
+        float smooth(float in, float k) {
+            a += in;
+            in = (a - b) * k;
+            c += (in - c) * 0.5F;
+            if (in > 0.0F && in > c || in < 0.0F && in < c) {
+                in = c;
+            }
+            b += in;
+            return in;
+        }
+    }
+
+    private final Profile p;
+    private final Random rnd;
+    private final Stats stats = new Stats();
+    private final List<Timed> wire = new ArrayList<>();
+    private final List<Down> down = new ArrayList<>();
+    private long order;
+    private double lastDown;
+    private double lastUp;
+
+    // Fights and clicks, generated up front: [start, end) in ms, click times in ms.
+    private final List<double[]> fights = new ArrayList<>();
+    private final List<Double> clicks = new ArrayList<>();
+    private int nextClick;
+    private double currentFrame;
+
+    // Client player.
+    private double x;
+    private double y = 64.0D;
+    private double z;
+    private double strafeCenterX;
+    private float yaw;
+    private float pitch;
+    private float yawHead;
+    private boolean sprinting;
+    private boolean serverSprintState;
+    private double lastReportedX;
+    private double lastReportedY;
+    private double lastReportedZ;
+    private float lastReportedYaw;
+    private float lastReportedPitch;
+    private int positionUpdateTicks;
+    private long tickIndex;
+    private int presses;
+    private float sensitivity;
+    private double guiUntil = -1;
+
+    // Client view of the other players: FRONT and BACK, null until spawned.
+    private final double[][] view = new double[2][];
+    private final double[][] serverPositions = new double[2][];
+
+    // Camera.
+    private boolean cinematicKey;
+    private double cinematicUntil = -1;
+    private boolean zoom;
+    private double zoomUntil = -1;
+    private boolean scaledZoom;
+    private double scaledZoomUntil = -1;
+    private MouseFilter filterX = new MouseFilter();
+    private MouseFilter filterY = new MouseFilter();
+    private float smoothCamYaw;
+    private float smoothCamPitch;
+    private float smoothCamPartialTicks;
+    private float smoothCamFilterX;
+    private float smoothCamFilterY;
+
+    // Timer.
+    private float elapsedPartialTicks;
+    private double lastTimerMs;
+
+    // Hand: mouse position in counts, driven towards a desired view.
+    private double handX;
+    private double handY;
+    private double desiredYaw;
+    private double desiredPitch;
+    private double nextGlance;
+    private double aimNoiseYaw;
+    private double aimNoisePitch;
+    private float auraYawNoise;
+    private float auraPitchNoise;
+
+    private final Aabb box = new Aabb();
+    private final Vec3 look = new Vec3();
+
+    KillAuraSimulation(Profile profile, long seed) {
+        this.p = profile;
+        this.rnd = new Random(seed);
+        this.sensitivity = profile.sensitivity;
+    }
+
+    Stats stats() {
+        return stats;
+    }
+
+    /** Runs the simulation and replays the server-side wire log into {@code sink}. */
+    void run(ConnectionEvents sink) {
+        boolean aligned = p.aura == Aura.MULTI_ALIGNED;
+        serverPositions[0] = new double[]{0.0D, 64.0D, aligned ? 1.6D : 2.2D};
+        serverPositions[1] = new double[]{0.0D, 64.0D, aligned ? 2.5D : -2.2D};
+        schedule();
+        server();
+        client();
+        wire.sort((a, b) -> a.t != b.t ? Double.compare(a.t, b.t) : Long.compare(a.order, b.order));
+        for (Timed e : wire) {
+            e.event.apply(sink, (long) (e.t * 1_000_000.0D));
+        }
+    }
+
+    // ---- schedule -------------------------------------------------------------------------------------------------
+
+    private void schedule() {
+        double t = 4000.0D + rnd.nextDouble() * 2000.0D;
+        while (t < p.durationMs - 3000.0D) {
+            double end = t + p.fightMinMs + rnd.nextDouble() * (p.fightMaxMs - p.fightMinMs);
+            if (fights.isEmpty()) {
+                stats.firstFightSeconds = t / 1000.0D;
+            }
+            fights.add(new double[]{t, end});
+            double c = t + rnd.nextDouble() * 150.0D;
+            while (c < end) {
+                clicks.add(c);
+                c += Math.max(40.0D, -Math.log(1.0D - rnd.nextDouble()) * 1000.0D / p.cps);
+            }
+            t = end + 1500.0D + rnd.nextDouble() * 2500.0D;
+        }
+    }
+
+    private boolean fighting(double t) {
+        for (double[] f : fights) {
+            if (t >= f[0] && t < f[1]) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // ---- server ---------------------------------------------------------------------------------------------------
+
+    private void server() {
+        write(0.0D, (s, n) -> {
+            s.serverJoinGame(n, SELF_ID);
+            s.serverGameMode(n, ConnectionEvents.GAME_MODE_SURVIVAL);
+        });
+        posLook(0.0D, 0.0D, 64.0D, 0.0D, p.startYaw, 0.0F, 0);
+        int k = 0;
+        boolean respawned = false;
+        double spawnAt = 300.0D;
+        double nextTeleport = p.teleportPerSecond > 0 ? 3000.0D + exp(1000.0D / p.teleportPerSecond) : Double.MAX_VALUE;
+        for (double s = 50.0D; s < p.durationMs; s += 50.0D) {
+            tx(s, k++);
+            if (s == spawnAt) {
+                for (int i = 0; i < 2; i++) {
+                    spawn(s, i);
+                }
+                tx(s, k++);
+            }
+            if (p.respawnAtMs >= 0 && !respawned && s >= p.respawnAtMs) {
+                respawned = true;
+                write(s, (sink, n) -> {
+                    sink.serverRespawn(n);
+                    sink.serverGameMode(n, ConnectionEvents.GAME_MODE_SURVIVAL);
+                });
+                down(s, S_RESPAWN, (short) 0, 0, 0, 0, 0, 0, 0, 0);
+                posLook(s, 0.5D, 64.0D, 0.0D, (float) (rnd.nextDouble() * 360.0D - 180.0D), 0.0F, 0);
+                spawnAt = s + 300.0D;
+            }
+            if (s >= nextTeleport) {
+                nextTeleport = s + exp(1000.0D / p.teleportPerSecond);
+                double tx = 0.5D * (rnd.nextDouble() - 0.5D);
+                if (rnd.nextBoolean()) {
+                    // Rotation relative, e.g. a setback that keeps where the player looks (or turns it a little).
+                    float dYaw = rnd.nextBoolean() ? 0.0F : (float) (rnd.nextGaussian() * 30.0D);
+                    posLook(s, tx, 64.0D, 0.0D, dYaw, 0.0F, RELATIVE_YAW | RELATIVE_PITCH);
+                } else {
+                    posLook(s, tx, 64.0D, 0.0D, (float) (rnd.nextDouble() * 360.0D - 180.0D),
+                            (float) (rnd.nextDouble() * 60.0D - 30.0D), 0);
+                }
+            }
+        }
+    }
+
+    private void tx(double t, int k) {
+        short id = (short) -(1 + k % 32767);
+        write(t, (s, n) -> s.serverTransaction(n, 0, id, false));
+        down(t, S_TX, id, 0, 0, 0, 0, 0, 0, 0);
+    }
+
+    private void spawn(double t, int i) {
+        int id = i == 0 ? FRONT_ID : BACK_ID;
+        double[] pos = serverPositions[i];
+        int fx = (int) Math.floor(pos[0] * 32.0D);
+        int fy = (int) Math.floor(pos[1] * 32.0D);
+        int fz = (int) Math.floor(pos[2] * 32.0D);
+        write(t, (s, n) -> s.serverSpawnPlayer(n, id, fx, fy, fz));
+        down(t, S_SPAWN, (short) 0, id, fx / 32.0D, fy / 32.0D, fz / 32.0D, 0, 0, 0);
+    }
+
+    private void posLook(double t, double px, double py, double pz, float pyaw, float ppitch, int flags) {
+        write(t, (s, n) -> s.serverPlayerPosLook(n, px, py, pz, pyaw, ppitch, flags));
+        down(t, S_POSLOOK, (short) 0, 0, px, py, pz, pyaw, ppitch, flags);
+    }
+
+    private void write(double t, WireEvent e) {
+        wire.add(new Timed(t, order++, e));
+    }
+
+    private void down(double t, int type, short txId, int entityId, double px, double py, double pz, float pyaw,
+                      float ppitch, int flags) {
+        double arrival = Math.max(lastDown, t + oneWay());
+        lastDown = arrival;
+        down.add(new Down(arrival, type, txId, entityId, px, py, pz, pyaw, ppitch, flags));
+    }
+
+    private void up(double t, WireEvent e) {
+        double arrival = Math.max(lastUp, t + oneWay());
+        lastUp = arrival;
+        wire.add(new Timed(arrival, order++, e));
+    }
+
+    private double oneWay() {
+        return p.pingMs / 2.0D + rnd.nextDouble() * p.jitterMs;
+    }
+
+    private double exp(double meanMs) {
+        return -Math.log(1.0D - rnd.nextDouble()) * meanMs;
+    }
+
+    // ---- client: frames -------------------------------------------------------------------------------------------
+
+    private void client() {
+        double t = 100.0D;
+        lastTimerMs = t;
+        int next = 0;
+        cinematicKey = p.cinematic;
+        yaw = p.startYaw;
+        desiredYaw = yaw;
+        double lastFrame = t;
+        while (t < p.durationMs) {
+            stats.frames++;
+            currentFrame = t;
+            // Packet handlers run first (scheduled tasks), before the frame's ticks.
+            while (next < down.size() && down.get(next).arrival <= t) {
+                handle(down.get(next++), t);
+            }
+            double elapsed = Math.min(1.0D, Math.max(0.0D, (t - lastTimerMs) / 1000.0D));
+            lastTimerMs = t;
+            elapsedPartialTicks = (float) ((double) elapsedPartialTicks + elapsed * 20.0D);
+            int ticks = (int) elapsedPartialTicks;
+            elapsedPartialTicks -= (float) ticks;
+            ticks = Math.min(ticks, 10);
+            while (nextClick < clicks.size() && clicks.get(nextClick) <= t) {
+                if (t >= guiUntil) {
+                    presses++;
+                }
+                nextClick++;
+            }
+            for (int i = 0; i < ticks; i++) {
+                tick(t);
+            }
+            render(t, t - lastFrame, elapsedPartialTicks);
+            lastFrame = t;
+            double frame = 1000.0D / p.fps * (1.0D + (rnd.nextDouble() * 2.0D - 1.0D) * p.fpsJitter);
+            if (rnd.nextDouble() < p.stutterPerSecond * frame / 1000.0D) {
+                frame = 100.0D + rnd.nextDouble() * 300.0D;
+            }
+            t += frame;
+        }
+    }
+
+    private void handle(Down d, double t) {
+        switch (d.type) {
+            case S_TX:
+                up(t, (s, n) -> s.clientTransaction(n, 0, d.txId, true));
+                break;
+            case S_POSLOOK: {
+                // NetHandlerPlayClient.handlePlayerPosLook: position absolute here, rotation absolute or relative,
+                // then setRotation wraps it (% 360), and the answer is sent at once with onGround false. The
+                // lastReported fields are not touched, so the next tick reports the change again.
+                stats.teleports++;
+                x = d.x;
+                y = d.y;
+                z = d.z;
+                strafeCenterX = x - STRAFE * Math.sin(2.0D * Math.PI * tickIndex / STRAFE_PERIOD_TICKS);
+                float newYaw = (d.flags & RELATIVE_YAW) != 0 ? d.yaw + yaw : d.yaw;
+                float newPitch = (d.flags & RELATIVE_PITCH) != 0 ? d.pitch + pitch : d.pitch;
+                yaw = newYaw % 360.0F;
+                pitch = newPitch % 360.0F;
+                double ax = x;
+                double ay = y;
+                double az = z;
+                float ayaw = yaw;
+                float apitch = pitch;
+                up(t, (s, n) -> s.clientFlying(n, true, ax, ay, az, true, ayaw, apitch, false));
+                break;
+            }
+            case S_RESPAWN:
+                // Minecraft.setDimensionAndSpawnPlayer: a new player entity, turned by flipPlayer, all entities gone.
+                yaw = -180.0F;
+                pitch = 0.0F;
+                yawHead = 0.0F;
+                sprinting = false;
+                serverSprintState = false;
+                lastReportedX = 0.0D;
+                lastReportedY = 0.0D;
+                lastReportedZ = 0.0D;
+                lastReportedYaw = 0.0F;
+                lastReportedPitch = 0.0F;
+                positionUpdateTicks = 0;
+                view[0] = null;
+                view[1] = null;
+                break;
+            case S_SPAWN:
+                view[d.entityId == FRONT_ID ? 0 : 1] = new double[]{d.x, d.y, d.z};
+                break;
+            default:
+                throw new IllegalStateException();
+        }
+    }
+
+    // ---- client: tick ---------------------------------------------------------------------------------------------
+
+    private void tick(double t) {
+        stats.ticks++;
+        tickIndex++;
+        boolean fight = fighting(t);
+        if (fight) {
+            stats.fightTicks++;
+        }
+        updateKeys(t, fight);
+
+        // Minecraft.runTick: mouse-over first, with the head yaw of the previous tick.
+        int hit = mouseOver();
+        int n = presses;
+        presses = 0;
+        int auraClicks = 0;
+        for (int i = 0; i < n; i++) {
+            switch (p.aura) {
+                case NONE:
+                    swing();
+                    if (hit != -1) {
+                        attack(hit);
+                    }
+                    break;
+                case NO_SWING:
+                    if (hit != -1) {
+                        attack(hit);
+                    }
+                    break;
+                case SPRINT_RESET:
+                    up(t, (s, nn) -> s.clientEntityAction(nn, ConnectionEvents.ACTION_STOP_SPRINTING));
+                    up(t, (s, nn) -> s.clientEntityAction(nn, ConnectionEvents.ACTION_START_SPRINTING));
+                    swing();
+                    attack(FRONT_ID);
+                    break;
+                case MULTI:
+                    swing();
+                    attack(FRONT_ID);
+                    swing();
+                    attack(BACK_ID);
+                    break;
+                case MULTI_ALIGNED:
+                    swing();
+                    if (hit == FRONT_ID && rayEntry(1) <= REACH) {
+                        attack(FRONT_ID);
+                        swing();
+                        attack(BACK_ID);
+                    } else if (hit != -1) {
+                        attack(hit);
+                    }
+                    break;
+                default:
+                    // POST and the rotation auras attack from the movement event.
+                    auraClicks++;
+                    break;
+            }
+        }
+
+        // EntityRenderer.updateRenderer: the smoothed camera's filter, once per tick.
+        if (smoothCamera()) {
+            float f = sensitivity * 0.6F + 0.2F;
+            float f1 = f * f * f * 8.0F;
+            smoothCamFilterX = filterX.smooth(smoothCamYaw, 0.05F * f1);
+            smoothCamFilterY = filterY.smooth(smoothCamPitch, 0.05F * f1);
+            smoothCamPartialTicks = 0.0F;
+            smoothCamYaw = 0.0F;
+            smoothCamPitch = 0.0F;
+        }
+
+        // World.updateEntities -> EntityPlayerSP.onUpdate: onLivingUpdate, then onUpdateWalkingPlayer.
+        x = strafeCenterX + STRAFE * Math.sin(2.0D * Math.PI * tickIndex / STRAFE_PERIOD_TICKS);
+        if (p.sprint && !sprinting && t >= guiUntil) {
+            sprinting = true;
+        }
+        yawHead = yaw;
+
+        float sendYaw = yaw;
+        float sendPitch = pitch;
+        boolean rotating = fight && view[0] != null && (p.aura == Aura.ROTATE_VISIBLE || p.aura == Aura.ROTATE_SILENT
+                || p.aura == Aura.ROTATE_GCD);
+        if (rotating) {
+            stats.rotatedTicks++;
+            float[] aim = aim();
+            if (p.aura == Aura.ROTATE_SILENT) {
+                sendYaw = aim[0];
+                sendPitch = aim[1];
+            } else if (p.aura == Aura.ROTATE_GCD) {
+                float f = sensitivity * 0.6F + 0.2F;
+                float gcd = f * f * f * 1.2F;
+                float dYaw = aim[0] - yaw;
+                float dPitch = aim[1] - pitch;
+                yaw = yaw + (dYaw - dYaw % gcd);
+                pitch = pitch + (dPitch - dPitch % gcd);
+                sendYaw = yaw;
+                sendPitch = pitch;
+            } else {
+                yaw = aim[0];
+                pitch = aim[1];
+                sendYaw = yaw;
+                sendPitch = pitch;
+            }
+        }
+        if (p.aura != Aura.POST) {
+            for (int i = 0; i < auraClicks; i++) {
+                swing();
+                attack(FRONT_ID);
+            }
+        }
+        if (sprinting != serverSprintState) {
+            int action = sprinting ? ConnectionEvents.ACTION_START_SPRINTING : ConnectionEvents.ACTION_STOP_SPRINTING;
+            up(t, (s, nn) -> s.clientEntityAction(nn, action));
+            serverSprintState = sprinting;
+        }
+        double dx = x - lastReportedX;
+        double dy = y - lastReportedY;
+        double dz = z - lastReportedZ;
+        double d3 = (double) (sendYaw - lastReportedYaw);
+        double d4 = (double) (sendPitch - lastReportedPitch);
+        boolean moved = dx * dx + dy * dy + dz * dz > 9.0E-4D || positionUpdateTicks >= 20;
+        boolean looked = d3 != 0.0D || d4 != 0.0D;
+        double fx = x;
+        double fy = y;
+        double fz = z;
+        float fyaw = sendYaw;
+        float fpitch = sendPitch;
+        up(t, (s, nn) -> s.clientFlying(nn, moved, moved ? fx : 0.0D, moved ? fy : 0.0D, moved ? fz : 0.0D, looked,
+                looked ? fyaw : 0.0F, looked ? fpitch : 0.0F, true));
+        positionUpdateTicks++;
+        if (moved) {
+            lastReportedX = x;
+            lastReportedY = y;
+            lastReportedZ = z;
+            positionUpdateTicks = 0;
+        }
+        if (looked) {
+            lastReportedYaw = sendYaw;
+            lastReportedPitch = sendPitch;
+        }
+        if (p.aura == Aura.POST) {
+            for (int i = 0; i < auraClicks; i++) {
+                swing();
+                attack(FRONT_ID);
+            }
+        }
+    }
+
+    private void swing() {
+        up(currentFrame, (s, n) -> s.clientSwing(n));
+    }
+
+    private void attack(int id) {
+        stats.attacks++;
+        up(currentFrame, (s, n) -> s.clientAttack(n, id));
+        // EntityPlayer.attackTargetEntityWithCurrentItem: knockback from sprinting stops the sprint (client side too).
+        sprinting = false;
+    }
+
+    private void updateKeys(double t, boolean fight) {
+        if (p.cinematicInFightPerSecond > 0 && !p.cinematic) {
+            if (cinematicKey && t >= cinematicUntil) {
+                cinematicKey = false;
+            } else if (!cinematicKey && fight && rnd.nextDouble() < p.cinematicInFightPerSecond / 20.0D) {
+                cinematicKey = true;
+                cinematicUntil = t + 500.0D + rnd.nextDouble() * 2500.0D;
+            }
+        }
+        if (p.zoomPerSecond > 0) {
+            if (zoom && t >= zoomUntil) {
+                // OptiFine restores the camera setting and replaces the filters when the zoom key is released.
+                zoom = false;
+                filterX = new MouseFilter();
+                filterY = new MouseFilter();
+            } else if (!zoom && rnd.nextDouble() < p.zoomPerSecond / 20.0D) {
+                zoom = true;
+                zoomUntil = t + 200.0D + rnd.nextDouble() * 1800.0D;
+            }
+        }
+        if (p.scaledZoomPerSecond > 0) {
+            if (scaledZoom && t >= scaledZoomUntil) {
+                scaledZoom = false;
+            } else if (!scaledZoom && rnd.nextDouble() < p.scaledZoomPerSecond / 20.0D) {
+                scaledZoom = true;
+                scaledZoomUntil = t + 200.0D + rnd.nextDouble() * 1800.0D;
+            }
+        }
+        if (p.sensitivityChangesPerMinute > 0 && !fight && t >= guiUntil
+                && rnd.nextDouble() < p.sensitivityChangesPerMinute / 1200.0D && !fighting(t + 3500.0D)) {
+            // Options screen: no mouse turning and no clicks while it is open; the new value applies when closed.
+            stats.sensitivityChanges++;
+            guiUntil = t + 1000.0D + rnd.nextDouble() * 2000.0D;
+            float next;
+            do {
+                next = (float) (0.1D + rnd.nextDouble() * 0.8D);
+            } while (Math.abs(next - sensitivity) < 0.05F);
+            sensitivity = next;
+        }
+    }
+
+    private boolean smoothCamera() {
+        return cinematicKey || zoom;
+    }
+
+    /** {@code EntityRenderer.getMouseOver(1.0F)}: the nearest other player the look ray enters within reach. */
+    private int mouseOver() {
+        double best = Double.POSITIVE_INFINITY;
+        int hit = -1;
+        for (int i = 0; i < 2; i++) {
+            double d = rayEntry(i);
+            if (d < best) {
+                best = d;
+                hit = i == 0 ? FRONT_ID : BACK_ID;
+            }
+        }
+        return best <= REACH ? hit : -1;
+    }
+
+    /** Where the crosshair ray (head yaw of the previous tick, live pitch) enters player {@code i}, or MISS. */
+    private double rayEntry(int i) {
+        if (view[i] == null) {
+            return Intersections.MISS;
+        }
+        LookVector.vanilla(yawHead, pitch, look);
+        box.setPlayer(view[i][0], view[i][1], view[i][2]).expand(Aabb.COLLISION_BORDER);
+        return Intersections.rayEntryDistance(x, y + EYE, z, look.x, look.y, look.z, box);
+    }
+
+    /** The rotation that looks at the front player's body, as an aura computes it (with a little randomisation). */
+    private float[] aim() {
+        double[] target = view[0];
+        double dx = target[0] - x;
+        double dy = target[1] + 1.2D - (y + EYE);
+        double dz = target[2] - z;
+        float aimYaw = (float) Math.toDegrees(Math.atan2(-dx, dz)) + auraYawNoise;
+        float aimPitch = (float) -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz))) + auraPitchNoise;
+        auraYawNoise = (float) (rnd.nextGaussian() * 0.8D);
+        auraPitchNoise = (float) (rnd.nextGaussian() * 0.5D);
+        // Keep the yaw continuous with the current one (auras wrap the difference to +-180).
+        float diff = aimYaw - yaw;
+        diff = diff - 360.0F * Math.round(diff / 360.0F);
+        return new float[]{yaw + diff, aimPitch};
+    }
+
+    // ---- client: render -------------------------------------------------------------------------------------------
+
+    private void render(double t, double dtMs, float partialTicks) {
+        int[] counts = hand(t, dtMs);
+        if (t < guiUntil) {
+            return;
+        }
+        float f = sensitivity * 0.6F + 0.2F;
+        float f1 = f * f * f * 8.0F;
+        if (scaledZoom) {
+            f1 *= 0.25F;
+            stats.scaledFrames++;
+        }
+        float f2 = (float) counts[0] * f1;
+        float f3 = (float) counts[1] * f1;
+        if (smoothCamera()) {
+            stats.smoothedFrames++;
+            smoothCamYaw += f2;
+            smoothCamPitch += f3;
+            float f4 = partialTicks - smoothCamPartialTicks;
+            smoothCamPartialTicks = partialTicks;
+            f2 = smoothCamFilterX * f4;
+            f3 = smoothCamFilterY * f4;
+        } else {
+            smoothCamYaw = 0.0F;
+            smoothCamPitch = 0.0F;
+        }
+        setAngles(f2, f3);
+    }
+
+    /** {@code Entity.setAngles}. */
+    private void setAngles(float yawIn, float pitchIn) {
+        yaw = (float) ((double) yaw + (double) yawIn * 0.15D);
+        pitch = (float) ((double) pitch - (double) pitchIn * 0.15D);
+        pitch = Math.max(-90.0F, Math.min(90.0F, pitch));
+    }
+
+    /**
+     * The player's hand: moves the mouse towards the desired view (the front player in a fight, places nearby
+     * otherwise), with tremor, and returns this frame's whole counts.
+     */
+    private int[] hand(double t, double dtMs) {
+        boolean fight = fighting(t);
+        if (fight && view[0] != null) {
+            double[] target = view[0];
+            double dx = target[0] - x;
+            double dy = target[1] + 1.0D - (y + EYE);
+            double dz = target[2] - z;
+            aimNoiseYaw += (-aimNoiseYaw * 0.002D + rnd.nextGaussian() * 0.05D) * dtMs;
+            aimNoisePitch += (-aimNoisePitch * 0.002D + rnd.nextGaussian() * 0.03D) * dtMs;
+            aimNoiseYaw = Math.max(-6.0D, Math.min(6.0D, aimNoiseYaw));
+            aimNoisePitch = Math.max(-4.0D, Math.min(4.0D, aimNoisePitch));
+            double targetYaw = Math.toDegrees(Math.atan2(-dx, dz)) + aimNoiseYaw;
+            desiredYaw = targetYaw + 360.0D * Math.round((yaw - targetYaw) / 360.0D);
+            desiredPitch = -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz))) + aimNoisePitch;
+        } else if (t >= nextGlance) {
+            nextGlance = t + 400.0D + rnd.nextDouble() * 1600.0D;
+            desiredYaw = yaw + (rnd.nextDouble() * 2.0D - 1.0D) * 70.0D;
+            desiredPitch = Math.max(-50.0D, Math.min(50.0D, pitch + (rnd.nextDouble() * 2.0D - 1.0D) * 25.0D));
+        }
+        float f = sensitivity * 0.6F + 0.2F;
+        double step = 0.15D * f * f * f * 8.0D * (scaledZoom ? 0.25D : 1.0D);
+        double tau = smoothCamera() ? 600.0D : (fight ? 90.0D : 160.0D);
+        double vYaw = (desiredYaw - yaw) / tau + rnd.nextGaussian() * 0.01D;
+        double vPitch = (desiredPitch - pitch) / tau + rnd.nextGaussian() * 0.006D;
+        vYaw = Math.max(-1.5D, Math.min(1.5D, vYaw));
+        vPitch = Math.max(-1.0D, Math.min(1.0D, vPitch));
+        double oldX = handX;
+        double oldY = handY;
+        handX += vYaw / step * dtMs;
+        handY -= vPitch / step * dtMs;
+        return new int[]{(int) (Math.floor(handX) - Math.floor(oldX)), (int) (Math.floor(handY) - Math.floor(oldY))};
+    }
+}

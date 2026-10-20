@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
+import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.combat.AttackResult;
 
@@ -60,6 +61,13 @@ public final class TraceReport {
                 }
             });
             ctx.addTickListener(timer);
+            KillAuraChecks killAura = new KillAuraChecks(CheckConfig::defaults, v -> {
+                if (listAttacks) {
+                    System.out.println("  VIOLATION " + v);
+                }
+            });
+            ctx.addAttackListener(killAura);
+            ctx.addTickListener(killAura);
             long records = reader.replay(new ConnectionEventsTee(counter, ctx));
             double seconds = (counter.lastNanos - counter.firstNanos) / 1e9;
 
@@ -82,7 +90,7 @@ public final class TraceReport {
             StringBuilder line = new StringBuilder("checks (default settings) over " + checks.evaluatedAttacks()
                     + " evaluated attacks:");
             for (CheckType t : CheckType.values()) {
-                if (t.family().equals("Timer")) {
+                if (t.family().equals("Timer") || t.family().equals("KillAura")) {
                     continue;
                 }
                 line.append(String.format(" %s failed %d / violations %d;", t.id(), checks.failedAttacks(t),
@@ -94,6 +102,17 @@ public final class TraceReport {
                     timer.maxAheadNanos() / 1e6, timer.maxSlowNanos() / 1e6, timer.failedTicks(CheckType.TIMER_A),
                     timer.violations(CheckType.TIMER_A), timer.failedTicks(CheckType.TIMER_B),
                     timer.violations(CheckType.TIMER_B));
+            StringBuilder aura = new StringBuilder("killaura (default settings; KillAuraH needs the world's blocks, "
+                    + "which traces do not carry):");
+            for (CheckType t : CheckType.values()) {
+                if (KillAuraChecks.judges(t)) {
+                    aura.append(String.format(" %s judged %d, failed %d / violations %d;", t.id(), killAura.judged(t),
+                            killAura.failures(t), killAura.violations(t)));
+                }
+            }
+            aura.append(String.format(" off-step combat rotations %d, mouse step %.5f deg", killAura.failedRotations(),
+                    killAura.mouseStep()));
+            System.out.println(aura);
         }
     }
 
