@@ -188,8 +188,8 @@ public final class CheckMenu implements Listener {
         for (int i = 0; i < types.size() && i < 9; i++) {
             CheckType type = types.get(i);
             CheckSettings s = cfg.get(type);
-            Preset preset = Preset.of(s);
-            Preset next = Preset.next(s);
+            Preset preset = Preset.of(type, s);
+            Preset next = Preset.next(type, s);
             List<String> lore = new ArrayList<>();
             lore.add(ChatColor.GRAY + type.description());
             lore.add("");
@@ -200,7 +200,7 @@ public final class CheckMenu implements Listener {
             lore.add(ChatColor.GRAY + "Since start: " + counts(type));
             lore.add("");
             lore.add(ChatColor.YELLOW + "Shift-click: " + ChatColor.GRAY + "sensitivity " + next.label + " ("
-                    + num(next.threshold) + " / " + num(next.decay) + ")");
+                    + num(next.threshold) + " / " + num(next.decay(type)) + ")");
             inv.setItem(offset + i, item(familyIcon(family), 0, (s.enabled ? ChatColor.GREEN : ChatColor.RED)
                     + type.id(), lore));
             inv.setItem(9 + offset + i, toggle("Enabled", s.enabled, type.id()));
@@ -336,10 +336,10 @@ public final class CheckMenu implements Listener {
         switch (slot / 9) {
             case 0:
                 if (click.isShiftClick()) {
-                    Preset next = Preset.next(s);
-                    checks.update(type, next.apply(s), player.getName());
+                    Preset next = Preset.next(type, s);
+                    checks.update(type, next.apply(type, s), player.getName());
                     player.sendMessage(prefix() + type.id() + " sensitivity " + ChatColor.WHITE + next.label
-                            + ChatColor.GRAY + " (threshold " + num(next.threshold) + ", decay " + num(next.decay) + ")");
+                            + ChatColor.GRAY + " (threshold " + num(next.threshold) + ", decay " + num(next.decay(type)) + ")");
                 }
                 break;
             case 1:
