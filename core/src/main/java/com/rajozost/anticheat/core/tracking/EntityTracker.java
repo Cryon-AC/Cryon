@@ -64,6 +64,16 @@ public final class EntityTracker {
         }
     }
 
+    /** Visits every tracked player, including ones whose removal the client has not acknowledged yet. */
+    public void forEach(java.util.function.Consumer<TrackedPlayer> action) {
+        for (int slot = 0; slot < players.capacity(); slot++) {
+            TrackedPlayer p = players.valueAt(slot);
+            if (p != null) {
+                action.accept(p);
+            }
+        }
+    }
+
     public void clear() {
         players.clear();
     }

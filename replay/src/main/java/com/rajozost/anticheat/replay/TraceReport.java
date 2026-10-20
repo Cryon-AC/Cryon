@@ -1,0 +1,161 @@
+package com.rajozost.anticheat.replay;
+
+import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.combat.AttackResult;
+
+import java.io.BufferedInputStream;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.EnumMap;
+import java.util.Map;
+
+/**
+ * Command-line summary of a trace: packet counts, latency and every attack's geometry, replayed through the current
+ * core. Usage: {@code java -cp <classpath> com.rajozost.anticheat.replay.TraceReport <file.actrace> [--attacks]}.
+ */
+public final class TraceReport {
+
+    private TraceReport() {
+    }
+
+    public static void main(String[] args) throws IOException {
+        if (args.length < 1) {
+            System.err.println("usage: TraceReport <file.actrace> [--attacks]");
+            System.exit(2);
+        }
+        boolean listAttacks = args.length > 1 && args[1].equals("--attacks");
+        try (InputStream in = new BufferedInputStream(new FileInputStream(args[0]))) {
+            TraceReader reader = new TraceReader(in);
+            PlayerContext ctx = new PlayerContext(reader.uuid(), reader.playerName());
+            Counter counter = new Counter();
+            Map<AttackResult.Status, Integer> statuses = new EnumMap<>(AttackResult.Status.class);
+            double[] stats = {Double.POSITIVE_INFINITY, 0, 0, 0}; // min ray, max ray, sum ray, ok count
+            ctx.addAttackListener((p, a) -> {
+                statuses.merge(a.status, 1, Integer::sum);
+                if (a.status == AttackResult.Status.OK) {
+                    stats[0] = Math.min(stats[0], a.minRayDistance);
+                    stats[1] = Math.max(stats[1], a.minRayDistance);
+                    stats[2] += a.minRayDistance;
+                    stats[3]++;
+                }
+                if (listAttacks) {
+                    System.out.println("  tick " + a.clientTick + " " + a);
+                }
+            });
+            long records = reader.replay(new ConnectionEventsTee(counter, ctx));
+            double seconds = (counter.lastNanos - counter.firstNanos) / 1e9;
+
+            System.out.printf("trace %s (%s) comment=\"%s\"%n", args[0], reader.playerName(), reader.comment());
+            System.out.printf("records %d over %.1f s%n", records, seconds);
+            System.out.printf("flying %d (%.2f/s), attacks %d, swings %d, transactions out/in %d/%d, teleports %d%n",
+                    counter.flying, seconds > 0 ? counter.flying / seconds : 0, counter.attacks, counter.swings,
+                    counter.txOut, counter.txIn, counter.teleports);
+            System.out.printf("entity packets: spawn %d, move %d, teleport %d, destroy %d%n",
+                    counter.spawns, counter.moves, counter.entityTeleports, counter.destroys);
+            System.out.printf("transaction RTT median %.1f ms, anomalies %d, unanswered teleports %d, pending teleports %d%n",
+                    ctx.latency().medianRttNanos() / 1e6, ctx.latency().anomalyCount(), ctx.unansweredTeleports(),
+                    ctx.pendingTeleports());
+            System.out.println("attack statuses " + statuses);
+            if (stats[3] > 0) {
+                System.out.printf("favourable ray distance: min %.3f, mean %.3f, max %.3f over %d hits%n",
+                        stats[0], stats[2] / stats[3], stats[1], (long) stats[3]);
+            }
+        }
+    }
+
+    private static final class Counter implements ConnectionEvents {
+        long firstNanos = Long.MIN_VALUE;
+        long lastNanos;
+        long flying, attacks, swings, txOut, txIn, teleports, spawns, moves, entityTeleports, destroys;
+
+        private void at(long nanos) {
+            if (firstNanos == Long.MIN_VALUE) {
+                firstNanos = nanos;
+            }
+            lastNanos = nanos;
+        }
+
+        @Override
+        public void clientFlying(long nanos, boolean hasPos, double x, double y, double z, boolean hasLook,
+                                 float yaw, float pitch, boolean onGround) {
+            at(nanos);
+            flying++;
+        }
+
+        @Override
+        public void clientAttack(long nanos, int entityId) {
+            at(nanos);
+            attacks++;
+        }
+
+        @Override
+        public void clientSwing(long nanos) {
+            at(nanos);
+            swings++;
+        }
+
+        @Override
+        public void clientEntityAction(long nanos, int action) {
+            at(nanos);
+        }
+
+        @Override
+        public void clientTransaction(long nanos, int windowId, short actionId, boolean accepted) {
+            at(nanos);
+            txIn++;
+        }
+
+        @Override
+        public void clientKeepAlive(long nanos, long id) {
+            at(nanos);
+        }
+
+        @Override
+        public void serverTransaction(long nanos, int windowId, short actionId, boolean accepted) {
+            at(nanos);
+            txOut++;
+        }
+
+        @Override
+        public void serverKeepAlive(long nanos, long id) {
+            at(nanos);
+        }
+
+        @Override
+        public void serverSpawnPlayer(long nanos, int entityId, int fixedX, int fixedY, int fixedZ) {
+            at(nanos);
+            spawns++;
+        }
+
+        @Override
+        public void serverEntityRelativeMove(long nanos, int entityId, int dx, int dy, int dz, boolean onGround) {
+            at(nanos);
+            moves++;
+        }
+
+        @Override
+        public void serverEntityTeleport(long nanos, int entityId, int x, int y, int z, boolean onGround) {
+            at(nanos);
+            entityTeleports++;
+        }
+
+        @Override
+        public void serverDestroyEntities(long nanos, int[] entityIds) {
+            at(nanos);
+            destroys++;
+        }
+
+        @Override
+        public void serverPlayerPosLook(long nanos, double x, double y, double z, float yaw, float pitch, int flags) {
+            at(nanos);
+            teleports++;
+        }
+
+        @Override
+        public void serverRespawn(long nanos) {
+            at(nanos);
+        }
+    }
+}

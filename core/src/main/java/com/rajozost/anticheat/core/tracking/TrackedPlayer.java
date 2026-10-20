@@ -347,6 +347,19 @@ public final class TrackedPlayer {
         return (int) (queueTail - queueHead);
     }
 
+    /** Server-side fixed-point (1/32 block) position, in outbound order. */
+    public int serverFixedX() {
+        return serverX;
+    }
+
+    public int serverFixedY() {
+        return serverY;
+    }
+
+    public int serverFixedZ() {
+        return serverZ;
+    }
+
     public double serverX() {
         return serverX / 32.0D;
     }

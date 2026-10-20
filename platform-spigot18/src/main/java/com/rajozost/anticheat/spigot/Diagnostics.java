@@ -162,7 +162,14 @@ final class Diagnostics implements CommandExecutor {
             TraceWriter writer = new TraceWriter(new BufferedOutputStream(new FileOutputStream(file), 1 << 16),
                     session.context().name(), id, "recorded by " + sender.getName());
             traces.put(id, writer);
-            ChannelHelper.runInEventLoop(channel, () -> session.setSink(new ConnectionEventsTee(writer, session.context())));
+            ChannelHelper.runInEventLoop(channel, () -> {
+                // A trace started mid-session has missed the spawns of players already visible; write their
+                // current server positions as synthetic spawns so the replay knows every target.
+                long now = System.nanoTime();
+                session.context().entities().forEach(p -> writer.serverSpawnPlayer(now, p.entityId(),
+                        p.serverFixedX(), p.serverFixedY(), p.serverFixedZ()));
+                session.setSink(new ConnectionEventsTee(writer, session.context()));
+            });
             sender.sendMessage(ChatColor.GRAY + "Tracing " + session.context().name() + " to " + file.getName());
         } catch (IOException e) {
             sender.sendMessage(ChatColor.RED + "Cannot start trace: " + e.getMessage());

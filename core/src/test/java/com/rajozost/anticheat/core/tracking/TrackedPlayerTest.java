@@ -96,4 +96,26 @@ class TrackedPlayerTest {
         }
         assertFalse(p.degraded());
     }
+
+    @Test
+    void serverFixedPositionFollowsOutboundUpdates() {
+        EntityTracker tracker = new EntityTracker();
+        tracker.onSpawn(7, 100, 2048, -50, 0);
+        tracker.onRelativeMove(7, 5, -3, 10, 0);
+        tracker.onSpawn(8, 0, 0, 0, 0);
+        tracker.onTeleport(8, 320, 64, -32, 0);
+        int[] seen = new int[2];
+        tracker.forEach(p -> {
+            if (p.entityId() == 7) {
+                assertArrayEquals(new int[]{105, 2045, -40},
+                        new int[]{p.serverFixedX(), p.serverFixedY(), p.serverFixedZ()});
+                seen[0]++;
+            } else {
+                assertArrayEquals(new int[]{320, 64, -32},
+                        new int[]{p.serverFixedX(), p.serverFixedY(), p.serverFixedZ()});
+                seen[1]++;
+            }
+        });
+        assertArrayEquals(new int[]{1, 1}, seen);
+    }
 }
