@@ -84,6 +84,7 @@ gives about 20 alerts per second). In 2-second windows:
 | 0.95 | 15 ms | TimerB: 1-2 alerts per 2 s |
 | 0.99 | 15 ms | not detected: TimerB tolerates up to 2% slow by design |
 | 0.3 - 0.9 | 15 / 190 ms | TimerB confirmed |
+| 0.1 - 0.25 (Drip, `timer-drip-5.0-steps-200ms`) | 190 ms | not detected: 2-5 ticks per second look like a frozen client |
 
 No alert fired while a timer was off. A 25-minute recording at ~200 ms ping that was meant to contain a Drip timer
 (not in the corpus) ran at exactly 20.00 ticks per second throughout and produced no timer alerts; the timer was
