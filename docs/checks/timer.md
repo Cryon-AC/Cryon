@@ -68,6 +68,25 @@ for TimerA and TimerB on every trace. Largest TimerA lead over arrival time +0.2
 | Vape Reach 3.25 | 25.8 / 31.0 | 9.0 / 23.4 | 5.2 / 16.4 | 2.8 / 6.4 | 1.7 / 2.2 |
 | Vape KillAura | 15.0 / 20.0 | 10.0 / 12.5 | 6.7 / 8.4 | 4.0 / 5.0 | 6.5 / 7.0 |
 
+**Real timer clients** (Vape v4 and Drip Lite, recorded 2026-10-20, in the corpus as `timer-*.actrace`). Each tick
+above 20 per second of the client's clock failed TimerA once, so the alert rate follows the timer setting (a 2x timer
+gives about 20 alerts per second). In 2-second windows:
+
+| Setting seen in the trace | Ping | TimerA |
+|---|---|---|
+| 1.5x - 10x (Vape, Drip) | 15 / 190 ms | every extra tick fails and is confirmed |
+| ~1.04 - 1.1 | 15 / 190 ms | 1-3 confirmed alerts per 2 s |
+| ~1.01 - 1.02 for ~15 s (Drip, `timer-drip-mixed-pulses`) | 15 ms | 2 alerts, not confirmed until the setting rose to ~1.04 |
+| ~1.01 for ~8 s (Vape, `timer-vape-slow-to-10`) | 15 ms | no alert yet (a 1% timer gains one extra tick per ~6 s) |
+| 0.95 | 15 ms | TimerB: 1-2 alerts per 2 s |
+| 0.99 | 15 ms | not detected: TimerB tolerates up to 2% slow by design |
+| 0.3 - 0.9 | 15 / 190 ms | TimerB confirmed |
+
+No alert fired while a timer was off. A 25-minute recording at ~200 ms ping that was meant to contain a Drip timer
+(not in the corpus) ran at exactly 20.00 ticks per second throughout and produced no timer alerts; the timer was
+apparently not active in it. Traces started mid-session at high ping begin with answers to transactions written before
+the recording; `CorpusTest` allows that many transaction anomalies.
+
 **Simulation** (`core/.../check/timer/TimerSimulation`, a 1.8.9 `Minecraft.Timer` frame loop against a server
 writing one transaction per tick, TCP streams with delay, jitter and stalls). Legit: 9 profiles × 3 client clock
 rates (exact, ±0.05%) × 5 seeds × 10 minutes = 22.5 hours of play, **0 failed ticks** in either check. Profiles:

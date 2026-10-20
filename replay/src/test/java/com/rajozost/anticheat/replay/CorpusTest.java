@@ -82,6 +82,7 @@ class CorpusTest {
                     }
                 }
             }));
+            // LatencyTracker itself ignores answers to transactions written before a mid-session trace began.
             assertEquals(0, ctx.latency().anomalyCount(), "transaction anomalies");
         }
         StringBuilder summary = new StringBuilder(String.format("%-28s %-5s %4d attacks (%d not evaluated):",
@@ -99,8 +100,10 @@ class CorpusTest {
         System.out.println(summary);
 
         assertEquals(0, notOk[0], "every attack in the corpus should be evaluable");
-        assertEquals(0, timer.failedTicks(CheckType.TIMER_A), "TimerA failed a tick without timer");
-        assertEquals(0, timer.failedTicks(CheckType.TIMER_B), "TimerB failed a tick without timer");
+        if (!expected.contains("Timer")) {
+            assertEquals(0, timer.failedTicks(CheckType.TIMER_A), "TimerA failed a tick without timer");
+            assertEquals(0, timer.failedTicks(CheckType.TIMER_B), "TimerB failed a tick without timer");
+        }
         assertTrue(cancelled[0] <= checks.failedAttacks(CheckType.REACH_B),
                 "an attack cancelled at arrival must also fail ReachB");
         if (label.equals("legit")) {
@@ -115,7 +118,8 @@ class CorpusTest {
             for (String id : expected.split(",")) {
                 CheckType t = CheckType.byId(id);
                 assertNotNull(t, id);
-                assertTrue(checks.violations(t) > 0, t.id() + " raised no violation");
+                int raised = t.family().equals("Timer") ? timer.violations(t) : checks.violations(t);
+                assertTrue(raised > 0, t.id() + " raised no violation");
             }
         }
     }
