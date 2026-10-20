@@ -63,6 +63,9 @@ class CorpusTest {
         TimerChecks timer = new TimerChecks(CheckConfig::defaults, v -> { });
         int[] notOk = new int[1];
         int[] cancelled = new int[1];
+        // Answers to transactions written before the trace started (a trace begun mid-session) cannot be matched.
+        int[] answersToUnwritten = new int[1];
+        java.util.Set<Short> written = new java.util.HashSet<>();
         try (InputStream in = new BufferedInputStream(resource(file))) {
             TraceReader reader = new TraceReader(in);
             PlayerContext ctx = new PlayerContext(reader.uuid(), reader.playerName());
@@ -75,6 +78,18 @@ class CorpusTest {
             ctx.addTickListener(timer);
             reader.replay(new ConnectionEventsTee(ctx, new NoOpConnectionEvents() {
                 @Override
+                public void serverTransaction(long nanos, int windowId, short actionId, boolean accepted) {
+                    written.add(actionId);
+                }
+
+                @Override
+                public void clientTransaction(long nanos, int windowId, short actionId, boolean accepted) {
+                    if (!written.contains(actionId)) {
+                        answersToUnwritten[0]++;
+                    }
+                }
+
+                @Override
                 public void clientAttack(long nanos, int entityId) {
                     // Runs right after the context saw the attack: would the plugin have cancelled it?
                     if (ctx.lastAttackPointExcess() > 0) {
@@ -82,7 +97,7 @@ class CorpusTest {
                     }
                 }
             }));
-            assertEquals(0, ctx.latency().anomalyCount(), "transaction anomalies");
+            assertTrue(ctx.latency().anomalyCount() <= answersToUnwritten[0], "transaction anomalies");
         }
         StringBuilder summary = new StringBuilder(String.format("%-28s %-5s %4d attacks (%d not evaluated):",
                 file, label, checks.evaluatedAttacks(), notOk[0]));
@@ -99,8 +114,10 @@ class CorpusTest {
         System.out.println(summary);
 
         assertEquals(0, notOk[0], "every attack in the corpus should be evaluable");
-        assertEquals(0, timer.failedTicks(CheckType.TIMER_A), "TimerA failed a tick without timer");
-        assertEquals(0, timer.failedTicks(CheckType.TIMER_B), "TimerB failed a tick without timer");
+        if (!expected.contains("Timer")) {
+            assertEquals(0, timer.failedTicks(CheckType.TIMER_A), "TimerA failed a tick without timer");
+            assertEquals(0, timer.failedTicks(CheckType.TIMER_B), "TimerB failed a tick without timer");
+        }
         assertTrue(cancelled[0] <= checks.failedAttacks(CheckType.REACH_B),
                 "an attack cancelled at arrival must also fail ReachB");
         if (label.equals("legit")) {
@@ -115,7 +132,8 @@ class CorpusTest {
             for (String id : expected.split(",")) {
                 CheckType t = CheckType.byId(id);
                 assertNotNull(t, id);
-                assertTrue(checks.violations(t) > 0, t.id() + " raised no violation");
+                int raised = t.family().equals("Timer") ? timer.violations(t) : checks.violations(t);
+                assertTrue(raised > 0, t.id() + " raised no violation");
             }
         }
     }

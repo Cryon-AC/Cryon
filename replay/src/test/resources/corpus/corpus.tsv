@@ -8,3 +8,7 @@ reach-vape-4.0.actrace	cheat	ReachA,ReachB	Vape v4 Reach 4.0, only while sprinti
 reach-drip-4.09.actrace	cheat	ReachA,ReachB	Drip Lite reach, max range 4.09
 killaura-vape-360.actrace	cheat	HitboxA,ReachA	Vape v4 KillAura, 360 deg, 1 target, attack/swing range 4.2, 100 APS setting
 hitbox-vape-2x.actrace	cheat	HitboxA	Vape v4 Hitboxes 2x, hitting from varied angles
+timer-vape-2.0-to-slow.actrace	cheat	TimerA,TimerB	Vape v4 Timer 2.0 lowered step by step to ~1.01, then below 1 (~0.4); 15 ms; no attacks
+timer-drip-5.0-to-slow-200ms.actrace	cheat	TimerA,TimerB	Drip Lite Timer 5.0 lowered to ~1.04, then below 1 (~0.45), pulse ticks 0; 190 ms (trace starts with 3 transactions in flight)
+timer-drip-mixed-pulses.actrace	cheat	TimerA,TimerB	Drip Lite Timer, pulse ticks 0, 15 ms: starts slow (0.3-0.9), ~1.01-1.05, 1.1-1.3, then 2.5-3.5x bursts
+timer-vape-slow-to-10.actrace	cheat	TimerA,TimerB	Vape v4 Timer from ~0.3 up through 0.95, ~1.01, 1.05, 1.1 ... 2.0 to 10x; 15 ms
