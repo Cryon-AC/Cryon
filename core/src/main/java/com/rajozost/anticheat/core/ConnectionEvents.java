@@ -44,19 +44,14 @@ public interface ConnectionEvents {
     /** {@code C0A Animation} (arm swing). */
     void clientSwing(long nanos);
 
-    /**
-     * {@code C07 PlayerDigging}; {@code action} is the raw status ({@code DIG_*}). Default no-op so sinks that do not
-     * care about digging need not implement it.
-     */
-    default void clientDigging(long nanos, int action) {
-    }
+    /** {@code C07 PlayerDigging}; {@code action} is the raw status ({@code DIG_*} constants). */
+    void clientDigging(long nanos, int action);
 
     /**
      * {@code C08 BlockPlacement}; {@code face} is the raw face id, {@link #PLACE_FACE_USE_ITEM} for a use-item click
-     * (sword block, eating, bow). Default no-op so sinks that do not care about right clicks need not implement it.
+     * (sword block, eating, bow).
      */
-    default void clientBlockPlace(long nanos, int face) {
-    }
+    void clientBlockPlace(long nanos, int face);
 
     /** {@code C0B EntityAction}; {@code action} uses the {@code ACTION_*} constants (other values are passed through). */
     void clientEntityAction(long nanos, int action);
