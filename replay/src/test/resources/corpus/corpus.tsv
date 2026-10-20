@@ -18,3 +18,6 @@ killaura-vape-2targets-angle90-360.actrace	cheat	HitboxA,KillAuraB	Vape v4 KillA
 killaura-vape-2targets.actrace	cheat	HitboxA,KillAuraB	Vape v4 KillAura, two targets, 180 ms
 killaura-vape-lowangle-180ms.actrace	cheat	HitboxA	Vape v4 KillAura with a small angle, 180 ms; never turns the camera
 killaura-vape-lowangle-16ms.actrace	cheat	HitboxA,ReachA	Vape v4 KillAura with a small angle, 16 ms; never turns the camera; hits up to 3.36 blocks
+legit-player-lag-340ms.actrace	legit	-	vs a real player, Clumsy Lag 50 (measured ~340 ms RTT), 230 hits; autoclicker
+legit-player-02.actrace	legit	-	vs a real player, labelled Lag 75 but measured ~18 ms RTT (Clumsy apparently off), 256 hits; autoclicker
+reach-vape-3.25-lag-180ms-short.actrace	cheat	ReachB	Vape v4 Reach 3.25 with Clumsy Lag 75 (~180 ms); only 3 attacks
