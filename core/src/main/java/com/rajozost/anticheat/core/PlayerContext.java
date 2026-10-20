@@ -96,9 +96,12 @@ public final class PlayerContext implements ConnectionEvents {
         void onClientTick(PlayerContext player, long nanos);
     }
 
-    /** Receives every answer to an own transaction that advanced the acknowledged sequence, with its round trip. */
+    /**
+     * Receives every answer to an own transaction that advanced the acknowledged sequence, with that sequence and its
+     * round trip. Called after {@link LatencyTracker} has updated, so {@code latency().ackedSequence() == sequence}.
+     */
     public interface TransactionListener {
-        void onTransactionAck(PlayerContext player, long rttNanos, long nanos);
+        void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos);
     }
 
     public void addTransactionListener(TransactionListener listener) {
@@ -202,7 +205,7 @@ public final class PlayerContext implements ConnectionEvents {
             latency.onTransactionAck(actionId, nanos);
             if (latency.ackedSequence() != ackedBefore) {
                 for (TransactionListener listener : transactionListeners) {
-                    listener.onTransactionAck(this, latency.lastRttNanos(), nanos);
+                    listener.onTransactionAck(this, latency.ackedSequence(), latency.lastRttNanos(), nanos);
                 }
             }
             gameMode.onAcked(latency.ackedSequence());

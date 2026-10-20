@@ -114,7 +114,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     }
 
     @Override
-    public void onTransactionAck(PlayerContext player, long rttNanos, long nanos) {
+    public void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos) {
         long floor = floor(nanos);
         addFloorSample(nanos, rttNanos);
         recentNanos[recentCount % RECENT_CAPACITY] = nanos;
