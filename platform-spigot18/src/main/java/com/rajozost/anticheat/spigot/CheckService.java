@@ -144,7 +144,9 @@ public final class CheckService implements ViolationSink {
         return banCommand;
     }
 
+    /** Blank input falls back to {@link #DEFAULT_BAN_COMMAND}, as in {@link #load()}. */
     public void setBanCommand(String value, String actor) {
+        value = value == null || value.trim().isEmpty() ? DEFAULT_BAN_COMMAND : value.trim();
         plugin.getConfig().set("punishment.ban-command", value);
         save();
         banCommand = value;
