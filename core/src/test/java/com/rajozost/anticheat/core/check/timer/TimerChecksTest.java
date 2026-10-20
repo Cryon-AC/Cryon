@@ -187,7 +187,7 @@ class TimerChecksTest {
 
     @Test
     void slowTimerIsDetected() {
-        double[] speeds = {0.95D, 0.9D, 0.8D, 0.5D};
+        double[] speeds = {0.95D, 0.9D, 0.8D, 0.5D, 0.1D};
         StringBuilder out = new StringBuilder("TimerB, 5 seeds x 5 min: seconds to first alert / first confirmed "
                 + "(worst seed)\n");
         for (TimerSimulation.Profile profile : legitProfiles()) {
@@ -209,6 +209,15 @@ class TimerChecksTest {
             out.append('\n');
         }
         System.out.print(out);
+    }
+
+    @Test
+    void verySlowTimerCannotRefillTheFreezeAllowance() {
+        // At 0.1 every tick gap is over the freeze threshold; the allowance must not absorb it forever.
+        for (long seed = 1; seed <= 5; seed++) {
+            Result r = simulate(legitProfiles().get(0), seed, 0.1D, MINUTE, 3 * MINUTE);
+            assertTrue(r.firstConfirmB >= 0 && r.firstConfirmB < 15, "seed " + seed + ": " + r.firstConfirmB);
+        }
     }
 
     @Test

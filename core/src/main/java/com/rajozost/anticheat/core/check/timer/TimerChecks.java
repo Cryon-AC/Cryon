@@ -43,8 +43,8 @@ import java.util.function.Supplier;
  * clock sync bookkeeping, so the next sync measures a ratio across the freeze and pulls {@code timeSyncAdjustment}
  * down by up to 20%; it recovers by a fifth per second. The client then legitimately runs slow, losing in total
  * {@code 1 - ratio} seconds, under 1 s (client reference M6). Each tick gap over {@link #FREEZE_GAP_NANOS} therefore
- * grants {@link #FREEZE_ALLOWANCE_NANOS} that absorbs TimerB balance above the margin for
- * {@link #FREEZE_ALLOWANCE_TTL_NANOS}.
+ * grants {@link #FREEZE_ALLOWANCE_NANOS} that absorbs positive TimerB balance for
+ * {@link #FREEZE_ALLOWANCE_TTL_NANOS}, spent only by ticks less than {@link #DIP_TICK_GAP_NANOS} apart.
  */
 public final class TimerChecks implements PlayerContext.TickListener {
 
@@ -62,10 +62,15 @@ public final class TimerChecks implements PlayerContext.TickListener {
     /** Lowest slow balance; lets jitter average out without banking more than a few ticks. */
     static final long SLOW_FLOOR_NANOS = -250_000_000L;
     /** Tick gap (arrival time) treated as a possible client freeze over 1 s; lower than 1 s for uplink jitter. */
-    static final long FREEZE_GAP_NANOS = 500_000_000L;
+    static final long FREEZE_GAP_NANOS = 800_000_000L;
     /** Upper bound of the time a vanilla client loses to timeSyncAdjustment after one freeze. */
     static final long FREEZE_ALLOWANCE_NANOS = 1_000_000_000L;
     static final long MAX_FREEZE_ALLOWANCE_NANOS = 2_000_000_000L;
+    /**
+     * Only ticks closer together than this spend the allowance: the vanilla dip is at most 20% slow (ticks about
+     * 62 ms apart), while a client ticking every half second or slower is a slow timer, not a dip.
+     */
+    static final long DIP_TICK_GAP_NANOS = 500_000_000L;
     /** The adjustment recovers 20% per second; after 30 s less than 0.2% of the dip is left. */
     static final long FREEZE_ALLOWANCE_TTL_NANOS = 30_000_000_000L;
     /** Excess (ms) at which a failed tick gets the full weight of 2. */
@@ -124,7 +129,7 @@ public final class TimerChecks implements PlayerContext.TickListener {
             grantFreezeAllowance(nanos);
         }
         fast(player, cfg, nanos, clock);
-        slow(player, cfg, nanos, clock);
+        slow(player, cfg, nanos, gap, clock);
     }
 
     private void grantFreezeAllowance(long nanos) {
@@ -171,7 +176,7 @@ public final class TimerChecks implements PlayerContext.TickListener {
         }
     }
 
-    private void slow(PlayerContext player, CheckConfig cfg, long nanos, long clock) {
+    private void slow(PlayerContext player, CheckConfig cfg, long nanos, long gap, long clock) {
         long progress = Math.min(SLOW_CREDIT_NANOS, Math.max(0L, clock - lastClock));
         lastClock = clock;
         slowBalance = Math.max(SLOW_FLOOR_NANOS, slowBalance + progress - TICK_NANOS - SLOW_LEAK_NANOS);
@@ -180,9 +185,10 @@ public final class TimerChecks implements PlayerContext.TickListener {
         if (freezeAllowance > 0 && nanos - freezeAllowanceUntil > 0) {
             freezeAllowance = 0;
         }
-        if (slowBalance > marginNanos && freezeAllowance > 0) {
-            // Time a vanilla timer may lose after a long freeze; see the class comment.
-            long use = Math.min(freezeAllowance, slowBalance - marginNanos);
+        if (slowBalance > 0 && freezeAllowance > 0 && gap < DIP_TICK_GAP_NANOS) {
+            // Time a vanilla timer may lose after a long freeze; see the class comment. Absorbed down to zero, not
+            // just to the margin, so a later freeze does not start from a balance already at the margin.
+            long use = Math.min(freezeAllowance, slowBalance);
             slowBalance -= use;
             freezeAllowance -= use;
         }
