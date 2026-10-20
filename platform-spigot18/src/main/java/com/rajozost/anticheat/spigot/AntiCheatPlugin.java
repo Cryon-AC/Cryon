@@ -3,6 +3,7 @@ package com.rajozost.anticheat.spigot;
 import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.event.PacketListenerCommon;
 import com.github.retrooper.packetevents.event.PacketListenerPriority;
+import com.rajozost.anticheat.spigot.menu.CheckMenu;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
@@ -21,6 +22,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
     private PacketListenerCommon outbound;
     private BukkitTask pinger;
     private Diagnostics diagnostics;
+    private CheckMenu menu;
 
     @Override
     public void onEnable() {
@@ -38,7 +40,9 @@ public final class AntiCheatPlugin extends JavaPlugin {
         }, 1L, 1L);
 
         File traceDir = new File(getDataFolder(), "traces");
-        diagnostics = new Diagnostics(this, sessions, checks, traceDir);
+        menu = new CheckMenu(this, checks);
+        menu.start();
+        diagnostics = new Diagnostics(this, sessions, checks, menu, traceDir);
         PluginCommand command = getCommand("ac");
         if (command != null) {
             command.setExecutor(diagnostics);
@@ -56,6 +60,9 @@ public final class AntiCheatPlugin extends JavaPlugin {
         }
         if (outbound != null) {
             PacketEvents.getAPI().getEventManager().unregisterListener(outbound);
+        }
+        if (menu != null) {
+            menu.stop();
         }
         if (diagnostics != null) {
             diagnostics.closeAll();
