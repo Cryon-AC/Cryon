@@ -103,4 +103,17 @@ public interface ConnectionEvents {
      * {@code vehicleId} is -1.
      */
     void serverAttachEntity(long nanos, int entityId, int vehicleId);
+
+    /**
+     * {@code S43 Camera}: the client renders through {@code entityId} (its own id to return). While the camera is on
+     * another entity the client sends no flying packets but still clicks, from that entity's eyes (client reference
+     * M1).
+     */
+    void serverCamera(long nanos, int entityId);
+
+    /**
+     * Not a packet: the attacker's position and look as last reported, written when a trace starts mid-session so the
+     * replay knows them before the first full movement packet. Never called from the wire.
+     */
+    void traceSelfState(long nanos, double x, double y, double z, float yaw, float pitch, boolean onGround);
 }

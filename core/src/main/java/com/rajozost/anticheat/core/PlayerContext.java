@@ -70,6 +70,11 @@ public final class PlayerContext implements ConnectionEvents {
     private long ackedAtLastTick;
     private boolean rotationForcedThisTick;
 
+    // Camera packets (S43) onto another entity: transaction sequence written before the latest one.
+    private long cameraAwaySeq = Long.MIN_VALUE;
+    private int cameraEntityId = -1;
+    private boolean cameraAwayThisTick;
+
     // Teleports (S08) the client has not confirmed yet, as transaction sequence written before each.
     private final long[] teleportSeqs = new long[TELEPORT_CAPACITY];
     private final double[] teleportX = new double[TELEPORT_CAPACITY];
@@ -123,6 +128,9 @@ public final class PlayerContext implements ConnectionEvents {
         if (teleportAnswer) {
             teleportAnswers++;
         } else {
+            // The flying packet proves the camera is back on the player; the span since the previous one may have
+            // been spent looking through another entity if such a camera packet was not certainly processed then.
+            cameraAwayThisTick = cameraAwaySeq != Long.MIN_VALUE && cameraAwaySeq >= ackedAtLastTick;
             resolveAttacks(hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch());
             entities.tick(latency.ackedSequence());
         }
@@ -130,6 +138,7 @@ public final class PlayerContext implements ConnectionEvents {
         self.onFlying(nanos, hasPos, x, y, z, hasLook, yaw, pitch, onGround);
         swingArmed = false;
         if (!teleportAnswer) {
+            self.endTick();
             entityActionThisTick = false;
             updateForcedRotation();
             for (TickListener listener : tickListeners) {
@@ -268,11 +277,27 @@ public final class PlayerContext implements ConnectionEvents {
         self.reset();
         pendingCount = 0;
         recordServerRotation();
+        // Respawning gives the client a new player entity, which becomes the camera.
+        cameraEntityId = -1;
+    }
+
+    @Override
+    public void serverCamera(long nanos, int entityId) {
+        cameraEntityId = entityId;
+        if (selfEntityId == -1 || entityId != selfEntityId) {
+            cameraAwaySeq = latency.sentSequence();
+        }
+    }
+
+    @Override
+    public void traceSelfState(long nanos, double x, double y, double z, float yaw, float pitch, boolean onGround) {
+        self.restore(x, y, z, yaw, pitch, onGround);
     }
 
     @Override
     public void serverJoinGame(long nanos, int entityId) {
         selfEntityId = entityId;
+        cameraEntityId = -1;
     }
 
     @Override
@@ -304,10 +329,12 @@ public final class PlayerContext implements ConnectionEvents {
                 r.status = AttackResult.Status.DEGRADED;
             } else if (anyRiding(pendingTargets[i])) {
                 r.status = AttackResult.Status.VEHICLE;
+            } else if (cameraAwayThisTick) {
+                r.status = AttackResult.Status.CAMERA;
             } else {
                 geometry.evaluate(self.x(), self.y(), self.z(), self.positionExact(),
                         self.sneaking(), self.sneakChangedWithin(1),
-                        self.yaw(), self.pitch(), curYaw, curPitch, target, r);
+                        self.yaw(), self.pitch(), curYaw, curPitch, self.tickYaw(), self.tickPitch(), target, r);
                 r.targetId = pendingTargets[i];
                 r.arrivalNanos = pendingNanos[i];
                 r.clientTick = self.tick();
@@ -465,6 +492,20 @@ public final class PlayerContext implements ConnectionEvents {
      */
     public boolean rotationForcedThisTick() {
         return rotationForcedThisTick;
+    }
+
+    /**
+     * Valid during attack and {@link TickListener} callbacks: true if the client may have rendered through another
+     * entity (S43) since the previous tick-ending flying packet. Such a span can hold many ticks without flying
+     * packets, and its clicks aim from the other entity's eyes.
+     */
+    public boolean cameraAwayThisTick() {
+        return cameraAwayThisTick;
+    }
+
+    /** Entity id of the last camera packet, or -1 if none was sent (the player's own view). */
+    public int cameraEntityId() {
+        return cameraEntityId;
     }
 
     /** Teleports the client processed without the exact vanilla answer (a protocol anomaly). */

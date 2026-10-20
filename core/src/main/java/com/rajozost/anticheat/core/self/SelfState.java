@@ -26,6 +26,8 @@ public final class SelfState {
     private boolean hasLook;
     private boolean onGround;
     private long lastFlyingNanos;
+    private float tickYaw;
+    private float tickPitch;
 
     private boolean sneaking;
     private long sneakChangedTick = Long.MIN_VALUE;
@@ -51,6 +53,34 @@ public final class SelfState {
         }
         this.onGround = onGround;
         this.lastFlyingNanos = nanos;
+    }
+
+    /**
+     * Marks the flying packet just applied as tick-ending. A teleport answer also carries a rotation (the S08's), but
+     * {@code handlePlayerPosLook} sets it with {@code setPositionAndRotation}, which leaves {@code rotationYawHead}
+     * alone: the next tick's mouse-over still aims with the yaw of the last tick-ending packet.
+     */
+    public void endTick() {
+        tickYaw = yaw;
+        tickPitch = pitch;
+    }
+
+    /**
+     * State known when a trace starts mid-session: position and look as last reported. Treated as an omitted position
+     * (the exact last packet is not known) and does not advance the tick.
+     */
+    public void restore(double x, double y, double z, float yaw, float pitch, boolean onGround) {
+        this.x = x;
+        this.y = y;
+        this.z = z;
+        this.hasPosition = true;
+        this.positionExact = false;
+        this.yaw = yaw;
+        this.pitch = pitch;
+        this.tickYaw = yaw;
+        this.tickPitch = pitch;
+        this.hasLook = true;
+        this.onGround = onGround;
     }
 
     public void onEntityAction(int action, int startSneaking, int stopSneaking, int startSprinting, int stopSprinting) {
@@ -119,6 +149,15 @@ public final class SelfState {
 
     public float pitch() {
         return pitch;
+    }
+
+    /** Yaw of the last tick-ending flying packet (equal to {@link #yaw()} unless a teleport answer came since). */
+    public float tickYaw() {
+        return tickYaw;
+    }
+
+    public float tickPitch() {
+        return tickPitch;
     }
 
     public boolean onGround() {

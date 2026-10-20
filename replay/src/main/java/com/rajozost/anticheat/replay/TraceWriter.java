@@ -254,6 +254,31 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
         }
     }
 
+    @Override
+    public void serverCamera(long nanos, int entityId) {
+        try {
+            head(TraceFormat.SERVER_CAMERA, nanos);
+            out.writeInt(entityId);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void traceSelfState(long nanos, double x, double y, double z, float yaw, float pitch, boolean onGround) {
+        try {
+            head(TraceFormat.TRACE_SELF_STATE, nanos);
+            out.writeDouble(x);
+            out.writeDouble(y);
+            out.writeDouble(z);
+            out.writeFloat(yaw);
+            out.writeFloat(pitch);
+            out.writeBoolean(onGround);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
     public void flush() throws IOException {
         out.flush();
     }

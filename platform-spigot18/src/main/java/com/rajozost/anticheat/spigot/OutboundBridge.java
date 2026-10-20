@@ -143,6 +143,7 @@ final class OutboundBridge implements PacketListener {
             }
         } else if (type == PacketType.Play.Server.CAMERA) {
             int camera = new WrapperPlayServerCamera(event).getCameraId();
+            sink.serverCamera(now, camera);
             int self = session.context().selfEntityId();
             if (self == -1 || camera != self) {
                 session.camera().cameraAway(session.context().latency().sentSequence());

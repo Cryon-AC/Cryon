@@ -288,6 +288,10 @@ final class Diagnostics implements CommandExecutor {
                 // current server positions as synthetic spawns so the replay knows every target.
                 long now = System.nanoTime();
                 PlayerContext ctx = session.context();
+                if (ctx.self().hasPosition() && ctx.self().hasLook()) {
+                    writer.traceSelfState(now, ctx.self().x(), ctx.self().y(), ctx.self().z(), ctx.self().yaw(),
+                            ctx.self().pitch(), ctx.self().onGround());
+                }
                 if (ctx.selfEntityId() != -1) {
                     writer.serverJoinGame(now, ctx.selfEntityId());
                     if (ctx.riding().riding(ctx.selfEntityId())) {
@@ -302,6 +306,9 @@ final class Diagnostics implements CommandExecutor {
                         writer.serverAttachEntity(now, p.entityId(), 0);
                     }
                 });
+                if (ctx.cameraEntityId() != -1 && ctx.cameraEntityId() != ctx.selfEntityId()) {
+                    writer.serverCamera(now, ctx.cameraEntityId());
+                }
                 writer.serverGameMode(now, ctx.gameMode().applied());
                 if (ctx.gameMode().latest() != ctx.gameMode().applied()) {
                     writer.serverGameMode(now, ctx.gameMode().latest());

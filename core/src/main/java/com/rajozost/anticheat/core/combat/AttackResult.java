@@ -16,6 +16,8 @@ public final class AttackResult {
         NOT_ON_CLIENT,
         /** The attacker's own position or rotation is not known yet (just joined, teleport pending). */
         NO_ATTACKER_STATE,
+        /** The client may have been looking through another entity (S43) during the attack's span. */
+        CAMERA,
         /** The target's reconstructed state lost updates because the client fell far behind. */
         DEGRADED,
         /** The attacker or the target may be riding a vehicle (positions then come from the untracked vehicle). */

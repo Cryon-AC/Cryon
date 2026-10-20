@@ -38,6 +38,9 @@ public final class TraceFormat {
     public static final byte SERVER_GAME_MODE = 28;
     public static final byte SERVER_JOIN_GAME = 29;
     public static final byte SERVER_ATTACH_ENTITY = 30;
+    public static final byte SERVER_CAMERA = 31;
+    /** Trace-only record (not a packet): see {@code ConnectionEvents.traceSelfState}. */
+    public static final byte TRACE_SELF_STATE = 40;
 
     private TraceFormat() {
     }

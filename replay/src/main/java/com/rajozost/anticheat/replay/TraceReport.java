@@ -237,5 +237,16 @@ public final class TraceReport {
         public void serverAttachEntity(long nanos, int entityId, int vehicleId) {
             at(nanos);
         }
+
+        @Override
+        public void serverCamera(long nanos, int entityId) {
+            at(nanos);
+        }
+
+        @Override
+        public void traceSelfState(long nanos, double x, double y, double z, float yaw, float pitch,
+                                   boolean onGround) {
+            at(nanos);
+        }
     }
 }

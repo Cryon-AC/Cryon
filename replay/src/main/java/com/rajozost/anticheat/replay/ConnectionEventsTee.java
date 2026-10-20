@@ -127,4 +127,16 @@ public final class ConnectionEventsTee implements ConnectionEvents {
         first.serverAttachEntity(nanos, entityId, vehicleId);
         second.serverAttachEntity(nanos, entityId, vehicleId);
     }
+
+    @Override
+    public void serverCamera(long nanos, int entityId) {
+        first.serverCamera(nanos, entityId);
+        second.serverCamera(nanos, entityId);
+    }
+
+    @Override
+    public void traceSelfState(long nanos, double x, double y, double z, float yaw, float pitch, boolean onGround) {
+        first.traceSelfState(nanos, x, y, z, yaw, pitch, onGround);
+        second.traceSelfState(nanos, x, y, z, yaw, pitch, onGround);
+    }
 }

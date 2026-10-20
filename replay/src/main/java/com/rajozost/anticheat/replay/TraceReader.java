@@ -144,6 +144,13 @@ public final class TraceReader {
             case TraceFormat.SERVER_ATTACH_ENTITY:
                 sink.serverAttachEntity(nanos, in.readInt(), in.readInt());
                 break;
+            case TraceFormat.SERVER_CAMERA:
+                sink.serverCamera(nanos, in.readInt());
+                break;
+            case TraceFormat.TRACE_SELF_STATE:
+                sink.traceSelfState(nanos, in.readDouble(), in.readDouble(), in.readDouble(), in.readFloat(),
+                        in.readFloat(), in.readBoolean());
+                break;
             default:
                 throw new IOException("unknown record type " + type);
         }

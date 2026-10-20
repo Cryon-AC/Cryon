@@ -39,8 +39,8 @@ public final class AttackGeometry {
     private final Aabb tight = new Aabb();
     private final Aabb scratch = new Aabb();
     private final Vec3 look = new Vec3();
-    private final float[] yaws = new float[2];
-    private final float[] pitches = new float[2];
+    private final float[] yaws = new float[3];
+    private final float[] pitches = new float[3];
     private final double[] eyeHeights = new double[2];
 
     /**
@@ -71,11 +71,15 @@ public final class AttackGeometry {
      * @param prevPitch pitch reported at the end of the previous tick
      * @param curYaw    yaw reported at the end of the attack's tick
      * @param curPitch  pitch reported at the end of the attack's tick
+     * @param tickYaw   yaw of the previous tick-ending packet when a teleport answer replaced {@code prevYaw} since
+     *                  (the head yaw the client still aims with, client reference T6); equal to {@code prevYaw}
+     *                  otherwise
+     * @param tickPitch the same for pitch
      */
     public void evaluate(double eyeBaseX, double eyeBaseY, double eyeBaseZ, boolean positionExact,
                          boolean sneaking, boolean sneakUncertain,
                          float prevYaw, float prevPitch, float curYaw, float curPitch,
-                         TrackedPlayer target, AttackResult out) {
+                         float tickYaw, float tickPitch, TrackedPlayer target, AttackResult out) {
         out.reset();
         out.attackerPositionApproximate = !positionExact;
         out.lowResolution = target.lowResolution();
@@ -95,9 +99,15 @@ public final class AttackGeometry {
         yaws[0] = prevYaw;
         yaws[1] = curYaw;
         int yawCount = prevYaw == curYaw ? 1 : 2;
+        if (tickYaw != prevYaw && tickYaw != curYaw) {
+            yaws[yawCount++] = tickYaw;
+        }
         pitches[0] = curPitch;
         pitches[1] = prevPitch;
         int pitchCount = prevPitch == curPitch ? 1 : 2;
+        if (tickPitch != prevPitch && tickPitch != curPitch) {
+            pitches[pitchCount++] = tickPitch;
+        }
 
         int candidates = target.branchCount();
         out.targetCandidates = candidates;

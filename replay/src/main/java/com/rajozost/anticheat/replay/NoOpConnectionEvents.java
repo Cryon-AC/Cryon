@@ -81,4 +81,12 @@ public class NoOpConnectionEvents implements ConnectionEvents {
     @Override
     public void serverAttachEntity(long nanos, int entityId, int vehicleId) {
     }
+
+    @Override
+    public void serverCamera(long nanos, int entityId) {
+    }
+
+    @Override
+    public void traceSelfState(long nanos, double x, double y, double z, float yaw, float pitch, boolean onGround) {
+    }
 }

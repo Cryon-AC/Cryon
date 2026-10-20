@@ -86,4 +86,22 @@ class TraceRoundTripTest {
         });
         assertEquals(java.util.Arrays.asList("dig 1 0", "place 2 255", "dig 3 5"), seen);
     }
+
+    @Test
+    void cameraAndSelfStateRecordsRoundTrip() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (TraceWriter writer = new TraceWriter(bytes, "cam", uuid, "")) {
+            writer.traceSelfState(1L, 1.5, 64.0, -2.25, 45F, -10F, true);
+            writer.serverJoinGame(2L, 5);
+            writer.serverCamera(3L, 9);
+        }
+        PlayerContext replayed = new PlayerContext(uuid, "cam");
+        new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(replayed);
+        assertEquals(1.5, replayed.self().x());
+        assertEquals(-2.25, replayed.self().z());
+        assertEquals(45F, replayed.self().yaw());
+        assertEquals(-10F, replayed.self().pitch());
+        assertEquals(9, replayed.cameraEntityId());
+    }
 }

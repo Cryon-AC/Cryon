@@ -70,5 +70,10 @@ Legit maxima: favourable ray 2.992, nearest point 2.970, required expansion 0.
 - Clients joining through ViaVersion (not protocol 47) are not checked.
 - Citizens NPCs are checked like players (they are spawned as players); this is useful for testing and has shown no
   false flags. Block occlusion (hits through walls) is not modelled.
+- Camera: attacks are not judged when the client may have been looking through another entity (`S43`, spectating
+  or a plugin camera) since its previous flying packet (status `CAMERA`): it sends no flying packets then, and its
+  clicks aim from the other entity's eyes.
+- After a teleport that turns the player, the first tick still aims with the head yaw from before it (T6), so that
+  rotation is an extra candidate for that tick.
 - Riding: attacks are not judged while the attacker or the target may be riding a vehicle (`S1B`, status `VEHICLE`),
   because the rider's position then comes from a vehicle the model does not track. Grim exempts the same cases.
