@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
+import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.combat.AttackResult;
 
 import java.io.BufferedInputStream;
@@ -53,6 +54,12 @@ public final class TraceReport {
                 }
             });
             ctx.addAttackListener(checks);
+            TimerChecks timer = new TimerChecks(CheckConfig::defaults, v -> {
+                if (listAttacks) {
+                    System.out.println("  VIOLATION " + v);
+                }
+            });
+            ctx.addTickListener(timer);
             long records = reader.replay(new ConnectionEventsTee(counter, ctx));
             double seconds = (counter.lastNanos - counter.firstNanos) / 1e9;
 
@@ -75,10 +82,18 @@ public final class TraceReport {
             StringBuilder line = new StringBuilder("checks (default settings) over " + checks.evaluatedAttacks()
                     + " evaluated attacks:");
             for (CheckType t : CheckType.values()) {
+                if (t.family().equals("Timer")) {
+                    continue;
+                }
                 line.append(String.format(" %s failed %d / violations %d;", t.id(), checks.failedAttacks(t),
                         checks.violations(t)));
             }
             System.out.println(line);
+            System.out.printf("timer over %d ticks: max ahead %.1f ms, max slow balance %.1f ms; TimerA failed %d / "
+                            + "violations %d; TimerB failed %d / violations %d%n", timer.evaluatedTicks(),
+                    timer.maxAheadNanos() / 1e6, timer.maxSlowNanos() / 1e6, timer.failedTicks(CheckType.TIMER_A),
+                    timer.violations(CheckType.TIMER_A), timer.failedTicks(CheckType.TIMER_B),
+                    timer.violations(CheckType.TIMER_B));
         }
     }
 

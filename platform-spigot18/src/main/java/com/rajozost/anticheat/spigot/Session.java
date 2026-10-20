@@ -6,6 +6,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWi
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CombatChecks;
+import com.rajozost.anticheat.core.check.timer.TimerChecks;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -24,6 +25,7 @@ public final class Session {
     private volatile ConnectionEvents sink;
     private volatile boolean inWorld;
     private volatile CombatChecks combatChecks;
+    private volatile TimerChecks timerChecks;
 
     Session(User user) {
         this.user = user;
@@ -54,6 +56,15 @@ public final class Session {
 
     void setCombatChecks(CombatChecks checks) {
         this.combatChecks = checks;
+    }
+
+    /** The timer checks running on this connection, or null when the client is not a native 1.8 client. */
+    public TimerChecks timerChecks() {
+        return timerChecks;
+    }
+
+    void setTimerChecks(TimerChecks checks) {
+        this.timerChecks = checks;
     }
 
     ConnectionEvents sink() {

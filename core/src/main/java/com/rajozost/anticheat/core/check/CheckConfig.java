@@ -12,6 +12,13 @@ public final class CheckConfig {
      */
     public static final CheckSettings DEFAULT_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 0.0D);
 
+    /**
+     * Timer checks judge every client tick (20 per second) instead of every attack, so decay is per tick and margin is
+     * in milliseconds. See {@code docs/checks/timer.md}.
+     */
+    public static final CheckSettings TIMER_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.002D, 50.0D);
+    public static final CheckSettings TIMER_B_SETTINGS = new CheckSettings(true, true, 2.5D, 0.002D, 300.0D);
+
     private final Map<CheckType, CheckSettings> settings;
 
     private CheckConfig(Map<CheckType, CheckSettings> settings) {
@@ -21,9 +28,21 @@ public final class CheckConfig {
     public static CheckConfig defaults() {
         Map<CheckType, CheckSettings> map = new EnumMap<>(CheckType.class);
         for (CheckType t : CheckType.values()) {
-            map.put(t, DEFAULT_SETTINGS);
+            map.put(t, defaultSettings(t));
         }
         return new CheckConfig(map);
+    }
+
+    /** The built-in settings of a check, used when {@code config.yml} does not override them. */
+    public static CheckSettings defaultSettings(CheckType type) {
+        switch (type) {
+            case TIMER_A:
+                return TIMER_A_SETTINGS;
+            case TIMER_B:
+                return TIMER_B_SETTINGS;
+            default:
+                return DEFAULT_SETTINGS;
+        }
     }
 
     public CheckSettings get(CheckType type) {

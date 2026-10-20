@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
+import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
@@ -167,10 +168,22 @@ final class Diagnostics implements CommandExecutor {
         }
         StringBuilder line = new StringBuilder(" " + combat.evaluatedAttacks() + " attacks checked:");
         for (CheckType type : CheckType.values()) {
+            if (type.family().equals("Timer")) {
+                continue;
+            }
             line.append(String.format(" %s %d failed / %d flags (buffer %.2f);", type.id(),
                     combat.failedAttacks(type), combat.violations(type), combat.buffer(type)));
         }
         sender.sendMessage(ChatColor.GRAY + line.toString());
+        TimerChecks timer = session.timerChecks();
+        if (timer != null) {
+            sender.sendMessage(ChatColor.GRAY + String.format(
+                    " %d ticks checked: TimerA %d failed / %d flags (buffer %.2f); TimerB %d failed / %d flags"
+                            + " (buffer %.2f)", timer.evaluatedTicks(),
+                    timer.failedTicks(CheckType.TIMER_A), timer.violations(CheckType.TIMER_A),
+                    timer.buffer(CheckType.TIMER_A), timer.failedTicks(CheckType.TIMER_B),
+                    timer.violations(CheckType.TIMER_B), timer.buffer(CheckType.TIMER_B)));
+        }
     }
 
     private void toggleDebug(CommandSender sender, Session session) {

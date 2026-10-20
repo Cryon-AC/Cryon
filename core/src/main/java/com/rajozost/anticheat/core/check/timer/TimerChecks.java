@@ -1,0 +1,222 @@
+package com.rajozost.anticheat.core.check.timer;
+
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckSettings;
+import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.latency.LatencyTracker;
+
+import java.util.function.Supplier;
+
+/**
+ * TimerA (client ticks faster than 20 per second) and TimerB (slower) for one player. Runs on the player's network
+ * thread as a {@link PlayerContext.TickListener}, so it sees exactly one call per client tick: teleport answers are
+ * not ticks and never reach it (client reference M1, M4). See {@code docs/checks/timer.md}.
+ *
+ * <h2>Client clock lower bound</h2>
+ * The client answers a transaction no earlier than the server wrote it, and every flying packet that arrives after
+ * that answer (same TCP stream) was produced after it. So {@code clock} = write time of the latest answered own
+ * transaction is a lower bound on the client's time when the current tick ran, independent of how long the uplink
+ * delayed or clumped the flying packets. Arrival time is an upper bound.
+ *
+ * <h2>TimerA</h2>
+ * {@code tickTime} advances 50 ms (minus {@link #DRIFT_ALLOWANCE}) per tick and is never allowed below {@code clock}:
+ * a client can not bank time by lagging, it can only be as far behind as its transactions show. The vanilla timer
+ * (Minecraft.Timer) never runs more than one tick per 50 ms of its own clock, except that after a stall it catches up
+ * at most 10 missed ticks in one frame; that frame starts by processing the queued transactions, so the floor is
+ * raised at the first catch-up tick. The time the floor gave back (at most {@link #CATCH_UP_NANOS}) may be spent by
+ * the ticks that follow when they would otherwise fail, and whatever is left is settled when
+ * {@link #CATCH_UP_WINDOW_NANOS} passes without another grant; both only down to {@code clock}, never below it. A legitimate client therefore never has
+ * {@code tickTime} beyond its arrival time; each tick that is more than {@code margin} ms ahead fails and is then
+ * not counted (one failure per extra tick).
+ *
+ * <h2>TimerB</h2>
+ * {@code slowBalance} gains the progress of {@code clock} between two ticks and loses 50 ms per tick, plus a small
+ * leak ({@link #SLOW_LEAK_NANOS}) for clock drift and ticks the vanilla timer really drops. A client that keeps
+ * processing transactions while sending fewer ticks accumulates it. Progress counts at most
+ * {@link #SLOW_CREDIT_NANOS} per tick, so a gap without any tick (death screen, world loading, a frozen window) adds
+ * at most two ticks' worth; low frame rates below ~7 fps are therefore judged leniently.
+ */
+public final class TimerChecks implements PlayerContext.TickListener {
+
+    static final long TICK_NANOS = 50_000_000L;
+    /** Ten catch-up ticks plus the fraction the vanilla timer carries over. */
+    static final long CATCH_UP_NANOS = 550_000_000L;
+    /** How long time given back by the floor may be spent by catch-up ticks. */
+    static final long CATCH_UP_WINDOW_NANOS = 1_000_000_000L;
+    /** Share of each tick forgiven for client clock drift (TimerA). */
+    static final double DRIFT_ALLOWANCE = 0.002D;
+    /** Most clock progress credited to TimerB between two ticks. */
+    static final long SLOW_CREDIT_NANOS = 150_000_000L;
+    /** TimerB balance removed per tick: tolerates a client up to 2% slow. */
+    static final long SLOW_LEAK_NANOS = 1_000_000L;
+    /** Lowest slow balance; lets jitter average out without banking more than a few ticks. */
+    static final long SLOW_FLOOR_NANOS = -250_000_000L;
+    /** Excess (ms) at which a failed tick gets the full weight of 2. */
+    private static final double FULL_WEIGHT_AT_MS = 50.0D;
+
+    private static final long TICK_COST_A = Math.round(TICK_NANOS * (1.0D - DRIFT_ALLOWANCE));
+
+    private final Supplier<CheckConfig> config;
+    private final ViolationSink sink;
+
+    private boolean started;
+    private long tickTime;
+    private long catchUpNanos;
+    private long catchUpGrantedAt;
+    private long lastClock;
+    private long slowBalance;
+
+    private final double[] buffers = new double[2];
+    private final int[] violations = new int[2];
+    private final long[] failedTicks = new long[2];
+    private long evaluatedTicks;
+    private long maxAheadNanos = Long.MIN_VALUE;
+    private long maxSlowNanos = Long.MIN_VALUE;
+
+    public TimerChecks(Supplier<CheckConfig> config, ViolationSink sink) {
+        this.config = config;
+        this.sink = sink;
+    }
+
+    @Override
+    public void onClientTick(PlayerContext player, long nanos) {
+        LatencyTracker latency = player.latency();
+        if (latency.ackedSequence() == 0) {
+            // No answered transaction yet: no lower bound on the client's clock.
+            return;
+        }
+        long clock = latency.lastAckNanos() - latency.lastRttNanos();
+        if (!started) {
+            started = true;
+            tickTime = clock;
+            lastClock = clock;
+            // Joining is a stall like any other; the first frame may catch up.
+            catchUpNanos = CATCH_UP_NANOS;
+            catchUpGrantedAt = nanos;
+            return;
+        }
+        evaluatedTicks++;
+        CheckConfig cfg = config.get();
+        fast(player, cfg, nanos, clock);
+        slow(player, cfg, clock);
+    }
+
+    private void fast(PlayerContext player, CheckConfig cfg, long nanos, long clock) {
+        long next = tickTime + TICK_COST_A;
+        if (clock > next) {
+            // The client is behind what its transactions prove: forget the lost time, but let the vanilla catch-up
+            // ticks that may follow spend it.
+            catchUpNanos = Math.min(CATCH_UP_NANOS, catchUpNanos + (clock - next));
+            catchUpGrantedAt = nanos;
+            next = clock;
+        } else if (catchUpNanos > 0 && nanos - catchUpGrantedAt > CATCH_UP_WINDOW_NANOS) {
+            // The window is over. Catch-up ticks that did not need the allowance yet (high ping) may still have left
+            // tickTime above the client's real clock; settle that now, never below what the transactions prove.
+            next -= Math.min(catchUpNanos, Math.max(0L, next - clock));
+            catchUpNanos = 0;
+        }
+        CheckSettings s = cfg.get(CheckType.TIMER_A);
+        long marginNanos = Math.round(s.margin * 1e6);
+        long ahead = next - nanos;
+        if (ahead > marginNanos && catchUpNanos > 0 && next > clock) {
+            // A catch-up tick: spend the forgiven time, but never below what the transactions prove.
+            long use = Math.min(catchUpNanos, next - clock);
+            next -= use;
+            catchUpNanos -= use;
+            ahead -= use;
+        }
+        tickTime = next;
+        maxAheadNanos = Math.max(maxAheadNanos, ahead);
+        if (!s.enabled) {
+            return;
+        }
+        if (ahead > marginNanos) {
+            // Do not count this tick, so every extra tick fails exactly once.
+            tickTime -= TICK_COST_A;
+            judge(player, s, CheckType.TIMER_A, 0, (ahead - marginNanos) / 1e6, String.format(
+                    "tick %.0fms ahead of real time", ahead / 1e6));
+        } else {
+            decay(s, 0);
+        }
+    }
+
+    private void slow(PlayerContext player, CheckConfig cfg, long clock) {
+        long progress = Math.min(SLOW_CREDIT_NANOS, Math.max(0L, clock - lastClock));
+        lastClock = clock;
+        slowBalance = Math.max(SLOW_FLOOR_NANOS, slowBalance + progress - TICK_NANOS - SLOW_LEAK_NANOS);
+        maxSlowNanos = Math.max(maxSlowNanos, slowBalance);
+        CheckSettings s = cfg.get(CheckType.TIMER_B);
+        if (!s.enabled) {
+            return;
+        }
+        long marginNanos = Math.round(s.margin * 1e6);
+        if (slowBalance > marginNanos) {
+            long behind = slowBalance;
+            // Count the missing tick as sent, so every missing tick fails exactly once.
+            slowBalance -= TICK_NANOS;
+            judge(player, s, CheckType.TIMER_B, 1, (behind - marginNanos) / 1e6, String.format(
+                    "ticks %.0fms behind the client's clock", behind / 1e6));
+        } else {
+            decay(s, 1);
+        }
+    }
+
+    private void decay(CheckSettings s, int i) {
+        buffers[i] = Math.max(0.0D, buffers[i] - s.decay);
+    }
+
+    private void judge(PlayerContext player, CheckSettings s, CheckType type, int i, double magnitudeMs,
+                       String detail) {
+        failedTicks[i]++;
+        double weight = 1.0D + Math.min(1.0D, magnitudeMs / FULL_WEIGHT_AT_MS);
+        buffers[i] = Math.min(2.0D * s.threshold, buffers[i] + weight);
+        boolean confirmed = buffers[i] >= s.threshold;
+        if (confirmed) {
+            violations[i]++;
+        }
+        // Every failed tick is reported; only confirmed ones count as violations for punishment.
+        sink.onViolation(new Violation(type, player.uuid(), player.name(), (int) failedTicks[i], confirmed,
+                buffers[i], magnitudeMs, detail, player.latency().medianRttNanos()));
+    }
+
+    private static int index(CheckType type) {
+        if (type == CheckType.TIMER_A) {
+            return 0;
+        }
+        if (type == CheckType.TIMER_B) {
+            return 1;
+        }
+        throw new IllegalArgumentException(type.id() + " is not a timer check");
+    }
+
+    public double buffer(CheckType type) {
+        return buffers[index(type)];
+    }
+
+    /** Failed ticks that left the buffer at or above the threshold (confirmed violations). */
+    public int violations(CheckType type) {
+        return violations[index(type)];
+    }
+
+    /** Ticks that failed the check, whether or not they raised a violation. */
+    public long failedTicks(CheckType type) {
+        return failedTicks[index(type)];
+    }
+
+    public long evaluatedTicks() {
+        return evaluatedTicks;
+    }
+
+    /** Largest TimerA lead over real time seen, after catch-up allowance (nanos; negative = always behind). */
+    public long maxAheadNanos() {
+        return maxAheadNanos;
+    }
+
+    /** Largest TimerB balance seen (nanos). */
+    public long maxSlowNanos() {
+        return maxSlowNanos;
+    }
+}

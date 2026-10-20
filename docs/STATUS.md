@@ -1,5 +1,14 @@
 # Status
 
+## Timer (in progress, own branch)
+
+- TimerA (fast) and TimerB (slow) in `core/.../check/timer/TimerChecks`, documented with measured results in
+  `docs/checks/timer.md`. Balance clamped to the client clock lower bound from transaction answers, so network
+  clumping cannot cause flags and lagging cannot bank time; vanilla catch-up ticks (10 per frame) are allowed.
+- Zero failed ticks on the whole corpus and in 22.5 simulated hours across 9 hostile network/fps profiles; corpus
+  traces sped up 1-10% are detected (1%: 15-26 s to the first alert, 10%: 1-7 s).
+- Still needed: real high-ping / low-fps legit traces, a real timer client trace, live check on the test server.
+
 ## Phase 2 — Reach and Hitbox (in progress)
 
 ### Done

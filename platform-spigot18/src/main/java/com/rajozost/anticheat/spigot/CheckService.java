@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.configuration.ConfigurationSection;
@@ -73,7 +74,7 @@ public final class CheckService implements ViolationSink {
         CheckConfig next = CheckConfig.defaults();
         for (CheckType type : CheckType.values()) {
             ConfigurationSection s = file.getConfigurationSection("checks." + type.id());
-            CheckSettings d = CheckConfig.DEFAULT_SETTINGS;
+            CheckSettings d = CheckConfig.defaultSettings(type);
             if (s == null) {
                 continue;
             }
@@ -210,6 +211,10 @@ public final class CheckService implements ViolationSink {
         CombatChecks checks = new CombatChecks(this::config, this);
         session.setCombatChecks(checks);
         session.context().addAttackListener(checks);
+        // 1.9+ clients (through ViaVersion) do not send a flying packet every tick.
+        TimerChecks timer = new TimerChecks(this::config, this);
+        session.setTimerChecks(timer);
+        session.context().addTickListener(timer);
     }
 
     // ---- violations (network threads) ------------------------------------------------------------------------------

@@ -11,7 +11,11 @@ public enum CheckType {
     /** The attack's target was beyond reach from the eye in any direction (rotation-free lower bound). */
     REACH_B("Reach", "B", "nearest-point distance beyond reach"),
     /** No legitimate look ray hits the target's vanilla hitbox. */
-    HITBOX_A("Hitbox", "A", "look ray misses the hitbox");
+    HITBOX_A("Hitbox", "A", "look ray misses the hitbox"),
+    /** The client ran more ticks than 20 per second of its own clock allow. */
+    TIMER_A("Timer", "A", "client ticks faster than 20 per second"),
+    /** The client ran fewer ticks than 20 per second while it kept processing packets. */
+    TIMER_B("Timer", "B", "client ticks slower than 20 per second");
 
     private final String family;
     private final String letter;

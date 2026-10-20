@@ -47,7 +47,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
         if (command != null) {
             command.setExecutor(diagnostics);
         }
-        getLogger().info("Combat checks active: ReachA, ReachB, HitboxA (alerts only, nothing is punished).");
+        getLogger().info("Checks active: ReachA, ReachB, HitboxA, TimerA, TimerB (alerts only, nothing is punished).");
     }
 
     @Override

@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
+import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
@@ -24,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Replays every real trace in {@code corpus/corpus.tsv} through the core and the default checks. Legit traces must
  * not fail a single attack in any check (any failure is a model bug, never a threshold to raise); cheat traces must
- * raise violations in their expected checks.
+ * raise violations in their expected checks. No trace in the corpus used a timer, so no trace may fail a timer check.
  */
 class CorpusTest {
 
@@ -59,6 +60,7 @@ class CorpusTest {
             }
         });
         holder[0] = checks;
+        TimerChecks timer = new TimerChecks(CheckConfig::defaults, v -> { });
         int[] notOk = new int[1];
         try (InputStream in = new BufferedInputStream(resource(file))) {
             TraceReader reader = new TraceReader(in);
@@ -69,21 +71,31 @@ class CorpusTest {
                 }
             });
             ctx.addAttackListener(checks);
+            ctx.addTickListener(timer);
             reader.replay(ctx);
             assertEquals(0, ctx.latency().anomalyCount(), "transaction anomalies");
         }
         StringBuilder summary = new StringBuilder(String.format("%-28s %-5s %4d attacks (%d not evaluated):",
                 file, label, checks.evaluatedAttacks(), notOk[0]));
         for (CheckType t : CheckType.values()) {
-            summary.append(String.format(" %s %d/%d", t.id(), checks.failedAttacks(t), checks.violations(t)));
+            if (t.family().equals("Timer")) {
+                summary.append(String.format(" %s %d/%d", t.id(), timer.failedTicks(t), timer.violations(t)));
+            } else {
+                summary.append(String.format(" %s %d/%d", t.id(), checks.failedAttacks(t), checks.violations(t)));
+            }
         }
         summary.append(firstAlertAt[0] < 0 ? "; no alert" : "; first alert at attack " + firstAlertAt[0]
                 + ", first confirmed at attack " + firstFlagAt[0]);
         System.out.println(summary);
 
         assertEquals(0, notOk[0], "every attack in the corpus should be evaluable");
+        assertEquals(0, timer.failedTicks(CheckType.TIMER_A), "TimerA failed a tick without timer");
+        assertEquals(0, timer.failedTicks(CheckType.TIMER_B), "TimerB failed a tick without timer");
         if (label.equals("legit")) {
             for (CheckType t : CheckType.values()) {
+                if (t.family().equals("Timer")) {
+                    continue;
+                }
                 assertEquals(0, checks.failedAttacks(t), t.id() + " failed a legit attack");
             }
         } else {
