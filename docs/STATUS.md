@@ -15,7 +15,7 @@
   KillAuraD (combat rotations that are not whole mouse steps) and KillAuraH (hits through solid walls, judged on the
   main thread against the blocks the client had), documented with measured results in `docs/checks/killaura.md`.
   KillAuraC (aim geometry) is left to HitboxA.
-- Zero failures on every legit trace (corpus plus the owner's two lag traces) and in 8 simulated hours across 21 hostile
+- Zero failures on all 5 legit corpus traces (up to ~340 ms ping) and in 8 simulated hours across 21 hostile
   profiles. Simulated auras: A and B confirmed within 1 s of the first fight, D within 15 s. On the real Vape v4
   traces B confirms the two-target tests; the low-angle and wall tests are caught by HitboxA (Vape sent vanilla packet
   order and no rotations of its own).

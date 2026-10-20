@@ -150,9 +150,9 @@ settings. "Step not learned": too little calm mouse movement in the trace for Ki
 | legit PvP, player A | 393 | 0 / 0 (393) | 0 / 0 (393) | 0 / 0 (745) | 0 / 0 | none |
 | legit PvP, player B | 192 | 0 / 0 (192) | 0 / 0 (190) | 0 / 0 (489) | 0 / 0 | none |
 | legit ~200 ms (Clumsy), 25 min | 447 | 0 / 0 (447) | 0 / 0 (443) | 0 / 0 (11) | 0 / 0 | none |
-| legit 341 ms (lag test, not in the corpus yet) | 230 | 0 / 0 (230) | 0 / 0 (229) | 0 / 0 (128) | 0 / 0 | none |
-| legit 18 ms (not in the corpus yet) | 256 | 0 / 0 (256) | 0 / 0 (256) | step not learned | 0 / 0 | none |
-| 4 reach traces (Vape, Drip) | 682 | 0 / 0 | 0 / 0 | 0 / 0 (666) | see reach-hitbox.md | |
+| legit vs a player, ~340 ms (Clumsy) | 230 | 0 / 0 (230) | 0 / 0 (229) | 0 / 0 (128) | 0 / 0 | none |
+| legit vs a player, ~18 ms | 256 | 0 / 0 (256) | 0 / 0 (256) | step not learned | 0 / 0 | none |
+| 5 reach traces (Vape, Drip) | 685 | 0 / 0 | 0 / 0 | 0 / 0 (666) | see reach-hitbox.md | |
 | KillAura 360 degrees, range 4.2 | 708 | 0 / 0 (708) | 0 / 0 (708) | step not learned | 513 / 512 | 2 |
 | Hitboxes 2x | 335 | 0 / 0 (335) | 0 / 0 (335) | step not learned | 247 / 246 | 2 |
 | test 1: KillAura through a wall | 117 | 0 / 0 (117) | 0 / 0 (117) | step not learned | 32 / 31 | 33 |
