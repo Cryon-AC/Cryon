@@ -74,6 +74,21 @@ checks:
     threshold: 2.5
     decay: 0.002
     margin: 300.0
+  # Lag checks judge hold episodes: a check fails only at the 3rd hold while fighting within 20 s, on a connection
+  # whose fastest round trip is at most 80 ms. A failed hold adds 1-2 to the buffer, each client tick removes `decay`,
+  # and `margin` is extra milliseconds of hold required. See docs/checks/backtrack-fakelag.md.
+  BacktrackA:   # incoming packets (transactions too) held back again and again while fighting, ticks smooth
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.002
+    margin: 0.0
+  FakeLagA:     # own packets held back and released in bursts again and again while fighting (FakeLag, LagRange)
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.002
+    margin: 0.0
 
 alerts:
   # Minimum time between two chat alerts for the same player and check; 0 = every failed attack is shown.

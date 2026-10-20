@@ -51,6 +51,7 @@ public final class PlayerContext implements ConnectionEvents {
     private final AttackResult attackResult = new AttackResult();
     private final CopyOnWriteArrayList<AttackListener> attackListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<TickListener> tickListeners = new CopyOnWriteArrayList<>();
+    private final CopyOnWriteArrayList<TransactionListener> transactionListeners = new CopyOnWriteArrayList<>();
 
     // Attacks waiting for the end of their tick, with their packet order facts.
     private final int[] pendingTargets = new int[MAX_PENDING_ATTACKS];
@@ -98,6 +99,18 @@ public final class PlayerContext implements ConnectionEvents {
     /** Receives a callback at the end of every client tick (after attacks of that tick were resolved). */
     public interface TickListener {
         void onClientTick(PlayerContext player, long nanos);
+    }
+
+    /**
+     * Receives every answer to an own transaction that advanced the acknowledged sequence, with that sequence and its
+     * round trip. Called after {@link LatencyTracker} has updated, so {@code latency().ackedSequence() == sequence}.
+     */
+    public interface TransactionListener {
+        void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos);
+    }
+
+    public void addTransactionListener(TransactionListener listener) {
+        transactionListeners.add(listener);
     }
 
     public void addAttackListener(AttackListener listener) {
@@ -197,7 +210,13 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void clientTransaction(long nanos, int windowId, short actionId, boolean accepted) {
         if (LatencyTracker.isOwnTransaction(windowId, actionId, accepted)) {
+            long ackedBefore = latency.ackedSequence();
             latency.onTransactionAck(actionId, nanos);
+            if (latency.ackedSequence() != ackedBefore) {
+                for (TransactionListener listener : transactionListeners) {
+                    listener.onTransactionAck(this, latency.ackedSequence(), latency.lastRttNanos(), nanos);
+                }
+            }
             gameMode.onAcked(latency.ackedSequence());
             // A transaction written after a teleport is answered after the teleport answer (TCP keeps the order).
             // If that answer never matched, the client did not answer as vanilla does; stop waiting for it.

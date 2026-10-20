@@ -474,6 +474,8 @@ public final class CheckMenu implements Listener {
                 return Material.BRICK;
             case "Backtrack":
                 return Material.COMPASS;
+            case "FakeLag":
+                return Material.FEATHER;
             case "Timer":
                 return Material.WATCH;
             default:

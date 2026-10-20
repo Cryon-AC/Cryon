@@ -52,7 +52,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
             command.setExecutor(diagnostics);
         }
         getLogger().info("Checks active: ReachA, ReachB, HitboxA, KillAuraA, KillAuraB, KillAuraD, WallA, TimerA, "
-                + "TimerB (alerts only, nothing is punished).");
+                + "TimerB, BacktrackA, FakeLagA (alerts only, nothing is punished).");
     }
 
     @Override
