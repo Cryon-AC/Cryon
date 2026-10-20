@@ -210,13 +210,20 @@ public final class CheckMenu implements Listener {
         inv.setItem(FAMILY_CLOSE, close());
     }
 
-    // Global: auto-ban, ban command, alert cooldown in row 2; navigation in row 3.
-    private static final int GLOBAL_AUTOBAN = 11;
-    private static final int GLOBAL_BAN_COMMAND = 13;
-    private static final int GLOBAL_COOLDOWN = 15;
+    // Global: hit cancelling, auto-ban, ban command, alert cooldown in row 2; navigation in row 3.
+    private static final int GLOBAL_CANCEL_HITS = 10;
+    private static final int GLOBAL_AUTOBAN = 12;
+    private static final int GLOBAL_BAN_COMMAND = 14;
+    private static final int GLOBAL_COOLDOWN = 16;
     private static final int GLOBAL_BACK = 18;
 
     private void renderGlobal(Inventory inv) {
+        boolean cancelHits = checks.cancelImpossibleHits();
+        inv.setItem(GLOBAL_CANCEL_HITS, item(Material.INK_SACK, cancelHits ? 10 : 8, ChatColor.WHITE
+                + "Annull\u00e9r umulige slag: " + onOff(cancelHits), Arrays.asList(
+                ChatColor.GRAY + "Drops a hit when even the nearest", ChatColor.GRAY + "point of the target was out of",
+                ChatColor.GRAY + "reach (needs ReachB enabled).", "",
+                ChatColor.YELLOW + "Click: " + ChatColor.GRAY + "turn " + (cancelHits ? "off" : "on"))));
         boolean autoBan = checks.autoBan();
         inv.setItem(GLOBAL_AUTOBAN, item(Material.INK_SACK, autoBan ? 10 : 8, ChatColor.WHITE + "Auto-ban: "
                 + onOff(autoBan), Arrays.asList(ChatColor.RED + "Not active yet: nothing is punished,",
@@ -357,6 +364,11 @@ public final class CheckMenu implements Listener {
 
     private void clickGlobal(Player player, int slot, ClickType click) {
         switch (slot) {
+            case GLOBAL_CANCEL_HITS:
+                boolean cancel = !checks.cancelImpossibleHits();
+                checks.setCancelImpossibleHits(cancel, player.getName());
+                player.sendMessage(prefix() + "Cancel impossible hits " + onOff(cancel));
+                break;
             case GLOBAL_AUTOBAN:
                 boolean value = !checks.autoBan();
                 checks.setAutoBan(value, player.getName());
