@@ -48,7 +48,7 @@ public final class CheckService implements ViolationSink {
     private volatile CheckConfig config = CheckConfig.defaults();
     private volatile long alertCooldownNanos;
     private volatile boolean autoBan;
-    private volatile boolean cancelImpossibleHits = true;
+    private volatile boolean cancelImpossibleHits;
     private volatile String banCommand = DEFAULT_BAN_COMMAND;
     // Since server start, per CheckType ordinal; read by the menu.
     private final AtomicLongArray failedCount = new AtomicLongArray(CheckType.values().length);
@@ -91,7 +91,7 @@ public final class CheckService implements ViolationSink {
         config = next;
         alertCooldownNanos = TimeUnit.MILLISECONDS.toNanos(Math.max(0L, file.getLong("alerts.cooldown-ms", 0L)));
         autoBan = file.getBoolean("punishment.auto-ban", false);
-        cancelImpossibleHits = file.getBoolean("mitigation.cancel-impossible-hits", true);
+        cancelImpossibleHits = file.getBoolean("mitigation.cancel-impossible-hits", false);
         String command = file.getString("punishment.ban-command", DEFAULT_BAN_COMMAND);
         banCommand = command == null || command.trim().isEmpty() ? DEFAULT_BAN_COMMAND : command.trim();
     }

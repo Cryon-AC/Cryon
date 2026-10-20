@@ -28,7 +28,7 @@ and `!`). One attack can never be confirmed. Only confirmed violations will coun
 
 ## Hit cancellation
 
-`mitigation.cancel-impossible-hits` (default on) drops an attack before the server processes it when even the
+`mitigation.cancel-impossible-hits` (default off; owner wants detection only for now) drops an attack before the server processes it when even the
 nearest point of the target is beyond reach at the moment the attack arrives
 (`PlayerContext.lastAttackPointExcess`). The bound needs no rotation, uses the eye of the previous tick at both eye
 heights, the client's view of the target before this tick and the most lenient game mode, so no legitimate hit can
@@ -48,6 +48,7 @@ Vape, 13–39 for Drip, whose earlier hits stayed within 3.0).
 |---|---|---|---|---|---|
 | legit PvP, player A | 393 | 0 / 0 | 0 / 0 | 0 / 0 | none |
 | legit PvP, player B | 192 | 0 / 0 | 0 / 0 | 0 / 0 | none |
+| legit at ~200 ms ping (Clumsy), 25 min | 447 | 0 / 0 | 0 / 0 | 0 / 0 | none |
 | legit vs Citizens NPC (not in corpus, recorded before spawn snapshots) | 333 | 0 | 0 | 0 | none |
 | Vape Reach 3.25 (sprint only) | 189 | 19 / 17 | 13 / 11 | 0 / 0 | 16 |
 | Drip Reach 3.36 | 147 | 22 / 21 | 16 / 15 | 2 / 0 | 43 |
@@ -60,8 +61,8 @@ Legit maxima: favourable ray 2.992, nearest point 2.970, required expansion 0.
 
 ## Limitations
 
-- The legit corpus is small and low-ping only. High-ping, jitter and packet-loss traces are still needed before the
-  defaults stop being provisional (Phase 2 acceptance).
+- The legit corpus is still small: one 25-minute trace at ~200 ms ping (447 hits, 0 failures), the rest low ping.
+  Jitter/packet-loss traces and high ping against a moving player are still needed (Phase 2 acceptance).
 - A reach cheat that only extends reach a little (≤ ~0.05 beyond 3.0) or only on a few hits is detected slowly or not
   at all, by design.
 - Global backtrack / fake lag that delays transactions too makes the client's view genuinely older; the hit then

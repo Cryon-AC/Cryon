@@ -65,12 +65,14 @@ public final class LatencyTracker {
     /** Records a client answer to an own transaction. */
     public void onTransactionAck(short actionId, long nanos) {
         if (pendingSize == 0) {
-            anomalyCount++;
+            if (ackedSequence != 0) {
+                anomalyCount++;
+            }
+            // Before the first matched answer, an unknown answer is for a transaction written before tracking began
+            // (a trace started mid-session); live sessions start before any transaction is written.
             return;
         }
         if (pendingIds[pendingHead] != actionId) {
-            // Not the oldest pending one: the client skipped or invented a transaction.
-            anomalyCount++;
             int skip = -1;
             for (int i = 1; i < pendingSize; i++) {
                 if (pendingIds[(pendingHead + i) % PENDING_CAPACITY] == actionId) {
@@ -78,6 +80,11 @@ public final class LatencyTracker {
                     break;
                 }
             }
+            if (skip < 0 && ackedSequence == 0) {
+                return; // written before tracking began, as above
+            }
+            // Not the oldest pending one: the client skipped or invented a transaction.
+            anomalyCount++;
             if (skip < 0) {
                 return;
             }

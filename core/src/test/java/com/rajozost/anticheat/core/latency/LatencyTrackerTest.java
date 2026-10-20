@@ -29,4 +29,19 @@ class LatencyTrackerTest {
         t.onTransactionAck((short) -7, 10);
         assertEquals(2, t.anomalyCount());
     }
+
+    @Test
+    void answersFromBeforeTrackingBeganAreNotAnomalies() {
+        // A trace started mid-session: answers to transactions written before it arrive first.
+        LatencyTracker t = new LatencyTracker();
+        t.onTransactionAck((short) -40, 5);
+        t.onTransactionSent((short) -43, 10);
+        t.onTransactionAck((short) -41, 15);
+        t.onTransactionAck((short) -42, 20);
+        t.onTransactionAck((short) -43, 30);
+        assertEquals(0, t.anomalyCount());
+        assertEquals(1, t.ackedSequence());
+        t.onTransactionAck((short) -44, 40); // after the first matched answer, unknown answers count again
+        assertEquals(1, t.anomalyCount());
+    }
 }
