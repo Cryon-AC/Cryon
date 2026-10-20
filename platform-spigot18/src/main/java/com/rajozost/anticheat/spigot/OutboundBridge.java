@@ -130,10 +130,11 @@ final class OutboundBridge implements PacketListener {
             schedulePostTransaction(event, session);
         } else if (type == PacketType.Play.Server.ENTITY_VELOCITY) {
             WrapperPlayServerEntityVelocity velocity = new WrapperPlayServerEntityVelocity(event);
-            Vector3d v = velocity.getVelocity();
-            sink.serverEntityVelocity(now, velocity.getEntityId(), velocityShort(v.getX()), velocityShort(v.getY()),
-                    velocityShort(v.getZ()));
             if (velocity.getEntityId() == session.context().selfEntityId()) {
+                // Only the player's own velocity matters (others' motion does not move them, client reference P7).
+                Vector3d v = velocity.getVelocity();
+                sink.serverEntityVelocity(now, velocity.getEntityId(), velocityShort(v.getX()),
+                        velocityShort(v.getY()), velocityShort(v.getZ()));
                 schedulePostTransaction(event, session);
             }
         } else if (type == PacketType.Play.Server.ENTITY_EFFECT) {

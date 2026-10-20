@@ -283,6 +283,15 @@ final class Diagnostics implements CommandExecutor {
             TraceWriter writer = new TraceWriter(new BufferedOutputStream(new FileOutputStream(file), 1 << 16),
                     session.context().name(), id, "recorded by " + sender.getName());
             traces.put(id, writer);
+            // Speed and jump boost bound the Velocity checks; read here on the main thread, written as synthetic
+            // effect records below. {potion id, amplifier}.
+            Player tracedPlayer = Bukkit.getPlayer(id);
+            java.util.List<int[]> effects = new java.util.ArrayList<>();
+            if (tracedPlayer != null) {
+                for (org.bukkit.potion.PotionEffect e : tracedPlayer.getActivePotionEffects()) {
+                    effects.add(new int[]{e.getType().getId(), e.getAmplifier()});
+                }
+            }
             ChannelHelper.runInEventLoop(channel, () -> {
                 // A trace started mid-session has missed the spawns of players already visible; write their
                 // current server positions as synthetic spawns so the replay knows every target.
@@ -290,6 +299,9 @@ final class Diagnostics implements CommandExecutor {
                 PlayerContext ctx = session.context();
                 if (ctx.selfEntityId() != -1) {
                     writer.serverJoinGame(now, ctx.selfEntityId());
+                    for (int[] e : effects) {
+                        writer.serverEntityEffect(now, ctx.selfEntityId(), e[0], e[1]);
+                    }
                     if (ctx.riding().riding(ctx.selfEntityId())) {
                         writer.serverAttachEntity(now, ctx.selfEntityId(), 0);
                     }
