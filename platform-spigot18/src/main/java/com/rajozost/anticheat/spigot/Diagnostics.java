@@ -256,7 +256,9 @@ final class Diagnostics implements CommandExecutor {
             return;
         }
         String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss").format(new Date());
-        File file = new File(traceDir, session.context().name() + "-" + stamp + ".actrace");
+        // A running number first, so the files sort in the order they were recorded.
+        String number = String.format("%03d", nextTraceNumber());
+        File file = new File(traceDir, number + "_" + session.context().name() + "-" + stamp + ".actrace");
         try {
             TraceWriter writer = new TraceWriter(new BufferedOutputStream(new FileOutputStream(file), 1 << 16),
                     session.context().name(), id, "recorded by " + sender.getName());
@@ -305,5 +307,24 @@ final class Diagnostics implements CommandExecutor {
 
     private static String ms(long nanos) {
         return nanos < 0 ? "-" : String.format("%.1f", nanos / 1_000_000.0);
+    }
+
+    private int nextTraceNumber() {
+        int max = 0;
+        String[] names = traceDir.list();
+        if (names != null) {
+            for (String name : names) {
+                int underscore = name.indexOf('_');
+                if (underscore <= 0) {
+                    continue;
+                }
+                try {
+                    max = Math.max(max, Integer.parseInt(name.substring(0, underscore)));
+                } catch (NumberFormatException ignored) {
+                    // Not a numbered trace.
+                }
+            }
+        }
+        return max + 1;
     }
 }
