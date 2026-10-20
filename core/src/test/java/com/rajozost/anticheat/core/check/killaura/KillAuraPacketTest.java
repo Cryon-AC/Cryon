@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.check.killaura;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CameraWatch;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
@@ -25,7 +26,8 @@ class KillAuraPacketTest {
 
     private final PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
     private final List<Violation> raised = new ArrayList<>();
-    private final KillAuraChecks checks = new KillAuraChecks(CheckConfig::defaults, raised::add);
+    private final CameraWatch camera = new CameraWatch();
+    private final KillAuraChecks checks = new KillAuraChecks(CheckConfig::defaults, raised::add, camera);
     private long t = 10;
     private short nextTransaction = -3;
 
@@ -130,7 +132,7 @@ class KillAuraPacketTest {
     }
 
     @Test
-    void twoTargetsNoRayHitsBothFails() {
+    void twoTargetsInOneTickFail() {
         click(FRONT);
         click(BEHIND);
         tick();
@@ -141,11 +143,12 @@ class KillAuraPacketTest {
     }
 
     @Test
-    void twoTargetsInOneLinePass() {
+    void twoTargetsInOneLineFailToo() {
+        // One look ray passes through both, but the tick's one mouse-over picks only the nearer one (T3).
         click(FRONT);
         click(FRONT_FAR);
         tick();
-        assertTrue(of(CheckType.KILLAURA_B).isEmpty(), raised.toString());
+        assertEquals(1, of(CheckType.KILLAURA_B).size(), raised.toString());
     }
 
     @Test
@@ -177,5 +180,76 @@ class KillAuraPacketTest {
         ctx.clientAttack(t++, BEHIND);
         tick();
         assertTrue(raised.isEmpty(), raised.toString());
+    }
+
+    @Test
+    void attacksOfASpanThatLeftSpectatorModeAreNotJudged() {
+        short id = serverTransaction();
+        ctx.serverGameMode(t++, ConnectionEvents.GAME_MODE_SPECTATOR);
+        ctx.clientTransaction(t++, 0, id, true);
+        tick();
+        ctx.clientAttack(t++, FRONT);
+        ctx.clientAttack(t++, BEHIND);
+        id = serverTransaction();
+        ctx.serverGameMode(t++, ConnectionEvents.GAME_MODE_SURVIVAL);
+        short after = serverTransaction();
+        ctx.clientTransaction(t++, 0, id, true);
+        ctx.clientTransaction(t++, 0, after, true);
+        // Survival for certain at this flying packet, but the attacks came while the client was a spectator.
+        tick();
+        assertTrue(raised.isEmpty(), raised.toString());
+        ctx.clientAttack(t++, FRONT);
+        tick();
+        assertEquals(1, of(CheckType.KILLAURA_A).size(), "judged again from the next span on");
+    }
+
+    /**
+     * The client's camera on another entity ({@code S43}, here from a plugin): the client sends no flying packets, so
+     * a sneak change of one tick and the clicks of later ticks and frames reach the server with no flying packet in
+     * between (client reference M1).
+     */
+    private void spanWithoutFlyingPackets() {
+        ctx.clientEntityAction(t++, ConnectionEvents.ACTION_START_SNEAKING);
+        click(FRONT);
+        short id = serverTransaction();
+        ctx.clientTransaction(t++, 0, id, true);
+        click(BEHIND);
+        id = serverTransaction();
+        ctx.clientTransaction(t++, 0, id, true);
+        tick();
+    }
+
+    @Test
+    void aSpanWithTheCameraOnAnotherEntityIsNotJudged() {
+        short before = serverTransaction();
+        camera.cameraAway(ctx.latency().sentSequence());
+        short after = serverTransaction();
+        ctx.clientTransaction(t++, 0, before, true);
+        ctx.clientTransaction(t++, 0, after, true);
+        spanWithoutFlyingPackets();
+        assertTrue(raised.isEmpty(), raised.toString());
+    }
+
+    @Test
+    void theSameSpanWithoutACameraPacketFails() {
+        spanWithoutFlyingPackets();
+        List<Violation> a = of(CheckType.KILLAURA_A);
+        assertEquals(2, a.size(), raised.toString());
+        assertTrue(a.get(0).detail.contains("after sprint/sneak change"), a.get(0).detail);
+        assertTrue(a.get(0).detail.contains("sent after its tick's movement packet"), a.get(0).detail);
+    }
+
+    @Test
+    void aCameraPacketProcessedBeforeThePreviousFlyingPacketHidesNothingLater() {
+        short before = serverTransaction();
+        camera.cameraAway(ctx.latency().sentSequence());
+        short after = serverTransaction();
+        ctx.clientTransaction(t++, 0, before, true);
+        ctx.clientTransaction(t++, 0, after, true);
+        // Back on the player (camera packet onto itself) before this flying packet, which proves it.
+        tick();
+        ctx.clientAttack(t++, FRONT);
+        tick();
+        assertEquals(1, of(CheckType.KILLAURA_A).size(), raised.toString());
     }
 }

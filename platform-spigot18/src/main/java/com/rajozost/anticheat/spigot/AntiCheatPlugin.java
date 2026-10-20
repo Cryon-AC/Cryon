@@ -39,7 +39,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
                 session.sendTransaction();
             }
         }, 1L, 1L);
-        // KillAuraH needs blocks, which only the main thread may read.
+        // WallA needs blocks, which only the main thread may read.
         walls = new WallService(this, sessions);
         walls.start();
 
@@ -51,7 +51,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
         if (command != null) {
             command.setExecutor(diagnostics);
         }
-        getLogger().info("Checks active: ReachA, ReachB, HitboxA, KillAuraA, KillAuraB, KillAuraD, KillAuraH, TimerA, "
+        getLogger().info("Checks active: ReachA, ReachB, HitboxA, KillAuraA, KillAuraB, KillAuraD, WallA, TimerA, "
                 + "TimerB, BacktrackA, FakeLagA (alerts only, nothing is punished).");
     }
 

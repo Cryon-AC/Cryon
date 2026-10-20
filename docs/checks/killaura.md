@@ -1,25 +1,25 @@
-# KillAuraA, KillAuraB, KillAuraD, KillAuraH
+# KillAuraA, KillAuraB, KillAuraD
 
 Kill aura picks targets and attacks them for the player: any player in range or chosen ones, several at once, through
-walls, without looking at them. Each check below judges one thing a 1.8.9 client cannot do, from facts in
-`docs/reference/client-1.8.9.md` (cited as T1, M3, ...). **A legitimate failure is a model bug and becomes a
-regression trace, never a reason to raise a threshold.** Only native 1.8.x clients are checked, attacks while the
-client may be in spectator mode are not judged, and nothing is punished yet (alerts only).
+walls, without looking at them. Hits through walls are WallA's job (`docs/checks/wall.md`). Each check below judges one
+thing a 1.8.9 client cannot do, from facts in `docs/reference/client-1.8.9.md` (cited as T1, M3, ...). **A legitimate
+failure is a model bug and becomes a regression trace, never a reason to raise a threshold.** Only native 1.8.x clients
+are checked, attacks while the client may be in spectator mode are not judged, and nothing is punished yet (alerts
+only).
 
 | Check | Fails when | Judged per | Magnitude |
 |---|---|---|---|
 | KillAuraA | an attack sits where a 1.8.9 client never puts one: no arm swing directly before it, after a sprint/sneak change of its own tick, or after its tick's flying packet ("post") | attack | 1 |
-| KillAuraB | two different players are attacked in one client tick, and no single legitimate look ray hits both | client tick with attacks | 1 |
+| KillAuraB | two different players are attacked in one client tick | client tick with attacks | 1 |
 | KillAuraD | a stretch of a fight holds rotations that are not whole mouse steps of the player's own sensitivity, while the movement around it is | combat rotation (a failed stretch counts once) | mean offset, in steps |
-| KillAuraH | every line of sight from every possible eye point to the target crosses one layer of solid full blocks | attack | 1 |
 
 KillAuraC (aim geometry) is not built: it overlaps HitboxA and does not separate the KillAura traces from the Hitboxes
-2x trace. Aim that misses the hitbox is HitboxA's job (`docs/checks/reach-hitbox.md`); on the Vape traces below it is
-what catches an aura that does not rotate.
+2x trace. That trace misses by up to 1.48 blocks of expansion and up to 135 degrees at 1.5-2 blocks, so aim geometry
+only separates 8% of the aura attacks (more than 45 degrees off at 2 blocks or more) from it. Aim that misses the hitbox
+is HitboxA's job (`docs/checks/reach-hitbox.md`); on the Vape traces below it is what catches an aura that does not
+rotate.
 
-Code: `core/.../check/killaura/` (`KillAuraChecks` for A and B, `RotationCheck` and `MouseStep` for D, `WallChecks`,
-`WallGeometry` and `BlockSync` for H) and, for H's main-thread half, `platform-spigot18/.../WallService` and
-`BukkitBlockView`.
+Code: `core/.../check/killaura/` (`KillAuraChecks` for A and B, `RotationCheck` and `MouseStep` for D).
 
 ## KillAuraA: packet order
 
@@ -42,21 +42,25 @@ The last is not judged in a tick in which the client may have applied a server t
 only visible when an answer lands between it and the next flying packet; the plugin sends a transaction at the start
 of every server tick and after bursts, so in the simulation 99% are caught.
 
+A span between two flying packets is one tick only while the client is its own camera (M1). With the camera on another
+entity (spectating in spectator mode, or an `S43` from a plugin) the client keeps sending sneak/sprint changes, clicks
+and transaction answers but no flying packets, so the span can hold many ticks. Such spans are not judged by A, B or D:
+the platform stamps every camera packet onto another entity with the transaction sequence (`CameraWatch`), and a span
+is skipped when the client may have processed one since the previous flying packet. Spans with spectator mode possible
+at either end are skipped too (`KillAuraPacketTest`).
+
 ## KillAuraB: several targets in one tick
 
 `getMouseOver` runs once at the start of every tick and every click of that tick uses its one result (T3), so a vanilla
 client attacks at most one entity per tick, however fast it clicks and however low its frame rate. Two different
 players attacked between the same two flying packets fail if
 
-- both attacks could be evaluated (target known, attacker state known),
-- they arrived in the same frame (same acknowledged transaction and teleport-answer counts), and
-- no single legitimate look ray hits both: `AttackResult.rayHitMask` marks which of the 8 rays (2 eye heights, previous
-  or current yaw, current or previous pitch) hit each target, and the masks must not intersect.
+- both attacks could be evaluated (target known, attacker state known), and
+- they arrived in the same frame (same acknowledged transaction and teleport-answer counts).
 
 A tick in which the client may have applied a server teleport or respawn is not judged (it may hold two ticks'
-attacks). The ray condition comes from the design (§5.C, "only if both targets cannot be on one ray"), as a margin
-while T3 was unverified. A ray that hits both still selects only the nearer one, so it only costs detections: in test
-2 below, 82 of 230 two-target ticks passed through it. Its removal is proposed to the lead thread.
+attacks). The design's extra condition (§5.C, "only if both targets cannot be on one ray") was dropped in review: a ray
+through two players still selects only the nearer one (T3). It had let 82 of 230 two-target ticks of test 2 pass.
 
 ## KillAuraD: rotations a mouse cannot make
 
@@ -86,63 +90,26 @@ Pitch is the main axis. Yaw is used only while its magnitude keeps float roundin
 unbounded; at 3,000,000 degrees one float ulp is 0.25 degrees). Pitch within 15 degrees of +-90 is not used, since a
 frame inside the tick may have been clamped.
 
-## KillAuraH: hits through walls
-
-**Geometry** (`WallGeometry`). `getMouseOver` traces blocks first and picks an entity only if the look ray enters its
-box (grown by the 0.1 collision border, T2) strictly closer than the first block the ray hits (T9). Take an
-axis-aligned plane at a whole block coordinate with every possible eye point on one side and the whole target box on
-the other. Every straight line from an eye point to the box crosses the plane inside a rectangle that follows from the
-two boxes. If every block of the layer just beyond the plane is solid across that rectangle, every ray that could
-reach the box enters a solid block first: no rotation hits the target. One layer is enough. Walls with gaps, corners or
-diagonal shapes are not proven (no flag), nor are rectangles of more than 64 blocks. An attack fails when this holds
-for every box at which the client may have shown the target.
-
-Eye points: the last reported position (plus 0.03 if the flying packet omitted it, M2), at both eye heights while
-sneaking may have changed (T8). In survival the block trace reaches 4.5, beyond the 3.0 entity reach, so every wall in
-front of a reachable target counts. In creative blocks are traced only 5.0 far (T9), so an attack is judged only if
-the whole target box lies within 5.0 of the eye.
-
-**Which blocks count** (`BukkitBlockView`). A block is a wall only if
-
-- its type is a full cube for the 1.8.9 ray trace in every state (stone, dirt, planks, logs, leaves, wool, glass, ores,
-  ...; not slabs, stairs, fences, panes, soul sand, chests, pistons, snow layers, slime, beacons or barriers),
-- its chunk is loaded on the server (the check never loads chunks),
-- the client had it at the attack (`BlockSync`, fed from outbound chunk, block-change, multi-block-change and explosion
-  packets and from the client's digging): its chunk was written before the client's last answered transaction at the
-  attack, and neither the chunk nor the block was re-sent, changed or dug since then or within the last 3 s, and
-- no server block event touched it in the last 3 s (`WallService`: placing, breaking, pistons, explosions, falling
-  blocks, growth, fire, decay; cancelled events too, since the client may have shown the change before the server
-  undid it).
-
-When in doubt a block is not solid, and the attack passes. Attacks are captured on the network thread and judged on the
-main thread once they are 100 ms old, so block packets of the attack's own tick are known. A wall found then is failed
-only on a later server tick, once a mark queued on the network thread behind every packet written so far has run, and
-only if the same wall still stands: a plugin can set blocks without an event (minigame walls, arena resets), and their
-packets are written at the end of the tick, after the main thread already saw the new blocks. Attacks within 3 s of a
-server teleport, respawn, join or world change are not judged (chunks around the new position may still be on their
-way).
-
 ## Alerts, buffer and confirmation
 
 As for the other checks: every failed event is reported (staff alert with `anticheat.alerts`, a line in
 `violations.log`), and a per-player buffer decides whether it is **confirmed**. A failure adds
 `1 + min(1, magnitude / 0.25)`, a pass removes `decay`, and a failure that leaves the buffer at or above `threshold` is
-confirmed. A, B and H fail with magnitude 1 (weight 2), so a second failure within 30 passes of the first is
+confirmed. A and B fail with magnitude 1 (weight 2), so a second failure within 30 passes of the first is
 confirmed. D's weight grows with how far off the run's rotations were. `/ac info <player>` shows judged events,
 failures, confirmed violations, buffers and the learned mouse step.
 
-| Setting | KillAuraA | KillAuraB | KillAuraD | KillAuraH |
-|---|---|---|---|---|
-| threshold | 2.5 | 2.5 | 2.5 | 2.5 |
-| decay (per pass) | 0.05 | 0.05 | 0.05 | 0.05 |
-| margin | not used | not used | 0.0 (fraction of a step a rotation may be off) | not used |
+| Setting | KillAuraA | KillAuraB | KillAuraD |
+|---|---|---|---|
+| threshold | 2.5 | 2.5 | 2.5 |
+| decay (per pass) | 0.05 | 0.05 | 0.05 |
+| margin | not used | not used | 0.0 (fraction of a step a rotation may be off) |
 
 ## Measured (2026-10-20)
 
-**Real traces** (PaperSpigot 1.8.8 test server, Vape v4, default settings). `failed / confirmed`; in brackets the
-events judged (attacks, ticks with attacks, combat rotations). KillAuraH needs the world's blocks, which traces do not
-carry, so it is not measured on real traces. HitboxA (geometry) is listed because it is what catches these Vape
-settings. "Step not learned": too little calm mouse movement in the trace for KillAuraD to learn the mouse step
+**Real traces** (PaperSpigot 1.8.8 test server, Vape v4, default settings). `failed / confirmed`; in brackets the events
+judged (attacks, ticks with attacks, combat rotations). HitboxA (geometry) is listed because it is what catches these
+Vape settings. "Step not learned": too little calm mouse movement in the trace for KillAuraD to learn the mouse step
 (fewer than 24 calm pitch changes; these recordings start in the fight).
 
 | Trace | Attacks | KillAuraA | KillAuraB | KillAuraD | HitboxA | First confirmed attack |
@@ -156,7 +123,7 @@ settings. "Step not learned": too little calm mouse movement in the trace for Ki
 | KillAura 360 degrees, range 4.2 | 708 | 0 / 0 (708) | 0 / 0 (708) | step not learned | 513 / 512 | 2 |
 | Hitboxes 2x | 335 | 0 / 0 (335) | 0 / 0 (335) | step not learned | 247 / 246 | 2 |
 | test 1: KillAura through a wall | 117 | 0 / 0 (117) | 0 / 0 (117) | step not learned | 32 / 31 | 33 |
-| test 2: 2 targets behind a wall, angle 90 then 360 | 472 | 0 / 0 (476) | 148 / 147 (246) | step not learned | 248 / 246 | 2 |
+| test 2: 2 targets behind a wall, angle 90 then 360 | 472 | 0 / 0 (476) | 230 / 229 (246) | step not learned | 248 / 246 | 2 |
 | test 3: 2 targets | 144 | 0 / 0 (144) | 24 / 23 (120) | step not learned | 94 / 93 | 2 |
 | test 4: low angle (90 down to ~20 degrees), ~180 ms | 425 | 0 / 0 (425) | 0 / 0 (425) | 0 / 0 (472) | 245 / 244 | 10 |
 | test 5: as test 4, 16 ms | 227 | 0 / 0 (227) | 0 / 0 (226) | 0 / 0 (129) | 118 / 116 | 3 |
@@ -197,17 +164,13 @@ Auras, 10 seeds x 2 min each; seconds from the start of the first fight, worst s
 | post (attacks after the flying packet) | KillAuraA | 5,731 / 5,780 attacks | 0.2 s | 0.7 s |
 | sprint reset before every attack | KillAuraA | 5,780 / 5,780 attacks | 0.2 s | 0.6 s |
 | two targets per tick (front and back) | KillAuraB | 5,374 / 5,374 ticks | 0.2 s | 0.6 s |
-| two targets in one line in front | KillAuraB | 0 (one ray hits both, see above) | | |
+| two targets in one line in front | KillAuraB | 5,039 / 5,182 ticks | 0.6 s | 0.8 s |
 | visible rotations onto the target | KillAuraD | 168 runs, holding 11,898 of 12,250 combat rotations | 6.9 s | 14.6 s |
 | silent rotations (flying packet only) | KillAuraD | 168 runs, holding 12,018 of 12,251 | 6.9 s | 14.6 s |
 | rotations rounded to the mouse step ("GCD fix") | KillAuraD | 0 (by construction) | | |
 
 In fights of 30-60 s (10 seeds x 5 min) the rotating auras fail KillAuraD 298 times each, about once per 200 ticks of
 fighting.
-
-**KillAuraH** is covered by unit tests only (`WallGeometryTest`, `WallChecksTest`, `BlockSyncTest`): walls, gaps,
-corners, sneaking, creative distance, a block the client may not have had yet, a wall a plugin set just before the
-check looked, chunk unloads, overflow. It still needs a live test on the server.
 
 ## Limitations
 
@@ -221,21 +184,16 @@ check looked, chunk unloads, overflow. It still needs a live test on the server.
   first alert comes at the end of a fight (up to 15 s to confirmed in the simulation).
 - KillAuraA catches a post aura only when a transaction answer lands between the attack and the next flying packet.
   Auras that keep vanilla packet order (swing, attack, inside the tick) pass A by design.
-- KillAuraB needs both attacks in one tick; a switch aura that alternates targets between ticks passes it. The ray
-  condition lets a two-target tick pass when one ray could hit both (see above).
-- KillAuraH is conservative: only full cubes, only one-layer walls on a block plane, nothing within 3 s of a block
-  change or teleport, creative only within 5.0. It has not been run on the live server yet, and real traces cannot
-  test it offline.
-- KillAuraB and KillAuraH skip attacks while the attacker or the target may be riding, like the reach checks;
+- KillAuraB needs both attacks in one tick; a switch aura that alternates targets between ticks passes it.
+- KillAuraB skips attacks while the attacker or the target may be riding, like the reach checks;
   KillAuraA and KillAuraD still judge riding players, and no riding trace exists yet. Clients joining through
   ViaVersion (not protocol 47) are not checked.
 
 ## Ideas from other anticheats
 
 Studied for ideas only, no code copied. NoCheatPlus (GPLv3): `NoSwing`, the multi-target `Angle` heuristic, `Visible`
-(hits through blocks by ray tracing the server's world; we prove a wall instead and track what the client had). Hawk
-(GPLv3): `FightMulti` (several entities in one tick), `FightSynchronized` (attacks timed with movement packets) and
-occlusion checks. GrimAC (GPLv3): packet-order checks
-(`PacketOrder`, `Post`), `MultiInteract` (several entities in one tick) and the aim processor's sensitivity estimate
-from the greatest common divisor of rotation changes, which KillAuraD replaces with a fit of the vanilla step formula
-over calm pitch changes only.
+(hits through blocks by ray tracing the server's world; WallA proves a wall instead and tracks what the client had).
+Hawk (GPLv3): `FightMulti` (several entities in one tick), `FightSynchronized` (attacks timed with movement packets) and
+occlusion checks. GrimAC (GPLv3): packet-order checks (`PacketOrder`, `Post`), `MultiInteract` (several entities in one
+tick) and the aim processor's sensitivity estimate from the greatest common divisor of rotation changes, which KillAuraD
+replaces with a fit of the vanilla step formula over calm pitch changes only.

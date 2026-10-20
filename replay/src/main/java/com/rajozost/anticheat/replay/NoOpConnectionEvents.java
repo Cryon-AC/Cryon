@@ -19,6 +19,14 @@ public class NoOpConnectionEvents implements ConnectionEvents {
     }
 
     @Override
+    public void clientDigging(long nanos, int action) {
+    }
+
+    @Override
+    public void clientBlockPlace(long nanos, int face) {
+    }
+
+    @Override
     public void clientEntityAction(long nanos, int action) {
     }
 

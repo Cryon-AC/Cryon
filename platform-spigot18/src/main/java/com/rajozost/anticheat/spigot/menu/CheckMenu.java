@@ -470,6 +470,8 @@ public final class CheckMenu implements Listener {
                 return Material.ARROW;
             case "KillAura":
                 return Material.BLAZE_ROD;
+            case "Wall":
+                return Material.BRICK;
             case "Backtrack":
                 return Material.COMPASS;
             case "FakeLag":

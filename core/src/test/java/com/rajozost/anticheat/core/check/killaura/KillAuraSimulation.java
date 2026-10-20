@@ -46,7 +46,7 @@ final class KillAuraSimulation {
         MULTI,
         /**
          * Attacks two players standing in one line in front in the same tick, whenever the crosshair ray passes through
-         * both ("piercing"); no failure expected, since one look ray hits both.
+         * both ("piercing"). A vanilla mouse-over picks only the nearer one (T3).
          */
         MULTI_ALIGNED,
         /** Turns the camera exactly onto the target in every tick of a fight and attacks in the movement event. */

@@ -25,6 +25,8 @@ public final class TraceFormat {
     public static final byte CLIENT_ENTITY_ACTION = 4;
     public static final byte CLIENT_TRANSACTION = 5;
     public static final byte CLIENT_KEEP_ALIVE = 6;
+    public static final byte CLIENT_DIGGING = 7;
+    public static final byte CLIENT_BLOCK_PLACE = 8;
     public static final byte SERVER_TRANSACTION = 20;
     public static final byte SERVER_KEEP_ALIVE = 21;
     public static final byte SERVER_SPAWN_PLAYER = 22;

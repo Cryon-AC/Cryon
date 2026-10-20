@@ -88,6 +88,12 @@ public final class TraceReader {
             case TraceFormat.CLIENT_SWING:
                 sink.clientSwing(nanos);
                 break;
+            case TraceFormat.CLIENT_DIGGING:
+                sink.clientDigging(nanos, in.readUnsignedByte());
+                break;
+            case TraceFormat.CLIENT_BLOCK_PLACE:
+                sink.clientBlockPlace(nanos, in.readUnsignedByte());
+                break;
             case TraceFormat.CLIENT_ENTITY_ACTION:
                 sink.clientEntityAction(nanos, in.readInt());
                 break;

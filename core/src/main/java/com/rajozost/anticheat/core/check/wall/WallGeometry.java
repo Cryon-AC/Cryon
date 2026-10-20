@@ -1,4 +1,4 @@
-package com.rajozost.anticheat.core.check.killaura;
+package com.rajozost.anticheat.core.check.wall;
 
 /**
  * Proves that a wall separates the attacker's eye from a target box, independent of where the attacker looked.

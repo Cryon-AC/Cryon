@@ -76,6 +76,7 @@ public final class TraceReport {
             System.out.printf("flying %d (%.2f/s), attacks %d, swings %d, transactions out/in %d/%d, teleports %d%n",
                     counter.flying, seconds > 0 ? counter.flying / seconds : 0, counter.attacks, counter.swings,
                     counter.txOut, counter.txIn, counter.teleports);
+            System.out.printf("digging %d, block places %d%n", counter.digs, counter.places);
             System.out.printf("entity packets: spawn %d, move %d, teleport %d, destroy %d%n",
                     counter.spawns, counter.moves, counter.entityTeleports, counter.destroys);
             System.out.printf("transaction RTT median %.1f ms, anomalies %d, unanswered teleports %d, pending teleports %d%n",
@@ -102,8 +103,8 @@ public final class TraceReport {
                     timer.maxAheadNanos() / 1e6, timer.maxSlowNanos() / 1e6, timer.failedTicks(CheckType.TIMER_A),
                     timer.violations(CheckType.TIMER_A), timer.failedTicks(CheckType.TIMER_B),
                     timer.violations(CheckType.TIMER_B));
-            StringBuilder aura = new StringBuilder("killaura (default settings; KillAuraH needs the world's blocks, "
-                    + "which traces do not carry):");
+            StringBuilder aura = new StringBuilder("killaura (default settings; WallA is not replayed, it needs the "
+                    + "world's blocks, which traces do not carry):");
             for (CheckType t : CheckType.values()) {
                 if (KillAuraChecks.judges(t)) {
                     aura.append(String.format(" %s judged %d, failed %d / violations %d;", t.id(), killAura.judged(t),
@@ -119,7 +120,7 @@ public final class TraceReport {
     private static final class Counter implements ConnectionEvents {
         long firstNanos = Long.MIN_VALUE;
         long lastNanos;
-        long flying, attacks, swings, txOut, txIn, teleports, spawns, moves, entityTeleports, destroys, gameModes;
+        long flying, attacks, swings, digs, places, txOut, txIn, teleports, spawns, moves, entityTeleports, destroys, gameModes;
 
         private void at(long nanos) {
             if (firstNanos == Long.MIN_VALUE) {
@@ -145,6 +146,18 @@ public final class TraceReport {
         public void clientSwing(long nanos) {
             at(nanos);
             swings++;
+        }
+
+        @Override
+        public void clientDigging(long nanos, int action) {
+            at(nanos);
+            digs++;
+        }
+
+        @Override
+        public void clientBlockPlace(long nanos, int face) {
+            at(nanos);
+            places++;
         }
 
         @Override

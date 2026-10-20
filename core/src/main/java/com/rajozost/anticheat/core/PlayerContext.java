@@ -176,6 +176,14 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     @Override
+    public void clientDigging(long nanos, int action) {
+    }
+
+    @Override
+    public void clientBlockPlace(long nanos, int face) {
+    }
+
+    @Override
     public void clientEntityAction(long nanos, int action) {
         if (action == ACTION_START_SNEAKING || action == ACTION_STOP_SNEAKING
                 || action == ACTION_START_SPRINTING || action == ACTION_STOP_SPRINTING) {

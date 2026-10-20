@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.replay;
 
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.sim.VanillaCombatSimulation;
 import org.junit.jupiter.api.Test;
@@ -60,5 +61,29 @@ class TraceRoundTripTest {
         PlayerContext replayed = new PlayerContext(uuid, "gm");
         new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(replayed);
         assertEquals(1, replayed.gameMode().latest());
+    }
+
+    @Test
+    void diggingAndBlockPlaceRecordsRoundTrip() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (TraceWriter writer = new TraceWriter(bytes, "dig", uuid, "")) {
+            writer.clientDigging(1L, ConnectionEvents.DIG_START);
+            writer.clientBlockPlace(2L, ConnectionEvents.PLACE_FACE_USE_ITEM);
+            writer.clientDigging(3L, ConnectionEvents.DIG_RELEASE_USE_ITEM);
+        }
+        List<String> seen = new ArrayList<>();
+        new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
+            @Override
+            public void clientDigging(long nanos, int action) {
+                seen.add("dig " + nanos + " " + action);
+            }
+
+            @Override
+            public void clientBlockPlace(long nanos, int face) {
+                seen.add("place " + nanos + " " + face);
+            }
+        });
+        assertEquals(java.util.Arrays.asList("dig 1 0", "place 2 255", "dig 3 5"), seen);
     }
 }

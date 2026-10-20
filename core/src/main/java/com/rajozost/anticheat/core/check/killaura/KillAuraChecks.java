@@ -1,9 +1,11 @@
 package com.rajozost.anticheat.core.check.killaura;
 
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CameraWatch;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
@@ -30,9 +32,11 @@ import java.util.function.Supplier;
  * <h2>KillAuraB</h2>
  * Every attack in one tick uses the one mouse-over computed at the start of that tick (T3), so it hits one entity.
  * Two different players attacked between the same two flying packets, with no transaction or teleport answer between
- * the attacks (same frame) and no single legitimate look ray hitting both, fail.
+ * the attacks (same frame), fail.
  *
- * <p>Attacks while the client may be in spectator mode are not judged.
+ * <p>Not judged: a span between two flying packets that may hold several ticks, because the client's camera may have
+ * been on another entity ({@link CameraWatch}; no flying packets then), or attacks while the client may have been in
+ * spectator mode at either end of the span.
  */
 public final class KillAuraChecks implements AttackListener, PlayerContext.TickListener {
 
@@ -46,22 +50,32 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     private final SubCheck order = new SubCheck(CheckType.KILLAURA_A);
     private final SubCheck multi = new SubCheck(CheckType.KILLAURA_B);
     private final RotationCheck rotation = new RotationCheck();
+    private final CameraWatch camera;
 
     // Attacks resolved in the current tick.
     private int count;
     private final int[] targets = new int[MAX_TICK_ATTACKS];
     private final int[] orderFlags = new int[MAX_TICK_ATTACKS];
     private final boolean[] evaluated = new boolean[MAX_TICK_ATTACKS];
-    private final int[] rayMasks = new int[MAX_TICK_ATTACKS];
     private final long[] ackedAtArrival = new long[MAX_TICK_ATTACKS];
     private final long[] answersAtArrival = new long[MAX_TICK_ATTACKS];
+
+    // The previous tick-ending flying packet.
+    private long ackedAtLastTick;
+    private boolean spectatorAtLastTick;
 
     private long judgedAttacks;
     private long judgedTicks;
 
+    /** For a client whose camera is never moved (replays: traces do not record camera packets). */
     public KillAuraChecks(Supplier<CheckConfig> config, ViolationSink sink) {
+        this(config, sink, new CameraWatch());
+    }
+
+    public KillAuraChecks(Supplier<CheckConfig> config, ViolationSink sink, CameraWatch camera) {
         this.config = config;
         this.sink = sink;
+        this.camera = camera;
     }
 
     @Override
@@ -72,7 +86,6 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         int i = count++;
         targets[i] = a.targetId;
         evaluated[i] = a.status == AttackResult.Status.OK;
-        rayMasks[i] = a.rayHitMask;
         ackedAtArrival[i] = a.ackedSequenceAtArrival;
         answersAtArrival[i] = a.teleportAnswersAtArrival;
         int flags = 0;
@@ -93,12 +106,15 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     public void onClientTick(PlayerContext player, long nanos) {
         CheckConfig cfg = config.get();
         boolean spectator = player.gameMode().possibly(GameModeTracker.SPECTATOR);
+        boolean unknown = spectator || spectatorAtLastTick || camera.awaySince(ackedAtLastTick);
+        spectatorAtLastTick = spectator;
+        ackedAtLastTick = player.latency().ackedSequence();
         boolean forced = player.rotationForcedThisTick();
-        if (count > 0 && !spectator) {
+        if (count > 0 && !unknown) {
             judgeOrder(player, cfg.get(CheckType.KILLAURA_A), forced);
             judgeTargets(player, cfg.get(CheckType.KILLAURA_B), forced);
         }
-        rotation.onTick(player, cfg, sink, count > 0, spectator, forced);
+        rotation.onTick(player, cfg, sink, count > 0, unknown, forced);
         count = 0;
     }
 
@@ -139,11 +155,9 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         for (int i = 0; i < count; i++) {
             for (int j = i + 1; j < count; j++) {
                 if (targets[i] != targets[j] && evaluated[i] && evaluated[j]
-                        && ackedAtArrival[i] == ackedAtArrival[j] && answersAtArrival[i] == answersAtArrival[j]
-                        && (rayMasks[i] & rayMasks[j]) == 0) {
+                        && ackedAtArrival[i] == ackedAtArrival[j] && answersAtArrival[i] == answersAtArrival[j]) {
                     multi.fail(player, s, sink, 1.0D, String.format(
-                            "attacked #%d and #%d in one tick (%d attacks), no look ray hits both", targets[i],
-                            targets[j], count));
+                            "attacked #%d and #%d in one tick (%d attacks)", targets[i], targets[j], count));
                     return;
                 }
             }

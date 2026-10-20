@@ -54,13 +54,6 @@ public final class AttackResult {
     public boolean lowResolution;
     /** True if the attacker's last movement packet omitted its position (adds {@code 0.03} uncertainty). */
     public boolean attackerPositionApproximate;
-    /**
-     * Which legitimate look rays hit some target candidate (at any distance): bit {@code eye * 4 + yaw * 2 + pitch},
-     * where eye 0 is the standing (or only) eye height and 1 the sneaking one, yaw 0 the previous and 1 the current
-     * yaw, pitch 0 the current and 1 the previous pitch. Attacks resolved in the same tick share these rays, so two
-     * targets can be hit by one ray only if their masks intersect.
-     */
-    public int rayHitMask;
 
     // Packet-order facts recorded when the attack arrived (set by PlayerContext, not by the geometry).
 
@@ -86,7 +79,6 @@ public final class AttackResult {
         targetCandidates = 0;
         lowResolution = false;
         attackerPositionApproximate = false;
-        rayHitMask = 0;
         reachLimit = SURVIVAL_REACH;
         spectatorPossible = false;
     }
