@@ -33,6 +33,18 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void clientDigging(long nanos, int action) {
+        first.clientDigging(nanos, action);
+        second.clientDigging(nanos, action);
+    }
+
+    @Override
+    public void clientBlockPlace(long nanos, int face) {
+        first.clientBlockPlace(nanos, face);
+        second.clientBlockPlace(nanos, face);
+    }
+
+    @Override
     public void clientEntityAction(long nanos, int action) {
         first.clientEntityAction(nanos, action);
         second.clientEntityAction(nanos, action);

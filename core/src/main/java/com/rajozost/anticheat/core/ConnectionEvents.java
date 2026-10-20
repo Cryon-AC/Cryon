@@ -23,6 +23,17 @@ public interface ConnectionEvents {
     int GAME_MODE_ADVENTURE = 2;
     int GAME_MODE_SPECTATOR = 3;
 
+    /** {@code C07 PlayerDigging} status values, as on the wire in 1.8. */
+    int DIG_START = 0;
+    int DIG_ABORT = 1;
+    int DIG_FINISH = 2;
+    int DIG_DROP_STACK = 3;
+    int DIG_DROP_ITEM = 4;
+    int DIG_RELEASE_USE_ITEM = 5;
+
+    /** {@code C08 BlockPlacement} face sent when the client uses its held item without targeting a block. */
+    int PLACE_FACE_USE_ITEM = 255;
+
     /** {@code C03}-{@code C06}. Position is feet position; {@code hasPos}/{@code hasLook} say which fields were sent. */
     void clientFlying(long nanos, boolean hasPos, double x, double y, double z,
                       boolean hasLook, float yaw, float pitch, boolean onGround);
@@ -32,6 +43,20 @@ public interface ConnectionEvents {
 
     /** {@code C0A Animation} (arm swing). */
     void clientSwing(long nanos);
+
+    /**
+     * {@code C07 PlayerDigging}; {@code action} is the raw status ({@code DIG_*}). Default no-op so sinks that do not
+     * care about digging need not implement it.
+     */
+    default void clientDigging(long nanos, int action) {
+    }
+
+    /**
+     * {@code C08 BlockPlacement}; {@code face} is the raw face id, {@link #PLACE_FACE_USE_ITEM} for a use-item click
+     * (sword block, eating, bow). Default no-op so sinks that do not care about right clicks need not implement it.
+     */
+    default void clientBlockPlace(long nanos, int face) {
+    }
 
     /** {@code C0B EntityAction}; {@code action} uses the {@code ACTION_*} constants (other values are passed through). */
     void clientEntityAction(long nanos, int action);
