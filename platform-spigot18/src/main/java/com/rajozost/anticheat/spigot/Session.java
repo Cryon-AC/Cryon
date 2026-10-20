@@ -6,11 +6,12 @@ import com.github.retrooper.packetevents.protocol.player.User;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWindowConfirmation;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CameraWatch;
 import com.rajozost.anticheat.core.check.CombatChecks;
-import com.rajozost.anticheat.core.check.killaura.BlockSync;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
-import com.rajozost.anticheat.core.check.killaura.WallChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
+import com.rajozost.anticheat.core.check.wall.BlockSync;
+import com.rajozost.anticheat.core.check.wall.WallChecks;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -35,6 +36,7 @@ public final class Session {
     private volatile KillAuraChecks killAuraChecks;
     private volatile WallChecks wallChecks;
     private final BlockSync blockSync = new BlockSync();
+    private final CameraWatch camera = new CameraWatch();
     private volatile long serverTeleportNanos = WallChecks.NEVER;
     private final AtomicLong marks = new AtomicLong();
     private volatile long markDone;
@@ -97,7 +99,7 @@ public final class Session {
         this.killAuraChecks = checks;
     }
 
-    /** KillAuraH on this connection (judged on the main thread), or null when the client is not a native 1.8 client. */
+    /** WallA on this connection (judged on the main thread), or null when the client is not a native 1.8 client. */
     public WallChecks wallChecks() {
         return wallChecks;
     }
@@ -106,9 +108,14 @@ public final class Session {
         this.wallChecks = checks;
     }
 
-    /** What this client was sent about blocks; written on the network thread, read by KillAuraH on the main thread. */
+    /** What this client was sent about blocks; written on the network thread, read by WallA on the main thread. */
     BlockSync blockSync() {
         return blockSync;
+    }
+
+    /** Camera packets this client was sent; network thread only (written by the outbound listener, read by checks). */
+    CameraWatch camera() {
+        return camera;
     }
 
     /** Time of the player's last teleport, respawn, join or world change as the server saw it (main thread). */

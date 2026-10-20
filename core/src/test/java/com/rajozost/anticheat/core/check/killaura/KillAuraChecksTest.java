@@ -263,8 +263,8 @@ class KillAuraChecksTest {
     }
 
     /**
-     * The check each aura is built to fail, or null when none can: two players in one line are hit by one look ray,
-     * and an aura that rounds its turns to whole mouse steps makes the rotations a mouse makes.
+     * The check each aura is built to fail, or null when none can: an aura that rounds its turns to whole mouse steps
+     * makes the rotations a mouse makes.
      */
     private static CheckType expectedCheck(Aura aura) {
         switch (aura) {
@@ -273,6 +273,7 @@ class KillAuraChecksTest {
             case SPRINT_RESET:
                 return CheckType.KILLAURA_A;
             case MULTI:
+            case MULTI_ALIGNED:
                 return CheckType.KILLAURA_B;
             case ROTATE_VISIBLE:
             case ROTATE_SILENT:

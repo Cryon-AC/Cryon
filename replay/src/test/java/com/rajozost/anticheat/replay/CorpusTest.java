@@ -27,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Replays every real trace in {@code corpus/corpus.tsv} through the core and the default checks. Legit traces must
  * not fail a single attack in any check (any failure is a model bug, never a threshold to raise); cheat traces must
  * raise violations in their expected checks. Only the timer traces used a timer, so no other trace may fail a timer
- * check. KillAuraH needs the world's blocks, which traces do not carry, so it is not replayed. Traces labelled
+ * check. WallA needs the world's blocks, which traces do not carry, so it is not replayed. Traces labelled
  * {@code pending} use a cheat no check judges yet (Backtrack, FakeLag): they must replay cleanly and may not fail a
  * timer check, but other failures are allowed as the cheat may explain them.
  */
@@ -104,7 +104,7 @@ class CorpusTest {
                 summary.append(String.format(" %s %d/%d", t.id(), timer.failedTicks(t), timer.violations(t)));
             } else if (KillAuraChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d", t.id(), killAura.failures(t), killAura.violations(t)));
-            } else if (t != CheckType.KILLAURA_H) {
+            } else if (t != CheckType.WALL_A) {
                 summary.append(String.format(" %s %d/%d", t.id(), checks.failedAttacks(t), checks.violations(t)));
             }
         }
@@ -123,7 +123,7 @@ class CorpusTest {
         if (label.equals("legit")) {
             assertEquals(0, cancelled[0], "a legit attack would have been cancelled");
             for (CheckType t : CheckType.values()) {
-                if (t.family().equals("Timer") || t == CheckType.KILLAURA_H) {
+                if (t.family().equals("Timer") || t == CheckType.WALL_A) {
                     continue;
                 }
                 long failed = KillAuraChecks.judges(t) ? killAura.failures(t) : checks.failedAttacks(t);

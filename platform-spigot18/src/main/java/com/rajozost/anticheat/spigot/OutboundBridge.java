@@ -10,6 +10,7 @@ import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.util.Vector3i;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerAttachEntity;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerBlockChange;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerCamera;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerChangeGameState;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerDestroyEntities;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRelativeMove;
@@ -25,7 +26,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerRe
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnPlayer;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWindowConfirmation;
 import com.rajozost.anticheat.core.ConnectionEvents;
-import com.rajozost.anticheat.core.check.killaura.BlockSync;
+import com.rajozost.anticheat.core.check.wall.BlockSync;
 
 /**
  * Server-to-client packets into the core. Registered at monitor priority so it sees the final packet after every
@@ -35,8 +36,10 @@ import com.rajozost.anticheat.core.check.killaura.BlockSync;
  * bracketed tightly: the client can then only disagree with us about an update when a frame boundary falls between
  * the update and that transaction.
  *
- * <p>Chunks and block changes are recorded in the session's {@link BlockSync} for KillAuraH, stamped with the
- * transaction sequence at the time they were written.
+ * <p>Chunks and block changes are recorded in the session's {@link BlockSync} for WallA, stamped with the
+ * transaction sequence at the time they were written. So are camera packets onto another entity, in the session's
+ * {@link com.rajozost.anticheat.core.check.CameraWatch}: the client sends no flying packets while it looks through
+ * another entity.
  */
 final class OutboundBridge implements PacketListener {
 
@@ -137,6 +140,12 @@ final class OutboundBridge implements PacketListener {
             if (!attach.isLeash()) {
                 sink.serverAttachEntity(now, attach.getAttachedId(), attach.getHoldingId());
                 schedulePostTransaction(event, session);
+            }
+        } else if (type == PacketType.Play.Server.CAMERA) {
+            int camera = new WrapperPlayServerCamera(event).getCameraId();
+            int self = session.context().selfEntityId();
+            if (self == -1 || camera != self) {
+                session.camera().cameraAway(session.context().latency().sentSequence());
             }
         } else if (type == PacketType.Play.Server.CHANGE_GAME_STATE) {
             WrapperPlayServerChangeGameState state = new WrapperPlayServerChangeGameState(event);

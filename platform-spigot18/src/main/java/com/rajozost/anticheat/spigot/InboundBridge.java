@@ -106,7 +106,7 @@ final class InboundBridge implements PacketListener {
             DiggingAction action = dig.getAction();
             if (action == DiggingAction.START_DIGGING || action == DiggingAction.CANCELLED_DIGGING
                     || action == DiggingAction.FINISHED_DIGGING) {
-                // The client breaks blocks itself (at once in creative) before the server answers: for KillAuraH the
+                // The client breaks blocks itself (at once in creative) before the server answers: for WallA the
                 // block is unsettled until the server's answer has been processed.
                 Vector3i p = dig.getBlockPosition();
                 session.blockSync().blockChanged(p.getX(), p.getY(), p.getZ(),

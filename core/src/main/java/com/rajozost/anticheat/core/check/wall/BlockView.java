@@ -1,6 +1,6 @@
-package com.rajozost.anticheat.core.check.killaura;
+package com.rajozost.anticheat.core.check.wall;
 
-/** The blocks KillAuraH may count as walls, provided by the platform. */
+/** The blocks WallA may count as walls, provided by the platform. */
 public interface BlockView {
 
     /**

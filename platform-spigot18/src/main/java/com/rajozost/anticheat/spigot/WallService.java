@@ -1,7 +1,7 @@
 package com.rajozost.anticheat.spigot;
 
-import com.rajozost.anticheat.core.check.killaura.BlockSync;
-import com.rajozost.anticheat.core.check.killaura.WallChecks;
+import com.rajozost.anticheat.core.check.wall.BlockSync;
+import com.rajozost.anticheat.core.check.wall.WallChecks;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
@@ -40,7 +40,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * The main-thread half of KillAuraH: every tick it judges the attacks each session's {@link WallChecks} captured, with
+ * The main-thread half of WallA: every tick it judges the attacks each session's {@link WallChecks} captured, with
  * a {@link BukkitBlockView} of the player's world, after queueing a mark on the player's network thread that tells
  * when the block packets written so far have been recorded. It also feeds that view what packets cannot tell yet:
  * block changes the server made in the last {@link BlockSync#WINDOW_NANOS} (their packets may not be written yet), and

@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 
 import java.util.Arrays;
@@ -25,15 +26,15 @@ import java.util.Arrays;
  * on both sides by plain mouse movement and contains no calm non-mouse rotation; a lone rotation that is a whole
  * number of steps by chance cannot end it. It is then dropped, not failed, if it is too short to tell
  * ({@value #MIN_RUN_VALUES} angle changes), glides like a smoothed camera, or is made of whole steps of another
- * sensitivity (a zoom that scales the mouse). A run that crosses a server-set rotation, spectator mode or a change of
- * the estimated step is dropped too. A fight that goes on for {@value #MAX_RUN_TICKS} ticks without plain mouse
+ * sensitivity (a zoom that scales the mouse). A run that crosses a server-set rotation, a span that is not judged
+ * (spectator mode, or the camera on another entity) or a change of the estimated step is dropped too. A fight that goes on for {@value #MAX_RUN_TICKS} ticks without plain mouse
  * movement is judged at that point. A judged run is one failure, however many rotations it holds; passes are the
  * whole-step combat rotations while armed.
  *
  * <p>Pitch is the main axis: it is clamped to +-90 degrees, so float rounding stays tiny. Yaw is used only while its
  * magnitude keeps rounding well below a step. Pitch within {@value #CLAMP_GUARD} degrees of the clamp is not used (a
  * frame inside the tick may have been clamped), and the tick of a server rotation
- * ({@link PlayerContext#rotationForcedThisTick()}) and spectator mode are not judged.
+ * ({@link PlayerContext#rotationForcedThisTick()}) and spans that are not judged are not used.
  *
  * <p>Auras that round their rotations to the player's own mouse step ("GCD fix") pass this check by construction, and
  * auras that turn smoothly towards their target look like a smoothed camera.
@@ -94,13 +95,17 @@ final class RotationCheck {
     private double[] runYawRounding = new double[64];
     private double[] runOff = new double[64];
 
-    void onTick(PlayerContext player, CheckConfig cfg, ViolationSink sink, boolean attacked, boolean spectator,
+    /**
+     * {@code unknown}: the span since the previous flying packet is not judged (spectator mode, or the camera on
+     * another entity, see {@link KillAuraChecks}).
+     */
+    void onTick(PlayerContext player, CheckConfig cfg, ViolationSink sink, boolean attacked, boolean unknown,
                 boolean forced) {
         float yaw = player.self().yaw();
         float pitch = player.self().pitch();
         int slot = (int) (tick % LINE);
         attack[slot] = attacked;
-        if (!havePrev || forced || spectator || !player.self().hasLook()) {
+        if (!havePrev || forced || unknown || !player.self().hasLook()) {
             kind[slot] = KIND_SKIP;
         } else {
             kind[slot] = KIND_DELTA;
@@ -123,7 +128,7 @@ final class RotationCheck {
     private void judge(PlayerContext player, CheckConfig cfg, ViolationSink sink, long t) {
         int slot = (int) (t % LINE);
         if (kind[slot] == KIND_SKIP) {
-            // A server rotation, spectator mode or a missing rotation: nothing before it can be bounded.
+            // A server rotation, a span that is not judged or a missing rotation: nothing before it can be bounded.
             dropRun();
             return;
         }

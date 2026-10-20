@@ -7,8 +7,8 @@ import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
-import com.rajozost.anticheat.core.check.killaura.WallChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
+import com.rajozost.anticheat.core.check.wall.WallChecks;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.configuration.ConfigurationSection;
@@ -243,12 +243,12 @@ public final class CheckService implements ViolationSink {
         TimerChecks timer = new TimerChecks(this::config, this);
         session.setTimerChecks(timer);
         session.context().addTickListener(timer);
-        KillAuraChecks killAura = new KillAuraChecks(this::config, this);
+        KillAuraChecks killAura = new KillAuraChecks(this::config, this, session.camera());
         session.setKillAuraChecks(killAura);
         session.context().addAttackListener(killAura);
         session.context().addTickListener(killAura);
         // Judged on the main thread by WallService, which may read blocks.
-        WallChecks walls = new WallChecks(this::config, this);
+        WallChecks walls = new WallChecks(this::config, this, session.camera());
         session.setWallChecks(walls);
         session.context().addAttackListener(walls);
         session.context().addTickListener(walls);

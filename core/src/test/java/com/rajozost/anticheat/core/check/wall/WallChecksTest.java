@@ -1,7 +1,8 @@
-package com.rajozost.anticheat.core.check.killaura;
+package com.rajozost.anticheat.core.check.wall;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CameraWatch;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
@@ -17,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * KillAuraH end to end: the player at (0.5, 64, 0.5) attacks a target at (3.5, 64, 0.5); a wall of full blocks is the
+ * WallA end to end: the player at (0.5, 64, 0.5) attacks a target at (3.5, 64, 0.5); a wall of full blocks is the
  * layer x = {@link #wallX} when {@link #wall} is set, and counts only for attacks after the client answered transaction
  * {@link #wallSentAfter} and until {@link #wallChanged} (a change the view learned of).
  */
@@ -30,7 +31,8 @@ class WallChecksTest {
     private final PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
     private final List<Violation> raised = new ArrayList<>();
     private CheckConfig config = CheckConfig.defaults();
-    private final WallChecks checks = new WallChecks(() -> config, raised::add);
+    private final CameraWatch camera = new CameraWatch();
+    private final WallChecks checks = new WallChecks(() -> config, raised::add, camera);
     private boolean wall = true;
     private int wallX = 2;
     private long wallSentAfter;
@@ -248,8 +250,48 @@ class WallChecksTest {
 
     @Test
     void disabledCheckIsNotJudged() {
-        config = config.with(CheckType.KILLAURA_H, new CheckSettings(false, true, 2.5D, 0.05D, 0.0D));
+        config = config.with(CheckType.WALL_A, new CheckSettings(false, true, 2.5D, 0.05D, 0.0D));
         attack();
+        drain(now + WallChecks.SETTLE_NANOS);
+        assertEquals(0, checks.judged());
+    }
+
+    @Test
+    void attacksWhileTheCameraMayBeOnAnotherEntityAreNotJudged() {
+        // A plugin moved the client's camera onto another entity: it clicks from that entity's eyes and sends no
+        // flying packet until the camera is back, so the attack is resolved at the first flying packet after it.
+        short id = nextTransaction--;
+        ctx.serverTransaction(now, 0, id, false);
+        camera.cameraAway(ctx.latency().sentSequence());
+        short after = nextTransaction--;
+        ctx.serverTransaction(now, 0, after, false);
+        ctx.clientTransaction(now += MS, 0, id, true);
+        ctx.clientTransaction(now, 0, after, true);
+        attack();
+        drain(now + WallChecks.SETTLE_NANOS);
+        assertEquals(0, checks.judged());
+        attack();
+        drain(now + WallChecks.SETTLE_NANOS);
+        assertEquals(1, checks.failures(), "judged again from the next span on");
+    }
+
+    @Test
+    void attacksOfASpanThatLeftSpectatorModeAreNotJudged() {
+        short id = nextTransaction--;
+        ctx.serverTransaction(now, 0, id, false);
+        ctx.serverGameMode(now, ConnectionEvents.GAME_MODE_SPECTATOR);
+        ctx.clientTransaction(now += MS, 0, id, true);
+        tick();
+        id = nextTransaction--;
+        ctx.serverTransaction(now, 0, id, false);
+        ctx.serverGameMode(now, ConnectionEvents.GAME_MODE_SURVIVAL);
+        short after = nextTransaction--;
+        ctx.serverTransaction(now, 0, after, false);
+        ctx.clientSwing(now += MS);
+        ctx.clientAttack(now += MS, TARGET);
+        ctx.clientTransaction(now += MS, 0, id, true);
+        ctx.clientTransaction(now, 0, after, true);
+        tick();
         drain(now + WallChecks.SETTLE_NANOS);
         assertEquals(0, checks.judged());
     }

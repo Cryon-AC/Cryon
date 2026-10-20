@@ -1,13 +1,16 @@
-package com.rajozost.anticheat.core.check.killaura;
+package com.rajozost.anticheat.core.check.wall;
 
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CameraWatch;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.combat.AttackGeometry;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
+import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.geometry.Aabb;
@@ -20,7 +23,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 
 /**
- * KillAuraH: attacks through a solid wall ({@link WallGeometry}). The check needs blocks, which only the server's main
+ * WallA: attacks through a solid wall ({@link WallGeometry}). The check needs blocks, which only the server's main
  * thread may read, so it has two halves:
  * <ul>
  *   <li>On the player's network thread, as an {@link AttackListener}, it captures each attack's possible eye points
@@ -37,9 +40,11 @@ import java.util.function.Supplier;
  * packets has run, so every change made before the first drain is known to the view by then.
  * An attack fails when, for every target candidate, one layer of solid blocks separates all eye points from the box.
  * In creative mode the client traces blocks only {@value #CREATIVE_BLOCK_REACH} blocks far, so there an attack is
- * judged only if the whole target box is that close. Attacks while the client may be in spectator mode, and attacks
- * within {@link #GRACE_NANOS} of a server teleport, respawn or world change (chunks around the new position may not
- * have reached the client yet), are not judged.
+ * judged only if the whole target box is that close. Not judged: attacks while the client may be in spectator mode
+ * (also at the previous flying packet), attacks since the previous flying packet while the client's camera may have
+ * been on another entity ({@link CameraWatch}; it aims from that entity's eyes then), and attacks within
+ * {@link #GRACE_NANOS} of a server teleport, respawn or world change (chunks around the new position may not have
+ * reached the client yet).
  */
 public final class WallChecks implements AttackListener, PlayerContext.TickListener {
 
@@ -98,18 +103,28 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
 
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
-    private final SubCheck check = new SubCheck(CheckType.KILLAURA_H);
+    private final CameraWatch camera;
+    private final SubCheck check = new SubCheck(CheckType.WALL_A);
     private final ConcurrentLinkedQueue<Query> queue = new ConcurrentLinkedQueue<>();
     private final AtomicInteger queued = new AtomicInteger();
     private final ArrayDeque<Proof> proven = new ArrayDeque<>();
     private final Aabb box = new Aabb();
     /** Arrival time of the last tick in which a server-set rotation (teleport, respawn) may have been applied. */
     private volatile long lastForcedNanos = NEVER;
+    // The previous tick-ending flying packet (network thread).
+    private long ackedAtLastTick;
+    private boolean spectatorAtLastTick;
     private long judged;
 
+    /** For a client whose camera is never moved (tests: no camera packets). */
     public WallChecks(Supplier<CheckConfig> config, ViolationSink sink) {
+        this(config, sink, new CameraWatch());
+    }
+
+    public WallChecks(Supplier<CheckConfig> config, ViolationSink sink, CameraWatch camera) {
         this.config = config;
         this.sink = sink;
+        this.camera = camera;
     }
 
     // ---- network thread ---------------------------------------------------------------------------------------------
@@ -119,13 +134,16 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
         if (player.rotationForcedThisTick()) {
             lastForcedNanos = nanos;
         }
+        ackedAtLastTick = player.latency().ackedSequence();
+        spectatorAtLastTick = player.gameMode().possibly(GameModeTracker.SPECTATOR);
     }
 
+    /** Called for the attacks of a tick before the tick listeners, so the "last tick" fields are the previous one's. */
     @Override
     public void onAttack(PlayerContext player, AttackResult a) {
-        if (a.status != AttackResult.Status.OK || a.spectatorPossible
-                || near(a.arrivalNanos, lastForcedNanos) || !config.get().get(CheckType.KILLAURA_H).enabled
-                || queued.get() >= MAX_QUEUED) {
+        if (a.status != AttackResult.Status.OK || a.spectatorPossible || spectatorAtLastTick
+                || camera.awaySince(ackedAtLastTick) || near(a.arrivalNanos, lastForcedNanos)
+                || !config.get().get(CheckType.WALL_A).enabled || queued.get() >= MAX_QUEUED) {
             return;
         }
         TrackedPlayer target = player.entities().get(a.targetId);
@@ -162,7 +180,7 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
      * are dropped.
      */
     public void drain(BlockView blocks, long now, long serverTeleportNanos, long mark, long markDone) {
-        CheckSettings s = config.get().get(CheckType.KILLAURA_H);
+        CheckSettings s = config.get().get(CheckType.WALL_A);
         for (Iterator<Proof> it = proven.iterator(); it.hasNext(); ) {
             Proof p = it.next();
             if (p.mark == 0) {

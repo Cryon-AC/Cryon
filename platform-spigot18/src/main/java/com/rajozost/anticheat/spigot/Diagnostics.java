@@ -7,8 +7,8 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
-import com.rajozost.anticheat.core.check.killaura.WallChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
+import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
@@ -202,7 +202,7 @@ final class Diagnostics implements CommandExecutor {
         }
         WallChecks walls = session.wallChecks();
         if (walls != null) {
-            sender.sendMessage(ChatColor.GRAY + String.format(" KillAuraH %d judged, %d failed / %d flags (buffer %.2f)",
+            sender.sendMessage(ChatColor.GRAY + String.format(" WallA %d judged, %d failed / %d flags (buffer %.2f)",
                     walls.judged(), walls.failures(), walls.violations(), walls.buffer()));
         }
     }

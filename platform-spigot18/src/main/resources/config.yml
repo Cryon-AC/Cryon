@@ -32,9 +32,9 @@ checks:
     decay: 0.05
     margin: 0.0
   # KillAura checks (see docs/checks/killaura.md). Buffers work as above, but what counts as one judged event differs:
-  # KillAuraA judges every attack, KillAuraB every client tick with attacks, KillAuraD every combat rotation (a failed
-  # stretch of a fight counts once) and KillAuraH every attack it can judge. `margin` is only used by KillAuraD, as
-  # the fraction of a mouse step a combat rotation may be off and still pass.
+  # KillAuraA judges every attack, KillAuraB every client tick with attacks and KillAuraD every combat rotation (a
+  # failed stretch of a fight counts once). `margin` is only used by KillAuraD, as the fraction of a mouse step a
+  # combat rotation may be off and still pass.
   KillAuraA:  # attack packets in an order a 1.8.9 client never sends (no arm swing, after sprint/sneak, after the tick)
     enabled: true
     alerts: true
@@ -53,7 +53,8 @@ checks:
     threshold: 2.5
     decay: 0.05
     margin: 0.0
-  KillAuraH:  # attack through a solid wall: every line of sight to the target crosses full blocks
+  # Wall checks (see docs/checks/wall.md) judge every attack they can (walls of full opaque blocks only).
+  WallA:  # attack through a solid wall: every line of sight to the target crosses full opaque blocks
     enabled: true
     alerts: true
     threshold: 2.5
