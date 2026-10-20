@@ -21,11 +21,20 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * An attack ({@code C02}) is sent during client tick k, before the flying packet that ends tick k. Its geometry needs
  * the rotation from that flying packet, so attacks are queued and resolved when it arrives, before the tracked
  * entities are advanced by that tick.
+ *
+ * <h2>Packet order facts</h2>
+ * Each attack also records where it sat in the inbound stream ({@link AttackResult#swung},
+ * {@link AttackResult#afterEntityAction}, and the transaction and teleport answers seen when it arrived). A 1.8.9
+ * client sends {@code C0A} then {@code C02} from {@code clickMouse}, all sneak/sprint {@code C0B}s later in the tick
+ * from {@code onUpdateWalkingPlayer}, and transaction and teleport answers only from the packet handlers at the start
+ * of a frame, never inside a tick (docs/reference/client-1.8.9.md T4, M3, P1, P2). These are facts for checks, not
+ * verdicts.
  */
 public final class PlayerContext implements ConnectionEvents {
 
     private static final int MAX_PENDING_ATTACKS = 16;
     private static final int TELEPORT_CAPACITY = 16;
+    private static final int ROTATION_CAPACITY = 16;
     /** X, Y and Z bits of the S08 relative-flags field. */
     private static final int RELATIVE_POSITION_FLAGS = 0x07;
 
@@ -43,11 +52,23 @@ public final class PlayerContext implements ConnectionEvents {
     private final CopyOnWriteArrayList<AttackListener> attackListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<TickListener> tickListeners = new CopyOnWriteArrayList<>();
 
-    // Attacks waiting for the end of their tick.
+    // Attacks waiting for the end of their tick, with their packet order facts.
     private final int[] pendingTargets = new int[MAX_PENDING_ATTACKS];
     private final long[] pendingNanos = new long[MAX_PENDING_ATTACKS];
+    private final boolean[] pendingSwung = new boolean[MAX_PENDING_ATTACKS];
+    private final boolean[] pendingAfterAction = new boolean[MAX_PENDING_ATTACKS];
+    private final long[] pendingAcked = new long[MAX_PENDING_ATTACKS];
+    private final long[] pendingAnswers = new long[MAX_PENDING_ATTACKS];
     private int pendingCount;
     private long droppedAttacks;
+
+    // Server-set rotations (S08 of any kind, S07) the client may not have applied yet, as transaction sequence written
+    // before each.
+    private final long[] rotationSeqs = new long[ROTATION_CAPACITY];
+    private int rotationCount;
+    private boolean rotationOverflow;
+    private long ackedAtLastTick;
+    private boolean rotationForcedThisTick;
 
     // Teleports (S08) the client has not confirmed yet, as transaction sequence written before each.
     private final long[] teleportSeqs = new long[TELEPORT_CAPACITY];
@@ -57,8 +78,12 @@ public final class PlayerContext implements ConnectionEvents {
     private int teleportCount;
 
     private long unansweredTeleports;
-    private int swingsThisTick;
+    private long teleportAnswers;
     private long attacksWithoutSwing;
+    /** A C0A arrived and nothing has broken the vanilla C0A, C02 order since (flying, C0B, another C02). */
+    private boolean swingArmed;
+    /** A sneak/sprint C0B arrived in the current client tick. */
+    private boolean entityActionThisTick;
 
     public PlayerContext(UUID uuid, String name) {
         this.uuid = uuid;
@@ -95,14 +120,18 @@ public final class PlayerContext implements ConnectionEvents {
             }
         }
 
-        if (!teleportAnswer) {
+        if (teleportAnswer) {
+            teleportAnswers++;
+        } else {
             resolveAttacks(hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch());
             entities.tick(latency.ackedSequence());
         }
         // A teleport answer is sent from the packet handler, not from a tick, so it does not end a tick.
         self.onFlying(nanos, hasPos, x, y, z, hasLook, yaw, pitch, onGround);
-        swingsThisTick = 0;
+        swingArmed = false;
         if (!teleportAnswer) {
+            entityActionThisTick = false;
+            updateForcedRotation();
             for (TickListener listener : tickListeners) {
                 listener.onClientTick(this, nanos);
             }
@@ -112,8 +141,10 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void clientAttack(long nanos, int entityId) {
         lastAttackPointExcess = pointExcessNow(entityId);
-        if (swingsThisTick == 0) {
-            // 1.8.9 clickMouse() swings before attacking. Recorded as a fact for KillAura checks.
+        boolean swung = swingArmed;
+        swingArmed = false;
+        if (!swung) {
+            // 1.8.9 clickMouse() sends C0A directly before every C02. Recorded as a fact for KillAura checks.
             attacksWithoutSwing++;
         }
         if (pendingCount == MAX_PENDING_ATTACKS) {
@@ -122,16 +153,26 @@ public final class PlayerContext implements ConnectionEvents {
         }
         pendingTargets[pendingCount] = entityId;
         pendingNanos[pendingCount] = nanos;
+        pendingSwung[pendingCount] = swung;
+        pendingAfterAction[pendingCount] = entityActionThisTick;
+        pendingAcked[pendingCount] = latency.ackedSequence();
+        pendingAnswers[pendingCount] = teleportAnswers;
         pendingCount++;
     }
 
     @Override
     public void clientSwing(long nanos) {
-        swingsThisTick++;
+        swingArmed = true;
     }
 
     @Override
     public void clientEntityAction(long nanos, int action) {
+        if (action == ACTION_START_SNEAKING || action == ACTION_STOP_SNEAKING
+                || action == ACTION_START_SPRINTING || action == ACTION_STOP_SPRINTING) {
+            // Sent from onUpdateWalkingPlayer, after every click of the tick (client reference M3).
+            entityActionThisTick = true;
+            swingArmed = false;
+        }
         self.onEntityAction(action, ACTION_START_SNEAKING, ACTION_STOP_SNEAKING,
                 ACTION_START_SPRINTING, ACTION_STOP_SPRINTING);
     }
@@ -194,6 +235,8 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void serverPlayerPosLook(long nanos, double x, double y, double z, float yaw, float pitch, int relativeFlags) {
+        // Every S08 sets the client's rotation (relative flags add to it, and setRotation wraps yaw to +-360).
+        recordServerRotation();
         if ((relativeFlags & RELATIVE_POSITION_FLAGS) != 0) {
             // Relative positions cannot be matched to an exact answer; treat the attacker state as unknown until the
             // next full position. Relative rotation flags do not matter: the position is still absolute.
@@ -216,6 +259,7 @@ public final class PlayerContext implements ConnectionEvents {
         riding.clear();
         self.reset();
         pendingCount = 0;
+        recordServerRotation();
     }
 
     @Override
@@ -264,6 +308,10 @@ public final class PlayerContext implements ConnectionEvents {
             r.reachLimit = gameMode.possibly(GameModeTracker.CREATIVE)
                     ? AttackResult.CREATIVE_REACH : AttackResult.SURVIVAL_REACH;
             r.spectatorPossible = gameMode.possibly(GameModeTracker.SPECTATOR);
+            r.swung = pendingSwung[i];
+            r.afterEntityAction = pendingAfterAction[i];
+            r.ackedSequenceAtArrival = pendingAcked[i];
+            r.teleportAnswersAtArrival = pendingAnswers[i];
             for (AttackListener listener : attackListeners) {
                 listener.onAttack(this, r);
             }
@@ -293,6 +341,44 @@ public final class PlayerContext implements ConnectionEvents {
         double limit = gameMode.possibly(GameModeTracker.CREATIVE)
                 ? AttackResult.CREATIVE_REACH : AttackResult.SURVIVAL_REACH;
         return geometry.minPointDistance(self.x(), self.y(), self.z(), self.positionExact(), target) - limit;
+    }
+
+    // ---- server-set rotations ----------------------------------------------------------------------------------
+
+    private void recordServerRotation() {
+        if (rotationCount == ROTATION_CAPACITY) {
+            // The client is far behind; treat every tick as forced until it has caught up.
+            rotationOverflow = true;
+            System.arraycopy(rotationSeqs, 1, rotationSeqs, 0, rotationCount - 1);
+            rotationCount--;
+        }
+        rotationSeqs[rotationCount++] = latency.sentSequence();
+    }
+
+    /**
+     * A rotation written after transaction s is certainly applied once a later transaction is acknowledged and
+     * certainly not applied while s is not, so it may have been applied between two tick-ending flying packets exactly
+     * when s lies between the acknowledged sequences at those two packets (inclusive).
+     */
+    private void updateForcedRotation() {
+        long acked = latency.ackedSequence();
+        boolean forced = rotationOverflow;
+        int keep = 0;
+        for (int i = 0; i < rotationCount; i++) {
+            long s = rotationSeqs[i];
+            if (s >= ackedAtLastTick && s <= acked) {
+                forced = true;
+            }
+            if (s >= acked) {
+                rotationSeqs[keep++] = s;
+            }
+        }
+        rotationCount = keep;
+        if (rotationCount == 0) {
+            rotationOverflow = false;
+        }
+        ackedAtLastTick = acked;
+        rotationForcedThisTick = forced;
     }
 
     private void removeFirstTeleport() {
@@ -351,9 +437,26 @@ public final class PlayerContext implements ConnectionEvents {
         return droppedAttacks;
     }
 
-    /** Attacks that arrived without a swing earlier in the same client tick. */
+    /**
+     * Attacks that arrived without an arm swing directly before them (a {@code C0A} with no flying packet, sneak/sprint
+     * action or other attack in between).
+     */
     public long attacksWithoutSwing() {
         return attacksWithoutSwing;
+    }
+
+    /** Teleport answers matched so far: each is a frame-start packet, sent from the client's packet handler. */
+    public long teleportAnswers() {
+        return teleportAnswers;
+    }
+
+    /**
+     * Valid during {@link TickListener} callbacks: true if the client may have applied a server-set rotation (an S08
+     * of any kind, or a respawn) since the previous tick-ending flying packet, so this tick's rotation change need not
+     * come from the mouse.
+     */
+    public boolean rotationForcedThisTick() {
+        return rotationForcedThisTick;
     }
 
     /** Teleports the client processed without the exact vanilla answer (a protocol anomaly). */

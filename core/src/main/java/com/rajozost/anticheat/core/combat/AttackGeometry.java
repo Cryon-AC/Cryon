@@ -130,6 +130,9 @@ public final class AttackGeometry {
                         if (y == 0 && p == 0 && d < out.vanillaRayDistance) {
                             out.vanillaRayDistance = d;
                         }
+                        if (d != Intersections.MISS) {
+                            out.rayHitMask |= 1 << (e * 4 + y * 2 + p);
+                        }
                         if (d == Intersections.MISS) {
                             if (bestExpansion == 0.0D) {
                                 continue;

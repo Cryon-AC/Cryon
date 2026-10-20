@@ -54,6 +54,27 @@ public final class AttackResult {
     public boolean lowResolution;
     /** True if the attacker's last movement packet omitted its position (adds {@code 0.03} uncertainty). */
     public boolean attackerPositionApproximate;
+    /**
+     * Which legitimate look rays hit some target candidate (at any distance): bit {@code eye * 4 + yaw * 2 + pitch},
+     * where eye 0 is the standing (or only) eye height and 1 the sneaking one, yaw 0 the previous and 1 the current
+     * yaw, pitch 0 the current and 1 the previous pitch. Attacks resolved in the same tick share these rays, so two
+     * targets can be hit by one ray only if their masks intersect.
+     */
+    public int rayHitMask;
+
+    // Packet-order facts recorded when the attack arrived (set by PlayerContext, not by the geometry).
+
+    /**
+     * True if an arm swing arrived after the previous attack and after the latest flying or sneak/sprint packet: the
+     * order vanilla's {@code clickMouse} always produces (client reference T3).
+     */
+    public boolean swung;
+    /** True if a sneak or sprint change (entity action) arrived earlier in the same client tick. */
+    public boolean afterEntityAction;
+    /** {@code LatencyTracker.ackedSequence()} when the attack arrived. */
+    public long ackedSequenceAtArrival;
+    /** {@code PlayerContext.teleportAnswers()} when the attack arrived. */
+    public long teleportAnswersAtArrival;
 
     void reset() {
         status = Status.OK;
@@ -65,6 +86,7 @@ public final class AttackResult {
         targetCandidates = 0;
         lowResolution = false;
         attackerPositionApproximate = false;
+        rayHitMask = 0;
         reachLimit = SURVIVAL_REACH;
         spectatorPossible = false;
     }
