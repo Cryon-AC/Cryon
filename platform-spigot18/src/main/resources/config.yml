@@ -30,6 +30,20 @@ checks:
     threshold: 2.5
     decay: 0.05
     margin: 0.0
+  # Timer checks judge every client tick (20 per second) instead of every attack: a failed tick adds 1-2 to the
+  # buffer, a passed tick removes `decay`, and `margin` is in milliseconds. See docs/checks/timer.md.
+  TimerA:   # the client ran more ticks than 20 per second allow (each extra tick fails once)
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.002
+    margin: 50.0
+  TimerB:   # the client ran fewer ticks than 20 per second while it kept processing packets
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.002
+    margin: 300.0
 
 alerts:
   # Minimum time between two chat alerts for the same player and check; 0 = every failed attack is shown.
