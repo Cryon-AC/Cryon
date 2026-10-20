@@ -19,6 +19,9 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Set;
@@ -27,19 +30,27 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLongArray;
 
 /**
  * Owns the check configuration ({@code config.yml}), attaches checks to sessions and turns violations into staff
  * alerts and {@code violations.log} lines. Violations arrive on network threads; everything Bukkit runs on the main
  * thread, file writes on a dedicated thread.
  */
-final class CheckService implements ViolationSink {
+public final class CheckService implements ViolationSink {
 
     static final String ALERT_PERMISSION = "anticheat.alerts";
+    /** Default for {@code punishment.ban-command}; {@code {player}} and {@code {check}} are replaced. */
+    public static final String DEFAULT_BAN_COMMAND = "ban {player} [AntiCheat] Unfair advantage ({check})";
 
     private final JavaPlugin plugin;
     private volatile CheckConfig config = CheckConfig.defaults();
     private volatile long alertCooldownNanos;
+    private volatile boolean autoBan;
+    private volatile String banCommand = DEFAULT_BAN_COMMAND;
+    // Since server start, per CheckType ordinal; read by the menu.
+    private final AtomicLongArray failedCount = new AtomicLongArray(CheckType.values().length);
+    private final AtomicLongArray confirmedCount = new AtomicLongArray(CheckType.values().length);
     private final ConcurrentHashMap<String, Long> lastAlert = new ConcurrentHashMap<>();
     private final Set<UUID> alertsMuted = ConcurrentHashMap.newKeySet();
     private final ExecutorService logWriter = Executors.newSingleThreadExecutor(r -> {
@@ -77,20 +88,105 @@ final class CheckService implements ViolationSink {
         }
         config = next;
         alertCooldownNanos = TimeUnit.MILLISECONDS.toNanos(Math.max(0L, file.getLong("alerts.cooldown-ms", 0L)));
+        autoBan = file.getBoolean("punishment.auto-ban", false);
+        String command = file.getString("punishment.ban-command", DEFAULT_BAN_COMMAND);
+        banCommand = command == null || command.trim().isEmpty() ? DEFAULT_BAN_COMMAND : command.trim();
     }
 
-    CheckConfig config() {
+    public CheckConfig config() {
         return config;
     }
 
     /** Toggles a check's {@code enabled} flag, saves {@code config.yml} and applies it. Returns the new state. */
     boolean toggle(CheckType type) {
         boolean value = !config.get(type).enabled;
-        plugin.getConfig().set("checks." + type.id() + ".enabled", value);
-        plugin.saveConfig();
-        config = config.with(type, config.get(type).withEnabled(value));
-        plugin.getLogger().info("Check " + type.id() + " " + (value ? "enabled" : "disabled"));
+        setEnabled(type, value, "command");
         return value;
+    }
+
+    /** Sets a check's {@code enabled} flag, saves {@code config.yml} and applies it. */
+    public void setEnabled(CheckType type, boolean value, String actor) {
+        update(type, config.get(type).withEnabled(value), actor);
+    }
+
+    /** Sets whether a check raises chat alerts (violations are always logged), saves and applies it. */
+    public void setAlerts(CheckType type, boolean value, String actor) {
+        update(type, config.get(type).withAlerts(value), actor);
+    }
+
+    /** Replaces all settings of one check, saves {@code config.yml} and applies them (immutable swap). */
+    public void update(CheckType type, CheckSettings value, String actor) {
+        String path = "checks." + type.id() + ".";
+        FileConfiguration file = plugin.getConfig();
+        file.set(path + "enabled", value.enabled);
+        file.set(path + "alerts", value.alerts);
+        file.set(path + "threshold", value.threshold);
+        file.set(path + "decay", value.decay);
+        file.set(path + "margin", value.margin);
+        save();
+        config = config.with(type, value);
+        plugin.getLogger().info(actor + " changed " + type.id() + ": " + value);
+    }
+
+    public boolean autoBan() {
+        return autoBan;
+    }
+
+    /** Stored only: no punishment is wired to it yet. */
+    public void setAutoBan(boolean value, String actor) {
+        plugin.getConfig().set("punishment.auto-ban", value);
+        save();
+        autoBan = value;
+        plugin.getLogger().info(actor + " set auto-ban " + (value ? "on" : "off"));
+    }
+
+    public String banCommand() {
+        return banCommand;
+    }
+
+    public void setBanCommand(String value, String actor) {
+        plugin.getConfig().set("punishment.ban-command", value);
+        save();
+        banCommand = value;
+        plugin.getLogger().info(actor + " set ban command to: " + value);
+    }
+
+    public long alertCooldownMillis() {
+        return TimeUnit.NANOSECONDS.toMillis(alertCooldownNanos);
+    }
+
+    public void setAlertCooldownMillis(long value, String actor) {
+        plugin.getConfig().set("alerts.cooldown-ms", value);
+        save();
+        alertCooldownNanos = TimeUnit.MILLISECONDS.toNanos(Math.max(0L, value));
+        plugin.getLogger().info(actor + " set alert cooldown to " + value + " ms");
+    }
+
+    /** Failed attacks reported for a check since the server started (confirmed or not). */
+    public long failedCount(CheckType type) {
+        return failedCount.get(type.ordinal());
+    }
+
+    /** Confirmed violations (buffer at or above threshold) for a check since the server started. */
+    public long confirmedCount(CheckType type) {
+        return confirmedCount.get(type.ordinal());
+    }
+
+    /** Writes {@code config.yml} through a temporary file and a rename, so a crash never leaves it half-written. */
+    private void save() {
+        File target = new File(plugin.getDataFolder(), "config.yml");
+        File tmp = new File(plugin.getDataFolder(), "config.yml.tmp");
+        try {
+            Files.write(tmp.toPath(), plugin.getConfig().saveToString().getBytes(StandardCharsets.UTF_8));
+            try {
+                Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING,
+                        StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            }
+        } catch (IOException e) {
+            plugin.getLogger().warning("Cannot save config.yml: " + e);
+        }
     }
 
     /** Toggles whether a staff member receives alerts. Returns true if alerts are now on. */
@@ -122,6 +218,10 @@ final class CheckService implements ViolationSink {
             return;
         }
         writeLog(v);
+        failedCount.incrementAndGet(v.check.ordinal());
+        if (v.confirmed) {
+            confirmedCount.incrementAndGet(v.check.ordinal());
+        }
         if (!config.get(v.check).alerts) {
             return;
         }

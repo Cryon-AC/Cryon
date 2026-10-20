@@ -1,4 +1,5 @@
-# AntiCheat189 configuration. Change values here and run /ac reload, or toggle checks in game with /ac toggle <check>.
+# AntiCheat189 configuration. Change values here and run /ac reload, or change them in game with /ac menu.
+# Changes made in game rewrite this file; only this header comment is kept.
 #
 # Every check keeps a buffer per player:
 #   - a failed attack adds between 1 and 2 (more the further beyond the limit), so one attack never raises a flag
@@ -9,7 +10,7 @@
 #     violations will ever count towards punishment.
 # `margin` is extra distance (blocks) beyond the vanilla limit that still counts as a pass. The model already allows
 # for latency, interpolation and rounding, so legitimate players measure at or below the limit; 0 is the default.
-# Nothing is punished: there is no auto-ban yet (it will be added as a setting, off by default).
+# Nothing is punished: auto-ban (punishment.auto-ban) is stored but not active yet.
 
 checks:
   ReachA:   # every legitimate look ray reaches the target only beyond 3.0 blocks (6.0 in creative)
@@ -35,3 +36,9 @@ alerts:
   # Minimum time between two chat alerts for the same player and check; 0 = every failed attack is shown.
   # Every failed attack is always written to violations.log.
   cooldown-ms: 0
+
+punishment:
+  # Not active yet: nothing is punished even when this is true. Stored for when punishment is added.
+  auto-ban: false
+  # Console command for auto-ban. {player} = player name, {check} = check IDs.
+  ban-command: "ban {player} [AntiCheat] Unfair advantage ({check})"

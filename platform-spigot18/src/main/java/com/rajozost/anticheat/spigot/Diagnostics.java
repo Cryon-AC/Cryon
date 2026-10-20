@@ -11,6 +11,7 @@ import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.replay.ConnectionEventsTee;
 import com.rajozost.anticheat.replay.TraceWriter;
+import com.rajozost.anticheat.spigot.menu.CheckMenu;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.command.Command;
@@ -32,27 +33,29 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * {@code /ac info <player>}, {@code /ac debug <player>} (live attack geometry), {@code /ac trace <player>}
  * (start/stop recording a replayable trace to {@code plugins/AntiCheat189/traces}), and check control:
- * {@code /ac checks}, {@code /ac toggle <check>}, {@code /ac alerts}, {@code /ac reload}.
+ * {@code /ac checks}, {@code /ac toggle <check>}, {@code /ac alerts}, {@code /ac reload}, {@code /ac menu}.
  */
 final class Diagnostics implements CommandExecutor {
 
     private final Plugin plugin;
     private final SessionRegistry sessions;
     private final CheckService checks;
+    private final CheckMenu menu;
     private final File traceDir;
     private final Map<UUID, TraceWriter> traces = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> debugWatchers = new ConcurrentHashMap<>(); // watched player -> watcher
     private final Map<UUID, Boolean> debugAttached = new ConcurrentHashMap<>();
 
-    Diagnostics(Plugin plugin, SessionRegistry sessions, CheckService checks, File traceDir) {
+    Diagnostics(Plugin plugin, SessionRegistry sessions, CheckService checks, CheckMenu menu, File traceDir) {
         this.plugin = plugin;
         this.sessions = sessions;
         this.checks = checks;
+        this.menu = menu;
         this.traceDir = traceDir;
     }
 
     private static final String USAGE = "/ac info|debug|trace <player>, /ac checks, /ac toggle <check>, /ac alerts, "
-            + "/ac reload";
+            + "/ac reload, /ac menu";
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
@@ -73,6 +76,13 @@ final class Diagnostics implements CommandExecutor {
                 } else {
                     boolean on = checks.toggleAlerts(((Player) sender).getUniqueId());
                     sender.sendMessage(ChatColor.GRAY + "Alerts " + (on ? "on" : "off"));
+                }
+                return true;
+            case "menu":
+                if (sender instanceof Player) {
+                    menu.open((Player) sender);
+                } else {
+                    sender.sendMessage(ChatColor.RED + "Only players can open the menu.");
                 }
                 return true;
             case "reload":
