@@ -27,6 +27,7 @@ Sources were read from a public MCP 1.8.9 workspace; no Mojang code is copied in
 | M3 | Sprint/sneak changes (`C0B`) are sent at the start of `onUpdateWalkingPlayer`, before that tick's flying packet. | `onUpdateWalkingPlayer` |
 | M4 | A server teleport (`S08`) is answered immediately from the packet handler with a `C06` at exactly the new position and `onGround = false`. That packet does not end a tick. | `NetHandlerPlayClient.handlePlayerPosLook` |
 | M5 | Mouse turning: every frame turns yaw and pitch by `(float) (counts * f1) * 0.15` degrees each (stored as float), with `f = sensitivity * 0.6F + 0.2F` and `f1 = f * f * f * 8.0F`. So a tick's rotation is a whole number of steps `0.15 * f1` (0.0096 to 1.2 degrees for sensitivity 0 to 200%) up to float rounding, unless the cinematic camera (or OptiFine zoom) smooths it. Pitch is clamped to +-90. | `EntityRenderer.updateCameraAndRender`, `Entity.setAngles` |
+| M6 | `Minecraft.Timer.updateTimer`: a frame more than 1 s (system clock) after the previous one gets no tick time at all (no catch-up), and skips the clock-sync bookkeeping, so the next sync measures `elapsed / (elapsed + freeze)` and moves `timeSyncAdjustment` 20% of the way to it. The client then ticks up to 20% slow, recovering by a fifth per second; in total it loses `1 - ratio` seconds, under 1 s. Seen on a real trace: about 15% slow for 3 s after a 5.5 s freeze. Frames up to 1 s apart catch up at most 10 ticks. | `Minecraft.Timer.updateTimer` |
 
 ## Packet processing and other players
 

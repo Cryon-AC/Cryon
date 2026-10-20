@@ -27,7 +27,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Replays every real trace in {@code corpus/corpus.tsv} through the core and the default checks. Legit traces must
  * not fail a single attack in any check (any failure is a model bug, never a threshold to raise); cheat traces must
  * raise violations in their expected checks. Only the timer traces used a timer, so no other trace may fail a timer
- * check. KillAuraH needs the world's blocks, which traces do not carry, so it is not replayed.
+ * check. KillAuraH needs the world's blocks, which traces do not carry, so it is not replayed. Traces labelled
+ * {@code pending} use a cheat no check judges yet (Backtrack, FakeLag): they must replay cleanly and may not fail a
+ * timer check, but other failures are allowed as the cheat may explain them.
  */
 class CorpusTest {
 
@@ -50,6 +52,7 @@ class CorpusTest {
     }
 
     private static void check(String file, String label, String expected) throws IOException {
+        assertTrue(label.equals("legit") || label.equals("cheat") || label.equals("pending"), "label " + label);
         long[] firstFlagAt = {-1};
         long[] firstAlertAt = {-1};
         CombatChecks[] holder = new CombatChecks[1];
@@ -126,7 +129,7 @@ class CorpusTest {
                 long failed = KillAuraChecks.judges(t) ? killAura.failures(t) : checks.failedAttacks(t);
                 assertEquals(0, failed, t.id() + " failed legit play");
             }
-        } else {
+        } else if (label.equals("cheat")) {
             for (String id : expected.split(",")) {
                 CheckType t = CheckType.byId(id);
                 assertNotNull(t, id);

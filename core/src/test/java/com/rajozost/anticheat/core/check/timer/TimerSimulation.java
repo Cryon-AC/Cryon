@@ -12,8 +12,9 @@ import java.util.Random;
  * <ul>
  *   <li>the server writes one own transaction per tick (50 ms, optionally with lagging server ticks);</li>
  *   <li>the client runs frames; each frame first processes every packet that has arrived (answering transactions)
- *       and then runs the ticks {@code Minecraft.Timer} grants: elapsed time clamped to 1 s, times
- *       {@code timerSpeed} and 20, whole ticks taken, at most 10 per frame; one flying packet per tick;</li>
+ *       and then runs the ticks {@code Minecraft.Timer} grants: elapsed time (none after a frame gap over 1 s)
+ *       times {@code timeSyncAdjustment}, clamped to 1 s, times {@code timerSpeed} and 20, whole ticks taken, at
+ *       most 10 per frame; one flying packet per tick;</li>
  *   <li>both directions are TCP streams: per-packet delay plus jitter, never reordered, with optional stalls that
  *       hold every packet until the stall ends (packets then arrive in one clump).</li>
  * </ul>
@@ -118,6 +119,10 @@ final class TimerSimulation {
         long ticks = 0;
         double t = p.joinFreezeMs;
         double lastTimer = 0;
+        double lastSyncSys = 0;
+        double lastSyncHr = 0;
+        double syncAccumulated = 0;
+        double syncAdjustment = 1.0D;
         double partial = 0;
         int next = 0;
         double pauseUntil = -1;
@@ -127,7 +132,23 @@ final class TimerSimulation {
                 next++;
             }
             double speed = t >= cheatFromMs ? timerSpeed : 1.0D;
-            double elapsed = Math.min(1.0D, Math.max(0.0D, (t - lastTimer) / 1000.0D));
+            // Minecraft.Timer.updateTimer, with the system and high-resolution clocks equal. A frame more than 1 s
+            // after the previous one gets no time at all, and the next clock sync (which then spans the freeze)
+            // pulls timeSyncAdjustment down, so the client runs slow for some seconds after a long freeze.
+            double sinceSync = t - lastSyncSys;
+            if (sinceSync >= 0 && sinceSync <= 1000) {
+                syncAccumulated += sinceSync;
+                if (syncAccumulated > 1000) {
+                    double ratio = syncAccumulated / (t - lastSyncHr);
+                    syncAdjustment += (ratio - syncAdjustment) * 0.20000000298023224D;
+                    lastSyncHr = t;
+                    syncAccumulated = 0;
+                }
+            } else {
+                lastTimer = t;
+            }
+            lastSyncSys = t;
+            double elapsed = Math.min(1.0D, Math.max(0.0D, (t - lastTimer) / 1000.0D * syncAdjustment));
             lastTimer = t;
             partial += elapsed * speed * 20.0D;
             int n = (int) partial;

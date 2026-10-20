@@ -89,6 +89,14 @@ class TimerChecksTest {
         p.jitterMs = 40;
         list.add(p);
 
+        // Frames over 1 s apart leave the vanilla timer running slow for some seconds afterwards (seen on a real
+        // trace: about 15% slow for 3 s after a 5.5 s freeze).
+        p = new TimerSimulation.Profile().named("long freezes 1-8s");
+        p.freezePerSecond = 0.03;
+        p.freezeMinMs = 1000;
+        p.freezeMaxMs = 8000;
+        list.add(p);
+
         p = new TimerSimulation.Profile().named("uplink stalls 0.2-3s");
         p.pingMs = 60;
         p.jitterMs = 20;

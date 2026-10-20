@@ -38,6 +38,13 @@ import java.util.function.Supplier;
  * processing transactions while sending fewer ticks accumulates it. Progress counts at most
  * {@link #SLOW_CREDIT_NANOS} per tick, so a gap without any tick (death screen, world loading, a frozen window) adds
  * at most two ticks' worth; low frame rates below ~7 fps are therefore judged leniently.
+ *
+ * <p>Long freezes: a frame more than 1 s after the previous one makes {@code Minecraft.Timer.updateTimer} skip its
+ * clock sync bookkeeping, so the next sync measures a ratio across the freeze and pulls {@code timeSyncAdjustment}
+ * down by up to 20%; it recovers by a fifth per second. The client then legitimately runs slow, losing in total
+ * {@code 1 - ratio} seconds, under 1 s (client reference M6). Each tick gap over {@link #FREEZE_GAP_NANOS} therefore
+ * grants {@link #FREEZE_ALLOWANCE_NANOS} that absorbs TimerB balance above the margin for
+ * {@link #FREEZE_ALLOWANCE_TTL_NANOS}.
  */
 public final class TimerChecks implements PlayerContext.TickListener {
 
@@ -54,6 +61,13 @@ public final class TimerChecks implements PlayerContext.TickListener {
     static final long SLOW_LEAK_NANOS = 1_000_000L;
     /** Lowest slow balance; lets jitter average out without banking more than a few ticks. */
     static final long SLOW_FLOOR_NANOS = -250_000_000L;
+    /** Tick gap (arrival time) treated as a possible client freeze over 1 s; lower than 1 s for uplink jitter. */
+    static final long FREEZE_GAP_NANOS = 500_000_000L;
+    /** Upper bound of the time a vanilla client loses to timeSyncAdjustment after one freeze. */
+    static final long FREEZE_ALLOWANCE_NANOS = 1_000_000_000L;
+    static final long MAX_FREEZE_ALLOWANCE_NANOS = 2_000_000_000L;
+    /** The adjustment recovers 20% per second; after 30 s less than 0.2% of the dip is left. */
+    static final long FREEZE_ALLOWANCE_TTL_NANOS = 30_000_000_000L;
     /** Excess (ms) at which a failed tick gets the full weight of 2. */
     private static final double FULL_WEIGHT_AT_MS = 50.0D;
 
@@ -68,6 +82,9 @@ public final class TimerChecks implements PlayerContext.TickListener {
     private long catchUpGrantedAt;
     private long lastClock;
     private long slowBalance;
+    private long lastTickNanos;
+    private long freezeAllowance;
+    private long freezeAllowanceUntil;
 
     private final double[] buffers = new double[2];
     private final int[] violations = new int[2];
@@ -89,19 +106,30 @@ public final class TimerChecks implements PlayerContext.TickListener {
             return;
         }
         long clock = latency.lastAckNanos() - latency.lastRttNanos();
+        long gap = nanos - lastTickNanos;
+        lastTickNanos = nanos;
         if (!started) {
             started = true;
             tickTime = clock;
             lastClock = clock;
-            // Joining is a stall like any other; the first frame may catch up.
+            // Joining is a stall like any other; the first frame may catch up, and the freeze may slow the timer.
             catchUpNanos = CATCH_UP_NANOS;
             catchUpGrantedAt = nanos;
+            grantFreezeAllowance(nanos);
             return;
         }
         evaluatedTicks++;
         CheckConfig cfg = config.get();
+        if (gap > FREEZE_GAP_NANOS) {
+            grantFreezeAllowance(nanos);
+        }
         fast(player, cfg, nanos, clock);
-        slow(player, cfg, clock);
+        slow(player, cfg, nanos, clock);
+    }
+
+    private void grantFreezeAllowance(long nanos) {
+        freezeAllowance = Math.min(MAX_FREEZE_ALLOWANCE_NANOS, freezeAllowance + FREEZE_ALLOWANCE_NANOS);
+        freezeAllowanceUntil = nanos + FREEZE_ALLOWANCE_TTL_NANOS;
     }
 
     private void fast(PlayerContext player, CheckConfig cfg, long nanos, long clock) {
@@ -143,16 +171,25 @@ public final class TimerChecks implements PlayerContext.TickListener {
         }
     }
 
-    private void slow(PlayerContext player, CheckConfig cfg, long clock) {
+    private void slow(PlayerContext player, CheckConfig cfg, long nanos, long clock) {
         long progress = Math.min(SLOW_CREDIT_NANOS, Math.max(0L, clock - lastClock));
         lastClock = clock;
         slowBalance = Math.max(SLOW_FLOOR_NANOS, slowBalance + progress - TICK_NANOS - SLOW_LEAK_NANOS);
-        maxSlowNanos = Math.max(maxSlowNanos, slowBalance);
         CheckSettings s = cfg.get(CheckType.TIMER_B);
+        long marginNanos = Math.round(s.margin * 1e6);
+        if (freezeAllowance > 0 && nanos - freezeAllowanceUntil > 0) {
+            freezeAllowance = 0;
+        }
+        if (slowBalance > marginNanos && freezeAllowance > 0) {
+            // Time a vanilla timer may lose after a long freeze; see the class comment.
+            long use = Math.min(freezeAllowance, slowBalance - marginNanos);
+            slowBalance -= use;
+            freezeAllowance -= use;
+        }
+        maxSlowNanos = Math.max(maxSlowNanos, slowBalance);
         if (!s.enabled) {
             return;
         }
-        long marginNanos = Math.round(s.margin * 1e6);
         if (slowBalance > marginNanos) {
             long behind = slowBalance;
             // Count the missing tick as sent, so every missing tick fails exactly once.

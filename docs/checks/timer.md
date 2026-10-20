@@ -36,7 +36,10 @@ costs exactly the time it gives back.
 **TimerB.** A balance gains the progress of `clock` between two ticks and loses 50 ms per tick plus a 1 ms leak (a
 client up to 2% slow is tolerated: clock drift and ticks vanilla really drops). Progress counts at most 150 ms per
 tick, so a gap with no ticks at all (death screen, world loading, a frozen window) adds at most two ticks' worth.
-The balance never goes below −250 ms. Slow timer is low weight (design §5.E); it is also what a badly lagging client
+The balance never goes below −250 ms. After a tick gap over 500 ms (a possible client freeze over 1 s) the
+vanilla timer may run up to 20% slow for some seconds and lose up to 1 s in total (client reference M6), so each such
+gap grants 1 s (at most 2 s banked, for 30 s) that absorbs balance above the margin. Found on a real trace (Vape
+Backtrack test, 5.5 s freeze, then 6 TimerB failures); the simulator now models this. Slow timer is low weight (design §5.E); it is also what a badly lagging client
 looks like.
 
 ## Alerts, buffer and confirmation
@@ -132,4 +135,5 @@ robustness to the network effects it models, not real-world accuracy.
 - Event-loop saturation on the server delays reading inbound packets; this looks like uplink clumping and is handled by
   the clock lower bound, but it has not been measured on a loaded server.
 - TimerB judges clients below ~7 fps leniently and does not detect a client that stops ticking entirely.
+- Each freeze also hands TimerB up to 1 s of allowance, so a slow timer right after a freeze is detected later.
 - No mitigation yet: extra ticks are not cancelled and there is no setback (Phase 6).
