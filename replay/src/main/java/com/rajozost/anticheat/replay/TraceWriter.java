@@ -265,6 +265,19 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
     }
 
     @Override
+    public void serverEntityVelocity(long nanos, int entityId, int velX, int velY, int velZ) {
+        try {
+            head(TraceFormat.SERVER_ENTITY_VELOCITY, nanos);
+            out.writeInt(entityId);
+            out.writeShort(velX);
+            out.writeShort(velY);
+            out.writeShort(velZ);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
     public void traceSelfState(long nanos, double x, double y, double z, float yaw, float pitch, boolean onGround) {
         try {
             head(TraceFormat.TRACE_SELF_STATE, nanos);
@@ -274,6 +287,41 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
             out.writeFloat(yaw);
             out.writeFloat(pitch);
             out.writeBoolean(onGround);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverExplosion(long nanos, float motionX, float motionY, float motionZ) {
+        try {
+            head(TraceFormat.SERVER_EXPLOSION, nanos);
+            out.writeFloat(motionX);
+            out.writeFloat(motionY);
+            out.writeFloat(motionZ);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverEntityEffect(long nanos, int entityId, int effectId, int amplifier) {
+        try {
+            head(TraceFormat.SERVER_ENTITY_EFFECT, nanos);
+            out.writeInt(entityId);
+            out.writeByte(effectId);
+            out.writeByte(amplifier);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverRemoveEntityEffect(long nanos, int entityId, int effectId) {
+        try {
+            head(TraceFormat.SERVER_REMOVE_ENTITY_EFFECT, nanos);
+            out.writeInt(entityId);
+            out.writeByte(effectId);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

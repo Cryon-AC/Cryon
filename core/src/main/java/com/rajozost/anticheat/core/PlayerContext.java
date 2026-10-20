@@ -52,6 +52,7 @@ public final class PlayerContext implements ConnectionEvents {
     private final CopyOnWriteArrayList<AttackListener> attackListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<TickListener> tickListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<TransactionListener> transactionListeners = new CopyOnWriteArrayList<>();
+    private final CopyOnWriteArrayList<MotionListener> motionListeners = new CopyOnWriteArrayList<>();
 
     // Attacks waiting for the end of their tick, with their packet order facts.
     private final int[] pendingTargets = new int[MAX_PENDING_ATTACKS];
@@ -111,6 +112,26 @@ public final class PlayerContext implements ConnectionEvents {
 
     public void addTransactionListener(TransactionListener listener) {
         transactionListeners.add(listener);
+    }
+
+    /**
+     * Receives what the server sets on this player's own motion, on the network thread when the packet is written
+     * ({@code latency().sentSequence()} is the transaction written before it). Packets for other entities and those
+     * that arrive before {@code S01 JoinGame} are not passed on.
+     */
+    public interface MotionListener {
+        /** {@code S12} for this player: the client replaces its motion with {@code x, y, z} (blocks per tick). */
+        void onServerVelocity(PlayerContext player, double x, double y, double z);
+
+        /** {@code S27}: the client adds {@code x, y, z} to its motion. */
+        void onServerExplosion(PlayerContext player, double x, double y, double z);
+
+        /** {@code S1D}/{@code S1E} for this player; {@code amplifier} is -1 when the effect is removed. */
+        void onServerEffect(PlayerContext player, int effectId, int amplifier);
+    }
+
+    public void addMotionListener(MotionListener listener) {
+        motionListeners.add(listener);
     }
 
     public void addAttackListener(AttackListener listener) {
@@ -327,6 +348,42 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void serverGameMode(long nanos, int mode) {
         gameMode.onServerGameMode(mode, latency.sentSequence());
+    }
+
+    @Override
+    public void serverEntityVelocity(long nanos, int entityId, int velX, int velY, int velZ) {
+        if (selfEntityId == -1 || entityId != selfEntityId) {
+            return;
+        }
+        // NetHandlerPlayClient.handleEntityVelocity: setVelocity(vel / 8000.0D).
+        for (MotionListener listener : motionListeners) {
+            listener.onServerVelocity(this, velX / 8000.0D, velY / 8000.0D, velZ / 8000.0D);
+        }
+    }
+
+    @Override
+    public void serverExplosion(long nanos, float motionX, float motionY, float motionZ) {
+        for (MotionListener listener : motionListeners) {
+            listener.onServerExplosion(this, motionX, motionY, motionZ);
+        }
+    }
+
+    @Override
+    public void serverEntityEffect(long nanos, int entityId, int effectId, int amplifier) {
+        if (selfEntityId != -1 && entityId == selfEntityId) {
+            for (MotionListener listener : motionListeners) {
+                listener.onServerEffect(this, effectId, amplifier);
+            }
+        }
+    }
+
+    @Override
+    public void serverRemoveEntityEffect(long nanos, int entityId, int effectId) {
+        if (selfEntityId != -1 && entityId == selfEntityId) {
+            for (MotionListener listener : motionListeners) {
+                listener.onServerEffect(this, effectId, -1);
+            }
+        }
     }
 
     // ---- attack resolution -------------------------------------------------------------------------------------

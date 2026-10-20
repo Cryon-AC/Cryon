@@ -104,4 +104,40 @@ class TraceRoundTripTest {
         assertEquals(-10F, replayed.self().pitch());
         assertEquals(9, replayed.cameraEntityId());
     }
+
+    @Test
+    void velocityRecordsRoundTrip() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (TraceWriter writer = new TraceWriter(bytes, "vel", uuid, "")) {
+            writer.serverEntityVelocity(1L, 7, -3200, 2880, 8000);
+            writer.serverExplosion(2L, 0.5F, -0.25F, 1.0F);
+            writer.serverEntityEffect(3L, 7, 1, 1);
+            writer.serverRemoveEntityEffect(4L, 7, 8);
+        }
+        List<String> seen = new ArrayList<>();
+        new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
+            @Override
+            public void serverEntityVelocity(long nanos, int entityId, int velX, int velY, int velZ) {
+                seen.add("velocity " + nanos + " " + entityId + " " + velX + " " + velY + " " + velZ);
+            }
+
+            @Override
+            public void serverExplosion(long nanos, float motionX, float motionY, float motionZ) {
+                seen.add("explosion " + nanos + " " + motionX + " " + motionY + " " + motionZ);
+            }
+
+            @Override
+            public void serverEntityEffect(long nanos, int entityId, int effectId, int amplifier) {
+                seen.add("effect " + nanos + " " + entityId + " " + effectId + " " + amplifier);
+            }
+
+            @Override
+            public void serverRemoveEntityEffect(long nanos, int entityId, int effectId) {
+                seen.add("remove " + nanos + " " + entityId + " " + effectId);
+            }
+        });
+        assertEquals(java.util.Arrays.asList("velocity 1 7 -3200 2880 8000", "explosion 2 0.5 -0.25 1.0",
+                "effect 3 7 1 1", "remove 4 7 8"), seen);
+    }
 }

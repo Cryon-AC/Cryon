@@ -244,8 +244,28 @@ public final class TraceReport {
         }
 
         @Override
+        public void serverEntityVelocity(long nanos, int entityId, int velX, int velY, int velZ) {
+            at(nanos);
+        }
+
+        @Override
         public void traceSelfState(long nanos, double x, double y, double z, float yaw, float pitch,
                                    boolean onGround) {
+            at(nanos);
+        }
+
+        @Override
+        public void serverExplosion(long nanos, float motionX, float motionY, float motionZ) {
+            at(nanos);
+        }
+
+        @Override
+        public void serverEntityEffect(long nanos, int entityId, int effectId, int amplifier) {
+            at(nanos);
+        }
+
+        @Override
+        public void serverRemoveEntityEffect(long nanos, int entityId, int effectId) {
             at(nanos);
         }
     }

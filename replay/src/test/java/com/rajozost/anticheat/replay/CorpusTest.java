@@ -6,6 +6,8 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
+import com.rajozost.anticheat.core.check.velocity.MotionView;
+import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import org.junit.jupiter.api.DynamicTest;
@@ -69,6 +71,9 @@ class CorpusTest {
         TimerChecks timer = new TimerChecks(CheckConfig::defaults, v -> { });
         KillAuraChecks killAura = new KillAuraChecks(CheckConfig::defaults, v -> { });
         LagChecks lag = new LagChecks(CheckConfig::defaults, v -> { });
+        // Traces carry no blocks: judged as if in open air, which is stricter than the plugin.
+        VelocityChecks velocity = new VelocityChecks(CheckConfig::defaults, v -> { });
+        MotionView openAir = (a, b, c, d, e, f, acked) -> true;
         int[] notOk = new int[1];
         int[] cancelled = new int[1];
         boolean[] stateKnown = new boolean[1];
@@ -90,6 +95,10 @@ class CorpusTest {
             ctx.addAttackListener(lag);
             ctx.addTickListener(lag);
             ctx.addTransactionListener(lag);
+            ctx.addAttackListener(velocity);
+            ctx.addTickListener(velocity);
+            ctx.addMotionListener(velocity);
+            ctx.addTickListener((p, nanos) -> velocity.drain(openAir));
             reader.replay(new ConnectionEventsTee(ctx, new NoOpConnectionEvents() {
                 @Override
                 public void clientAttack(long nanos, int entityId) {
@@ -105,7 +114,9 @@ class CorpusTest {
         StringBuilder summary = new StringBuilder(String.format("%-28s %-5s %4d attacks (%d not evaluated):",
                 file, label, checks.evaluatedAttacks(), notOk[0]));
         for (CheckType t : CheckType.values()) {
-            if (t.family().equals("Timer")) {
+            if (t.family().equals("Velocity")) {
+                summary.append(String.format(" %s %d/%d", t.id(), velocity.failures(t), velocity.violations(t)));
+            } else if (t.family().equals("Timer")) {
                 summary.append(String.format(" %s %d/%d", t.id(), timer.failedTicks(t), timer.violations(t)));
             } else if (KillAuraChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d", t.id(), killAura.failures(t), killAura.violations(t)));
@@ -133,7 +144,8 @@ class CorpusTest {
                 if (t.family().equals("Timer") || t == CheckType.WALL_A) {
                     continue;
                 }
-                long failed = KillAuraChecks.judges(t) ? killAura.failures(t)
+                long failed = t.family().equals("Velocity") ? velocity.failures(t)
+                        : KillAuraChecks.judges(t) ? killAura.failures(t)
                         : LagChecks.judges(t) ? lag.failures(t) : checks.failedAttacks(t);
                 assertEquals(0, failed, t.id() + " failed legit play");
             }
@@ -141,7 +153,8 @@ class CorpusTest {
             for (String id : expected.split(",")) {
                 CheckType t = CheckType.byId(id);
                 assertNotNull(t, id);
-                int raised = t.family().equals("Timer") ? timer.violations(t)
+                int raised = t.family().equals("Velocity") ? velocity.violations(t)
+                        : t.family().equals("Timer") ? timer.violations(t)
                         : KillAuraChecks.judges(t) ? killAura.violations(t)
                         : LagChecks.judges(t) ? lag.violations(t) : checks.violations(t);
                 assertTrue(raised > 0, t.id() + " raised no violation");

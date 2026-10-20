@@ -41,6 +41,10 @@ public final class TraceFormat {
     public static final byte SERVER_CAMERA = 31;
     /** Trace-only record (not a packet): see {@code ConnectionEvents.traceSelfState}. */
     public static final byte TRACE_SELF_STATE = 40;
+    public static final byte SERVER_ENTITY_VELOCITY = 32;
+    public static final byte SERVER_EXPLOSION = 33;
+    public static final byte SERVER_ENTITY_EFFECT = 34;
+    public static final byte SERVER_REMOVE_ENTITY_EFFECT = 35;
 
     private TraceFormat() {
     }

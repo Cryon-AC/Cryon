@@ -9,6 +9,7 @@ import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
+import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
@@ -258,6 +259,12 @@ public final class CheckService implements ViolationSink {
         session.setWallChecks(walls);
         session.context().addAttackListener(walls);
         session.context().addTickListener(walls);
+        // Judged on the main thread by WallService, which checks the blocks around the player.
+        VelocityChecks velocity = new VelocityChecks(this::config, this);
+        session.setVelocityChecks(velocity);
+        session.context().addAttackListener(velocity);
+        session.context().addTickListener(velocity);
+        session.context().addMotionListener(velocity);
     }
 
     // ---- violations (network threads) ------------------------------------------------------------------------------

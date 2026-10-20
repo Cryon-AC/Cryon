@@ -27,7 +27,11 @@ public enum CheckType {
     /** Inbound packets (transactions too) held back again and again while attacking, with the client's ticks smooth. */
     BACKTRACK_A("Backtrack", "A", "incoming packets held back while fighting"),
     /** Outbound packets held back and released in bursts again and again while attacking. */
-    FAKELAG_A("FakeLag", "A", "own packets held back while fighting");
+    FAKELAG_A("FakeLag", "A", "own packets held back while fighting"),
+    /** The client moved up less than the vertical velocity the server set, in open air. */
+    VELOCITY_A("Velocity", "A", "took less vertical knockback than sent"),
+    /** No vanilla input explains the client's horizontal move after the server set its velocity, in open air. */
+    VELOCITY_B("Velocity", "B", "took less horizontal knockback than sent");
 
     private final String family;
     private final String letter;

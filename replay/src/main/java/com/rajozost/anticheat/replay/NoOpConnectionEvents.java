@@ -88,5 +88,22 @@ public class NoOpConnectionEvents implements ConnectionEvents {
 
     @Override
     public void traceSelfState(long nanos, double x, double y, double z, float yaw, float pitch, boolean onGround) {
+
+    }
+
+    @Override
+    public void serverEntityVelocity(long nanos, int entityId, int velX, int velY, int velZ) {
+    }
+
+    @Override
+    public void serverExplosion(long nanos, float motionX, float motionY, float motionZ) {
+    }
+
+    @Override
+    public void serverEntityEffect(long nanos, int entityId, int effectId, int amplifier) {
+    }
+
+    @Override
+    public void serverRemoveEntityEffect(long nanos, int entityId, int effectId) {
     }
 }

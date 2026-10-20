@@ -12,6 +12,7 @@ import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
+import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -37,6 +38,7 @@ public final class Session {
     private volatile KillAuraChecks killAuraChecks;
     private volatile WallChecks wallChecks;
     private volatile LagChecks lagChecks;
+    private volatile VelocityChecks velocityChecks;
     private final BlockSync blockSync = new BlockSync();
     private final CameraWatch camera = new CameraWatch();
     private volatile long serverTeleportNanos = WallChecks.NEVER;
@@ -117,6 +119,15 @@ public final class Session {
 
     void setLagChecks(LagChecks checks) {
         this.lagChecks = checks;
+    }
+
+    /** VelocityA/B on this connection (judged on the main thread), or null when the client is not a native 1.8 client. */
+    public VelocityChecks velocityChecks() {
+        return velocityChecks;
+    }
+
+    void setVelocityChecks(VelocityChecks checks) {
+        this.velocityChecks = checks;
     }
 
     /** What this client was sent about blocks; written on the network thread, read by WallA on the main thread. */
