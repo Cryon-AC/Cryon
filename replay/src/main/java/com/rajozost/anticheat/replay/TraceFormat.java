@@ -34,6 +34,8 @@ public final class TraceFormat {
     public static final byte SERVER_PLAYER_POS_LOOK = 26;
     public static final byte SERVER_RESPAWN = 27;
     public static final byte SERVER_GAME_MODE = 28;
+    public static final byte SERVER_JOIN_GAME = 29;
+    public static final byte SERVER_ATTACH_ENTITY = 30;
 
     private TraceFormat() {
     }

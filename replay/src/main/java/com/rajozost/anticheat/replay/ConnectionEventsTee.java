@@ -103,4 +103,16 @@ public final class ConnectionEventsTee implements ConnectionEvents {
         first.serverGameMode(nanos, gameMode);
         second.serverGameMode(nanos, gameMode);
     }
+
+    @Override
+    public void serverJoinGame(long nanos, int selfEntityId) {
+        first.serverJoinGame(nanos, selfEntityId);
+        second.serverJoinGame(nanos, selfEntityId);
+    }
+
+    @Override
+    public void serverAttachEntity(long nanos, int entityId, int vehicleId) {
+        first.serverAttachEntity(nanos, entityId, vehicleId);
+        second.serverAttachEntity(nanos, entityId, vehicleId);
+    }
 }

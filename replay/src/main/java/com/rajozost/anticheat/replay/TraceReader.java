@@ -132,6 +132,12 @@ public final class TraceReader {
             case TraceFormat.SERVER_GAME_MODE:
                 sink.serverGameMode(nanos, in.readUnsignedByte());
                 break;
+            case TraceFormat.SERVER_JOIN_GAME:
+                sink.serverJoinGame(nanos, in.readInt());
+                break;
+            case TraceFormat.SERVER_ATTACH_ENTITY:
+                sink.serverAttachEntity(nanos, in.readInt(), in.readInt());
+                break;
             default:
                 throw new IOException("unknown record type " + type);
         }

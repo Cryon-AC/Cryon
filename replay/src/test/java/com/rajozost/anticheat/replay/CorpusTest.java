@@ -62,6 +62,7 @@ class CorpusTest {
         holder[0] = checks;
         TimerChecks timer = new TimerChecks(CheckConfig::defaults, v -> { });
         int[] notOk = new int[1];
+        int[] cancelled = new int[1];
         try (InputStream in = new BufferedInputStream(resource(file))) {
             TraceReader reader = new TraceReader(in);
             PlayerContext ctx = new PlayerContext(reader.uuid(), reader.playerName());
@@ -72,7 +73,15 @@ class CorpusTest {
             });
             ctx.addAttackListener(checks);
             ctx.addTickListener(timer);
-            reader.replay(ctx);
+            reader.replay(new ConnectionEventsTee(ctx, new NoOpConnectionEvents() {
+                @Override
+                public void clientAttack(long nanos, int entityId) {
+                    // Runs right after the context saw the attack: would the plugin have cancelled it?
+                    if (ctx.lastAttackPointExcess() > 0) {
+                        cancelled[0]++;
+                    }
+                }
+            }));
             assertEquals(0, ctx.latency().anomalyCount(), "transaction anomalies");
         }
         StringBuilder summary = new StringBuilder(String.format("%-28s %-5s %4d attacks (%d not evaluated):",
@@ -84,6 +93,7 @@ class CorpusTest {
                 summary.append(String.format(" %s %d/%d", t.id(), checks.failedAttacks(t), checks.violations(t)));
             }
         }
+        summary.append("; cancelled at arrival ").append(cancelled[0]);
         summary.append(firstAlertAt[0] < 0 ? "; no alert" : "; first alert at attack " + firstAlertAt[0]
                 + ", first confirmed at attack " + firstFlagAt[0]);
         System.out.println(summary);
@@ -91,7 +101,10 @@ class CorpusTest {
         assertEquals(0, notOk[0], "every attack in the corpus should be evaluable");
         assertEquals(0, timer.failedTicks(CheckType.TIMER_A), "TimerA failed a tick without timer");
         assertEquals(0, timer.failedTicks(CheckType.TIMER_B), "TimerB failed a tick without timer");
+        assertTrue(cancelled[0] <= checks.failedAttacks(CheckType.REACH_B),
+                "an attack cancelled at arrival must also fail ReachB");
         if (label.equals("legit")) {
+            assertEquals(0, cancelled[0], "a legit attack would have been cancelled");
             for (CheckType t : CheckType.values()) {
                 if (t.family().equals("Timer")) {
                     continue;

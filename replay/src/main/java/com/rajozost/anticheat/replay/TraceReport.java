@@ -195,5 +195,15 @@ public final class TraceReport {
             at(nanos);
             gameModes++;
         }
+
+        @Override
+        public void serverJoinGame(long nanos, int selfEntityId) {
+            at(nanos);
+        }
+
+        @Override
+        public void serverAttachEntity(long nanos, int entityId, int vehicleId) {
+            at(nanos);
+        }
     }
 }

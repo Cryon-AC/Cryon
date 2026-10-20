@@ -160,7 +160,8 @@ final class Diagnostics implements CommandExecutor {
                 + ctx.entities().size() + ", pending teleports " + ctx.pendingTeleports()
                 + ", unanswered teleports " + ctx.unansweredTeleports()
                 + ", attacks without swing " + ctx.attacksWithoutSwing()
-                + ", game mode " + ctx.gameMode().latest());
+                + ", game mode " + ctx.gameMode().latest()
+                + ", impossible hits cancelled " + session.cancelledAttacks());
         CombatChecks combat = session.combatChecks();
         if (combat == null) {
             sender.sendMessage(ChatColor.GRAY + " combat checks: not running (client is not 1.8.x)");
@@ -265,8 +266,20 @@ final class Diagnostics implements CommandExecutor {
                 // current server positions as synthetic spawns so the replay knows every target.
                 long now = System.nanoTime();
                 PlayerContext ctx = session.context();
-                ctx.entities().forEach(p -> writer.serverSpawnPlayer(now, p.entityId(),
-                        p.serverFixedX(), p.serverFixedY(), p.serverFixedZ()));
+                if (ctx.selfEntityId() != -1) {
+                    writer.serverJoinGame(now, ctx.selfEntityId());
+                    if (ctx.riding().riding(ctx.selfEntityId())) {
+                        writer.serverAttachEntity(now, ctx.selfEntityId(), 0);
+                    }
+                }
+                ctx.entities().forEach(p -> {
+                    writer.serverSpawnPlayer(now, p.entityId(), p.serverFixedX(), p.serverFixedY(),
+                            p.serverFixedZ());
+                    if (ctx.riding().riding(p.entityId())) {
+                        // The vehicle id itself is not needed to replay; any id other than -1 means riding.
+                        writer.serverAttachEntity(now, p.entityId(), 0);
+                    }
+                });
                 writer.serverGameMode(now, ctx.gameMode().applied());
                 if (ctx.gameMode().latest() != ctx.gameMode().applied()) {
                     writer.serverGameMode(now, ctx.gameMode().latest());

@@ -25,6 +25,7 @@ public final class Session {
     private volatile ConnectionEvents sink;
     private volatile boolean inWorld;
     private volatile CombatChecks combatChecks;
+    private final AtomicInteger cancelledAttacks = new AtomicInteger();
     private volatile TimerChecks timerChecks;
 
     Session(User user) {
@@ -52,6 +53,15 @@ public final class Session {
     /** The combat checks running on this connection, or null when the client is not a native 1.8 client. */
     public CombatChecks combatChecks() {
         return combatChecks;
+    }
+
+    void countCancelledAttack() {
+        cancelledAttacks.incrementAndGet();
+    }
+
+    /** Attacks dropped before the server processed them because they were impossible. */
+    public int cancelledAttacks() {
+        return cancelledAttacks.get();
     }
 
     void setCombatChecks(CombatChecks checks) {

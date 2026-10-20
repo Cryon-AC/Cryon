@@ -51,6 +51,12 @@ alerts:
   # Every failed attack is always written to violations.log.
   cooldown-ms: 0
 
+mitigation:
+  # Drop an attack before the server processes it when even the nearest point of the target is beyond reach (the
+  # same test as ReachB, judged when the attack arrives). No legitimate client can make such a hit, so this only
+  # ever removes cheated hits. Needs ReachB enabled; its margin applies.
+  cancel-impossible-hits: true
+
 punishment:
   # Not active yet: nothing is punished even when this is true. Stored for when punishment is added.
   auto-ban: false

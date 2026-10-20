@@ -213,6 +213,27 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
         }
     }
 
+    @Override
+    public void serverJoinGame(long nanos, int selfEntityId) {
+        try {
+            head(TraceFormat.SERVER_JOIN_GAME, nanos);
+            out.writeInt(selfEntityId);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverAttachEntity(long nanos, int entityId, int vehicleId) {
+        try {
+            head(TraceFormat.SERVER_ATTACH_ENTITY, nanos);
+            out.writeInt(entityId);
+            out.writeInt(vehicleId);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
     public void flush() throws IOException {
         out.flush();
     }

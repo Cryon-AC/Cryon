@@ -79,7 +79,7 @@ class TimerTraceTest {
     }
 
     /** Inserts extra ticks after real ones once the speed-up has started. */
-    private static final class Injector extends NoOpEvents {
+    private static final class Injector extends NoOpConnectionEvents {
         private final PlayerContext ctx;
         private final double extraPerTick;
         private final long[] start;
@@ -113,66 +113,5 @@ class TimerTraceTest {
         InputStream in = TimerTraceTest.class.getResourceAsStream("/corpus/" + name);
         assertNotNull(in, name);
         return in;
-    }
-
-    private abstract static class NoOpEvents implements ConnectionEvents {
-        @Override
-        public void clientAttack(long nanos, int entityId) {
-        }
-
-        @Override
-        public void clientSwing(long nanos) {
-        }
-
-        @Override
-        public void clientEntityAction(long nanos, int action) {
-        }
-
-        @Override
-        public void clientTransaction(long nanos, int windowId, short actionId, boolean accepted) {
-        }
-
-        @Override
-        public void clientKeepAlive(long nanos, long id) {
-        }
-
-        @Override
-        public void serverTransaction(long nanos, int windowId, short actionId, boolean accepted) {
-        }
-
-        @Override
-        public void serverKeepAlive(long nanos, long id) {
-        }
-
-        @Override
-        public void serverSpawnPlayer(long nanos, int entityId, int fixedX, int fixedY, int fixedZ) {
-        }
-
-        @Override
-        public void serverEntityRelativeMove(long nanos, int entityId, int deltaX, int deltaY, int deltaZ,
-                                             boolean onGround) {
-        }
-
-        @Override
-        public void serverEntityTeleport(long nanos, int entityId, int fixedX, int fixedY, int fixedZ,
-                                         boolean onGround) {
-        }
-
-        @Override
-        public void serverDestroyEntities(long nanos, int[] entityIds) {
-        }
-
-        @Override
-        public void serverPlayerPosLook(long nanos, double x, double y, double z, float yaw, float pitch,
-                                        int relativeFlags) {
-        }
-
-        @Override
-        public void serverRespawn(long nanos) {
-        }
-
-        @Override
-        public void serverGameMode(long nanos, int gameMode) {
-        }
     }
 }

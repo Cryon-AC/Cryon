@@ -44,6 +44,27 @@ public final class AttackGeometry {
     private final double[] eyeHeights = new double[2];
 
     /**
+     * Rotation-free lower bound on the distance from the attacker's eye to {@code target}'s hitbox, over both eye
+     * heights and every target candidate, including the omission slack and {@link #NUMERIC_SLACK}. Usable when the
+     * attack arrives, before the rotation of its tick is known: no legitimate hit can be farther than the reach limit
+     * plus this.
+     */
+    public double minPointDistance(double eyeBaseX, double eyeBaseY, double eyeBaseZ, boolean positionExact,
+                                   TrackedPlayer target) {
+        double slack = Aabb.COLLISION_BORDER + (positionExact ? 0.0D : SelfState.OMITTED_POSITION_RADIUS)
+                + NUMERIC_SLACK;
+        double best = Double.POSITIVE_INFINITY;
+        for (int c = 0; c < target.branchCount(); c++) {
+            target.branchBox(c, tight).expand(target.branchRadius(c));
+            double low = Intersections.pointDistance(eyeBaseX, eyeBaseY + SelfState.EYE_HEIGHT_SNEAKING, eyeBaseZ,
+                    tight);
+            double high = Intersections.pointDistance(eyeBaseX, eyeBaseY + SelfState.EYE_HEIGHT, eyeBaseZ, tight);
+            best = Math.min(best, Math.min(low, high) - slack);
+        }
+        return Math.max(0.0D, best);
+    }
+
+    /**
      * Fills {@code out} for an attack on {@code target}.
      *
      * @param prevYaw   yaw reported at the end of the previous tick (vanilla interpretation)

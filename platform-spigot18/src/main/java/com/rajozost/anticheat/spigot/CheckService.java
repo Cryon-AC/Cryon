@@ -48,6 +48,7 @@ public final class CheckService implements ViolationSink {
     private volatile CheckConfig config = CheckConfig.defaults();
     private volatile long alertCooldownNanos;
     private volatile boolean autoBan;
+    private volatile boolean cancelImpossibleHits = true;
     private volatile String banCommand = DEFAULT_BAN_COMMAND;
     // Since server start, per CheckType ordinal; read by the menu.
     private final AtomicLongArray failedCount = new AtomicLongArray(CheckType.values().length);
@@ -90,6 +91,7 @@ public final class CheckService implements ViolationSink {
         config = next;
         alertCooldownNanos = TimeUnit.MILLISECONDS.toNanos(Math.max(0L, file.getLong("alerts.cooldown-ms", 0L)));
         autoBan = file.getBoolean("punishment.auto-ban", false);
+        cancelImpossibleHits = file.getBoolean("mitigation.cancel-impossible-hits", true);
         String command = file.getString("punishment.ban-command", DEFAULT_BAN_COMMAND);
         banCommand = command == null || command.trim().isEmpty() ? DEFAULT_BAN_COMMAND : command.trim();
     }
@@ -127,6 +129,30 @@ public final class CheckService implements ViolationSink {
         save();
         config = config.with(type, value);
         plugin.getLogger().info(actor + " changed " + type.id() + ": " + value);
+    }
+
+    /**
+     * Network thread, right after {@code clientAttack}: true if the attack must be dropped because even the nearest
+     * point of its target was beyond reach when it arrived.
+     */
+    boolean shouldCancelAttack(Session session) {
+        if (!cancelImpossibleHits || session.combatChecks() == null) {
+            return false;
+        }
+        CheckSettings reachB = config.get(CheckType.REACH_B);
+        double excess = session.context().lastAttackPointExcess();
+        return reachB.enabled && excess > reachB.margin;
+    }
+
+    public boolean cancelImpossibleHits() {
+        return cancelImpossibleHits;
+    }
+
+    public void setCancelImpossibleHits(boolean value, String actor) {
+        plugin.getConfig().set("mitigation.cancel-impossible-hits", value);
+        save();
+        cancelImpossibleHits = value;
+        plugin.getLogger().info(actor + " set cancel-impossible-hits " + (value ? "on" : "off"));
     }
 
     public boolean autoBan() {

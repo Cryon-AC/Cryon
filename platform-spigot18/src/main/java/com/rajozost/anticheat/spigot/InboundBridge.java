@@ -23,8 +23,11 @@ final class InboundBridge implements PacketListener {
 
     private final SessionRegistry sessions;
 
-    InboundBridge(SessionRegistry sessions) {
+    private final CheckService checks;
+
+    InboundBridge(SessionRegistry sessions, CheckService checks) {
         this.sessions = sessions;
+        this.checks = checks;
     }
 
     @Override
@@ -62,6 +65,11 @@ final class InboundBridge implements PacketListener {
             WrapperPlayClientInteractEntity interact = new WrapperPlayClientInteractEntity(event);
             if (interact.getAction() == WrapperPlayClientInteractEntity.InteractAction.ATTACK) {
                 sink.clientAttack(now, interact.getEntityId());
+                if (checks.shouldCancelAttack(session)) {
+                    // Still judged and reported by the checks; only the server never applies it.
+                    event.setCancelled(true);
+                    session.countCancelledAttack();
+                }
             }
         } else if (type == PacketType.Play.Client.ANIMATION) {
             sink.clientSwing(now);

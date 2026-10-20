@@ -26,6 +26,18 @@ decides whether it is **confirmed**: a failed attack adds `1 + min(1, magnitude 
 and `!`). One attack can never be confirmed. Only confirmed violations will count towards punishment (Phase 6).
 `alerts.cooldown-ms` (default 0) can thin out chat alerts; the log always gets every one.
 
+## Hit cancellation
+
+`mitigation.cancel-impossible-hits` (default on) drops an attack before the server processes it when even the
+nearest point of the target is beyond reach at the moment the attack arrives
+(`PlayerContext.lastAttackPointExcess`). The bound needs no rotation, uses the eye of the previous tick at both eye
+heights, the client's view of the target before this tick and the most lenient game mode, so no legitimate hit can
+exceed it. The attack is still judged and reported by the checks. Corpus: 0 cancelled legit attacks; cancelled
+cheated attacks: Vape 3.25 12, Drip 3.36 16, Vape 4.0 96, Drip 4.09 23, KillAura 250, Hitbox 2x 160. ReachA-only and
+HitboxA-only hits (look ray too far or missing while the box is within 3.0) are not cancelled, since their verdict
+needs the rotation from the next flying packet. Idea taken from Grim's `block-impossible-hits` (ideas only; Grim is
+GPL, no code copied).
+
 ## Measured on the real corpus (2026-10-20)
 
 PaperSpigot 1.8.8 test server, 8–16 ms ping, default settings. `failed / confirmed` per check; "first confirmed"
@@ -57,6 +69,5 @@ Legit maxima: favourable ray 2.992, nearest point 2.970, required expansion 0.
 - Clients joining through ViaVersion (not protocol 47) are not checked.
 - Citizens NPCs are checked like players (they are spawned as players); this is useful for testing and has shown no
   false flags. Block occlusion (hits through walls) is not modelled.
-- No mitigation: the hit is not cancelled. Hit cancellation needs the verdict before the attack reaches the server,
-  but the verdict needs the rotation from the flying packet that follows it; planned with the scoring engine
-  (Phase 6).
+- Riding: attacks are not judged while the attacker or the target may be riding a vehicle (`S1B`, status `VEHICLE`),
+  because the rider's position then comes from a vehicle the model does not track. Grim exempts the same cases.

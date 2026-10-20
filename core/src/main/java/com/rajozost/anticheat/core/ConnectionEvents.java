@@ -74,4 +74,13 @@ public interface ConnectionEvents {
      * {@link #serverRespawn}) and {@code S2B ChangeGameState} reason 3. Uses the {@code GAME_MODE_*} constants.
      */
     void serverGameMode(long nanos, int gameMode);
+
+    /** {@code S01 JoinGame}: the entity id of this connection's own player. */
+    void serverJoinGame(long nanos, int selfEntityId);
+
+    /**
+     * {@code S1B AttachEntity} that is not a leash: {@code entityId} now rides {@code vehicleId}, or dismounted when
+     * {@code vehicleId} is -1.
+     */
+    void serverAttachEntity(long nanos, int entityId, int vehicleId);
 }

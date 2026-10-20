@@ -28,7 +28,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
     public void onEnable() {
         checks.load();
         inbound = PacketEvents.getAPI().getEventManager()
-                .registerListener(new InboundBridge(sessions), PacketListenerPriority.LOWEST);
+                .registerListener(new InboundBridge(sessions, checks), PacketListenerPriority.LOWEST);
         outbound = PacketEvents.getAPI().getEventManager()
                 .registerListener(new OutboundBridge(sessions), PacketListenerPriority.MONITOR);
 

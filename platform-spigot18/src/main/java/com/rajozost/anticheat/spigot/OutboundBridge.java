@@ -6,6 +6,7 @@ import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
 import com.github.retrooper.packetevents.util.Vector3d;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerAttachEntity;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerChangeGameState;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerDestroyEntities;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRelativeMove;
@@ -89,7 +90,15 @@ final class OutboundBridge implements PacketListener {
             sink.serverRespawn(now);
             sink.serverGameMode(now, new WrapperPlayServerRespawn(event).getGameMode().getId());
         } else if (type == PacketType.Play.Server.JOIN_GAME) {
-            sink.serverGameMode(now, new WrapperPlayServerJoinGame(event).getGameMode().getId());
+            WrapperPlayServerJoinGame join = new WrapperPlayServerJoinGame(event);
+            sink.serverJoinGame(now, join.getEntityId());
+            sink.serverGameMode(now, join.getGameMode().getId());
+        } else if (type == PacketType.Play.Server.ATTACH_ENTITY) {
+            WrapperPlayServerAttachEntity attach = new WrapperPlayServerAttachEntity(event);
+            if (!attach.isLeash()) {
+                sink.serverAttachEntity(now, attach.getAttachedId(), attach.getHoldingId());
+                schedulePostTransaction(event, session);
+            }
         } else if (type == PacketType.Play.Server.CHANGE_GAME_STATE) {
             WrapperPlayServerChangeGameState state = new WrapperPlayServerChangeGameState(event);
             if (state.getReason() == WrapperPlayServerChangeGameState.Reason.CHANGE_GAME_MODE) {

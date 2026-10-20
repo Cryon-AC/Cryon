@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.EntityTracker;
+import com.rajozost.anticheat.core.tracking.RidingTracker;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 
 import java.util.UUID;
@@ -34,6 +35,9 @@ public final class PlayerContext implements ConnectionEvents {
     private final SelfState self = new SelfState();
     private final EntityTracker entities = new EntityTracker();
     private final GameModeTracker gameMode = new GameModeTracker();
+    private final RidingTracker riding = new RidingTracker();
+    private int selfEntityId = -1;
+    private double lastAttackPointExcess = Double.NaN;
     private final AttackGeometry geometry = new AttackGeometry();
     private final AttackResult attackResult = new AttackResult();
     private final CopyOnWriteArrayList<AttackListener> attackListeners = new CopyOnWriteArrayList<>();
@@ -107,6 +111,7 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void clientAttack(long nanos, int entityId) {
+        lastAttackPointExcess = pointExcessNow(entityId);
         if (swingsThisTick == 0) {
             // 1.8.9 clickMouse() swings before attacking. Recorded as a fact for KillAura checks.
             attacksWithoutSwing++;
@@ -208,8 +213,19 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void serverRespawn(long nanos) {
         entities.clear();
+        riding.clear();
         self.reset();
         pendingCount = 0;
+    }
+
+    @Override
+    public void serverJoinGame(long nanos, int entityId) {
+        selfEntityId = entityId;
+    }
+
+    @Override
+    public void serverAttachEntity(long nanos, int entityId, int vehicleId) {
+        riding.onAttach(entityId, vehicleId != -1, latency.sentSequence());
     }
 
     @Override
@@ -234,6 +250,8 @@ public final class PlayerContext implements ConnectionEvents {
                 r.status = AttackResult.Status.NO_ATTACKER_STATE;
             } else if (target.degraded()) {
                 r.status = AttackResult.Status.DEGRADED;
+            } else if (anyRiding(pendingTargets[i])) {
+                r.status = AttackResult.Status.VEHICLE;
             } else {
                 geometry.evaluate(self.x(), self.y(), self.z(), self.positionExact(),
                         self.sneaking(), self.sneakChangedWithin(1),
@@ -251,6 +269,30 @@ public final class PlayerContext implements ConnectionEvents {
             }
         }
         pendingCount = 0;
+    }
+
+    private boolean anyRiding(int targetId) {
+        long acked = latency.ackedSequence();
+        return riding.possiblyRiding(targetId, acked) || (selfEntityId != -1 && riding.possiblyRiding(selfEntityId, acked));
+    }
+
+    /**
+     * How far the target is beyond reach from the attacker's eye in any direction, judged when the attack arrives,
+     * or NaN when that cannot be judged. Uses only state that is final at arrival (the eye of the previous tick, the
+     * client's view of the target before this tick), both eye heights and the most lenient game mode, so a positive
+     * value is impossible for a legitimate client. This is what lets an impossible hit be cancelled before the
+     * server processes it.
+     */
+    private double pointExcessNow(int entityId) {
+        TrackedPlayer target = entities.get(entityId);
+        long acked = latency.ackedSequence();
+        if (target == null || !target.spawnedOnClient(acked) || !self.hasPosition() || teleportCount > 0
+                || target.degraded() || anyRiding(entityId) || gameMode.possibly(GameModeTracker.SPECTATOR)) {
+            return Double.NaN;
+        }
+        double limit = gameMode.possibly(GameModeTracker.CREATIVE)
+                ? AttackResult.CREATIVE_REACH : AttackResult.SURVIVAL_REACH;
+        return geometry.minPointDistance(self.x(), self.y(), self.z(), self.positionExact(), target) - limit;
     }
 
     private void removeFirstTeleport() {
@@ -285,6 +327,23 @@ public final class PlayerContext implements ConnectionEvents {
 
     public GameModeTracker gameMode() {
         return gameMode;
+    }
+
+    public RidingTracker riding() {
+        return riding;
+    }
+
+    /** This player's own entity id, or -1 before {@code S01 JoinGame}. */
+    public int selfEntityId() {
+        return selfEntityId;
+    }
+
+    /**
+     * For the attack just received ({@link #clientAttack}): blocks by which even the nearest point of the target's
+     * hitbox is beyond reach, or NaN if it cannot be judged. Positive means no legitimate client could have hit.
+     */
+    public double lastAttackPointExcess() {
+        return lastAttackPointExcess;
     }
 
     /** Attacks dropped because more than {@value #MAX_PENDING_ATTACKS} arrived in one client tick. */

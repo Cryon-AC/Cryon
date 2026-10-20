@@ -17,7 +17,9 @@ public final class AttackResult {
         /** The attacker's own position or rotation is not known yet (just joined, teleport pending). */
         NO_ATTACKER_STATE,
         /** The target's reconstructed state lost updates because the client fell far behind. */
-        DEGRADED
+        DEGRADED,
+        /** The attacker or the target may be riding a vehicle (positions then come from the untracked vehicle). */
+        VEHICLE
     }
 
     /** {@code EntityRenderer.getMouseOver}: entities farther than this along the ray are not hit. */
