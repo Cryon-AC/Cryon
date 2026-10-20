@@ -4,6 +4,7 @@ import com.github.retrooper.packetevents.event.PacketListener;
 import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.event.UserDisconnectEvent;
 import com.github.retrooper.packetevents.event.UserLoginEvent;
+import com.github.retrooper.packetevents.manager.server.ServerVersion;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
 import com.github.retrooper.packetevents.protocol.player.DiggingAction;
@@ -12,6 +13,7 @@ import com.github.retrooper.packetevents.util.Vector3i;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientEntityAction;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientInteractEntity;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientKeepAlive;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerBlockPlacement;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerDigging;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerFlying;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientWindowConfirmation;
@@ -101,11 +103,14 @@ final class InboundBridge implements PacketListener {
             }
         } else if (type == PacketType.Play.Client.KEEP_ALIVE) {
             sink.clientKeepAlive(now, new WrapperPlayClientKeepAlive(event).getId());
-        } else if (type == PacketType.Play.Client.PLAYER_DIGGING && session.wallChecks() != null) {
+        } else if (type == PacketType.Play.Client.PLAYER_BLOCK_PLACEMENT) {
+            sink.clientBlockPlace(now, new WrapperPlayClientPlayerBlockPlacement(event).getFaceId());
+        } else if (type == PacketType.Play.Client.PLAYER_DIGGING) {
             WrapperPlayClientPlayerDigging dig = new WrapperPlayClientPlayerDigging(event);
             DiggingAction action = dig.getAction();
-            if (action == DiggingAction.START_DIGGING || action == DiggingAction.CANCELLED_DIGGING
-                    || action == DiggingAction.FINISHED_DIGGING) {
+            sink.clientDigging(now, action.getId(ServerVersion.V_1_8_8));
+            if (session.wallChecks() != null && (action == DiggingAction.START_DIGGING || action == DiggingAction.CANCELLED_DIGGING
+                    || action == DiggingAction.FINISHED_DIGGING)) {
                 // The client breaks blocks itself (at once in creative) before the server answers: for WallA the
                 // block is unsettled until the server's answer has been processed.
                 Vector3i p = dig.getBlockPosition();
