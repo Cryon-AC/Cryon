@@ -472,6 +472,8 @@ public final class CheckMenu implements Listener {
                 return Material.BLAZE_ROD;
             case "Backtrack":
                 return Material.COMPASS;
+            case "FakeLag":
+                return Material.FEATHER;
             case "Timer":
                 return Material.WATCH;
             default:

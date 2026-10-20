@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
+import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.killaura.WallChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.combat.AttackListener;
@@ -171,7 +172,7 @@ final class Diagnostics implements CommandExecutor {
         }
         StringBuilder line = new StringBuilder(" " + combat.evaluatedAttacks() + " attacks checked:");
         for (CheckType type : CheckType.values()) {
-            if (type.family().equals("Timer") || type.family().equals("KillAura")) {
+            if (type.family().equals("Timer") || type.family().equals("KillAura") || LagChecks.judges(type)) {
                 continue;
             }
             line.append(String.format(" %s %d failed / %d flags (buffer %.2f);", type.id(),
@@ -198,6 +199,17 @@ final class Diagnostics implements CommandExecutor {
             }
             double step = aura.mouseStep();
             b.append(step > 0 ? String.format(" mouse step %.5f deg", step) : " mouse step not learned yet");
+            sender.sendMessage(ChatColor.GRAY + b.toString());
+        }
+        LagChecks lag = session.lagChecks();
+        if (lag != null) {
+            StringBuilder b = new StringBuilder(" Lag:");
+            for (CheckType type : CheckType.values()) {
+                if (LagChecks.judges(type)) {
+                    b.append(String.format(" %s %d combat holds, %d failed / %d flags (buffer %.2f);", type.id(),
+                            lag.combatHolds(type), lag.failures(type), lag.violations(type), lag.buffer(type)));
+                }
+            }
             sender.sendMessage(ChatColor.GRAY + b.toString());
         }
         WallChecks walls = session.wallChecks();

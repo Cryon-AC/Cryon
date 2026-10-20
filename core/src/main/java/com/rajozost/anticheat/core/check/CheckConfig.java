@@ -19,6 +19,12 @@ public final class CheckConfig {
     public static final CheckSettings TIMER_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.002D, 50.0D);
     public static final CheckSettings TIMER_B_SETTINGS = new CheckSettings(true, true, 2.5D, 0.002D, 300.0D);
 
+    /**
+     * Lag checks judge hold episodes, decay per client tick like the timer checks, and margin is extra milliseconds of
+     * hold required. See {@code docs/checks/backtrack-fakelag.md}.
+     */
+    public static final CheckSettings LAG_SETTINGS = new CheckSettings(true, true, 2.5D, 0.002D, 0.0D);
+
     private final Map<CheckType, CheckSettings> settings;
 
     private CheckConfig(Map<CheckType, CheckSettings> settings) {
@@ -40,6 +46,9 @@ public final class CheckConfig {
                 return TIMER_A_SETTINGS;
             case TIMER_B:
                 return TIMER_B_SETTINGS;
+            case BACKTRACK_A:
+            case FAKELAG_A:
+                return LAG_SETTINGS;
             default:
                 return DEFAULT_SETTINGS;
         }

@@ -1,0 +1,324 @@
+package com.rajozost.anticheat.core.check.lag;
+
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckSettings;
+import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.combat.AttackListener;
+import com.rajozost.anticheat.core.combat.AttackResult;
+
+import java.util.function.Supplier;
+
+/**
+ * BacktrackA and FakeLagA: packets held back on purpose while fighting. See {@code docs/checks/backtrack-fakelag.md}.
+ *
+ * <h2>Model</h2>
+ * A hold shows up as own transactions answered later than the connection's <em>floor</em> (the fastest round trip in
+ * the last {@value #FLOOR_WINDOW_SECONDS} s). One late answer proves nothing: networks have spikes. What a network does
+ * not do is hold packets again and again exactly while the player attacks, on a connection that otherwise answers
+ * fast. So a check only fails when its {@value #EPISODES_TO_FAIL}th <em>combat hold</em> arrives within
+ * {@value #EPISODE_WINDOW_SECONDS} s.
+ * <ul>
+ *   <li><b>BacktrackA</b> (inbound hold, Backtrack): a run of answers more than {@value #INBOUND_EXCESS_MS} ms above
+ *       the floor while the client's flying packets kept arriving at least every {@value #SMOOTH_GAP_MS} ms, and the
+ *       hold exceeds the longest tick gap since it began by more than {@value #INBOUND_EXCESS_MS} ms beyond one tick
+ *       (a frame hitch delays answers and ticks alike). The uplink was fine, so the delay was on the way in: the client
+ *       sat on the server's packets, which shows the target at an old position.</li>
+ *   <li><b>FakeLagA</b> (outbound hold, FakeLag, LagRange, Blink): a gap of {@value #STALL_GAP_MS} ms to
+ *       {@value #MAX_STALL_GAP_MS} ms between flying packets that ends in a burst whose transaction answers are
+ *       more than {@value #OUTBOUND_EXCESS_MS} ms above the floor. Longer gaps are freezes, left to the timer
+ *       checks.</li>
+ * </ul>
+ * A hold counts as a combat hold when the player attacked within 1 s before it began or while it lasted. Both checks
+ * abstain while the floor is above {@value #MAX_FLOOR_MS} ms: a slow connection (or Clumsy) jitters by hundreds of
+ * milliseconds and the shape of a hold cannot be told apart from it. A cheat that adds a constant delay from login on
+ * is plain latency and is not detectable here; Reach already judges hits against what the client had been sent.
+ */
+public final class LagChecks implements PlayerContext.TickListener, PlayerContext.TransactionListener, AttackListener {
+
+    static final int FLOOR_WINDOW_SECONDS = 30;
+    static final int EPISODE_WINDOW_SECONDS = 20;
+    static final int EPISODES_TO_FAIL = 3;
+    static final int INBOUND_EXCESS_MS = 50;
+    static final int OUTBOUND_EXCESS_MS = 150;
+    static final int SMOOTH_GAP_MS = 110;
+    static final int STALL_GAP_MS = 150;
+    static final int MAX_STALL_GAP_MS = 2000;
+    static final int MAX_FLOOR_MS = 80;
+    static final long TICK_NANOS = 50_000_000L;
+    static final long COMBAT_LEAD_NANOS = 1_000_000_000L;
+    /** Answers that arrive this long after the end of a stall still belong to its burst. */
+    static final long BURST_NANOS = 20_000_000L;
+    private static final double FULL_WEIGHT_AT_MS = 200.0D;
+
+    private static final long MS = 1_000_000L;
+    private static final long FLOOR_WINDOW_NANOS = FLOOR_WINDOW_SECONDS * 1_000_000_000L;
+    private static final long EPISODE_WINDOW_NANOS = EPISODE_WINDOW_SECONDS * 1_000_000_000L;
+    private static final int FLOOR_CAPACITY = 2048;
+    private static final int FLYING_CAPACITY = 128;
+    private static final int EPISODE_CAPACITY = 64;
+    private static final int RECENT_CAPACITY = 32;
+
+    private final Supplier<CheckConfig> config;
+    private final ViolationSink sink;
+
+    // Round trips in arrival order, kept as a monotonic deque: the head is the minimum of the window.
+    private final long[] floorNanos = new long[FLOOR_CAPACITY];
+    private final long[] floorRtt = new long[FLOOR_CAPACITY];
+    private int floorHead;
+    private int floorSize;
+
+    // Recent answers (the floor deque drops slow ones), to read the round trips of a burst.
+    private final long[] recentNanos = new long[RECENT_CAPACITY];
+    private final long[] recentRtts = new long[RECENT_CAPACITY];
+    private int recentCount;
+
+    // Recent flying packet arrival times, to judge whether the uplink was smooth during an inbound hold.
+    private final long[] flyings = new long[FLYING_CAPACITY];
+    private int flyingCount;
+    private long lastFlying = -1;
+
+    private long lastAttack = Long.MIN_VALUE;
+
+    // Inbound hold in progress.
+    private boolean inbound;
+    private long inboundStart;
+    private long inboundMaxExcess;
+
+    // Outbound stall waiting for the answers of its burst.
+    private boolean stall;
+    private long stallStart;
+    private long stallEnd;
+    private long stallFloor;
+    private long stallMaxRtt;
+
+    private final long[][] episodes = new long[2][EPISODE_CAPACITY];
+    private final int[] episodeCount = new int[2];
+    private final int[] episodeNext = new int[2];
+
+    private final double[] buffers = new double[2];
+    private final int[] violations = new int[2];
+    private final long[] failures = new long[2];
+    private final long[] combatHolds = new long[2];
+
+    public LagChecks(Supplier<CheckConfig> config, ViolationSink sink) {
+        this.config = config;
+        this.sink = sink;
+    }
+
+    @Override
+    public void onAttack(PlayerContext player, AttackResult result) {
+        lastAttack = Math.max(lastAttack, result.arrivalNanos);
+    }
+
+    @Override
+    public void onTransactionAck(PlayerContext player, long rttNanos, long nanos) {
+        long floor = floor(nanos);
+        addFloorSample(nanos, rttNanos);
+        recentNanos[recentCount % RECENT_CAPACITY] = nanos;
+        recentRtts[recentCount % RECENT_CAPACITY] = rttNanos;
+        recentCount++;
+        if (stall) {
+            if (nanos - stallEnd <= BURST_NANOS) {
+                stallMaxRtt = Math.max(stallMaxRtt, rttNanos);
+            } else {
+                finishStall(player);
+            }
+        }
+        if (floor < 0 || floor > MAX_FLOOR_MS * MS) {
+            inbound = false;
+            return;
+        }
+        CheckSettings s = config.get().get(CheckType.BACKTRACK_A);
+        long excess = rttNanos - floor;
+        boolean held = excess > INBOUND_EXCESS_MS * MS + Math.round(s.margin * MS);
+        if (held) {
+            if (!inbound) {
+                inbound = true;
+                inboundStart = nanos - rttNanos;
+                inboundMaxExcess = 0;
+            }
+            inboundMaxExcess = Math.max(inboundMaxExcess, excess);
+        } else if (inbound) {
+            inbound = false;
+            // A client that stalls itself (a frame hitch) delays its answers by as much as it delays its next flying
+            // packet; only a hold clearly longer than any tick gap since it began was on the way in.
+            long gap = maxGapSince(inboundStart);
+            if (gap >= 0 && gap <= SMOOTH_GAP_MS * MS
+                    && inboundMaxExcess > gap - TICK_NANOS + INBOUND_EXCESS_MS * MS
+                    && attackedSince(inboundStart - COMBAT_LEAD_NANOS)) {
+                combatHold(player, s, CheckType.BACKTRACK_A, 0, nanos, inboundMaxExcess, String.format(
+                        "answers held %.0fms above the %.0fms floor with smooth ticks", inboundMaxExcess / 1e6,
+                        floor / 1e6));
+            }
+        }
+    }
+
+    @Override
+    public void onClientTick(PlayerContext player, long nanos) {
+        if (stall && nanos - stallEnd > BURST_NANOS) {
+            finishStall(player);
+        }
+        if (lastFlying >= 0) {
+            long gap = nanos - lastFlying;
+            long floor = floor(nanos);
+            if (!stall && gap >= STALL_GAP_MS * MS && gap <= MAX_STALL_GAP_MS * MS
+                    && floor >= 0 && floor <= MAX_FLOOR_MS * MS) {
+                stall = true;
+                stallStart = lastFlying;
+                stallEnd = nanos;
+                stallFloor = floor;
+                // Answers that arrived in the same burst just before this flying packet.
+                stallMaxRtt = recentRtt(nanos - MS);
+            }
+        }
+        lastFlying = nanos;
+        flyings[flyingCount % FLYING_CAPACITY] = nanos;
+        flyingCount++;
+        CheckConfig cfg = config.get();
+        decay(cfg.get(CheckType.BACKTRACK_A), 0);
+        decay(cfg.get(CheckType.FAKELAG_A), 1);
+    }
+
+    private void finishStall(PlayerContext player) {
+        stall = false;
+        CheckSettings s = config.get().get(CheckType.FAKELAG_A);
+        long excess = stallMaxRtt - stallFloor;
+        if (excess > OUTBOUND_EXCESS_MS * MS + Math.round(s.margin * MS)
+                && attackedSince(stallStart - COMBAT_LEAD_NANOS)) {
+            combatHold(player, s, CheckType.FAKELAG_A, 1, stallEnd, excess, String.format(
+                    "%.0fms without ticks, then a burst with answers %.0fms above the %.0fms floor",
+                    (stallEnd - stallStart) / 1e6, excess / 1e6, stallFloor / 1e6));
+        }
+    }
+
+    private void combatHold(PlayerContext player, CheckSettings s, CheckType type, int i, long nanos, long excess,
+                            String detail) {
+        combatHolds[i]++;
+        long[] times = episodes[i];
+        times[episodeNext[i]] = nanos;
+        episodeNext[i] = (episodeNext[i] + 1) % EPISODE_CAPACITY;
+        episodeCount[i] = Math.min(EPISODE_CAPACITY, episodeCount[i] + 1);
+        int recent = 0;
+        for (int k = 0; k < episodeCount[i]; k++) {
+            if (nanos - times[k] <= EPISODE_WINDOW_NANOS) {
+                recent++;
+            }
+        }
+        if (!s.enabled || recent < EPISODES_TO_FAIL) {
+            return;
+        }
+        failures[i]++;
+        double weight = 1.0D + Math.min(1.0D, excess / 1e6 / FULL_WEIGHT_AT_MS);
+        buffers[i] = Math.min(2.0D * s.threshold, buffers[i] + weight);
+        boolean confirmed = buffers[i] >= s.threshold;
+        if (confirmed) {
+            violations[i]++;
+        }
+        // Every failed hold is reported; only confirmed ones count as violations for punishment.
+        sink.onViolation(new Violation(type, player.uuid(), player.name(), (int) failures[i], confirmed, buffers[i],
+                excess / 1e6, detail + String.format(", %d combat holds in %ds", recent, EPISODE_WINDOW_SECONDS),
+                player.latency().medianRttNanos()));
+    }
+
+    private void decay(CheckSettings s, int i) {
+        buffers[i] = Math.max(0.0D, buffers[i] - s.decay);
+    }
+
+    private boolean attackedSince(long nanos) {
+        return lastAttack != Long.MIN_VALUE && lastAttack - nanos >= 0;
+    }
+
+    /** Largest gap between flying packets since {@code start}, or -1 if the ticks back to it are not remembered. */
+    private long maxGapSince(long start) {
+        int n = Math.min(flyingCount, FLYING_CAPACITY);
+        long max = 0;
+        long next = lastFlying;
+        for (int k = 1; k < n; k++) {
+            long t = flyings[(flyingCount - 1 - k) % FLYING_CAPACITY];
+            max = Math.max(max, next - t);
+            if (t - start < 0) {
+                return max;
+            }
+            next = t;
+        }
+        return -1;
+    }
+
+    // ---- floor -----------------------------------------------------------------------------------------------------
+
+    private void addFloorSample(long nanos, long rtt) {
+        while (floorSize > 0 && floorRtt[(floorHead + floorSize - 1) % FLOOR_CAPACITY] >= rtt) {
+            floorSize--;
+        }
+        if (floorSize == FLOOR_CAPACITY) {
+            floorHead = (floorHead + 1) % FLOOR_CAPACITY;
+            floorSize--;
+        }
+        int slot = (floorHead + floorSize) % FLOOR_CAPACITY;
+        floorNanos[slot] = nanos;
+        floorRtt[slot] = rtt;
+        floorSize++;
+    }
+
+    /** Fastest round trip answered in the last {@link #FLOOR_WINDOW_SECONDS} s, or -1 without samples. */
+    private long floor(long now) {
+        while (floorSize > 0 && now - floorNanos[floorHead] > FLOOR_WINDOW_NANOS) {
+            floorHead = (floorHead + 1) % FLOOR_CAPACITY;
+            floorSize--;
+        }
+        return floorSize == 0 ? -1 : floorRtt[floorHead];
+    }
+
+    /** Largest round trip among the recent answers that arrived at or after {@code since}, or 0. */
+    private long recentRtt(long since) {
+        long max = 0;
+        int n = Math.min(recentCount, RECENT_CAPACITY);
+        for (int k = 1; k <= n; k++) {
+            int slot = (recentCount - k) % RECENT_CAPACITY;
+            if (recentNanos[slot] - since < 0) {
+                break;
+            }
+            max = Math.max(max, recentRtts[slot]);
+        }
+        return max;
+    }
+
+    // ---- results ---------------------------------------------------------------------------------------------------
+
+    private static int index(CheckType type) {
+        if (type == CheckType.BACKTRACK_A) {
+            return 0;
+        }
+        if (type == CheckType.FAKELAG_A) {
+            return 1;
+        }
+        throw new IllegalArgumentException(type.id() + " is not a lag check");
+    }
+
+    /** True for the checks this class judges. */
+    public static boolean judges(CheckType type) {
+        return type == CheckType.BACKTRACK_A || type == CheckType.FAKELAG_A;
+    }
+
+    public double buffer(CheckType type) {
+        return buffers[index(type)];
+    }
+
+    /** Failed holds that left the buffer at or above the threshold (confirmed violations). */
+    public int violations(CheckType type) {
+        return violations[index(type)];
+    }
+
+    /** Holds that failed the check (the {@link #EPISODES_TO_FAIL}th or later within the window). */
+    public long failures(CheckType type) {
+        return failures[index(type)];
+    }
+
+    /** Combat holds seen, failed or not. */
+    public long combatHolds(CheckType type) {
+        return combatHolds[index(type)];
+    }
+}

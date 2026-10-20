@@ -23,7 +23,11 @@ public enum CheckType {
     /** The client ran more ticks than 20 per second of its own clock allow. */
     TIMER_A("Timer", "A", "client ticks faster than 20 per second"),
     /** The client ran fewer ticks than 20 per second while it kept processing packets. */
-    TIMER_B("Timer", "B", "client ticks slower than 20 per second");
+    TIMER_B("Timer", "B", "client ticks slower than 20 per second"),
+    /** Inbound packets (transactions too) held back again and again while attacking, with the client's ticks smooth. */
+    BACKTRACK_A("Backtrack", "A", "incoming packets held back while fighting"),
+    /** Outbound packets held back and released in bursts again and again while attacking. */
+    FAKELAG_A("FakeLag", "A", "own packets held back while fighting");
 
     private final String family;
     private final String letter;

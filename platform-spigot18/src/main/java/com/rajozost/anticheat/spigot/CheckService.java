@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
+import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.killaura.WallChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import org.bukkit.Bukkit;
@@ -247,6 +248,11 @@ public final class CheckService implements ViolationSink {
         session.setKillAuraChecks(killAura);
         session.context().addAttackListener(killAura);
         session.context().addTickListener(killAura);
+        LagChecks lag = new LagChecks(this::config, this);
+        session.setLagChecks(lag);
+        session.context().addAttackListener(lag);
+        session.context().addTickListener(lag);
+        session.context().addTransactionListener(lag);
         // Judged on the main thread by WallService, which may read blocks.
         WallChecks walls = new WallChecks(this::config, this);
         session.setWallChecks(walls);

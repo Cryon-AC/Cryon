@@ -1,0 +1,162 @@
+package com.rajozost.anticheat.core.check.lag;
+
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckType;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * LagChecks against a small wire model: the server writes a transaction every 25 ms, the client ticks every 50 ms and
+ * answers each transaction when it processes it. Windows can hold the client's inbound packets (Backtrack), its
+ * outbound packets (FakeLag) or the whole client (a frame hitch, legitimate).
+ */
+class LagChecksTest {
+
+    private static final long MS = 1_000_000L;
+
+    private static final class Wire {
+        final long upMs;
+        final long downMs;
+        final List<long[]> inboundHolds = new ArrayList<>();
+        final List<long[]> outboundHolds = new ArrayList<>();
+        final List<long[]> hitches = new ArrayList<>();
+        final List<Long> attacks = new ArrayList<>();
+
+        Wire(long upMs, long downMs) {
+            this.upMs = upMs;
+            this.downMs = downMs;
+        }
+
+        /** Holds every few seconds, each with an attack just before it. */
+        Wire holds(List<long[]> into, long fromMs, long everyMs, long lengthMs, int count, boolean attack) {
+            for (int i = 0; i < count; i++) {
+                long a = fromMs + i * everyMs;
+                into.add(new long[]{a, a + lengthMs});
+                if (attack) {
+                    attacks.add(a - 100);
+                }
+            }
+            return this;
+        }
+
+        static long release(List<long[]> windows, long t) {
+            for (long[] w : windows) {
+                if (t >= w[0] && t < w[1]) {
+                    return w[1];
+                }
+            }
+            return t;
+        }
+
+        LagChecks run(long durationMs) {
+            // {arrival ms, client order, kind (0 flying, 1 answer, 2 attack, 3 server transaction), id}
+            List<long[]> events = new ArrayList<>();
+            long order = 0;
+            for (long t = 25; t < durationMs; t += 50) {
+                long client = release(hitches, t);
+                events.add(new long[]{release(outboundHolds, client) + upMs, client * 4 + 2, 0, 0});
+            }
+            for (long t : attacks) {
+                long client = release(hitches, t);
+                events.add(new long[]{release(outboundHolds, client) + upMs, client * 4 + 1, 2, 0});
+            }
+            short id = -1;
+            for (long s = 0; s < durationMs; s += 25) {
+                events.add(new long[]{s, order++, 3, id});
+                long processed = release(hitches, release(inboundHolds, s + downMs));
+                events.add(new long[]{release(outboundHolds, processed) + upMs, processed * 4 + 3, 1, id});
+                id = (short) (id == Short.MIN_VALUE ? -1 : id - 1);
+            }
+            events.sort(Comparator.<long[]>comparingLong(e -> e[0]).thenComparingLong(e -> e[2] == 3 ? -1 : e[1]));
+
+            PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
+            LagChecks checks = new LagChecks(CheckConfig::defaults, v -> { });
+            ctx.addAttackListener(checks);
+            ctx.addTickListener(checks);
+            ctx.addTransactionListener(checks);
+            for (long[] e : events) {
+                long nanos = e[0] * MS;
+                switch ((int) e[2]) {
+                    case 0:
+                        ctx.clientFlying(nanos, true, 0, 64, 0, true, 0, 0, true);
+                        break;
+                    case 1:
+                        ctx.clientTransaction(nanos, 0, (short) e[3], true);
+                        break;
+                    case 2:
+                        ctx.clientSwing(nanos);
+                        ctx.clientAttack(nanos, 7);
+                        break;
+                    default:
+                        ctx.serverTransaction(nanos, 0, (short) e[3], false);
+                        break;
+                }
+            }
+            return checks;
+        }
+    }
+
+    @Test
+    void inboundHoldsWhileFightingFailBacktrack() {
+        Wire w = new Wire(8, 8);
+        w.holds(w.inboundHolds, 5_000, 3_000, 150, 6, true);
+        LagChecks checks = w.run(30_000);
+        assertEquals(6, checks.combatHolds(CheckType.BACKTRACK_A));
+        assertEquals(4, checks.failures(CheckType.BACKTRACK_A));
+        assertTrue(checks.violations(CheckType.BACKTRACK_A) > 0);
+        assertEquals(0, checks.failures(CheckType.FAKELAG_A));
+    }
+
+    @Test
+    void outboundHoldsWhileFightingFailFakeLag() {
+        Wire w = new Wire(8, 8);
+        w.holds(w.outboundHolds, 5_000, 3_000, 300, 6, true);
+        LagChecks checks = w.run(30_000);
+        assertEquals(4, checks.failures(CheckType.FAKELAG_A));
+        assertEquals(0, checks.failures(CheckType.BACKTRACK_A));
+    }
+
+    @Test
+    void frameHitchesAreNotHolds() {
+        Wire w = new Wire(8, 8);
+        w.holds(w.hitches, 5_000, 1_000, 150, 20, true);
+        LagChecks checks = w.run(30_000);
+        assertEquals(0, checks.combatHolds(CheckType.BACKTRACK_A));
+        assertEquals(0, checks.failures(CheckType.FAKELAG_A));
+    }
+
+    @Test
+    void holdsWithoutFightingAreIgnored() {
+        Wire w = new Wire(8, 8);
+        w.holds(w.inboundHolds, 5_000, 1_000, 150, 20, false);
+        w.holds(w.outboundHolds, 5_500, 1_000, 300, 20, false);
+        LagChecks checks = w.run(30_000);
+        assertEquals(0, checks.combatHolds(CheckType.BACKTRACK_A));
+        assertEquals(0, checks.combatHolds(CheckType.FAKELAG_A));
+    }
+
+    @Test
+    void slowConnectionsAreNotJudged() {
+        Wire w = new Wire(60, 60);
+        w.holds(w.inboundHolds, 5_000, 1_000, 150, 20, true);
+        LagChecks checks = w.run(30_000);
+        assertEquals(0, checks.combatHolds(CheckType.BACKTRACK_A));
+    }
+
+    @Test
+    void constantLatencyIsNotAHold() {
+        Wire w = new Wire(300, 8);
+        w.holds(w.inboundHolds, 5_000, 1_000, 0, 20, true);
+        LagChecks checks = w.run(30_000);
+        assertEquals(0, checks.combatHolds(CheckType.BACKTRACK_A));
+        assertEquals(0, checks.combatHolds(CheckType.FAKELAG_A));
+    }
+}
