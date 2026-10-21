@@ -6,7 +6,7 @@ attack. Only native 1.8.x clients are checked.
 
 | Check | Cheats it targets | Fails when |
 |---|---|---|
-| BacktrackA | Backtrack (client sits on the server's packets, so it sees and hits the target at an old position) | the 3rd *inbound* combat hold within 20 s, at 3x the player's calm hold rate |
+| BacktrackA | Backtrack (client sits on the server's packets, so it sees and hits the target at an old position) | the 3rd *inbound* combat hold within 20 s, at 4x the player's calm hold rate |
 | FakeLagA | FakeLag, LagRange, Blink (client sits on its own packets and releases them in a burst) | the 3rd *outbound* combat hold within 20 s, at 3x the player's calm hold rate |
 
 ## Model
@@ -36,9 +36,13 @@ few milliseconds. A check therefore needs the 3rd combat hold within 20 s.
 legit trace from delta002: 10 ms floor, answers jumping 60-300 ms about once a second, 149 false failures in the first
 version). So every hold is also counted against the player's own calm rate. Time with an attack in the last second is
 combat time, the rest is calm time; holds that start out of combat are calm holds. Both counts and both times decay
-with τ = 120 s. A combat hold is judged only when the player has at least 10 s of calm time and
-`combat holds / combat time >= 3 x calm holds / calm time`. Ratio scan on the corpus: 2.0 still fails delta002 twice,
-2.5 and 3 fail no legit trace, 4 loses Drip FakeLag Flush and LagRange. 3 was chosen.
+with τ = 120 s. A combat hold is judged only when the player has at least 5 s of calm time and
+`combat holds / combat time >= ratio x (calm holds + 1) / (calm time + 10 s)`. The prior (one hold per 10 s) keeps a
+short calm without holds from making every combat hold suspicious, so the baseline is usable after 5 s instead of 10 s
+(Vape Backtrack 0-100 in a 56 s trace with 6 s of calm was never judged with 10 s). Ratio: 4 for BacktrackA (3 fails
+delta002 twice with the shorter calm), 3 for FakeLagA (4 loses Drip FakeLag Flush, LagRange and Vape FakeLag
+Dynamic). Legit Clumsy Drop 4% (alfa, 21 Oct) holds as often in combat as out of it (ratio 1.0): 0 failures, 83
+without the baseline.
 
 Every judged combat hold fails. Each failure adds `1 + min(1, excess / 200 ms)` to the buffer, each client tick
 removes `decay` (0.002, so 0.04 per second), and a failure that leaves the buffer at or above `threshold` (2.5) is

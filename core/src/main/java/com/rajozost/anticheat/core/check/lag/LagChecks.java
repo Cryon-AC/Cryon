@@ -19,8 +19,9 @@ import java.util.function.Supplier;
  * the last {@value #FLOOR_WINDOW_SECONDS} s). One late answer proves nothing: networks have spikes. What a network does
  * not do is hold packets again and again exactly while the player attacks, on a connection that otherwise answers
  * fast. So a check only fails when its {@value #EPISODES_TO_FAIL}th <em>combat hold</em> arrives within
- * {@value #EPISODE_WINDOW_SECONDS} s, <em>and</em> the player holds packets at least {@value #COMBAT_RATIO} times as
- * often per second of fighting as per second out of combat (the player's own baseline, decayed over
+ * {@value #EPISODE_WINDOW_SECONDS} s, <em>and</em> the player holds packets at least {@value #BACKTRACK_RATIO}
+ * (BacktrackA) or {@value #FAKELAG_RATIO} (FakeLagA) times as often per second of fighting as per second out of
+ * combat (the player's own baseline, decayed over
  * {@value #BASELINE_TAU_SECONDS} s, known after {@value #MIN_CALM_SECONDS} s out of combat). A player with a bad
  * connection spikes in and out of combat alike; a cheat holds packets when it helps.
  * <ul>
@@ -58,9 +59,17 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     /** Time constant of the player's hold baseline. */
     static final int BASELINE_TAU_SECONDS = 120;
     /** Out-of-combat time (decayed) needed before the baseline can be trusted. */
-    static final int MIN_CALM_SECONDS = 10;
+    static final int MIN_CALM_SECONDS = 5;
+    /**
+     * Prior added to the out-of-combat rate: as if the player had held this many times in {@link #CALM_PRIOR_SECONDS}
+     * s. Keeps a few lucky calm seconds without holds from making every combat hold look suspicious, so the baseline
+     * can be used after a short calm.
+     */
+    static final double CALM_PRIOR_HOLDS = 1.0D;
+    static final double CALM_PRIOR_SECONDS = 10.0D;
     /** How many times more often than out of combat a player must hold packets while fighting. */
-    static final double COMBAT_RATIO = 3.0D;
+    static final double BACKTRACK_RATIO = 4.0D;
+    static final double FAKELAG_RATIO = 3.0D;
 
     private static final long MS = 1_000_000L;
     private static final long FLOOR_WINDOW_NANOS = FLOOR_WINDOW_SECONDS * 1_000_000_000L;
@@ -252,7 +261,8 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         if (calmSeconds < MIN_CALM_SECONDS || combatSeconds <= 0.0D) {
             return false;
         }
-        return combatRateHolds[i] / combatSeconds >= COMBAT_RATIO * calmRateHolds[i] / calmSeconds;
+        double calmRate = (calmRateHolds[i] + CALM_PRIOR_HOLDS) / (calmSeconds + CALM_PRIOR_SECONDS);
+        return combatRateHolds[i] / combatSeconds >= (i == 0 ? BACKTRACK_RATIO : FAKELAG_RATIO) * calmRate;
     }
 
     private void accountTime(long nanos, long gap) {
