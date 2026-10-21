@@ -19,7 +19,11 @@ import java.util.function.Supplier;
  * the last {@value #FLOOR_WINDOW_SECONDS} s). One late answer proves nothing: networks have spikes. What a network does
  * not do is hold packets again and again exactly while the player attacks, on a connection that otherwise answers
  * fast. So a check only fails when its {@value #EPISODES_TO_FAIL}th <em>combat hold</em> arrives within
- * {@value #EPISODE_WINDOW_SECONDS} s.
+ * {@value #EPISODE_WINDOW_SECONDS} s, <em>and</em> the player holds packets at least {@value #BACKTRACK_RATIO}
+ * (BacktrackA) or {@value #FAKELAG_RATIO} (FakeLagA) times as often per second of fighting as per second out of
+ * combat (the player's own baseline, decayed over
+ * {@value #BASELINE_TAU_SECONDS} s, known after {@value #MIN_CALM_SECONDS} s out of combat). A player with a bad
+ * connection spikes in and out of combat alike; a cheat holds packets when it helps.
  * <ul>
  *   <li><b>BacktrackA</b> (inbound hold, Backtrack): a run of answers more than {@value #INBOUND_EXCESS_MS} ms above
  *       the floor while the client's flying packets kept arriving at least every {@value #SMOOTH_GAP_MS} ms, and the
@@ -52,6 +56,20 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     /** Answers that arrive this long after the end of a stall still belong to its burst. */
     static final long BURST_NANOS = 20_000_000L;
     private static final double FULL_WEIGHT_AT_MS = 200.0D;
+    /** Time constant of the player's hold baseline. */
+    static final int BASELINE_TAU_SECONDS = 120;
+    /** Out-of-combat time (decayed) needed before the baseline can be trusted. */
+    static final int MIN_CALM_SECONDS = 5;
+    /**
+     * Prior added to the out-of-combat rate: as if the player had held this many times in {@link #CALM_PRIOR_SECONDS}
+     * s. Keeps a few lucky calm seconds without holds from making every combat hold look suspicious, so the baseline
+     * can be used after a short calm.
+     */
+    static final double CALM_PRIOR_HOLDS = 1.0D;
+    static final double CALM_PRIOR_SECONDS = 10.0D;
+    /** How many times more often than out of combat a player must hold packets while fighting. */
+    static final double BACKTRACK_RATIO = 4.0D;
+    static final double FAKELAG_RATIO = 3.0D;
 
     private static final long MS = 1_000_000L;
     private static final long FLOOR_WINDOW_NANOS = FLOOR_WINDOW_SECONDS * 1_000_000_000L;
@@ -97,6 +115,12 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     private final long[][] episodes = new long[2][EPISODE_CAPACITY];
     private final int[] episodeCount = new int[2];
     private final int[] episodeNext = new int[2];
+
+    // The player's own baseline (decayed): holds per second of fighting vs. per second out of combat, judged time only.
+    private final double[] combatRateHolds = new double[2];
+    private final double[] calmRateHolds = new double[2];
+    private double combatSeconds;
+    private double calmSeconds;
 
     private final double[] buffers = new double[2];
     private final int[] violations = new int[2];
@@ -147,9 +171,8 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
             // packet; only a hold clearly longer than any tick gap since it began was on the way in.
             long gap = maxGapSince(inboundStart);
             if (gap >= 0 && gap <= SMOOTH_GAP_MS * MS
-                    && inboundMaxExcess > gap - TICK_NANOS + INBOUND_EXCESS_MS * MS
-                    && attackedSince(inboundStart - COMBAT_LEAD_NANOS)) {
-                combatHold(player, s, CheckType.BACKTRACK_A, 0, nanos, inboundMaxExcess, String.format(
+                    && inboundMaxExcess > gap - TICK_NANOS + INBOUND_EXCESS_MS * MS) {
+                hold(player, s, CheckType.BACKTRACK_A, 0, inboundStart, nanos, inboundMaxExcess, String.format(
                         "answers held %.0fms above the %.0fms floor with smooth ticks", inboundMaxExcess / 1e6,
                         floor / 1e6));
             }
@@ -164,6 +187,9 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         if (lastFlying >= 0) {
             long gap = nanos - lastFlying;
             long floor = floor(nanos);
+            if (floor >= 0 && floor <= MAX_FLOOR_MS * MS) {
+                accountTime(nanos, gap);
+            }
             if (!stall && gap >= STALL_GAP_MS * MS && gap <= MAX_STALL_GAP_MS * MS
                     && floor >= 0 && floor <= MAX_FLOOR_MS * MS) {
                 stall = true;
@@ -186,17 +212,21 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         stall = false;
         CheckSettings s = config.get().get(CheckType.FAKELAG_A);
         long excess = stallMaxRtt - stallFloor;
-        if (excess > OUTBOUND_EXCESS_MS * MS + Math.round(s.margin * MS)
-                && attackedSince(stallStart - COMBAT_LEAD_NANOS)) {
-            combatHold(player, s, CheckType.FAKELAG_A, 1, stallEnd, excess, String.format(
+        if (excess > OUTBOUND_EXCESS_MS * MS + Math.round(s.margin * MS)) {
+            hold(player, s, CheckType.FAKELAG_A, 1, stallStart, stallEnd, excess, String.format(
                     "%.0fms without ticks, then a burst with answers %.0fms above the %.0fms floor",
                     (stallEnd - stallStart) / 1e6, excess / 1e6, stallFloor / 1e6));
         }
     }
 
-    private void combatHold(PlayerContext player, CheckSettings s, CheckType type, int i, long nanos, long excess,
-                            String detail) {
+    private void hold(PlayerContext player, CheckSettings s, CheckType type, int i, long start, long nanos, long excess,
+                      String detail) {
+        if (!attackedSince(start - COMBAT_LEAD_NANOS)) {
+            calmRateHolds[i]++;
+            return;
+        }
         combatHolds[i]++;
+        combatRateHolds[i]++;
         long[] times = episodes[i];
         times[episodeNext[i]] = nanos;
         episodeNext[i] = (episodeNext[i] + 1) % EPISODE_CAPACITY;
@@ -207,7 +237,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
                 recent++;
             }
         }
-        if (!s.enabled || recent < EPISODES_TO_FAIL) {
+        if (!s.enabled || recent < EPISODES_TO_FAIL || !aboveBaseline(i)) {
             return;
         }
         failures[i]++;
@@ -221,6 +251,34 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         sink.onViolation(new Violation(type, player.uuid(), player.name(), (int) failures[i], confirmed, buffers[i],
                 excess / 1e6, detail + String.format(", %d combat holds in %ds", recent, EPISODE_WINDOW_SECONDS),
                 player.latency().medianRttNanos()));
+    }
+
+    /**
+     * True if this player holds packets clearly more often while fighting than out of combat. A bad connection holds
+     * them all the time; a cheat holds them when it helps. Needs some time out of combat to know the connection.
+     */
+    private boolean aboveBaseline(int i) {
+        if (calmSeconds < MIN_CALM_SECONDS || combatSeconds <= 0.0D) {
+            return false;
+        }
+        double calmRate = (calmRateHolds[i] + CALM_PRIOR_HOLDS) / (calmSeconds + CALM_PRIOR_SECONDS);
+        return combatRateHolds[i] / combatSeconds >= (i == 0 ? BACKTRACK_RATIO : FAKELAG_RATIO) * calmRate;
+    }
+
+    private void accountTime(long nanos, long gap) {
+        double dt = Math.min(gap, 1_000_000_000L) / 1e9;
+        double keep = Math.exp(-dt / (double) BASELINE_TAU_SECONDS);
+        combatSeconds *= keep;
+        calmSeconds *= keep;
+        for (int i = 0; i < 2; i++) {
+            combatRateHolds[i] *= keep;
+            calmRateHolds[i] *= keep;
+        }
+        if (attackedSince(nanos - COMBAT_LEAD_NANOS)) {
+            combatSeconds += dt;
+        } else {
+            calmSeconds += dt;
+        }
     }
 
     private void decay(CheckSettings s, int i) {
