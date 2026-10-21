@@ -73,6 +73,12 @@ final class OutboundBridge implements PacketListener {
         long now = System.nanoTime();
         ConnectionEvents sink = session.sink();
         PacketTypeCommon type = event.getPacketType();
+        if (session.context().selfEntityId() == -1 && type != PacketType.Play.Server.JOIN_GAME
+                && event.getPlayer() instanceof org.bukkit.entity.Player) {
+            // JOIN_GAME went out before the session existed (see InboundBridge.onUserLogin); the first packet with a
+            // Bukkit player attached supplies the own entity id.
+            sink.serverJoinGame(now, ((org.bukkit.entity.Player) event.getPlayer()).getEntityId());
+        }
 
         if (type == PacketType.Play.Server.WINDOW_CONFIRMATION) {
             WrapperPlayServerWindowConfirmation tx = new WrapperPlayServerWindowConfirmation(event);
