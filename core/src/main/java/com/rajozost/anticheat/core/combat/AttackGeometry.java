@@ -38,6 +38,7 @@ public final class AttackGeometry {
     private final Aabb box = new Aabb();
     private final Aabb tight = new Aabb();
     private final Aabb scratch = new Aabb();
+    private final Aabb grown = new Aabb();
     private final Vec3 look = new Vec3();
     private final float[] yaws = new float[3];
     private final float[] pitches = new float[3];
@@ -51,11 +52,12 @@ public final class AttackGeometry {
      */
     public double minPointDistance(double eyeBaseX, double eyeBaseY, double eyeBaseZ, boolean positionExact,
                                    TrackedPlayer target) {
-        double slack = Aabb.COLLISION_BORDER + (positionExact ? 0.0D : SelfState.OMITTED_POSITION_RADIUS)
-                + NUMERIC_SLACK;
+        double slack = (positionExact ? 0.0D : SelfState.OMITTED_POSITION_RADIUS) + NUMERIC_SLACK;
         double best = Double.POSITIVE_INFINITY;
         for (int c = 0; c < target.branchCount(); c++) {
-            target.branchBox(c, tight).expand(target.branchRadius(c));
+            // The border grows the box, not the distance: near an edge or corner the grown box is closer than
+            // (distance to the tight box - border).
+            target.branchBox(c, tight).expand(target.branchRadius(c) + Aabb.COLLISION_BORDER);
             double low = Intersections.pointDistance(eyeBaseX, eyeBaseY + SelfState.EYE_HEIGHT_SNEAKING, eyeBaseZ,
                     tight);
             double high = Intersections.pointDistance(eyeBaseX, eyeBaseY + SelfState.EYE_HEIGHT, eyeBaseZ, tight);
@@ -118,13 +120,15 @@ public final class AttackGeometry {
             double branchRadius = target.branchRadius(c);
             target.branchBox(c, tight).expand(branchRadius);
             box.copyFrom(tight).expand(expansion);
+            grown.copyFrom(tight).expand(Aabb.COLLISION_BORDER);
 
             for (int e = 0; e < eyeCount; e++) {
                 double ex = eyeBaseX;
                 double ey = eyeBaseY + eyeHeights[e];
                 double ez = eyeBaseZ;
 
-                double point = Intersections.pointDistance(ex, ey, ez, tight) - Aabb.COLLISION_BORDER - positionSlack;
+                // Distance to the box the ray tests (grown by the border), not the tight distance minus the border.
+                double point = Intersections.pointDistance(ex, ey, ez, grown) - positionSlack;
                 if (point < out.minPointDistance) {
                     out.minPointDistance = Math.max(0.0D, point);
                 }

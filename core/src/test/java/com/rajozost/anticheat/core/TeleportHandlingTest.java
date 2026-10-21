@@ -60,4 +60,22 @@ class TeleportHandlingTest {
         assertEquals(0, ctx.pendingTeleports());
         assertEquals(1, ctx.unansweredTeleports());
     }
+
+    @Test
+    void burstOfIdenticalTeleportsIsAnsweredWithoutTicks() {
+        // A player stuck in a block: a plugin sends dozens of setbacks at once, more than the queue holds.
+        List<Long> ticks = new ArrayList<>();
+        ctx.addTickListener((p, nanos) -> ticks.add(nanos));
+        for (int i = 0; i < 40; i++) {
+            ctx.serverPlayerPosLook(0, 3, 65, 3, 0F, 0F, 0);
+        }
+        ctx.serverTransaction(0, 0, (short) -1, false);
+        for (int i = 0; i < 40; i++) {
+            ctx.clientFlying(1, true, 3, 65, 3, true, 0F, 0F, false);
+        }
+        ctx.clientTransaction(2, 0, (short) -1, true);
+        assertEquals(0, ticks.size());
+        assertEquals(0, ctx.pendingTeleports());
+        assertEquals(0, ctx.unansweredTeleports());
+    }
 }

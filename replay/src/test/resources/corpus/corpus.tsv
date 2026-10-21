@@ -37,3 +37,9 @@ reach-vape-3.25-lag75.actrace	cheat	ReachA,ReachB	Vape v4 Reach 3.25 with Clumsy
 hitbox-vape-lag75.actrace	cheat	HitboxA	Vape v4 Hitboxes with Clumsy Lag 75 (~215 ms), 336 hits
 timer-vape-1.01-200ms.actrace	cheat	TimerA	Vape v4 Timer 1.01 for about a minute at ~190 ms; no attacks
 killaura-aimassist-lag75.actrace	cheat	HitboxA	Vape v4 KillAura with Aim Assist (test 8 of the 21:50 batch) at ~180 ms, 303 hits; KillAuraD has no rotations to judge
+legit-lag75-alfa-02.actrace	legit	-	vs delta002, Clumsy Lag 75 (~180 ms), 249 hits
+legit-lag75-delta002-02.actrace	legit	-	the opponent's side of the same fight, ~173 ms, 314 hits
+legit-drop4-delta002.actrace	legit	-	vs alfa, Clumsy Drop 4% only, 482 hits
+legit-drop4-alfa.actrace	pending	-	the opponent's side of the same fight, 191 hits; legit, but fails BacktrackA 83x without the calm hold-rate baseline of PR #15: relabel legit once it is merged
+aimassist-vape-adaptive-closest.actrace	pending	-	Vape v4 Aim Assist only (Adaptive, speed 10/10, target area Closest), 186 hits; whole mouse steps; once failed ReachB (nearest point measured to the tight box)
+killaura-vape-angle25-aimassist.actrace	cheat	HitboxA	Vape v4 KillAura max angle 25, range 3, plus Aim Assist Adaptive 10/10, 517 hits
