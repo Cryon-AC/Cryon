@@ -21,10 +21,15 @@ It does not depend on how long the uplink delayed or clumped the flying packets,
 clumping from real speed-up (design §5.E). Arrival time is an upper bound. Grim's `Timer` check uses the same idea
 (its balance is clamped to the "player clock at least" from transactions).
 
-**TimerA.** `tickTime` advances 50 ms per tick (minus a 0.2% allowance for client clock drift) and is clamped to
+**TimerA.** `tickTime` advances 50 ms per tick (minus a 0.1% allowance for client clock drift) and is clamped to
 `clock`: a player cannot bank time by lagging, only as far behind as its transactions prove. A tick fails when
 `tickTime` is more than `margin` ahead of the tick's arrival time; the failed tick is then not counted, so every extra
-tick fails exactly once (a 2x timer fails 20 times per second, a 1% timer once every ~6 s).
+tick fails exactly once (a 2x timer fails 20 times per second, a 1% timer once every ~5 s).
+
+A tick reaches the server at least one uplink delay after the client ran it, so a client that keeps its clock
+has that much headroom before it fails. Half of the lowest recent transaction RTT is taken off `margin` to remove
+most of it (the lowest RTT may rise by 2 ms per second, so a ping that goes up is followed slowly). This is what makes
+a 1% timer or a 1-second burst at high ping visible sooner.
 
 The vanilla timer (`Minecraft.Timer.updateTimer`) never runs more than one tick per 50 ms of its own clock, except that
 after a stall it runs up to 10 missed ticks in one frame. That frame first processes the queued packets (and answers
@@ -54,7 +59,7 @@ the small default.
 |---|---|---|
 | threshold | 2.5 | 2.5 |
 | decay (per passed tick) | 0.002 | 0.002 |
-| margin (ms) | 50 | 300 |
+| margin (ms) | 50, minus half the lowest recent RTT | 300 |
 
 ## Measured (2026-10-20)
 
@@ -125,10 +130,16 @@ TimerB (slow timer), same setup:
 The simulator is written from the same reading of the client as the check, so it proves internal consistency and
 robustness to the network effects it models, not real-world accuracy.
 
+**Sharpened 2026-10-21** (drift 0.2% to 0.1%, margin minus half the lowest RTT). Same legit results: 0 failed ticks on
+the corpus and all simulator profiles. Vape at a constant 1.01 and ~190 ms ping (73 s): 10 alerts / 8 confirmed,
+first alert after 18 s (before: 6 / 4, first after 32 s). 1.1x for 1 s every 15 s injected into real traces: legit PvP
+A at 15 ms 5 of 7 bursts alerted and confirmed (before 3, none confirmed); 25 minutes at ~200 ms 99 of 101 bursts
+(before 94). The tables above were measured before this change.
+
 ## Limitations
 
-- Detection time is roughly `(ping + margin) / (speed-up − 0.2%)`: a 1% timer needs 15–70 s, more at high ping or low
-  frame rate; below ~0.3% it is never detected (clock drift allowance). Each freeze or death screen also hands out up
+- Detection time is roughly `(ping / 2 + margin) / (speed-up − 0.1%)`: a 1% timer needs 15–70 s, more at high ping or low
+  frame rate; below ~0.2% it is never detected (clock drift allowance). Each freeze or death screen also hands out up
   to 550 ms of catch-up allowance, which slows detection on clients that freeze often.
 - A client that withholds transaction answers keeps `clock` old and can bank that much time; withheld answers show up
   as transaction RTT spikes and are BacktrackB / FakeLag evidence (Phases 4 and 10), not handled here.
