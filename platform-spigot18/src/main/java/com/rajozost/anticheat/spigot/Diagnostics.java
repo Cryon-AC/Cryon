@@ -376,6 +376,24 @@ final class Diagnostics implements CommandExecutor {
                 }
             }
         }
-        return max + 1;
+        // The counter file keeps numbering going when the folder is emptied between tests.
+        File counter = new File(traceDir, ".trace-counter");
+        try {
+            if (counter.isFile()) {
+                String saved = new String(java.nio.file.Files.readAllBytes(counter.toPath()),
+                        java.nio.charset.StandardCharsets.UTF_8).trim();
+                max = Math.max(max, Integer.parseInt(saved));
+            }
+        } catch (IOException | NumberFormatException ignored) {
+            // Fall back to the folder scan.
+        }
+        int next = max + 1;
+        try {
+            java.nio.file.Files.write(counter.toPath(),
+                    String.valueOf(next).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } catch (IOException ignored) {
+            // Numbering still works from the folder scan.
+        }
+        return next;
     }
 }
