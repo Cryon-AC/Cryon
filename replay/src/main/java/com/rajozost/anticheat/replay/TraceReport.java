@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
+import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.combat.AttackResult;
 
@@ -68,6 +69,12 @@ public final class TraceReport {
             });
             ctx.addAttackListener(killAura);
             ctx.addTickListener(killAura);
+            AutoClickerChecks clicker = new AutoClickerChecks(CheckConfig::defaults, v -> {
+                if (listAttacks) {
+                    System.out.println("  VIOLATION " + v);
+                }
+            });
+            ctx.addTickListener(clicker);
             long records = reader.replay(new ConnectionEventsTee(counter, ctx));
             double seconds = (counter.lastNanos - counter.firstNanos) / 1e9;
 
@@ -91,7 +98,7 @@ public final class TraceReport {
             StringBuilder line = new StringBuilder("checks (default settings) over " + checks.evaluatedAttacks()
                     + " evaluated attacks:");
             for (CheckType t : CheckType.values()) {
-                if (t.family().equals("Timer") || t.family().equals("KillAura")) {
+                if (t.family().equals("Timer") || t.family().equals("KillAura") || AutoClickerChecks.judges(t)) {
                     continue;
                 }
                 line.append(String.format(" %s failed %d / violations %d;", t.id(), checks.failedAttacks(t),
@@ -114,6 +121,14 @@ public final class TraceReport {
             aura.append(String.format(" off-step combat rotations %d, mouse step %.5f deg", killAura.failedRotations(),
                     killAura.mouseStep()));
             System.out.println(aura);
+            StringBuilder click = new StringBuilder(String.format("clicks %d over %d ticks: max %d in 1 s, max %.1f/s "
+                            + "over 5 s; AutoClickerA failed %d / violations %d; intervals (ticks:count)",
+                    clicker.clicks(), clicker.ticks(), clicker.maxSecondClicks(), clicker.maxWindowCps(),
+                    clicker.failures(CheckType.AUTOCLICKER_A), clicker.violations(CheckType.AUTOCLICKER_A)));
+            for (int i = 0; i <= 8; i++) {
+                click.append(' ').append(i).append(':').append(clicker.interval(i));
+            }
+            System.out.println(click);
         }
     }
 

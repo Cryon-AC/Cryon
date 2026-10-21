@@ -8,6 +8,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
+import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.combat.AttackListener;
@@ -172,7 +173,8 @@ final class Diagnostics implements CommandExecutor {
         }
         StringBuilder line = new StringBuilder(" " + combat.evaluatedAttacks() + " attacks checked:");
         for (CheckType type : CheckType.values()) {
-            if (type.family().equals("Timer") || type.family().equals("KillAura") || LagChecks.judges(type)) {
+            if (type.family().equals("Timer") || type.family().equals("KillAura") || LagChecks.judges(type)
+                    || AutoClickerChecks.judges(type)) {
                 continue;
             }
             line.append(String.format(" %s %d failed / %d flags (buffer %.2f);", type.id(),
@@ -211,6 +213,14 @@ final class Diagnostics implements CommandExecutor {
                 }
             }
             sender.sendMessage(ChatColor.GRAY + b.toString());
+        }
+        AutoClickerChecks clicker = session.autoClickerChecks();
+        if (clicker != null) {
+            sender.sendMessage(ChatColor.GRAY + String.format(
+                    " %d clicks: max %d in 1 s, max %.1f/s over 5 s; AutoClickerA %d failed / %d flags (buffer %.2f)",
+                    clicker.clicks(), clicker.maxSecondClicks(), clicker.maxWindowCps(),
+                    clicker.failures(CheckType.AUTOCLICKER_A), clicker.violations(CheckType.AUTOCLICKER_A),
+                    clicker.buffer(CheckType.AUTOCLICKER_A)));
         }
         WallChecks walls = session.wallChecks();
         if (walls != null) {

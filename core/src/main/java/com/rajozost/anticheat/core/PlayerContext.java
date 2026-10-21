@@ -37,6 +37,14 @@ public final class PlayerContext implements ConnectionEvents {
     private static final int ROTATION_CAPACITY = 16;
     /** X, Y and Z bits of the S08 relative-flags field. */
     private static final int RELATIVE_POSITION_FLAGS = 0x07;
+    /** C07 actions START_DESTROY_BLOCK, ABORT_DESTROY_BLOCK, STOP_DESTROY_BLOCK. */
+    private static final int DIG_START = 0;
+    private static final int DIG_ABORT = 1;
+    private static final int DIG_FINISH = 2;
+    /** C08 face of an item use without a block; it does not swing. */
+    private static final int USE_ITEM_FACE = 255;
+    /** blockHitDelay (5) plus one tick of packet order slack. */
+    private static final int DIG_SWING_TICKS = 6;
 
     private final UUID uuid;
     private final String name;
@@ -91,6 +99,12 @@ public final class PlayerContext implements ConnectionEvents {
     private boolean swingArmed;
     /** A sneak/sprint C0B arrived in the current client tick. */
     private boolean entityActionThisTick;
+    /** Left clicks (arm swings that are not part of digging or placing) since the previous tick-ending flying. */
+    private int clicksThisTick;
+    private boolean digging;
+    /** Client ticks since the last digging packet; swings this close to one are block hits, not clicks. */
+    private int ticksSinceDig = Integer.MAX_VALUE;
+    private boolean placeSwingPending;
 
     public PlayerContext(UUID uuid, String name) {
         this.uuid = uuid;
@@ -178,6 +192,11 @@ public final class PlayerContext implements ConnectionEvents {
             for (TickListener listener : tickListeners) {
                 listener.onClientTick(this, nanos);
             }
+            clicksThisTick = 0;
+            placeSwingPending = false;
+            if (ticksSinceDig < Integer.MAX_VALUE) {
+                ticksSinceDig++;
+            }
         }
     }
 
@@ -206,14 +225,31 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void clientSwing(long nanos) {
         swingArmed = true;
+        if (placeSwingPending) {
+            // rightClickMouse() swings right after a successful C08 placement.
+            placeSwingPending = false;
+        } else if (!digging && ticksSinceDig > DIG_SWING_TICKS) {
+            clicksThisTick++;
+        }
     }
 
     @Override
     public void clientDigging(long nanos, int action) {
+        // Holding the button on a block swings every tick (sendClickBlockToController), also through the 5-tick
+        // blockHitDelay after a break and when instant-breaking a block per tick (a new START each tick).
+        ticksSinceDig = 0;
+        if (action == DIG_START) {
+            digging = true;
+        } else if (action == DIG_ABORT || action == DIG_FINISH) {
+            digging = false;
+        }
     }
 
     @Override
     public void clientBlockPlace(long nanos, int face) {
+        if (face != USE_ITEM_FACE) {
+            placeSwingPending = true;
+        }
     }
 
     @Override
@@ -577,6 +613,11 @@ public final class PlayerContext implements ConnectionEvents {
      */
     public boolean cameraAwayThisTick() {
         return cameraAwayThisTick;
+    }
+
+    /** Valid during {@link TickListener} callbacks: left clicks of this tick, without digging and placing swings. */
+    public int clicksThisTick() {
+        return clicksThisTick;
     }
 
     /** Entity id of the last camera packet, or -1 if none was sent (the player's own view). */

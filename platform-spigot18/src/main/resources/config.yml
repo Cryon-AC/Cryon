@@ -104,6 +104,15 @@ checks:
     threshold: 2.5
     decay: 0.05
     margin: 0.0
+  # AutoClicker checks count left clicks per client tick (digging and placing swings excluded), so lag never changes
+  # the rate. AutoClickerA averages the last 5 s once per second: `margin` is the allowed clicks per second, a failed
+  # second adds 1-2 to the buffer, a passed second removes `decay`. See docs/checks/autoclicker.md.
+  AutoClickerA:  # clicked faster than `margin` clicks per second, averaged over 5 s
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.25
+    margin: 22.0
 
 alerts:
   # Minimum time between two chat alerts for the same player and check; 0 = every failed attack is shown.

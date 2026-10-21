@@ -31,7 +31,9 @@ public enum CheckType {
     /** The client moved up less than the vertical velocity the server set, in open air. */
     VELOCITY_A("Velocity", "A", "took less vertical knockback than sent"),
     /** No vanilla input explains the client's horizontal move after the server set its velocity, in open air. */
-    VELOCITY_B("Velocity", "B", "took less horizontal knockback than sent");
+    VELOCITY_B("Velocity", "B", "took less horizontal knockback than sent"),
+    /** Left clicks averaged over 5 s of client ticks above the configured rate. */
+    AUTOCLICKER_A("AutoClicker", "A", "clicks faster than the allowed rate");
 
     private final String family;
     private final String letter;
