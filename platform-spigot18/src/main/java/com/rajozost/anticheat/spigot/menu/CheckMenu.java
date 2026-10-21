@@ -3,6 +3,7 @@ package com.rajozost.anticheat.spigot.menu;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.shield.ShieldOption;
 import com.rajozost.anticheat.spigot.CheckService;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
@@ -38,7 +39,7 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * {@code /ac menu}: chest GUI over {@link CheckService} (design §5.J). Main page lists check families, a family page
  * has enabled/alerts toggles and sensitivity presets per sub-check, the global page holds auto-ban (stored, not
- * active yet), the ban command template and the alert cooldown. Runs on the main thread only and never touches check
+ * active yet), the ban command template and the alert cooldown, the anti-ESP page one toggle per shield option. Runs on the main thread only and never touches check
  * state: every change goes through {@link CheckService}, which saves {@code config.yml} and swaps the config.
  */
 public final class CheckMenu implements Listener {
@@ -102,7 +103,7 @@ public final class CheckMenu implements Listener {
 
     // ---- pages ----------------------------------------------------------------------------------------------------
 
-    private enum Kind { MAIN, FAMILY, GLOBAL }
+    private enum Kind { MAIN, FAMILY, GLOBAL, SHIELD }
 
     private static final class Page implements InventoryHolder {
         final Kind kind;
@@ -123,7 +124,8 @@ public final class CheckMenu implements Listener {
     private void show(Player player, Page page) {
         int size = page.kind == Kind.FAMILY ? 36 : 27;
         String title = page.kind == Kind.MAIN ? "AntiCheat"
-                : page.kind == Kind.GLOBAL ? "AntiCheat: Global" : "AntiCheat: " + page.family;
+                : page.kind == Kind.GLOBAL ? "AntiCheat: Global"
+                : page.kind == Kind.SHIELD ? "AntiCheat: Anti-ESP" : "AntiCheat: " + page.family;
         page.inventory = Bukkit.createInventory(page, size, title);
         render(page);
         player.openInventory(page.inventory);
@@ -138,6 +140,9 @@ public final class CheckMenu implements Listener {
             case FAMILY:
                 renderFamily(page.inventory, page.family);
                 break;
+            case SHIELD:
+                renderShield(page.inventory);
+                break;
             default:
                 renderGlobal(page.inventory);
                 break;
@@ -147,6 +152,7 @@ public final class CheckMenu implements Listener {
     // Main: families in row 2, global settings and close in row 3.
     private static final int MAIN_FIRST_FAMILY = 10;
     private static final int MAIN_GLOBAL = 22;
+    private static final int MAIN_SHIELD = 24;
     private static final int CLOSE_27 = 26;
 
     private void renderMain(Inventory inv) {
@@ -174,6 +180,17 @@ public final class CheckMenu implements Listener {
                                 + " (not active yet)",
                         ChatColor.GRAY + "Alert cooldown: " + ChatColor.WHITE + checks.alertCooldownMillis() + " ms",
                         "", ChatColor.YELLOW + "Click: " + ChatColor.GRAY + "open")));
+        List<String> shieldLore = new ArrayList<>();
+        shieldLore.add(ChatColor.GRAY + "Hide other players' health, effects,");
+        shieldLore.add(ChatColor.GRAY + "gear details and names from cheats.");
+        shieldLore.add("");
+        for (ShieldOption option : ShieldOption.values()) {
+            shieldLore.add((checks.shield().get(option) ? ChatColor.GREEN + "ON  " : ChatColor.RED + "OFF ")
+                    + ChatColor.WHITE + option.key());
+        }
+        shieldLore.add("");
+        shieldLore.add(ChatColor.YELLOW + "Click: " + ChatColor.GRAY + "open");
+        inv.setItem(MAIN_SHIELD, item(Material.EYE_OF_ENDER, 0, ChatColor.AQUA + "Anti-ESP", shieldLore));
         inv.setItem(CLOSE_27, close());
     }
 
@@ -251,6 +268,34 @@ public final class CheckMenu implements Listener {
         inv.setItem(CLOSE_27, close());
     }
 
+    // Anti-ESP: one toggle per option in row 2; navigation in row 3.
+    private static final int SHIELD_FIRST = 9 + 1;
+    private static final int SHIELD_BACK = 18;
+
+    private void renderShield(Inventory inv) {
+        ShieldOption[] options = ShieldOption.values();
+        for (int i = 0; i < options.length && i < 7; i++) {
+            ShieldOption option = options[i];
+            boolean on = checks.shield().get(option);
+            List<String> lore = new ArrayList<>();
+            lore.add(ChatColor.GRAY + option.description() + ".");
+            lore.add(ChatColor.DARK_GRAY + "anti-esp." + option.key() + " (default "
+                    + (option.defaultValue() ? "on" : "off") + ")");
+            if (option == ShieldOption.NAMES) {
+                lore.add(ChatColor.RED + "Applies to players who join afterwards.");
+                lore.add(ChatColor.RED + "Legit players see pseudonyms too.");
+            } else if (option == ShieldOption.SHOW_REAL_NAME_IN_TAB) {
+                lore.add(ChatColor.RED + "Makes the name spoof bypassable.");
+            }
+            lore.add("");
+            lore.add(ChatColor.YELLOW + "Click: " + ChatColor.GRAY + "turn " + (on ? "off" : "on"));
+            inv.setItem(SHIELD_FIRST + i, item(Material.INK_SACK, on ? 10 : 8, ChatColor.WHITE + option.key() + ": "
+                    + onOff(on), lore));
+        }
+        inv.setItem(SHIELD_BACK, back());
+        inv.setItem(CLOSE_27, close());
+    }
+
     // ---- clicks ---------------------------------------------------------------------------------------------------
 
     @EventHandler(priority = EventPriority.LOWEST)
@@ -279,6 +324,9 @@ public final class CheckMenu implements Listener {
             case FAMILY:
                 clickFamily(player, page, slot, event.getClick());
                 break;
+            case SHIELD:
+                clickShield(player, slot);
+                break;
             default:
                 clickGlobal(player, slot, event.getClick());
                 break;
@@ -300,6 +348,10 @@ public final class CheckMenu implements Listener {
         }
         if (slot == MAIN_GLOBAL) {
             later(() -> show(player, new Page(Kind.GLOBAL, null)));
+            return;
+        }
+        if (slot == MAIN_SHIELD) {
+            later(() -> show(player, new Page(Kind.SHIELD, null)));
             return;
         }
         int index = slot - MAIN_FIRST_FAMILY;
@@ -360,6 +412,27 @@ public final class CheckMenu implements Listener {
             default:
                 break;
         }
+    }
+
+    private void clickShield(Player player, int slot) {
+        if (slot == SHIELD_BACK) {
+            later(() -> open(player));
+            return;
+        }
+        if (slot == CLOSE_27) {
+            later(player::closeInventory);
+            return;
+        }
+        int index = slot - SHIELD_FIRST;
+        ShieldOption[] options = ShieldOption.values();
+        if (index < 0 || index >= options.length || index >= 7) {
+            return;
+        }
+        ShieldOption option = options[index];
+        boolean value = !checks.shield().get(option);
+        checks.setShield(option, value, player.getName());
+        player.sendMessage(prefix() + "Anti-ESP " + option.key() + " " + onOff(value)
+                + (option == ShieldOption.NAMES ? ChatColor.GRAY + " (for players who join from now on)" : ""));
     }
 
     private void clickGlobal(Player player, int slot, ClickType click) {

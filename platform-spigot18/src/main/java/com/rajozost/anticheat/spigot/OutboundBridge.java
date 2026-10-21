@@ -44,6 +44,9 @@ import com.rajozost.anticheat.core.check.wall.BlockSync;
  * transaction sequence at the time they were written. So are camera packets onto another entity, in the session's
  * {@link com.rajozost.anticheat.core.check.CameraWatch}: the client sends no flying packets while it looks through
  * another entity.
+ *
+ * <p>Last, every packet goes through the {@link EspShield}, which may rewrite or drop what it says about other
+ * players. It runs after everything above, so the core always sees the real values.
  */
 final class OutboundBridge implements PacketListener {
 
@@ -51,9 +54,11 @@ final class OutboundBridge implements PacketListener {
     private static final ClientVersion CLIENT = ClientVersion.V_1_8;
 
     private final SessionRegistry sessions;
+    private final EspShield shield;
 
-    OutboundBridge(SessionRegistry sessions) {
+    OutboundBridge(SessionRegistry sessions, EspShield shield) {
         this.sessions = sessions;
+        this.shield = shield;
     }
 
     @Override
@@ -187,6 +192,7 @@ final class OutboundBridge implements PacketListener {
         } else if (type == PacketType.Play.Server.KEEP_ALIVE) {
             sink.serverKeepAlive(now, new WrapperPlayServerKeepAlive(event).getId());
         }
+        shield.onPacketSend(event, session, type);
     }
 
     private static void blockChanged(Session session, int x, int y, int z, long now) {

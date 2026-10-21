@@ -1,0 +1,68 @@
+# Anti-ESP / anti-Nametags (packet spoofing)
+
+Code: pure decisions in `core/.../shield` (`MetadataSpoof`, `EquipmentSpoof`, `Pseudonyms`, `PlayerEntities`,
+`ShieldSettings`), packet rewriting in `platform-spigot18/.../EspShield`, called by `OutboundBridge`.
+
+This is not a check: nothing is detected or alerted. Every client is told less about **other players**, so ESP,
+Nametags, ArmorHUD and health-display modules of cheat clients have nothing useful to show. Vanilla clients look the
+same, except where noted below.
+
+## What is rewritten
+
+Only packets about entities this client was sent as players (`S0C SpawnPlayer`, Citizens NPCs included), and never
+the client's own entity. Mobs, horses, armor stands and the client's own health (`S06 UpdateHealth`) are never
+touched.
+
+| Option (`anti-esp.`) | Default | Packets | What the client gets |
+|---|---|---|---|
+| `health` | on | `S1C EntityMetadata`, metadata in `S0C` | Health (index 6) is always 20.0. A player at or below 0 keeps the real value, so the death animation plays. Absorption (17) is 0. |
+| `effects` | on | `S1D EntityEffect`, `S1E RemoveEntityEffect`, metadata | Effect packets are dropped; potion particle color (7) and ambient flag (8) are 0. Index 0 (flags, invisibility) is untouched. |
+| `equipment` | on | `S04 EntityEquipment` | Armor and held item keep their type. Items with durability are sent undamaged; for other items the damage value is the variant (wool color, potion type, notch apple, skull type) and is kept. All NBT goes except `display.color` (dyed leather, so team armor still looks right), `SkullOwner` (worn heads) and `BlockEntityTag` (banner patterns). |
+| `keep-glint` | on | with `equipment` | An item that had `ench` or `StoredEnchantments` gets one dummy enchantment (id 0, level 1) so it still glints. Off: no glint, and enchanted gear cannot be told apart at all. |
+| `names` | off | `S38 PlayerInfo` (add), `S3E Teams` (modes 0, 3, 4), `S3C UpdateScore` | Other connected players are added under a pseudonym (`Player` + 6 random characters): same UUID and skin. Team member lists and score holders that name an online player are rewritten to the same pseudonym, so team colors, prefixes, hidden nametags and below-name scores keep working. |
+| `show-real-name-in-tab` | off | with `names` | The tab entry's display name is set to the real name (only when the server set none). |
+
+Defaults: health, effects and equipment (with glint) change nothing a vanilla player can see on another player,
+except that other players' potion particles disappear. Names change what legitimate players see, so they are off.
+
+### Pseudonyms
+
+- Per viewer: two clients see the same player under different names, so colluding cheaters cannot share a table.
+- Stable for the viewer's session, keyed by the target's UUID (a player who rejoins keeps its pseudonym).
+- At most 16 characters, unique per viewer, never the name of a player online when it is assigned.
+- The viewer's own entry, NPCs and fake tab entries (UUIDs without a connection) keep their names.
+- `names` is read when a client logs in and kept for the whole connection: switching it only affects players who
+  join afterwards. A client that mixed real names and pseudonyms would lose its team colors.
+
+## Ordering and threads
+
+`OutboundBridge` runs at PacketEvents MONITOR priority (after every other plugin) and feeds the core first; the shield
+runs at the end of the same call. Checks, traces and `/ac debug` therefore always see the real values.
+
+PacketEvents decodes the bytes being sent to one connection, so every connection rewrites its own copy: a packet the
+server broadcasts to many trackers is never shared, and the server's packet object is never modified. A packet is
+re-encoded only when something actually changed; metadata, equipment and effect packets are skipped after reading
+just their entity id when it is not a player. All state (player entity ids, pseudonyms) belongs to the viewer's
+network thread; the name lookup (`SessionRegistry.onlineUuid`) is a concurrent map. No Bukkit API is used. If a packet
+cannot be rewritten it is sent unchanged and the error is logged once.
+
+## Known leaks and gotchas
+
+- **Positions are not hidden.** Box/tracer ESP still works: every tracked player's position is sent. Hiding it would
+  need server-side visibility culling (not sending players the client cannot see), which this does not do.
+- **Below-name / tab health objectives.** A scoreboard objective showing health (`/scoreboard objectives add hp health`,
+  display slot `belowName` or `list`) sends the real health as a score. Remove such objectives if health matters.
+- **Max health** (`S20 UpdateAttributes`, `generic.maxHealth`) is still sent.
+- **Names leak through chat, death and kill messages, `/msg`, tab-complete** (`S3A`) and any plugin message that
+  contains them. The shield does not touch chat. Players typing a pseudonym into a command get "player not found".
+- **The name spoof is all or nothing**: legitimate players see pseudonyms too, in nametags and the tab list. The tab
+  list sorts by team then name, so players inside a team appear in random order.
+- **`show-real-name-in-tab` defeats the spoof**: the tab list maps UUID to the real name, and a cheat can read it (or
+  look the UUID up at Mojang). The tab entry also loses its team color when a display name is set.
+- Tab plugins that set display names containing the real name leak it the same way.
+- A team packet that names a player before that player is online (some plugins pre-create teams) is not rewritten.
+  NPC names are never spoofed, so plugins that hide NPC nametags through teams keep working.
+- `keep-glint` tells a cheat "this item is enchanted" (but not with what).
+- Damage values of non-damageable items are kept: a held potion still shows its type (needed for rendering).
+- Equipment is only rewritten for players; armor stands holding gear are untouched.
+- Clients joining through ViaVersion get the same rewrite (the shield works on the 1.8 packet). Not yet tested live.

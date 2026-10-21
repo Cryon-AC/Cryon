@@ -116,6 +116,27 @@ mitigation:
   # ever removes cheated hits. Needs ReachB enabled; its margin applies.
   cancel-impossible-hits: false
 
+anti-esp:
+  # Rewrites what each client is told about OTHER players (never mobs, never the player itself), so ESP, Nametags
+  # and ArmorHUD cheats learn nothing useful. Checks still see the real values. Positions are not hidden. See
+  # docs/checks/anti-esp.md for what still leaks.
+  # Others' health is always sent as 20 (dead players keep their real health) and their absorption as 0.
+  health: true
+  # Others' potion effects are not sent and their potion particles are cleared (others' particles disappear).
+  effects: true
+  # Others' armor and held item: durability, enchantments, names, lore and attributes are removed. Item type,
+  # variants (wool color, potion type), dyed leather color, skull skins and banner patterns stay.
+  equipment: true
+  # With equipment: enchanted items keep their glint (sent with one dummy enchantment instead of the real ones).
+  keep-glint: true
+  # Other players are shown under a per-viewer pseudonym (nametag, tab list, teams and scores are kept consistent).
+  # Legitimate players see the pseudonyms too; chat, kill messages and tab-complete still use real names. Applies
+  # to players who join after the change.
+  names: false
+  # With names: the tab list shows the real name. This makes the name spoof pointless (a cheat can read the tab
+  # list, or look up the UUID), so leave it off unless the pseudonyms confuse your players.
+  show-real-name-in-tab: false
+
 punishment:
   # Not active yet: nothing is punished even when this is true. Stored for when punishment is added.
   auto-ban: false
