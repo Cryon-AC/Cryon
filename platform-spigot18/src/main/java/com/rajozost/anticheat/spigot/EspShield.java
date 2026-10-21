@@ -5,6 +5,8 @@ import com.github.retrooper.packetevents.netty.buffer.ByteBufHelper;
 import com.github.retrooper.packetevents.protocol.entity.data.EntityData;
 import com.github.retrooper.packetevents.protocol.entity.data.EntityDataType;
 import com.github.retrooper.packetevents.protocol.item.ItemStack;
+import com.github.retrooper.packetevents.protocol.item.type.ItemType;
+import com.github.retrooper.packetevents.protocol.item.type.ItemTypes;
 import com.github.retrooper.packetevents.protocol.nbt.NBT;
 import com.github.retrooper.packetevents.protocol.nbt.NBTCompound;
 import com.github.retrooper.packetevents.protocol.nbt.NBTList;
@@ -12,12 +14,15 @@ import com.github.retrooper.packetevents.protocol.nbt.NBTShort;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
 import com.github.retrooper.packetevents.protocol.player.Equipment;
+import com.github.retrooper.packetevents.protocol.player.EquipmentSlot;
 import com.github.retrooper.packetevents.protocol.player.UserProfile;
 import com.github.retrooper.packetevents.util.adventure.AdventureSerializer;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerDestroyEntities;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityEffect;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityEquipment;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityMetadata;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerInfo;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerRemoveEntityEffect;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnPlayer;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerTeams;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateScore;
@@ -117,14 +122,19 @@ final class EspShield {
                     event.markForReEncode(true);
                 }
             }
-        } else if (type == PacketType.Play.Server.ENTITY_EFFECT
-                || type == PacketType.Play.Server.REMOVE_ENTITY_EFFECT) {
-            if (s.effects() && players.isOtherPlayer(peekEntityId(event), self)) {
+        } else if (type == PacketType.Play.Server.ENTITY_EFFECT) {
+            // OutboundBridge has already decoded effects (the buffer is consumed), so the wrapper is reused here.
+            if (s.effects() && players.isOtherPlayer(new WrapperPlayServerEntityEffect(event).getEntityId(), self)) {
+                event.setCancelled(true);
+            }
+        } else if (type == PacketType.Play.Server.REMOVE_ENTITY_EFFECT) {
+            if (s.effects()
+                    && players.isOtherPlayer(new WrapperPlayServerRemoveEntityEffect(event).getEntityId(), self)) {
                 event.setCancelled(true);
             }
         } else if (type == PacketType.Play.Server.ENTITY_EQUIPMENT) {
             if (s.equipment() && players.isOtherPlayer(peekEntityId(event), self)) {
-                equipment(event, new WrapperPlayServerEntityEquipment(event), s.keepGlint());
+                equipment(event, new WrapperPlayServerEntityEquipment(event), s.keepGlint(), s.leatherArmor());
             }
         } else if (type == PacketType.Play.Server.PLAYER_INFO) {
             if (session.spoofNames()) {
@@ -148,10 +158,14 @@ final class EspShield {
     }
 
     /**
-     * The leading var-int entity id of a 1.8 metadata, equipment or effect packet, read without decoding the rest:
-     * most of these packets are about mobs and are left alone. The reader index is restored.
+     * The leading var-int entity id of a 1.8 metadata or equipment packet, read without decoding the rest: most of
+     * these packets are about mobs and are left alone. The reader index is restored. Only valid while no wrapper has
+     * read the buffer yet (a wrapper leaves the reader index at the end); -1 otherwise.
      */
     private static int peekEntityId(PacketSendEvent event) {
+        if (event.getLastUsedWrapper() != null) {
+            return -1;
+        }
         Object buf = event.getByteBuf();
         int start = ByteBufHelper.readerIndex(buf);
         try {
@@ -200,13 +214,14 @@ final class EspShield {
 
     // ---- equipment ------------------------------------------------------------------------------------------------
 
-    private static void equipment(PacketSendEvent event, WrapperPlayServerEntityEquipment packet, boolean keepGlint) {
+    private static void equipment(PacketSendEvent event, WrapperPlayServerEntityEquipment packet, boolean keepGlint,
+                                  boolean leatherArmor) {
         List<Equipment> items = packet.getEquipment();
         List<Equipment> out = new ArrayList<>(items.size());
         boolean changed = false;
         for (Equipment e : items) {
             ItemStack item = e.getItem();
-            ItemStack stripped = strip(item, keepGlint);
+            ItemStack stripped = strip(item, keepGlint, leatherArmor && e.getSlot() != EquipmentSlot.MAIN_HAND);
             changed |= stripped != item;
             out.add(new Equipment(e.getSlot(), stripped));
         }
@@ -217,9 +232,19 @@ final class EspShield {
     }
 
     /** The stripped copy of an item, or the item itself when stripping changes nothing. */
-    private static ItemStack strip(ItemStack item, boolean keepGlint) {
+    private static ItemStack strip(ItemStack item, boolean keepGlint, boolean leatherArmor) {
         if (item == null || item.isEmpty()) {
             return item;
+        }
+        ItemType type = item.getType();
+        if (leatherArmor) {
+            // Through Object: ResourceLocation's Adventure supertype is not on the compile classpath.
+            Object name = type.getName();
+            String leather = EquipmentSpoof.leatherFor(String.valueOf(name));
+            ItemType disguise = leather(leather);
+            if (disguise != null) {
+                type = disguise;
+            }
         }
         int damage = EquipmentSpoof.damage(item.getType().getMaxDurability(), item.getLegacyData());
         NBTCompound tag = item.getNBT();
@@ -256,17 +281,35 @@ final class EspShield {
         }
         NBTCompound next = stripped.isEmpty() ? null : stripped;
         NBTCompound before = tag == null || tag.isEmpty() ? null : tag;
-        if (damage == item.getLegacyData() && Objects.equals(before, next)) {
+        if (type == item.getType() && damage == item.getLegacyData() && Objects.equals(before, next)) {
             return item;
         }
         return ItemStack.builder()
-                .type(item.getType())
+                .type(type)
                 .amount(item.getAmount())
                 .legacyData(damage)
                 .nbt(next)
                 .version(item.getVersion())
                 .registryHolder(item.getRegistryHolder())
                 .build();
+    }
+
+    private static ItemType leather(String name) {
+        if (name == null) {
+            return null;
+        }
+        switch (name) {
+            case "minecraft:leather_helmet":
+                return ItemTypes.LEATHER_HELMET;
+            case "minecraft:leather_chestplate":
+                return ItemTypes.LEATHER_CHESTPLATE;
+            case "minecraft:leather_leggings":
+                return ItemTypes.LEATHER_LEGGINGS;
+            case "minecraft:leather_boots":
+                return ItemTypes.LEATHER_BOOTS;
+            default:
+                return null;
+        }
     }
 
     private static boolean nonEmptyList(NBTCompound tag, String name) {

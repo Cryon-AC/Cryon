@@ -19,6 +19,7 @@ touched.
 | `effects` | on | `S1D EntityEffect`, `S1E RemoveEntityEffect`, metadata | Effect packets are dropped; potion particle color (7) and ambient flag (8) are 0. Index 0 (flags, invisibility) is untouched. |
 | `equipment` | on | `S04 EntityEquipment` | Armor and held item keep their type. Items with durability are sent undamaged; for other items the damage value is the variant (wool color, potion type, notch apple, skull type) and is kept. All NBT goes except `display.color` (dyed leather, so team armor still looks right), `SkullOwner` (worn heads) and `BlockEntityTag` (banner patterns). |
 | `keep-glint` | on | with `equipment` | An item that had `ench` or `StoredEnchantments` gets one dummy enchantment (id 0, level 1) so it still glints. Off: no glint, and enchanted gear cannot be told apart at all. |
+| `leather-armor` | on | with `equipment` | Chainmail, iron, gold and diamond armor pieces (not the held item) are sent as the matching leather piece, so the armor tier is hidden. Legit players see leather too. |
 | `names` | off | `S38 PlayerInfo` (add), `S3E Teams` (modes 0, 3, 4), `S3C UpdateScore` | Other connected players are added under a pseudonym (`Player` + 6 random characters): same UUID and skin. Team member lists and score holders that name an online player are rewritten to the same pseudonym, so team colors, prefixes, hidden nametags and below-name scores keep working. |
 | `show-real-name-in-tab` | off | with `names` | The tab entry's display name is set to the real name (only when the server set none). |
 
@@ -66,3 +67,9 @@ cannot be rewritten it is sent unchanged and the error is logged once.
 - Damage values of non-damageable items are kept: a held potion still shows its type (needed for rendering).
 - Equipment is only rewritten for players; armor stands holding gear are untouched.
 - Clients joining through ViaVersion get the same rewrite (the shield works on the 1.8 packet). Not yet tested live.
+
+## Fixed after the first live test (2026-10-21)
+
+- Effects were still visible: `OutboundBridge` decodes effect packets first, which consumes the buffer, so the
+  entity-id peek read past the end and the shield gave up. Effect packets now reuse the decoded wrapper.
+- Armor tier was still visible by design; `leather-armor` now hides it.

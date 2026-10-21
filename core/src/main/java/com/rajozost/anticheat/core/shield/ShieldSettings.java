@@ -43,6 +43,10 @@ public final class ShieldSettings {
         return get(ShieldOption.KEEP_GLINT);
     }
 
+    public boolean leatherArmor() {
+        return get(ShieldOption.LEATHER_ARMOR);
+    }
+
     public boolean names() {
         return get(ShieldOption.NAMES);
     }

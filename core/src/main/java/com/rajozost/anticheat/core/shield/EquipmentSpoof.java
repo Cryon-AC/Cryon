@@ -45,4 +45,24 @@ public final class EquipmentSpoof {
     public static boolean glint(boolean enchanted, boolean keepGlint) {
         return enchanted && keepGlint;
     }
+
+    /**
+     * The leather piece sent instead of armor item {@code key} (a 1.8 item name such as {@code diamond_helmet},
+     * namespace optional), or null when the item is not chainmail, iron, gold or diamond armor. Pumpkins, skulls and
+     * leather armor itself pass through.
+     */
+    public static String leatherFor(String key) {
+        String name = key.startsWith("minecraft:") ? key.substring("minecraft:".length()) : key;
+        int split = name.indexOf('_');
+        if (split < 0) {
+            return null;
+        }
+        String material = name.substring(0, split);
+        String piece = name.substring(split + 1);
+        boolean armorMaterial = material.equals("chainmail") || material.equals("iron") || material.equals("golden")
+                || material.equals("gold") || material.equals("diamond");
+        boolean armorPiece = piece.equals("helmet") || piece.equals("chestplate") || piece.equals("leggings")
+                || piece.equals("boots");
+        return armorMaterial && armorPiece ? "minecraft:leather_" + piece : null;
+    }
 }

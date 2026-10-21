@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class EquipmentSpoofTest {
@@ -41,5 +42,22 @@ class EquipmentSpoofTest {
         assertTrue(EquipmentSpoof.glint(true, true));
         assertFalse(EquipmentSpoof.glint(true, false));
         assertFalse(EquipmentSpoof.glint(false, true));
+    }
+
+    @Test
+    void armorTiersBecomeLeather() {
+        assertEquals("minecraft:leather_helmet", EquipmentSpoof.leatherFor("minecraft:diamond_helmet"));
+        assertEquals("minecraft:leather_chestplate", EquipmentSpoof.leatherFor("iron_chestplate"));
+        assertEquals("minecraft:leather_leggings", EquipmentSpoof.leatherFor("minecraft:golden_leggings"));
+        assertEquals("minecraft:leather_boots", EquipmentSpoof.leatherFor("minecraft:chainmail_boots"));
+    }
+
+    @Test
+    void otherItemsAreNotDisguised() {
+        assertNull(EquipmentSpoof.leatherFor("minecraft:leather_helmet"));
+        assertNull(EquipmentSpoof.leatherFor("minecraft:diamond_sword"));
+        assertNull(EquipmentSpoof.leatherFor("minecraft:pumpkin"));
+        assertNull(EquipmentSpoof.leatherFor("minecraft:skull"));
+        assertNull(EquipmentSpoof.leatherFor("minecraft:iron_horse_armor"));
     }
 }
