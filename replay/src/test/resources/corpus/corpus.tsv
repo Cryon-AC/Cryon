@@ -40,3 +40,8 @@ killaura-aimassist-lag75.actrace	cheat	HitboxA	Vape v4 KillAura with Aim Assist 
 backtrack-vape-latency0-100.actrace	cheat	BacktrackA	Vape v4 Backtrack, Latency 0-100, 223 hits, 56 s with only 6 s out of combat (judged late); RTT 114 ms
 lagrange-drip-delay302.actrace	cheat	BacktrackA,FakeLagA	Drip Lite LagRange, Delay 302, 280 hits; RTT 16 ms
 legit-drop4-alfa.actrace	legit	-	vs delta002, Clumsy Drop 4% only, 191 hits; BacktrackA failed 83x before the calm baseline
+legit-lag75-alfa-02.actrace	legit	-	vs delta002, Clumsy Lag 75 (~180 ms), 249 hits
+legit-lag75-delta002-02.actrace	legit	-	the opponent's side of the same fight, ~173 ms, 314 hits
+legit-drop4-delta002.actrace	legit	-	vs alfa, Clumsy Drop 4% only, 482 hits
+aimassist-vape-adaptive-closest.actrace	pending	-	Vape v4 Aim Assist only (Adaptive, speed 10/10, target area Closest), 186 hits; whole mouse steps; once failed ReachB (nearest point measured to the tight box)
+killaura-vape-angle25-aimassist.actrace	cheat	HitboxA	Vape v4 KillAura max angle 25, range 3, plus Aim Assist Adaptive 10/10, 517 hits

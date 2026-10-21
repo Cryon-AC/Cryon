@@ -82,6 +82,8 @@ public final class PlayerContext implements ConnectionEvents {
     private final double[] teleportX = new double[TELEPORT_CAPACITY];
     private final double[] teleportY = new double[TELEPORT_CAPACITY];
     private final double[] teleportZ = new double[TELEPORT_CAPACITY];
+    // Further identical teleports (same position, no transaction between) folded into an entry; each gets an answer.
+    private final int[] teleportRepeats = new int[TELEPORT_CAPACITY];
     private int teleportCount;
 
     private long unansweredTeleports;
@@ -155,7 +157,11 @@ public final class PlayerContext implements ConnectionEvents {
             if (latency.ackedSequence() >= teleportSeqs[0]
                     && x == teleportX[0] && y == teleportY[0] && z == teleportZ[0]) {
                 teleportAnswer = true;
-                removeFirstTeleport();
+                if (teleportRepeats[0] > 0) {
+                    teleportRepeats[0]--;
+                } else {
+                    removeFirstTeleport();
+                }
             }
         }
 
@@ -242,8 +248,8 @@ public final class PlayerContext implements ConnectionEvents {
             // A transaction written after a teleport is answered after the teleport answer (TCP keeps the order).
             // If that answer never matched, the client did not answer as vanilla does; stop waiting for it.
             while (teleportCount > 0 && latency.ackedSequence() > teleportSeqs[0]) {
+                unansweredTeleports += 1 + teleportRepeats[0];
                 removeFirstTeleport();
-                unansweredTeleports++;
             }
         }
     }
@@ -300,9 +306,18 @@ public final class PlayerContext implements ConnectionEvents {
             self.reset();
             return;
         }
+        int last = teleportCount - 1;
+        if (last >= 0 && teleportSeqs[last] == latency.sentSequence()
+                && teleportX[last] == x && teleportY[last] == y && teleportZ[last] == z) {
+            // A plugin that keeps setting the player back can send dozens in one burst (a player stuck in a block);
+            // the client answers every one, and none of those answers may count as a tick.
+            teleportRepeats[last]++;
+            return;
+        }
         if (teleportCount == TELEPORT_CAPACITY) {
             removeFirstTeleport();
         }
+        teleportRepeats[teleportCount] = 0;
         teleportSeqs[teleportCount] = latency.sentSequence();
         teleportX[teleportCount] = x;
         teleportY[teleportCount] = y;
@@ -497,6 +512,7 @@ public final class PlayerContext implements ConnectionEvents {
         System.arraycopy(teleportX, 1, teleportX, 0, teleportCount - 1);
         System.arraycopy(teleportY, 1, teleportY, 0, teleportCount - 1);
         System.arraycopy(teleportZ, 1, teleportZ, 0, teleportCount - 1);
+        System.arraycopy(teleportRepeats, 1, teleportRepeats, 0, teleportCount - 1);
         teleportCount--;
     }
 
