@@ -16,7 +16,7 @@ public enum ShieldOption {
     KEEP_GLINT("keep-glint", true, "Keep the enchantment glint on stripped gear"),
 
     /** With {@link #EQUIPMENT}: chainmail, iron, gold and diamond armor is sent as leather, so the tier is hidden. */
-    LEATHER_ARMOR("leather-armor", true, "Show all of others' armor as leather"),
+    LEATHER_ARMOR("leather-armor", false, "Show all of others' armor as leather"),
     /** Other players get a per-viewer pseudonym instead of their name (applies to viewers who join afterwards). */
     NAMES("names", false, "Replace other players' names with pseudonyms"),
     /** With {@link #NAMES}: the tab list shows the real name. Makes the spoof bypassable through the UUID. */

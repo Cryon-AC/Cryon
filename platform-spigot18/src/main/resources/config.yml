@@ -131,7 +131,7 @@ anti-esp:
   keep-glint: true
   # With equipment: others' chainmail, iron, gold and diamond armor is shown as leather, so the armor tier is
   # hidden too (legitimate players also see leather). Pumpkins, heads and the held item are not changed.
-  leather-armor: true
+  leather-armor: false
   # Other players are shown under a per-viewer pseudonym (nametag, tab list, teams and scores are kept consistent).
   # Legitimate players see the pseudonyms too; chat, kill messages and tab-complete still use real names. Applies
   # to players who join after the change.
