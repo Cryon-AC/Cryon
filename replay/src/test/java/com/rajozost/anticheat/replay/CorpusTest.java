@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
+import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
@@ -73,6 +74,7 @@ class CorpusTest {
         LagChecks lag = new LagChecks(CheckConfig::defaults, v -> { });
         // Traces carry no blocks: judged as if in open air, which is stricter than the plugin.
         VelocityChecks velocity = new VelocityChecks(CheckConfig::defaults, v -> { });
+        AutoClickerChecks clicker = new AutoClickerChecks(CheckConfig::defaults, v -> { });
         MotionView openAir = (a, b, c, d, e, f, acked) -> true;
         int[] notOk = new int[1];
         int[] cancelled = new int[1];
@@ -99,6 +101,7 @@ class CorpusTest {
             ctx.addTickListener(velocity);
             ctx.addMotionListener(velocity);
             ctx.addTickListener((p, nanos) -> velocity.drain(openAir));
+            ctx.addTickListener(clicker);
             reader.replay(new ConnectionEventsTee(ctx, new NoOpConnectionEvents() {
                 @Override
                 public void clientAttack(long nanos, int entityId) {
@@ -122,6 +125,9 @@ class CorpusTest {
                 summary.append(String.format(" %s %d/%d", t.id(), killAura.failures(t), killAura.violations(t)));
             } else if (LagChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d", t.id(), lag.failures(t), lag.violations(t)));
+            } else if (AutoClickerChecks.judges(t)) {
+                summary.append(String.format(" %s %d/%d (max %.1f cps)", t.id(), clicker.failures(t),
+                        clicker.violations(t), clicker.maxWindowCps()));
             } else if (t != CheckType.WALL_A) {
                 summary.append(String.format(" %s %d/%d", t.id(), checks.failedAttacks(t), checks.violations(t)));
             }
@@ -146,7 +152,8 @@ class CorpusTest {
                 }
                 long failed = t.family().equals("Velocity") ? velocity.failures(t)
                         : KillAuraChecks.judges(t) ? killAura.failures(t)
-                        : LagChecks.judges(t) ? lag.failures(t) : checks.failedAttacks(t);
+                        : LagChecks.judges(t) ? lag.failures(t)
+                        : AutoClickerChecks.judges(t) ? clicker.failures(t) : checks.failedAttacks(t);
                 assertEquals(0, failed, t.id() + " failed legit play");
             }
         } else if (label.equals("cheat")) {
@@ -156,7 +163,8 @@ class CorpusTest {
                 int raised = t.family().equals("Velocity") ? velocity.violations(t)
                         : t.family().equals("Timer") ? timer.violations(t)
                         : KillAuraChecks.judges(t) ? killAura.violations(t)
-                        : LagChecks.judges(t) ? lag.violations(t) : checks.violations(t);
+                        : LagChecks.judges(t) ? lag.violations(t)
+                        : AutoClickerChecks.judges(t) ? clicker.violations(t) : checks.violations(t);
                 assertTrue(raised > 0, t.id() + " raised no violation");
             }
         }

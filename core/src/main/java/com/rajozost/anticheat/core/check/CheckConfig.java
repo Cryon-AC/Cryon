@@ -25,6 +25,12 @@ public final class CheckConfig {
      */
     public static final CheckSettings LAG_SETTINGS = new CheckSettings(true, true, 2.5D, 0.002D, 0.0D);
 
+    /**
+     * AutoClickerA judges once per second, so decay is per second, and margin is the click-rate cap in clicks per
+     * second. See {@code docs/checks/autoclicker.md}.
+     */
+    public static final CheckSettings AUTOCLICKER_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 22.0D);
+
     private final Map<CheckType, CheckSettings> settings;
 
     private CheckConfig(Map<CheckType, CheckSettings> settings) {
@@ -49,6 +55,8 @@ public final class CheckConfig {
             case BACKTRACK_A:
             case FAKELAG_A:
                 return LAG_SETTINGS;
+            case AUTOCLICKER_A:
+                return AUTOCLICKER_A_SETTINGS;
             default:
                 return DEFAULT_SETTINGS;
         }

@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
+import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
@@ -288,6 +289,9 @@ public final class CheckService implements ViolationSink {
         session.context().addAttackListener(velocity);
         session.context().addTickListener(velocity);
         session.context().addMotionListener(velocity);
+        AutoClickerChecks clicker = new AutoClickerChecks(this::config, this);
+        session.setAutoClickerChecks(clicker);
+        session.context().addTickListener(clicker);
     }
 
     // ---- violations (network threads) ------------------------------------------------------------------------------

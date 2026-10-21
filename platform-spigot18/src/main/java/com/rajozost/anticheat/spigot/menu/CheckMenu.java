@@ -553,6 +553,8 @@ public final class CheckMenu implements Listener {
                 return Material.WATCH;
             case "Velocity":
                 return Material.SLIME_BALL;
+            case "AutoClicker":
+                return Material.GOLD_SWORD;
             default:
                 return Material.PAPER;
         }
