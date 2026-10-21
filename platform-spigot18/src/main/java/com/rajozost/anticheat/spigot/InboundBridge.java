@@ -5,6 +5,7 @@ import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.event.UserDisconnectEvent;
 import com.github.retrooper.packetevents.event.UserLoginEvent;
 import com.github.retrooper.packetevents.manager.server.ServerVersion;
+import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
 import com.github.retrooper.packetevents.protocol.player.DiggingAction;
@@ -37,7 +38,18 @@ final class InboundBridge implements PacketListener {
 
     @Override
     public void onUserLogin(UserLoginEvent event) {
-        sessions.create(event.getUser());
+        Session session = sessions.create(event.getUser());
+        // The server writes JOIN_GAME before this event fires, so the session never sees it and would not know the
+        // player's own entity id (VelocityA/B judge only the player's own S12). Take it from Bukkit instead.
+        Object player = event.getPlayer();
+        if (player instanceof org.bukkit.entity.Player) {
+            int id = ((org.bukkit.entity.Player) player).getEntityId();
+            ChannelHelper.runInEventLoop(event.getUser().getChannel(), () -> {
+                if (session.context().selfEntityId() == -1) {
+                    session.sink().serverJoinGame(System.nanoTime(), id);
+                }
+            });
+        }
     }
 
     @Override
