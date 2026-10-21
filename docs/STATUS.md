@@ -5,10 +5,12 @@
 - BacktrackA (inbound holds while fighting) and FakeLagA (outbound holds and bursts while fighting) in
   `core/.../check/lag/LagChecks`, documented with measured results in `docs/checks/backtrack-fakelag.md`. New additive
   core hook `PlayerContext.TransactionListener` (every own transaction answer with its round trip).
-- Zero failures on all 5 legit corpus traces. Detected: Vape Backtrack, Drip Backtrack 100 and 250, Drip LagRange,
+- Combat-vs-calm baseline (combat hold rate must be 3x the player's calm rate) after a false BacktrackA on a legit
+  player with bad wifi. Zero failures on all legit traces, including that one (`LagTraceTest`). Detected: Vape Backtrack, Drip Backtrack 100 and 250, Drip LagRange,
   Drip FakeLag with Legit mode + Flush, Vape FakeLag Dynamic (6 of 8). Not detectable: constant-delay FakeLag (Vape
   Latency, Drip Static), which looks exactly like real ping.
-- Still needed: a legit low-ping trace with packet loss (Clumsy Drop, no Lag), live check on the test server.
+- Detection is slower with the baseline (first failure 18-63 s). Still needed: a Clumsy Drop-only legit trace, live
+  check on the test server.
 
 ## Velocity (in progress, own branch)
 

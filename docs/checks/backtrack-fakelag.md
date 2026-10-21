@@ -6,8 +6,8 @@ attack. Only native 1.8.x clients are checked.
 
 | Check | Cheats it targets | Fails when |
 |---|---|---|
-| BacktrackA | Backtrack (client sits on the server's packets, so it sees and hits the target at an old position) | the 3rd *inbound* combat hold within 20 s |
-| FakeLagA | FakeLag, LagRange, Blink (client sits on its own packets and releases them in a burst) | the 3rd *outbound* combat hold within 20 s |
+| BacktrackA | Backtrack (client sits on the server's packets, so it sees and hits the target at an old position) | the 3rd *inbound* combat hold within 20 s, at 3x the player's calm hold rate |
+| FakeLagA | FakeLag, LagRange, Blink (client sits on its own packets and releases them in a burst) | the 3rd *outbound* combat hold within 20 s, at 3x the player's calm hold rate |
 
 ## Model
 
@@ -30,9 +30,19 @@ over 2 s are freezes and belong to the timer checks (TimerB's freeze allowance).
 
 **Why a pattern and not one hold.** A single late answer proves nothing; real connections spike. What a network does
 not do is hold packets again and again, exactly while the player attacks, on a connection that otherwise answers in a
-few milliseconds. A check therefore fails only at the 3rd combat hold within 20 s; every further one fails too. Each
-failure adds `1 + min(1, excess / 200 ms)` to the buffer, each client tick removes `decay` (0.002, so 0.04 per second),
-and a failure that leaves the buffer at or above `threshold` (2.5) is confirmed. Every failure is reported.
+few milliseconds. A check therefore needs the 3rd combat hold within 20 s.
+
+**Baseline: holds must be tied to fighting.** A low-ping player on bad wifi spikes all the time, fighting or not (a
+legit trace from delta002: 10 ms floor, answers jumping 60-300 ms about once a second, 149 false failures in the first
+version). So every hold is also counted against the player's own calm rate. Time with an attack in the last second is
+combat time, the rest is calm time; holds that start out of combat are calm holds. Both counts and both times decay
+with τ = 120 s. A combat hold is judged only when the player has at least 10 s of calm time and
+`combat holds / combat time >= 3 x calm holds / calm time`. Ratio scan on the corpus: 2.0 still fails delta002 twice,
+2.5 and 3 fail no legit trace, 4 loses Drip FakeLag Flush and LagRange. 3 was chosen.
+
+Every judged combat hold fails. Each failure adds `1 + min(1, excess / 200 ms)` to the buffer, each client tick
+removes `decay` (0.002, so 0.04 per second), and a failure that leaves the buffer at or above `threshold` (2.5) is
+confirmed. Every failure is reported.
 
 The design (§5.B) planned BacktrackA as a reordering test (transactions answered before held entity moves). None of
 the real Backtrack traces reorder: replaying them with the strict transaction brackets gives 100% legitimate hits
@@ -42,30 +52,31 @@ judge timing, and why Reach cannot see these cheats (the client really had only 
 Idea sources: Grim's transaction-based latency handling and the "combat-correlated latency" signal from design §5.B.
 Grim is GPL; ideas only, no code copied.
 
-## Measured on the real corpus (2026-10-20)
+## Measured on the real corpus (2026-10-21, with baseline)
 
-`combat holds / failed / confirmed`; "first failure" is seconds from the start of the trace.
+`failed / confirmed`; "first failure" is seconds from the start of the trace.
 
 | Trace | Floor | BacktrackA | FakeLagA | First failure |
 |---|---|---|---|---|
-| legit PvP, player A | ~6 ms | 1 / 0 / 0 | 0 / 0 / 0 | none |
-| legit PvP, player B | ~6 ms | 0 / 0 / 0 | 0 / 0 / 0 | none |
-| legit vs player, 18 ms label (Clumsy ~320 ms) | ~315 ms | not judged | not judged | none |
-| legit vs player, Clumsy ~340 ms | ~175 ms | not judged | not judged | none |
-| legit, Clumsy ~200 ms, 25 min | ~166 ms | not judged | not judged | none |
-| Vape Backtrack, Latency 1-100 | ~6 ms | 105 / 103 / 102 | 0 | 163 s |
-| Drip Backtrack, Delay 100 | ~10 ms | 21 / 17 / 16 | 0 | 18 s |
-| Drip Backtrack, Delay 250 | ~10 ms | 58 / 56 / 55 | 0 | 5 s |
-| Drip LagRange, Delay 300 | ~15 ms | 1 / 0 / 0 | 43 / 41 / 40 | 6 s |
-| Drip FakeLag, Static 200, Legit mode + Flush on hit | ~9 ms | 1 / 0 / 0 | 57 / 55 / 54 | 8 s |
-| Vape FakeLag, Dynamic 300 | ~8 ms | 10 / 7 / 6 | 7 / 2 / 1 | 9 s (BacktrackA) |
+| legit PvP, players A and B | ~6 ms | 0 / 0 | 0 / 0 | none |
+| legit, delta002 on bad wifi (spikes 60-300 ms) | ~10 ms | 0 / 0 | 0 / 0 | none |
+| legit, alfa 11 min no lag; alfa hitting AFK players | low | 0 / 0 | 0 / 0 | none |
+| legit, Clumsy 190-330 ms (5 traces) | 75-315 ms | not judged | not judged | none |
+| Vape Backtrack, Latency 1-100 | ~6 ms | 103 / 102 | 0 | 163 s |
+| Drip Backtrack, Delay 100 | ~10 ms | 17 / 16 | 0 | 18 s |
+| Drip Backtrack, Delay 250 | ~10 ms | 19 / 18 | 0 | 51 s |
+| Drip LagRange, Delay 300 | ~15 ms | 0 | 5 / 4 | 63 s |
+| Drip FakeLag, Static 200, Legit mode + Flush on hit | ~9 ms | 0 | 8 / 7 | 29 s |
+| Vape FakeLag, Dynamic 300 | ~8 ms | 5 / 4 | 2 / 1 | 27 s (BacktrackA) |
 | Vape FakeLag, Latency 300 | ~307 ms | not judged | not judged | not detected |
 | Drip FakeLag, Static 200 | ~208 ms | not judged | not judged | not detected |
 
-All other corpus traces (reach, KillAura, Hitbox, timer): 0 failures in both checks.
+The baseline costs speed: a cheater is caught after enough calm time has been seen and the combat rate stands out,
+typically 20-60 s into fighting instead of 5-10 s. All other corpus traces: 0 failures in both checks.
 
-Synthetic (`LagChecksTest`): inbound and outbound holds while fighting are caught at the 3rd hold; frame hitches,
-holds without attacks, slow connections and constant latency never count as combat holds.
+Synthetic (`LagChecksTest`): inbound and outbound holds while fighting are caught; holds before any calm time, a bad
+connection that spikes in and out of combat alike, frame hitches, holds without attacks, slow connections and constant
+latency are never judged. `LagTraceTest` replays the delta002 trace (over 100 combat holds, 0 failures).
 
 ## Limitations
 
@@ -74,9 +85,9 @@ holds without attacks, slow connections and constant latency never count as comb
   still judges every hit against what the client had been sent, so the gain is limited to what real ping gives.
 - **Slow connections are not judged.** Above an 80 ms floor, real jitter (and Clumsy) produces holds of hundreds of
   milliseconds in every fight, so a hold cannot be told apart from it. A cheater with a real 100 ms ping escapes.
-- **Low-ping packet loss is untested.** The legit corpus has no trace of a fast connection with packet loss (wifi). TCP
-  retransmissions there could look like outbound holds; they are not tied to attacking, but a long fight with heavy
-  loss could reach 3 holds in 20 s. A Clumsy trace with Drop only (no Lag) is needed before these checks count
-  towards punishment.
+- **Low-ping packet loss.** One real bad-wifi trace (delta002) is covered by the baseline. A Clumsy trace with Drop only
+  (no Lag) is still wanted before these checks count towards punishment.
+- **A cheat that is always on, in and out of combat,** raises the calm rate with the combat rate and is not caught
+  by the baseline; at a low floor it still shows as jitter only, giving no reach advantage outside the hold.
 - Vape Backtrack is only caught from 163 s on in its trace; before that its holds were shorter or overlapped the
   5.5 s freeze.

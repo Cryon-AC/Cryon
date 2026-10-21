@@ -107,8 +107,8 @@ class LagChecksTest {
     @Test
     void inboundHoldsWhileFightingFailBacktrack() {
         Wire w = new Wire(8, 8);
-        w.holds(w.inboundHolds, 5_000, 3_000, 150, 6, true);
-        LagChecks checks = w.run(30_000);
+        w.holds(w.inboundHolds, 15_000, 3_000, 150, 6, true);
+        LagChecks checks = w.run(40_000);
         assertEquals(6, checks.combatHolds(CheckType.BACKTRACK_A));
         assertEquals(4, checks.failures(CheckType.BACKTRACK_A));
         assertTrue(checks.violations(CheckType.BACKTRACK_A) > 0);
@@ -118,9 +118,34 @@ class LagChecksTest {
     @Test
     void outboundHoldsWhileFightingFailFakeLag() {
         Wire w = new Wire(8, 8);
-        w.holds(w.outboundHolds, 5_000, 3_000, 300, 6, true);
-        LagChecks checks = w.run(30_000);
+        w.holds(w.outboundHolds, 15_000, 3_000, 300, 6, true);
+        LagChecks checks = w.run(40_000);
         assertEquals(4, checks.failures(CheckType.FAKELAG_A));
+        assertEquals(0, checks.failures(CheckType.BACKTRACK_A));
+    }
+
+    @Test
+    void holdsBeforeAnyTimeOutOfCombatAreNotJudged() {
+        Wire w = new Wire(8, 8);
+        w.holds(w.inboundHolds, 1_000, 1_500, 150, 6, true);
+        LagChecks checks = w.run(10_000);
+        assertEquals(6, checks.combatHolds(CheckType.BACKTRACK_A));
+        assertEquals(0, checks.failures(CheckType.BACKTRACK_A));
+    }
+
+    @Test
+    void aBadConnectionHoldsInAndOutOfCombatAlike() {
+        // Spikes every 1.3 s whether fighting or not (a legit player on bad wifi, as in the owner's delta002 trace), with
+        // fights of 5 s (an attack every 250 ms) and 5 s pauses.
+        Wire w = new Wire(8, 8);
+        w.holds(w.inboundHolds, 1_000, 1_300, 150, 45, false);
+        for (long fight = 2_000; fight < 60_000; fight += 10_000) {
+            for (long t = fight; t < fight + 5_000; t += 250) {
+                w.attacks.add(t);
+            }
+        }
+        LagChecks checks = w.run(62_000);
+        assertTrue(checks.combatHolds(CheckType.BACKTRACK_A) >= 15);
         assertEquals(0, checks.failures(CheckType.BACKTRACK_A));
     }
 
