@@ -31,7 +31,8 @@ public final class AntiCheatPlugin extends JavaPlugin {
         inbound = PacketEvents.getAPI().getEventManager()
                 .registerListener(new InboundBridge(sessions, checks), PacketListenerPriority.LOWEST);
         outbound = PacketEvents.getAPI().getEventManager()
-                .registerListener(new OutboundBridge(sessions), PacketListenerPriority.MONITOR);
+                .registerListener(new OutboundBridge(sessions, new EspShield(sessions, checks, getLogger())),
+                        PacketListenerPriority.MONITOR);
 
         // One transaction per tick at the start of the tick (the scheduler runs before world and tracker updates).
         pinger = getServer().getScheduler().runTaskTimer(this, () -> {
@@ -52,7 +53,8 @@ public final class AntiCheatPlugin extends JavaPlugin {
             command.setExecutor(diagnostics);
         }
         getLogger().info("Checks active: ReachA, ReachB, HitboxA, KillAuraA, KillAuraB, KillAuraD, WallA, TimerA, "
-                + "TimerB, BacktrackA, FakeLagA, VelocityA, VelocityB (alerts only, nothing is punished).");
+                + "TimerB, BacktrackA, FakeLagA, VelocityA, VelocityB (alerts only, nothing is punished). Anti-ESP: "
+                + checks.shield() + ".");
     }
 
     @Override

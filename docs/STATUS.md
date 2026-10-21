@@ -1,5 +1,15 @@
 # Status
 
+## Anti-ESP / anti-Nametags (in progress, own branch)
+
+- Outbound rewrite of what clients are told about other players, documented in `docs/checks/anti-esp.md`: fixed
+  health and no absorption, no potion effects, stripped armor/held item (durability, enchantments, NBT; glint kept
+  optionally), and optional per-viewer pseudonyms with team/score rewriting. Config section `anti-esp`, toggles in
+  `/ac menu`. Pure logic in `core/.../shield` with unit tests; runs after the core has seen the real packets.
+- Positions are not hidden (no visibility culling); names still leak through chat and tab-complete.
+- Still needed: live test on the server (PacketEvents re-encode of 1.8 player info and team packets, ViaVersion
+  clients, Citizens NPCs, team-colored leather armor, death animation).
+
 ## Backtrack / FakeLag (in progress, own branch)
 
 - BacktrackA (inbound holds while fighting) and FakeLagA (outbound holds and bursts while fighting) in

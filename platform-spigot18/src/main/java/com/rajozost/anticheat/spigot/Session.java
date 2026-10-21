@@ -14,7 +14,10 @@ import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
+import com.rajozost.anticheat.core.shield.PlayerEntities;
+import com.rajozost.anticheat.core.shield.Pseudonyms;
 
+import java.security.SecureRandom;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
@@ -44,6 +47,9 @@ public final class Session {
     private volatile long serverTeleportNanos = WallChecks.NEVER;
     private final AtomicLong marks = new AtomicLong();
     private volatile long markDone;
+    private final PlayerEntities playerEntities = new PlayerEntities();
+    private final Pseudonyms pseudonyms = new Pseudonyms(new SecureRandom());
+    private volatile boolean spoofNames;
 
     Session(User user) {
         this.user = user;
@@ -162,6 +168,28 @@ public final class Session {
     /** The last mark that has run on the network thread. */
     long markDone() {
         return markDone;
+    }
+
+    /** Entity ids this client knows as players; network thread only (anti-ESP). */
+    PlayerEntities playerEntities() {
+        return playerEntities;
+    }
+
+    /** The names this client sees other players under; network thread only (anti-ESP). */
+    Pseudonyms pseudonyms() {
+        return pseudonyms;
+    }
+
+    /**
+     * Whether this client sees pseudonyms instead of other players' names. Fixed when the connection logs in, so
+     * one client never mixes real names and pseudonyms (its teams and scores would stop matching).
+     */
+    boolean spoofNames() {
+        return spoofNames;
+    }
+
+    void setSpoofNames(boolean value) {
+        this.spoofNames = value;
     }
 
     ConnectionEvents sink() {

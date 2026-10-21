@@ -11,6 +11,8 @@ import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
+import com.rajozost.anticheat.core.shield.ShieldOption;
+import com.rajozost.anticheat.core.shield.ShieldSettings;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.configuration.ConfigurationSection;
@@ -54,6 +56,7 @@ public final class CheckService implements ViolationSink {
     private volatile boolean autoBan;
     private volatile boolean cancelImpossibleHits;
     private volatile String banCommand = DEFAULT_BAN_COMMAND;
+    private volatile ShieldSettings shield = ShieldSettings.defaults();
     // Since server start, per CheckType ordinal; read by the menu.
     private final AtomicLongArray failedCount = new AtomicLongArray(CheckType.values().length);
     private final AtomicLongArray confirmedCount = new AtomicLongArray(CheckType.values().length);
@@ -98,6 +101,11 @@ public final class CheckService implements ViolationSink {
         cancelImpossibleHits = file.getBoolean("mitigation.cancel-impossible-hits", false);
         String command = file.getString("punishment.ban-command", DEFAULT_BAN_COMMAND);
         banCommand = command == null || command.trim().isEmpty() ? DEFAULT_BAN_COMMAND : command.trim();
+        ShieldSettings nextShield = ShieldSettings.defaults();
+        for (ShieldOption option : ShieldOption.values()) {
+            nextShield = nextShield.with(option, file.getBoolean("anti-esp." + option.key(), option.defaultValue()));
+        }
+        shield = nextShield;
     }
 
     public CheckConfig config() {
@@ -184,6 +192,19 @@ public final class CheckService implements ViolationSink {
         plugin.getLogger().info(actor + " set ban command to: " + value);
     }
 
+    /** Anti-ESP switches; read on network threads for every shielded packet. */
+    public ShieldSettings shield() {
+        return shield;
+    }
+
+    /** Sets one anti-ESP switch, saves {@code config.yml} and applies it. */
+    public void setShield(ShieldOption option, boolean value, String actor) {
+        plugin.getConfig().set("anti-esp." + option.key(), value);
+        save();
+        shield = shield.with(option, value);
+        plugin.getLogger().info(actor + " set anti-esp " + option.key() + " " + (value ? "on" : "off"));
+    }
+
     public long alertCooldownMillis() {
         return TimeUnit.NANOSECONDS.toMillis(alertCooldownNanos);
     }
@@ -234,6 +255,8 @@ public final class CheckService implements ViolationSink {
     // ---- sessions --------------------------------------------------------------------------------------------------
 
     void attach(Session session) {
+        // Every client, Via-translated ones too: what they are told about others does not depend on the version.
+        session.setSpoofNames(shield.names());
         if (!session.nativeClient()) {
             // The combat model is built for 1.8.x; Via-translated clients pick targets differently.
             return;
