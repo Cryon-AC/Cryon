@@ -54,7 +54,15 @@ public final class TimerChecks implements PlayerContext.TickListener {
     /** How long time given back by the floor may be spent by catch-up ticks. */
     static final long CATCH_UP_WINDOW_NANOS = 1_000_000_000L;
     /** Share of each tick forgiven for client clock drift (TimerA). */
-    static final double DRIFT_ALLOWANCE = 0.002D;
+    static final double DRIFT_ALLOWANCE = 0.001D;
+    /**
+     * Share of the lowest recent transaction round trip subtracted from the TimerA margin. A legitimate tick arrives at
+     * least one uplink delay after it ran, and the clock bound lags it by at least one downlink delay, so a
+     * legitimate client stays a round trip behind; half of the lowest one is taken as certain.
+     */
+    static final double RTT_SHARE = 0.5D;
+    /** How fast the lowest round trip is allowed to rise again per tick (2 ms per second). */
+    static final long MIN_RTT_RISE_NANOS = 100_000L;
     /** Most clock progress credited to TimerB between two ticks. */
     static final long SLOW_CREDIT_NANOS = 150_000_000L;
     /** TimerB balance removed per tick: tolerates a client up to 2% slow. */
@@ -85,6 +93,7 @@ public final class TimerChecks implements PlayerContext.TickListener {
     private long tickTime;
     private long catchUpNanos;
     private long catchUpGrantedAt;
+    private long minRttNanos = Long.MAX_VALUE;
     private long lastClock;
     private long slowBalance;
     private long lastTickNanos;
@@ -111,6 +120,8 @@ public final class TimerChecks implements PlayerContext.TickListener {
             return;
         }
         long clock = latency.lastAckNanos() - latency.lastRttNanos();
+        long rtt = latency.lastRttNanos();
+        minRttNanos = rtt < minRttNanos ? rtt : Math.min(rtt, minRttNanos + MIN_RTT_RISE_NANOS);
         long gap = nanos - lastTickNanos;
         lastTickNanos = nanos;
         if (!started) {
@@ -142,6 +153,7 @@ public final class TimerChecks implements PlayerContext.TickListener {
         if (clock > next) {
             // The client is behind what its transactions prove: forget the lost time, but let the vanilla catch-up
             // ticks that may follow spend it.
+            // The largest single shortfall, not their sum: jitter makes many small ones that are not missed ticks.
             catchUpNanos = Math.min(CATCH_UP_NANOS, catchUpNanos + (clock - next));
             catchUpGrantedAt = nanos;
             next = clock;
@@ -152,7 +164,7 @@ public final class TimerChecks implements PlayerContext.TickListener {
             catchUpNanos = 0;
         }
         CheckSettings s = cfg.get(CheckType.TIMER_A);
-        long marginNanos = Math.round(s.margin * 1e6);
+        long marginNanos = Math.round(s.margin * 1e6) - Math.round(minRttNanos * RTT_SHARE);
         long ahead = next - nanos;
         if (ahead > marginNanos && catchUpNanos > 0 && next > clock) {
             // A catch-up tick: spend the forgiven time, but never below what the transactions prove.
