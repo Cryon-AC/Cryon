@@ -163,6 +163,27 @@ public final class TraceReader {
             case TraceFormat.SERVER_REMOVE_ENTITY_EFFECT:
                 sink.serverRemoveEntityEffect(nanos, in.readInt(), in.readUnsignedByte());
                 break;
+            case TraceFormat.CLIENT_HELD_ITEM_CHANGE:
+                sink.clientHeldItemChange(nanos, in.readUnsignedByte());
+                break;
+            case TraceFormat.CLIENT_WINDOW_CLICK:
+                sink.clientWindowClick(nanos, in.readUnsignedByte(), in.readShort(), in.readUnsignedByte(), in.readUnsignedByte());
+                break;
+            case TraceFormat.CLIENT_CLOSE_WINDOW:
+                sink.clientCloseWindow(nanos, in.readUnsignedByte());
+                break;
+            case TraceFormat.CLIENT_STATUS:
+                sink.clientStatus(nanos, in.readUnsignedByte());
+                break;
+            case TraceFormat.SERVER_OPEN_WINDOW:
+                sink.serverOpenWindow(nanos, in.readUnsignedByte());
+                break;
+            case TraceFormat.SERVER_CLOSE_WINDOW:
+                sink.serverCloseWindow(nanos, in.readUnsignedByte());
+                break;
+            case TraceFormat.SERVER_HELD_ITEM_CHANGE:
+                sink.serverHeldItemChange(nanos, in.readUnsignedByte());
+                break;
             default:
                 throw new IOException("unknown record type " + type);
         }

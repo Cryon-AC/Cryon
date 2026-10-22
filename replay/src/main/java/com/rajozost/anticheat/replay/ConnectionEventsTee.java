@@ -164,4 +164,46 @@ public final class ConnectionEventsTee implements ConnectionEvents {
         first.serverRemoveEntityEffect(nanos, entityId, effectId);
         second.serverRemoveEntityEffect(nanos, entityId, effectId);
     }
+
+    @Override
+    public void clientHeldItemChange(long nanos, int slot) {
+        first.clientHeldItemChange(nanos, slot);
+        second.clientHeldItemChange(nanos, slot);
+    }
+
+    @Override
+    public void clientWindowClick(long nanos, int windowId, int slot, int button, int mode) {
+        first.clientWindowClick(nanos, windowId, slot, button, mode);
+        second.clientWindowClick(nanos, windowId, slot, button, mode);
+    }
+
+    @Override
+    public void clientCloseWindow(long nanos, int windowId) {
+        first.clientCloseWindow(nanos, windowId);
+        second.clientCloseWindow(nanos, windowId);
+    }
+
+    @Override
+    public void clientStatus(long nanos, int action) {
+        first.clientStatus(nanos, action);
+        second.clientStatus(nanos, action);
+    }
+
+    @Override
+    public void serverOpenWindow(long nanos, int windowId) {
+        first.serverOpenWindow(nanos, windowId);
+        second.serverOpenWindow(nanos, windowId);
+    }
+
+    @Override
+    public void serverCloseWindow(long nanos, int windowId) {
+        first.serverCloseWindow(nanos, windowId);
+        second.serverCloseWindow(nanos, windowId);
+    }
+
+    @Override
+    public void serverHeldItemChange(long nanos, int slot) {
+        first.serverHeldItemChange(nanos, slot);
+        second.serverHeldItemChange(nanos, slot);
+    }
 }

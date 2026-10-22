@@ -43,6 +43,12 @@ public final class CheckConfig {
      */
     public static final CheckSettings AUTOCLICKER_C_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 40.0D);
 
+    /**
+     * InventoryWalkA judges walking ticks in an open window: margin is the walking ticks a window needs before it
+     * fails, decay is per window closed without a failure. See {@code docs/checks/inventory.md}.
+     */
+    public static final CheckSettings INVENTORY_WALK_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 5.0D);
+
     private final Map<CheckType, CheckSettings> settings;
 
     private CheckConfig(Map<CheckType, CheckSettings> settings) {
@@ -75,6 +81,8 @@ public final class CheckConfig {
                 return AUTOCLICKER_B_SETTINGS;
             case AUTOCLICKER_C:
                 return AUTOCLICKER_C_SETTINGS;
+            case INVENTORY_WALK_A:
+                return INVENTORY_WALK_A_SETTINGS;
             default:
                 return DEFAULT_SETTINGS;
         }

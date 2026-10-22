@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
+import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
@@ -174,7 +175,7 @@ final class Diagnostics implements CommandExecutor {
         StringBuilder line = new StringBuilder(" " + combat.evaluatedAttacks() + " attacks checked:");
         for (CheckType type : CheckType.values()) {
             if (type.family().equals("Timer") || type.family().equals("KillAura") || LagChecks.judges(type)
-                    || AutoClickerChecks.judges(type)) {
+                    || AutoClickerChecks.judges(type) || InventoryChecks.judges(type)) {
                 continue;
             }
             line.append(String.format(" %s %d failed / %d flags (buffer %.2f);", type.id(),
@@ -226,6 +227,12 @@ final class Diagnostics implements CommandExecutor {
                     clicker.failures(CheckType.AUTOCLICKER_B), clicker.violations(CheckType.AUTOCLICKER_B),
                     clicker.buffer(CheckType.AUTOCLICKER_B), clicker.maxBurstClicks(),
                     clicker.failures(CheckType.AUTOCLICKER_C), clicker.violations(CheckType.AUTOCLICKER_C)));
+        }
+        InventoryChecks inventory = session.inventoryChecks();
+        if (inventory != null) {
+            sender.sendMessage(ChatColor.GRAY + String.format(" InventoryWalkA %d windows, most walking ticks %d, %d "
+                            + "failed / %d flags (buffer %.2f)", inventory.windowsJudged(), inventory.maxWalkingTicks(),
+                    inventory.failures(), inventory.violations(), inventory.buffer()));
         }
         WallChecks walls = session.wallChecks();
         if (walls != null) {

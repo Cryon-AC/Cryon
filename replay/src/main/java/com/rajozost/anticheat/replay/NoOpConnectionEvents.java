@@ -106,4 +106,32 @@ public class NoOpConnectionEvents implements ConnectionEvents {
     @Override
     public void serverRemoveEntityEffect(long nanos, int entityId, int effectId) {
     }
+
+    @Override
+    public void clientHeldItemChange(long nanos, int slot) {
+    }
+
+    @Override
+    public void clientWindowClick(long nanos, int windowId, int slot, int button, int mode) {
+    }
+
+    @Override
+    public void clientCloseWindow(long nanos, int windowId) {
+    }
+
+    @Override
+    public void clientStatus(long nanos, int action) {
+    }
+
+    @Override
+    public void serverOpenWindow(long nanos, int windowId) {
+    }
+
+    @Override
+    public void serverCloseWindow(long nanos, int windowId) {
+    }
+
+    @Override
+    public void serverHeldItemChange(long nanos, int slot) {
+    }
 }

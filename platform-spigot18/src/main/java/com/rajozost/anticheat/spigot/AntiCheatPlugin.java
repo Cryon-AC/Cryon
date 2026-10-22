@@ -44,6 +44,8 @@ public final class AntiCheatPlugin extends JavaPlugin {
         walls = new WallService(this, sessions);
         walls.start();
 
+        getServer().getPluginManager().registerEvents(new SwordBlockFix(checks), this);
+
         File traceDir = new File(getDataFolder(), "traces");
         menu = new CheckMenu(this, checks);
         menu.start();
@@ -53,8 +55,8 @@ public final class AntiCheatPlugin extends JavaPlugin {
             command.setExecutor(diagnostics);
         }
         getLogger().info("Checks active: ReachA, ReachB, HitboxA, KillAuraA, KillAuraB, KillAuraD, WallA, TimerA, "
-                + "TimerB, BacktrackA, FakeLagA, FakeLagB, BlinkA, VelocityA, VelocityB, VelocityC, AutoClickerA, AutoClickerB, AutoClickerC (alerts only, nothing is punished). "
-                + "Anti-ESP: " + checks.shield() + ".");
+                + "TimerB, BacktrackA, FakeLagA, FakeLagB, BlinkA, VelocityA, VelocityB, VelocityC, AutoClickerA, AutoClickerB, AutoClickerC, InventoryWalkA (alerts only, nothing is punished). "
+                + "Anti-ESP: " + checks.shield() + ". Sword block fix: " + checks.swordBlockFix() + ".");
     }
 
     @Override

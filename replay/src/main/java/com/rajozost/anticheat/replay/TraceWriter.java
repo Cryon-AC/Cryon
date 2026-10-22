@@ -327,6 +327,79 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
         }
     }
 
+    @Override
+    public void clientHeldItemChange(long nanos, int slot) {
+        try {
+            head(TraceFormat.CLIENT_HELD_ITEM_CHANGE, nanos);
+            out.writeByte(slot);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void clientWindowClick(long nanos, int windowId, int slot, int button, int mode) {
+        try {
+            head(TraceFormat.CLIENT_WINDOW_CLICK, nanos);
+            out.writeByte(windowId);
+            out.writeShort(slot);
+            out.writeByte(button);
+            out.writeByte(mode);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void clientCloseWindow(long nanos, int windowId) {
+        try {
+            head(TraceFormat.CLIENT_CLOSE_WINDOW, nanos);
+            out.writeByte(windowId);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void clientStatus(long nanos, int action) {
+        try {
+            head(TraceFormat.CLIENT_STATUS, nanos);
+            out.writeByte(action);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverOpenWindow(long nanos, int windowId) {
+        try {
+            head(TraceFormat.SERVER_OPEN_WINDOW, nanos);
+            out.writeByte(windowId);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverCloseWindow(long nanos, int windowId) {
+        try {
+            head(TraceFormat.SERVER_CLOSE_WINDOW, nanos);
+            out.writeByte(windowId);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverHeldItemChange(long nanos, int slot) {
+        try {
+            head(TraceFormat.SERVER_HELD_ITEM_CHANGE, nanos);
+            out.writeByte(slot);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
     public void flush() throws IOException {
         out.flush();
     }

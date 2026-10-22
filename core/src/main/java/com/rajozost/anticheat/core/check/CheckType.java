@@ -41,7 +41,8 @@ public enum CheckType {
     /** Left clicks averaged over 5 s of client ticks above the configured rate. */
     AUTOCLICKER_A("AutoClicker", "A", "clicks faster than the allowed rate"),
     AUTOCLICKER_B("AutoClicker", "B", "clicks spaced by a program: slow gaps never come in pairs"),
-    AUTOCLICKER_C("AutoClicker", "C", "clicks far faster than a human for half a second");
+    AUTOCLICKER_C("AutoClicker", "C", "clicks far faster than a human for half a second"),
+    INVENTORY_WALK_A("InventoryWalk", "A", "moved as if walking while an inventory was open");
 
     private final String family;
     private final String letter;

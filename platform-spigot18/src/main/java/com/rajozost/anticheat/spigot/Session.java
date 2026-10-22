@@ -9,6 +9,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CameraWatch;
 import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
+import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
@@ -42,6 +43,7 @@ public final class Session {
     private volatile KillAuraChecks killAuraChecks;
     private volatile WallChecks wallChecks;
     private volatile LagChecks lagChecks;
+    private volatile InventoryChecks inventoryChecks;
     private volatile VelocityChecks velocityChecks;
     private volatile AutoClickerChecks autoClickerChecks;
     private final BlockSync blockSync = new BlockSync();
@@ -121,6 +123,16 @@ public final class Session {
     }
 
     /** BacktrackA, FakeLagA and BlinkA on this connection, or null when the client is not a native 1.8 client. */
+    /** BacktrackA and FakeLagA on this connection, or null when the client is not a native 1.8 client. */
+    /** InventoryWalkA on this connection, or null when the client is not a native 1.8 client. */
+    public InventoryChecks inventoryChecks() {
+        return inventoryChecks;
+    }
+
+    void setInventoryChecks(InventoryChecks checks) {
+        this.inventoryChecks = checks;
+    }
+
     public LagChecks lagChecks() {
         return lagChecks;
     }
