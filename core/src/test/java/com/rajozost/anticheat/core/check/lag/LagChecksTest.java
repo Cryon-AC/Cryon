@@ -176,6 +176,42 @@ class LagChecksTest {
     }
 
     @Test
+    void longOutboundHoldsAreBlink() {
+        // Vape Blink: the client keeps receiving and ticking, only its own packets wait for 3 s, three times.
+        Wire w = new Wire(8, 8);
+        w.holds(w.outboundHolds, 5_000, 8_000, 3_000, 3, false);
+        LagChecks checks = w.run(30_000);
+        assertEquals(3, checks.failures(CheckType.BLINK_A));
+        assertTrue(checks.violations(CheckType.BLINK_A) > 0);
+    }
+
+    @Test
+    void aFrozenClientIsNotBlink() {
+        Wire w = new Wire(8, 8);
+        w.holds(w.hitches, 5_000, 8_000, 3_000, 3, false);
+        LagChecks checks = w.run(30_000);
+        assertEquals(0, checks.failures(CheckType.BLINK_A));
+    }
+
+    @Test
+    void anOutageBothWaysIsNotBlink() {
+        Wire w = new Wire(8, 8);
+        w.holds(w.outboundHolds, 5_000, 8_000, 3_000, 3, false);
+        w.holds(w.inboundHolds, 5_000, 8_000, 3_000, 3, false);
+        LagChecks checks = w.run(30_000);
+        assertEquals(0, checks.failures(CheckType.BLINK_A));
+    }
+
+    @Test
+    void shortOutboundHoldsAreNotBlink() {
+        // TCP retransmissions after a lost packet hold the uplink for a few hundred milliseconds.
+        Wire w = new Wire(8, 8);
+        w.holds(w.outboundHolds, 2_000, 1_500, 600, 15, false);
+        LagChecks checks = w.run(30_000);
+        assertEquals(0, checks.failures(CheckType.BLINK_A));
+    }
+
+    @Test
     void frameHitchesAreNotHolds() {
         Wire w = new Wire(8, 8);
         w.holds(w.hitches, 5_000, 1_000, 150, 20, true);
