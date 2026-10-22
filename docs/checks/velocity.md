@@ -31,12 +31,30 @@ transaction is answered (the plugin sends one right after every `S12` for the pl
 tried and the closest one counts. It is settled at the first tick at which it was certainly applied. If a later
 velocity may have replaced it before any tick ran (combos), it is dropped unless it matched on every judged axis.
 
+## VelocityC: the ticks after
+
+For 10 ticks after a knockback, every tick whose move and the move before it started in the air must follow from the
+previous displacement: x/z times 0.91 (friction is chosen from onGround *before* the move), times 0.6 per sprinting
+attack, plus at most one air input of 0.026. Catches cheats that keep the first tick and cut the knockback a few
+ticks later (Vape `Ticks`, Drip `Delay Ticks`). Judged only when the space around both moves is clear.
+
+## A jump in the knockback tick
+
+`EntityLivingBase.jump` sets `motionY` to 0.42 (+0.1 per jump boost level), so it replaces a higher knockback
+(0.435 is common with KB plugins). VelocityA accepts exactly that motion when the player was on the ground.
+
 ## When it does not judge
 
-- Walls, ceilings, liquids, cobwebs, ladders, vines, snow layers, carpets and anything else with a collision box or a
-  movement effect in the space the player may have swept through that tick (from the previous position, expanded by
-  the velocity and the largest input); fences and walls in the layer below. Blocks must also be settled on the client
-  (`BlockSync`) and unchanged recently. Unclear boxes are neither a pass nor a failure.
+- Blocks, per axis (`moveEntity` moves y, then x, then z, each clipped on its own):
+  - VelocityA: the column above the player in the air; on the ground also every horizontal sweep (stepping up
+    changes y).
+  - VelocityB: x is judged when the box can sweep along x to every motion the client may have intended (knockback
+    after attack slowdowns, plus input and sprint jump) without touching a block, on the side that motion points
+    to; z likewise after the observed x move. A wall behind a player knocked away from it does not hide the
+    knockback, and a wall on one axis still leaves the other judged.
+  - Walls, ceilings, liquids, cobwebs, ladders, vines, snow layers, carpets and anything else with a collision box or
+    a movement effect count; fences and walls in the layer below too. Blocks must also be settled on the client
+    (`BlockSync`) and unchanged recently. Unclear boxes are neither a pass nor a failure.
 - Sneaking on the ground (edge clamping), flying or allowed to fly, riding, creative or spectator, pending teleports.
 - Explosions (`S27` adds to a motion the check does not know): velocities around one are not judged.
 
@@ -64,6 +82,6 @@ blocks, so `CorpusTest` replays velocity as if in open air (stricter than the pl
 
 ## Still needed
 
-- Legit traces with knockback (the old corpus has no `S12` records) and Vape/Drip Velocity traces at known settings.
+- A live check of VelocityB/C next to walls (traces carry no blocks: offline every wall hit is a failure).
 - Live check that the open-air test exempts enough on the HCF map (slabs and stairs under the feet are treated as
   unclear).

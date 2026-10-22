@@ -32,6 +32,8 @@ public enum CheckType {
     VELOCITY_A("Velocity", "A", "took less vertical knockback than sent"),
     /** No vanilla input explains the client's horizontal move after the server set its velocity, in open air. */
     VELOCITY_B("Velocity", "B", "took less horizontal knockback than sent"),
+    /** In the air after knockback, the horizontal motion did not follow from the tick before (a delayed cut). */
+    VELOCITY_C("Velocity", "C", "knockback cut short in the air"),
     /** Left clicks averaged over 5 s of client ticks above the configured rate. */
     AUTOCLICKER_A("AutoClicker", "A", "clicks faster than the allowed rate");
 

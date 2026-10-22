@@ -104,6 +104,12 @@ checks:
     threshold: 2.5
     decay: 0.05
     margin: 0.0
+  VelocityC:  # in the air after knockback, the horizontal motion stopped following the tick before (delayed cut)
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
   # AutoClicker checks count left clicks per client tick (digging and placing swings excluded), so lag never changes
   # the rate. AutoClickerA averages the last 5 s once per second: `margin` is the allowed clicks per second, a failed
   # second adds 1-2 to the buffer, a passed second removes `decay`. See docs/checks/autoclicker.md.
