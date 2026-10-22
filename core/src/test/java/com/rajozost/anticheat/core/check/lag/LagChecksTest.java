@@ -47,6 +47,15 @@ class LagChecksTest {
             return this;
         }
 
+        /** Holds every {@code everyMs} whose lengths cycle through {@code lengthsMs}, without attacks. */
+        Wire varying(List<long[]> into, long fromMs, long everyMs, long[] lengthsMs, int count) {
+            for (int i = 0; i < count; i++) {
+                long a = fromMs + i * everyMs;
+                into.add(new long[]{a, a + lengthsMs[i % lengthsMs.length]});
+            }
+            return this;
+        }
+
         static long release(List<long[]> windows, long t) {
             for (long[] w : windows) {
                 if (t >= w[0] && t < w[1]) {
@@ -136,9 +145,9 @@ class LagChecksTest {
     @Test
     void aBadConnectionHoldsInAndOutOfCombatAlike() {
         // Spikes every 1.3 s whether fighting or not (a legit player on bad wifi, as in the owner's delta002 trace), with
-        // fights of 5 s (an attack every 250 ms) and 5 s pauses.
+        // fights of 5 s (an attack every 250 ms) and 5 s pauses. Real spikes vary in length.
         Wire w = new Wire(8, 8);
-        w.holds(w.inboundHolds, 1_000, 1_300, 150, 45, false);
+        w.varying(w.inboundHolds, 1_000, 1_300, new long[]{150, 230, 120, 310, 180, 140, 260}, 45);
         for (long fight = 2_000; fight < 60_000; fight += 10_000) {
             for (long t = fight; t < fight + 5_000; t += 250) {
                 w.attacks.add(t);
@@ -147,6 +156,23 @@ class LagChecksTest {
         LagChecks checks = w.run(62_000);
         assertTrue(checks.combatHolds(CheckType.BACKTRACK_A) >= 15);
         assertEquals(0, checks.failures(CheckType.BACKTRACK_A));
+    }
+
+    @Test
+    void steadyHoldsAreJudgedAgainstALowerRatio() {
+        // Backtrack with a fixed delay that also holds out of combat (target in range, no attack): every hold is
+        // 150 ms, every 1.3 s, with the same fights and pauses as above. Twice the calm rate is enough.
+        Wire w = new Wire(8, 8);
+        w.holds(w.inboundHolds, 1_000, 1_300, 150, 45, false);
+        for (long fight = 2_000; fight < 60_000; fight += 10_000) {
+            for (long t = fight; t < fight + 5_000; t += 250) {
+                w.attacks.add(t);
+            }
+            // The cheat holds twice as often while fighting.
+            w.holds(w.inboundHolds, fight + 650, 1_300, 150, 3, false);
+        }
+        LagChecks checks = w.run(62_000);
+        assertTrue(checks.failures(CheckType.BACKTRACK_A) > 0);
     }
 
     @Test

@@ -70,6 +70,15 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     /** How many times more often than out of combat a player must hold packets while fighting. */
     static final double BACKTRACK_RATIO = 4.0D;
     static final double FAKELAG_RATIO = 3.0D;
+    /**
+     * A cheat holds for its configured delay every time, a bad connection for whatever the loss costs. When the last
+     * {@value #STEADY_HOLDS} combat holds of BacktrackA all lasted {@value #STEADY_MIN_ANSWERS}+ answers and their
+     * excess differs by at most {@value #STEADY_SPREAD_MS} ms, the baseline only needs {@value #STEADY_RATIO}x.
+     */
+    static final int STEADY_HOLDS = 6;
+    static final int STEADY_MIN_ANSWERS = 3;
+    static final long STEADY_SPREAD_MS = 15L;
+    static final double STEADY_RATIO = 1.5D;
 
     private static final long MS = 1_000_000L;
     private static final long FLOOR_WINDOW_NANOS = FLOOR_WINDOW_SECONDS * 1_000_000_000L;
@@ -104,6 +113,12 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     private boolean inbound;
     private long inboundStart;
     private long inboundMaxExcess;
+    private int inboundAnswers;
+    // The last combat inbound holds: excess and answer count, newest at steadyNext - 1.
+    private final long[] steadyExcess = new long[STEADY_HOLDS];
+    private final int[] steadyAnswers = new int[STEADY_HOLDS];
+    private int steadyNext;
+    private int steadyCount;
 
     // Outbound stall waiting for the answers of its burst.
     private boolean stall;
@@ -163,8 +178,10 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
                 inbound = true;
                 inboundStart = nanos - rttNanos;
                 inboundMaxExcess = 0;
+                inboundAnswers = 0;
             }
             inboundMaxExcess = Math.max(inboundMaxExcess, excess);
+            inboundAnswers++;
         } else if (inbound) {
             inbound = false;
             // A client that stalls itself (a frame hitch) delays its answers by as much as it delays its next flying
@@ -225,6 +242,14 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
             calmRateHolds[i]++;
             return;
         }
+        boolean steady = false;
+        if (i == 0) {
+            steadyExcess[steadyNext] = excess;
+            steadyAnswers[steadyNext] = inboundAnswers;
+            steadyNext = (steadyNext + 1) % STEADY_HOLDS;
+            steadyCount = Math.min(STEADY_HOLDS, steadyCount + 1);
+            steady = steady();
+        }
         combatHolds[i]++;
         combatRateHolds[i]++;
         long[] times = episodes[i];
@@ -237,7 +262,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
                 recent++;
             }
         }
-        if (!s.enabled || recent < EPISODES_TO_FAIL || !aboveBaseline(i)) {
+        if (!s.enabled || recent < EPISODES_TO_FAIL || !aboveBaseline(i, steady)) {
             return;
         }
         failures[i]++;
@@ -249,7 +274,8 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         }
         // Every failed hold is reported; only confirmed ones count as violations for punishment.
         sink.onViolation(new Violation(type, player.uuid(), player.name(), (int) failures[i], confirmed, buffers[i],
-                excess / 1e6, detail + String.format(", %d combat holds in %ds", recent, EPISODE_WINDOW_SECONDS),
+                excess / 1e6, detail + String.format(", %d combat holds in %ds%s", recent, EPISODE_WINDOW_SECONDS,
+                        steady ? ", all of the same length" : ""),
                 player.latency().medianRttNanos()));
     }
 
@@ -257,12 +283,30 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
      * True if this player holds packets clearly more often while fighting than out of combat. A bad connection holds
      * them all the time; a cheat holds them when it helps. Needs some time out of combat to know the connection.
      */
-    private boolean aboveBaseline(int i) {
+    private boolean aboveBaseline(int i, boolean steady) {
         if (calmSeconds < MIN_CALM_SECONDS || combatSeconds <= 0.0D) {
             return false;
         }
         double calmRate = (calmRateHolds[i] + CALM_PRIOR_HOLDS) / (calmSeconds + CALM_PRIOR_SECONDS);
-        return combatRateHolds[i] / combatSeconds >= (i == 0 ? BACKTRACK_RATIO : FAKELAG_RATIO) * calmRate;
+        double ratio = steady ? STEADY_RATIO : i == 0 ? BACKTRACK_RATIO : FAKELAG_RATIO;
+        return combatRateHolds[i] / combatSeconds >= ratio * calmRate;
+    }
+
+    /** True if the last {@link #STEADY_HOLDS} combat inbound holds were long and all of about the same excess. */
+    private boolean steady() {
+        if (steadyCount < STEADY_HOLDS) {
+            return false;
+        }
+        long min = Long.MAX_VALUE;
+        long max = Long.MIN_VALUE;
+        for (int k = 0; k < STEADY_HOLDS; k++) {
+            if (steadyAnswers[k] < STEADY_MIN_ANSWERS) {
+                return false;
+            }
+            min = Math.min(min, steadyExcess[k]);
+            max = Math.max(max, steadyExcess[k]);
+        }
+        return max - min <= STEADY_SPREAD_MS * MS;
     }
 
     private void accountTime(long nanos, long gap) {
