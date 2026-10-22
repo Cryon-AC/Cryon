@@ -101,6 +101,8 @@ public final class PlayerContext implements ConnectionEvents {
     private boolean entityActionThisTick;
     /** Left clicks (arm swings that are not part of digging or placing) since the previous tick-ending flying. */
     private int clicksThisTick;
+    /** Attack packets since the previous tick-ending flying. */
+    private int attacksThisTick;
     private boolean digging;
     /** Client ticks since the last digging packet; swings this close to one are block hits, not clicks. */
     private int ticksSinceDig = Integer.MAX_VALUE;
@@ -193,6 +195,7 @@ public final class PlayerContext implements ConnectionEvents {
                 listener.onClientTick(this, nanos);
             }
             clicksThisTick = 0;
+            attacksThisTick = 0;
             placeSwingPending = false;
             if (ticksSinceDig < Integer.MAX_VALUE) {
                 ticksSinceDig++;
@@ -205,6 +208,7 @@ public final class PlayerContext implements ConnectionEvents {
         lastAttackPointExcess = pointExcessNow(entityId);
         boolean swung = swingArmed;
         swingArmed = false;
+        attacksThisTick++;
         if (!swung) {
             // 1.8.9 clickMouse() sends C0A directly before every C02. Recorded as a fact for KillAura checks.
             attacksWithoutSwing++;
@@ -618,6 +622,11 @@ public final class PlayerContext implements ConnectionEvents {
     /** Valid during {@link TickListener} callbacks: left clicks of this tick, without digging and placing swings. */
     public int clicksThisTick() {
         return clicksThisTick;
+    }
+
+    /** Valid during {@link TickListener} callbacks: attack packets of this tick, with or without an arm swing. */
+    public int attacksThisTick() {
+        return attacksThisTick;
     }
 
     /** Entity id of the last camera packet, or -1 if none was sent (the player's own view). */

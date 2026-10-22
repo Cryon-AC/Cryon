@@ -101,6 +101,38 @@ class AutoClickerChecksTest {
     }
 
     @Test
+    void burstAtHundredClicksPerSecondIsConfirmedWithinHalfASecond() {
+        click(new int[]{0, 1}, 200);
+        assertEquals(0, checks.failures(CheckType.AUTOCLICKER_C));
+        click(new int[]{5}, 5);
+        assertEquals(1, checks.failures(CheckType.AUTOCLICKER_C));
+        click(new int[]{5}, 5);
+        assertEquals(2, checks.failures(CheckType.AUTOCLICKER_C));
+        assertEquals(1, checks.violations(CheckType.AUTOCLICKER_C));
+    }
+
+    @Test
+    void attacksWithoutSwingCountForBursts() {
+        for (int i = 0; i < 10; i++) {
+            for (int c = 0; c < 5; c++) {
+                ctx.clientAttack(nanos, 7);
+            }
+            tick();
+        }
+        assertTrue(checks.violations(CheckType.AUTOCLICKER_C) > 0);
+    }
+
+    @Test
+    void fastHumanBurstsPassBurstCheck() {
+        // 16 clicks in 10 ticks plus a neighbour: 17, above the 16 seen in legit traces.
+        click(new int[]{0, 1}, 100);
+        click(new int[]{3, 1, 2, 1, 2, 3, 1, 2, 1, 0}, 10);
+        click(new int[]{0, 1}, 100);
+        assertEquals(17, checks.maxBurstClicks());
+        assertEquals(0, checks.failures(CheckType.AUTOCLICKER_C));
+    }
+
+    @Test
     void diggingAndPlacingSwingsAreNotClicks() {
         for (int i = 0; i < 400; i++) {
             if (i % 8 == 0) {

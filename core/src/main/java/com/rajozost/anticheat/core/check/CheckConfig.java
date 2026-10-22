@@ -37,6 +37,12 @@ public final class CheckConfig {
      */
     public static final CheckSettings AUTOCLICKER_B_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 0.10D);
 
+    /**
+     * AutoClickerC judges every tick, failing at most every 5 ticks: margin is the click rate over the last half second
+     * that fails, and decay is per passed tick.
+     */
+    public static final CheckSettings AUTOCLICKER_C_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 40.0D);
+
     private final Map<CheckType, CheckSettings> settings;
 
     private CheckConfig(Map<CheckType, CheckSettings> settings) {
@@ -65,6 +71,8 @@ public final class CheckConfig {
                 return AUTOCLICKER_A_SETTINGS;
             case AUTOCLICKER_B:
                 return AUTOCLICKER_B_SETTINGS;
+            case AUTOCLICKER_C:
+                return AUTOCLICKER_C_SETTINGS;
             default:
                 return DEFAULT_SETTINGS;
         }

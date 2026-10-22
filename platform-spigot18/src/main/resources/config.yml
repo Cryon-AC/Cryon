@@ -122,6 +122,15 @@ checks:
     threshold: 2.5
     decay: 0.5
     margin: 0.10
+  # AutoClickerC counts clicks (or attacks, if more) over the last 10 ticks every tick. Above `margin` clicks per
+  # second it fails at once (at most every 5 ticks, weight 1-2): 100 clicks/s alerts after 0.25 s and is confirmed
+  # after 0.5 s. Legit traces reach 32 clicks/s over half a second; raise `margin` if drag clicking is allowed.
+  AutoClickerC:  # clicked faster than `margin` clicks per second over half a second
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 40.0
 
 alerts:
   # Minimum time between two chat alerts for the same player and check; 0 = every failed attack is shown.

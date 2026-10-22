@@ -22,6 +22,11 @@ import java.util.function.Supplier;
  * {@code p} are 2 ticks; a human follows a 2-tick gap with another one at a rate near {@code p}. A clicker that spaces
  * its clicks to hit a target rate avoids two slow gaps in a row: when the rate after a 2-tick gap falls to
  * {@code margin} times {@code p} or less, that step fails.
+ *
+ * <p>AutoClickerC catches short bursts: more than {@code margin} clicks per second over the last {@link #BURST_TICKS}
+ * ticks fails at once (at most every {@link #BURST_COOLDOWN_TICKS} ticks, weight 1-2 with 2 at twice the margin), so
+ * 100 clicks per second alerts after 5 ticks and is confirmed after 10. Attacks without an
+ * arm swing count as clicks too.
  */
 public final class AutoClickerChecks implements PlayerContext.TickListener {
 
@@ -31,6 +36,9 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
     static final int MAX_INTERVAL_TICKS = 20;
     /** Rate above the cap (clicks per second) at which a failed step gets the full weight of 2. */
     private static final double FULL_WEIGHT_AT_CPS = 5.0D;
+    /** AutoClickerC: ticks of the burst window, and ticks after a failure before the next one. */
+    static final int BURST_TICKS = 10;
+    static final int BURST_COOLDOWN_TICKS = 5;
     /** AutoClickerB: click intervals judged at once, and how many new ones between two judgements. */
     static final int RHYTHM_INTERVALS = 300;
     static final int RHYTHM_STEP = 20;
@@ -62,9 +70,14 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
     private int previousInterval = -1;
     private double minRhythmRatio = Double.NaN;
 
-    private final double[] buffer = new double[2];
-    private final int[] violations = new int[2];
-    private final long[] failures = new long[2];
+    private final int[] burst = new int[BURST_TICKS];
+    private int burstClicks;
+    private int maxBurstClicks;
+    private long nextBurstFail;
+
+    private final double[] buffer = new double[3];
+    private final int[] violations = new int[3];
+    private final long[] failures = new long[3];
 
     public AutoClickerChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
@@ -82,6 +95,7 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         }
         secondClicks += n;
         maxSecondClicks = Math.max(maxSecondClicks, secondClicks);
+        burst(player, Math.max(n, player.attacksThisTick()));
         if (n > 0) {
             clicks += n;
             if (lastClickTick >= 0 && ticks - lastClickTick <= MAX_INTERVAL_TICKS) {
@@ -113,6 +127,26 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
                     String.format("%.1f clicks/s over %d s", cps, WINDOW_TICKS / 20));
         } else {
             pass(CheckType.AUTOCLICKER_A, s);
+        }
+    }
+
+    private void burst(PlayerContext player, int n) {
+        int slot = (int) (ticks % BURST_TICKS);
+        burstClicks += n - burst[slot];
+        burst[slot] = n;
+        maxBurstClicks = Math.max(maxBurstClicks, burstClicks);
+        CheckSettings s = config.get().get(CheckType.AUTOCLICKER_C);
+        if (!s.enabled) {
+            return;
+        }
+        double cps = burstClicks * 20.0D / BURST_TICKS;
+        if (cps > s.margin && ticks >= nextBurstFail) {
+            nextBurstFail = ticks + BURST_COOLDOWN_TICKS;
+            double weight = 1.0D + Math.min(1.0D, (cps - s.margin) / s.margin);
+            fail(player, CheckType.AUTOCLICKER_C, s, weight, cps - s.margin,
+                    String.format("%d clicks in %d ticks (%.0f clicks/s)", burstClicks, BURST_TICKS, cps));
+        } else if (cps <= s.margin) {
+            pass(CheckType.AUTOCLICKER_C, s);
         }
     }
 
@@ -173,7 +207,7 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
 
     /** True for the checks this class judges. */
     public static boolean judges(CheckType type) {
-        return type == CheckType.AUTOCLICKER_A || type == CheckType.AUTOCLICKER_B;
+        return type == CheckType.AUTOCLICKER_A || type == CheckType.AUTOCLICKER_B || type == CheckType.AUTOCLICKER_C;
     }
 
     private static void require(CheckType type) {
@@ -208,6 +242,11 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
     /** Most clicks in any 20 ticks. */
     public int maxSecondClicks() {
         return maxSecondClicks;
+    }
+
+    /** Most clicks in any {@link #BURST_TICKS} ticks. */
+    public int maxBurstClicks() {
+        return maxBurstClicks;
     }
 
     /** Highest average rate over a judged window (clicks per second). */

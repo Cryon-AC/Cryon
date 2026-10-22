@@ -1,4 +1,4 @@
-# AutoClicker: AutoClickerA, AutoClickerB
+# AutoClicker: AutoClickerA, AutoClickerB, AutoClickerC
 
 Code: `core/.../check/autoclicker/AutoClickerChecks`; clicks are counted in `PlayerContext.clicksThisTick()`.
 
@@ -62,6 +62,25 @@ standard deviation, which flags jitter and butterfly clickers; this check uses o
 | Vape Normal (`autoclicker-vape/001`, ~19 clicks/s) | not judged | 0 |
 | Vape Extra/Extra+ (002-004, 006, 007) | 0.15-1.02 | 0 |
 | Drip (11 traces) | 0.06 (011), others ≥ 0.40 | 6/4 on 011 only |
+
+## AutoClickerC (short bursts)
+
+Players often switch a clicker or KillAura on for only a second or two (a last hit). Every tick, the clicks of the
+last 10 ticks are counted; an attack packet without a swing counts too (the larger of swings and attacks per tick).
+Above `margin` (40 clicks/s, i.e. more than 20 clicks in 10 ticks) the tick fails at once, at most every 5 ticks, with
+weight 1-2 (2 at twice the margin), threshold 2.5. At 100 clicks/s the first alert comes after 5 ticks (0.25 s) and
+the confirmed flag after 10 ticks (0.5 s); at 50 clicks/s after 9 and 14 ticks.
+
+Counting per client tick keeps a client freeze from bunching clicks: clicks buffered during a freeze land in one tick,
+but the 10-tick window still covers the same half second of client time.
+
+| Traces | Most clicks in 10 ticks |
+|--------|-------------------------|
+| Human references (hotel, delta002, Charli) | 12 |
+| Legit corpus (alfa, incl. light autoclicker) | 16 |
+| Vape KillAura, two targets | 16 |
+
+Hand drag clicking can pass 40 clicks/s for a moment; raise `margin` if drag clicking is allowed.
 
 ## Next
 

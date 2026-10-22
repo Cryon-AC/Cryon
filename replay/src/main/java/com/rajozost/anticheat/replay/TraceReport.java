@@ -123,11 +123,12 @@ public final class TraceReport {
             System.out.println(aura);
             StringBuilder click = new StringBuilder(String.format("clicks %d over %d ticks: max %d in 1 s, max %.1f/s "
                             + "over 5 s; AutoClickerA failed %d / violations %d; AutoClickerB lowest ratio %.2f, failed %d "
-                            + "/ violations %d; intervals (ticks:count)",
+                            + "/ violations %d; AutoClickerC max %d in 0.5 s, failed %d / violations %d; intervals (ticks:count)",
                     clicker.clicks(), clicker.ticks(), clicker.maxSecondClicks(), clicker.maxWindowCps(),
                     clicker.failures(CheckType.AUTOCLICKER_A), clicker.violations(CheckType.AUTOCLICKER_A),
                     clicker.minRhythmRatio(), clicker.failures(CheckType.AUTOCLICKER_B),
-                    clicker.violations(CheckType.AUTOCLICKER_B)));
+                    clicker.violations(CheckType.AUTOCLICKER_B), clicker.maxBurstClicks(),
+                    clicker.failures(CheckType.AUTOCLICKER_C), clicker.violations(CheckType.AUTOCLICKER_C)));
             for (int i = 0; i <= 8; i++) {
                 click.append(' ').append(i).append(':').append(clicker.interval(i));
             }
