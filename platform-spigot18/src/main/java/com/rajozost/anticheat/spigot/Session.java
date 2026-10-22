@@ -138,7 +138,7 @@ public final class Session {
         this.velocityChecks = checks;
     }
 
-    /** AutoClickerA/B on this connection, or null when the client is not a native 1.8 client. */
+    /** AutoClickerA/B/C on this connection, or null when the client is not a native 1.8 client. */
     public AutoClickerChecks autoClickerChecks() {
         return autoClickerChecks;
     }

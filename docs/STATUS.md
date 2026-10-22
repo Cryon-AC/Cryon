@@ -28,6 +28,7 @@
   `docs/checks/autoclicker.md`. Corpus: 0 failures on legit traces (highest 18.6 clicks/s).
 - AutoClickerB (rhythm: 2-tick gaps that never come in pairs). Catches Vape Normal; 0 failures on hotel, delta002,
   Charli and the legit corpus.
+- AutoClickerC (bursts: over 40 clicks/s across 10 ticks). 100 clicks/s alerts after 0.25 s, confirmed after 0.5 s.
 - Still needed: traces labelled human vs. clicker for the rhythm checks.
 
 ## Velocity (in progress, own branch)
