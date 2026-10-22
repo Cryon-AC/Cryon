@@ -31,7 +31,9 @@ public enum CheckType {
     /** The client moved up less than the vertical velocity the server set, in open air. */
     VELOCITY_A("Velocity", "A", "took less vertical knockback than sent"),
     /** No vanilla input explains the client's horizontal move after the server set its velocity, in open air. */
-    VELOCITY_B("Velocity", "B", "took less horizontal knockback than sent");
+    VELOCITY_B("Velocity", "B", "took less horizontal knockback than sent"),
+    /** In the air after knockback, the horizontal motion did not follow from the tick before (a delayed cut). */
+    VELOCITY_C("Velocity", "C", "knockback cut short in the air");
 
     private final String family;
     private final String letter;

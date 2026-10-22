@@ -96,7 +96,9 @@ class VelocityChecksTest {
                 double strength = 0.4D + (rnd.nextBoolean() ? 0.5D : 0.0D);
                 int vx = (int) (-StrictMath.sin(yaw) * strength * 8000);
                 int vz = (int) (StrictMath.cos(yaw) * strength * 8000);
-                int vy = (int) ((rnd.nextBoolean() ? 0.36D : 0.4D) * 8000);
+                // 0.435 is above the jump motion: a jump in the knockback tick replaces it with 0.42.
+                double[] ups = {0.36D, 0.4D, 0.435D};
+                int vy = (int) (ups[rnd.nextInt(ups.length)] * 8000);
                 packets.add(new double[]{1, vx, vy, vz});
                 packets.add(new double[]{0, txId[0]--});
             }

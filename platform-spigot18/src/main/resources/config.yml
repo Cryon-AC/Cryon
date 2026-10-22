@@ -104,6 +104,12 @@ checks:
     threshold: 2.5
     decay: 0.05
     margin: 0.0
+  VelocityC:  # in the air after knockback, the horizontal motion stopped following the tick before (delayed cut)
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
 
 alerts:
   # Minimum time between two chat alerts for the same player and check; 0 = every failed attack is shown.
