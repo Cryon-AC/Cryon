@@ -217,10 +217,13 @@ final class Diagnostics implements CommandExecutor {
         AutoClickerChecks clicker = session.autoClickerChecks();
         if (clicker != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(
-                    " %d clicks: max %d in 1 s, max %.1f/s over 5 s; AutoClickerA %d failed / %d flags (buffer %.2f)",
+                    " %d clicks: max %d in 1 s, max %.1f/s over 5 s; AutoClickerA %d failed / %d flags (buffer %.2f);"
+                            + " AutoClickerB lowest ratio %.2f, %d failed / %d flags (buffer %.2f)",
                     clicker.clicks(), clicker.maxSecondClicks(), clicker.maxWindowCps(),
                     clicker.failures(CheckType.AUTOCLICKER_A), clicker.violations(CheckType.AUTOCLICKER_A),
-                    clicker.buffer(CheckType.AUTOCLICKER_A)));
+                    clicker.buffer(CheckType.AUTOCLICKER_A), clicker.minRhythmRatio(),
+                    clicker.failures(CheckType.AUTOCLICKER_B), clicker.violations(CheckType.AUTOCLICKER_B),
+                    clicker.buffer(CheckType.AUTOCLICKER_B)));
         }
         WallChecks walls = session.wallChecks();
         if (walls != null) {

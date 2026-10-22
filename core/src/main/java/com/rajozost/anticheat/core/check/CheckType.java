@@ -39,7 +39,8 @@ public enum CheckType {
     /** In the air after knockback, the horizontal motion did not follow from the tick before (a delayed cut). */
     VELOCITY_C("Velocity", "C", "knockback cut short in the air"),
     /** Left clicks averaged over 5 s of client ticks above the configured rate. */
-    AUTOCLICKER_A("AutoClicker", "A", "clicks faster than the allowed rate");
+    AUTOCLICKER_A("AutoClicker", "A", "clicks faster than the allowed rate"),
+    AUTOCLICKER_B("AutoClicker", "B", "clicks spaced by a program: slow gaps never come in pairs");
 
     private final String family;
     private final String letter;

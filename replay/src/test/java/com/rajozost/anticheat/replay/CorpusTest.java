@@ -125,6 +125,9 @@ class CorpusTest {
                 summary.append(String.format(" %s %d/%d", t.id(), killAura.failures(t), killAura.violations(t)));
             } else if (LagChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d", t.id(), lag.failures(t), lag.violations(t)));
+            } else if (t == CheckType.AUTOCLICKER_B) {
+                summary.append(String.format(" %s %d/%d (lowest ratio %.2f)", t.id(), clicker.failures(t),
+                        clicker.violations(t), clicker.minRhythmRatio()));
             } else if (AutoClickerChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (max %.1f cps)", t.id(), clicker.failures(t),
                         clicker.violations(t), clicker.maxWindowCps()));

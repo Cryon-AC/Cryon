@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import org.junit.jupiter.api.Test;
 
+import java.util.Random;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -60,6 +61,43 @@ class AutoClickerChecksTest {
         click(new int[]{1, 1, 1, 2}, 400);
         assertEquals(25.0D, checks.maxWindowCps(), 1e-9);
         assertTrue(checks.violations(CheckType.AUTOCLICKER_A) > 0);
+    }
+
+    /** Clicks with the given gaps (ticks) between them. */
+    private void gaps(int[] gaps) {
+        for (int g : gaps) {
+            for (int i = 1; i < g; i++) {
+                tick();
+            }
+            ctx.clientSwing(nanos);
+            tick();
+        }
+    }
+
+    @Test
+    void independentGapsPassRhythm() {
+        // A human at ~15 clicks/s: each gap is 2 ticks with probability 0.35, whatever came before.
+        Random random = new Random(1);
+        int[] g = new int[2_000];
+        for (int i = 0; i < g.length; i++) {
+            g[i] = random.nextDouble() < 0.35D ? 2 : 1;
+        }
+        gaps(g);
+        assertTrue(checks.minRhythmRatio() > 0.5D, "ratio " + checks.minRhythmRatio());
+        assertEquals(0, checks.failures(CheckType.AUTOCLICKER_B));
+    }
+
+    @Test
+    void slowGapsThatNeverPairFailRhythm() {
+        // A clicker spacing ~15 clicks/s: a 2-tick gap is always followed by a 1-tick gap.
+        Random random = new Random(1);
+        int[] g = new int[2_000];
+        for (int i = 0; i < g.length; i++) {
+            g[i] = i > 0 && g[i - 1] == 2 ? 1 : random.nextDouble() < 0.5D ? 2 : 1;
+        }
+        gaps(g);
+        assertEquals(0.0D, checks.minRhythmRatio(), 1e-9);
+        assertTrue(checks.violations(CheckType.AUTOCLICKER_B) > 0);
     }
 
     @Test

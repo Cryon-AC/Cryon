@@ -131,6 +131,15 @@ checks:
     threshold: 2.5
     decay: 0.25
     margin: 22.0
+  # AutoClickerB judges the last 300 click intervals every 20 intervals. A human follows a 2-tick gap with another
+  # 2-tick gap about as often as 2-tick gaps occur at all; a clicker that spaces its clicks avoids it. `margin` is the
+  # highest such rate, relative to the share of 2-tick gaps, that fails (0.10 = a tenth of the expected rate).
+  AutoClickerB:  # click rhythm of a program: slow gaps never come in pairs
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.5
+    margin: 0.10
 
 alerts:
   # Minimum time between two chat alerts for the same player and check; 0 = every failed attack is shown.

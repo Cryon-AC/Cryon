@@ -26,6 +26,8 @@
 
 - AutoClickerA (click-rate cap, 5 s average of clicks per client tick) in `core/.../check/autoclicker/`, documented in
   `docs/checks/autoclicker.md`. Corpus: 0 failures on legit traces (highest 18.6 clicks/s).
+- AutoClickerB (rhythm: 2-tick gaps that never come in pairs). Catches Vape Normal; 0 failures on hotel, delta002,
+  Charli and the legit corpus.
 - Still needed: traces labelled human vs. clicker for the rhythm checks.
 
 ## Velocity (in progress, own branch)
