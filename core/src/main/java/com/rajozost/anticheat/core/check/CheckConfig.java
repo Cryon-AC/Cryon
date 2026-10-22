@@ -48,6 +48,7 @@ public final class CheckConfig {
                 return TIMER_B_SETTINGS;
             case BACKTRACK_A:
             case FAKELAG_A:
+            case BLINK_A:
                 return LAG_SETTINGS;
             default:
                 return DEFAULT_SETTINGS;

@@ -1,4 +1,4 @@
-# BacktrackA, FakeLagA
+# BacktrackA, FakeLagA, BlinkA
 
 Both checks live in `core/.../check/lag/LagChecks.java` and judge *hold episodes*, not single packets. They read every
 answer to an own transaction (`PlayerContext.TransactionListener`, with its round trip), every client tick and every
@@ -89,6 +89,28 @@ typically 20-60 s into fighting instead of 5-10 s. All other corpus traces: 0 fa
 Synthetic (`LagChecksTest`): inbound and outbound holds while fighting are caught; holds before any calm time, a bad
 connection that spikes in and out of combat alike, frame hitches, holds without attacks, slow connections and constant
 latency are never judged. `LagTraceTest` replays the delta002 trace (over 100 combat holds, 0 failures).
+
+## BlinkA
+
+Blink holds the client's own packets for seconds while the game keeps running, then sends them at once: the player
+"teleports" for everyone else. BlinkA reads the burst that ends a stall of 1 s or more without flying packets. The
+client answers a transaction while it processes packets at the start of a frame, before that frame's ticks, so the
+place of each answer between the burst's flying packets tells when the client handled it. When at least 8
+transactions sent during the stall were answered and 90% of them sit at the tick they belong to (within the floor
+round trip + 100 ms), the client received and handled everything on time and only its uplink was held: a failure.
+A frozen client answers everything in its first frame after the freeze; an outage both ways delivers the transactions
+late, after the queued ticks; neither fails. TCP retransmissions after packet loss stall the uplink too, but for a
+few hundred milliseconds, hence the 1 s minimum.
+
+Not tied to combat and no baseline: a failure adds `1 + min(1, stall / 2 s)`, so the second blink (or one of 2 s and a
+shorter one) is confirmed.
+
+| Trace | BlinkA | Notes |
+|---|---|---|
+| Vape Blink, Outgoing only, 9 blinks of 1.1-7.5 s (alfa, 22 Oct) | 9 / 8 | every answer on time (22-126 per blink) |
+| every other trace (legit, Clumsy lag and drop, cheat, the 5.5 s Vape freeze) | 0 | |
+
+Vape Blink Bi-Directional (inbound held too) is not covered yet: it looks like an outage both ways. A trace is wanted.
 
 ## Limitations
 

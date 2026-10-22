@@ -112,7 +112,7 @@ public final class Session {
         this.wallChecks = checks;
     }
 
-    /** BacktrackA and FakeLagA on this connection, or null when the client is not a native 1.8 client. */
+    /** BacktrackA, FakeLagA and BlinkA on this connection, or null when the client is not a native 1.8 client. */
     public LagChecks lagChecks() {
         return lagChecks;
     }

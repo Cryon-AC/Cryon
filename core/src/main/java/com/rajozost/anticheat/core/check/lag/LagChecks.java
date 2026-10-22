@@ -79,6 +79,15 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     static final int STEADY_MIN_ANSWERS = 3;
     static final long STEADY_SPREAD_MS = 15L;
     static final double STEADY_RATIO = 1.5D;
+    /** BlinkA: shortest stall judged; TCP retransmissions after packet loss stall the uplink for a few hundred ms. */
+    static final int BLINK_MIN_STALL_MS = 1000;
+    /** BlinkA needs this many answers to transactions sent during the stall, ... */
+    static final int BLINK_MIN_ANSWERS = 8;
+    /** ... and this share of them processed on time, between the client ticks they belong to. */
+    static final double BLINK_ON_TIME = 0.9D;
+    /** How far from its tick an answer may sit in the burst, beyond the floor round trip. */
+    static final long BLINK_SLACK_NANOS = 100_000_000L;
+    private static final double BLINK_FULL_WEIGHT_MS = 2000.0D;
 
     private static final long MS = 1_000_000L;
     private static final long FLOOR_WINDOW_NANOS = FLOOR_WINDOW_SECONDS * 1_000_000_000L;
@@ -131,16 +140,25 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     private final int[] episodeCount = new int[2];
     private final int[] episodeNext = new int[2];
 
+    // Blink: the burst after a stall of BLINK_MIN_STALL_MS or more, while it is being read.
+    private boolean blink;
+    private long blinkStart;
+    private long blinkEnd;
+    private int blinkTicks;
+    private int blinkAnswers;
+    private int blinkOnTime;
+    private long blinkFloor;
+
     // The player's own baseline (decayed): holds per second of fighting vs. per second out of combat, judged time only.
     private final double[] combatRateHolds = new double[2];
     private final double[] calmRateHolds = new double[2];
     private double combatSeconds;
     private double calmSeconds;
 
-    private final double[] buffers = new double[2];
-    private final int[] violations = new int[2];
-    private final long[] failures = new long[2];
-    private final long[] combatHolds = new long[2];
+    private final double[] buffers = new double[3];
+    private final int[] violations = new int[3];
+    private final long[] failures = new long[3];
+    private final long[] combatHolds = new long[3];
 
     public LagChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
@@ -156,6 +174,9 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     public void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos) {
         long floor = floor(nanos);
         addFloorSample(nanos, rttNanos);
+        if (blink) {
+            blinkAnswer(nanos, rttNanos);
+        }
         recentNanos[recentCount % RECENT_CAPACITY] = nanos;
         recentRtts[recentCount % RECENT_CAPACITY] = rttNanos;
         recentCount++;
@@ -201,6 +222,23 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         if (stall && nanos - stallEnd > BURST_NANOS) {
             finishStall(player);
         }
+        if (blink) {
+            if (nanos - lastFlying <= BURST_NANOS) {
+                blinkTicks++;
+            } else {
+                finishBlink(player);
+            }
+        }
+        if (lastFlying >= 0 && nanos - lastFlying >= BLINK_MIN_STALL_MS * MS) {
+            long floor = floor(nanos);
+            blink = true;
+            blinkStart = lastFlying;
+            blinkEnd = nanos;
+            blinkTicks = 1;
+            blinkAnswers = 0;
+            blinkOnTime = 0;
+            blinkFloor = Math.max(0L, floor);
+        }
         if (lastFlying >= 0) {
             long gap = nanos - lastFlying;
             long floor = floor(nanos);
@@ -223,6 +261,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         CheckConfig cfg = config.get();
         decay(cfg.get(CheckType.BACKTRACK_A), 0);
         decay(cfg.get(CheckType.FAKELAG_A), 1);
+        decay(cfg.get(CheckType.BLINK_A), 2);
     }
 
     private void finishStall(PlayerContext player) {
@@ -234,6 +273,51 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
                     "%.0fms without ticks, then a burst with answers %.0fms above the %.0fms floor",
                     (stallEnd - stallStart) / 1e6, excess / 1e6, stallFloor / 1e6));
         }
+    }
+
+    /**
+     * An answer that arrived in the burst ending a long stall. The client answers a transaction while it processes
+     * packets at the start of a frame, before that frame's ticks, so its place in the burst says when the client
+     * handled it: after the {@code blinkTicks}th tick of the stall. If that matches when the transaction was sent, the
+     * client received and processed everything on time and only its own packets were held (Blink). A frozen client
+     * answers everything in its first frame after the freeze; an outage both ways delivers the transactions late.
+     */
+    private void blinkAnswer(long nanos, long rttNanos) {
+        long sent = nanos - rttNanos;
+        if (nanos - lastFlying > BURST_NANOS || sent - blinkStart < 0 || sent - blinkEnd > 0) {
+            return;
+        }
+        blinkAnswers++;
+        long tick = blinkStart + blinkTicks * TICK_NANOS;
+        long lag = tick - sent;
+        if (lag >= -(blinkFloor + BLINK_SLACK_NANOS) && lag <= BLINK_SLACK_NANOS) {
+            blinkOnTime++;
+        }
+    }
+
+    private void finishBlink(PlayerContext player) {
+        blink = false;
+        if (blinkAnswers < BLINK_MIN_ANSWERS || blinkOnTime < BLINK_ON_TIME * blinkAnswers) {
+            return;
+        }
+        CheckSettings s = config.get().get(CheckType.BLINK_A);
+        long stalled = blinkEnd - blinkStart;
+        combatHolds[2]++;
+        if (!s.enabled) {
+            return;
+        }
+        failures[2]++;
+        double weight = 1.0D + Math.min(1.0D, stalled / 1e6 / BLINK_FULL_WEIGHT_MS);
+        buffers[2] = Math.min(2.0D * s.threshold, buffers[2] + weight);
+        boolean confirmed = buffers[2] >= s.threshold;
+        if (confirmed) {
+            violations[2]++;
+        }
+        sink.onViolation(new Violation(CheckType.BLINK_A, player.uuid(), player.name(), (int) failures[2], confirmed,
+                buffers[2], stalled / 1e6, String.format(
+                        "%.0fms without packets while %d of %d transactions were handled on time, then %d ticks at once",
+                        stalled / 1e6, blinkOnTime, blinkAnswers, blinkTicks),
+                player.latency().medianRttNanos()));
     }
 
     private void hold(PlayerContext player, CheckSettings s, CheckType type, int i, long start, long nanos, long excess,
@@ -397,12 +481,15 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         if (type == CheckType.FAKELAG_A) {
             return 1;
         }
+        if (type == CheckType.BLINK_A) {
+            return 2;
+        }
         throw new IllegalArgumentException(type.id() + " is not a lag check");
     }
 
     /** True for the checks this class judges. */
     public static boolean judges(CheckType type) {
-        return type == CheckType.BACKTRACK_A || type == CheckType.FAKELAG_A;
+        return type == CheckType.BACKTRACK_A || type == CheckType.FAKELAG_A || type == CheckType.BLINK_A;
     }
 
     public double buffer(CheckType type) {
@@ -419,7 +506,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         return failures[index(type)];
     }
 
-    /** Combat holds seen, failed or not. */
+    /** Combat holds seen, failed or not; for BlinkA the stalls that looked like Blink. */
     public long combatHolds(CheckType type) {
         return combatHolds[index(type)];
     }
