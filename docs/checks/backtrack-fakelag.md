@@ -1,4 +1,4 @@
-# BacktrackA, FakeLagA, BlinkA
+# BacktrackA, FakeLagA, FakeLagB, BlinkA
 
 Both checks live in `core/.../check/lag/LagChecks.java` and judge *hold episodes*, not single packets. They read every
 answer to an own transaction (`PlayerContext.TransactionListener`, with its round trip), every client tick and every
@@ -90,6 +90,24 @@ Synthetic (`LagChecksTest`): inbound and outbound holds while fighting are caugh
 connection that spikes in and out of combat alike, frame hitches, holds without attacks, slow connections and constant
 latency are never judged. `LagTraceTest` replays the delta002 trace (over 100 combat holds, 0 failures).
 
+## FakeLagB
+
+Drip LagRange holds the client's own packets for its Delay and flushes them, again and again, whenever a player is
+within ~9 blocks, fighting or not. At Delay 100 the stalls (80-190 ms) and the excess (~100 ms) are below FakeLagA's
+150 ms bounds. FakeLagB looks at all answers of the last 5 s on a connection with a floor of at most 80 ms: it is
+"pulsing" when at least 60% of them are more than 60 ms above the floor while at least 5% still arrive within 10 ms
+of it. The transactions sent just before a flush are answered at once, so a cheat keeps hitting the floor; a
+connection whose ping really rose answers none at the old floor, and a bad connection is held far less than 60% of
+the time (delta002 bad wifi: at most 48%). It fails once the pattern has lasted 8 s, then at most every 5 s; each
+failure adds 1.5, so the second is confirmed. Not tied to combat.
+
+| Trace | FakeLagB |
+|---|---|
+| Drip LagRange, Delay 100 (alfa, 22 Oct, 200 s) | 23 / 22 |
+| Drip LagRange, Delay 300 / 302 | 9 / 8, 2 / 1 |
+| Vape FakeLag Dynamic 300 | 2 / 0 |
+| every legit trace, incl. bad wifi, Clumsy lag and drop | 0 |
+
 ## BlinkA
 
 Blink holds the client's own packets for seconds while the game keeps running, then sends them at once: the player
@@ -125,8 +143,5 @@ really held inbound packets too would look like an outage both ways and would no
   (no Lag) is still wanted before these checks count towards punishment.
 - **A cheat that is always on, in and out of combat,** raises the calm rate with the combat rate and is not caught
   by the baseline; at a low floor it still shows as jitter only, giving no reach advantage outside the hold.
-- **Drip LagRange at Delay 100** (alfa, 22 Oct, not in the corpus yet): the uplink is held ~100 ms whenever a player
-  is within ~14 blocks, in and out of combat; its stalls (80-190 ms) and excess (~100 ms) are under FakeLagA's 150 ms
-  bounds. Not detected.
 - Vape Backtrack is only caught from 163 s on in its trace; before that its holds were shorter or overlapped the
   5.5 s freeze.

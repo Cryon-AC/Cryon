@@ -88,6 +88,24 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     /** How far from its tick an answer may sit in the burst, beyond the floor round trip. */
     static final long BLINK_SLACK_NANOS = 100_000_000L;
     private static final double BLINK_FULL_WEIGHT_MS = 2000.0D;
+    /**
+     * FakeLagB looks at the answers of the last {@value #PULSE_WINDOW_SECONDS} s: at least {@value #PULSE_HELD_SHARE}
+     * of them more than {@value #PULSE_HELD_MS} ms above the floor while at least {@value #PULSE_FLOOR_SHARE} still
+     * come within {@value #PULSE_FLOOR_MS} ms of it. A cheat that holds its packets and flushes them every few ticks
+     * answers the transactions sent just before a flush at once; a connection whose ping really rose answers none at
+     * the old floor, and a bad connection is not held most of the time.
+     */
+    static final int PULSE_WINDOW_SECONDS = 5;
+    static final double PULSE_HELD_SHARE = 0.6D;
+    static final long PULSE_HELD_MS = 60L;
+    static final double PULSE_FLOOR_SHARE = 0.05D;
+    static final long PULSE_FLOOR_MS = 10L;
+    /** Answers needed in the window before it is judged. */
+    static final int PULSE_MIN_ANSWERS = 60;
+    /** How long the pattern must last before FakeLagB fails, and then at most once per {@link #PULSE_REPEAT_SECONDS}. */
+    static final int PULSE_RUN_SECONDS = 8;
+    static final int PULSE_REPEAT_SECONDS = 5;
+    private static final int PULSE_CAPACITY = 1024;
 
     private static final long MS = 1_000_000L;
     private static final long FLOOR_WINDOW_NANOS = FLOOR_WINDOW_SECONDS * 1_000_000_000L;
@@ -149,16 +167,26 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     private int blinkOnTime;
     private long blinkFloor;
 
+    // FakeLagB: answers of the last PULSE_WINDOW_SECONDS, oldest at pulseHead.
+    private final long[] pulseNanos = new long[PULSE_CAPACITY];
+    private final byte[] pulseKind = new byte[PULSE_CAPACITY];
+    private int pulseHead;
+    private int pulseSize;
+    private int pulseHeld;
+    private int pulseAtFloor;
+    private long pulseRunStart = -1;
+    private long pulseLastFail;
+
     // The player's own baseline (decayed): holds per second of fighting vs. per second out of combat, judged time only.
     private final double[] combatRateHolds = new double[2];
     private final double[] calmRateHolds = new double[2];
     private double combatSeconds;
     private double calmSeconds;
 
-    private final double[] buffers = new double[3];
-    private final int[] violations = new int[3];
-    private final long[] failures = new long[3];
-    private final long[] combatHolds = new long[3];
+    private final double[] buffers = new double[4];
+    private final int[] violations = new int[4];
+    private final long[] failures = new long[4];
+    private final long[] combatHolds = new long[4];
 
     public LagChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
@@ -189,8 +217,13 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         }
         if (floor < 0 || floor > MAX_FLOOR_MS * MS) {
             inbound = false;
+            pulseSize = 0;
+            pulseHeld = 0;
+            pulseAtFloor = 0;
+            pulseRunStart = -1;
             return;
         }
+        pulse(player, nanos, rttNanos - floor, floor);
         CheckSettings s = config.get().get(CheckType.BACKTRACK_A);
         long excess = rttNanos - floor;
         boolean held = excess > INBOUND_EXCESS_MS * MS + Math.round(s.margin * MS);
@@ -262,6 +295,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         decay(cfg.get(CheckType.BACKTRACK_A), 0);
         decay(cfg.get(CheckType.FAKELAG_A), 1);
         decay(cfg.get(CheckType.BLINK_A), 2);
+        decay(cfg.get(CheckType.FAKELAG_B), 3);
     }
 
     private void finishStall(PlayerContext player) {
@@ -317,6 +351,55 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
                 buffers[2], stalled / 1e6, String.format(
                         "%.0fms without packets while %d of %d transactions were handled on time, then %d ticks at once",
                         stalled / 1e6, blinkOnTime, blinkAnswers, blinkTicks),
+                player.latency().medianRttNanos()));
+    }
+
+    private void pulse(PlayerContext player, long nanos, long excess, long floor) {
+        while (pulseSize > 0 && (pulseSize == PULSE_CAPACITY
+                || nanos - pulseNanos[pulseHead] > PULSE_WINDOW_SECONDS * 1_000_000_000L)) {
+            byte old = pulseKind[pulseHead];
+            pulseHeld -= old == 1 ? 1 : 0;
+            pulseAtFloor -= old == 2 ? 1 : 0;
+            pulseHead = (pulseHead + 1) % PULSE_CAPACITY;
+            pulseSize--;
+        }
+        byte kind = excess > PULSE_HELD_MS * MS ? (byte) 1 : excess <= PULSE_FLOOR_MS * MS ? (byte) 2 : (byte) 0;
+        int slot = (pulseHead + pulseSize) % PULSE_CAPACITY;
+        pulseNanos[slot] = nanos;
+        pulseKind[slot] = kind;
+        pulseSize++;
+        pulseHeld += kind == 1 ? 1 : 0;
+        pulseAtFloor += kind == 2 ? 1 : 0;
+        boolean pulsing = pulseSize >= PULSE_MIN_ANSWERS && pulseHeld >= PULSE_HELD_SHARE * pulseSize
+                && pulseAtFloor >= PULSE_FLOOR_SHARE * pulseSize;
+        if (!pulsing) {
+            pulseRunStart = -1;
+            return;
+        }
+        if (pulseRunStart < 0) {
+            pulseRunStart = nanos;
+        }
+        long run = nanos - pulseRunStart;
+        if (run < PULSE_RUN_SECONDS * 1_000_000_000L
+                || failures[3] > 0 && nanos - pulseLastFail < PULSE_REPEAT_SECONDS * 1_000_000_000L) {
+            return;
+        }
+        pulseLastFail = nanos;
+        combatHolds[3]++;
+        CheckSettings s = config.get().get(CheckType.FAKELAG_B);
+        if (!s.enabled) {
+            return;
+        }
+        failures[3]++;
+        buffers[3] = Math.min(2.0D * s.threshold, buffers[3] + 1.5D);
+        boolean confirmed = buffers[3] >= s.threshold;
+        if (confirmed) {
+            violations[3]++;
+        }
+        sink.onViolation(new Violation(CheckType.FAKELAG_B, player.uuid(), player.name(), (int) failures[3],
+                confirmed, buffers[3], run / 1e6, String.format(
+                        "%.0fs of held packets: %d of %d answers %dms+ above the %.0fms floor, %d at the floor",
+                        run / 1e9, pulseHeld, pulseSize, PULSE_HELD_MS, floor / 1e6, pulseAtFloor),
                 player.latency().medianRttNanos()));
     }
 
@@ -484,12 +567,16 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         if (type == CheckType.BLINK_A) {
             return 2;
         }
+        if (type == CheckType.FAKELAG_B) {
+            return 3;
+        }
         throw new IllegalArgumentException(type.id() + " is not a lag check");
     }
 
     /** True for the checks this class judges. */
     public static boolean judges(CheckType type) {
-        return type == CheckType.BACKTRACK_A || type == CheckType.FAKELAG_A || type == CheckType.BLINK_A;
+        return type == CheckType.BACKTRACK_A || type == CheckType.FAKELAG_A || type == CheckType.BLINK_A
+                || type == CheckType.FAKELAG_B;
     }
 
     public double buffer(CheckType type) {
@@ -506,7 +593,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         return failures[index(type)];
     }
 
-    /** Combat holds seen, failed or not; for BlinkA the stalls that looked like Blink. */
+    /** Combat holds seen, failed or not; for BlinkA the stalls that looked like Blink, for FakeLagB the judged held stretches. */
     public long combatHolds(CheckType type) {
         return combatHolds[index(type)];
     }
