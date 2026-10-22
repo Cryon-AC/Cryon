@@ -17,14 +17,12 @@ touched.
 |---|---|---|---|
 | `health` | on | `S1C EntityMetadata`, metadata in `S0C` | Health (index 6) is always 20.0. A player at or below 0 keeps the real value, so the death animation plays. Absorption (17) is 0. |
 | `effects` | on | `S1D EntityEffect`, `S1E RemoveEntityEffect`, metadata | Effect packets are dropped; potion particle color (7) and ambient flag (8) are 0. Index 0 (flags, invisibility) is untouched. |
-| `equipment` | on | `S04 EntityEquipment` | Armor and held item keep their type. Items with durability are sent undamaged; for other items the damage value is the variant (wool color, potion type, notch apple, skull type) and is kept. All NBT goes except `display.color` (dyed leather, so team armor still looks right), `SkullOwner` (worn heads) and `BlockEntityTag` (banner patterns). |
-| `keep-glint` | on | with `equipment` | An item that had `ench` or `StoredEnchantments` gets one dummy enchantment (id 0, level 1) so it still glints. Off: no glint, and enchanted gear cannot be told apart at all. |
-| `leather-armor` | off | with `equipment` | Chainmail, iron, gold and diamond armor pieces (not the held item) are sent as the matching leather piece, so the armor tier is hidden. Legit players see leather too, so it is off by default: ESP reads the same equipment packet the client renders, so the tier cannot be hidden from ESP while still shown to players. |
+| `equipment` | on | `S04 EntityEquipment` | Armor and held item keep their type. Items with durability are sent undamaged; for other items the damage value is the variant (wool color, potion type, notch apple, skull type) and is kept. All NBT goes, enchantments included (no glint either), except `display.color` (dyed leather, so team armor still looks right), `SkullOwner` (worn heads) and `BlockEntityTag` (banner patterns). |
 | `names` | off | `S38 PlayerInfo` (add), `S3E Teams` (modes 0, 3, 4), `S3C UpdateScore` | Other connected players are added under a pseudonym (`Player` + 6 random characters): same UUID and skin. Team member lists and score holders that name an online player are rewritten to the same pseudonym, so team colors, prefixes, hidden nametags and below-name scores keep working. |
 | `show-real-name-in-tab` | off | with `names` | The tab entry's display name is set to the real name (only when the server set none). |
 
-Defaults: health, effects and equipment (with glint) change nothing a vanilla player can see on another player,
-except that other players' potion particles disappear. Names change what legitimate players see, so they are off.
+Defaults: health, effects and equipment change nothing a vanilla player can see on another player, except that
+other players' potion particles and enchantment glint disappear. Names change what legitimate players see, so they are off.
 
 ### Pseudonyms
 
@@ -63,7 +61,8 @@ cannot be rewritten it is sent unchanged and the error is logged once.
 - Tab plugins that set display names containing the real name leak it the same way.
 - A team packet that names a player before that player is online (some plugins pre-create teams) is not rewritten.
   NPC names are never spoofed, so plugins that hide NPC nametags through teams keep working.
-- `keep-glint` tells a cheat "this item is enchanted" (but not with what).
+- **Item and armor types are not hidden**: the client renders the same equipment packet a cheat reads, so a
+  diamond chestplate must be sent as one.
 - Damage values of non-damageable items are kept: a held potion still shows its type (needed for rendering).
 - Equipment is only rewritten for players; armor stands holding gear are untouched.
 - Clients joining through ViaVersion get the same rewrite (the shield works on the 1.8 packet). Not yet tested live.
@@ -72,4 +71,10 @@ cannot be rewritten it is sent unchanged and the error is logged once.
 
 - Effects were still visible: `OutboundBridge` decodes effect packets first, which consumes the buffer, so the
   entity-id peek read past the end and the shield gave up. Effect packets now reuse the decoded wrapper.
-- Armor tier was still visible by design; `leather-armor` now hides it.
+- Armor tier was still visible by design; a `leather-armor` disguise was tried and removed (legit players saw
+  leather too).
+
+## Changed after the second live test (2026-10-22)
+
+- The dummy glint enchantment (shown as Protection I by ArmorHUD) is gone: enchanted gear is sent without any
+  enchantment, so cheats cannot tell enchanted gear apart. `keep-glint` and `leather-armor` were removed.

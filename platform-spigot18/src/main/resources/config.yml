@@ -139,14 +139,9 @@ anti-esp:
   health: true
   # Others' potion effects are not sent and their potion particles are cleared (others' particles disappear).
   effects: true
-  # Others' armor and held item: durability, enchantments, names, lore and attributes are removed. Item type,
-  # variants (wool color, potion type), dyed leather color, skull skins and banner patterns stay.
+  # Others' armor and held item: durability, enchantments (glint too), names, lore and attributes are removed.
+  # Item type, variants (wool color, potion type), dyed leather color, skull skins and banner patterns stay.
   equipment: true
-  # With equipment: enchanted items keep their glint (sent with one dummy enchantment instead of the real ones).
-  keep-glint: true
-  # With equipment: others' chainmail, iron, gold and diamond armor is shown as leather, so the armor tier is
-  # hidden too (legitimate players also see leather). Pumpkins, heads and the held item are not changed.
-  leather-armor: false
   # Other players are shown under a per-viewer pseudonym (nametag, tab list, teams and scores are kept consistent).
   # Legitimate players see the pseudonyms too; chat, kill messages and tab-complete still use real names. Applies
   # to players who join after the change.

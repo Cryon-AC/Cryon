@@ -5,16 +5,11 @@ import com.github.retrooper.packetevents.netty.buffer.ByteBufHelper;
 import com.github.retrooper.packetevents.protocol.entity.data.EntityData;
 import com.github.retrooper.packetevents.protocol.entity.data.EntityDataType;
 import com.github.retrooper.packetevents.protocol.item.ItemStack;
-import com.github.retrooper.packetevents.protocol.item.type.ItemType;
-import com.github.retrooper.packetevents.protocol.item.type.ItemTypes;
 import com.github.retrooper.packetevents.protocol.nbt.NBT;
 import com.github.retrooper.packetevents.protocol.nbt.NBTCompound;
-import com.github.retrooper.packetevents.protocol.nbt.NBTList;
-import com.github.retrooper.packetevents.protocol.nbt.NBTShort;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
 import com.github.retrooper.packetevents.protocol.player.Equipment;
-import com.github.retrooper.packetevents.protocol.player.EquipmentSlot;
 import com.github.retrooper.packetevents.protocol.player.UserProfile;
 import com.github.retrooper.packetevents.util.adventure.AdventureSerializer;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerDestroyEntities;
@@ -134,7 +129,7 @@ final class EspShield {
             }
         } else if (type == PacketType.Play.Server.ENTITY_EQUIPMENT) {
             if (s.equipment() && players.isOtherPlayer(peekEntityId(event), self)) {
-                equipment(event, new WrapperPlayServerEntityEquipment(event), s.keepGlint(), s.leatherArmor());
+                equipment(event, new WrapperPlayServerEntityEquipment(event));
             }
         } else if (type == PacketType.Play.Server.PLAYER_INFO) {
             if (session.spoofNames()) {
@@ -214,14 +209,13 @@ final class EspShield {
 
     // ---- equipment ------------------------------------------------------------------------------------------------
 
-    private static void equipment(PacketSendEvent event, WrapperPlayServerEntityEquipment packet, boolean keepGlint,
-                                  boolean leatherArmor) {
+    private static void equipment(PacketSendEvent event, WrapperPlayServerEntityEquipment packet) {
         List<Equipment> items = packet.getEquipment();
         List<Equipment> out = new ArrayList<>(items.size());
         boolean changed = false;
         for (Equipment e : items) {
             ItemStack item = e.getItem();
-            ItemStack stripped = strip(item, keepGlint, leatherArmor && e.getSlot() != EquipmentSlot.MAIN_HAND);
+            ItemStack stripped = strip(item);
             changed |= stripped != item;
             out.add(new Equipment(e.getSlot(), stripped));
         }
@@ -232,24 +226,13 @@ final class EspShield {
     }
 
     /** The stripped copy of an item, or the item itself when stripping changes nothing. */
-    private static ItemStack strip(ItemStack item, boolean keepGlint, boolean leatherArmor) {
+    private static ItemStack strip(ItemStack item) {
         if (item == null || item.isEmpty()) {
             return item;
-        }
-        ItemType type = item.getType();
-        if (leatherArmor) {
-            // Through Object: ResourceLocation's Adventure supertype is not on the compile classpath.
-            Object name = type.getName();
-            String leather = EquipmentSpoof.leatherFor(String.valueOf(name));
-            ItemType disguise = leather(leather);
-            if (disguise != null) {
-                type = disguise;
-            }
         }
         int damage = EquipmentSpoof.damage(item.getType().getMaxDurability(), item.getLegacyData());
         NBTCompound tag = item.getNBT();
         NBTCompound stripped = new NBTCompound();
-        boolean enchanted = false;
         if (tag != null) {
             for (Map.Entry<String, NBT> e : tag.getTags().entrySet()) {
                 if (EquipmentSpoof.keepRootTag(e.getKey())) {
@@ -268,24 +251,14 @@ final class EspShield {
                     stripped.setTag(EquipmentSpoof.DISPLAY, kept);
                 }
             }
-            enchanted = nonEmptyList(tag, EquipmentSpoof.ENCHANTMENTS)
-                    || nonEmptyList(tag, EquipmentSpoof.STORED_ENCHANTMENTS);
-        }
-        if (EquipmentSpoof.glint(enchanted, keepGlint)) {
-            NBTCompound glint = new NBTCompound();
-            glint.setTag("id", new NBTShort(EquipmentSpoof.GLINT_ID));
-            glint.setTag("lvl", new NBTShort(EquipmentSpoof.GLINT_LEVEL));
-            NBTList<NBTCompound> list = NBTList.createCompoundList();
-            list.addTag(glint);
-            stripped.setTag(EquipmentSpoof.ENCHANTMENTS, list);
         }
         NBTCompound next = stripped.isEmpty() ? null : stripped;
         NBTCompound before = tag == null || tag.isEmpty() ? null : tag;
-        if (type == item.getType() && damage == item.getLegacyData() && Objects.equals(before, next)) {
+        if (damage == item.getLegacyData() && Objects.equals(before, next)) {
             return item;
         }
         return ItemStack.builder()
-                .type(type)
+                .type(item.getType())
                 .amount(item.getAmount())
                 .legacyData(damage)
                 .nbt(next)
@@ -294,28 +267,6 @@ final class EspShield {
                 .build();
     }
 
-    private static ItemType leather(String name) {
-        if (name == null) {
-            return null;
-        }
-        switch (name) {
-            case "minecraft:leather_helmet":
-                return ItemTypes.LEATHER_HELMET;
-            case "minecraft:leather_chestplate":
-                return ItemTypes.LEATHER_CHESTPLATE;
-            case "minecraft:leather_leggings":
-                return ItemTypes.LEATHER_LEGGINGS;
-            case "minecraft:leather_boots":
-                return ItemTypes.LEATHER_BOOTS;
-            default:
-                return null;
-        }
-    }
-
-    private static boolean nonEmptyList(NBTCompound tag, String name) {
-        NBT list = tag.getTagOrNull(name);
-        return list instanceof NBTList && !((NBTList<?>) list).isEmpty();
-    }
 
     // ---- names ----------------------------------------------------------------------------------------------------
 
