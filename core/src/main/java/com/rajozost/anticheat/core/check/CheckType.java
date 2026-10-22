@@ -28,6 +28,8 @@ public enum CheckType {
     BACKTRACK_A("Backtrack", "A", "incoming packets held back while fighting"),
     /** Outbound packets held back and released in bursts again and again while attacking. */
     FAKELAG_A("FakeLag", "A", "own packets held back while fighting"),
+    /** Own packets held back again and again for seconds, flushed every few ticks (LagRange, short FakeLag). */
+    FAKELAG_B("FakeLag", "B", "own packets held back in short bursts for seconds"),
     /** Own packets held back for a second or more while the client kept ticking and receiving (Blink). */
     BLINK_A("Blink", "A", "own packets held back while the game kept running"),
     /** The client moved up less than the vertical velocity the server set, in open air. */

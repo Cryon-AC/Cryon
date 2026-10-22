@@ -212,6 +212,25 @@ class LagChecksTest {
     }
 
     @Test
+    void shortHoldsFlushedEveryFewTicksFailFakeLagB() {
+        // LagRange-style holds: the uplink is held 200 ms, flushed, held again, for 20 s, without attacks.
+        Wire w = new Wire(8, 8);
+        w.holds(w.outboundHolds, 5_000, 215, 200, 95, false);
+        LagChecks checks = w.run(30_000);
+        assertTrue(checks.violations(CheckType.FAKELAG_B) > 0);
+        assertEquals(0, checks.failures(CheckType.BLINK_A));
+    }
+
+    @Test
+    void aBadConnectionIsNotFakeLagB() {
+        Wire w = new Wire(8, 8);
+        w.varying(w.inboundHolds, 1_000, 700, new long[]{150, 230, 120, 310, 180, 140, 260}, 80);
+        w.varying(w.outboundHolds, 1_350, 700, new long[]{120, 200, 90, 260, 150}, 80);
+        LagChecks checks = w.run(60_000);
+        assertEquals(0, checks.failures(CheckType.FAKELAG_B));
+    }
+
+    @Test
     void frameHitchesAreNotHolds() {
         Wire w = new Wire(8, 8);
         w.holds(w.hitches, 5_000, 1_000, 150, 20, true);
