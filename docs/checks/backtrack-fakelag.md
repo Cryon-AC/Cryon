@@ -108,9 +108,11 @@ shorter one) is confirmed.
 | Trace | BlinkA | Notes |
 |---|---|---|
 | Vape Blink, Outgoing only, 9 blinks of 1.1-7.5 s (alfa, 22 Oct) | 9 / 8 | every answer on time (22-126 per blink) |
+| Vape Blink, Bi-Directional, 10 blinks of 1.1-9.4 s (alfa, 22 Oct) | 10 / 9 | Vape still handles transactions on time |
 | every other trace (legit, Clumsy lag and drop, cheat, the 5.5 s Vape freeze) | 0 | |
 
-Vape Blink Bi-Directional (inbound held too) is not covered yet: it looks like an outage both ways. A trace is wanted.
+Vape's Bi-Directional mode still handles the server's transactions on time, so it is caught the same way. A blink that
+really held inbound packets too would look like an outage both ways and would not be.
 
 ## Limitations
 
