@@ -31,6 +31,12 @@ public final class CheckConfig {
      */
     public static final CheckSettings AUTOCLICKER_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 22.0D);
 
+    /**
+     * AutoClickerB judges every 20 click intervals, so decay is per judgement, and margin is the highest rate of a
+     * 2-tick gap after a 2-tick gap, relative to the share of 2-tick gaps, that fails.
+     */
+    public static final CheckSettings AUTOCLICKER_B_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 0.10D);
+
     private final Map<CheckType, CheckSettings> settings;
 
     private CheckConfig(Map<CheckType, CheckSettings> settings) {
@@ -57,6 +63,8 @@ public final class CheckConfig {
                 return LAG_SETTINGS;
             case AUTOCLICKER_A:
                 return AUTOCLICKER_A_SETTINGS;
+            case AUTOCLICKER_B:
+                return AUTOCLICKER_B_SETTINGS;
             default:
                 return DEFAULT_SETTINGS;
         }

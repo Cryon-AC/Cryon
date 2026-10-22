@@ -1,4 +1,4 @@
-# AutoClicker: AutoClickerA
+# AutoClicker: AutoClickerA, AutoClickerB
 
 Code: `core/.../check/autoclicker/AutoClickerChecks`; clicks are counted in `PlayerContext.clicksThisTick()`.
 
@@ -33,7 +33,37 @@ policy. Raise `margin` if drag clicking is allowed.
 
 The highest 1 s count in a legit trace is 25, which is why the cap is averaged over 5 s.
 
+## AutoClickerB (rhythm)
+
+Click intervals are counted in client ticks (0 = a second click in the same tick, a gap over 20 ticks ends a series).
+Over the last 300 intervals, every 20 new intervals:
+
+- `p` = share of 2-tick gaps among the 1- and 2-tick gaps,
+- `q` = how often a 2-tick gap is followed by another 2-tick gap (among 2-tick gaps followed by a 1- or 2-tick gap),
+- `ratio = q / p`; at least 40 such pairs are needed.
+
+A human's gaps are close to independent: `ratio` is 0.2-1.0. Vape's Normal randomisation spaces clicks so that a slow
+gap is never followed by another slow gap (`ratio` ≈ 0.04). `ratio` ≤ `margin` (0.10) fails that step: weight 1,
+threshold 2.5, a passed step removes 0.5.
+
+Clicking almost only 1-tick gaps (~19-20 clicks/s) gives too few 2-tick gaps to judge; a clicker that randomises
+like a human (Vape Extra/Extra+, most Drip modes) passes. Other anticheats mostly use a CPS cap plus a "too even"
+standard deviation, which flags jitter and butterfly clickers; this check uses only the order of gaps.
+
+### Corpus (2026-10-22)
+
+| Traces | Lowest ratio | Fails/flags |
+|--------|--------------|-------------|
+| hotel, 8 traces (fast human reference) | 0.43 | 0 |
+| delta002, 3 traces | 1.01 | 0 |
+| Charli, 3 traces | 0.21 | 0 |
+| All corpus legit traces (alfa, incl. light autoclicker) | 0.13 | 0 |
+| Vape Normal (`autoclicker-vape/005`) | 0.04 | 6/4 |
+| Vape Normal (`autoclicker-vape/001`, ~19 clicks/s) | not judged | 0 |
+| Vape Extra/Extra+ (002-004, 006, 007) | 0.15-1.02 | 0 |
+| Drip (11 traces) | 0.06 (011), others ≥ 0.40 | 6/4 on 011 only |
+
 ## Next
 
-Rhythm checks (interval spread, skew/kurtosis, entropy, repeating patterns) need traces labelled human vs. clicker.
+More human references from different people and click styles, and clicker traces from more clients.
 `TraceReport` prints the click-interval histogram (0 = several clicks in one tick).
