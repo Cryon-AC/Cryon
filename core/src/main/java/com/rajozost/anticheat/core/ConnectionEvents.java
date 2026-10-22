@@ -31,6 +31,9 @@ public interface ConnectionEvents {
     int DIG_DROP_ITEM = 4;
     int DIG_RELEASE_USE_ITEM = 5;
 
+    /** {@code C16 ClientStatus} action sent each time the player opens their own inventory (1.8 client). */
+    int STATUS_OPEN_INVENTORY = 2;
+
     /** {@code C08 BlockPlacement} face sent when the client uses its held item without targeting a block. */
     int PLACE_FACE_USE_ITEM = 255;
 
@@ -128,4 +131,25 @@ public interface ConnectionEvents {
 
     /** {@code S1E RemoveEntityEffect}. */
     void serverRemoveEntityEffect(long nanos, int entityId, int effectId);
+
+    /** {@code C09 HeldItemChange}: the hotbar slot (0-8) the client now holds. */
+    void clientHeldItemChange(long nanos, int slot);
+
+    /** {@code C0E ClickWindow}; {@code mode} is the raw 1.8 click mode (0 click, 1 shift, 2 number key, ...). */
+    void clientWindowClick(long nanos, int windowId, int slot, int button, int mode);
+
+    /** {@code C0D CloseWindow}. */
+    void clientCloseWindow(long nanos, int windowId);
+
+    /** {@code C16 ClientStatus}; {@code action} is the raw 1.8 value ({@link #STATUS_OPEN_INVENTORY} and others). */
+    void clientStatus(long nanos, int action);
+
+    /** {@code S2D OpenWindow}: a container window (chest, furnace, ...) opened by the server. */
+    void serverOpenWindow(long nanos, int windowId);
+
+    /** {@code S2E CloseWindow}: the server closed the open window. */
+    void serverCloseWindow(long nanos, int windowId);
+
+    /** {@code S09 HeldItemChange}: the server set the hotbar slot the client holds. */
+    void serverHeldItemChange(long nanos, int slot);
 }

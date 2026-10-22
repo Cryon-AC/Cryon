@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
+import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.combat.AttackResult;
@@ -68,6 +69,12 @@ public final class TraceReport {
             });
             ctx.addAttackListener(killAura);
             ctx.addTickListener(killAura);
+            InventoryChecks inventory = new InventoryChecks(CheckConfig::defaults, v -> {
+                if (listAttacks) {
+                    System.out.println("  VIOLATION " + v);
+                }
+            });
+            ctx.addTickListener(inventory);
             long records = reader.replay(new ConnectionEventsTee(counter, ctx));
             double seconds = (counter.lastNanos - counter.firstNanos) / 1e9;
 
@@ -114,6 +121,11 @@ public final class TraceReport {
             aura.append(String.format(" off-step combat rotations %d, mouse step %.5f deg", killAura.failedRotations(),
                     killAura.mouseStep()));
             System.out.println(aura);
+            System.out.printf("inventory: opens %d (C16) / %d (S2D), clicks %d, closes %d / %d (server), slot changes %d; "
+                            + "InventoryWalkA most walking ticks in a window %d, failed %d / violations %d%n",
+                    counter.inventoryOpens, counter.windowOpens, counter.windowClicks, counter.windowCloses,
+                    counter.serverCloses, counter.slotChanges, inventory.maxWalkingTicks(), inventory.failures(),
+                    inventory.violations());
         }
     }
 
@@ -121,6 +133,7 @@ public final class TraceReport {
         long firstNanos = Long.MIN_VALUE;
         long lastNanos;
         long flying, attacks, swings, digs, places, txOut, txIn, teleports, spawns, moves, entityTeleports, destroys, gameModes;
+        long slotChanges, windowClicks, windowCloses, inventoryOpens, windowOpens, serverCloses;
 
         private void at(long nanos) {
             if (firstNanos == Long.MIN_VALUE) {
@@ -266,6 +279,49 @@ public final class TraceReport {
 
         @Override
         public void serverRemoveEntityEffect(long nanos, int entityId, int effectId) {
+            at(nanos);
+        }
+
+        @Override
+        public void clientHeldItemChange(long nanos, int slot) {
+            at(nanos);
+            slotChanges++;
+        }
+
+        @Override
+        public void clientWindowClick(long nanos, int windowId, int slot, int button, int mode) {
+            at(nanos);
+            windowClicks++;
+        }
+
+        @Override
+        public void clientCloseWindow(long nanos, int windowId) {
+            at(nanos);
+            windowCloses++;
+        }
+
+        @Override
+        public void clientStatus(long nanos, int action) {
+            at(nanos);
+            if (action == STATUS_OPEN_INVENTORY) {
+                inventoryOpens++;
+            }
+        }
+
+        @Override
+        public void serverOpenWindow(long nanos, int windowId) {
+            at(nanos);
+            windowOpens++;
+        }
+
+        @Override
+        public void serverCloseWindow(long nanos, int windowId) {
+            at(nanos);
+            serverCloses++;
+        }
+
+        @Override
+        public void serverHeldItemChange(long nanos, int slot) {
             at(nanos);
         }
     }

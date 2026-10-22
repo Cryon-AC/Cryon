@@ -27,6 +27,10 @@ public final class TraceFormat {
     public static final byte CLIENT_KEEP_ALIVE = 6;
     public static final byte CLIENT_DIGGING = 7;
     public static final byte CLIENT_BLOCK_PLACE = 8;
+    public static final byte CLIENT_HELD_ITEM_CHANGE = 9;
+    public static final byte CLIENT_WINDOW_CLICK = 10;
+    public static final byte CLIENT_CLOSE_WINDOW = 11;
+    public static final byte CLIENT_STATUS = 12;
     public static final byte SERVER_TRANSACTION = 20;
     public static final byte SERVER_KEEP_ALIVE = 21;
     public static final byte SERVER_SPAWN_PLAYER = 22;
@@ -45,6 +49,9 @@ public final class TraceFormat {
     public static final byte SERVER_EXPLOSION = 33;
     public static final byte SERVER_ENTITY_EFFECT = 34;
     public static final byte SERVER_REMOVE_ENTITY_EFFECT = 35;
+    public static final byte SERVER_OPEN_WINDOW = 36;
+    public static final byte SERVER_CLOSE_WINDOW = 37;
+    public static final byte SERVER_HELD_ITEM_CHANGE = 38;
 
     private TraceFormat() {
     }

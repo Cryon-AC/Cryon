@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
+import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
@@ -53,6 +54,7 @@ public final class CheckService implements ViolationSink {
     private volatile long alertCooldownNanos;
     private volatile boolean autoBan;
     private volatile boolean cancelImpossibleHits;
+    private volatile boolean swordBlockFix = true;
     private volatile String banCommand = DEFAULT_BAN_COMMAND;
     // Since server start, per CheckType ordinal; read by the menu.
     private final AtomicLongArray failedCount = new AtomicLongArray(CheckType.values().length);
@@ -96,6 +98,7 @@ public final class CheckService implements ViolationSink {
         alertCooldownNanos = TimeUnit.MILLISECONDS.toNanos(Math.max(0L, file.getLong("alerts.cooldown-ms", 0L)));
         autoBan = file.getBoolean("punishment.auto-ban", false);
         cancelImpossibleHits = file.getBoolean("mitigation.cancel-impossible-hits", false);
+        swordBlockFix = file.getBoolean("mitigation.sword-block-fix", true);
         String command = file.getString("punishment.ban-command", DEFAULT_BAN_COMMAND);
         banCommand = command == null || command.trim().isEmpty() ? DEFAULT_BAN_COMMAND : command.trim();
     }
@@ -146,6 +149,11 @@ public final class CheckService implements ViolationSink {
         CheckSettings reachB = config.get(CheckType.REACH_B);
         double excess = session.context().lastAttackPointExcess();
         return reachB.enabled && excess > reachB.margin;
+    }
+
+    /** End a sword block the server still holds when the player attacks, or opens or closes a window. */
+    public boolean swordBlockFix() {
+        return swordBlockFix;
     }
 
     public boolean cancelImpossibleHits() {
@@ -249,6 +257,9 @@ public final class CheckService implements ViolationSink {
         session.setKillAuraChecks(killAura);
         session.context().addAttackListener(killAura);
         session.context().addTickListener(killAura);
+        InventoryChecks inventory = new InventoryChecks(this::config, this);
+        session.setInventoryChecks(inventory);
+        session.context().addTickListener(inventory);
         LagChecks lag = new LagChecks(this::config, this);
         session.setLagChecks(lag);
         session.context().addAttackListener(lag);

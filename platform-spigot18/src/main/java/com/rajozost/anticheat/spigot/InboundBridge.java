@@ -10,7 +10,11 @@ import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
 import com.github.retrooper.packetevents.protocol.player.DiggingAction;
 import com.github.retrooper.packetevents.protocol.world.Location;
 import com.github.retrooper.packetevents.util.Vector3i;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientClickWindow;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientClientStatus;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientCloseWindow;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientEntityAction;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientHeldItemChange;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientInteractEntity;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientKeepAlive;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerBlockPlacement;
@@ -105,6 +109,20 @@ final class InboundBridge implements PacketListener {
             sink.clientKeepAlive(now, new WrapperPlayClientKeepAlive(event).getId());
         } else if (type == PacketType.Play.Client.PLAYER_BLOCK_PLACEMENT) {
             sink.clientBlockPlace(now, new WrapperPlayClientPlayerBlockPlacement(event).getFaceId());
+        } else if (type == PacketType.Play.Client.HELD_ITEM_CHANGE) {
+            sink.clientHeldItemChange(now, new WrapperPlayClientHeldItemChange(event).getSlot());
+        } else if (type == PacketType.Play.Client.CLICK_WINDOW) {
+            WrapperPlayClientClickWindow click = new WrapperPlayClientClickWindow(event);
+            // WindowClickType is declared in the 1.8 mode order (PICKUP = 0, QUICK_MOVE = 1, ...).
+            sink.clientWindowClick(now, click.getWindowId(), click.getSlot(), click.getButton(),
+                    click.getWindowClickType().ordinal());
+        } else if (type == PacketType.Play.Client.CLOSE_WINDOW) {
+            sink.clientCloseWindow(now, new WrapperPlayClientCloseWindow(event).getWindowId());
+        } else if (type == PacketType.Play.Client.CLIENT_STATUS) {
+            WrapperPlayClientClientStatus.Action action = new WrapperPlayClientClientStatus(event).getAction();
+            if (action == WrapperPlayClientClientStatus.Action.OPEN_INVENTORY_ACHIEVEMENT) {
+                sink.clientStatus(now, ConnectionEvents.STATUS_OPEN_INVENTORY);
+            }
         } else if (type == PacketType.Play.Client.PLAYER_DIGGING) {
             WrapperPlayClientPlayerDigging dig = new WrapperPlayClientPlayerDigging(event);
             DiggingAction action = dig.getAction();

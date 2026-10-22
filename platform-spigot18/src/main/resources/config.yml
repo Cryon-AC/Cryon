@@ -104,6 +104,16 @@ checks:
     threshold: 2.5
     decay: 0.05
     margin: 0.0
+  # InventoryWalkA: while a window is open the 1.8.9 client reads no movement keys, so the player only coasts and
+  # loses at least 9 % of the speed each tick. A tick at walking speed (0.15+ blocks) that keeps more than that is a
+  # walking tick; `margin` walking ticks in one window fail it, then every 10 more. A window closed without failing
+  # removes `decay`. See docs/checks/inventory.md.
+  InventoryWalkA:  # moved as if walking while an inventory was open
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.5
+    margin: 5.0
 
 alerts:
   # Minimum time between two chat alerts for the same player and check; 0 = every failed attack is shown.
@@ -115,6 +125,10 @@ mitigation:
   # same test as ReachB, judged when the attack arrives). No legitimate client can make such a hit, so this only
   # ever removes cheated hits. Needs ReachB enabled; its margin applies.
   cancel-impossible-hits: false
+  # End a sword block the server still holds when the player attacks or opens or closes a window. A 1.8.9 client
+  # releases the block before it attacks and after a window; a player who skips that (a bug or NoItemRelease) would
+  # take half damage from every hit while running and attacking.
+  sword-block-fix: true
 
 punishment:
   # Not active yet: nothing is punished even when this is true. Stored for when punishment is added.

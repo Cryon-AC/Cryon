@@ -86,6 +86,13 @@ public final class PlayerContext implements ConnectionEvents {
 
     private long unansweredTeleports;
     private long teleportAnswers;
+    /** Window the client has open (0 = its own inventory), or -1. See {@link #openWindow()}. */
+    private int openWindow = -1;
+    /** The open window is proven open on the client: it sent C16 for it or clicked in it. */
+    private boolean windowProven;
+    private int windowClicksThisTick;
+    /** Sequence written before the last packet that moved the player from the server (velocity, explosion, S08). */
+    private long serverMotionSeq = Long.MIN_VALUE;
     private long attacksWithoutSwing;
     /** A C0A arrived and nothing has broken the vanilla C0A, C02 order since (flying, C0B, another C02). */
     private boolean swingArmed;
@@ -178,6 +185,7 @@ public final class PlayerContext implements ConnectionEvents {
             for (TickListener listener : tickListeners) {
                 listener.onClientTick(this, nanos);
             }
+            windowClicksThisTick = 0;
         }
     }
 
@@ -292,6 +300,7 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void serverPlayerPosLook(long nanos, double x, double y, double z, float yaw, float pitch, int relativeFlags) {
+        serverMotionSeq = latency.sentSequence();
         // Every S08 sets the client's rotation (relative flags add to it, and setRotation wraps yaw to +-360).
         recordServerRotation();
         if ((relativeFlags & RELATIVE_POSITION_FLAGS) != 0) {
@@ -312,6 +321,8 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void serverRespawn(long nanos) {
+        openWindow = -1;
+        serverMotionSeq = latency.sentSequence();
         entities.clear();
         riding.clear();
         self.reset();
@@ -355,6 +366,7 @@ public final class PlayerContext implements ConnectionEvents {
         if (selfEntityId == -1 || entityId != selfEntityId) {
             return;
         }
+        serverMotionSeq = latency.sentSequence();
         // NetHandlerPlayClient.handleEntityVelocity: setVelocity(vel / 8000.0D).
         for (MotionListener listener : motionListeners) {
             listener.onServerVelocity(this, velX / 8000.0D, velY / 8000.0D, velZ / 8000.0D);
@@ -363,6 +375,7 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void serverExplosion(long nanos, float motionX, float motionY, float motionZ) {
+        serverMotionSeq = latency.sentSequence();
         for (MotionListener listener : motionListeners) {
             listener.onServerExplosion(this, motionX, motionY, motionZ);
         }
@@ -502,6 +515,53 @@ public final class PlayerContext implements ConnectionEvents {
 
     // ---- accessors ---------------------------------------------------------------------------------------------
 
+    @Override
+    public void clientHeldItemChange(long nanos, int slot) {
+    }
+
+    @Override
+    public void clientWindowClick(long nanos, int windowId, int slot, int button, int mode) {
+        if (windowId != openWindow) {
+            // A click proves the window is open on the client, also when the server never opened it (own inventory
+            // without C16) or the S2D was not seen.
+            openWindow = windowId;
+        }
+        windowProven = true;
+        windowClicksThisTick++;
+    }
+
+    @Override
+    public void clientCloseWindow(long nanos, int windowId) {
+        openWindow = -1;
+        windowProven = false;
+    }
+
+    @Override
+    public void clientStatus(long nanos, int action) {
+        if (action == STATUS_OPEN_INVENTORY) {
+            // Minecraft.runTick sends C16 right before displayGuiScreen(new GuiInventory).
+            openWindow = 0;
+            windowProven = true;
+        }
+    }
+
+    @Override
+    public void serverOpenWindow(long nanos, int windowId) {
+        // Open on the client only once it processed the packet: proven by the first click.
+        openWindow = windowId;
+        windowProven = false;
+    }
+
+    @Override
+    public void serverCloseWindow(long nanos, int windowId) {
+        openWindow = -1;
+        windowProven = false;
+    }
+
+    @Override
+    public void serverHeldItemChange(long nanos, int slot) {
+    }
+
     public UUID uuid() {
         return uuid;
     }
@@ -524,6 +584,29 @@ public final class PlayerContext implements ConnectionEvents {
 
     public GameModeTracker gameMode() {
         return gameMode;
+    }
+
+    /** Window the client claims to have open (0 = its own inventory), or -1 when none is. */
+    public int openWindow() {
+        return openWindow;
+    }
+
+    /** True when the open window is certainly open on the client (it sent C16 for it, or clicked in it). */
+    public boolean windowProven() {
+        return openWindow >= 0 && windowProven;
+    }
+
+    /** Valid during {@link TickListener} callbacks: C0E clicks of this tick. */
+    public int windowClicksThisTick() {
+        return windowClicksThisTick;
+    }
+
+    /**
+     * Sequence written before the last packet with which the server moved this player (velocity, explosion, teleport,
+     * respawn); the client has applied it once {@code latency().ackedSequence()} reached it.
+     */
+    public long serverMotionSeq() {
+        return serverMotionSeq;
     }
 
     public RidingTracker riding() {

@@ -478,6 +478,8 @@ public final class CheckMenu implements Listener {
                 return Material.FEATHER;
             case "Timer":
                 return Material.WATCH;
+            case "InventoryWalk":
+                return Material.CHEST;
             case "Velocity":
                 return Material.SLIME_BALL;
             default:
