@@ -40,3 +40,5 @@ killaura-aimassist-lag75.actrace	cheat	HitboxA	Vape v4 KillAura with Aim Assist 
 backtrack-vape-latency0-100.actrace	cheat	BacktrackA	Vape v4 Backtrack, Latency 0-100, 223 hits, 56 s with only 6 s out of combat (judged late); RTT 114 ms
 lagrange-drip-delay302.actrace	cheat	BacktrackA,FakeLagA	Drip Lite LagRange, Delay 302, 280 hits; RTT 16 ms
 legit-drop4-alfa.actrace	legit	-	vs delta002, Clumsy Drop 4% only, 191 hits; BacktrackA failed 83x before the calm baseline
+backtrack-drip-delay100-alfa-03.actrace	cheat	BacktrackA	Drip Backtrack, Delay 100, range 3.0-6.0 (assumed), custom KB, 691 hits over 143 s; holds of 76-90 ms on a 15 ms floor, also out of combat
+backtrack-drip-delay100-newkb-alfa-04.actrace	cheat	BacktrackA	same as -03 with a more vanilla-like KB, 276 hits over 59 s; holds of 74-85 ms

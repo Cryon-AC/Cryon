@@ -44,6 +44,12 @@ delta002 twice with the shorter calm), 3 for FakeLagA (4 loses Drip FakeLag Flus
 Dynamic). Legit Clumsy Drop 4% (alfa, 21 Oct) holds as often in combat as out of it (ratio 1.0): 0 failures, 83
 without the baseline.
 
+**Steady holds (BacktrackA).** A cheat holds for its configured delay every time; a bad connection holds for whatever
+the loss costs. When the last 6 combat holds each lasted 3+ answers and their excess differs by at most 15 ms, the
+ratio is 1.5 instead of 4. Drip Backtrack also holds while the target is in range without an attack (calm holds), which
+kept its ratio at 2-3 (alfa, 22 Oct: holds of 76-90 ms on a 15 ms floor). Legit bad-connection traces never show 6
+steady holds in a row (their excess ranges 50-500 ms).
+
 Every judged combat hold fails. Each failure adds `1 + min(1, excess / 200 ms)` to the buffer, each client tick
 removes `decay` (0.002, so 0.04 per second), and a failure that leaves the buffer at or above `threshold` (2.5) is
 confirmed. Every failure is reported.
@@ -69,6 +75,8 @@ Grim is GPL; ideas only, no code copied.
 | Vape Backtrack, Latency 1-100 | ~6 ms | 103 / 102 | 0 | 163 s |
 | Drip Backtrack, Delay 100 | ~10 ms | 17 / 16 | 0 | 18 s |
 | Drip Backtrack, Delay 250 | ~10 ms | 19 / 18 | 0 | 51 s |
+| Drip Backtrack, Delay 100, alfa (22 Oct, 143 s) | ~15 ms | 40 / 39 (5 / 4 before steady holds) | 0 | 25 s |
+| Drip Backtrack, Delay 100, vanilla-like KB, alfa (59 s) | ~14 ms | 7 / 6 (0 before) | 0 | 30 s |
 | Drip LagRange, Delay 300 | ~15 ms | 0 | 5 / 4 | 63 s |
 | Drip FakeLag, Static 200, Legit mode + Flush on hit | ~9 ms | 0 | 8 / 7 | 29 s |
 | Vape FakeLag, Dynamic 300 | ~8 ms | 5 / 4 | 2 / 1 | 27 s (BacktrackA) |
@@ -93,5 +101,8 @@ latency are never judged. `LagTraceTest` replays the delta002 trace (over 100 co
   (no Lag) is still wanted before these checks count towards punishment.
 - **A cheat that is always on, in and out of combat,** raises the calm rate with the combat rate and is not caught
   by the baseline; at a low floor it still shows as jitter only, giving no reach advantage outside the hold.
+- **Drip LagRange at Delay 100** (alfa, 22 Oct, not in the corpus yet): the uplink is held ~100 ms whenever a player
+  is within ~14 blocks, in and out of combat; its stalls (80-190 ms) and excess (~100 ms) are under FakeLagA's 150 ms
+  bounds. Not detected.
 - Vape Backtrack is only caught from 163 s on in its trace; before that its holds were shorter or overlapped the
   5.5 s freeze.
