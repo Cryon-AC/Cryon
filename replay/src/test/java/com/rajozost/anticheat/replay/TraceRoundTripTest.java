@@ -88,6 +88,61 @@ class TraceRoundTripTest {
     }
 
     @Test
+    void inventoryRecordsRoundTrip() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (TraceWriter writer = new TraceWriter(bytes, "inv", uuid, "")) {
+            writer.clientStatus(1L, ConnectionEvents.STATUS_OPEN_INVENTORY);
+            writer.clientWindowClick(2L, 0, 36, 1, 1);
+            writer.clientWindowClick(3L, 0, -999, 0, 4);
+            writer.clientCloseWindow(4L, 0);
+            writer.clientHeldItemChange(5L, 8);
+            writer.serverOpenWindow(6L, 7);
+            writer.serverCloseWindow(7L, 7);
+            writer.serverHeldItemChange(8L, 2);
+        }
+        List<String> seen = new ArrayList<>();
+        new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
+            @Override
+            public void clientStatus(long nanos, int action) {
+                seen.add("status " + action);
+            }
+
+            @Override
+            public void clientWindowClick(long nanos, int windowId, int slot, int button, int mode) {
+                seen.add("click " + windowId + " " + slot + " " + button + " " + mode);
+            }
+
+            @Override
+            public void clientCloseWindow(long nanos, int windowId) {
+                seen.add("close " + windowId);
+            }
+
+            @Override
+            public void clientHeldItemChange(long nanos, int slot) {
+                seen.add("slot " + slot);
+            }
+
+            @Override
+            public void serverOpenWindow(long nanos, int windowId) {
+                seen.add("open " + windowId);
+            }
+
+            @Override
+            public void serverCloseWindow(long nanos, int windowId) {
+                seen.add("server close " + windowId);
+            }
+
+            @Override
+            public void serverHeldItemChange(long nanos, int slot) {
+                seen.add("server slot " + slot);
+            }
+        });
+        assertEquals(java.util.Arrays.asList("status 2", "click 0 36 1 1", "click 0 -999 0 4", "close 0", "slot 8",
+                "open 7", "server close 7", "server slot 2"), seen);
+    }
+
+    @Test
     void cameraAndSelfStateRecordsRoundTrip() throws Exception {
         UUID uuid = UUID.randomUUID();
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
