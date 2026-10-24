@@ -559,6 +559,8 @@ public final class CheckMenu implements Listener {
                 return Material.SLIME_BALL;
             case "KeepSprint":
                 return Material.SUGAR;
+            case "NoSlow":
+                return Material.COOKED_BEEF;
             case "AutoClicker":
                 return Material.GOLD_SWORD;
             default:

@@ -343,5 +343,20 @@ public final class TraceReport {
         public void serverHeldItemChange(long nanos, int slot) {
             at(nanos);
         }
+
+        @Override
+        public void traceItemUse(long nanos, int kind) {
+            at(nanos);
+        }
+
+        @Override
+        public void serverSetSlot(long nanos, int windowId, int slot) {
+            at(nanos);
+        }
+
+        @Override
+        public void serverWindowItems(long nanos, int windowId) {
+            at(nanos);
+        }
     }
 }

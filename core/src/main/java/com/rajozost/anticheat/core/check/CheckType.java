@@ -44,7 +44,9 @@ public enum CheckType {
     AUTOCLICKER_C("AutoClicker", "C", "clicks far faster than a human for half a second"),
     INVENTORY_WALK_A("InventoryWalk", "A", "moved as if walking while an inventory was open"),
     /** After a sprinting hit on a player, the move kept more than the vanilla 60% of the horizontal motion. */
-    KEEPSPRINT_A("KeepSprint", "A", "kept its speed after a sprinting hit");
+    KEEPSPRINT_A("KeepSprint", "A", "kept its speed after a sprinting hit"),
+    /** While using an item (sword block, bow, food, potion) the input moved the player further than 0.2x allows. */
+    NOSLOW_A("NoSlow", "A", "not slowed while using an item");
 
     private final String family;
     private final String letter;

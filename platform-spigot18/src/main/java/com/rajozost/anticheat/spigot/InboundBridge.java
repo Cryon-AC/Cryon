@@ -120,9 +120,16 @@ final class InboundBridge implements PacketListener {
         } else if (type == PacketType.Play.Client.KEEP_ALIVE) {
             sink.clientKeepAlive(now, new WrapperPlayClientKeepAlive(event).getId());
         } else if (type == PacketType.Play.Client.PLAYER_BLOCK_PLACEMENT) {
-            sink.clientBlockPlace(now, new WrapperPlayClientPlayerBlockPlacement(event).getFaceId());
+            int face = new WrapperPlayClientPlayerBlockPlacement(event).getFaceId();
+            if (face == ConnectionEvents.PLACE_FACE_USE_ITEM) {
+                // Before the server handles it: what the held item does when used (NoSlowA).
+                sink.traceItemUse(now, ItemUseKinds.of(event.getPlayer(), session.heldSlot()));
+            }
+            sink.clientBlockPlace(now, face);
         } else if (type == PacketType.Play.Client.HELD_ITEM_CHANGE) {
-            sink.clientHeldItemChange(now, new WrapperPlayClientHeldItemChange(event).getSlot());
+            int slot = new WrapperPlayClientHeldItemChange(event).getSlot();
+            session.setHeldSlot(slot);
+            sink.clientHeldItemChange(now, slot);
         } else if (type == PacketType.Play.Client.CLICK_WINDOW) {
             WrapperPlayClientClickWindow click = new WrapperPlayClientClickWindow(event);
             // WindowClickType is declared in the 1.8 mode order (PICKUP = 0, QUICK_MOVE = 1, ...).

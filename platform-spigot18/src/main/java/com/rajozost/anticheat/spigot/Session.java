@@ -15,6 +15,7 @@ import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
 import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
+import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.shield.PlayerEntities;
@@ -47,6 +48,9 @@ public final class Session {
     private volatile InventoryChecks inventoryChecks;
     private volatile VelocityChecks velocityChecks;
     private volatile KeepSprintChecks keepSprintChecks;
+    private volatile NoSlowChecks noSlowChecks;
+    /** Hotbar slot from the client's last C09 or the server's last S09, or -1 before either (network thread). */
+    private volatile int heldSlot = -1;
     private volatile AutoClickerChecks autoClickerChecks;
     private final BlockSync blockSync = new BlockSync();
     private final CameraWatch camera = new CameraWatch();
@@ -159,6 +163,23 @@ public final class Session {
 
     void setKeepSprintChecks(KeepSprintChecks checks) {
         this.keepSprintChecks = checks;
+    }
+
+    /** NoSlowA on this connection (judged on the main thread), or null when the client is not a native 1.8 client. */
+    public NoSlowChecks noSlowChecks() {
+        return noSlowChecks;
+    }
+
+    void setNoSlowChecks(NoSlowChecks checks) {
+        this.noSlowChecks = checks;
+    }
+
+    int heldSlot() {
+        return heldSlot;
+    }
+
+    void setHeldSlot(int slot) {
+        this.heldSlot = slot;
     }
 
     /** AutoClickerA/B/C on this connection, or null when the client is not a native 1.8 client. */

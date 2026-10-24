@@ -134,4 +134,16 @@ public class NoOpConnectionEvents implements ConnectionEvents {
     @Override
     public void serverHeldItemChange(long nanos, int slot) {
     }
+
+    @Override
+    public void traceItemUse(long nanos, int kind) {
+    }
+
+    @Override
+    public void serverSetSlot(long nanos, int windowId, int slot) {
+    }
+
+    @Override
+    public void serverWindowItems(long nanos, int windowId) {
+    }
 }

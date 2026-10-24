@@ -143,6 +143,42 @@ class TraceRoundTripTest {
     }
 
     @Test
+    void itemUseRecordsRoundTrip() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (TraceWriter writer = new TraceWriter(bytes, "use", uuid, "")) {
+            writer.traceItemUse(1L, ConnectionEvents.USE_BLOCK);
+            writer.clientBlockPlace(2L, ConnectionEvents.PLACE_FACE_USE_ITEM);
+            writer.serverSetSlot(3L, -1, -1);
+            writer.serverSetSlot(4L, 0, 44);
+            writer.serverWindowItems(5L, 200);
+        }
+        List<String> seen = new ArrayList<>();
+        new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
+            @Override
+            public void traceItemUse(long nanos, int kind) {
+                seen.add("use " + kind);
+            }
+
+            @Override
+            public void clientBlockPlace(long nanos, int face) {
+                seen.add("place " + face);
+            }
+
+            @Override
+            public void serverSetSlot(long nanos, int windowId, int slot) {
+                seen.add("set " + windowId + " " + slot);
+            }
+
+            @Override
+            public void serverWindowItems(long nanos, int windowId) {
+                seen.add("items " + windowId);
+            }
+        });
+        assertEquals(java.util.Arrays.asList("use 1", "place 255", "set -1 -1", "set 0 44", "items 200"), seen);
+    }
+
+    @Test
     void cameraAndSelfStateRecordsRoundTrip() throws Exception {
         UUID uuid = UUID.randomUUID();
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();

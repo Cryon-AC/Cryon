@@ -39,7 +39,8 @@ Nye checks: `core/src/main/java/com/rajozost/anticheat/core/check/<familie>/<Fam
 ## Trace-systemet
 - Start/stop: `/ac trace <spiller>` (samme kommando slår til og fra, kræver `anticheat.admin`).
 - Gemmes: den normaliserede pakkestrøm for spilleren (Flying, Attack, Swing, EntityAction, Transaction, KeepAlive,
-  Digging, BlockPlace, inventory-pakker og serverens spawn/move/teleport/velocity/effekt-pakker) plus et snapshot af
+  Digging, BlockPlace + hvad det holdte item gør (`traceItemUse`), inventory-pakker inkl. S2F/S30 og serverens
+  spawn/move/teleport/velocity/effekt-pakker) plus et snapshot af
   synlige spillere ved start midt i en session. Ingen blokke.
 - Format: binært `.actrace`, se `replay/.../TraceFormat.java` (magic `ACTR`, version 1, big-endian).
 - Placering: `plugins/AntiCheat189/traces/<nr>_<spiller>-<tidspunkt>.actrace`.
