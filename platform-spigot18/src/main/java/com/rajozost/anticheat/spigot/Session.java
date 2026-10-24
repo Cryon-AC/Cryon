@@ -15,6 +15,8 @@ import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
 import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
+import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
+import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.shield.PlayerEntities;
@@ -47,6 +49,8 @@ public final class Session {
     private volatile InventoryChecks inventoryChecks;
     private volatile VelocityChecks velocityChecks;
     private volatile KeepSprintChecks keepSprintChecks;
+    private volatile KnockbackDelayChecks knockbackDelayChecks;
+    private volatile KnockbackDisplaceChecks knockbackDisplaceChecks;
     private volatile AutoClickerChecks autoClickerChecks;
     private final BlockSync blockSync = new BlockSync();
     private final CameraWatch camera = new CameraWatch();
@@ -159,6 +163,24 @@ public final class Session {
 
     void setKeepSprintChecks(KeepSprintChecks checks) {
         this.keepSprintChecks = checks;
+    }
+
+    /** KnockbackDelayA on this connection, or null when the client is not a native 1.8 client. */
+    public KnockbackDelayChecks knockbackDelayChecks() {
+        return knockbackDelayChecks;
+    }
+
+    void setKnockbackDelayChecks(KnockbackDelayChecks checks) {
+        this.knockbackDelayChecks = checks;
+    }
+
+    /** KnockbackDisplaceA on this connection, or null when the client is not a native 1.8 client. */
+    public KnockbackDisplaceChecks knockbackDisplaceChecks() {
+        return knockbackDisplaceChecks;
+    }
+
+    void setKnockbackDisplaceChecks(KnockbackDisplaceChecks checks) {
+        this.knockbackDisplaceChecks = checks;
     }
 
     /** AutoClickerA/B/C on this connection, or null when the client is not a native 1.8 client. */

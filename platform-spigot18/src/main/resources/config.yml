@@ -170,6 +170,27 @@ checks:
     threshold: 2.5
     decay: 0.25
     margin: 0.02
+  # KnockbackDelayA: the server writes a transaction right before and right after the player's own knockback (S12).
+  # A client that holds every inbound packet from the knockback on (Knockback Delay) answers the second one late while
+  # it keeps ticking. A knockback after which the answers were held 50 ms + `margin` with smooth ticks is "held"; it
+  # fails once 3 of the last 10 knockbacks were held and that share is 5x the connection's own rate of such holds.
+  # A knockback that was not held removes `decay`. See docs/checks/knockback-delay.md.
+  KnockbackDelayA:  # held its own knockback back
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.25
+    margin: 0.0
+  # KnockbackDisplaceA: the server knocks the target back along the attacker's yaw from the packet before the hit.
+  # A hit fails when that yaw flicked at least `margin` degrees away from the tick before and back in the tick after
+  # (net turn at most half of it), and its ray misses the target while the real yaw hits. A passed hit removes
+  # `decay`. Legit traces flick at most 37.7 deg this way. See docs/checks/knockback-displace.md.
+  KnockbackDisplaceA:  # turned its yaw away only for the hit
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 40.0
 
 alerts:
   # Minimum time between two chat alerts for the same player and check; 0 = every failed attack is shown.

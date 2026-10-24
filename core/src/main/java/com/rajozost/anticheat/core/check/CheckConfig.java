@@ -55,6 +55,18 @@ public final class CheckConfig {
      */
     public static final CheckSettings KEEPSPRINT_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 0.02D);
 
+    /**
+     * KnockbackDelayA judges every knockback whose two neighbouring answers arrived: decay is per knockback that was
+     * not held, margin is extra milliseconds of hold required. See {@code docs/checks/knockback-delay.md}.
+     */
+    public static final CheckSettings KNOCKBACK_DELAY_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 0.0D);
+
+    /**
+     * KnockbackDisplaceA judges every hit: decay is per passed hit, margin is the smallest flick in degrees that
+     * fails. See {@code docs/checks/knockback-displace.md}.
+     */
+    public static final CheckSettings KNOCKBACK_DISPLACE_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 40.0D);
+
     private final Map<CheckType, CheckSettings> settings;
 
     private CheckConfig(Map<CheckType, CheckSettings> settings) {
@@ -91,6 +103,10 @@ public final class CheckConfig {
                 return INVENTORY_WALK_A_SETTINGS;
             case KEEPSPRINT_A:
                 return KEEPSPRINT_A_SETTINGS;
+            case KNOCKBACK_DELAY_A:
+                return KNOCKBACK_DELAY_A_SETTINGS;
+            case KNOCKBACK_DISPLACE_A:
+                return KNOCKBACK_DISPLACE_A_SETTINGS;
             default:
                 return DEFAULT_SETTINGS;
         }

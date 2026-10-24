@@ -7,6 +7,8 @@ import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
+import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
+import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
@@ -90,6 +92,8 @@ class CorpusTest {
                 return true;
             }
         };
+        KnockbackDelayChecks knockbackDelay = new KnockbackDelayChecks(CheckConfig::defaults, v -> { });
+        KnockbackDisplaceChecks knockbackDisplace = new KnockbackDisplaceChecks(CheckConfig::defaults, v -> { });
         int[] notOk = new int[1];
         int[] cancelled = new int[1];
         boolean[] stateKnown = new boolean[1];
@@ -121,6 +125,11 @@ class CorpusTest {
             ctx.addMotionListener(keepSprint);
             ctx.addFlagListener(keepSprint);
             ctx.addTickListener((p, nanos) -> keepSprint.drain(plainOpenAir));
+            ctx.addMotionListener(knockbackDelay);
+            ctx.addTransactionListener(knockbackDelay);
+            ctx.addTickListener(knockbackDelay);
+            ctx.addAttackListener(knockbackDisplace);
+            ctx.addTickListener(knockbackDisplace);
             reader.replay(new ConnectionEventsTee(ctx, new NoOpConnectionEvents() {
                 @Override
                 public void clientAttack(long nanos, int entityId) {
@@ -157,6 +166,14 @@ class CorpusTest {
                 summary.append(String.format(" %s %d/%d (%d sprint hits, %d passed, echo %d/%d, max kept x%.2f)",
                         t.id(), keepSprint.failures(), keepSprint.violations(), keepSprint.sprintHits(),
                         keepSprint.passes(), keepSprint.echoPasses(), keepSprint.echoFailures(), keepSprint.maxKept()));
+            } else if (KnockbackDelayChecks.judges(t)) {
+                summary.append(String.format(" %s %d/%d (%d knockbacks, %d held, longest %.0fms)", t.id(),
+                        knockbackDelay.failures(), knockbackDelay.violations(), knockbackDelay.judged(),
+                        knockbackDelay.delayed(), knockbackDelay.maxOnsetMs()));
+            } else if (KnockbackDisplaceChecks.judges(t)) {
+                summary.append(String.format(" %s %d/%d (%d hits, max flick %.1f, missed %.1f)", t.id(),
+                        knockbackDisplace.failures(), knockbackDisplace.violations(), knockbackDisplace.judged(),
+                        knockbackDisplace.maxFlick(), knockbackDisplace.maxMissedFlick()));
             } else if (t != CheckType.WALL_A) {
                 summary.append(String.format(" %s %d/%d", t.id(), checks.failedAttacks(t), checks.violations(t)));
             }
@@ -183,6 +200,8 @@ class CorpusTest {
                         : KillAuraChecks.judges(t) ? killAura.failures(t)
                         : LagChecks.judges(t) ? lag.failures(t)
                         : KeepSprintChecks.judges(t) ? keepSprint.failures()
+                        : KnockbackDelayChecks.judges(t) ? knockbackDelay.failures()
+                        : KnockbackDisplaceChecks.judges(t) ? knockbackDisplace.failures()
                         : AutoClickerChecks.judges(t) ? clicker.failures(t) : checks.failedAttacks(t);
                 assertEquals(0, failed, t.id() + " failed legit play");
             }
@@ -195,6 +214,8 @@ class CorpusTest {
                         : KillAuraChecks.judges(t) ? killAura.violations(t)
                         : LagChecks.judges(t) ? lag.violations(t)
                         : KeepSprintChecks.judges(t) ? keepSprint.violations()
+                        : KnockbackDelayChecks.judges(t) ? knockbackDelay.violations()
+                        : KnockbackDisplaceChecks.judges(t) ? knockbackDisplace.violations()
                         : AutoClickerChecks.judges(t) ? clicker.violations(t) : checks.violations(t);
                 assertTrue(raised > 0, t.id() + " raised no violation");
             }

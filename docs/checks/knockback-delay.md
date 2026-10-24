@@ -1,0 +1,70 @@
+# KnockbackDelay: KnockbackDelayA
+
+Code: `core/.../check/knockbackdelay/KnockbackDelayChecks`; judged on the network thread from
+`PlayerContext.MotionListener` (own `S12`), `TransactionListener` and `TickListener`.
+
+## Idea
+
+Knockback Delay (Slinky: Distance on target 2-8, Chance, Max delay 50-1000 ms; only in the air, looking at a player,
+mouse pressed, holding a weapon) keeps the player's old motion for a while after it is hit, so it can keep comboing.
+A client that holds only the `S12` lets the transactions around it through and fails VelocityA/B (the velocity was
+certainly applied once the next transaction was answered, and the move does not show it). To pass those it has to hold
+**every** inbound packet from the `S12` on, transactions too. That is what KnockbackDelayA measures.
+
+The platform writes a transaction right after every `S12` for the player itself (`OutboundBridge`), so the velocity
+sits between transaction v (written before it) and v+1:
+
+| | v answered | v+1 answered | onset = rtt(v+1) - rtt(v) |
+|---|---|---|---|
+| vanilla | same frame or the next | same frame or the next | a frame plus jitter (p99 under 50 ms) |
+| Knockback Delay | on time (before the `S12`) | when the hold ends | the delay |
+| frame hitch | late | late | small, and the ticks stop too |
+
+A knockback is **held** when its onset is above 50 ms + `margin` while the flying packets kept coming (no gap above
+110 ms since v+1 was sent, and the onset longer than the longest gap by 50 ms beyond one tick, as BacktrackA).
+
+## Baseline
+
+The same onset is measured on every other pair of neighbouring answers (about 25 per second), which gives the
+connection's own rate of such holds (decayed over ~3,000 pairs, prior 1 in 200). A held knockback **fails** when at
+least 3 of the last 10 knockbacks were held and that share is at least 5x the connection's rate. A bad connection
+holds packets at any time; the cheat holds them exactly when it is hit. A Backtrack hold already running when the
+`S12` arrives delays v too and is not counted (that is BacktrackA's).
+
+## Buffer
+
+A failure adds `1 + min(1, onset / 200 ms)`, a knockback that was not held removes `decay`. Defaults: threshold 2.5,
+decay 0.25, margin 0 ms. Only velocities of 0.1+ blocks/tick (horizontal or vertical) are judged.
+
+## Measured
+
+Every trace in `/mnt/project-files/traces` and the corpus (2026-10-24): **0 failures, 0 held knockbacks**. Only traces
+recorded since the own-velocity recording have knockbacks (the older legit corpus traces have none).
+
+| Traces | Knockbacks | Held | Onset p99 / max | Failed |
+|--------|-----------|------|-----------------|--------|
+| 15 velocity traces 2026-10-22 (legit and velocity tests, 16 ms and Clumsy Lag 75) | 1,766 | 0 | 7-138 / 285 ms | 0 |
+| Backtrack/LagRange traces (alfa, Drip) | 321 | 5 | 73 / 82 ms | 0 |
+
+The 285 ms onset (Clumsy Lag 75) was not held: the ticks stalled too. LagRange holds 5 of 181 knockbacks but never 3
+of 10.
+
+Synthetic (`KnockbackDelayChecksTest`, wire model with 15-40 ms each way): holds of 100/250/600 ms on every knockback,
+and of 150 ms on half of them, are confirmed; a client frozen 250 ms on every knockback, a clean connection and 20
+seeds of a bad connection (holds of 60-400 ms every 0.5-3.5 s, 2 min each) never fail.
+
+## Known false-positive risks
+
+- A connection whose inbound holds happen to line up with knockbacks (none seen). The 5x baseline and 3-of-10 rule
+  are the guard; one held knockback alone never fails.
+- Server lag right after a hit only delays the server's own writes (v+1 is written later and its round trip starts
+  later), so it does not create an onset.
+
+## Not detected
+
+- Max delay under ~50 ms (inside frame and network jitter).
+- A client that holds packets all the time (constant delay looks like ping).
+
+## Still needed
+
+Slinky Knockback Delay traces (see the trace list in the PR) and legit fights with knockback at 16 ms and with Clumsy.

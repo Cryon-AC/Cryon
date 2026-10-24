@@ -44,7 +44,11 @@ public enum CheckType {
     AUTOCLICKER_C("AutoClicker", "C", "clicks far faster than a human for half a second"),
     INVENTORY_WALK_A("InventoryWalk", "A", "moved as if walking while an inventory was open"),
     /** After a sprinting hit on a player, the move kept more than the vanilla 60% of the horizontal motion. */
-    KEEPSPRINT_A("KeepSprint", "A", "kept its speed after a sprinting hit");
+    KEEPSPRINT_A("KeepSprint", "A", "kept its speed after a sprinting hit"),
+    /** Inbound packets held from the moment the player's own knockback arrived, again and again, with smooth ticks. */
+    KNOCKBACK_DELAY_A("KnockbackDelay", "A", "held its own knockback back"),
+    /** The yaw the server knocks the target back with was turned away for just the hit and turned back after. */
+    KNOCKBACK_DISPLACE_A("KnockbackDisplace", "A", "turned its yaw away only for the hit");
 
     private final String family;
     private final String letter;

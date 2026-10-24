@@ -2,7 +2,8 @@
 
 ## Formål
 Server-side anticheat-plugin til Minecraft 1.8.8-servere med 1.8.9-klienter (protokol 47): Reach, Hitbox, KillAura,
-Backtrack/FakeLag/Blink, Timer, Velocity, AutoClicker, InventoryWalk samt Anti-ESP.
+Backtrack/FakeLag/Blink, Timer, Velocity, KeepSprint, KnockbackDelay, KnockbackDisplace, AutoClicker, InventoryWalk
+samt Anti-ESP.
 
 ## Teknisk ramme
 - Server: PaperSpigot 1.8.8 (`spigot-api:1.8.8-R0.1-SNAPSHOT`, compileOnly).
