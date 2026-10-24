@@ -1,0 +1,44 @@
+# Status
+
+Oversigt over alle checks. Detaljer og målinger: `docs/checks/<familie>.md`.
+
+**Om PR'erne:** Alt kode ligger i `main`. Det kom ind den 2026-10-24 via PR #17 (integration/testbuild), som samlede
+#1, #2, #13-#16 og #18-#20. #3-#12 blev merget ind i branchen `phase2-reach-hitbox` (fra PR #2) og kom i `main` den vej.
+På GitHub står #1-#16 og #18-#20 derfor som lukkede, ikke merget; kun #17 står som merget.
+
+**Status:** Merged = koden er i `main`. Test-kolonnen: *Testet* = fanget på rigtige cheat-traces og 0 fejl på
+legit-traces i corpus. *Mangler traces* = kun unit tests/simulator, eller cheat-traces fanger det ikke. *Ikke testet*
+= kan ikke måles på traces. Ingen checks er live-testet på serveren endnu (pr. 2026-10-24); kun Anti-ESP og `/ac menu` er.
+
+| Check | PR | Kode | Test | Note |
+|---|---|---|---|---|
+| ReachA | #2, #16 | Merged | Testet | Vape/Drip reach-traces flagger. |
+| ReachB | #2, #16 | Merged | Testet | |
+| HitboxA | #2 | Merged | Testet | Fanger også Vape KillAura (lav vinkel, væg). |
+| KillAuraA | #7, #9 | Merged | Mangler traces | Vape sender vanilla-rækkefølge; kun simulator. |
+| KillAuraB | #7, #9 | Merged | Testet | Vape to mål: 230/230 ticks. |
+| KillAuraD | #7, #9 | Merged | Mangler traces | Mangler trace af en aura der drejer kameraet. |
+| WallA | #9 | Merged | Ikke testet | Traces har ingen blokke; kræver live-test. |
+| TimerA | #4, #6, #8, #13, #16 | Merged | Testet | Vape/Drip timer-traces. |
+| TimerB | #4, #6, #8 | Merged | Testet | |
+| BacktrackA | #11, #15 | Merged | Testet | Konstant forsinkelse kan ikke skelnes fra ping. |
+| FakeLagA | #11, #15 | Merged | Testet | |
+| FakeLagB | #15 | Merged | Testet | 1 cheat-trace. |
+| BlinkA | #15 | Merged | Testet | Vape Blink 10/10. |
+| VelocityA | #12, #19 | Merged | Mangler traces | Kun simulator; velocity-traces fra 2026-10-22 er ikke analyseret endnu. |
+| VelocityB | #12, #19 | Merged | Mangler traces | Som VelocityA. |
+| VelocityC | #19 | Merged | Mangler traces | Som VelocityA. |
+| AutoClickerA | #10, #18 | Merged | Testet | 0 fejl på legit (max 18,6 klik/s). |
+| AutoClickerB | #18 | Merged | Testet | Fanger Vape Normal; ikke Vape Extra/de fleste Drip-modes. |
+| AutoClickerC | #18 | Merged | Mangler traces | Ingen 40+ CPS cheat-trace; drag-click-grænse uafklaret. |
+| InventoryWalkA | #20 | Merged | Mangler traces | Mangler InvWalk-cheat og legit-traces. |
+
+Ikke checks, men i `main`:
+
+| Funktion | PR | Kode | Test |
+|---|---|---|---|
+| Anti-ESP / anti-Nametags | #14 | Merged | Live-testet, virker |
+| `/ac menu` | #3, #5 | Merged | Live-testet |
+| Sværd-block-fix | #20 | Merged | Mangler traces |
+
+Ikke startet (fra trace-listen, del B "movement og blokke"): Speed/Bhop/Strafe m.fl.

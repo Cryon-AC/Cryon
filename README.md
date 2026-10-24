@@ -4,7 +4,7 @@ Server-authoritative combat anti-cheat for Minecraft 1.8.9 clients on PaperSpigo
 
 Design: [`docs/design/phase0-architecture.md`](docs/design/phase0-architecture.md) ·
 Client facts: [`docs/reference/client-1.8.9.md`](docs/reference/client-1.8.9.md) ·
-Progress: [`docs/STATUS.md`](docs/STATUS.md)
+Progress: [`STATUS.md`](STATUS.md)
 
 ## Modules
 

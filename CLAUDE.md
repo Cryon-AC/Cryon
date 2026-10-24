@@ -1,0 +1,54 @@
+# CLAUDE.md
+
+## Formål
+Server-side anticheat-plugin til Minecraft 1.8.8-servere med 1.8.9-klienter (protokol 47): Reach, Hitbox, KillAura,
+Backtrack/FakeLag/Blink, Timer, Velocity, AutoClicker, InventoryWalk samt Anti-ESP.
+
+## Teknisk ramme
+- Server: PaperSpigot 1.8.8 (`spigot-api:1.8.8-R0.1-SNAPSHOT`, compileOnly).
+- Pakker: PacketEvents 2.14.0 (installeres som eget plugin, `depend: [packetevents]`).
+- Java: alt kompileres til Java 8-bytecode (`options.release = 8`); serveren kører Java 8. CI bygger med JDK 17.
+- Build: Gradle Kotlin DSL (`./gradlew build`). CI: `.github/workflows/build.yml` uploader jarren som artifact
+  `AntiCheat189` (fil `platform-spigot18/build/libs/AntiCheat189-<version>.jar`).
+- Tests: JUnit 5. `CorpusTest` afspiller alle rigtige traces ved hvert build.
+
+## Mappestruktur
+| Modul | Indhold |
+|---|---|
+| `geometry/` | Vanilla-matematik: sinustabel, look-vektor, AABB, ray-afstand. |
+| `core/` | Platform-uafhængig model og alle checks. `ConnectionEvents` er pakke-kontrakten. |
+| `core/.../core/check/<familie>/` | Checks pr. familie, fx `timer/TimerChecks.java`, `autoclicker/AutoClickerChecks.java`. Reach/Hitbox ligger i `check/CombatChecks.java`. |
+| `replay/` | Trace-format, writer, reader, `TraceReport`. Corpus: `replay/src/test/resources/corpus/` + `corpus.tsv`. |
+| `platform-spigot18/` | Bukkit-plugin: PacketEvents-bro, `/ac`-kommandoer, menu, `config.yml`. |
+| `docs/checks/` | Ét dokument pr. checkfamilie med målte resultater. |
+
+Nye checks: `core/src/main/java/com/rajozost/anticheat/core/check/<familie>/<Familie>Checks.java`, tests i
+`core/src/test/java/.../check/<familie>/`.
+
+## Navngivning og registrering
+- ID = familie + bogstav: `ReachA`, `TimerB`, `AutoClickerC`, `InventoryWalkA`. Et udgivet ID skifter aldrig betydning;
+  en ny algoritme får et nyt bogstav.
+- Registrering af et nyt check:
+  1. Tilføj en konstant i `core/.../check/CheckType.java` (`FAMILIE_X("Familie", "X", "beskrivelse")`).
+  2. Implementér i `<Familie>Checks` og rapportér via `ViolationSink`; standardværdier i `CheckConfig.defaultSettings`.
+  3. Opret og tilknyt i `CheckService.attach(Session)` (listeners på `session.context()`), med setter/getter i `Session`.
+  4. Tilføj afsnit i `platform-spigot18/src/main/resources/config.yml`; vis tal i `Diagnostics.info`; ikon i
+     `CheckMenu.familyIcon` for en ny familie.
+  5. Dokumentér i `docs/checks/<familie>.md` og opdatér `STATUS.md`.
+
+## Trace-systemet
+- Start/stop: `/ac trace <spiller>` (samme kommando slår til og fra, kræver `anticheat.admin`).
+- Gemmes: den normaliserede pakkestrøm for spilleren (Flying, Attack, Swing, EntityAction, Transaction, KeepAlive,
+  Digging, BlockPlace, inventory-pakker og serverens spawn/move/teleport/velocity/effekt-pakker) plus et snapshot af
+  synlige spillere ved start midt i en session. Ingen blokke.
+- Format: binært `.actrace`, se `replay/.../TraceFormat.java` (magic `ACTR`, version 1, big-endian).
+- Placering: `plugins/AntiCheat189/traces/<nr>_<spiller>-<tidspunkt>.actrace`.
+- Tilbage til Claude: omdøb filen (`legit`/`cheat`, klient, settings), zip og upload i projekt-chatten. Se
+  `docs/TRACING.md`. Claude sorterer dem i `/mnt/project-files/traces/` og lægger brugbare i corpus.
+
+## Regler
+- Kun 1.8.9-protokol og -fysik (Flying, Position, Look, Transaction, KeepAlive). Ingen logik fra nyere versioner.
+- Nye checks starter som flag/log (alert + `violations.log`) uden auto-kick eller ban. `punishment` er ikke aktiv.
+- Hvert check-dokument nævner kendte falske positiver og hvilke legit-traces der er kørt (ping, jitter, packet loss).
+- Nye checks startes fra opdateret `main` på egen branch med egen PR.
+- Lån idéer fra open source (fx Grim), aldrig kode: tjek licensen (Grim er GPL).
