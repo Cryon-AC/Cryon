@@ -1,0 +1,155 @@
+package com.rajozost.anticheat.core;
+
+/**
+ * The normalized packet contract between a platform adapter and the core. Every method corresponds to one packet as
+ * seen on the wire for one player connection, in wire order, and must be called on that connection's network thread.
+ *
+ * <p>Inbound methods are named {@code client*}, outbound methods {@code server*}. Positions in outbound entity
+ * packets are the protocol's fixed-point values (1/32 block), exactly as written, because the client rebuilds its
+ * view of other players from those integers. {@code nanos} is {@link System#nanoTime()} when the packet was read or
+ * written by the network layer.
+ *
+ * <p>The same contract is what traces record and replay, so anything a check needs must arrive through here.
+ */
+public interface ConnectionEvents {
+
+    int ACTION_START_SNEAKING = 0;
+    int ACTION_STOP_SNEAKING = 1;
+    int ACTION_START_SPRINTING = 3;
+    int ACTION_STOP_SPRINTING = 4;
+
+    int GAME_MODE_SURVIVAL = 0;
+    int GAME_MODE_CREATIVE = 1;
+    int GAME_MODE_ADVENTURE = 2;
+    int GAME_MODE_SPECTATOR = 3;
+
+    /** {@code C07 PlayerDigging} status values, as on the wire in 1.8. */
+    int DIG_START = 0;
+    int DIG_ABORT = 1;
+    int DIG_FINISH = 2;
+    int DIG_DROP_STACK = 3;
+    int DIG_DROP_ITEM = 4;
+    int DIG_RELEASE_USE_ITEM = 5;
+
+    /** {@code C16 ClientStatus} action sent each time the player opens their own inventory (1.8 client). */
+    int STATUS_OPEN_INVENTORY = 2;
+
+    /** {@code C08 BlockPlacement} face sent when the client uses its held item without targeting a block. */
+    int PLACE_FACE_USE_ITEM = 255;
+
+    /** {@code C03}-{@code C06}. Position is feet position; {@code hasPos}/{@code hasLook} say which fields were sent. */
+    void clientFlying(long nanos, boolean hasPos, double x, double y, double z,
+                      boolean hasLook, float yaw, float pitch, boolean onGround);
+
+    /** {@code C02 UseEntity} with action ATTACK. */
+    void clientAttack(long nanos, int entityId);
+
+    /** {@code C0A Animation} (arm swing). */
+    void clientSwing(long nanos);
+
+    /** {@code C07 PlayerDigging}; {@code action} is the raw status ({@code DIG_*} constants). */
+    void clientDigging(long nanos, int action);
+
+    /**
+     * {@code C08 BlockPlacement}; {@code face} is the raw face id, {@link #PLACE_FACE_USE_ITEM} for a use-item click
+     * (sword block, eating, bow).
+     */
+    void clientBlockPlace(long nanos, int face);
+
+    /** {@code C0B EntityAction}; {@code action} uses the {@code ACTION_*} constants (other values are passed through). */
+    void clientEntityAction(long nanos, int action);
+
+    /** {@code C0F ConfirmTransaction}. */
+    void clientTransaction(long nanos, int windowId, short actionId, boolean accepted);
+
+    /** {@code C00 KeepAlive}. */
+    void clientKeepAlive(long nanos, long id);
+
+    /** {@code S32 ConfirmTransaction}. */
+    void serverTransaction(long nanos, int windowId, short actionId, boolean accepted);
+
+    /** {@code S00 KeepAlive}. */
+    void serverKeepAlive(long nanos, long id);
+
+    /** {@code S0C SpawnPlayer}. */
+    void serverSpawnPlayer(long nanos, int entityId, int fixedX, int fixedY, int fixedZ);
+
+    /**
+     * {@code S15}/{@code S16}/{@code S17} entity relative move and/or look. Deltas are in 1/32 block (zero for a
+     * look-only packet, which still restarts the client's interpolation).
+     */
+    void serverEntityRelativeMove(long nanos, int entityId, int deltaX, int deltaY, int deltaZ, boolean onGround);
+
+    /** {@code S18 EntityTeleport}. */
+    void serverEntityTeleport(long nanos, int entityId, int fixedX, int fixedY, int fixedZ, boolean onGround);
+
+    /** {@code S13 DestroyEntities}. */
+    void serverDestroyEntities(long nanos, int[] entityIds);
+
+    /** {@code S08 PlayerPosLook} sent to this player. {@code relativeFlags} is the protocol bit set. */
+    void serverPlayerPosLook(long nanos, double x, double y, double z, float yaw, float pitch, int relativeFlags);
+
+    /** {@code S07 Respawn} (death respawn or world change). */
+    void serverRespawn(long nanos);
+
+    /**
+     * The game mode the client switches to: from {@code S01 JoinGame}, {@code S07 Respawn} (sent right after
+     * {@link #serverRespawn}) and {@code S2B ChangeGameState} reason 3. Uses the {@code GAME_MODE_*} constants.
+     */
+    void serverGameMode(long nanos, int gameMode);
+
+    /** {@code S01 JoinGame}: the entity id of this connection's own player. */
+    void serverJoinGame(long nanos, int selfEntityId);
+
+    /**
+     * {@code S1B AttachEntity} that is not a leash: {@code entityId} now rides {@code vehicleId}, or dismounted when
+     * {@code vehicleId} is -1.
+     */
+    void serverAttachEntity(long nanos, int entityId, int vehicleId);
+
+    /**
+     * {@code S43 Camera}: the client renders through {@code entityId} (its own id to return). While the camera is on
+     * another entity the client sends no flying packets but still clicks, from that entity's eyes (client reference
+     * M1).
+     */
+    void serverCamera(long nanos, int entityId);
+
+    /**
+     * Not a packet: the attacker's position and look as last reported, written when a trace starts mid-session so the
+     * replay knows them before the first full movement packet. Never called from the wire.
+     */
+    void traceSelfState(long nanos, double x, double y, double z, float yaw, float pitch, boolean onGround);
+
+    /** {@code S12 EntityVelocity}. Velocity as the raw protocol shorts, in 1/8000 block per tick. */
+    void serverEntityVelocity(long nanos, int entityId, int velX, int velY, int velZ);
+
+    /** {@code S27 Explosion}: only the player motion fields, which the client adds to its own motion. */
+    void serverExplosion(long nanos, float motionX, float motionY, float motionZ);
+
+    /** {@code S1D EntityEffect}; {@code effectId} is the potion id, {@code amplifier} 0 for level I. */
+    void serverEntityEffect(long nanos, int entityId, int effectId, int amplifier);
+
+    /** {@code S1E RemoveEntityEffect}. */
+    void serverRemoveEntityEffect(long nanos, int entityId, int effectId);
+
+    /** {@code C09 HeldItemChange}: the hotbar slot (0-8) the client now holds. */
+    void clientHeldItemChange(long nanos, int slot);
+
+    /** {@code C0E ClickWindow}; {@code mode} is the raw 1.8 click mode (0 click, 1 shift, 2 number key, ...). */
+    void clientWindowClick(long nanos, int windowId, int slot, int button, int mode);
+
+    /** {@code C0D CloseWindow}. */
+    void clientCloseWindow(long nanos, int windowId);
+
+    /** {@code C16 ClientStatus}; {@code action} is the raw 1.8 value ({@link #STATUS_OPEN_INVENTORY} and others). */
+    void clientStatus(long nanos, int action);
+
+    /** {@code S2D OpenWindow}: a container window (chest, furnace, ...) opened by the server. */
+    void serverOpenWindow(long nanos, int windowId);
+
+    /** {@code S2E CloseWindow}: the server closed the open window. */
+    void serverCloseWindow(long nanos, int windowId);
+
+    /** {@code S09 HeldItemChange}: the server set the hotbar slot the client holds. */
+    void serverHeldItemChange(long nanos, int slot);
+}

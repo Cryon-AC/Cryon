@@ -1,0 +1,171 @@
+package com.rajozost.anticheat.core.latency;
+
+/**
+ * Tracks the anti-cheat's own transaction pings ({@code S32}/{@code C0F}, window 0, negative action ids) and
+ * keep-alives for one connection.
+ *
+ * <p>Every own transaction gets a monotonically increasing sequence number when it is written. Because the vanilla
+ * client answers transactions in order, on the same TCP stream as everything else, {@link #ackedSequence()} tells
+ * exactly which prefix of the outbound stream the client has processed: every packet written before transaction
+ * {@code n} has been processed once {@code n} is acknowledged, and nothing written after transaction {@code n} has
+ * been processed while {@code n} is not.
+ *
+ * <p>Answers that skip a pending transaction, repeat one, or acknowledge one that was never sent are counted as
+ * protocol anomalies (a vanilla client cannot produce them); they are facts for checks, not verdicts.
+ */
+public final class LatencyTracker {
+
+    private static final int PENDING_CAPACITY = 1024;
+    private static final int RTT_WINDOW = 64;
+
+    private final short[] pendingIds = new short[PENDING_CAPACITY];
+    private final long[] pendingSeqs = new long[PENDING_CAPACITY];
+    private final long[] pendingNanos = new long[PENDING_CAPACITY];
+    private int pendingHead;
+    private int pendingSize;
+
+    private long sentSequence;
+    private long ackedSequence;
+    private long lastAckNanos;
+
+    private final long[] rttWindow = new long[RTT_WINDOW];
+    private int rttCount;
+    private int rttIndex;
+    private long lastRttNanos = -1;
+
+    private long anomalyCount;
+    private boolean overflowed;
+
+    private long pendingKeepAliveId = Long.MIN_VALUE;
+    private long pendingKeepAliveNanos;
+    private long lastKeepAliveRttNanos = -1;
+
+    /** True if the transaction is one this tracker owns (window 0, negative id, not yet accepted). */
+    public static boolean isOwnTransaction(int windowId, short actionId, boolean accepted) {
+        return windowId == 0 && actionId < 0;
+    }
+
+    /** Records an own transaction written to the client. Returns its sequence number. */
+    public long onTransactionSent(short actionId, long nanos) {
+        long seq = ++sentSequence;
+        if (pendingSize == PENDING_CAPACITY) {
+            // The client has not answered ~50 s of transactions. Treat the oldest as lost; timing is unreliable.
+            overflowed = true;
+            pendingHead = (pendingHead + 1) % PENDING_CAPACITY;
+            pendingSize--;
+        }
+        int slot = (pendingHead + pendingSize) % PENDING_CAPACITY;
+        pendingIds[slot] = actionId;
+        pendingSeqs[slot] = seq;
+        pendingNanos[slot] = nanos;
+        pendingSize++;
+        return seq;
+    }
+
+    /** Records a client answer to an own transaction. */
+    public void onTransactionAck(short actionId, long nanos) {
+        if (pendingSize == 0) {
+            if (ackedSequence != 0) {
+                anomalyCount++;
+            }
+            // Before the first matched answer, an unknown answer is for a transaction written before tracking began
+            // (a trace started mid-session); live sessions start before any transaction is written.
+            return;
+        }
+        if (pendingIds[pendingHead] != actionId) {
+            int skip = -1;
+            for (int i = 1; i < pendingSize; i++) {
+                if (pendingIds[(pendingHead + i) % PENDING_CAPACITY] == actionId) {
+                    skip = i;
+                    break;
+                }
+            }
+            if (skip < 0 && ackedSequence == 0) {
+                return; // written before tracking began, as above
+            }
+            // Not the oldest pending one: the client skipped or invented a transaction.
+            anomalyCount++;
+            if (skip < 0) {
+                return;
+            }
+            pendingHead = (pendingHead + skip) % PENDING_CAPACITY;
+            pendingSize -= skip;
+        }
+        long seq = pendingSeqs[pendingHead];
+        long sent = pendingNanos[pendingHead];
+        pendingHead = (pendingHead + 1) % PENDING_CAPACITY;
+        pendingSize--;
+
+        ackedSequence = seq;
+        lastAckNanos = nanos;
+        lastRttNanos = nanos - sent;
+        rttWindow[rttIndex] = lastRttNanos;
+        rttIndex = (rttIndex + 1) % RTT_WINDOW;
+        if (rttCount < RTT_WINDOW) {
+            rttCount++;
+        }
+    }
+
+    public void onKeepAliveSent(long id, long nanos) {
+        pendingKeepAliveId = id;
+        pendingKeepAliveNanos = nanos;
+    }
+
+    public void onKeepAliveAck(long id, long nanos) {
+        if (id == pendingKeepAliveId) {
+            lastKeepAliveRttNanos = nanos - pendingKeepAliveNanos;
+            pendingKeepAliveId = Long.MIN_VALUE;
+        }
+    }
+
+    /** Sequence number of the last own transaction written. */
+    public long sentSequence() {
+        return sentSequence;
+    }
+
+    /** Sequence number of the last own transaction the client has answered (0 if none). */
+    public long ackedSequence() {
+        return ackedSequence;
+    }
+
+    /** Number of own transactions written but not yet answered. */
+    public int pendingCount() {
+        return pendingSize;
+    }
+
+    /** Nanos since the oldest unanswered own transaction was written, or 0 if none is pending. */
+    public long oldestPendingAgeNanos(long now) {
+        return pendingSize == 0 ? 0 : now - pendingNanos[pendingHead];
+    }
+
+    public long lastRttNanos() {
+        return lastRttNanos;
+    }
+
+    public long lastKeepAliveRttNanos() {
+        return lastKeepAliveRttNanos;
+    }
+
+    public long lastAckNanos() {
+        return lastAckNanos;
+    }
+
+    /** Median of the last {@value #RTT_WINDOW} transaction round trips, or -1 without samples. Allocates a small array. */
+    public long medianRttNanos() {
+        if (rttCount == 0) {
+            return -1;
+        }
+        long[] copy = java.util.Arrays.copyOf(rttWindow, rttCount);
+        java.util.Arrays.sort(copy);
+        return copy[rttCount / 2];
+    }
+
+    public long anomalyCount() {
+        return anomalyCount;
+    }
+
+    /** True if pending transactions had to be dropped; sequence-based reasoning is unreliable afterwards. */
+    public boolean hasOverflowed() {
+        return overflowed;
+    }
+}

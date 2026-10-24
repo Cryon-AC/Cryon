@@ -1,0 +1,94 @@
+package com.rajozost.anticheat.core.combat;
+
+/**
+ * Geometry of one resolved attack: the most favourable legitimate interpretation of where the attacker looked from,
+ * where it looked, and where its client showed the target. Reused by {@link AttackGeometry}; listeners must copy what
+ * they keep.
+ */
+public final class AttackResult {
+
+    /** Why an attack could not be evaluated, or {@link #OK}. */
+    public enum Status {
+        OK,
+        /** The target is not a player this viewer's client knows (mob, NPC not spawned as a player, or unknown id). */
+        UNKNOWN_TARGET,
+        /** The client had not yet processed the target's spawn, or had already processed its removal. */
+        NOT_ON_CLIENT,
+        /** The attacker's own position or rotation is not known yet (just joined, teleport pending). */
+        NO_ATTACKER_STATE,
+        /** The client may have been looking through another entity (S43) during the attack's span. */
+        CAMERA,
+        /** The target's reconstructed state lost updates because the client fell far behind. */
+        DEGRADED,
+        /** The attacker or the target may be riding a vehicle (positions then come from the untracked vehicle). */
+        VEHICLE
+    }
+
+    /** {@code EntityRenderer.getMouseOver}: entities farther than this along the ray are not hit. */
+    public static final double SURVIVAL_REACH = 3.0D;
+    public static final double CREATIVE_REACH = 6.0D;
+
+    public Status status = Status.OK;
+    public int targetId;
+    public long arrivalNanos;
+    /** Client tick (attacker's {@code SelfState.tick()} at the time of the attack, i.e. the tick before it). */
+    public long clientTick;
+
+    /** Smallest ray entry distance over every legitimate eye, rotation and target candidate. Infinite if all miss. */
+    public double minRayDistance;
+    /** Ray entry distance under the strict vanilla interpretation only (yaw from the previous tick, current pitch). */
+    public double vanillaRayDistance;
+    /** Smallest eye-to-box distance, independent of rotation. A hard lower bound for any reach. */
+    public double minPointDistance;
+    /** Smallest uniform box expansion that would let some legitimate ray hit; 0 if one already does. */
+    public double requiredExpansion;
+
+    /** The client's entity reach: {@link #CREATIVE_REACH} if the client may be in creative, else {@link #SURVIVAL_REACH}. */
+    public double reachLimit = SURVIVAL_REACH;
+    /** True if the client may be in spectator mode (attacks are not real hits there). */
+    public boolean spectatorPossible;
+
+    /** Number of (eye, rotation, box) combinations evaluated. */
+    public int combinations;
+    /** Number of candidate target positions (branches). */
+    public int targetCandidates;
+    /** True if some target candidate stands for a spread of positions (lower precision, still favourable). */
+    public boolean lowResolution;
+    /** True if the attacker's last movement packet omitted its position (adds {@code 0.03} uncertainty). */
+    public boolean attackerPositionApproximate;
+
+    // Packet-order facts recorded when the attack arrived (set by PlayerContext, not by the geometry).
+
+    /**
+     * True if an arm swing arrived after the previous attack and after the latest flying or sneak/sprint packet: the
+     * order vanilla's {@code clickMouse} always produces (client reference T3).
+     */
+    public boolean swung;
+    /** True if a sneak or sprint change (entity action) arrived earlier in the same client tick. */
+    public boolean afterEntityAction;
+    /** {@code LatencyTracker.ackedSequence()} when the attack arrived. */
+    public long ackedSequenceAtArrival;
+    /** {@code PlayerContext.teleportAnswers()} when the attack arrived. */
+    public long teleportAnswersAtArrival;
+
+    void reset() {
+        status = Status.OK;
+        minRayDistance = Double.POSITIVE_INFINITY;
+        vanillaRayDistance = Double.POSITIVE_INFINITY;
+        minPointDistance = Double.POSITIVE_INFINITY;
+        requiredExpansion = 0.0D;
+        combinations = 0;
+        targetCandidates = 0;
+        lowResolution = false;
+        attackerPositionApproximate = false;
+        reachLimit = SURVIVAL_REACH;
+        spectatorPossible = false;
+    }
+
+    @Override
+    public String toString() {
+        return String.format("Attack[target=%d status=%s ray=%.4f vanillaRay=%.4f point=%.4f expand=%.4f cand=%d lowRes=%s approxPos=%s]",
+                targetId, status, minRayDistance, vanillaRayDistance, minPointDistance, requiredExpansion,
+                targetCandidates, lowResolution, attackerPositionApproximate);
+    }
+}

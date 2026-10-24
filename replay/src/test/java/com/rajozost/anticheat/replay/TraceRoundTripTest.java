@@ -1,0 +1,198 @@
+package com.rajozost.anticheat.replay;
+
+import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.sim.VanillaCombatSimulation;
+import org.junit.jupiter.api.Test;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class TraceRoundTripTest {
+
+    private static List<String> attacks(PlayerContext ctx) {
+        List<String> out = new ArrayList<>();
+        ctx.addAttackListener((p, a) -> out.add(a.toString()));
+        return out;
+    }
+
+    @Test
+    void replayedTraceProducesIdenticalResults() throws Exception {
+        VanillaCombatSimulation.Config cfg = new VanillaCombatSimulation.Config();
+        cfg.seed = 11;
+        cfg.baseLatencyMs = 120;
+        cfg.jitterMs = 60;
+        cfg.ticks = 1200;
+        cfg.reach = 3.5;
+
+        UUID uuid = UUID.randomUUID();
+        PlayerContext live = new PlayerContext(uuid, "sim");
+        List<String> liveAttacks = attacks(live);
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (TraceWriter writer = new TraceWriter(bytes, "sim", uuid, "round trip")) {
+            new VanillaCombatSimulation(cfg).run(new ConnectionEventsTee(writer, live));
+        }
+
+        TraceReader reader = new TraceReader(new ByteArrayInputStream(bytes.toByteArray()));
+        assertEquals("sim", reader.playerName());
+        assertEquals(uuid, reader.uuid());
+        PlayerContext replayed = new PlayerContext(uuid, "sim");
+        List<String> replayedAttacks = attacks(replayed);
+        long records = reader.replay(replayed);
+
+        assertTrue(records > 1000);
+        assertTrue(liveAttacks.size() > 10);
+        assertEquals(liveAttacks, replayedAttacks);
+    }
+
+    @Test
+    void gameModeRecordRoundTrips() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (TraceWriter writer = new TraceWriter(bytes, "gm", uuid, "")) {
+            writer.serverGameMode(1L, 1);
+        }
+        PlayerContext replayed = new PlayerContext(uuid, "gm");
+        new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(replayed);
+        assertEquals(1, replayed.gameMode().latest());
+    }
+
+    @Test
+    void diggingAndBlockPlaceRecordsRoundTrip() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (TraceWriter writer = new TraceWriter(bytes, "dig", uuid, "")) {
+            writer.clientDigging(1L, ConnectionEvents.DIG_START);
+            writer.clientBlockPlace(2L, ConnectionEvents.PLACE_FACE_USE_ITEM);
+            writer.clientDigging(3L, ConnectionEvents.DIG_RELEASE_USE_ITEM);
+        }
+        List<String> seen = new ArrayList<>();
+        new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
+            @Override
+            public void clientDigging(long nanos, int action) {
+                seen.add("dig " + nanos + " " + action);
+            }
+
+            @Override
+            public void clientBlockPlace(long nanos, int face) {
+                seen.add("place " + nanos + " " + face);
+            }
+        });
+        assertEquals(java.util.Arrays.asList("dig 1 0", "place 2 255", "dig 3 5"), seen);
+    }
+
+    @Test
+    void inventoryRecordsRoundTrip() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (TraceWriter writer = new TraceWriter(bytes, "inv", uuid, "")) {
+            writer.clientStatus(1L, ConnectionEvents.STATUS_OPEN_INVENTORY);
+            writer.clientWindowClick(2L, 0, 36, 1, 1);
+            writer.clientWindowClick(3L, 0, -999, 0, 4);
+            writer.clientCloseWindow(4L, 0);
+            writer.clientHeldItemChange(5L, 8);
+            writer.serverOpenWindow(6L, 7);
+            writer.serverCloseWindow(7L, 7);
+            writer.serverHeldItemChange(8L, 2);
+        }
+        List<String> seen = new ArrayList<>();
+        new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
+            @Override
+            public void clientStatus(long nanos, int action) {
+                seen.add("status " + action);
+            }
+
+            @Override
+            public void clientWindowClick(long nanos, int windowId, int slot, int button, int mode) {
+                seen.add("click " + windowId + " " + slot + " " + button + " " + mode);
+            }
+
+            @Override
+            public void clientCloseWindow(long nanos, int windowId) {
+                seen.add("close " + windowId);
+            }
+
+            @Override
+            public void clientHeldItemChange(long nanos, int slot) {
+                seen.add("slot " + slot);
+            }
+
+            @Override
+            public void serverOpenWindow(long nanos, int windowId) {
+                seen.add("open " + windowId);
+            }
+
+            @Override
+            public void serverCloseWindow(long nanos, int windowId) {
+                seen.add("server close " + windowId);
+            }
+
+            @Override
+            public void serverHeldItemChange(long nanos, int slot) {
+                seen.add("server slot " + slot);
+            }
+        });
+        assertEquals(java.util.Arrays.asList("status 2", "click 0 36 1 1", "click 0 -999 0 4", "close 0", "slot 8",
+                "open 7", "server close 7", "server slot 2"), seen);
+    }
+
+    @Test
+    void cameraAndSelfStateRecordsRoundTrip() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (TraceWriter writer = new TraceWriter(bytes, "cam", uuid, "")) {
+            writer.traceSelfState(1L, 1.5, 64.0, -2.25, 45F, -10F, true);
+            writer.serverJoinGame(2L, 5);
+            writer.serverCamera(3L, 9);
+        }
+        PlayerContext replayed = new PlayerContext(uuid, "cam");
+        new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(replayed);
+        assertEquals(1.5, replayed.self().x());
+        assertEquals(-2.25, replayed.self().z());
+        assertEquals(45F, replayed.self().yaw());
+        assertEquals(-10F, replayed.self().pitch());
+        assertEquals(9, replayed.cameraEntityId());
+    }
+
+    @Test
+    void velocityRecordsRoundTrip() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (TraceWriter writer = new TraceWriter(bytes, "vel", uuid, "")) {
+            writer.serverEntityVelocity(1L, 7, -3200, 2880, 8000);
+            writer.serverExplosion(2L, 0.5F, -0.25F, 1.0F);
+            writer.serverEntityEffect(3L, 7, 1, 1);
+            writer.serverRemoveEntityEffect(4L, 7, 8);
+        }
+        List<String> seen = new ArrayList<>();
+        new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
+            @Override
+            public void serverEntityVelocity(long nanos, int entityId, int velX, int velY, int velZ) {
+                seen.add("velocity " + nanos + " " + entityId + " " + velX + " " + velY + " " + velZ);
+            }
+
+            @Override
+            public void serverExplosion(long nanos, float motionX, float motionY, float motionZ) {
+                seen.add("explosion " + nanos + " " + motionX + " " + motionY + " " + motionZ);
+            }
+
+            @Override
+            public void serverEntityEffect(long nanos, int entityId, int effectId, int amplifier) {
+                seen.add("effect " + nanos + " " + entityId + " " + effectId + " " + amplifier);
+            }
+
+            @Override
+            public void serverRemoveEntityEffect(long nanos, int entityId, int effectId) {
+                seen.add("remove " + nanos + " " + entityId + " " + effectId);
+            }
+        });
+        assertEquals(java.util.Arrays.asList("velocity 1 7 -3200 2880 8000", "explosion 2 0.5 -0.25 1.0",
+                "effect 3 7 1 1", "remove 4 7 8"), seen);
+    }
+}

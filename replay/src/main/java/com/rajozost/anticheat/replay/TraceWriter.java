@@ -1,0 +1,412 @@
+package com.rajozost.anticheat.replay;
+
+import com.rajozost.anticheat.core.ConnectionEvents;
+
+import java.io.Closeable;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.io.UncheckedIOException;
+import java.util.UUID;
+
+/**
+ * Records {@link ConnectionEvents} into the {@link TraceFormat}. Not thread-safe; call it from the connection thread
+ * (typically chained in front of the player's context) and let the stream do buffering.
+ */
+public final class TraceWriter implements ConnectionEvents, Closeable {
+
+    private final DataOutputStream out;
+
+    public TraceWriter(OutputStream stream, String playerName, UUID uuid, String comment) throws IOException {
+        this.out = new DataOutputStream(stream);
+        out.writeInt(TraceFormat.MAGIC);
+        out.writeShort(TraceFormat.VERSION);
+        out.writeUTF(playerName);
+        out.writeLong(uuid.getMostSignificantBits());
+        out.writeLong(uuid.getLeastSignificantBits());
+        out.writeUTF(comment == null ? "" : comment);
+    }
+
+    private void head(byte type, long nanos) throws IOException {
+        out.writeByte(type);
+        out.writeLong(nanos);
+    }
+
+    @Override
+    public void clientFlying(long nanos, boolean hasPos, double x, double y, double z,
+                             boolean hasLook, float yaw, float pitch, boolean onGround) {
+        try {
+            head(TraceFormat.CLIENT_FLYING, nanos);
+            out.writeByte((hasPos ? 1 : 0) | (hasLook ? 2 : 0) | (onGround ? 4 : 0));
+            if (hasPos) {
+                out.writeDouble(x);
+                out.writeDouble(y);
+                out.writeDouble(z);
+            }
+            if (hasLook) {
+                out.writeFloat(yaw);
+                out.writeFloat(pitch);
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void clientAttack(long nanos, int entityId) {
+        try {
+            head(TraceFormat.CLIENT_ATTACK, nanos);
+            out.writeInt(entityId);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void clientSwing(long nanos) {
+        try {
+            head(TraceFormat.CLIENT_SWING, nanos);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void clientDigging(long nanos, int action) {
+        try {
+            head(TraceFormat.CLIENT_DIGGING, nanos);
+            out.writeByte(action);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void clientBlockPlace(long nanos, int face) {
+        try {
+            head(TraceFormat.CLIENT_BLOCK_PLACE, nanos);
+            out.writeByte(face);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void clientEntityAction(long nanos, int action) {
+        try {
+            head(TraceFormat.CLIENT_ENTITY_ACTION, nanos);
+            out.writeInt(action);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void clientTransaction(long nanos, int windowId, short actionId, boolean accepted) {
+        try {
+            head(TraceFormat.CLIENT_TRANSACTION, nanos);
+            out.writeInt(windowId);
+            out.writeShort(actionId);
+            out.writeBoolean(accepted);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void clientKeepAlive(long nanos, long id) {
+        try {
+            head(TraceFormat.CLIENT_KEEP_ALIVE, nanos);
+            out.writeLong(id);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverTransaction(long nanos, int windowId, short actionId, boolean accepted) {
+        try {
+            head(TraceFormat.SERVER_TRANSACTION, nanos);
+            out.writeInt(windowId);
+            out.writeShort(actionId);
+            out.writeBoolean(accepted);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverKeepAlive(long nanos, long id) {
+        try {
+            head(TraceFormat.SERVER_KEEP_ALIVE, nanos);
+            out.writeLong(id);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverSpawnPlayer(long nanos, int entityId, int fixedX, int fixedY, int fixedZ) {
+        try {
+            head(TraceFormat.SERVER_SPAWN_PLAYER, nanos);
+            out.writeInt(entityId);
+            out.writeInt(fixedX);
+            out.writeInt(fixedY);
+            out.writeInt(fixedZ);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverEntityRelativeMove(long nanos, int entityId, int deltaX, int deltaY, int deltaZ, boolean onGround) {
+        try {
+            head(TraceFormat.SERVER_ENTITY_RELATIVE_MOVE, nanos);
+            out.writeInt(entityId);
+            out.writeByte(deltaX);
+            out.writeByte(deltaY);
+            out.writeByte(deltaZ);
+            out.writeBoolean(onGround);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverEntityTeleport(long nanos, int entityId, int fixedX, int fixedY, int fixedZ, boolean onGround) {
+        try {
+            head(TraceFormat.SERVER_ENTITY_TELEPORT, nanos);
+            out.writeInt(entityId);
+            out.writeInt(fixedX);
+            out.writeInt(fixedY);
+            out.writeInt(fixedZ);
+            out.writeBoolean(onGround);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverDestroyEntities(long nanos, int[] entityIds) {
+        try {
+            head(TraceFormat.SERVER_DESTROY_ENTITIES, nanos);
+            out.writeInt(entityIds.length);
+            for (int id : entityIds) {
+                out.writeInt(id);
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverPlayerPosLook(long nanos, double x, double y, double z, float yaw, float pitch, int relativeFlags) {
+        try {
+            head(TraceFormat.SERVER_PLAYER_POS_LOOK, nanos);
+            out.writeDouble(x);
+            out.writeDouble(y);
+            out.writeDouble(z);
+            out.writeFloat(yaw);
+            out.writeFloat(pitch);
+            out.writeByte(relativeFlags);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverRespawn(long nanos) {
+        try {
+            head(TraceFormat.SERVER_RESPAWN, nanos);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverGameMode(long nanos, int gameMode) {
+        try {
+            head(TraceFormat.SERVER_GAME_MODE, nanos);
+            out.writeByte(gameMode);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverJoinGame(long nanos, int selfEntityId) {
+        try {
+            head(TraceFormat.SERVER_JOIN_GAME, nanos);
+            out.writeInt(selfEntityId);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverAttachEntity(long nanos, int entityId, int vehicleId) {
+        try {
+            head(TraceFormat.SERVER_ATTACH_ENTITY, nanos);
+            out.writeInt(entityId);
+            out.writeInt(vehicleId);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverCamera(long nanos, int entityId) {
+        try {
+            head(TraceFormat.SERVER_CAMERA, nanos);
+            out.writeInt(entityId);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverEntityVelocity(long nanos, int entityId, int velX, int velY, int velZ) {
+        try {
+            head(TraceFormat.SERVER_ENTITY_VELOCITY, nanos);
+            out.writeInt(entityId);
+            out.writeShort(velX);
+            out.writeShort(velY);
+            out.writeShort(velZ);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void traceSelfState(long nanos, double x, double y, double z, float yaw, float pitch, boolean onGround) {
+        try {
+            head(TraceFormat.TRACE_SELF_STATE, nanos);
+            out.writeDouble(x);
+            out.writeDouble(y);
+            out.writeDouble(z);
+            out.writeFloat(yaw);
+            out.writeFloat(pitch);
+            out.writeBoolean(onGround);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverExplosion(long nanos, float motionX, float motionY, float motionZ) {
+        try {
+            head(TraceFormat.SERVER_EXPLOSION, nanos);
+            out.writeFloat(motionX);
+            out.writeFloat(motionY);
+            out.writeFloat(motionZ);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverEntityEffect(long nanos, int entityId, int effectId, int amplifier) {
+        try {
+            head(TraceFormat.SERVER_ENTITY_EFFECT, nanos);
+            out.writeInt(entityId);
+            out.writeByte(effectId);
+            out.writeByte(amplifier);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverRemoveEntityEffect(long nanos, int entityId, int effectId) {
+        try {
+            head(TraceFormat.SERVER_REMOVE_ENTITY_EFFECT, nanos);
+            out.writeInt(entityId);
+            out.writeByte(effectId);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void clientHeldItemChange(long nanos, int slot) {
+        try {
+            head(TraceFormat.CLIENT_HELD_ITEM_CHANGE, nanos);
+            out.writeByte(slot);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void clientWindowClick(long nanos, int windowId, int slot, int button, int mode) {
+        try {
+            head(TraceFormat.CLIENT_WINDOW_CLICK, nanos);
+            out.writeByte(windowId);
+            out.writeShort(slot);
+            out.writeByte(button);
+            out.writeByte(mode);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void clientCloseWindow(long nanos, int windowId) {
+        try {
+            head(TraceFormat.CLIENT_CLOSE_WINDOW, nanos);
+            out.writeByte(windowId);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void clientStatus(long nanos, int action) {
+        try {
+            head(TraceFormat.CLIENT_STATUS, nanos);
+            out.writeByte(action);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverOpenWindow(long nanos, int windowId) {
+        try {
+            head(TraceFormat.SERVER_OPEN_WINDOW, nanos);
+            out.writeByte(windowId);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverCloseWindow(long nanos, int windowId) {
+        try {
+            head(TraceFormat.SERVER_CLOSE_WINDOW, nanos);
+            out.writeByte(windowId);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverHeldItemChange(long nanos, int slot) {
+        try {
+            head(TraceFormat.SERVER_HELD_ITEM_CHANGE, nanos);
+            out.writeByte(slot);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    public void flush() throws IOException {
+        out.flush();
+    }
+
+    @Override
+    public void close() throws IOException {
+        out.writeByte(TraceFormat.TYPE_END);
+        out.close();
+    }
+}

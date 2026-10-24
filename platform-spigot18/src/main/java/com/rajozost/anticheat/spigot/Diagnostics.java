@@ -1,0 +1,421 @@
+package com.rajozost.anticheat.spigot;
+
+import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckSettings;
+import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.CombatChecks;
+import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
+import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
+import com.rajozost.anticheat.core.check.lag.LagChecks;
+import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
+import com.rajozost.anticheat.core.check.timer.TimerChecks;
+import com.rajozost.anticheat.core.check.wall.WallChecks;
+import com.rajozost.anticheat.core.combat.AttackListener;
+import com.rajozost.anticheat.core.combat.AttackResult;
+import com.rajozost.anticheat.core.latency.LatencyTracker;
+import com.rajozost.anticheat.replay.ConnectionEventsTee;
+import com.rajozost.anticheat.replay.TraceWriter;
+import com.rajozost.anticheat.spigot.menu.CheckMenu;
+import org.bukkit.Bukkit;
+import org.bukkit.ChatColor;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandExecutor;
+import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Player;
+import org.bukkit.plugin.Plugin;
+
+import java.io.BufferedOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * {@code /ac info <player>}, {@code /ac debug <player>} (live attack geometry), {@code /ac trace <player>}
+ * (start/stop recording a replayable trace to {@code plugins/AntiCheat189/traces}), and check control:
+ * {@code /ac checks}, {@code /ac toggle <check>}, {@code /ac alerts}, {@code /ac reload}, {@code /ac menu}.
+ */
+final class Diagnostics implements CommandExecutor {
+
+    private final Plugin plugin;
+    private final SessionRegistry sessions;
+    private final CheckService checks;
+    private final CheckMenu menu;
+    private final File traceDir;
+    private final Map<UUID, TraceWriter> traces = new ConcurrentHashMap<>();
+    private final Map<UUID, UUID> debugWatchers = new ConcurrentHashMap<>(); // watched player -> watcher
+    private final Map<UUID, Boolean> debugAttached = new ConcurrentHashMap<>();
+
+    Diagnostics(Plugin plugin, SessionRegistry sessions, CheckService checks, CheckMenu menu, File traceDir) {
+        this.plugin = plugin;
+        this.sessions = sessions;
+        this.checks = checks;
+        this.menu = menu;
+        this.traceDir = traceDir;
+    }
+
+    private static final String USAGE = "/ac info|debug|trace <player>, /ac checks, /ac toggle <check>, /ac alerts, "
+            + "/ac reload, /ac menu";
+
+    @Override
+    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (args.length == 0) {
+            sender.sendMessage(ChatColor.GRAY + USAGE);
+            return true;
+        }
+        switch (args[0].toLowerCase()) {
+            case "checks":
+                listChecks(sender);
+                return true;
+            case "toggle":
+                toggleCheck(sender, args);
+                return true;
+            case "alerts":
+                if (!(sender instanceof Player)) {
+                    sender.sendMessage(ChatColor.RED + "Only players receive alerts in chat.");
+                } else {
+                    boolean on = checks.toggleAlerts(((Player) sender).getUniqueId());
+                    sender.sendMessage(ChatColor.GRAY + "Alerts " + (on ? "on" : "off"));
+                }
+                return true;
+            case "menu":
+                if (sender instanceof Player) {
+                    menu.open((Player) sender);
+                } else {
+                    sender.sendMessage(ChatColor.RED + "Only players can open the menu.");
+                }
+                return true;
+            case "reload":
+                checks.load();
+                sender.sendMessage(ChatColor.GRAY + "Configuration reloaded.");
+                return true;
+            default:
+                break;
+        }
+        if (args.length < 2) {
+            sender.sendMessage(ChatColor.GRAY + USAGE);
+            return true;
+        }
+        Player target = Bukkit.getPlayerExact(args[1]);
+        Session session = target == null ? null : sessions.get(target.getUniqueId());
+        if (session == null) {
+            sender.sendMessage(ChatColor.RED + "No anti-cheat session for " + args[1]);
+            return true;
+        }
+        switch (args[0].toLowerCase()) {
+            case "info":
+                info(sender, session);
+                return true;
+            case "debug":
+                toggleDebug(sender, session);
+                return true;
+            case "trace":
+                toggleTrace(sender, session);
+                return true;
+            default:
+                sender.sendMessage(ChatColor.GRAY + USAGE);
+                return true;
+        }
+    }
+
+    private void listChecks(CommandSender sender) {
+        CheckConfig cfg = checks.config();
+        for (CheckType type : CheckType.values()) {
+            CheckSettings s = cfg.get(type);
+            sender.sendMessage((s.enabled ? ChatColor.GREEN + "ON  " : ChatColor.RED + "OFF ") + ChatColor.WHITE
+                    + type.id() + ChatColor.GRAY + " - " + type.description() + ChatColor.DARK_GRAY + " (" + s + ")");
+        }
+    }
+
+    private void toggleCheck(CommandSender sender, String[] args) {
+        CheckType type = args.length < 2 ? null : CheckType.byId(args[1]);
+        if (type == null) {
+            sender.sendMessage(ChatColor.RED + "Unknown check. Checks: " + checkIds());
+            return;
+        }
+        boolean on = checks.toggle(type);
+        sender.sendMessage(ChatColor.GRAY + type.id() + " is now " + (on ? ChatColor.GREEN + "ON" : ChatColor.RED + "OFF"));
+    }
+
+    private static String checkIds() {
+        StringBuilder b = new StringBuilder();
+        for (CheckType type : CheckType.values()) {
+            b.append(b.length() == 0 ? "" : ", ").append(type.id());
+        }
+        return b.toString();
+    }
+
+    private void info(CommandSender sender, Session session) {
+        // Read-only snapshot from the main thread; values are primitives written by the network thread.
+        PlayerContext ctx = session.context();
+        LatencyTracker lat = ctx.latency();
+        sender.sendMessage(ChatColor.AQUA + ctx.name() + ChatColor.GRAY + " (client "
+                + (session.nativeClient() ? "1.8.x" : "via-translated, combat model not applied") + ")");
+        sender.sendMessage(ChatColor.GRAY + " transaction RTT: " + ms(lat.lastRttNanos()) + " ms, median "
+                + ms(lat.medianRttNanos()) + " ms, pending " + lat.pendingCount()
+                + ", anomalies " + lat.anomalyCount());
+        sender.sendMessage(ChatColor.GRAY + " keep-alive RTT: " + ms(lat.lastKeepAliveRttNanos()) + " ms");
+        sender.sendMessage(ChatColor.GRAY + " client tick " + ctx.self().tick() + ", tracked players "
+                + ctx.entities().size() + ", pending teleports " + ctx.pendingTeleports()
+                + ", unanswered teleports " + ctx.unansweredTeleports()
+                + ", attacks without swing " + ctx.attacksWithoutSwing()
+                + ", game mode " + ctx.gameMode().latest()
+                + ", impossible hits cancelled " + session.cancelledAttacks());
+        CombatChecks combat = session.combatChecks();
+        if (combat == null) {
+            sender.sendMessage(ChatColor.GRAY + " combat checks: not running (client is not 1.8.x)");
+            return;
+        }
+        StringBuilder line = new StringBuilder(" " + combat.evaluatedAttacks() + " attacks checked:");
+        for (CheckType type : CheckType.values()) {
+            if (type.family().equals("Timer") || type.family().equals("KillAura") || LagChecks.judges(type)
+                    || AutoClickerChecks.judges(type) || InventoryChecks.judges(type)) {
+                continue;
+            }
+            line.append(String.format(" %s %d failed / %d flags (buffer %.2f);", type.id(),
+                    combat.failedAttacks(type), combat.violations(type), combat.buffer(type)));
+        }
+        sender.sendMessage(ChatColor.GRAY + line.toString());
+        TimerChecks timer = session.timerChecks();
+        if (timer != null) {
+            sender.sendMessage(ChatColor.GRAY + String.format(
+                    " %d ticks checked: TimerA %d failed / %d flags (buffer %.2f); TimerB %d failed / %d flags"
+                            + " (buffer %.2f)", timer.evaluatedTicks(),
+                    timer.failedTicks(CheckType.TIMER_A), timer.violations(CheckType.TIMER_A),
+                    timer.buffer(CheckType.TIMER_A), timer.failedTicks(CheckType.TIMER_B),
+                    timer.violations(CheckType.TIMER_B), timer.buffer(CheckType.TIMER_B)));
+        }
+        KillAuraChecks aura = session.killAuraChecks();
+        if (aura != null) {
+            StringBuilder b = new StringBuilder(" KillAura:");
+            for (CheckType type : CheckType.values()) {
+                if (KillAuraChecks.judges(type)) {
+                    b.append(String.format(" %s %d judged, %d failed / %d flags (buffer %.2f);", type.id(),
+                            aura.judged(type), aura.failures(type), aura.violations(type), aura.buffer(type)));
+                }
+            }
+            double step = aura.mouseStep();
+            b.append(step > 0 ? String.format(" mouse step %.5f deg", step) : " mouse step not learned yet");
+            sender.sendMessage(ChatColor.GRAY + b.toString());
+        }
+        LagChecks lag = session.lagChecks();
+        if (lag != null) {
+            StringBuilder b = new StringBuilder(" Lag:");
+            for (CheckType type : CheckType.values()) {
+                if (LagChecks.judges(type)) {
+                    b.append(String.format(" %s %d combat holds, %d failed / %d flags (buffer %.2f);", type.id(),
+                            lag.combatHolds(type), lag.failures(type), lag.violations(type), lag.buffer(type)));
+                }
+            }
+            sender.sendMessage(ChatColor.GRAY + b.toString());
+        }
+        AutoClickerChecks clicker = session.autoClickerChecks();
+        if (clicker != null) {
+            sender.sendMessage(ChatColor.GRAY + String.format(
+                    " %d clicks: max %d in 1 s, max %.1f/s over 5 s; AutoClickerA %d failed / %d flags (buffer %.2f);"
+                            + " AutoClickerB lowest ratio %.2f, %d failed / %d flags (buffer %.2f);"
+                            + " AutoClickerC max %d in 0.5 s, %d failed / %d flags",
+                    clicker.clicks(), clicker.maxSecondClicks(), clicker.maxWindowCps(),
+                    clicker.failures(CheckType.AUTOCLICKER_A), clicker.violations(CheckType.AUTOCLICKER_A),
+                    clicker.buffer(CheckType.AUTOCLICKER_A), clicker.minRhythmRatio(),
+                    clicker.failures(CheckType.AUTOCLICKER_B), clicker.violations(CheckType.AUTOCLICKER_B),
+                    clicker.buffer(CheckType.AUTOCLICKER_B), clicker.maxBurstClicks(),
+                    clicker.failures(CheckType.AUTOCLICKER_C), clicker.violations(CheckType.AUTOCLICKER_C)));
+        }
+        InventoryChecks inventory = session.inventoryChecks();
+        if (inventory != null) {
+            sender.sendMessage(ChatColor.GRAY + String.format(" InventoryWalkA %d windows, most walking ticks %d, %d "
+                            + "failed / %d flags (buffer %.2f)", inventory.windowsJudged(), inventory.maxWalkingTicks(),
+                    inventory.failures(), inventory.violations(), inventory.buffer()));
+        }
+        WallChecks walls = session.wallChecks();
+        if (walls != null) {
+            sender.sendMessage(ChatColor.GRAY + String.format(" WallA %d judged, %d failed / %d flags (buffer %.2f)",
+                    walls.judged(), walls.failures(), walls.violations(), walls.buffer()));
+        }
+    }
+
+    private void toggleDebug(CommandSender sender, Session session) {
+        UUID watched = session.context().uuid();
+        if (!(sender instanceof Player)) {
+            sender.sendMessage(ChatColor.RED + "Only players can watch debug output.");
+            return;
+        }
+        UUID watcher = ((Player) sender).getUniqueId();
+        if (watcher.equals(debugWatchers.get(watched))) {
+            debugWatchers.remove(watched);
+            sender.sendMessage(ChatColor.GRAY + "Debug off for " + session.context().name());
+            return;
+        }
+        debugWatchers.put(watched, watcher);
+        if (debugAttached.putIfAbsent(watched, Boolean.TRUE) == null) {
+            session.context().addAttackListener(new DebugListener(watched));
+        }
+        sender.sendMessage(ChatColor.GRAY + "Debug on for " + session.context().name());
+    }
+
+    private final class DebugListener implements AttackListener {
+        private final UUID watched;
+
+        DebugListener(UUID watched) {
+            this.watched = watched;
+        }
+
+        @Override
+        public void onAttack(PlayerContext player, AttackResult a) {
+            UUID watcher = debugWatchers.get(watched);
+            if (watcher == null) {
+                return;
+            }
+            String line = a.status != AttackResult.Status.OK
+                    ? String.format("%s hit #%d: %s", player.name(), a.targetId, a.status)
+                    : String.format("%s hit #%d ray %.3f (vanilla %.3f) point %.3f expand %.3f cand %d%s%s",
+                    player.name(), a.targetId, a.minRayDistance, a.vanillaRayDistance, a.minPointDistance,
+                    a.requiredExpansion, a.targetCandidates, a.lowResolution ? " lowres" : "",
+                    a.attackerPositionApproximate ? " approx" : "");
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                Player p = Bukkit.getPlayer(watcher);
+                if (p != null) {
+                    p.sendMessage(ChatColor.DARK_GRAY + "[ac] " + ChatColor.GRAY + line);
+                }
+            });
+        }
+    }
+
+    private void toggleTrace(CommandSender sender, Session session) {
+        UUID id = session.context().uuid();
+        Object channel = session.user().getChannel();
+        TraceWriter running = traces.remove(id);
+        if (running != null) {
+            // Swap back and close on the network thread so no event is written after close.
+            ChannelHelper.runInEventLoop(channel, () -> {
+                session.setSink(session.context());
+                try {
+                    running.close();
+                } catch (IOException e) {
+                    plugin.getLogger().warning("Closing trace failed: " + e);
+                }
+            });
+            sender.sendMessage(ChatColor.GRAY + "Trace stopped for " + session.context().name());
+            return;
+        }
+        if (!traceDir.isDirectory() && !traceDir.mkdirs()) {
+            sender.sendMessage(ChatColor.RED + "Cannot create " + traceDir);
+            return;
+        }
+        String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss").format(new Date());
+        // A running number first, so the files sort in the order they were recorded.
+        String number = String.format("%03d", nextTraceNumber());
+        File file = new File(traceDir, number + "_" + session.context().name() + "-" + stamp + ".actrace");
+        try {
+            TraceWriter writer = new TraceWriter(new BufferedOutputStream(new FileOutputStream(file), 1 << 16),
+                    session.context().name(), id, "recorded by " + sender.getName());
+            traces.put(id, writer);
+            // Speed and jump boost bound the Velocity checks; read here on the main thread, written as synthetic
+            // effect records below. {potion id, amplifier}.
+            Player tracedPlayer = Bukkit.getPlayer(id);
+            java.util.List<int[]> effects = new java.util.ArrayList<>();
+            if (tracedPlayer != null) {
+                for (org.bukkit.potion.PotionEffect e : tracedPlayer.getActivePotionEffects()) {
+                    effects.add(new int[]{e.getType().getId(), e.getAmplifier()});
+                }
+            }
+            ChannelHelper.runInEventLoop(channel, () -> {
+                // A trace started mid-session has missed the spawns of players already visible; write their
+                // current server positions as synthetic spawns so the replay knows every target.
+                long now = System.nanoTime();
+                PlayerContext ctx = session.context();
+                if (ctx.self().hasPosition() && ctx.self().hasLook()) {
+                    writer.traceSelfState(now, ctx.self().x(), ctx.self().y(), ctx.self().z(), ctx.self().yaw(),
+                            ctx.self().pitch(), ctx.self().onGround());
+                }
+                if (ctx.selfEntityId() != -1) {
+                    writer.serverJoinGame(now, ctx.selfEntityId());
+                    for (int[] e : effects) {
+                        writer.serverEntityEffect(now, ctx.selfEntityId(), e[0], e[1]);
+                    }
+                    if (ctx.riding().riding(ctx.selfEntityId())) {
+                        writer.serverAttachEntity(now, ctx.selfEntityId(), 0);
+                    }
+                }
+                ctx.entities().forEach(p -> {
+                    writer.serverSpawnPlayer(now, p.entityId(), p.serverFixedX(), p.serverFixedY(),
+                            p.serverFixedZ());
+                    if (ctx.riding().riding(p.entityId())) {
+                        // The vehicle id itself is not needed to replay; any id other than -1 means riding.
+                        writer.serverAttachEntity(now, p.entityId(), 0);
+                    }
+                });
+                if (ctx.cameraEntityId() != -1 && ctx.cameraEntityId() != ctx.selfEntityId()) {
+                    writer.serverCamera(now, ctx.cameraEntityId());
+                }
+                writer.serverGameMode(now, ctx.gameMode().applied());
+                if (ctx.gameMode().latest() != ctx.gameMode().applied()) {
+                    writer.serverGameMode(now, ctx.gameMode().latest());
+                }
+                session.setSink(new ConnectionEventsTee(writer, session.context()));
+            });
+            sender.sendMessage(ChatColor.GRAY + "Tracing " + session.context().name() + " to " + file.getName());
+        } catch (IOException e) {
+            sender.sendMessage(ChatColor.RED + "Cannot start trace: " + e.getMessage());
+        }
+    }
+
+    void closeAll() {
+        for (TraceWriter writer : traces.values()) {
+            try {
+                writer.close();
+            } catch (IOException ignored) {
+                // Shutting down; nothing else to do.
+            }
+        }
+        traces.clear();
+    }
+
+    private static String ms(long nanos) {
+        return nanos < 0 ? "-" : String.format("%.1f", nanos / 1_000_000.0);
+    }
+
+    private int nextTraceNumber() {
+        int max = 0;
+        String[] names = traceDir.list();
+        if (names != null) {
+            for (String name : names) {
+                int underscore = name.indexOf('_');
+                if (underscore <= 0) {
+                    continue;
+                }
+                try {
+                    max = Math.max(max, Integer.parseInt(name.substring(0, underscore)));
+                } catch (NumberFormatException ignored) {
+                    // Not a numbered trace.
+                }
+            }
+        }
+        // The counter file keeps numbering going when the folder is emptied between tests.
+        File counter = new File(traceDir, ".trace-counter");
+        try {
+            if (counter.isFile()) {
+                String saved = new String(java.nio.file.Files.readAllBytes(counter.toPath()),
+                        java.nio.charset.StandardCharsets.UTF_8).trim();
+                max = Math.max(max, Integer.parseInt(saved));
+            }
+        } catch (IOException | NumberFormatException ignored) {
+            // Fall back to the folder scan.
+        }
+        int next = max + 1;
+        try {
+            java.nio.file.Files.write(counter.toPath(),
+                    String.valueOf(next).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } catch (IOException ignored) {
+            // Numbering still works from the folder scan.
+        }
+        return next;
+    }
+}

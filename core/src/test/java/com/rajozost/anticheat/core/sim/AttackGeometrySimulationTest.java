@@ -1,0 +1,107 @@
+package com.rajozost.anticheat.core.sim;
+
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.combat.AttackResult;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * Ground-truth tests: a simulated 1.8.9 client fights through a simulated network, and the core reconstructs every
+ * attack from the server-side wire log only.
+ */
+class AttackGeometrySimulationTest {
+
+    private static final double[][] NETWORK_PROFILES = {
+            // base RTT ms, jitter ms
+            {0, 0}, {20, 5}, {60, 20}, {150, 40}, {300, 120}, {80, 200},
+    };
+
+    private static final class Collected {
+        final List<AttackResult> results = new ArrayList<>();
+        int ok;
+    }
+
+    private static Collected run(VanillaCombatSimulation.Config cfg) {
+        VanillaCombatSimulation sim = new VanillaCombatSimulation(cfg);
+        PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
+        Collected c = new Collected();
+        ctx.addAttackListener((player, attack) -> {
+            AttackResult copy = new AttackResult();
+            copy.status = attack.status;
+            copy.minRayDistance = attack.minRayDistance;
+            copy.vanillaRayDistance = attack.vanillaRayDistance;
+            copy.minPointDistance = attack.minPointDistance;
+            copy.requiredExpansion = attack.requiredExpansion;
+            copy.targetCandidates = attack.targetCandidates;
+            copy.lowResolution = attack.lowResolution;
+            c.results.add(copy);
+            if (attack.status == AttackResult.Status.OK) {
+                c.ok++;
+            }
+        });
+        sim.run(ctx);
+        assertEquals(sim.attacks().size(), c.results.size(), "every simulated attack must be resolved");
+        return c;
+    }
+
+    @Test
+    void legitimateClientNeverExceedsVanillaReachOrMissesTheBox() {
+        int total = 0;
+        int ok = 0;
+        double worst = 0;
+        for (double[] net : NETWORK_PROFILES) {
+            for (long seed = 1; seed <= 6; seed++) {
+                VanillaCombatSimulation.Config cfg = new VanillaCombatSimulation.Config();
+                cfg.seed = seed * 7919 + (long) net[0];
+                cfg.baseLatencyMs = net[0];
+                cfg.jitterMs = net[1];
+                cfg.ticks = 1500;
+                Collected c = run(cfg);
+                for (AttackResult r : c.results) {
+                    total++;
+                    if (r.status != AttackResult.Status.OK) {
+                        continue;
+                    }
+                    ok++;
+                    worst = Math.max(worst, r.minRayDistance);
+                    assertTrue(r.minRayDistance <= 3.0, "legit attack measured at " + r + " net=" + net[0] + "/" + net[1]);
+                    assertTrue(r.minPointDistance <= 3.0, "legit attack point distance " + r);
+                    assertEquals(0.0, r.requiredExpansion, "legit attack needed expansion " + r);
+                }
+            }
+        }
+        System.out.printf("legit: %d attacks, %d evaluated, worst favourable ray distance %.4f%n", total, ok, worst);
+        assertTrue(ok > total * 0.8, "too many attacks could not be evaluated: " + ok + "/" + total);
+    }
+
+    @Test
+    void reachCheatIsMeasuredAboveVanillaLimit() {
+        for (double reach : new double[]{3.3, 3.6, 4.0}) {
+            for (double[] net : NETWORK_PROFILES) {
+                VanillaCombatSimulation.Config cfg = new VanillaCombatSimulation.Config();
+                cfg.seed = 99 + (long) (reach * 100) + (long) net[0];
+                cfg.reach = reach;
+                cfg.minHitDistance = 3.1;
+                cfg.baseLatencyMs = net[0];
+                cfg.jitterMs = net[1];
+                cfg.ticks = 3000;
+                Collected c = run(cfg);
+                int over = 0;
+                for (AttackResult r : c.results) {
+                    if (r.status == AttackResult.Status.OK && r.minRayDistance > 3.0) {
+                        over++;
+                    }
+                }
+                System.out.printf("reach %.1f net %3.0f/%3.0f: %d cheating hits, %d evaluated, %d measured > 3.0 (%.1f%%)%n",
+                        reach, net[0], net[1], c.results.size(), c.ok, over, c.ok == 0 ? 0 : 100.0 * over / c.ok);
+                assertTrue(c.ok > 0);
+            }
+        }
+    }
+}

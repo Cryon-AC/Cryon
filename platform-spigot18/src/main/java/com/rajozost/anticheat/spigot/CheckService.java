@@ -1,0 +1,384 @@
+package com.rajozost.anticheat.spigot;
+
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckSettings;
+import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.CombatChecks;
+import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
+import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
+import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
+import com.rajozost.anticheat.core.check.lag.LagChecks;
+import com.rajozost.anticheat.core.check.timer.TimerChecks;
+import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
+import com.rajozost.anticheat.core.check.wall.WallChecks;
+import com.rajozost.anticheat.core.shield.ShieldOption;
+import com.rajozost.anticheat.core.shield.ShieldSettings;
+import org.bukkit.Bukkit;
+import org.bukkit.ChatColor;
+import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.file.FileConfiguration;
+import org.bukkit.entity.Player;
+import org.bukkit.plugin.java.JavaPlugin;
+
+import java.io.BufferedWriter;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.OutputStreamWriter;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLongArray;
+
+/**
+ * Owns the check configuration ({@code config.yml}), attaches checks to sessions and turns violations into staff
+ * alerts and {@code violations.log} lines. Violations arrive on network threads; everything Bukkit runs on the main
+ * thread, file writes on a dedicated thread.
+ */
+public final class CheckService implements ViolationSink {
+
+    static final String ALERT_PERMISSION = "anticheat.alerts";
+    /** Default for {@code punishment.ban-command}; {@code {player}} and {@code {check}} are replaced. */
+    public static final String DEFAULT_BAN_COMMAND = "ban {player} [AntiCheat] Unfair advantage ({check})";
+
+    private final JavaPlugin plugin;
+    private volatile CheckConfig config = CheckConfig.defaults();
+    private volatile long alertCooldownNanos;
+    private volatile boolean autoBan;
+    private volatile boolean cancelImpossibleHits;
+    private volatile boolean swordBlockFix = true;
+    private volatile String banCommand = DEFAULT_BAN_COMMAND;
+    private volatile ShieldSettings shield = ShieldSettings.defaults();
+    // Since server start, per CheckType ordinal; read by the menu.
+    private final AtomicLongArray failedCount = new AtomicLongArray(CheckType.values().length);
+    private final AtomicLongArray confirmedCount = new AtomicLongArray(CheckType.values().length);
+    private final ConcurrentHashMap<String, Long> lastAlert = new ConcurrentHashMap<>();
+    private final Set<UUID> alertsMuted = ConcurrentHashMap.newKeySet();
+    private final ExecutorService logWriter = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "AntiCheat189-violation-log");
+        t.setDaemon(true);
+        return t;
+    });
+    private BufferedWriter log;
+
+    CheckService(JavaPlugin plugin) {
+        this.plugin = plugin;
+    }
+
+    // ---- configuration (main thread) ------------------------------------------------------------------------------
+
+    void load() {
+        plugin.saveDefaultConfig();
+        plugin.reloadConfig();
+        FileConfiguration file = plugin.getConfig();
+        CheckConfig next = CheckConfig.defaults();
+        for (CheckType type : CheckType.values()) {
+            ConfigurationSection s = file.getConfigurationSection("checks." + type.id());
+            CheckSettings d = CheckConfig.defaultSettings(type);
+            if (s == null) {
+                continue;
+            }
+            try {
+                next = next.with(type, new CheckSettings(s.getBoolean("enabled", d.enabled),
+                        s.getBoolean("alerts", d.alerts), s.getDouble("threshold", d.threshold),
+                        s.getDouble("decay", d.decay), s.getDouble("margin", d.margin)));
+            } catch (IllegalArgumentException e) {
+                plugin.getLogger().warning("Invalid settings for " + type.id() + " (" + e.getMessage()
+                        + "); using defaults.");
+            }
+        }
+        config = next;
+        alertCooldownNanos = TimeUnit.MILLISECONDS.toNanos(Math.max(0L, file.getLong("alerts.cooldown-ms", 0L)));
+        autoBan = file.getBoolean("punishment.auto-ban", false);
+        cancelImpossibleHits = file.getBoolean("mitigation.cancel-impossible-hits", false);
+        swordBlockFix = file.getBoolean("mitigation.sword-block-fix", true);
+        String command = file.getString("punishment.ban-command", DEFAULT_BAN_COMMAND);
+        banCommand = command == null || command.trim().isEmpty() ? DEFAULT_BAN_COMMAND : command.trim();
+        ShieldSettings nextShield = ShieldSettings.defaults();
+        for (ShieldOption option : ShieldOption.values()) {
+            nextShield = nextShield.with(option, file.getBoolean("anti-esp." + option.key(), option.defaultValue()));
+        }
+        shield = nextShield;
+    }
+
+    public CheckConfig config() {
+        return config;
+    }
+
+    /** Toggles a check's {@code enabled} flag, saves {@code config.yml} and applies it. Returns the new state. */
+    boolean toggle(CheckType type) {
+        boolean value = !config.get(type).enabled;
+        setEnabled(type, value, "command");
+        return value;
+    }
+
+    /** Sets a check's {@code enabled} flag, saves {@code config.yml} and applies it. */
+    public void setEnabled(CheckType type, boolean value, String actor) {
+        update(type, config.get(type).withEnabled(value), actor);
+    }
+
+    /** Sets whether a check raises chat alerts (violations are always logged), saves and applies it. */
+    public void setAlerts(CheckType type, boolean value, String actor) {
+        update(type, config.get(type).withAlerts(value), actor);
+    }
+
+    /** Replaces all settings of one check, saves {@code config.yml} and applies them (immutable swap). */
+    public void update(CheckType type, CheckSettings value, String actor) {
+        String path = "checks." + type.id() + ".";
+        FileConfiguration file = plugin.getConfig();
+        file.set(path + "enabled", value.enabled);
+        file.set(path + "alerts", value.alerts);
+        file.set(path + "threshold", value.threshold);
+        file.set(path + "decay", value.decay);
+        file.set(path + "margin", value.margin);
+        save();
+        config = config.with(type, value);
+        plugin.getLogger().info(actor + " changed " + type.id() + ": " + value);
+    }
+
+    /**
+     * Network thread, right after {@code clientAttack}: true if the attack must be dropped because even the nearest
+     * point of its target was beyond reach when it arrived.
+     */
+    boolean shouldCancelAttack(Session session) {
+        if (!cancelImpossibleHits || session.combatChecks() == null) {
+            return false;
+        }
+        CheckSettings reachB = config.get(CheckType.REACH_B);
+        double excess = session.context().lastAttackPointExcess();
+        return reachB.enabled && excess > reachB.margin;
+    }
+
+    /** End a sword block the server still holds when the player attacks, or opens or closes a window. */
+    public boolean swordBlockFix() {
+        return swordBlockFix;
+    }
+
+    public boolean cancelImpossibleHits() {
+        return cancelImpossibleHits;
+    }
+
+    public void setCancelImpossibleHits(boolean value, String actor) {
+        plugin.getConfig().set("mitigation.cancel-impossible-hits", value);
+        save();
+        cancelImpossibleHits = value;
+        plugin.getLogger().info(actor + " set cancel-impossible-hits " + (value ? "on" : "off"));
+    }
+
+    public boolean autoBan() {
+        return autoBan;
+    }
+
+    /** Stored only: no punishment is wired to it yet. */
+    public void setAutoBan(boolean value, String actor) {
+        plugin.getConfig().set("punishment.auto-ban", value);
+        save();
+        autoBan = value;
+        plugin.getLogger().info(actor + " set auto-ban " + (value ? "on" : "off"));
+    }
+
+    public String banCommand() {
+        return banCommand;
+    }
+
+    /** Blank input falls back to {@link #DEFAULT_BAN_COMMAND}, as in {@link #load()}. */
+    public void setBanCommand(String value, String actor) {
+        value = value == null || value.trim().isEmpty() ? DEFAULT_BAN_COMMAND : value.trim();
+        plugin.getConfig().set("punishment.ban-command", value);
+        save();
+        banCommand = value;
+        plugin.getLogger().info(actor + " set ban command to: " + value);
+    }
+
+    /** Anti-ESP switches; read on network threads for every shielded packet. */
+    public ShieldSettings shield() {
+        return shield;
+    }
+
+    /** Sets one anti-ESP switch, saves {@code config.yml} and applies it. */
+    public void setShield(ShieldOption option, boolean value, String actor) {
+        plugin.getConfig().set("anti-esp." + option.key(), value);
+        save();
+        shield = shield.with(option, value);
+        plugin.getLogger().info(actor + " set anti-esp " + option.key() + " " + (value ? "on" : "off"));
+    }
+
+    public long alertCooldownMillis() {
+        return TimeUnit.NANOSECONDS.toMillis(alertCooldownNanos);
+    }
+
+    public void setAlertCooldownMillis(long value, String actor) {
+        plugin.getConfig().set("alerts.cooldown-ms", value);
+        save();
+        alertCooldownNanos = TimeUnit.MILLISECONDS.toNanos(Math.max(0L, value));
+        plugin.getLogger().info(actor + " set alert cooldown to " + value + " ms");
+    }
+
+    /** Failed attacks reported for a check since the server started (confirmed or not). */
+    public long failedCount(CheckType type) {
+        return failedCount.get(type.ordinal());
+    }
+
+    /** Confirmed violations (buffer at or above threshold) for a check since the server started. */
+    public long confirmedCount(CheckType type) {
+        return confirmedCount.get(type.ordinal());
+    }
+
+    /** Writes {@code config.yml} through a temporary file and a rename, so a crash never leaves it half-written. */
+    private void save() {
+        File target = new File(plugin.getDataFolder(), "config.yml");
+        File tmp = new File(plugin.getDataFolder(), "config.yml.tmp");
+        try {
+            Files.write(tmp.toPath(), plugin.getConfig().saveToString().getBytes(StandardCharsets.UTF_8));
+            try {
+                Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING,
+                        StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            }
+        } catch (IOException e) {
+            plugin.getLogger().warning("Cannot save config.yml: " + e);
+        }
+    }
+
+    /** Toggles whether a staff member receives alerts. Returns true if alerts are now on. */
+    boolean toggleAlerts(UUID staff) {
+        if (alertsMuted.remove(staff)) {
+            return true;
+        }
+        alertsMuted.add(staff);
+        return false;
+    }
+
+    // ---- sessions --------------------------------------------------------------------------------------------------
+
+    void attach(Session session) {
+        // Every client, Via-translated ones too: what they are told about others does not depend on the version.
+        session.setSpoofNames(shield.names());
+        if (!session.nativeClient()) {
+            // The combat model is built for 1.8.x; Via-translated clients pick targets differently.
+            return;
+        }
+        CombatChecks checks = new CombatChecks(this::config, this);
+        session.setCombatChecks(checks);
+        session.context().addAttackListener(checks);
+        // 1.9+ clients (through ViaVersion) do not send a flying packet every tick.
+        TimerChecks timer = new TimerChecks(this::config, this);
+        session.setTimerChecks(timer);
+        session.context().addTickListener(timer);
+        KillAuraChecks killAura = new KillAuraChecks(this::config, this, session.camera());
+        session.setKillAuraChecks(killAura);
+        session.context().addAttackListener(killAura);
+        session.context().addTickListener(killAura);
+        InventoryChecks inventory = new InventoryChecks(this::config, this);
+        session.setInventoryChecks(inventory);
+        session.context().addTickListener(inventory);
+        LagChecks lag = new LagChecks(this::config, this);
+        session.setLagChecks(lag);
+        session.context().addAttackListener(lag);
+        session.context().addTickListener(lag);
+        session.context().addTransactionListener(lag);
+        // Judged on the main thread by WallService, which may read blocks.
+        WallChecks walls = new WallChecks(this::config, this, session.camera());
+        session.setWallChecks(walls);
+        session.context().addAttackListener(walls);
+        session.context().addTickListener(walls);
+        // Judged on the main thread by WallService, which checks the blocks around the player.
+        VelocityChecks velocity = new VelocityChecks(this::config, this);
+        session.setVelocityChecks(velocity);
+        session.context().addAttackListener(velocity);
+        session.context().addTickListener(velocity);
+        session.context().addMotionListener(velocity);
+        AutoClickerChecks clicker = new AutoClickerChecks(this::config, this);
+        session.setAutoClickerChecks(clicker);
+        session.context().addTickListener(clicker);
+    }
+
+    // ---- violations (network threads) ------------------------------------------------------------------------------
+
+    @Override
+    public void onViolation(Violation v) {
+        if (!plugin.isEnabled()) {
+            return;
+        }
+        writeLog(v);
+        failedCount.incrementAndGet(v.check.ordinal());
+        if (v.confirmed) {
+            confirmedCount.incrementAndGet(v.check.ordinal());
+        }
+        if (!config.get(v.check).alerts) {
+            return;
+        }
+        long now = System.nanoTime();
+        String key = v.player + ":" + v.check.ordinal();
+        Long last = lastAlert.get(key);
+        if (last != null && now - last < alertCooldownNanos) {
+            return;
+        }
+        lastAlert.put(key, now);
+        String message = ChatColor.DARK_GRAY + "[" + ChatColor.RED + "AC" + ChatColor.DARK_GRAY + "] "
+                + ChatColor.WHITE + v.playerName + ChatColor.GRAY + " failed "
+                + (v.confirmed ? ChatColor.RED : ChatColor.GOLD) + v.check.id()
+                + ChatColor.GRAY + " x" + v.count + (v.confirmed ? ChatColor.RED + " !" : "") + ChatColor.DARK_GRAY + " (" + ChatColor.GRAY + v.detail
+                + ChatColor.DARK_GRAY + ") " + ChatColor.GRAY + "ping "
+                + (v.pingNanos < 0 ? "-" : Math.round(v.pingNanos / 1e6) + "ms");
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            for (Player p : Bukkit.getOnlinePlayers()) {
+                if (p.hasPermission(ALERT_PERMISSION) && !alertsMuted.contains(p.getUniqueId())) {
+                    p.sendMessage(message);
+                }
+            }
+            Bukkit.getConsoleSender().sendMessage(message);
+        });
+    }
+
+    private void writeLog(Violation v) {
+        String line = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS").format(new Date()) + " " + v.playerName
+                + " " + v.player + " " + v.check.id() + " count=" + v.count + " confirmed=" + v.confirmed
+                + String.format(" buffer=%.2f magnitude=%.4f ping=%s ", v.buffer, v.magnitude,
+                v.pingNanos < 0 ? "-" : String.format("%.1fms", v.pingNanos / 1e6)) + v.detail;
+        logWriter.execute(() -> {
+            try {
+                if (log == null) {
+                    File file = new File(plugin.getDataFolder(), "violations.log");
+                    log = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(file, true),
+                            StandardCharsets.UTF_8));
+                }
+                log.write(line);
+                log.newLine();
+                log.flush();
+            } catch (IOException e) {
+                plugin.getLogger().warning("Cannot write violations.log: " + e);
+            }
+        });
+    }
+
+    void close() {
+        logWriter.execute(() -> {
+            try {
+                if (log != null) {
+                    log.close();
+                }
+            } catch (IOException ignored) {
+                // Shutting down.
+            }
+        });
+        logWriter.shutdown();
+        try {
+            logWriter.awaitTermination(2, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+}

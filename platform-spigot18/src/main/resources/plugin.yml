@@ -1,0 +1,17 @@
+name: AntiCheat189
+version: ${version}
+main: com.rajozost.anticheat.spigot.AntiCheatPlugin
+description: Server-authoritative combat anti-cheat for 1.8.9 clients.
+depend: [packetevents]
+commands:
+  ac:
+    description: Anti-cheat control and diagnostics.
+    usage: /ac <menu|checks|toggle|alerts|reload|info|debug|trace> [check|player]
+    permission: anticheat.admin
+permissions:
+  anticheat.admin:
+    description: Use anti-cheat commands.
+    default: op
+  anticheat.alerts:
+    description: Receive anti-cheat alerts in chat.
+    default: op

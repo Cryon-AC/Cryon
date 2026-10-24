@@ -1,0 +1,269 @@
+package com.rajozost.anticheat.core.check.autoclicker;
+
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckSettings;
+import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.check.ViolationSink;
+
+import java.util.function.Supplier;
+
+/**
+ * AutoClickerA (sustained click rate above a cap) and AutoClickerB (click rhythm) for one player.
+ * Counts {@link PlayerContext#clicksThisTick()} per client tick, so lag, packet bursts and frozen clients never change
+ * the rate: a client tick is 50 ms of the client's own time. See {@code docs/checks/autoclicker.md}.
+ *
+ * <p>Every {@link #STEP_TICKS} ticks the clicks of the last {@link #WINDOW_TICKS} ticks are averaged; a rate above
+ * {@code margin} clicks per second fails that step. Short bursts (a human double click, a jitter) average out over the
+ * five seconds.
+ *
+ * <p>AutoClickerB looks at the last {@link #RHYTHM_INTERVALS} click intervals. Of the 1- and 2-tick intervals, a share
+ * {@code p} are 2 ticks; a human follows a 2-tick gap with another one at a rate near {@code p}. A clicker that spaces
+ * its clicks to hit a target rate avoids two slow gaps in a row: when the rate after a 2-tick gap falls to
+ * {@code margin} times {@code p} or less, that step fails.
+ *
+ * <p>AutoClickerC catches short bursts: more than {@code margin} clicks per second over the last {@link #BURST_TICKS}
+ * ticks fails at once (at most every {@link #BURST_COOLDOWN_TICKS} ticks, weight 1-2 with 2 at twice the margin), so
+ * 100 clicks per second alerts after 5 ticks and is confirmed after 10. Attacks without an
+ * arm swing count as clicks too.
+ */
+public final class AutoClickerChecks implements PlayerContext.TickListener {
+
+    static final int WINDOW_TICKS = 100;
+    static final int STEP_TICKS = 20;
+    /** Click gaps longer than this (ticks) end a click series; they are pauses, not intervals. */
+    static final int MAX_INTERVAL_TICKS = 20;
+    /** Rate above the cap (clicks per second) at which a failed step gets the full weight of 2. */
+    private static final double FULL_WEIGHT_AT_CPS = 5.0D;
+    /** AutoClickerC: ticks of the burst window, and ticks after a failure before the next one. */
+    static final int BURST_TICKS = 10;
+    static final int BURST_COOLDOWN_TICKS = 5;
+    /** AutoClickerB: click intervals judged at once, and how many new ones between two judgements. */
+    static final int RHYTHM_INTERVALS = 300;
+    static final int RHYTHM_STEP = 20;
+    /** AutoClickerB: fewest 2-tick gaps followed by a 1- or 2-tick gap in the window for a judgement. */
+    static final int RHYTHM_MIN_PAIRS = 40;
+
+    private final Supplier<CheckConfig> config;
+    private final ViolationSink sink;
+
+    private final int[] window = new int[WINDOW_TICKS];
+    private int windowClicks;
+    private long ticks;
+    private long clicks;
+    private int secondClicks;
+    private int maxSecondClicks;
+    private double maxWindowCps;
+    private long lastClickTick = -1;
+    private final long[] intervals = new long[MAX_INTERVAL_TICKS + 1];
+
+    private final boolean[] fast = new boolean[RHYTHM_INTERVALS];
+    private final boolean[] slow = new boolean[RHYTHM_INTERVALS];
+    private final boolean[] afterSlow = new boolean[RHYTHM_INTERVALS];
+    private final boolean[] slowAfterSlow = new boolean[RHYTHM_INTERVALS];
+    private int fastCount;
+    private int slowCount;
+    private int afterSlowCount;
+    private int slowAfterSlowCount;
+    private long rhythmIntervals;
+    private int previousInterval = -1;
+    private double minRhythmRatio = Double.NaN;
+
+    private final int[] burst = new int[BURST_TICKS];
+    private int burstClicks;
+    private int maxBurstClicks;
+    private long nextBurstFail;
+
+    private final double[] buffer = new double[3];
+    private final int[] violations = new int[3];
+    private final long[] failures = new long[3];
+
+    public AutoClickerChecks(Supplier<CheckConfig> config, ViolationSink sink) {
+        this.config = config;
+        this.sink = sink;
+    }
+
+    @Override
+    public void onClientTick(PlayerContext player, long nanos) {
+        int n = player.clicksThisTick();
+        int slot = (int) (ticks % WINDOW_TICKS);
+        windowClicks += n - window[slot];
+        window[slot] = n;
+        if (ticks >= STEP_TICKS) {
+            secondClicks -= window[(int) ((ticks - STEP_TICKS) % WINDOW_TICKS)];
+        }
+        secondClicks += n;
+        maxSecondClicks = Math.max(maxSecondClicks, secondClicks);
+        burst(player, Math.max(n, player.attacksThisTick()));
+        if (n > 0) {
+            clicks += n;
+            if (lastClickTick >= 0 && ticks - lastClickTick <= MAX_INTERVAL_TICKS) {
+                intervals[(int) (ticks - lastClickTick)]++;
+                rhythm(player, (int) (ticks - lastClickTick));
+            } else if (lastClickTick >= 0) {
+                rhythm(player, -1);
+            }
+            // Several clicks in one tick are zero-tick intervals.
+            intervals[0] += n - 1;
+            for (int k = 1; k < n; k++) {
+                rhythm(player, 0);
+            }
+            lastClickTick = ticks;
+        }
+        ticks++;
+        if (ticks < WINDOW_TICKS || ticks % STEP_TICKS != 0) {
+            return;
+        }
+        double cps = windowClicks * 20.0D / WINDOW_TICKS;
+        maxWindowCps = Math.max(maxWindowCps, cps);
+        CheckSettings s = config.get().get(CheckType.AUTOCLICKER_A);
+        if (!s.enabled) {
+            return;
+        }
+        if (cps > s.margin) {
+            double weight = 1.0D + Math.min(1.0D, (cps - s.margin) / FULL_WEIGHT_AT_CPS);
+            fail(player, CheckType.AUTOCLICKER_A, s, weight, cps - s.margin,
+                    String.format("%.1f clicks/s over %d s", cps, WINDOW_TICKS / 20));
+        } else {
+            pass(CheckType.AUTOCLICKER_A, s);
+        }
+    }
+
+    private void burst(PlayerContext player, int n) {
+        int slot = (int) (ticks % BURST_TICKS);
+        burstClicks += n - burst[slot];
+        burst[slot] = n;
+        maxBurstClicks = Math.max(maxBurstClicks, burstClicks);
+        CheckSettings s = config.get().get(CheckType.AUTOCLICKER_C);
+        if (!s.enabled) {
+            return;
+        }
+        double cps = burstClicks * 20.0D / BURST_TICKS;
+        if (cps > s.margin && ticks >= nextBurstFail) {
+            nextBurstFail = ticks + BURST_COOLDOWN_TICKS;
+            double weight = 1.0D + Math.min(1.0D, (cps - s.margin) / s.margin);
+            fail(player, CheckType.AUTOCLICKER_C, s, weight, cps - s.margin,
+                    String.format("%d clicks in %d ticks (%.0f clicks/s)", burstClicks, BURST_TICKS, cps));
+        } else if (cps <= s.margin) {
+            pass(CheckType.AUTOCLICKER_C, s);
+        }
+    }
+
+    /** One click interval in ticks: 0 for a second click in the same tick, -1 for a pause that ends a series. */
+    private void rhythm(PlayerContext player, int interval) {
+        int slot = (int) (rhythmIntervals % RHYTHM_INTERVALS);
+        fastCount -= fast[slot] ? 1 : 0;
+        slowCount -= slow[slot] ? 1 : 0;
+        afterSlowCount -= afterSlow[slot] ? 1 : 0;
+        slowAfterSlowCount -= slowAfterSlow[slot] ? 1 : 0;
+        fast[slot] = interval == 1 || interval == 2;
+        slow[slot] = interval == 2;
+        afterSlow[slot] = previousInterval == 2 && fast[slot];
+        slowAfterSlow[slot] = previousInterval == 2 && slow[slot];
+        fastCount += fast[slot] ? 1 : 0;
+        slowCount += slow[slot] ? 1 : 0;
+        afterSlowCount += afterSlow[slot] ? 1 : 0;
+        slowAfterSlowCount += slowAfterSlow[slot] ? 1 : 0;
+        previousInterval = interval;
+        rhythmIntervals++;
+        if (rhythmIntervals < RHYTHM_INTERVALS || rhythmIntervals % RHYTHM_STEP != 0
+                || afterSlowCount < RHYTHM_MIN_PAIRS) {
+            return;
+        }
+        double share = (double) slowCount / fastCount;
+        double ratio = (double) slowAfterSlowCount / afterSlowCount / share;
+        minRhythmRatio = Double.isNaN(minRhythmRatio) ? ratio : Math.min(minRhythmRatio, ratio);
+        CheckSettings s = config.get().get(CheckType.AUTOCLICKER_B);
+        if (!s.enabled) {
+            return;
+        }
+        if (ratio <= s.margin) {
+            fail(player, CheckType.AUTOCLICKER_B, s, 1.0D, s.margin - ratio, String.format(
+                    "2-tick gap after a 2-tick gap %d of %d times, %.0f%% of the %.0f%% expected",
+                    slowAfterSlowCount, afterSlowCount, ratio * 100.0D, share * 100.0D));
+        } else {
+            pass(CheckType.AUTOCLICKER_B, s);
+        }
+    }
+
+    private void fail(PlayerContext player, CheckType type, CheckSettings s, double weight, double excess,
+            String detail) {
+        int i = type.ordinal() - CheckType.AUTOCLICKER_A.ordinal();
+        failures[i]++;
+        buffer[i] = Math.min(2.0D * s.threshold, buffer[i] + weight);
+        boolean confirmed = buffer[i] >= s.threshold;
+        if (confirmed) {
+            violations[i]++;
+        }
+        sink.onViolation(new Violation(type, player.uuid(), player.name(), (int) failures[i], confirmed, buffer[i],
+                excess, detail, player.latency().medianRttNanos()));
+    }
+
+    private void pass(CheckType type, CheckSettings s) {
+        int i = type.ordinal() - CheckType.AUTOCLICKER_A.ordinal();
+        buffer[i] = Math.max(0.0D, buffer[i] - s.decay);
+    }
+
+    /** True for the checks this class judges. */
+    public static boolean judges(CheckType type) {
+        return type == CheckType.AUTOCLICKER_A || type == CheckType.AUTOCLICKER_B || type == CheckType.AUTOCLICKER_C;
+    }
+
+    private static void require(CheckType type) {
+        if (!judges(type)) {
+            throw new IllegalArgumentException(type.id() + " is not an autoclicker check");
+        }
+    }
+
+    public double buffer(CheckType type) {
+        require(type);
+        return buffer[type.ordinal() - CheckType.AUTOCLICKER_A.ordinal()];
+    }
+
+    public int violations(CheckType type) {
+        require(type);
+        return violations[type.ordinal() - CheckType.AUTOCLICKER_A.ordinal()];
+    }
+
+    public long failures(CheckType type) {
+        require(type);
+        return failures[type.ordinal() - CheckType.AUTOCLICKER_A.ordinal()];
+    }
+
+    public long clicks() {
+        return clicks;
+    }
+
+    public long ticks() {
+        return ticks;
+    }
+
+    /** Most clicks in any 20 ticks. */
+    public int maxSecondClicks() {
+        return maxSecondClicks;
+    }
+
+    /** Most clicks in any {@link #BURST_TICKS} ticks. */
+    public int maxBurstClicks() {
+        return maxBurstClicks;
+    }
+
+    /** Highest average rate over a judged window (clicks per second). */
+    public double maxWindowCps() {
+        return maxWindowCps;
+    }
+
+    /**
+     * Lowest AutoClickerB ratio judged so far (rate of a 2-tick gap after a 2-tick gap over the share of 2-tick gaps),
+     * or NaN before the first judgement.
+     */
+    public double minRhythmRatio() {
+        return minRhythmRatio;
+    }
+
+    /** Count of click intervals of {@code i} ticks within a click series ({@code 0..MAX_INTERVAL_TICKS}). */
+    public long interval(int i) {
+        return intervals[i];
+    }
+}

@@ -1,0 +1,191 @@
+package com.rajozost.anticheat.replay;
+
+import com.rajozost.anticheat.core.ConnectionEvents;
+
+import java.io.DataInputStream;
+import java.io.EOFException;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.UUID;
+
+/** Reads a {@link TraceFormat} stream and replays it into a {@link ConnectionEvents} sink. */
+public final class TraceReader {
+
+    private final DataInputStream in;
+    private final String playerName;
+    private final UUID uuid;
+    private final String comment;
+
+    public TraceReader(InputStream stream) throws IOException {
+        this.in = new DataInputStream(stream);
+        if (in.readInt() != TraceFormat.MAGIC) {
+            throw new IOException("not an anti-cheat trace");
+        }
+        short version = in.readShort();
+        if (version != TraceFormat.VERSION) {
+            throw new IOException("unsupported trace version " + version);
+        }
+        playerName = in.readUTF();
+        uuid = new UUID(in.readLong(), in.readLong());
+        comment = in.readUTF();
+    }
+
+    public String playerName() {
+        return playerName;
+    }
+
+    public UUID uuid() {
+        return uuid;
+    }
+
+    public String comment() {
+        return comment;
+    }
+
+    /** Replays every record. A truncated trace (no end marker) replays up to the last complete record. */
+    public long replay(ConnectionEvents sink) throws IOException {
+        long records = 0;
+        while (true) {
+            byte type;
+            long nanos;
+            try {
+                type = in.readByte();
+                if (type == TraceFormat.TYPE_END) {
+                    return records;
+                }
+                nanos = in.readLong();
+                dispatch(type, nanos, sink);
+            } catch (EOFException e) {
+                return records;
+            }
+            records++;
+        }
+    }
+
+    private void dispatch(byte type, long nanos, ConnectionEvents sink) throws IOException {
+        switch (type) {
+            case TraceFormat.CLIENT_FLYING: {
+                int flags = in.readUnsignedByte();
+                boolean hasPos = (flags & 1) != 0;
+                boolean hasLook = (flags & 2) != 0;
+                double x = 0, y = 0, z = 0;
+                float yaw = 0, pitch = 0;
+                if (hasPos) {
+                    x = in.readDouble();
+                    y = in.readDouble();
+                    z = in.readDouble();
+                }
+                if (hasLook) {
+                    yaw = in.readFloat();
+                    pitch = in.readFloat();
+                }
+                sink.clientFlying(nanos, hasPos, x, y, z, hasLook, yaw, pitch, (flags & 4) != 0);
+                break;
+            }
+            case TraceFormat.CLIENT_ATTACK:
+                sink.clientAttack(nanos, in.readInt());
+                break;
+            case TraceFormat.CLIENT_SWING:
+                sink.clientSwing(nanos);
+                break;
+            case TraceFormat.CLIENT_DIGGING:
+                sink.clientDigging(nanos, in.readUnsignedByte());
+                break;
+            case TraceFormat.CLIENT_BLOCK_PLACE:
+                sink.clientBlockPlace(nanos, in.readUnsignedByte());
+                break;
+            case TraceFormat.CLIENT_ENTITY_ACTION:
+                sink.clientEntityAction(nanos, in.readInt());
+                break;
+            case TraceFormat.CLIENT_TRANSACTION:
+                sink.clientTransaction(nanos, in.readInt(), in.readShort(), in.readBoolean());
+                break;
+            case TraceFormat.CLIENT_KEEP_ALIVE:
+                sink.clientKeepAlive(nanos, in.readLong());
+                break;
+            case TraceFormat.SERVER_TRANSACTION:
+                sink.serverTransaction(nanos, in.readInt(), in.readShort(), in.readBoolean());
+                break;
+            case TraceFormat.SERVER_KEEP_ALIVE:
+                sink.serverKeepAlive(nanos, in.readLong());
+                break;
+            case TraceFormat.SERVER_SPAWN_PLAYER:
+                sink.serverSpawnPlayer(nanos, in.readInt(), in.readInt(), in.readInt(), in.readInt());
+                break;
+            case TraceFormat.SERVER_ENTITY_RELATIVE_MOVE:
+                sink.serverEntityRelativeMove(nanos, in.readInt(), in.readByte(), in.readByte(), in.readByte(),
+                        in.readBoolean());
+                break;
+            case TraceFormat.SERVER_ENTITY_TELEPORT:
+                sink.serverEntityTeleport(nanos, in.readInt(), in.readInt(), in.readInt(), in.readInt(),
+                        in.readBoolean());
+                break;
+            case TraceFormat.SERVER_DESTROY_ENTITIES: {
+                int[] ids = new int[in.readInt()];
+                for (int i = 0; i < ids.length; i++) {
+                    ids[i] = in.readInt();
+                }
+                sink.serverDestroyEntities(nanos, ids);
+                break;
+            }
+            case TraceFormat.SERVER_PLAYER_POS_LOOK:
+                sink.serverPlayerPosLook(nanos, in.readDouble(), in.readDouble(), in.readDouble(),
+                        in.readFloat(), in.readFloat(), in.readUnsignedByte());
+                break;
+            case TraceFormat.SERVER_RESPAWN:
+                sink.serverRespawn(nanos);
+                break;
+            case TraceFormat.SERVER_GAME_MODE:
+                sink.serverGameMode(nanos, in.readUnsignedByte());
+                break;
+            case TraceFormat.SERVER_JOIN_GAME:
+                sink.serverJoinGame(nanos, in.readInt());
+                break;
+            case TraceFormat.SERVER_ATTACH_ENTITY:
+                sink.serverAttachEntity(nanos, in.readInt(), in.readInt());
+                break;
+            case TraceFormat.SERVER_CAMERA:
+                sink.serverCamera(nanos, in.readInt());
+                break;
+            case TraceFormat.TRACE_SELF_STATE:
+                sink.traceSelfState(nanos, in.readDouble(), in.readDouble(), in.readDouble(), in.readFloat(),
+                        in.readFloat(), in.readBoolean());
+                break;
+            case TraceFormat.SERVER_ENTITY_VELOCITY:
+                sink.serverEntityVelocity(nanos, in.readInt(), in.readShort(), in.readShort(), in.readShort());
+                break;
+            case TraceFormat.SERVER_EXPLOSION:
+                sink.serverExplosion(nanos, in.readFloat(), in.readFloat(), in.readFloat());
+                break;
+            case TraceFormat.SERVER_ENTITY_EFFECT:
+                sink.serverEntityEffect(nanos, in.readInt(), in.readUnsignedByte(), in.readByte());
+                break;
+            case TraceFormat.SERVER_REMOVE_ENTITY_EFFECT:
+                sink.serverRemoveEntityEffect(nanos, in.readInt(), in.readUnsignedByte());
+                break;
+            case TraceFormat.CLIENT_HELD_ITEM_CHANGE:
+                sink.clientHeldItemChange(nanos, in.readUnsignedByte());
+                break;
+            case TraceFormat.CLIENT_WINDOW_CLICK:
+                sink.clientWindowClick(nanos, in.readUnsignedByte(), in.readShort(), in.readUnsignedByte(), in.readUnsignedByte());
+                break;
+            case TraceFormat.CLIENT_CLOSE_WINDOW:
+                sink.clientCloseWindow(nanos, in.readUnsignedByte());
+                break;
+            case TraceFormat.CLIENT_STATUS:
+                sink.clientStatus(nanos, in.readUnsignedByte());
+                break;
+            case TraceFormat.SERVER_OPEN_WINDOW:
+                sink.serverOpenWindow(nanos, in.readUnsignedByte());
+                break;
+            case TraceFormat.SERVER_CLOSE_WINDOW:
+                sink.serverCloseWindow(nanos, in.readUnsignedByte());
+                break;
+            case TraceFormat.SERVER_HELD_ITEM_CHANGE:
+                sink.serverHeldItemChange(nanos, in.readUnsignedByte());
+                break;
+            default:
+                throw new IOException("unknown record type " + type);
+        }
+    }
+}

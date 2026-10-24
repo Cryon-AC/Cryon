@@ -1,0 +1,154 @@
+package com.rajozost.anticheat.core.check.autoclicker;
+
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckType;
+import org.junit.jupiter.api.Test;
+
+import java.util.Random;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class AutoClickerChecksTest {
+
+    private static final long TICK = 50_000_000L;
+
+    private final PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "p");
+    private final AutoClickerChecks checks = new AutoClickerChecks(CheckConfig::defaults, v -> { });
+    private long nanos;
+
+    AutoClickerChecksTest() {
+        ctx.addTickListener(checks);
+    }
+
+    private void tick() {
+        nanos += TICK;
+        ctx.clientFlying(nanos, false, 0, 0, 0, false, 0, 0, true);
+    }
+
+    /** {@code pattern[i]} clicks in tick i, repeated for {@code ticks} ticks. */
+    private void click(int[] pattern, int ticks) {
+        for (int i = 0; i < ticks; i++) {
+            for (int c = 0; c < pattern[i % pattern.length]; c++) {
+                ctx.clientSwing(nanos);
+            }
+            tick();
+        }
+    }
+
+    @Test
+    void humanRateNeverFails() {
+        // 14 clicks per second with double clicks mixed in.
+        click(new int[]{1, 0, 2, 0, 1, 1, 0, 1, 0, 2, 0, 1, 0, 1, 0, 1, 0, 1, 1, 1}, 2_000);
+        assertEquals(14.0D, checks.maxWindowCps(), 1e-9);
+        assertEquals(0, checks.failures(CheckType.AUTOCLICKER_A));
+    }
+
+    @Test
+    void shortBurstAveragesOut() {
+        click(new int[]{0, 1}, 200);
+        // One second at 40 clicks per second, then back to 10.
+        click(new int[]{2}, 20);
+        click(new int[]{0, 1}, 200);
+        assertEquals(40, checks.maxSecondClicks());
+        assertEquals(0, checks.failures(CheckType.AUTOCLICKER_A));
+    }
+
+    @Test
+    void sustainedHighRateIsConfirmed() {
+        click(new int[]{1, 1, 1, 2}, 400);
+        assertEquals(25.0D, checks.maxWindowCps(), 1e-9);
+        assertTrue(checks.violations(CheckType.AUTOCLICKER_A) > 0);
+    }
+
+    /** Clicks with the given gaps (ticks) between them. */
+    private void gaps(int[] gaps) {
+        for (int g : gaps) {
+            for (int i = 1; i < g; i++) {
+                tick();
+            }
+            ctx.clientSwing(nanos);
+            tick();
+        }
+    }
+
+    @Test
+    void independentGapsPassRhythm() {
+        // A human at ~15 clicks/s: each gap is 2 ticks with probability 0.35, whatever came before.
+        Random random = new Random(1);
+        int[] g = new int[2_000];
+        for (int i = 0; i < g.length; i++) {
+            g[i] = random.nextDouble() < 0.35D ? 2 : 1;
+        }
+        gaps(g);
+        assertTrue(checks.minRhythmRatio() > 0.5D, "ratio " + checks.minRhythmRatio());
+        assertEquals(0, checks.failures(CheckType.AUTOCLICKER_B));
+    }
+
+    @Test
+    void slowGapsThatNeverPairFailRhythm() {
+        // A clicker spacing ~15 clicks/s: a 2-tick gap is always followed by a 1-tick gap.
+        Random random = new Random(1);
+        int[] g = new int[2_000];
+        for (int i = 0; i < g.length; i++) {
+            g[i] = i > 0 && g[i - 1] == 2 ? 1 : random.nextDouble() < 0.5D ? 2 : 1;
+        }
+        gaps(g);
+        assertEquals(0.0D, checks.minRhythmRatio(), 1e-9);
+        assertTrue(checks.violations(CheckType.AUTOCLICKER_B) > 0);
+    }
+
+    @Test
+    void burstAtHundredClicksPerSecondIsConfirmedWithinHalfASecond() {
+        click(new int[]{0, 1}, 200);
+        assertEquals(0, checks.failures(CheckType.AUTOCLICKER_C));
+        click(new int[]{5}, 5);
+        assertEquals(1, checks.failures(CheckType.AUTOCLICKER_C));
+        click(new int[]{5}, 5);
+        assertEquals(2, checks.failures(CheckType.AUTOCLICKER_C));
+        assertEquals(1, checks.violations(CheckType.AUTOCLICKER_C));
+    }
+
+    @Test
+    void attacksWithoutSwingCountForBursts() {
+        for (int i = 0; i < 10; i++) {
+            for (int c = 0; c < 5; c++) {
+                ctx.clientAttack(nanos, 7);
+            }
+            tick();
+        }
+        assertTrue(checks.violations(CheckType.AUTOCLICKER_C) > 0);
+    }
+
+    @Test
+    void fastHumanBurstsPassBurstCheck() {
+        // 16 clicks in 10 ticks plus a neighbour: 17, above the 16 seen in legit traces.
+        click(new int[]{0, 1}, 100);
+        click(new int[]{3, 1, 2, 1, 2, 3, 1, 2, 1, 0}, 10);
+        click(new int[]{0, 1}, 100);
+        assertEquals(17, checks.maxBurstClicks());
+        assertEquals(0, checks.failures(CheckType.AUTOCLICKER_C));
+    }
+
+    @Test
+    void diggingAndPlacingSwingsAreNotClicks() {
+        for (int i = 0; i < 400; i++) {
+            if (i % 8 == 0) {
+                ctx.clientDigging(nanos, 0);
+            } else if (i % 8 == 3) {
+                ctx.clientDigging(nanos, 2);
+            }
+            // Holding the button on blocks: break, blockHitDelay, next block; it swings every tick.
+            ctx.clientSwing(nanos);
+            ctx.clientSwing(nanos);
+            if (i % 2 == 0) {
+                ctx.clientBlockPlace(nanos, 1);
+                ctx.clientSwing(nanos);
+            }
+            tick();
+        }
+        assertEquals(0, checks.clicks());
+    }
+}

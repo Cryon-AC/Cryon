@@ -1,0 +1,230 @@
+package com.rajozost.anticheat.core.check.timer;
+
+import com.rajozost.anticheat.core.ConnectionEvents;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+
+/**
+ * Simulated 1.8.9 client clock against the server, for the timer checks. Produces the server-side wire log
+ * ({@link ConnectionEvents} calls in arrival order) of one connection:
+ * <ul>
+ *   <li>the server writes one own transaction per tick (50 ms, optionally with lagging server ticks);</li>
+ *   <li>the client runs frames; each frame first processes every packet that has arrived (answering transactions)
+ *       and then runs the ticks {@code Minecraft.Timer} grants: elapsed time (none after a frame gap over 1 s)
+ *       times {@code timeSyncAdjustment}, clamped to 1 s, times {@code timerSpeed} and 20, whole ticks taken, at
+ *       most 10 per frame; one flying packet per tick;</li>
+ *   <li>both directions are TCP streams: per-packet delay plus jitter, never reordered, with optional stalls that
+ *       hold every packet until the stall ends (packets then arrive in one clump).</li>
+ * </ul>
+ * {@code timerSpeed} above 1 is a timer cheat; a legitimate client with a fast clock is a speed of, say, 1.0005.
+ */
+final class TimerSimulation {
+
+    static final class Profile {
+        String name = "ideal";
+        double pingMs = 20;
+        double jitterMs = 0;
+        double fps = 60;
+        double fpsJitter = 0.2;
+        /** Chance per second of a client freeze (a frame that takes long), and its length range. */
+        double freezePerSecond = 0;
+        double freezeMinMs = 100;
+        double freezeMaxMs = 2000;
+        /** Chance per second of an uplink (client to server) stall, and its length range. */
+        double uplinkStallPerSecond = 0;
+        double downlinkStallPerSecond = 0;
+        double stallMinMs = 200;
+        double stallMaxMs = 3000;
+        /** Chance per server tick that it overruns, and by how much at most. */
+        double serverLagPerTick = 0;
+        double serverLagMaxMs = 300;
+        /** Length of the loading freeze before the first frame. */
+        double joinFreezeMs = 1500;
+        /** Death screen / world loading: chance per second, and length range, of a pause without any tick. */
+        double tickPausePerSecond = 0;
+        double tickPauseMinMs = 1000;
+        double tickPauseMaxMs = 8000;
+
+        Profile named(String n) {
+            name = n;
+            return this;
+        }
+
+        @Override
+        public String toString() {
+            return name;
+        }
+    }
+
+    private static final int SERVER_TX = 0;
+    private static final int CLIENT_TX = 1;
+    private static final int CLIENT_FLYING = 2;
+
+    private static final class Ev {
+        final double t;
+        final long order;
+        final int type;
+        final short id;
+
+        Ev(double t, long order, int type, short id) {
+            this.t = t;
+            this.order = order;
+            this.type = type;
+            this.id = id;
+        }
+    }
+
+    private final Profile p;
+    private final Random rnd;
+    private final List<Ev> events = new ArrayList<>();
+    private long order;
+
+    // Stall windows, generated up front: [start, end) pairs in ms.
+    private final List<double[]> uplinkStalls = new ArrayList<>();
+    private final List<double[]> downlinkStalls = new ArrayList<>();
+    private double lastUplink;
+
+    TimerSimulation(Profile profile, long seed) {
+        this.p = profile;
+        this.rnd = new Random(seed);
+    }
+
+    /**
+     * Simulates {@code durationMs} of play. The client runs at {@code timerSpeed} from {@code cheatFromMs} on (1.0
+     * before). Returns the number of ticks the client ran.
+     */
+    long run(double durationMs, double timerSpeed, double cheatFromMs, ConnectionEvents sink) {
+        stalls(uplinkStalls, p.uplinkStallPerSecond, durationMs);
+        stalls(downlinkStalls, p.downlinkStallPerSecond, durationMs);
+
+        // Server: transaction writes and their arrival at the client.
+        List<double[]> downlink = new ArrayList<>(); // {arrival, id}
+        double lastDown = 0;
+        double s = 0;
+        int k = 0;
+        while (s < durationMs) {
+            short id = (short) (-1 - (k % 32767));
+            add(s, SERVER_TX, id);
+            double arrive = Math.max(lastDown, s + oneWay());
+            arrive = stalled(downlinkStalls, arrive);
+            lastDown = arrive;
+            downlink.add(new double[]{arrive, id});
+            k++;
+            s += 50 + (rnd.nextDouble() < p.serverLagPerTick ? rnd.nextDouble() * p.serverLagMaxMs : 0);
+        }
+
+        // Client frames.
+        long ticks = 0;
+        double t = p.joinFreezeMs;
+        double lastTimer = 0;
+        double lastSyncSys = 0;
+        double lastSyncHr = 0;
+        double syncAccumulated = 0;
+        double syncAdjustment = 1.0D;
+        double partial = 0;
+        int next = 0;
+        double pauseUntil = -1;
+        while (t < durationMs) {
+            while (next < downlink.size() && downlink.get(next)[0] <= t) {
+                uplink(t, CLIENT_TX, (short) downlink.get(next)[1]);
+                next++;
+            }
+            double speed = t >= cheatFromMs ? timerSpeed : 1.0D;
+            // Minecraft.Timer.updateTimer, with the system and high-resolution clocks equal. A frame more than 1 s
+            // after the previous one gets no time at all, and the next clock sync (which then spans the freeze)
+            // pulls timeSyncAdjustment down, so the client runs slow for some seconds after a long freeze.
+            double sinceSync = t - lastSyncSys;
+            if (sinceSync >= 0 && sinceSync <= 1000) {
+                syncAccumulated += sinceSync;
+                if (syncAccumulated > 1000) {
+                    double ratio = syncAccumulated / (t - lastSyncHr);
+                    syncAdjustment += (ratio - syncAdjustment) * 0.20000000298023224D;
+                    lastSyncHr = t;
+                    syncAccumulated = 0;
+                }
+            } else {
+                lastTimer = t;
+            }
+            lastSyncSys = t;
+            double elapsed = Math.min(1.0D, Math.max(0.0D, (t - lastTimer) / 1000.0D * syncAdjustment));
+            lastTimer = t;
+            partial += elapsed * speed * 20.0D;
+            int n = (int) partial;
+            partial -= n;
+            n = Math.min(n, 10);
+            if (t >= pauseUntil) {
+                for (int i = 0; i < n; i++) {
+                    uplink(t, CLIENT_FLYING, (short) 0);
+                    ticks++;
+                }
+            }
+            double frame = 1000.0D / p.fps * (1.0D + (rnd.nextDouble() * 2 - 1) * p.fpsJitter);
+            if (rnd.nextDouble() < p.freezePerSecond * frame / 1000.0D) {
+                frame = p.freezeMinMs + rnd.nextDouble() * (p.freezeMaxMs - p.freezeMinMs);
+            }
+            if (t >= pauseUntil && rnd.nextDouble() < p.tickPausePerSecond * frame / 1000.0D) {
+                pauseUntil = t + p.tickPauseMinMs + rnd.nextDouble() * (p.tickPauseMaxMs - p.tickPauseMinMs);
+            }
+            t += frame;
+        }
+
+        events.sort((a, b) -> a.t != b.t ? Double.compare(a.t, b.t) : Long.compare(a.order, b.order));
+        for (Ev e : events) {
+            long nanos = Math.round(e.t * 1e6);
+            switch (e.type) {
+                case SERVER_TX:
+                    sink.serverTransaction(nanos, 0, e.id, false);
+                    break;
+                case CLIENT_TX:
+                    sink.clientTransaction(nanos, 0, e.id, true);
+                    break;
+                default:
+                    sink.clientFlying(nanos, false, 0, 0, 0, false, 0, 0, true);
+                    break;
+            }
+        }
+        return ticks;
+    }
+
+    private void uplink(double sentAt, int type, short id) {
+        double arrive = Math.max(lastUplink, sentAt + oneWay());
+        arrive = stalled(uplinkStalls, arrive);
+        lastUplink = arrive;
+        add(arrive, type, id);
+    }
+
+    private double oneWay() {
+        return p.pingMs / 2 + rnd.nextDouble() * p.jitterMs;
+    }
+
+    private void add(double t, int type, short id) {
+        events.add(new Ev(t, order++, type, id));
+    }
+
+    private void stalls(List<double[]> out, double perSecond, double durationMs) {
+        if (perSecond <= 0) {
+            return;
+        }
+        double t = 0;
+        while (true) {
+            t += -Math.log(1 - rnd.nextDouble()) / perSecond * 1000.0D;
+            if (t >= durationMs) {
+                return;
+            }
+            double len = p.stallMinMs + rnd.nextDouble() * (p.stallMaxMs - p.stallMinMs);
+            out.add(new double[]{t, t + len});
+            t += len;
+        }
+    }
+
+    private static double stalled(List<double[]> stalls, double arrive) {
+        for (double[] w : stalls) {
+            if (arrive >= w[0] && arrive < w[1]) {
+                return w[1];
+            }
+        }
+        return arrive;
+    }
+}

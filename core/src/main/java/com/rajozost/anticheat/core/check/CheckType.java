@@ -1,0 +1,79 @@
+package com.rajozost.anticheat.core.check;
+
+/**
+ * Every released sub-check. IDs never change meaning once released; a replaced algorithm gets a new letter, so logs
+ * stay interpretable (design §5.J).
+ */
+public enum CheckType {
+
+    /** The attack's target was beyond reach along every legitimate look ray. */
+    REACH_A("Reach", "A", "ray distance beyond reach"),
+    /** The attack's target was beyond reach from the eye in any direction (rotation-free lower bound). */
+    REACH_B("Reach", "B", "nearest-point distance beyond reach"),
+    /** No legitimate look ray hits the target's vanilla hitbox. */
+    HITBOX_A("Hitbox", "A", "look ray misses the hitbox"),
+    /** Attack packets in an order the 1.8.9 client never sends: no arm swing, after sprint/sneak, or after the tick. */
+    KILLAURA_A("KillAura", "A", "attack packet order a vanilla client never sends"),
+    /** Two different players attacked in one client tick. */
+    KILLAURA_B("KillAura", "B", "two targets attacked in one tick"),
+    /** Rotations in combat that are not whole mouse steps, while the player's other rotations are. */
+    KILLAURA_D("KillAura", "D", "combat rotation not made by a mouse"),
+    /** The whole target box is hidden behind one layer of full opaque blocks from every possible eye point. */
+    WALL_A("Wall", "A", "attack through a solid wall"),
+    /** The client ran more ticks than 20 per second of its own clock allow. */
+    TIMER_A("Timer", "A", "client ticks faster than 20 per second"),
+    /** The client ran fewer ticks than 20 per second while it kept processing packets. */
+    TIMER_B("Timer", "B", "client ticks slower than 20 per second"),
+    /** Inbound packets (transactions too) held back again and again while attacking, with the client's ticks smooth. */
+    BACKTRACK_A("Backtrack", "A", "incoming packets held back while fighting"),
+    /** Outbound packets held back and released in bursts again and again while attacking. */
+    FAKELAG_A("FakeLag", "A", "own packets held back while fighting"),
+    /** Own packets held back again and again for seconds, flushed every few ticks (LagRange, short FakeLag). */
+    FAKELAG_B("FakeLag", "B", "own packets held back in short bursts for seconds"),
+    /** Own packets held back for a second or more while the client kept ticking and receiving (Blink). */
+    BLINK_A("Blink", "A", "own packets held back while the game kept running"),
+    /** The client moved up less than the vertical velocity the server set, in open air. */
+    VELOCITY_A("Velocity", "A", "took less vertical knockback than sent"),
+    /** No vanilla input explains the client's horizontal move after the server set its velocity, in open air. */
+    VELOCITY_B("Velocity", "B", "took less horizontal knockback than sent"),
+    /** In the air after knockback, the horizontal motion did not follow from the tick before (a delayed cut). */
+    VELOCITY_C("Velocity", "C", "knockback cut short in the air"),
+    /** Left clicks averaged over 5 s of client ticks above the configured rate. */
+    AUTOCLICKER_A("AutoClicker", "A", "clicks faster than the allowed rate"),
+    AUTOCLICKER_B("AutoClicker", "B", "clicks spaced by a program: slow gaps never come in pairs"),
+    AUTOCLICKER_C("AutoClicker", "C", "clicks far faster than a human for half a second"),
+    INVENTORY_WALK_A("InventoryWalk", "A", "moved as if walking while an inventory was open");
+
+    private final String family;
+    private final String letter;
+    private final String description;
+
+    CheckType(String family, String letter, String description) {
+        this.family = family;
+        this.letter = letter;
+        this.description = description;
+    }
+
+    public String family() {
+        return family;
+    }
+
+    /** Stable ID such as {@code ReachA}. */
+    public String id() {
+        return family + letter;
+    }
+
+    public String description() {
+        return description;
+    }
+
+    /** Case-insensitive lookup by {@link #id()}; null if unknown. */
+    public static CheckType byId(String id) {
+        for (CheckType t : values()) {
+            if (t.id().equalsIgnoreCase(id)) {
+                return t;
+            }
+        }
+        return null;
+    }
+}

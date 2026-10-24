@@ -1,0 +1,225 @@
+package com.rajozost.anticheat.core.check.killaura;
+
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CameraWatch;
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckSettings;
+import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.SubCheck;
+import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.combat.AttackListener;
+import com.rajozost.anticheat.core.combat.AttackResult;
+import com.rajozost.anticheat.core.self.GameModeTracker;
+
+import java.util.function.Supplier;
+
+/**
+ * KillAuraA (packet order), KillAuraB (two targets in one tick) and KillAuraD (combat rotations not made by a mouse,
+ * see {@link RotationCheck}) for one player. Runs on the player's network thread as both an {@link AttackListener},
+ * which collects the attacks of a tick, and a {@link PlayerContext.TickListener}, which judges them once the tick has
+ * ended. See {@code docs/checks/killaura.md}.
+ *
+ * <h2>KillAuraA</h2>
+ * A 1.8.9 client sends attacks only from {@code Minecraft.clickMouse}: an arm swing ({@code C0A}) directly followed
+ * by the attack ({@code C02}), in the key handling at the start of a tick, before {@code onUpdateWalkingPlayer} sends
+ * that tick's sprint/sneak changes ({@code C0B}) and its flying packet. Packets from the server are handled only at
+ * the start of a frame, before its ticks, so transaction and teleport answers never fall inside a tick (client
+ * reference T3, T4, M1, M3, P1). An attack fails if it had no swing directly before it, came after a sprint/sneak
+ * change of its own tick, or was followed by a transaction or teleport answer before the flying packet that closed its
+ * tick (it was sent after its tick's flying packet: a "post" aura). The last one is not judged in a tick where a
+ * server teleport or respawn may have been applied, since a freshly spawned player can skip one flying packet.
+ *
+ * <h2>KillAuraB</h2>
+ * Every attack in one tick uses the one mouse-over computed at the start of that tick (T3), so it hits one entity.
+ * Two different players attacked between the same two flying packets, with no transaction or teleport answer between
+ * the attacks (same frame), fail.
+ *
+ * <p>Not judged: a span between two flying packets that may hold several ticks, because the client's camera may have
+ * been on another entity ({@link CameraWatch}; no flying packets then), or attacks while the client may have been in
+ * spectator mode at either end of the span.
+ */
+public final class KillAuraChecks implements AttackListener, PlayerContext.TickListener {
+
+    private static final int MAX_TICK_ATTACKS = 16;
+    private static final int NO_SWING = 1;
+    private static final int AFTER_ACTION = 2;
+    private static final int POST = 4;
+
+    private final Supplier<CheckConfig> config;
+    private final ViolationSink sink;
+    private final SubCheck order = new SubCheck(CheckType.KILLAURA_A);
+    private final SubCheck multi = new SubCheck(CheckType.KILLAURA_B);
+    private final RotationCheck rotation = new RotationCheck();
+    private final CameraWatch camera;
+
+    // Attacks resolved in the current tick.
+    private int count;
+    private final int[] targets = new int[MAX_TICK_ATTACKS];
+    private final int[] orderFlags = new int[MAX_TICK_ATTACKS];
+    private final boolean[] evaluated = new boolean[MAX_TICK_ATTACKS];
+    private final long[] ackedAtArrival = new long[MAX_TICK_ATTACKS];
+    private final long[] answersAtArrival = new long[MAX_TICK_ATTACKS];
+
+    // The previous tick-ending flying packet.
+    private long ackedAtLastTick;
+    private boolean spectatorAtLastTick;
+
+    private long judgedAttacks;
+    private long judgedTicks;
+
+    /** For a client whose camera is never moved (replays: traces do not record camera packets). */
+    public KillAuraChecks(Supplier<CheckConfig> config, ViolationSink sink) {
+        this(config, sink, new CameraWatch());
+    }
+
+    public KillAuraChecks(Supplier<CheckConfig> config, ViolationSink sink, CameraWatch camera) {
+        this.config = config;
+        this.sink = sink;
+        this.camera = camera;
+    }
+
+    @Override
+    public void onAttack(PlayerContext player, AttackResult a) {
+        if (count == MAX_TICK_ATTACKS) {
+            return;
+        }
+        int i = count++;
+        targets[i] = a.targetId;
+        evaluated[i] = a.status == AttackResult.Status.OK;
+        ackedAtArrival[i] = a.ackedSequenceAtArrival;
+        answersAtArrival[i] = a.teleportAnswersAtArrival;
+        int flags = 0;
+        if (!a.swung) {
+            flags |= NO_SWING;
+        }
+        if (a.afterEntityAction) {
+            flags |= AFTER_ACTION;
+        }
+        if (player.latency().ackedSequence() != a.ackedSequenceAtArrival
+                || player.teleportAnswers() != a.teleportAnswersAtArrival) {
+            flags |= POST;
+        }
+        orderFlags[i] = flags;
+    }
+
+    @Override
+    public void onClientTick(PlayerContext player, long nanos) {
+        CheckConfig cfg = config.get();
+        boolean spectator = player.gameMode().possibly(GameModeTracker.SPECTATOR);
+        boolean unknown = spectator || spectatorAtLastTick || camera.awaySince(ackedAtLastTick);
+        spectatorAtLastTick = spectator;
+        ackedAtLastTick = player.latency().ackedSequence();
+        boolean forced = player.rotationForcedThisTick();
+        if (count > 0 && !unknown) {
+            judgeOrder(player, cfg.get(CheckType.KILLAURA_A), forced);
+            judgeTargets(player, cfg.get(CheckType.KILLAURA_B), forced);
+        }
+        rotation.onTick(player, cfg, sink, count > 0, unknown, forced);
+        count = 0;
+    }
+
+    private void judgeOrder(PlayerContext player, CheckSettings s, boolean forced) {
+        if (!s.enabled) {
+            return;
+        }
+        for (int i = 0; i < count; i++) {
+            int flags = orderFlags[i];
+            if (forced) {
+                flags &= ~POST;
+            }
+            judgedAttacks++;
+            if (flags == 0) {
+                order.pass(s);
+                continue;
+            }
+            StringBuilder detail = new StringBuilder("attack #").append(targets[i]);
+            if ((flags & NO_SWING) != 0) {
+                detail.append(" without arm swing");
+            }
+            if ((flags & AFTER_ACTION) != 0) {
+                detail.append((flags & NO_SWING) != 0 ? "," : "").append(" after sprint/sneak change in same tick");
+            }
+            if ((flags & POST) != 0) {
+                detail.append((flags & (NO_SWING | AFTER_ACTION)) != 0 ? "," : "")
+                        .append(" sent after its tick's movement packet");
+            }
+            order.fail(player, s, sink, 1.0D, detail.toString());
+        }
+    }
+
+    private void judgeTargets(PlayerContext player, CheckSettings s, boolean forced) {
+        if (!s.enabled || forced) {
+            return;
+        }
+        judgedTicks++;
+        for (int i = 0; i < count; i++) {
+            for (int j = i + 1; j < count; j++) {
+                if (targets[i] != targets[j] && evaluated[i] && evaluated[j]
+                        && ackedAtArrival[i] == ackedAtArrival[j] && answersAtArrival[i] == answersAtArrival[j]) {
+                    multi.fail(player, s, sink, 1.0D, String.format(
+                            "attacked #%d and #%d in one tick (%d attacks)", targets[i], targets[j], count));
+                    return;
+                }
+            }
+        }
+        multi.pass(s);
+    }
+
+    private SubCheck sub(CheckType type) {
+        switch (type) {
+            case KILLAURA_A:
+                return order;
+            case KILLAURA_B:
+                return multi;
+            case KILLAURA_D:
+                return rotation.check();
+            default:
+                throw new IllegalArgumentException(type.id() + " is not judged by KillAuraChecks");
+        }
+    }
+
+    /** True for the checks this class judges (KillAuraA, B and D). */
+    public static boolean judges(CheckType type) {
+        return type == CheckType.KILLAURA_A || type == CheckType.KILLAURA_B || type == CheckType.KILLAURA_D;
+    }
+
+    public double buffer(CheckType type) {
+        return sub(type).buffer();
+    }
+
+    /** Failures that left the buffer at or above the threshold (confirmed violations). */
+    public int violations(CheckType type) {
+        return sub(type).violations();
+    }
+
+    /**
+     * Failed events (attacks for A, ticks for B, runs of combat rotations for D), whether or not they were confirmed.
+     */
+    public long failures(CheckType type) {
+        return sub(type).failures();
+    }
+
+    /** Combat rotations that were not whole mouse steps, in the runs KillAuraD failed. */
+    public long failedRotations() {
+        return rotation.failedRotations();
+    }
+
+    /** Events judged: attacks for A, ticks with attacks for B, combat rotations for D. */
+    public long judged(CheckType type) {
+        switch (type) {
+            case KILLAURA_A:
+                return judgedAttacks;
+            case KILLAURA_B:
+                return judgedTicks;
+            case KILLAURA_D:
+                return rotation.judgedRotations();
+            default:
+                throw new IllegalArgumentException(type.id() + " is not judged by KillAuraChecks");
+        }
+    }
+
+    /** The estimated mouse step in degrees, or 0 while unknown. */
+    public double mouseStep() {
+        return rotation.step();
+    }
+}

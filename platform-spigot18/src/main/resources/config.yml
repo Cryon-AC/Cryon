@@ -1,0 +1,201 @@
+# AntiCheat189 configuration. Change values here and run /ac reload, or change them in game with /ac menu.
+# Changes made in game rewrite this file; only this header comment is kept.
+#
+# Every check keeps a buffer per player:
+#   - a failed attack adds between 1 and 2 (more the further beyond the limit), so one attack never raises a flag
+#     when threshold > 2;
+#   - a passed attack removes `decay`;
+#   - every failed attack is shown as an alert and written to violations.log (orange check name);
+#   - when the buffer is >= threshold the alert is marked confirmed (red check name and "!"). Only confirmed
+#     violations will ever count towards punishment.
+# `margin` is extra distance (blocks) beyond the vanilla limit that still counts as a pass. The model already allows
+# for latency, interpolation and rounding, so legitimate players measure at or below the limit; 0 is the default.
+# Nothing is punished: auto-ban (punishment.auto-ban) is stored but not active yet.
+
+checks:
+  ReachA:   # every legitimate look ray reaches the target only beyond 3.0 blocks (6.0 in creative)
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+  ReachB:   # even the nearest point of the target's hitbox is beyond reach (rotation-free)
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+  HitboxA:  # no legitimate look ray touches the target's hitbox
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+  # KillAura checks (see docs/checks/killaura.md). Buffers work as above, but what counts as one judged event differs:
+  # KillAuraA judges every attack, KillAuraB every client tick with attacks and KillAuraD every combat rotation (a
+  # failed stretch of a fight counts once). `margin` is only used by KillAuraD, as the fraction of a mouse step a
+  # combat rotation may be off and still pass.
+  KillAuraA:  # attack packets in an order a 1.8.9 client never sends (no arm swing, after sprint/sneak, after the tick)
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+  KillAuraB:  # two different players attacked in one client tick
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+  KillAuraD:  # rotations during fights that a mouse cannot make at the player's own sensitivity
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+  # Wall checks (see docs/checks/wall.md) judge every attack they can (walls of full opaque blocks only).
+  WallA:  # attack through a solid wall: every line of sight to the target crosses full opaque blocks
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+  # Timer checks judge every client tick (20 per second) instead of every attack: a failed tick adds 1-2 to the
+  # buffer, a passed tick removes `decay`, and `margin` is in milliseconds. See docs/checks/timer.md.
+  TimerA:   # the client ran more ticks than 20 per second allow (each extra tick fails once)
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.002
+    margin: 50.0
+  TimerB:   # the client ran fewer ticks than 20 per second while it kept processing packets
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.002
+    margin: 300.0
+  # Lag checks judge hold episodes: a check fails only at the 3rd hold while fighting within 20 s, on a connection
+  # whose fastest round trip is at most 80 ms. A failed hold adds 1-2 to the buffer, each client tick removes `decay`,
+  # and `margin` is extra milliseconds of hold required. See docs/checks/backtrack-fakelag.md.
+  BacktrackA:   # incoming packets (transactions too) held back again and again while fighting, ticks smooth
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.002
+    margin: 0.0
+  FakeLagA:     # own packets held back and released in bursts again and again while fighting (FakeLag, LagRange)
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.002
+    margin: 0.0
+  FakeLagB:     # own packets held back in short bursts for 8 s or more while some still come through (LagRange)
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.002
+    margin: 0.0
+  BlinkA:       # own packets held back for 1 s or more while the game kept running, then sent at once (Blink)
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.002
+    margin: 0.0
+  # Velocity checks judge every knockback the server sends (S12) in the client's first tick after it applied it, and
+  # only in open air (no blocks, liquids, cobwebs or ladders around). `margin` is in blocks of missing movement.
+  # See docs/checks/velocity.md.
+  VelocityA:  # the player moved up less than the vertical knockback the server sent
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+  VelocityB:  # no vanilla key input explains the player's horizontal move after knockback
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+  VelocityC:  # in the air after knockback, the horizontal motion stopped following the tick before (delayed cut)
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+  # AutoClicker checks count left clicks per client tick (digging and placing swings excluded), so lag never changes
+  # the rate. AutoClickerA averages the last 5 s once per second: `margin` is the allowed clicks per second, a failed
+  # second adds 1-2 to the buffer, a passed second removes `decay`. See docs/checks/autoclicker.md.
+  AutoClickerA:  # clicked faster than `margin` clicks per second, averaged over 5 s
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.25
+    margin: 22.0
+  # AutoClickerB judges the last 300 click intervals every 20 intervals. A human follows a 2-tick gap with another
+  # 2-tick gap about as often as 2-tick gaps occur at all; a clicker that spaces its clicks avoids it. `margin` is the
+  # highest such rate, relative to the share of 2-tick gaps, that fails (0.10 = a tenth of the expected rate).
+  AutoClickerB:  # click rhythm of a program: slow gaps never come in pairs
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.5
+    margin: 0.10
+  # AutoClickerC counts clicks (or attacks, if more) over the last 10 ticks every tick. Above `margin` clicks per
+  # second it fails at once (at most every 5 ticks, weight 1-2): 100 clicks/s alerts after 0.25 s and is confirmed
+  # after 0.5 s. Legit traces reach 32 clicks/s over half a second; raise `margin` if drag clicking is allowed.
+  AutoClickerC:  # clicked faster than `margin` clicks per second over half a second
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 40.0
+  # InventoryWalkA: while a window is open the 1.8.9 client reads no movement keys, so the player only coasts and
+  # loses at least 9 % of the speed each tick. A tick at walking speed (0.15+ blocks) that keeps more than that is a
+  # walking tick; `margin` walking ticks in one window fail it, then every 10 more. A window closed without failing
+  # removes `decay`. See docs/checks/inventory.md.
+  InventoryWalkA:  # moved as if walking while an inventory was open
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.5
+    margin: 5.0
+
+alerts:
+  # Minimum time between two chat alerts for the same player and check; 0 = every failed attack is shown.
+  # Every failed attack is always written to violations.log.
+  cooldown-ms: 0
+
+mitigation:
+  # Drop an attack before the server processes it when even the nearest point of the target is beyond reach (the
+  # same test as ReachB, judged when the attack arrives). No legitimate client can make such a hit, so this only
+  # ever removes cheated hits. Needs ReachB enabled; its margin applies.
+  cancel-impossible-hits: false
+  # End a sword block the server still holds when the player attacks or opens or closes a window. A 1.8.9 client
+  # releases the block before it attacks and after a window; a player who skips that (a bug or NoItemRelease) would
+  # take half damage from every hit while running and attacking.
+  sword-block-fix: true
+
+anti-esp:
+  # Rewrites what each client is told about OTHER players (never mobs, never the player itself), so ESP, Nametags
+  # and ArmorHUD cheats learn nothing useful. Checks still see the real values. Positions are not hidden. See
+  # docs/checks/anti-esp.md for what still leaks.
+  # Others' health is always sent as 20 (dead players keep their real health) and their absorption as 0.
+  health: true
+  # Others' potion effects are not sent and their potion particles are cleared (others' particles disappear).
+  effects: true
+  # Others' armor and held item: durability, enchantments (glint too), names, lore and attributes are removed.
+  # Item type, variants (wool color, potion type), dyed leather color, skull skins and banner patterns stay.
+  equipment: true
+  # Other players are shown under a per-viewer pseudonym (nametag, tab list, teams and scores are kept consistent).
+  # Legitimate players see the pseudonyms too; chat, kill messages and tab-complete still use real names. Applies
+  # to players who join after the change.
+  names: false
+  # With names: the tab list shows the real name. This makes the name spoof pointless (a cheat can read the tab
+  # list, or look up the UUID), so leave it off unless the pseudonyms confuse your players.
+  show-real-name-in-tab: false
+
+punishment:
+  # Not active yet: nothing is punished even when this is true. Stored for when punishment is added.
+  auto-ban: false
+  # Console command for auto-ban. {player} = player name, {check} = check IDs.
+  ban-command: "ban {player} [AntiCheat] Unfair advantage ({check})"

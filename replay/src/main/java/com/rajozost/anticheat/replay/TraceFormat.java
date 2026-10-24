@@ -1,0 +1,58 @@
+package com.rajozost.anticheat.replay;
+
+/**
+ * Binary trace format, version 1. Big-endian ({@link java.io.DataOutputStream}).
+ *
+ * <pre>
+ * header : int magic 'ACTR' | short version | utf playerName | long uuidMost | long uuidLeast | utf comment
+ * record : byte type | long nanos | type-specific payload (see {@link TraceWriter})
+ * end    : byte TYPE_END
+ * </pre>
+ *
+ * Records mirror {@link com.rajozost.anticheat.core.ConnectionEvents} one to one, so a trace replays into the core
+ * exactly as the live connection did. New record types may be added; existing ones never change meaning (bump the
+ * version instead).
+ */
+public final class TraceFormat {
+
+    public static final int MAGIC = 0x41435452; // "ACTR"
+    public static final short VERSION = 1;
+
+    public static final byte TYPE_END = 0;
+    public static final byte CLIENT_FLYING = 1;
+    public static final byte CLIENT_ATTACK = 2;
+    public static final byte CLIENT_SWING = 3;
+    public static final byte CLIENT_ENTITY_ACTION = 4;
+    public static final byte CLIENT_TRANSACTION = 5;
+    public static final byte CLIENT_KEEP_ALIVE = 6;
+    public static final byte CLIENT_DIGGING = 7;
+    public static final byte CLIENT_BLOCK_PLACE = 8;
+    public static final byte CLIENT_HELD_ITEM_CHANGE = 9;
+    public static final byte CLIENT_WINDOW_CLICK = 10;
+    public static final byte CLIENT_CLOSE_WINDOW = 11;
+    public static final byte CLIENT_STATUS = 12;
+    public static final byte SERVER_TRANSACTION = 20;
+    public static final byte SERVER_KEEP_ALIVE = 21;
+    public static final byte SERVER_SPAWN_PLAYER = 22;
+    public static final byte SERVER_ENTITY_RELATIVE_MOVE = 23;
+    public static final byte SERVER_ENTITY_TELEPORT = 24;
+    public static final byte SERVER_DESTROY_ENTITIES = 25;
+    public static final byte SERVER_PLAYER_POS_LOOK = 26;
+    public static final byte SERVER_RESPAWN = 27;
+    public static final byte SERVER_GAME_MODE = 28;
+    public static final byte SERVER_JOIN_GAME = 29;
+    public static final byte SERVER_ATTACH_ENTITY = 30;
+    public static final byte SERVER_CAMERA = 31;
+    /** Trace-only record (not a packet): see {@code ConnectionEvents.traceSelfState}. */
+    public static final byte TRACE_SELF_STATE = 40;
+    public static final byte SERVER_ENTITY_VELOCITY = 32;
+    public static final byte SERVER_EXPLOSION = 33;
+    public static final byte SERVER_ENTITY_EFFECT = 34;
+    public static final byte SERVER_REMOVE_ENTITY_EFFECT = 35;
+    public static final byte SERVER_OPEN_WINDOW = 36;
+    public static final byte SERVER_CLOSE_WINDOW = 37;
+    public static final byte SERVER_HELD_ITEM_CHANGE = 38;
+
+    private TraceFormat() {
+    }
+}

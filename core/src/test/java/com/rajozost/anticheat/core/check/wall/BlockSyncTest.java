@@ -1,0 +1,109 @@
+package com.rajozost.anticheat.core.check.wall;
+
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class BlockSyncTest {
+
+    private static final long S = 1_000_000_000L;
+    private static final long LATER = 10 * S;
+
+    private final BlockSync sync = new BlockSync();
+
+    @Test
+    void blocksOfAChunkTheClientHasAreStable() {
+        sync.chunkLoaded(0, 0, 4, 0);
+        assertTrue(sync.stable(3, 64, 5, 5, LATER));
+    }
+
+    @Test
+    void aChunkTheClientHasNotProcessedOrNeverGotIsNotStable() {
+        sync.chunkLoaded(0, 0, 4, 0);
+        // Written after transaction 4: only an answer to transaction 5 or later proves the client processed it.
+        assertFalse(sync.stable(3, 64, 5, 4, LATER));
+        assertFalse(sync.stable(16, 64, 5, 5, LATER));
+        assertFalse(sync.stable(-1, 64, 5, 5, LATER));
+    }
+
+    @Test
+    void negativeCoordinatesMapToTheirOwnChunk() {
+        sync.chunkLoaded(-1, -1, 4, 0);
+        assertTrue(sync.stable(-1, 64, -16, 5, LATER));
+        assertFalse(sync.stable(-17, 64, -1, 5, LATER));
+    }
+
+    @Test
+    void recentChunkDataIsNotStableEvenWhenProcessed() {
+        sync.chunkLoaded(0, 0, 4, LATER - S);
+        assertFalse(sync.stable(3, 64, 5, 5, LATER));
+        assertTrue(sync.stable(3, 64, 5, 5, LATER + 2 * S));
+    }
+
+    @Test
+    void sectionUpdatesMakeTheChunkUnsettledAgain() {
+        sync.chunkLoaded(0, 0, 4, 0);
+        sync.chunkUpdated(0, 0, 9, S);
+        assertFalse(sync.stable(3, 64, 5, 9, LATER));
+        assertTrue(sync.stable(3, 64, 5, 10, LATER));
+        // Sections for a chunk the client does not have load nothing.
+        sync.chunkUpdated(5, 5, 9, S);
+        assertFalse(sync.stable(80, 64, 80, 10, LATER));
+    }
+
+    @Test
+    void unloadedChunksAreNotStable() {
+        sync.chunkLoaded(0, 0, 4, 0);
+        sync.chunkUnloaded(0, 0);
+        assertFalse(sync.stable(3, 64, 5, 5, LATER));
+    }
+
+    @Test
+    void changedBlocksSettleOnceProcessedAndOld() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        sync.blockChanged(3, 64, 5, 7, S, 2);
+        assertFalse(sync.stable(3, 64, 5, 7, LATER));
+        assertTrue(sync.stable(3, 64, 5, 8, LATER));
+        assertTrue(sync.stable(3, 65, 5, 7, LATER));
+        sync.blockChanged(3, 64, 5, 8, LATER - S, 7);
+        assertFalse(sync.stable(3, 64, 5, 9, LATER));
+        assertTrue(sync.stable(3, 64, 5, 9, LATER + 2 * S));
+    }
+
+    @Test
+    void clearDropsEveryChunk() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        sync.clear();
+        assertFalse(sync.stable(3, 64, 5, 5, LATER));
+    }
+
+    @Test
+    void processedOldChangesArePruned() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        for (int i = 0; i < BlockSync.PRUNE_AT + BlockSync.PRUNE_AT / 4; i++) {
+            sync.blockChanged(i % 16, 64 + i / 256, (i / 16) % 16, 2, 0, 1);
+        }
+        int before = sync.trackedBlocks();
+        for (int i = 0; i < BlockSync.PRUNE_AT / 4; i++) {
+            sync.blockChanged(i % 16, 100, (i / 16) % 16, 10, LATER, 3);
+        }
+        assertTrue(sync.trackedBlocks() < before, sync.trackedBlocks() + " >= " + before);
+        assertFalse(sync.stable(0, 100, 0, 10, LATER + 5 * S));
+        assertTrue(sync.stable(0, 64, 0, 10, LATER + 5 * S));
+    }
+
+    @Test
+    void overflowMakesEverythingUnsettledUntilTheClientCaughtUp() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        int n = BlockSync.MAX_BLOCKS + BlockSync.PRUNE_AT;
+        for (int i = 0; i < n; i++) {
+            // Nothing is prunable: the client has not answered anything since.
+            sync.blockChanged(i % 16, i / 256, (i / 16) % 16, 5, LATER, 1);
+        }
+        assertTrue(sync.trackedBlocks() <= BlockSync.MAX_BLOCKS);
+        assertFalse(sync.stable(15, 255, 15, 5, LATER + 5 * S));
+        assertFalse(sync.stable(15, 255, 15, 6, LATER + S));
+        assertTrue(sync.stable(15, 255, 15, 6, LATER + 5 * S));
+    }
+}

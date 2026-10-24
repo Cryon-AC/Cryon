@@ -1,0 +1,184 @@
+package com.rajozost.anticheat.replay;
+
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.CombatChecks;
+import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
+import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
+import com.rajozost.anticheat.core.check.lag.LagChecks;
+import com.rajozost.anticheat.core.check.velocity.MotionView;
+import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
+import com.rajozost.anticheat.core.check.timer.TimerChecks;
+import com.rajozost.anticheat.core.combat.AttackResult;
+import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.TestFactory;
+
+import java.io.BufferedInputStream;
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * Replays every real trace in {@code corpus/corpus.tsv} through the core and the default checks. Legit traces must
+ * not fail a single attack in any check (any failure is a model bug, never a threshold to raise); cheat traces must
+ * raise violations in their expected checks. Only the timer traces used a timer, so no other trace may fail a timer
+ * check. WallA needs the world's blocks, which traces do not carry, so it is not replayed. Traces labelled
+ * {@code pending} use a cheat no check can judge (FakeLag with a constant delay looks like real ping): they must
+ * replay cleanly and may not fail a timer check, but other failures are allowed as the cheat may explain them.
+ */
+class CorpusTest {
+
+    @TestFactory
+    List<DynamicTest> corpus() throws IOException {
+        List<DynamicTest> tests = new ArrayList<>();
+        try (BufferedReader manifest = new BufferedReader(new InputStreamReader(
+                resource("corpus.tsv"), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = manifest.readLine()) != null) {
+                if (line.isEmpty() || line.startsWith("#")) {
+                    continue;
+                }
+                String[] f = line.split("\t");
+                tests.add(DynamicTest.dynamicTest(f[0], () -> check(f[0], f[1], f[2])));
+            }
+        }
+        assertTrue(tests.size() >= 8);
+        return tests;
+    }
+
+    private static void check(String file, String label, String expected) throws IOException {
+        assertTrue(label.equals("legit") || label.equals("cheat") || label.equals("pending"), "label " + label);
+        long[] firstFlagAt = {-1};
+        long[] firstAlertAt = {-1};
+        CombatChecks[] holder = new CombatChecks[1];
+        CombatChecks checks = new CombatChecks(CheckConfig::defaults, v -> {
+            if (firstAlertAt[0] < 0) {
+                firstAlertAt[0] = holder[0].evaluatedAttacks();
+            }
+            if (firstFlagAt[0] < 0 && v.confirmed) {
+                firstFlagAt[0] = holder[0].evaluatedAttacks();
+            }
+        });
+        holder[0] = checks;
+        TimerChecks timer = new TimerChecks(CheckConfig::defaults, v -> { });
+        KillAuraChecks killAura = new KillAuraChecks(CheckConfig::defaults, v -> { });
+        LagChecks lag = new LagChecks(CheckConfig::defaults, v -> { });
+        // Traces carry no blocks: judged as if in open air, which is stricter than the plugin.
+        VelocityChecks velocity = new VelocityChecks(CheckConfig::defaults, v -> { });
+        AutoClickerChecks clicker = new AutoClickerChecks(CheckConfig::defaults, v -> { });
+        MotionView openAir = (a, b, c, d, e, f, acked) -> true;
+        int[] notOk = new int[1];
+        int[] cancelled = new int[1];
+        boolean[] stateKnown = new boolean[1];
+        try (InputStream in = new BufferedInputStream(resource(file))) {
+            TraceReader reader = new TraceReader(in);
+            PlayerContext ctx = new PlayerContext(reader.uuid(), reader.playerName());
+            ctx.addAttackListener((p, a) -> {
+                // A trace started mid-session knows the attacker's position and look only once packets carried them.
+                if (a.status != AttackResult.Status.OK
+                        && !(a.status == AttackResult.Status.NO_ATTACKER_STATE && !stateKnown[0])) {
+                    notOk[0]++;
+                }
+            });
+            ctx.addTickListener((p, nanos) -> stateKnown[0] |= p.self().hasPosition() && p.self().hasLook());
+            ctx.addAttackListener(checks);
+            ctx.addTickListener(timer);
+            ctx.addAttackListener(killAura);
+            ctx.addTickListener(killAura);
+            ctx.addAttackListener(lag);
+            ctx.addTickListener(lag);
+            ctx.addTransactionListener(lag);
+            ctx.addAttackListener(velocity);
+            ctx.addTickListener(velocity);
+            ctx.addMotionListener(velocity);
+            ctx.addTickListener((p, nanos) -> velocity.drain(openAir));
+            ctx.addTickListener(clicker);
+            reader.replay(new ConnectionEventsTee(ctx, new NoOpConnectionEvents() {
+                @Override
+                public void clientAttack(long nanos, int entityId) {
+                    // Runs right after the context saw the attack: would the plugin have cancelled it?
+                    if (ctx.lastAttackPointExcess() > 0) {
+                        cancelled[0]++;
+                    }
+                }
+            }));
+            // LatencyTracker itself ignores answers to transactions written before a mid-session trace began.
+            assertEquals(0, ctx.latency().anomalyCount(), "transaction anomalies");
+        }
+        StringBuilder summary = new StringBuilder(String.format("%-28s %-5s %4d attacks (%d not evaluated):",
+                file, label, checks.evaluatedAttacks(), notOk[0]));
+        for (CheckType t : CheckType.values()) {
+            if (t.family().equals("Velocity")) {
+                summary.append(String.format(" %s %d/%d", t.id(), velocity.failures(t), velocity.violations(t)));
+            } else if (t.family().equals("Timer")) {
+                summary.append(String.format(" %s %d/%d", t.id(), timer.failedTicks(t), timer.violations(t)));
+            } else if (KillAuraChecks.judges(t)) {
+                summary.append(String.format(" %s %d/%d", t.id(), killAura.failures(t), killAura.violations(t)));
+            } else if (LagChecks.judges(t)) {
+                summary.append(String.format(" %s %d/%d", t.id(), lag.failures(t), lag.violations(t)));
+            } else if (t == CheckType.AUTOCLICKER_B) {
+                summary.append(String.format(" %s %d/%d (lowest ratio %.2f)", t.id(), clicker.failures(t),
+                        clicker.violations(t), clicker.minRhythmRatio()));
+            } else if (t == CheckType.AUTOCLICKER_C) {
+                summary.append(String.format(" %s %d/%d (max %d in 0.5 s)", t.id(), clicker.failures(t),
+                        clicker.violations(t), clicker.maxBurstClicks()));
+            } else if (AutoClickerChecks.judges(t)) {
+                summary.append(String.format(" %s %d/%d (max %.1f cps)", t.id(), clicker.failures(t),
+                        clicker.violations(t), clicker.maxWindowCps()));
+            } else if (t != CheckType.WALL_A) {
+                summary.append(String.format(" %s %d/%d", t.id(), checks.failedAttacks(t), checks.violations(t)));
+            }
+        }
+        summary.append("; cancelled at arrival ").append(cancelled[0]);
+        summary.append(firstAlertAt[0] < 0 ? "; no alert" : "; first alert at attack " + firstAlertAt[0]
+                + ", first confirmed at attack " + firstFlagAt[0]);
+        System.out.println(summary);
+
+        assertEquals(0, notOk[0], "every attack in the corpus should be evaluable");
+        if (!expected.contains("Timer")) {
+            assertEquals(0, timer.failedTicks(CheckType.TIMER_A), "TimerA failed a tick without timer");
+            assertEquals(0, timer.failedTicks(CheckType.TIMER_B), "TimerB failed a tick without timer");
+        }
+        assertTrue(cancelled[0] <= checks.failedAttacks(CheckType.REACH_B),
+                "an attack cancelled at arrival must also fail ReachB");
+        if (label.equals("legit")) {
+            assertEquals(0, cancelled[0], "a legit attack would have been cancelled");
+            for (CheckType t : CheckType.values()) {
+                if (t.family().equals("Timer") || t == CheckType.WALL_A) {
+                    continue;
+                }
+                long failed = t.family().equals("Velocity") ? velocity.failures(t)
+                        : KillAuraChecks.judges(t) ? killAura.failures(t)
+                        : LagChecks.judges(t) ? lag.failures(t)
+                        : AutoClickerChecks.judges(t) ? clicker.failures(t) : checks.failedAttacks(t);
+                assertEquals(0, failed, t.id() + " failed legit play");
+            }
+        } else if (label.equals("cheat")) {
+            for (String id : expected.split(",")) {
+                CheckType t = CheckType.byId(id);
+                assertNotNull(t, id);
+                int raised = t.family().equals("Velocity") ? velocity.violations(t)
+                        : t.family().equals("Timer") ? timer.violations(t)
+                        : KillAuraChecks.judges(t) ? killAura.violations(t)
+                        : LagChecks.judges(t) ? lag.violations(t)
+                        : AutoClickerChecks.judges(t) ? clicker.violations(t) : checks.violations(t);
+                assertTrue(raised > 0, t.id() + " raised no violation");
+            }
+        }
+    }
+
+    private static InputStream resource(String name) {
+        InputStream in = CorpusTest.class.getResourceAsStream("/corpus/" + name);
+        assertNotNull(in, name);
+        return in;
+    }
+}

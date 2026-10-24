@@ -1,0 +1,80 @@
+package com.rajozost.anticheat.core.tracking;
+
+import com.rajozost.anticheat.core.util.IntObjectMap;
+
+/**
+ * All other players one viewer's client knows about, keyed by entity id. Owned by the viewer's connection thread.
+ */
+public final class EntityTracker {
+
+    private final IntObjectMap<TrackedPlayer> players = new IntObjectMap<>(64);
+    private final int[] removalScratch = new int[64];
+
+    public TrackedPlayer get(int entityId) {
+        return players.get(entityId);
+    }
+
+    public int size() {
+        return players.size();
+    }
+
+    public void onSpawn(int entityId, int fixedX, int fixedY, int fixedZ, long seqBefore) {
+        players.put(entityId, new TrackedPlayer(entityId, fixedX, fixedY, fixedZ, seqBefore));
+    }
+
+    public void onRelativeMove(int entityId, int dx, int dy, int dz, long seqBefore) {
+        TrackedPlayer p = players.get(entityId);
+        if (p != null) {
+            p.onRelativeMove(dx, dy, dz, seqBefore);
+        }
+    }
+
+    public void onTeleport(int entityId, int fixedX, int fixedY, int fixedZ, long seqBefore) {
+        TrackedPlayer p = players.get(entityId);
+        if (p != null) {
+            p.onTeleport(fixedX, fixedY, fixedZ, seqBefore);
+        }
+    }
+
+    public void onDestroy(int entityId, long seqBefore) {
+        TrackedPlayer p = players.get(entityId);
+        if (p != null) {
+            p.onDestroy(seqBefore);
+        }
+    }
+
+    /** Advances every tracked player by one client tick and forgets the ones the client has certainly removed. */
+    public void tick(long ackedSeq) {
+        int removals = 0;
+        for (int slot = 0; slot < players.capacity(); slot++) {
+            TrackedPlayer p = players.valueAt(slot);
+            if (p == null) {
+                continue;
+            }
+            if (p.removableAt(ackedSeq)) {
+                if (removals < removalScratch.length) {
+                    removalScratch[removals++] = p.entityId();
+                }
+                continue;
+            }
+            p.tick(ackedSeq);
+        }
+        for (int i = 0; i < removals; i++) {
+            players.remove(removalScratch[i]);
+        }
+    }
+
+    /** Visits every tracked player, including ones whose removal the client has not acknowledged yet. */
+    public void forEach(java.util.function.Consumer<TrackedPlayer> action) {
+        for (int slot = 0; slot < players.capacity(); slot++) {
+            TrackedPlayer p = players.valueAt(slot);
+            if (p != null) {
+                action.accept(p);
+            }
+        }
+    }
+
+    public void clear() {
+        players.clear();
+    }
+}

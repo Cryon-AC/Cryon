@@ -1,0 +1,152 @@
+# TimerA, TimerB
+
+Both checks run once per client tick (`PlayerContext.TickListener`, `core/.../check/timer/TimerChecks.java`). A 1.8.9
+client on foot or riding sends exactly one flying packet per tick (client reference M1); the immediate `C06` answer to
+a server teleport is not a tick (M4) and never reaches the checks, because `PlayerContext` does not raise a tick for
+it. Only native 1.8.x clients are checked (1.9+ clients through ViaVersion skip idle flying packets).
+
+| Check | Fails a tick when | Magnitude |
+|---|---|---|
+| TimerA | the client has run more ticks than 20 per second of its own clock allow, by more than `margin` ms | ms ahead beyond `margin` |
+| TimerB | the client has run fewer ticks than 20 per second while it kept processing packets, by more than `margin` ms | ms behind beyond `margin` |
+
+Movement speed (water, ice, potions, sprinting) does not matter here: the tick rate is 20 per second in every case.
+
+## Model
+
+**Client clock lower bound.** The client answers a transaction no earlier than the server wrote it, and every flying
+packet that arrives after that answer on the same TCP stream was produced after it. So
+`clock` = the write time of the latest answered own transaction is a lower bound on the client's time at that tick.
+It does not depend on how long the uplink delayed or clumped the flying packets, which is what separates network
+clumping from real speed-up (design §5.E). Arrival time is an upper bound. Grim's `Timer` check uses the same idea
+(its balance is clamped to the "player clock at least" from transactions).
+
+**TimerA.** `tickTime` advances 50 ms per tick (minus a 0.1% allowance for client clock drift) and is clamped to
+`clock`: a player cannot bank time by lagging, only as far behind as its transactions prove. A tick fails when
+`tickTime` is more than `margin` ahead of the tick's arrival time; the failed tick is then not counted, so every extra
+tick fails exactly once (a 2x timer fails 20 times per second, a 1% timer once every ~5 s).
+
+A tick reaches the server at least one uplink delay after the client ran it, so a client that keeps its clock
+has that much headroom before it fails. Half of the lowest recent transaction RTT is taken off `margin` to remove
+most of it (the lowest RTT may rise by 2 ms per second, so a ping that goes up is followed slowly). This is what makes
+a 1% timer or a 1-second burst at high ping visible sooner.
+
+The vanilla timer (`Minecraft.Timer.updateTimer`) never runs more than one tick per 50 ms of its own clock, except that
+after a stall it runs up to 10 missed ticks in one frame. That frame first processes the queued packets (and answers
+their transactions), so the clamp is raised at the first catch-up tick. The time the clamp gave back, at most 550 ms
+(10 ticks plus the fraction the timer carries), may be spent by the following ticks when they would otherwise fail,
+and is settled 1 s after the last grant; neither ever goes below `clock`. Lagging on purpose to earn this allowance
+costs exactly the time it gives back.
+
+**TimerB.** A balance gains the progress of `clock` between two ticks and loses 50 ms per tick plus a 1 ms leak (a
+client up to 2% slow is tolerated: clock drift and ticks vanilla really drops). Progress counts at most 150 ms per
+tick, so a gap with no ticks at all (death screen, world loading, a frozen window) adds at most two ticks' worth.
+The balance never goes below −250 ms. After a tick gap over 800 ms (a possible client freeze over 1 s) the
+vanilla timer may run up to 20% slow for some seconds and lose up to 1 s in total (client reference M6), so each such
+gap grants 1 s (at most 2 s banked, for 30 s) that absorbs positive balance, but only on ticks less than
+500 ms apart: the dip is at most 20% slow, so a client ticking every half second or slower is a slow timer, not a dip. Found on a real trace (Vape
+Backtrack test, 5.5 s freeze, then 6 TimerB failures); the simulator now models this. Slow timer is low weight (design §5.E); it is also what a badly lagging client
+looks like.
+
+## Alerts, buffer and confirmation
+
+As for the combat checks: every failed tick is reported (staff alert and `violations.log`), and a per-player buffer
+decides whether it is confirmed. A failed tick adds `1 + min(1, magnitude / 50 ms)`, a passed tick removes `decay`, and
+a failed tick that leaves the buffer at or above `threshold` is confirmed. Decay is per tick (20 per second), hence
+the small default.
+
+| Setting | TimerA | TimerB |
+|---|---|---|
+| threshold | 2.5 | 2.5 |
+| decay (per passed tick) | 0.002 | 0.002 |
+| margin (ms) | 50, minus half the lowest recent RTT | 300 |
+
+## Measured (2026-10-20)
+
+**Real corpus** (8 traces, 2 legit and 6 cheat traces without timer, ~10,200 ticks, 8–16 ms ping): **0 failed ticks**
+for TimerA and TimerB on every trace. Largest TimerA lead over arrival time +0.2 ms (legit A; the margin is 50 ms), largest TimerB balance
+47 ms. The NPC trace recorded before the spawn fix (not in the corpus) also gives 0 / 0.
+
+**Real traces sped up** (`replay/.../TimerTraceTest`): after 10 s, one extra tick is inserted for every
+`1 / (speed − 1)` real ones. Seconds from the start of the speed-up to the first alert / first confirmed:
+
+| Trace | 1% | 2% | 3% | 5% | 10% |
+|---|---|---|---|---|---|
+| legit PvP, player A | 15.0 / 39.0 | 7.4 / 10.0 | 5.0 / 6.6 | 3.0 / 4.0 | 1.4 / 2.0 |
+| legit PvP, player B | 20.2 / 69.6 | 7.5 / 10.0 | 3.5 / 6.7 | 3.0 / 4.0 | 1.5 / 2.0 |
+| Vape Reach 3.25 | 25.8 / 31.0 | 9.0 / 23.4 | 5.2 / 16.4 | 2.8 / 6.4 | 1.7 / 2.2 |
+| Vape KillAura | 15.0 / 20.0 | 10.0 / 12.5 | 6.7 / 8.4 | 4.0 / 5.0 | 6.5 / 7.0 |
+
+**Real timer clients** (Vape v4 and Drip Lite, recorded 2026-10-20, in the corpus as `timer-*.actrace`). Each tick
+above 20 per second of the client's clock failed TimerA once, so the alert rate follows the timer setting (a 2x timer
+gives about 20 alerts per second). In 2-second windows:
+
+| Setting seen in the trace | Ping | TimerA |
+|---|---|---|
+| 1.5x - 10x (Vape, Drip) | 15 / 190 ms | every extra tick fails and is confirmed |
+| ~1.04 - 1.1 | 15 / 190 ms | 1-3 confirmed alerts per 2 s |
+| ~1.01 - 1.02 for ~15 s (Drip, `timer-drip-mixed-pulses`) | 15 ms | 2 alerts, not confirmed until the setting rose to ~1.04 |
+| ~1.01 for ~8 s (Vape, `timer-vape-slow-to-10`) | 15 ms | no alert yet (a 1% timer gains one extra tick per ~6 s) |
+| 0.95 | 15 ms | TimerB: 1-2 alerts per 2 s |
+| 0.99 | 15 ms | not detected: TimerB tolerates up to 2% slow by design |
+| 0.3 - 0.9 | 15 / 190 ms | TimerB confirmed |
+| ~0.1 (Drip, `timer-drip-5.0-steps-200ms`) | 190 ms | TimerB confirmed |
+
+No alert fired while a timer was off. A 25-minute recording at ~200 ms ping that was meant to contain a Drip timer
+(not in the corpus) ran at exactly 20.00 ticks per second throughout and produced no timer alerts; the timer was
+apparently not active in it. Traces started mid-session at high ping begin with answers to transactions written before
+the recording; `CorpusTest` allows that many transaction anomalies.
+
+**Simulation** (`core/.../check/timer/TimerSimulation`, a 1.8.9 `Minecraft.Timer` frame loop against a server
+writing one transaction per tick, TCP streams with delay, jitter and stalls). Legit: 9 profiles × 3 client clock
+rates (exact, ±0.05%) × 5 seeds × 10 minutes = 22.5 hours of play, **0 failed ticks** in either check. Profiles:
+20 ms ideal; 150 ms ± 80 ms jitter; 300 ms ± 200 ms jitter; 30 fps with 0.1–2 s freezes; 8 fps with freezes and
+jitter; uplink stalls 0.2–3 s (clumps); downlink stalls 0.2–3 s; server tick overruns up to 300 ms; and a mix of all of
+these with death screens / world loading (1–8 s without ticks).
+
+TimerA, timer starts after 1 minute of legit play, worst of 5 seeds, seconds to first alert / first confirmed:
+
+| Profile | 1% | 2% | 3% | 5% | 10% | 50% | 100% |
+|---|---|---|---|---|---|---|---|
+| 20 ms, 60 fps | 13.8 / 26.5 | 6.7 / 12.0 | 4.2 / 7.7 | 3.5 / 5.6 | 3.5 / 4.5 | 0.7 / 0.9 | 0.4 / 0.4 |
+| 150 ms ± 80 | 43.6 / 55.6 | 19.4 / 24.9 | 12.6 / 16.2 | 8.1 / 10.5 | 4.4 / 5.3 | 1.3 / 1.5 | 0.7 / 0.8 |
+| 300 ms ± 200 | 67.7 / 78.6 | 31.3 / 37.6 | 20.8 / 21.9 | 12.2 / 13.3 | 5.9 / 6.9 | 1.5 / 1.8 | 0.9 / 1.0 |
+| 30 fps, freezes | 34.5 / 97.0 | 11.7 / 17.2 | 7.5 / 20.5 | 5.0 / 7.1 | 3.2 / 4.4 | 5.1 / 5.4 | 1.8 / 1.9 |
+| 8 fps, freezes, jitter | 100.8 / 219.2 | 33.2 / 48.3 | 27.4 / 29.4 | 8.2 / 11.2 | 3.9 / 5.0 | 0.9 / 0.9 | 0.5 / 0.5 |
+| uplink stalls | 22.8 / 36.1 | 12.2 / 16.0 | 7.2 / 12.2 | 5.1 / 7.4 | 4.5 / 4.5 | 0.8 / 1.0 | 0.5 / 0.5 |
+| downlink stalls | 28.3 / 41.3 | 15.8 / 21.0 | 7.1 / 10.7 | 5.2 / 7.4 | 2.6 / 3.8 | 0.8 / 1.0 | 0.4 / 0.5 |
+| server lag spikes | 14.7 / 27.5 | 7.0 / 12.7 | 4.4 / 8.2 | 2.8 / 4.7 | 1.4 / 2.4 | 0.3 / 0.5 | 0.2 / 0.3 |
+| everything + death screens | 185.7 / – | 49.3 / 66.8 | 26.6 / 39.6 | 19.6 / 21.5 | 8.5 / 9.3 | 8.4 / 8.4 | 4.0 / 4.1 |
+
+TimerB (slow timer), same setup:
+
+| Profile | −5% | −10% | −20% | −50% |
+|---|---|---|---|---|
+| 20 ms, 60 fps | 17.2 / 20.1 | 6.6 / 7.1 | 2.8 / 3.6 | 1.1 / 1.3 |
+| 300 ms ± 200 | 267.2 / – | 13.8 / 15.2 | 4.9 / 5.2 | 1.7 / 1.8 |
+| 8 fps, freezes, jitter | – / – | 106.7 / 108.4 | 9.1 / 10.2 | 1.6 / 1.8 |
+| everything + death screens | 48.1 / 95.2 | 21.4 / 22.3 | 8.8 / 9.0 | 4.2 / 4.4 |
+
+The simulator is written from the same reading of the client as the check, so it proves internal consistency and
+robustness to the network effects it models, not real-world accuracy.
+
+**Sharpened 2026-10-21** (drift 0.2% to 0.1%, margin minus half the lowest RTT). Same legit results: 0 failed ticks on
+the corpus and all simulator profiles. Vape at a constant 1.01 and ~190 ms ping (73 s): 10 alerts / 8 confirmed,
+first alert after 18 s (before: 6 / 4, first after 32 s). 1.1x for 1 s every 15 s injected into real traces: legit PvP
+A at 15 ms 5 of 7 bursts alerted and confirmed (before 3, none confirmed); 25 minutes at ~200 ms 99 of 101 bursts
+(before 94). The tables above were measured before this change.
+
+## Limitations
+
+- Detection time is roughly `(ping / 2 + margin) / (speed-up − 0.1%)`: a 1% timer needs 15–70 s, more at high ping or low
+  frame rate; below ~0.2% it is never detected (clock drift allowance). Each freeze or death screen also hands out up
+  to 550 ms of catch-up allowance, which slows detection on clients that freeze often.
+- A client that withholds transaction answers keeps `clock` old and can bank that much time; withheld answers show up
+  as transaction RTT spikes and are BacktrackB / FakeLag evidence (Phases 4 and 10), not handled here.
+- The legit corpus is short (2 legit traces, ~4 minutes, low ping). No real high-ping, low-fps or packet-loss traces
+  yet; the defaults stay provisional until there are.
+- Event-loop saturation on the server delays reading inbound packets; this looks like uplink clumping and is handled by
+  the clock lower bound, but it has not been measured on a loaded server.
+- TimerB judges clients below ~7 fps leniently and does not detect a client that stops ticking entirely.
+- Each freeze also hands TimerB up to 1 s of allowance, so a slow timer right after a freeze is detected later.
+- No mitigation yet: extra ticks are not cancelled and there is no setback (Phase 6).

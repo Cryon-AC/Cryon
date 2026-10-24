@@ -1,0 +1,152 @@
+package com.rajozost.anticheat.spigot;
+
+import com.github.retrooper.packetevents.event.PacketListener;
+import com.github.retrooper.packetevents.event.PacketReceiveEvent;
+import com.github.retrooper.packetevents.event.UserDisconnectEvent;
+import com.github.retrooper.packetevents.event.UserLoginEvent;
+import com.github.retrooper.packetevents.manager.server.ServerVersion;
+import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
+import com.github.retrooper.packetevents.protocol.packettype.PacketType;
+import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
+import com.github.retrooper.packetevents.protocol.player.DiggingAction;
+import com.github.retrooper.packetevents.protocol.world.Location;
+import com.github.retrooper.packetevents.util.Vector3i;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientClickWindow;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientClientStatus;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientCloseWindow;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientEntityAction;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientHeldItemChange;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientInteractEntity;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientKeepAlive;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerBlockPlacement;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerDigging;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerFlying;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientWindowConfirmation;
+import com.rajozost.anticheat.core.ConnectionEvents;
+
+/**
+ * Client-to-server packets into the core. Registered at the lowest priority so it sees every packet the client sent,
+ * before other plugins cancel or rewrite them. Also owns the session lifecycle. Runs on the connection's network
+ * thread.
+ */
+final class InboundBridge implements PacketListener {
+
+    private final SessionRegistry sessions;
+
+    private final CheckService checks;
+
+    InboundBridge(SessionRegistry sessions, CheckService checks) {
+        this.sessions = sessions;
+        this.checks = checks;
+    }
+
+    @Override
+    public void onUserLogin(UserLoginEvent event) {
+        Session session = sessions.create(event.getUser());
+        // The server writes JOIN_GAME before this event fires, so the session never sees it and would not know the
+        // player's own entity id (VelocityA/B judge only the player's own S12). Take it from Bukkit instead.
+        Object player = event.getPlayer();
+        if (player instanceof org.bukkit.entity.Player) {
+            int id = ((org.bukkit.entity.Player) player).getEntityId();
+            ChannelHelper.runInEventLoop(event.getUser().getChannel(), () -> {
+                if (session.context().selfEntityId() == -1) {
+                    session.sink().serverJoinGame(System.nanoTime(), id);
+                }
+            });
+        }
+    }
+
+    @Override
+    public void onUserDisconnect(UserDisconnectEvent event) {
+        sessions.remove(event.getUser());
+    }
+
+    @Override
+    public void onPacketReceive(PacketReceiveEvent event) {
+        Session session = sessions.get(event.getUser());
+        if (session == null) {
+            return;
+        }
+        long now = System.nanoTime();
+        ConnectionEvents sink = session.sink();
+        PacketTypeCommon type = event.getPacketType();
+
+        if (type == PacketType.Play.Client.PLAYER_FLYING
+                || type == PacketType.Play.Client.PLAYER_POSITION
+                || type == PacketType.Play.Client.PLAYER_ROTATION
+                || type == PacketType.Play.Client.PLAYER_POSITION_AND_ROTATION) {
+            session.markInWorld();
+            WrapperPlayClientPlayerFlying flying = new WrapperPlayClientPlayerFlying(event);
+            Location loc = flying.getLocation();
+            boolean hasPos = flying.hasPositionChanged();
+            boolean hasLook = flying.hasRotationChanged();
+            sink.clientFlying(now, hasPos, hasPos ? loc.getX() : 0, hasPos ? loc.getY() : 0, hasPos ? loc.getZ() : 0,
+                    hasLook, hasLook ? loc.getYaw() : 0F, hasLook ? loc.getPitch() : 0F, flying.isOnGround());
+        } else if (type == PacketType.Play.Client.INTERACT_ENTITY) {
+            WrapperPlayClientInteractEntity interact = new WrapperPlayClientInteractEntity(event);
+            if (interact.getAction() == WrapperPlayClientInteractEntity.InteractAction.ATTACK) {
+                sink.clientAttack(now, interact.getEntityId());
+                if (checks.shouldCancelAttack(session)) {
+                    // Still judged and reported by the checks; only the server never applies it.
+                    event.setCancelled(true);
+                    session.countCancelledAttack();
+                }
+            }
+        } else if (type == PacketType.Play.Client.ANIMATION) {
+            sink.clientSwing(now);
+        } else if (type == PacketType.Play.Client.ENTITY_ACTION) {
+            WrapperPlayClientEntityAction action = new WrapperPlayClientEntityAction(event);
+            WrapperPlayClientEntityAction.Action a = action.getAction();
+            int code;
+            if (a == WrapperPlayClientEntityAction.Action.START_SNEAKING) {
+                code = ConnectionEvents.ACTION_START_SNEAKING;
+            } else if (a == WrapperPlayClientEntityAction.Action.STOP_SNEAKING) {
+                code = ConnectionEvents.ACTION_STOP_SNEAKING;
+            } else if (a == WrapperPlayClientEntityAction.Action.START_SPRINTING) {
+                code = ConnectionEvents.ACTION_START_SPRINTING;
+            } else if (a == WrapperPlayClientEntityAction.Action.STOP_SPRINTING) {
+                code = ConnectionEvents.ACTION_STOP_SPRINTING;
+            } else {
+                return;
+            }
+            sink.clientEntityAction(now, code);
+        } else if (type == PacketType.Play.Client.WINDOW_CONFIRMATION) {
+            WrapperPlayClientWindowConfirmation tx = new WrapperPlayClientWindowConfirmation(event);
+            sink.clientTransaction(now, tx.getWindowId(), tx.getActionId(), tx.isAccepted());
+            if (tx.getWindowId() == 0 && tx.getActionId() < 0) {
+                // Our own ping; the server has no use for it.
+                event.setCancelled(true);
+            }
+        } else if (type == PacketType.Play.Client.KEEP_ALIVE) {
+            sink.clientKeepAlive(now, new WrapperPlayClientKeepAlive(event).getId());
+        } else if (type == PacketType.Play.Client.PLAYER_BLOCK_PLACEMENT) {
+            sink.clientBlockPlace(now, new WrapperPlayClientPlayerBlockPlacement(event).getFaceId());
+        } else if (type == PacketType.Play.Client.HELD_ITEM_CHANGE) {
+            sink.clientHeldItemChange(now, new WrapperPlayClientHeldItemChange(event).getSlot());
+        } else if (type == PacketType.Play.Client.CLICK_WINDOW) {
+            WrapperPlayClientClickWindow click = new WrapperPlayClientClickWindow(event);
+            // WindowClickType is declared in the 1.8 mode order (PICKUP = 0, QUICK_MOVE = 1, ...).
+            sink.clientWindowClick(now, click.getWindowId(), click.getSlot(), click.getButton(),
+                    click.getWindowClickType().ordinal());
+        } else if (type == PacketType.Play.Client.CLOSE_WINDOW) {
+            sink.clientCloseWindow(now, new WrapperPlayClientCloseWindow(event).getWindowId());
+        } else if (type == PacketType.Play.Client.CLIENT_STATUS) {
+            WrapperPlayClientClientStatus.Action action = new WrapperPlayClientClientStatus(event).getAction();
+            if (action == WrapperPlayClientClientStatus.Action.OPEN_INVENTORY_ACHIEVEMENT) {
+                sink.clientStatus(now, ConnectionEvents.STATUS_OPEN_INVENTORY);
+            }
+        } else if (type == PacketType.Play.Client.PLAYER_DIGGING) {
+            WrapperPlayClientPlayerDigging dig = new WrapperPlayClientPlayerDigging(event);
+            DiggingAction action = dig.getAction();
+            sink.clientDigging(now, action.getId(ServerVersion.V_1_8_8));
+            if (session.wallChecks() != null && (action == DiggingAction.START_DIGGING || action == DiggingAction.CANCELLED_DIGGING
+                    || action == DiggingAction.FINISHED_DIGGING)) {
+                // The client breaks blocks itself (at once in creative) before the server answers: for WallA the
+                // block is unsettled until the server's answer has been processed.
+                Vector3i p = dig.getBlockPosition();
+                session.blockSync().blockChanged(p.getX(), p.getY(), p.getZ(),
+                        session.context().latency().sentSequence(), now, session.context().latency().ackedSequence());
+            }
+        }
+    }
+}

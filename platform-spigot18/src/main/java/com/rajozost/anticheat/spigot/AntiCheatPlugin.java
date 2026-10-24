@@ -1,0 +1,85 @@
+package com.rajozost.anticheat.spigot;
+
+import com.github.retrooper.packetevents.PacketEvents;
+import com.github.retrooper.packetevents.event.PacketListenerCommon;
+import com.github.retrooper.packetevents.event.PacketListenerPriority;
+import com.rajozost.anticheat.spigot.menu.CheckMenu;
+import org.bukkit.command.PluginCommand;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitTask;
+
+import java.io.File;
+
+/**
+ * Plugin entry point: the server-authoritative model (latency, own state, other players as each client sees them,
+ * attack geometry), the combat checks built on it, and diagnostics. Checks raise alerts; nothing is punished.
+ */
+public final class AntiCheatPlugin extends JavaPlugin {
+
+    private final CheckService checks = new CheckService(this);
+    private final SessionRegistry sessions = new SessionRegistry(checks);
+    private PacketListenerCommon inbound;
+    private PacketListenerCommon outbound;
+    private BukkitTask pinger;
+    private WallService walls;
+    private Diagnostics diagnostics;
+    private CheckMenu menu;
+
+    @Override
+    public void onEnable() {
+        checks.load();
+        inbound = PacketEvents.getAPI().getEventManager()
+                .registerListener(new InboundBridge(sessions, checks), PacketListenerPriority.LOWEST);
+        outbound = PacketEvents.getAPI().getEventManager()
+                .registerListener(new OutboundBridge(sessions, new EspShield(sessions, checks, getLogger())),
+                        PacketListenerPriority.MONITOR);
+
+        // One transaction per tick at the start of the tick (the scheduler runs before world and tracker updates).
+        pinger = getServer().getScheduler().runTaskTimer(this, () -> {
+            for (Session session : sessions.all()) {
+                session.sendTransaction();
+            }
+        }, 1L, 1L);
+        // WallA needs blocks, which only the main thread may read.
+        walls = new WallService(this, sessions);
+        walls.start();
+
+        getServer().getPluginManager().registerEvents(new SwordBlockFix(checks), this);
+
+        File traceDir = new File(getDataFolder(), "traces");
+        menu = new CheckMenu(this, checks);
+        menu.start();
+        diagnostics = new Diagnostics(this, sessions, checks, menu, traceDir);
+        PluginCommand command = getCommand("ac");
+        if (command != null) {
+            command.setExecutor(diagnostics);
+        }
+        getLogger().info("Checks active: ReachA, ReachB, HitboxA, KillAuraA, KillAuraB, KillAuraD, WallA, TimerA, "
+                + "TimerB, BacktrackA, FakeLagA, FakeLagB, BlinkA, VelocityA, VelocityB, VelocityC, AutoClickerA, AutoClickerB, AutoClickerC, InventoryWalkA (alerts only, nothing is punished). "
+                + "Anti-ESP: " + checks.shield() + ". Sword block fix: " + checks.swordBlockFix() + ".");
+    }
+
+    @Override
+    public void onDisable() {
+        if (pinger != null) {
+            pinger.cancel();
+        }
+        if (walls != null) {
+            walls.stop();
+        }
+        if (inbound != null) {
+            PacketEvents.getAPI().getEventManager().unregisterListener(inbound);
+        }
+        if (outbound != null) {
+            PacketEvents.getAPI().getEventManager().unregisterListener(outbound);
+        }
+        if (menu != null) {
+            menu.stop();
+        }
+        if (diagnostics != null) {
+            diagnostics.closeAll();
+        }
+        sessions.clear();
+        checks.close();
+    }
+}

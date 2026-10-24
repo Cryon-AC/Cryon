@@ -1,0 +1,254 @@
+package com.rajozost.anticheat.spigot;
+
+import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
+import com.github.retrooper.packetevents.protocol.player.ClientVersion;
+import com.github.retrooper.packetevents.protocol.player.User;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWindowConfirmation;
+import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CameraWatch;
+import com.rajozost.anticheat.core.check.CombatChecks;
+import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
+import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
+import com.rajozost.anticheat.core.check.lag.LagChecks;
+import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
+import com.rajozost.anticheat.core.check.timer.TimerChecks;
+import com.rajozost.anticheat.core.check.wall.BlockSync;
+import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
+import com.rajozost.anticheat.core.check.wall.WallChecks;
+import com.rajozost.anticheat.core.shield.PlayerEntities;
+import com.rajozost.anticheat.core.shield.Pseudonyms;
+
+import java.security.SecureRandom;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+
+/**
+ * One connection: its PacketEvents user, its core context and the sink that receives its packets. The sink and the
+ * context are only touched on the connection's network thread; fields used from other threads are atomic/volatile.
+ */
+public final class Session {
+
+    private final User user;
+    private final PlayerContext context;
+    private final boolean nativeClient;
+    private final AtomicInteger transactionCounter = new AtomicInteger();
+    private final AtomicBoolean postTransactionScheduled = new AtomicBoolean();
+    private volatile ConnectionEvents sink;
+    private volatile boolean inWorld;
+    private volatile CombatChecks combatChecks;
+    private final AtomicInteger cancelledAttacks = new AtomicInteger();
+    private volatile TimerChecks timerChecks;
+    private volatile KillAuraChecks killAuraChecks;
+    private volatile WallChecks wallChecks;
+    private volatile LagChecks lagChecks;
+    private volatile InventoryChecks inventoryChecks;
+    private volatile VelocityChecks velocityChecks;
+    private volatile AutoClickerChecks autoClickerChecks;
+    private final BlockSync blockSync = new BlockSync();
+    private final CameraWatch camera = new CameraWatch();
+    private volatile long serverTeleportNanos = WallChecks.NEVER;
+    private final AtomicLong marks = new AtomicLong();
+    private volatile long markDone;
+    private final PlayerEntities playerEntities = new PlayerEntities();
+    private final Pseudonyms pseudonyms = new Pseudonyms(new SecureRandom());
+    private volatile boolean spoofNames;
+
+    Session(User user) {
+        this.user = user;
+        this.context = new PlayerContext(user.getUUID(), user.getName());
+        this.sink = context;
+        ClientVersion version = user.getClientVersion();
+        // Protocol 47 covers 1.8 - 1.8.9. Other versions join through ViaVersion and behave differently.
+        this.nativeClient = version != null && version.getProtocolVersion() == ClientVersion.V_1_8.getProtocolVersion();
+    }
+
+    public User user() {
+        return user;
+    }
+
+    public PlayerContext context() {
+        return context;
+    }
+
+    /** True for 1.8.x clients, the only ones the combat model is built for. */
+    public boolean nativeClient() {
+        return nativeClient;
+    }
+
+    /** The combat checks running on this connection, or null when the client is not a native 1.8 client. */
+    public CombatChecks combatChecks() {
+        return combatChecks;
+    }
+
+    void countCancelledAttack() {
+        cancelledAttacks.incrementAndGet();
+    }
+
+    /** Attacks dropped before the server processed them because they were impossible. */
+    public int cancelledAttacks() {
+        return cancelledAttacks.get();
+    }
+
+    void setCombatChecks(CombatChecks checks) {
+        this.combatChecks = checks;
+    }
+
+    /** The timer checks running on this connection, or null when the client is not a native 1.8 client. */
+    public TimerChecks timerChecks() {
+        return timerChecks;
+    }
+
+    void setTimerChecks(TimerChecks checks) {
+        this.timerChecks = checks;
+    }
+
+    /** KillAuraA, B and D on this connection, or null when the client is not a native 1.8 client. */
+    public KillAuraChecks killAuraChecks() {
+        return killAuraChecks;
+    }
+
+    void setKillAuraChecks(KillAuraChecks checks) {
+        this.killAuraChecks = checks;
+    }
+
+    /** WallA on this connection (judged on the main thread), or null when the client is not a native 1.8 client. */
+    public WallChecks wallChecks() {
+        return wallChecks;
+    }
+
+    void setWallChecks(WallChecks checks) {
+        this.wallChecks = checks;
+    }
+
+    /** BacktrackA, FakeLagA and BlinkA on this connection, or null when the client is not a native 1.8 client. */
+    /** BacktrackA and FakeLagA on this connection, or null when the client is not a native 1.8 client. */
+    /** InventoryWalkA on this connection, or null when the client is not a native 1.8 client. */
+    public InventoryChecks inventoryChecks() {
+        return inventoryChecks;
+    }
+
+    void setInventoryChecks(InventoryChecks checks) {
+        this.inventoryChecks = checks;
+    }
+
+    public LagChecks lagChecks() {
+        return lagChecks;
+    }
+
+    void setLagChecks(LagChecks checks) {
+        this.lagChecks = checks;
+    }
+
+    /** VelocityA/B on this connection (judged on the main thread), or null when the client is not a native 1.8 client. */
+    public VelocityChecks velocityChecks() {
+        return velocityChecks;
+    }
+
+    void setVelocityChecks(VelocityChecks checks) {
+        this.velocityChecks = checks;
+    }
+
+    /** AutoClickerA/B/C on this connection, or null when the client is not a native 1.8 client. */
+    public AutoClickerChecks autoClickerChecks() {
+        return autoClickerChecks;
+    }
+
+    void setAutoClickerChecks(AutoClickerChecks checks) {
+        this.autoClickerChecks = checks;
+    }
+
+    /** What this client was sent about blocks; written on the network thread, read by WallA on the main thread. */
+    BlockSync blockSync() {
+        return blockSync;
+    }
+
+    /** Camera packets this client was sent; network thread only (written by the outbound listener, read by checks). */
+    CameraWatch camera() {
+        return camera;
+    }
+
+    /** Time of the player's last teleport, respawn, join or world change as the server saw it (main thread). */
+    long serverTeleportNanos() {
+        return serverTeleportNanos;
+    }
+
+    void markServerTeleport(long nanos) {
+        this.serverTeleportNanos = nanos;
+    }
+
+    /**
+     * Queues the next mark (1, 2, ...) on this connection's network thread. Packets the main thread wrote before are
+     * queued there too, so once {@link #markDone()} reaches the mark, the outbound listeners have seen all of them.
+     */
+    long queueMark() {
+        long mark = marks.incrementAndGet();
+        ChannelHelper.runInEventLoop(user.getChannel(), () -> markDone = mark);
+        return mark;
+    }
+
+    /** The last mark that has run on the network thread. */
+    long markDone() {
+        return markDone;
+    }
+
+    /** Entity ids this client knows as players; network thread only (anti-ESP). */
+    PlayerEntities playerEntities() {
+        return playerEntities;
+    }
+
+    /** The names this client sees other players under; network thread only (anti-ESP). */
+    Pseudonyms pseudonyms() {
+        return pseudonyms;
+    }
+
+    /**
+     * Whether this client sees pseudonyms instead of other players' names. Fixed when the connection logs in, so
+     * one client never mixes real names and pseudonyms (its teams and scores would stop matching).
+     */
+    boolean spoofNames() {
+        return spoofNames;
+    }
+
+    void setSpoofNames(boolean value) {
+        this.spoofNames = value;
+    }
+
+    ConnectionEvents sink() {
+        return sink;
+    }
+
+    void setSink(ConnectionEvents sink) {
+        this.sink = sink;
+    }
+
+    /**
+     * Writes one own transaction ping. Ids are negative, cycling through -1 .. -32767, which keeps them apart from
+     * inventory transactions (positive) and lets {@code LatencyTracker} recognise them.
+     */
+    void sendTransaction() {
+        if (!inWorld) {
+            // Before the client has a player entity (before its first movement packet), an S32 would crash it:
+            // handleConfirmTransaction dereferences thePlayer.
+            return;
+        }
+        int n = transactionCounter.getAndIncrement() & 0x7FFFFFFF;
+        short id = (short) -(1 + n % 32767);
+        user.sendPacket(new WrapperPlayServerWindowConfirmation(0, id, false));
+    }
+
+    /** Marks that the client has a world and player entity (its first movement packet arrived). */
+    void markInWorld() {
+        inWorld = true;
+    }
+
+    /** Claims the right to schedule a post-burst transaction; false if one is already scheduled. */
+    boolean claimPostTransaction() {
+        return postTransactionScheduled.compareAndSet(false, true);
+    }
+
+    void releasePostTransaction() {
+        postTransactionScheduled.set(false);
+    }
+}

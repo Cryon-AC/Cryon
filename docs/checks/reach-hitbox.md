@@ -1,0 +1,79 @@
+# ReachA, ReachB, HitboxA
+
+All three read the same `AttackResult` (`core/.../combat/AttackGeometry.java`): for every attack, the most
+favourable legitimate interpretation of where the attacker's 1.8.9 client looked from, where it looked and where it
+showed the target (design §4.3). A legitimate client therefore fails none of them. **A legitimate failure is a model
+bug and becomes a regression trace, never a reason to raise a threshold.**
+
+| Check | Fails an attack when | Magnitude |
+|---|---|---|
+| ReachA | some legitimate ray hits the target, but every one enters its box beyond the reach limit | `minRayDistance - limit` |
+| ReachB | even the nearest point of the target's box (any direction) is beyond the reach limit | `minPointDistance - limit` |
+| HitboxA | no legitimate ray touches the target's box at all | `requiredExpansion` (box growth needed for a hit) |
+
+Reach limit: 3.0, or 6.0 while the client may be in creative (`GameModeTracker`, transaction-bracketed).
+Attacks are skipped (no buffer change) when the attack could not be evaluated (unknown target, target not yet on the
+client, attacker state unknown or teleport pending, degraded tracking) or the client may be in spectator mode.
+ReachA only judges attacks where some ray hits; a full miss is HitboxA evidence. ReachB is weaker but independent of
+rotations, so it survives rotation-model mistakes.
+
+## Alerts, buffer and confirmation
+
+Every failed attack is reported: a chat alert to staff with `anticheat.alerts` (orange check name) and a line in
+`violations.log` (owner requirement: every reach hit shows up). Per player and check (`CheckSettings`) a buffer
+decides whether it is **confirmed**: a failed attack adds `1 + min(1, magnitude / 0.25)`, a passed attack removes
+`decay` (0.05), and a failed attack that leaves the buffer at or above `threshold` (2.5) is confirmed (red check name
+and `!`). One attack can never be confirmed. Only confirmed violations will count towards punishment (Phase 6).
+`alerts.cooldown-ms` (default 0) can thin out chat alerts; the log always gets every one.
+
+## Hit cancellation
+
+`mitigation.cancel-impossible-hits` (default off; owner wants detection only for now) drops an attack before the server processes it when even the
+nearest point of the target is beyond reach at the moment the attack arrives
+(`PlayerContext.lastAttackPointExcess`). The bound needs no rotation, uses the eye of the previous tick at both eye
+heights, the client's view of the target before this tick and the most lenient game mode, so no legitimate hit can
+exceed it. The attack is still judged and reported by the checks. Corpus: 0 cancelled legit attacks; cancelled
+cheated attacks: Vape 3.25 12, Drip 3.36 16, Vape 4.0 96, Drip 4.09 23, KillAura 250, Hitbox 2x 160. ReachA-only and
+HitboxA-only hits (look ray too far or missing while the box is within 3.0) are not cancelled, since their verdict
+needs the rotation from the next flying packet. Idea taken from Grim's `block-impossible-hits` (ideas only; Grim is
+GPL, no code copied).
+
+## Measured on the real corpus (2026-10-20)
+
+PaperSpigot 1.8.8 test server, 8–16 ms ping, default settings. `failed / confirmed` per check; "first confirmed"
+counts evaluated attacks. The first alert comes at the first hit that is measurably beyond reach (attack 1–4 for
+Vape, 13–39 for Drip, whose earlier hits stayed within 3.0).
+
+| Trace | Attacks | ReachA | ReachB | HitboxA | First confirmed |
+|---|---|---|---|---|---|
+| legit PvP, player A | 393 | 0 / 0 | 0 / 0 | 0 / 0 | none |
+| legit PvP, player B | 192 | 0 / 0 | 0 / 0 | 0 / 0 | none |
+| legit at ~200 ms ping (Clumsy), 25 min | 447 | 0 / 0 | 0 / 0 | 0 / 0 | none |
+| legit vs Citizens NPC (not in corpus, recorded before spawn snapshots) | 333 | 0 | 0 | 0 | none |
+| Vape Reach 3.25 (sprint only) | 189 | 19 / 17 | 13 / 11 | 0 / 0 | 16 |
+| Drip Reach 3.36 | 147 | 22 / 21 | 16 / 15 | 2 / 0 | 43 |
+| Vape Reach 4.0 (sprint only) | 239 | 106 / 105 | 97 / 96 | 0 / 0 | 5 |
+| Drip Reach 4.09 | 107 | 24 / 23 | 23 / 22 | 3 / 1 | 14 |
+| Vape KillAura 360°, range 4.2 | 708 | 114 / 113 | 251 / 249 | 513 / 512 | 2 |
+| Vape Hitboxes 2x | 335 | 76 / 75 | 160 / 158 | 247 / 246 | 2 |
+
+Legit maxima: favourable ray 2.992, nearest point 2.970, required expansion 0.
+
+## Limitations
+
+- The legit corpus is still small: one 25-minute trace at ~200 ms ping (447 hits, 0 failures), the rest low ping.
+  Jitter/packet-loss traces and high ping against a moving player are still needed (Phase 2 acceptance).
+- A reach cheat that only extends reach a little (≤ ~0.05 beyond 3.0) or only on a few hits is detected slowly or not
+  at all, by design.
+- Global backtrack / fake lag that delays transactions too makes the client's view genuinely older; the hit then
+  looks legitimate here. That is BacktrackA/B's job (Phase 4).
+- Clients joining through ViaVersion (not protocol 47) are not checked.
+- Citizens NPCs are checked like players (they are spawned as players); this is useful for testing and has shown no
+  false flags. Block occlusion (hits through walls) is not modelled.
+- Camera: attacks are not judged when the client may have been looking through another entity (`S43`, spectating
+  or a plugin camera) since its previous flying packet (status `CAMERA`): it sends no flying packets then, and its
+  clicks aim from the other entity's eyes.
+- After a teleport that turns the player, the first tick still aims with the head yaw from before it (T6), so that
+  rotation is an extra candidate for that tick.
+- Riding: attacks are not judged while the attacker or the target may be riding a vehicle (`S1B`, status `VEHICLE`),
+  because the rider's position then comes from a vehicle the model does not track. Grim exempts the same cases.
