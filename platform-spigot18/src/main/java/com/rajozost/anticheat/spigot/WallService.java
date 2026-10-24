@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.spigot;
 
+import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
@@ -79,8 +80,9 @@ final class WallService implements Listener {
         recent.prune(now);
         for (Session session : sessions.all()) {
             VelocityChecks velocity = session.velocityChecks();
-            if (velocity != null && velocity.hasQueued()) {
-                drainVelocity(session, velocity, now);
+            KeepSprintChecks keepSprint = session.keepSprintChecks();
+            if ((velocity != null && velocity.hasQueued()) || (keepSprint != null && keepSprint.hasQueued())) {
+                drainMotion(session, velocity, keepSprint, now);
             }
             WallChecks checks = session.wallChecks();
             if (checks == null || !checks.hasQueued()) {
@@ -98,14 +100,19 @@ final class WallService implements Listener {
         }
     }
 
-    private void drainVelocity(Session session, VelocityChecks velocity, long now) {
+    private void drainMotion(Session session, VelocityChecks velocity, KeepSprintChecks keepSprint, long now) {
         UUID id = session.user().getUUID();
         Player player = id == null ? null : plugin.getServer().getPlayer(id);
         if (player == null) {
             return;
         }
         motionView.use(player, session.blockSync(), now);
-        velocity.drain(motionView);
+        if (velocity != null) {
+            velocity.drain(motionView);
+        }
+        if (keepSprint != null) {
+            keepSprint.drain(motionView);
+        }
     }
 
     // ---- teleports -------------------------------------------------------------------------------------------------

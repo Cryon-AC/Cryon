@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
+import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
@@ -76,6 +77,19 @@ class CorpusTest {
         VelocityChecks velocity = new VelocityChecks(CheckConfig::defaults, v -> { });
         AutoClickerChecks clicker = new AutoClickerChecks(CheckConfig::defaults, v -> { });
         MotionView openAir = (a, b, c, d, e, f, acked) -> true;
+        KeepSprintChecks keepSprint = new KeepSprintChecks(CheckConfig::defaults, v -> { });
+        // The test server's floors are plain blocks (no ice or slime).
+        MotionView plainOpenAir = new MotionView() {
+            @Override
+            public boolean clear(double a, double b, double c, double d, double e, double f, long acked) {
+                return true;
+            }
+
+            @Override
+            public boolean plainFloor(double x, double y, double z, long acked) {
+                return true;
+            }
+        };
         int[] notOk = new int[1];
         int[] cancelled = new int[1];
         boolean[] stateKnown = new boolean[1];
@@ -102,6 +116,11 @@ class CorpusTest {
             ctx.addMotionListener(velocity);
             ctx.addTickListener((p, nanos) -> velocity.drain(openAir));
             ctx.addTickListener(clicker);
+            ctx.addAttackListener(keepSprint);
+            ctx.addTickListener(keepSprint);
+            ctx.addMotionListener(keepSprint);
+            ctx.addFlagListener(keepSprint);
+            ctx.addTickListener((p, nanos) -> keepSprint.drain(plainOpenAir));
             reader.replay(new ConnectionEventsTee(ctx, new NoOpConnectionEvents() {
                 @Override
                 public void clientAttack(long nanos, int entityId) {
@@ -134,6 +153,10 @@ class CorpusTest {
             } else if (AutoClickerChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (max %.1f cps)", t.id(), clicker.failures(t),
                         clicker.violations(t), clicker.maxWindowCps()));
+            } else if (KeepSprintChecks.judges(t)) {
+                summary.append(String.format(" %s %d/%d (%d sprint hits, %d passed, echo %d/%d, max kept x%.2f)",
+                        t.id(), keepSprint.failures(), keepSprint.violations(), keepSprint.sprintHits(),
+                        keepSprint.passes(), keepSprint.echoPasses(), keepSprint.echoFailures(), keepSprint.maxKept()));
             } else if (t != CheckType.WALL_A) {
                 summary.append(String.format(" %s %d/%d", t.id(), checks.failedAttacks(t), checks.violations(t)));
             }
@@ -159,6 +182,7 @@ class CorpusTest {
                 long failed = t.family().equals("Velocity") ? velocity.failures(t)
                         : KillAuraChecks.judges(t) ? killAura.failures(t)
                         : LagChecks.judges(t) ? lag.failures(t)
+                        : KeepSprintChecks.judges(t) ? keepSprint.failures()
                         : AutoClickerChecks.judges(t) ? clicker.failures(t) : checks.failedAttacks(t);
                 assertEquals(0, failed, t.id() + " failed legit play");
             }
@@ -170,6 +194,7 @@ class CorpusTest {
                         : t.family().equals("Timer") ? timer.violations(t)
                         : KillAuraChecks.judges(t) ? killAura.violations(t)
                         : LagChecks.judges(t) ? lag.violations(t)
+                        : KeepSprintChecks.judges(t) ? keepSprint.violations()
                         : AutoClickerChecks.judges(t) ? clicker.violations(t) : checks.violations(t);
                 assertTrue(raised > 0, t.id() + " raised no violation");
             }

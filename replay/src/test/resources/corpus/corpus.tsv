@@ -50,3 +50,6 @@ backtrack-drip-delay100-newkb-alfa-04.actrace	cheat	BacktrackA	same as -03 with 
 blink-vape-outgoing-alfa.actrace	cheat	BlinkA	Vape v4 Blink, Outgoing only, SendThreshold 0, walking, 9 blinks of 1-7.5 s over 51 s, no attacks; RTT 16 ms
 blink-vape-bidirectional-alfa.actrace	cheat	BlinkA	Vape v4 Blink, Bi-Directional, SendThreshold 0, walking, 10 blinks of 1.1-9.4 s over 59 s; transactions still handled on time; RTT 24 ms
 lagrange-drip-delay100-alfa.actrace	cheat	FakeLagB	Drip Lite LagRange, Delay 100 (its only setting), 1224 hits over 200 s; uplink held ~100 ms and flushed whenever a player is within ~9 blocks, RTT 15 -> 115 ms
+keepsprint-slinky-trace1.actrace	cheat	KeepSprintA	Slinky KeepSprint (2026-10-24, Trace1; assumed Chance 100, Retained 100, Allow reducing NO), 168 hits, 15 ms; 82/82 judged hits keep x1.00
+keepsprint-slinky-trace2.actrace	cheat	KeepSprintA	Slinky KeepSprint (Trace2; assumed Allow reducing YES), 212 hits, 16 ms; 59 of 73 judged hits kept speed
+keepsprint-slinky-trace3.actrace	cheat	KeepSprintA	Slinky KeepSprint (Trace3; assumed Chance 50), 182 hits, 15 ms; 19 of 27 judged hits kept speed

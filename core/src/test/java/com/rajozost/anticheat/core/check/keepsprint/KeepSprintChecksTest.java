@@ -1,0 +1,261 @@
+package com.rajozost.anticheat.core.check.keepsprint;
+
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.velocity.MotionView;
+import com.rajozost.anticheat.geometry.VanillaMath;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.PriorityQueue;
+import java.util.Random;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * KeepSprintA against a small simulated 1.8.9 client on flat open ground that chases and hits a player while
+ * sprinting: random keys and turns, sprint jumps, a sprint key held (sprint comes back in the hit tick) or W taps
+ * (sprint stops at the hit), through a jittery network. Legitimate clients must never fail; clients that keep their
+ * speed after hits must be confirmed.
+ */
+class KeepSprintChecksTest {
+
+    private static final long MS = 1_000_000L;
+    private static final double GROUND = 64.0D;
+    private static final int TARGET = 42;
+    private static final MotionView PLAIN = new MotionView() {
+        @Override
+        public boolean clear(double a, double b, double c, double d, double e, double f, long acked) {
+            return true;
+        }
+
+        @Override
+        public boolean plainFloor(double x, double y, double z, long acked) {
+            return true;
+        }
+    };
+
+    static final class Result {
+        int hits;
+        long judged;
+        long failed;
+        int confirmed;
+        final List<String> details = new ArrayList<>();
+    }
+
+    private static final class Event implements Comparable<Event> {
+        final long nanos;
+        final long order;
+        final Runnable action;
+
+        Event(long nanos, long order, Runnable action) {
+            this.nanos = nanos;
+            this.order = order;
+            this.action = action;
+        }
+
+        @Override
+        public int compareTo(Event o) {
+            return nanos != o.nanos ? Long.compare(nanos, o.nanos) : Long.compare(order, o.order);
+        }
+    }
+
+    /**
+     * @param chance share of sprint hits on which the client keeps its motion (0 = vanilla)
+     * @param kept   factor the client keeps on such a hit (vanilla 0.6)
+     */
+    static Result simulate(long seed, int seconds, double chance, double kept, boolean holdsSprintKey, int downMs,
+                           int jitterMs) {
+        Random rnd = new Random(seed);
+        PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
+        Result r = new Result();
+        KeepSprintChecks checks = new KeepSprintChecks(CheckConfig::defaults, v -> {
+            r.failed++;
+            if (r.details.size() < 5) {
+                r.details.add(v.toString());
+            }
+        });
+        ctx.addTickListener(checks);
+        ctx.addAttackListener(checks);
+        ctx.addMotionListener(checks);
+        ctx.addFlagListener(checks);
+        ctx.addTickListener((p, n) -> checks.drain(PLAIN));
+
+        PriorityQueue<Event> wire = new PriorityQueue<>();
+        long[] order = {0};
+        List<long[]> downlink = new ArrayList<>();
+        long lastDown = 0;
+        long lastUp = 0;
+        short txId = -1;
+
+        wire.add(new Event(0, order[0]++, () -> ctx.serverJoinGame(0, 7)));
+        // The target stands far away: the hits' reach does not matter here, and nobody pushes anybody.
+        wire.add(new Event(0, order[0]++, () -> ctx.serverSpawnPlayer(0, TARGET, 3200, (int) (GROUND * 32), 3200)));
+        long end = seconds * 1000L * MS;
+        for (long t = MS; t < end; t += 50 * MS) {
+            long sent = t;
+            short id = txId--;
+            wire.add(new Event(sent, order[0]++, () -> ctx.serverTransaction(sent, 0, id, false)));
+            long arrive = Math.max(lastDown, sent + (downMs + rnd.nextInt(jitterMs + 1)) * MS);
+            lastDown = arrive;
+            downlink.add(new long[]{arrive, id});
+        }
+
+        double x = 0;
+        double y = GROUND;
+        double z = 0;
+        double mx = 0;
+        double my = 0;
+        double mz = 0;
+        boolean onGround = true;
+        double lastX = x;
+        double lastY = y;
+        double lastZ = z;
+        int sinceSent = 0;
+        float yaw = 0;
+        int next = 0;
+        boolean sprinting = false;
+        boolean serverSprint = false;
+        int tapCooldown = 0;
+        for (long ct = 17 * MS; ct < end; ct += 50 * MS) {
+            List<Runnable> out = new ArrayList<>();
+            while (next < downlink.size() && downlink.get(next)[0] <= ct) {
+                short id = (short) downlink.get(next++)[1];
+                out.add(() -> ctx.clientTransaction(0, 0, id, true));
+            }
+            yaw += (float) (rnd.nextGaussian() * 15);
+            int forward = rnd.nextInt(10) == 0 ? 0 : 1;
+            int strafe = rnd.nextInt(3) - 1;
+            // Attacks (clickMouse) run before the player's update.
+            if (rnd.nextInt(3) == 0) {
+                out.add(() -> ctx.clientSwing(0));
+                out.add(() -> ctx.clientAttack(0, TARGET));
+                r.hits++;
+                if (sprinting) {
+                    double factor = rnd.nextDouble() < chance ? kept : 0.6D;
+                    mx *= factor;
+                    mz *= factor;
+                    if (factor == 0.6D) {
+                        sprinting = false;
+                        tapCooldown = holdsSprintKey ? 0 : 2 + rnd.nextInt(3);
+                    }
+                }
+            }
+            // onLivingUpdate: the sprint key brings sprint back at once; tapping W takes a few ticks.
+            if (tapCooldown > 0) {
+                tapCooldown--;
+            }
+            if (forward == 1 && !sprinting && tapCooldown == 0) {
+                sprinting = true;
+            } else if (forward != 1) {
+                sprinting = false;
+            }
+            if (Math.abs(mx) < 0.005D) {
+                mx = 0;
+            }
+            if (Math.abs(mz) < 0.005D) {
+                mz = 0;
+            }
+            float f = yaw * (float) Math.PI / 180.0F;
+            double sin = VanillaMath.sin(f);
+            double cos = VanillaMath.cos(f);
+            if (onGround && rnd.nextInt(6) == 0) {
+                my = 0.42F;
+                if (sprinting) {
+                    mx -= sin * 0.2F;
+                    mz += cos * 0.2F;
+                }
+            }
+            double accel = onGround ? (sprinting ? 0.13D : 0.1D) : (sprinting ? 0.026D : 0.02D);
+            double s = strafe * 0.98D;
+            double fw = forward * 0.98D;
+            double len = Math.sqrt(s * s + fw * fw);
+            if (len >= 1.0E-4D) {
+                len = Math.max(1.0D, len);
+                s *= accel / len;
+                fw *= accel / len;
+                mx += s * cos - fw * sin;
+                mz += fw * cos + s * sin;
+            }
+            double friction = onGround ? 0.6D * 0.91D : 0.91D;
+            x += mx;
+            z += mz;
+            y += my;
+            if (y <= GROUND) {
+                y = GROUND;
+                my = 0;
+                onGround = true;
+            } else {
+                onGround = false;
+            }
+            mx *= friction;
+            mz *= friction;
+            my = (my - 0.08D) * 0.98D;
+            // onUpdateWalkingPlayer: sprint changes, then the flying packet.
+            if (sprinting != serverSprint) {
+                serverSprint = sprinting;
+                int action = sprinting ? PlayerContext.ACTION_START_SPRINTING : PlayerContext.ACTION_STOP_SPRINTING;
+                out.add(() -> ctx.clientEntityAction(0, action));
+            }
+            boolean moved = (x - lastX) * (x - lastX) + (y - lastY) * (y - lastY) + (z - lastZ) * (z - lastZ) > 9.0E-4D
+                    || ++sinceSent >= 20;
+            if (moved) {
+                lastX = x;
+                lastY = y;
+                lastZ = z;
+                sinceSent = 0;
+            }
+            double fx = x;
+            double fy = y;
+            double fz = z;
+            float fyaw = yaw;
+            boolean g = onGround;
+            out.add(() -> ctx.clientFlying(0, moved, fx, fy, fz, true, fyaw, 0, g));
+            long arrive = Math.max(lastUp, ct + (downMs + rnd.nextInt(jitterMs + 1)) * MS);
+            lastUp = arrive;
+            for (Runnable action : out) {
+                wire.add(new Event(arrive, order[0]++, action));
+            }
+        }
+        while (!wire.isEmpty()) {
+            wire.poll().action.run();
+        }
+        checks.drain(PLAIN);
+        r.judged = checks.judged();
+        r.confirmed = checks.violations();
+        return r;
+    }
+
+    @Test
+    void legitimateClientsNeverFail() {
+        int[][] networks = {{10, 0}, {40, 30}, {100, 120}, {150, 250}};
+        for (int[] n : networks) {
+            for (long seed = 1; seed <= 20; seed++) {
+                for (boolean key : new boolean[]{true, false}) {
+                    Result r = simulate(seed, 60, 0.0D, 0.6D, key, n[0], n[1]);
+                    assertTrue(r.judged > 20, "too few hits judged: " + r.judged);
+                    assertEquals(0, r.failed, "net " + n[0] + "+" + n[1] + " seed " + seed + " key " + key + ": "
+                            + r.details);
+                }
+            }
+        }
+    }
+
+    @Test
+    void keepSprintIsConfirmed() {
+        double[][] cheats = {{1.0D, 1.0D}, {1.0D, 0.8D}, {0.5D, 1.0D}, {0.3D, 1.0D}, {1.0D, 0.7D}};
+        for (double[] c : cheats) {
+            for (boolean key : new boolean[]{true, false}) {
+                Result r = simulate(3, 60, c[0], c[1], key, 40, 30);
+                System.out.printf("chance %.0f%% kept x%.2f key %s: %d hits, %d judged, %d failed, %d confirmed%n",
+                        c[0] * 100, c[1], key, r.hits, r.judged, r.failed, r.confirmed);
+                if (c[1] >= 0.8D && c[0] >= 0.3D) {
+                    assertTrue(r.confirmed > 0, "chance " + c[0] + " kept " + c[1] + " not confirmed");
+                }
+            }
+        }
+    }
+}

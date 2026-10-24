@@ -53,6 +53,7 @@ Sources were read from a public MCP 1.8.9 workspace; no Mojang code is copied in
 | V6 | On a ladder or vine x/z are clamped to +-0.15 before the move; in a cobweb the move is scaled by 0.25 / 0.05; in water or lava flow is added and `moveFlying` uses 0.02. | `EntityLivingBase.moveEntityWithHeading`, `Entity.moveEntity`, `Entity.handleWaterMovement` |
 | V7 | Sneaking on the ground, `moveEntity` shortens x/z so the player does not leave an edge. | `Entity.moveEntity` |
 | V8 | Using an item scales the key input by 0.2 and sneaking by 0.3; both only shrink the acceleration. | `EntityPlayerSP.onLivingUpdate`, `MovementInputFromOptions` |
+| V9 | The server stops a sprint itself on a damaging sprint hit and sends changed flags of the player's own entity back to it (`S1C`); the client then takes the server's sprint flag. With the sprint key held the client starts sprinting again later in the same tick (after its clicks) and sends no `C0B`, so only a hit in the first tick after the echo is unslowed. | `EntityHuman.attack` (server), `EntityTrackerEntry.sendToTrackingAndSelf`, `EntityPlayerSP.onLivingUpdate` |
 
 ## Still to verify
 

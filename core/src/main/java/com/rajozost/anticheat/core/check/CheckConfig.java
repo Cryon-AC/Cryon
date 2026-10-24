@@ -49,6 +49,12 @@ public final class CheckConfig {
      */
     public static final CheckSettings INVENTORY_WALK_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 5.0D);
 
+    /**
+     * KeepSprintA judges sprinting hits: decay is per passed hit, margin is the blocks of kept motion beyond the
+     * vanilla slowdown that still pass. See {@code docs/checks/keepsprint.md}.
+     */
+    public static final CheckSettings KEEPSPRINT_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 0.02D);
+
     private final Map<CheckType, CheckSettings> settings;
 
     private CheckConfig(Map<CheckType, CheckSettings> settings) {
@@ -83,6 +89,8 @@ public final class CheckConfig {
                 return AUTOCLICKER_C_SETTINGS;
             case INVENTORY_WALK_A:
                 return INVENTORY_WALK_A_SETTINGS;
+            case KEEPSPRINT_A:
+                return KEEPSPRINT_A_SETTINGS;
             default:
                 return DEFAULT_SETTINGS;
         }

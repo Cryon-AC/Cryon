@@ -10,7 +10,7 @@ import java.util.EnumSet;
 import java.util.Set;
 
 /**
- * The Velocity checks' view of one player's surroundings, main thread only. A box is clear only if every block in it
+ * The Velocity and KeepSprint checks' view of one player's surroundings, main thread only. A box is clear only if every block in it
  * is a type with no 1.8.9 collision box that does not change movement, the client had settled on it
  * ({@link BlockSync}), no block event touched it recently, and the player cannot fly.
  */
@@ -36,6 +36,9 @@ final class BukkitMotionView implements MotionView {
             Material.DARK_OAK_FENCE, Material.ACACIA_FENCE, Material.FENCE_GATE, Material.SPRUCE_FENCE_GATE,
             Material.BIRCH_FENCE_GATE, Material.JUNGLE_FENCE_GATE, Material.DARK_OAK_FENCE_GATE,
             Material.ACACIA_FENCE_GATE, Material.COBBLE_WALL);
+
+    /** Blocks whose slipperiness is not the default 0.6 (Block.slipperiness): ice and packed ice 0.98, slime 0.8. */
+    private static final Set<Material> SLIPPERY = EnumSet.of(Material.ICE, Material.PACKED_ICE, Material.SLIME_BLOCK);
 
     /** Larger boxes are never judged (a velocity this large is not knockback). */
     private static final int MAX_BLOCKS = 512;
@@ -89,6 +92,17 @@ final class BukkitMotionView implements MotionView {
             }
         }
         return true;
+    }
+
+    @Override
+    public boolean plainFloor(double x, double y, double z, long ackedSequence) {
+        int bx = floor(x);
+        int by = floor(y) - 1;
+        int bz = floor(z);
+        if (by < 0 || by > 255 || !world.isChunkLoaded(bx >> 4, bz >> 4)) {
+            return false;
+        }
+        return !SLIPPERY.contains(world.getBlockAt(bx, by, bz).getType()) && settled(bx, by, bz, ackedSequence);
     }
 
     private boolean settled(int x, int y, int z, long ackedSequence) {

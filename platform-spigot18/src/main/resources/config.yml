@@ -159,6 +159,17 @@ checks:
     threshold: 2.5
     decay: 0.5
     margin: 5.0
+  # KeepSprintA: a 1.8.9 client that hits a player while sprinting loses 40 % of its horizontal motion in that tick
+  # (x0.6). Judged per sprinting hit in open air on a plain floor (not ice or slime); hits right after the server may
+  # have echoed a stopped sprint back to the client are skipped. `margin` is the blocks of kept motion beyond the
+  # vanilla slowdown that still pass (0.02 hides retained factors below about x0.75). A failed hit adds 1-2, a
+  # passed one removes `decay`. See docs/checks/keepsprint.md.
+  KeepSprintA:  # kept its speed after a sprinting hit
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.25
+    margin: 0.02
 
 alerts:
   # Minimum time between two chat alerts for the same player and check; 0 = every failed attack is shown.

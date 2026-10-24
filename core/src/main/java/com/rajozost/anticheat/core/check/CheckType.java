@@ -42,7 +42,9 @@ public enum CheckType {
     AUTOCLICKER_A("AutoClicker", "A", "clicks faster than the allowed rate"),
     AUTOCLICKER_B("AutoClicker", "B", "clicks spaced by a program: slow gaps never come in pairs"),
     AUTOCLICKER_C("AutoClicker", "C", "clicks far faster than a human for half a second"),
-    INVENTORY_WALK_A("InventoryWalk", "A", "moved as if walking while an inventory was open");
+    INVENTORY_WALK_A("InventoryWalk", "A", "moved as if walking while an inventory was open"),
+    /** After a sprinting hit on a player, the move kept more than the vanilla 60% of the horizontal motion. */
+    KEEPSPRINT_A("KeepSprint", "A", "kept its speed after a sprinting hit");
 
     private final String family;
     private final String letter;

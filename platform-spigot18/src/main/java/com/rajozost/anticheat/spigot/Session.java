@@ -14,6 +14,7 @@ import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
+import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.shield.PlayerEntities;
@@ -45,6 +46,7 @@ public final class Session {
     private volatile LagChecks lagChecks;
     private volatile InventoryChecks inventoryChecks;
     private volatile VelocityChecks velocityChecks;
+    private volatile KeepSprintChecks keepSprintChecks;
     private volatile AutoClickerChecks autoClickerChecks;
     private final BlockSync blockSync = new BlockSync();
     private final CameraWatch camera = new CameraWatch();
@@ -148,6 +150,15 @@ public final class Session {
 
     void setVelocityChecks(VelocityChecks checks) {
         this.velocityChecks = checks;
+    }
+
+    /** KeepSprintA on this connection (judged on the main thread), or null when the client is not a native 1.8 client. */
+    public KeepSprintChecks keepSprintChecks() {
+        return keepSprintChecks;
+    }
+
+    void setKeepSprintChecks(KeepSprintChecks checks) {
+        this.keepSprintChecks = checks;
     }
 
     /** AutoClickerA/B/C on this connection, or null when the client is not a native 1.8 client. */

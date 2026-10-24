@@ -41,6 +41,8 @@ public final class PlayerContext implements ConnectionEvents {
     private static final int DIG_START = 0;
     private static final int DIG_ABORT = 1;
     private static final int DIG_FINISH = 2;
+    /** {@code C07} action when the client stops using an item (sword block, bow, food). */
+    private static final int DIG_RELEASE_USE_ITEM = 5;
     /** C08 face of an item use without a block; it does not swing. */
     private static final int USE_ITEM_FACE = 255;
     /** blockHitDelay (5) plus one tick of packet order slack. */
@@ -60,6 +62,7 @@ public final class PlayerContext implements ConnectionEvents {
     private final CopyOnWriteArrayList<AttackListener> attackListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<TickListener> tickListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<TransactionListener> transactionListeners = new CopyOnWriteArrayList<>();
+    private final CopyOnWriteArrayList<FlagListener> flagListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<MotionListener> motionListeners = new CopyOnWriteArrayList<>();
 
     // Attacks waiting for the end of their tick, with their packet order facts.
@@ -155,6 +158,33 @@ public final class PlayerContext implements ConnectionEvents {
         void onServerEffect(PlayerContext player, int effectId, int amplifier);
     }
 
+    /**
+     * Receives every client packet after which the server may change this player's own entity flags (sneaking,
+     * sprinting, using an item), on arrival: {@code latency().sentSequence()} is the transaction written before it.
+     * The server echoes a changed flag byte to the player itself ({@code S1C}, {@code sendToTrackingAndSelf}), which
+     * overwrites the client's own sprint flag with the server's. An attack counts too: a sprinting hit that deals
+     * damage makes the server stop the player's sprint itself ({@code EntityHuman.attack}).
+     */
+    public interface FlagListener {
+        /** {@code target}: the attacked entity for {@link FlagCause#ATTACK}, otherwise -1. */
+        void onFlagPacket(PlayerContext player, FlagCause cause, int target);
+    }
+
+    /** What may have changed the server's flags; see {@link FlagListener}. */
+    public enum FlagCause {
+        ATTACK, START_SPRINTING, STOP_SPRINTING, SNEAKING, USE_ITEM, RELEASE_ITEM, HELD_ITEM
+    }
+
+    public void addFlagListener(FlagListener listener) {
+        flagListeners.add(listener);
+    }
+
+    private void flagPacket(FlagCause cause, int target) {
+        for (FlagListener listener : flagListeners) {
+            listener.onFlagPacket(this, cause, target);
+        }
+    }
+
     public void addMotionListener(MotionListener listener) {
         motionListeners.add(listener);
     }
@@ -223,6 +253,7 @@ public final class PlayerContext implements ConnectionEvents {
         boolean swung = swingArmed;
         swingArmed = false;
         attacksThisTick++;
+        flagPacket(FlagCause.ATTACK, entityId);
         if (!swung) {
             // 1.8.9 clickMouse() sends C0A directly before every C02. Recorded as a fact for KillAura checks.
             attacksWithoutSwing++;
@@ -260,6 +291,8 @@ public final class PlayerContext implements ConnectionEvents {
             digging = true;
         } else if (action == DIG_ABORT || action == DIG_FINISH) {
             digging = false;
+        } else if (action == DIG_RELEASE_USE_ITEM) {
+            flagPacket(FlagCause.RELEASE_ITEM, -1);
         }
     }
 
@@ -267,6 +300,8 @@ public final class PlayerContext implements ConnectionEvents {
     public void clientBlockPlace(long nanos, int face) {
         if (face != USE_ITEM_FACE) {
             placeSwingPending = true;
+        } else {
+            flagPacket(FlagCause.USE_ITEM, -1);
         }
     }
 
@@ -280,6 +315,13 @@ public final class PlayerContext implements ConnectionEvents {
         }
         self.onEntityAction(action, ACTION_START_SNEAKING, ACTION_STOP_SNEAKING,
                 ACTION_START_SPRINTING, ACTION_STOP_SPRINTING);
+        if (action == ACTION_START_SPRINTING) {
+            flagPacket(FlagCause.START_SPRINTING, -1);
+        } else if (action == ACTION_STOP_SPRINTING) {
+            flagPacket(FlagCause.STOP_SPRINTING, -1);
+        } else if (action == ACTION_START_SNEAKING || action == ACTION_STOP_SNEAKING) {
+            flagPacket(FlagCause.SNEAKING, -1);
+        }
     }
 
     @Override
@@ -573,6 +615,8 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void clientHeldItemChange(long nanos, int slot) {
+        // Switching items stops an item use on the server.
+        flagPacket(FlagCause.HELD_ITEM, -1);
     }
 
     @Override
