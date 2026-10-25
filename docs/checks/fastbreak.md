@@ -77,10 +77,11 @@ Bravo1, 2026-10-25, ~15 ms, FastMine (corpus, `fastbreak-*`):
 | fastmine-1.2-250ms | 1.2, 250 ms | iron and wooden pickaxe / stone | 18 | 18 | 7 (8), 19 (23) |
 | fastmine-1.0-0ms | 1.0, 0 ms | iron pickaxe / stone | 30 | 26 | 8 with 1-4 delay ticks skipped |
 | fastmine-1.0-150ms | 1.0, 150 ms | iron pickaxe / stone | 36 | 24 | 8 with 1 delay tick skipped (x1.07) |
+| fastmine-1.5-100ms-eff5 | 1.5, 100 ms | diamond pickaxe Eff V / stone | 96 | 75 | 2 (2): speed rounds away, 2-3 delay ticks skipped |
 
 Every cheat trace is confirmed from its second or third break. The passed breaks in the 1.0 traces were the first
 after a pause, where no delay was skipped.
 
 Legit (0 failures): Efficiency V diamond pickaxe on stone (4 breaks of 2 ticks), mining while jumping (2), slot switch
-right before breaks (14). Only 20 legit breaks so far, none with Haste, hand, shovel, axe or lag; three uploaded traces
-(FastMine 1.5/100 Eff V, legit all tools, legit with Clumsy) held no digging and are in `traces/unusable/`.
+right before breaks (14). Only 20 legit breaks so far, none with Haste, hand, shovel, axe or lag; two uploaded traces
+(legit all tools, legit with Clumsy) held no digging and are in `traces/unusable/`.

@@ -73,3 +73,4 @@ fastbreak-fastmine-1.0-150ms.actrace	cheat	FastBreakA	FastMine speed 1.0, break 
 fastbreak-legit-eff5.actrace	legit	-	legit, diamond pickaxe Efficiency V on stone (Trace6): 4 breaks of 2 ticks
 fastbreak-legit-jump.actrace	legit	-	legit mining while jumping / towering (Trace7): 2 timed breaks
 fastbreak-legit-slotswitch.actrace	legit	-	legit, hotbar slot changed right before breaks (Trace9): 14 breaks
+fastbreak-fastmine-1.5-100ms-eff5.actrace	cheat	FastBreakA	FastMine speed 1.5, break delay 100 (Trace4 retake), diamond pickaxe Eff V on stone: 2 ticks per block as vanilla, but START 3 ticks after FINISH (vanilla 6); 75/96 fail
