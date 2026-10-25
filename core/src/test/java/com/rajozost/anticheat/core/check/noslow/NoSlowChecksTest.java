@@ -8,8 +8,10 @@ import com.rajozost.anticheat.geometry.VanillaMath;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.PriorityQueue;
 import java.util.Random;
 import java.util.Set;
@@ -108,8 +110,8 @@ class NoSlowChecksTest {
         }
         // Downlink indices before which the server's "finished eating" (S19, then S2F) arrives.
         Set<Integer> finishes = new HashSet<>();
-        // Downlink indices before which an S2F for the held slot arrives (the sword lost durability on a hit).
-        Set<Integer> handUpdates = new HashSet<>();
+        // Downlink indices before which an S2F for a hotbar slot arrives (the sword lost durability on a hit).
+        Map<Integer, Integer> handUpdates = new HashMap<>();
 
         double x = 0;
         double y = GROUND;
@@ -131,6 +133,9 @@ class NoSlowChecksTest {
         boolean serverUsing = false;
         boolean eating = false;
         int useTicks = 0;
+        int slot = HOTBAR_SLOT;
+        // Minecraft.runTick sends C09 from updateController, at the start of the tick after the slot changed.
+        int pendingSlot = -1;
         for (long ct = 17 * MS; ct < end; ct += TICK) {
             List<Runnable> out = new ArrayList<>();
             while (next < downlink.size() && downlink.get(next)[0] <= ct) {
@@ -139,7 +144,8 @@ class NoSlowChecksTest {
                     serverUsing = false;
                     eating = false;
                 }
-                if (handUpdates.remove(next) && using && client == Client.VANILLA) {
+                Integer updated = handUpdates.remove(next);
+                if (updated != null && updated == slot && using && client == Client.VANILLA) {
                     // The stack in hand was replaced: the client stops using it without a C07 and, with the key
                     // still held, uses it again below.
                     using = false;
@@ -155,10 +161,25 @@ class NoSlowChecksTest {
             yaw += (float) (rnd.nextGaussian() * 15);
             int forward = rnd.nextInt(10) == 0 ? 0 : 1;
             int strafe = rnd.nextInt(3) - 1;
+            if (pendingSlot >= 0) {
+                int c09 = pendingSlot;
+                out.add(() -> ctx.clientHeldItemChange(0, c09));
+                pendingSlot = -1;
+            }
             // Minecraft.runTick: release or clicks, never both; attacks before the use key.
             if (using) {
                 useTicks++;
-                if (!eating && rnd.nextInt(25) == 0) {
+                if (rnd.nextInt(60) == 0) {
+                    // A number key or the wheel: EntityPlayer.onUpdate sees another stack in hand and stops using it
+                    // before this tick's move, without a C07; the C09 follows in the next tick.
+                    slot = HOTBAR_SLOT + 1 - slot;
+                    pendingSlot = slot;
+                    // The server stops eating too: no "finished" follows.
+                    finishes.clear();
+                    using = false;
+                    serverUsing = false;
+                    eating = false;
+                } else if (!eating && rnd.nextInt(25) == 0) {
                     using = false;
                     if (client != Client.NO_ITEM_RELEASE) {
                         serverUsing = false;
@@ -172,9 +193,10 @@ class NoSlowChecksTest {
                     // The server damages the sword in the tick that handles the hit and sends the new stack.
                     long update = arrive + TICK;
                     int idx = (int) ((update - MS + TICK - 1) / TICK);
+                    int hit = slot;
                     if (idx < downlink.size()) {
-                        handUpdates.add(idx);
-                        wire.add(new Event(update, order[0]++, () -> ctx.serverSetSlot(0, 0, 36 + HOTBAR_SLOT)));
+                        handUpdates.put(idx, hit);
+                        wire.add(new Event(update, order[0]++, () -> ctx.serverSetSlot(0, 0, 36 + hit)));
                     }
                     if (sprinting) {
                         mx *= 0.6D;
@@ -196,10 +218,11 @@ class NoSlowChecksTest {
                         // The server handles the C08 in its next tick and finishes 32 ticks later.
                         long finish = arrive + 33 * TICK;
                         int idx = (int) ((finish - MS + TICK - 1) / TICK);
+                        int eaten = slot;
                         if (idx < downlink.size()) {
                             finishes.add(idx);
                             wire.add(new Event(finish, order[0]++,
-                                    () -> ctx.serverSetSlot(0, 0, 36 + HOTBAR_SLOT)));
+                                    () -> ctx.serverSetSlot(0, 0, 36 + eaten)));
                         }
                     }
                 }
@@ -292,7 +315,8 @@ class NoSlowChecksTest {
         for (int[] n : networks) {
             for (long seed = 1; seed <= 20; seed++) {
                 Result r = simulate(seed, 60, Client.VANILLA, n[0], n[1]);
-                assertTrue(r.judged > 100, "too few ticks judged: " + r.judged);
+                // At 150+250 ms most uses race a server update; slot switches end some more.
+                assertTrue(r.judged > 50, "too few ticks judged: " + r.judged);
                 assertEquals(0, r.failed, "net " + n[0] + "+" + n[1] + " seed " + seed + ": " + r.details);
             }
         }

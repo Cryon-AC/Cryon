@@ -45,6 +45,12 @@ import java.util.function.Supplier;
  * a player within reach of the boxes. Movement speed not explained by Speed effects (plugins, a trace started
  * mid-session) is learned from plain ground moves without an item in use.
  *
+ * <h2>Slot changes</h2>
+ * A number key or the mouse wheel changes the slot during {@code runTick}'s input; {@code EntityPlayer.onUpdate} then
+ * sees another stack in hand and stops using the item before that tick's move, but the {@code C09} is only sent by
+ * {@code updateController} at the start of the next tick, after the move's flying packet. So each tick is judged
+ * only once the next flying packet arrived without a {@code C09} to another slot before it.
+ *
  * <h2>Threads</h2>
  * Judgements are made on the network thread and queued; {@link #drain} runs them through the {@link MotionView} and
  * the buffer on the main thread, in order.
@@ -126,8 +132,13 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
     private boolean crowdFound;
     private final Consumer<TrackedPlayer> crowdTest = this::testCrowd;
 
+    /** The last tick's judgement, queued when the next flying packet shows no slot change came before it. */
+    private Judgement pending;
+    private int pendingSlot;
+
     private long uses;
     private long unknownUses;
+    private long switchedTicks;
     private long racedUses;
     private long reusesWhileUsing;
     private long sprintsWhileUsing;
@@ -190,6 +201,10 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
         if (cause == PlayerContext.FlagCause.ATTACK && judgedKind(useKind)) {
             // A 1.8.9 client drops every attack click while it uses an item (Minecraft.runTick): it released first.
             attacksWhileUsing++;
+        } else if (cause == PlayerContext.FlagCause.HELD_ITEM && pending != null && player.heldSlot() != pendingSlot) {
+            // The client switched slots in the tick of the pending move and stopped using its item before it.
+            pending = null;
+            switchedTicks++;
         } else if (cause == PlayerContext.FlagCause.START_SPRINTING && surelyUsing(player.latency().ackedSequence())) {
             // onLivingUpdate never starts a sprint while an item is in use: NoItemRelease after its unsent release.
             sprintsWhileUsing++;
@@ -233,6 +248,10 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
+        if (pending != null) {
+            enqueue(pending);
+            pending = null;
+        }
         SelfState self = player.self();
         long acked = player.latency().ackedSequence();
 
@@ -400,8 +419,12 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
         String detail = excess <= 0.0D ? null : String.format("moved %.3f using %s, vanilla at most %.3f + %.4f "
                         + "input (%s, input %.4f = x%.1f)", Math.sqrt(dx * dx + dz * dz), kindName(useKind),
                 Math.sqrt(bx * bx + bz * bz), allowed, prevOnGround ? "ground" : "air", input, input / allowed);
-        Judgement j = new Judgement(excess, detail, box, ppOnGround, ppX, ppY, ppZ, acked, player.uuid(),
+        pending = new Judgement(excess, detail, box, ppOnGround, ppX, ppY, ppZ, acked, player.uuid(),
                 player.name(), player.latency().medianRttNanos());
+        pendingSlot = player.heldSlot();
+    }
+
+    private void enqueue(Judgement j) {
         synchronized (queue) {
             if (queue.size() == MAX_QUEUED) {
                 queue.removeFirst();
@@ -516,6 +539,11 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
     /** Uses not judged because a server packet that ends them was still on its way to the client. */
     public long racedUses() {
         return racedUses;
+    }
+
+    /** Ticks in use not judged because the client switched slots in them (its C09 follows the move). */
+    public long switchedTicks() {
+        return switchedTicks;
     }
 
     /** Item uses that arrived while the last one should still be in use (NoItemRelease, autoblock). */

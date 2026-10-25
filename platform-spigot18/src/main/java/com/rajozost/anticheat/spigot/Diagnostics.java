@@ -252,10 +252,11 @@ final class Diagnostics implements CommandExecutor {
         NoSlowChecks noSlow = session.noSlowChecks();
         if (noSlow != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" NoSlowA %d item uses (%d ticks in use), %d judged (%d "
-                            + "passed), %d failed / %d flags (buffer %.2f), most +%.3f; %d unknown, %d raced; while "
-                            + "using: %d attacks, %d new uses, %d sprint starts",
+                            + "passed), %d failed / %d flags (buffer %.2f), most +%.3f; %d unknown, %d raced, %d slot "
+                            + "switches; while using: %d attacks, %d new uses, %d sprint starts",
                     noSlow.uses(), noSlow.usingTicks(), noSlow.judged(), noSlow.passes(), noSlow.failures(),
                     noSlow.violations(), noSlow.buffer(), noSlow.maxExcess(), noSlow.unknownUses(), noSlow.racedUses(),
+                    noSlow.switchedTicks(),
                     noSlow.attacksWhileUsing(), noSlow.reusesWhileUsing(), noSlow.sprintsWhileUsing()));
         }
         KnockbackDelayChecks knockbackDelay = session.knockbackDelayChecks();

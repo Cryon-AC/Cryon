@@ -59,3 +59,4 @@ keepsprint-slinky-trace6.actrace	legit	-	legit, sprint key held, no W-tap (Trace
 knockbackdelay-slinky-200ms.actrace	cheat	KnockbackDelayA,KnockbackDelayB	Slinky Knockback Delay, Max delay 200 ms, Chance 100 (Trace1, 2026-10-24), 27 knockbacks, 24 held 182-207 ms; 17 ms
 knockbackdelay-slinky-500ms.actrace	cheat	KnockbackDelayA,KnockbackDelayB	Slinky Knockback Delay, Max delay 500 ms (Trace2), 35 knockbacks, 25 held ~500 ms (the rest fell inside a running hold); 19 ms
 knockbackdelay-slinky-25ms.actrace	cheat	KnockbackDelayB	Slinky Knockback Delay, Max delay 25 ms (Trace3, assumed from the measured onsets of 6-45 ms, median 25), 63 knockbacks; 18 ms
+noslow-bow-switch-legit.actrace	legit	-	legit bow, drawn and switched to another slot without shooting (2026-10-25), 43 uses; NoSlowA before the fix: 22 failed ticks, all switch ticks
