@@ -83,10 +83,32 @@ public final class CheckService implements ViolationSink {
 
     // ---- configuration (main thread) ------------------------------------------------------------------------------
 
+    /**
+     * Margins whose default changed after release ({check, old default}). saveDefaultConfig never overwrites an
+     * existing config.yml, so a file still holding the old default gets the new one.
+     */
+    private static final Object[][] RETIRED_MARGINS = {
+            {CheckType.NOSLOW_A, 0.01D},
+    };
+
     void load() {
         plugin.saveDefaultConfig();
         plugin.reloadConfig();
         FileConfiguration file = plugin.getConfig();
+        boolean migrated = false;
+        for (Object[] retired : RETIRED_MARGINS) {
+            CheckType type = (CheckType) retired[0];
+            String path = "checks." + type.id() + ".margin";
+            if (file.isSet(path) && file.getDouble(path) == (Double) retired[1]) {
+                double now = CheckConfig.defaultSettings(type).margin;
+                file.set(path, now);
+                migrated = true;
+                plugin.getLogger().info("config.yml: " + path + " was the old default " + retired[1] + ", now " + now);
+            }
+        }
+        if (migrated) {
+            save();
+        }
         CheckConfig next = CheckConfig.defaults();
         for (CheckType type : CheckType.values()) {
             ConfigurationSection s = file.getConfigurationSection("checks." + type.id());

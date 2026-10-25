@@ -57,9 +57,10 @@ public final class CheckConfig {
 
     /**
      * NoSlowA judges ticks with an item in use: decay is per passed tick, margin is the blocks of input beyond the
-     * slowed vanilla input that still pass. See {@code docs/checks/noslow.md}.
+     * slowed vanilla input that still pass. 0: the model's float tolerance (0.002) is the only slack; legit traces
+     * peak 0.0003 below it. See {@code docs/checks/noslow.md}.
      */
-    public static final CheckSettings NOSLOW_A_SETTINGS = new CheckSettings(true, true, 6.0D, 0.25D, 0.01D);
+    public static final CheckSettings NOSLOW_A_SETTINGS = new CheckSettings(true, true, 6.0D, 0.25D, 0.0D);
 
     /**
      * KnockbackDelayA judges every knockback whose two neighbouring answers arrived: decay is per knockback that was
