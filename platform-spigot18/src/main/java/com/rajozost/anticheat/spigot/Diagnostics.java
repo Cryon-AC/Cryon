@@ -277,6 +277,11 @@ final class Diagnostics implements CommandExecutor {
                             + "flick %.1f deg (%.1f deg with the flicked ray missing); %d failed / %d flags (buffer %.2f)",
                     knockbackDisplace.judged(), knockbackDisplace.maxFlick(), knockbackDisplace.maxMissedFlick(),
                     knockbackDisplace.failures(), knockbackDisplace.violations(), knockbackDisplace.buffer()));
+            sender.sendMessage(ChatColor.GRAY + String.format(" KnockbackDisplaceB (turned yaw held before the hit) %d "
+                            + "failed / %d flags (buffer %.2f)",
+                    knockbackDisplace.failures(CheckType.KNOCKBACK_DISPLACE_B),
+                    knockbackDisplace.violations(CheckType.KNOCKBACK_DISPLACE_B),
+                    knockbackDisplace.buffer(CheckType.KNOCKBACK_DISPLACE_B)));
         }
         FastBreakChecks fastBreak = session.fastBreakChecks();
         if (fastBreak != null) {

@@ -53,6 +53,8 @@ public enum CheckType {
     KNOCKBACK_DELAY_B("KnockbackDelay", "B", "held its own knockback back a little, every time"),
     /** The yaw the server knocks the target back with was turned away for just the hit and turned back after. */
     KNOCKBACK_DISPLACE_A("KnockbackDisplace", "A", "turned its yaw away only for the hit"),
+    /** As KnockbackDisplaceA, with the turned yaw held for 2-10 ticks before the hit (Vape HitFlick). */
+    KNOCKBACK_DISPLACE_B("KnockbackDisplace", "B", "held its yaw turned away until the hit"),
     /** A block finished before the ticks since its START could have broken it with the held item (FastMine). */
     FASTBREAK_A("FastBreak", "A", "broke a block faster than its hardness and tool allow");
 

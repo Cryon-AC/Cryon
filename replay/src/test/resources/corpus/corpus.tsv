@@ -59,3 +59,10 @@ keepsprint-slinky-trace6.actrace	legit	-	legit, sprint key held, no W-tap (Trace
 knockbackdelay-slinky-200ms.actrace	cheat	KnockbackDelayA,KnockbackDelayB	Slinky Knockback Delay, Max delay 200 ms, Chance 100 (Trace1, 2026-10-24), 27 knockbacks, 24 held 182-207 ms; 17 ms
 knockbackdelay-slinky-500ms.actrace	cheat	KnockbackDelayA,KnockbackDelayB	Slinky Knockback Delay, Max delay 500 ms (Trace2), 35 knockbacks, 25 held ~500 ms (the rest fell inside a running hold); 19 ms
 knockbackdelay-slinky-25ms.actrace	cheat	KnockbackDelayB	Slinky Knockback Delay, Max delay 25 ms (Trace3, assumed from the measured onsets of 6-45 ms, median 25), 63 knockbacks; 18 ms
+hitflick-vape-angle90.actrace	cheat	KnockbackDisplaceB	Vape v4 HitFlick, Angle 90, Flick delay 0, no randomize/strafe invert/blink (Trace1, 2026-10-25), 39 hits, 22 ms; yaw turned ~88 deg with pitch 0 two ticks before each hit
+hitflick-vape-angle90-delay200.actrace	cheat	KnockbackDisplaceB	Vape v4 HitFlick, Angle 90, Flick delay 200 (Trace2), 38 hits, 16 ms; turned yaw held 3 ticks
+hitflick-vape-angle90-blink.actrace	cheat	KnockbackDisplaceB	Vape v4 HitFlick, Angle 90, Blink on (Trace3), 65 hits, 22 ms; flick packets flushed in one burst with the attack
+hitflick-vape-angle180.actrace	cheat	KnockbackDisplaceB	Vape v4 HitFlick, Angle 180 pull (Trace4), 43 hits, 18 ms; turns on through 360 deg back to the aim
+knockbackdelay-vape-200-250.actrace	cheat	KnockbackDelayA	Vape v4 Knockback Delay, Chance 100, Air/Ground delay 200-250 (Trace5), 46 knockbacks, 21 held 213-294 ms; 21 ms
+knockbackdelay-vape-25-75.actrace	cheat	KnockbackDelayA,KnockbackDelayB	Vape v4 Knockback Delay, Chance 100, delay 25-75 (Trace6), 35 knockbacks, 30 held 58-120 ms; 15 ms
+knockbackdelay-vape-0-50.actrace	cheat	KnockbackDelayA,KnockbackDelayB	Vape v4 Knockback Delay, Chance 100, delay 0-50 (Trace7), 34 knockbacks, 28 held 12-147 ms; 15 ms

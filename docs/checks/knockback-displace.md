@@ -1,4 +1,4 @@
-# KnockbackDisplace: KnockbackDisplaceA
+# KnockbackDisplace: KnockbackDisplaceA, KnockbackDisplaceB
 
 Code: `core/.../check/knockbackdisplace/KnockbackDisplaceChecks`; judged on the network thread from `AttackListener`
 and `TickListener`.
@@ -27,6 +27,17 @@ Ticks in which the server may have set the rotation (`S08`, respawn) or the came
 A Displace that sends its turned yaw as an extra `C05` inside the tick shows the same pattern (that packet counts as a
 tick here). Every other evaluated hit on a player passes.
 
+## KnockbackDisplaceB: a held flick
+
+Vape v4 HitFlick (Angle 0-360, Flick delay 0-2000 ms, Randomize offset, Strafe invert, Blink) does not flick in the
+hit's tick: it turns the yaw 2-3 ticks before the hit (with a sprint reset in between), holds it and returns in the
+hit's tick. KnockbackDisplaceA compares with the tick before, which already has the turned yaw, so it never fired.
+
+KnockbackDisplaceB walks back from the hit while the yaw stays within 20 deg of the hit's yaw (at most 10 ticks) and
+takes the first yaw further back as the yaw before the flick. The three conditions above then apply unchanged. A
+flick held 1 tick is KnockbackDisplaceA's, one held 2-10 ticks KnockbackDisplaceB's. Same buffer and defaults
+(threshold 2.5, decay 0.05, margin 40).
+
 ## Buffer
 
 A failure adds `1 + min(1, (flick - margin) / 45)`, a passed hit removes `decay`. Defaults: threshold 2.5, decay 0.05,
@@ -48,6 +59,17 @@ Synthetic (`KnockbackDisplaceChecksTest`, target 2 blocks ahead): angles 45, 60,
 hit; 70 deg on every 4th hit is confirmed; vanilla aiming jitter, a fast 60 deg/tick turn onto the target and a 35 deg
 flick pass.
 
+Vape v4 HitFlick (Bravo1, 2026-10-25, corpus), failures / confirmed:
+
+| Trace | Hits | Largest flick | KnockbackDisplaceA | KnockbackDisplaceB |
+|-------|-----:|--------------:|-------------------:|-------------------:|
+| hitflick-vape-angle90 | 39 | 86.1 deg | 0 / 0 | 34 / 33 |
+| hitflick-vape-angle90-delay200 | 38 | 88.0 deg | 0 / 0 | 37 / 36 |
+| hitflick-vape-angle90-blink | 65 | 86.3 deg | 0 / 0 | 50 / 49 |
+| hitflick-vape-angle180 | 43 | 177.2 deg | 0 / 0 | 28 / 27 |
+
+KnockbackDisplaceB has 0 failures on every legit trace in the corpus and in `/mnt/project-files/traces`.
+
 ## Known false-positive risks
 
 - A legit flick of 40+ deg away and back within two ticks around a hit while the flicked ray misses (the closest seen
@@ -55,10 +77,12 @@ flick pass.
 
 ## Not detected
 
-- Angles under `margin` (Slinky's minimum is 45).
+- Angles under `margin` (Slinky's minimum is 45; Vape Angle under ~40 or near 360).
+- A flick held more than 10 ticks (~500 ms) before the hit.
 - A displaced yaw whose ray still hits the target (very close targets with small angles); its knockback barely
   changes.
 
 ## Still needed
 
-Slinky Knockback Displace traces per direction and angle, and Vape v4 Knockback Displace (settings to follow).
+Slinky Knockback Displace traces per direction and angle; Vape HitFlick with Randomize offset, Strafe invert and
+Angle 270.

@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.check.knockbackdisplace;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckType;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -65,6 +66,42 @@ class KnockbackDisplaceChecksTest {
             assertTrue(c.checks.violations() > 0, angle + ": " + c.failures);
             assertEquals(60, c.checks.failures(), angle + " deg");
         }
+    }
+
+    @Test
+    void heldFlickFailsKnockbackDisplaceB() {
+        // Vape HitFlick: the turned yaw (pitch 0) is sent 2-3 ticks before the hit and the real one in the hit's tick.
+        for (int hold : new int[]{2, 3, 6}) {
+            Client c = new Client();
+            Random rnd = new Random(hold);
+            for (int i = 0; i < 40; i++) {
+                float aim = (float) (rnd.nextGaussian() * 3.0D);
+                c.tick(aim);
+                for (int k = 0; k < hold; k++) {
+                    c.tick(aim + 88.0F + (float) (rnd.nextGaussian() * 4.0D));
+                }
+                c.attack();
+                c.tick(aim);
+            }
+            assertEquals(0, c.checks.failures(), hold + " ticks: KnockbackDisplaceA");
+            assertTrue(c.checks.violations(CheckType.KNOCKBACK_DISPLACE_B) > 0, hold + " ticks: " + c.failures);
+            assertEquals(40, c.checks.failures(CheckType.KNOCKBACK_DISPLACE_B), hold + " ticks");
+        }
+    }
+
+    @Test
+    void lookingAwayForLongPasses() {
+        // Looking elsewhere for a second, then turning back onto the target and hitting at once (mouse delay fix).
+        Client c = new Client();
+        for (int i = 0; i < 30; i++) {
+            c.tick(0.0F);
+            for (int k = 0; k < 20; k++) {
+                c.tick(90.0F);
+            }
+            c.attack();
+            c.tick(0.0F);
+        }
+        assertEquals(0, c.checks.failures(CheckType.KNOCKBACK_DISPLACE_B), c.failures.toString());
     }
 
     @Test

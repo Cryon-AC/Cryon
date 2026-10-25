@@ -176,13 +176,16 @@ public final class TraceReport {
             System.out.printf("knockback: KnockbackDelayA %d knockbacks judged, %d held (longest %.0f ms), connection "
                             + "otherwise %.2f%%, failed %d / violations %d; KnockbackDelayB %d held 15+ ms, failed %d / violations %d; "
                             + "KnockbackDisplaceA %d hits judged, largest "
-                            + "returned flick %.1f deg (%.1f deg with the flicked ray missing), failed %d / violations %d%n",
+                            + "returned flick %.1f deg (%.1f deg with the flicked ray missing), failed %d / violations %d; KnockbackDisplaceB failed %d / "
+                            + "violations %d%n",
                     knockbackDelay.judged(), knockbackDelay.delayed(), knockbackDelay.maxOnsetMs(),
                     100.0D * knockbackDelay.baselineShare(), knockbackDelay.failures(), knockbackDelay.violations(),
                     knockbackDelay.slowed(), knockbackDelay.failures(CheckType.KNOCKBACK_DELAY_B),
                     knockbackDelay.violations(CheckType.KNOCKBACK_DELAY_B),
                     knockbackDisplace.judged(), knockbackDisplace.maxFlick(), knockbackDisplace.maxMissedFlick(),
-                    knockbackDisplace.failures(), knockbackDisplace.violations());
+                    knockbackDisplace.failures(), knockbackDisplace.violations(),
+                    knockbackDisplace.failures(CheckType.KNOCKBACK_DISPLACE_B),
+                    knockbackDisplace.violations(CheckType.KNOCKBACK_DISPLACE_B));
             System.out.printf("blocks: FastBreakA %d breaks timed (traces before 2026-10-25 carry no dug blocks), "
                             + "fastest failed x%.2f, failed %d / violations %d%n", fastBreak.judged(),
                     fastBreak.maxSpeed(), fastBreak.failures(), fastBreak.violations());

@@ -211,6 +211,14 @@ checks:
     threshold: 2.5
     decay: 0.05
     margin: 40.0
+  # KnockbackDisplaceB: as KnockbackDisplaceA, but the turned yaw was held 2-10 ticks before the hit (within 20 deg of
+  # the hit's yaw) and returned in the hit's tick, as Vape HitFlick does. Same `margin` in degrees.
+  KnockbackDisplaceB:  # held its yaw turned away until the hit
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 40.0
   # FastBreakA: from START to FINISH, every client tick may add at most the block's vanilla damage per tick for the held
   # tool (Efficiency, Haste, Mining Fatigue, in the air /5), after the 5-tick break delay that follows each break. A
   # break fails when that damage is below 1 / (1 + margin), i.e. faster than (1 + margin) times vanilla. A passed break

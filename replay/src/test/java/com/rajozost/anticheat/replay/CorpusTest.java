@@ -189,7 +189,7 @@ class CorpusTest {
                         knockbackDelay.delayed(), knockbackDelay.slowed(), knockbackDelay.maxOnsetMs()));
             } else if (KnockbackDisplaceChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d hits, max flick %.1f, missed %.1f)", t.id(),
-                        knockbackDisplace.failures(), knockbackDisplace.violations(), knockbackDisplace.judged(),
+                        knockbackDisplace.failures(t), knockbackDisplace.violations(t), knockbackDisplace.judged(),
                         knockbackDisplace.maxFlick(), knockbackDisplace.maxMissedFlick()));
             } else if (FastBreakChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d breaks, max x%.2f)", t.id(), fastBreak.failures(),
@@ -222,7 +222,7 @@ class CorpusTest {
                         : KeepSprintChecks.judges(t) ? keepSprint.failures()
                         : NoSlowChecks.judges(t) ? noSlow.failures()
                         : KnockbackDelayChecks.judges(t) ? knockbackDelay.failures(t)
-                        : KnockbackDisplaceChecks.judges(t) ? knockbackDisplace.failures()
+                        : KnockbackDisplaceChecks.judges(t) ? knockbackDisplace.failures(t)
                         : FastBreakChecks.judges(t) ? fastBreak.failures()
                         : AutoClickerChecks.judges(t) ? clicker.failures(t) : checks.failedAttacks(t);
                 assertEquals(0, failed, t.id() + " failed legit play");
@@ -238,7 +238,7 @@ class CorpusTest {
                         : KeepSprintChecks.judges(t) ? keepSprint.violations()
                         : NoSlowChecks.judges(t) ? noSlow.violations()
                         : KnockbackDelayChecks.judges(t) ? knockbackDelay.violations(t)
-                        : KnockbackDisplaceChecks.judges(t) ? knockbackDisplace.violations()
+                        : KnockbackDisplaceChecks.judges(t) ? knockbackDisplace.violations(t)
                         : FastBreakChecks.judges(t) ? fastBreak.violations()
                         : AutoClickerChecks.judges(t) ? clicker.violations(t) : checks.violations(t);
                 assertTrue(raised > 0, t.id() + " raised no violation");

@@ -32,25 +32,36 @@ import java.util.function.Supplier;
  *   <li>the ray along the flicked yaw misses the target while another legitimate ray (the yaw after the attack) hits
  *       it. A vanilla client aims along the flicked yaw, so it cannot have hit with it.</li>
  * </ul>
- * Ticks in which the server may have set the rotation (S08, respawn) or the camera was on another entity are not
+ * <h2>KnockbackDisplaceB: a held flick</h2>
+ * Vape HitFlick turns the yaw 2-3 ticks before the hit (with a sprint reset in between), holds it and returns in the
+ * hit's tick. The yaw before the flick is then the first one further back that is more than
+ * {@value #HOLD_TOLERANCE} deg from the hit's yaw, at most {@value #MAX_HOLD_TICKS} ticks back. The same three
+ * conditions apply; a flick held for 2+ ticks fails KnockbackDisplaceB, one held for 1 tick KnockbackDisplaceA.
+ *
+ * <p>Ticks in which the server may have set the rotation (S08, respawn) or the camera was on another entity are not
  * judged. Every other evaluated attack on a player passes and removes {@code decay}.
  */
 public final class KnockbackDisplaceChecks implements AttackListener, PlayerContext.TickListener {
 
-    /** The net turn over the two ticks may be at most this share of the smaller flick. */
+    /** The net turn from before the flick to after the hit may be at most this share of the smaller flick. */
     static final double RETURN_SHARE = 0.5D;
     /** Degrees of flick beyond {@code margin} at which a failure gets the full weight of 2. */
     static final double FULL_WEIGHT_DEGREES = 45.0D;
+    /** KnockbackDisplaceB: ticks before the hit that still count as holding the turned yaw. */
+    static final double HOLD_TOLERANCE = 20.0D;
+    /** KnockbackDisplaceB: longest hold of the turned yaw before the hit, in ticks. */
+    static final int MAX_HOLD_TICKS = 10;
+    private static final int HISTORY = MAX_HOLD_TICKS + 1;
 
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
 
-    // Yaws of the last two tick-ending flying packets, and whether the server may have set them.
-    private boolean hasLast;
-    private boolean hasBefore;
-    private float lastYaw;
-    private float beforeYaw;
-    private boolean forcedLast;
+    // Yaws of the last tick-ending flying packets (newest at historyNext - 1), and whether the server may have set
+    // them or the client had no look yet.
+    private final float[] yaws = new float[HISTORY];
+    private final boolean[] usable = new boolean[HISTORY];
+    private int historyNext;
+    private int historyCount;
 
     // Attacks of the current tick.
     private boolean pending;
@@ -58,9 +69,9 @@ public final class KnockbackDisplaceChecks implements AttackListener, PlayerCont
     private boolean flickedMissed;
     private int target;
 
-    private double buffer;
-    private int violations;
-    private long failures;
+    private final double[] buffers = new double[2];
+    private final int[] violations = new int[2];
+    private final long[] failures = new long[2];
     private long judged;
     private double maxFlick;
     private double maxMissedFlick;
@@ -91,19 +102,37 @@ public final class KnockbackDisplaceChecks implements AttackListener, PlayerCont
     public void onClientTick(PlayerContext player, long nanos) {
         boolean forced = player.rotationForcedThisTick() || player.cameraAwayThisTick();
         float yaw = player.self().yaw();
-        if (pending && hasBefore && !forced && !forcedLast && attackYaw == lastYaw) {
+        if (pending && !forced && historyCount >= 2 && usable[slot(1)] && attackYaw == yaws[slot(1)]) {
             judge(player, yaw);
         }
         pending = false;
-        hasBefore = hasLast;
-        beforeYaw = lastYaw;
-        hasLast = player.self().hasLook();
-        lastYaw = yaw;
-        forcedLast = forced;
+        yaws[historyNext] = yaw;
+        usable[historyNext] = !forced && player.self().hasLook();
+        historyNext = (historyNext + 1) % HISTORY;
+        historyCount = Math.min(HISTORY, historyCount + 1);
+    }
+
+    /** Index of the yaw {@code back} ticks ago (1 = the tick before the current one). */
+    private int slot(int back) {
+        return (historyNext - back + HISTORY) % HISTORY;
     }
 
     private void judge(PlayerContext player, float yaw) {
-        CheckSettings s = config.get().get(CheckType.KNOCKBACK_DISPLACE_A);
+        // The turned yaw may have been held for some ticks before the hit (Vape HitFlick): the yaw before the flick is
+        // the first one further back that is not near the yaw of the hit.
+        int hold = 1;
+        while (hold < historyCount && usable[slot(hold + 1)]
+                && Math.abs(wrap(yaws[slot(hold + 1)] - attackYaw)) <= HOLD_TOLERANCE) {
+            hold++;
+        }
+        if (hold >= historyCount || !usable[slot(hold + 1)] || hold > MAX_HOLD_TICKS) {
+            // No held flick: judge the tick before as KnockbackDisplaceA does (a turn of at most HOLD_TOLERANCE).
+            hold = 1;
+            if (!usable[slot(2)]) {
+                return;
+            }
+        }
+        float beforeYaw = yaws[slot(hold + 1)];
         double out = wrap(attackYaw - beforeYaw);
         double back = wrap(yaw - attackYaw);
         // Away and back again: a small net turn (180 deg each way wraps to the same sign).
@@ -117,25 +146,40 @@ public final class KnockbackDisplaceChecks implements AttackListener, PlayerCont
                 maxMissedFlick = Math.max(maxMissedFlick, flick);
             }
         }
-        if (!s.enabled) {
-            return;
+        CheckType failed = hold == 1 ? CheckType.KNOCKBACK_DISPLACE_A : CheckType.KNOCKBACK_DISPLACE_B;
+        for (CheckType type : new CheckType[]{CheckType.KNOCKBACK_DISPLACE_A, CheckType.KNOCKBACK_DISPLACE_B}) {
+            CheckSettings s = config.get().get(type);
+            int i = index(type);
+            if (!s.enabled) {
+                continue;
+            }
+            if (type != failed || !returned || !flickedMissed || flick < s.margin) {
+                buffers[i] = Math.max(0.0D, buffers[i] - s.decay);
+                continue;
+            }
+            failures[i]++;
+            double weight = 1.0D + Math.min(1.0D, (flick - s.margin) / FULL_WEIGHT_DEGREES);
+            buffers[i] = Math.min(2.0D * s.threshold, buffers[i] + weight);
+            boolean confirmed = buffers[i] >= s.threshold;
+            if (confirmed) {
+                violations[i]++;
+            }
+            sink.onViolation(new Violation(type, player.uuid(), player.name(), (int) failures[i], confirmed,
+                    buffers[i], flick, String.format("hit %d with the yaw turned %.1f deg away%s and %.1f deg back "
+                                    + "(net %.1f), only for the hit", target, out,
+                            hold == 1 ? "" : " for " + hold + " ticks", back, net),
+                    player.latency().medianRttNanos()));
         }
-        if (!returned || !flickedMissed || flick < s.margin) {
-            buffer = Math.max(0.0D, buffer - s.decay);
-            return;
+    }
+
+    private static int index(CheckType type) {
+        if (type == CheckType.KNOCKBACK_DISPLACE_A) {
+            return 0;
         }
-        failures++;
-        double weight = 1.0D + Math.min(1.0D, (flick - s.margin) / FULL_WEIGHT_DEGREES);
-        buffer = Math.min(2.0D * s.threshold, buffer + weight);
-        boolean confirmed = buffer >= s.threshold;
-        if (confirmed) {
-            violations++;
+        if (type == CheckType.KNOCKBACK_DISPLACE_B) {
+            return 1;
         }
-        sink.onViolation(new Violation(CheckType.KNOCKBACK_DISPLACE_A, player.uuid(), player.name(), (int) failures,
-                confirmed, buffer, flick, String.format(
-                        "hit %d with the yaw turned %.1f deg away and %.1f deg back (net %.1f), only for the hit",
-                        target, out, back, net),
-                player.latency().medianRttNanos()));
+        throw new IllegalArgumentException(type.id() + " is not a knockback displace check");
     }
 
     /** Wraps an angle difference into [-180, 180). */
@@ -151,19 +195,34 @@ public final class KnockbackDisplaceChecks implements AttackListener, PlayerCont
 
     /** True for the checks this class judges. */
     public static boolean judges(CheckType type) {
-        return type == CheckType.KNOCKBACK_DISPLACE_A;
+        return type == CheckType.KNOCKBACK_DISPLACE_A || type == CheckType.KNOCKBACK_DISPLACE_B;
     }
 
+    /** KnockbackDisplaceA. */
     public double buffer() {
-        return buffer;
+        return buffers[0];
     }
 
+    /** KnockbackDisplaceA. */
     public int violations() {
-        return violations;
+        return violations[0];
     }
 
+    /** KnockbackDisplaceA. */
     public long failures() {
-        return failures;
+        return failures[0];
+    }
+
+    public double buffer(CheckType type) {
+        return buffers[index(type)];
+    }
+
+    public int violations(CheckType type) {
+        return violations[index(type)];
+    }
+
+    public long failures(CheckType type) {
+        return failures[index(type)];
     }
 
     /** Ticks with a hit whose flick could be judged. */

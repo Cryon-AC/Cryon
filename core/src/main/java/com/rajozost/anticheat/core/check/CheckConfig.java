@@ -83,6 +83,9 @@ public final class CheckConfig {
      */
     public static final CheckSettings FASTBREAK_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 0.05D);
 
+    /** KnockbackDisplaceB: as KnockbackDisplaceA, for a turned yaw held 2-10 ticks before the hit. */
+    public static final CheckSettings KNOCKBACK_DISPLACE_B_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 40.0D);
+
     private final Map<CheckType, CheckSettings> settings;
 
     private CheckConfig(Map<CheckType, CheckSettings> settings) {
@@ -127,6 +130,8 @@ public final class CheckConfig {
                 return KNOCKBACK_DELAY_B_SETTINGS;
             case KNOCKBACK_DISPLACE_A:
                 return KNOCKBACK_DISPLACE_A_SETTINGS;
+            case KNOCKBACK_DISPLACE_B:
+                return KNOCKBACK_DISPLACE_B_SETTINGS;
             case FASTBREAK_A:
                 return FASTBREAK_A_SETTINGS;
             default:
