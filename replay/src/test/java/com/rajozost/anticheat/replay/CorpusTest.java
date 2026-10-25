@@ -35,7 +35,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Replays every real trace in {@code corpus/corpus.tsv} through the core and the default checks. Legit traces must
  * not fail a single attack in any check (any failure is a model bug, never a threshold to raise); cheat traces must
- * raise violations in their expected checks. Only the timer traces used a timer, so no other trace may fail a timer
+ * raise violations in their expected checks, and fail no attack at all in a Reach/Hitbox check listed as {@code !ID}
+ * (the hits must not be blamed on the wrong cheat). Only the timer traces used a timer, so no other trace may fail a timer
  * check. WallA needs the world's blocks, which traces do not carry, so it is not replayed. Traces labelled
  * {@code pending} use a cheat no check can judge (FakeLag with a constant delay looks like real ping): they must
  * replay cleanly and may not fail a timer check, but other failures are allowed as the cheat may explain them.
@@ -189,7 +190,7 @@ class CorpusTest {
                         knockbackDelay.delayed(), knockbackDelay.slowed(), knockbackDelay.maxOnsetMs()));
             } else if (KnockbackDisplaceChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d hits, max flick %.1f, missed %.1f)", t.id(),
-                        knockbackDisplace.failures(), knockbackDisplace.violations(), knockbackDisplace.judged(),
+                        knockbackDisplace.failures(t), knockbackDisplace.violations(t), knockbackDisplace.judged(),
                         knockbackDisplace.maxFlick(), knockbackDisplace.maxMissedFlick()));
             } else if (FastBreakChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d breaks, max x%.2f)", t.id(), fastBreak.failures(),
@@ -222,13 +223,20 @@ class CorpusTest {
                         : KeepSprintChecks.judges(t) ? keepSprint.failures()
                         : NoSlowChecks.judges(t) ? noSlow.failures()
                         : KnockbackDelayChecks.judges(t) ? knockbackDelay.failures(t)
-                        : KnockbackDisplaceChecks.judges(t) ? knockbackDisplace.failures()
+                        : KnockbackDisplaceChecks.judges(t) ? knockbackDisplace.failures(t)
                         : FastBreakChecks.judges(t) ? fastBreak.failures()
                         : AutoClickerChecks.judges(t) ? clicker.failures(t) : checks.failedAttacks(t);
                 assertEquals(0, failed, t.id() + " failed legit play");
             }
         } else if (label.equals("cheat")) {
             for (String id : expected.split(",")) {
+                if (id.startsWith("!")) {
+                    // A Reach/Hitbox check the cheat must not be mistaken for (another explanation of the same hits).
+                    CheckType t = CheckType.byId(id.substring(1));
+                    assertNotNull(t, id);
+                    assertEquals(0, checks.failedAttacks(t), t.id() + " failed, but the cheat is another one");
+                    continue;
+                }
                 CheckType t = CheckType.byId(id);
                 assertNotNull(t, id);
                 int raised = t.family().equals("Velocity") ? velocity.violations(t)
@@ -238,7 +246,7 @@ class CorpusTest {
                         : KeepSprintChecks.judges(t) ? keepSprint.violations()
                         : NoSlowChecks.judges(t) ? noSlow.violations()
                         : KnockbackDelayChecks.judges(t) ? knockbackDelay.violations(t)
-                        : KnockbackDisplaceChecks.judges(t) ? knockbackDisplace.violations()
+                        : KnockbackDisplaceChecks.judges(t) ? knockbackDisplace.violations(t)
                         : FastBreakChecks.judges(t) ? fastBreak.violations()
                         : AutoClickerChecks.judges(t) ? clicker.violations(t) : checks.violations(t);
                 assertTrue(raised > 0, t.id() + " raised no violation");

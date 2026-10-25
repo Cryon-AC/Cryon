@@ -99,6 +99,11 @@ counters. The sword block fix (`mitigation.sword-block-fix`) already ends blocks
 
 ## Known false positives (to verify with traces)
 
+- Replays without blocks (CorpusTest, TraceReport) only judge "a component that stopped at 0" as a wall. A move cut short
+  by a wall without stopping fails there: `keepsprint-vape-retain0.6` (Vape KeepSprint, no NoSlow) has 1 such tick
+  (sword block in the air against the wall at x = -12, buffer 1.6 of 6, no flag). On the server `MotionView.clear` sees
+  the wall and skips the tick.
+
 - A plugin that changes the item in hand without a packet the client sees as a new stack.
 - Movement speed changed by a plugin above x1.6 without a learned plain-ground move.
 - A server where the client's hunger lags more than one point behind the server's.

@@ -579,6 +579,9 @@ public final class PlayerContext implements ConnectionEvents {
     private void resolveAttacks(float curYaw, float curPitch) {
         for (int i = 0; i < pendingCount; i++) {
             AttackResult r = attackResult;
+            // 1.8.9 getMouseOver: 6.0 in creative (PlayerControllerMP.extendedReach), otherwise 3.0.
+            double reachLimit = gameMode.possibly(GameModeTracker.CREATIVE)
+                    ? AttackResult.CREATIVE_REACH : AttackResult.SURVIVAL_REACH;
             r.targetId = pendingTargets[i];
             r.arrivalNanos = pendingNanos[i];
             r.clientTick = self.tick();
@@ -598,14 +601,12 @@ public final class PlayerContext implements ConnectionEvents {
             } else {
                 geometry.evaluate(self.x(), self.y(), self.z(), self.positionExact(),
                         self.sneaking(), self.sneakChangedWithin(1),
-                        self.yaw(), self.pitch(), curYaw, curPitch, self.tickYaw(), self.tickPitch(), target, r);
+                        self.yaw(), self.pitch(), curYaw, curPitch, self.tickYaw(), self.tickPitch(), target, reachLimit, r);
                 r.targetId = pendingTargets[i];
                 r.arrivalNanos = pendingNanos[i];
                 r.clientTick = self.tick();
             }
-            // 1.8.9 getMouseOver: 6.0 in creative (PlayerControllerMP.extendedReach), otherwise 3.0.
-            r.reachLimit = gameMode.possibly(GameModeTracker.CREATIVE)
-                    ? AttackResult.CREATIVE_REACH : AttackResult.SURVIVAL_REACH;
+            r.reachLimit = reachLimit;
             r.spectatorPossible = gameMode.possibly(GameModeTracker.SPECTATOR);
             r.swung = pendingSwung[i];
             r.afterEntityAction = pendingAfterAction[i];

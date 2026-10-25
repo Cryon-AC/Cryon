@@ -1,5 +1,6 @@
 # Real traces from the private test server (PaperSpigot 1.8.8, 1.8.9 clients), recorded 2026-10-20.
 # file	label	expected	notes
+# expected: checks that must raise a violation; !ID = a Reach/Hitbox check that must not fail a single attack
 legit-pvp-a-01.actrace	legit	-	player vs player, both moving; light autoclicker
 legit-pvp-b-01.actrace	legit	-	the opponent's side of the same fight; light autoclicker
 reach-vape-3.25.actrace	cheat	ReachA	Vape v4 Reach 3.25, only while sprinting
@@ -17,7 +18,7 @@ killaura-vape-wall.actrace	cheat	HitboxA	Vape v4 KillAura hitting a player behin
 killaura-vape-2targets-angle90-360.actrace	cheat	HitboxA,KillAuraB	Vape v4 KillAura angle 90 then 360, two targets behind a wall, 185 ms; starts mid-fight (4 attacks before the attacker's first look packet)
 killaura-vape-2targets.actrace	cheat	HitboxA,KillAuraB	Vape v4 KillAura, two targets, 180 ms
 killaura-vape-lowangle-180ms.actrace	cheat	HitboxA	Vape v4 KillAura with a small angle, 180 ms; never turns the camera
-killaura-vape-lowangle-16ms.actrace	cheat	HitboxA,ReachA	Vape v4 KillAura with a small angle, 16 ms; never turns the camera; hits up to 3.36 blocks
+killaura-vape-lowangle-16ms.actrace	cheat	HitboxA,HitboxB	Vape v4 KillAura with a small angle, 16 ms; never turns the camera; rays up to 3.36 blocks, but every nearest point within 3.0, so the long rays are HitboxB (2026-10-25; was ReachA)
 legit-player-lag-340ms.actrace	legit	-	vs a real player, Clumsy Lag 50 (measured ~340 ms RTT), 230 hits; autoclicker
 legit-player-02.actrace	legit	-	vs a real player, labelled Lag 75 but measured ~18 ms RTT (Clumsy apparently off), 256 hits; autoclicker
 reach-vape-3.25-lag-180ms-short.actrace	cheat	ReachB	Vape v4 Reach 3.25 with Clumsy Lag 75 (~180 ms); only 3 attacks
@@ -60,3 +61,22 @@ knockbackdelay-slinky-200ms.actrace	cheat	KnockbackDelayA,KnockbackDelayB	Slinky
 knockbackdelay-slinky-500ms.actrace	cheat	KnockbackDelayA,KnockbackDelayB	Slinky Knockback Delay, Max delay 500 ms (Trace2), 35 knockbacks, 25 held ~500 ms (the rest fell inside a running hold); 19 ms
 knockbackdelay-slinky-25ms.actrace	cheat	KnockbackDelayB	Slinky Knockback Delay, Max delay 25 ms (Trace3, assumed from the measured onsets of 6-45 ms, median 25), 63 knockbacks; 18 ms
 noslow-bow-switch-legit.actrace	legit	-	legit bow, drawn and switched to another slot without shooting (2026-10-25), 43 uses; NoSlowA before the fix: 22 failed ticks, all switch ticks
+hitflick-vape-angle90.actrace	cheat	KnockbackDisplaceB	Vape v4 HitFlick, Angle 90, Flick delay 0, no randomize/strafe invert/blink (Trace1, 2026-10-25), 39 hits, 22 ms; yaw turned ~88 deg with pitch 0 two ticks before each hit
+hitflick-vape-angle90-delay200.actrace	cheat	KnockbackDisplaceB	Vape v4 HitFlick, Angle 90, Flick delay 200 (Trace2), 38 hits, 16 ms; turned yaw held 3 ticks
+hitflick-vape-angle90-blink.actrace	cheat	KnockbackDisplaceB	Vape v4 HitFlick, Angle 90, Blink on (Trace3), 65 hits, 22 ms; flick packets flushed in one burst with the attack
+hitflick-vape-angle180.actrace	cheat	KnockbackDisplaceB	Vape v4 HitFlick, Angle 180 pull (Trace4), 43 hits, 18 ms; turns on through 360 deg back to the aim
+knockbackdelay-vape-200-250.actrace	cheat	KnockbackDelayA	Vape v4 Knockback Delay, Chance 100, Air/Ground delay 200-250 (Trace5), 46 knockbacks, 21 held 213-294 ms; 21 ms
+knockbackdelay-vape-25-75.actrace	cheat	KnockbackDelayA,KnockbackDelayB	Vape v4 Knockback Delay, Chance 100, delay 25-75 (Trace6), 35 knockbacks, 30 held 58-120 ms; 15 ms
+knockbackdelay-vape-0-50.actrace	cheat	KnockbackDelayA,KnockbackDelayB	Vape v4 Knockback Delay, Chance 100, delay 0-50 (Trace7), 34 knockbacks, 28 held 12-147 ms; 15 ms
+fastbreak-fastmine-2.0-0ms.actrace	cheat	FastBreakA	FastMine speed 2.0, break delay 0 (Trace1, 2026-10-25), iron pickaxe on stone: 35/35 breaks fail (3-4 ticks, vanilla 8 + 5 delay); 15 ms
+fastbreak-fastmine-1.2-250ms.actrace	cheat	FastBreakA	FastMine speed 1.2, break delay 250 (Trace2): iron pickaxe 7 ticks (vanilla 8), wooden 19 (vanilla 23), 18/18 fail
+fastbreak-fastmine-1.0-0ms.actrace	cheat	FastBreakA	FastMine speed 1.0, break delay 0 (Trace3): 26/30 fail, the delay ticks skipped
+fastbreak-fastmine-1.0-150ms.actrace	cheat	FastBreakA	FastMine speed 1.0, break delay 150 (Trace3): 24/36 fail, one delay tick skipped (x1.07)
+fastbreak-legit-eff5.actrace	legit	-	legit, diamond pickaxe Efficiency V on stone (Trace6): 4 breaks of 2 ticks
+fastbreak-legit-jump.actrace	legit	-	legit mining while jumping / towering (Trace7): 2 timed breaks
+fastbreak-legit-slotswitch.actrace	legit	-	legit, hotbar slot changed right before breaks (Trace9): 14 breaks
+fastbreak-fastmine-1.5-100ms-eff5.actrace	cheat	FastBreakA	FastMine speed 1.5, break delay 100 (Trace4 retake), diamond pickaxe Eff V on stone: 2 ticks per block as vanilla, but START 3 ticks after FINISH (vanilla 6); 75/96 fail
+fastbreak-legit-tools.actrace	legit	-	legit (Trace5 retake): diamond pickaxe on stone, hand and diamond shovel on dirt, diamond axe on planks; 94 breaks, lowest damage 1.000 (dirt by hand, exactly vanilla)
+fastbreak-legit-haste.actrace	legit	-	legit with Haste II switched on and off while mining stone (Trace6 retake): 43 breaks
+fastbreak-legit-clumsy.actrace	legit	-	legit mining stone with Clumsy lag (Trace8 retake): 46 breaks
+hitbox-vape-0.07.actrace	cheat	HitboxB,!ReachA,!ReachB	Vape v4 Hitboxes 0.07 (2026-10-25), hitting a player standing about 3 blocks away; before HitboxB this was 34 ReachA failures

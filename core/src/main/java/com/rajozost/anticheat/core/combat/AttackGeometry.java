@@ -77,12 +77,15 @@ public final class AttackGeometry {
      *                  (the head yaw the client still aims with, client reference T6); equal to {@code prevYaw}
      *                  otherwise
      * @param tickPitch the same for pitch
+     * @param reachLimit the client's entity reach (3.0, or 6.0 while it may be in creative)
      */
     public void evaluate(double eyeBaseX, double eyeBaseY, double eyeBaseZ, boolean positionExact,
                          boolean sneaking, boolean sneakUncertain,
                          float prevYaw, float prevPitch, float curYaw, float curPitch,
-                         float tickYaw, float tickPitch, TrackedPlayer target, AttackResult out) {
+                         float tickYaw, float tickPitch, TrackedPlayer target, double reachLimit,
+                         AttackResult out) {
         out.reset();
+        out.reachLimit = reachLimit;
         out.attackerPositionApproximate = !positionExact;
         out.lowResolution = target.lowResolution();
 
@@ -114,6 +117,7 @@ public final class AttackGeometry {
         int candidates = target.branchCount();
         out.targetCandidates = candidates;
         double bestExpansion = Double.POSITIVE_INFINITY;
+        double bestReachExpansion = Double.POSITIVE_INFINITY;
 
         for (int c = 0; c < candidates; c++) {
             // A merged candidate stands for every position within its radius: grow the box by it.
@@ -144,6 +148,15 @@ public final class AttackGeometry {
                         if (y == 0 && p == 0 && d < out.vanillaRayDistance) {
                             out.vanillaRayDistance = d;
                         }
+                        if (d <= reachLimit) {
+                            bestReachExpansion = 0.0D;
+                        } else if (bestReachExpansion != 0.0D) {
+                            double need = Intersections.requiredExpansionWithin(ex, ey, ez, look.x, look.y, look.z,
+                                    box, reachLimit, MAX_EXPANSION, EXPANSION_PRECISION, scratch);
+                            if (need < bestReachExpansion) {
+                                bestReachExpansion = need;
+                            }
+                        }
                         if (d == Intersections.MISS) {
                             if (bestExpansion == 0.0D) {
                                 continue;
@@ -161,5 +174,6 @@ public final class AttackGeometry {
             }
         }
         out.requiredExpansion = bestExpansion == Double.POSITIVE_INFINITY ? 0.0D : bestExpansion;
+        out.reachExpansion = bestReachExpansion == Double.POSITIVE_INFINITY ? 0.0D : bestReachExpansion;
     }
 }

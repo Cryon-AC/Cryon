@@ -15,6 +15,7 @@ legit-traces i corpus. *Mangler traces* = kun unit tests/simulator, eller cheat-
 | ReachA | #2, #16 | Merged | Testet | Vape/Drip reach-traces flagger. |
 | ReachB | #2, #16 | Merged | Testet | |
 | HitboxA | #2 | Merged | Testet | Fanger også Vape KillAura (lav vinkel, væg). |
+| HitboxB | (denne PR) | PR | Testet | Lav Hitboxes-værdi (Vape 0.07: 32 flag, før 34 ReachA-fejl). 1 cheat-trace. |
 | KillAuraA | #7, #9 | Merged | Mangler traces | Vape sender vanilla-rækkefølge; kun simulator. |
 | KillAuraB | #7, #9 | Merged | Testet | Vape to mål: 230/230 ticks. |
 | KillAuraD | #7, #9 | Merged | Mangler traces | Mangler trace af en aura der drejer kameraet. |
@@ -34,10 +35,11 @@ legit-traces i corpus. *Mangler traces* = kun unit tests/simulator, eller cheat-
 | InventoryWalkA | #20 | Merged | Mangler traces | Mangler InvWalk-cheat og legit-traces. |
 | KeepSprintA | #23 | Merged | Testet | Slinky KeepSprint 82/82 dømte hits; 0 fejl på 883 dømte legit-hits. |
 | NoSlowA | #26 | Merged | Delvist testet | NoSlow/NoItemRelease fanget i Slinky-traces (953/713 flags). Bue med slotskift rettet (legit bue-trace i corpus, 0 fejl); mangler legit sværd- og mad-traces med item-records. |
-| KnockbackDelayA | #25 | Merged | Testet | Slinky 200/500 ms bekræftet; 0 fejl på 2.087 knockbacks i andre traces. |
+| KnockbackDelayA | #25 | Merged | Testet | Slinky 200/500 ms og Vape 200-250/25-75/0-50 bekræftet; 0 fejl på 2.087 knockbacks i andre traces. |
 | KnockbackDelayB | #27 | Merged | Testet | Slinky 25 ms: 53/63 knockbacks fejler; 0 fejl på andre traces. |
 | KnockbackDisplaceA | #25 | Merged | Mangler traces | 0 fejl på 14.066 corpus-hits (legit max 37,7°, grænse 40°); kun simulator for cheat. |
-| FastBreakA | #29 | Merged | Mangler traces | Unit tests: FastMine 1,2x-2x og break delay ≤150 ms fanges. Kræver nye traces (blok/værktøj optages fra denne build). |
+| KnockbackDisplaceB | #30 | PR åben | Testet | Vape HitFlick (holdt flick): 4 traces, 28-50 fejl hver; 0 fejl på legit. |
+| FastBreakA | #29 | Merged | Testet | FastMine 2.0/0, 1.2/250, 1.0/0, 1.0/150, 1.5/100 Eff V fanges; 0 fejl på 203 legit-brud (værktøjer, Haste, Clumsy). |
 
 Ikke checks, men i `main`:
 

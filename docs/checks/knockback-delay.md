@@ -73,6 +73,17 @@ Synthetic (`KnockbackDelayChecksTest`, wire model with 15-40 ms each way): holds
 and of 150 ms on half of them, are confirmed; a client frozen 250 ms on every knockback, a clean connection and 20
 seeds of a bad connection (holds of 60-400 ms every 0.5-3.5 s, 2 min each) never fail.
 
+Vape v4 Knockback Delay (Bravo1, 2026-10-25, Chance 100, Air/Ground delay as a range, corpus):
+
+| Trace | Knockbacks | Held 15 ms+ | Longest | KnockbackDelayA | KnockbackDelayB |
+|-------|-----------:|------------:|--------:|----------------:|----------------:|
+| knockbackdelay-vape-200-250 | 46 | 21 | 294 ms | 17 / 15 | 2 / 0 |
+| knockbackdelay-vape-25-75 | 35 | 30 | 121 ms | 28 / 27 | 16 / 15 |
+| knockbackdelay-vape-0-50 | 34 | 28 | 147 ms | 20 / 18 | 21 / 19 |
+
+(failures / confirmed.) Vape draws a delay from the range per knockback, so 0-50 still holds most knockbacks long
+enough for both checks.
+
 ## Known false-positive risks
 
 - A connection whose inbound holds happen to line up with knockbacks (none seen). The 5x baseline and 3-of-10 rule
@@ -87,4 +98,4 @@ seeds of a bad connection (holds of 60-400 ms every 0.5-3.5 s, 2 min each) never
 
 ## Still needed
 
-Slinky Knockback Delay traces (see the trace list in the PR) and legit fights with knockback at 16 ms and with Clumsy.
+Legit fights with knockback at 16 ms and with Clumsy, and Vape with a lower Chance.

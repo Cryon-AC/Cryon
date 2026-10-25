@@ -42,6 +42,12 @@ public final class AttackResult {
     public double minPointDistance;
     /** Smallest uniform box expansion that would let some legitimate ray hit; 0 if one already does. */
     public double requiredExpansion;
+    /**
+     * Smallest uniform box expansion that would let some legitimate ray enter the box within {@link #reachLimit}; 0 if
+     * one already does. At least {@link #requiredExpansion}. This is what a Hitboxes cheat adds: the client ray-traces
+     * the grown box against the unchanged reach, so a hit with this above 0 is explained by a box that much larger.
+     */
+    public double reachExpansion;
 
     /** The client's entity reach: {@link #CREATIVE_REACH} if the client may be in creative, else {@link #SURVIVAL_REACH}. */
     public double reachLimit = SURVIVAL_REACH;
@@ -77,6 +83,7 @@ public final class AttackResult {
         vanillaRayDistance = Double.POSITIVE_INFINITY;
         minPointDistance = Double.POSITIVE_INFINITY;
         requiredExpansion = 0.0D;
+        reachExpansion = 0.0D;
         combinations = 0;
         targetCandidates = 0;
         lowResolution = false;
@@ -87,8 +94,8 @@ public final class AttackResult {
 
     @Override
     public String toString() {
-        return String.format("Attack[target=%d status=%s ray=%.4f vanillaRay=%.4f point=%.4f expand=%.4f cand=%d lowRes=%s approxPos=%s]",
-                targetId, status, minRayDistance, vanillaRayDistance, minPointDistance, requiredExpansion,
+        return String.format("Attack[target=%d status=%s ray=%.4f vanillaRay=%.4f point=%.4f expand=%.4f reachExpand=%.4f cand=%d lowRes=%s approxPos=%s]",
+                targetId, status, minRayDistance, vanillaRayDistance, minPointDistance, requiredExpansion, reachExpansion,
                 targetCandidates, lowResolution, attackerPositionApproximate);
     }
 }

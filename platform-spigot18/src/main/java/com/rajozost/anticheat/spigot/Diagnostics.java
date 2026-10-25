@@ -54,6 +54,7 @@ final class Diagnostics implements CommandExecutor {
     private final CheckMenu menu;
     private final File traceDir;
     private final Map<UUID, TraceWriter> traces = new ConcurrentHashMap<>();
+    private final Map<UUID, TraceStats> traceStats = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> debugWatchers = new ConcurrentHashMap<>(); // watched player -> watcher
     private final Map<UUID, Boolean> debugAttached = new ConcurrentHashMap<>();
 
@@ -278,6 +279,11 @@ final class Diagnostics implements CommandExecutor {
                             + "flick %.1f deg (%.1f deg with the flicked ray missing); %d failed / %d flags (buffer %.2f)",
                     knockbackDisplace.judged(), knockbackDisplace.maxFlick(), knockbackDisplace.maxMissedFlick(),
                     knockbackDisplace.failures(), knockbackDisplace.violations(), knockbackDisplace.buffer()));
+            sender.sendMessage(ChatColor.GRAY + String.format(" KnockbackDisplaceB (turned yaw held before the hit) %d "
+                            + "failed / %d flags (buffer %.2f)",
+                    knockbackDisplace.failures(CheckType.KNOCKBACK_DISPLACE_B),
+                    knockbackDisplace.violations(CheckType.KNOCKBACK_DISPLACE_B),
+                    knockbackDisplace.buffer(CheckType.KNOCKBACK_DISPLACE_B)));
         }
         FastBreakChecks fastBreak = session.fastBreakChecks();
         if (fastBreak != null) {
@@ -326,9 +332,9 @@ final class Diagnostics implements CommandExecutor {
             }
             String line = a.status != AttackResult.Status.OK
                     ? String.format("%s hit #%d: %s", player.name(), a.targetId, a.status)
-                    : String.format("%s hit #%d ray %.3f (vanilla %.3f) point %.3f expand %.3f cand %d%s%s",
+                    : String.format("%s hit #%d ray %.3f (vanilla %.3f) point %.3f expand %.3f reach-expand %.3f cand %d%s%s",
                     player.name(), a.targetId, a.minRayDistance, a.vanillaRayDistance, a.minPointDistance,
-                    a.requiredExpansion, a.targetCandidates, a.lowResolution ? " lowres" : "",
+                    a.requiredExpansion, a.reachExpansion, a.targetCandidates, a.lowResolution ? " lowres" : "",
                     a.attackerPositionApproximate ? " approx" : "");
             Bukkit.getScheduler().runTask(plugin, () -> {
                 Player p = Bukkit.getPlayer(watcher);
@@ -343,6 +349,7 @@ final class Diagnostics implements CommandExecutor {
         UUID id = session.context().uuid();
         Object channel = session.user().getChannel();
         TraceWriter running = traces.remove(id);
+        TraceStats stats = traceStats.remove(id);
         if (running != null) {
             // Swap back and close on the network thread so no event is written after close.
             ChannelHelper.runInEventLoop(channel, () -> {
@@ -353,7 +360,8 @@ final class Diagnostics implements CommandExecutor {
                     plugin.getLogger().warning("Closing trace failed: " + e);
                 }
             });
-            sender.sendMessage(ChatColor.GRAY + "Trace stopped for " + session.context().name());
+            sender.sendMessage(ChatColor.GRAY + "Trace stopped for " + session.context().name()
+                    + (stats == null ? "" : ": " + stats.summary()));
             return;
         }
         if (!traceDir.isDirectory() && !traceDir.mkdirs()) {
@@ -368,6 +376,8 @@ final class Diagnostics implements CommandExecutor {
             TraceWriter writer = new TraceWriter(new BufferedOutputStream(new FileOutputStream(file), 1 << 16),
                     session.context().name(), id, "recorded by " + sender.getName());
             traces.put(id, writer);
+            TraceStats counts = new TraceStats();
+            traceStats.put(id, counts);
             // Speed and jump boost bound the Velocity checks; read here on the main thread, written as synthetic
             // effect records below. {potion id, amplifier}.
             Player tracedPlayer = Bukkit.getPlayer(id);
@@ -414,7 +424,7 @@ final class Diagnostics implements CommandExecutor {
                 if (ctx.gameMode().latest() != ctx.gameMode().applied()) {
                     writer.serverGameMode(now, ctx.gameMode().latest());
                 }
-                session.setSink(new ConnectionEventsTee(writer, session.context()));
+                session.setSink(new ConnectionEventsTee(new ConnectionEventsTee(writer, counts), session.context()));
             });
             sender.sendMessage(ChatColor.GRAY + "Tracing " + session.context().name() + " to " + file.getName());
         } catch (IOException e) {
@@ -431,6 +441,7 @@ final class Diagnostics implements CommandExecutor {
             }
         }
         traces.clear();
+        traceStats.clear();
     }
 
     private static String ms(long nanos) {
