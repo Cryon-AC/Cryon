@@ -20,8 +20,8 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
- * KeepSprintA for one player: after a sprinting hit on a player the client must lose 40% of its horizontal motion.
- * See {@code docs/checks/keepsprint.md}.
+ * KeepSprintA and KeepSprintB for one player: after a sprinting hit on a player the client must lose 40% of its
+ * horizontal motion, no less (A) and no more (B). See {@code docs/checks/keepsprint.md}.
  *
  * <h2>The hit</h2>
  * {@code EntityPlayer.attackTargetEntityWithCurrentItem} counts sprinting as one knockback level. When the hit lands
@@ -37,7 +37,9 @@ import java.util.function.Supplier;
  * (0.2 along the yaw) and at most one input acceleration along one of the eight key directions (0.026 in the air,
  * 0.13 on the ground with sprint, times Speed). A KeepSprint client keeps a factor above 0.6 (Slinky "Retained
  * speed"). A hit fails when no vanilla factor explains the move and some factor from 0.62 to 1.0 does; it passes when
- * 0.6 does and 1.0 does not. Everything else is unclear: walls (the platform's {@link MotionView}), ice and slime
+ * 0.6 does and 1.0 does not. KeepSprintB is the mirror for clients that lose more (Slinky "Retained speed" below
+ * 60%): a hit fails when no vanilla factor explains the move and some factor from 0 to 0.58 does; it passes when 0.6
+ * does and 0 does not. Everything else is unclear: walls (the platform's {@link MotionView}), ice and slime
  * (other friction), steps and cut jumps, sneaking at edges, pushes from a player within reach of the boxes, a velocity
  * or explosion, moves too slow to tell. Speed levels the session did not see (a trace started mid-session, plugins
  * changing the speed attribute) are learned from plain ground moves without hits.
@@ -54,7 +56,8 @@ import java.util.function.Supplier;
  * packet until it answered {@link #ECHO_TRANSACTIONS} more before its previous tick ended. Such a packet only counts
  * if the client was sprinting after it (see {@link #armFresh}), and hits only while the server may still be
  * sprinting (a later hit on the same target past its invulnerability surely stopped it). After a catch-up burst of
- * transactions (a frozen client) the order of echo and hit is unknown and the hit is not judged either.
+ * transactions (a frozen client) the order of echo and hit is unknown and the hit is not judged either. An echo only
+ * ever leaves a hit unslowed, never slowed more, so KeepSprintB judges hits inside echo windows too.
  *
  * <h2>Threads</h2>
  * Judgements are made on the network thread and queued; {@link #drain} runs them through the {@link MotionView} and
@@ -76,7 +79,7 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
     static final double AIR_ACCEL = (double) 0.026F;
     static final double AIR_FRICTION = (double) 0.91F;
     static final double GROUND_FRICTION = (double) (0.6F * 0.91F);
-    /** Factors tried for a KeepSprint client: 0.62, 0.64 ... 1.0. */
+    /** Factors tried for a KeepSprint client: 0.62, 0.64 ... 1.0 (A) and 0, 0.02 ... 0.58 (B). */
     static final double KEEP_STEP = 0.02D;
     static final int MAX_SLOWDOWNS = 4;
     /**
@@ -152,6 +155,8 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
     private long prevTeleportAnswers;
     private boolean prevUsable;
     private boolean prevCrowded;
+    /** The previous move followed from the one before it without a block or push in the way. */
+    private boolean prevFree;
     private double crowdX;
     private double crowdY;
     private double crowdZ;
@@ -168,14 +173,14 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
 
     // Main thread.
     private final ArrayDeque<Judgement> queue = new ArrayDeque<>();
-    private double buffer;
-    private int violations;
-    private long failures;
-    private long passes;
-    private long judged;
+    private final Tally tallyA = new Tally();
+    private final Tally tallyB = new Tally();
     private double maxKept;
+    private double minKept = Double.NaN;
     private long echoPasses;
     private long echoFailures;
+    private long blockedHits;
+    private long floorHits;
 
     public KeepSprintChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
@@ -183,7 +188,7 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
     }
 
     public static boolean judges(CheckType type) {
-        return type == CheckType.KEEPSPRINT_A;
+        return type == CheckType.KEEPSPRINT_A || type == CheckType.KEEPSPRINT_B;
     }
 
     // ---- network thread ----------------------------------------------------------------------------------------
@@ -364,6 +369,7 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
             sprintHits++;
             judge(player, self, acked, hits, echoPossible(hitAcked));
         }
+        prevFree = usable && prevUsable && !unclear && freeMove(self, hits);
         armFresh(self.sprinting());
         pruneFlags();
 
@@ -540,9 +546,38 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
         if (vanilla <= 0.0D) {
             outcome = full > 0.0D ? Outcome.PASS : Outcome.UNCLEAR;
         } else {
-            outcome = keptMiss <= 0.0D ? Outcome.FAIL : Outcome.UNCLEAR;
+            // Only after a free move: one that did not follow from the move before it says the model is off here.
+            outcome = keptMiss <= 0.0D && prevFree ? Outcome.FAIL : Outcome.UNCLEAR;
         }
-        if (outcome == Outcome.UNCLEAR) {
+        double low = Double.NaN;
+        double lowMiss = Double.MAX_VALUE;
+        for (int i = 0; i * KEEP_STEP < SLOWDOWN - 1.0e-9D; i++) {
+            double s = i * KEEP_STEP;
+            double m = miss(bx, bz, s, dx, dz, jumped, accel, sin, cos) - slack;
+            if (m < lowMiss) {
+                lowMiss = m;
+                low = s;
+            }
+        }
+        double none = miss(bx, bz, 0.0D, dx, dz, jumped, accel, sin, cos) - slack;
+        Outcome lowOutcome;
+        if (vanilla <= 0.0D) {
+            lowOutcome = none > 0.0D ? Outcome.PASS : Outcome.UNCLEAR;
+        } else {
+            // A block that cut the previous move also zeroed that axis' motion, which looks like a lost factor.
+            lowOutcome = lowMiss <= 0.0D && prevFree && !axisCut(bx, bz, hits, dx, dz, jumped, accel, sin, cos, slack)
+                    ? Outcome.FAIL : Outcome.UNCLEAR;
+        }
+        if (keptMiss <= 0.0D && lowMiss <= 0.0D) {
+            // Both a kept and a lost factor fit (the input direction is far from the motion): which one is unknown.
+            if (outcome == Outcome.FAIL) {
+                outcome = Outcome.UNCLEAR;
+            }
+            if (lowOutcome == Outcome.FAIL) {
+                lowOutcome = Outcome.UNCLEAR;
+            }
+        }
+        if (outcome == Outcome.UNCLEAR && lowOutcome == Outcome.UNCLEAR) {
             return;
         }
         double margin = HALF_WIDTH + 0.05D;
@@ -554,17 +589,110 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
                 Math.max(ppZ, Math.max(prevZ, self.z())) + margin};
         double expected = Math.sqrt(bx * bx + bz * bz) * SLOWDOWN;
         double moved = Math.sqrt(dx * dx + dz * dz);
-        String detail = String.format("kept x%.2f of its motion after a sprint hit (vanilla x0.60): moved %.3f, "
-                        + "%.3f + input follows (%s, %d hits)", kept, moved, expected,
-                prevOnGround ? "ground" : "air", hits);
-        Judgement j = new Judgement(echo, outcome == Outcome.PASS, Math.max(0.0D, vanilla), kept, detail, box,
-                ppOnGround, ppX, ppY, ppZ, acked, player.uuid(), player.name(), player.latency().medianRttNanos());
+        if (outcome != Outcome.UNCLEAR) {
+            String detail = String.format("kept x%.2f of its motion after a sprint hit (vanilla x0.60): moved %.3f, "
+                            + "%.3f + input follows (%s, %d hits)", kept, moved, expected,
+                    prevOnGround ? "ground" : "air", hits);
+            enqueue(new Judgement(CheckType.KEEPSPRINT_A, echo, outcome == Outcome.PASS, Math.max(0.0D, vanilla),
+                    kept, detail, box, ppOnGround, ppX, ppY, ppZ, acked, player.uuid(), player.name(),
+                    player.latency().medianRttNanos()));
+        }
+        if (lowOutcome != Outcome.UNCLEAR) {
+            // An echo can only leave the hit unslowed, so it does not hide a stronger slowdown.
+            String detail = String.format("kept only x%.2f of its motion after a sprint hit (vanilla x0.60): moved "
+                            + "%.3f, %.3f + input follows (%s, %d hits)", low, moved, expected,
+                    prevOnGround ? "ground" : "air", hits);
+            enqueue(new Judgement(CheckType.KEEPSPRINT_B, false, lowOutcome == Outcome.PASS, Math.max(0.0D, vanilla),
+                    low, detail, box, ppOnGround, ppX, ppY, ppZ, acked, player.uuid(), player.name(),
+                    player.latency().medianRttNanos()));
+        }
+    }
+
+    private void enqueue(Judgement j) {
         synchronized (queue) {
             if (queue.size() == MAX_QUEUED) {
                 queue.removeFirst();
             }
             queue.addLast(j);
         }
+    }
+
+    /**
+     * True if this tick's move follows from the previous one with vanilla friction, input and at most one 0.6 per
+     * hit: nothing (a wall corner, a step, a player) cut it or zeroed its motion.
+     */
+    private boolean freeMove(SelfState self, int hits) {
+        double bx = (prevX - ppX) * (ppOnGround ? GROUND_FRICTION : AIR_FRICTION);
+        double bz = (prevZ - ppZ) * (ppOnGround ? GROUND_FRICTION : AIR_FRICTION);
+        double dx = self.x() - prevX;
+        double dz = self.z() - prevZ;
+        double slack = (ppExact ? 0.0D : SelfState.OMITTED_POSITION_RADIUS)
+                + 2.0D * (prevExact ? 0.0D : SelfState.OMITTED_POSITION_RADIUS)
+                + (self.positionExact() ? 0.0D : SelfState.OMITTED_POSITION_RADIUS) + EPSILON;
+        boolean jumped = prevOnGround && self.y() - prevY > EPSILON;
+        if (jumped && !cleanJump(self.y() - prevY, slack)) {
+            return false;
+        }
+        if ((dx == 0.0D && Math.abs(bx * SLOWDOWN) >= 0.005D) || (dz == 0.0D && Math.abs(bz * SLOWDOWN) >= 0.005D)) {
+            return false;
+        }
+        double accel = prevOnGround ? groundAccel(Math.max(speed.max(), learnedSpeed)) : AIR_ACCEL;
+        float yawRad = self.yaw() * (float) Math.PI / 180.0F;
+        float sin = VanillaMath.sin(yawRad);
+        float cos = VanillaMath.cos(yawRad);
+        double scale = 1.0D;
+        for (int k = 0; k <= Math.min(hits, MAX_SLOWDOWNS); k++) {
+            if (miss(bx, bz, scale, dx, dz, jumped, accel, sin, cos) <= slack) {
+                return true;
+            }
+            scale *= SLOWDOWN;
+        }
+        return false;
+    }
+
+    /**
+     * True if a block that stopped one axis part-way explains the move: the other axis follows the vanilla slowdown
+     * and this one moved between zero and its vanilla displacement.
+     */
+    static boolean axisCut(double bx, double bz, int hits, double dx, double dz, boolean jumped, double accel,
+                           float sin, float cos, double slack) {
+        double scale = 1.0D;
+        for (int k = 1; k <= Math.min(hits, MAX_SLOWDOWNS); k++) {
+            scale *= SLOWDOWN;
+            for (int j = 0; j < (jumped ? 2 : 1); j++) {
+                double ox = zeroSmall(bx * scale) - (j == 1 ? sin * SPRINT_JUMP_BOOST : 0.0D);
+                double oz = zeroSmall(bz * scale) + (j == 1 ? cos * SPRINT_JUMP_BOOST : 0.0D);
+                for (int strafe = -1; strafe <= 1; strafe++) {
+                    for (int forward = -1; forward <= 1; forward++) {
+                        double ux = strafe * cos - forward * sin;
+                        double uz = forward * cos + strafe * sin;
+                        double len = Math.sqrt(ux * ux + uz * uz);
+                        // The input can have any length from 0 to accel; try its ends and the best fit per axis.
+                        double[] ts = len == 0.0D ? new double[]{0.0D} : new double[]{0.0D, accel,
+                                clamp((dz - oz) * len / (uz == 0.0D ? Double.NaN : uz), accel),
+                                clamp((dx - ox) * len / (ux == 0.0D ? Double.NaN : ux), accel)};
+                        for (double t : ts) {
+                            double ex = ox + (len == 0.0D ? 0.0D : t * ux / len);
+                            double ez = oz + (len == 0.0D ? 0.0D : t * uz / len);
+                            if ((Math.abs(dz - ez) <= slack && between(dx, ex, slack))
+                                    || (Math.abs(dx - ex) <= slack && between(dz, ez, slack))) {
+                                return true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    private static double clamp(double t, double accel) {
+        return Double.isNaN(t) ? 0.0D : Math.max(0.0D, Math.min(accel, t));
+    }
+
+    /** A displacement cut by a block: from zero towards the free one, never past it. */
+    private static boolean between(double d, double free, double slack) {
+        return free >= 0.0D ? d >= -slack && d <= free + slack : d <= slack && d >= free - slack;
     }
 
     /** Distance from the displacement to the nearest one with this factor and some vanilla input. */
@@ -606,7 +734,7 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
 
     /** Judges the queued hits against the blocks around the player. Main thread (or the replay thread). */
     public void drain(MotionView view) {
-        CheckSettings s = config.get().get(CheckType.KEEPSPRINT_A);
+        CheckConfig c = config.get();
         while (true) {
             Judgement j;
             synchronized (queue) {
@@ -615,12 +743,21 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
             if (j == null) {
                 return;
             }
+            CheckSettings s = c.get(j.type);
             if (!s.enabled) {
                 continue;
             }
-            if (!view.clear(j.box[0], j.box[1], j.box[2], j.box[3], j.box[4], j.box[5], j.acked)
-                    || (j.groundFriction && !view.plainFloor(j.floorX, j.floorY, j.floorZ, j.acked))) {
-                // A block may explain it: neither pass nor fail.
+            if (!view.clear(j.box[0], j.box[1], j.box[2], j.box[3], j.box[4], j.box[5], j.acked)) {
+                // A block (or flight) may explain it: neither pass nor fail.
+                if (j.type == CheckType.KEEPSPRINT_A) {
+                    blockedHits++;
+                }
+                continue;
+            }
+            if (j.groundFriction && !view.plainFloor(j.floorX, j.floorY, j.floorZ, j.acked)) {
+                if (j.type == CheckType.KEEPSPRINT_A) {
+                    floorHits++;
+                }
                 continue;
             }
             if (!j.passed && j.magnitude <= s.margin) {
@@ -635,23 +772,32 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
                 }
                 continue;
             }
-            judged++;
+            Tally t = tally(j.type);
+            t.judged++;
             if (j.passed) {
-                passes++;
-                buffer = Math.max(0.0D, buffer - s.decay);
+                t.passes++;
+                t.buffer = Math.max(0.0D, t.buffer - s.decay);
                 continue;
             }
-            failures++;
-            maxKept = Math.max(maxKept, j.kept);
-            double weight = 1.0D + Math.min(1.0D, j.magnitude / FULL_WEIGHT_AT);
-            buffer = Math.min(2.0D * s.threshold, buffer + weight);
-            boolean confirmed = buffer >= s.threshold;
-            if (confirmed) {
-                violations++;
+            t.failures++;
+            if (j.type == CheckType.KEEPSPRINT_A) {
+                maxKept = Math.max(maxKept, j.kept);
+            } else {
+                minKept = Double.isNaN(minKept) ? j.kept : Math.min(minKept, j.kept);
             }
-            sink.onViolation(new Violation(CheckType.KEEPSPRINT_A, j.player, j.name, (int) failures, confirmed,
-                    buffer, j.magnitude, j.detail, j.pingNanos));
+            double weight = 1.0D + Math.min(1.0D, j.magnitude / FULL_WEIGHT_AT);
+            t.buffer = Math.min(2.0D * s.threshold, t.buffer + weight);
+            boolean confirmed = t.buffer >= s.threshold;
+            if (confirmed) {
+                t.violations++;
+            }
+            sink.onViolation(new Violation(j.type, j.player, j.name, (int) t.failures, confirmed,
+                    t.buffer, j.magnitude, j.detail, j.pingNanos));
         }
+    }
+
+    private Tally tally(CheckType type) {
+        return type == CheckType.KEEPSPRINT_B ? tallyB : tallyA;
     }
 
     public boolean hasQueued() {
@@ -660,30 +806,56 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
         }
     }
 
+    /** KeepSprintA's numbers; the overloads with a type give either check's. */
     public double buffer() {
-        return buffer;
+        return tallyA.buffer;
     }
 
     public int violations() {
-        return violations;
+        return tallyA.violations;
     }
 
     public long failures() {
-        return failures;
+        return tallyA.failures;
     }
 
     public long passes() {
-        return passes;
+        return tallyA.passes;
     }
 
     /** Hits run through {@link #drain} with clear surroundings (passed or failed). */
     public long judged() {
-        return judged;
+        return tallyA.judged;
     }
 
-    /** Highest factor a failed hit kept (0 without failures). */
+    public double buffer(CheckType type) {
+        return tally(type).buffer;
+    }
+
+    public int violations(CheckType type) {
+        return tally(type).violations;
+    }
+
+    public long failures(CheckType type) {
+        return tally(type).failures;
+    }
+
+    public long passes(CheckType type) {
+        return tally(type).passes;
+    }
+
+    public long judged(CheckType type) {
+        return tally(type).judged;
+    }
+
+    /** Highest factor a failed KeepSprintA hit kept (0 without failures). */
     public double maxKept() {
         return maxKept;
+    }
+
+    /** Lowest factor a failed KeepSprintB hit kept (NaN without failures). */
+    public double minKept() {
+        return minKept;
     }
 
     /** Ticks with a hit on a player while sprinting (network thread). */
@@ -703,9 +875,28 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
         return echoFailures;
     }
 
+    /** KeepSprintA hits not judged because the box around the moves was not clear (blocks, flight allowed). */
+    public long blockedHits() {
+        return blockedHits;
+    }
+
+    /** KeepSprintA hits not judged because the floor was slippery or not yet settled on the client. */
+    public long floorHits() {
+        return floorHits;
+    }
+
     // ---- state -------------------------------------------------------------------------------------------------
 
     private enum Outcome { PASS, FAIL, UNCLEAR }
+
+    /** One check's counters and buffer, main thread. */
+    private static final class Tally {
+        double buffer;
+        int violations;
+        long failures;
+        long passes;
+        long judged;
+    }
 
     /** A potion level the client may have, as the highest of the old and new level until the change is acked. */
     private static final class Effect {
@@ -732,6 +923,7 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
     }
 
     private static final class Judgement {
+        final CheckType type;
         /** An echo may have stopped the sprint before the hit: counted, never judged. */
         final boolean echo;
         final boolean passed;
@@ -748,8 +940,10 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
         final String name;
         final long pingNanos;
 
-        Judgement(boolean echo, boolean passed, double magnitude, double kept, String detail, double[] box, boolean groundFriction,
-                  double floorX, double floorY, double floorZ, long acked, UUID player, String name, long pingNanos) {
+        Judgement(CheckType type, boolean echo, boolean passed, double magnitude, double kept, String detail, double[] box,
+                  boolean groundFriction, double floorX, double floorY, double floorZ, long acked, UUID player,
+                  String name, long pingNanos) {
+            this.type = type;
             this.echo = echo;
             this.passed = passed;
             this.magnitude = magnitude;

@@ -249,6 +249,13 @@ final class Diagnostics implements CommandExecutor {
                     keepSprint.sprintHits(), keepSprint.judged(), keepSprint.passes(), keepSprint.failures(),
                     keepSprint.violations(), keepSprint.buffer(), keepSprint.maxKept(), keepSprint.echoPasses(),
                     keepSprint.echoFailures()));
+            sender.sendMessage(ChatColor.GRAY + String.format(" KeepSprintA not judged: %d next to blocks or with flight "
+                    + "allowed, %d on ice/slime or an unsettled floor", keepSprint.blockedHits(), keepSprint.floorHits()));
+            sender.sendMessage(ChatColor.GRAY + String.format(" KeepSprintB %d judged (%d passed), %d failed / %d flags "
+                            + "(buffer %.2f), least kept x%.2f", keepSprint.judged(CheckType.KEEPSPRINT_B),
+                    keepSprint.passes(CheckType.KEEPSPRINT_B), keepSprint.failures(CheckType.KEEPSPRINT_B),
+                    keepSprint.violations(CheckType.KEEPSPRINT_B), keepSprint.buffer(CheckType.KEEPSPRINT_B),
+                    keepSprint.minKept()));
         }
         NoSlowChecks noSlow = session.noSlowChecks();
         if (noSlow != null) {

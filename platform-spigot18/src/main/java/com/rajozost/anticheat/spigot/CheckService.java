@@ -84,11 +84,12 @@ public final class CheckService implements ViolationSink {
     // ---- configuration (main thread) ------------------------------------------------------------------------------
 
     /**
-     * Margins whose default changed after release ({check, old default}). saveDefaultConfig never overwrites an
-     * existing config.yml, so a file still holding the old default gets the new one.
+     * Defaults changed after release ({check, key, old default}). saveDefaultConfig never overwrites an existing
+     * config.yml, so a file still holding the old default gets the new one.
      */
-    private static final Object[][] RETIRED_MARGINS = {
-            {CheckType.NOSLOW_A, 0.01D},
+    private static final Object[][] RETIRED_DEFAULTS = {
+            {CheckType.KEEPSPRINT_A, "margin", 0.02D},
+            {CheckType.NOSLOW_A, "margin", 0.01D},
     };
 
     void load() {
@@ -96,14 +97,16 @@ public final class CheckService implements ViolationSink {
         plugin.reloadConfig();
         FileConfiguration file = plugin.getConfig();
         boolean migrated = false;
-        for (Object[] retired : RETIRED_MARGINS) {
+        for (Object[] retired : RETIRED_DEFAULTS) {
             CheckType type = (CheckType) retired[0];
-            String path = "checks." + type.id() + ".margin";
-            if (file.isSet(path) && file.getDouble(path) == (Double) retired[1]) {
-                double now = CheckConfig.defaultSettings(type).margin;
+            String key = (String) retired[1];
+            String path = "checks." + type.id() + "." + key;
+            if (file.isSet(path) && file.getDouble(path) == (Double) retired[2]) {
+                CheckSettings d = CheckConfig.defaultSettings(type);
+                double now = key.equals("threshold") ? d.threshold : key.equals("decay") ? d.decay : d.margin;
                 file.set(path, now);
                 migrated = true;
-                plugin.getLogger().info("config.yml: " + path + " was the old default " + retired[1] + ", now " + now);
+                plugin.getLogger().info("config.yml: " + path + " was the old default " + retired[2] + ", now " + now);
             }
         }
         if (migrated) {

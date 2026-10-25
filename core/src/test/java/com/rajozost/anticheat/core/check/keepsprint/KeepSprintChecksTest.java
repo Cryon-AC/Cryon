@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.check.keepsprint;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.geometry.VanillaMath;
 import org.junit.jupiter.api.Test;
@@ -43,6 +44,9 @@ class KeepSprintChecksTest {
         long judged;
         long failed;
         int confirmed;
+        long lowJudged;
+        long lowFailed;
+        int lowConfirmed;
         final List<String> details = new ArrayList<>();
     }
 
@@ -138,7 +142,7 @@ class KeepSprintChecksTest {
                     double factor = rnd.nextDouble() < chance ? kept : 0.6D;
                     mx *= factor;
                     mz *= factor;
-                    if (factor == 0.6D) {
+                    if (factor <= 0.6D) {
                         sprinting = false;
                         tapCooldown = holdsSprintKey ? 0 : 2 + rnd.nextInt(3);
                     }
@@ -226,6 +230,9 @@ class KeepSprintChecksTest {
         checks.drain(PLAIN);
         r.judged = checks.judged();
         r.confirmed = checks.violations();
+        r.lowJudged = checks.judged(CheckType.KEEPSPRINT_B);
+        r.lowFailed = checks.failures(CheckType.KEEPSPRINT_B);
+        r.lowConfirmed = checks.violations(CheckType.KEEPSPRINT_B);
         return r;
     }
 
@@ -254,6 +261,22 @@ class KeepSprintChecksTest {
                         c[0] * 100, c[1], key, r.hits, r.judged, r.failed, r.confirmed);
                 if (c[1] >= 0.8D && c[0] >= 0.3D) {
                     assertTrue(r.confirmed > 0, "chance " + c[0] + " kept " + c[1] + " not confirmed");
+                }
+            }
+        }
+    }
+
+    @Test
+    void strongerSlowdownIsConfirmed() {
+        double[][] cheats = {{1.0D, 0.0D}, {1.0D, 0.2D}, {1.0D, 0.4D}, {0.5D, 0.0D}};
+        for (double[] c : cheats) {
+            for (boolean key : new boolean[]{true, false}) {
+                Result r = simulate(3, 60, c[0], c[1], key, 40, 30);
+                System.out.printf("chance %.0f%% kept x%.2f key %s: %d hits, B %d judged, %d failed, %d confirmed%n",
+                        c[0] * 100, c[1], key, r.hits, r.lowJudged, r.lowFailed, r.lowConfirmed);
+                assertEquals(0, r.confirmed, "KeepSprintA confirmed a stronger slowdown: " + r.details);
+                if (c[1] <= 0.2D) {
+                    assertTrue(r.lowConfirmed > 0, "chance " + c[0] + " kept " + c[1] + " not confirmed");
                 }
             }
         }

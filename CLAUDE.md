@@ -52,6 +52,9 @@ Nye checks: `core/src/main/java/com/rajozost/anticheat/core/check/<familie>/<Fam
 ## Regler
 - Kun 1.8.9-protokol og -fysik (Flying, Position, Look, Transaction, KeepAlive). Ingen logik fra nyere versioner.
 - Nye checks starter som flag/log (alert + `violations.log`) uden auto-kick eller ban. `punishment` er ikke aktiv.
+- Standard er utroligt strict: margins så tæt på vanilla-fysikken, som corpus tillader (0 legit-fejl), ikke med
+  sikkerhedsluft. Skift du en standard efter udgivelse, så migrér den gamle værdi i eksisterende `config.yml`
+  (`CheckService.RETIRED_DEFAULTS`), ellers kører serveren videre med den gamle.
 - Hvert check-dokument nævner kendte falske positiver og hvilke legit-traces der er kørt (ping, jitter, packet loss).
 - Nye checks startes fra opdateret `main` på egen branch med egen PR.
 - Lån idéer fra open source (fx Grim), aldrig kode: tjek licensen (Grim er GPL).

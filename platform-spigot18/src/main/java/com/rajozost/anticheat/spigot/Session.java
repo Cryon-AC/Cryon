@@ -162,7 +162,7 @@ public final class Session {
         this.velocityChecks = checks;
     }
 
-    /** KeepSprintA on this connection (judged on the main thread), or null when the client is not a native 1.8 client. */
+    /** KeepSprintA and KeepSprintB on this connection (judged on the main thread), or null when the client is not a native 1.8 client. */
     public KeepSprintChecks keepSprintChecks() {
         return keepSprintChecks;
     }

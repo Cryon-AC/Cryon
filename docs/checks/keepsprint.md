@@ -1,4 +1,4 @@
-# KeepSprint: KeepSprintA
+# KeepSprint: KeepSprintA and KeepSprintB
 
 Code: `core/.../check/keepsprint/KeepSprintChecks`; judged on the main thread from `WallService` through
 `BukkitMotionView` (`clear` for the space around the moves, `plainFloor` for the block under the feet). Flag packets
@@ -24,9 +24,27 @@ The tick's horizontal displacement must be:
 | One input acceleration along one of the 8 key directions | 0.026 in the air, 0.13 x (1 + 0.2 x Speed) on the ground |
 
 A sprinting hit **fails** when no vanilla factor explains the move by more than `margin` and some factor from 0.62
-to 1.0 does (the detail line names it: "kept x0.94"). It **passes** when 0.6 explains it and 1.0 does not. Everything
-else is unclear and not counted. A hit counts as sprinting when the client's sprint state after the previous tick's
+to 1.0 does (the detail line names it: "kept x0.94"), and the previous move itself followed from the one before it
+(see KeepSprintB: a move that did not says a block, a push or the packets are off there). It **passes** when 0.6 explains it and 1.0 does not. Everything
+else is unclear and not counted. A hit that fits both a kept and a lost factor (but not 0.6) is unclear for both checks.
+A hit counts as sprinting when the client's sprint state after the previous tick's
 `C0B`s was on (the client sends `C0B` after its clicks).
+
+## KeepSprintB: losing more than vanilla
+
+Slinky's "Retained speed" below 60 % slows the attacker more than vanilla (it helps keep distance in combos). KeepSprintB
+is the mirror of A on the same hits and the same move model: a hit **fails** when no vanilla factor explains the move,
+some factor from 0 to 0.58 does and no kept factor (0.62-1.0) does; it **passes** when 0.6 explains it and 0 does not.
+
+A lower factor is also what a block looks like, so B adds two guards on top of A's:
+- the previous move must itself follow from the one before (friction, input, 0.6 per hit): a wall that cut it also
+  zeroed that axis' motion, which looks like a lost factor in the next move;
+- no partial stop on one axis may explain the move (one axis follows 0.6, the other moved between 0 and its vanilla
+  displacement: a wall corner).
+
+An echo of the server's sprint flag can only leave a hit unslowed, never slowed more, so B also judges hits in echo
+windows. Same buffer and defaults as A (threshold 2.5, decay 0.25, margin 0.02); the margin hides factors above about
+x0.4.
 
 ## The sprint echo (why some hits are skipped)
 
@@ -63,7 +81,10 @@ plain ground moves without hits (up to Speed V, forgotten after 60 s without nee
 ## Buffer
 
 Per judged hit: a failure adds `1 + min(1, kept blocks / 0.1)`, a pass removes `decay`. Defaults: threshold 2.5, decay
-0.25, margin 0.02 blocks. With margin 0.02 a retained factor below about x0.75 rarely fails (too close to 0.6).
+0.25, margin 0 blocks for A (2026-10-25, was 0.02) and 0.02 for B. The only tolerance left in A is the position
+rounding (`EPSILON` 0.002 plus the radius of omitted positions). Margin 0 with the free-previous-move guard catches
+Vape x0.65 on 41 of 48 judged hits and fails nothing on the corpus; margin 0.02 hid factors below about x0.75, 0.005
+caught x0.65 on 25 of 32.
 
 ## Measured
 
@@ -71,22 +92,52 @@ Per judged hit: a failure adds `1 + min(1, kept blocks / 0.1)`, a pass removes `
 
 | Traces | Sprinting hits | Judged (passed) | Failed |
 |--------|----------------|-----------------|--------|
-| 12 legit (16-340 ms, Clumsy lag and drop) | 2,254 | 883 | 0 |
-| 28 cheat/pending traces with hits (no KeepSprint) | 5,143 | 1,475 | 0 |
+| 12 legit + Slinky Trace6 (16-340 ms, Clumsy lag and drop) | 2,141 | 881 | 0 |
+| Cheat/pending traces of other checks + Vape x0.6 control | 5,289 | 1,506 | 0 |
+
+(Measured with margin 0 and the free-move guard.)
+
+Vape v4 KeepSprint traces (2026-10-25, ~15 ms, Reset sprint ON unless named). The best-fitting factor per judged hit
+gives the setting back exactly (median of hits whose fitting range is at most 0.2 wide); legit traces all give x0.60.
+
+| Trace | Retain factor | Measured | Sprinting hits | Judged | Failed | Confirmed |
+|-------|---------------|----------|----------------|--------|--------|-----------|
+| 1 | 1.0 | x1.00 | 32 | 24 | 24 | 23 |
+| 2 | 0.8 | x0.80 | 68 | 38 | 36 | 34 |
+| 3 | 0.7 | x0.70 | 148 | 79 | 68 | 66 |
+| 4 | 0.65 | x0.66 | 89 | 48 | 41 | 39 |
+| 5 (control) | 0.6 | x0.60 | 54 | 31 | 0 | 0 |
+| 6 | 1.0, Reset sprint OFF | x1.00 | 36 | 31 | 25 | 24 |
+| 7 | 0.7, Reset sprint OFF | x0.70 | 51 | 47 | 46 | 44 |
+
+The rest of the sprinting hits are not judged (echo windows, too little motion, jumps that are not clean, pushes).
+Reset sprint OFF left no mark: two hits in one tick would show it (both slow and knock back), but neither OFF trace has
+one. Vape's two-hit ticks with ON (Trace3 and 4) slow once, like vanilla.
 
 Slinky KeepSprint traces (2026-10-24, ~15 ms, run as above; settings confirmed by the owner):
 
 | Trace | Setting | Sprinting hits | Judged | Failed | Confirmed |
 |-------|-----------------|----------------|--------|--------|-----------|
-| 1 (corpus) | Chance 100, Retained 100, Allow reducing NO | 120 | 82 | 82 | 81 |
-| 2 (corpus) | Allow reducing YES | 106 | 73 | 59 | 58 |
+| 1 (corpus) | Chance 100, Retained 100, Allow reducing NO | 120 | 81 | 81 | 80 |
+| 2 (corpus) | Allow reducing YES | 106 | 70 | 56 | 55 |
 | 3 (corpus) | Chance 50 | 85 | 27 | 19 | 18 |
 | 4 (corpus, pending) | Retained 50 | 191 | 22 | 0 | 0 |
-| 5 (corpus, pending) | Retained 0 | 178 | 11 | 4 | 3 |
+| 5 (corpus, cheat) | Retained 0 | 178 | 7 | 0 | 0 |
 | 6 (corpus, legit) | legit, sprint key held | 154 | 72 | 0 | 0 |
 
-Retained 50 and 0 slow the player as much as vanilla or more (factor at or below 0.6), so they give no speed to
-detect. Synthetic (`KeepSprintChecksTest`, flat ground, chasing and hitting with
+Retained 50 and 0 slow the player as much as vanilla or more (factor at or below 0.6), so they give A no speed to
+detect. KeepSprintB on the same run:
+
+| Traces | Judged | Passed | Failed | Confirmed |
+|--------|--------|--------|--------|-----------|
+| 12 legit + Trace6 | 1,625 | 1,625 | 0 | 0 |
+| Trace4 (Retained 50) | 139 | 139 | 0 | 0 |
+| Trace5 (Retained 0) | 28 | 24 | 4 (all x0.10) | 3 |
+
+Retained 50 (x0.5) is within the margin of x0.6. Retained 0 fails at a steady x0.10, but only on 4 of 28 judged hits:
+most of its hits move like vanilla, so Slinky seems not to apply it on every hit. Before the two block guards the
+legit traces had 5 B failures at x0.16-0.24, all next to a cut axis or a direction change (offline every move counts as
+open air; live `clear` would also have caught them). Synthetic (`KeepSprintChecksTest`, flat ground, chasing and hitting with
 sprint jumps, key-held sprint and W-tapping, 4 networks up to 150 ms + 250 ms jitter, 20 seeds x 60 s each): legit
 **0 failures**. KeepSprint clients over 60 s, 40 ms + 30 ms jitter:
 
@@ -98,6 +149,15 @@ sprint jumps, key-held sprint and W-tapping, 4 networks up to 150 ms + 250 ms ji
 | 30 % | x1.00 | 54-93 | 16-36 | 15-35 |
 | 100 % | x0.70 | 7 | 6 | 4 |
 
+KeepSprintB, same runs (KeepSprintA confirms none of them):
+
+| Chance | Kept factor | Judged | Failed | Confirmed |
+|--------|-------------|--------|--------|-----------|
+| 100 % | x0.00 | 33-39 | 33-39 | 32-38 |
+| 100 % | x0.20 | 28-38 | 26-34 | 25-33 |
+| 100 % | x0.40 | 27-35 | 2-8 | 0-6 |
+| 50 % | x0.00 | 75-105 | 20-32 | 19-30 |
+
 The simulator is written from the same facts, so this proves consistency, not real-world accuracy.
 
 ## Known false-positive risks
@@ -105,9 +165,11 @@ The simulator is written from the same facts, so this proves consistency, not re
 - Server-side flag echoes from causes the plugin cannot see (being set on fire, invisibility from another plugin):
   their echo can stop a key-held sprint unseen. Rare; the buffer absorbs single hits.
 - Movement changes not modelled (soul sand is caught by `clear`, but custom movement plugins are not).
-- Not live-tested next to walls yet: offline every move counts as open air.
+- Not live-tested next to walls yet: offline every move counts as open air. KeepSprintB is the more exposed of the two
+  (a block always slows, never speeds up).
 
 ## Still needed
 
-- A Vape/Drip KeepSprint if available.
+- Vape Reset sprint OFF with two hits in one tick (high CPS), and a Drip KeepSprint.
+- Slinky Retained 0-30 % in a longer fight, and legit fights along walls and in corners (for KeepSprintB).
 - Legit traces with block-hitting, W-tapping and sprint-key holding, and fights on ice and next to walls.

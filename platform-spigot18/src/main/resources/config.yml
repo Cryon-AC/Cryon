@@ -169,10 +169,21 @@ checks:
     margin: 5.0
   # KeepSprintA: a 1.8.9 client that hits a player while sprinting loses 40 % of its horizontal motion in that tick
   # (x0.6). Judged per sprinting hit in open air on a plain floor (not ice or slime); hits right after the server may
-  # have echoed a stopped sprint back to the client are skipped. `margin` is the blocks of kept motion beyond the
-  # vanilla slowdown that still pass (0.02 hides retained factors below about x0.75). A failed hit adds 1-2, a
-  # passed one removes `decay`. See docs/checks/keepsprint.md.
+  # have echoed a stopped sprint back to the client are skipped, and so are hits after a move that did not follow from
+  # the one before. `margin` is the blocks of kept motion beyond the vanilla slowdown that still pass (0 catches Vape
+  # x0.65; 0.02 hides retained factors below about x0.75). A failed hit adds 1-2, a passed one removes `decay`. See
+  # docs/checks/keepsprint.md.
   KeepSprintA:  # kept its speed after a sprinting hit
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.25
+    margin: 0.0
+  # KeepSprintB: the mirror of KeepSprintA for clients that lose more than 40 % (Slinky "Retained speed" below 60 %).
+  # A hit fails when the move fits a factor from x0 to x0.58 but not x0.6, the previous move was free (no block or
+  # push cut it) and no kept factor fits either. `margin` 0.02 hides factors above about x0.4. See
+  # docs/checks/keepsprint.md.
+  KeepSprintB:  # lost more speed than vanilla after a sprinting hit
     enabled: true
     alerts: true
     threshold: 2.5

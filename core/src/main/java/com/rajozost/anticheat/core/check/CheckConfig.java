@@ -53,7 +53,8 @@ public final class CheckConfig {
      * KeepSprintA judges sprinting hits: decay is per passed hit, margin is the blocks of kept motion beyond the
      * vanilla slowdown that still pass. See {@code docs/checks/keepsprint.md}.
      */
-    public static final CheckSettings KEEPSPRINT_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 0.02D);
+    public static final CheckSettings KEEPSPRINT_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 0.0D);
+    public static final CheckSettings KEEPSPRINT_B_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 0.02D);
 
     /**
      * NoSlowA judges ticks with an item in use: decay is per passed tick, margin is the blocks of input beyond the
@@ -123,6 +124,8 @@ public final class CheckConfig {
                 return INVENTORY_WALK_A_SETTINGS;
             case KEEPSPRINT_A:
                 return KEEPSPRINT_A_SETTINGS;
+            case KEEPSPRINT_B:
+                return KEEPSPRINT_B_SETTINGS;
             case NOSLOW_A:
                 return NOSLOW_A_SETTINGS;
             case KNOCKBACK_DELAY_A:

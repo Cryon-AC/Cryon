@@ -175,6 +175,9 @@ class CorpusTest {
             } else if (AutoClickerChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (max %.1f cps)", t.id(), clicker.failures(t),
                         clicker.violations(t), clicker.maxWindowCps()));
+            } else if (t == CheckType.KEEPSPRINT_B) {
+                summary.append(String.format(" %s %d/%d (%d passed, min kept x%.2f)", t.id(), keepSprint.failures(t),
+                        keepSprint.violations(t), keepSprint.passes(t), keepSprint.minKept()));
             } else if (KeepSprintChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d sprint hits, %d passed, echo %d/%d, max kept x%.2f)",
                         t.id(), keepSprint.failures(), keepSprint.violations(), keepSprint.sprintHits(),
@@ -220,7 +223,7 @@ class CorpusTest {
                 long failed = t.family().equals("Velocity") ? velocity.failures(t)
                         : KillAuraChecks.judges(t) ? killAura.failures(t)
                         : LagChecks.judges(t) ? lag.failures(t)
-                        : KeepSprintChecks.judges(t) ? keepSprint.failures()
+                        : KeepSprintChecks.judges(t) ? keepSprint.failures(t)
                         : NoSlowChecks.judges(t) ? noSlow.failures()
                         : KnockbackDelayChecks.judges(t) ? knockbackDelay.failures(t)
                         : KnockbackDisplaceChecks.judges(t) ? knockbackDisplace.failures(t)
@@ -243,7 +246,7 @@ class CorpusTest {
                         : t.family().equals("Timer") ? timer.violations(t)
                         : KillAuraChecks.judges(t) ? killAura.violations(t)
                         : LagChecks.judges(t) ? lag.violations(t)
-                        : KeepSprintChecks.judges(t) ? keepSprint.violations()
+                        : KeepSprintChecks.judges(t) ? keepSprint.violations(t)
                         : NoSlowChecks.judges(t) ? noSlow.violations()
                         : KnockbackDelayChecks.judges(t) ? knockbackDelay.violations(t)
                         : KnockbackDisplaceChecks.judges(t) ? knockbackDisplace.violations(t)
