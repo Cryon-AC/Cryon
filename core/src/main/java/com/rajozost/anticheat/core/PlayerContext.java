@@ -41,8 +41,14 @@ public final class PlayerContext implements ConnectionEvents {
     private static final int DIG_START = 0;
     private static final int DIG_ABORT = 1;
     private static final int DIG_FINISH = 2;
+    /** {@code C07} actions that drop the held item (Q with and without Ctrl). */
+    private static final int DIG_DROP_STACK = 3;
+    private static final int DIG_DROP_ITEM = 4;
     /** {@code C07} action when the client stops using an item (sword block, bow, food). */
     private static final int DIG_RELEASE_USE_ITEM = 5;
+    /** Window slots of the hotbar in the player's own inventory window (window 0). */
+    private static final int HOTBAR_FIRST_SLOT = 36;
+    private static final int HOTBAR_LAST_SLOT = 44;
     /** C08 face of an item use without a block; it does not swing. */
     private static final int USE_ITEM_FACE = 255;
     /** blockHitDelay (5) plus one tick of packet order slack. */
@@ -64,6 +70,7 @@ public final class PlayerContext implements ConnectionEvents {
     private final CopyOnWriteArrayList<TransactionListener> transactionListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<FlagListener> flagListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<MotionListener> motionListeners = new CopyOnWriteArrayList<>();
+    private final CopyOnWriteArrayList<ItemUseListener> itemUseListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<DigListener> digListeners = new CopyOnWriteArrayList<>();
 
     // Attacks waiting for the end of their tick, with their packet order facts.
@@ -120,6 +127,8 @@ public final class PlayerContext implements ConnectionEvents {
     /** Client ticks since the last digging packet; swings this close to one are block hits, not clicks. */
     private int ticksSinceDig = Integer.MAX_VALUE;
     private boolean placeSwingPending;
+    /** What the next C08 item use does ({@link #traceItemUse}), or {@link #USE_UNKNOWN}. */
+    private int nextUseKind = USE_UNKNOWN;
     /** Hotbar slot the client holds as of the last C09/S09 in wire order, or -1 before the first one. */
     private int heldSlot = -1;
     /** A C0A arrived since the previous flying packet. */
@@ -187,6 +196,35 @@ public final class PlayerContext implements ConnectionEvents {
     private void flagPacket(FlagCause cause, int target) {
         for (FlagListener listener : flagListeners) {
             listener.onFlagPacket(this, cause, target);
+        }
+    }
+
+    /**
+     * Receives the start and possible end of the client's item use (sword block, bow, food, potion), on arrival. The
+     * 1.8.9 client starts using its item in the tick it sends {@code C08} with face 255, and stops when it sends
+     * {@code C07 RELEASE_USE_ITEM} or {@code C09}, drops the item, or the stack in its hand is replaced by the server
+     * ({@code EntityPlayer.onUpdate} compares the stack by identity). Food, potions and milk also stop when the server
+     * says they are finished ({@code S19} status 9), which is not reported here.
+     */
+    public interface ItemUseListener {
+        /** {@code C08} with face 255; {@code kind} is one of {@link ConnectionEvents#USE_UNKNOWN} ... USE_UNCLEAR. */
+        void onItemUse(PlayerContext player, int kind);
+
+        /**
+         * The client stops, or may have stopped, using its item. {@code fromServer}: a server packet that the client
+         * processes later ({@code latency().sentSequence()} is the transaction written before it), so an item use that
+         * arrives before the client answered the next transaction may still be ended by it.
+         */
+        void onItemUseEnd(PlayerContext player, boolean fromServer);
+    }
+
+    public void addItemUseListener(ItemUseListener listener) {
+        itemUseListeners.add(listener);
+    }
+
+    private void itemUseEnd(boolean fromServer) {
+        for (ItemUseListener listener : itemUseListeners) {
+            listener.onItemUseEnd(this, fromServer);
         }
     }
 
@@ -313,6 +351,10 @@ public final class PlayerContext implements ConnectionEvents {
             digging = false;
         } else if (action == DIG_RELEASE_USE_ITEM) {
             flagPacket(FlagCause.RELEASE_ITEM, -1);
+            itemUseEnd(false);
+        } else if (action == DIG_DROP_STACK || action == DIG_DROP_ITEM) {
+            // Dropping the last item empties the hand, which ends the use.
+            itemUseEnd(false);
         }
         for (DigListener listener : digListeners) {
             listener.onDig(this, action, nanos);
@@ -331,7 +373,12 @@ public final class PlayerContext implements ConnectionEvents {
         if (face != USE_ITEM_FACE) {
             placeSwingPending = true;
         } else {
+            int kind = nextUseKind;
+            nextUseKind = USE_UNKNOWN;
             flagPacket(FlagCause.USE_ITEM, -1);
+            for (ItemUseListener listener : itemUseListeners) {
+                listener.onItemUse(this, kind);
+            }
         }
     }
 
@@ -457,6 +504,7 @@ public final class PlayerContext implements ConnectionEvents {
         recordServerRotation();
         // Respawning gives the client a new player entity, which becomes the camera.
         cameraEntityId = -1;
+        itemUseEnd(true);
     }
 
     @Override
@@ -650,6 +698,7 @@ public final class PlayerContext implements ConnectionEvents {
         }
         // Switching items stops an item use on the server.
         flagPacket(FlagCause.HELD_ITEM, -1);
+        itemUseEnd(false);
     }
 
     @Override
@@ -696,6 +745,31 @@ public final class PlayerContext implements ConnectionEvents {
         if (slot >= 0 && slot <= 8) {
             heldSlot = slot;
         }
+        itemUseEnd(true);
+    }
+
+    @Override
+    public void traceItemUse(long nanos, int kind) {
+        nextUseKind = kind;
+    }
+
+    @Override
+    public void serverSetSlot(long nanos, int windowId, int slot) {
+        if (windowId == -1) {
+            // The stack on the cursor.
+            return;
+        }
+        // Another window holds the hotbar at other indices: any change may replace the stack in hand.
+        boolean hand = windowId != 0 || (heldSlot < 0
+                ? slot >= HOTBAR_FIRST_SLOT && slot <= HOTBAR_LAST_SLOT : slot == HOTBAR_FIRST_SLOT + heldSlot);
+        if (hand) {
+            itemUseEnd(true);
+        }
+    }
+
+    @Override
+    public void serverWindowItems(long nanos, int windowId) {
+        itemUseEnd(true);
     }
 
     /**

@@ -386,6 +386,21 @@ public final class TraceReport {
         }
 
         @Override
+        public void traceItemUse(long nanos, int kind) {
+            at(nanos);
+        }
+
+        @Override
+        public void serverSetSlot(long nanos, int windowId, int slot) {
+            at(nanos);
+        }
+
+        @Override
+        public void serverWindowItems(long nanos, int windowId) {
+            at(nanos);
+        }
+
+        @Override
         public void digTarget(long nanos, int x, int y, int z, int blockId, int itemId, int efficiency) {
             at(nanos);
         }

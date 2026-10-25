@@ -1,0 +1,70 @@
+package com.rajozost.anticheat.spigot;
+
+import com.rajozost.anticheat.core.ConnectionEvents;
+import org.bukkit.GameMode;
+import org.bukkit.Material;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
+
+/**
+ * What a 1.8 item use ({@code C08} with face 255) does with the held item, from the server's view when the packet
+ * arrives (NoSlowA). Mirrors {@code Item.onItemRightClick} of the 1.8 items that call {@code setItemInUse}: swords
+ * always, bows with an arrow in the inventory or in creative, food when the player can eat (golden apples always),
+ * drinkable potions and milk. Called on the network thread, which reads the inventory without a lock: a stack moved
+ * in the same moment gives a wrong answer at worst, never an exception.
+ */
+final class ItemUseKinds {
+
+    /** {@code ItemPotion.isSplash}: bit 14 of the damage value. */
+    private static final int SPLASH_BIT = 0x4000;
+    /** {@code FoodStats.needFood} is true below 20; at 19 the client may not yet know the server's level. */
+    private static final int SURELY_HUNGRY = 18;
+    private static final int FULL = 20;
+
+    private ItemUseKinds() {
+    }
+
+    /** {@code heldSlot}: the hotbar slot from the client's last C09 or the server's last S09, or -1. */
+    static int of(Object bukkitPlayer, int heldSlot) {
+        if (!(bukkitPlayer instanceof Player)) {
+            return ConnectionEvents.USE_UNKNOWN;
+        }
+        Player player = (Player) bukkitPlayer;
+        try {
+            PlayerInventory inventory = player.getInventory();
+            ItemStack item = inventory.getItem(heldSlot >= 0 ? heldSlot : inventory.getHeldItemSlot());
+            if (item == null) {
+                return ConnectionEvents.USE_NONE;
+            }
+            Material type = item.getType();
+            switch (type) {
+                case WOOD_SWORD:
+                case STONE_SWORD:
+                case IRON_SWORD:
+                case GOLD_SWORD:
+                case DIAMOND_SWORD:
+                    return ConnectionEvents.USE_BLOCK;
+                case BOW:
+                    return player.getGameMode() == GameMode.CREATIVE || inventory.contains(Material.ARROW)
+                            ? ConnectionEvents.USE_BOW : ConnectionEvents.USE_NONE;
+                case POTION:
+                    return (item.getDurability() & SPLASH_BIT) != 0
+                            ? ConnectionEvents.USE_NONE : ConnectionEvents.USE_CONSUME;
+                case MILK_BUCKET:
+                case GOLDEN_APPLE:
+                    return ConnectionEvents.USE_CONSUME;
+                default:
+                    break;
+            }
+            if (!type.isEdible()) {
+                return ConnectionEvents.USE_NONE;
+            }
+            int food = player.getFoodLevel();
+            return food <= SURELY_HUNGRY ? ConnectionEvents.USE_CONSUME
+                    : food < FULL ? ConnectionEvents.USE_UNCLEAR : ConnectionEvents.USE_NONE;
+        } catch (RuntimeException e) {
+            return ConnectionEvents.USE_UNKNOWN;
+        }
+    }
+}

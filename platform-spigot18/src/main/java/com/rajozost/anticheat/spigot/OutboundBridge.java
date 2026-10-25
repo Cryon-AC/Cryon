@@ -156,7 +156,13 @@ final class OutboundBridge implements PacketListener {
         } else if (type == PacketType.Play.Server.CLOSE_WINDOW) {
             sink.serverCloseWindow(now, new WrapperPlayServerCloseWindow(event).getWindowId());
         } else if (type == PacketType.Play.Server.HELD_ITEM_CHANGE) {
-            sink.serverHeldItemChange(now, new WrapperPlayServerHeldItemChange(event).getSlot());
+            int slot = new WrapperPlayServerHeldItemChange(event).getSlot();
+            session.setHeldSlot(slot);
+            sink.serverHeldItemChange(now, slot);
+        } else if (type == PacketType.Play.Server.SET_SLOT) {
+            setSlot(event, sink, now);
+        } else if (type == PacketType.Play.Server.WINDOW_ITEMS) {
+            windowItems(event, sink, now);
         } else if (type == PacketType.Play.Server.ENTITY_EFFECT) {
             WrapperPlayServerEntityEffect effect = new WrapperPlayServerEntityEffect(event);
             if (effect.getEntityId() == session.context().selfEntityId()) {
@@ -257,6 +263,30 @@ final class OutboundBridge implements PacketListener {
                 ByteBufHelper.readUnsignedShort(buf);
                 sync.chunkLoaded(x, z, sequence, now);
             }
+        } finally {
+            ByteBufHelper.readerIndex(buf, start);
+        }
+    }
+
+    /** 1.8 S2F: byte window id, short slot, then the stack (not read). A replaced held stack ends item use. */
+    private static void setSlot(PacketSendEvent event, ConnectionEvents sink, long now) {
+        Object buf = event.getByteBuf();
+        int start = ByteBufHelper.readerIndex(buf);
+        try {
+            int windowId = ByteBufHelper.readByte(buf);
+            int slot = ByteBufHelper.readShort(buf);
+            sink.serverSetSlot(now, windowId, slot);
+        } finally {
+            ByteBufHelper.readerIndex(buf, start);
+        }
+    }
+
+    /** 1.8 S30: unsigned byte window id, then the stacks (not read). */
+    private static void windowItems(PacketSendEvent event, ConnectionEvents sink, long now) {
+        Object buf = event.getByteBuf();
+        int start = ByteBufHelper.readerIndex(buf);
+        try {
+            sink.serverWindowItems(now, ByteBufHelper.readUnsignedByte(buf));
         } finally {
             ByteBufHelper.readerIndex(buf, start);
         }

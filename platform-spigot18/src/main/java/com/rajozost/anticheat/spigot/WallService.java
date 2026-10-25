@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
+import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
@@ -81,8 +82,10 @@ final class WallService implements Listener {
         for (Session session : sessions.all()) {
             VelocityChecks velocity = session.velocityChecks();
             KeepSprintChecks keepSprint = session.keepSprintChecks();
-            if ((velocity != null && velocity.hasQueued()) || (keepSprint != null && keepSprint.hasQueued())) {
-                drainMotion(session, velocity, keepSprint, now);
+            NoSlowChecks noSlow = session.noSlowChecks();
+            if ((velocity != null && velocity.hasQueued()) || (keepSprint != null && keepSprint.hasQueued())
+                    || (noSlow != null && noSlow.hasQueued())) {
+                drainMotion(session, velocity, keepSprint, noSlow, now);
             }
             WallChecks checks = session.wallChecks();
             if (checks == null || !checks.hasQueued()) {
@@ -100,7 +103,8 @@ final class WallService implements Listener {
         }
     }
 
-    private void drainMotion(Session session, VelocityChecks velocity, KeepSprintChecks keepSprint, long now) {
+    private void drainMotion(Session session, VelocityChecks velocity, KeepSprintChecks keepSprint, NoSlowChecks noSlow,
+                             long now) {
         UUID id = session.user().getUUID();
         Player player = id == null ? null : plugin.getServer().getPlayer(id);
         if (player == null) {
@@ -112,6 +116,9 @@ final class WallService implements Listener {
         }
         if (keepSprint != null) {
             keepSprint.drain(motionView);
+        }
+        if (noSlow != null) {
+            noSlow.drain(motionView);
         }
     }
 

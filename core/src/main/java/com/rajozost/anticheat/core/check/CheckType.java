@@ -45,6 +45,8 @@ public enum CheckType {
     INVENTORY_WALK_A("InventoryWalk", "A", "moved as if walking while an inventory was open"),
     /** After a sprinting hit on a player, the move kept more than the vanilla 60% of the horizontal motion. */
     KEEPSPRINT_A("KeepSprint", "A", "kept its speed after a sprinting hit"),
+    /** While using an item (sword block, bow, food, potion) the input moved the player further than 0.2x allows. */
+    NOSLOW_A("NoSlow", "A", "not slowed while using an item"),
     /** Inbound packets held from the moment the player's own knockback arrived, again and again, with smooth ticks. */
     KNOCKBACK_DELAY_A("KnockbackDelay", "A", "held its own knockback back"),
     /** Inbound packets held 15+ ms from the own knockback on, on nearly every knockback (short Knockback Delay). */

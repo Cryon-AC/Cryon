@@ -56,6 +56,12 @@ public final class CheckConfig {
     public static final CheckSettings KEEPSPRINT_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 0.02D);
 
     /**
+     * NoSlowA judges ticks with an item in use: decay is per passed tick, margin is the blocks of input beyond the
+     * slowed vanilla input that still pass. See {@code docs/checks/noslow.md}.
+     */
+    public static final CheckSettings NOSLOW_A_SETTINGS = new CheckSettings(true, true, 6.0D, 0.25D, 0.01D);
+
+    /**
      * KnockbackDelayA judges every knockback whose two neighbouring answers arrived: decay is per knockback that was
      * not held, margin is extra milliseconds of hold required. See {@code docs/checks/knockback-delay.md}.
      */
@@ -113,6 +119,8 @@ public final class CheckConfig {
                 return INVENTORY_WALK_A_SETTINGS;
             case KEEPSPRINT_A:
                 return KEEPSPRINT_A_SETTINGS;
+            case NOSLOW_A:
+                return NOSLOW_A_SETTINGS;
             case KNOCKBACK_DELAY_A:
                 return KNOCKBACK_DELAY_A_SETTINGS;
             case KNOCKBACK_DELAY_B:

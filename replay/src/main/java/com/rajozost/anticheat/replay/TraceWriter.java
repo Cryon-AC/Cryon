@@ -401,6 +401,37 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
     }
 
     @Override
+    public void traceItemUse(long nanos, int kind) {
+        try {
+            head(TraceFormat.TRACE_ITEM_USE, nanos);
+            out.writeByte(kind);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverSetSlot(long nanos, int windowId, int slot) {
+        try {
+            head(TraceFormat.SERVER_SET_SLOT, nanos);
+            out.writeByte(windowId);
+            out.writeShort(slot);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverWindowItems(long nanos, int windowId) {
+        try {
+            head(TraceFormat.SERVER_WINDOW_ITEMS, nanos);
+            out.writeByte(windowId);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
     public void digTarget(long nanos, int x, int y, int z, int blockId, int itemId, int efficiency) {
         try {
             head(TraceFormat.DIG_TARGET, nanos);

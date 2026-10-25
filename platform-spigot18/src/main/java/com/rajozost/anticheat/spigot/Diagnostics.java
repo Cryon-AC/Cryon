@@ -9,6 +9,7 @@ import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
 import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
+import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
@@ -180,7 +181,7 @@ final class Diagnostics implements CommandExecutor {
         for (CheckType type : CheckType.values()) {
             if (type.family().equals("Timer") || type.family().equals("KillAura") || LagChecks.judges(type)
                     || AutoClickerChecks.judges(type) || InventoryChecks.judges(type)
-                    || KeepSprintChecks.judges(type) || KnockbackDelayChecks.judges(type)
+                    || KeepSprintChecks.judges(type) || NoSlowChecks.judges(type) || KnockbackDelayChecks.judges(type)
                     || KnockbackDisplaceChecks.judges(type) || FastBreakChecks.judges(type)) {
                 continue;
             }
@@ -247,6 +248,15 @@ final class Diagnostics implements CommandExecutor {
                     keepSprint.sprintHits(), keepSprint.judged(), keepSprint.passes(), keepSprint.failures(),
                     keepSprint.violations(), keepSprint.buffer(), keepSprint.maxKept(), keepSprint.echoPasses(),
                     keepSprint.echoFailures()));
+        }
+        NoSlowChecks noSlow = session.noSlowChecks();
+        if (noSlow != null) {
+            sender.sendMessage(ChatColor.GRAY + String.format(" NoSlowA %d item uses (%d ticks in use), %d judged (%d "
+                            + "passed), %d failed / %d flags (buffer %.2f), most +%.3f; %d unknown, %d raced; while "
+                            + "using: %d attacks, %d new uses, %d sprint starts",
+                    noSlow.uses(), noSlow.usingTicks(), noSlow.judged(), noSlow.passes(), noSlow.failures(),
+                    noSlow.violations(), noSlow.buffer(), noSlow.maxExcess(), noSlow.unknownUses(), noSlow.racedUses(),
+                    noSlow.attacksWhileUsing(), noSlow.reusesWhileUsing(), noSlow.sprintsWhileUsing()));
         }
         KnockbackDelayChecks knockbackDelay = session.knockbackDelayChecks();
         if (knockbackDelay != null) {
@@ -374,6 +384,10 @@ final class Diagnostics implements CommandExecutor {
                 if (ctx.self().hasPosition() && ctx.self().hasLook()) {
                     writer.traceSelfState(now, ctx.self().x(), ctx.self().y(), ctx.self().z(), ctx.self().yaw(),
                             ctx.self().pitch(), ctx.self().onGround());
+                }
+                if (session.heldSlot() >= 0) {
+                    // The held slot tells NoSlowA which inventory updates replace the stack in hand.
+                    writer.serverHeldItemChange(now, session.heldSlot());
                 }
                 if (ctx.selfEntityId() != -1) {
                     writer.serverJoinGame(now, ctx.selfEntityId());

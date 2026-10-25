@@ -37,6 +37,22 @@ public interface ConnectionEvents {
     /** {@code C08 BlockPlacement} face sent when the client uses its held item without targeting a block. */
     int PLACE_FACE_USE_ITEM = 255;
 
+    /**
+     * What the held item does on a {@code C08} item use, as the server saw it when the packet arrived (see
+     * {@link #traceItemUse}). Unknown when no {@code traceItemUse} came before the {@code C08} (older traces).
+     */
+    int USE_UNKNOWN = -1;
+    /** Nothing that the client keeps using: no item, a block, a snowball, a rod, a splash potion, a bow without arrows. */
+    int USE_NONE = 0;
+    /** A sword: blocks until released, for 72000 ticks. */
+    int USE_BLOCK = 1;
+    /** A bow with arrows (or in creative): drawn until released. */
+    int USE_BOW = 2;
+    /** Food the player can eat, a drinkable potion or milk: used for 32 ticks, until the server says it finished. */
+    int USE_CONSUME = 3;
+    /** Food at a hunger level where client and server may disagree whether it can be eaten. */
+    int USE_UNCLEAR = 4;
+
     /** {@code C03}-{@code C06}. Position is feet position; {@code hasPos}/{@code hasLook} say which fields were sent. */
     void clientFlying(long nanos, boolean hasPos, double x, double y, double z,
                       boolean hasLook, float yaw, float pitch, boolean onGround);
@@ -152,6 +168,19 @@ public interface ConnectionEvents {
 
     /** {@code S09 HeldItemChange}: the server set the hotbar slot the client holds. */
     void serverHeldItemChange(long nanos, int slot);
+
+    /**
+     * Not a packet: what the held item does when used ({@link #USE_NONE} ... {@link #USE_UNCLEAR}), from the server's
+     * inventory, food level and game mode. The platform calls it directly before every {@code clientBlockPlace} with
+     * {@link #PLACE_FACE_USE_ITEM}; it applies to that packet only.
+     */
+    void traceItemUse(long nanos, int kind);
+
+    /** {@code S2F SetSlot}: the server replaced the stack in {@code slot} of window {@code windowId} (-1 = cursor). */
+    void serverSetSlot(long nanos, int windowId, int slot);
+
+    /** {@code S30 WindowItems}: the server replaced every stack of window {@code windowId}. */
+    void serverWindowItems(long nanos, int windowId);
 
     /**
      * Not a packet: what a {@code C07} START or FINISH dug, written by the platform right after that packet. {@code x,

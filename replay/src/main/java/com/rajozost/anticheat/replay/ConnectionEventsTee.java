@@ -208,6 +208,24 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void traceItemUse(long nanos, int kind) {
+        first.traceItemUse(nanos, kind);
+        second.traceItemUse(nanos, kind);
+    }
+
+    @Override
+    public void serverSetSlot(long nanos, int windowId, int slot) {
+        first.serverSetSlot(nanos, windowId, slot);
+        second.serverSetSlot(nanos, windowId, slot);
+    }
+
+    @Override
+    public void serverWindowItems(long nanos, int windowId) {
+        first.serverWindowItems(nanos, windowId);
+        second.serverWindowItems(nanos, windowId);
+    }
+
+    @Override
     public void digTarget(long nanos, int x, int y, int z, int blockId, int itemId, int efficiency) {
         first.digTarget(nanos, x, y, z, blockId, itemId, efficiency);
         second.digTarget(nanos, x, y, z, blockId, itemId, efficiency);

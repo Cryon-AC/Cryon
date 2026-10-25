@@ -170,6 +170,17 @@ checks:
     threshold: 2.5
     decay: 0.25
     margin: 0.02
+  # NoSlowA: while a 1.8.9 client uses an item (blocks with a sword, draws a bow, eats, drinks) its input is cut to
+  # x0.2 and it cannot sprint. NoSlow skips that; NoItemRelease stops using the item without telling the server (no
+  # release packet). Judged per tick in use, in open air on a plain floor, without knockback or a player close enough
+  # to push. `margin` is the blocks per tick beyond the slowed input that still pass; a failed tick adds 1-2, a passed
+  # one removes `decay`, so a few ticks of full speed raise a flag. See docs/checks/noslow.md.
+  NoSlowA:  # not slowed while using an item
+    enabled: true
+    alerts: true
+    threshold: 6.0
+    decay: 0.25
+    margin: 0.01
   # KnockbackDelayA: the server writes a transaction right before and right after the player's own knockback (S12).
   # A client that holds every inbound packet from the knockback on (Knockback Delay) answers the second one late while
   # it keeps ticking. A knockback after which the answers were held 50 ms + `margin` with smooth ticks is "held"; it

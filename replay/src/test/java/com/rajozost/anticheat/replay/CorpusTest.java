@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
+import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
@@ -81,6 +82,7 @@ class CorpusTest {
         AutoClickerChecks clicker = new AutoClickerChecks(CheckConfig::defaults, v -> { });
         MotionView openAir = (a, b, c, d, e, f, acked) -> true;
         KeepSprintChecks keepSprint = new KeepSprintChecks(CheckConfig::defaults, v -> { });
+        NoSlowChecks noSlow = new NoSlowChecks(CheckConfig::defaults, v -> { });
         // The test server's floors are plain blocks (no ice or slime).
         MotionView plainOpenAir = new MotionView() {
             @Override
@@ -127,6 +129,11 @@ class CorpusTest {
             ctx.addMotionListener(keepSprint);
             ctx.addFlagListener(keepSprint);
             ctx.addTickListener((p, nanos) -> keepSprint.drain(plainOpenAir));
+            ctx.addTickListener(noSlow);
+            ctx.addMotionListener(noSlow);
+            ctx.addItemUseListener(noSlow);
+            ctx.addFlagListener(noSlow);
+            ctx.addTickListener((p, nanos) -> noSlow.drain(plainOpenAir));
             ctx.addMotionListener(knockbackDelay);
             ctx.addTransactionListener(knockbackDelay);
             ctx.addTickListener(knockbackDelay);
@@ -171,6 +178,11 @@ class CorpusTest {
                 summary.append(String.format(" %s %d/%d (%d sprint hits, %d passed, echo %d/%d, max kept x%.2f)",
                         t.id(), keepSprint.failures(), keepSprint.violations(), keepSprint.sprintHits(),
                         keepSprint.passes(), keepSprint.echoPasses(), keepSprint.echoFailures(), keepSprint.maxKept()));
+            } else if (NoSlowChecks.judges(t)) {
+                summary.append(String.format(" %s %d/%d (%d uses, %d unknown, %d ticks, %d passed, max +%.3f, "
+                                + "%d attacks while using)", t.id(), noSlow.failures(), noSlow.violations(),
+                        noSlow.uses(), noSlow.unknownUses(), noSlow.usingTicks(), noSlow.passes(), noSlow.maxExcess(),
+                        noSlow.attacksWhileUsing()));
             } else if (KnockbackDelayChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d knockbacks, %d held, %d held 15ms+, longest %.0fms)",
                         t.id(), knockbackDelay.failures(t), knockbackDelay.violations(t), knockbackDelay.judged(),
@@ -208,6 +220,7 @@ class CorpusTest {
                         : KillAuraChecks.judges(t) ? killAura.failures(t)
                         : LagChecks.judges(t) ? lag.failures(t)
                         : KeepSprintChecks.judges(t) ? keepSprint.failures()
+                        : NoSlowChecks.judges(t) ? noSlow.failures()
                         : KnockbackDelayChecks.judges(t) ? knockbackDelay.failures(t)
                         : KnockbackDisplaceChecks.judges(t) ? knockbackDisplace.failures()
                         : FastBreakChecks.judges(t) ? fastBreak.failures()
@@ -223,6 +236,7 @@ class CorpusTest {
                         : KillAuraChecks.judges(t) ? killAura.violations(t)
                         : LagChecks.judges(t) ? lag.violations(t)
                         : KeepSprintChecks.judges(t) ? keepSprint.violations()
+                        : NoSlowChecks.judges(t) ? noSlow.violations()
                         : KnockbackDelayChecks.judges(t) ? knockbackDelay.violations(t)
                         : KnockbackDisplaceChecks.judges(t) ? knockbackDisplace.violations()
                         : FastBreakChecks.judges(t) ? fastBreak.violations()

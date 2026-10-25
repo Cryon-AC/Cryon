@@ -184,6 +184,16 @@ public final class TraceReader {
             case TraceFormat.SERVER_HELD_ITEM_CHANGE:
                 sink.serverHeldItemChange(nanos, in.readUnsignedByte());
                 break;
+            case TraceFormat.TRACE_ITEM_USE:
+                sink.traceItemUse(nanos, in.readByte());
+                break;
+            case TraceFormat.SERVER_SET_SLOT:
+                // Signed: the cursor is window -1.
+                sink.serverSetSlot(nanos, in.readByte(), in.readShort());
+                break;
+            case TraceFormat.SERVER_WINDOW_ITEMS:
+                sink.serverWindowItems(nanos, in.readUnsignedByte());
+                break;
             case TraceFormat.DIG_TARGET:
                 sink.digTarget(nanos, in.readInt(), in.readInt(), in.readInt(), in.readShort(), in.readShort(),
                         in.readShort());
