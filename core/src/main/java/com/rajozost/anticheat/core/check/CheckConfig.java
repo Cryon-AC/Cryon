@@ -80,10 +80,10 @@ public final class CheckConfig {
 
     /**
      * FastBreakA judges every timed break: decay is per break that passed, margin the share faster than vanilla that
-     * still passes (0.05 = up to x1.05; ticks are counted, not timed, so the model has no jitter to absorb). See
+     * still passes (0 = exactly vanilla; ticks are counted, not timed, so the model has no jitter to absorb). See
      * {@code docs/checks/fastbreak.md}.
      */
-    public static final CheckSettings FASTBREAK_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 0.05D);
+    public static final CheckSettings FASTBREAK_A_SETTINGS = new CheckSettings(true, true, 2.05D, 0.1D, 0.0D);
 
     /** KnockbackDisplaceB: as KnockbackDisplaceA, for a turned yaw held 2-10 ticks before the hit. */
     public static final CheckSettings KNOCKBACK_DISPLACE_B_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 40.0D);

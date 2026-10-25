@@ -41,8 +41,11 @@ that break at once, a different block or position at FINISH than at START, FINIS
 
 ## Buffer
 
-A failure adds `1 + min(1, speed - 1)`; a passed break removes `decay`. Defaults: threshold 2.5, decay 0.25, margin
-0.05 (x1.05). Flag/log only.
+A failure adds `1 + min(1, speed - 1)`; a passed break removes `decay`. Defaults (strict): threshold 2.05, decay 0.1,
+margin 0 (exactly vanilla; only the 0.001 float tolerance remains). Two failures flag. Until 2026-10-25 the defaults
+were 2.5 / 0.25 / 0.05; a `config.yml` still holding those values is migrated on start. On the corpus the stricter
+defaults fail the same breaks (the passed cheat breaks were exactly vanilla speed) and confirm one break earlier in
+two traces; legit stays at 0 failures. Loosen only if a legit trace shows a false flag.
 
 ## What it catches (unit tests, `FastBreakChecksTest`)
 
@@ -85,4 +88,4 @@ after a pause, where no delay was skipped.
 Legit (0 failures, 203 breaks): diamond pickaxe on stone, hand and diamond shovel on dirt, diamond axe on planks (94),
 Haste II switched on and off while mining (43), Clumsy lag (46), Efficiency V (4), jumping (2), slot switch right
 before breaks (14). The lowest damage of a legit break was 1.000 (dirt by hand, exactly vanilla) and 1.067 otherwise:
-the model is tight, so `margin` is what absorbs any table error.
+the model is tight, and with margin 0 a table error in BreakSpeed shows up as a false flag at once.

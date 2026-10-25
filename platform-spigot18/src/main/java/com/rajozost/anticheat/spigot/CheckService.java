@@ -90,6 +90,9 @@ public final class CheckService implements ViolationSink {
     private static final Object[][] RETIRED_DEFAULTS = {
             {CheckType.KEEPSPRINT_A, "margin", 0.02D},
             {CheckType.NOSLOW_A, "margin", 0.01D},
+            {CheckType.FASTBREAK_A, "threshold", 2.5D},
+            {CheckType.FASTBREAK_A, "decay", 0.25D},
+            {CheckType.FASTBREAK_A, "margin", 0.05D},
     };
 
     void load() {

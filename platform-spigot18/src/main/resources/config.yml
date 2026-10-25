@@ -246,9 +246,9 @@ checks:
   FastBreakA:  # broke a block faster than its hardness and tool allow
     enabled: true
     alerts: true
-    threshold: 2.5
-    decay: 0.25
-    margin: 0.05
+    threshold: 2.05
+    decay: 0.1
+    margin: 0.0
 
 alerts:
   # Minimum time between two chat alerts for the same player and check; 0 = every failed attack is shown.
