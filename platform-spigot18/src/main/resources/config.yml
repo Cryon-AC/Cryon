@@ -181,6 +181,15 @@ checks:
     threshold: 2.5
     decay: 0.25
     margin: 0.0
+  # KnockbackDelayB: short holds (Slinky Max delay 25 ms) hide in one knockback's jitter but not in ten. A knockback
+  # held 15 ms + `margin` with smooth ticks is "slowed"; it fails once 8 of the last 10 knockbacks were slowed and that
+  # share is 4x the connection's own rate. Legit traces: at most 14 of 137 knockbacks slowed, never 8 of 10.
+  KnockbackDelayB:  # held its own knockback back a little, every time
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.25
+    margin: 0.0
   # KnockbackDisplaceA: the server knocks the target back along the attacker's yaw from the packet before the hit.
   # A hit fails when that yaw flicked at least `margin` degrees away from the tick before and back in the tick after
   # (net turn at most half of it), and its ray misses the target while the real yaw hits. A passed hit removes

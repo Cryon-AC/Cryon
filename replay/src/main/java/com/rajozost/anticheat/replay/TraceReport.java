@@ -164,10 +164,13 @@ public final class TraceReport {
                     counter.serverCloses, counter.slotChanges, inventory.maxWalkingTicks(), inventory.failures(),
                     inventory.violations());
             System.out.printf("knockback: KnockbackDelayA %d knockbacks judged, %d held (longest %.0f ms), connection "
-                            + "otherwise %.2f%%, failed %d / violations %d; KnockbackDisplaceA %d hits judged, largest "
+                            + "otherwise %.2f%%, failed %d / violations %d; KnockbackDelayB %d held 15+ ms, failed %d / violations %d; "
+                            + "KnockbackDisplaceA %d hits judged, largest "
                             + "returned flick %.1f deg (%.1f deg with the flicked ray missing), failed %d / violations %d%n",
                     knockbackDelay.judged(), knockbackDelay.delayed(), knockbackDelay.maxOnsetMs(),
                     100.0D * knockbackDelay.baselineShare(), knockbackDelay.failures(), knockbackDelay.violations(),
+                    knockbackDelay.slowed(), knockbackDelay.failures(CheckType.KNOCKBACK_DELAY_B),
+                    knockbackDelay.violations(CheckType.KNOCKBACK_DELAY_B),
                     knockbackDisplace.judged(), knockbackDisplace.maxFlick(), knockbackDisplace.maxMissedFlick(),
                     knockbackDisplace.failures(), knockbackDisplace.violations());
         }

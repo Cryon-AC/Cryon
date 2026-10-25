@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.check.knockbackdelay;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckType;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -128,6 +129,24 @@ class KnockbackDelayChecksTest {
     }
 
     @Test
+    void shortHoldsFailOnlyKnockbackDelayB() {
+        for (long delay : new long[]{25, 40}) {
+            Random rnd = new Random(delay);
+            Wire w = new Wire(20, 20);
+            knockbacks(w, 40_000, rnd);
+            for (long k : w.knockbacks) {
+                long arrive = k + w.downMs;
+                w.inboundHolds.add(new long[]{arrive, arrive + delay});
+            }
+            List<String> failures = new ArrayList<>();
+            KnockbackDelayChecks checks = w.run(40_000, failures);
+            assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_A), delay + " ms");
+            assertTrue(checks.violations(CheckType.KNOCKBACK_DELAY_B) > 0,
+                    delay + " ms: " + checks.slowed() + " slowed of " + checks.judged());
+        }
+    }
+
+    @Test
     void halfTheKnockbacksHeldIsStillConfirmed() {
         Random rnd = new Random(3);
         Wire w = new Wire(30, 30);
@@ -156,6 +175,7 @@ class KnockbackDelayChecksTest {
             List<String> failures = new ArrayList<>();
             KnockbackDelayChecks checks = w.run(120_000, failures);
             assertEquals(0, checks.failures(), "seed " + seed + ": " + failures);
+            assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_B), "seed " + seed + ": " + failures);
         }
     }
 
@@ -172,6 +192,7 @@ class KnockbackDelayChecksTest {
         List<String> failures = new ArrayList<>();
         KnockbackDelayChecks checks = w.run(40_000, failures);
         assertEquals(0, checks.failures(), failures.toString());
+        assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_B), failures.toString());
         assertTrue(checks.judged() > 40);
     }
 
@@ -183,6 +204,7 @@ class KnockbackDelayChecksTest {
         List<String> failures = new ArrayList<>();
         KnockbackDelayChecks checks = w.run(30_000, failures);
         assertEquals(0, checks.delayed());
+        assertEquals(0, checks.slowed());
         assertTrue(checks.judged() > 30);
     }
 }

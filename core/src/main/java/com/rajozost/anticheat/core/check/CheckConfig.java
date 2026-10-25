@@ -61,6 +61,9 @@ public final class CheckConfig {
      */
     public static final CheckSettings KNOCKBACK_DELAY_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 0.0D);
 
+    /** KnockbackDelayB: as KnockbackDelayA, for holds of {@code 15 + margin} ms on 8 of 10 knockbacks. */
+    public static final CheckSettings KNOCKBACK_DELAY_B_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 0.0D);
+
     /**
      * KnockbackDisplaceA judges every hit: decay is per passed hit, margin is the smallest flick in degrees that
      * fails. See {@code docs/checks/knockback-displace.md}.
@@ -105,6 +108,8 @@ public final class CheckConfig {
                 return KEEPSPRINT_A_SETTINGS;
             case KNOCKBACK_DELAY_A:
                 return KNOCKBACK_DELAY_A_SETTINGS;
+            case KNOCKBACK_DELAY_B:
+                return KNOCKBACK_DELAY_B_SETTINGS;
             case KNOCKBACK_DISPLACE_A:
                 return KNOCKBACK_DISPLACE_A_SETTINGS;
             default:

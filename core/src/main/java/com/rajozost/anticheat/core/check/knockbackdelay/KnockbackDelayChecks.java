@@ -30,6 +30,13 @@ import java.util.function.Supplier;
  * {@value #MIN_DELAYED} of the last {@value #RECENT} knockbacks were delayed and that share is at least
  * {@value #RATIO} times the connection's rate. A bad connection holds packets at any time; the cheat holds them when
  * it is hit. A knockback that was not delayed removes {@code decay}.
+ *
+ * <h2>KnockbackDelayB: short delays</h2>
+ * A hold of 25 ms (Slinky's lowest Max delay) hides in the jitter of one knockback, not in ten: a vanilla client's
+ * onset is about 0 (median), a held one's the delay every time. A knockback is <b>slowed</b> when its onset is above
+ * {@value #SMALL_ONSET_MS} ms plus {@code margin} with smooth ticks (the onset longer than the longest gap by that much
+ * beyond one tick). It fails when at least {@value #MIN_SLOWED} of the last {@value #RECENT} knockbacks were slowed
+ * and that share is at least {@value #SMALL_RATIO} times the connection's own rate of such onsets.
  */
 public final class KnockbackDelayChecks implements PlayerContext.MotionListener, PlayerContext.TransactionListener,
         PlayerContext.TickListener {
@@ -42,6 +49,9 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
     static final int RECENT = 10;
     static final int MIN_DELAYED = 3;
     static final double RATIO = 5.0D;
+    static final long SMALL_ONSET_MS = 15L;
+    static final int MIN_SLOWED = 8;
+    static final double SMALL_RATIO = 4.0D;
     /** Time constant of the connection's baseline, in answer pairs (about 25 per second). */
     static final int BASELINE_PAIRS = 3000;
     /** Prior added to the baseline: as if one hold had been seen in {@value #PRIOR_PAIRS} pairs. */
@@ -69,8 +79,10 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
     // The connection's baseline, decayed per pair.
     private double pairs;
     private double holds;
+    private double slows;
 
     private final boolean[] recent = new boolean[RECENT];
+    private final boolean[] recentSlow = new boolean[RECENT];
     private int recentNext;
     private int recentCount;
 
@@ -80,6 +92,10 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
     private long judged;
     private long delayed;
     private long maxOnsetNanos;
+    private double bufferB;
+    private int violationsB;
+    private long failuresB;
+    private long slowed;
 
     public KnockbackDelayChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
@@ -133,14 +149,19 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
         if (pair) {
             long onset = rttNanos - lastAckRtt;
             CheckSettings s = config.get().get(CheckType.KNOCKBACK_DELAY_A);
+            CheckSettings b = config.get().get(CheckType.KNOCKBACK_DELAY_B);
             long limit = ONSET_MS * MS + Math.round(s.margin * MS);
-            boolean held = onset > limit && smooth(nanos - rttNanos, onset);
+            long smallLimit = SMALL_ONSET_MS * MS + Math.round(b.margin * MS);
+            boolean held = onset > limit && smooth(nanos - rttNanos, onset, ONSET_MS * MS);
+            boolean slow = onset > smallLimit && smooth(nanos - rttNanos, onset, SMALL_ONSET_MS * MS);
             if (knockback) {
                 judge(player, s, held, onset);
+                judgeSmall(player, b, slow, onset);
             } else {
                 double keep = 1.0D - 1.0D / BASELINE_PAIRS;
                 pairs = pairs * keep + 1.0D;
                 holds = holds * keep + (held ? 1.0D : 0.0D);
+                slows = slows * keep + (slow ? 1.0D : 0.0D);
             }
         }
         lastAckSeq = sequence;
@@ -185,11 +206,46 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
                 player.latency().medianRttNanos()));
     }
 
+    private void judgeSmall(PlayerContext player, CheckSettings s, boolean slow, long onset) {
+        // judge() already advanced recentNext and recentCount for this knockback.
+        recentSlow[(recentNext + RECENT - 1) % RECENT] = slow;
+        if (!s.enabled) {
+            return;
+        }
+        if (!slow) {
+            bufferB = Math.max(0.0D, bufferB - s.decay);
+            return;
+        }
+        slowed++;
+        int recentSlowed = 0;
+        for (int k = 0; k < recentCount; k++) {
+            recentSlowed += recentSlow[k] ? 1 : 0;
+        }
+        double baseline = (slows + PRIOR_HOLDS) / (pairs + PRIOR_PAIRS);
+        double share = recentSlowed / (double) RECENT;
+        if (recentSlowed < MIN_SLOWED || share < SMALL_RATIO * baseline) {
+            return;
+        }
+        failuresB++;
+        double weight = 1.0D + Math.min(1.0D, onset / 1e6 / FULL_WEIGHT_AT_MS);
+        bufferB = Math.min(2.0D * s.threshold, bufferB + weight);
+        boolean confirmed = bufferB >= s.threshold;
+        if (confirmed) {
+            violationsB++;
+        }
+        sink.onViolation(new Violation(CheckType.KNOCKBACK_DELAY_B, player.uuid(), player.name(), (int) failuresB,
+                confirmed, bufferB, onset / 1e6, String.format(
+                        "packets held %.0fms from the knockback on with smooth ticks; %d of the last %d knockbacks "
+                                + "held %dms+, the connection otherwise %.1f%%",
+                        onset / 1e6, recentSlowed, RECENT, SMALL_ONSET_MS, 100.0D * baseline),
+                player.latency().medianRttNanos()));
+    }
+
     /**
      * True if the client kept ticking while the second answer was held: no gap between flying packets since it was
-     * sent above {@value #SMOOTH_GAP_MS} ms, and the hold clearly longer than the longest gap.
+     * sent above {@value #SMOOTH_GAP_MS} ms, and the hold longer than the longest gap by {@code by} beyond a tick.
      */
-    private boolean smooth(long sent, long onset) {
+    private boolean smooth(long sent, long onset, long by) {
         int n = Math.min(flyingCount, FLYING_CAPACITY);
         long max = 0;
         long next = lastFlying;
@@ -197,7 +253,7 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
             long t = flyings[(flyingCount - 1 - k) % FLYING_CAPACITY];
             max = Math.max(max, next - t);
             if (t - sent < 0) {
-                return max <= SMOOTH_GAP_MS * MS && onset > max - TICK_NANOS + ONSET_MS * MS;
+                return max <= SMOOTH_GAP_MS * MS && onset > max - TICK_NANOS + by;
             }
             next = t;
         }
@@ -206,7 +262,7 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
 
     /** True for the checks this class judges. */
     public static boolean judges(CheckType type) {
-        return type == CheckType.KNOCKBACK_DELAY_A;
+        return type == CheckType.KNOCKBACK_DELAY_A || type == CheckType.KNOCKBACK_DELAY_B;
     }
 
     public double buffer() {
@@ -224,6 +280,23 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
     /** Knockbacks whose onset could be measured (both answers arrived in order). */
     public long judged() {
         return judged;
+    }
+
+    public double buffer(CheckType type) {
+        return type == CheckType.KNOCKBACK_DELAY_B ? bufferB : buffer;
+    }
+
+    public int violations(CheckType type) {
+        return type == CheckType.KNOCKBACK_DELAY_B ? violationsB : violations;
+    }
+
+    public long failures(CheckType type) {
+        return type == CheckType.KNOCKBACK_DELAY_B ? failuresB : failures;
+    }
+
+    /** Knockbacks after which the packets were held {@value #SMALL_ONSET_MS} ms or more (KnockbackDelayB). */
+    public long slowed() {
+        return slowed;
     }
 
     /** Knockbacks after which the packets were held. */

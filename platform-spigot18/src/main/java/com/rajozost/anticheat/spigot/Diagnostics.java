@@ -254,6 +254,11 @@ final class Diagnostics implements CommandExecutor {
                     knockbackDelay.judged(), knockbackDelay.delayed(), knockbackDelay.maxOnsetMs(),
                     100.0D * knockbackDelay.baselineShare(), knockbackDelay.failures(), knockbackDelay.violations(),
                     knockbackDelay.buffer()));
+            sender.sendMessage(ChatColor.GRAY + String.format(" KnockbackDelayB %d held 15+ ms; %d failed / %d flags "
+                            + "(buffer %.2f)", knockbackDelay.slowed(),
+                    knockbackDelay.failures(CheckType.KNOCKBACK_DELAY_B),
+                    knockbackDelay.violations(CheckType.KNOCKBACK_DELAY_B),
+                    knockbackDelay.buffer(CheckType.KNOCKBACK_DELAY_B)));
         }
         KnockbackDisplaceChecks knockbackDisplace = session.knockbackDisplaceChecks();
         if (knockbackDisplace != null) {

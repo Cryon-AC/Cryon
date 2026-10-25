@@ -1,4 +1,4 @@
-# KnockbackDelay: KnockbackDelayA
+# KnockbackDelay: KnockbackDelayA, KnockbackDelayB
 
 Code: `core/.../check/knockbackdelay/KnockbackDelayChecks`; judged on the network thread from
 `PlayerContext.MotionListener` (own `S12`), `TransactionListener` and `TickListener`.
@@ -31,6 +31,14 @@ least 3 of the last 10 knockbacks were held and that share is at least 5x the co
 holds packets at any time; the cheat holds them exactly when it is hit. A Backtrack hold already running when the
 `S12` arrives delays v too and is not counted (that is BacktrackA's).
 
+## KnockbackDelayB: short holds
+
+Slinky's lowest Max delay is 25 ms, under KnockbackDelayA's 50 ms. One such onset is inside the jitter, ten are not: a
+vanilla onset has a median of about 0 ms, a held one the delay every time. A knockback is **slowed** when its onset is
+above 15 ms + `margin` with smooth ticks (the onset longer than the longest tick gap by 15 ms beyond one tick). It
+**fails** when at least 8 of the last 10 knockbacks were slowed and that share is at least 4x the connection's own
+rate of such onsets. Same buffer rules and defaults as KnockbackDelayA.
+
 ## Buffer
 
 A failure adds `1 + min(1, onset / 200 ms)`, a knockback that was not held removes `decay`. Defaults: threshold 2.5,
@@ -38,7 +46,19 @@ decay 0.25, margin 0 ms. Only velocities of 0.1+ blocks/tick (horizontal or vert
 
 ## Measured
 
-Every trace in `/mnt/project-files/traces` and the corpus (2026-10-24): **0 failures, 0 held knockbacks**. Only traces
+Slinky Knockback Delay (Bravo1, 2026-10-24, ~18 ms, Chance 100, corpus):
+
+| Trace | Knockbacks | Held 50+ ms (A) | Held 15+ ms (B) | A failed/confirmed | B failed/confirmed |
+|-------|-----------|-----------------|-----------------|--------------------|--------------------|
+| Max delay 200 ms | 27 | 24 (182-207 ms) | 24 | 22/21 | 11/10 |
+| Max delay 500 ms | 35 | 25 (~500 ms) | 25 | 23/22 | 7/6 |
+| Max delay 25 ms (setting assumed from the onsets) | 63 | 0 | 60 (6-45 ms, median 25) | 0/0 | 53/51 |
+
+In the 500 ms trace the other 10 knockbacks arrived while a hold was still running (onset about -100 ms: v was held
+too), so they are not counted either way. The holds match the setting to a few ms: Slinky holds for exactly Max delay.
+
+Every other trace in `/mnt/project-files/traces` and the corpus (2026-10-25): **0 failures** in A and B, 0 held
+knockbacks; at most 14 of 137 slowed (Clumsy Lag 75), never 8 of 10. Only traces
 recorded since the own-velocity recording have knockbacks (the older legit corpus traces have none).
 
 | Traces | Knockbacks | Held | Onset p99 / max | Failed |
@@ -62,7 +82,7 @@ seeds of a bad connection (holds of 60-400 ms every 0.5-3.5 s, 2 min each) never
 
 ## Not detected
 
-- Max delay under ~50 ms (inside frame and network jitter).
+- Max delay under ~15 ms (KnockbackDelayB), or short holds on fewer than 8 of 10 knockbacks (Chance under ~80 %).
 - A client that holds packets all the time (constant delay looks like ping).
 
 ## Still needed

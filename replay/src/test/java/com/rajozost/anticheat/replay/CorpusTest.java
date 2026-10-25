@@ -167,9 +167,9 @@ class CorpusTest {
                         t.id(), keepSprint.failures(), keepSprint.violations(), keepSprint.sprintHits(),
                         keepSprint.passes(), keepSprint.echoPasses(), keepSprint.echoFailures(), keepSprint.maxKept()));
             } else if (KnockbackDelayChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d knockbacks, %d held, longest %.0fms)", t.id(),
-                        knockbackDelay.failures(), knockbackDelay.violations(), knockbackDelay.judged(),
-                        knockbackDelay.delayed(), knockbackDelay.maxOnsetMs()));
+                summary.append(String.format(" %s %d/%d (%d knockbacks, %d held, %d held 15ms+, longest %.0fms)",
+                        t.id(), knockbackDelay.failures(t), knockbackDelay.violations(t), knockbackDelay.judged(),
+                        knockbackDelay.delayed(), knockbackDelay.slowed(), knockbackDelay.maxOnsetMs()));
             } else if (KnockbackDisplaceChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d hits, max flick %.1f, missed %.1f)", t.id(),
                         knockbackDisplace.failures(), knockbackDisplace.violations(), knockbackDisplace.judged(),
@@ -200,7 +200,7 @@ class CorpusTest {
                         : KillAuraChecks.judges(t) ? killAura.failures(t)
                         : LagChecks.judges(t) ? lag.failures(t)
                         : KeepSprintChecks.judges(t) ? keepSprint.failures()
-                        : KnockbackDelayChecks.judges(t) ? knockbackDelay.failures()
+                        : KnockbackDelayChecks.judges(t) ? knockbackDelay.failures(t)
                         : KnockbackDisplaceChecks.judges(t) ? knockbackDisplace.failures()
                         : AutoClickerChecks.judges(t) ? clicker.failures(t) : checks.failedAttacks(t);
                 assertEquals(0, failed, t.id() + " failed legit play");
@@ -214,7 +214,7 @@ class CorpusTest {
                         : KillAuraChecks.judges(t) ? killAura.violations(t)
                         : LagChecks.judges(t) ? lag.violations(t)
                         : KeepSprintChecks.judges(t) ? keepSprint.violations()
-                        : KnockbackDelayChecks.judges(t) ? knockbackDelay.violations()
+                        : KnockbackDelayChecks.judges(t) ? knockbackDelay.violations(t)
                         : KnockbackDisplaceChecks.judges(t) ? knockbackDisplace.violations()
                         : AutoClickerChecks.judges(t) ? clicker.violations(t) : checks.violations(t);
                 assertTrue(raised > 0, t.id() + " raised no violation");

@@ -47,6 +47,8 @@ public enum CheckType {
     KEEPSPRINT_A("KeepSprint", "A", "kept its speed after a sprinting hit"),
     /** Inbound packets held from the moment the player's own knockback arrived, again and again, with smooth ticks. */
     KNOCKBACK_DELAY_A("KnockbackDelay", "A", "held its own knockback back"),
+    /** Inbound packets held 15+ ms from the own knockback on, on nearly every knockback (short Knockback Delay). */
+    KNOCKBACK_DELAY_B("KnockbackDelay", "B", "held its own knockback back a little, every time"),
     /** The yaw the server knocks the target back with was turned away for just the hit and turned back after. */
     KNOCKBACK_DISPLACE_A("KnockbackDisplace", "A", "turned its yaw away only for the hit");
 
