@@ -66,3 +66,10 @@ hitflick-vape-angle180.actrace	cheat	KnockbackDisplaceB	Vape v4 HitFlick, Angle 
 knockbackdelay-vape-200-250.actrace	cheat	KnockbackDelayA	Vape v4 Knockback Delay, Chance 100, Air/Ground delay 200-250 (Trace5), 46 knockbacks, 21 held 213-294 ms; 21 ms
 knockbackdelay-vape-25-75.actrace	cheat	KnockbackDelayA,KnockbackDelayB	Vape v4 Knockback Delay, Chance 100, delay 25-75 (Trace6), 35 knockbacks, 30 held 58-120 ms; 15 ms
 knockbackdelay-vape-0-50.actrace	cheat	KnockbackDelayA,KnockbackDelayB	Vape v4 Knockback Delay, Chance 100, delay 0-50 (Trace7), 34 knockbacks, 28 held 12-147 ms; 15 ms
+fastbreak-fastmine-2.0-0ms.actrace	cheat	FastBreakA	FastMine speed 2.0, break delay 0 (Trace1, 2026-10-25), iron pickaxe on stone: 35/35 breaks fail (3-4 ticks, vanilla 8 + 5 delay); 15 ms
+fastbreak-fastmine-1.2-250ms.actrace	cheat	FastBreakA	FastMine speed 1.2, break delay 250 (Trace2): iron pickaxe 7 ticks (vanilla 8), wooden 19 (vanilla 23), 18/18 fail
+fastbreak-fastmine-1.0-0ms.actrace	cheat	FastBreakA	FastMine speed 1.0, break delay 0 (Trace3): 26/30 fail, the delay ticks skipped
+fastbreak-fastmine-1.0-150ms.actrace	cheat	FastBreakA	FastMine speed 1.0, break delay 150 (Trace3): 24/36 fail, one delay tick skipped (x1.07)
+fastbreak-legit-eff5.actrace	legit	-	legit, diamond pickaxe Efficiency V on stone (Trace6): 4 breaks of 2 ticks
+fastbreak-legit-jump.actrace	legit	-	legit mining while jumping / towering (Trace7): 2 timed breaks
+fastbreak-legit-slotswitch.actrace	legit	-	legit, hotbar slot changed right before breaks (Trace9): 14 breaks

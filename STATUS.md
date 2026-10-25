@@ -38,7 +38,7 @@ legit-traces i corpus. *Mangler traces* = kun unit tests/simulator, eller cheat-
 | KnockbackDelayB | #27 | Merged | Testet | Slinky 25 ms: 53/63 knockbacks fejler; 0 fejl på andre traces. |
 | KnockbackDisplaceA | #25 | Merged | Mangler traces | 0 fejl på 14.066 corpus-hits (legit max 37,7°, grænse 40°); kun simulator for cheat. |
 | KnockbackDisplaceB | #30 | PR åben | Testet | Vape HitFlick (holdt flick): 4 traces, 28-50 fejl hver; 0 fejl på legit. |
-| FastBreakA | #29 | Merged | Mangler traces | Unit tests: FastMine 1,2x-2x og break delay ≤150 ms fanges. Kræver nye traces (blok/værktøj optages fra denne build). |
+| FastBreakA | #29 | Merged | Testet | FastMine 2.0/0, 1.2/250, 1.0/0, 1.0/150 fanges (103/119 brud); 0 fejl på 20 legit-brud. Mangler legit med Haste, hånd/skovl/økse og lag. |
 
 Ikke checks, men i `main`:
 

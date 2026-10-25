@@ -69,6 +69,18 @@ Vanilla held mining, fresh clicks, mining in the air, Haste removed while diggin
 
 ## Traces
 
-None yet: traces before 2026-10-25 carry no `digTarget` records, so the corpus has no timed breaks (0 judged, 0
-failures). Needed: FastMine at low and high settings, legit mining with every tool, Efficiency, Haste, in the air,
-with lag.
+Bravo1, 2026-10-25, ~15 ms, FastMine (corpus, `fastbreak-*`):
+
+| Trace | Setting | Tool / block | Breaks judged | Failed | Ticks (vanilla) |
+|---|---|---|---|---|---|
+| fastmine-2.0-0ms | 2.0, 0 ms | iron pickaxe / stone | 35 | 35 | 3-4 (8, + 5 delay) |
+| fastmine-1.2-250ms | 1.2, 250 ms | iron and wooden pickaxe / stone | 18 | 18 | 7 (8), 19 (23) |
+| fastmine-1.0-0ms | 1.0, 0 ms | iron pickaxe / stone | 30 | 26 | 8 with 1-4 delay ticks skipped |
+| fastmine-1.0-150ms | 1.0, 150 ms | iron pickaxe / stone | 36 | 24 | 8 with 1 delay tick skipped (x1.07) |
+
+Every cheat trace is confirmed from its second or third break. The passed breaks in the 1.0 traces were the first
+after a pause, where no delay was skipped.
+
+Legit (0 failures): Efficiency V diamond pickaxe on stone (4 breaks of 2 ticks), mining while jumping (2), slot switch
+right before breaks (14). Only 20 legit breaks so far, none with Haste, hand, shovel, axe or lag; three uploaded traces
+(FastMine 1.5/100 Eff V, legit all tools, legit with Clumsy) held no digging and are in `traces/unusable/`.
