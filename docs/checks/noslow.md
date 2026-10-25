@@ -23,7 +23,8 @@ Speed is the higher of the Speed effect (1 + 0.2 per level) and a factor learned
 item in use (plugins, traces started mid-session; at most 1.6, forgotten after 60 s). A jump adds no horizontal boost
 because the sprint is already off.
 
-A tick in use **fails** when the input it needed is more than `margin` beyond that; it **passes** when it is within.
+A tick in use **fails** when the input it needed is more than `margin` (default 0, only the float tolerance of 0.002;
+legit traces peak 0.0003 below it) beyond that; it **passes** when it is within.
 NoSlow skips the 0.2 (and usually keeps the sprint): about 4-5x the allowed input on the ground. **NoItemRelease** stops
 using the item on the client without sending `C07 RELEASE_USE_ITEM`; the server (and the check) still see the item in
 use while the client moves at full speed.
