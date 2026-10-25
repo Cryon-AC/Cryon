@@ -37,7 +37,7 @@ use while the client moves at full speed.
 | `C08` with food (hunger 18 or less; golden apple always), drinkable potion, milk | in use for the next 30 transactions the client answers (the server finishes after 32 ticks and only then sends `S19`) |
 | `C08` with food at hunger 19 | not judged: the client may still see 20 and not eat |
 | `C08` with anything else (rod, snowball, block, splash potion, empty bow) | not in use |
-| `C07` release, `C07` drop, `C09`, `S09`, respawn | ended |
+| `C07` release, `C07` drop, `C09` to another slot, `S09`, respawn | ended |
 | `S2F` for the held hotbar slot (any hotbar slot while the held slot is unknown), `S2F` in another window, `S30` | ended: the client compares the stack in hand by identity and stops when it is replaced |
 
 `C08` uses without a `traceItemUse` record (traces before this check) are never judged.
@@ -46,6 +46,12 @@ use while the client moves at full speed.
 written before it. A `C08` that arrives while such an end is still in flight may be ended by it on the client, so the
 use is not judged (`racedUses`). The typical case is the `S2F` for sword durability right after a hit, followed by a
 block-hit.
+
+**Slot switch.** A number key or the mouse wheel changes the slot during `runTick`'s input; `EntityPlayer.onUpdate`
+then sees another stack in hand and stops using the item before that tick's move, sprint included. The `C09` is only
+sent by `updateController` at the start of the next tick, after that move's flying packet. Every tick is therefore
+judged only when the next flying packet arrives, and dropped when a `C09` to another slot came before it
+(`switchedTicks`). A `C09` to the same slot keeps the stack and the item use, on the server and in the check.
 
 Trace records (from this build): `traceItemUse` (42) right before each `C08` item use, `S2F` (39) and `S30` (43).
 
@@ -86,9 +92,17 @@ counters. The sword block fix (`mitigation.sword-block-fix`) already ends blocks
 
   The fails in 1.2 are `C08` followed by a sprint start the tick after: most likely a durability `S2F` race that the
   race rule covers once the trace has the records. A Slinky trace of hitting while blocking (trace 7) is missing.
-- Legit traces with real item records: none yet.
+- Legit traces with real item records: `noslow-bow-switch-legit` (corpus, 2026-10-25): bow drawn, switched to another
+  slot without shooting, 43 uses. Before the slot-switch rule 22 failed ticks, each one the switch tick (with a sprint
+  start before its flying packet); after it 550 passed, 0 failed. The cheat traces above are unchanged (NoSlow 953,
+  NoItemRelease 713 flags).
 
 ## Known false positives (to verify with traces)
+
+- Replays without blocks (CorpusTest, TraceReport) only judge "a component that stopped at 0" as a wall. A move cut short
+  by a wall without stopping fails there: `keepsprint-vape-retain0.6` (Vape KeepSprint, no NoSlow) has 1 such tick
+  (sword block in the air against the wall at x = -12, buffer 1.6 of 6, no flag). On the server `MotionView.clear` sees
+  the wall and skips the tick.
 
 - A plugin that changes the item in hand without a packet the client sees as a new stack.
 - Movement speed changed by a plugin above x1.6 without a learned plain-ground move.

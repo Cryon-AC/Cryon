@@ -694,12 +694,16 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void clientHeldItemChange(long nanos, int slot) {
+        // The same slot again keeps the stack in hand, and with it the server's item use.
+        boolean changed = heldSlot < 0 || slot != heldSlot;
         if (slot >= 0 && slot <= 8) {
             heldSlot = slot;
         }
         // Switching items stops an item use on the server.
         flagPacket(FlagCause.HELD_ITEM, -1);
-        itemUseEnd(false);
+        if (changed) {
+            itemUseEnd(false);
+        }
     }
 
     @Override

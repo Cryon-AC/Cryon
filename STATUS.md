@@ -34,7 +34,7 @@ legit-traces i corpus. *Mangler traces* = kun unit tests/simulator, eller cheat-
 | AutoClickerC | #18 | Merged | Mangler traces | Ingen 40+ CPS cheat-trace; drag-click-grænse uafklaret. |
 | InventoryWalkA | #20 | Merged | Mangler traces | Mangler InvWalk-cheat og legit-traces. |
 | KeepSprintA | #23 | Merged | Testet | Slinky KeepSprint 82/82 dømte hits; 0 fejl på 883 dømte legit-hits. |
-| NoSlowA | #26 | PR åben | Mangler traces | NoSlow/NoItemRelease. Simulator + 191 rigtige sværd-blocks i corpus uden fejl; mangler traces med item-records. |
+| NoSlowA | #26 | Merged | Delvist testet | NoSlow/NoItemRelease fanget i Slinky-traces (953/713 flags). Bue med slotskift rettet (legit bue-trace i corpus, 0 fejl); mangler legit sværd- og mad-traces med item-records. |
 | KnockbackDelayA | #25 | Merged | Testet | Slinky 200/500 ms og Vape 200-250/25-75/0-50 bekræftet; 0 fejl på 2.087 knockbacks i andre traces. |
 | KnockbackDelayB | #27 | Merged | Testet | Slinky 25 ms: 53/63 knockbacks fejler; 0 fejl på andre traces. |
 | KnockbackDisplaceA | #25 | Merged | Mangler traces | 0 fejl på 14.066 corpus-hits (legit max 37,7°, grænse 40°); kun simulator for cheat. |
