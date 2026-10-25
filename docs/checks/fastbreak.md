@@ -82,6 +82,7 @@ Bravo1, 2026-10-25, ~15 ms, FastMine (corpus, `fastbreak-*`):
 Every cheat trace is confirmed from its second or third break. The passed breaks in the 1.0 traces were the first
 after a pause, where no delay was skipped.
 
-Legit (0 failures): Efficiency V diamond pickaxe on stone (4 breaks of 2 ticks), mining while jumping (2), slot switch
-right before breaks (14). Only 20 legit breaks so far, none with Haste, hand, shovel, axe or lag; two uploaded traces
-(legit all tools, legit with Clumsy) held no digging and are in `traces/unusable/`.
+Legit (0 failures, 203 breaks): diamond pickaxe on stone, hand and diamond shovel on dirt, diamond axe on planks (94),
+Haste II switched on and off while mining (43), Clumsy lag (46), Efficiency V (4), jumping (2), slot switch right
+before breaks (14). The lowest damage of a legit break was 1.000 (dirt by hand, exactly vanilla) and 1.067 otherwise:
+the model is tight, so `margin` is what absorbs any table error.
