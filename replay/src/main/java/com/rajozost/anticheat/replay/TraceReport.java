@@ -8,6 +8,7 @@ import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
+import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
@@ -99,6 +100,14 @@ public final class TraceReport {
             });
             ctx.addAttackListener(knockbackDisplace);
             ctx.addTickListener(knockbackDisplace);
+            FastBreakChecks fastBreak = new FastBreakChecks(CheckConfig::defaults, v -> {
+                if (listAttacks) {
+                    System.out.println("  VIOLATION " + v);
+                }
+            });
+            ctx.addDigListener(fastBreak);
+            ctx.addTickListener(fastBreak);
+            ctx.addMotionListener(fastBreak);
             long records = reader.replay(new ConnectionEventsTee(counter, ctx));
             double seconds = (counter.lastNanos - counter.firstNanos) / 1e9;
 
@@ -123,7 +132,8 @@ public final class TraceReport {
                     + " evaluated attacks:");
             for (CheckType t : CheckType.values()) {
                 if (t.family().equals("Timer") || t.family().equals("KillAura") || AutoClickerChecks.judges(t)
-                        || KnockbackDelayChecks.judges(t) || KnockbackDisplaceChecks.judges(t)) {
+                        || KnockbackDelayChecks.judges(t) || KnockbackDisplaceChecks.judges(t)
+                        || FastBreakChecks.judges(t)) {
                     continue;
                 }
                 line.append(String.format(" %s failed %d / violations %d;", t.id(), checks.failedAttacks(t),
@@ -173,6 +183,9 @@ public final class TraceReport {
                     knockbackDelay.violations(CheckType.KNOCKBACK_DELAY_B),
                     knockbackDisplace.judged(), knockbackDisplace.maxFlick(), knockbackDisplace.maxMissedFlick(),
                     knockbackDisplace.failures(), knockbackDisplace.violations());
+            System.out.printf("blocks: FastBreakA %d breaks timed (traces before 2026-10-25 carry no dug blocks), "
+                            + "fastest failed x%.2f, failed %d / violations %d%n", fastBreak.judged(),
+                    fastBreak.maxSpeed(), fastBreak.failures(), fastBreak.violations());
         }
     }
 
@@ -369,6 +382,11 @@ public final class TraceReport {
 
         @Override
         public void serverHeldItemChange(long nanos, int slot) {
+            at(nanos);
+        }
+
+        @Override
+        public void digTarget(long nanos, int x, int y, int z, int blockId, int itemId, int efficiency) {
             at(nanos);
         }
     }

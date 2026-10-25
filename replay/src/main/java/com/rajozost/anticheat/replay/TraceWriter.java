@@ -400,6 +400,21 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
         }
     }
 
+    @Override
+    public void digTarget(long nanos, int x, int y, int z, int blockId, int itemId, int efficiency) {
+        try {
+            head(TraceFormat.DIG_TARGET, nanos);
+            out.writeInt(x);
+            out.writeInt(y);
+            out.writeInt(z);
+            out.writeShort(blockId);
+            out.writeShort(itemId);
+            out.writeShort(efficiency);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
     public void flush() throws IOException {
         out.flush();
     }

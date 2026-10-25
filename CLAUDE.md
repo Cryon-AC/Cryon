@@ -18,7 +18,7 @@ samt Anti-ESP.
 |---|---|
 | `geometry/` | Vanilla-matematik: sinustabel, look-vektor, AABB, ray-afstand. |
 | `core/` | Platform-uafhængig model og alle checks. `ConnectionEvents` er pakke-kontrakten. |
-| `core/.../core/check/<familie>/` | Checks pr. familie, fx `timer/TimerChecks.java`, `autoclicker/AutoClickerChecks.java`. Reach/Hitbox ligger i `check/CombatChecks.java`. |
+| `core/.../core/check/<familie>/` | Checks pr. familie, fx `timer/TimerChecks.java`, `fastbreak/FastBreakChecks.java`. Reach/Hitbox ligger i `check/CombatChecks.java`. |
 | `replay/` | Trace-format, writer, reader, `TraceReport`. Corpus: `replay/src/test/resources/corpus/` + `corpus.tsv`. |
 | `platform-spigot18/` | Bukkit-plugin: PacketEvents-bro, `/ac`-kommandoer, menu, `config.yml`. |
 | `docs/checks/` | Ét dokument pr. checkfamilie med målte resultater. |
@@ -41,7 +41,8 @@ Nye checks: `core/src/main/java/com/rajozost/anticheat/core/check/<familie>/<Fam
 - Start/stop: `/ac trace <spiller>` (samme kommando slår til og fra, kræver `anticheat.admin`).
 - Gemmes: den normaliserede pakkestrøm for spilleren (Flying, Attack, Swing, EntityAction, Transaction, KeepAlive,
   Digging, BlockPlace, inventory-pakker og serverens spawn/move/teleport/velocity/effekt-pakker) plus et snapshot af
-  synlige spillere ved start midt i en session. Ingen blokke.
+  synlige spillere ved start midt i en session. Ingen blokke, kun blok-id og værktøj for hvert START/FINISH-brud
+  (`digTarget`).
 - Format: binært `.actrace`, se `replay/.../TraceFormat.java` (magic `ACTR`, version 1, big-endian).
 - Placering: `plugins/AntiCheat189/traces/<nr>_<spiller>-<tidspunkt>.actrace`.
 - Tilbage til Claude: omdøb filen (`legit`/`cheat`, klient, settings), zip og upload i projekt-chatten. Se

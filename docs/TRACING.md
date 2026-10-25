@@ -23,7 +23,8 @@ checket ville have gjort. Du behøver ikke kunne Java eller GitHub.
 1. Log ind som op (du skal have `anticheat.admin`).
 2. Skriv `/ac alerts`, så du ser alarmer i chatten.
 3. Skriv `/ac menu`, og tjek at det check, du vil teste, er slået til (grøn).
-4. Stil dig på **fladt, åbent terræn**, medmindre testen siger andet. Traces gemmer ikke blokke.
+4. Stil dig på **fladt, åbent terræn**, medmindre testen siger andet. Traces gemmer ikke blokke, kun hvilken blok
+   og hvilket værktøj hvert blokbrud ramte (FastBreak).
 
 ## 4. Optag traces
 

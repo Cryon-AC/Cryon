@@ -152,4 +152,12 @@ public interface ConnectionEvents {
 
     /** {@code S09 HeldItemChange}: the server set the hotbar slot the client holds. */
     void serverHeldItemChange(long nanos, int slot);
+
+    /**
+     * Not a packet: what a {@code C07} START or FINISH dug, written by the platform right after that packet. {@code x,
+     * y, z} is the packet's block position, {@code blockId} the 1.8 block id there in the server's world (-1 if the
+     * chunk is not loaded), {@code itemId} the 1.8 item id the player holds (0 for an empty hand) and
+     * {@code efficiency} that item's Efficiency level.
+     */
+    void digTarget(long nanos, int x, int y, int z, int blockId, int itemId, int efficiency);
 }

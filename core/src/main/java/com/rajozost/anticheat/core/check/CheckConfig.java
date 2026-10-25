@@ -70,6 +70,13 @@ public final class CheckConfig {
      */
     public static final CheckSettings KNOCKBACK_DISPLACE_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 40.0D);
 
+    /**
+     * FastBreakA judges every timed break: decay is per break that passed, margin the share faster than vanilla that
+     * still passes (0.05 = up to x1.05; ticks are counted, not timed, so the model has no jitter to absorb). See
+     * {@code docs/checks/fastbreak.md}.
+     */
+    public static final CheckSettings FASTBREAK_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 0.05D);
+
     private final Map<CheckType, CheckSettings> settings;
 
     private CheckConfig(Map<CheckType, CheckSettings> settings) {
@@ -112,6 +119,8 @@ public final class CheckConfig {
                 return KNOCKBACK_DELAY_B_SETTINGS;
             case KNOCKBACK_DISPLACE_A:
                 return KNOCKBACK_DISPLACE_A_SETTINGS;
+            case FASTBREAK_A:
+                return FASTBREAK_A_SETTINGS;
             default:
                 return DEFAULT_SETTINGS;
         }

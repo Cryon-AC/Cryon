@@ -139,6 +139,13 @@ final class InboundBridge implements PacketListener {
             WrapperPlayClientPlayerDigging dig = new WrapperPlayClientPlayerDigging(event);
             DiggingAction action = dig.getAction();
             sink.clientDigging(now, action.getId(ServerVersion.V_1_8_8));
+            if (action == DiggingAction.START_DIGGING || action == DiggingAction.FINISHED_DIGGING) {
+                Object player = event.getPlayer();
+                if (player instanceof org.bukkit.entity.Player) {
+                    DigTargets.write(sink, now, (org.bukkit.entity.Player) player, session.context().heldSlot(),
+                            dig.getBlockPosition());
+                }
+            }
             if (session.wallChecks() != null && (action == DiggingAction.START_DIGGING || action == DiggingAction.CANCELLED_DIGGING
                     || action == DiggingAction.FINISHED_DIGGING)) {
                 // The client breaks blocks itself (at once in creative) before the server answers: for WallA the

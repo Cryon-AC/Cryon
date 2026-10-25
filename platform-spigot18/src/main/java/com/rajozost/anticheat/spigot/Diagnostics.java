@@ -11,6 +11,7 @@ import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
 import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
+import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
@@ -180,7 +181,7 @@ final class Diagnostics implements CommandExecutor {
             if (type.family().equals("Timer") || type.family().equals("KillAura") || LagChecks.judges(type)
                     || AutoClickerChecks.judges(type) || InventoryChecks.judges(type)
                     || KeepSprintChecks.judges(type) || KnockbackDelayChecks.judges(type)
-                    || KnockbackDisplaceChecks.judges(type)) {
+                    || KnockbackDisplaceChecks.judges(type) || FastBreakChecks.judges(type)) {
                 continue;
             }
             line.append(String.format(" %s %d failed / %d flags (buffer %.2f);", type.id(),
@@ -266,6 +267,12 @@ final class Diagnostics implements CommandExecutor {
                             + "flick %.1f deg (%.1f deg with the flicked ray missing); %d failed / %d flags (buffer %.2f)",
                     knockbackDisplace.judged(), knockbackDisplace.maxFlick(), knockbackDisplace.maxMissedFlick(),
                     knockbackDisplace.failures(), knockbackDisplace.violations(), knockbackDisplace.buffer()));
+        }
+        FastBreakChecks fastBreak = session.fastBreakChecks();
+        if (fastBreak != null) {
+            sender.sendMessage(ChatColor.GRAY + String.format(" FastBreakA %d breaks timed, fastest failed x%.2f; "
+                            + "%d failed / %d flags (buffer %.2f)", fastBreak.judged(), fastBreak.maxSpeed(),
+                    fastBreak.failures(), fastBreak.violations(), fastBreak.buffer()));
         }
         WallChecks walls = session.wallChecks();
         if (walls != null) {

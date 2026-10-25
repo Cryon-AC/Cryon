@@ -52,6 +52,8 @@ public final class TraceFormat {
     public static final byte SERVER_OPEN_WINDOW = 36;
     public static final byte SERVER_CLOSE_WINDOW = 37;
     public static final byte SERVER_HELD_ITEM_CHANGE = 38;
+    /** Platform record (not a packet): see {@code ConnectionEvents.digTarget}. */
+    public static final byte DIG_TARGET = 41;
 
     private TraceFormat() {
     }

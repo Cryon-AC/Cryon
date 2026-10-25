@@ -184,6 +184,10 @@ public final class TraceReader {
             case TraceFormat.SERVER_HELD_ITEM_CHANGE:
                 sink.serverHeldItemChange(nanos, in.readUnsignedByte());
                 break;
+            case TraceFormat.DIG_TARGET:
+                sink.digTarget(nanos, in.readInt(), in.readInt(), in.readInt(), in.readShort(), in.readShort(),
+                        in.readShort());
+                break;
             default:
                 throw new IOException("unknown record type " + type);
         }

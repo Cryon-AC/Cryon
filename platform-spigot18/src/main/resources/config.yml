@@ -200,6 +200,16 @@ checks:
     threshold: 2.5
     decay: 0.05
     margin: 40.0
+  # FastBreakA: from START to FINISH, every client tick may add at most the block's vanilla damage per tick for the held
+  # tool (Efficiency, Haste, Mining Fatigue, in the air /5), after the 5-tick break delay that follows each break. A
+  # break fails when that damage is below 1 / (1 + margin), i.e. faster than (1 + margin) times vanilla. A passed break
+  # removes `decay`. See docs/checks/fastbreak.md.
+  FastBreakA:  # broke a block faster than its hardness and tool allow
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.25
+    margin: 0.05
 
 alerts:
   # Minimum time between two chat alerts for the same player and check; 0 = every failed attack is shown.

@@ -50,7 +50,9 @@ public enum CheckType {
     /** Inbound packets held 15+ ms from the own knockback on, on nearly every knockback (short Knockback Delay). */
     KNOCKBACK_DELAY_B("KnockbackDelay", "B", "held its own knockback back a little, every time"),
     /** The yaw the server knocks the target back with was turned away for just the hit and turned back after. */
-    KNOCKBACK_DISPLACE_A("KnockbackDisplace", "A", "turned its yaw away only for the hit");
+    KNOCKBACK_DISPLACE_A("KnockbackDisplace", "A", "turned its yaw away only for the hit"),
+    /** A block finished before the ticks since its START could have broken it with the held item (FastMine). */
+    FASTBREAK_A("FastBreak", "A", "broke a block faster than its hardness and tool allow");
 
     private final String family;
     private final String letter;

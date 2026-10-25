@@ -14,6 +14,7 @@ import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
+import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.shield.ShieldOption;
@@ -322,6 +323,12 @@ public final class CheckService implements ViolationSink {
         AutoClickerChecks clicker = new AutoClickerChecks(this::config, this);
         session.setAutoClickerChecks(clicker);
         session.context().addTickListener(clicker);
+        // The platform writes what each START and FINISH dug (InboundBridge, DigTargets).
+        FastBreakChecks fastBreak = new FastBreakChecks(this::config, this);
+        session.setFastBreakChecks(fastBreak);
+        session.context().addDigListener(fastBreak);
+        session.context().addTickListener(fastBreak);
+        session.context().addMotionListener(fastBreak);
     }
 
     // ---- violations (network threads) ------------------------------------------------------------------------------
