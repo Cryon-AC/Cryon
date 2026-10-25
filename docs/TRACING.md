@@ -31,7 +31,9 @@ checket ville have gjort. Du behøver ikke kunne Java eller GitHub.
 1. Skriv `/ac trace <spillernavn>` for den spiller, der tester (fx dig selv). Chatten bekræfter, at optagelsen kører.
 2. Spil legit i ca. 10 sekunder først, så checket kender spilleren.
 3. Slå hacket til i hack-klienten med **én** indstilling, og spil 1-2 minutter (kamp, klik, bevæg dig, alt efter check).
-4. Skriv `/ac trace <spillernavn>` igen. Chatten skriver `Trace stopped for ...`.
+4. Skriv `/ac trace <spillernavn>` igen. Chatten skriver `Trace stopped for ...: 62 s, 1240 ticks, 310 swings, 95 digging, ...`.
+   Tjek tallene: viser de 0 swings eller 0 digging, selvom du har klikket eller minet, er optagelsen tom. Det sker,
+   hvis du har skrevet kommandoen to gange (så blev den stoppet) eller har optaget den forkerte spiller.
 5. Vil du teste en anden indstilling, så start en ny trace. Én indstilling pr. trace.
 
 Legit-traces (uden hack) er lige så vigtige: de viser, om checket giver **falske flag**. Brug kun spillere, du ved
