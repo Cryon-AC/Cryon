@@ -93,6 +93,8 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
     // Network thread.
     private int useKind = ConnectionEvents.USE_NONE;
     private long useSeq;
+    /** Transaction written before the last server packet that ends item use on the client. */
+    private long serverEndSeq = Long.MIN_VALUE;
     private final ArrayDeque<Long> velocities = new ArrayDeque<>();
     private long explosionSeq = -1;
     private int motionHold;
@@ -126,6 +128,9 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
 
     private long uses;
     private long unknownUses;
+    private long racedUses;
+    private long reusesWhileUsing;
+    private long sprintsWhileUsing;
     private long usingTicks;
     private long attacksWhileUsing;
 
@@ -156,14 +161,28 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
         } else if (kind != ConnectionEvents.USE_NONE && kind != ConnectionEvents.USE_UNCLEAR) {
             uses++;
         }
+        if (judgedKind(kind) && surelyUsing(player.latency().ackedSequence())) {
+            // Minecraft.runTick only sends a use while no item is in use: the client stopped using the last one
+            // without a release (NoItemRelease), or it never started. A fact for diagnostics; this use is judged.
+            reusesWhileUsing++;
+        }
+        if (judgedKind(kind) && player.latency().ackedSequence() <= serverEndSeq) {
+            // The client sent this before it processed a server packet that ends item use (the S2F that follows the
+            // sword's durability loss on the hit before a block, typically): it stops using when that arrives.
+            racedUses++;
+            kind = ConnectionEvents.USE_UNCLEAR;
+        }
         // A new use of a consumable starts its 32 ticks again on the server.
         useKind = kind;
         useSeq = player.latency().sentSequence();
     }
 
     @Override
-    public void onItemUseEnd(PlayerContext player) {
+    public void onItemUseEnd(PlayerContext player, boolean fromServer) {
         useKind = ConnectionEvents.USE_NONE;
+        if (fromServer) {
+            serverEndSeq = player.latency().sentSequence();
+        }
     }
 
     @Override
@@ -171,6 +190,9 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
         if (cause == PlayerContext.FlagCause.ATTACK && judgedKind(useKind)) {
             // A 1.8.9 client drops every attack click while it uses an item (Minecraft.runTick): it released first.
             attacksWhileUsing++;
+        } else if (cause == PlayerContext.FlagCause.START_SPRINTING && surelyUsing(player.latency().ackedSequence())) {
+            // onLivingUpdate never starts a sprint while an item is in use: NoItemRelease after its unsent release.
+            sprintsWhileUsing++;
         }
     }
 
@@ -489,6 +511,21 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
     /** Item uses without a {@code traceItemUse} before them (older traces): never judged. */
     public long unknownUses() {
         return unknownUses;
+    }
+
+    /** Uses not judged because a server packet that ends them was still on its way to the client. */
+    public long racedUses() {
+        return racedUses;
+    }
+
+    /** Item uses that arrived while the last one should still be in use (NoItemRelease, autoblock). */
+    public long reusesWhileUsing() {
+        return reusesWhileUsing;
+    }
+
+    /** Sprint starts ({@code C0B}) while the item should be in use (NoItemRelease). */
+    public long sprintsWhileUsing() {
+        return sprintsWhileUsing;
     }
 
     /** Client ticks in which the item was surely in use (network thread). */

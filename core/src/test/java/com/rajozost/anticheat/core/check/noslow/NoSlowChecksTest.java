@@ -108,6 +108,8 @@ class NoSlowChecksTest {
         }
         // Downlink indices before which the server's "finished eating" (S19, then S2F) arrives.
         Set<Integer> finishes = new HashSet<>();
+        // Downlink indices before which an S2F for the held slot arrives (the sword lost durability on a hit).
+        Set<Integer> handUpdates = new HashSet<>();
 
         double x = 0;
         double y = GROUND;
@@ -137,6 +139,13 @@ class NoSlowChecksTest {
                     serverUsing = false;
                     eating = false;
                 }
+                if (handUpdates.remove(next) && using && client == Client.VANILLA) {
+                    // The stack in hand was replaced: the client stops using it without a C07 and, with the key
+                    // still held, uses it again below.
+                    using = false;
+                    serverUsing = false;
+                    eating = false;
+                }
                 short id = (short) downlink.get(next++)[1];
                 out.add(() -> ctx.clientTransaction(0, 0, id, true));
             }
@@ -157,16 +166,23 @@ class NoSlowChecksTest {
                     }
                 }
             } else {
-                if (rnd.nextInt(4) == 0 && !serverUsing) {
+                if (rnd.nextInt(8) == 0) {
                     out.add(() -> ctx.clientSwing(0));
                     out.add(() -> ctx.clientAttack(0, TARGET));
+                    // The server damages the sword in the tick that handles the hit and sends the new stack.
+                    long update = arrive + TICK;
+                    int idx = (int) ((update - MS + TICK - 1) / TICK);
+                    if (idx < downlink.size()) {
+                        handUpdates.add(idx);
+                        wire.add(new Event(update, order[0]++, () -> ctx.serverSetSlot(0, 0, 36 + HOTBAR_SLOT)));
+                    }
                     if (sprinting) {
                         mx *= 0.6D;
                         mz *= 0.6D;
                         sprinting = false;
                     }
                 }
-                if (rnd.nextInt(12) == 0 && !serverUsing) {
+                if (rnd.nextInt(12) == 0) {
                     boolean food = rnd.nextInt(4) == 0;
                     int kind = food ? ConnectionEvents.USE_CONSUME : ConnectionEvents.USE_BLOCK;
                     out.add(() -> ctx.traceItemUse(0, kind));

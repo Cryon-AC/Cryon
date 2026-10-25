@@ -207,17 +207,21 @@ public final class PlayerContext implements ConnectionEvents {
         /** {@code C08} with face 255; {@code kind} is one of {@link ConnectionEvents#USE_UNKNOWN} ... USE_UNCLEAR. */
         void onItemUse(PlayerContext player, int kind);
 
-        /** The client stops, or may have stopped, using its item. */
-        void onItemUseEnd(PlayerContext player);
+        /**
+         * The client stops, or may have stopped, using its item. {@code fromServer}: a server packet that the client
+         * processes later ({@code latency().sentSequence()} is the transaction written before it), so an item use that
+         * arrives before the client answered the next transaction may still be ended by it.
+         */
+        void onItemUseEnd(PlayerContext player, boolean fromServer);
     }
 
     public void addItemUseListener(ItemUseListener listener) {
         itemUseListeners.add(listener);
     }
 
-    private void itemUseEnd() {
+    private void itemUseEnd(boolean fromServer) {
         for (ItemUseListener listener : itemUseListeners) {
-            listener.onItemUseEnd(this);
+            listener.onItemUseEnd(this, fromServer);
         }
     }
 
@@ -329,10 +333,10 @@ public final class PlayerContext implements ConnectionEvents {
             digging = false;
         } else if (action == DIG_RELEASE_USE_ITEM) {
             flagPacket(FlagCause.RELEASE_ITEM, -1);
-            itemUseEnd();
+            itemUseEnd(false);
         } else if (action == DIG_DROP_STACK || action == DIG_DROP_ITEM) {
             // Dropping the last item empties the hand, which ends the use.
-            itemUseEnd();
+            itemUseEnd(false);
         }
     }
 
@@ -472,7 +476,7 @@ public final class PlayerContext implements ConnectionEvents {
         recordServerRotation();
         // Respawning gives the client a new player entity, which becomes the camera.
         cameraEntityId = -1;
-        itemUseEnd();
+        itemUseEnd(true);
     }
 
     @Override
@@ -664,7 +668,7 @@ public final class PlayerContext implements ConnectionEvents {
         // Switching items stops an item use on the server.
         heldSlot = slot;
         flagPacket(FlagCause.HELD_ITEM, -1);
-        itemUseEnd();
+        itemUseEnd(false);
     }
 
     @Override
@@ -709,7 +713,7 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void serverHeldItemChange(long nanos, int slot) {
         heldSlot = slot;
-        itemUseEnd();
+        itemUseEnd(true);
     }
 
     @Override
@@ -727,13 +731,13 @@ public final class PlayerContext implements ConnectionEvents {
         boolean hand = windowId != 0 || (heldSlot < 0
                 ? slot >= HOTBAR_FIRST_SLOT && slot <= HOTBAR_LAST_SLOT : slot == HOTBAR_FIRST_SLOT + heldSlot);
         if (hand) {
-            itemUseEnd();
+            itemUseEnd(true);
         }
     }
 
     @Override
     public void serverWindowItems(long nanos, int windowId) {
-        itemUseEnd();
+        itemUseEnd(true);
     }
 
     public UUID uuid() {
