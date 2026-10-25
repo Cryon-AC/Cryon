@@ -71,6 +71,7 @@ public final class PlayerContext implements ConnectionEvents {
     private final CopyOnWriteArrayList<FlagListener> flagListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<MotionListener> motionListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<ItemUseListener> itemUseListeners = new CopyOnWriteArrayList<>();
+    private final CopyOnWriteArrayList<DigListener> digListeners = new CopyOnWriteArrayList<>();
 
     // Attacks waiting for the end of their tick, with their packet order facts.
     private final int[] pendingTargets = new int[MAX_PENDING_ATTACKS];
@@ -126,10 +127,12 @@ public final class PlayerContext implements ConnectionEvents {
     /** Client ticks since the last digging packet; swings this close to one are block hits, not clicks. */
     private int ticksSinceDig = Integer.MAX_VALUE;
     private boolean placeSwingPending;
-    /** Hotbar slot (0-8) the client holds, or -1 before a C09 or S09 said so. */
-    private int heldSlot = -1;
     /** What the next C08 item use does ({@link #traceItemUse}), or {@link #USE_UNKNOWN}. */
     private int nextUseKind = USE_UNKNOWN;
+    /** Hotbar slot the client holds as of the last C09/S09 in wire order, or -1 before the first one. */
+    private int heldSlot = -1;
+    /** A C0A arrived since the previous flying packet. */
+    private boolean swungThisTick;
 
     public PlayerContext(UUID uuid, String name) {
         this.uuid = uuid;
@@ -225,6 +228,19 @@ public final class PlayerContext implements ConnectionEvents {
         }
     }
 
+    /** Receives the player's {@code C07} packets and the platform's {@link #digTarget} records, on arrival. */
+    public interface DigListener {
+        /** {@code action} is the raw {@code C07} status ({@code DIG_*} constants). */
+        void onDig(PlayerContext player, int action, long nanos);
+
+        /** See {@link ConnectionEvents#digTarget}; follows the START or FINISH it describes. */
+        void onDigTarget(PlayerContext player, int x, int y, int z, int blockId, int itemId, int efficiency);
+    }
+
+    public void addDigListener(DigListener listener) {
+        digListeners.add(listener);
+    }
+
     public void addMotionListener(MotionListener listener) {
         motionListeners.add(listener);
     }
@@ -270,6 +286,7 @@ public final class PlayerContext implements ConnectionEvents {
         // A teleport answer is sent from the packet handler, not from a tick, so it does not end a tick.
         self.onFlying(nanos, hasPos, x, y, z, hasLook, yaw, pitch, onGround);
         swingArmed = false;
+        swungThisTick = false;
         if (!teleportAnswer) {
             self.endTick();
             entityActionThisTick = false;
@@ -314,6 +331,7 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void clientSwing(long nanos) {
         swingArmed = true;
+        swungThisTick = true;
         if (placeSwingPending) {
             // rightClickMouse() swings right after a successful C08 placement.
             placeSwingPending = false;
@@ -337,6 +355,16 @@ public final class PlayerContext implements ConnectionEvents {
         } else if (action == DIG_DROP_STACK || action == DIG_DROP_ITEM) {
             // Dropping the last item empties the hand, which ends the use.
             itemUseEnd(false);
+        }
+        for (DigListener listener : digListeners) {
+            listener.onDig(this, action, nanos);
+        }
+    }
+
+    @Override
+    public void digTarget(long nanos, int x, int y, int z, int blockId, int itemId, int efficiency) {
+        for (DigListener listener : digListeners) {
+            listener.onDigTarget(this, x, y, z, blockId, itemId, efficiency);
         }
     }
 
@@ -665,8 +693,10 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void clientHeldItemChange(long nanos, int slot) {
+        if (slot >= 0 && slot <= 8) {
+            heldSlot = slot;
+        }
         // Switching items stops an item use on the server.
-        heldSlot = slot;
         flagPacket(FlagCause.HELD_ITEM, -1);
         itemUseEnd(false);
     }
@@ -712,7 +742,9 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void serverHeldItemChange(long nanos, int slot) {
-        heldSlot = slot;
+        if (slot >= 0 && slot <= 8) {
+            heldSlot = slot;
+        }
         itemUseEnd(true);
     }
 
@@ -738,6 +770,19 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void serverWindowItems(long nanos, int windowId) {
         itemUseEnd(true);
+    }
+
+    /**
+     * True if a {@code C0A} arrived since the previous flying packet. {@code clickMouse} swings before its
+     * {@code C02} or {@code C07} START; holding the button swings after the START it sends.
+     */
+    public boolean swungThisTick() {
+        return swungThisTick;
+    }
+
+    /** The hotbar slot (0-8) the client holds in wire order, or -1 before the first slot change was seen. */
+    public int heldSlot() {
+        return heldSlot;
     }
 
     public UUID uuid() {

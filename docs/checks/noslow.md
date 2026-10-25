@@ -42,18 +42,26 @@ use while the client moves at full speed.
 
 `C08` uses without a `traceItemUse` record (traces before this check) are never judged.
 
+**Race rule.** A server end (`S09`, `S2F`, `S30`, respawn) only reaches the client after it answered the transaction
+written before it. A `C08` that arrives while such an end is still in flight may be ended by it on the client, so the
+use is not judged (`racedUses`). The typical case is the `S2F` for sword durability right after a hit, followed by a
+block-hit.
+
+Trace records (from this build): `traceItemUse` (42) right before each `C08` item use, `S2F` (39) and `S30` (43).
+
 ## What is not judged
 
 Walls, ice, slime, liquids, ladders and webs around the moves; velocity and explosions (that tick and the next);
 teleports; riding; creative and spectator; an open window (InventoryWalkA's case); a player close enough to push;
 unknown own entity id (velocity unknown).
 
-## Attacks while using
+## Counted, not judged
 
-A 1.8.9 client drops every attack click while it uses an item (`Minecraft.runTick`), so it releases (`C07`) first.
-`attacksWhileUsing` in `/ac info` counts attacks that arrived while the item should still be in use: the NoItemRelease
-and autoblock pattern. Not judged; the sword block fix (`mitigation.sword-block-fix`) already ends such blocks on the
-server.
+A 1.8.9 client never attacks, sends a new `C08` or starts sprinting while it uses an item (`Minecraft.runTick`,
+`EntityPlayerSP.onLivingUpdate`). `/ac info` counts all three while the item should still be in use
+(`attacksWhileUsing`, `reusesWhileUsing`, `sprintsWhileUsing`): the NoItemRelease and autoblock pattern, but also what
+a missed server end looks like. Ending the use on them made NoItemRelease invisible in the simulator, so they stay
+counters. The sword block fix (`mitigation.sword-block-fix`) already ends blocks after an attack on the server.
 
 ## Measured
 
@@ -63,6 +71,21 @@ server.
   that ended with a `C07` release (a real item use; traces with a known own entity id) all passed, 0 failed ticks.
   Segments that ended with another `C08` (the client was not using: rod, blocks, held right click) moved at full speed,
   which is why unknown uses are never judged.
+- The owner's traces of 2026-10-25 (recorded before this build, so no item or `S2F` records; analysed by assuming the
+  item per trace):
+
+  | Trace | Content | Failed ticks | Flags |
+  |---|---|---|---|
+  | 1.1 | legit, sword block-hits | 0 | 0 |
+  | 1.2 | legit, sword block-hits | 4 | 2 |
+  | 2 | legit, eating, dropping the food while eating | 145 | (assumption wrong: blocks, full hunger, other slots) |
+  | 3 | legit, bow | 9 | 0 |
+  | 4 | legit, ice, stairs, water | 50 | (no blocks in the trace; the server's `MotionView` excludes these) |
+  | 5 | Slinky NoSlow | | 957 |
+  | 6 | Slinky NoItemRelease | | 713 |
+
+  The fails in 1.2 are `C08` followed by a sprint start the tick after: most likely a durability `S2F` race that the
+  race rule covers once the trace has the records. A Slinky trace of hitting while blocking (trace 7) is missing.
 - Legit traces with real item records: none yet.
 
 ## Known false positives (to verify with traces)

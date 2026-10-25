@@ -146,4 +146,8 @@ public class NoOpConnectionEvents implements ConnectionEvents {
     @Override
     public void serverWindowItems(long nanos, int windowId) {
     }
+
+    @Override
+    public void digTarget(long nanos, int x, int y, int z, int blockId, int itemId, int efficiency) {
+    }
 }

@@ -561,8 +561,14 @@ public final class CheckMenu implements Listener {
                 return Material.SUGAR;
             case "NoSlow":
                 return Material.COOKED_BEEF;
+            case "KnockbackDelay":
+                return Material.STICK;
+            case "KnockbackDisplace":
+                return Material.FISHING_ROD;
             case "AutoClicker":
                 return Material.GOLD_SWORD;
+            case "FastBreak":
+                return Material.DIAMOND_PICKAXE;
             default:
                 return Material.PAPER;
         }

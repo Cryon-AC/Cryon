@@ -16,6 +16,9 @@ import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
 import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
 import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
+import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
+import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
+import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.shield.PlayerEntities;
@@ -51,6 +54,9 @@ public final class Session {
     private volatile NoSlowChecks noSlowChecks;
     /** Hotbar slot from the client's last C09 or the server's last S09, or -1 before either (network thread). */
     private volatile int heldSlot = -1;
+    private volatile KnockbackDelayChecks knockbackDelayChecks;
+    private volatile KnockbackDisplaceChecks knockbackDisplaceChecks;
+    private volatile FastBreakChecks fastBreakChecks;
     private volatile AutoClickerChecks autoClickerChecks;
     private final BlockSync blockSync = new BlockSync();
     private final CameraWatch camera = new CameraWatch();
@@ -180,6 +186,33 @@ public final class Session {
 
     void setHeldSlot(int slot) {
         this.heldSlot = slot;
+    }
+
+    /** KnockbackDelayA on this connection, or null when the client is not a native 1.8 client. */
+    public KnockbackDelayChecks knockbackDelayChecks() {
+        return knockbackDelayChecks;
+    }
+
+    void setKnockbackDelayChecks(KnockbackDelayChecks checks) {
+        this.knockbackDelayChecks = checks;
+    }
+
+    /** KnockbackDisplaceA on this connection, or null when the client is not a native 1.8 client. */
+    public KnockbackDisplaceChecks knockbackDisplaceChecks() {
+        return knockbackDisplaceChecks;
+    }
+
+    void setKnockbackDisplaceChecks(KnockbackDisplaceChecks checks) {
+        this.knockbackDisplaceChecks = checks;
+    }
+
+    /** FastBreakA on this connection, or null when the client is not a native 1.8 client. */
+    public FastBreakChecks fastBreakChecks() {
+        return fastBreakChecks;
+    }
+
+    void setFastBreakChecks(FastBreakChecks checks) {
+        this.fastBreakChecks = checks;
     }
 
     /** AutoClickerA/B/C on this connection, or null when the client is not a native 1.8 client. */

@@ -10,6 +10,9 @@ import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
 import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
 import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
+import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
+import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
+import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
@@ -178,7 +181,8 @@ final class Diagnostics implements CommandExecutor {
         for (CheckType type : CheckType.values()) {
             if (type.family().equals("Timer") || type.family().equals("KillAura") || LagChecks.judges(type)
                     || AutoClickerChecks.judges(type) || InventoryChecks.judges(type)
-                    || KeepSprintChecks.judges(type) || NoSlowChecks.judges(type)) {
+                    || KeepSprintChecks.judges(type) || NoSlowChecks.judges(type) || KnockbackDelayChecks.judges(type)
+                    || KnockbackDisplaceChecks.judges(type) || FastBreakChecks.judges(type)) {
                 continue;
             }
             line.append(String.format(" %s %d failed / %d flags (buffer %.2f);", type.id(),
@@ -248,9 +252,37 @@ final class Diagnostics implements CommandExecutor {
         NoSlowChecks noSlow = session.noSlowChecks();
         if (noSlow != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" NoSlowA %d item uses (%d ticks in use), %d judged (%d "
-                            + "passed), %d failed / %d flags (buffer %.2f), most +%.3f; attacks while using %d",
+                            + "passed), %d failed / %d flags (buffer %.2f), most +%.3f; %d unknown, %d raced; while "
+                            + "using: %d attacks, %d new uses, %d sprint starts",
                     noSlow.uses(), noSlow.usingTicks(), noSlow.judged(), noSlow.passes(), noSlow.failures(),
-                    noSlow.violations(), noSlow.buffer(), noSlow.maxExcess(), noSlow.attacksWhileUsing()));
+                    noSlow.violations(), noSlow.buffer(), noSlow.maxExcess(), noSlow.unknownUses(), noSlow.racedUses(),
+                    noSlow.attacksWhileUsing(), noSlow.reusesWhileUsing(), noSlow.sprintsWhileUsing()));
+        }
+        KnockbackDelayChecks knockbackDelay = session.knockbackDelayChecks();
+        if (knockbackDelay != null) {
+            sender.sendMessage(ChatColor.GRAY + String.format(" KnockbackDelayA %d knockbacks judged, %d held (longest "
+                            + "%.0f ms), connection otherwise %.1f%%; %d failed / %d flags (buffer %.2f)",
+                    knockbackDelay.judged(), knockbackDelay.delayed(), knockbackDelay.maxOnsetMs(),
+                    100.0D * knockbackDelay.baselineShare(), knockbackDelay.failures(), knockbackDelay.violations(),
+                    knockbackDelay.buffer()));
+            sender.sendMessage(ChatColor.GRAY + String.format(" KnockbackDelayB %d held 15+ ms; %d failed / %d flags "
+                            + "(buffer %.2f)", knockbackDelay.slowed(),
+                    knockbackDelay.failures(CheckType.KNOCKBACK_DELAY_B),
+                    knockbackDelay.violations(CheckType.KNOCKBACK_DELAY_B),
+                    knockbackDelay.buffer(CheckType.KNOCKBACK_DELAY_B)));
+        }
+        KnockbackDisplaceChecks knockbackDisplace = session.knockbackDisplaceChecks();
+        if (knockbackDisplace != null) {
+            sender.sendMessage(ChatColor.GRAY + String.format(" KnockbackDisplaceA %d hits judged, largest returned "
+                            + "flick %.1f deg (%.1f deg with the flicked ray missing); %d failed / %d flags (buffer %.2f)",
+                    knockbackDisplace.judged(), knockbackDisplace.maxFlick(), knockbackDisplace.maxMissedFlick(),
+                    knockbackDisplace.failures(), knockbackDisplace.violations(), knockbackDisplace.buffer()));
+        }
+        FastBreakChecks fastBreak = session.fastBreakChecks();
+        if (fastBreak != null) {
+            sender.sendMessage(ChatColor.GRAY + String.format(" FastBreakA %d breaks timed, fastest failed x%.2f; "
+                            + "%d failed / %d flags (buffer %.2f)", fastBreak.judged(), fastBreak.maxSpeed(),
+                    fastBreak.failures(), fastBreak.violations(), fastBreak.buffer()));
         }
         WallChecks walls = session.wallChecks();
         if (walls != null) {

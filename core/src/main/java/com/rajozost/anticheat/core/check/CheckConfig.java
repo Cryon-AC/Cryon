@@ -61,6 +61,28 @@ public final class CheckConfig {
      */
     public static final CheckSettings NOSLOW_A_SETTINGS = new CheckSettings(true, true, 6.0D, 0.25D, 0.01D);
 
+    /**
+     * KnockbackDelayA judges every knockback whose two neighbouring answers arrived: decay is per knockback that was
+     * not held, margin is extra milliseconds of hold required. See {@code docs/checks/knockback-delay.md}.
+     */
+    public static final CheckSettings KNOCKBACK_DELAY_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 0.0D);
+
+    /** KnockbackDelayB: as KnockbackDelayA, for holds of {@code 15 + margin} ms on 8 of 10 knockbacks. */
+    public static final CheckSettings KNOCKBACK_DELAY_B_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 0.0D);
+
+    /**
+     * KnockbackDisplaceA judges every hit: decay is per passed hit, margin is the smallest flick in degrees that
+     * fails. See {@code docs/checks/knockback-displace.md}.
+     */
+    public static final CheckSettings KNOCKBACK_DISPLACE_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 40.0D);
+
+    /**
+     * FastBreakA judges every timed break: decay is per break that passed, margin the share faster than vanilla that
+     * still passes (0.05 = up to x1.05; ticks are counted, not timed, so the model has no jitter to absorb). See
+     * {@code docs/checks/fastbreak.md}.
+     */
+    public static final CheckSettings FASTBREAK_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 0.05D);
+
     private final Map<CheckType, CheckSettings> settings;
 
     private CheckConfig(Map<CheckType, CheckSettings> settings) {
@@ -99,6 +121,14 @@ public final class CheckConfig {
                 return KEEPSPRINT_A_SETTINGS;
             case NOSLOW_A:
                 return NOSLOW_A_SETTINGS;
+            case KNOCKBACK_DELAY_A:
+                return KNOCKBACK_DELAY_A_SETTINGS;
+            case KNOCKBACK_DELAY_B:
+                return KNOCKBACK_DELAY_B_SETTINGS;
+            case KNOCKBACK_DISPLACE_A:
+                return KNOCKBACK_DISPLACE_A_SETTINGS;
+            case FASTBREAK_A:
+                return FASTBREAK_A_SETTINGS;
             default:
                 return DEFAULT_SETTINGS;
         }

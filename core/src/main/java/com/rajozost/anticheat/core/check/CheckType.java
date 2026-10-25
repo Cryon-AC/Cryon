@@ -46,7 +46,15 @@ public enum CheckType {
     /** After a sprinting hit on a player, the move kept more than the vanilla 60% of the horizontal motion. */
     KEEPSPRINT_A("KeepSprint", "A", "kept its speed after a sprinting hit"),
     /** While using an item (sword block, bow, food, potion) the input moved the player further than 0.2x allows. */
-    NOSLOW_A("NoSlow", "A", "not slowed while using an item");
+    NOSLOW_A("NoSlow", "A", "not slowed while using an item"),
+    /** Inbound packets held from the moment the player's own knockback arrived, again and again, with smooth ticks. */
+    KNOCKBACK_DELAY_A("KnockbackDelay", "A", "held its own knockback back"),
+    /** Inbound packets held 15+ ms from the own knockback on, on nearly every knockback (short Knockback Delay). */
+    KNOCKBACK_DELAY_B("KnockbackDelay", "B", "held its own knockback back a little, every time"),
+    /** The yaw the server knocks the target back with was turned away for just the hit and turned back after. */
+    KNOCKBACK_DISPLACE_A("KnockbackDisplace", "A", "turned its yaw away only for the hit"),
+    /** A block finished before the ticks since its START could have broken it with the held item (FastMine). */
+    FASTBREAK_A("FastBreak", "A", "broke a block faster than its hardness and tool allow");
 
     private final String family;
     private final String letter;

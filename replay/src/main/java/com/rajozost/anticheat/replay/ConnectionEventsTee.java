@@ -224,4 +224,10 @@ public final class ConnectionEventsTee implements ConnectionEvents {
         first.serverWindowItems(nanos, windowId);
         second.serverWindowItems(nanos, windowId);
     }
+
+    @Override
+    public void digTarget(long nanos, int x, int y, int z, int blockId, int itemId, int efficiency) {
+        first.digTarget(nanos, x, y, z, blockId, itemId, efficiency);
+        second.digTarget(nanos, x, y, z, blockId, itemId, efficiency);
+    }
 }

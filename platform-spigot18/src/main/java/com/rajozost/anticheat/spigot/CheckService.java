@@ -13,6 +13,9 @@ import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
 import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
+import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
+import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
+import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.shield.ShieldOption;
@@ -316,9 +319,24 @@ public final class CheckService implements ViolationSink {
         session.context().addMotionListener(noSlow);
         session.context().addItemUseListener(noSlow);
         session.context().addFlagListener(noSlow);
+        KnockbackDelayChecks knockbackDelay = new KnockbackDelayChecks(this::config, this);
+        session.setKnockbackDelayChecks(knockbackDelay);
+        session.context().addMotionListener(knockbackDelay);
+        session.context().addTransactionListener(knockbackDelay);
+        session.context().addTickListener(knockbackDelay);
+        KnockbackDisplaceChecks knockbackDisplace = new KnockbackDisplaceChecks(this::config, this);
+        session.setKnockbackDisplaceChecks(knockbackDisplace);
+        session.context().addAttackListener(knockbackDisplace);
+        session.context().addTickListener(knockbackDisplace);
         AutoClickerChecks clicker = new AutoClickerChecks(this::config, this);
         session.setAutoClickerChecks(clicker);
         session.context().addTickListener(clicker);
+        // The platform writes what each START and FINISH dug (InboundBridge, DigTargets).
+        FastBreakChecks fastBreak = new FastBreakChecks(this::config, this);
+        session.setFastBreakChecks(fastBreak);
+        session.context().addDigListener(fastBreak);
+        session.context().addTickListener(fastBreak);
+        session.context().addMotionListener(fastBreak);
     }
 
     // ---- violations (network threads) ------------------------------------------------------------------------------

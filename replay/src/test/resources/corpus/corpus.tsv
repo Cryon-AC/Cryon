@@ -50,6 +50,12 @@ backtrack-drip-delay100-newkb-alfa-04.actrace	cheat	BacktrackA	same as -03 with 
 blink-vape-outgoing-alfa.actrace	cheat	BlinkA	Vape v4 Blink, Outgoing only, SendThreshold 0, walking, 9 blinks of 1-7.5 s over 51 s, no attacks; RTT 16 ms
 blink-vape-bidirectional-alfa.actrace	cheat	BlinkA	Vape v4 Blink, Bi-Directional, SendThreshold 0, walking, 10 blinks of 1.1-9.4 s over 59 s; transactions still handled on time; RTT 24 ms
 lagrange-drip-delay100-alfa.actrace	cheat	FakeLagB	Drip Lite LagRange, Delay 100 (its only setting), 1224 hits over 200 s; uplink held ~100 ms and flushed whenever a player is within ~9 blocks, RTT 15 -> 115 ms
-keepsprint-slinky-trace1.actrace	cheat	KeepSprintA	Slinky KeepSprint (2026-10-24, Trace1; assumed Chance 100, Retained 100, Allow reducing NO), 168 hits, 15 ms; 82/82 judged hits keep x1.00
-keepsprint-slinky-trace2.actrace	cheat	KeepSprintA	Slinky KeepSprint (Trace2; assumed Allow reducing YES), 212 hits, 16 ms; 59 of 73 judged hits kept speed
-keepsprint-slinky-trace3.actrace	cheat	KeepSprintA	Slinky KeepSprint (Trace3; assumed Chance 50), 182 hits, 15 ms; 19 of 27 judged hits kept speed
+keepsprint-slinky-trace1.actrace	cheat	KeepSprintA	Slinky KeepSprint (2026-10-24, Trace1; Chance 100, Retained 100, Allow reducing NO), 168 hits, 15 ms; 82/82 judged hits keep x1.00
+keepsprint-slinky-trace2.actrace	cheat	KeepSprintA	Slinky KeepSprint (Trace2; Allow reducing YES), 212 hits, 16 ms; 59 of 73 judged hits kept speed
+keepsprint-slinky-trace3.actrace	cheat	KeepSprintA	Slinky KeepSprint (Trace3; Chance 50), 182 hits, 15 ms; 19 of 27 judged hits kept speed
+keepsprint-slinky-trace4.actrace	pending	-	Slinky KeepSprint Chance 100, Retained 50 (2026-10-24, Trace4), 280 hits, 14 ms; slows at least as much as vanilla, 0 of 22 judged hits failed
+keepsprint-slinky-trace5.actrace	pending	-	Slinky KeepSprint Chance 100, Retained 0 (Trace5), 235 hits, 16 ms; slows more than vanilla, 4 of 11 judged hits failed
+keepsprint-slinky-trace6.actrace	legit	-	legit, sprint key held, no W-tap (Trace6), 239 hits, 15 ms; 72 judged hits, 0 failed
+knockbackdelay-slinky-200ms.actrace	cheat	KnockbackDelayA,KnockbackDelayB	Slinky Knockback Delay, Max delay 200 ms, Chance 100 (Trace1, 2026-10-24), 27 knockbacks, 24 held 182-207 ms; 17 ms
+knockbackdelay-slinky-500ms.actrace	cheat	KnockbackDelayA,KnockbackDelayB	Slinky Knockback Delay, Max delay 500 ms (Trace2), 35 knockbacks, 25 held ~500 ms (the rest fell inside a running hold); 19 ms
+knockbackdelay-slinky-25ms.actrace	cheat	KnockbackDelayB	Slinky Knockback Delay, Max delay 25 ms (Trace3, assumed from the measured onsets of 6-45 ms, median 25), 63 knockbacks; 18 ms

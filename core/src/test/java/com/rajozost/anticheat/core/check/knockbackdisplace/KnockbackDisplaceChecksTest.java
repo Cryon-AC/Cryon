@@ -1,0 +1,130 @@
+package com.rajozost.anticheat.core.check.knockbackdisplace;
+
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CheckConfig;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * KnockbackDisplaceA with a player standing 2 blocks in front (+z, yaw 0) of an attacker that hits every third tick.
+ * A displacing client sends a yaw turned by the configured angle in the packet before the hit and the real yaw after.
+ */
+class KnockbackDisplaceChecksTest {
+
+    private static final long MS = 1_000_000L;
+    private static final int TARGET = 42;
+
+    private static final class Client {
+        final PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
+        final List<String> failures = new ArrayList<>();
+        final KnockbackDisplaceChecks checks = new KnockbackDisplaceChecks(CheckConfig::defaults,
+                v -> failures.add(v.toString()));
+        long t;
+
+        Client() {
+            ctx.addAttackListener(checks);
+            ctx.addTickListener(checks);
+            ctx.serverJoinGame(0, 7);
+            ctx.serverTransaction(0, 0, (short) -1, false);
+            ctx.serverSpawnPlayer(0, TARGET, 0, 64 * 32, 2 * 32);
+            ctx.serverTransaction(0, 0, (short) -2, false);
+            ctx.clientTransaction(MS, 0, (short) -1, true);
+            ctx.clientTransaction(MS, 0, (short) -2, true);
+        }
+
+        void tick(float yaw) {
+            t += 50 * MS;
+            ctx.clientFlying(t, true, 0.0D, 64.0D, 0.0D, true, yaw, 0.0F, true);
+        }
+
+        void attack() {
+            ctx.clientSwing(t);
+            ctx.clientAttack(t, TARGET);
+        }
+    }
+
+    @Test
+    void displacedHitsAreConfirmed() {
+        for (float angle : new float[]{45.0F, 90.0F, 180.0F, -60.0F}) {
+            Client c = new Client();
+            Random rnd = new Random(1);
+            for (int i = 0; i < 60; i++) {
+                float aim = (float) (rnd.nextGaussian() * 3.0D);
+                c.tick(aim);
+                c.tick(aim + angle);
+                c.attack();
+                c.tick(aim);
+            }
+            assertTrue(c.checks.violations() > 0, angle + ": " + c.failures);
+            assertEquals(60, c.checks.failures(), angle + " deg");
+        }
+    }
+
+    @Test
+    void displaceWithCooldownIsConfirmed() {
+        Client c = new Client();
+        for (int i = 0; i < 100; i++) {
+            c.tick(0.0F);
+            // Every fourth hit (a cooldown of about 600 ms) is displaced to the right.
+            c.tick(i % 4 == 0 ? 70.0F : 0.0F);
+            c.attack();
+            c.tick(0.0F);
+        }
+        assertTrue(c.checks.violations() > 0, c.failures.toString());
+    }
+
+    @Test
+    void vanillaHitsPass() {
+        Client c = new Client();
+        Random rnd = new Random(2);
+        float yaw = 0.0F;
+        for (int i = 0; i < 300; i++) {
+            yaw = (float) (rnd.nextGaussian() * 8.0D);
+            c.tick(yaw);
+            if (i % 3 == 0) {
+                c.attack();
+            }
+        }
+        assertEquals(0, c.checks.failures(), c.failures.toString());
+        assertTrue(c.checks.judged() > 90);
+    }
+
+    @Test
+    void fastTurnOntoTheTargetPasses() {
+        // Mouse delay fix: the hit aims with the yaw after the tick while the server still has the one before.
+        Client c = new Client();
+        for (int i = 0; i < 50; i++) {
+            c.tick(-120.0F);
+            c.tick(-60.0F);
+            c.attack();
+            c.tick(0.0F);
+        }
+        assertEquals(0, c.checks.failures(), c.failures.toString());
+    }
+
+    @Test
+    void smallFlickPasses() {
+        Client c = new Client();
+        for (int i = 0; i < 50; i++) {
+            c.tick(0.0F);
+            c.tick(35.0F);
+            c.attack();
+            c.tick(0.0F);
+        }
+        assertEquals(0, c.checks.failures(), c.failures.toString());
+    }
+
+    @Test
+    void wrapsAngles() {
+        assertEquals(-170.0D, KnockbackDisplaceChecks.wrap(190.0D), 1e-9);
+        assertEquals(10.0D, KnockbackDisplaceChecks.wrap(-350.0D), 1e-9);
+        assertEquals(-180.0D, KnockbackDisplaceChecks.wrap(180.0D), 1e-9);
+    }
+}

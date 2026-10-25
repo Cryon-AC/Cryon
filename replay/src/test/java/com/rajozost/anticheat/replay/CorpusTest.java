@@ -8,6 +8,9 @@ import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
 import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
+import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
+import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
+import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
@@ -92,6 +95,9 @@ class CorpusTest {
                 return true;
             }
         };
+        KnockbackDelayChecks knockbackDelay = new KnockbackDelayChecks(CheckConfig::defaults, v -> { });
+        KnockbackDisplaceChecks knockbackDisplace = new KnockbackDisplaceChecks(CheckConfig::defaults, v -> { });
+        FastBreakChecks fastBreak = new FastBreakChecks(CheckConfig::defaults, v -> { });
         int[] notOk = new int[1];
         int[] cancelled = new int[1];
         boolean[] stateKnown = new boolean[1];
@@ -128,6 +134,14 @@ class CorpusTest {
             ctx.addItemUseListener(noSlow);
             ctx.addFlagListener(noSlow);
             ctx.addTickListener((p, nanos) -> noSlow.drain(plainOpenAir));
+            ctx.addMotionListener(knockbackDelay);
+            ctx.addTransactionListener(knockbackDelay);
+            ctx.addTickListener(knockbackDelay);
+            ctx.addAttackListener(knockbackDisplace);
+            ctx.addTickListener(knockbackDisplace);
+            ctx.addDigListener(fastBreak);
+            ctx.addTickListener(fastBreak);
+            ctx.addMotionListener(fastBreak);
             reader.replay(new ConnectionEventsTee(ctx, new NoOpConnectionEvents() {
                 @Override
                 public void clientAttack(long nanos, int entityId) {
@@ -169,6 +183,17 @@ class CorpusTest {
                                 + "%d attacks while using)", t.id(), noSlow.failures(), noSlow.violations(),
                         noSlow.uses(), noSlow.unknownUses(), noSlow.usingTicks(), noSlow.passes(), noSlow.maxExcess(),
                         noSlow.attacksWhileUsing()));
+            } else if (KnockbackDelayChecks.judges(t)) {
+                summary.append(String.format(" %s %d/%d (%d knockbacks, %d held, %d held 15ms+, longest %.0fms)",
+                        t.id(), knockbackDelay.failures(t), knockbackDelay.violations(t), knockbackDelay.judged(),
+                        knockbackDelay.delayed(), knockbackDelay.slowed(), knockbackDelay.maxOnsetMs()));
+            } else if (KnockbackDisplaceChecks.judges(t)) {
+                summary.append(String.format(" %s %d/%d (%d hits, max flick %.1f, missed %.1f)", t.id(),
+                        knockbackDisplace.failures(), knockbackDisplace.violations(), knockbackDisplace.judged(),
+                        knockbackDisplace.maxFlick(), knockbackDisplace.maxMissedFlick()));
+            } else if (FastBreakChecks.judges(t)) {
+                summary.append(String.format(" %s %d/%d (%d breaks, max x%.2f)", t.id(), fastBreak.failures(),
+                        fastBreak.violations(), fastBreak.judged(), fastBreak.maxSpeed()));
             } else if (t != CheckType.WALL_A) {
                 summary.append(String.format(" %s %d/%d", t.id(), checks.failedAttacks(t), checks.violations(t)));
             }
@@ -196,6 +221,9 @@ class CorpusTest {
                         : LagChecks.judges(t) ? lag.failures(t)
                         : KeepSprintChecks.judges(t) ? keepSprint.failures()
                         : NoSlowChecks.judges(t) ? noSlow.failures()
+                        : KnockbackDelayChecks.judges(t) ? knockbackDelay.failures(t)
+                        : KnockbackDisplaceChecks.judges(t) ? knockbackDisplace.failures()
+                        : FastBreakChecks.judges(t) ? fastBreak.failures()
                         : AutoClickerChecks.judges(t) ? clicker.failures(t) : checks.failedAttacks(t);
                 assertEquals(0, failed, t.id() + " failed legit play");
             }
@@ -209,6 +237,9 @@ class CorpusTest {
                         : LagChecks.judges(t) ? lag.violations(t)
                         : KeepSprintChecks.judges(t) ? keepSprint.violations()
                         : NoSlowChecks.judges(t) ? noSlow.violations()
+                        : KnockbackDelayChecks.judges(t) ? knockbackDelay.violations(t)
+                        : KnockbackDisplaceChecks.judges(t) ? knockbackDisplace.violations()
+                        : FastBreakChecks.judges(t) ? fastBreak.violations()
                         : AutoClickerChecks.judges(t) ? clicker.violations(t) : checks.violations(t);
                 assertTrue(raised > 0, t.id() + " raised no violation");
             }

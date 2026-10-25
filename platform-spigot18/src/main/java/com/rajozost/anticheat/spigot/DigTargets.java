@@ -1,0 +1,62 @@
+package com.rajozost.anticheat.spigot;
+
+import com.github.retrooper.packetevents.util.Vector3i;
+import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.check.fastbreak.BreakSpeed;
+import org.bukkit.World;
+import org.bukkit.enchantments.Enchantment;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
+
+/**
+ * Writes {@link ConnectionEvents#digTarget} for a {@code C07} START or FINISH, on the connection's network thread,
+ * before the server's main thread has processed the packet (so the block is still there). Reads the world and the
+ * inventory off the main thread: a read that races a change can only describe the block or item wrongly, which
+ * FastBreakA tolerates by comparing START and FINISH and taking the faster item.
+ *
+ * <p>The item is the faster of the server's held item and the item in the slot the client holds in wire order: the
+ * main thread may not have processed a {@code C09} sent just before the START yet.
+ */
+final class DigTargets {
+
+    private DigTargets() {
+    }
+
+    @SuppressWarnings("deprecation")
+    static void write(ConnectionEvents sink, long now, Player player, int wireSlot, Vector3i p) {
+        int x = p.getX();
+        int y = p.getY();
+        int z = p.getZ();
+        int blockId = -1;
+        ItemStack item = null;
+        try {
+            World world = player.getWorld();
+            if (y >= 0 && y <= 255 && world.isChunkLoaded(x >> 4, z >> 4)) {
+                blockId = world.getBlockAt(x, y, z).getTypeId();
+            }
+            PlayerInventory inventory = player.getInventory();
+            item = inventory.getItemInHand();
+            if (wireSlot >= 0 && wireSlot <= 8) {
+                ItemStack wire = inventory.getItem(wireSlot);
+                if (BreakSpeed.damage(blockId, id(wire), efficiency(wire))
+                        > BreakSpeed.damage(blockId, id(item), efficiency(item))) {
+                    item = wire;
+                }
+            }
+        } catch (RuntimeException e) {
+            // A concurrent change on the main thread: unknown, never judged.
+            blockId = -1;
+        }
+        sink.digTarget(now, x, y, z, blockId, id(item), efficiency(item));
+    }
+
+    @SuppressWarnings("deprecation")
+    private static int id(ItemStack item) {
+        return item == null ? 0 : item.getTypeId();
+    }
+
+    private static int efficiency(ItemStack item) {
+        return item == null ? 0 : item.getEnchantmentLevel(Enchantment.DIG_SPEED);
+    }
+}

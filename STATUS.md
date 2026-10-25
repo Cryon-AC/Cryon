@@ -34,6 +34,10 @@ legit-traces i corpus. *Mangler traces* = kun unit tests/simulator, eller cheat-
 | InventoryWalkA | #20 | Merged | Mangler traces | Mangler InvWalk-cheat og legit-traces. |
 | KeepSprintA | #23 | Merged | Testet | Slinky KeepSprint 82/82 dømte hits; 0 fejl på 883 dømte legit-hits. |
 | NoSlowA | #26 | PR åben | Mangler traces | NoSlow/NoItemRelease. Simulator + 191 rigtige sværd-blocks i corpus uden fejl; mangler traces med item-records. |
+| KnockbackDelayA | #25 | Merged | Testet | Slinky 200/500 ms bekræftet; 0 fejl på 2.087 knockbacks i andre traces. |
+| KnockbackDelayB | #27 | Merged | Testet | Slinky 25 ms: 53/63 knockbacks fejler; 0 fejl på andre traces. |
+| KnockbackDisplaceA | #25 | Merged | Mangler traces | 0 fejl på 14.066 corpus-hits (legit max 37,7°, grænse 40°); kun simulator for cheat. |
+| FastBreakA | #29 | Merged | Mangler traces | Unit tests: FastMine 1,2x-2x og break delay ≤150 ms fanges. Kræver nye traces (blok/værktøj optages fra denne build). |
 
 Ikke checks, men i `main`:
 

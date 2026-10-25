@@ -2,7 +2,8 @@
 
 ## Formål
 Server-side anticheat-plugin til Minecraft 1.8.8-servere med 1.8.9-klienter (protokol 47): Reach, Hitbox, KillAura,
-Backtrack/FakeLag/Blink, Timer, Velocity, AutoClicker, InventoryWalk samt Anti-ESP.
+Backtrack/FakeLag/Blink, Timer, Velocity, KeepSprint, KnockbackDelay, KnockbackDisplace, AutoClicker, InventoryWalk
+samt Anti-ESP.
 
 ## Teknisk ramme
 - Server: PaperSpigot 1.8.8 (`spigot-api:1.8.8-R0.1-SNAPSHOT`, compileOnly).
@@ -17,7 +18,7 @@ Backtrack/FakeLag/Blink, Timer, Velocity, AutoClicker, InventoryWalk samt Anti-E
 |---|---|
 | `geometry/` | Vanilla-matematik: sinustabel, look-vektor, AABB, ray-afstand. |
 | `core/` | Platform-uafhængig model og alle checks. `ConnectionEvents` er pakke-kontrakten. |
-| `core/.../core/check/<familie>/` | Checks pr. familie, fx `timer/TimerChecks.java`, `autoclicker/AutoClickerChecks.java`. Reach/Hitbox ligger i `check/CombatChecks.java`. |
+| `core/.../core/check/<familie>/` | Checks pr. familie, fx `timer/TimerChecks.java`, `fastbreak/FastBreakChecks.java`. Reach/Hitbox ligger i `check/CombatChecks.java`. |
 | `replay/` | Trace-format, writer, reader, `TraceReport`. Corpus: `replay/src/test/resources/corpus/` + `corpus.tsv`. |
 | `platform-spigot18/` | Bukkit-plugin: PacketEvents-bro, `/ac`-kommandoer, menu, `config.yml`. |
 | `docs/checks/` | Ét dokument pr. checkfamilie med målte resultater. |
@@ -41,7 +42,8 @@ Nye checks: `core/src/main/java/com/rajozost/anticheat/core/check/<familie>/<Fam
 - Gemmes: den normaliserede pakkestrøm for spilleren (Flying, Attack, Swing, EntityAction, Transaction, KeepAlive,
   Digging, BlockPlace + hvad det holdte item gør (`traceItemUse`), inventory-pakker inkl. S2F/S30 og serverens
   spawn/move/teleport/velocity/effekt-pakker) plus et snapshot af
-  synlige spillere ved start midt i en session. Ingen blokke.
+  synlige spillere ved start midt i en session. Ingen blokke, kun blok-id og værktøj for hvert START/FINISH-brud
+  (`digTarget`).
 - Format: binært `.actrace`, se `replay/.../TraceFormat.java` (magic `ACTR`, version 1, big-endian).
 - Placering: `plugins/AntiCheat189/traces/<nr>_<spiller>-<tidspunkt>.actrace`.
 - Tilbage til Claude: omdøb filen (`legit`/`cheat`, klient, settings), zip og upload i projekt-chatten. Se

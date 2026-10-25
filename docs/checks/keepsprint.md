@@ -74,16 +74,16 @@ Per judged hit: a failure adds `1 + min(1, kept blocks / 0.1)`, a pass removes `
 | 12 legit (16-340 ms, Clumsy lag and drop) | 2,254 | 883 | 0 |
 | 28 cheat/pending traces with hits (no KeepSprint) | 5,143 | 1,475 | 0 |
 
-Slinky KeepSprint traces (2026-10-24, ~15 ms, run as above; settings per trace as the owner's test list, to be confirmed):
+Slinky KeepSprint traces (2026-10-24, ~15 ms, run as above; settings confirmed by the owner):
 
-| Trace | Assumed setting | Sprinting hits | Judged | Failed | Confirmed |
+| Trace | Setting | Sprinting hits | Judged | Failed | Confirmed |
 |-------|-----------------|----------------|--------|--------|-----------|
 | 1 (corpus) | Chance 100, Retained 100, Allow reducing NO | 120 | 82 | 82 | 81 |
 | 2 (corpus) | Allow reducing YES | 106 | 73 | 59 | 58 |
 | 3 (corpus) | Chance 50 | 85 | 27 | 19 | 18 |
-| 4 | Retained 50 | 191 | 22 | 0 | 0 |
-| 5 | Retained 0 | 178 | 11 | 4 | 3 |
-| 6 | legit, sprint key held? | 154 | 72 | 0 | 0 |
+| 4 (corpus, pending) | Retained 50 | 191 | 22 | 0 | 0 |
+| 5 (corpus, pending) | Retained 0 | 178 | 11 | 4 | 3 |
+| 6 (corpus, legit) | legit, sprint key held | 154 | 72 | 0 | 0 |
 
 Retained 50 and 0 slow the player as much as vanilla or more (factor at or below 0.6), so they give no speed to
 detect. Synthetic (`KeepSprintChecksTest`, flat ground, chasing and hitting with
@@ -109,5 +109,5 @@ The simulator is written from the same facts, so this proves consistency, not re
 
 ## Still needed
 
-- Confirmed settings for Slinky traces 4-6; a Vape/Drip KeepSprint if available.
+- A Vape/Drip KeepSprint if available.
 - Legit traces with block-hitting, W-tapping and sprint-key holding, and fights on ice and next to walls.
