@@ -15,6 +15,7 @@ legit-traces i corpus. *Mangler traces* = kun unit tests/simulator, eller cheat-
 | ReachA | #2, #16 | Merged | Testet | Vape/Drip reach-traces flagger. |
 | ReachB | #2, #16 | Merged | Testet | |
 | HitboxA | #2 | Merged | Testet | Fanger også Vape KillAura (lav vinkel, væg). |
+| HitboxB | (denne PR) | PR | Testet | Lav Hitboxes-værdi (Vape 0.07: 32 flag, før 34 ReachA-fejl). 1 cheat-trace. |
 | KillAuraA | #7, #9 | Merged | Mangler traces | Vape sender vanilla-rækkefølge; kun simulator. |
 | KillAuraB | #7, #9 | Merged | Testet | Vape to mål: 230/230 ticks. |
 | KillAuraD | #7, #9 | Merged | Mangler traces | Mangler trace af en aura der drejer kameraet. |

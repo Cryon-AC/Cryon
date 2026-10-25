@@ -12,6 +12,11 @@ public enum CheckType {
     REACH_B("Reach", "B", "nearest-point distance beyond reach"),
     /** No legitimate look ray hits the target's vanilla hitbox. */
     HITBOX_A("Hitbox", "A", "look ray misses the hitbox"),
+    /**
+     * The look ray reaches the vanilla hitbox only beyond reach, a slightly grown box would be hit within reach, and
+     * the player shows no reach that only longer reach explains (Hitboxes with a small value).
+     */
+    HITBOX_B("Hitbox", "B", "look ray reaches the hitbox within reach only if it is grown"),
     /** Attack packets in an order the 1.8.9 client never sends: no arm swing, after sprint/sneak, or after the tick. */
     KILLAURA_A("KillAura", "A", "attack packet order a vanilla client never sends"),
     /** Two different players attacked in one client tick. */

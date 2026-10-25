@@ -35,7 +35,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Replays every real trace in {@code corpus/corpus.tsv} through the core and the default checks. Legit traces must
  * not fail a single attack in any check (any failure is a model bug, never a threshold to raise); cheat traces must
- * raise violations in their expected checks. Only the timer traces used a timer, so no other trace may fail a timer
+ * raise violations in their expected checks, and fail no attack at all in a Reach/Hitbox check listed as {@code !ID}
+ * (the hits must not be blamed on the wrong cheat). Only the timer traces used a timer, so no other trace may fail a timer
  * check. WallA needs the world's blocks, which traces do not carry, so it is not replayed. Traces labelled
  * {@code pending} use a cheat no check can judge (FakeLag with a constant delay looks like real ping): they must
  * replay cleanly and may not fail a timer check, but other failures are allowed as the cheat may explain them.
@@ -229,6 +230,13 @@ class CorpusTest {
             }
         } else if (label.equals("cheat")) {
             for (String id : expected.split(",")) {
+                if (id.startsWith("!")) {
+                    // A Reach/Hitbox check the cheat must not be mistaken for (another explanation of the same hits).
+                    CheckType t = CheckType.byId(id.substring(1));
+                    assertNotNull(t, id);
+                    assertEquals(0, checks.failedAttacks(t), t.id() + " failed, but the cheat is another one");
+                    continue;
+                }
                 CheckType t = CheckType.byId(id);
                 assertNotNull(t, id);
                 int raised = t.family().equals("Velocity") ? velocity.violations(t)

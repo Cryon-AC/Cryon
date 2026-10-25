@@ -103,4 +103,36 @@ class CombatChecksTest {
         assertEquals(0, c.failedAttacks(CheckType.REACH_A));
         assertTrue(raised.isEmpty());
     }
+
+    private static AttackResult grazing(double ray, double point, double reachExpansion) {
+        AttackResult a = hit(ray, point, 0);
+        a.reachExpansion = reachExpansion;
+        return a;
+    }
+
+    @Test
+    void longRayWithNearPointIsHitboxBWithoutReachEvidence() {
+        // Hitboxes 0.07: the ray enters the vanilla box at 3.05, but the box's nearest point is within 3.0.
+        for (int i = 0; i < 5; i++) {
+            checks.onAttack(player, grazing(3.05, 2.7, 0.03));
+        }
+        assertEquals(0, checks.failedAttacks(CheckType.REACH_A));
+        assertEquals(0, checks.failedAttacks(CheckType.REACH_B));
+        assertEquals(5, checks.failedAttacks(CheckType.HITBOX_B));
+        assertTrue(checks.violations(CheckType.HITBOX_B) > 0);
+    }
+
+    @Test
+    void longRayGoesToReachAAfterAHitOnlyReachExplains() {
+        checks.onAttack(player, grazing(3.2, 3.1, 0.15));
+        checks.onAttack(player, grazing(3.1, 2.95, 0.05));
+        assertEquals(2, checks.failedAttacks(CheckType.REACH_A));
+        assertEquals(0, checks.failedAttacks(CheckType.HITBOX_B));
+        for (int i = 0; i < CombatChecks.REACH_EVIDENCE_ATTACKS; i++) {
+            checks.onAttack(player, hit(2.5, 2.4, 0));
+        }
+        checks.onAttack(player, grazing(3.1, 2.95, 0.05));
+        assertEquals(2, checks.failedAttacks(CheckType.REACH_A), "the reach evidence has expired");
+        assertEquals(1, checks.failedAttacks(CheckType.HITBOX_B));
+    }
 }

@@ -1,4 +1,4 @@
-# ReachA, ReachB, HitboxA
+# ReachA, ReachB, HitboxA, HitboxB
 
 All three read the same `AttackResult` (`core/.../combat/AttackGeometry.java`): for every attack, the most
 favourable legitimate interpretation of where the attacker's 1.8.9 client looked from, where it looked and where it
@@ -10,12 +10,42 @@ bug and becomes a regression trace, never a reason to raise a threshold.**
 | ReachA | some legitimate ray hits the target, but every one enters its box beyond the reach limit | `minRayDistance - limit` |
 | ReachB | even the nearest point of the target's box (any direction) is beyond the reach limit | `minPointDistance - limit` |
 | HitboxA | no legitimate ray touches the target's box at all | `requiredExpansion` (box growth needed for a hit) |
+| HitboxB | some legitimate ray hits the box, but only beyond the reach limit, the box's nearest point is within it, and the player shows no reach that only longer reach explains (see below) | `reachExpansion` (box growth needed for a hit within the limit) |
 
 Reach limit: 3.0, or 6.0 while the client may be in creative (`GameModeTracker`, transaction-bracketed).
 Attacks are skipped (no buffer change) when the attack could not be evaluated (unknown target, target not yet on the
 client, attacker state unknown or teleport pending, degraded tracking) or the client may be in spectator mode.
 ReachA only judges attacks where some ray hits; a full miss is HitboxA evidence. ReachB is weaker but independent of
 rotations, so it survives rotation-model mistakes.
+
+## Reach or Hitboxes (HitboxB, 2026-10-25)
+
+A Hitboxes cheat grows the box the client ray-traces in `getMouseOver`, against the unchanged 3.0. With a small value
+(Vape 0.07) the ray almost always still touches the vanilla box, just a little farther away: it enters the grown box
+within 3.0 but the vanilla box at 3.02-3.10. Before HitboxB such hits were ReachA failures (34 of 40 attacks in the
+Vape 0.07 trace, 0 HitboxA). Per hit this is genuinely ambiguous: longer reach and a grown box explain it equally well.
+Two kinds of hit are not ambiguous:
+
+- nearest point beyond reach (ReachB fails): only longer reach explains it. A box grown around the target that is hit
+  within 3.0 always has its nearest point within 3.0, and the vanilla box is inside it.
+- ray misses the vanilla box (HitboxA fails): only a grown box explains it.
+
+So an ambiguous hit (ray beyond the limit, nearest point within) goes to ReachA if the player made a nearest-point-beyond-reach
+hit within the last 20 evaluated attacks (`CombatChecks.REACH_EVIDENCE_ATTACKS`), else to HitboxB with the magnitude
+`reachExpansion`: the smallest uniform growth of the (already favourably grown) box for which some legitimate ray
+enters it within the limit (`Intersections.requiredExpansionWithin`, bisection to 0.0001). The check the hit does not
+go to leaves its buffer unchanged. Reach cheats in the corpus make nearest-point hits about as often as ambiguous ones
+(Vape 3.25: 12 and 7), so their ambiguous hits stay ReachA; a Hitboxes cheat never makes them.
+
+Effect on the corpus: Vape Hitboxes 0.07 ReachA 34/32 -> 0/0, HitboxB 0 -> 34/32. Reach traces lose 0-2 ReachA
+failures each (the ambiguous hits before their first nearest-point hit), which become HitboxB failures without a
+confirmed violation; every reach trace still confirms ReachA. Vape KillAura low angle 16 ms (rays up to 3.36, every
+nearest point within 3.0) moves from ReachA 22 to HitboxB 22. Legit corpus: `reachExpansion` is 0 on every attack.
+
+Known limits: a reach cheat whose every hit is ambiguous (only grazing hits, or reach ≤ ~3.05 so the nearest point
+rarely passes 3.0) is reported as HitboxB instead of ReachA; it is still flagged. Reach plus Hitboxes together are
+reported as ReachA once a nearest-point hit occurs. HitboxB has the same false-positive exposure as ReachA had for
+these hits (same model, same favourable interpretation), so no new legitimate failures are possible.
 
 ## Alerts, buffer and confirmation
 
@@ -57,7 +87,11 @@ Vape, 13–39 for Drip, whose earlier hits stayed within 3.0).
 | Vape KillAura 360°, range 4.2 | 708 | 114 / 113 | 251 / 249 | 513 / 512 | 2 |
 | Vape Hitboxes 2x | 335 | 76 / 75 | 160 / 158 | 247 / 246 | 2 |
 
-Legit maxima: favourable ray 2.992, nearest point 2.970, required expansion 0.
+Since HitboxB (2026-10-25, same settings): Vape Hitboxes 0.07 (40 attacks, target standing about 3 blocks away)
+ReachA 0 / 0, ReachB 0 / 0, HitboxA 1 / 0, HitboxB 34 / 32, first confirmed at attack 7. The table above predates
+HitboxB; current per-trace numbers are printed by `CorpusTest`.
+
+Legit maxima: favourable ray 2.992, nearest point 2.970, required expansion 0, reach expansion 0 (2026-10-25, all 13 legit corpus traces).
 
 ## Limitations
 

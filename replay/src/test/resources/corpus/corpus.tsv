@@ -1,5 +1,6 @@
 # Real traces from the private test server (PaperSpigot 1.8.8, 1.8.9 clients), recorded 2026-10-20.
 # file	label	expected	notes
+# expected: checks that must raise a violation; !ID = a Reach/Hitbox check that must not fail a single attack
 legit-pvp-a-01.actrace	legit	-	player vs player, both moving; light autoclicker
 legit-pvp-b-01.actrace	legit	-	the opponent's side of the same fight; light autoclicker
 reach-vape-3.25.actrace	cheat	ReachA	Vape v4 Reach 3.25, only while sprinting
@@ -17,7 +18,7 @@ killaura-vape-wall.actrace	cheat	HitboxA	Vape v4 KillAura hitting a player behin
 killaura-vape-2targets-angle90-360.actrace	cheat	HitboxA,KillAuraB	Vape v4 KillAura angle 90 then 360, two targets behind a wall, 185 ms; starts mid-fight (4 attacks before the attacker's first look packet)
 killaura-vape-2targets.actrace	cheat	HitboxA,KillAuraB	Vape v4 KillAura, two targets, 180 ms
 killaura-vape-lowangle-180ms.actrace	cheat	HitboxA	Vape v4 KillAura with a small angle, 180 ms; never turns the camera
-killaura-vape-lowangle-16ms.actrace	cheat	HitboxA,ReachA	Vape v4 KillAura with a small angle, 16 ms; never turns the camera; hits up to 3.36 blocks
+killaura-vape-lowangle-16ms.actrace	cheat	HitboxA,HitboxB	Vape v4 KillAura with a small angle, 16 ms; never turns the camera; rays up to 3.36 blocks, but every nearest point within 3.0, so the long rays are HitboxB (2026-10-25; was ReachA)
 legit-player-lag-340ms.actrace	legit	-	vs a real player, Clumsy Lag 50 (measured ~340 ms RTT), 230 hits; autoclicker
 legit-player-02.actrace	legit	-	vs a real player, labelled Lag 75 but measured ~18 ms RTT (Clumsy apparently off), 256 hits; autoclicker
 reach-vape-3.25-lag-180ms-short.actrace	cheat	ReachB	Vape v4 Reach 3.25 with Clumsy Lag 75 (~180 ms); only 3 attacks
@@ -77,3 +78,4 @@ fastbreak-fastmine-1.5-100ms-eff5.actrace	cheat	FastBreakA	FastMine speed 1.5, b
 fastbreak-legit-tools.actrace	legit	-	legit (Trace5 retake): diamond pickaxe on stone, hand and diamond shovel on dirt, diamond axe on planks; 94 breaks, lowest damage 1.000 (dirt by hand, exactly vanilla)
 fastbreak-legit-haste.actrace	legit	-	legit with Haste II switched on and off while mining stone (Trace6 retake): 43 breaks
 fastbreak-legit-clumsy.actrace	legit	-	legit mining stone with Clumsy lag (Trace8 retake): 46 breaks
+hitbox-vape-0.07.actrace	cheat	HitboxB,!ReachA,!ReachB	Vape v4 Hitboxes 0.07 (2026-10-25), hitting a player standing about 3 blocks away; before HitboxB this was 34 ReachA failures

@@ -331,9 +331,9 @@ final class Diagnostics implements CommandExecutor {
             }
             String line = a.status != AttackResult.Status.OK
                     ? String.format("%s hit #%d: %s", player.name(), a.targetId, a.status)
-                    : String.format("%s hit #%d ray %.3f (vanilla %.3f) point %.3f expand %.3f cand %d%s%s",
+                    : String.format("%s hit #%d ray %.3f (vanilla %.3f) point %.3f expand %.3f reach-expand %.3f cand %d%s%s",
                     player.name(), a.targetId, a.minRayDistance, a.vanillaRayDistance, a.minPointDistance,
-                    a.requiredExpansion, a.targetCandidates, a.lowResolution ? " lowres" : "",
+                    a.requiredExpansion, a.reachExpansion, a.targetCandidates, a.lowResolution ? " lowres" : "",
                     a.attackerPositionApproximate ? " approx" : "");
             Bukkit.getScheduler().runTask(plugin, () -> {
                 Player p = Bukkit.getPlayer(watcher);

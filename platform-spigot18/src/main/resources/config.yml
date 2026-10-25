@@ -31,6 +31,14 @@ checks:
     threshold: 2.5
     decay: 0.05
     margin: 0.0
+  HitboxB:  # the look ray reaches the hitbox within 3.0 only if the box is grown (Hitboxes with a small value); hits
+            # that longer reach explains just as well go to ReachA only when the player recently hit a target whose
+            # nearest point was beyond reach. `margin` is in blocks of box growth.
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
   # KillAura checks (see docs/checks/killaura.md). Buffers work as above, but what counts as one judged event differs:
   # KillAuraA judges every attack, KillAuraB every client tick with attacks and KillAuraD every combat rotation (a
   # failed stretch of a fight counts once). `margin` is only used by KillAuraD, as the fraction of a mouse step a
