@@ -45,6 +45,10 @@ legit-traces i corpus. *Mangler traces* = kun unit tests/simulator, eller cheat-
 | KnockbackDisplaceB | #30, #39 | Merged | Testet | Vape HitFlick (holdt flick 2-5 ticks): 4 traces, 29-51 fejl hver; 0 fejl på legit inkl. legit hitflick (delta002). |
 | FastBreakA | #29 | Merged | Testet | FastMine 2.0/0, 1.2/250, 1.0/0, 1.0/150, 1.5/100 Eff V fanges; 0 fejl på 203 legit-brud (værktøjer, Haste, Clumsy). Strict standard: margin 0, threshold 2.05, decay 0.1. |
 
+**Via-klienter (1.7 via ViaRewind, 1.9+ via ViaVersion):** får kun ReachA/B og HitboxA/B (bag `SteadyTickGate`).
+Alle andre checks springes over for dem. Foxtrotplayer-trace (1.9+, 2026-10-26): ReachA 213 flags. Mangler legit
+1.7- og 1.9+-traces.
+
 Ikke checks, men i `main`:
 
 | Funktion | PR | Kode | Test |

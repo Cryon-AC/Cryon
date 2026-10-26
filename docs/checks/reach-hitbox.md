@@ -101,7 +101,14 @@ Legit maxima: favourable ray 2.992, nearest point 2.970, required expansion 0, r
   at all, by design.
 - Global backtrack / fake lag that delays transactions too makes the client's view genuinely older; the hit then
   looks legitimate here. That is BacktrackA/B's job (Phase 4).
-- Clients joining through ViaVersion (not protocol 47) are not checked.
+- Clients joining through ViaVersion/ViaRewind (not protocol 47: 1.7, 1.9+) get ReachA/B and HitboxA/B only, with
+  the 1.8 model, behind `SteadyTickGate`: an attack is judged only if the client sent a flying packet for each of the
+  last 20 ticks (1.9+ clients skip idle ticks, and the entity model advances one tick per flying packet). The 1.8 box
+  (0.1 border) and reach are at least as wide as a 1.9+ client's, so the model is lenient for them. 1.14+ clients
+  sneak with a 1.27 eye instead of 1.54; not modelled. No impossible-hit cancelling for them. Measured: the
+  Foxtrotplayer trace (1.9+ client, 2026-10-26) passes 503 of 529 attacks through the gate, ReachA 214 failed /
+  213 flags (max ray 4.76), ReachB 210/209. No legit 1.7 or 1.9+ trace yet; the legit 1.8 corpus through the gate
+  fails nothing.
 - Citizens NPCs are checked like players (they are spawned as players); this is useful for testing and has shown no
   false flags. Block occlusion (hits through walls) is not modelled.
 - Camera: attacks are not judged when the client may have been looking through another entity (`S43`, spectating

@@ -163,7 +163,7 @@ final class Diagnostics implements CommandExecutor {
         PlayerContext ctx = session.context();
         LatencyTracker lat = ctx.latency();
         sender.sendMessage(ChatColor.AQUA + ctx.name() + ChatColor.GRAY + " (client "
-                + (session.nativeClient() ? "1.8.x" : "via-translated, combat model not applied") + ")");
+                + (session.nativeClient() ? "1.8.x" : "via-translated, only Reach/Hitbox") + ")");
         sender.sendMessage(ChatColor.GRAY + " transaction RTT: " + ms(lat.lastRttNanos()) + " ms, median "
                 + ms(lat.medianRttNanos()) + " ms, pending " + lat.pendingCount()
                 + ", anomalies " + lat.anomalyCount());
@@ -176,7 +176,7 @@ final class Diagnostics implements CommandExecutor {
                 + ", impossible hits cancelled " + session.cancelledAttacks());
         CombatChecks combat = session.combatChecks();
         if (combat == null) {
-            sender.sendMessage(ChatColor.GRAY + " combat checks: not running (client is not 1.8.x)");
+            sender.sendMessage(ChatColor.GRAY + " combat checks: not running");
             return;
         }
         StringBuilder line = new StringBuilder(" " + combat.evaluatedAttacks() + " attacks checked:");

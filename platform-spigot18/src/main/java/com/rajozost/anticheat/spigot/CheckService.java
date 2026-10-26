@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
+import com.rajozost.anticheat.core.check.SteadyTickGate;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
@@ -216,7 +217,8 @@ public final class CheckService implements ViolationSink {
         if (lag != null && config.get(CheckType.BLINK_B).enabled && lag.heldHit(now)) {
             return true;
         }
-        if (session.combatChecks() == null) {
+        if (session.combatChecks() == null || !session.nativeClient()) {
+            // At arrival a Via client's targets may be modelled ticks behind (skipped idle ticks); only flag those.
             return false;
         }
         CheckSettings reachB = config.get(CheckType.REACH_B);
@@ -336,7 +338,14 @@ public final class CheckService implements ViolationSink {
         // Every client, Via-translated ones too: what they are told about others does not depend on the version.
         session.setSpoofNames(shield.names());
         if (!session.nativeClient()) {
-            // The combat model is built for 1.8.x; Via-translated clients pick targets differently.
+            // Via-translated clients (1.7, 1.9+) get only Reach/Hitbox: the 1.8 hitbox and reach are at least as wide
+            // as theirs, and the gate drops attacks after a tick without flying (1.9+ skip idle ticks). The rest of
+            // the model (swing order, tick cadence, clicks) is 1.8-specific.
+            CombatChecks checks = new CombatChecks(this::config, this);
+            session.setCombatChecks(checks);
+            SteadyTickGate gate = new SteadyTickGate(checks);
+            session.context().addAttackListener(gate);
+            session.context().addTickListener(gate);
             return;
         }
         CombatChecks checks = new CombatChecks(this::config, this);
