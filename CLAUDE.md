@@ -33,8 +33,8 @@ Nye checks: `core/src/main/java/com/rajozost/anticheat/core/check/<familie>/<Fam
   1. Tilføj en konstant i `core/.../check/CheckType.java` (`FAMILIE_X("Familie", "X", "beskrivelse")`).
   2. Implementér i `<Familie>Checks` og rapportér via `ViolationSink`; standardværdier i `CheckConfig.defaultSettings`.
   3. Opret og tilknyt i `CheckService.attach(Session)` (listeners på `session.context()`), med setter/getter i `Session`.
-  4. Tilføj afsnit i `platform-spigot18/src/main/resources/config.yml`; vis tal i `Diagnostics.info`; ikon i
-     `CheckMenu.familyIcon` for en ny familie.
+  4. Tilføj afsnit i `platform-spigot18/src/main/resources/config.yml`; vis tal i `Diagnostics.info`; ikon og plads i
+     `CheckMenu.TILES` (detections-siden) og dansk tekst i `FAMILY_TEXT`/`CHECK_TEXT` for en ny familie.
   5. Dokumentér i `docs/checks/<familie>.md` og opdatér `STATUS.md`.
 
 ## Trace-systemet

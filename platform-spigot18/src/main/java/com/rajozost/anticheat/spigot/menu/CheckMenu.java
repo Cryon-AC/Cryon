@@ -8,6 +8,7 @@ import com.rajozost.anticheat.spigot.CheckService;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
+import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -28,7 +29,8 @@ import org.bukkit.scheduler.BukkitTask;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
+import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,10 +39,13 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * {@code /ac menu}: chest GUI over {@link CheckService} (design §5.J). Main page lists check families, a family page
- * has enabled/alerts toggles and sensitivity presets per sub-check, the global page holds auto-ban (stored, not
- * active yet), the ban command template and the alert cooldown, the anti-ESP page one toggle per shield option. Runs on the main thread only and never touches check
- * state: every change goes through {@link CheckService}, which saves {@code config.yml} and swaps the config.
+ * {@code /ac menu}: chest GUI over {@link CheckService} (design §5.J). Every page has a red top row with a book (or
+ * the family icon) explaining the page and a grey bottom row with the back arrow. Main page: detections, info,
+ * settings. Detections: one icon per family (planned families greyed out) plus bulk actions for all checks. A family
+ * page has a column per sub-check (info with sensitivity, enabled, alerts). Settings hold hit cancelling, auto-ban
+ * (stored, not active yet), the ban command and the alert cooldown; Anti-ESP has one toggle per shield option. Runs
+ * on the main thread only and never touches check state: every change goes through {@link CheckService}, which saves
+ * {@code config.yml} and swaps the config.
  */
 public final class CheckMenu implements Listener {
 
@@ -48,6 +53,7 @@ public final class CheckMenu implements Listener {
 
     private static final long[] COOLDOWNS_MS = {0L, 250L, 500L, 1000L, 2000L, 5000L};
     private static final int BAN_COMMAND_MAX_LENGTH = 200;
+    private static final int WIDTH = 30;
 
     private final Plugin plugin;
     private final CheckService checks;
@@ -55,6 +61,7 @@ public final class CheckMenu implements Listener {
     private final Map<String, List<CheckType>> families = new LinkedHashMap<>();
     /** Players whose next chat message is the new ban command. Written from the async chat thread. */
     private final Set<UUID> awaitingBanCommand = ConcurrentHashMap.newKeySet();
+    private final long startedAt = System.currentTimeMillis();
     private BukkitTask refresher;
 
     public CheckMenu(Plugin plugin, CheckService checks) {
@@ -103,7 +110,7 @@ public final class CheckMenu implements Listener {
 
     // ---- pages ----------------------------------------------------------------------------------------------------
 
-    private enum Kind { MAIN, FAMILY, GLOBAL, SHIELD }
+    private enum Kind { MAIN, DETECTIONS, BULK, FAMILY, SETTINGS, SHIELD }
 
     private static final class Page implements InventoryHolder {
         final Kind kind;
@@ -121,179 +128,312 @@ public final class CheckMenu implements Listener {
         }
     }
 
+    /** A tile on the detections page: a check family, a planned family, or Anti-ESP. */
+    private static final class Tile {
+        final String family;
+        final Material icon;
+        final int data;
+        final String planned;
+
+        Tile(String family, Material icon, int data, String planned) {
+            this.family = family;
+            this.icon = icon;
+            this.data = data;
+            this.planned = planned;
+        }
+    }
+
+    private static final String SHIELD_TILE = "Anti-ESP";
+    private static final Map<Integer, Tile> TILES = new LinkedHashMap<>();
+
+    static {
+        TILES.put(9, new Tile("Fly", Material.FEATHER, 0, "Flyvning uden vanilla-fysik."));
+        TILES.put(10, new Tile("Speed", Material.DIAMOND_BOOTS, 0, "Bevægelse hurtigere end vanilla."));
+        TILES.put(11, new Tile("Velocity", Material.SLIME_BALL, 0, null));
+        TILES.put(12, new Tile("Timer", Material.WATCH, 0, null));
+        TILES.put(13, new Tile("FastBreak", Material.GOLD_PICKAXE, 0, null));
+        TILES.put(14, new Tile(SHIELD_TILE, Material.EYE_OF_ENDER, 0, null));
+        TILES.put(15, new Tile("KeepSprint", Material.SUGAR, 0, null));
+        TILES.put(16, new Tile("Backtrack", Material.COMPASS, 0, null));
+        TILES.put(17, new Tile("Wall", Material.BRICK, 0, null));
+        TILES.put(18, new Tile("Blink", Material.ENDER_PEARL, 0, null));
+        TILES.put(19, new Tile("NoSlow", Material.COOKED_BEEF, 0, null));
+        TILES.put(20, new Tile("FakeLag", Material.REDSTONE_LAMP_OFF, 0, null));
+        TILES.put(21, new Tile("KillAura", Material.BLAZE_ROD, 0, null));
+        TILES.put(22, new Tile("Hitbox", Material.ARROW, 0, null));
+        TILES.put(23, new Tile("Reach", Material.DIAMOND_SWORD, 0, null));
+        TILES.put(24, new Tile("Criticals", Material.NETHER_STAR, 0, "Kritiske slag uden et rigtigt hop."));
+        TILES.put(25, new Tile("InventoryWalk", Material.CHEST, 0, null));
+        TILES.put(30, new Tile("AutoClicker", Material.GOLD_SWORD, 0, null));
+        TILES.put(31, new Tile("KnockbackDelay", Material.STICK, 0, null));
+        TILES.put(32, new Tile("KnockbackDisplace", Material.FISHING_ROD, 0, null));
+    }
+
+    // Shared frame: red top row with the page's book at 4, grey bottom row with the back arrow in the last slot.
+    private static final int BOOK = 4;
+
+    private static final int MAIN_DETECTIONS = 19;
+    private static final int MAIN_INFO = 22;
+    private static final int MAIN_SETTINGS = 25;
+    private static final int DETECTIONS_BULK = 40;
+
+    private static final int BULK_STRICT = 10;
+    private static final int BULK_NORMAL = 12;
+    private static final int BULK_MILD = 14;
+    private static final int BULK_LENIENT = 16;
+    private static final int BULK_ALL_ON = 19;
+    private static final int BULK_ALL_OFF = 21;
+    private static final int BULK_ALERTS_ON = 23;
+    private static final int BULK_ALERTS_OFF = 25;
+    private static final int BULK_RESET = 31;
+
+    private static final int SETTINGS_CANCEL_HITS = 19;
+    private static final int SETTINGS_AUTOBAN = 21;
+    private static final int SETTINGS_BAN_COMMAND = 23;
+    private static final int SETTINGS_COOLDOWN = 25;
+
+    private static final int SHIELD_FIRST = 19;
+
     private void show(Player player, Page page) {
-        int size = page.kind == Kind.FAMILY ? 36 : 27;
-        String title = page.kind == Kind.MAIN ? "AntiCheat"
-                : page.kind == Kind.GLOBAL ? "AntiCheat: Global"
-                : page.kind == Kind.SHIELD ? "AntiCheat: Anti-ESP" : "AntiCheat: " + page.family;
+        int size = page.kind == Kind.DETECTIONS ? 54 : 45;
+        String title;
+        switch (page.kind) {
+            case MAIN:
+                title = "AntiCheat";
+                break;
+            case DETECTIONS:
+                title = "AntiCheat: Detections";
+                break;
+            case BULK:
+                title = "AntiCheat: Alle detections";
+                break;
+            case SETTINGS:
+                title = "AntiCheat: Indstillinger";
+                break;
+            case SHIELD:
+                title = "AntiCheat: Anti-ESP";
+                break;
+            default:
+                title = "AntiCheat: " + page.family;
+                break;
+        }
         page.inventory = Bukkit.createInventory(page, size, title);
         render(page);
         player.openInventory(page.inventory);
     }
 
     private void render(Page page) {
-        page.inventory.clear();
+        Inventory inv = page.inventory;
+        inv.clear();
+        int size = inv.getSize();
+        for (int i = 0; i < 9; i++) {
+            inv.setItem(i, pane(14));
+            inv.setItem(size - 9 + i, pane(8));
+        }
+        if (page.kind != Kind.MAIN) {
+            inv.setItem(size - 1, button(Material.ARROW, 0, "Tilbage", null, "Klik for at gå tilbage"));
+        }
         switch (page.kind) {
             case MAIN:
-                renderMain(page.inventory);
+                renderMain(inv);
+                break;
+            case DETECTIONS:
+                renderDetections(inv);
+                break;
+            case BULK:
+                renderBulk(inv);
                 break;
             case FAMILY:
-                renderFamily(page.inventory, page.family);
+                renderFamily(inv, page.family);
                 break;
             case SHIELD:
-                renderShield(page.inventory);
+                renderShield(inv);
                 break;
             default:
-                renderGlobal(page.inventory);
+                renderSettings(inv);
                 break;
         }
     }
 
-    // Main: families in row 2, global settings and close in row 3.
-    private static final int MAIN_FIRST_FAMILY = 10;
-    private static final int MAIN_GLOBAL = 22;
-    private static final int MAIN_SHIELD = 24;
-    private static final int CLOSE_27 = 26;
-
     private void renderMain(Inventory inv) {
-        CheckConfig cfg = checks.config();
-        int slot = MAIN_FIRST_FAMILY;
-        for (Map.Entry<String, List<CheckType>> e : families.entrySet()) {
-            int on = 0;
-            List<String> lore = new ArrayList<>();
-            for (CheckType type : e.getValue()) {
-                boolean enabled = cfg.get(type).enabled;
-                on += enabled ? 1 : 0;
-                lore.add((enabled ? ChatColor.GREEN + "ON  " : ChatColor.RED + "OFF ") + ChatColor.WHITE + type.id()
-                        + ChatColor.GRAY + "  " + counts(type));
-            }
-            int total = e.getValue().size();
-            ChatColor color = on == total ? ChatColor.GREEN : on == 0 ? ChatColor.RED : ChatColor.YELLOW;
-            lore.add("");
-            lore.add(ChatColor.YELLOW + "Left-click: " + ChatColor.GRAY + "open checks");
-            lore.add(ChatColor.YELLOW + "Right-click: " + ChatColor.GRAY + "turn whole family " + (on > 0 ? "off" : "on"));
-            inv.setItem(slot++, item(familyIcon(e.getKey()), 0, color + e.getKey() + ChatColor.GRAY + " (" + on + "/"
-                    + total + " on)", lore));
+        inv.setItem(BOOK, button(Material.BOOK, 0, "AntiCheat", "Server-side anticheat til 1.8.9. Vælg en kategori"
+                + " nedenfor. Alle ændringer gemmes straks i config.yml.", null));
+        int on = 0;
+        long failed = 0;
+        long confirmed = 0;
+        for (CheckType type : CheckType.values()) {
+            on += checks.config().get(type).enabled ? 1 : 0;
+            failed += checks.failedCount(type);
+            confirmed += checks.confirmedCount(type);
         }
-        inv.setItem(MAIN_GLOBAL, item(Material.REDSTONE_COMPARATOR, 0, ChatColor.AQUA + "Global settings",
-                Arrays.asList(ChatColor.GRAY + "Auto-ban: " + onOff(checks.autoBan()) + ChatColor.DARK_GRAY
-                                + " (not active yet)",
-                        ChatColor.GRAY + "Alert cooldown: " + ChatColor.WHITE + checks.alertCooldownMillis() + " ms",
-                        "", ChatColor.YELLOW + "Click: " + ChatColor.GRAY + "open")));
-        List<String> shieldLore = new ArrayList<>();
-        shieldLore.add(ChatColor.GRAY + "Hide other players' health, effects,");
-        shieldLore.add(ChatColor.GRAY + "gear details and names from cheats.");
-        shieldLore.add("");
-        for (ShieldOption option : ShieldOption.values()) {
-            shieldLore.add((checks.shield().get(option) ? ChatColor.GREEN + "ON  " : ChatColor.RED + "OFF ")
-                    + ChatColor.WHITE + option.key());
-        }
-        shieldLore.add("");
-        shieldLore.add(ChatColor.YELLOW + "Click: " + ChatColor.GRAY + "open");
-        inv.setItem(MAIN_SHIELD, item(Material.EYE_OF_ENDER, 0, ChatColor.AQUA + "Anti-ESP", shieldLore));
-        inv.setItem(CLOSE_27, close());
+        inv.setItem(MAIN_DETECTIONS, button(Material.FEATHER, 0, "Detections", "Liste over alle detections med"
+                + " til/fra, alerts og følsomhed.", "Klik for at åbne",
+                stat("Aktive checks", on + "/" + CheckType.values().length)));
+        long minutes = (System.currentTimeMillis() - startedAt) / 60000L;
+        inv.setItem(MAIN_INFO, button(Material.BOOKSHELF, 0, "Information", "Om denne server og anticheat.", null,
+                stat("Version", plugin.getDescription().getVersion()),
+                stat("Server", Bukkit.getBukkitVersion()),
+                stat("Klient", "1.8.9 (protokol 47)"),
+                stat("Online", String.valueOf(Bukkit.getOnlinePlayers().size())),
+                stat("Oppetid", minutes / 60 + "t " + minutes % 60 + "m"),
+                stat("Aktive checks", on + "/" + CheckType.values().length),
+                stat("Fejlede", String.valueOf(failed)),
+                stat("Bekræftede", String.valueOf(confirmed))));
+        inv.setItem(MAIN_SETTINGS, button(Material.REDSTONE_COMPARATOR, 0, "Indstillinger", "Auto-ban,"
+                + " ban-kommando, alert-cooldown og annullering af umulige slag.", "Klik for at åbne",
+                stat("Auto-ban", onOff(checks.autoBan()))));
     }
 
-    // Family: one column per sub-check (info, enabled, alerts), navigation in the last row.
-    private static final int FAMILY_BACK = 27;
-    private static final int FAMILY_CLOSE = 35;
+    private void renderDetections(Inventory inv) {
+        inv.setItem(BOOK, button(Material.BOOK, 0, "Detections", "Alle detections. Grøn status er helt slået til,"
+                + " gul delvist, rød slået fra. Grå er ikke lavet endnu.", null));
+        CheckConfig cfg = checks.config();
+        for (Map.Entry<Integer, Tile> e : TILES.entrySet()) {
+            Tile tile = e.getValue();
+            if (tile.planned != null) {
+                inv.setItem(e.getKey(), item(tile.icon, tile.data, ChatColor.DARK_GRAY.toString() + ChatColor.BOLD
+                        + tile.family.toUpperCase(), lore(tile.planned, null, ChatColor.GRAY + "Ikke lavet endnu")));
+                continue;
+            }
+            if (tile.family.equals(SHIELD_TILE)) {
+                int on = 0;
+                for (ShieldOption option : ShieldOption.values()) {
+                    on += checks.shield().get(option) ? 1 : 0;
+                }
+                inv.setItem(e.getKey(), glow(button(tile.icon, tile.data, SHIELD_TILE, "Skjuler andre spilleres liv,"
+                        + " effekter, udstyr og navne for cheats.", "Klik for at åbne",
+                        stat("Status", on + "/" + ShieldOption.values().length + " til")), on > 0));
+                continue;
+            }
+            List<CheckType> types = families.get(tile.family);
+            if (types == null) {
+                continue;
+            }
+            int on = 0;
+            List<String> extra = new ArrayList<>();
+            for (CheckType type : types) {
+                boolean enabled = cfg.get(type).enabled;
+                on += enabled ? 1 : 0;
+                extra.add((enabled ? ChatColor.GREEN + "TIL " : ChatColor.RED + "FRA ") + ChatColor.WHITE + type.id()
+                        + ChatColor.GRAY + "  " + counts(type));
+            }
+            ChatColor color = on == types.size() ? ChatColor.GREEN : on == 0 ? ChatColor.RED : ChatColor.YELLOW;
+            extra.add(0, ChatColor.GRAY + "Status: " + color + on + "/" + types.size() + " til");
+            extra.add("");
+            extra.add(bullet("Klik for at åbne"));
+            extra.add(bullet("Højreklik: slå hele familien " + (on > 0 ? "fra" : "til")));
+            inv.setItem(e.getKey(), glow(button(tile.icon, tile.data, tile.family, familyText(tile.family), null,
+                    extra.toArray(new String[0])), on > 0));
+        }
+        inv.setItem(DETECTIONS_BULK, button(Material.REDSTONE_COMPARATOR, 0, "Alle detections", "Skift følsomhed"
+                + " for alle checks på én gang, slå alle til/fra eller nulstil til standard.", "Klik for at åbne"));
+    }
+
+    private void renderBulk(Inventory inv) {
+        inv.setItem(BOOK, button(Material.BOOK, 0, "Alle detections", "Handlinger her rammer alle "
+                + CheckType.values().length + " checks. Følsomhed ændrer threshold og decay, ikke margin."
+                + " Standard er den strikse værdi fra udgivelsen.", null));
+        inv.setItem(BULK_STRICT, presetButton(Preset.STRICT, 14));
+        inv.setItem(BULK_NORMAL, presetButton(Preset.DEFAULT, 4));
+        inv.setItem(BULK_MILD, presetButton(Preset.RELAXED, 5));
+        inv.setItem(BULK_LENIENT, presetButton(Preset.LENIENT, 0));
+        inv.setItem(BULK_ALL_ON, button(Material.INK_SACK, 10, "Alle checks til", "Slår alle checks til.",
+                "Klik for at slå til"));
+        inv.setItem(BULK_ALL_OFF, button(Material.INK_SACK, 8, "Alle checks fra", "Slår alle checks fra.",
+                "Klik for at slå fra"));
+        inv.setItem(BULK_ALERTS_ON, button(Material.PAPER, 0, "Alle alerts til", "Chat-alerts for alle checks."
+                + " Overtrædelser logges altid.", "Klik for at slå til"));
+        inv.setItem(BULK_ALERTS_OFF, button(Material.EMPTY_MAP, 0, "Alle alerts fra", "Ingen chat-alerts."
+                + " Overtrædelser logges stadig i violations.log.", "Klik for at slå fra"));
+        inv.setItem(BULK_RESET, button(Material.LAVA_BUCKET, 0, "Nulstil til standard", "Sætter threshold, decay"
+                + " og margin for alle checks tilbage til standard. Til/fra og alerts beholdes.",
+                "Shift-klik for at nulstille"));
+    }
+
+    private ItemStack presetButton(Preset preset, int woolColor) {
+        int count = 0;
+        for (CheckType type : CheckType.values()) {
+            count += Preset.of(type, checks.config().get(type)) == preset ? 1 : 0;
+        }
+        return button(Material.WOOL, woolColor, "Alle: " + preset.label, "Threshold " + num(preset.threshold)
+                        + ", decay " + num(preset.decayFactor) + "x checkets standard.", "Klik for at anvende",
+                stat("Bruges af", count + "/" + CheckType.values().length + " checks"));
+    }
 
     private void renderFamily(Inventory inv, String family) {
         List<CheckType> types = families.get(family);
         CheckConfig cfg = checks.config();
-        int offset = firstColumn(types.size());
-        for (int i = 0; i < types.size() && i < 9; i++) {
+        inv.setItem(BOOK, button(familyIcon(family), 0, family, familyText(family), null));
+        int[] columns = columns(types.size());
+        for (int i = 0; i < columns.length; i++) {
             CheckType type = types.get(i);
             CheckSettings s = cfg.get(type);
             Preset preset = Preset.of(type, s);
             Preset next = Preset.next(type, s);
-            List<String> lore = new ArrayList<>();
-            lore.add(ChatColor.GRAY + type.description());
-            lore.add("");
-            lore.add(ChatColor.GRAY + "Sensitivity: " + ChatColor.WHITE + (preset == null ? "Custom" : preset.label));
-            lore.add(ChatColor.GRAY + "Threshold: " + ChatColor.WHITE + num(s.threshold) + ChatColor.GRAY
-                    + "  Decay: " + ChatColor.WHITE + num(s.decay) + ChatColor.GRAY + "  Margin: "
-                    + ChatColor.WHITE + num(s.margin));
-            lore.add(ChatColor.GRAY + "Since start: " + counts(type));
-            lore.add("");
-            lore.add(ChatColor.YELLOW + "Shift-click: " + ChatColor.GRAY + "sensitivity " + next.label + " ("
-                    + num(next.threshold) + " / " + num(next.decay(type)) + ")");
-            inv.setItem(offset + i, item(familyIcon(family), 0, (s.enabled ? ChatColor.GREEN : ChatColor.RED)
-                    + type.id(), lore));
-            inv.setItem(9 + offset + i, toggle("Enabled", s.enabled, type.id()));
-            inv.setItem(18 + offset + i, toggle("Alerts", s.alerts, type.id()));
+            inv.setItem(9 + columns[i], glow(button(Material.PAPER, 0, type.id(), description(type), null,
+                    stat("Følsomhed", preset == null ? "Brugerdefineret" : preset.label),
+                    stat("Threshold", num(s.threshold)),
+                    stat("Decay", num(s.decay)),
+                    stat("Margin", num(s.margin)),
+                    ChatColor.GRAY + "Siden start: " + counts(type),
+                    "",
+                    bullet("Shift-klik: følsomhed " + next.label)), s.enabled));
+            inv.setItem(18 + columns[i], toggle("Aktiv", s.enabled, type.id()));
+            inv.setItem(27 + columns[i], toggle("Alerts", s.alerts, type.id()));
         }
-        inv.setItem(FAMILY_BACK, back());
-        inv.setItem(FAMILY_CLOSE, close());
     }
 
-    // Global: hit cancelling, auto-ban, ban command, alert cooldown in row 2; navigation in row 3.
-    private static final int GLOBAL_CANCEL_HITS = 10;
-    private static final int GLOBAL_AUTOBAN = 12;
-    private static final int GLOBAL_BAN_COMMAND = 14;
-    private static final int GLOBAL_COOLDOWN = 16;
-    private static final int GLOBAL_BACK = 18;
-
-    private void renderGlobal(Inventory inv) {
+    private void renderSettings(Inventory inv) {
+        inv.setItem(BOOK, button(Material.BOOK, 0, "Indstillinger", "Auto-ban er gemt men endnu ikke aktivt:"
+                + " ingen bliver straffet. Når det aktiveres, kører serveren ban-kommandoen fra konsollen, når et check"
+                + " bekræfter snyd (buffer over threshold).", null));
         boolean cancelHits = checks.cancelImpossibleHits();
-        inv.setItem(GLOBAL_CANCEL_HITS, item(Material.INK_SACK, cancelHits ? 10 : 8, ChatColor.WHITE
-                + "Annull\u00e9r umulige slag: " + onOff(cancelHits), Arrays.asList(
-                ChatColor.GRAY + "Drops a hit when even the nearest", ChatColor.GRAY + "point of the target was out of",
-                ChatColor.GRAY + "reach (needs ReachB enabled).", "",
-                ChatColor.YELLOW + "Click: " + ChatColor.GRAY + "turn " + (cancelHits ? "off" : "on"))));
+        inv.setItem(SETTINGS_CANCEL_HITS, glow(button(Material.INK_SACK, cancelHits ? 10 : 8, "Annullér umulige slag",
+                "Dropper et slag, når selv det nærmeste punkt på målet var uden for reach (kræver ReachB).",
+                "Klik for at slå " + (cancelHits ? "fra" : "til"), stat("Status", onOff(cancelHits))), cancelHits));
         boolean autoBan = checks.autoBan();
-        inv.setItem(GLOBAL_AUTOBAN, item(Material.INK_SACK, autoBan ? 10 : 8, ChatColor.WHITE + "Auto-ban: "
-                + onOff(autoBan), Arrays.asList(ChatColor.RED + "Not active yet: nothing is punished,",
-                ChatColor.RED + "even when this is on.", "",
-                ChatColor.YELLOW + "Click: " + ChatColor.GRAY + "turn " + (autoBan ? "off" : "on"))));
-
-        List<String> lore = new ArrayList<>();
-        lore.add(ChatColor.GRAY + "Run from the console on auto-ban.");
-        for (String line : wrap(checks.banCommand(), 36)) {
-            lore.add(ChatColor.WHITE + line);
+        inv.setItem(SETTINGS_AUTOBAN, glow(button(Material.INK_SACK, autoBan ? 10 : 8, "Auto-ban", "Bannér automatisk"
+                        + " ved bekræftet snyd. Ikke aktivt endnu: intet straffes, selv når den er til.",
+                "Klik for at slå " + (autoBan ? "fra" : "til"), stat("Status", onOff(autoBan))), autoBan));
+        List<String> command = new ArrayList<>();
+        command.add(ChatColor.GRAY + "Nu:");
+        for (String line : wrap(checks.banCommand(), WIDTH)) {
+            command.add(ChatColor.WHITE + line);
         }
-        lore.add(ChatColor.DARK_GRAY + "{player} = name, {check} = check IDs");
-        lore.add("");
-        lore.add(ChatColor.YELLOW + "Click: " + ChatColor.GRAY + "type a new command in chat");
-        lore.add(ChatColor.YELLOW + "Right-click: " + ChatColor.GRAY + "reset to default");
-        inv.setItem(GLOBAL_BAN_COMMAND, item(Material.BOOK_AND_QUILL, 0, ChatColor.WHITE + "Ban command", lore));
-
+        command.add(ChatColor.DARK_GRAY + "{player} = navn, {check} = check-ID'er");
+        command.add("");
+        command.add(bullet("Klik: skriv ny kommando i chatten"));
+        command.add(bullet("Højreklik: nulstil til standard"));
+        inv.setItem(SETTINGS_BAN_COMMAND, button(Material.BOOK_AND_QUILL, 0, "Ban-kommando", "Køres fra konsollen"
+                + " ved auto-ban.", null, command.toArray(new String[0])));
         long cooldown = checks.alertCooldownMillis();
-        inv.setItem(GLOBAL_COOLDOWN, item(Material.WATCH, 0, ChatColor.WHITE + "Alert cooldown: " + cooldown + " ms",
-                Arrays.asList(ChatColor.GRAY + "Minimum time between two chat alerts",
-                        ChatColor.GRAY + "for the same player and check.",
-                        ChatColor.GRAY + "Every failed attack is still logged.", "",
-                        ChatColor.YELLOW + "Click: " + ChatColor.GRAY + nextCooldown(cooldown) + " ms")));
-        inv.setItem(GLOBAL_BACK, back());
-        inv.setItem(CLOSE_27, close());
+        inv.setItem(SETTINGS_COOLDOWN, button(Material.WATCH, 0, "Alert-cooldown", "Mindste tid mellem to"
+                        + " chat-alerts for samme spiller og check. Alt logges stadig.",
+                "Klik: " + nextCooldown(cooldown) + " ms", stat("Nu", cooldown + " ms")));
     }
-
-    // Anti-ESP: one toggle per option in row 2; navigation in row 3.
-    private static final int SHIELD_FIRST = 9 + 1;
-    private static final int SHIELD_BACK = 18;
 
     private void renderShield(Inventory inv) {
+        inv.setItem(BOOK, button(Material.BOOK, 0, SHIELD_TILE, "Serveren sender falske eller tomme værdier om"
+                + " andre spillere, så ESP-cheats ikke kan læse dem.", null));
         ShieldOption[] options = ShieldOption.values();
         for (int i = 0; i < options.length && i < 7; i++) {
             ShieldOption option = options[i];
             boolean on = checks.shield().get(option);
-            List<String> lore = new ArrayList<>();
-            lore.add(ChatColor.GRAY + option.description() + ".");
-            lore.add(ChatColor.DARK_GRAY + "anti-esp." + option.key() + " (default "
-                    + (option.defaultValue() ? "on" : "off") + ")");
+            List<String> extra = new ArrayList<>();
+            extra.add(stat("Status", onOff(on)));
+            extra.add(ChatColor.DARK_GRAY + "anti-esp." + option.key() + " (standard " + (option.defaultValue()
+                    ? "til" : "fra") + ")");
             if (option == ShieldOption.NAMES) {
-                lore.add(ChatColor.RED + "Applies to players who join afterwards.");
-                lore.add(ChatColor.RED + "Legit players see pseudonyms too.");
+                extra.add(ChatColor.RED + "Gælder spillere der joiner bagefter.");
+                extra.add(ChatColor.RED + "Legit spillere ser også pseudonymer.");
             } else if (option == ShieldOption.SHOW_REAL_NAME_IN_TAB) {
-                lore.add(ChatColor.RED + "Makes the name spoof bypassable.");
+                extra.add(ChatColor.RED + "Gør navne-spoof omgåelig.");
             }
-            lore.add("");
-            lore.add(ChatColor.YELLOW + "Click: " + ChatColor.GRAY + "turn " + (on ? "off" : "on"));
-            inv.setItem(SHIELD_FIRST + i, item(Material.INK_SACK, on ? 10 : 8, ChatColor.WHITE + option.key() + ": "
-                    + onOff(on), lore));
+            extra.add("");
+            extra.add(bullet("Klik for at slå " + (on ? "fra" : "til")));
+            inv.setItem(SHIELD_FIRST + i, glow(button(Material.INK_SACK, on ? 10 : 8, shieldName(option),
+                    shieldText(option), null, extra.toArray(new String[0])), on));
         }
-        inv.setItem(SHIELD_BACK, back());
-        inv.setItem(CLOSE_27, close());
     }
 
     // ---- clicks ---------------------------------------------------------------------------------------------------
@@ -317,9 +457,20 @@ public final class CheckMenu implements Listener {
             return;
         }
         Page page = (Page) top.getHolder();
+        if (page.kind != Kind.MAIN && slot == top.getSize() - 1) {
+            Kind parent = page.kind == Kind.DETECTIONS || page.kind == Kind.SETTINGS ? Kind.MAIN : Kind.DETECTIONS;
+            later(() -> show(player, new Page(parent, null)));
+            return;
+        }
         switch (page.kind) {
             case MAIN:
-                clickMain(player, slot, event.getClick());
+                clickMain(player, slot);
+                break;
+            case DETECTIONS:
+                clickDetections(player, slot, event.getClick());
+                break;
+            case BULK:
+                clickBulk(player, slot, event.getClick());
                 break;
             case FAMILY:
                 clickFamily(player, page, slot, event.getClick());
@@ -328,7 +479,7 @@ public final class CheckMenu implements Listener {
                 clickShield(player, slot);
                 break;
             default:
-                clickGlobal(player, slot, event.getClick());
+                clickSettings(player, slot, event.getClick());
                 break;
         }
         render(page);
@@ -341,71 +492,130 @@ public final class CheckMenu implements Listener {
         }
     }
 
-    private void clickMain(Player player, int slot, ClickType click) {
-        if (slot == CLOSE_27) {
-            later(player::closeInventory);
+    private void clickMain(Player player, int slot) {
+        if (slot == MAIN_DETECTIONS) {
+            later(() -> show(player, new Page(Kind.DETECTIONS, null)));
+        } else if (slot == MAIN_SETTINGS) {
+            later(() -> show(player, new Page(Kind.SETTINGS, null)));
+        }
+    }
+
+    private void clickDetections(Player player, int slot, ClickType click) {
+        if (slot == DETECTIONS_BULK) {
+            later(() -> show(player, new Page(Kind.BULK, null)));
             return;
         }
-        if (slot == MAIN_GLOBAL) {
-            later(() -> show(player, new Page(Kind.GLOBAL, null)));
+        Tile tile = TILES.get(slot);
+        if (tile == null) {
             return;
         }
-        if (slot == MAIN_SHIELD) {
+        if (tile.planned != null) {
+            player.sendMessage(prefix() + tile.family + " er ikke lavet endnu.");
+            return;
+        }
+        if (tile.family.equals(SHIELD_TILE)) {
             later(() -> show(player, new Page(Kind.SHIELD, null)));
             return;
         }
-        int index = slot - MAIN_FIRST_FAMILY;
-        if (index < 0 || index >= families.size()) {
+        List<CheckType> types = families.get(tile.family);
+        if (types == null) {
             return;
         }
-        String family = new ArrayList<>(families.keySet()).get(index);
         if (click.isRightClick()) {
-            List<CheckType> types = families.get(family);
             boolean anyOn = false;
             for (CheckType type : types) {
                 anyOn |= checks.config().get(type).enabled;
             }
+            Map<CheckType, CheckSettings> changed = new EnumMap<>(CheckType.class);
             for (CheckType type : types) {
-                if (checks.config().get(type).enabled == anyOn) {
-                    checks.setEnabled(type, !anyOn, player.getName());
-                }
+                changed.put(type, checks.config().get(type).withEnabled(!anyOn));
             }
-            player.sendMessage(prefix() + family + " is now " + onOff(!anyOn));
+            checks.updateAll(changed, player.getName());
+            player.sendMessage(prefix() + tile.family + " er nu " + onOff(!anyOn));
         } else {
-            later(() -> show(player, new Page(Kind.FAMILY, family)));
+            later(() -> show(player, new Page(Kind.FAMILY, tile.family)));
         }
     }
 
+    private void clickBulk(Player player, int slot, ClickType click) {
+        Map<CheckType, CheckSettings> changed = new EnumMap<>(CheckType.class);
+        String message;
+        switch (slot) {
+            case BULK_STRICT:
+            case BULK_NORMAL:
+            case BULK_MILD:
+            case BULK_LENIENT:
+                Preset preset = slot == BULK_STRICT ? Preset.STRICT : slot == BULK_NORMAL ? Preset.DEFAULT
+                        : slot == BULK_MILD ? Preset.RELAXED : Preset.LENIENT;
+                for (CheckType type : CheckType.values()) {
+                    changed.put(type, preset.apply(type, checks.config().get(type)));
+                }
+                message = "Alle checks har nu følsomhed " + ChatColor.WHITE + preset.label;
+                break;
+            case BULK_ALL_ON:
+            case BULK_ALL_OFF:
+                boolean enabled = slot == BULK_ALL_ON;
+                for (CheckType type : CheckType.values()) {
+                    changed.put(type, checks.config().get(type).withEnabled(enabled));
+                }
+                message = "Alle checks er nu " + onOff(enabled);
+                break;
+            case BULK_ALERTS_ON:
+            case BULK_ALERTS_OFF:
+                boolean alerts = slot == BULK_ALERTS_ON;
+                for (CheckType type : CheckType.values()) {
+                    changed.put(type, checks.config().get(type).withAlerts(alerts));
+                }
+                message = "Alerts for alle checks er nu " + onOff(alerts);
+                break;
+            case BULK_RESET:
+                if (!click.isShiftClick()) {
+                    player.sendMessage(prefix() + "Shift-klik for at nulstille alle checks.");
+                    return;
+                }
+                for (CheckType type : CheckType.values()) {
+                    CheckSettings s = checks.config().get(type);
+                    CheckSettings d = CheckConfig.defaultSettings(type);
+                    changed.put(type, new CheckSettings(s.enabled, s.alerts, d.threshold, d.decay, d.margin));
+                }
+                message = "Alle checks er nulstillet til standard";
+                break;
+            default:
+                return;
+        }
+        checks.updateAll(changed, player.getName());
+        player.sendMessage(prefix() + message);
+    }
+
     private void clickFamily(Player player, Page page, int slot, ClickType click) {
-        if (slot == FAMILY_BACK) {
-            later(() -> open(player));
-            return;
-        }
-        if (slot == FAMILY_CLOSE) {
-            later(player::closeInventory);
-            return;
-        }
         List<CheckType> types = families.get(page.family);
-        int column = slot % 9 - firstColumn(types.size());
-        if (column < 0 || column >= types.size()) {
+        int[] columns = columns(types.size());
+        int index = -1;
+        for (int i = 0; i < columns.length; i++) {
+            if (columns[i] == slot % 9) {
+                index = i;
+            }
+        }
+        if (index < 0) {
             return;
         }
-        CheckType type = types.get(column);
+        CheckType type = types.get(index);
         CheckSettings s = checks.config().get(type);
         switch (slot / 9) {
-            case 0:
+            case 1:
                 if (click.isShiftClick()) {
                     Preset next = Preset.next(type, s);
                     checks.update(type, next.apply(type, s), player.getName());
-                    player.sendMessage(prefix() + type.id() + " sensitivity " + ChatColor.WHITE + next.label
-                            + ChatColor.GRAY + " (threshold " + num(next.threshold) + ", decay " + num(next.decay(type)) + ")");
+                    player.sendMessage(prefix() + type.id() + " følsomhed " + ChatColor.WHITE + next.label
+                            + ChatColor.GRAY + " (threshold " + num(next.threshold) + ", decay "
+                            + num(next.decay(type)) + ")");
                 }
                 break;
-            case 1:
-                checks.setEnabled(type, !s.enabled, player.getName());
-                player.sendMessage(prefix() + type.id() + " is now " + onOff(!s.enabled));
-                break;
             case 2:
+                checks.setEnabled(type, !s.enabled, player.getName());
+                player.sendMessage(prefix() + type.id() + " er nu " + onOff(!s.enabled));
+                break;
+            case 3:
                 checks.setAlerts(type, !s.alerts, player.getName());
                 player.sendMessage(prefix() + type.id() + " alerts " + onOff(!s.alerts));
                 break;
@@ -415,14 +625,6 @@ public final class CheckMenu implements Listener {
     }
 
     private void clickShield(Player player, int slot) {
-        if (slot == SHIELD_BACK) {
-            later(() -> open(player));
-            return;
-        }
-        if (slot == CLOSE_27) {
-            later(player::closeInventory);
-            return;
-        }
         int index = slot - SHIELD_FIRST;
         ShieldOption[] options = ShieldOption.values();
         if (index < 0 || index >= options.length || index >= 7) {
@@ -431,47 +633,41 @@ public final class CheckMenu implements Listener {
         ShieldOption option = options[index];
         boolean value = !checks.shield().get(option);
         checks.setShield(option, value, player.getName());
-        player.sendMessage(prefix() + "Anti-ESP " + option.key() + " " + onOff(value)
-                + (option == ShieldOption.NAMES ? ChatColor.GRAY + " (for players who join from now on)" : ""));
+        player.sendMessage(prefix() + "Anti-ESP " + shieldName(option) + " " + onOff(value)
+                + (option == ShieldOption.NAMES ? ChatColor.GRAY + " (for spillere der joiner fra nu)" : ""));
     }
 
-    private void clickGlobal(Player player, int slot, ClickType click) {
+    private void clickSettings(Player player, int slot, ClickType click) {
         switch (slot) {
-            case GLOBAL_CANCEL_HITS:
+            case SETTINGS_CANCEL_HITS:
                 boolean cancel = !checks.cancelImpossibleHits();
                 checks.setCancelImpossibleHits(cancel, player.getName());
-                player.sendMessage(prefix() + "Cancel impossible hits " + onOff(cancel));
+                player.sendMessage(prefix() + "Annullér umulige slag " + onOff(cancel));
                 break;
-            case GLOBAL_AUTOBAN:
+            case SETTINGS_AUTOBAN:
                 boolean value = !checks.autoBan();
                 checks.setAutoBan(value, player.getName());
                 player.sendMessage(prefix() + "Auto-ban " + onOff(value) + ChatColor.GRAY
-                        + " (not active yet: nothing is punished)");
+                        + " (ikke aktivt endnu: intet straffes)");
                 break;
-            case GLOBAL_BAN_COMMAND:
+            case SETTINGS_BAN_COMMAND:
                 if (click.isRightClick()) {
                     checks.setBanCommand(CheckService.DEFAULT_BAN_COMMAND, player.getName());
-                    player.sendMessage(prefix() + "Ban command reset to: " + ChatColor.WHITE
+                    player.sendMessage(prefix() + "Ban-kommando nulstillet til: " + ChatColor.WHITE
                             + CheckService.DEFAULT_BAN_COMMAND);
                     break;
                 }
                 awaitingBanCommand.add(player.getUniqueId());
                 later(player::closeInventory);
-                player.sendMessage(prefix() + "Type the new ban command in chat (without /), or "
+                player.sendMessage(prefix() + "Skriv den nye ban-kommando i chatten (uden /), eller "
                         + ChatColor.WHITE + "cancel" + ChatColor.GRAY + ".");
-                player.sendMessage(prefix() + "{player} = player name, {check} = check IDs. Current: "
+                player.sendMessage(prefix() + "{player} = spillernavn, {check} = check-ID'er. Nu: "
                         + ChatColor.WHITE + checks.banCommand());
                 break;
-            case GLOBAL_COOLDOWN:
+            case SETTINGS_COOLDOWN:
                 long next = nextCooldown(checks.alertCooldownMillis());
                 checks.setAlertCooldownMillis(next, player.getName());
-                player.sendMessage(prefix() + "Alert cooldown " + ChatColor.WHITE + next + " ms");
-                break;
-            case GLOBAL_BACK:
-                later(() -> open(player));
-                break;
-            case CLOSE_27:
-                later(player::closeInventory);
+                player.sendMessage(prefix() + "Alert-cooldown " + ChatColor.WHITE + next + " ms");
                 break;
             default:
                 break;
@@ -493,21 +689,119 @@ public final class CheckMenu implements Listener {
             }
             String command = text.startsWith("/") ? text.substring(1).trim() : text;
             if (command.equalsIgnoreCase("cancel")) {
-                player.sendMessage(prefix() + "Ban command unchanged.");
+                player.sendMessage(prefix() + "Ban-kommandoen er uændret.");
             } else if (command.isEmpty() || command.length() > BAN_COMMAND_MAX_LENGTH) {
-                player.sendMessage(ChatColor.RED + "The command must be 1 to " + BAN_COMMAND_MAX_LENGTH
-                        + " characters. Unchanged.");
+                player.sendMessage(ChatColor.RED + "Kommandoen skal være 1 til " + BAN_COMMAND_MAX_LENGTH
+                        + " tegn. Uændret.");
             } else {
                 checks.setBanCommand(command, player.getName());
-                player.sendMessage(prefix() + "Ban command set to: " + ChatColor.WHITE + command);
+                player.sendMessage(prefix() + "Ban-kommando sat til: " + ChatColor.WHITE + command);
             }
-            show(player, new Page(Kind.GLOBAL, null));
+            show(player, new Page(Kind.SETTINGS, null));
         });
     }
 
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         awaitingBanCommand.remove(event.getPlayer().getUniqueId());
+    }
+
+    // ---- texts ----------------------------------------------------------------------------------------------------
+
+    private static final Map<String, String> FAMILY_TEXT = new HashMap<>();
+    private static final Map<CheckType, String> CHECK_TEXT = new EnumMap<>(CheckType.class);
+
+    static {
+        FAMILY_TEXT.put("Reach", "Slag længere væk end vanilla-reach på 3 blokke.");
+        FAMILY_TEXT.put("Hitbox", "Slag der kun rammer, hvis målets hitbox er gjort større.");
+        FAMILY_TEXT.put("KillAura", "Angreb i en rækkefølge eller med rotationer, en rigtig klient ikke laver.");
+        FAMILY_TEXT.put("Wall", "Slag gennem solide blokke.");
+        FAMILY_TEXT.put("Timer", "Klienten tikker hurtigere eller langsommere end 20 gange i sekundet.");
+        FAMILY_TEXT.put("Backtrack", "Indgående pakker holdes tilbage for at slå mål på gamle positioner.");
+        FAMILY_TEXT.put("FakeLag", "Egne pakker holdes tilbage under kamp.");
+        FAMILY_TEXT.put("Blink", "Egne pakker holdes tilbage, mens spillet kører videre.");
+        FAMILY_TEXT.put("Velocity", "Tager mindre knockback end serveren sendte.");
+        FAMILY_TEXT.put("AutoClicker", "Klik for hurtige eller for regelmæssige til en hånd.");
+        FAMILY_TEXT.put("InventoryWalk", "Går rundt med et inventory åbent.");
+        FAMILY_TEXT.put("KeepSprint", "Beholder farten efter et sprint-slag.");
+        FAMILY_TEXT.put("NoSlow", "Bliver ikke sat ned i fart, mens et item bruges.");
+        FAMILY_TEXT.put("KnockbackDelay", "Holder sin egen knockback tilbage.");
+        FAMILY_TEXT.put("KnockbackDisplace", "Drejer yaw væk lige omkring slaget for at styre knockback.");
+        FAMILY_TEXT.put("FastBreak", "Bryder blokke hurtigere end hårdhed og værktøj tillader.");
+
+        CHECK_TEXT.put(CheckType.REACH_A, "Sigtelinjens afstand til målet er over reach.");
+        CHECK_TEXT.put(CheckType.REACH_B, "Selv målets nærmeste punkt er over reach.");
+        CHECK_TEXT.put(CheckType.HITBOX_A, "Sigtelinjen rammer ikke hitboxen.");
+        CHECK_TEXT.put(CheckType.HITBOX_B, "Sigtelinjen rammer kun inden for reach, hvis hitboxen er større.");
+        CHECK_TEXT.put(CheckType.KILLAURA_A, "Angrebspakker i en rækkefølge vanilla aldrig sender.");
+        CHECK_TEXT.put(CheckType.KILLAURA_B, "To mål angrebet i samme tick.");
+        CHECK_TEXT.put(CheckType.KILLAURA_D, "Kamp-rotation, der ikke er lavet af en mus.");
+        CHECK_TEXT.put(CheckType.WALL_A, "Angreb gennem en solid væg.");
+        CHECK_TEXT.put(CheckType.TIMER_A, "Klienten tikker hurtigere end 20 pr. sekund.");
+        CHECK_TEXT.put(CheckType.TIMER_B, "Klienten tikker langsommere end 20 pr. sekund.");
+        CHECK_TEXT.put(CheckType.BACKTRACK_A, "Indgående pakker holdt tilbage under kamp.");
+        CHECK_TEXT.put(CheckType.FAKELAG_A, "Egne pakker holdt tilbage under kamp.");
+        CHECK_TEXT.put(CheckType.FAKELAG_B, "Egne pakker holdt tilbage i korte stød i flere sekunder.");
+        CHECK_TEXT.put(CheckType.BLINK_A, "Egne pakker holdt tilbage, mens spillet kørte videre.");
+        CHECK_TEXT.put(CheckType.VELOCITY_A, "Tog mindre lodret knockback end sendt.");
+        CHECK_TEXT.put(CheckType.VELOCITY_B, "Tog mindre vandret knockback end sendt.");
+        CHECK_TEXT.put(CheckType.VELOCITY_C, "Knockback stoppet for tidligt i luften.");
+        CHECK_TEXT.put(CheckType.AUTOCLICKER_A, "Klikker hurtigere end den tilladte rate.");
+        CHECK_TEXT.put(CheckType.AUTOCLICKER_B, "Klik fordelt af et program: lange pauser kommer aldrig i par.");
+        CHECK_TEXT.put(CheckType.AUTOCLICKER_C, "Klikker langt hurtigere end et menneske i et halvt sekund.");
+        CHECK_TEXT.put(CheckType.INVENTORY_WALK_A, "Bevægede sig som gående med et inventory åbent.");
+        CHECK_TEXT.put(CheckType.KEEPSPRINT_A, "Beholdt farten efter et sprint-slag.");
+        CHECK_TEXT.put(CheckType.KEEPSPRINT_B, "Mistede mere fart end vanilla efter et sprint-slag.");
+        CHECK_TEXT.put(CheckType.NOSLOW_A, "Ikke sat ned i fart under brug af et item.");
+        CHECK_TEXT.put(CheckType.KNOCKBACK_DELAY_A, "Holdt sin egen knockback tilbage.");
+        CHECK_TEXT.put(CheckType.KNOCKBACK_DELAY_B, "Holdt sin knockback lidt tilbage, hver gang.");
+        CHECK_TEXT.put(CheckType.KNOCKBACK_DISPLACE_A, "Drejede yaw væk kun til slaget.");
+        CHECK_TEXT.put(CheckType.KNOCKBACK_DISPLACE_B, "Holdt yaw drejet væk indtil slaget.");
+        CHECK_TEXT.put(CheckType.FASTBREAK_A, "Brød en blok hurtigere end hårdhed og værktøj tillader.");
+    }
+
+    private static String familyText(String family) {
+        String text = FAMILY_TEXT.get(family);
+        return text == null ? family : text;
+    }
+
+    private static String description(CheckType type) {
+        String text = CHECK_TEXT.get(type);
+        return text == null ? type.description() : text;
+    }
+
+    private static String shieldName(ShieldOption option) {
+        switch (option) {
+            case HEALTH:
+                return "Liv";
+            case EFFECTS:
+                return "Effekter";
+            case EQUIPMENT:
+                return "Udstyr";
+            case NAMES:
+                return "Navne";
+            case SHOW_REAL_NAME_IN_TAB:
+                return "Rigtige navne i tab";
+            default:
+                return option.key();
+        }
+    }
+
+    private static String shieldText(ShieldOption option) {
+        switch (option) {
+            case HEALTH:
+                return "Falsk liv og absorption for andre spillere.";
+            case EFFECTS:
+                return "Skjul andre spilleres potion-effekter.";
+            case EQUIPMENT:
+                return "Fjern holdbarhed og enchants fra andres udstyr.";
+            case NAMES:
+                return "Erstat andre spilleres navne med pseudonymer.";
+            case SHOW_REAL_NAME_IN_TAB:
+                return "Vis rigtige navne i tab-listen.";
+            default:
+                return option.description() + ".";
+        }
     }
 
     // ---- helpers --------------------------------------------------------------------------------------------------
@@ -518,12 +812,20 @@ public final class CheckMenu implements Listener {
     }
 
     private String counts(CheckType type) {
-        return ChatColor.GOLD.toString() + checks.failedCount(type) + ChatColor.GRAY + " failed, " + ChatColor.RED
-                + checks.confirmedCount(type) + ChatColor.GRAY + " confirmed";
+        return ChatColor.GOLD.toString() + checks.failedCount(type) + ChatColor.GRAY + " fejlet, " + ChatColor.RED
+                + checks.confirmedCount(type) + ChatColor.GRAY + " bekræftet";
     }
 
-    private static int firstColumn(int checks) {
-        return Math.max(0, (9 - checks) / 2);
+    /** Columns for a family page: spaced by one up to four sub-checks, side by side above that. */
+    private static int[] columns(int checks) {
+        int n = Math.min(checks, 9);
+        int[] result = new int[n];
+        int step = n <= 4 ? 2 : 1;
+        int first = (9 - ((n - 1) * step + 1)) / 2;
+        for (int i = 0; i < n; i++) {
+            result[i] = first + i * step;
+        }
+        return result;
     }
 
     private static long nextCooldown(long current) {
@@ -536,56 +838,69 @@ public final class CheckMenu implements Listener {
     }
 
     private static Material familyIcon(String family) {
-        switch (family) {
-            case "Reach":
-                return Material.DIAMOND_SWORD;
-            case "Hitbox":
-                return Material.ARROW;
-            case "KillAura":
-                return Material.BLAZE_ROD;
-            case "Wall":
-                return Material.BRICK;
-            case "Backtrack":
-                return Material.COMPASS;
-            case "FakeLag":
-                return Material.FEATHER;
-            case "Blink":
-                return Material.ENDER_PEARL;
-            case "Timer":
-                return Material.WATCH;
-            case "InventoryWalk":
-                return Material.CHEST;
-            case "Velocity":
-                return Material.SLIME_BALL;
-            case "KeepSprint":
-                return Material.SUGAR;
-            case "NoSlow":
-                return Material.COOKED_BEEF;
-            case "KnockbackDelay":
-                return Material.STICK;
-            case "KnockbackDisplace":
-                return Material.FISHING_ROD;
-            case "AutoClicker":
-                return Material.GOLD_SWORD;
-            case "FastBreak":
-                return Material.DIAMOND_PICKAXE;
-            default:
-                return Material.PAPER;
+        for (Tile tile : TILES.values()) {
+            if (tile.family.equals(family)) {
+                return tile.icon;
+            }
         }
+        return Material.PAPER;
     }
 
     private static ItemStack toggle(String what, boolean on, String id) {
-        return item(Material.INK_SACK, on ? 10 : 8, ChatColor.WHITE + what + ": " + onOff(on),
-                Arrays.asList(ChatColor.DARK_GRAY + id, ChatColor.YELLOW + "Click: " + ChatColor.GRAY + "turn "
-                        + (on ? "off" : "on")));
+        return glow(button(Material.INK_SACK, on ? 10 : 8, what, null, "Klik for at slå " + (on ? "fra" : "til"),
+                stat("Status", onOff(on)), ChatColor.DARK_GRAY + id), on);
     }
 
-    private static ItemStack back() {
-        return item(Material.ARROW, 0, ChatColor.YELLOW + "Back", Collections.<String>emptyList());
+    /** Enchantment glint on items that are on; the enchantment itself is hidden by the item flags. */
+    private static ItemStack glow(ItemStack stack, boolean on) {
+        if (on) {
+            stack.addUnsafeEnchantment(Enchantment.DURABILITY, 1);
+            ItemMeta meta = stack.getItemMeta();
+            meta.addItemFlags(ItemFlag.values());
+            stack.setItemMeta(meta);
+        }
+        return stack;
     }
 
-    private static ItemStack close() {
-        return item(Material.BARRIER, 0, ChatColor.RED + "Close", Collections.<String>emptyList());
+    private static ItemStack pane(int color) {
+        return item(Material.STAINED_GLASS_PANE, color, " ", new ArrayList<String>());
+    }
+
+    /**
+     * Item in the menu style: bold red upper-case name, white description, extra lines, then "• action".
+     * {@code text} and {@code action} may be null.
+     */
+    private static ItemStack button(Material material, int data, String name, String text, String action,
+                                    String... extra) {
+        return item(material, data, ChatColor.RED.toString() + ChatColor.BOLD + name.toUpperCase(),
+                lore(text, action, extra));
+    }
+
+    private static List<String> lore(String text, String action, String... extra) {
+        List<String> lore = new ArrayList<>();
+        if (text != null) {
+            lore.add("");
+            for (String line : wrap(text, WIDTH)) {
+                lore.add(ChatColor.WHITE + line);
+            }
+        }
+        if (extra.length > 0) {
+            lore.add("");
+            lore.addAll(Arrays.asList(extra));
+        }
+        if (action != null) {
+            lore.add("");
+            lore.add(bullet(action));
+        }
+        return lore;
+    }
+
+    private static String bullet(String action) {
+        return ChatColor.GRAY + "• " + ChatColor.WHITE + action;
+    }
+
+    private static String stat(String label, String value) {
+        return ChatColor.GRAY + label + ": " + ChatColor.WHITE + value;
     }
 
     private static ItemStack item(Material material, int data, String name, List<String> lore) {
@@ -593,13 +908,13 @@ public final class CheckMenu implements Listener {
         ItemMeta meta = stack.getItemMeta();
         meta.setDisplayName(name);
         meta.setLore(lore);
-        meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES);
+        meta.addItemFlags(ItemFlag.values());
         stack.setItemMeta(meta);
         return stack;
     }
 
     private static String onOff(boolean on) {
-        return on ? ChatColor.GREEN + "ON" : ChatColor.RED + "OFF";
+        return on ? ChatColor.GREEN + "TIL" : ChatColor.RED + "FRA";
     }
 
     private static String num(double v) {

@@ -38,6 +38,7 @@ import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -178,6 +179,25 @@ public final class CheckService implements ViolationSink {
         save();
         config = config.with(type, value);
         plugin.getLogger().info(actor + " changed " + type.id() + ": " + value);
+    }
+
+    /** Replaces the settings of several checks with one save of {@code config.yml} (menu bulk actions). */
+    public void updateAll(Map<CheckType, CheckSettings> values, String actor) {
+        FileConfiguration file = plugin.getConfig();
+        CheckConfig next = config;
+        for (Map.Entry<CheckType, CheckSettings> e : values.entrySet()) {
+            String path = "checks." + e.getKey().id() + ".";
+            CheckSettings value = e.getValue();
+            file.set(path + "enabled", value.enabled);
+            file.set(path + "alerts", value.alerts);
+            file.set(path + "threshold", value.threshold);
+            file.set(path + "decay", value.decay);
+            file.set(path + "margin", value.margin);
+            next = next.with(e.getKey(), value);
+        }
+        save();
+        config = next;
+        plugin.getLogger().info(actor + " changed " + values.size() + " checks at once");
     }
 
     /**
