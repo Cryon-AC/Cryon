@@ -20,6 +20,7 @@ legit-traces i corpus. *Mangler traces* = kun unit tests/simulator, eller cheat-
 | KillAuraB | #7, #9 | Merged | Testet | Vape to mål: 230/230 ticks. |
 | KillAuraD | #7, #9 | Merged | Mangler traces | Mangler trace af en aura der drejer kameraet. |
 | WallA | #9 | Merged | Ikke testet | Traces har ingen blokke; kræver live-test. |
+| WallC | (denne PR) | PR | Testet | Sigtet gennem væg (oven på muren/nedefra): the owner's trace 272/272 med væggen genskabt (WallA tog de 69 andre af 341). Traces har ingen blokke, så corpus kan ikke afspille den. |
 | WallB | – | PR | Ikke testet | Slag gennem en anden spiller; corpus 0 fejl, ingen cheat-trace endnu. |
 | TimerA | #4, #6, #8, #13, #16 | Merged | Testet | Vape/Drip timer-traces. |
 | TimerB | #4, #6, #8 | Merged | Testet | |

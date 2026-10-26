@@ -27,6 +27,8 @@ public enum CheckType {
     WALL_A("Wall", "A", "attack through a solid wall"),
     /** Every line of sight from every possible eye point to the target enters another player's box first. */
     WALL_B("Wall", "B", "attack through another player"),
+    /** Every look ray the client may have aimed along that reaches the target hits full blocks first. */
+    WALL_C("Wall", "C", "attack aimed through a solid wall"),
     /** The client ran more ticks than 20 per second of its own clock allow. */
     TIMER_A("Timer", "A", "client ticks faster than 20 per second"),
     /** The client ran fewer ticks than 20 per second while it kept processing packets. */

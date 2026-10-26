@@ -60,7 +60,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
         if (command != null) {
             command.setExecutor(diagnostics);
         }
-        getLogger().info("Checks active: ReachA, ReachB, HitboxA, HitboxB, KillAuraA, KillAuraB, KillAuraD, WallA, WallB, TimerA, "
+        getLogger().info("Checks active: ReachA, ReachB, HitboxA, HitboxB, KillAuraA, KillAuraB, KillAuraD, WallA, WallB, WallC, TimerA, "
                 + "TimerB, BacktrackA, FakeLagA, FakeLagB, BlinkA, BlinkB, VelocityA, VelocityB, VelocityC, AutoClickerA, AutoClickerB, AutoClickerC, InventoryWalkA, KeepSprintA, KeepSprintB, NoSlowA, KnockbackDelayA, KnockbackDelayB, KnockbackDisplaceA, KnockbackDisplaceB, FastBreakA (alerts only, nothing is punished). "
                 + "Anti-ESP: " + checks.shield() + ". Sword block fix: " + checks.swordBlockFix() + ".");
     }

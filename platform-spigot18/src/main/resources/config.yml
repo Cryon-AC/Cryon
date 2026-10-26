@@ -68,6 +68,12 @@ checks:
     threshold: 2.5
     decay: 0.05
     margin: 0.0
+  WallC:  # attack aimed through a solid wall: every look ray the client may have aimed along hits full blocks first
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
   WallB:  # attack through another player: every line of sight to the target enters another player's box first
     enabled: true
     alerts: true

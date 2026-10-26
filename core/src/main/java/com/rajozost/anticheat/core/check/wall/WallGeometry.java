@@ -29,11 +29,11 @@ final class WallGeometry {
     /** A part is not split below this size on its longest axis. */
     static final double MIN_PART = 0.1D;
     /** Grows the crossing rectangle for float error, so edge-touching lines are covered. */
-    private static final double EPSILON = 1.0e-4D;
+    static final double EPSILON = 1.0e-4D;
     /** A deep plane stays this far inside its layer. */
-    private static final double DEEP_IN = 1.0e-3D;
+    static final double DEEP_IN = 1.0e-3D;
     /** A deep plane lies at least this far before the target along its axis. */
-    private static final double DEEP_GAP = 1.0e-3D;
+    static final double DEEP_GAP = 1.0e-3D;
     /** No blocking plane. */
     static final long NONE = Long.MIN_VALUE;
 
@@ -229,6 +229,15 @@ final class WallGeometry {
         int b1 = (int) Math.floor(crossMax(eye, target, b, tMin, tMax) + EPSILON);
         int c0 = (int) Math.floor(crossMin(eye, target, c, tMin, tMax) - EPSILON);
         int c1 = (int) Math.floor(crossMax(eye, target, c, tMin, tMax) + EPSILON);
+        return cellsSolid(axis, layer, b0, b1, c0, c1, blocks, ackedSequence);
+    }
+
+    /**
+     * True if every block of layer {@code layer} along {@code axis} from {@code b0} to {@code b1} on the next axis and
+     * {@code c0} to {@code c1} on the one after is solid; false above {@link #MAX_LAYER_BLOCKS} blocks.
+     */
+    static boolean cellsSolid(int axis, int layer, int b0, int b1, int c0, int c1, BlockView blocks,
+                              long ackedSequence) {
         if ((long) (b1 - b0 + 1) * (c1 - c0 + 1) > MAX_LAYER_BLOCKS) {
             return false;
         }

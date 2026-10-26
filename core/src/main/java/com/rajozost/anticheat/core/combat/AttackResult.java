@@ -54,6 +54,17 @@ public final class AttackResult {
     /** True if the client may be in spectator mode (attacks are not real hits there). */
     public boolean spectatorPossible;
 
+    /**
+     * The rotations {@link AttackGeometry#evaluate} tried (see its parameters): yaw and pitch of the previous tick, of
+     * the attack's own tick, and of the previous tick-ending packet. Set only when {@link #status} is {@link Status#OK}.
+     */
+    public float prevYaw;
+    public float prevPitch;
+    public float curYaw;
+    public float curPitch;
+    public float tickYaw;
+    public float tickPitch;
+
     /** Number of (eye, rotation, box) combinations evaluated. */
     public int combinations;
     /** Number of candidate target positions (branches). */

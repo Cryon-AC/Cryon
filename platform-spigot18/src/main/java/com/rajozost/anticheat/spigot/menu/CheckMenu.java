@@ -739,6 +739,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.KILLAURA_D, "Kamp-rotation, der ikke er lavet af en mus.");
         CHECK_TEXT.put(CheckType.WALL_A, "Angreb gennem en solid væg.");
         CHECK_TEXT.put(CheckType.WALL_B, "Angreb gennem en anden spiller.");
+        CHECK_TEXT.put(CheckType.WALL_C, "Sigtet gennem en solid væg, selv om en lille del af målet kunne ses.");
         CHECK_TEXT.put(CheckType.TIMER_A, "Klienten tikker hurtigere end 20 pr. sekund.");
         CHECK_TEXT.put(CheckType.TIMER_B, "Klienten tikker langsommere end 20 pr. sekund.");
         CHECK_TEXT.put(CheckType.BACKTRACK_A, "Indgående pakker holdt tilbage under kamp.");

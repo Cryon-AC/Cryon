@@ -303,6 +303,8 @@ final class Diagnostics implements CommandExecutor {
         if (walls != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" WallA %d judged, %d failed / %d flags (buffer %.2f)",
                     walls.judged(), walls.failures(), walls.violations(), walls.buffer()));
+            sender.sendMessage(ChatColor.GRAY + String.format(" WallC %d judged, %d failed / %d flags (buffer %.2f)",
+                    walls.beamJudged(), walls.beamFailures(), walls.beamViolations(), walls.beamBuffer()));
         }
         EntityWallChecks entityWalls = session.entityWallChecks();
         if (entityWalls != null) {

@@ -153,7 +153,7 @@ public final class TraceReport {
                     timer.maxAheadNanos() / 1e6, timer.maxSlowNanos() / 1e6, timer.failedTicks(CheckType.TIMER_A),
                     timer.violations(CheckType.TIMER_A), timer.failedTicks(CheckType.TIMER_B),
                     timer.violations(CheckType.TIMER_B));
-            StringBuilder aura = new StringBuilder("killaura (default settings; WallA is not replayed, it needs the "
+            StringBuilder aura = new StringBuilder("killaura (default settings; WallA and WallC are not replayed, it needs the "
                     + "world's blocks, which traces do not carry):");
             for (CheckType t : CheckType.values()) {
                 if (KillAuraChecks.judges(t)) {

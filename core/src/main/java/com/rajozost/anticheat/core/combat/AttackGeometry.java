@@ -88,6 +88,12 @@ public final class AttackGeometry {
         out.reachLimit = reachLimit;
         out.attackerPositionApproximate = !positionExact;
         out.lowResolution = target.lowResolution();
+        out.prevYaw = prevYaw;
+        out.prevPitch = prevPitch;
+        out.curYaw = curYaw;
+        out.curPitch = curPitch;
+        out.tickYaw = tickYaw;
+        out.tickPitch = tickPitch;
 
         double positionSlack = positionExact ? 0.0D : SelfState.OMITTED_POSITION_RADIUS;
         double expansion = Aabb.COLLISION_BORDER + positionSlack + NUMERIC_SLACK;

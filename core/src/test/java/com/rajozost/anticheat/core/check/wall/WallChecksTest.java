@@ -27,6 +27,8 @@ class WallChecksTest {
     private static final long MS = 1_000_000L;
     private static final int TARGET = 7;
     private static final int FAR_TARGET = 8;
+    /** At (3.5, 64, 1.2): its box reaches past the wall's edge at z = 1 when {@link #wallMaxZ} is 0. */
+    private static final int PEEKING_TARGET = 9;
 
     private final PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
     private final List<Violation> raised = new ArrayList<>();
@@ -35,10 +37,12 @@ class WallChecksTest {
     private final WallChecks checks = new WallChecks(() -> config, raised::add, camera);
     private boolean wall = true;
     private int wallX = 2;
+    private int wallMaxZ = 5;
+    private float yaw = -90F;
     private long wallSentAfter;
     private boolean wallChanged;
     private final BlockView blocks = (x, y, z, acked) -> wall && !wallChanged && acked > wallSentAfter
-            && x == wallX && y >= 60 && y <= 70 && z >= -5 && z <= 5;
+            && x == wallX && y >= 60 && y <= 70 && z >= -5 && z <= wallMaxZ;
     private long now;
     private long mark;
     private short nextTransaction = -3;
@@ -53,6 +57,7 @@ class WallChecksTest {
         ctx.serverSpawnPlayer(now, TARGET, 112, 64 * 32, 16);
         // 5.6 blocks away: within creative reach, beyond the creative block trace.
         ctx.serverSpawnPlayer(now, FAR_TARGET, 196, 64 * 32, 16);
+        ctx.serverSpawnPlayer(now, PEEKING_TARGET, 112, 64 * 32, 38);
         ctx.serverTransaction(now, 0, (short) -2, false);
         ctx.clientTransaction(now += MS, 0, (short) -1, true);
         ctx.clientTransaction(now, 0, (short) -2, true);
@@ -63,7 +68,14 @@ class WallChecksTest {
     }
 
     private void tick() {
-        ctx.clientFlying(now += 50 * MS, true, 0.5, 64, 0.5, true, -90F, 0F, true);
+        ctx.clientFlying(now += 50 * MS, true, 0.5, 64, 0.5, true, yaw, 0F, true);
+    }
+
+    /** Turns to look at (x, z) at eye height and holds it for two ticks, so every rotation candidate is that one. */
+    private void lookAt(double x, double z) {
+        yaw = (float) -Math.toDegrees(Math.atan2(x - 0.5, z - 0.5));
+        tick();
+        tick();
     }
 
     private void attack() {
@@ -307,5 +319,58 @@ class WallChecksTest {
         assertTrue(checks.hasQueued());
         checks.clear();
         assertFalse(checks.hasQueued());
+    }
+
+    @Test
+    void aimingThroughTheWallAtAPeekingTargetFailsWallC() {
+        // Part of the target shows past the wall's edge (WallA passes), but the look goes through the wall.
+        wallMaxZ = 0;
+        lookAt(3.5, 1.2);
+        attack(PEEKING_TARGET);
+        drain(now + WallChecks.SETTLE_NANOS);
+        assertEquals(1, checks.judged());
+        assertEquals(0, checks.failures());
+        assertEquals(1, checks.beamJudged());
+        assertEquals(1, checks.beamFailures());
+        assertEquals(CheckType.WALL_C, raised.get(0).check);
+        assertTrue(raised.get(0).detail.contains("x=2 (+)"), raised.get(0).detail);
+    }
+
+    @Test
+    void aimingPastTheWallsEdgePasses() {
+        wallMaxZ = 0;
+        lookAt(3.5, 1.6);
+        attack(PEEKING_TARGET);
+        drain(now + WallChecks.SETTLE_NANOS);
+        assertEquals(1, checks.beamJudged());
+        assertTrue(raised.isEmpty());
+    }
+
+    @Test
+    void wallAFailureIsNotCountedAgainByWallC() {
+        attack();
+        drain(now + WallChecks.SETTLE_NANOS);
+        assertEquals(1, checks.failures());
+        assertEquals(0, checks.beamJudged());
+        assertEquals(1, raised.size());
+    }
+
+    @Test
+    void wallCAloneJudgesWhenWallAIsOff() {
+        config = config.with(CheckType.WALL_A, new CheckSettings(false, true, 2.5D, 0.05D, 0.0D));
+        attack();
+        drain(now + WallChecks.SETTLE_NANOS);
+        assertEquals(0, checks.judged());
+        assertEquals(1, checks.beamFailures());
+    }
+
+    @Test
+    void aLookThatMissesTheTargetIsNotJudgedByWallC() {
+        wallMaxZ = 0;
+        lookAt(3.5, -3.0);
+        attack(PEEKING_TARGET);
+        drain(now + WallChecks.SETTLE_NANOS);
+        assertEquals(0, checks.beamJudged());
+        assertTrue(raised.isEmpty());
     }
 }

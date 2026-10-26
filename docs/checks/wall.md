@@ -1,4 +1,4 @@
-# WallA and WallB
+# WallA, WallB and WallC
 
 A kill aura can attack a player the attacker cannot see, through a wall or from behind cover. A 1.8.9 client cannot:
 its mouse-over picks an entity only if the look ray reaches it before any block (T9 in
@@ -11,6 +11,7 @@ only).
 |---|---|---|---|
 | WallA | for every box at which the client may have shown the target, every part of it is hidden behind a layer of full blocks the client had, from every possible eye point | attack | 1 |
 | WallB | for every box at which the client may have shown the target, every part of it is hidden behind another player's box (that player's position certain enough on the client) | attack | 1 |
+| WallC | WallA passed (or is off), and for every look direction the client may have aimed along and every box of the target, every ray from a possible eye point that reaches the box within reach hits full blocks first; at least one such ray reaches it | attack | 1 |
 
 Every failed attack is reported. The buffer works as for the KillAura checks: a failure adds 2, a judged attack that
 passes removes 0.05, and 2.5 is confirmed, so the second failure within 30 judged attacks confirms.
@@ -136,6 +137,60 @@ the attacks whose look ray missed the target (32 of 117 and 248 of 472). WallA s
   without packets the confirm drain can see. None seen yet.
 - Blocks changed within the last 3 s, and attacks within 3 s of a teleport, are not judged.
 - Non-player targets (mobs, NPCs) are not judged.
+
+# WallC: attack aimed through a solid wall
+
+WallA ignores where the attacker looked: one visible sliver of the target is enough to pass, since some rotation could
+have hit it. The owner's trace `004_Bravo1-20261026-194557` (2026-10-26, Slinky KillAura, standing on top of a 3-high stone
+wall and hitting a player at its foot on the other side) shows the gap: about 5% of the target's box shows past the
+wall's top edge, so WallA proved only 69 of 341 attacks. The aura aims at the body, through the stone.
+
+WallC (`BeamGeometry`, judged in `WallChecks` with WallA's blocks, confirm drain and grace rules) uses the rotations
+`AttackGeometry` accepts for reach: yaw of the previous tick, of the attack's tick and of the last tick before a
+teleport answer, each with the same three pitches (at most 9 directions). For each direction `d` and each target box:
+
+- The eye box is WallA's (omitted-position slack, both eye heights while sneaking may have changed), grown by
+  `1e-3 rad × the farthest eye-to-target distance + 1e-3`: LookVector's tolerance for non-vanilla trig moves a point
+  on the ray by at most the angle times its distance.
+- If no ray along `d` from that box enters the target within reach (3, or 6 in creative, + 0.005), the direction is
+  not a hit and is skipped. If no direction is a hit, the attack is not judged (ReachA/HitboxA judge it).
+- Otherwise every ray that reaches the target must hit full blocks first. On an axis plane between the eye box and a
+  part of the target, a ray that reaches the part crosses the plane inside both the eye box moved along `d` and the
+  part moved back along `d`; the bounding rectangle of their intersection must lie in solid blocks of the layer, at its
+  near face or deep inside it (as in WallA). The target is split into parts the same way.
+
+An attack fails WallC only if WallA did not fail it, so one attack never counts twice. Aiming past the edge of a wall,
+over its top or around a corner at a visible part passes: those rays reach the target through air.
+
+Known false-positive risks (none seen): the same as WallA's, plus a client that aims along a rotation it never sends
+(a client that sends a fake rotation for every flying packet is a cheat by itself). Rotation changes within one tick are
+covered: the client picks its target with the rotation of the tick's start (`getMouseOver(1.0F)`), which is one of the
+candidates.
+
+## Settings
+
+| Setting | WallC |
+|---|---|
+| threshold | 2.5 |
+| decay (per pass) | 0.05 |
+| margin | not used |
+
+## Measured (2026-10-26)
+
+Traces carry no blocks; corpus replay skips WallC as it does WallA. The owner's trace above, replayed with the wall and
+floor he described (stone x -26..-24 at z = -1 and x = -25 at z 0, y 60..62; floor y 55..59): 341 attacks, WallA 69
+failed, WallC 272 judged / 272 failed, so every attack is caught by one of them. Unit tests (`BeamGeometryTest`,
+`WallChecksTest`): aiming down through the wall's top and up through a ceiling fails, aiming past the edge passes, a
+removed block opens the proof, and a soundness test on 3000 random rubble walls checks every proof against about a
+million sampled rays.
+
+## Live test
+
+1. Stand on top of a 3-high stone wall with a player at its foot on the other side; KillAura. Then the other way: the
+   attacker at the foot, the target on top. Every attack should fail WallA or WallC.
+2. Legit control: hit the same player over the wall's top edge and around its corner where you can see them. No WallC.
+3. Send the alert lines and `/ac info <player>` (WallC judged and failed); for a legit failure also `/ac trace` and the
+   wall's coordinates.
 
 # WallB: attack through another player
 
