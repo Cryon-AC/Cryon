@@ -68,6 +68,7 @@ public final class PlayerContext implements ConnectionEvents {
     private final CopyOnWriteArrayList<AttackListener> attackListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<TickListener> tickListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<TransactionListener> transactionListeners = new CopyOnWriteArrayList<>();
+    private final CopyOnWriteArrayList<KeepAliveListener> keepAliveListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<FlagListener> flagListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<MotionListener> motionListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<ItemUseListener> itemUseListeners = new CopyOnWriteArrayList<>();
@@ -154,6 +155,18 @@ public final class PlayerContext implements ConnectionEvents {
 
     public void addTransactionListener(TransactionListener listener) {
         transactionListeners.add(listener);
+    }
+
+    /**
+     * Receives every answer to a keep-alive the server wrote (its own or the anti-cheat's probes), with its round trip.
+     * The 1.8.9 client answers keep-alives on its network thread, not in a game frame.
+     */
+    public interface KeepAliveListener {
+        void onKeepAliveAck(PlayerContext player, long rttNanos, long nanos);
+    }
+
+    public void addKeepAliveListener(KeepAliveListener listener) {
+        keepAliveListeners.add(listener);
     }
 
     /**
@@ -423,7 +436,12 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void clientKeepAlive(long nanos, long id) {
-        latency.onKeepAliveAck(id, nanos);
+        long rtt = latency.onKeepAliveAck(id, nanos);
+        if (rtt >= 0) {
+            for (KeepAliveListener listener : keepAliveListeners) {
+                listener.onKeepAliveAck(this, rtt, nanos);
+            }
+        }
     }
 
     // ---- outbound ----------------------------------------------------------------------------------------------

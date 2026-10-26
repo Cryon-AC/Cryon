@@ -3,6 +3,7 @@ package com.rajozost.anticheat.spigot;
 import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.player.User;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerKeepAlive;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWindowConfirmation;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
@@ -36,6 +37,13 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 public final class Session {
 
+    static final int PROBE_SILENCE_MS = 100;
+    static final int PROBE_EVERY_MS = 100;
+    static final int PROBE_MAX_SILENCE_MS = 10_000;
+    private static final int PROBE_CAPACITY = 128;
+    /** Probe ids count down from here; the server's own ids are its clock in milliseconds. */
+    private static final long PROBE_ID_BASE = -1_000_000_000L;
+
     private final User user;
     private final PlayerContext context;
     private final boolean nativeClient;
@@ -43,6 +51,12 @@ public final class Session {
     private final AtomicBoolean postTransactionScheduled = new AtomicBoolean();
     private volatile ConnectionEvents sink;
     private volatile boolean inWorld;
+    private volatile long lastFlyingNanos = -1;
+    // Keep-alive probes (BlinkB) written and not yet answered; main thread writes, network thread takes.
+    private final long[] probes = new long[PROBE_CAPACITY];
+    private int probeNext;
+    private long lastProbeNanos;
+    private final AtomicInteger probeCounter = new AtomicInteger();
     private volatile CombatChecks combatChecks;
     private final AtomicInteger cancelledAttacks = new AtomicInteger();
     private volatile TimerChecks timerChecks;
@@ -322,6 +336,45 @@ public final class Session {
         int n = transactionCounter.getAndIncrement() & 0x7FFFFFFF;
         short id = (short) -(1 + n % 32767);
         user.sendPacket(new WrapperPlayServerWindowConfirmation(0, id, false));
+    }
+
+    /** Network thread: a flying packet arrived. */
+    void markFlying(long nanos) {
+        lastFlyingNanos = nanos;
+    }
+
+    /**
+     * Main thread, every tick: while no flying packet has come for {@value #PROBE_SILENCE_MS} ms, writes an own
+     * keep-alive every {@value #PROBE_EVERY_MS} ms (up to {@value #PROBE_MAX_SILENCE_MS} ms). The 1.8.9 client answers
+     * keep-alives on its network thread, so an answer that comes while ticks do not proves the connection works
+     * (BlinkB). The answers are dropped before the server sees them.
+     */
+    void probeIfSilent(long now) {
+        long last = lastFlyingNanos;
+        if (!inWorld || last < 0 || now - last < PROBE_SILENCE_MS * 1_000_000L
+                || now - last > PROBE_MAX_SILENCE_MS * 1_000_000L || now - lastProbeNanos < PROBE_EVERY_MS * 1_000_000L) {
+            return;
+        }
+        lastProbeNanos = now;
+        long id = PROBE_ID_BASE - (probeCounter.getAndIncrement() & 0xFFFFF);
+        synchronized (probes) {
+            probes[probeNext] = id;
+            probeNext = (probeNext + 1) % PROBE_CAPACITY;
+        }
+        user.sendPacket(new WrapperPlayServerKeepAlive(id));
+    }
+
+    /** Network thread: true (and forgotten) if {@code id} answers one of our probes. */
+    boolean takeProbe(long id) {
+        synchronized (probes) {
+            for (int i = 0; i < PROBE_CAPACITY; i++) {
+                if (probes[i] == id) {
+                    probes[i] = 0;
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /** Marks that the client has a world and player entity (its first movement packet arrived). */

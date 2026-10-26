@@ -39,6 +39,7 @@ public enum CheckType {
     FAKELAG_B("FakeLag", "B", "own packets held back in short bursts for seconds"),
     /** Own packets held back for a second or more while the client kept ticking and receiving (Blink). */
     BLINK_A("Blink", "A", "own packets held back while the game kept running"),
+    BLINK_B("Blink", "B", "own packets held back while the connection was proven to work"),
     /** The client moved up less than the vertical velocity the server set, in open air. */
     VELOCITY_A("Velocity", "A", "took less vertical knockback than sent"),
     /** No vanilla input explains the client's horizontal move after the server set its velocity, in open air. */

@@ -115,6 +115,12 @@ checks:
     threshold: 2.5
     decay: 0.002
     margin: 0.0
+  BlinkB:       # ticks held back for 0.15 s or more while an answer proved the connection worked, then sent at once
+    enabled: true   # (Blink); also sends keep-alive probes while a player is silent
+    alerts: true
+    threshold: 2.5
+    decay: 0.002
+    margin: 0.0
   # Velocity checks judge every knockback the server sends (S12) in the client's first tick after it applied it, and
   # only in open air (no blocks, liquids, cobwebs or ladders around). `margin` is in blocks of missing movement.
   # See docs/checks/velocity.md.
@@ -264,7 +270,8 @@ alerts:
 mitigation:
   # Drop an attack before the server processes it when even the nearest point of the target is beyond reach (the
   # same test as ReachB, judged when the attack arrives). No legitimate client can make such a hit, so this only
-  # ever removes cheated hits. Needs ReachB enabled; its margin applies.
+  # ever removes cheated hits. Needs ReachB enabled; its margin applies. Also drops attacks a client held back
+  # while BlinkB's probes proved its connection worked (never a flag on its own). Needs BlinkB enabled.
   cancel-impossible-hits: false
   # End a sword block the server still holds when the player attacks or opens or closes a window. A 1.8.9 client
   # releases the block before it attacks and after a window; a player who skips that (a bug or NoItemRelease) would

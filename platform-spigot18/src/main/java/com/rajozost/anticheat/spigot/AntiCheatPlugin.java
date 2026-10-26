@@ -3,6 +3,7 @@ package com.rajozost.anticheat.spigot;
 import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.event.PacketListenerCommon;
 import com.github.retrooper.packetevents.event.PacketListenerPriority;
+import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.spigot.menu.CheckMenu;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -36,8 +37,13 @@ public final class AntiCheatPlugin extends JavaPlugin {
 
         // One transaction per tick at the start of the tick (the scheduler runs before world and tracker updates).
         pinger = getServer().getScheduler().runTaskTimer(this, () -> {
+            long now = System.nanoTime();
+            boolean probe = checks.config().get(CheckType.BLINK_B).enabled;
             for (Session session : sessions.all()) {
                 session.sendTransaction();
+                if (probe && session.lagChecks() != null) {
+                    session.probeIfSilent(now);
+                }
             }
         }, 1L, 1L);
         // WallA needs blocks, which only the main thread may read.
@@ -55,7 +61,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
             command.setExecutor(diagnostics);
         }
         getLogger().info("Checks active: ReachA, ReachB, HitboxA, HitboxB, KillAuraA, KillAuraB, KillAuraD, WallA, WallB, TimerA, "
-                + "TimerB, BacktrackA, FakeLagA, FakeLagB, BlinkA, VelocityA, VelocityB, VelocityC, AutoClickerA, AutoClickerB, AutoClickerC, InventoryWalkA, KeepSprintA, KeepSprintB, NoSlowA, KnockbackDelayA, KnockbackDelayB, KnockbackDisplaceA, KnockbackDisplaceB, FastBreakA (alerts only, nothing is punished). "
+                + "TimerB, BacktrackA, FakeLagA, FakeLagB, BlinkA, BlinkB, VelocityA, VelocityB, VelocityC, AutoClickerA, AutoClickerB, AutoClickerC, InventoryWalkA, KeepSprintA, KeepSprintB, NoSlowA, KnockbackDelayA, KnockbackDelayB, KnockbackDisplaceA, KnockbackDisplaceB, FastBreakA (alerts only, nothing is punished). "
                 + "Anti-ESP: " + checks.shield() + ". Sword block fix: " + checks.swordBlockFix() + ".");
     }
 

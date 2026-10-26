@@ -76,6 +76,7 @@ final class InboundBridge implements PacketListener {
                 || type == PacketType.Play.Client.PLAYER_ROTATION
                 || type == PacketType.Play.Client.PLAYER_POSITION_AND_ROTATION) {
             session.markInWorld();
+            session.markFlying(now);
             WrapperPlayClientPlayerFlying flying = new WrapperPlayClientPlayerFlying(event);
             Location loc = flying.getLocation();
             boolean hasPos = flying.hasPositionChanged();
@@ -86,7 +87,7 @@ final class InboundBridge implements PacketListener {
             WrapperPlayClientInteractEntity interact = new WrapperPlayClientInteractEntity(event);
             if (interact.getAction() == WrapperPlayClientInteractEntity.InteractAction.ATTACK) {
                 sink.clientAttack(now, interact.getEntityId());
-                if (checks.shouldCancelAttack(session)) {
+                if (checks.shouldCancelAttack(session, now)) {
                     // Still judged and reported by the checks; only the server never applies it.
                     event.setCancelled(true);
                     session.countCancelledAttack();
@@ -118,7 +119,12 @@ final class InboundBridge implements PacketListener {
                 event.setCancelled(true);
             }
         } else if (type == PacketType.Play.Client.KEEP_ALIVE) {
-            sink.clientKeepAlive(now, new WrapperPlayClientKeepAlive(event).getId());
+            long id = new WrapperPlayClientKeepAlive(event).getId();
+            sink.clientKeepAlive(now, id);
+            if (session.takeProbe(id)) {
+                // Our own probe; the server never sent it.
+                event.setCancelled(true);
+            }
         } else if (type == PacketType.Play.Client.PLAYER_BLOCK_PLACEMENT) {
             int face = new WrapperPlayClientPlayerBlockPlacement(event).getFaceId();
             if (face == ConnectionEvents.PLACE_FACE_USE_ITEM) {

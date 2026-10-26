@@ -124,6 +124,7 @@ class CorpusTest {
             ctx.addAttackListener(lag);
             ctx.addTickListener(lag);
             ctx.addTransactionListener(lag);
+            ctx.addKeepAliveListener(lag);
             ctx.addAttackListener(velocity);
             ctx.addTickListener(velocity);
             ctx.addMotionListener(velocity);

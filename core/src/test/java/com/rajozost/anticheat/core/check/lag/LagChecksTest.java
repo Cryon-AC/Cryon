@@ -15,8 +15,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * LagChecks against a small wire model: the server writes a transaction every 25 ms, the client ticks every 50 ms and
- * answers each transaction when it processes it. Windows can hold the client's inbound packets (Backtrack), its
- * outbound packets (FakeLag) or the whole client (a frame hitch, legitimate).
+ * answers each transaction when it processes it, before the ticks of that moment. Windows can hold the client's inbound
+ * packets (Backtrack), its outbound packets (FakeLag, or TCP after a lost packet), the whole game (a frame hitch,
+ * legitimate), only the game's packets while keep-alive answers pass (Vape Blink), or only its ticks (a Blink that
+ * lets transactions through). The server can also write a keep-alive every few ticks (BlinkB's probes); the client
+ * answers those on its network thread, so a hitch does not delay them.
  */
 class LagChecksTest {
 
@@ -28,7 +31,13 @@ class LagChecksTest {
         final List<long[]> inboundHolds = new ArrayList<>();
         final List<long[]> outboundHolds = new ArrayList<>();
         final List<long[]> hitches = new ArrayList<>();
+        final List<long[]> blinks = new ArrayList<>();
+        final List<long[]> tickBlinks = new ArrayList<>();
+        final List<long[]> noTicks = new ArrayList<>();
         final List<Long> attacks = new ArrayList<>();
+        long keepAliveMs;
+        /** The real client order: a frame answers what it received before it runs its ticks. */
+        boolean answersFirst;
 
         Wire(long upMs, long downMs) {
             this.upMs = upMs;
@@ -65,32 +74,53 @@ class LagChecksTest {
             return t;
         }
 
+        /** When a packet the game wrote at {@code client} leaves the client. */
+        long up(long client) {
+            return release(outboundHolds, release(blinks, client));
+        }
+
         LagChecks run(long durationMs) {
-            // {arrival ms, client order, kind (0 flying, 1 answer, 2 attack, 3 server transaction), id}
+            return run(durationMs, null);
+        }
+
+        /** Runs the wire; {@code atAttack} (if not null) sees the checks as each attack arrives. */
+        LagChecks run(long durationMs, java.util.function.ObjLongConsumer<LagChecks> atAttack) {
+            // {arrival ms, client order, kind (0 flying, 1 answer, 2 attack, 3 server transaction, 4 server keep-alive,
+            // 5 keep-alive answer), id}
             List<long[]> events = new ArrayList<>();
             long order = 0;
             for (long t = 25; t < durationMs; t += 50) {
+                if (release(noTicks, t) != t) {
+                    continue;
+                }
                 long client = release(hitches, t);
-                events.add(new long[]{release(outboundHolds, client) + upMs, client * 4 + 2, 0, 0});
+                events.add(new long[]{up(release(tickBlinks, client)) + upMs, client * 4 + 2, 0, 0});
             }
             for (long t : attacks) {
                 long client = release(hitches, t);
-                events.add(new long[]{release(outboundHolds, client) + upMs, client * 4 + 1, 2, 0});
+                events.add(new long[]{up(release(tickBlinks, client)) + upMs, client * 4 + 1, 2, 0});
             }
             short id = -1;
             for (long s = 0; s < durationMs; s += 25) {
                 events.add(new long[]{s, order++, 3, id});
                 long processed = release(hitches, release(inboundHolds, s + downMs));
-                events.add(new long[]{release(outboundHolds, processed) + upMs, processed * 4 + 3, 1, id});
+                events.add(new long[]{up(processed) + upMs, processed * 4 + (answersFirst ? 0 : 3), 1, id});
                 id = (short) (id == Short.MIN_VALUE ? -1 : id - 1);
             }
-            events.sort(Comparator.<long[]>comparingLong(e -> e[0]).thenComparingLong(e -> e[2] == 3 ? -1 : e[1]));
+            for (long s = keepAliveMs; keepAliveMs > 0 && s < durationMs; s += keepAliveMs) {
+                events.add(new long[]{s, order++, 4, s});
+                long answered = release(inboundHolds, s + downMs);
+                events.add(new long[]{release(outboundHolds, answered) + upMs, answered * 4, 5, s});
+            }
+            events.sort(Comparator.<long[]>comparingLong(e -> e[0])
+                    .thenComparingLong(e -> e[2] == 3 || e[2] == 4 ? -1 : e[1]));
 
             PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
             LagChecks checks = new LagChecks(CheckConfig::defaults, v -> { });
             ctx.addAttackListener(checks);
             ctx.addTickListener(checks);
             ctx.addTransactionListener(checks);
+            ctx.addKeepAliveListener(checks);
             for (long[] e : events) {
                 long nanos = e[0] * MS;
                 switch ((int) e[2]) {
@@ -101,8 +131,17 @@ class LagChecksTest {
                         ctx.clientTransaction(nanos, 0, (short) e[3], true);
                         break;
                     case 2:
+                        if (atAttack != null) {
+                            atAttack.accept(checks, nanos);
+                        }
                         ctx.clientSwing(nanos);
                         ctx.clientAttack(nanos, 7);
+                        break;
+                    case 4:
+                        ctx.serverKeepAlive(nanos, e[3]);
+                        break;
+                    case 5:
+                        ctx.clientKeepAlive(nanos, e[3]);
                         break;
                     default:
                         ctx.serverTransaction(nanos, 0, (short) e[3], false);
@@ -264,5 +303,102 @@ class LagChecksTest {
         LagChecks checks = w.run(30_000);
         assertEquals(0, checks.combatHolds(CheckType.BACKTRACK_A));
         assertEquals(0, checks.combatHolds(CheckType.FAKELAG_A));
+    }
+
+    // ---- BlinkB ----------------------------------------------------------------------------------------------------
+
+    private static Wire probed(long upMs, long downMs) {
+        Wire w = new Wire(upMs, downMs);
+        w.keepAliveMs = 100;
+        w.answersFirst = true;
+        return w;
+    }
+
+    @Test
+    void shortBlinksWhileKeepAlivesPassFailBlinkB() {
+        // Vape Blink: game packets wait 300 ms, keep-alive answers come through. Too short for BlinkA.
+        for (long ping : new long[]{8, 60}) {
+            Wire w = probed(ping, ping);
+            w.holds(w.blinks, 5_000, 4_000, 300, 5, false);
+            LagChecks checks = w.run(30_000);
+            assertEquals(5, checks.failures(CheckType.BLINK_B), "ping " + ping);
+            assertEquals(0, checks.failures(CheckType.BLINK_A));
+            assertTrue(checks.violations(CheckType.BLINK_B) > 0);
+        }
+    }
+
+    @Test
+    void longBlinksAreBlinkBNotBlinkATwice() {
+        Wire w = probed(60, 60);
+        w.holds(w.blinks, 5_000, 8_000, 3_000, 3, false);
+        LagChecks checks = w.run(30_000);
+        assertEquals(3, checks.failures(CheckType.BLINK_B));
+        assertEquals(0, checks.failures(CheckType.BLINK_A));
+    }
+
+    @Test
+    void blinksThatPassTransactionsFailBlinkB() {
+        // Only the ticks wait; the game keeps answering transactions in frames between them.
+        Wire w = new Wire(8, 8);
+        w.answersFirst = true;
+        w.holds(w.tickBlinks, 5_000, 4_000, 400, 5, false);
+        LagChecks checks = w.run(30_000);
+        assertEquals(5, checks.failures(CheckType.BLINK_B));
+    }
+
+    @Test
+    void hitchesAreNotBlinkB() {
+        // Keep-alives pass a frozen game, but it answers the transactions before its catch-up ticks.
+        for (long ping : new long[]{8, 60, 150}) {
+            Wire w = probed(ping, ping);
+            w.holds(w.hitches, 2_000, 1_500, 300, 15, false);
+            w.holds(w.hitches, 2_700, 1_500, 520, 15, false);
+            assertEquals(0, w.run(30_000).failures(CheckType.BLINK_B), "ping " + ping);
+        }
+    }
+
+    @Test
+    void aHitchFollowedByLostPacketsIsNotBlinkB() {
+        // The keep-alive answered during the hitch arrives; then TCP holds everything after a lost packet.
+        for (long ping : new long[]{8, 60, 150}) {
+            Wire w = probed(ping, ping);
+            w.holds(w.hitches, 2_000, 1_500, 200, 15, false);
+            w.holds(w.outboundHolds, 2_200, 1_500, 400, 15, false);
+            assertEquals(0, w.run(30_000).failures(CheckType.BLINK_B), "ping " + ping);
+        }
+    }
+
+    @Test
+    void lostPacketsAndOutagesAreNotBlinkB() {
+        // TCP keeps order: a keep-alive answer cannot overtake the ticks held before it.
+        Wire up = probed(8, 8);
+        up.holds(up.outboundHolds, 2_000, 1_500, 600, 15, false);
+        assertEquals(0, up.run(30_000).failures(CheckType.BLINK_B));
+        Wire both = probed(80, 80);
+        both.holds(both.outboundHolds, 2_000, 1_500, 600, 15, false);
+        both.holds(both.inboundHolds, 2_000, 1_500, 600, 15, false);
+        assertEquals(0, both.run(30_000).failures(CheckType.BLINK_B));
+    }
+
+    @Test
+    void ticksThatNeverComeAreNotBlinkB() {
+        // Dead, or standing in a chunk the client has not loaded: no ticks, answers go on, no burst afterwards.
+        Wire w = probed(8, 8);
+        w.holds(w.noTicks, 2_000, 3_000, 1_200, 9, false);
+        assertEquals(0, w.run(30_000).failures(CheckType.BLINK_B));
+    }
+
+    @Test
+    void attacksHeldBackDuringAProvenBlinkAreHeldHits() {
+        Wire w = probed(8, 8);
+        w.holds(w.blinks, 5_000, 4_000, 600, 3, false);
+        long[] held = new long[2];
+        w.attacks.add(3_000L);
+        for (int i = 0; i < 3; i++) {
+            w.attacks.add(5_000L + i * 4_000 + 400);
+        }
+        w.run(20_000, (checks, nanos) -> held[checks.heldHit(nanos) ? 0 : 1]++);
+        assertEquals(3, held[0]);
+        assertEquals(1, held[1]);
     }
 }

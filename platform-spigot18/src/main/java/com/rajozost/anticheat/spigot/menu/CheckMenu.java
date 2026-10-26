@@ -389,7 +389,8 @@ public final class CheckMenu implements Listener {
                 + " bekræfter snyd (buffer over threshold).", null));
         boolean cancelHits = checks.cancelImpossibleHits();
         inv.setItem(SETTINGS_CANCEL_HITS, glow(button(Material.INK_SACK, cancelHits ? 10 : 8, "Annullér umulige slag",
-                "Dropper et slag, når selv det nærmeste punkt på målet var uden for reach (kræver ReachB).",
+                "Dropper et slag, når selv det nærmeste punkt på målet var uden for reach (kræver ReachB), eller når"
+                        + " klienten holdt det tilbage under et blink (kræver BlinkB).",
                 "Klik for at slå " + (cancelHits ? "fra" : "til"), stat("Status", onOff(cancelHits))), cancelHits));
         boolean autoBan = checks.autoBan();
         inv.setItem(SETTINGS_AUTOBAN, glow(button(Material.INK_SACK, autoBan ? 10 : 8, "Auto-ban", "Bannér automatisk"
@@ -744,6 +745,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.FAKELAG_A, "Egne pakker holdt tilbage under kamp.");
         CHECK_TEXT.put(CheckType.FAKELAG_B, "Egne pakker holdt tilbage i korte stød i flere sekunder.");
         CHECK_TEXT.put(CheckType.BLINK_A, "Egne pakker holdt tilbage, mens spillet kørte videre.");
+        CHECK_TEXT.put(CheckType.BLINK_B, "Ticks holdt tilbage, mens forbindelsen beviseligt virkede.");
         CHECK_TEXT.put(CheckType.VELOCITY_A, "Tog mindre lodret knockback end sendt.");
         CHECK_TEXT.put(CheckType.VELOCITY_B, "Tog mindre vandret knockback end sendt.");
         CHECK_TEXT.put(CheckType.VELOCITY_C, "Knockback stoppet for tidligt i luften.");

@@ -1,4 +1,4 @@
-# BacktrackA, FakeLagA, FakeLagB, BlinkA
+# BacktrackA, FakeLagA, FakeLagB, BlinkA, BlinkB
 
 Both checks live in `core/.../check/lag/LagChecks.java` and judge *hold episodes*, not single packets. They read every
 answer to an own transaction (`PlayerContext.TransactionListener`, with its round trip), every client tick and every
@@ -131,6 +131,62 @@ shorter one) is confirmed.
 
 Vape's Bi-Directional mode still handles the server's transactions on time, so it is caught the same way. A blink that
 really held inbound packets too would look like an outage both ways and would not be.
+
+## BlinkB
+
+BlinkA needs a stall of 1 s, because a lost TCP segment stalls the uplink for a few hundred milliseconds and the
+burst after it looks exactly like a blink. BlinkB tells the two apart during the stall itself, from 150 ms on, by
+TCP's order: the client's packets arrive in the order it wrote them, lost or not.
+
+**Proof that the connection works.** While no flying packet has come for 100 ms, the plugin writes its own keep-alive
+every 100 ms (`S00`, ids from -1 000 000 000 down; the answers are dropped before the server sees them, and stop after
+10 s). The 1.8.9 client answers keep-alives on its network thread, not in a game frame. An answer to a keep-alive (or
+transaction) the server sent at least 100 ms after the last flying packet arrived, received while still no flying
+packet has come, proves that the client wrote no tick in that time: a tick written before the answer would have
+arrived before it. So the stall is not the network. It is a frozen game, a dead player, a chunk the client has not
+loaded, a slow timer, or a blink.
+
+**Judged at the burst.** When the ticks come back, BlinkB fails if
+
+1. the stall lasted 150 ms or more,
+2. the burst brought at least 80% of the ticks the stall lasted (a game frozen for over 0.55 s catches up at most 10
+   ticks, a dead player or one in an unloaded chunk none; the Vape freeze in `backtrack-vape-latency100` brought 1 of
+   109), and
+3. the game handled the server's packets between those ticks on time: 90% of the answers to transactions sent during
+   the stall sit where the tick before them would have arrived one round trip after the transaction was sent (window
+   -100 ms to floor + 100 ms), including at least 2 to transactions sent before the proving answer. Those reached the
+   client before the proof did (TCP order downstream). A game that only hitched answers them in its first frame,
+   before its catch-up ticks, so a hitch followed by a lost packet cannot pass.
+
+Or, instead of 3, two transaction answers came during the stall from different frames (the second sent after the first
+arrived), both proving: the game ran frames that owed ticks and wrote none (a Blink that lets transactions through).
+
+A blink is therefore flagged in the tick its held packets arrive. It cannot be flagged earlier: while Vape holds
+everything but keep-alives, the server sees the same as with a frozen game (keep-alives answered, nothing else), and a
+legit player can freeze for seconds (dragging the window on Windows, a GC pause). Weight and buffer as BlinkA. A
+blink that BlinkB fails is not also judged by BlinkA.
+
+**Hit cancelling (no flag).** With `mitigation.cancel-impossible-hits` on, an attack is dropped when it arrives after
+150 ms of proven silence or in the burst that ends it: the client held it back. A frozen game sends no attacks, so a
+legit player loses at most the first click after a long freeze.
+
+**BlinkA's window.** BlinkA's on-time window is mirrored (`-(floor + 100 ms)` to `+100 ms` where the tick sits one
+round trip after the transaction): it only fits round trips under ~100 ms. It is kept as published; BlinkB uses the
+right window and covers high ping with the proof instead of the 1 s minimum.
+
+| Trace | BlinkB | BlinkA | Notes |
+|---|---|---|---|
+| Vape Blink, Outgoing only (13 stalls of 0.22-7.5 s) | 8 / 7 | 2 / 1 | the 0.79 s blink proven by a keep-alive 169 ms into it; the 0.22, 0.30 and 0.84 s stalls had no keep-alive inside and stay unflagged offline |
+| Vape Blink, Bi-Directional (10 blinks of 1.1-9.4 s) | 9 / 8 | 1 / 0 | the 1.1 s one had no keep-alive inside |
+| all other 119 traces: legit (high ping 200-340 ms, Clumsy lag, drop 3-4%, bad wifi), FakeLag, LagRange, Backtrack, Timer, velocity legit | 0 | 0 | no legit stall ever had a proving answer (largest lead 43 ms) |
+
+Offline the traces only have the server's own keep-alives, every 2 s, so short blinks are often without proof. Live,
+the probes give proof ~100-150 ms + one round trip into every stall. Also tried: a lead of 0 ms fails the "live" path on
+3 legit traces (at high FPS a game runs many frames between ticks), a lead of 50 ms is still clean; 100 ms is kept for
+a full tick of margin.
+
+Known false-positive risks: none measured. In theory: a client whose game keeps running but skips ticks and then
+replays all of them at once (no vanilla 1.8.9 behaviour); a proxy that does not keep the order of one connection.
 
 ## Limitations
 

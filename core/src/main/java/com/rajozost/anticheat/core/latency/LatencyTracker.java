@@ -36,8 +36,12 @@ public final class LatencyTracker {
     private long anomalyCount;
     private boolean overflowed;
 
-    private long pendingKeepAliveId = Long.MIN_VALUE;
-    private long pendingKeepAliveNanos;
+    // Keep-alives written and not yet answered: the server's own and the anti-cheat's probes, oldest first.
+    private static final int KEEPALIVE_CAPACITY = 64;
+    private final long[] keepAliveIds = new long[KEEPALIVE_CAPACITY];
+    private final long[] keepAliveNanos = new long[KEEPALIVE_CAPACITY];
+    private int keepAliveHead;
+    private int keepAliveSize;
     private long lastKeepAliveRttNanos = -1;
 
     /** True if the transaction is one this tracker owns (window 0, negative id, not yet accepted). */
@@ -107,15 +111,31 @@ public final class LatencyTracker {
     }
 
     public void onKeepAliveSent(long id, long nanos) {
-        pendingKeepAliveId = id;
-        pendingKeepAliveNanos = nanos;
+        if (keepAliveSize == KEEPALIVE_CAPACITY) {
+            keepAliveHead = (keepAliveHead + 1) % KEEPALIVE_CAPACITY;
+            keepAliveSize--;
+        }
+        int slot = (keepAliveHead + keepAliveSize) % KEEPALIVE_CAPACITY;
+        keepAliveIds[slot] = id;
+        keepAliveNanos[slot] = nanos;
+        keepAliveSize++;
     }
 
-    public void onKeepAliveAck(long id, long nanos) {
-        if (id == pendingKeepAliveId) {
-            lastKeepAliveRttNanos = nanos - pendingKeepAliveNanos;
-            pendingKeepAliveId = Long.MIN_VALUE;
+    /**
+     * Records a client answer to a keep-alive. Returns its round trip, or -1 if no pending keep-alive has this id.
+     * Answers come in order, so older pending ones are dropped (the client skipped them).
+     */
+    public long onKeepAliveAck(long id, long nanos) {
+        for (int i = 0; i < keepAliveSize; i++) {
+            int slot = (keepAliveHead + i) % KEEPALIVE_CAPACITY;
+            if (keepAliveIds[slot] == id) {
+                lastKeepAliveRttNanos = nanos - keepAliveNanos[slot];
+                keepAliveHead = (slot + 1) % KEEPALIVE_CAPACITY;
+                keepAliveSize -= i + 1;
+                return lastKeepAliveRttNanos;
+            }
         }
+        return -1;
     }
 
     /** Sequence number of the last own transaction written. */

@@ -204,10 +204,17 @@ public final class CheckService implements ViolationSink {
 
     /**
      * Network thread, right after {@code clientAttack}: true if the attack must be dropped because even the nearest
-     * point of its target was beyond reach when it arrived.
+     * point of its target was beyond reach when it arrived, or because the client held it back (BlinkB's proof).
      */
-    boolean shouldCancelAttack(Session session) {
-        if (!cancelImpossibleHits || session.combatChecks() == null) {
+    boolean shouldCancelAttack(Session session, long now) {
+        if (!cancelImpossibleHits) {
+            return false;
+        }
+        LagChecks lag = session.lagChecks();
+        if (lag != null && config.get(CheckType.BLINK_B).enabled && lag.heldHit(now)) {
+            return true;
+        }
+        if (session.combatChecks() == null) {
             return false;
         }
         CheckSettings reachB = config.get(CheckType.REACH_B);
@@ -349,6 +356,7 @@ public final class CheckService implements ViolationSink {
         session.context().addAttackListener(lag);
         session.context().addTickListener(lag);
         session.context().addTransactionListener(lag);
+        session.context().addKeepAliveListener(lag);
         // Judged on the main thread by WallService, which may read blocks.
         WallChecks walls = new WallChecks(this::config, this, session.camera());
         session.setWallChecks(walls);

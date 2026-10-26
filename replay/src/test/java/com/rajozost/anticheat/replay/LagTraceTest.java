@@ -39,6 +39,7 @@ class LagTraceTest {
             ctx.addAttackListener(lag);
             ctx.addTickListener(lag);
             ctx.addTransactionListener(lag);
+            ctx.addKeepAliveListener(lag);
             reader.replay(ctx);
         }
         return lag;

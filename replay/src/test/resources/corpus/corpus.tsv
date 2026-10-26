@@ -48,8 +48,8 @@ aimassist-vape-adaptive-closest.actrace	pending	-	Vape v4 Aim Assist only (Adapt
 killaura-vape-angle25-aimassist.actrace	cheat	HitboxA	Vape v4 KillAura max angle 25, range 3, plus Aim Assist Adaptive 10/10, 517 hits
 backtrack-drip-delay100-alfa-03.actrace	cheat	BacktrackA	Drip Backtrack, Delay 100, range 3.0-6.0 (assumed), custom KB, 691 hits over 143 s; holds of 76-90 ms on a 15 ms floor, also out of combat
 backtrack-drip-delay100-newkb-alfa-04.actrace	cheat	BacktrackA	same as -03 with a more vanilla-like KB, 276 hits over 59 s; holds of 74-85 ms
-blink-vape-outgoing-alfa.actrace	cheat	BlinkA	Vape v4 Blink, Outgoing only, SendThreshold 0, walking, 9 blinks of 1-7.5 s over 51 s, no attacks; RTT 16 ms
-blink-vape-bidirectional-alfa.actrace	cheat	BlinkA	Vape v4 Blink, Bi-Directional, SendThreshold 0, walking, 10 blinks of 1.1-9.4 s over 59 s; transactions still handled on time; RTT 24 ms
+blink-vape-outgoing-alfa.actrace	cheat	BlinkA,BlinkB	Vape v4 Blink, Outgoing only, SendThreshold 0, walking, 9 blinks of 1-7.5 s over 51 s, no attacks; RTT 16 ms
+blink-vape-bidirectional-alfa.actrace	cheat	BlinkB	Vape v4 Blink, Bi-Directional, SendThreshold 0, walking, 10 blinks of 1.1-9.4 s over 59 s; transactions still handled on time; RTT 24 ms
 lagrange-drip-delay100-alfa.actrace	cheat	FakeLagB	Drip Lite LagRange, Delay 100 (its only setting), 1224 hits over 200 s; uplink held ~100 ms and flushed whenever a player is within ~9 blocks, RTT 15 -> 115 ms
 keepsprint-slinky-trace1.actrace	cheat	KeepSprintA	Slinky KeepSprint (2026-10-24, Trace1; Chance 100, Retained 100, Allow reducing NO), 168 hits, 15 ms; 82/82 judged hits keep x1.00
 keepsprint-slinky-trace2.actrace	cheat	KeepSprintA	Slinky KeepSprint (Trace2; Allow reducing YES), 212 hits, 16 ms; 59 of 73 judged hits kept speed
