@@ -1,0 +1,191 @@
+package com.rajozost.anticheat.core.check.wall;
+
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CameraWatch;
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.Violation;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * WallB end to end: the player at (0.5, 64, 0.5) looks along +x at a target at (3.5, 64, 0.5); another player stands
+ * between them at {@link #COVER} (1.75, 64, 0.5) unless moved.
+ */
+class EntityWallChecksTest {
+
+    private static final long MS = 1_000_000L;
+    private static final int TARGET = 7;
+    private static final int COVER = 8;
+
+    private final PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
+    private final List<Violation> raised = new ArrayList<>();
+    private final CheckConfig config = CheckConfig.defaults();
+    private final Set<Integer> unreliable = new HashSet<>();
+    private boolean mobNearEye;
+    private final EntityWallChecks checks = new EntityWallChecks(() -> config, raised::add, new CameraWatch(),
+            new EntityWallChecks.Occluders() {
+                @Override
+                public boolean unreliable(int entityId) {
+                    return unreliable.contains(entityId);
+                }
+
+                @Override
+                public boolean otherEntityNearEye() {
+                    return mobNearEye;
+                }
+            });
+    private long now;
+    private short nextTransaction = -1;
+
+    EntityWallChecksTest() {
+        ctx.addAttackListener(checks);
+        ctx.addTickListener(checks);
+        ctx.serverJoinGame(now, 1);
+        ctx.serverPlayerPosLook(now, 0.5, 64, 0.5, -90F, 0F, 0);
+        ctx.clientFlying(now += MS, true, 0.5, 64, 0.5, true, -90F, 0F, false);
+        ctx.serverSpawnPlayer(now, TARGET, 112, 64 * 32, 16);
+        ctx.serverSpawnPlayer(now, COVER, 56, 64 * 32, 16);
+        roundTrip();
+        for (int i = 0; i < 5; i++) {
+            tick();
+        }
+    }
+
+    /** A transaction written now and answered: the client has processed everything sent before it. */
+    private void roundTrip() {
+        short id = nextTransaction--;
+        ctx.serverTransaction(now += MS, 0, id, false);
+        ctx.clientTransaction(now += MS, 0, id, true);
+    }
+
+    private void tick() {
+        ctx.clientFlying(now += 50 * MS, true, 0.5, 64, 0.5, true, -90F, 0F, true);
+    }
+
+    private void attack(int target) {
+        ctx.clientSwing(now += MS);
+        ctx.clientAttack(now += MS, target);
+        tick();
+    }
+
+    /** Moves the cover with a teleport the client has certainly processed, then lets it settle. */
+    private void moveCover(double x, double z) {
+        ctx.serverEntityTeleport(now, COVER, (int) Math.round(x * 32), 64 * 32, (int) Math.round(z * 32), true);
+        roundTrip();
+        for (int i = 0; i < 5; i++) {
+            tick();
+        }
+    }
+
+    @Test
+    void attackThroughAnotherPlayerFails() {
+        attack(TARGET);
+        attack(TARGET);
+        assertEquals(2, checks.judged());
+        assertEquals(2, checks.failures());
+        assertTrue(raised.get(0).detail.contains("through player #8"), raised.get(0).detail);
+        assertTrue(raised.get(1).confirmed);
+        assertEquals(CheckType.WALL_B, raised.get(0).check);
+    }
+
+    @Test
+    void hittingThePlayerInFrontPasses() {
+        attack(COVER);
+        assertTrue(raised.isEmpty());
+    }
+
+    @Test
+    void coverBesideTheLineOfSightPasses() {
+        moveCover(1.75, 1.5);
+        attack(TARGET);
+        // Not between the eye and the target at all: nothing to judge.
+        assertEquals(0, checks.judged());
+        assertTrue(raised.isEmpty());
+    }
+
+    @Test
+    void halfCoveredTargetPasses() {
+        // Half a player width to the side: part of the target stays visible.
+        moveCover(1.75, 0.2);
+        attack(TARGET);
+        assertTrue(raised.isEmpty());
+    }
+
+    @Test
+    void coverRightInFrontOfTheTargetFails() {
+        // Next to the target the cover is no wider than the target, but it still hides it: the lines converge.
+        moveCover(2.6, 0.5);
+        attack(TARGET);
+        assertEquals(1, checks.failures());
+    }
+
+    @Test
+    void coverBehindTheTargetPasses() {
+        // Overlapping the target from behind: every line enters the target first.
+        moveCover(3.9, 0.5);
+        attack(TARGET);
+        assertEquals(0, checks.eyeInside());
+        assertTrue(raised.isEmpty());
+    }
+
+    @Test
+    void eyeInsideAnotherPlayerIsNotJudged() {
+        moveCover(0.7, 0.5);
+        attack(TARGET);
+        assertEquals(0, checks.judged());
+        assertEquals(1, checks.eyeInside());
+        assertTrue(raised.isEmpty());
+    }
+
+    @Test
+    void coverTheClientMayNotHaveYetDoesNotCount() {
+        ctx.serverDestroyEntities(now, new int[]{COVER});
+        ctx.serverSpawnPlayer(now, COVER, 56, 64 * 32, 16);
+        // No transaction answered since the respawn of the cover.
+        attack(TARGET);
+        assertEquals(0, checks.judged());
+        assertTrue(raised.isEmpty());
+    }
+
+    @Test
+    void destroyedCoverDoesNotCount() {
+        ctx.serverDestroyEntities(now, new int[]{COVER});
+        attack(TARGET);
+        assertTrue(raised.isEmpty());
+    }
+
+    @Test
+    void deadOrSpectatingCoverDoesNotCount() {
+        unreliable.add(COVER);
+        attack(TARGET);
+        assertEquals(0, checks.judged());
+        assertTrue(raised.isEmpty());
+    }
+
+    @Test
+    void mobNearTheEyeSkipsTheAttack() {
+        mobNearEye = true;
+        attack(TARGET);
+        assertEquals(0, checks.judged());
+        assertTrue(raised.isEmpty());
+    }
+
+    @Test
+    void movingCoverIsJudgedOnlyWhereEveryPositionCovers() {
+        // A move the client may or may not have applied in the last tick: the cover is only what both positions
+        // share, which no longer hides the whole target.
+        ctx.serverEntityRelativeMove(now, COVER, 0, 0, 32, true);
+        tick();
+        attack(TARGET);
+        assertTrue(raised.isEmpty());
+    }
+}

@@ -143,6 +143,11 @@ public final class TrackedPlayer {
         return destroySeq >= 0 && ackedSeq > destroySeq;
     }
 
+    /** True once a destroy packet was written; the client may already have removed the entity. */
+    public boolean destroyWritten() {
+        return destroySeq >= 0;
+    }
+
     private void enqueue(byte kind, long seq) {
         if (queueTail - queueHead == QUEUE_CAPACITY) {
             // The client is far behind; we can no longer reconstruct its view exactly.

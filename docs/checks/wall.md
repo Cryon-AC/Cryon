@@ -1,4 +1,4 @@
-# WallA
+# WallA and WallB
 
 A kill aura can attack a player the attacker cannot see, through a wall or from behind cover. A 1.8.9 client cannot:
 its mouse-over picks an entity only if the look ray reaches it before any block (T9 in
@@ -9,7 +9,8 @@ only).
 
 | Check | Fails when | Judged per | Magnitude |
 |---|---|---|---|
-| WallA | one layer of full opaque blocks the client had lies across every line of sight from every possible eye point to every box at which the client may have shown the target | attack | 1 |
+| WallA | for every box at which the client may have shown the target, every part of it is hidden behind a layer of full blocks the client had, from every possible eye point | attack | 1 |
+| WallB | for every box at which the client may have shown the target, every part of it is hidden behind another player's box (that player's position certain enough on the client) | attack | 1 |
 
 Every failed attack is reported. The buffer works as for the KillAura checks: a failure adds 2, a judged attack that
 passes removes 0.05, and 2.5 is confirmed, so the second failure within 30 judged attacks confirms.
@@ -25,8 +26,16 @@ whole block coordinate with every possible eye point on one side and the whole t
 line from an eye point to the box crosses the plane inside a rectangle that follows from the two boxes. If every block
 of the layer just beyond the plane is solid across that rectangle, every ray that could reach the box enters a solid
 block first: no rotation hits the target. One layer is enough. Walls with gaps, corners or diagonal shapes are not
-proven (no flag), nor are rectangles of more than 64 blocks. An attack fails when this holds for every box at which the
-client may have shown the target.
+proven by that one plane, nor are rectangles of more than 64 blocks.
+
+Since 2026-10-26 the target box is split into parts (`WallGeometry.prove`): when no single plane covers the whole box,
+it is halved along its longest side (at a whole block coordinate where possible) and each half needs a plane of its
+own, down to parts of 0.1 and at most 64 tries per box. A ray that reaches the target enters it through some part, and
+the line to that point is stopped first, so rubble, staggered walls and corners that a single layer misses are proven.
+Real gaps, and single-block diagonal staircases whose corners touch (a ray can pass exactly through the shared edge),
+stay unproven. A randomized test (`WallGeometryTest.randomRubbleProofsHoldForSampledLines`, 1,500 rubble layouts,
+400 sampled lines each) checks every proof against an exact ray-box test. An attack fails when this holds for every
+box at which the client may have shown the target.
 
 Eye points: the last reported position (plus 0.03 if the flying packet omitted it, M2), at both eye heights while
 sneaking may have changed (T8). In survival the block trace reaches 4.5, beyond the 3.0 entity reach, so every wall in
@@ -37,10 +46,11 @@ whole target box lies within 5.0 of the eye.
 
 `BukkitBlockView`. A block is a wall only if
 
-- its type is an opaque full cube for the 1.8.9 ray trace in every state: stone, grass, dirt, planks, logs, wool, ores,
-  bricks, sandstone, clay, netherrack, ... Not counted: blocks a player can see through (glass, stained glass, leaves,
-  ice, mob spawners, panes, fences, doors, trapdoors, ladders), blocks with a smaller or state-dependent box (slabs,
-  stairs, soil, soul sand, chests, pistons, snow layers, cactus), liquids, slime, beacons and barriers,
+- its type is a full cube for the 1.8.9 ray trace in every state: stone, grass, dirt, planks, logs, wool, ores,
+  bricks, sandstone, clay, netherrack, ..., and since 2026-10-26 also glass, stained glass, leaves, ice and mob
+  spawners (see-through, but their full box stops the vanilla ray like stone). Not counted: panes, fences, doors,
+  trapdoors, ladders, blocks with a smaller or state-dependent box (slabs, stairs, soil, soul sand, chests, pistons,
+  snow layers, cactus), liquids, slime, beacons and barriers,
 - its chunk is loaded on the server (the check never loads chunks),
 - the client had it at the attack (`BlockSync`, fed from outbound chunk, block-change, multi-block-change and explosion
   packets and from the client's digging): its chunk was written before the client's last answered transaction at the
@@ -51,9 +61,14 @@ whole target box lies within 5.0 of the eye.
 
 When in doubt a block is not solid, and the attack passes.
 
-Vanilla 1.8.9 stops the look ray on more than this: on the see-through full cubes above, on slabs and stairs, and on
-blocks without collision that the crosshair can still select, such as tall grass and flowers. A stricter check could
-count those later. WallA keeps to walls nobody can see through, so hitting through glass or tall grass is not flagged.
+Vanilla 1.8.9 stops the look ray on more than this: on slabs and stairs, and on blocks without collision that the
+crosshair can still select, such as tall grass and flowers. A stricter check could count those later; hitting through
+a fence, a pane or tall grass is not flagged.
+
+Performance (2026-10-26): every `solid` answer is cached per attack (`BlockCache`, 512 entries), so target candidates,
+planes, parts and the confirming look ask the server once per block. `BukkitBlockView` reads the block id with
+`World.getBlockTypeIdAt` into a lookup table instead of creating a `Block` per lookup. An open line of sight costs a
+handful of tries (the first unprovable part ends the search).
 
 ## When an attack is judged
 
@@ -100,7 +115,7 @@ the attacks whose look ray missed the target (32 of 117 and 248 of 472). WallA s
    should fail WallA, and the second confirms it.
 3. Legit control on the same spot: fight around the wall's edges and over its top, peek and strafe around a corner,
    sneak, place and break blocks of the wall during the fight. None of this may give a WallA failure.
-4. Through glass, leaves, slabs, a fence or tall grass, Vape gives no WallA (by design).
+4. Through glass or leaves Vape now fails WallA; through slabs, a fence or tall grass it gives no WallA (by design).
 5. Send the alert lines and `/ac info <player>` (WallA judged and failed). For a failure in step 3 or 4, also record
    `/ac trace <player>` and note the wall's coordinates.
 
@@ -108,6 +123,66 @@ the attacks whose look ray missed the target (32 of 117 and 248 of 472). WallA s
 
 - Only one layer on a whole-block plane is proven. A target behind a corner, a wall with gaps or a diagonal wall is
   not flagged, nor is a rectangle of more than 64 blocks.
-- See-through blocks, slabs, stairs and blocks without collision are not counted (see above).
+- Slabs, stairs, panes, fences and blocks without collision are not counted (see above).
+- Known false-positive risks: a block the client never had although the server and every packet say it did (a client
+  mod that hides blocks, X-ray resource packs do not change the ray); a plugin that changes blocks without an event and
+  without packets the confirm drain can see. None seen yet.
 - Blocks changed within the last 3 s, and attacks within 3 s of a teleport, are not judged.
 - Non-player targets (mobs, NPCs) are not judged.
+
+# WallB: attack through another player
+
+`core/.../check/wall/EntityWallChecks`. 1.8.9's `getMouseOver` collects every entity near the look ray and picks the
+one whose box (grown by the 0.1 border) the ray enters first (`d3 < d2`). A player standing in front of the target
+takes every ray that would reach it, so a vanilla client hits the one in front. A kill aura sends the attack for the
+target it chose. WallB uses the same part-by-part proof as WallA, with another player's box as the cover:
+
+- Cover: for every other player the client certainly has, the box all its candidate positions share
+  (`TrackedPlayer` branches grown by the border, shrunk by each branch's radius and 0.005).
+- A part counts as hidden if, on some axis, a plane inside the cover lies between all eye points and the part, at least
+  0.001 before the part, and every line from the eye box to the part crosses that plane inside the cover. The ray then
+  enters the cover strictly before the target (on equal distances the client's list order decides, so ties never fail).
+- Judged on the network thread at the attack, from packets only: traces replay it (`CorpusTest`, `TraceReport`).
+
+Not judged / not counted (each one a false-positive risk that is ruled out instead):
+
+| Case | Why | How |
+|---|---|---|
+| Attacker's eye inside any player's possible box | vanilla sets `d2 = 0` for a box around the eye; the next box the ray meets can win, order-dependent | attack skipped (`eyeInside` counter) |
+| Non-player entity near the eye (mob, armor stand, boat, minecart, item frame, falling block) | same `d2 = 0` rule; packets carry no such boxes | server scans 3x4x3 around each player who attacked in the last 5 s every tick; attack skipped unless a clear scan is under 150 ms old |
+| Cover dead or dying | the client shrinks a dying player to 0.2 and removes it after 20 ticks; the server keeps it until respawn | `PlayerDeathEvent` (LOWEST, before the client hears of it), scan of `isDead`/health, 3 s after |
+| Cover in spectator mode | the client does not ray-trace spectators | `PlayerGameModeChangeEvent` (LOWEST) and scan, 3 s after |
+| Cover sleeping | 0.2 box | bed events and scan, 3 s after |
+| Cover spawn not certainly processed, destroy written, tracking degraded, possibly riding | the client may not have it, or shows it elsewhere | from the packet model |
+| Cover moving | interpolation, packets the client may or may not have applied | only the box shared by every candidate counts |
+| Attacker in spectator mode, camera on another entity, attack the geometry could not evaluate | as WallA | skipped |
+
+Other known risks: an invisible player still blocks in vanilla, so hitting through an invisible player is a correct
+WallB failure, but a player who cannot see the cover may feel it is unfair (it is not a false positive: the vanilla
+client cannot send that attack). Hitboxes cheats on the cover do not matter (the cover only gets bigger). Replays count
+every player as cover, since traces carry no deaths, game modes or mobs.
+
+## Settings
+
+| Setting | WallB |
+|---|---|
+| threshold | 2.5 |
+| decay (per pass) | 0.05 |
+| margin | not used |
+
+## Measured (2026-10-26)
+
+Corpus replay: 0 WallB failures in every trace. Judged: 247 attacks in `killaura-vape-2targets-angle90-360` (two
+targets, never one behind the other), 10 in `fakelag-drip-static200`, 1 in `legit-player-lag-340ms`; 12 attacks were
+skipped with the eye inside a player box. No trace yet has a cheat attacking through a player, and no legit trace has
+3+ players fighting close together. Needed: see the trace checklist in the PR.
+
+## Live test
+
+1. Three players in survival, in a line: attacker, cover 1-2 blocks in front, target 1-2 blocks behind the cover.
+   Vape KillAura (single target, priority on the far player): attacks on the far player should fail WallB, the second
+   confirms it.
+2. Legit control: the same line, the attacker tries to hit the far player around the cover's sides, over its head,
+   while the cover strafes and jumps; also kill the cover and hit the target while the cover's body falls. None of this
+   may fail WallB.
+3. `/ac info <player>`: WallB judged, eye-in-player count and failures.

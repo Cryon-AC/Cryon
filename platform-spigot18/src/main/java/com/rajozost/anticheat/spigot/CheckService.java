@@ -17,6 +17,7 @@ import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
+import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.shield.ShieldOption;
 import com.rajozost.anticheat.core.shield.ShieldSettings;
@@ -77,6 +78,7 @@ public final class CheckService implements ViolationSink {
         return t;
     });
     private BufferedWriter log;
+    private final PlayerObstacles obstacles = new PlayerObstacles();
 
     CheckService(JavaPlugin plugin) {
         this.plugin = plugin;
@@ -316,6 +318,11 @@ public final class CheckService implements ViolationSink {
 
     // ---- sessions --------------------------------------------------------------------------------------------------
 
+    /** Players WallB may not count as cover right now; shared with {@link WallService}, which keeps it current. */
+    PlayerObstacles obstacles() {
+        return obstacles;
+    }
+
     void attach(Session session) {
         // Every client, Via-translated ones too: what they are told about others does not depend on the version.
         session.setSpoofNames(shield.names());
@@ -347,6 +354,12 @@ public final class CheckService implements ViolationSink {
         session.setWallChecks(walls);
         session.context().addAttackListener(walls);
         session.context().addTickListener(walls);
+        // Judged at the attack; WallService tells it which players and entities the server knows more about.
+        EntityWallChecks entityWalls = new EntityWallChecks(this::config, this, session.camera(),
+                obstacles.view(session));
+        session.setEntityWallChecks(entityWalls);
+        session.context().addAttackListener(entityWalls);
+        session.context().addTickListener(entityWalls);
         // Judged on the main thread by WallService, which checks the blocks around the player.
         VelocityChecks velocity = new VelocityChecks(this::config, this);
         session.setVelocityChecks(velocity);

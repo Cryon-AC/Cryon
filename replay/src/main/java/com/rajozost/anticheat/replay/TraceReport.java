@@ -12,6 +12,7 @@ import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
+import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.combat.AttackResult;
 
 import java.io.BufferedInputStream;
@@ -108,6 +109,13 @@ public final class TraceReport {
             ctx.addDigListener(fastBreak);
             ctx.addTickListener(fastBreak);
             ctx.addMotionListener(fastBreak);
+            EntityWallChecks entityWalls = new EntityWallChecks(CheckConfig::defaults, v -> {
+                if (listAttacks) {
+                    System.out.println("  VIOLATION " + v);
+                }
+            });
+            ctx.addAttackListener(entityWalls);
+            ctx.addTickListener(entityWalls);
             long records = reader.replay(new ConnectionEventsTee(counter, ctx));
             double seconds = (counter.lastNanos - counter.firstNanos) / 1e9;
 
@@ -133,7 +141,7 @@ public final class TraceReport {
             for (CheckType t : CheckType.values()) {
                 if (t.family().equals("Timer") || t.family().equals("KillAura") || AutoClickerChecks.judges(t)
                         || KnockbackDelayChecks.judges(t) || KnockbackDisplaceChecks.judges(t)
-                        || FastBreakChecks.judges(t)) {
+                        || FastBreakChecks.judges(t) || t.family().equals("Wall")) {
                     continue;
                 }
                 line.append(String.format(" %s failed %d / violations %d;", t.id(), checks.failedAttacks(t),
@@ -156,6 +164,9 @@ public final class TraceReport {
             aura.append(String.format(" off-step combat rotations %d, mouse step %.5f deg", killAura.failedRotations(),
                     killAura.mouseStep()));
             System.out.println(aura);
+            System.out.printf("WallB (every other player counts as cover; traces carry no deaths or mobs): judged %d, "
+                            + "eye in a player %d, failed %d / violations %d%n", entityWalls.judged(),
+                    entityWalls.eyeInside(), entityWalls.failures(), entityWalls.violations());
             StringBuilder click = new StringBuilder(String.format("clicks %d over %d ticks: max %d in 1 s, max %.1f/s "
                             + "over 5 s; AutoClickerA failed %d / violations %d; AutoClickerB lowest ratio %.2f, failed %d "
                             + "/ violations %d; AutoClickerC max %d in 0.5 s, failed %d / violations %d; intervals (ticks:count)",

@@ -715,7 +715,7 @@ public final class CheckMenu implements Listener {
         FAMILY_TEXT.put("Reach", "Slag længere væk end vanilla-reach på 3 blokke.");
         FAMILY_TEXT.put("Hitbox", "Slag der kun rammer, hvis målets hitbox er gjort større.");
         FAMILY_TEXT.put("KillAura", "Angreb i en rækkefølge eller med rotationer, en rigtig klient ikke laver.");
-        FAMILY_TEXT.put("Wall", "Slag gennem solide blokke.");
+        FAMILY_TEXT.put("Wall", "Slag gennem solide blokke eller gennem en anden spiller.");
         FAMILY_TEXT.put("Timer", "Klienten tikker hurtigere eller langsommere end 20 gange i sekundet.");
         FAMILY_TEXT.put("Backtrack", "Indgående pakker holdes tilbage for at slå mål på gamle positioner.");
         FAMILY_TEXT.put("FakeLag", "Egne pakker holdes tilbage under kamp.");
@@ -737,6 +737,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.KILLAURA_B, "To mål angrebet i samme tick.");
         CHECK_TEXT.put(CheckType.KILLAURA_D, "Kamp-rotation, der ikke er lavet af en mus.");
         CHECK_TEXT.put(CheckType.WALL_A, "Angreb gennem en solid væg.");
+        CHECK_TEXT.put(CheckType.WALL_B, "Angreb gennem en anden spiller.");
         CHECK_TEXT.put(CheckType.TIMER_A, "Klienten tikker hurtigere end 20 pr. sekund.");
         CHECK_TEXT.put(CheckType.TIMER_B, "Klienten tikker langsommere end 20 pr. sekund.");
         CHECK_TEXT.put(CheckType.BACKTRACK_A, "Indgående pakker holdt tilbage under kamp.");

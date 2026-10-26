@@ -23,8 +23,10 @@ public enum CheckType {
     KILLAURA_B("KillAura", "B", "two targets attacked in one tick"),
     /** Rotations in combat that are not whole mouse steps, while the player's other rotations are. */
     KILLAURA_D("KillAura", "D", "combat rotation not made by a mouse"),
-    /** The whole target box is hidden behind one layer of full opaque blocks from every possible eye point. */
+    /** Every part of the target box is hidden behind a layer of full blocks from every possible eye point. */
     WALL_A("Wall", "A", "attack through a solid wall"),
+    /** Every line of sight from every possible eye point to the target enters another player's box first. */
+    WALL_B("Wall", "B", "attack through another player"),
     /** The client ran more ticks than 20 per second of its own clock allow. */
     TIMER_A("Timer", "A", "client ticks faster than 20 per second"),
     /** The client ran fewer ticks than 20 per second while it kept processing packets. */

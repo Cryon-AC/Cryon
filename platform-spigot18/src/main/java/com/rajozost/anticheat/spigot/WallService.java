@@ -28,7 +28,11 @@ import org.bukkit.event.block.BlockSpreadEvent;
 import org.bukkit.event.block.LeavesDecayEvent;
 import org.bukkit.event.entity.EntityChangeBlockEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
+import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.player.PlayerBedEnterEvent;
+import org.bukkit.event.player.PlayerBedLeaveEvent;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
+import org.bukkit.event.player.PlayerGameModeChangeEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
@@ -43,7 +47,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * The main-thread half of WallA (and of VelocityA/B, see {@link #drainVelocity}): every tick it judges the attacks each session's {@link WallChecks} captured, with
+ * The main-thread half of WallA (and the server facts WallB needs, see {@link PlayerObstacles}; and of VelocityA/B, see {@link #drainVelocity}): every tick it judges the attacks each session's {@link WallChecks} captured, with
  * a {@link BukkitBlockView} of the player's world, after queueing a mark on the player's network thread that tells
  * when the block packets written so far have been recorded. It also feeds that view what packets cannot tell yet:
  * block changes the server made in the last {@link BlockSync#WINDOW_NANOS} (their packets may not be written yet), and
@@ -54,14 +58,16 @@ final class WallService implements Listener {
 
     private final JavaPlugin plugin;
     private final SessionRegistry sessions;
+    private final PlayerObstacles obstacles;
     private final RecentChanges recent = new RecentChanges();
     private final BukkitBlockView view = new BukkitBlockView(recent);
     private final BukkitMotionView motionView = new BukkitMotionView(recent);
     private BukkitTask task;
 
-    WallService(JavaPlugin plugin, SessionRegistry sessions) {
+    WallService(JavaPlugin plugin, SessionRegistry sessions, PlayerObstacles obstacles) {
         this.plugin = plugin;
         this.sessions = sessions;
+        this.obstacles = obstacles;
     }
 
     void start() {
@@ -79,7 +85,15 @@ final class WallService implements Listener {
     private void tick() {
         long now = System.nanoTime();
         recent.prune(now);
+        obstacles.scan(plugin.getServer().getOnlinePlayers(), now);
         for (Session session : sessions.all()) {
+            if (session.entityWallChecks() != null) {
+                UUID uuid = session.user().getUUID();
+                Player attacker = uuid == null ? null : plugin.getServer().getPlayer(uuid);
+                if (attacker != null) {
+                    obstacles.scanAround(session, attacker, now);
+                }
+            }
             VelocityChecks velocity = session.velocityChecks();
             KeepSprintChecks keepSprint = session.keepSprintChecks();
             NoSlowChecks noSlow = session.noSlowChecks();
@@ -149,6 +163,33 @@ final class WallService implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onJoin(PlayerJoinEvent event) {
         teleported(event.getPlayer());
+    }
+
+    // ---- players WallB may not count as cover (marked before the client hears of the change) -----------------------
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onDeath(PlayerDeathEvent event) {
+        obstacles.mark(event.getEntity(), System.nanoTime());
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onRespawnObstacle(PlayerRespawnEvent event) {
+        obstacles.mark(event.getPlayer(), System.nanoTime());
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onGameModeChange(PlayerGameModeChangeEvent event) {
+        obstacles.mark(event.getPlayer(), System.nanoTime());
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onBedEnter(PlayerBedEnterEvent event) {
+        obstacles.mark(event.getPlayer(), System.nanoTime());
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onBedLeave(PlayerBedLeaveEvent event) {
+        obstacles.mark(event.getPlayer(), System.nanoTime());
     }
 
     // ---- block changes (also cancelled ones: the client may have shown them before the server undid them) ---------

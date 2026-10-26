@@ -38,7 +38,8 @@ import java.util.function.Supplier;
  * blocks without an event, and the packet that tells the client is written at the end of that server tick, after the
  * drain that already saw the new block. The later drain waits until a mark queued on the network thread behind those
  * packets has run, so every change made before the first drain is known to the view by then.
- * An attack fails when, for every target candidate, one layer of solid blocks separates all eye points from the box.
+ * An attack fails when, for every target candidate, every part of the box is separated from all eye points by a layer
+ * of solid blocks ({@link WallGeometry#prove}).
  * In creative mode the client traces blocks only {@value #CREATIVE_BLOCK_REACH} blocks far, so there an attack is
  * judged only if the whole target box is that close. Not judged: attacks while the client may be in spectator mode
  * (also at the previous flying packet), attacks since the previous flying packet while the client's camera may have
@@ -63,16 +64,16 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
     private static final double EYE_SLACK = 1.0e-3D;
 
     /** An attack whose wall stood on one drain, waiting for the drain that confirms it. Main thread only. */
-    private static final class Proof {
+    private static final class Pending {
         final Query query;
-        /** The blocking plane for each target candidate. */
-        final long[] planes;
+        /** The walls for each target candidate. */
+        final WallGeometry.Proof[] proofs;
         /** The mark queued on the drain after the first proof, or 0 until then. */
         long mark;
 
-        Proof(Query query, long[] planes) {
+        Pending(Query query, WallGeometry.Proof[] proofs) {
             this.query = query;
-            this.planes = planes;
+            this.proofs = proofs;
         }
     }
 
@@ -107,8 +108,9 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
     private final SubCheck check = new SubCheck(CheckType.WALL_A);
     private final ConcurrentLinkedQueue<Query> queue = new ConcurrentLinkedQueue<>();
     private final AtomicInteger queued = new AtomicInteger();
-    private final ArrayDeque<Proof> proven = new ArrayDeque<>();
+    private final ArrayDeque<Pending> proven = new ArrayDeque<>();
     private final Aabb box = new Aabb();
+    private final BlockCache cache = new BlockCache();
     /** Arrival time of the last tick in which a server-set rotation (teleport, respawn) may have been applied. */
     private volatile long lastForcedNanos = NEVER;
     // The previous tick-ending flying packet (network thread).
@@ -150,23 +152,38 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
         if (target == null) {
             return;
         }
-        SelfState self = player.self();
-        double slack = (self.positionExact() ? 0.0D : SelfState.OMITTED_POSITION_RADIUS) + EYE_SLACK;
-        boolean sneakUncertain = self.sneakChangedWithin(1);
-        double lowEye = sneakUncertain || self.sneaking() ? SelfState.EYE_HEIGHT_SNEAKING : SelfState.EYE_HEIGHT;
-        double highEye = sneakUncertain || !self.sneaking() ? SelfState.EYE_HEIGHT : SelfState.EYE_HEIGHT_SNEAKING;
-        double[] eye = {self.x() - slack, self.y() + lowEye - slack, self.z() - slack,
-                self.x() + slack, self.y() + highEye + slack, self.z() + slack};
-        int n = target.branchCount();
-        double[][] targets = new double[n][];
-        for (int c = 0; c < n; c++) {
-            target.branchBox(c, box).expand(target.branchRadius(c) + Aabb.COLLISION_BORDER + AttackGeometry.NUMERIC_SLACK);
-            targets[c] = new double[]{box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ};
-        }
+        double[] eye = eyeBox(player.self());
+        double[][] targets = targetBoxes(target, box);
         queue.add(new Query(a.arrivalNanos, a.targetId, eye, targets, a.ackedSequenceAtArrival,
                 a.reachLimit != AttackResult.SURVIVAL_REACH, player.uuid(), player.name(),
                 player.latency().medianRttNanos()));
         queued.incrementAndGet();
+    }
+
+    /**
+     * Every point the attacker's eye could have been at for the mouse-over: the last reported position (within the
+     * omission radius if the packet left it out) at both eye heights while sneaking may have changed.
+     */
+    static double[] eyeBox(SelfState self) {
+        double slack = (self.positionExact() ? 0.0D : SelfState.OMITTED_POSITION_RADIUS) + EYE_SLACK;
+        boolean sneakUncertain = self.sneakChangedWithin(1);
+        double lowEye = sneakUncertain || self.sneaking() ? SelfState.EYE_HEIGHT_SNEAKING : SelfState.EYE_HEIGHT;
+        double highEye = sneakUncertain || !self.sneaking() ? SelfState.EYE_HEIGHT : SelfState.EYE_HEIGHT_SNEAKING;
+        return new double[]{self.x() - slack, self.y() + lowEye - slack, self.z() - slack,
+                self.x() + slack, self.y() + highEye + slack, self.z() + slack};
+    }
+
+    /** Each candidate box at which the client may have shown {@code target}, grown by the collision border. */
+    static double[][] targetBoxes(TrackedPlayer target, Aabb scratch) {
+        int n = target.branchCount();
+        double[][] targets = new double[n][];
+        for (int c = 0; c < n; c++) {
+            target.branchBox(c, scratch).expand(target.branchRadius(c) + Aabb.COLLISION_BORDER
+                    + AttackGeometry.NUMERIC_SLACK);
+            targets[c] = new double[]{scratch.minX, scratch.minY, scratch.minZ, scratch.maxX, scratch.maxY,
+                    scratch.maxZ};
+        }
+        return targets;
     }
 
     // ---- main thread ------------------------------------------------------------------------------------------------
@@ -181,8 +198,8 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
      */
     public void drain(BlockView blocks, long now, long serverTeleportNanos, long mark, long markDone) {
         CheckSettings s = config.get().get(CheckType.WALL_A);
-        for (Iterator<Proof> it = proven.iterator(); it.hasNext(); ) {
-            Proof p = it.next();
+        for (Iterator<Pending> it = proven.iterator(); it.hasNext(); ) {
+            Pending p = it.next();
             if (p.mark == 0) {
                 // The server handed every block change made before the first proof to the network at the end of that
                 // tick, so before this mark.
@@ -231,10 +248,11 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
         proven.clear();
     }
 
-    /** First look: passes the attack, or holds it as a proof for {@link #confirm} on a later drain. */
+    /** First look: passes the attack, or holds it for {@link #confirm} on a later drain. */
     private void judge(CheckSettings s, Query q, BlockView blocks) {
-        long[] planes = new long[q.targets.length];
-        for (int c = 0; c < planes.length; c++) {
+        BlockView cached = cache.reset(blocks);
+        WallGeometry.Proof[] proofs = new WallGeometry.Proof[q.targets.length];
+        for (int c = 0; c < proofs.length; c++) {
             double[] target = q.targets[c];
             if (q.creative && WallGeometry.maxDistance(q.eye, target) >= CREATIVE_BLOCK_REACH) {
                 // The client's block trace may have ended before the wall.
@@ -242,31 +260,40 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
                 check.pass(s);
                 return;
             }
-            planes[c] = WallGeometry.blockingPlane(q.eye, target, blocks, q.ackedSequence);
-            if (planes[c] == WallGeometry.NONE) {
+            proofs[c] = WallGeometry.prove(q.eye, target,
+                    (eye, part) -> WallGeometry.blockingPlane(eye, part, cached, q.ackedSequence), true);
+            if (proofs[c] == null) {
                 judged++;
                 check.pass(s);
                 return;
             }
         }
         if (proven.size() < MAX_QUEUED) {
-            proven.add(new Proof(q, planes));
+            proven.add(new Pending(q, proofs));
         }
     }
 
     /** Fails the attack if every wall of its proof still stands, with every block change before the proof known. */
-    private void confirm(CheckSettings s, Proof p, BlockView blocks) {
+    private void confirm(CheckSettings s, Pending p, BlockView blocks) {
         judged++;
         Query q = p.query;
-        for (int c = 0; c < p.planes.length; c++) {
-            if (!WallGeometry.holds(q.eye, q.targets[c], p.planes[c], blocks, q.ackedSequence)) {
+        BlockView cached = cache.reset(blocks);
+        for (WallGeometry.Proof proof : p.proofs) {
+            if (!WallGeometry.holds(q.eye, proof, cached, q.ackedSequence)) {
                 check.pass(s);
                 return;
             }
         }
+        WallGeometry.Proof last = p.proofs[p.proofs.length - 1];
         check.fail(q.player, q.name, q.pingNanos, s, sink, 1.0D, String.format(
-                "attack #%d through a solid wall: every line of sight crosses the full blocks at %s",
-                q.targetId, WallGeometry.describe(p.planes[p.planes.length - 1])));
+                "attack #%d through a solid wall: every line of sight crosses the full blocks at %s%s",
+                q.targetId, WallGeometry.describe(last.codes[0]),
+                last.size > 1 ? " and " + (last.size - 1) + " more planes" : ""));
+    }
+
+    /** Calls passed on to the platform's block view (after the per-attack cache). */
+    public long blockLookups() {
+        return cache.lookups();
     }
 
     // ---- counters (main thread) -------------------------------------------------------------------------------------

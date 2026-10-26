@@ -20,6 +20,7 @@ import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
+import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.shield.PlayerEntities;
 import com.rajozost.anticheat.core.shield.Pseudonyms;
@@ -47,6 +48,9 @@ public final class Session {
     private volatile TimerChecks timerChecks;
     private volatile KillAuraChecks killAuraChecks;
     private volatile WallChecks wallChecks;
+    private volatile EntityWallChecks entityWallChecks;
+    /** Until when the server last saw no non-player entity near the eye ({@link PlayerObstacles}). */
+    private volatile long entitiesClearUntil = Long.MIN_VALUE;
     private volatile LagChecks lagChecks;
     private volatile InventoryChecks inventoryChecks;
     private volatile VelocityChecks velocityChecks;
@@ -132,6 +136,23 @@ public final class Session {
 
     void setWallChecks(WallChecks checks) {
         this.wallChecks = checks;
+    }
+
+    /** WallB on this connection (judged on the network thread), or null when the client is not a native 1.8 client. */
+    public EntityWallChecks entityWallChecks() {
+        return entityWallChecks;
+    }
+
+    void setEntityWallChecks(EntityWallChecks checks) {
+        this.entityWallChecks = checks;
+    }
+
+    long entitiesClearUntil() {
+        return entitiesClearUntil;
+    }
+
+    void setEntitiesClearUntil(long nanos) {
+        this.entitiesClearUntil = nanos;
     }
 
     /** BacktrackA, FakeLagA and BlinkA on this connection, or null when the client is not a native 1.8 client. */

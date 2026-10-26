@@ -16,6 +16,7 @@ import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
+import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
@@ -302,6 +303,12 @@ final class Diagnostics implements CommandExecutor {
         if (walls != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" WallA %d judged, %d failed / %d flags (buffer %.2f)",
                     walls.judged(), walls.failures(), walls.violations(), walls.buffer()));
+        }
+        EntityWallChecks entityWalls = session.entityWallChecks();
+        if (entityWalls != null) {
+            sender.sendMessage(ChatColor.GRAY + String.format(" WallB %d judged (%d with the eye in a player), "
+                            + "%d failed / %d flags (buffer %.2f)", entityWalls.judged(), entityWalls.eyeInside(),
+                    entityWalls.failures(), entityWalls.violations(), entityWalls.buffer()));
         }
     }
 

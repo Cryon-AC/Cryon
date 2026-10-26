@@ -2,11 +2,16 @@ package com.rajozost.anticheat.core.check.wall;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Random;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class WallGeometryTest {
@@ -132,5 +137,122 @@ class WallGeometryTest {
         double[] b = {3, 0, 0, 4, 1, 1};
         assertEquals(Math.sqrt(16 + 1 + 1), WallGeometry.maxDistance(a, b), 1e-12);
         assertEquals(Math.sqrt(16 + 1 + 1), WallGeometry.maxDistance(b, a), 1e-12);
+    }
+
+    private WallGeometry.Proof prove(double[] eye, double[] target) {
+        return WallGeometry.prove(eye, target, (e, part) -> WallGeometry.blockingPlane(e, part, view, 0L), true);
+    }
+
+    @Test
+    void cornerAroundTheTargetIsProven() {
+        // The target stands in the corner of a room; the attacker looks at the corner from outside.
+        fill(2, 62, -3, 2, 68, 2);
+        fill(-3, 62, 2, 2, 68, 2);
+        assertNotNull(prove(eye(0.5, 64, -1.5), player(3.5, 64, 3.5)));
+        assertNotNull(prove(eye(-1.5, 64, 0.5), player(3.5, 64, 3.5)));
+    }
+
+    @Test
+    void aRealGapStaysUnproven() {
+        for (int i = -3; i <= 7; i++) {
+            fill(i, 62, 4 - i, i, 68, 4 - i);
+        }
+        // A hole in the staircase right on the line of sight.
+        solid.remove(key(2, 65, 2));
+        solid.remove(key(2, 64, 2));
+        assertNull(prove(eye(0.5, 64, 0.5), player(3.5, 64, 3.5)));
+    }
+
+    /**
+     * Soundness: on random rubble between the players, every proof found must hold for sampled lines of sight (each
+     * line from an eye point to where it enters the target box enters a solid block first).
+     */
+    @Test
+    void randomRubbleProofsHoldForSampledLines() {
+        Random random = new Random(189L);
+        int proven = 0;
+        int onlyByParts = 0;
+        for (int round = 0; round < 1500; round++) {
+            solid.clear();
+            double density = 0.3D + random.nextDouble() * 0.7D;
+            for (int x = 1; x <= 3; x++) {
+                for (int y = 62; y <= 68; y++) {
+                    for (int z = -3; z <= 5; z++) {
+                        if (random.nextDouble() < density) {
+                            solid.add(key(x, y, z));
+                        }
+                    }
+                }
+            }
+            double[] eye = eye(0.5 + random.nextDouble() * 0.4D, 64, 0.5 + random.nextDouble() * 0.4D);
+            double[] target = player(4.5 + random.nextDouble(), 63.5D + random.nextDouble(),
+                    -1.0D + random.nextDouble() * 3.0D);
+            WallGeometry.Proof proof = prove(eye, target);
+            if (proof == null) {
+                continue;
+            }
+            proven++;
+            if (WallGeometry.blockingPlane(eye, target, view, 0L) == WallGeometry.NONE) {
+                onlyByParts++;
+            }
+            for (int sample = 0; sample < 400; sample++) {
+                double[] e = new double[3];
+                double[] p = new double[3];
+                for (int a = 0; a < 3; a++) {
+                    double u = sample < 64 ? ((sample >> a) & 1) : random.nextDouble();
+                    double v = sample < 64 ? ((sample >> (a + 3)) & 1) : random.nextDouble();
+                    e[a] = eye[a] + u * (eye[a + 3] - eye[a]);
+                    p[a] = target[a] + v * (target[a + 3] - target[a]);
+                }
+                double entry = entry(e, p, target);
+                assertTrue(blockBefore(e, p, entry), "round " + round + " sample " + sample);
+            }
+        }
+        System.out.println("rubble: proven " + proven + ", only by parts " + onlyByParts);
+        assertTrue(proven > 100, "proven " + proven);
+        assertTrue(onlyByParts > 0, "parts never needed");
+    }
+
+    /** Ray parameter (0..1 along e to p) where the line enters {@code box}. */
+    private static double entry(double[] e, double[] p, double[] box) {
+        double t0 = 0.0D;
+        for (int a = 0; a < 3; a++) {
+            double d = p[a] - e[a];
+            if (d != 0.0D) {
+                double ta = ((d > 0 ? box[a] : box[a + 3]) - e[a]) / d;
+                t0 = Math.max(t0, ta);
+            }
+        }
+        return t0;
+    }
+
+    /** True if the line from e to p enters a solid block before parameter {@code limit}. */
+    private boolean blockBefore(double[] e, double[] p, double limit) {
+        List<int[]> blocks = new ArrayList<>();
+        for (Long k : solid) {
+            blocks.add(new int[]{(int) (k >> 42 << 43 >> 43), (int) ((k >> 21 & 0x1FFFFF) << 43 >> 43),
+                    (int) ((k & 0x1FFFFF) << 43 >> 43)});
+        }
+        for (int[] b : blocks) {
+            double t0 = 0.0D;
+            double t1 = limit;
+            boolean hit = true;
+            for (int a = 0; a < 3 && hit; a++) {
+                double d = p[a] - e[a];
+                if (d == 0.0D) {
+                    hit = e[a] >= b[a] && e[a] <= b[a] + 1;
+                } else {
+                    double ta = (b[a] - e[a]) / d;
+                    double tb = (b[a] + 1 - e[a]) / d;
+                    t0 = Math.max(t0, Math.min(ta, tb));
+                    t1 = Math.min(t1, Math.max(ta, tb));
+                    hit = t0 <= t1;
+                }
+            }
+            if (hit && t0 < limit) {
+                return true;
+            }
+        }
+        return false;
     }
 }

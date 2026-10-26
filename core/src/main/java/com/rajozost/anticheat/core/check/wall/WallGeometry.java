@@ -1,29 +1,110 @@
 package com.rajozost.anticheat.core.check.wall;
 
+import java.util.Arrays;
+
 /**
- * Proves that a wall separates the attacker's eye from a target box, independent of where the attacker looked.
+ * Proves that something separates the attacker's eye from a target box, independent of where the attacker looked.
  *
  * <p>Vanilla {@code EntityRenderer.getMouseOver} selects an entity only if the look ray enters its box (grown by the
  * collision border) strictly before the first block the ray hits ({@code World.rayTraceBlocks}, which visits every
- * block along the ray up to the block reach). A full cube is hit where the ray enters it.
+ * block along the ray up to the block reach) and strictly before every other entity box it enters. A full cube is hit
+ * where the ray enters it.
  *
- * <p>Take an axis-aligned plane at a whole block coordinate with every possible eye point on one side and the whole
- * target box on the other. Every straight line from an eye point to the box crosses the plane inside a rectangle that
- * follows from the two boxes. If every block of the layer just beyond the plane is solid across that rectangle, any
- * look ray that could reach the box enters a solid block at the plane first, at most as far as the box: no rotation
- * hits the target. One layer of solid blocks is enough; walls with gaps, corners or diagonal shapes are not proven
- * (no flag).
+ * <p>Take an axis-aligned plane with every possible eye point on one side and the whole target box on the other.
+ * Every straight line from an eye point to the box crosses the plane inside a rectangle that follows from the two
+ * boxes. If that rectangle lies inside something the ray stops at (a layer of solid blocks just beyond a whole-block
+ * plane, or another player's box), any look ray that could reach the box stops there first: no rotation hits the
+ * target.
+ *
+ * <p>One plane rarely covers a corner, a staircase or a wall of mixed heights. {@link #prove} therefore splits the
+ * target box into parts until each part has a plane of its own: a ray that reaches the target enters it through some
+ * part, and the line to that entry point is stopped before it. Real gaps stay unproven (no flag).
  */
 final class WallGeometry {
 
     /** Largest number of blocks checked on one plane; bigger rectangles are not proven. */
     static final int MAX_LAYER_BLOCKS = 64;
+    /** Largest number of parts tried per target box (each try is one {@link Blocker} call). */
+    static final int MAX_TRIES = 64;
+    /** A part is not split below this size on its longest axis. */
+    static final double MIN_PART = 0.1D;
     /** Grows the crossing rectangle for float error, so edge-touching lines are covered. */
     private static final double EPSILON = 1.0e-4D;
     /** No blocking plane. */
     static final long NONE = Long.MIN_VALUE;
 
+    /** Finds what stops every line from the eye box to one part of the target, as a code, or {@link #NONE}. */
+    interface Blocker {
+        long block(double[] eye, double[] part);
+    }
+
+    /** Target parts and, for each, the code of what stops the lines to it. */
+    static final class Proof {
+        double[][] parts = new double[4][];
+        long[] codes = new long[4];
+        int size;
+
+        void add(double[] part, long code) {
+            if (size == parts.length) {
+                parts = Arrays.copyOf(parts, size * 2);
+                codes = Arrays.copyOf(codes, size * 2);
+            }
+            parts[size] = part;
+            codes[size] = code;
+            size++;
+        }
+    }
+
     private WallGeometry() {
+    }
+
+    /**
+     * Splits {@code target} until {@code blocker} stops the lines to every part, within {@link #MAX_TRIES}. Returns the
+     * proof, or null. {@code grid} splits at whole block coordinates where it can (walls follow the block grid).
+     */
+    static Proof prove(double[] eye, double[] target, Blocker blocker, boolean grid) {
+        Proof proof = new Proof();
+        int[] tries = {0};
+        return prove(eye, target, blocker, grid, proof, tries) ? proof : null;
+    }
+
+    private static boolean prove(double[] eye, double[] part, Blocker blocker, boolean grid, Proof proof,
+                                 int[] tries) {
+        if (tries[0]++ >= MAX_TRIES) {
+            return false;
+        }
+        long code = blocker.block(eye, part);
+        if (code != NONE) {
+            proof.add(part, code);
+            return true;
+        }
+        int axis = 0;
+        for (int a = 1; a < 3; a++) {
+            if (part[a + 3] - part[a] > part[axis + 3] - part[axis]) {
+                axis = a;
+            }
+        }
+        double min = part[axis];
+        double max = part[axis + 3];
+        if (max - min < 2.0D * MIN_PART) {
+            return false;
+        }
+        double at = (min + max) * 0.5D;
+        if (grid) {
+            // The whole coordinate inside the part nearest its middle, if one leaves both halves big enough.
+            double whole = Math.rint(at);
+            if (whole - min < MIN_PART || max - whole < MIN_PART) {
+                whole = whole < at ? whole + 1.0D : whole - 1.0D;
+            }
+            if (whole - min >= MIN_PART && max - whole >= MIN_PART) {
+                at = whole;
+            }
+        }
+        double[] low = part.clone();
+        low[axis + 3] = at;
+        double[] high = part.clone();
+        high[axis] = at;
+        return prove(eye, low, blocker, grid, proof, tries) && prove(eye, high, blocker, grid, proof, tries);
     }
 
     /**
@@ -60,6 +141,16 @@ final class WallGeometry {
         return layerSolid(eye, target, code / 2, k, (code & 1) != 0 ? k : k - 1, blocks, ackedSequence);
     }
 
+    /** True if every part of a block proof still has its solid layer. */
+    static boolean holds(double[] eye, Proof proof, BlockView blocks, long ackedSequence) {
+        for (int i = 0; i < proof.size; i++) {
+            if (!holds(eye, proof.parts[i], proof.codes[i], blocks, ackedSequence)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     static long encode(int axis, boolean positive, int plane) {
         return ((long) plane << 8) | (axis * 2 + (positive ? 1 : 0));
     }
@@ -80,13 +171,72 @@ final class WallGeometry {
         return "xyz".charAt(code / 2) + "=" + coordinate + ((code & 1) != 0 ? " (+)" : " (-)");
     }
 
+    /**
+     * True if every line from {@code eye} to {@code target} crosses plane {@code k} on {@code axis} inside
+     * {@code cover} on the other two axes. The caller makes sure the plane lies between the boxes.
+     */
+    static boolean crossesInside(double[] eye, double[] target, int axis, double k, double[] cover) {
+        double tMin = crossing(eye, target, axis, k, false);
+        double tMax = crossing(eye, target, axis, k, true);
+        int b = (axis + 1) % 3;
+        int c = (axis + 2) % 3;
+        return crossMin(eye, target, b, tMin, tMax) - EPSILON >= cover[b]
+                && crossMax(eye, target, b, tMin, tMax) + EPSILON <= cover[b + 3]
+                && crossMin(eye, target, c, tMin, tMax) - EPSILON >= cover[c]
+                && crossMax(eye, target, c, tMin, tMax) + EPSILON <= cover[c + 3];
+    }
+
     /** True if every block of layer {@code layer} along {@code axis} is solid where lines cross plane {@code k}. */
     private static boolean layerSolid(double[] eye, double[] target, int axis, int k, int layer, BlockView blocks,
                                       long ackedSequence) {
-        // Crossing parameter t = (k - e) / (p - e) along the axis; monotonic in e and p, so its extremes are at the
-        // corners of the two intervals.
-        double tMin = Double.POSITIVE_INFINITY;
-        double tMax = Double.NEGATIVE_INFINITY;
+        double tMin = crossing(eye, target, axis, k, false);
+        double tMax = crossing(eye, target, axis, k, true);
+        int b = (axis + 1) % 3;
+        int c = (axis + 2) % 3;
+        int b0 = (int) Math.floor(crossMin(eye, target, b, tMin, tMax) - EPSILON);
+        int b1 = (int) Math.floor(crossMax(eye, target, b, tMin, tMax) + EPSILON);
+        int c0 = (int) Math.floor(crossMin(eye, target, c, tMin, tMax) - EPSILON);
+        int c1 = (int) Math.floor(crossMax(eye, target, c, tMin, tMax) + EPSILON);
+        if ((long) (b1 - b0 + 1) * (c1 - c0 + 1) > MAX_LAYER_BLOCKS) {
+            return false;
+        }
+        int x = 0;
+        int y = 0;
+        int z = 0;
+        for (int u = b0; u <= b1; u++) {
+            for (int v = c0; v <= c1; v++) {
+                // Coordinates by axis: layer on the plane's axis, u on b, v on c.
+                switch (axis) {
+                    case 0:
+                        x = layer;
+                        y = u;
+                        z = v;
+                        break;
+                    case 1:
+                        x = v;
+                        y = layer;
+                        z = u;
+                        break;
+                    default:
+                        x = u;
+                        y = v;
+                        z = layer;
+                        break;
+                }
+                if (!blocks.solid(x, y, z, ackedSequence)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Smallest ({@code max} false) or largest crossing parameter t = (k - e) / (p - e) along {@code axis} over every
+     * eye point e and target point p. Monotonic in e and p, so the extremes are at the corners of the two intervals.
+     */
+    private static double crossing(double[] eye, double[] target, int axis, double k, boolean max) {
+        double best = max ? Double.NEGATIVE_INFINITY : Double.POSITIVE_INFINITY;
         for (int i = 0; i < 2; i++) {
             double e = eye[axis + 3 * i];
             for (int j = 0; j < 2; j++) {
@@ -99,31 +249,10 @@ final class WallGeometry {
                     t = (k - e) / (p - e);
                 }
                 t = Math.max(0.0D, Math.min(1.0D, t));
-                tMin = Math.min(tMin, t);
-                tMax = Math.max(tMax, t);
+                best = max ? Math.max(best, t) : Math.min(best, t);
             }
         }
-        int b = (axis + 1) % 3;
-        int c = (axis + 2) % 3;
-        int b0 = (int) Math.floor(crossMin(eye, target, b, tMin, tMax) - EPSILON);
-        int b1 = (int) Math.floor(crossMax(eye, target, b, tMin, tMax) + EPSILON);
-        int c0 = (int) Math.floor(crossMin(eye, target, c, tMin, tMax) - EPSILON);
-        int c1 = (int) Math.floor(crossMax(eye, target, c, tMin, tMax) + EPSILON);
-        if ((long) (b1 - b0 + 1) * (c1 - c0 + 1) > MAX_LAYER_BLOCKS) {
-            return false;
-        }
-        int[] xyz = new int[3];
-        xyz[axis] = layer;
-        for (int u = b0; u <= b1; u++) {
-            xyz[b] = u;
-            for (int v = c0; v <= c1; v++) {
-                xyz[c] = v;
-                if (!blocks.solid(xyz[0], xyz[1], xyz[2], ackedSequence)) {
-                    return false;
-                }
-            }
-        }
-        return true;
+        return best;
     }
 
     /** Smallest coordinate on {@code axis} of a crossing point: (1 - t) * eyeMin + t * targetMin over t. */

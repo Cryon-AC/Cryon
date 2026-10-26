@@ -15,6 +15,7 @@ import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
+import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
@@ -37,7 +38,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * not fail a single attack in any check (any failure is a model bug, never a threshold to raise); cheat traces must
  * raise violations in their expected checks, and fail no attack at all in a Reach/Hitbox check listed as {@code !ID}
  * (the hits must not be blamed on the wrong cheat). Only the timer traces used a timer, so no other trace may fail a timer
- * check. WallA needs the world's blocks, which traces do not carry, so it is not replayed. Traces labelled
+ * check. WallA needs the world's blocks, which traces do not carry, so it is not replayed; WallB is, with every other
+ * player counting as cover (traces carry no deaths, game modes or mobs). Traces labelled
  * {@code pending} use a cheat no check can judge (FakeLag with a constant delay looks like real ping): they must
  * replay cleanly and may not fail a timer check, but other failures are allowed as the cheat may explain them.
  */
@@ -99,6 +101,8 @@ class CorpusTest {
         KnockbackDelayChecks knockbackDelay = new KnockbackDelayChecks(CheckConfig::defaults, v -> { });
         KnockbackDisplaceChecks knockbackDisplace = new KnockbackDisplaceChecks(CheckConfig::defaults, v -> { });
         FastBreakChecks fastBreak = new FastBreakChecks(CheckConfig::defaults, v -> { });
+        // Traces carry no deaths, game modes or mobs: every other player counts as cover.
+        EntityWallChecks entityWalls = new EntityWallChecks(CheckConfig::defaults, v -> { });
         int[] notOk = new int[1];
         int[] cancelled = new int[1];
         boolean[] stateKnown = new boolean[1];
@@ -143,6 +147,8 @@ class CorpusTest {
             ctx.addDigListener(fastBreak);
             ctx.addTickListener(fastBreak);
             ctx.addMotionListener(fastBreak);
+            ctx.addAttackListener(entityWalls);
+            ctx.addTickListener(entityWalls);
             reader.replay(new ConnectionEventsTee(ctx, new NoOpConnectionEvents() {
                 @Override
                 public void clientAttack(long nanos, int entityId) {
@@ -198,6 +204,9 @@ class CorpusTest {
             } else if (FastBreakChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d breaks, max x%.2f)", t.id(), fastBreak.failures(),
                         fastBreak.violations(), fastBreak.judged(), fastBreak.maxSpeed()));
+            } else if (t == CheckType.WALL_B) {
+                summary.append(String.format(" %s %d/%d (%d judged, %d eye in a player)", t.id(),
+                        entityWalls.failures(), entityWalls.violations(), entityWalls.judged(), entityWalls.eyeInside()));
             } else if (t != CheckType.WALL_A) {
                 summary.append(String.format(" %s %d/%d", t.id(), checks.failedAttacks(t), checks.violations(t)));
             }
@@ -228,6 +237,7 @@ class CorpusTest {
                         : KnockbackDelayChecks.judges(t) ? knockbackDelay.failures(t)
                         : KnockbackDisplaceChecks.judges(t) ? knockbackDisplace.failures(t)
                         : FastBreakChecks.judges(t) ? fastBreak.failures()
+                        : t == CheckType.WALL_B ? entityWalls.failures()
                         : AutoClickerChecks.judges(t) ? clicker.failures(t) : checks.failedAttacks(t);
                 assertEquals(0, failed, t.id() + " failed legit play");
             }
@@ -251,6 +261,7 @@ class CorpusTest {
                         : KnockbackDelayChecks.judges(t) ? knockbackDelay.violations(t)
                         : KnockbackDisplaceChecks.judges(t) ? knockbackDisplace.violations(t)
                         : FastBreakChecks.judges(t) ? fastBreak.violations()
+                        : t == CheckType.WALL_B ? entityWalls.violations()
                         : AutoClickerChecks.judges(t) ? clicker.violations(t) : checks.violations(t);
                 assertTrue(raised > 0, t.id() + " raised no violation");
             }

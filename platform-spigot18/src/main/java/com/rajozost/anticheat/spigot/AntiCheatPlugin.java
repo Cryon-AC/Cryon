@@ -41,7 +41,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
             }
         }, 1L, 1L);
         // WallA needs blocks, which only the main thread may read.
-        walls = new WallService(this, sessions);
+        walls = new WallService(this, sessions, checks.obstacles());
         walls.start();
 
         getServer().getPluginManager().registerEvents(new SwordBlockFix(checks), this);
@@ -54,7 +54,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
         if (command != null) {
             command.setExecutor(diagnostics);
         }
-        getLogger().info("Checks active: ReachA, ReachB, HitboxA, HitboxB, KillAuraA, KillAuraB, KillAuraD, WallA, TimerA, "
+        getLogger().info("Checks active: ReachA, ReachB, HitboxA, HitboxB, KillAuraA, KillAuraB, KillAuraD, WallA, WallB, TimerA, "
                 + "TimerB, BacktrackA, FakeLagA, FakeLagB, BlinkA, VelocityA, VelocityB, VelocityC, AutoClickerA, AutoClickerB, AutoClickerC, InventoryWalkA, KeepSprintA, KeepSprintB, NoSlowA, KnockbackDelayA, KnockbackDelayB, KnockbackDisplaceA, KnockbackDisplaceB, FastBreakA (alerts only, nothing is punished). "
                 + "Anti-ESP: " + checks.shield() + ". Sword block fix: " + checks.swordBlockFix() + ".");
     }
