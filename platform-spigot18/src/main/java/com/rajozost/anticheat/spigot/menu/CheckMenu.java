@@ -798,7 +798,7 @@ public final class CheckMenu implements Listener {
             case EFFECTS:
                 return "Skjul andre spilleres potion-effekter.";
             case EQUIPMENT:
-                return "Fjern holdbarhed og enchants fra andres udstyr.";
+                return "Fjern holdbarhed og enchants fra andres udstyr (glint bliver).";
             case NAMES:
                 return "Erstat andre spilleres navne med pseudonymer.";
             case SHOW_REAL_NAME_IN_TAB:

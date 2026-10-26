@@ -36,4 +36,10 @@ class EquipmentSpoofTest {
         assertFalse(EquipmentSpoof.keepDisplayTag("Lore"));
     }
 
+    @Test
+    void enchantedGearKeepsOnlyTheGlint() {
+        assertTrue(EquipmentSpoof.glint(true));
+        assertFalse(EquipmentSpoof.glint(false));
+        assertFalse(EquipmentSpoof.keepRootTag(EquipmentSpoof.ENCH));
+    }
 }

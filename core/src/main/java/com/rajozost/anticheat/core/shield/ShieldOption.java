@@ -10,7 +10,7 @@ public enum ShieldOption {
     HEALTH("health", true, "Fake health and absorption of other players"),
     /** Other players' potion effects are not sent, and their potion particle color (7, 8) is cleared. */
     EFFECTS("effects", true, "Hide other players' potion effects"),
-    /** Other players' armor and held item lose durability, enchantments (and their glint), names and lore. */
+    /** Other players' armor and held item lose durability, enchantments (the glint stays), names and lore. */
     EQUIPMENT("equipment", true, "Strip durability and enchantments of others' gear"),
     /** Other players get a per-viewer pseudonym instead of their name (applies to viewers who join afterwards). */
     NAMES("names", false, "Replace other players' names with pseudonyms"),

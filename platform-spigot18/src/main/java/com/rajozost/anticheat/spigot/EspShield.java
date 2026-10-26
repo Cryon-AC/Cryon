@@ -7,6 +7,8 @@ import com.github.retrooper.packetevents.protocol.entity.data.EntityDataType;
 import com.github.retrooper.packetevents.protocol.item.ItemStack;
 import com.github.retrooper.packetevents.protocol.nbt.NBT;
 import com.github.retrooper.packetevents.protocol.nbt.NBTCompound;
+import com.github.retrooper.packetevents.protocol.nbt.NBTList;
+import com.github.retrooper.packetevents.protocol.nbt.NBTType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
 import com.github.retrooper.packetevents.protocol.player.Equipment;
@@ -238,6 +240,10 @@ final class EspShield {
                 if (EquipmentSpoof.keepRootTag(e.getKey())) {
                     stripped.setTag(e.getKey(), e.getValue().copy());
                 }
+            }
+            NBT ench = tag.getTagOrNull(EquipmentSpoof.ENCH);
+            if (EquipmentSpoof.glint(ench != null && ench.getType() == NBTType.LIST)) {
+                stripped.setTag(EquipmentSpoof.ENCH, NBTList.createCompoundList());
             }
             NBTCompound display = tag.getCompoundTagOrNull(EquipmentSpoof.DISPLAY);
             if (display != null) {

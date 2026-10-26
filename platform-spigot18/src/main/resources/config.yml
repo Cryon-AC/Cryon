@@ -292,7 +292,8 @@ anti-esp:
   health: true
   # Others' potion effects are not sent and their potion particles are cleared (others' particles disappear).
   effects: true
-  # Others' armor and held item: durability, enchantments (glint too), names, lore and attributes are removed.
+  # Others' armor and held item: durability, enchantments, names, lore and attributes are removed. Enchanted gear
+  # keeps its glint (an empty enchantment list: no enchantment or level is sent).
   # Item type, variants (wool color, potion type), dyed leather color, skull skins and banner patterns stay.
   equipment: true
   # Other players are shown under a per-viewer pseudonym (nametag, tab list, teams and scores are kept consistent).
