@@ -130,7 +130,7 @@ class KnockbackDelayChecksTest {
 
     @Test
     void shortHoldsFailOnlyKnockbackDelayB() {
-        for (long delay : new long[]{25, 40}) {
+        for (long delay : new long[]{12, 18}) {
             Random rnd = new Random(delay);
             Wire w = new Wire(20, 20);
             knockbacks(w, 40_000, rnd);

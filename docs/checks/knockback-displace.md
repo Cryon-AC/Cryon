@@ -20,7 +20,7 @@ A hit **fails** when:
 | Condition | Why |
 |---|---|
 | The yaw at the hit turned at least `margin` degrees away from the tick before **and** at least as far back in the hit's tick | a one-packet flick around the hit |
-| The net turn over the two ticks is at most half of that | it came back (a fast turn onto the target does not) |
+| The net turn over the two ticks is at most 3/4 of that | it came back (a fast turn onto the target does not) |
 | The ray along the flicked yaw misses the target, another legitimate ray (the yaw after) hits | a vanilla client aims along the flicked yaw, so it could not have hit with it |
 
 Ticks in which the server may have set the rotation (`S08`, respawn) or the camera was on another entity are skipped.
@@ -33,15 +33,15 @@ Vape v4 HitFlick (Angle 0-360, Flick delay 0-2000 ms, Randomize offset, Strafe i
 hit's tick: it turns the yaw 2-3 ticks before the hit (with a sprint reset in between), holds it and returns in the
 hit's tick. KnockbackDisplaceA compares with the tick before, which already has the turned yaw, so it never fired.
 
-KnockbackDisplaceB walks back from the hit while the yaw stays within 20 deg of the hit's yaw (at most 10 ticks) and
+KnockbackDisplaceB walks back from the hit while the yaw stays within 20 deg of the hit's yaw (at most 5 ticks) and
 takes the first yaw further back as the yaw before the flick. The three conditions above then apply unchanged. A
-flick held 1 tick is KnockbackDisplaceA's, one held 2-10 ticks KnockbackDisplaceB's. Same buffer and defaults
-(threshold 2.5, decay 0.05, margin 40).
+flick held 1 tick is KnockbackDisplaceA's, one held 2-5 ticks KnockbackDisplaceB's. Same buffer and defaults
+(threshold 2.5, decay 0.05, margin 38).
 
 ## Buffer
 
 A failure adds `1 + min(1, (flick - margin) / 45)`, a passed hit removes `decay`. Defaults: threshold 2.5, decay 0.05,
-margin 40 degrees. With cooldown 1000 ms and 10 hits/s about every 10th hit is displaced: two in a row confirm.
+margin 38 degrees. With cooldown 1000 ms and 10 hits/s about every 10th hit is displaced: two in a row confirm.
 
 ## Measured
 
@@ -53,7 +53,9 @@ margin 40 degrees. With cooldown 1000 ms and 10 hits/s about every 10th hit is d
 | all corpus traces | 14,066 | 56.2 deg (ray hit) | 37.7 deg |
 | velocity traces 2026-10-22 | 7,879 | 3.8 deg | 1.8 deg |
 
-The one legit flick of 37.7 deg away and 44.6 deg back (net 6.9) is why `margin` is 40, not 30.
+The one legit flick of 37.7 deg away and 44.6 deg back (net 6.9) is why `margin` is 38 (strict default, 2026-10-25;
+was 40). The same day the return share went from 1/2 to 3/4 and the longest hold from 10 to 5 ticks (see below): the legit
+maximum stayed 37.7 deg over all 43 legit traces. An existing `config.yml` with margin 40 is migrated to 38.
 
 Synthetic (`KnockbackDisplaceChecksTest`, target 2 blocks ahead): angles 45, 60, 90 and 180 on every hit fail every
 hit; 70 deg on every 4th hit is confirmed; vanilla aiming jitter, a fast 60 deg/tick turn onto the target and a 35 deg
@@ -70,6 +72,14 @@ Vape v4 HitFlick (Bravo1, 2026-10-25, corpus), failures / confirmed:
 
 KnockbackDisplaceB has 0 failures on every legit trace in the corpus and in `/mnt/project-files/traces`.
 
+## Legit hitflick (2026-10-26)
+
+A legit player can do the same by hand: look away, then snap onto the target and click within one tick. The 1.8.9
+client picks the target from the crosshair of the current frame, while the server knocks back along the yaw of the last
+flying packet. delta002 doing this on purpose (`legit-hitflick-delta002`, 15 judged hits) failed KnockbackDisplaceB 4
+times with the yaw held away 6, 8, 6 and 6 ticks (55-89 deg). Vape holds 2-5 ticks (2-3 almost always, 5 at most in
+159 failed hits), so the longest hold is now 5 ticks: 0 failures on that trace, the Vape traces unchanged.
+
 ## Known false-positive risks
 
 - A legit flick of 40+ deg away and back within two ticks around a hit while the flicked ray misses (the closest seen
@@ -78,7 +88,9 @@ KnockbackDisplaceB has 0 failures on every legit trace in the corpus and in `/mn
 ## Not detected
 
 - Angles under `margin` (Slinky's minimum is 45; Vape Angle under ~40 or near 360).
-- A flick held more than 10 ticks (~500 ms) before the hit.
+- A flick held more than 5 ticks before the hit.
+- A legit hitflick that looks away only 2-5 ticks before snapping back onto the target by 38+ deg and clicking in
+  the same tick (delta002 held 6-8 ticks).
 - A displaced yaw whose ray still hits the target (very close targets with small angles); its knockback barely
   changes.
 

@@ -76,7 +76,7 @@ public final class CheckConfig {
      * KnockbackDisplaceA judges every hit: decay is per passed hit, margin is the smallest flick in degrees that
      * fails. See {@code docs/checks/knockback-displace.md}.
      */
-    public static final CheckSettings KNOCKBACK_DISPLACE_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 40.0D);
+    public static final CheckSettings KNOCKBACK_DISPLACE_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 38.0D);
 
     /**
      * FastBreakA judges every timed break: decay is per break that passed, margin the share faster than vanilla that
@@ -86,7 +86,7 @@ public final class CheckConfig {
     public static final CheckSettings FASTBREAK_A_SETTINGS = new CheckSettings(true, true, 2.05D, 0.1D, 0.0D);
 
     /** KnockbackDisplaceB: as KnockbackDisplaceA, for a turned yaw held 2-10 ticks before the hit. */
-    public static final CheckSettings KNOCKBACK_DISPLACE_B_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 40.0D);
+    public static final CheckSettings KNOCKBACK_DISPLACE_B_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 38.0D);
 
     private final Map<CheckType, CheckSettings> settings;
 

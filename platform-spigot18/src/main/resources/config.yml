@@ -215,8 +215,8 @@ checks:
     margin: 0.0
   # KnockbackDelayA: the server writes a transaction right before and right after the player's own knockback (S12).
   # A client that holds every inbound packet from the knockback on (Knockback Delay) answers the second one late while
-  # it keeps ticking. A knockback after which the answers were held 50 ms + `margin` with smooth ticks is "held"; it
-  # fails once 3 of the last 10 knockbacks were held and that share is 5x the connection's own rate of such holds.
+  # it keeps ticking. A knockback after which the answers were held 21 ms + `margin` with smooth ticks is "held"; it
+  # fails once 3 of the last 10 knockbacks were held and that share is 2x the connection's own rate of such holds.
   # A knockback that was not held removes `decay`. See docs/checks/knockback-delay.md.
   KnockbackDelayA:  # held its own knockback back
     enabled: true
@@ -224,9 +224,9 @@ checks:
     threshold: 2.5
     decay: 0.25
     margin: 0.0
-  # KnockbackDelayB: short holds (Slinky Max delay 25 ms) hide in one knockback's jitter but not in ten. A knockback
-  # held 15 ms + `margin` with smooth ticks is "slowed"; it fails once 8 of the last 10 knockbacks were slowed and that
-  # share is 4x the connection's own rate. Legit traces: at most 14 of 137 knockbacks slowed, never 8 of 10.
+  # KnockbackDelayB: short holds hide in one knockback's jitter but not in ten. A knockback held 8 ms + `margin` with
+  # smooth ticks is "slowed"; it fails once 4 of the last 10 knockbacks were slowed and that share is 2x the
+  # connection's own rate. Legit traces never reach 4 of 10 (3 of 10 does, under Clumsy lag).
   KnockbackDelayB:  # held its own knockback back a little, every time
     enabled: true
     alerts: true
@@ -235,22 +235,22 @@ checks:
     margin: 0.0
   # KnockbackDisplaceA: the server knocks the target back along the attacker's yaw from the packet before the hit.
   # A hit fails when that yaw flicked at least `margin` degrees away from the tick before and back in the tick after
-  # (net turn at most half of it), and its ray misses the target while the real yaw hits. A passed hit removes
+  # (net turn at most 3/4 of it), and its ray misses the target while the real yaw hits. A passed hit removes
   # `decay`. Legit traces flick at most 37.7 deg this way. See docs/checks/knockback-displace.md.
   KnockbackDisplaceA:  # turned its yaw away only for the hit
     enabled: true
     alerts: true
     threshold: 2.5
     decay: 0.05
-    margin: 40.0
-  # KnockbackDisplaceB: as KnockbackDisplaceA, but the turned yaw was held 2-10 ticks before the hit (within 20 deg of
+    margin: 38.0
+  # KnockbackDisplaceB: as KnockbackDisplaceA, but the turned yaw was held 2-5 ticks before the hit (within 20 deg of
   # the hit's yaw) and returned in the hit's tick, as Vape HitFlick does. Same `margin` in degrees.
   KnockbackDisplaceB:  # held its yaw turned away until the hit
     enabled: true
     alerts: true
     threshold: 2.5
     decay: 0.05
-    margin: 40.0
+    margin: 38.0
   # FastBreakA: from START to FINISH, every client tick may add at most the block's vanilla damage per tick for the held
   # tool (Efficiency, Haste, Mining Fatigue, in the air /5), after the 5-tick break delay that follows each break. A
   # break fails when that damage is below 1 / (1 + margin), i.e. faster than (1 + margin) times vanilla. A passed break

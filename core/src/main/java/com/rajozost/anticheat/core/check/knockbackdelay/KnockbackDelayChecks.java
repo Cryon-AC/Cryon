@@ -41,17 +41,17 @@ import java.util.function.Supplier;
 public final class KnockbackDelayChecks implements PlayerContext.MotionListener, PlayerContext.TransactionListener,
         PlayerContext.TickListener {
 
-    static final long ONSET_MS = 50L;
+    static final long ONSET_MS = 21L;
     static final long SMOOTH_GAP_MS = 110L;
     static final long TICK_NANOS = 50_000_000L;
     /** Velocities smaller than this (blocks per tick) on both axes are not judged. */
     static final double MIN_VELOCITY = 0.1D;
     static final int RECENT = 10;
     static final int MIN_DELAYED = 3;
-    static final double RATIO = 5.0D;
-    static final long SMALL_ONSET_MS = 15L;
-    static final int MIN_SLOWED = 8;
-    static final double SMALL_RATIO = 4.0D;
+    static final double RATIO = 2.0D;
+    static final long SMALL_ONSET_MS = 8L;
+    static final int MIN_SLOWED = 4;
+    static final double SMALL_RATIO = 2.0D;
     /** Time constant of the connection's baseline, in answer pairs (about 25 per second). */
     static final int BASELINE_PAIRS = 3000;
     /** Prior added to the baseline: as if one hold had been seen in {@value #PRIOR_PAIRS} pairs. */

@@ -20,29 +20,54 @@ sits between transaction v (written before it) and v+1:
 | Knockback Delay | on time (before the `S12`) | when the hold ends | the delay |
 | frame hitch | late | late | small, and the ticks stop too |
 
-A knockback is **held** when its onset is above 50 ms + `margin` while the flying packets kept coming (no gap above
-110 ms since v+1 was sent, and the onset longer than the longest gap by 50 ms beyond one tick, as BacktrackA).
+A knockback is **held** when its onset is above 21 ms + `margin` while the flying packets kept coming (no gap above
+110 ms since v+1 was sent, and the onset longer than the longest gap by 21 ms beyond one tick).
 
 ## Baseline
 
 The same onset is measured on every other pair of neighbouring answers (about 25 per second), which gives the
 connection's own rate of such holds (decayed over ~3,000 pairs, prior 1 in 200). A held knockback **fails** when at
-least 3 of the last 10 knockbacks were held and that share is at least 5x the connection's rate. A bad connection
+least 3 of the last 10 knockbacks were held and that share is at least 2x the connection's rate. A bad connection
 holds packets at any time; the cheat holds them exactly when it is hit. A Backtrack hold already running when the
 `S12` arrives delays v too and is not counted (that is BacktrackA's).
 
 ## KnockbackDelayB: short holds
 
-Slinky's lowest Max delay is 25 ms, under KnockbackDelayA's 50 ms. One such onset is inside the jitter, ten are not: a
-vanilla onset has a median of about 0 ms, a held one the delay every time. A knockback is **slowed** when its onset is
-above 15 ms + `margin` with smooth ticks (the onset longer than the longest tick gap by 15 ms beyond one tick). It
-**fails** when at least 8 of the last 10 knockbacks were slowed and that share is at least 4x the connection's own
-rate of such onsets. Same buffer rules and defaults as KnockbackDelayA.
+A hold of a few ms is inside one knockback's jitter, but not in ten: a vanilla onset has a median of about 0 ms, a
+held one the delay every time. A knockback is **slowed** when its onset is above 8 ms + `margin` with smooth ticks (the
+onset longer than the longest tick gap by 8 ms beyond one tick). It **fails** when at least 4 of the last 10
+knockbacks were slowed and that share is at least 2x the connection's own rate of such onsets. Same buffer rules and defaults as KnockbackDelayA.
 
 ## Buffer
 
 A failure adds `1 + min(1, onset / 200 ms)`, a knockback that was not held removes `decay`. Defaults: threshold 2.5,
 decay 0.25, margin 0 ms. Only velocities of 0.1+ blocks/tick (horizontal or vertical) are judged.
+
+## Strict defaults (2026-10-25)
+
+The limits are the strictest that keep 0 failures on the 43 legit traces in the corpus and `/mnt/project-files/traces`
+(sweep over 200 traces). Raising them again is for when a legit trace fails.
+
+| Setting | Before | Now | Next step down fails legit |
+|---------|--------|-----|---------------------------|
+| A: held onset | 50 ms | 21 ms | 20 ms: vel-legit-lag75, 2 failures |
+| A: share vs. baseline | 5x | 2x | (no effect on the corpus) |
+| B: slowed onset | 15 ms | 8 ms | 6 ms with 4 of 10: vel-legit-lag75 |
+| B: slowed of 10 | 8 | 4 | 3 of 10: vel-legit-lag75, 3 failures |
+| B: share vs. baseline | 4x | 2x | (no effect on the corpus) |
+
+With these, every knockback-delay trace fails both checks (failures / confirmed):
+
+| Trace | KnockbackDelayA | KnockbackDelayB |
+|-------|-----------------|-----------------|
+| slinky-200ms | 22/21 | 21/20 |
+| slinky-500ms | 23/22 | 22/21 |
+| slinky-25ms | 38/36 | 59/57 |
+| vape-200-250 | 17/15 | 15/13 |
+| vape-25-75 | 28/27 | 27/26 |
+| vape-0-50 | 21/19 | 26/24 |
+
+The tables below were measured with the earlier limits.
 
 ## Measured
 
@@ -86,14 +111,15 @@ enough for both checks.
 
 ## Known false-positive risks
 
-- A connection whose inbound holds happen to line up with knockbacks (none seen). The 5x baseline and 3-of-10 rule
-  are the guard; one held knockback alone never fails.
+- A connection whose inbound holds happen to line up with knockbacks. The 2x baseline and 3-of-10 rule are the
+  guard; one held knockback alone never fails. Clumsy Lag 75 (vel-legit-lag75) is the closest legit trace: it fails
+  one step below the defaults.
 - Server lag right after a hit only delays the server's own writes (v+1 is written later and its round trip starts
   later), so it does not create an onset.
 
 ## Not detected
 
-- Max delay under ~15 ms (KnockbackDelayB), or short holds on fewer than 8 of 10 knockbacks (Chance under ~80 %).
+- Holds under ~8 ms (KnockbackDelayB), or short holds on fewer than 4 of 10 knockbacks (Chance under ~40 %).
 - A client that holds packets all the time (constant delay looks like ping).
 
 ## Still needed

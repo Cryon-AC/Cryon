@@ -71,7 +71,7 @@ class KnockbackDisplaceChecksTest {
     @Test
     void heldFlickFailsKnockbackDisplaceB() {
         // Vape HitFlick: the turned yaw (pitch 0) is sent 2-3 ticks before the hit and the real one in the hit's tick.
-        for (int hold : new int[]{2, 3, 6}) {
+        for (int hold : new int[]{2, 3, 5}) {
             Client c = new Client();
             Random rnd = new Random(hold);
             for (int i = 0; i < 40; i++) {
@@ -91,11 +91,11 @@ class KnockbackDisplaceChecksTest {
 
     @Test
     void lookingAwayForLongPasses() {
-        // Looking elsewhere for a second, then turning back onto the target and hitting at once (mouse delay fix).
+        // A legit hitflick: looking elsewhere for 6 ticks (longer than the longest hold), then turning back onto the target and hitting at once (mouse delay fix).
         Client c = new Client();
         for (int i = 0; i < 30; i++) {
             c.tick(0.0F);
-            for (int k = 0; k < 20; k++) {
+            for (int k = 0; k < 6; k++) {
                 c.tick(90.0F);
             }
             c.attack();

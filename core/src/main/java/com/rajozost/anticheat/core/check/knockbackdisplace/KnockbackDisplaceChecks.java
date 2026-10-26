@@ -44,13 +44,16 @@ import java.util.function.Supplier;
 public final class KnockbackDisplaceChecks implements AttackListener, PlayerContext.TickListener {
 
     /** The net turn from before the flick to after the hit may be at most this share of the smaller flick. */
-    static final double RETURN_SHARE = 0.5D;
+    static final double RETURN_SHARE = 0.75D;
     /** Degrees of flick beyond {@code margin} at which a failure gets the full weight of 2. */
     static final double FULL_WEIGHT_DEGREES = 45.0D;
     /** KnockbackDisplaceB: ticks before the hit that still count as holding the turned yaw. */
     static final double HOLD_TOLERANCE = 20.0D;
-    /** KnockbackDisplaceB: longest hold of the turned yaw before the hit, in ticks. */
-    static final int MAX_HOLD_TICKS = 10;
+    /**
+     * KnockbackDisplaceB: longest hold of the turned yaw before the hit, in ticks. Vape holds 2-5; a legit hitflick
+     * (looking away, then snapping onto the target and clicking in one tick) held it 6-8.
+     */
+    static final int MAX_HOLD_TICKS = 5;
     private static final int HISTORY = MAX_HOLD_TICKS + 1;
 
     private final Supplier<CheckConfig> config;

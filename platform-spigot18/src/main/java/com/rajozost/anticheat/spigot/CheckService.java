@@ -96,6 +96,8 @@ public final class CheckService implements ViolationSink {
             {CheckType.FASTBREAK_A, "threshold", 2.5D},
             {CheckType.FASTBREAK_A, "decay", 0.25D},
             {CheckType.FASTBREAK_A, "margin", 0.05D},
+            {CheckType.KNOCKBACK_DISPLACE_A, "margin", 40.0D},
+            {CheckType.KNOCKBACK_DISPLACE_B, "margin", 40.0D},
     };
 
     void load() {
