@@ -37,6 +37,13 @@ stay unproven. A randomized test (`WallGeometryTest.randomRubbleProofsHoldForSam
 400 sampled lines each) checks every proof against an exact ray-box test. An attack fails when this holds for every
 box at which the client may have shown the target.
 
+Deep planes (2026-10-26): each layer is also tried with the plane inside it, as far in as the target allows (0.001
+before the target, 0.001 short of the far face). A line that is inside a solid block at that plane has entered a solid
+block before it. This proves the lines that pass a wall's outer corner just outside its near face and enter through the
+side, and targets whose grown box reaches into the wall's layer (a player standing against the wall). The owner's test
+(Slinky KillAura past the west corner of a 3x3 stone wall, `004_Bravo1-20261026-192805`, wall rebuilt in
+`WallGeometryTest.lineOfSightPastAWallCornerIsProvenWithADeepPlane`): 0 of 53 attacks proven before, 53 of 53 after.
+
 Eye points: the last reported position (plus 0.03 if the flying packet omitted it, M2), at both eye heights while
 sneaking may have changed (T8). In survival the block trace reaches 4.5, beyond the 3.0 entity reach, so every wall in
 front of a reachable target counts. In creative blocks are traced only 5.0 far (T9), so an attack is judged only if the

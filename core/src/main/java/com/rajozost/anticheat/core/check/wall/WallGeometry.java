@@ -30,6 +30,10 @@ final class WallGeometry {
     static final double MIN_PART = 0.1D;
     /** Grows the crossing rectangle for float error, so edge-touching lines are covered. */
     private static final double EPSILON = 1.0e-4D;
+    /** A deep plane stays this far inside its layer. */
+    private static final double DEEP_IN = 1.0e-3D;
+    /** A deep plane lies at least this far before the target along its axis. */
+    private static final double DEEP_GAP = 1.0e-3D;
     /** No blocking plane. */
     static final long NONE = Long.MIN_VALUE;
 
@@ -108,26 +112,41 @@ final class WallGeometry {
     }
 
     /**
-     * Returns the blocking plane as {@code axis * 2 + (positive ? 1 : 0)} in the low bits and the plane coordinate in
-     * the high bits ({@link #encode}), or {@link #NONE} if no single solid layer separates the boxes. Boxes are
-     * {@code {minX, minY, minZ, maxX, maxY, maxZ}}; {@code ackedSequence} is passed on to {@link BlockView#solid}.
+     * Returns the blocking plane ({@link #encode}), or {@link #NONE} if no single solid layer separates the boxes.
+     * Boxes are {@code {minX, minY, minZ, maxX, maxY, maxZ}}; {@code ackedSequence} is passed on to
+     * {@link BlockView#solid}.
+     *
+     * <p>Each layer is tried at its near face and, deep, as far inside as the target allows ({@link #DEEP_GAP} before
+     * it, {@link #DEEP_IN} short of the far face): a line inside a solid block at that plane has entered a solid block
+     * before it. The deep plane covers lines that pass a wall's outer corner just outside the near face and enter
+     * through the side, and targets whose grown box reaches into the wall's layer.
      */
     static long blockingPlane(double[] eye, double[] target, BlockView blocks, long ackedSequence) {
         for (int axis = 0; axis < 3; axis++) {
-            // Eye before the plane, target after it (positive direction).
+            // Eye before the layer, target after its near face (positive direction).
             int first = (int) Math.ceil(eye[axis + 3]);
             int last = (int) Math.floor(target[axis]);
-            for (int k = first; k <= last; k++) {
-                if (layerSolid(eye, target, axis, k, k, blocks, ackedSequence)) {
-                    return encode(axis, true, k);
+            for (int layer = first; layer <= last; layer++) {
+                if (layer <= target[axis] && layerSolid(eye, target, axis, layer, layer, blocks, ackedSequence)) {
+                    return encode(axis, true, false, layer);
+                }
+                double deep = Math.min(layer + 1.0D - DEEP_IN, target[axis] - DEEP_GAP);
+                if (deep > layer + DEEP_IN && layerSolid(eye, target, axis, deep, layer, blocks, ackedSequence)) {
+                    return encode(axis, true, true, layer);
                 }
             }
-            // Eye after the plane, target before it (negative direction): the layer is the block below the plane.
-            first = (int) Math.floor(eye[axis]);
-            last = (int) Math.ceil(target[axis + 3]);
-            for (int k = first; k >= last; k--) {
-                if (layerSolid(eye, target, axis, k, k - 1, blocks, ackedSequence)) {
-                    return encode(axis, false, k);
+            // Eye after the layer, target before its near face (negative direction).
+            first = (int) Math.floor(eye[axis]) - 1;
+            last = (int) Math.ceil(target[axis + 3]) - 1;
+            for (int layer = first; layer >= last; layer--) {
+                if (layer + 1 >= target[axis + 3]
+                        && layerSolid(eye, target, axis, layer + 1, layer, blocks, ackedSequence)) {
+                    return encode(axis, false, false, layer);
+                }
+                double deep = Math.max(layer + DEEP_IN, target[axis + 3] + DEEP_GAP);
+                if (deep < layer + 1.0D - DEEP_IN
+                        && layerSolid(eye, target, axis, deep, layer, blocks, ackedSequence)) {
+                    return encode(axis, false, true, layer);
                 }
             }
         }
@@ -136,9 +155,18 @@ final class WallGeometry {
 
     /** True if {@code plane}, as returned by {@link #blockingPlane} for these boxes, is still a solid layer. */
     static boolean holds(double[] eye, double[] target, long plane, BlockView blocks, long ackedSequence) {
-        int code = (int) (plane & 0xFF);
-        int k = (int) (plane >> 8);
-        return layerSolid(eye, target, code / 2, k, (code & 1) != 0 ? k : k - 1, blocks, ackedSequence);
+        int axis = (int) (plane & 0x3);
+        boolean positive = (plane & 0x4) != 0;
+        boolean deep = (plane & 0x8) != 0;
+        int layer = (int) (plane >> 4);
+        double k;
+        if (!deep) {
+            k = positive ? layer : layer + 1;
+        } else {
+            k = positive ? Math.min(layer + 1.0D - DEEP_IN, target[axis] - DEEP_GAP)
+                    : Math.max(layer + DEEP_IN, target[axis + 3] + DEEP_GAP);
+        }
+        return layerSolid(eye, target, axis, k, layer, blocks, ackedSequence);
     }
 
     /** True if every part of a block proof still has its solid layer. */
@@ -151,8 +179,9 @@ final class WallGeometry {
         return true;
     }
 
-    static long encode(int axis, boolean positive, int plane) {
-        return ((long) plane << 8) | (axis * 2 + (positive ? 1 : 0));
+    /** Axis in bits 0-1, direction in bit 2, deep plane in bit 3, the layer's block coordinate above. */
+    static long encode(int axis, boolean positive, boolean deep, int layer) {
+        return ((long) layer << 4) | (deep ? 0x8 : 0) | (positive ? 0x4 : 0) | axis;
     }
 
     /** Largest distance between a point of box {@code a} and a point of box {@code b}. */
@@ -166,9 +195,12 @@ final class WallGeometry {
     }
 
     static String describe(long plane) {
-        int code = (int) (plane & 0xFF);
-        int coordinate = (int) (plane >> 8);
-        return "xyz".charAt(code / 2) + "=" + coordinate + ((code & 1) != 0 ? " (+)" : " (-)");
+        int axis = (int) (plane & 0x3);
+        boolean positive = (plane & 0x4) != 0;
+        int layer = (int) (plane >> 4);
+        // The near face of the layer, as before deep planes existed.
+        return "xyz".charAt(axis) + "=" + (positive ? layer : layer + 1) + (positive ? " (+)" : " (-)")
+                + ((plane & 0x8) != 0 ? " deep" : "");
     }
 
     /**
@@ -187,7 +219,7 @@ final class WallGeometry {
     }
 
     /** True if every block of layer {@code layer} along {@code axis} is solid where lines cross plane {@code k}. */
-    private static boolean layerSolid(double[] eye, double[] target, int axis, int k, int layer, BlockView blocks,
+    private static boolean layerSolid(double[] eye, double[] target, int axis, double k, int layer, BlockView blocks,
                                       long ackedSequence) {
         double tMin = crossing(eye, target, axis, k, false);
         double tMax = crossing(eye, target, axis, k, true);

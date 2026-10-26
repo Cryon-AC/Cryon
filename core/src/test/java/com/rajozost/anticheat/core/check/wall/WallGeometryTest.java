@@ -185,7 +185,8 @@ class WallGeometryTest {
                 }
             }
             double[] eye = eye(0.5 + random.nextDouble() * 0.4D, 64, 0.5 + random.nextDouble() * 0.4D);
-            double[] target = player(4.5 + random.nextDouble(), 63.5D + random.nextDouble(),
+            // From touching the rubble (the grown box reaching 0.2 into its last layer) to well behind it.
+            double[] target = player(4.2 + random.nextDouble() * 1.3D, 63.5D + random.nextDouble(),
                     -1.0D + random.nextDouble() * 3.0D);
             WallGeometry.Proof proof = prove(eye, target);
             if (proof == null) {
@@ -254,5 +255,25 @@ class WallGeometryTest {
             }
         }
         return false;
+    }
+
+    @Test
+    void lineOfSightPastAWallCornerIsProvenWithADeepPlane() {
+        // The owner's test wall (2026-10-26): stone x -26..-24 at z = -1 and x = -25 at z = 0, y 60..62, on a floor. The
+        // attacker looks past the wall's west corner; the lines that pass just outside the corner enter it through
+        // its west face, and the target's grown box reaches 0.09 into the wall's layer.
+        fill(-26, 60, -1, -24, 62, -1);
+        fill(-25, 60, 0, -25, 62, 0);
+        fill(-30, 55, -5, -20, 59, 5);
+        double[] eye = eye(-26.505, 60, 0.589);
+        double[] target = player(-24.3125, 60, -1.3125);
+        // The near face z = 0 misses the corner; inside the layer every line is in stone.
+        assertEquals("z=0 (-) deep", plane(eye, target));
+        WallGeometry.Proof proof = prove(eye, target);
+        assertNotNull(proof);
+        assertTrue(WallGeometry.holds(eye, proof, view, 0L));
+        // Without the corner block the line past it is open.
+        solid.remove(key(-26, 61, -1));
+        assertNull(prove(eye, target));
     }
 }
