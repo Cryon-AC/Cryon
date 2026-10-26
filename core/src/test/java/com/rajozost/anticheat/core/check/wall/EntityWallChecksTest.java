@@ -188,4 +188,31 @@ class EntityWallChecksTest {
         attack(TARGET);
         assertTrue(raised.isEmpty());
     }
+
+    @Test
+    void standingStillAgainstTheCoverIsJudgedOnceThePositionRepeats() {
+        // The eye 0.0002 outside the cover's box: inside it with the 0.03 left-out-position slack.
+        moveCover(0.90625, 0.5);
+        ctx.clientFlying(now += 50 * MS, false, 0, 0, 0, true, -90F, 0F, true);
+        ctx.clientSwing(now += MS);
+        ctx.clientAttack(now += MS, TARGET);
+        ctx.clientFlying(now += 50 * MS, false, 0, 0, 0, true, -90F, 0F, true);
+        assertEquals(0, checks.judged());
+        // The forced position update repeats the last one exactly: the player stood still.
+        tick();
+        assertEquals(1, checks.stillHeld());
+        assertEquals(1, checks.failures());
+    }
+
+    @Test
+    void aMovedPlayerAgainstTheCoverIsNotJudged() {
+        moveCover(0.90625, 0.5);
+        ctx.clientFlying(now += 50 * MS, false, 0, 0, 0, true, -90F, 0F, true);
+        ctx.clientSwing(now += MS);
+        ctx.clientAttack(now += MS, TARGET);
+        ctx.clientFlying(now += 50 * MS, true, 0.49, 64, 0.5, true, -90F, 0F, true);
+        assertEquals(0, checks.stillHeld());
+        assertEquals(0, checks.failures());
+        assertEquals(1, checks.eyeInside());
+    }
 }

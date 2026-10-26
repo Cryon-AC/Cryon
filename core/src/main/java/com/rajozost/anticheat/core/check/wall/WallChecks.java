@@ -165,7 +165,12 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
      * omission radius if the packet left it out) at both eye heights while sneaking may have changed.
      */
     static double[] eyeBox(SelfState self) {
-        double slack = (self.positionExact() ? 0.0D : SelfState.OMITTED_POSITION_RADIUS) + EYE_SLACK;
+        return eyeBox(self, self.positionExact());
+    }
+
+    /** As {@link #eyeBox(SelfState)}, with the last reported position taken as exact if {@code exact}. */
+    static double[] eyeBox(SelfState self, boolean exact) {
+        double slack = (exact ? 0.0D : SelfState.OMITTED_POSITION_RADIUS) + EYE_SLACK;
         boolean sneakUncertain = self.sneakChangedWithin(1);
         double lowEye = sneakUncertain || self.sneaking() ? SelfState.EYE_HEIGHT_SNEAKING : SelfState.EYE_HEIGHT;
         double highEye = sneakUncertain || !self.sneaking() ? SelfState.EYE_HEIGHT : SelfState.EYE_HEIGHT_SNEAKING;

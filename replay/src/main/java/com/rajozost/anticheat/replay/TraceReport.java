@@ -164,9 +164,9 @@ public final class TraceReport {
             aura.append(String.format(" off-step combat rotations %d, mouse step %.5f deg", killAura.failedRotations(),
                     killAura.mouseStep()));
             System.out.println(aura);
-            System.out.printf("WallB (every other player counts as cover; traces carry no deaths or mobs): judged %d, "
-                            + "eye in a player %d, failed %d / violations %d%n", entityWalls.judged(),
-                    entityWalls.eyeInside(), entityWalls.failures(), entityWalls.violations());
+            System.out.printf("WallB (every other player counts as cover; traces carry no deaths or mobs): judged %d "
+                            + "(%d standing still), eye in a player %d, failed %d / violations %d%n", entityWalls.judged(),
+                    entityWalls.stillHeld(), entityWalls.eyeInside(), entityWalls.failures(), entityWalls.violations());
             StringBuilder click = new StringBuilder(String.format("clicks %d over %d ticks: max %d in 1 s, max %.1f/s "
                             + "over 5 s; AutoClickerA failed %d / violations %d; AutoClickerB lowest ratio %.2f, failed %d "
                             + "/ violations %d; AutoClickerC max %d in 0.5 s, failed %d / violations %d; intervals (ticks:count)",

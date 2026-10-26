@@ -143,6 +143,13 @@ target it chose. WallB uses the same part-by-part proof as WallA, with another p
   0.001 before the part, and every line from the eye box to the part crosses that plane inside the cover. The ray then
   enters the cover strictly before the target (on equal distances the client's list order decides, so ties never fail).
 - Judged on the network thread at the attack, from packets only: traces replay it (`CorpusTest`, `TraceReport`).
+- Standing still (2026-10-26): a 1.8.9 client leaves its position out while it moved less than 0.03, so the eye gets
+  0.03 of slack, and an attacker pressed against the player in front then "may be inside" it and is skipped. If the
+  attack fails with the exact last position, it is held until the client sends a position again (at least every 20
+  ticks); when that position is bit-identical to the last one, the player stood still and the attack is judged with
+  the exact eye (`stillHeld` counter). Any other position: judged with the slack as before. Risk: a player who moved
+  away and back to exactly the same coordinates (only possible pinned in a corner by both walls) and whose client lists
+  the target before the player it stands in.
 
 Not judged / not counted (each one a false-positive risk that is ruled out instead):
 
@@ -176,6 +183,10 @@ Corpus replay: 0 WallB failures in every trace. Judged: 247 attacks in `killaura
 targets, never one behind the other), 10 in `fakelag-drip-static200`, 1 in `legit-player-lag-340ms`; 12 attacks were
 skipped with the eye inside a player box. No trace yet has a cheat attacking through a player, and no legit trace has
 3+ players fighting close together. Needed: see the trace checklist in the PR.
+
+`wallb-killaura-through-player` (the owner, 2026-10-26, KillAura through a player in front, attacker standing still
+against it): before the standing-still rule 7 judged / 7 failed (169 skipped with the eye "inside" the player in
+front); after it 166 judged / 166 failed, 165 violations. Live: a dead player and a spectator in front gave no WallB.
 
 ## Live test
 

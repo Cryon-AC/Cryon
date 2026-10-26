@@ -89,3 +89,4 @@ keepsprint-vape-retain0.7-resetoff.actrace	cheat	KeepSprintA	Vape v4 KeepSprint 
 keepsprint-vape-retain0.65-live2.actrace	cheat	KeepSprintA	Vape v4 KeepSprint Retain factor 0.65, Reset sprint ON (2026-10-25 retest, Trace1), 54 hits; 18 of 26 judged hits fail (0 with the old margin 0.02)
 keepsprint-vape-retain0.65-resetoff.actrace	cheat	KeepSprintA	Vape v4 KeepSprint Retain factor 0.65, Reset sprint OFF (retest, Trace2), 120 hits; 60 of 61 judged fail; its two-hit ticks slow twice (x0.42 = 0.65^2)
 hitbox-vape-0.07.actrace	cheat	HitboxB,!ReachA,!ReachB	Vape v4 Hitboxes 0.07 (2026-10-25), hitting a player standing about 3 blocks away; before HitboxB this was 34 ReachA failures
+wallb-killaura-through-player.actrace	cheat	WallB	KillAura hitting a player behind another player, attacker standing still pressed against the player in front (position mostly left out), 15 ms

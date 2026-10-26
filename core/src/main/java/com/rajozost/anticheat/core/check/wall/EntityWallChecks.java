@@ -11,10 +11,13 @@ import com.rajozost.anticheat.core.combat.AttackGeometry;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.self.GameModeTracker;
+import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.geometry.Aabb;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 import java.util.function.Supplier;
 
@@ -48,6 +51,34 @@ public final class EntityWallChecks implements AttackListener, PlayerContext.Tic
 
     /** The ray must enter the cover at least this much earlier along the axis than the target. */
     static final double GAP = 1.0e-3D;
+    /** Outcomes of {@link #evaluate}; a cover's entity id (0 or more) means the attack fails. */
+    private static final int PASS = -1;
+    private static final int SKIP = -2;
+    private static final int EYE_INSIDE = -3;
+    /** 1.8.9 sends its position at least every 20 ticks; a little more for a late packet. */
+    static final long MAX_HOLD_TICKS = 25;
+    private static final int MAX_PENDING = 64;
+
+    /** An attack that fails with the exact eye, waiting for the client's next position. Network thread. */
+    private static final class Pending {
+        final int targetId;
+        final int exactOutcome;
+        final int outcome;
+        final double x;
+        final double y;
+        final double z;
+        final long tick;
+
+        Pending(int targetId, int exactOutcome, int outcome, double x, double y, double z, long tick) {
+            this.targetId = targetId;
+            this.exactOutcome = exactOutcome;
+            this.outcome = outcome;
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.tick = tick;
+        }
+    }
 
     /** What only the server knows about the players and entities around the attacker. Thread-safe. */
     public interface Occluders {
@@ -82,11 +113,13 @@ public final class EntityWallChecks implements AttackListener, PlayerContext.Tic
     private final Aabb box = new Aabb();
     private final List<double[]> covers = new ArrayList<>();
     private final List<TrackedPlayer> coverPlayers = new ArrayList<>();
+    private final ArrayDeque<Pending> pending = new ArrayDeque<>();
     private long ackedAtLastTick;
     private boolean spectatorAtLastTick;
     private volatile long lastAttackNanos = Long.MIN_VALUE;
     private volatile long judged;
     private volatile long eyeInside;
+    private volatile long stillHeld;
 
     /** For replays and tests: packets only, no camera packets. */
     public EntityWallChecks(Supplier<CheckConfig> config, ViolationSink sink) {
@@ -99,12 +132,6 @@ public final class EntityWallChecks implements AttackListener, PlayerContext.Tic
         this.sink = sink;
         this.camera = camera;
         this.occluders = occluders;
-    }
-
-    @Override
-    public void onClientTick(PlayerContext player, long nanos) {
-        ackedAtLastTick = player.latency().ackedSequence();
-        spectatorAtLastTick = player.gameMode().possibly(GameModeTracker.SPECTATOR);
     }
 
     /** Called for the attacks of a tick before the tick listeners, so the "last tick" fields are the previous one's. */
@@ -120,7 +147,69 @@ public final class EntityWallChecks implements AttackListener, PlayerContext.Tic
         if (target == null) {
             return;
         }
-        double[] eye = WallChecks.eyeBox(player.self());
+        SelfState self = player.self();
+        int outcome = evaluate(player, a.targetId, target, WallChecks.eyeBox(self));
+        if (outcome < 0 && outcome != PASS && !self.positionExact()) {
+            // The client left its position out (moved less than 0.03). If the next position it sends is exactly the
+            // last one, it stood still, and the exact eye decides.
+            int exact = evaluate(player, a.targetId, target, WallChecks.eyeBox(self, true));
+            if (exact >= 0 && pending.size() < MAX_PENDING) {
+                pending.add(new Pending(a.targetId, exact, outcome, self.x(), self.y(), self.z(), self.tick()));
+                return;
+            }
+        }
+        apply(player, s, a.targetId, outcome);
+    }
+
+    @Override
+    public void onClientTick(PlayerContext player, long nanos) {
+        ackedAtLastTick = player.latency().ackedSequence();
+        spectatorAtLastTick = player.gameMode().possibly(GameModeTracker.SPECTATOR);
+        if (pending.isEmpty()) {
+            return;
+        }
+        SelfState self = player.self();
+        CheckSettings s = config.get().get(CheckType.WALL_B);
+        for (Iterator<Pending> it = pending.iterator(); it.hasNext(); ) {
+            Pending p = it.next();
+            if (self.positionExact()) {
+                it.remove();
+                boolean still = self.x() == p.x && self.y() == p.y && self.z() == p.z;
+                if (still) {
+                    stillHeld++;
+                }
+                apply(player, s, p.targetId, still ? p.exactOutcome : p.outcome);
+            } else if (self.tick() - p.tick > MAX_HOLD_TICKS) {
+                it.remove();
+                apply(player, s, p.targetId, p.outcome);
+            }
+        }
+    }
+
+    private void apply(PlayerContext player, CheckSettings s, int targetId, int outcome) {
+        if (outcome == EYE_INSIDE) {
+            eyeInside++;
+            return;
+        }
+        if (outcome == SKIP) {
+            return;
+        }
+        judged++;
+        if (outcome == PASS) {
+            check.pass(s);
+            return;
+        }
+        check.fail(player, s, sink, 1.0D, String.format(
+                "attack #%d through player #%d: every line of sight enters that player's box first",
+                targetId, outcome));
+    }
+
+    /**
+     * The cover's entity id if every line of sight from {@code eye} to every candidate of the target enters another
+     * player first, else {@link #PASS}, {@link #SKIP} (no player in between, or an entity near the eye) or
+     * {@link #EYE_INSIDE}.
+     */
+    private int evaluate(PlayerContext player, int targetId, TrackedPlayer target, double[] eye) {
         double[][] targets = WallChecks.targetBoxes(target, box);
         // Everything between the eye and the target's candidates.
         double[] span = eye.clone();
@@ -130,30 +219,22 @@ public final class EntityWallChecks implements AttackListener, PlayerContext.Tic
                 span[axis + 3] = Math.max(span[axis + 3], t[axis + 3]);
             }
         }
-        if (!collectCovers(player, a.targetId, eye, span)) {
-            eyeInside++;
-            return;
+        if (!collectCovers(player, targetId, eye, span)) {
+            return EYE_INSIDE;
         }
-        if (covers.isEmpty()) {
-            return;
+        if (covers.isEmpty() || occluders.otherEntityNearEye()) {
+            return SKIP;
         }
-        if (occluders.otherEntityNearEye()) {
-            return;
-        }
-        judged++;
         WallGeometry.Blocker blocker = this::cover;
         int coverIndex = -1;
         for (double[] t : targets) {
             WallGeometry.Proof proof = WallGeometry.prove(eye, t, blocker, false);
             if (proof == null) {
-                check.pass(s);
-                return;
+                return PASS;
             }
             coverIndex = (int) proof.codes[0];
         }
-        check.fail(player, s, sink, 1.0D, String.format(
-                "attack #%d through player #%d: every line of sight enters that player's box first",
-                a.targetId, coverPlayers.get(coverIndex).entityId()));
+        return coverPlayers.get(coverIndex).entityId();
     }
 
     /**
@@ -254,6 +335,14 @@ public final class EntityWallChecks implements AttackListener, PlayerContext.Tic
     /** Attacks with another player that might have stood in the way. */
     public long judged() {
         return judged;
+    }
+
+    /**
+     * Attacks judged with the exact eye because the client's next position was exactly its last one (it stood
+     * still while it left its position out).
+     */
+    public long stillHeld() {
+        return stillHeld;
     }
 
     /** Attacks not judged because the eye may have been inside a player's box. */
