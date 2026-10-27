@@ -12,8 +12,8 @@ import com.rajozost.anticheat.core.combat.AttackResult;
 import java.util.function.Supplier;
 
 /**
- * BacktrackA and FakeLagA: packets held back on purpose while fighting; FakeLagB, BlinkA and BlinkB: own packets held
- * back at any time. See {@code docs/checks/backtrack-fakelag.md}.
+ * BacktrackA and FakeLagA: packets held back on purpose while fighting; BacktrackB: incoming packets held back for a
+ * large share of the time, fighting or not; FakeLagB, BlinkA and BlinkB: own packets held back at any time. See {@code docs/checks/backtrack-fakelag.md}.
  *
  * <h2>Model</h2>
  * A hold shows up as own transactions answered later than the connection's <em>floor</em> (the fastest round trip in
@@ -127,6 +127,18 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     static final int PULSE_RUN_SECONDS = 8;
     static final int PULSE_REPEAT_SECONDS = 5;
     private static final int PULSE_CAPACITY = 1024;
+    /**
+     * BacktrackB adds up the inbound holds of {@value #SHARE_MIN_HOLD_MS} ms or more (excess above the floor, smooth
+     * ticks, as BacktrackA) that began in the last {@value #SHARE_WINDOW_SECONDS} s. It fails when they add up to
+     * {@value #SHARE_HELD_MS} ms (+ {@code margin}) in at least {@value #SHARE_MIN_HOLDS} holds. A real downlink loses a
+     * segment now and then and recovers within a few round trips; the worst legit trace (delta002 on bad wifi) held
+     * 1036 ms in 10 s. Slinky Blink In, Backtrack and Knockback Delay hold for their delay again and again.
+     */
+    static final int SHARE_WINDOW_SECONDS = 10;
+    static final int SHARE_MIN_HOLD_MS = 150;
+    static final int SHARE_HELD_MS = 1250;
+    static final int SHARE_MIN_HOLDS = 3;
+    private static final int SHARE_CAPACITY = 64;
 
     private static final long MS = 1_000_000L;
     private static final long FLOOR_WINDOW_NANOS = FLOOR_WINDOW_SECONDS * 1_000_000_000L;
@@ -213,10 +225,16 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     private double combatSeconds;
     private double calmSeconds;
 
-    private final double[] buffers = new double[5];
-    private final int[] violations = new int[5];
-    private final long[] failures = new long[5];
-    private final long[] combatHolds = new long[5];
+    // BacktrackB: start and excess of the recent inbound holds of SHARE_MIN_HOLD_MS or more, newest at shareNext - 1.
+    private final long[] shareStart = new long[SHARE_CAPACITY];
+    private final long[] shareExcess = new long[SHARE_CAPACITY];
+    private int shareNext;
+    private int shareCount;
+
+    private final double[] buffers = new double[6];
+    private final int[] violations = new int[6];
+    private final long[] failures = new long[6];
+    private final long[] combatHolds = new long[6];
 
     public LagChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
@@ -284,6 +302,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
             long gap = maxGapSince(inboundStart);
             if (gap >= 0 && gap <= SMOOTH_GAP_MS * MS
                     && inboundMaxExcess > gap - TICK_NANOS + INBOUND_EXCESS_MS * MS) {
+                heldShare(player, inboundStart, inboundMaxExcess, floor);
                 hold(player, s, CheckType.BACKTRACK_A, 0, inboundStart, nanos, inboundMaxExcess, String.format(
                         "answers held %.0fms above the %.0fms floor with smooth ticks", inboundMaxExcess / 1e6,
                         floor / 1e6));
@@ -374,6 +393,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         decay(cfg.get(CheckType.BLINK_A), 2);
         decay(cfg.get(CheckType.FAKELAG_B), 3);
         decay(cfg.get(CheckType.BLINK_B), 4);
+        decay(cfg.get(CheckType.BACKTRACK_B), 5);
     }
 
     private void finishStall(PlayerContext player) {
@@ -511,6 +531,44 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
                 confirmed, buffers[3], run / 1e6, String.format(
                         "%.0fs of held packets: %d of %d answers %dms+ above the %.0fms floor, %d at the floor",
                         run / 1e9, pulseHeld, pulseSize, PULSE_HELD_MS, floor / 1e6, pulseAtFloor),
+                player.latency().medianRttNanos()));
+    }
+
+    /** BacktrackB: an inbound hold has ended; fails if the recent long holds add up to a large share of the time. */
+    private void heldShare(PlayerContext player, long start, long excess, long floor) {
+        if (excess < SHARE_MIN_HOLD_MS * MS) {
+            return;
+        }
+        shareStart[shareNext] = start;
+        shareExcess[shareNext] = excess;
+        shareNext = (shareNext + 1) % SHARE_CAPACITY;
+        shareCount = Math.min(SHARE_CAPACITY, shareCount + 1);
+        long held = 0;
+        int holds = 0;
+        for (int k = 0; k < shareCount; k++) {
+            if (start - shareStart[k] <= SHARE_WINDOW_SECONDS * 1_000_000_000L) {
+                held += shareExcess[k];
+                holds++;
+            }
+        }
+        CheckSettings s = config.get().get(CheckType.BACKTRACK_B);
+        if (holds < SHARE_MIN_HOLDS || held < SHARE_HELD_MS * MS + Math.round(s.margin * MS)) {
+            return;
+        }
+        combatHolds[5]++;
+        if (!s.enabled) {
+            return;
+        }
+        failures[5]++;
+        buffers[5] = Math.min(2.0D * s.threshold, buffers[5] + 1.0D + Math.min(1.0D, excess / 1e6 / FULL_WEIGHT_AT_MS));
+        boolean confirmed = buffers[5] >= s.threshold;
+        if (confirmed) {
+            violations[5]++;
+        }
+        sink.onViolation(new Violation(CheckType.BACKTRACK_B, player.uuid(), player.name(), (int) failures[5],
+                confirmed, buffers[5], held / 1e6, String.format(
+                        "incoming packets held %.0fms of the last %ds in %d holds (this one %.0fms) above the %.0fms floor"
+                                + " with smooth ticks", held / 1e6, SHARE_WINDOW_SECONDS, holds, excess / 1e6, floor / 1e6),
                 player.latency().medianRttNanos()));
     }
 
@@ -684,13 +742,16 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         if (type == CheckType.BLINK_B) {
             return 4;
         }
+        if (type == CheckType.BACKTRACK_B) {
+            return 5;
+        }
         throw new IllegalArgumentException(type.id() + " is not a lag check");
     }
 
     /** True for the checks this class judges. */
     public static boolean judges(CheckType type) {
         return type == CheckType.BACKTRACK_A || type == CheckType.FAKELAG_A || type == CheckType.BLINK_A
-                || type == CheckType.FAKELAG_B || type == CheckType.BLINK_B;
+                || type == CheckType.FAKELAG_B || type == CheckType.BLINK_B || type == CheckType.BACKTRACK_B;
     }
 
     public double buffer(CheckType type) {
@@ -709,7 +770,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
 
     /**
      * Combat holds seen, failed or not; for BlinkA and BlinkB the stalls that looked like Blink, for FakeLagB the judged
-     * held stretches.
+     * held stretches, for BacktrackB the holds that ended above its share.
      */
     public long combatHolds(CheckType type) {
         return combatHolds[index(type)];

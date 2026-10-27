@@ -1,4 +1,4 @@
-# BacktrackA, FakeLagA, FakeLagB, BlinkA, BlinkB
+# BacktrackA, BacktrackB, FakeLagA, FakeLagB, BlinkA, BlinkB
 
 Both checks live in `core/.../check/lag/LagChecks.java` and judge *hold episodes*, not single packets. They read every
 answer to an own transaction (`PlayerContext.TransactionListener`, with its round trip), every client tick and every
@@ -89,6 +89,39 @@ typically 20-60 s into fighting instead of 5-10 s. All other corpus traces: 0 fa
 Synthetic (`LagChecksTest`): inbound and outbound holds while fighting are caught; holds before any calm time, a bad
 connection that spikes in and out of combat alike, frame hitches, holds without attacks, slow connections and constant
 latency are never judged. `LagTraceTest` replays the delta002 trace (over 100 combat holds, 0 failures).
+
+## BacktrackB
+
+BacktrackA needs fighting and a calm baseline, so it is slow (Vape Backtrack: 165 s) and blind to a client that holds
+incoming packets while it is not attacking (Slinky Blink "In", no attacks: 0 failures). BacktrackB judges the share of
+time, not the link to combat. It uses BacktrackA's inbound holds (answers 50 ms+ above the floor, ticks smooth, the
+hold longer than any tick gap in it, floor at most 80 ms) and adds up those of 150 ms or more that began in the last
+10 s. It fails at the end of a hold when they add up to 1250 ms (+ `margin`) in at least 3 holds. A failure adds
+`1 + min(1, hold / 200 ms)`; buffer, decay and threshold as BacktrackA, so the second long hold is confirmed.
+
+Why it separates lag from a cheat: a real downlink loses a segment now and then and recovers within a few round
+trips; a cheat holds for its configured delay, again and again. Legit worst case in 10 s: delta002 on bad wifi,
+1036 ms in 4 holds (single holds up to 668 ms); Clumsy Drop 4%: 587 ms. Two 700 ms stalls in 10 s do not fail (3
+holds needed). Outbound holds and frame hitches are not inbound holds (ticks not smooth).
+
+| Trace | Held in worst 10 s | BacktrackB | First confirmed | BacktrackA first |
+|---|---|---|---|---|
+| Slinky Blink In 0.5 s (no attacks) | 5262 ms | 18 / 17 | 4 s | never |
+| Slinky Blink In 2.0 s | 9543 ms | 9 / 8 | 10 s | never |
+| Vape Backtrack, Latency 1-100 | 2033 ms | 55 / 53 | 56 s | 165 s |
+| Vape Backtrack, Latency 0-100 | 2434 ms | 29 / 28 | 10 s | 55 s |
+| Drip Backtrack, Delay 250 | 1852 ms | 28 / 27 | 22 s | 23 s |
+| Drip LagRange, Delay 302 | 1897 ms | 9 / 8 | 13 s | 14 s |
+| Slinky Knockback Delay 200 / 500 ms | 2301 / 5092 ms | 6 / 5, 23 / 22 | 33 s, 6 s | |
+| Vape Knockback Delay 200-250 | 2203 ms | 8 / 7 | 7 s | |
+| Drip Backtrack, Delay 100 (holds 66-110 ms) | 0 | 0 | | BacktrackA catches it |
+| every legit trace (corpus, velocity, autoclicker, fastbreak, noslow) | at most 1036 ms | 0 | | |
+
+Known false-positive risks: a downlink worse than delta002's bad wifi at a low floor. The synthetic bad connection in
+`LagChecksTest` (spikes of 120-310 ms every 1.3 s, ~1.3 s held per 10 s) fails BacktrackB; it is denser than any real
+trace. At 1500 ms it would pass, but Vape Backtrack 1-100 would be caught after 176 s instead of 56 s and LagRange 302
+after 56 s instead of 13 s; the default follows the corpus (strict). Raise `margin` (ms) if bad-wifi players flag.
+Short Backtrack delays (100 ms or less) stay with BacktrackA.
 
 ## FakeLagB
 

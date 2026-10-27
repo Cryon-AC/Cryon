@@ -35,6 +35,8 @@ public enum CheckType {
     TIMER_B("Timer", "B", "client ticks slower than 20 per second"),
     /** Inbound packets (transactions too) held back again and again while attacking, with the client's ticks smooth. */
     BACKTRACK_A("Backtrack", "A", "incoming packets held back while fighting"),
+    /** Inbound packets held back for a large share of 10 s, with the client's ticks smooth; fighting or not. */
+    BACKTRACK_B("Backtrack", "B", "incoming packets held back much of the time"),
     /** Outbound packets held back and released in bursts again and again while attacking. */
     FAKELAG_A("FakeLag", "A", "own packets held back while fighting"),
     /** Own packets held back again and again for seconds, flushed every few ticks (LagRange, short FakeLag). */

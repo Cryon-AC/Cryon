@@ -25,6 +25,7 @@ legit-traces i corpus. *Mangler traces* = kun unit tests/simulator, eller cheat-
 | TimerA | #4, #6, #8, #13, #16 | Merged | Testet | Vape/Drip timer-traces. |
 | TimerB | #4, #6, #8 | Merged | Testet | |
 | BacktrackA | #11, #15 | Merged | Testet | Konstant forsinkelse kan ikke skelnes fra ping. |
+| BacktrackB | (denne PR) | PR | Testet | Indgående hold ≥1250 ms pr. 10 s, uden kamp-krav: Slinky Blink In 0,5/2 s fanget (før 0), Vape Backtrack efter 56 s (før 165 s). 0 på legit (max 1036 ms). |
 | FakeLagA | #11, #15 | Merged | Testet | |
 | FakeLagB | #15 | Merged | Testet | 1 cheat-trace. |
 | BlinkA | #15 | Merged | Testet | Vape Blink 10/10. |

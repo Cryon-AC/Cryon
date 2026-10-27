@@ -22,9 +22,9 @@ killaura-vape-lowangle-16ms.actrace	cheat	HitboxA,HitboxB	Vape v4 KillAura with 
 legit-player-lag-340ms.actrace	legit	-	vs a real player, Clumsy Lag 50 (measured ~340 ms RTT), 230 hits; autoclicker
 legit-player-02.actrace	legit	-	vs a real player, labelled Lag 75 but measured ~18 ms RTT (Clumsy apparently off), 256 hits; autoclicker
 reach-vape-3.25-lag-180ms-short.actrace	cheat	ReachB	Vape v4 Reach 3.25 with Clumsy Lag 75 (~180 ms); only 3 attacks
-backtrack-vape-latency100.actrace	cheat	BacktrackA	Vape v4 Backtrack, Latency up to 100 (range 1-100), vs a moving player, 684 hits over 7 min; RTT median 319 ms; one 5.5 s client freeze
+backtrack-vape-latency100.actrace	cheat	BacktrackA,BacktrackB	Vape v4 Backtrack, Latency up to 100 (range 1-100), vs a moving player, 684 hits over 7 min; RTT median 319 ms; one 5.5 s client freeze
 backtrack-drip-delay100.actrace	cheat	BacktrackA	Drip Lite Backtrack, Delay 100, range 3.0-6.0, 454 hits; RTT 17 ms (transactions not delayed)
-backtrack-drip-delay250.actrace	cheat	BacktrackA	Drip Lite Backtrack, Delay 250, range 3.0-6.0, 393 hits; RTT 16 ms
+backtrack-drip-delay250.actrace	cheat	BacktrackA,BacktrackB	Drip Lite Backtrack, Delay 250, range 3.0-6.0, 393 hits; RTT 16 ms
 lagrange-drip-delay300-crashed.actrace	cheat	FakeLagA	Drip Lite LagRange, Delay 300, 253 hits; the server crashed after 66 s; RTT 176 ms
 fakelag-vape-latency300.actrace	pending	-	Vape v4 FakeLag, Latency mode, Delay 300, 337 hits; RTT a constant ~314 ms (uplink delayed from the start), indistinguishable from real ping
 fakelag-vape-dynamic300.actrace	cheat	BacktrackA,FakeLagA	Vape v4 FakeLag, Dynamic mode, Delay 300, offset 25, 309 hits; RTT 15 ms
@@ -38,7 +38,7 @@ reach-vape-3.25-lag75.actrace	cheat	ReachA,ReachB	Vape v4 Reach 3.25 with Clumsy
 hitbox-vape-lag75.actrace	cheat	HitboxA	Vape v4 Hitboxes with Clumsy Lag 75 (~215 ms), 336 hits
 timer-vape-1.01-200ms.actrace	cheat	TimerA	Vape v4 Timer 1.01 for about a minute at ~190 ms; no attacks
 killaura-aimassist-lag75.actrace	cheat	HitboxA	Vape v4 KillAura with Aim Assist (test 8 of the 21:50 batch) at ~180 ms, 303 hits; KillAuraD has no rotations to judge
-backtrack-vape-latency0-100.actrace	cheat	BacktrackA	Vape v4 Backtrack, Latency 0-100, 223 hits, 56 s with only 6 s out of combat (judged late); RTT 114 ms
+backtrack-vape-latency0-100.actrace	cheat	BacktrackA,BacktrackB	Vape v4 Backtrack, Latency 0-100, 223 hits, 56 s with only 6 s out of combat (judged late); RTT 114 ms
 lagrange-drip-delay302.actrace	cheat	BacktrackA,FakeLagA	Drip Lite LagRange, Delay 302, 280 hits; RTT 16 ms
 legit-drop4-alfa.actrace	legit	-	vs delta002, Clumsy Drop 4% only, 191 hits; BacktrackA failed 83x before the calm baseline
 legit-lag75-alfa-02.actrace	legit	-	vs delta002, Clumsy Lag 75 (~180 ms), 249 hits
@@ -58,7 +58,7 @@ keepsprint-slinky-trace4.actrace	pending	-	Slinky KeepSprint Chance 100, Retaine
 keepsprint-slinky-trace5.actrace	cheat	KeepSprintB	Slinky KeepSprint Chance 100, Retained 0 (Trace5), 235 hits, 16 ms; slows more than vanilla, KeepSprintB 4 of 28 judged hits fail at x0.10
 keepsprint-slinky-trace6.actrace	legit	-	legit, sprint key held, no W-tap (Trace6), 239 hits, 15 ms; 72 judged hits, 0 failed
 knockbackdelay-slinky-200ms.actrace	cheat	KnockbackDelayA,KnockbackDelayB	Slinky Knockback Delay, Max delay 200 ms, Chance 100 (Trace1, 2026-10-24), 27 knockbacks, 24 held 182-207 ms; 17 ms
-knockbackdelay-slinky-500ms.actrace	cheat	KnockbackDelayA,KnockbackDelayB	Slinky Knockback Delay, Max delay 500 ms (Trace2), 35 knockbacks, 25 held ~500 ms (the rest fell inside a running hold); 19 ms
+knockbackdelay-slinky-500ms.actrace	cheat	KnockbackDelayA,KnockbackDelayB,BacktrackB	Slinky Knockback Delay, Max delay 500 ms (Trace2), 35 knockbacks, 25 held ~500 ms (the rest fell inside a running hold); 19 ms
 knockbackdelay-slinky-25ms.actrace	cheat	KnockbackDelayB	Slinky Knockback Delay, Max delay 25 ms (Trace3, assumed from the measured onsets of 6-45 ms, median 25), 63 knockbacks; 18 ms
 noslow-bow-switch-legit.actrace	legit	-	legit bow, drawn and switched to another slot without shooting (2026-10-25), 43 uses; NoSlowA before the fix: 22 failed ticks, all switch ticks
 hitflick-vape-angle90.actrace	cheat	KnockbackDisplaceB	Vape v4 HitFlick, Angle 90, Flick delay 0, no randomize/strafe invert/blink (Trace1, 2026-10-25), 39 hits, 22 ms; yaw turned ~88 deg with pitch 0 two ticks before each hit
@@ -91,3 +91,5 @@ keepsprint-vape-retain0.65-resetoff.actrace	cheat	KeepSprintA	Vape v4 KeepSprint
 hitbox-vape-0.07.actrace	cheat	HitboxB,!ReachA,!ReachB	Vape v4 Hitboxes 0.07 (2026-10-25), hitting a player standing about 3 blocks away; before HitboxB this was 34 ReachA failures
 wallb-killaura-through-player.actrace	cheat	WallB	KillAura hitting a player behind another player, attacker standing still pressed against the player in front (position mostly left out), 15 ms
 legit-hitflick-delta002.actrace	legit	-	delta002 hitflicking by hand (look away, snap onto the target and click in one tick), 9 ms, 2026-10-26; held away 6-8 ticks before the hits
+blink-slinky-in-0.5s.actrace	cheat	BacktrackB	Slinky Blink, Direction In, Maximum duration 0.5 s, all Disable on OFF (2026-10-26), walking, 20 s; incoming packets held 390-500 ms about once a second, ticks smooth
+blink-slinky-in-2.0s.actrace	cheat	BacktrackB	Slinky Blink, Direction In, Maximum duration 2.0 s (2026-10-26), walking, 27 s; incoming packets held 1.8-1.9 s every ~2.4 s, ticks smooth

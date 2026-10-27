@@ -195,6 +195,36 @@ class LagChecksTest {
         LagChecks checks = w.run(62_000);
         assertTrue(checks.combatHolds(CheckType.BACKTRACK_A) >= 15);
         assertEquals(0, checks.failures(CheckType.BACKTRACK_A));
+        // BacktrackB fails this model: ~1.3 s of 150 ms+ spikes per 10 s, denser than the real delta002 trace (1036 ms).
+    }
+
+    @Test
+    void inboundHoldsMuchOfTheTimeFailBacktrackB() {
+        // Slinky Blink In, 0.5 s: incoming packets held ~450 ms about once a second, no attacks.
+        Wire w = new Wire(8, 8);
+        w.holds(w.inboundHolds, 2_000, 1_000, 450, 20, false);
+        LagChecks checks = w.run(25_000);
+        assertTrue(checks.violations(CheckType.BACKTRACK_B) > 0);
+        assertEquals(0, checks.failures(CheckType.BACKTRACK_A));
+        assertEquals(0, checks.failures(CheckType.FAKELAG_A));
+    }
+
+    @Test
+    void twoLongDownlinkStallsAreNotBacktrackB() {
+        // Two lost segments recovered after 700 ms each within 10 s: long, but only twice.
+        Wire w = new Wire(8, 8);
+        w.holds(w.inboundHolds, 2_000, 4_000, 700, 2, false);
+        assertEquals(0, w.run(15_000).failures(CheckType.BACKTRACK_B));
+    }
+
+    @Test
+    void outboundHoldsAndHitchesAreNotBacktrackB() {
+        Wire up = new Wire(8, 8);
+        up.holds(up.outboundHolds, 2_000, 1_000, 450, 20, false);
+        assertEquals(0, up.run(25_000).failures(CheckType.BACKTRACK_B));
+        Wire hitch = new Wire(8, 8);
+        hitch.holds(hitch.hitches, 2_000, 1_000, 450, 20, false);
+        assertEquals(0, hitch.run(25_000).failures(CheckType.BACKTRACK_B));
     }
 
     @Test

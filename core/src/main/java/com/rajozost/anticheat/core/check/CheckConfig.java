@@ -110,6 +110,7 @@ public final class CheckConfig {
             case TIMER_B:
                 return TIMER_B_SETTINGS;
             case BACKTRACK_A:
+            case BACKTRACK_B:
             case FAKELAG_A:
             case BLINK_A:
             case BLINK_B:

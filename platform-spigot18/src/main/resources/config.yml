@@ -103,6 +103,12 @@ checks:
     threshold: 2.5
     decay: 0.002
     margin: 0.0
+  BacktrackB:   # incoming packets held back 1250 ms (+ margin) of the last 10 s in 3+ holds of 150 ms+, ticks smooth,
+    enabled: true   # fighting or not (Slinky Blink In, Backtrack, Knockback Delay); not tied to the 3-holds rule above
+    alerts: true
+    threshold: 2.5
+    decay: 0.002
+    margin: 0.0
   FakeLagA:     # own packets held back and released in bursts again and again while fighting (FakeLag, LagRange)
     enabled: true
     alerts: true

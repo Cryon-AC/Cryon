@@ -169,8 +169,7 @@ public final class Session {
         this.entitiesClearUntil = nanos;
     }
 
-    /** BacktrackA, FakeLagA and BlinkA on this connection, or null when the client is not a native 1.8 client. */
-    /** BacktrackA and FakeLagA on this connection, or null when the client is not a native 1.8 client. */
+    /** The lag checks (Backtrack, FakeLag, Blink) on this connection, or null when the client is not a native 1.8 client. */
     /** InventoryWalkA on this connection, or null when the client is not a native 1.8 client. */
     public InventoryChecks inventoryChecks() {
         return inventoryChecks;
