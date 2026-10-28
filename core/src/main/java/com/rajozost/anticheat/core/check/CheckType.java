@@ -55,6 +55,14 @@ public enum CheckType {
     AUTOCLICKER_B("AutoClicker", "B", "clicks spaced by a program: slow gaps never come in pairs"),
     AUTOCLICKER_C("AutoClicker", "C", "clicks far faster than a human for half a second"),
     INVENTORY_WALK_A("InventoryWalk", "A", "moved as if walking while an inventory was open"),
+    /** A position packet closer to the last one than a 1.8.9 client sends, next to an attack (packet criticals). */
+    CRITICALS_A("Criticals", "A", "position a 1.8.9 client would not send, next to an attack"),
+    /** Back at the height it stood at, in the air, next to an attack (packet criticals). */
+    CRITICALS_B("Criticals", "B", "returned to ground height without landing, next to an attack"),
+    /** Client ticks slower on the way down after a jump than on the ground while fighting (timer criticals). */
+    CRITICALS_C("Criticals", "C", "client ticks slower on the way down while fighting"),
+    /** An attack in the air let through ahead of its tick, or a client that answered but did not tick (lag crits). */
+    CRITICALS_D("Criticals", "D", "attack sent while its own movement was held back"),
     /** After a sprinting hit on a player, the move kept more than the vanilla 60% of the horizontal motion. */
     KEEPSPRINT_A("KeepSprint", "A", "kept its speed after a sprinting hit"),
     KEEPSPRINT_B("KeepSprint", "B", "lost more speed than vanilla after a sprinting hit"),

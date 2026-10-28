@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
+import com.rajozost.anticheat.core.check.criticals.CriticalsChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
 import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
 import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
@@ -184,7 +185,8 @@ final class Diagnostics implements CommandExecutor {
             if (type.family().equals("Timer") || type.family().equals("KillAura") || LagChecks.judges(type)
                     || AutoClickerChecks.judges(type) || InventoryChecks.judges(type)
                     || KeepSprintChecks.judges(type) || NoSlowChecks.judges(type) || KnockbackDelayChecks.judges(type)
-                    || KnockbackDisplaceChecks.judges(type) || FastBreakChecks.judges(type)) {
+                    || KnockbackDisplaceChecks.judges(type) || FastBreakChecks.judges(type)
+                    || CriticalsChecks.judges(type)) {
                 continue;
             }
             line.append(String.format(" %s %d failed / %d flags (buffer %.2f);", type.id(),
@@ -242,6 +244,21 @@ final class Diagnostics implements CommandExecutor {
             sender.sendMessage(ChatColor.GRAY + String.format(" InventoryWalkA %d windows, most walking ticks %d, %d "
                             + "failed / %d flags (buffer %.2f)", inventory.windowsJudged(), inventory.maxWalkingTicks(),
                     inventory.failures(), inventory.violations(), inventory.buffer()));
+        }
+        CriticalsChecks criticals = session.criticalsChecks();
+        if (criticals != null) {
+            sender.sendMessage(ChatColor.GRAY + String.format(" CriticalsA %d failed / %d flags (buffer %.2f), %d out of "
+                            + "combat; CriticalsB %d failed / %d flags (buffer %.2f), %d out of combat; CriticalsC %d combat "
+                            + "jumps, air %.2f / ground %.2f, %d failed / %d flags (buffer %.2f); CriticalsD %d failed / "
+                            + "%d flags (buffer %.2f)",
+                    criticals.failures(CheckType.CRITICALS_A), criticals.violations(CheckType.CRITICALS_A),
+                    criticals.buffer(CheckType.CRITICALS_A), criticals.unattached(CheckType.CRITICALS_A),
+                    criticals.failures(CheckType.CRITICALS_B), criticals.violations(CheckType.CRITICALS_B),
+                    criticals.buffer(CheckType.CRITICALS_B), criticals.unattached(CheckType.CRITICALS_B),
+                    criticals.airPhases(), criticals.airMedian(), criticals.groundMedian(),
+                    criticals.failures(CheckType.CRITICALS_C), criticals.violations(CheckType.CRITICALS_C),
+                    criticals.buffer(CheckType.CRITICALS_C), criticals.failures(CheckType.CRITICALS_D),
+                    criticals.violations(CheckType.CRITICALS_D), criticals.buffer(CheckType.CRITICALS_D)));
         }
         KeepSprintChecks keepSprint = session.keepSprintChecks();
         if (keepSprint != null) {

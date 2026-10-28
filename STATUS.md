@@ -37,6 +37,10 @@ legit-traces i corpus. *Mangler traces* = kun unit tests/simulator, eller cheat-
 | AutoClickerB | #18 | Merged | Testet | Fanger Vape Normal; ikke Vape Extra/de fleste Drip-modes. |
 | AutoClickerC | #18 | Merged | Mangler traces | Ingen 40+ CPS cheat-trace; drag-click-grænse uafklaret. |
 | InventoryWalkA | #20 | Merged | Mangler traces | Mangler InvWalk-cheat og legit-traces. |
+| CriticalsA | #22 | PR åben | Mangler traces | Packet-crits indsat i legit-traces fanges alle; mangler Slinky-traces. |
+| CriticalsB | #22 | PR åben | Mangler traces | Som CriticalsA. |
+| CriticalsC | #22 | PR åben | Mangler traces | Slinky Timer (langsom på vej ned), strict margin 4 %; 0 fejl på legit, flagger nogle lag-cheats. |
+| CriticalsD | #22 | PR åben | Mangler traces | Slinky Packets (holder bevægelse tilbage, lader slag gå igennem); 0 fejl på legit inkl. pakketab, simuleret fanget. |
 | KeepSprintA | #23, #28 | Merged (margin 0 i #28) | Testet | Slinky 81/81; Vape 1,0/0,8/0,7/0,65: 24/24, 36/38, 68/79, 41/48 dømte hits; 0 fejl på 2.387 dømte hits uden KeepSprint. |
 | KeepSprintB | #28 | Merged | Testet offline | Slinky Retained 0: 4/28 dømte hits fejler (x0,10, 3 bekræftet); 0 fejl på 1.625 dømte legit-hits. Retained 50 kan ikke skelnes. |
 | NoSlowA | #26 | Merged | Delvist testet | NoSlow/NoItemRelease fanget i Slinky-traces (953/713 flags). Bue med slotskift rettet (legit bue-trace i corpus, 0 fejl); mangler legit sværd- og mad-traces med item-records. |

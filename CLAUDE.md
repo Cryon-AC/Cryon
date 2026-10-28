@@ -57,4 +57,5 @@ Nye checks: `core/src/main/java/com/rajozost/anticheat/core/check/<familie>/<Fam
   (`CheckService.RETIRED_DEFAULTS`), ellers kører serveren videre med den gamle.
 - Hvert check-dokument nævner kendte falske positiver og hvilke legit-traces der er kørt (ping, jitter, packet loss).
 - Nye checks startes fra opdateret `main` på egen branch med egen PR.
-- Lån idéer fra open source (fx Grim), aldrig kode: tjek licensen (Grim er GPL).
+- Kode fra open source (fx Grim, GPL) må gerne kopieres, så længe pluginet ikke er udgivet. Kopieret kode skal
+  krediteres i en kommentar med kilde og licens. Pluginet skal udgives som GPL, når det udgives.

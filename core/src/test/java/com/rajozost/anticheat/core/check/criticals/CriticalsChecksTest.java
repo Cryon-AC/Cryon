@@ -1,0 +1,443 @@
+package com.rajozost.anticheat.core.check.criticals;
+
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckType;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class CriticalsChecksTest {
+
+    private static final long TICK = 50_000_000L;
+    private static final int TARGET = 7;
+
+    private final PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "p");
+    private final CriticalsChecks checks = new CriticalsChecks(CheckConfig::defaults, v -> { });
+    private long nanos;
+    private double x;
+    private short txId = -1;
+
+    CriticalsChecksTest() {
+        ctx.addTickListener(checks);
+    }
+
+    private void flying(boolean hasPos, double y, boolean onGround) {
+        nanos += TICK;
+        ctx.clientFlying(nanos, hasPos, x, y, 0, false, 0, 0, onGround);
+    }
+
+    /** Walks along x on flat ground at y=64, sending every position (more than 0.03 per tick). */
+    private void walk(int ticks) {
+        for (int i = 0; i < ticks; i++) {
+            x += 0.2D;
+            flying(true, 64, true);
+        }
+    }
+
+    private void attack() {
+        ctx.clientSwing(nanos);
+        ctx.clientAttack(nanos, TARGET);
+    }
+
+    /** A vanilla jump from y=64 on flat ground, attacking in the given air tick (or never with -1). */
+    private void jump(int attackAt) {
+        double y = 64;
+        double motion = 0.42D;
+        for (int i = 0; ; i++) {
+            x += 0.2D;
+            y += motion;
+            motion = (motion - 0.08D) * 0.98D;
+            boolean landed = y <= 64;
+            if (i == attackAt) {
+                attack();
+            }
+            flying(true, landed ? 64 : y, landed);
+            if (landed) {
+                return;
+            }
+        }
+    }
+
+    /**
+     * Extra position packets right before the attack, all in one tick: sent from the click, at the position of the
+     * previous tick. Then the tick moves and sends its own packet.
+     */
+    private void criticalAttack(double... offsets) {
+        for (double offset : offsets) {
+            nanos += 1_000L;
+            ctx.clientFlying(nanos, true, x, 64 + offset, 0, false, 0, 0, false);
+        }
+        attack();
+        x += 0.2D;
+        flying(true, 64, true);
+    }
+
+    @Test
+    void packetCriticalsFailAAndB() {
+        walk(20);
+        for (int i = 0; i < 5; i++) {
+            criticalAttack(0.0625D, 0.0D, 1.1E-5D, 0.0D);
+            walk(10);
+        }
+        assertEquals(5, checks.failures(CheckType.CRITICALS_A));
+        assertEquals(5, checks.failures(CheckType.CRITICALS_B));
+        assertTrue(checks.violations(CheckType.CRITICALS_A) >= 4);
+    }
+
+    @Test
+    void miniJumpFailsBOnly() {
+        walk(20);
+        for (int i = 0; i < 3; i++) {
+            criticalAttack(0.0625D, 0.0D);
+            walk(10);
+        }
+        assertEquals(0, checks.failures(CheckType.CRITICALS_A));
+        assertEquals(3, checks.failures(CheckType.CRITICALS_B));
+    }
+
+    @Test
+    void ncpOffsetsFailA() {
+        walk(20);
+        for (int i = 0; i < 3; i++) {
+            criticalAttack(0.11D, 0.1100013579D, 0.0000013579D);
+            walk(10);
+        }
+        assertEquals(3, checks.failures(CheckType.CRITICALS_A));
+    }
+
+    @Test
+    void delayedAttackStillCounts() {
+        walk(20);
+        x += 0.2D;
+        ctx.clientFlying(nanos + 1_000L, true, x, 64.0625D, 0, false, 0, 0, false);
+        ctx.clientFlying(nanos + 2_000L, true, x, 64, 0, false, 0, 0, false);
+        walk(5);
+        attack();
+        walk(10);
+        assertEquals(1, checks.failures(CheckType.CRITICALS_B));
+    }
+
+    @Test
+    void sameEvidenceWithoutAttackIsNotJudged() {
+        walk(20);
+        x += 0.2D;
+        ctx.clientFlying(nanos + 1_000L, true, x, 64.0625D, 0, false, 0, 0, false);
+        ctx.clientFlying(nanos + 2_000L, true, x, 64, 0, false, 0, 0, false);
+        walk(30);
+        assertEquals(0, checks.failures(CheckType.CRITICALS_B));
+        assertEquals(1, checks.unattached(CheckType.CRITICALS_B));
+    }
+
+    @Test
+    void vanillaMovementPasses() {
+        walk(20);
+        for (int i = 0; i < 20; i++) {
+            jump(i % 10);
+            attack();
+            walk(3);
+        }
+        // Standing still: positions are omitted, then sent once 20 ticks later.
+        for (int i = 0; i < 60; i++) {
+            if (i % 5 == 0) {
+                attack();
+            }
+            flying(i % 20 == 19, 64, true);
+        }
+        assertEquals(0, checks.failures(CheckType.CRITICALS_A));
+        assertEquals(0, checks.failures(CheckType.CRITICALS_B));
+    }
+
+    @Test
+    void firstTickAfterASetbackPasses() {
+        walk(20);
+        x += 0.2D;
+        flying(true, 64.42D, false);
+        flying(true, 64.7532D, false);
+        // Setback to the ground: the teleport zeroes the motion, so the next tick stays at 64 with onGround=false.
+        ctx.serverTransaction(nanos, 0, txId--, false);
+        ctx.serverPlayerPosLook(nanos, x, 64, 0, 0, 0, 0);
+        ctx.serverTransaction(nanos, 0, txId--, false);
+        ctx.clientTransaction(nanos + 10, 0, (short) (txId + 2), false);
+        ctx.clientFlying(nanos + 20, true, x, 64, 0, true, 0, 0, false);
+        attack();
+        flying(true, 64, false);
+        ctx.clientTransaction(nanos, 0, (short) (txId + 1), false);
+        attack();
+        walk(10);
+        assertEquals(0, checks.failures(CheckType.CRITICALS_A));
+        assertEquals(0, checks.failures(CheckType.CRITICALS_B));
+    }
+
+    // ---- CriticalsC ----------------------------------------------------------------------------------------------
+
+    @Test
+    void timerCriticalsFailC() {
+        Result slow = simulate(0.5D, 250, 7);
+        assertTrue(slow.checks.violations(CheckType.CRITICALS_C) > 0, slow.toString());
+        Result mild = simulate(0.8D, 250, 8);
+        assertTrue(mild.checks.violations(CheckType.CRITICALS_C) > 0, mild.toString());
+    }
+
+    @Test
+    void vanillaTimerPassesC() {
+        for (int seed = 0; seed < 10; seed++) {
+            Result legit = simulate(1.0D, 0, seed);
+            assertEquals(0, legit.checks.failures(CheckType.CRITICALS_C), legit.toString());
+            assertTrue(legit.checks.airPhases() > 20, legit.toString());
+        }
+    }
+
+    // ---- CriticalsD ----------------------------------------------------------------------------------------------
+
+    @Test
+    void lagCriticalsFailD() {
+        for (long delay : new long[]{100, 200, 300}) {
+            CriticalsChecks flyingsOnly = lagFight(delay, false, 0.0D, 1);
+            assertTrue(flyingsOnly.violations(CheckType.CRITICALS_D) > 0, "flyings held " + delay);
+            CriticalsChecks everything = lagFight(delay, true, 0.0D, 2);
+            assertTrue(everything.violations(CheckType.CRITICALS_D) > 0, "all held " + delay);
+        }
+    }
+
+    @Test
+    void packetLossPassesD() {
+        for (int seed = 0; seed < 10; seed++) {
+            CriticalsChecks lossy = lagFight(0, false, 0.08D, seed);
+            assertEquals(0, lossy.failures(CheckType.CRITICALS_D), "seed " + seed);
+        }
+    }
+
+    /**
+     * Jump-and-hit fight on a 20 ms connection. Frames every 10 ms answer the transactions that arrived, then run the
+     * ticks that are due; attacks come right before their tick's flying packet. With {@code holdMs > 0}, every fall
+     * holds the flying packets (and with {@code holdAll} the answers too) for that long while attacks go through at
+     * once. {@code loss} is the chance per tick that the uplink stalls for 40-150 ms, in the air and on the ground.
+     */
+    private static CriticalsChecks lagFight(long holdMs, boolean holdAll, double loss, long seed) {
+        Random random = new Random(seed);
+        List<long[]> events = new ArrayList<>(); // {arrival, kind, a, b}: 0 tx sent, 1 answer, 2 tick, 3 attack
+        long ms = 1_000_000L;
+        long end = 60_000L;
+        List<long[]> downlink = new ArrayList<>();
+        short id = -1;
+        for (long t = 5; t < end; t += 50) {
+            events.add(new long[]{t * ms, 0, id, 0});
+            downlink.add(new long[]{(t + 10) * ms, id});
+            id = (short) (id == Short.MIN_VALUE + 1 ? -1 : id - 1);
+        }
+        List<long[]> held = new ArrayList<>();
+        long holdUntil = -1;
+        long stallUntil = -1;
+        int next = 0;
+        long nextTick = 0;
+        double y = 64;
+        double motion = 0;
+        boolean onGround = true;
+        int groundTicks = 0;
+        boolean heldThisJump = false;
+        for (long t = 0; t < end - 1000; t += 10) {
+            long uplink = Math.max(t, stallUntil) + 10;
+            if (holdUntil >= 0 && t >= holdUntil) {
+                for (long[] e : held) {
+                    e[0] = uplink * ms + e[0];
+                    events.add(e);
+                }
+                held.clear();
+                holdUntil = -1;
+            }
+            boolean holding = holdUntil >= 0;
+            while (next < downlink.size() && downlink.get(next)[0] <= t * ms) {
+                long[] answer = {0, 1, downlink.get(next)[1], 0};
+                next++;
+                if (holding && holdAll) {
+                    held.add(answer);
+                } else {
+                    answer[0] = uplink * ms;
+                    events.add(answer);
+                }
+            }
+            while (nextTick <= t) {
+                nextTick += 50;
+                if (random.nextDouble() < loss) {
+                    stallUntil = t + 40 + random.nextInt(110);
+                    uplink = stallUntil + 10;
+                }
+                if (onGround) {
+                    groundTicks++;
+                    if (groundTicks >= 4 + random.nextInt(4)) {
+                        motion = 0.42D;
+                        groundTicks = 0;
+                        heldThisJump = false;
+                    }
+                }
+                if (motion != 0 || !onGround) {
+                    y += motion;
+                    motion = (motion - 0.08D) * 0.98D;
+                    onGround = y <= 64;
+                    if (onGround) {
+                        y = 64;
+                        motion = 0;
+                    }
+                }
+                if (holdMs > 0 && !onGround && motion < 0 && !heldThisJump) {
+                    heldThisJump = true;
+                    holdUntil = t + holdMs;
+                    holding = true;
+                }
+                if (random.nextInt(3) == 0) {
+                    events.add(new long[]{uplink * ms, 3, 0, 0});
+                }
+                long[] flying = {100_000L, 2, Double.doubleToLongBits(y), onGround ? 1 : 0};
+                if (holding) {
+                    held.add(flying);
+                } else {
+                    flying[0] += uplink * ms;
+                    events.add(flying);
+                }
+            }
+        }
+        // Stable sort: packets of one arrival time keep the order they were sent in.
+        events.sort((a, b) -> Long.compare(a[0], b[0]));
+        PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "lag");
+        CriticalsChecks checks = new CriticalsChecks(CheckConfig::defaults, v -> { });
+        ctx.addTickListener(checks);
+        ctx.addAttackListener(checks);
+        ctx.addTransactionListener(checks);
+        double px = 0;
+        for (long[] e : events) {
+            if (e[1] == 0) {
+                ctx.serverTransaction(e[0], 0, (short) e[2], false);
+            } else if (e[1] == 1) {
+                ctx.clientTransaction(e[0], 0, (short) e[2], false);
+            } else if (e[1] == 3) {
+                ctx.clientSwing(e[0]);
+                ctx.clientAttack(e[0], TARGET);
+            } else {
+                px += 0.25D;
+                ctx.clientFlying(e[0], true, px, Double.longBitsToDouble(e[2]), 0, false, 0, 0, e[3] != 0);
+            }
+        }
+        return checks;
+    }
+
+    private static final class Result {
+        final CriticalsChecks checks;
+
+        Result(CriticalsChecks checks) {
+            this.checks = checks;
+        }
+
+        @Override
+        public String toString() {
+            return String.format("jumps %d, air %.3f, ground %.3f, C failed %d", checks.airPhases(),
+                    checks.airMedian(), checks.groundMedian(), checks.failures(CheckType.CRITICALS_C));
+        }
+    }
+
+    /**
+     * A fight of jump-and-hit cycles over a jittery 40 ms connection. The server writes a transaction every 50 ms;
+     * the client answers them every 10 ms frame, whatever its timer, and runs its ticks at {@code airSpeed} on the
+     * way down, then at double speed on the ground until it caught up, for at most {@code boostMs}.
+     */
+    private static Result simulate(double airSpeed, long boostMs, long seed) {
+        Random random = new Random(seed);
+        List<long[]> events = new ArrayList<>(); // {arrival, kind, a, b}: kind 0 tx sent, 1 tx answer, 2 tick
+        long oneWay = 20_000_000L;
+        long frame = 10_000_000L;
+        long end = 60_000_000_000L;
+        long lastUp = 0;
+        long lastDown = 0;
+        // Server transactions.
+        List<long[]> downlink = new ArrayList<>();
+        short id = -1;
+        for (long t = 0; t < end; t += TICK) {
+            events.add(new long[]{t, 0, id, 0});
+            long arrive = Math.max(lastDown, t + oneWay + (long) (random.nextDouble() * 15_000_000L));
+            lastDown = arrive;
+            downlink.add(new long[]{arrive, id});
+            id = (short) (id == Short.MIN_VALUE + 1 ? -1 : id - 1);
+        }
+        int next = 0;
+        double timer = 0;
+        double debtMs = 0;
+        long boostLeft = 0;
+        int tickNo = 0;
+        double y = 64;
+        double motion = 0;
+        boolean onGround = true;
+        int groundTicks = 0;
+        for (long t = 0; t < end - 2_000_000_000L; t += frame) {
+            while (next < downlink.size() && downlink.get(next)[0] <= t) {
+                long arrive = Math.max(lastUp, t + oneWay + (long) (random.nextDouble() * 15_000_000L));
+                lastUp = arrive;
+                events.add(new long[]{arrive, 1, downlink.get(next)[1], 0});
+                next++;
+            }
+            double speed = 1.0D;
+            if (!onGround && motion < 0) {
+                // Slinky slows the timer only on the way down.
+                speed = airSpeed;
+                debtMs += frame / 1e6 * (1.0D - airSpeed);
+            } else if (debtMs > 0 && boostLeft > 0) {
+                speed = 2.0D;
+                debtMs -= frame / 1e6;
+                boostLeft -= frame;
+            }
+            timer += frame / 1e6 * speed / 50.0D;
+            while (timer >= 1.0D) {
+                timer -= 1.0D;
+                tickNo++;
+                boolean attack = false;
+                if (onGround) {
+                    groundTicks++;
+                    if (groundTicks >= 4 + random.nextInt(4)) {
+                        motion = 0.42D;
+                        groundTicks = 0;
+                    }
+                }
+                if (motion != 0 || !onGround) {
+                    y += motion;
+                    motion = (motion - 0.08D) * 0.98D;
+                    onGround = y <= 64;
+                    if (onGround) {
+                        y = 64;
+                        motion = 0;
+                        boostLeft = boostMs * 1_000_000L;
+                    } else {
+                        attack = motion < 0 && random.nextInt(3) == 0;
+                    }
+                }
+                long arrive = Math.max(lastUp, t + oneWay + (long) (random.nextDouble() * 15_000_000L));
+                lastUp = arrive;
+                events.add(new long[]{arrive, 2, Double.doubleToLongBits(y), (onGround ? 1 : 0) | (attack ? 2 : 0)});
+            }
+        }
+        events.sort((a, b) -> Long.compare(a[0], b[0]));
+        PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
+        CriticalsChecks checks = new CriticalsChecks(CheckConfig::defaults, v -> { });
+        ctx.addTickListener(checks);
+        double px = 0;
+        for (long[] e : events) {
+            if (e[1] == 0) {
+                ctx.serverTransaction(e[0], 0, (short) e[2], false);
+            } else if (e[1] == 1) {
+                ctx.clientTransaction(e[0], 0, (short) e[2], false);
+            } else {
+                if ((e[3] & 2) != 0) {
+                    ctx.clientSwing(e[0]);
+                    ctx.clientAttack(e[0], TARGET);
+                }
+                px += 0.25D;
+                ctx.clientFlying(e[0], true, px, Double.longBitsToDouble(e[2]), 0, false, 0, 0, (e[3] & 1) != 0);
+            }
+        }
+        return new Result(checks);
+    }
+}

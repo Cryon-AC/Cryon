@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
+import com.rajozost.anticheat.core.check.criticals.CriticalsChecks;
 import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
 import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
@@ -83,6 +84,7 @@ class CorpusTest {
         // Traces carry no blocks: judged as if in open air, which is stricter than the plugin.
         VelocityChecks velocity = new VelocityChecks(CheckConfig::defaults, v -> { });
         AutoClickerChecks clicker = new AutoClickerChecks(CheckConfig::defaults, v -> { });
+        CriticalsChecks criticals = new CriticalsChecks(CheckConfig::defaults, v -> { });
         MotionView openAir = (a, b, c, d, e, f, acked) -> true;
         KeepSprintChecks keepSprint = new KeepSprintChecks(CheckConfig::defaults, v -> { });
         NoSlowChecks noSlow = new NoSlowChecks(CheckConfig::defaults, v -> { });
@@ -130,6 +132,9 @@ class CorpusTest {
             ctx.addMotionListener(velocity);
             ctx.addTickListener((p, nanos) -> velocity.drain(openAir));
             ctx.addTickListener(clicker);
+            ctx.addTickListener(criticals);
+            ctx.addAttackListener(criticals);
+            ctx.addTransactionListener(criticals);
             ctx.addAttackListener(keepSprint);
             ctx.addTickListener(keepSprint);
             ctx.addMotionListener(keepSprint);
@@ -182,6 +187,8 @@ class CorpusTest {
             } else if (AutoClickerChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (max %.1f cps)", t.id(), clicker.failures(t),
                         clicker.violations(t), clicker.maxWindowCps()));
+            } else if (CriticalsChecks.judges(t)) {
+                summary.append(String.format(" %s %d/%d", t.id(), criticals.failures(t), criticals.violations(t)));
             } else if (t == CheckType.KEEPSPRINT_B) {
                 summary.append(String.format(" %s %d/%d (%d passed, min kept x%.2f)", t.id(), keepSprint.failures(t),
                         keepSprint.violations(t), keepSprint.passes(t), keepSprint.minKept()));
@@ -218,6 +225,11 @@ class CorpusTest {
         System.out.println(summary);
 
         assertEquals(0, notOk[0], "every attack in the corpus should be evaluable");
+        // No trace in the corpus used criticals. CriticalsA/B are exact, so they may not fail any trace; CriticalsC is
+        // strict (4 %) and may fail lag cheats that also stretch falls (Drip LagRange, Vape FakeLag Dynamic), and
+        // CriticalsD lag cheats that hold packets more often in the air than on the ground (Vape FakeLag).
+        assertEquals(0, criticals.failures(CheckType.CRITICALS_A), "CriticalsA failed a trace without criticals");
+        assertEquals(0, criticals.failures(CheckType.CRITICALS_B), "CriticalsB failed a trace without criticals");
         if (!expected.contains("Timer")) {
             assertEquals(0, timer.failedTicks(CheckType.TIMER_A), "TimerA failed a tick without timer");
             assertEquals(0, timer.failedTicks(CheckType.TIMER_B), "TimerB failed a tick without timer");
@@ -230,7 +242,8 @@ class CorpusTest {
                 if (t.family().equals("Timer") || t == CheckType.WALL_A || t == CheckType.WALL_C) {
                     continue;
                 }
-                long failed = t.family().equals("Velocity") ? velocity.failures(t)
+                long failed = CriticalsChecks.judges(t) ? criticals.failures(t)
+                        : t.family().equals("Velocity") ? velocity.failures(t)
                         : KillAuraChecks.judges(t) ? killAura.failures(t)
                         : LagChecks.judges(t) ? lag.failures(t)
                         : KeepSprintChecks.judges(t) ? keepSprint.failures(t)

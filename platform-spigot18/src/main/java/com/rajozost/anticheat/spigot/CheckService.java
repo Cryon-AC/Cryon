@@ -9,6 +9,7 @@ import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
+import com.rajozost.anticheat.core.check.criticals.CriticalsChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
@@ -99,6 +100,8 @@ public final class CheckService implements ViolationSink {
             {CheckType.FASTBREAK_A, "margin", 0.05D},
             {CheckType.KNOCKBACK_DISPLACE_A, "margin", 40.0D},
             {CheckType.KNOCKBACK_DISPLACE_B, "margin", 40.0D},
+            // The CriticalsC test jar (PR #22) wrote 0.15.
+            {CheckType.CRITICALS_C, "margin", 0.15D},
     };
 
     void load() {
@@ -362,6 +365,12 @@ public final class CheckService implements ViolationSink {
         InventoryChecks inventory = new InventoryChecks(this::config, this);
         session.setInventoryChecks(inventory);
         session.context().addTickListener(inventory);
+        // Needs one flying packet per tick and the 1.8.9 position-send rule.
+        CriticalsChecks criticals = new CriticalsChecks(this::config, this);
+        session.setCriticalsChecks(criticals);
+        session.context().addTickListener(criticals);
+        session.context().addAttackListener(criticals);
+        session.context().addTransactionListener(criticals);
         LagChecks lag = new LagChecks(this::config, this);
         session.setLagChecks(lag);
         session.context().addAttackListener(lag);

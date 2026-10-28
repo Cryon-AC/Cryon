@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
+import com.rajozost.anticheat.core.check.criticals.CriticalsChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
@@ -86,11 +87,19 @@ public final class TraceReport {
             });
             ctx.addTickListener(clicker);
             ctx.addTickListener(inventory);
+            CriticalsChecks criticals = new CriticalsChecks(CheckConfig::defaults, v -> {
+                if (listAttacks) {
+                    System.out.println("  VIOLATION " + v);
+                }
+            });
             KnockbackDelayChecks knockbackDelay = new KnockbackDelayChecks(CheckConfig::defaults, v -> {
                 if (listAttacks) {
                     System.out.println("  VIOLATION " + v);
                 }
             });
+            ctx.addTickListener(criticals);
+            ctx.addAttackListener(criticals);
+            ctx.addTransactionListener(criticals);
             ctx.addMotionListener(knockbackDelay);
             ctx.addTransactionListener(knockbackDelay);
             ctx.addTickListener(knockbackDelay);
@@ -141,7 +150,8 @@ public final class TraceReport {
             for (CheckType t : CheckType.values()) {
                 if (t.family().equals("Timer") || t.family().equals("KillAura") || AutoClickerChecks.judges(t)
                         || KnockbackDelayChecks.judges(t) || KnockbackDisplaceChecks.judges(t)
-                        || FastBreakChecks.judges(t) || t.family().equals("Wall")) {
+                        || FastBreakChecks.judges(t) || t.family().equals("Wall")
+                        || CriticalsChecks.judges(t)) {
                     continue;
                 }
                 line.append(String.format(" %s failed %d / violations %d;", t.id(), checks.failedAttacks(t),
@@ -184,6 +194,16 @@ public final class TraceReport {
                     counter.inventoryOpens, counter.windowOpens, counter.windowClicks, counter.windowCloses,
                     counter.serverCloses, counter.slotChanges, inventory.maxWalkingTicks(), inventory.failures(),
                     inventory.violations());
+            System.out.printf("criticals: CriticalsA failed %d / violations %d (%d out of combat); CriticalsB failed %d "
+                            + "/ violations %d (%d out of combat); CriticalsC %d combat jumps, air %.3f / ground %.3f, "
+                            + "failed %d / violations %d; CriticalsD air/ground held ratio %.2f, failed %d / violations %d%n",
+                    criticals.failures(CheckType.CRITICALS_A), criticals.violations(CheckType.CRITICALS_A),
+                    criticals.unattached(CheckType.CRITICALS_A), criticals.failures(CheckType.CRITICALS_B),
+                    criticals.violations(CheckType.CRITICALS_B), criticals.unattached(CheckType.CRITICALS_B),
+                    criticals.airPhases(), criticals.airMedian(), criticals.groundMedian(),
+                    criticals.failures(CheckType.CRITICALS_C), criticals.violations(CheckType.CRITICALS_C),
+                    criticals.maxHeldRatio(), criticals.failures(CheckType.CRITICALS_D),
+                    criticals.violations(CheckType.CRITICALS_D));
             System.out.printf("knockback: KnockbackDelayA %d knockbacks judged, %d held (longest %.0f ms), connection "
                             + "otherwise %.2f%%, failed %d / violations %d; KnockbackDelayB %d held 15+ ms, failed %d / violations %d; "
                             + "KnockbackDisplaceA %d hits judged, largest "

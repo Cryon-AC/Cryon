@@ -1,0 +1,117 @@
+# Criticals: CriticalsA, CriticalsB, CriticalsC, CriticalsD
+
+Code: `core/.../check/criticals/CriticalsChecks` (tick, attack and transaction listener). Native 1.8.x clients only. New
+checks: alerts and `violations.log` only, nothing is punished.
+
+A 1.8.9 server gives a critical hit when the attacker is not on the ground and has a fall distance above 0, both taken
+from the attacker's own movement packets. Criticals cheats fake that state.
+
+| Check | Fails | Targets |
+|---|---|---|
+| CriticalsA | a position packet within 0.03 blocks of the previous one, fewer than 20 ticks after it, next to an attack | Packets mode with tiny offsets (1.1E-5, 1.0E-6, NCP 0.11/0.1100013579/0.0000013579) |
+| CriticalsB | a packet with `onGround=false` exactly at the height the player last stood at, coming down, next to an attack | Packets mode that returns to the ground height (0.0625/0, 0.0625/0/1.1E-5/0) |
+| CriticalsC | while fighting, the median of the last 10 falls (way down after a jump) runs `margin` slower than real time and than the ground | Timer mode (Slinky slows the game on the way down after a jump, optional boost on the ground) |
+| CriticalsD | in the air, next to an attack: an attack and its tick's movement arrive apart, or the client answered without ticking, in at least 25 % of the last 20 such ticks and 1.5x as often as on the ground | Packets mode as Slinky documents it: "entirely lag based", holds the packets while falling so hits count as criticals |
+
+## CriticalsA: positions the client would not send
+
+`onUpdateWalkingPlayer` sends the position only when the squared distance from the last sent position exceeds
+`9.0E-4`, or 20 ticks after the last one (client reference M2). The comparison runs on the same doubles the packet
+carries, so the rule is exact on the server. A teleport answer does not update the client's last sent position, so the
+tracker starts over after a teleport, while one is unanswered, and while possibly riding.
+
+## CriticalsB: back at ground height without landing
+
+A client moving down onto a surface is stopped by it, and `onGround = isCollidedVertically && motionY < 0` is then
+true. Coming down to exactly (1E-9) the height the player last stood at, within 1 block of that spot, with
+`onGround=false`, needs the surface to be gone and the fall to end on that height by chance.
+
+Exception found on a real trace (Drip, a server setback): a teleport sets the motion to 0, so the first tick after it
+stays at the teleport height with `onGround=false`. The tick after a teleport answer is not judged.
+
+## Attack window
+
+A and B fail only when an attack is at most 8 ticks from the evidence (Slinky "maximum delay" 300 ms is 6 ticks). All
+evidence for one attack counts once per check; weight 2, so the second critical confirms (threshold 2.5). An attack
+without evidence removes `decay` (0.05). Evidence without an attack is only counted for `/ac info` ("out of combat").
+
+## CriticalsC: slower ticks on the way down while fighting
+
+Slinky slows the client's timer (the whole game, movement included) on the way down after a jump, so the player is
+longer in the falling state that gives critical hits. Only the fall is measured: from the top of the jump (the last
+tick before the first one going down) to the landing tick, divided by 50 ms per tick (1.0 = real time). The way up is
+normal and would dilute it.
+
+Time is the arrival time of the flying packets, capped by the client clock lower bound (write time of the latest
+answered transaction) plus one transaction step (50 ms):
+- arrival time is exact, but follows uplink holds and clumps (FakeLag, Clumsy);
+- the clock runs in real time (the client processes packets every frame whatever its timer) and ignores uplink holds,
+  but moves in 50 ms steps and jumps ahead when the server writes an extra transaction after a hit. Legit falls with
+  hits showed 1.2 on real lag traces with the clock alone.
+
+A slow timer stretches both; network effects rarely stretch both at once. Ground stretches in combat (at most the
+last 40 ticks before a jump) are measured the same way. Once 10 combat falls are measured, each further one is judged:
+it fails when `min(fall - 1, fall - ground) >= margin` (0.04), with the medians of the last 10 falls and ground
+stretches. Medians keep a lag spike or the vanilla slow-down after a freeze (it hits the ground too) from failing it.
+Weight 1-2, a passed fall removes `decay` (0.25).
+
+## CriticalsD: attacks let through while the movement is held
+
+Slinky's own documentation (docs.slinky.gg, Criticals) says the Packets mode does not change movement and is "entirely
+lag based": it delays the client's packets at the right moment so hits register as criticals; "Maximum delay" is the
+longest hold. The server takes the critical state from the last movement packet, so holding the movement while falling
+(and after landing) and letting the attacks through makes every hit in the hold a critical.
+
+Two 1.8.9 facts:
+1. `clickMouse` runs in `runTick` shortly before the world tick that sends the flying packet. An attack is followed by
+   its own tick's flying packet within a millisecond, with nothing in between: transaction answers are sent from the
+   scheduled tasks at the start of a frame, before its ticks ("split" when an answer comes between, or the flying
+   packet comes 25 ms + `margin` or more after the attack).
+2. `runGameLoop` updates the timer, answers the transactions, then runs the due ticks. A client that answers more than
+   a tick after its last flying packet ticks right after the answer ("silent" when the next tick's first packet comes
+   25 ms + `margin` or more after that answer).
+
+A frozen client answers in the frame that runs its late ticks, and a stalled uplink delivers the answer and the tick
+behind it together. Lost packets do not: TCP holds everything after a lost segment until it is resent, which splits
+ticks too (legit Clumsy Drop 4 %: 15 failures; delta002 bad wifi: 20 failures with a per-tick rule). So CriticalsD
+compares: a tick in the air with a split or silent answer is "held"; the last 20 judged ticks in the air and the last
+40 on the ground are kept (the ground starts from 1 in 10). A held tick in the air next to an attack (8 ticks, as A and
+B) fails when at least 25 % of the air ticks were held and that is at least 1.5x the ground's share. Packet loss holds
+in the air and on the ground alike; a lag critical only in the air. Not judged around teleports or riding. Attack
+evidence weight 2, threshold 2.5; an attack without evidence removes `decay` (0.05).
+
+Measured (2026-10-28):
+- **Legit traces:** 0 failures. Closest: Clumsy Drop 4 % (alfa) fails at 20 % / 3x, delta002 bad wifi at 20 % / 2x.
+- **Lag cheats without criticals** also hold more in the air in fights: Vape FakeLag Dynamic 300 (21 flags), Vape
+  FakeLag Latency 300 (10), Drip FakeLag Static 200 with Flush (4).
+- **Simulated Slinky Packets** (`CriticalsChecksTest.lagFight`, 60 s jump-and-hit, hold from the first falling tick):
+  holding only the movement for 50-300 ms fails ~60 times a minute; holding answers too fails from 100 ms on (Max
+  delay 50 is mostly invisible when everything is held). Uplink stalls on 8-20 % of ticks: 0 failures.
+
+Idea: the frame-order argument is the same one BlinkA uses (an answer's place between flying packets dates it).
+
+## TimerA / TimerB overlap
+
+- **Timer mode:** TimerB only sees the net balance, which the boost brings back towards 0, and TimerA allows up to
+  550 ms of catch-up after a client fell behind, which is what the boost looks like. So Timer mode criticals mostly
+  pass TimerA/TimerB and are judged by CriticalsC. Without boost TimerB also fails (correctly: the client is slow).
+- **Packets mode:** if the cheat inserts extra flying packets (instead of changing the tick's own packet), each one is
+  also an extra tick for TimerA, which then fails as well. That is correct (more packets than ticks), and CriticalsA/B
+  name the cause. Real Slinky traces will show which way Slinky sends them; if TimerA alerts get noisy, they can be
+  attributed to Criticals later.
+
+## Measured (2026-10-24)
+
+- **Strict default (2026-10-25):** margin 0.04. Largest judged excess on legit traces: 0.029 (legit-highping-200ms,
+  25 min at ~200 ms), then 0.017 (Clumsy Lag 150). Other cheat traces without criticals: Vape KeepSprint 0.032 (no
+  failure); the lag cheats Vape FakeLag Dynamic 300, Drip LagRange 302 and Drip FakeLag Static 200 with Flush also
+  stretch falls and fail CriticalsC a few times (8, 7 and 2 flags). Known false positive risk: a legit player with
+  bursty uplink lag while jumping; loosen `margin` only if legit traces show it.
+- **All traces:** 0 failures for CriticalsA and CriticalsB (exact rules, no margin).
+- **Packet criticals added to real legit traces** (`CriticalsTraceTest`, before every ground attack, at most every
+  50 or 300 ms): every critical fails A and/or B (0.0625/0/1.1E-5/0: A+B, 0.0625/0: B, NCP 0.11: A, 1.0E-6/0: A+B).
+- **Simulated timer criticals** (`CriticalsChecksTest`, slow only on the way down): 0.95x and slower are caught with
+  and without boost. A vanilla timer with jitter never fails (largest fall median 1.011).
+
+Needs traces: Slinky Packets (delay 50 and 300, to confirm CriticalsD) and Timer (0.5x, 0.8x, 0.9x; boost 0 and 250), and legit fights with a
+lot of jumping, on slabs/stairs, in water and with setbacks.

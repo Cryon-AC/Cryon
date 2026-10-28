@@ -10,6 +10,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CameraWatch;
 import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
+import com.rajozost.anticheat.core.check.criticals.CriticalsChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
@@ -67,6 +68,7 @@ public final class Session {
     private volatile long entitiesClearUntil = Long.MIN_VALUE;
     private volatile LagChecks lagChecks;
     private volatile InventoryChecks inventoryChecks;
+    private volatile CriticalsChecks criticalsChecks;
     private volatile VelocityChecks velocityChecks;
     private volatile KeepSprintChecks keepSprintChecks;
     private volatile NoSlowChecks noSlowChecks;
@@ -177,6 +179,15 @@ public final class Session {
 
     void setInventoryChecks(InventoryChecks checks) {
         this.inventoryChecks = checks;
+    }
+
+    /** CriticalsA/B/C on this connection, or null when the client is not a native 1.8 client. */
+    public CriticalsChecks criticalsChecks() {
+        return criticalsChecks;
+    }
+
+    void setCriticalsChecks(CriticalsChecks checks) {
+        this.criticalsChecks = checks;
     }
 
     public LagChecks lagChecks() {

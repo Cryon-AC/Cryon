@@ -191,6 +191,36 @@ checks:
     threshold: 2.5
     decay: 0.5
     margin: 5.0
+  # Criticals (see docs/checks/criticals.md). A and B judge the packets around each attack: a failed attack adds 2,
+  # an attack without such packets removes `decay`; `margin` is not used. C judges every jump with an attack once 10
+  # are measured: `margin` is how much slower (0.04 = 4 %) the median fall (way down) must run than real time and
+  # than the ground, and a passed jump removes `decay`. D (lag criticals) judges ticks in the air where an attack and
+  # its movement arrive apart, or the client answered without ticking: `margin` is ms added to the 25 ms that counts
+  # as apart. New checks: alerts only.
+  CriticalsA:  # a position packet closer to the last one than a 1.8.9 client sends, next to an attack
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+  CriticalsB:  # back at the height it stood at, in the air, next to an attack
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+  CriticalsC:  # client ticks slower on the way down after a jump while fighting (Slinky timer criticals)
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.25
+    margin: 0.04
+  CriticalsD:  # attack let through while its own movement was held back, mostly in the air (Slinky Packets criticals)
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
   # KeepSprintA: a 1.8.9 client that hits a player while sprinting loses 40 % of its horizontal motion in that tick
   # (x0.6). Judged per sprinting hit in open air on a plain floor (not ice or slime); hits right after the server may
   # have echoed a stopped sprint back to the client are skipped, and so are hits after a move that did not follow from

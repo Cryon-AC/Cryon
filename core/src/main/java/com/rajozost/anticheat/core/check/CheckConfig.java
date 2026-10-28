@@ -50,6 +50,12 @@ public final class CheckConfig {
     public static final CheckSettings INVENTORY_WALK_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 5.0D);
 
     /**
+     * CriticalsC judges every combat jump once 10 are measured: margin is the share by which the median fall must run
+     * slower than real time and than the ground, decay is per passed jump. See {@code docs/checks/criticals.md}.
+     */
+    public static final CheckSettings CRITICALS_C_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 0.04D);
+
+    /**
      * KeepSprintA judges sprinting hits: decay is per passed hit, margin is the blocks of kept motion beyond the
      * vanilla slowdown that still pass. See {@code docs/checks/keepsprint.md}.
      */
@@ -124,6 +130,8 @@ public final class CheckConfig {
                 return AUTOCLICKER_C_SETTINGS;
             case INVENTORY_WALK_A:
                 return INVENTORY_WALK_A_SETTINGS;
+            case CRITICALS_C:
+                return CRITICALS_C_SETTINGS;
             case KEEPSPRINT_A:
                 return KEEPSPRINT_A_SETTINGS;
             case KEEPSPRINT_B:
