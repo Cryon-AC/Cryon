@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.check.badpackets;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
 import org.junit.jupiter.api.Test;
 
@@ -23,6 +24,7 @@ class BadPacketsChecksTest {
 
     BadPacketsChecksTest() {
         player.addTransactionListener(checks);
+        player.addTickListener(checks);
     }
 
     private void send(int from, int to) {
@@ -50,12 +52,12 @@ class BadPacketsChecksTest {
         send(-1, -20);
         answer(-1);
         answer(-4); // -2 and -3 dropped
-        assertEquals(1, checks.failures());
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_A));
         assertFalse(violations.get(0).confirmed);
         assertEquals(2.0D, violations.get(0).magnitude, 0.0D);
         answer(-5);
         answer(-9); // -6 to -8 dropped
-        assertEquals(2, checks.failures());
+        assertEquals(2, checks.failures(CheckType.BADPACKETS_A));
         assertTrue(violations.get(1).confirmed);
     }
 
@@ -65,7 +67,50 @@ class BadPacketsChecksTest {
         answer(-1);
         answer(-1); // twice
         answer(-30000); // never sent
-        assertEquals(2, checks.failures());
-        assertEquals(1, checks.violations());
+        assertEquals(2, checks.failures(CheckType.BADPACKETS_A));
+        assertEquals(1, checks.violations(CheckType.BADPACKETS_A));
+    }
+
+    /** One client tick every 50 ms from {@code from} to {@code to}, with the server writing one transaction per tick. */
+    private void tickAndSend(long fromMs, long toMs, int[] nextId) {
+        for (long t = fromMs; t < toMs; t += 50) {
+            player.serverTransaction(t * MS, 0, (short) nextId[0]--, false);
+            player.clientFlying(t * MS + 20 * MS, false, 0, 0, 0, false, 0, 0, true);
+        }
+    }
+
+    @Test
+    void transactionsCancelledWhileTickingFailB() {
+        int[] next = {-1};
+        // A connection with a 20 ms round trip: every transaction answered before the next tick.
+        for (long t = 0; t < 2000; t += 50) {
+            player.serverTransaction(t * MS, 0, (short) next[0], false);
+            player.clientTransaction(t * MS + 20 * MS, 0, (short) next[0]--, true);
+            player.clientFlying(t * MS + 25 * MS, false, 0, 0, 0, false, 0, 0, true);
+        }
+        // Then the client stops answering, but keeps ticking.
+        tickAndSend(2000, 5000, next);
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_B), "one failure per unanswered transaction");
+        assertTrue(violations.get(violations.size() - 1).magnitude > 1000.0D);
+    }
+
+    @Test
+    void frozenClientDoesNotFailB() {
+        int[] next = {-1};
+        for (long t = 0; t < 2000; t += 50) {
+            player.serverTransaction(t * MS, 0, (short) next[0], false);
+            player.clientTransaction(t * MS + 20 * MS, 0, (short) next[0]--, true);
+            player.clientFlying(t * MS + 25 * MS, false, 0, 0, 0, false, 0, 0, true);
+        }
+        // 3 s without ticks or answers (a freeze), then everything at once, answers first.
+        int first = next[0];
+        for (long t = 2000; t < 5000; t += 50) {
+            player.serverTransaction(t * MS, 0, (short) next[0]--, false);
+        }
+        for (int id = first; id > next[0]; id--) {
+            player.clientTransaction(5000 * MS, 0, (short) id, true);
+        }
+        tickAndSend(5010, 6000, next);
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_B));
     }
 }

@@ -91,7 +91,9 @@ public enum CheckType {
     /** A keep-alive answer whose id the server never sent (made up, or answered twice). */
     PINGSPOOF_B("PingSpoof", "B", "keep-alive answered that was never sent"),
     /** An own transaction answer a vanilla client never gives: pending ones skipped, or one never sent or answered. */
-    BADPACKETS_A("BadPackets", "A", "transaction answered out of order or never sent");
+    BADPACKETS_A("BadPackets", "A", "transaction answered out of order or never sent"),
+    /** An own transaction left unanswered for over a second beyond the fastest round trip while ticks kept coming. */
+    BADPACKETS_B("BadPackets", "B", "transaction left unanswered while the client kept ticking");
 
     private final String family;
     private final String letter;

@@ -1174,6 +1174,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.PINGSPOOF_A, "Svarede på en keep-alive efter en transaktion sendt senere.");
         CHECK_TEXT.put(CheckType.PINGSPOOF_B, "Svarede på en keep-alive, serveren aldrig sendte.");
         CHECK_TEXT.put(CheckType.BADPACKETS_A, "Sprang transaktioner over eller svarede på en, der aldrig blev sendt.");
+        CHECK_TEXT.put(CheckType.BADPACKETS_B, "Lod en transaktion stå ubesvaret over et sekund, mens den blev ved med at ticke.");
     }
 
     private static String familyText(String family) {

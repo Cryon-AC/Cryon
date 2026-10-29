@@ -460,6 +460,17 @@ checks:
     threshold: 2.5
     decay: 0.05
     margin: 0.0
+  # BadPacketsB: an own transaction left unanswered more than 1000 ms (+ `margin` ms) beyond the fastest recent round
+  # trip while the client kept sending a flying packet at least every 110 ms (a client that cancels or holds
+  # transactions, which blinds Velocity, KnockbackDelay, Backtrack and Reach's entity model). Fails once per
+  # unanswered transaction and adds 1-2; each tick removes `decay`. Legit worst on 224 traces: 689 ms.
+  # See docs/checks/badpackets.md.
+  BadPacketsB:  # transaction left unanswered while the client kept ticking
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.002
+    margin: 0.0
     mitigate: true
     ban-vl: 20
 

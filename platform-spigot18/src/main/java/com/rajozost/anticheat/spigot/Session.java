@@ -395,7 +395,7 @@ public final class Session {
         this.pingSpoofChecks = checks;
     }
 
-    /** BadPacketsA on this connection, or null when the client is not a native 1.8 client. */
+    /** BadPacketsA/B on this connection, or null when the client is not a native 1.8 client. */
     public BadPacketsChecks badPacketsChecks() {
         return badPacketsChecks;
     }

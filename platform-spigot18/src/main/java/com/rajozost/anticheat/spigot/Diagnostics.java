@@ -441,8 +441,11 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         BadPacketsChecks badPackets = session.badPacketsChecks();
         if (badPackets != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" BadPacketsA %d transaction answers in order, %d failed /"
-                            + " %d flags (buffer %.2f)", badPackets.judged(), badPackets.failures(),
-                    badPackets.violations(), badPackets.buffer()));
+                            + " %d flags (buffer %.2f). BadPacketsB %d failed / %d flags (buffer %.2f)",
+                    badPackets.judged(), badPackets.failures(CheckType.BADPACKETS_A),
+                    badPackets.violations(CheckType.BADPACKETS_A), badPackets.buffer(CheckType.BADPACKETS_A),
+                    badPackets.failures(CheckType.BADPACKETS_B), badPackets.violations(CheckType.BADPACKETS_B),
+                    badPackets.buffer(CheckType.BADPACKETS_B)));
         }
         WallChecks walls = session.wallChecks();
         if (walls != null) {

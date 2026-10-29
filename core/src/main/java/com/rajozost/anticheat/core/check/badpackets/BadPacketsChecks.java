@@ -11,27 +11,50 @@ import com.rajozost.anticheat.core.latency.LatencyTracker;
 import java.util.function.Supplier;
 
 /**
- * BadPacketsA: an answer to the anti-cheat's own transactions that a 1.8.9 client never gives. See
+ * BadPacketsA and BadPacketsB: the answers to the anti-cheat's own transactions are not what a 1.8.9 client gives. See
  * {@code docs/checks/badpackets.md}.
  *
  * <p>The 1.8.9 client answers every {@code S32} for window 0 that is not accepted, in a game frame, in the order it
  * read them ({@code NetHandlerPlayClient.handleConfirmTransaction}). So the answers come back one by one, oldest
- * first. An answer that passes over pending transactions (a cheat that drops answers, or cancels them while it holds
- * or "disables" the connection) or answers one that is not pending (never sent, answered twice) cannot come from it.
- * Checks that read transactions (Reach's entity model, Velocity, the lag checks) all trust that order; this check
- * makes breaking it visible. Exact protocol facts, no timing: each failure adds 2, every answer in order removes
- * {@code decay}. Not judged after pending transactions had to be dropped ({@link LatencyTracker#hasOverflowed()}).
- * O(1) per answer; allocates only when it reports.
+ * first, and a client that keeps ticking keeps answering. Checks that read transactions (Reach's entity model,
+ * Velocity, KnockbackDelay, the lag checks) all trust that.
+ * <ul>
+ *   <li><b>BadPacketsA</b>: an answer that passes over pending transactions (a cheat that drops answers, or cancels
+ *       them while it holds or "disables" the connection) or answers one that is not pending (never sent, answered
+ *       twice). Exact protocol facts, no timing: each failure adds 2, every answer in order removes {@code decay}.</li>
+ *   <li><b>BadPacketsB</b>: the oldest unanswered transaction is more than {@value #UNANSWERED_MS} ms (+
+ *       {@code margin}) older than the fastest recent round trip, while the client's flying packets kept arriving at
+ *       least every {@value #SMOOTH_GAP_MS} ms the whole time. The client was running and its uplink worked, but it did
+ *       not answer: it cancels or holds transactions (a "transaction disabler" that blinds every check above, or a
+ *       Backtrack/Blink-In hold over a second). Fails once per unanswered transaction; a failure adds
+ *       {@code 1 + min(1, excess / 2 s)}, each tick removes {@code decay}.</li>
+ * </ul>
+ * Not judged after pending transactions had to be dropped ({@link LatencyTracker#hasOverflowed()}). O(1) per answer
+ * and per tick (the round-trip scan only runs once the age is already over the limit); allocates only when it reports.
  */
-public final class BadPacketsChecks implements PlayerContext.TransactionListener {
+public final class BadPacketsChecks implements PlayerContext.TransactionListener, PlayerContext.TickListener {
+
+    /** BadPacketsB: unanswered this long beyond the fastest recent round trip. Legit worst on 224 traces: 689 ms. */
+    static final int UNANSWERED_MS = 1000;
+    /** BadPacketsB: longest gap between flying packets that still counts as a client that kept ticking. */
+    static final int SMOOTH_GAP_MS = 110;
+    private static final long MS = 1_000_000L;
+    private static final double B_FULL_WEIGHT_MS = 2000.0D;
 
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
 
-    private double buffer;
-    private int violations;
-    private long failures;
+    private final double[] buffers = new double[2];
+    private final int[] violations = new int[2];
+    private final long[] failures = new long[2];
     private long judged;
+
+    private long lastTick = Long.MIN_VALUE;
+    /** Arrival of the first tick after the last gap over {@link #SMOOTH_GAP_MS}. */
+    private long smoothSince = Long.MIN_VALUE;
+    /** Acked sequence when BadPacketsB last failed: one failure per unanswered transaction. */
+    private long failedAtAcked = -1;
+    private long maxExcessNanos;
 
     public BadPacketsChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
@@ -42,7 +65,7 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     public void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos) {
         judged++;
         CheckSettings s = config.get().get(CheckType.BADPACKETS_A);
-        buffer = Math.max(0.0D, buffer - s.decay);
+        buffers[0] = Math.max(0.0D, buffers[0] - s.decay);
     }
 
     @Override
@@ -51,23 +74,69 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         if (!s.enabled || player.latency().hasOverflowed()) {
             return;
         }
-        failures++;
-        buffer = Math.min(2.0D * s.threshold, buffer + 2.0D);
-        boolean confirmed = buffer >= s.threshold;
-        if (confirmed) {
-            violations++;
-        }
         String detail = skipped == LatencyTracker.UNKNOWN_ANSWER
                 ? "answered transaction " + actionId + ", which is not pending (never sent or answered before)"
                 : "answered transaction " + actionId + " and skipped " + skipped + " older pending";
-        sink.onViolation(new Violation(CheckType.BADPACKETS_A, player.uuid(), player.name(), (int) failures,
-                confirmed, buffer, skipped == LatencyTracker.UNKNOWN_ANSWER ? 0 : skipped, detail,
+        fail(player, 0, s, 2.0D, skipped == LatencyTracker.UNKNOWN_ANSWER ? 0 : skipped, detail);
+    }
+
+    @Override
+    public void onClientTick(PlayerContext player, long nanos) {
+        if (lastTick == Long.MIN_VALUE || nanos - lastTick > SMOOTH_GAP_MS * MS) {
+            smoothSince = nanos;
+        }
+        lastTick = nanos;
+        CheckSettings s = config.get().get(CheckType.BADPACKETS_B);
+        buffers[1] = Math.max(0.0D, buffers[1] - s.decay);
+        LatencyTracker latency = player.latency();
+        long age = latency.oldestPendingAgeNanos(nanos);
+        long limit = UNANSWERED_MS * MS + Math.round(s.margin * MS);
+        if (!s.enabled || age <= limit || latency.hasOverflowed() || nanos - age < smoothSince
+                || latency.ackedSequence() == failedAtAcked) {
+            return;
+        }
+        long floor = latency.minRecentRttNanos();
+        if (floor < 0) {
+            return;
+        }
+        long excess = age - floor;
+        maxExcessNanos = Math.max(maxExcessNanos, excess);
+        if (excess <= limit) {
+            return;
+        }
+        failedAtAcked = latency.ackedSequence();
+        fail(player, 1, s, 1.0D + Math.min(1.0D, excess / (B_FULL_WEIGHT_MS * MS)), excess / 1e6,
+                String.format("transaction unanswered %.0fms above the %.0fms round trip while ticking every %dms",
+                        excess / 1e6, floor / 1e6, SMOOTH_GAP_MS));
+    }
+
+    private void fail(PlayerContext player, int i, CheckSettings s, double weight, double magnitude, String detail) {
+        failures[i]++;
+        buffers[i] = Math.min(2.0D * s.threshold, buffers[i] + weight);
+        boolean confirmed = buffers[i] >= s.threshold;
+        if (confirmed) {
+            violations[i]++;
+        }
+        sink.onViolation(new Violation(i == 0 ? CheckType.BADPACKETS_A : CheckType.BADPACKETS_B, player.uuid(),
+                player.name(), (int) failures[i], confirmed, buffers[i], magnitude, detail,
                 player.latency().medianRttNanos()));
+    }
+
+    // ---- results ---------------------------------------------------------------------------------------------------
+
+    private static int index(CheckType type) {
+        if (type == CheckType.BADPACKETS_A) {
+            return 0;
+        }
+        if (type == CheckType.BADPACKETS_B) {
+            return 1;
+        }
+        throw new IllegalArgumentException(type.id() + " is not a BadPackets check");
     }
 
     /** True for the checks this class judges. */
     public static boolean judges(CheckType type) {
-        return type == CheckType.BADPACKETS_A;
+        return type == CheckType.BADPACKETS_A || type == CheckType.BADPACKETS_B;
     }
 
     /** Transaction answers in order. */
@@ -75,15 +144,20 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         return judged;
     }
 
-    public double buffer() {
-        return buffer;
+    /** BadPacketsB: largest unanswered age above the round trip seen while ticking, once it passed the limit's age. */
+    public long maxExcessNanos() {
+        return maxExcessNanos;
     }
 
-    public int violations() {
-        return violations;
+    public double buffer(CheckType type) {
+        return buffers[index(type)];
     }
 
-    public long failures() {
-        return failures;
+    public int violations(CheckType type) {
+        return violations[index(type)];
+    }
+
+    public long failures(CheckType type) {
+        return failures[index(type)];
     }
 }

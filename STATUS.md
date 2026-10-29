@@ -56,6 +56,7 @@ legit-traces i corpus. *Mangler traces* = kun unit tests/simulator, eller cheat-
 | PingSpoofA | #53 | Merged | Mangler traces | Keep-alive besvaret efter en senere transaktion (eksakt TCP-rækkefølge, ingen timing). 0 fejl på 9.659 keep-alive-svar i alle 224 traces (inkl. Clumsy, Backtrack, FakeLag, Blink). Mangler PingSpoof-cheat-traces. |
 | PingSpoofB | #53 | Merged | Mangler traces | Keep-alive-svar med id serveren aldrig sendte/allerede fik svar på. 0 fejl i alle traces. |
 | BadPacketsA | #54 | Merged | Mangler traces | Egne transaktioner besvaret ude af rækkefølge, sprunget over eller aldrig sendt (eksakt, ingen timing). 0 fejl på 578.465 svar i alle 224 traces. Mangler cheat-traces, der dropper transaktions-svar. |
+| BadPacketsB | (denne PR) | PR | Mangler traces | Transaktion ubesvaret > 1000 ms over floor, mens klienten tickede jævnt ("transaction disabler"). 0 legit-fejl på alle traces (legit-maks 689 ms); Slinky Blink In 2,0 s fanges (11/10). Mangler disabler-traces. |
 
 **Via-klienter (1.7 via ViaRewind, 1.9+ via ViaVersion):** får kun ReachA/B og HitboxA/B (bag `SteadyTickGate`).
 Alle andre checks springes over for dem. Foxtrotplayer-trace (1.9+, 2026-10-26): ReachA 213 flags. Mangler legit

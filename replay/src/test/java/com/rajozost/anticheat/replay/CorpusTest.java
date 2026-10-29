@@ -189,6 +189,7 @@ class CorpusTest {
             ctx.addTickListener(fly);
             ctx.addKeepAliveListener(pingSpoof);
             ctx.addTransactionListener(badPackets);
+            ctx.addTickListener(badPackets);
             ctx.addMotionListener(fly);
             ctx.addTickListener((p, nanos) -> fly.drain(plainOpenAir));
             reader.replay(new ConnectionEventsTee(ctx, new NoOpConnectionEvents() {
@@ -259,8 +260,9 @@ class CorpusTest {
                 summary.append(String.format(" %s %d/%d (%d keep-alives)", t.id(), pingSpoof.failures(t),
                         pingSpoof.violations(t), pingSpoof.judged()));
             } else if (BadPacketsChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d answers)", t.id(), badPackets.failures(),
-                        badPackets.violations(), badPackets.judged()));
+                summary.append(String.format(" %s %d/%d (%d answers, max unanswered %.0fms)", t.id(),
+                        badPackets.failures(t), badPackets.violations(t), badPackets.judged(),
+                        badPackets.maxExcessNanos() / 1e6));
             } else if (FlyChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d judged, max miss %.4f)", t.id(), fly.failures(t),
                         fly.violations(t), fly.judged(), fly.maxMiss()));
@@ -288,7 +290,7 @@ class CorpusTest {
         assertEquals(0, pingSpoof.failures(CheckType.PINGSPOOF_A), "PingSpoofA failed a trace without ping spoof");
         assertEquals(0, pingSpoof.failures(CheckType.PINGSPOOF_B), "PingSpoofB failed a trace without ping spoof");
         // No trace dropped or made up transaction answers, and the order is exact.
-        assertEquals(0, badPackets.failures(), "BadPacketsA failed a trace");
+        assertEquals(0, badPackets.failures(CheckType.BADPACKETS_A), "BadPacketsA failed a trace");
         if (!expected.contains("Timer")) {
             assertEquals(0, timer.failedTicks(CheckType.TIMER_A), "TimerA failed a tick without timer");
             assertEquals(0, timer.failedTicks(CheckType.TIMER_B), "TimerB failed a tick without timer");
@@ -314,7 +316,7 @@ class CorpusTest {
                         : FastBreakChecks.judges(t) ? fastBreak.failures()
                         : FlyChecks.judges(t) ? fly.failures(t)
                         : PingSpoofChecks.judges(t) ? pingSpoof.failures(t)
-                        : BadPacketsChecks.judges(t) ? badPackets.failures()
+                        : BadPacketsChecks.judges(t) ? badPackets.failures(t)
                         : t == CheckType.WALL_B ? entityWalls.failures()
                         : AutoClickerChecks.judges(t) ? clicker.failures(t) : checks.failedAttacks(t);
                 assertEquals(0, failed, t.id() + " failed legit play");
@@ -342,7 +344,7 @@ class CorpusTest {
                         : FastBreakChecks.judges(t) ? fastBreak.violations()
                         : FlyChecks.judges(t) ? fly.violations(t)
                         : PingSpoofChecks.judges(t) ? pingSpoof.violations(t)
-                        : BadPacketsChecks.judges(t) ? badPackets.violations()
+                        : BadPacketsChecks.judges(t) ? badPackets.violations(t)
                         : t == CheckType.WALL_B ? entityWalls.violations()
                         : AutoClickerChecks.judges(t) ? clicker.violations(t) : checks.violations(t);
                 assertTrue(raised > 0, t.id() + " raised no violation");

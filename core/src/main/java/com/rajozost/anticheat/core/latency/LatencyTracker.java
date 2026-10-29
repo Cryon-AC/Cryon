@@ -216,6 +216,17 @@ public final class LatencyTracker {
         return copy[rttCount / 2];
     }
 
+    /** Fastest of the last {@value #RTT_WINDOW} transaction round trips, or -1 without samples. O(64), no allocation. */
+    public long minRecentRttNanos() {
+        long min = -1;
+        for (int i = 0; i < rttCount; i++) {
+            if (min < 0 || rttWindow[i] < min) {
+                min = rttWindow[i];
+            }
+        }
+        return min;
+    }
+
     public long anomalyCount() {
         return anomalyCount;
     }

@@ -1,4 +1,4 @@
-# BadPacketsA
+# BadPacketsA, BadPacketsB
 
 Code: `core/.../check/badpackets/BadPacketsChecks` (`PlayerContext.TransactionListener`), from the anomalies
 `LatencyTracker` already counted. Native 1.8.x clients only. New check: alerts and `violations.log` only, nothing is
@@ -7,6 +7,8 @@ punished.
 | Check | Fails | Targets |
 |---|---|---|
 | BadPacketsA | an answer to an own transaction that skips older pending ones, or answers one that is not pending (never sent, or answered before) | Cheats that drop or cancel transaction answers (disablers, "transaction" Velocity/Backtrack modes that only cancel the confirmations, broken packet-cancel modules) |
+
+| BadPacketsB | an own transaction left unanswered more than 1000 ms (+ `margin`) beyond the fastest recent round trip, while the client sent a flying packet at least every 110 ms the whole time | Clients that stop answering transactions but keep playing ("transaction disablers", which blind Velocity, KnockbackDelay, Backtrack and Reach's entity model), and inbound holds over a second |
 
 ## Model
 
@@ -24,13 +26,36 @@ answer (a trace started mid-session receives answers to transactions written bef
 Several big anticheats have a transaction-order check; this is our own
 implementation on top of `LatencyTracker`, no code copied.
 
+## BadPacketsB: unanswered while ticking
+
+A 1.8.9 client that keeps ticking keeps processing what it receives, and answers each transaction in the next frame.
+So while its flying packets keep arriving (no gap over 110 ms since the oldest unanswered transaction was sent), that
+transaction can only stay unanswered as long as the downlink delays it. Grim uses the same idea as a hard limit (it
+kicks after a long time); here it is a flag with a limit taken from the corpus.
+
+The limit is the age of the oldest unanswered transaction minus the fastest of the last 64 round trips (the floor),
+checked each tick. Legit worst case on all traces (with ticks smooth the whole time): 689 ms above the floor
+(Clumsy Lag 75 + Drop 3%, floor 162 ms), 428 ms on low-ping bad wifi (legit-player-02). The limit is 1000 ms: a lower
+one catches no further cheat trace, and a cheat that never answers grows without bound. A frozen client (no ticks)
+and a held uplink (ticks and answers held together, answers first in the burst) do not fail; a client that hitches
+resets the smooth run.
+
+Fails once per unanswered transaction: a failure adds `1 + min(1, excess / 2 s)`, each tick removes `decay` (0.002),
+threshold 2.5, so a second hold within a few minutes is confirmed.
+
 ## Buffer and cost
 
 A failure adds 2, each answer in order removes `decay` (0.05, so 20 answers or one second). Threshold 2.5: the second
 failure within a few seconds is confirmed. `margin` is unused. Cost: O(1) per answer, no memory beyond the existing
 pending ring, nothing allocated unless a failure is reported.
 
-## Measured (2026-10-29)
+## Measured BadPacketsB (2026-10-29)
+
+All 131 traces in `/mnt/project-files/traces` and the corpus: 0 failures, except Slinky Blink In 2.0 s (holds
+inbound packets 2 s at a time while ticking): 11 failures, 10 confirmed. `BadPacketsChecksTest`: a client that stops
+answering while ticking fails once; a 3 s freeze does not.
+
+## Measured BadPacketsA (2026-10-29)
 
 All 224 traces in `/mnt/project-files/traces` and the corpus (legit, Clumsy lag 75-340 ms and drop, the 25-minute
 200 ms trace, Backtrack, FakeLag, LagRange, Blink, Knockback Delay, Velocity, timer cheats): **578,465 transaction
