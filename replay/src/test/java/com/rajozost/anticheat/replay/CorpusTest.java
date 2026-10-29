@@ -13,6 +13,7 @@ import com.rajozost.anticheat.core.check.speed.SpeedChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
+import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
@@ -123,6 +124,8 @@ class CorpusTest {
         KnockbackDelayChecks knockbackDelay = new KnockbackDelayChecks(CheckConfig::defaults, v -> { });
         KnockbackDisplaceChecks knockbackDisplace = new KnockbackDisplaceChecks(CheckConfig::defaults, v -> { });
         FastBreakChecks fastBreak = new FastBreakChecks(CheckConfig::defaults, v -> { });
+        // Open air on a plain floor, as for NoSlow; FlyB needs the blocks under the feet, so it never judges here.
+        FlyChecks fly = new FlyChecks(CheckConfig::defaults, v -> { });
         // Traces carry no deaths, game modes or mobs: every other player counts as cover.
         EntityWallChecks entityWalls = new EntityWallChecks(CheckConfig::defaults, v -> { });
         int[] notOk = new int[1];
@@ -178,6 +181,9 @@ class CorpusTest {
             ctx.addMotionListener(fastBreak);
             ctx.addAttackListener(entityWalls);
             ctx.addTickListener(entityWalls);
+            ctx.addTickListener(fly);
+            ctx.addMotionListener(fly);
+            ctx.addTickListener((p, nanos) -> fly.drain(plainOpenAir));
             reader.replay(new ConnectionEventsTee(ctx, new NoOpConnectionEvents() {
                 @Override
                 public void clientAttack(long nanos, int entityId) {
@@ -239,6 +245,9 @@ class CorpusTest {
             } else if (FastBreakChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d breaks, max x%.2f)", t.id(), fastBreak.failures(),
                         fastBreak.violations(), fastBreak.judged(), fastBreak.maxSpeed()));
+            } else if (FlyChecks.judges(t)) {
+                summary.append(String.format(" %s %d/%d (%d judged, max miss %.4f)", t.id(), fly.failures(t),
+                        fly.violations(t), fly.judged(), fly.maxMiss()));
             } else if (t == CheckType.WALL_B) {
                 summary.append(String.format(" %s %d/%d (%d judged, %d eye in a player)", t.id(),
                         entityWalls.failures(), entityWalls.violations(), entityWalls.judged(), entityWalls.eyeInside()));
@@ -257,6 +266,8 @@ class CorpusTest {
         // CriticalsD lag cheats that hold packets more often in the air than on the ground (Vape FakeLag).
         assertEquals(0, criticals.failures(CheckType.CRITICALS_A), "CriticalsA failed a trace without criticals");
         assertEquals(0, criticals.failures(CheckType.CRITICALS_B), "CriticalsB failed a trace without criticals");
+        // No trace in the corpus used fly, and FlyA is exact (gravity to rounding).
+        assertEquals(0, fly.failures(CheckType.FLY_A), "FlyA failed a trace without fly");
         if (!expected.contains("Timer")) {
             assertEquals(0, timer.failedTicks(CheckType.TIMER_A), "TimerA failed a tick without timer");
             assertEquals(0, timer.failedTicks(CheckType.TIMER_B), "TimerB failed a tick without timer");
@@ -279,6 +290,7 @@ class CorpusTest {
                         : KnockbackDelayChecks.judges(t) ? knockbackDelay.failures(t)
                         : KnockbackDisplaceChecks.judges(t) ? knockbackDisplace.failures(t)
                         : FastBreakChecks.judges(t) ? fastBreak.failures()
+                        : FlyChecks.judges(t) ? fly.failures(t)
                         : t == CheckType.WALL_B ? entityWalls.failures()
                         : AutoClickerChecks.judges(t) ? clicker.failures(t) : checks.failedAttacks(t);
                 assertEquals(0, failed, t.id() + " failed legit play");
@@ -304,6 +316,7 @@ class CorpusTest {
                         : KnockbackDelayChecks.judges(t) ? knockbackDelay.violations(t)
                         : KnockbackDisplaceChecks.judges(t) ? knockbackDisplace.violations(t)
                         : FastBreakChecks.judges(t) ? fastBreak.violations()
+                        : FlyChecks.judges(t) ? fly.violations(t)
                         : t == CheckType.WALL_B ? entityWalls.violations()
                         : AutoClickerChecks.judges(t) ? clicker.violations(t) : checks.violations(t);
                 assertTrue(raised > 0, t.id() + " raised no violation");

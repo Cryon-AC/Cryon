@@ -81,7 +81,11 @@ public enum CheckType {
     /** A tick's horizontal move needed a longer input than the 1.8.9 keys give, after the motion and friction. */
     SPEED_A("Speed", "A", "moved faster than its keys allow"),
     /** A tick's horizontal input pointed in a direction none of the eight key combinations give at its yaw. */
-    SPEED_B("Speed", "B", "moved in a direction its keys cannot give");
+    SPEED_B("Speed", "B", "moved in a direction its keys cannot give"),
+    /** A move in the air (or a takeoff or landing) that 1.8.9 gravity and collisions do not explain, in open air. */
+    FLY_A("Fly", "A", "moved up or down against gravity"),
+    /** On the ground according to its flying packet, with nothing under the feet that could hold it. */
+    FLY_B("Fly", "B", "claimed ground with nothing to stand on");
 
     private final String family;
     private final String letter;

@@ -19,6 +19,7 @@ import com.rajozost.anticheat.core.check.speed.SpeedChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
+import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
@@ -432,6 +433,11 @@ public final class CheckService implements ViolationSink {
         session.context().addDigListener(fastBreak);
         session.context().addTickListener(fastBreak);
         session.context().addMotionListener(fastBreak);
+        // Judged on the main thread by WallService, which checks the blocks around and under the player.
+        FlyChecks fly = new FlyChecks(this::config, this);
+        session.setFlyChecks(fly);
+        session.context().addTickListener(fly);
+        session.context().addMotionListener(fly);
     }
 
     // ---- violations (network threads) ------------------------------------------------------------------------------

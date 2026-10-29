@@ -2,6 +2,7 @@ package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
 import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
+import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.speed.SpeedChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
@@ -88,6 +89,12 @@ final class WallService implements Listener {
         recent.prune(now);
         obstacles.scan(plugin.getServer().getOnlinePlayers(), now);
         for (Session session : sessions.all()) {
+            UUID who = session.user().getUUID();
+            Player online = who == null ? null : plugin.getServer().getPlayer(who);
+            if (online != null && (online.getAllowFlight() || online.isFlying())) {
+                // The client keeps flying until it has processed the abilities change: see BukkitMotionView.
+                session.markFlight(now);
+            }
             if (session.entityWallChecks() != null) {
                 UUID uuid = session.user().getUUID();
                 Player attacker = uuid == null ? null : plugin.getServer().getPlayer(uuid);
@@ -99,9 +106,11 @@ final class WallService implements Listener {
             KeepSprintChecks keepSprint = session.keepSprintChecks();
             NoSlowChecks noSlow = session.noSlowChecks();
             SpeedChecks speed = session.speedChecks();
+            FlyChecks fly = session.flyChecks();
             if ((velocity != null && velocity.hasQueued()) || (keepSprint != null && keepSprint.hasQueued())
-                    || (noSlow != null && noSlow.hasQueued()) || (speed != null && speed.hasQueued())) {
-                drainMotion(session, velocity, keepSprint, noSlow, speed, now);
+                    || (noSlow != null && noSlow.hasQueued()) || (speed != null && speed.hasQueued())
+                    || (fly != null && fly.hasQueued())) {
+                drainMotion(session, velocity, keepSprint, noSlow, speed, fly, now);
             }
             WallChecks checks = session.wallChecks();
             if (checks == null || !checks.hasQueued()) {
@@ -120,13 +129,13 @@ final class WallService implements Listener {
     }
 
     private void drainMotion(Session session, VelocityChecks velocity, KeepSprintChecks keepSprint, NoSlowChecks noSlow,
-                             SpeedChecks speed, long now) {
+                             SpeedChecks speed, FlyChecks fly, long now) {
         UUID id = session.user().getUUID();
         Player player = id == null ? null : plugin.getServer().getPlayer(id);
         if (player == null) {
             return;
         }
-        motionView.use(player, session.blockSync(), now);
+        motionView.use(player, session.blockSync(), now, session.flightNanos());
         if (velocity != null) {
             velocity.drain(motionView);
         }
@@ -138,6 +147,9 @@ final class WallService implements Listener {
         }
         if (speed != null) {
             speed.drain(motionView);
+        }
+        if (fly != null) {
+            fly.drain(motionView);
         }
     }
 

@@ -51,6 +51,8 @@ legit-traces i corpus. *Mangler traces* = kun unit tests/simulator, eller cheat-
 | FastBreakA | #29 | Merged | Testet | FastMine 2.0/0, 1.2/250, 1.0/0, 1.0/150, 1.5/100 Eff V fanges; 0 fejl på 203 legit-brud (værktøjer, Haste, Clumsy). Strict standard: margin 0, threshold 2.05, decay 0.1. |
 | SpeedA | (denne PR) | PR | Mangler traces | Vandret input efter friktion over vanilla-max (sprint 0,13 x Speed / luft 0,026 / +0,2 sprint-hop); vægge tåles. 0 fejl på 2.316 legit-ticks i corpus og ~21.000 ticks i velocity- og suspect-traces (inkl. 75 ms lag). Simulator: Speed, Bhop, OnGround, Strafe fanget. Ingen Speed cheat-traces endnu. |
 | SpeedB | (denne PR) | PR | Ikke testet | Input-retning uden for de 8 tast-retninger (Strafe). Kun hvor ingen blok rører bevægelsen; traces har ingen blokke, så kun simulator. Kræver live-test. |
+| FlyA | (denne PR) | PR | Mangler traces | Tyngdekraft pr. tick (eksakt til 1E-7): 0 fejl på 36.223 luft-ticks i alle traces; simulator fanger hover, glide, airjump, fly op og stillestående hover. Mangler Fly-cheat-traces. |
+| FlyB | (denne PR) | PR | Ikke testet | onGround uden blok under fødderne (ground spoof). Kræver blokke: kun live; simulator fanger ground-spoof-hover og airjump. |
 
 **Via-klienter (1.7 via ViaRewind, 1.9+ via ViaVersion):** får kun ReachA/B og HitboxA/B (bag `SteadyTickGate`).
 Alle andre checks springes over for dem. Foxtrotplayer-trace (1.9+, 2026-10-26): ReachA 213 flags. Mangler legit

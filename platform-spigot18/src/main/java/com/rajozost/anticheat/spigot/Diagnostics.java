@@ -15,6 +15,7 @@ import com.rajozost.anticheat.core.check.speed.SpeedChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
+import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
@@ -187,7 +188,8 @@ final class Diagnostics implements CommandExecutor {
                     || AutoClickerChecks.judges(type) || InventoryChecks.judges(type)
                     || KeepSprintChecks.judges(type) || NoSlowChecks.judges(type) || KnockbackDelayChecks.judges(type)
                     || KnockbackDisplaceChecks.judges(type) || FastBreakChecks.judges(type)
-                    || CriticalsChecks.judges(type) || SpeedChecks.judges(type)) {
+                    || CriticalsChecks.judges(type) || SpeedChecks.judges(type)
+                    || FlyChecks.judges(type)) {
                 continue;
             }
             line.append(String.format(" %s %d failed / %d flags (buffer %.2f);", type.id(),
@@ -326,6 +328,14 @@ final class Diagnostics implements CommandExecutor {
             sender.sendMessage(ChatColor.GRAY + String.format(" FastBreakA %d breaks timed, fastest failed x%.2f; "
                             + "%d failed / %d flags (buffer %.2f)", fastBreak.judged(), fastBreak.maxSpeed(),
                     fastBreak.failures(), fastBreak.violations(), fastBreak.buffer()));
+        }
+        FlyChecks fly = session.flyChecks();
+        if (fly != null) {
+            sender.sendMessage(ChatColor.GRAY + String.format(" FlyA %d air ticks passed, largest miss in clear space "
+                            + "%.4f; %d failed / %d flags (buffer %.2f). FlyB %d failed / %d flags (buffer %.2f)",
+                    fly.passes(), fly.maxMiss(), fly.failures(CheckType.FLY_A), fly.violations(CheckType.FLY_A),
+                    fly.buffer(CheckType.FLY_A), fly.failures(CheckType.FLY_B), fly.violations(CheckType.FLY_B),
+                    fly.buffer(CheckType.FLY_B)));
         }
         WallChecks walls = session.wallChecks();
         if (walls != null) {

@@ -39,4 +39,15 @@ public interface MotionView {
     default boolean stuck(double x, double y, double z, long ackedSequence) {
         return false;
     }
+
+    /**
+     * True only if nothing could hold feet anywhere in {@code minX..maxX, minZ..maxZ} at a height in
+     * {@code minFeetY..maxFeetY} (FlyB): every block whose collision box could have its top there is certainly
+     * passable on the client and settled, no boat or minecart is close, and the player may not fly. When in doubt,
+     * false: an unclear spot only costs a detection.
+     */
+    default boolean unsupported(double minX, double minZ, double maxX, double maxZ, double minFeetY, double maxFeetY,
+                                long ackedSequence) {
+        return false;
+    }
 }

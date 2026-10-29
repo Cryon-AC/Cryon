@@ -4,15 +4,19 @@ import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
 import org.bukkit.Material;
 import org.bukkit.World;
+import org.bukkit.entity.Boat;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.Minecart;
 import org.bukkit.entity.Player;
 
 import java.util.EnumSet;
 import java.util.Set;
 
 /**
- * The Velocity, KeepSprint, NoSlow and Speed checks' view of one player's surroundings, main thread only. A box is clear only if every block in it
- * is a type with no 1.8.9 collision box that does not change movement, the client had settled on it
- * ({@link BlockSync}), no block event touched it recently, and the player cannot fly.
+ * The movement checks' view of one player's surroundings (Velocity, KeepSprint, NoSlow, Speed, Fly), main thread only. A box
+ * is clear only if every block in it is a type with no 1.8.9 collision box that does not change movement, the client
+ * had settled on it ({@link BlockSync}), no block event touched it recently, and the player cannot fly and has not
+ * been allowed to for {@link #FLIGHT_GRACE_NANOS}.
  */
 final class BukkitMotionView implements MotionView {
 
@@ -50,28 +54,40 @@ final class BukkitMotionView implements MotionView {
 
     /** Larger boxes are never judged (a velocity this large is not knockback). */
     private static final int MAX_BLOCKS = 512;
+    /**
+     * After the server stops allowing flight the client keeps flying until it has processed the abilities packet,
+     * and then falls from wherever it was: judged again once that is certainly over.
+     */
+    static final long FLIGHT_GRACE_NANOS = 5_000_000_000L;
 
     private final WallService.RecentChanges recent;
     private Player player;
     private World world;
     private BlockSync sync;
     private long now;
+    private long flightNanos;
 
     BukkitMotionView(WallService.RecentChanges recent) {
         this.recent = recent;
     }
 
-    void use(Player player, BlockSync sync, long now) {
+    void use(Player player, BlockSync sync, long now, long flightNanos) {
         this.player = player;
         this.world = player.getWorld();
         this.sync = sync;
         this.now = now;
+        this.flightNanos = flightNanos;
+    }
+
+    private boolean mayFly() {
+        return player.getAllowFlight() || player.isFlying() || player.isInsideVehicle() || player.isSleeping()
+                || (flightNanos != Long.MIN_VALUE && now - flightNanos < FLIGHT_GRACE_NANOS);
     }
 
     @Override
     public boolean clear(double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
                          long ackedSequence) {
-        if (player.getAllowFlight() || player.isFlying() || player.isInsideVehicle()) {
+        if (mayFly()) {
             return false;
         }
         int x0 = floor(minX);
@@ -105,7 +121,7 @@ final class BukkitMotionView implements MotionView {
     @Override
     public boolean calm(double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
                         long ackedSequence) {
-        if (player.getAllowFlight() || player.isFlying() || player.isInsideVehicle()) {
+        if (mayFly()) {
             return false;
         }
         int x0 = floor(minX);
@@ -164,6 +180,47 @@ final class BukkitMotionView implements MotionView {
             return false;
         }
         return !SLIPPERY.contains(world.getBlockAt(bx, by, bz).getType()) && settled(bx, by, bz, ackedSequence);
+    }
+
+    /**
+     * A block whose collision box can have its top at a height in {@code minFeetY..maxFeetY} lies in the layers from
+     * {@code floor(minFeetY) - 1} (full blocks, fences and walls reach 1.5 up) to {@code floor(maxFeetY)} (slabs,
+     * carpets, snow). Every block there under the feet must be passable and settled, and no boat or minecart (the only
+     * entities a 1.8 player stands on) close.
+     */
+    @Override
+    public boolean unsupported(double minX, double minZ, double maxX, double maxZ, double minFeetY, double maxFeetY,
+                               long ackedSequence) {
+        if (mayFly()) {
+            return false;
+        }
+        int x0 = floor(minX);
+        int z0 = floor(minZ);
+        int x1 = floor(maxX);
+        int z1 = floor(maxZ);
+        int y0 = floor(minFeetY) - 1;
+        int y1 = floor(maxFeetY);
+        if (y0 < 1 || y1 > 255 || (long) (x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1) > MAX_BLOCKS) {
+            return false;
+        }
+        for (int x = x0; x <= x1; x++) {
+            for (int z = z0; z <= z1; z++) {
+                if (!world.isChunkLoaded(x >> 4, z >> 4)) {
+                    return false;
+                }
+                for (int y = y0; y <= y1; y++) {
+                    if (!PASSABLE.contains(world.getBlockAt(x, y, z).getType()) || !settled(x, y, z, ackedSequence)) {
+                        return false;
+                    }
+                }
+            }
+        }
+        for (Entity e : player.getNearbyEntities(2.0D, 3.0D, 2.0D)) {
+            if (e instanceof Boat || e instanceof Minecart) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private boolean settled(int x, int y, int z, long ackedSequence) {

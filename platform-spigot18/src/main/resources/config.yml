@@ -325,6 +325,27 @@ checks:
     threshold: 2.05
     decay: 0.1
     margin: 0.0
+  # FlyA: in the air every 1.8.9 move follows from the one before: motionY = (motionY - 0.08) * 0.98, exact to
+  # rounding. Only a ceiling (a move up cut short), a landing (only moving down, stopped short) or a jump/walk-off from
+  # the ground explain anything else, and positions the client leaves out must stay within 0.03 of the last one.
+  # Judged per tick in open air (no liquid, cobweb, ladder or vine around), not after knockback, teleports, while
+  # riding or when the player may fly. `margin` is blocks of unexplained movement that still pass (0: only rounding);
+  # a failed tick adds 1-2, a passed one removes `decay`. See docs/checks/fly.md.
+  FlyA:  # moved up or down against gravity
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+  # FlyB: a flying packet with onGround=true while every block that could hold the feet at that height is air (or
+  # another block without a collision box) and settled on the client, with no boat or minecart close (ground spoof).
+  # Judged on landings and every 4th tick on the ground. See docs/checks/fly.md.
+  FlyB:  # claimed ground with nothing to stand on
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
 
 alerts:
   # Minimum time between two chat alerts for the same player and check; 0 = every failed attack is shown.

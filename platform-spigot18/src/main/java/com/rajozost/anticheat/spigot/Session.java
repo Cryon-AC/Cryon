@@ -22,6 +22,7 @@ import com.rajozost.anticheat.core.check.speed.SpeedChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
+import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
@@ -79,6 +80,9 @@ public final class Session {
     private volatile KnockbackDelayChecks knockbackDelayChecks;
     private volatile KnockbackDisplaceChecks knockbackDisplaceChecks;
     private volatile FastBreakChecks fastBreakChecks;
+    private volatile FlyChecks flyChecks;
+    /** When the server last let the player fly (main thread), see {@link #markFlight}. */
+    private volatile long flightNanos = Long.MIN_VALUE;
     private volatile AutoClickerChecks autoClickerChecks;
     private final BlockSync blockSync = new BlockSync();
     private final CameraWatch camera = new CameraWatch();
@@ -269,6 +273,24 @@ public final class Session {
 
     void setFastBreakChecks(FastBreakChecks checks) {
         this.fastBreakChecks = checks;
+    }
+
+    /** FlyA/FlyB on this connection (judged on the main thread), or null when the client is not a native 1.8 client. */
+    public FlyChecks flyChecks() {
+        return flyChecks;
+    }
+
+    void setFlyChecks(FlyChecks checks) {
+        this.flyChecks = checks;
+    }
+
+    /** The server allowed flight (or the player was flying) at {@code nanos}; main thread. */
+    void markFlight(long nanos) {
+        flightNanos = nanos;
+    }
+
+    long flightNanos() {
+        return flightNanos;
     }
 
     /** AutoClickerA/B/C on this connection, or null when the client is not a native 1.8 client. */
