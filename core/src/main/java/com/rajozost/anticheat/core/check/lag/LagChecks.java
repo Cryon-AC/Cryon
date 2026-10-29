@@ -200,14 +200,11 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     private int blinkOnTime;
     private long blinkFloor;
     private long blinkProofSent;
-    private boolean blinkLive;
     private int blinkProven;
     private int blinkOnTimeB;
 
     // Proof that the connection works during the current silence (since lastFlying); reset by every tick.
     private long proofSent = -1;
-    private long liveFirstArrival = -1;
-    private boolean liveProof;
 
     // FakeLagB: answers of the last PULSE_WINDOW_SECONDS, oldest at pulseHead.
     private final long[] pulseNanos = new long[PULSE_CAPACITY];
@@ -252,14 +249,9 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         addFloorSample(nanos, rttNanos);
         long sent = nanos - rttNanos;
         if (proves(sent)) {
+            // Proves the connection, not the game: some clients (not vanilla) answer transactions off the game thread,
+            // so answers that keep coming while ticks do not can be a client that hitches while it loads chunks.
             proofSent = Math.max(proofSent, sent);
-            // Answered by the game itself. Two answers from different frames (the second sent after the first
-            // arrived) with no tick between them: the game ran and ticked, but kept the ticks.
-            if (liveFirstArrival < 0) {
-                liveFirstArrival = nanos;
-            } else if (sent - liveFirstArrival >= 0) {
-                liveProof = true;
-            }
         }
         if (blink) {
             blinkAnswer(nanos, rttNanos);
@@ -351,7 +343,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
             }
         }
         if (lastFlying >= 0 && (nanos - lastFlying >= BLINK_MIN_STALL_MS * MS
-                || nanos - lastFlying >= BLINKB_MIN_STALL_MS * MS && (proofSent >= 0 || liveProof))) {
+                || nanos - lastFlying >= BLINKB_MIN_STALL_MS * MS && proofSent >= 0)) {
             long floor = floor(nanos);
             blink = true;
             blinkStart = lastFlying;
@@ -361,13 +353,10 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
             blinkOnTime = 0;
             blinkFloor = Math.max(0L, floor);
             blinkProofSent = proofSent;
-            blinkLive = liveProof;
             blinkProven = 0;
             blinkOnTimeB = 0;
         }
         proofSent = -1;
-        liveFirstArrival = -1;
-        liveProof = false;
         if (lastFlying >= 0) {
             long gap = nanos - lastFlying;
             long floor = floor(nanos);
@@ -450,13 +439,10 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         boolean onTimeB = blinkAnswers > 0 && blinkOnTimeB >= BLINK_ON_TIME * blinkAnswers;
         boolean fullBurst = blinkTicks >= BLINKB_BURST_SHARE * (stalled / TICK_NANOS);
         if (stalled >= BLINKB_MIN_STALL_MS * MS && fullBurst
-                && (blinkLive || blinkProofSent >= 0 && onTimeB && blinkProven >= BLINKB_MIN_PROVEN_ANSWERS)) {
-            String detail = blinkLive
-                    ? String.format("%.0fms without ticks while the game kept answering transactions, then %d ticks at once",
-                            stalled / 1e6, blinkTicks)
-                    : String.format("%.0fms without ticks while answers still came through (%.0fms into it), then %d ticks"
-                            + " at once with %d of %d transactions handled on time", stalled / 1e6,
-                            (blinkProofSent - blinkStart) / 1e6, blinkTicks, blinkOnTimeB, blinkAnswers);
+                && blinkProofSent >= 0 && onTimeB && blinkProven >= BLINKB_MIN_PROVEN_ANSWERS) {
+            String detail = String.format("%.0fms without ticks while answers still came through (%.0fms into it), then"
+                    + " %d ticks at once with %d of %d transactions handled on time", stalled / 1e6,
+                    (blinkProofSent - blinkStart) / 1e6, blinkTicks, blinkOnTimeB, blinkAnswers);
             blinkFailure(player, CheckType.BLINK_B, 4, stalled, detail);
             return;
         }

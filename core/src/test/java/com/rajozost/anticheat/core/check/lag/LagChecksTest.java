@@ -367,13 +367,12 @@ class LagChecksTest {
     }
 
     @Test
-    void blinksThatPassTransactionsFailBlinkB() {
-        // Only the ticks wait; the game keeps answering transactions in frames between them.
-        Wire w = new Wire(8, 8);
-        w.answersFirst = true;
+    void answersThatPassAHitchAreNotBlinkB() {
+        // Only the ticks wait while transactions are still answered: a Blink that passes transactions looks the same as
+        // a client that answers transactions off the game thread (not vanilla) and hitches while loading chunks.
+        Wire w = probed(8, 8);
         w.holds(w.tickBlinks, 5_000, 4_000, 400, 5, false);
-        LagChecks checks = w.run(30_000);
-        assertEquals(5, checks.failures(CheckType.BLINK_B));
+        assertEquals(0, w.run(30_000).failures(CheckType.BLINK_B));
     }
 
     @Test

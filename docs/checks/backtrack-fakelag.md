@@ -191,8 +191,10 @@ loaded, a slow timer, or a blink.
    client before the proof did (TCP order downstream). A game that only hitched answers them in its first frame,
    before its catch-up ticks, so a hitch followed by a lost packet cannot pass.
 
-Or, instead of 3, two transaction answers came during the stall from different frames (the second sent after the first
-arrived), both proving: the game ran frames that owed ticks and wrote none (a Blink that lets transactions through).
+A second path (two transaction answers from different frames during the stall, for a Blink that lets transactions
+through) was removed on 2026-10-29 after the owner saw BlinkB flag legit players walking around. It assumed that only the
+game thread answers transactions. A client that answers them off the game thread (not vanilla; possibly Lunar or
+Badlion) looks exactly like it while it hitches loading chunks. No cheat trace was caught by that path.
 
 A blink is therefore flagged in the tick its held packets arrive. It cannot be flagged earlier: while Vape holds
 everything but keep-alives, the server sees the same as with a frozen game (keep-alives answered, nothing else), and a
