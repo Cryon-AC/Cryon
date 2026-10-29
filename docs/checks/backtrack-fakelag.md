@@ -205,6 +205,29 @@ blink that BlinkB fails is not also judged by BlinkA.
 150 ms of proven silence or in the burst that ends it: the client held it back. A frozen game sends no attacks, so a
 legit player loses at most the first click after a long freeze.
 
+**Lagged hits (no flag).** With `mitigation.cancel-lagged-hits` on (default off), an attack is dropped when the
+player's BacktrackA, BacktrackB, FakeLagA or FakeLagB is confirmed (buffer at or above its threshold: a hold failed in
+roughly the last minute) and the client is holding packets right now: its oldest unanswered transaction is more than
+50 ms older than the floor, or the attack came in the burst that ends a FakeLag stall (`LagChecks.laggedHit`, O(1)).
+Several big anticheats mitigate lag cheats (cancel or weaken hits while a hold is running) instead of only flagging;
+this is our own version. Legit players never confirm these checks, so a real lag spike alone never costs a hit.
+
+Measured (2026-10-29, all 224 traces): 0 legit hits dropped (`CorpusTest` asserts it). Hits dropped in cheat traces:
+
+| Trace | Attacks | Dropped |
+|---|---:|---:|
+| Vape Backtrack, Latency 1-100 | 684 | 137 |
+| Vape Backtrack, Latency 0-100 | 223 | 60 |
+| Drip Backtrack, Delay 250 | 393 | 11 |
+| Drip Backtrack, Delay 100 (alfa) | 691 | 5 |
+| Drip FakeLag Static 200, legit flush | 438 | 95 |
+| Vape FakeLag Dynamic 300 | 309 | 140 |
+| Drip LagRange, Delay 100 (alfa) | 1224 | 385 |
+| Drip LagRange, Delay 300 / 302 | 253 / 280 | 122 / 73 |
+| Vape HitFlick 90 + Blink | 65 | 24 |
+
+Short Drip Backtrack holds (66-110 ms) are rarely running at the moment of a hit, so few of those hits are dropped.
+
 **BlinkA's window.** BlinkA's on-time window is mirrored (`-(floor + 100 ms)` to `+100 ms` where the tick sits one
 round trip after the transaction): it only fits round trips under ~100 ms. It is kept as published; BlinkB uses the
 right window and covers high ping with the proof instead of the 1 s minimum.

@@ -134,6 +134,7 @@ class CorpusTest {
         EntityWallChecks entityWalls = new EntityWallChecks(CheckConfig::defaults, v -> { });
         int[] notOk = new int[1];
         int[] cancelled = new int[1];
+        int[] laggedHits = new int[1];
         boolean[] stateKnown = new boolean[1];
         try (InputStream in = new BufferedInputStream(resource(file))) {
             TraceReader reader = new TraceReader(in);
@@ -196,6 +197,9 @@ class CorpusTest {
                     // Runs right after the context saw the attack: would the plugin have cancelled it?
                     if (ctx.lastAttackPointExcess() > 0) {
                         cancelled[0]++;
+                    }
+                    if (lag.laggedHit(ctx, nanos)) {
+                        laggedHits[0]++;
                     }
                 }
             }));
@@ -267,7 +271,7 @@ class CorpusTest {
                 summary.append(String.format(" %s %d/%d", t.id(), checks.failedAttacks(t), checks.violations(t)));
             }
         }
-        summary.append("; cancelled at arrival ").append(cancelled[0]);
+        summary.append("; cancelled at arrival ").append(cancelled[0]).append(", lagged hits ").append(laggedHits[0]);
         summary.append(firstAlertAt[0] < 0 ? "; no alert" : "; first alert at attack " + firstAlertAt[0]
                 + ", first confirmed at attack " + firstFlagAt[0]);
         System.out.println(summary);
@@ -293,6 +297,7 @@ class CorpusTest {
                 "an attack cancelled at arrival must also fail ReachB");
         if (label.equals("legit")) {
             assertEquals(0, cancelled[0], "a legit attack would have been cancelled");
+            assertEquals(0, laggedHits[0], "a legit attack would have been cancelled as a lagged hit");
             for (CheckType t : CheckType.values()) {
                 if (t.family().equals("Timer") || t == CheckType.WALL_A || t == CheckType.WALL_C) {
                     continue;

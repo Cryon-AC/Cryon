@@ -193,6 +193,7 @@ public final class CheckMenu implements Listener {
     private static final int SETTINGS_AUTOBAN = 21;
     private static final int SETTINGS_BAN_COMMAND = 23;
     private static final int SETTINGS_COOLDOWN = 25;
+    private static final int SETTINGS_CANCEL_LAGGED_HITS = 28;
 
     private static final int SHIELD_FIRST = 19;
 
@@ -394,6 +395,11 @@ public final class CheckMenu implements Listener {
                 "Dropper et slag, når selv det nærmeste punkt på målet var uden for reach (kræver ReachB), eller når"
                         + " klienten holdt det tilbage under et blink (kræver BlinkB).",
                 "Klik for at slå " + (cancelHits ? "fra" : "til"), stat("Status", onOff(cancelHits))), cancelHits));
+        boolean laggedHits = checks.cancelLaggedHits();
+        inv.setItem(SETTINGS_CANCEL_LAGGED_HITS, glow(button(Material.INK_SACK, laggedHits ? 10 : 8,
+                "Annullér lag-slag", "Dropper et slag fra en spiller med bekræftet Backtrack eller FakeLag, mens"
+                        + " klienten holder pakker tilbage lige nu. Rammer aldrig en legit spiller med et lag-spike.",
+                "Klik for at slå " + (laggedHits ? "fra" : "til"), stat("Status", onOff(laggedHits))), laggedHits));
         boolean autoBan = checks.autoBan();
         inv.setItem(SETTINGS_AUTOBAN, glow(button(Material.INK_SACK, autoBan ? 10 : 8, "Auto-ban", "Bannér automatisk"
                         + " ved bekræftet snyd. Ikke aktivt endnu: intet straffes, selv når den er til.",
@@ -646,6 +652,11 @@ public final class CheckMenu implements Listener {
                 boolean cancel = !checks.cancelImpossibleHits();
                 checks.setCancelImpossibleHits(cancel, player.getName());
                 player.sendMessage(prefix() + "Annullér umulige slag " + onOff(cancel));
+                break;
+            case SETTINGS_CANCEL_LAGGED_HITS:
+                boolean lagged = !checks.cancelLaggedHits();
+                checks.setCancelLaggedHits(lagged, player.getName());
+                player.sendMessage(prefix() + "Annullér lag-slag " + onOff(lagged));
                 break;
             case SETTINGS_AUTOBAN:
                 boolean value = !checks.autoBan();

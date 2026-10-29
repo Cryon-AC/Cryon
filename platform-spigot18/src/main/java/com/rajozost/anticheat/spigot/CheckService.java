@@ -70,6 +70,7 @@ public final class CheckService implements ViolationSink {
     private volatile long alertCooldownNanos;
     private volatile boolean autoBan;
     private volatile boolean cancelImpossibleHits;
+    private volatile boolean cancelLaggedHits;
     private volatile boolean swordBlockFix = true;
     private volatile String banCommand = DEFAULT_BAN_COMMAND;
     private volatile ShieldSettings shield = ShieldSettings.defaults();
@@ -148,6 +149,7 @@ public final class CheckService implements ViolationSink {
         alertCooldownNanos = TimeUnit.MILLISECONDS.toNanos(Math.max(0L, file.getLong("alerts.cooldown-ms", 0L)));
         autoBan = file.getBoolean("punishment.auto-ban", false);
         cancelImpossibleHits = file.getBoolean("mitigation.cancel-impossible-hits", false);
+        cancelLaggedHits = file.getBoolean("mitigation.cancel-lagged-hits", false);
         swordBlockFix = file.getBoolean("mitigation.sword-block-fix", true);
         String command = file.getString("punishment.ban-command", DEFAULT_BAN_COMMAND);
         banCommand = command == null || command.trim().isEmpty() ? DEFAULT_BAN_COMMAND : command.trim();
@@ -214,13 +216,17 @@ public final class CheckService implements ViolationSink {
 
     /**
      * Network thread, right after {@code clientAttack}: true if the attack must be dropped because even the nearest
-     * point of its target was beyond reach when it arrived, or because the client held it back (BlinkB's proof).
+     * point of its target was beyond reach when it arrived, or because the client held it back (BlinkB's proof), or
+     * because a client with a confirmed Backtrack/FakeLag is holding packets right now ({@link LagChecks#laggedHit}).
      */
     boolean shouldCancelAttack(Session session, long now) {
+        LagChecks lag = session.lagChecks();
+        if (cancelLaggedHits && lag != null && lag.laggedHit(session.context(), now)) {
+            return true;
+        }
         if (!cancelImpossibleHits) {
             return false;
         }
-        LagChecks lag = session.lagChecks();
         if (lag != null && config.get(CheckType.BLINK_B).enabled && lag.heldHit(now)) {
             return true;
         }
@@ -247,6 +253,17 @@ public final class CheckService implements ViolationSink {
         save();
         cancelImpossibleHits = value;
         plugin.getLogger().info(actor + " set cancel-impossible-hits " + (value ? "on" : "off"));
+    }
+
+    public boolean cancelLaggedHits() {
+        return cancelLaggedHits;
+    }
+
+    public void setCancelLaggedHits(boolean value, String actor) {
+        plugin.getConfig().set("mitigation.cancel-lagged-hits", value);
+        save();
+        cancelLaggedHits = value;
+        plugin.getLogger().info(actor + " set cancel-lagged-hits " + (value ? "on" : "off"));
     }
 
     public boolean autoBan() {

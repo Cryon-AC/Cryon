@@ -330,6 +330,35 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         return blink && blinkProofSent - blinkStart >= HELD_HIT_LEAD_MS * MS && nanos - lastFlying <= BURST_NANOS;
     }
 
+    /**
+     * Mitigation, never a flag: true if an attack arriving now comes from a client whose Backtrack or FakeLag is
+     * confirmed (its buffer is at or above the threshold, so a hold failed in the last minute or so) and that is holding
+     * packets right now: its oldest unanswered transaction is more than {@value #INBOUND_EXCESS_MS} ms older than the
+     * floor (it has not processed what the server sent, or not sent its answers), or the attack came in the burst that
+     * ends a FakeLag stall. The hit was aimed at a world older than the connection explains. A legit lag spike alone
+     * never cancels a hit: legit traces never confirm these checks. O(1), no allocation.
+     */
+    public boolean laggedHit(PlayerContext player, long nanos) {
+        long floor = floor(nanos);
+        if (floor < 0 || floor > MAX_FLOOR_MS * MS || lastFlying < 0) {
+            return false;
+        }
+        CheckConfig cfg = config.get();
+        if (!confirmed(cfg, CheckType.BACKTRACK_A, 0) && !confirmed(cfg, CheckType.BACKTRACK_B, 5)
+                && !confirmed(cfg, CheckType.FAKELAG_A, 1) && !confirmed(cfg, CheckType.FAKELAG_B, 3)) {
+            return false;
+        }
+        if (player.latency().oldestPendingAgeNanos(nanos) > floor + INBOUND_EXCESS_MS * MS) {
+            return true;
+        }
+        return stall && nanos - stallEnd <= BURST_NANOS;
+    }
+
+    private boolean confirmed(CheckConfig cfg, CheckType type, int i) {
+        CheckSettings s = cfg.get(type);
+        return s.enabled && buffers[i] >= s.threshold;
+    }
+
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
         if (stall && nanos - stallEnd > BURST_NANOS) {

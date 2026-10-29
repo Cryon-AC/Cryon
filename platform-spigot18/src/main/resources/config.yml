@@ -383,6 +383,12 @@ mitigation:
   # ever removes cheated hits. Needs ReachB enabled; its margin applies. Also drops attacks a client held back
   # while BlinkB's probes proved its connection worked (never a flag on its own). Needs BlinkB enabled.
   cancel-impossible-hits: false
+  # Drop an attack from a player whose BacktrackA/B or FakeLagA/B is confirmed (buffer at or above its threshold,
+  # i.e. a failed hold in roughly the last minute) while the client is holding packets right now: its oldest
+  # unanswered transaction is 50+ ms older than its fastest round trip, or the attack came in the burst ending a
+  # FakeLag stall. The hit was aimed at an older world than the connection explains. Legit players never confirm these
+  # checks, so a real lag spike alone never loses a hit. Only on connections with a floor of at most 80 ms.
+  cancel-lagged-hits: false
   # End a sword block the server still holds when the player attacks or opens or closes a window. A 1.8.9 client
   # releases the block before it attacks and after a window; a player who skips that (a bug or NoItemRelease) would
   # take half damage from every hit while running and attacking.
