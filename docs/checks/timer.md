@@ -38,15 +38,26 @@ their transactions), so the clamp is raised at the first catch-up tick. The time
 and is settled 1 s after the last grant; neither ever goes below `clock`. Lagging on purpose to earn this allowance
 costs exactly the time it gives back.
 
-**TimerB.** A balance gains the progress of `clock` between two ticks and loses 50 ms per tick plus a 1 ms leak (a
-client up to 2% slow is tolerated: clock drift and ticks vanilla really drops). Progress counts at most 150 ms per
-tick, so a gap with no ticks at all (death screen, world loading, a frozen window) adds at most two ticks' worth.
-The balance never goes below −250 ms. After a tick gap over 800 ms (a possible client freeze over 1 s) the
-vanilla timer may run up to 20% slow for some seconds and lose up to 1 s in total (client reference M6), so each such
-gap grants 1 s (at most 2 s banked, for 30 s) that absorbs positive balance, but only on ticks less than
-500 ms apart: the dip is at most 20% slow, so a client ticking every half second or slower is a slow timer, not a dip. Found on a real trace (Vape
-Backtrack test, 5.5 s freeze, then 6 TimerB failures); the simulator now models this. Slow timer is low weight (design §5.E); it is also what a badly lagging client
-looks like.
+**TimerB.** A balance gains the progress of `clock` between two ticks and loses 50 ms per tick plus a 0.5 ms leak (a
+client up to 1% slow is tolerated: clock drift). Progress counts at most 150 ms per tick, so a gap with no ticks at
+all (death screen, world loading, a frozen window) adds at most two ticks' worth. The balance starts at, and never
+goes below, −250 ms. The check judges the lowest balance over the last 150 ms of arrival time: when the clock jumps
+and the ticks the client ran meanwhile arrive in the same moment, the spike is gone before it counts, while a slow
+client stays up.
+
+After a tick gap over 800 ms (a possible client freeze over 1 s) the vanilla timer may run slow for some seconds and
+lose up to 1 s in total (client reference M6): each clock sync across a freeze moves `timeSyncAdjustment` at most a
+fifth of the way to zero, and it recovers a fifth of the way back per second. Each such gap grants 1 s (at most 2 s
+banked, for 30 s) that absorbs positive balance, but only on ticks less than 500 ms apart (a client ticking every
+half second or slower is a slow timer, not a dip), and per tick at most twice what a client slowed by that modelled
+dip loses (20% after one freeze, fading by a fifth per second). So a slow timer switched on right after a freeze is
+no longer hidden by the whole second. Found on a real trace (Vape Backtrack test, 5.5 s freeze, then 6 TimerB
+failures); the simulator models it.
+
+The margin applies in full only while a freeze allowance is alive (30 s after a freeze). Otherwise a third of it
+(100 ms by default) is used: without a recent freeze, legitimate balances stay far below that (largest on the
+corpus: −10 ms; simulator: 0 failures). Slow timer is low weight (design §5.E); it is also what a badly lagging
+client looks like.
 
 ## Alerts, buffer and confirmation
 
@@ -59,7 +70,7 @@ the small default.
 |---|---|---|
 | threshold | 2.5 | 2.5 |
 | decay (per passed tick) | 0.002 | 0.002 |
-| margin (ms) | 50, minus half the lowest recent RTT | 300 |
+| margin (ms) | 50, minus half the lowest recent RTT | 300 (100 without a freeze in the last 30 s) |
 
 ## Measured (2026-10-20)
 
@@ -88,7 +99,7 @@ gives about 20 alerts per second). In 2-second windows:
 | ~1.01 - 1.02 for ~15 s (Drip, `timer-drip-mixed-pulses`) | 15 ms | 2 alerts, not confirmed until the setting rose to ~1.04 |
 | ~1.01 for ~8 s (Vape, `timer-vape-slow-to-10`) | 15 ms | no alert yet (a 1% timer gains one extra tick per ~6 s) |
 | 0.95 | 15 ms | TimerB: 1-2 alerts per 2 s |
-| 0.99 | 15 ms | not detected: TimerB tolerates up to 2% slow by design |
+| 0.99 | 15 ms | not detected: TimerB tolerates up to 1% slow by design |
 | 0.3 - 0.9 | 15 / 190 ms | TimerB confirmed |
 | ~0.1 (Drip, `timer-drip-5.0-steps-200ms`) | 190 ms | TimerB confirmed |
 
@@ -118,14 +129,21 @@ TimerA, timer starts after 1 minute of legit play, worst of 5 seeds, seconds to 
 | server lag spikes | 14.7 / 27.5 | 7.0 / 12.7 | 4.4 / 8.2 | 2.8 / 4.7 | 1.4 / 2.4 | 0.3 / 0.5 | 0.2 / 0.3 |
 | everything + death screens | 185.7 / – | 49.3 / 66.8 | 26.6 / 39.6 | 19.6 / 21.5 | 8.5 / 9.3 | 8.4 / 8.4 | 4.0 / 4.1 |
 
-TimerB (slow timer), same setup:
+TimerB (slow timer), same setup, measured 2026-10-29 before / after the sharpening above (seconds to first alert):
 
-| Profile | −5% | −10% | −20% | −50% |
-|---|---|---|---|---|
-| 20 ms, 60 fps | 17.2 / 20.1 | 6.6 / 7.1 | 2.8 / 3.6 | 1.1 / 1.3 |
-| 300 ms ± 200 | 267.2 / – | 13.8 / 15.2 | 4.9 / 5.2 | 1.7 / 1.8 |
-| 8 fps, freezes, jitter | – / – | 106.7 / 108.4 | 9.1 / 10.2 | 1.6 / 1.8 |
-| everything + death screens | 48.1 / 95.2 | 21.4 / 22.3 | 8.8 / 9.0 | 4.2 / 4.4 |
+| Profile | −5% | −10% | −20% | −50% | −90% |
+|---|---|---|---|---|---|
+| 20 ms, 60 fps | 17.1 → 8.2 | 6.6 → 3.7 | 3.0 → 1.9 | 1.1 → 0.8 | 2.7 → 1.7 |
+| 150 ms ± 80 | 15.8 → 8.5 | 6.7 → 3.9 | 2.8 → 2.1 | 1.4 → 1.1 | 2.8 → 1.8 |
+| 300 ms ± 200 | – → 51.7 | 12.8 → 8.6 | 5.2 → 3.9 | 1.8 → 1.3 | 3.3 → 2.3 |
+| 30 fps, freezes 0.1–2 s | 272.1 → 80.8 | 29.3 → 26.3 | 19.9 → 11.3 | 9.1 → 3.7 | 8.0 → 1.9 |
+| 8 fps, freezes, jitter | – → – | – → 16.9 | 31.6 → 4.2 | 6.1 → 1.6 | 12.3 → 2.8 |
+| long freezes 1–8 s | 40.9 → 27.6 | 18.5 → 6.2 | 19.0 → 2.3 | 3.4 → 0.9 | 8.2 → 2.1 |
+| downlink stalls 0.2–3 s | 26.6 → 18.8 | 17.4 → 7.5 | 6.9 → 2.1 | 1.3 → 1.0 | 5.2 → 2.1 |
+| everything + death screens | – → 149.3 | 152.7 → 36.2 | 55.0 → 11.7 | 7.5 → 4.0 | 22.1 → 4.5 |
+
+Real traces: Vape going from ~1.0 to ~0.9 (`timer-vape-2.0-to-slow`) is now flagged about 3 s after the slow-down
+instead of 12 s; the Drip step-down to ~0.9 at 200 ms (`timer-drip-5.0-to-slow-200ms`) after ~3 s instead of ~5 s.
 
 The simulator is written from the same reading of the client as the check, so it proves internal consistency and
 robustness to the network effects it models, not real-world accuracy.
@@ -148,5 +166,6 @@ A at 15 ms 5 of 7 bursts alerted and confirmed (before 3, none confirmed); 25 mi
 - Event-loop saturation on the server delays reading inbound packets; this looks like uplink clumping and is handled by
   the clock lower bound, but it has not been measured on a loaded server.
 - TimerB judges clients below ~7 fps leniently and does not detect a client that stops ticking entirely.
-- Each freeze also hands TimerB up to 1 s of allowance, so a slow timer right after a freeze is detected later.
+- Each freeze also hands TimerB up to 1 s of allowance (spent no faster than the vanilla dip could use it) and
+  restores the full margin for 30 s, so a slow timer right after a freeze is detected later.
 - No mitigation yet: extra ticks are not cancelled and there is no setback (Phase 6).
