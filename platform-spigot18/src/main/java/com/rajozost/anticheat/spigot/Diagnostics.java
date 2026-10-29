@@ -15,6 +15,7 @@ import com.rajozost.anticheat.core.check.speed.SpeedChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
+import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
@@ -190,7 +191,8 @@ final class Diagnostics implements CommandExecutor {
                     || KeepSprintChecks.judges(type) || NoSlowChecks.judges(type) || KnockbackDelayChecks.judges(type)
                     || KnockbackDisplaceChecks.judges(type) || FastBreakChecks.judges(type)
                     || CriticalsChecks.judges(type) || SpeedChecks.judges(type)
-                    || FlyChecks.judges(type) || PingSpoofChecks.judges(type)) {
+                    || FlyChecks.judges(type) || PingSpoofChecks.judges(type)
+                    || BadPacketsChecks.judges(type)) {
                 continue;
             }
             line.append(String.format(" %s %d failed / %d flags (buffer %.2f);", type.id(),
@@ -345,6 +347,12 @@ final class Diagnostics implements CommandExecutor {
                     pingSpoof.failures(CheckType.PINGSPOOF_A), pingSpoof.violations(CheckType.PINGSPOOF_A),
                     pingSpoof.buffer(CheckType.PINGSPOOF_A), pingSpoof.failures(CheckType.PINGSPOOF_B),
                     pingSpoof.violations(CheckType.PINGSPOOF_B), pingSpoof.buffer(CheckType.PINGSPOOF_B)));
+        }
+        BadPacketsChecks badPackets = session.badPacketsChecks();
+        if (badPackets != null) {
+            sender.sendMessage(ChatColor.GRAY + String.format(" BadPacketsA %d transaction answers in order, %d failed /"
+                            + " %d flags (buffer %.2f)", badPackets.judged(), badPackets.failures(),
+                    badPackets.violations(), badPackets.buffer()));
         }
         WallChecks walls = session.wallChecks();
         if (walls != null) {

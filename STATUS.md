@@ -53,8 +53,9 @@ legit-traces i corpus. *Mangler traces* = kun unit tests/simulator, eller cheat-
 | SpeedB | (denne PR) | PR | Ikke testet | Input-retning uden for de 8 tast-retninger (Strafe). Kun hvor ingen blok rører bevægelsen; traces har ingen blokke, så kun simulator. Kræver live-test. |
 | FlyA | (denne PR) | PR | Mangler traces | Tyngdekraft pr. tick (eksakt til 1E-7): 0 fejl på 36.223 luft-ticks i alle traces; simulator fanger hover, glide, airjump, fly op og stillestående hover. Mangler Fly-cheat-traces. |
 | FlyB | (denne PR) | PR | Ikke testet | onGround uden blok under fødderne (ground spoof). Kræver blokke: kun live; simulator fanger ground-spoof-hover og airjump. |
-| PingSpoofA | (denne PR) | PR | Mangler traces | Keep-alive besvaret efter en senere transaktion (eksakt TCP-rækkefølge, ingen timing). 0 fejl på 9.659 keep-alive-svar i alle 224 traces (inkl. Clumsy, Backtrack, FakeLag, Blink). Mangler PingSpoof-cheat-traces. |
-| PingSpoofB | (denne PR) | PR | Mangler traces | Keep-alive-svar med id serveren aldrig sendte/allerede fik svar på. 0 fejl i alle traces. |
+| PingSpoofA | #53 | Merged | Mangler traces | Keep-alive besvaret efter en senere transaktion (eksakt TCP-rækkefølge, ingen timing). 0 fejl på 9.659 keep-alive-svar i alle 224 traces (inkl. Clumsy, Backtrack, FakeLag, Blink). Mangler PingSpoof-cheat-traces. |
+| PingSpoofB | #53 | Merged | Mangler traces | Keep-alive-svar med id serveren aldrig sendte/allerede fik svar på. 0 fejl i alle traces. |
+| BadPacketsA | (denne PR) | PR | Mangler traces | Egne transaktioner besvaret ude af rækkefølge, sprunget over eller aldrig sendt (eksakt, ingen timing). 0 fejl på 578.465 svar i alle 224 traces. Mangler cheat-traces, der dropper transaktions-svar. |
 
 **Via-klienter (1.7 via ViaRewind, 1.9+ via ViaVersion):** får kun ReachA/B og HitboxA/B (bag `SteadyTickGate`).
 Alle andre checks springes over for dem. Foxtrotplayer-trace (1.9+, 2026-10-26): ReachA 213 flags. Mangler legit

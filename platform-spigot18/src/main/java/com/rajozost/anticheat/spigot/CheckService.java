@@ -19,6 +19,7 @@ import com.rajozost.anticheat.core.check.speed.SpeedChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
+import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
@@ -443,6 +444,10 @@ public final class CheckService implements ViolationSink {
         PingSpoofChecks pingSpoof = new PingSpoofChecks(this::config, this);
         session.setPingSpoofChecks(pingSpoof);
         session.context().addKeepAliveListener(pingSpoof);
+        // Order of the answers to our own transactions; O(1) per answer.
+        BadPacketsChecks badPackets = new BadPacketsChecks(this::config, this);
+        session.setBadPacketsChecks(badPackets);
+        session.context().addTransactionListener(badPackets);
     }
 
     // ---- violations (network threads) ------------------------------------------------------------------------------

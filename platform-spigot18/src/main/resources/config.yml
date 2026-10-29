@@ -362,6 +362,15 @@ checks:
     threshold: 2.5
     decay: 0.05
     margin: 0.0
+  # BadPacketsA: the 1.8.9 client answers every own transaction, oldest first. An answer that skips pending ones or
+  # answers one that is not pending (never sent, answered twice) fails and adds 2; each answer in order removes
+  # `decay` (20 per second). `margin` is unused. See docs/checks/badpackets.md.
+  BadPacketsA:  # transaction answered out of order or never sent
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
 
 alerts:
   # Minimum time between two chat alerts for the same player and check; 0 = every failed attack is shown.

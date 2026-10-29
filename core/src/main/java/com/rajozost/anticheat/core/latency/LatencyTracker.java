@@ -16,6 +16,8 @@ package com.rajozost.anticheat.core.latency;
 public final class LatencyTracker {
 
     private static final int PENDING_CAPACITY = 1024;
+    /** {@link #onTransactionAck} result for an answer that matches no pending transaction. */
+    public static final int UNKNOWN_ANSWER = -1;
     private static final int RTT_WINDOW = 64;
 
     private final short[] pendingIds = new short[PENDING_CAPACITY];
@@ -71,16 +73,22 @@ public final class LatencyTracker {
         return seq;
     }
 
-    /** Records a client answer to an own transaction. */
-    public void onTransactionAck(short actionId, long nanos) {
+    /**
+     * Records a client answer to an own transaction. Returns 0 for the answer a vanilla client gives (the oldest
+     * pending one), the number of pending transactions it skipped, or {@link #UNKNOWN_ANSWER} for an answer to no
+     * pending transaction (never sent, or answered before). Answers before the first match are always 0 (see below).
+     */
+    public int onTransactionAck(short actionId, long nanos) {
         if (pendingSize == 0) {
             if (ackedSequence != 0) {
                 anomalyCount++;
+                return UNKNOWN_ANSWER;
             }
             // Before the first matched answer, an unknown answer is for a transaction written before tracking began
             // (a trace started mid-session); live sessions start before any transaction is written.
-            return;
+            return 0;
         }
+        int skipped = 0;
         if (pendingIds[pendingHead] != actionId) {
             int skip = -1;
             for (int i = 1; i < pendingSize; i++) {
@@ -90,15 +98,16 @@ public final class LatencyTracker {
                 }
             }
             if (skip < 0 && ackedSequence == 0) {
-                return; // written before tracking began, as above
+                return 0; // written before tracking began, as above
             }
             // Not the oldest pending one: the client skipped or invented a transaction.
             anomalyCount++;
             if (skip < 0) {
-                return;
+                return UNKNOWN_ANSWER;
             }
             pendingHead = (pendingHead + skip) % PENDING_CAPACITY;
             pendingSize -= skip;
+            skipped = skip;
         }
         long seq = pendingSeqs[pendingHead];
         long sent = pendingNanos[pendingHead];
@@ -113,6 +122,7 @@ public final class LatencyTracker {
         if (rttCount < RTT_WINDOW) {
             rttCount++;
         }
+        return skipped;
     }
 
     public void onKeepAliveSent(long id, long nanos) {

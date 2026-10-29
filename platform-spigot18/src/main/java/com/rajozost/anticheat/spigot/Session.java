@@ -22,6 +22,7 @@ import com.rajozost.anticheat.core.check.speed.SpeedChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
+import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
@@ -83,6 +84,7 @@ public final class Session {
     private volatile FastBreakChecks fastBreakChecks;
     private volatile FlyChecks flyChecks;
     private volatile PingSpoofChecks pingSpoofChecks;
+    private volatile BadPacketsChecks badPacketsChecks;
     /** When the server last let the player fly (main thread), see {@link #markFlight}. */
     private volatile long flightNanos = Long.MIN_VALUE;
     private volatile AutoClickerChecks autoClickerChecks;
@@ -293,6 +295,15 @@ public final class Session {
 
     void setPingSpoofChecks(PingSpoofChecks checks) {
         this.pingSpoofChecks = checks;
+    }
+
+    /** BadPacketsA on this connection, or null when the client is not a native 1.8 client. */
+    public BadPacketsChecks badPacketsChecks() {
+        return badPacketsChecks;
+    }
+
+    void setBadPacketsChecks(BadPacketsChecks checks) {
+        this.badPacketsChecks = checks;
     }
 
     /** The server allowed flight (or the player was flying) at {@code nanos}; main thread. */

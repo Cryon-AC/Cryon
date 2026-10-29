@@ -168,6 +168,7 @@ public final class CheckMenu implements Listener {
         TILES.put(31, new Tile("KnockbackDelay", Material.STICK, 0, null));
         TILES.put(32, new Tile("KnockbackDisplace", Material.FISHING_ROD, 0, null));
         TILES.put(33, new Tile("PingSpoof", Material.NAME_TAG, 0, null));
+        TILES.put(34, new Tile("BadPackets", Material.PAPER, 0, null));
     }
 
     // Shared frame: red top row with the page's book at 4, grey bottom row with the back arrow in the last slot.
@@ -733,6 +734,7 @@ public final class CheckMenu implements Listener {
         FAMILY_TEXT.put("Speed", "Bevæger sig vandret hurtigere eller i andre retninger, end tasterne kan.");
         FAMILY_TEXT.put("Fly", "Flyver, svæver eller hopper i luften mod vanilla-tyngdekraften.");
         FAMILY_TEXT.put("PingSpoof", "Holder keep-alive-svar tilbage eller finder på dem for at vise en falsk ping.");
+        FAMILY_TEXT.put("BadPackets", "Sender pakker, en vanilla 1.8.9-klient aldrig sender.");
 
         CHECK_TEXT.put(CheckType.REACH_A, "Sigtelinjens afstand til målet er over reach.");
         CHECK_TEXT.put(CheckType.REACH_B, "Selv målets nærmeste punkt er over reach.");
@@ -773,6 +775,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.FLY_B, "Meldte sig på jorden uden noget at stå på.");
         CHECK_TEXT.put(CheckType.PINGSPOOF_A, "Svarede på en keep-alive efter en transaktion sendt senere.");
         CHECK_TEXT.put(CheckType.PINGSPOOF_B, "Svarede på en keep-alive, serveren aldrig sendte.");
+        CHECK_TEXT.put(CheckType.BADPACKETS_A, "Sprang transaktioner over eller svarede på en, der aldrig blev sendt.");
     }
 
     private static String familyText(String family) {

@@ -151,6 +151,14 @@ public final class PlayerContext implements ConnectionEvents {
      */
     public interface TransactionListener {
         void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos);
+
+        /**
+         * An answer a vanilla client never gives: {@code skipped} pending transactions passed over, or
+         * {@link LatencyTracker#UNKNOWN_ANSWER} for an answer to none that is pending. Called before
+         * {@link #onTransactionAck} for the same answer.
+         */
+        default void onTransactionAnomaly(PlayerContext player, int skipped, short actionId, long nanos) {
+        }
     }
 
     public void addTransactionListener(TransactionListener listener) {
@@ -422,7 +430,12 @@ public final class PlayerContext implements ConnectionEvents {
     public void clientTransaction(long nanos, int windowId, short actionId, boolean accepted) {
         if (LatencyTracker.isOwnTransaction(windowId, actionId, accepted)) {
             long ackedBefore = latency.ackedSequence();
-            latency.onTransactionAck(actionId, nanos);
+            int anomaly = latency.onTransactionAck(actionId, nanos);
+            if (anomaly != 0) {
+                for (TransactionListener listener : transactionListeners) {
+                    listener.onTransactionAnomaly(this, anomaly, actionId, nanos);
+                }
+            }
             if (latency.ackedSequence() != ackedBefore) {
                 for (TransactionListener listener : transactionListeners) {
                     listener.onTransactionAck(this, latency.ackedSequence(), latency.lastRttNanos(), nanos);
