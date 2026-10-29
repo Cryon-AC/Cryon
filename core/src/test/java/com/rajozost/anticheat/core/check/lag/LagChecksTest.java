@@ -173,12 +173,22 @@ class LagChecksTest {
     }
 
     @Test
-    void holdsBeforeAnyTimeOutOfCombatAreNotJudged() {
+    void unevenHoldsBeforeAnyTimeOutOfCombatAreNotJudged() {
+        Wire w = new Wire(8, 8);
+        w.varying(w.inboundHolds, 1_000, 1_500, new long[]{150, 230, 120, 310, 180, 140}, 6);
+        LagChecks checks = w.run(10_000);
+        assertEquals(0, checks.failures(CheckType.BACKTRACK_A));
+    }
+
+    @Test
+    void steadyHoldsAreJudgedWithoutTimeOutOfCombat() {
+        // A player who fights from the first second with a fixed Backtrack delay: 6 holds of the same length are
+        // enough, with the prior standing in for the calm rate (Vape Backtrack 0-100 fought from its first second).
         Wire w = new Wire(8, 8);
         w.holds(w.inboundHolds, 1_000, 1_500, 150, 6, true);
         LagChecks checks = w.run(10_000);
         assertEquals(6, checks.combatHolds(CheckType.BACKTRACK_A));
-        assertEquals(0, checks.failures(CheckType.BACKTRACK_A));
+        assertEquals(1, checks.failures(CheckType.BACKTRACK_A));
     }
 
     @Test

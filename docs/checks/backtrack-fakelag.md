@@ -50,6 +50,11 @@ ratio is 1.5 instead of 4. Drip Backtrack also holds while the target is in rang
 kept its ratio at 2-3 (alfa, 22 Oct: holds of 76-90 ms on a 15 ms floor). Legit bad-connection traces never show 6
 steady holds in a row (their excess ranges 50-500 ms).
 
+Steady holds also skip the 5 s of calm time (2026-10-29): the prior (one hold per 10 s) stands in for the calm rate, so
+a player who fights from the first second with a fixed delay is judged at the 6th steady hold. Drip Backtrack 100
+with vanilla-like KB (alfa, 59 s) is now confirmed after 12 s instead of 30 s (27 / 26 failures instead of 7 / 6);
+Drip LagRange 302 also fails BacktrackA (40 / 39, a cheat trace). Every legit trace: still 0.
+
 Every judged combat hold fails. Each failure adds `1 + min(1, excess / 200 ms)` to the buffer, each client tick
 removes `decay` (0.002, so 0.04 per second), and a failure that leaves the buffer at or above `threshold` (2.5) is
 confirmed. Every failure is reported.
@@ -257,5 +262,6 @@ replays all of them at once (no vanilla 1.8.9 behaviour); a proxy that does not 
   (no Lag) is still wanted before these checks count towards punishment.
 - **A cheat that is always on, in and out of combat,** raises the calm rate with the combat rate and is not caught
   by the baseline; at a low floor it still shows as jitter only, giving no reach advantage outside the hold.
-- Vape Backtrack is only caught from 163 s on in its trace; before that its holds were shorter or overlapped the
-  5.5 s freeze.
+- Vape Backtrack 1-100 is first confirmed 164 s into its trace, but its first combat hold is at 157 s: the check
+  needs ~7 s (3 holds) once the cheat holds while fighting. Vape Backtrack 0-100 (random delay, never steady) needs a
+  calm baseline and is confirmed after 55 s.

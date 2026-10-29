@@ -635,7 +635,9 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
      * them all the time; a cheat holds them when it helps. Needs some time out of combat to know the connection.
      */
     private boolean aboveBaseline(int i, boolean steady) {
-        if (calmSeconds < MIN_CALM_SECONDS || combatSeconds <= 0.0D) {
+        // Steady holds need no calm time of their own: a bad connection never holds 6 times in a row for the same
+        // length, and the prior alone stands in for the calm rate (a player who fights from the first second).
+        if (!steady && calmSeconds < MIN_CALM_SECONDS || combatSeconds <= 0.0D) {
             return false;
         }
         double calmRate = (calmRateHolds[i] + CALM_PRIOR_HOLDS) / (calmSeconds + CALM_PRIOR_SECONDS);
