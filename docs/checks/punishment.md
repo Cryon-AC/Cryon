@@ -22,7 +22,8 @@ KnockbackDelay/Displace, PingSpoof, BadPackets): annullér slag.
 | `mitigation.cancel-hits` | `true` | Slå slag-annullering til/fra for alle checks. |
 | `mitigation.cancel-hits-ms` | `2000` | Hvor længe slag droppes efter seneste bekræftede kamp-check. |
 | `mitigation.setback` | `true` | Slå setback til/fra for alle checks. |
-| `punishment.auto-ban` | `false` | Kør `punishment.ban-command` én gang pr. session, når et check når sin `ban-vl`. |
+| `punishment.auto-ban` | `false` | Bannér én gang pr. session, når et check når sin `ban-vl`. |
+| `punishment.ban-minutes` | `15` | Auto-ban varer så mange minutter (Bukkits banliste med udløb, spilleren kickes og kan joine igen bagefter). 0 = permanent via `ban-command`. |
 | `punishment.ban-command` | `ban {player} [AntiCheat] Unfair advantage ({check})` | `{player}`, `{check}`, `{vl}`, `{detail}` (beviset, fx `ray 3.412 > 3.0`). |
 
 `anticheat.bypass` (standard ingen): aldrig ban eller setback; slag annulleres stadig.

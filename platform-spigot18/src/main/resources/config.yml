@@ -515,6 +515,9 @@ anti-esp:
 punishment:
   # Run ban-command once when a check reaches its `ban-vl` in a session. Players with anticheat.bypass are never banned.
   auto-ban: false
-  # Console command for auto-ban. {player} = player name, {check} = check ID, {vl} = confirmed violations,
+  # How long an auto-ban lasts, in minutes (Bukkit's ban list with an expiry; the player is kicked and may join again
+  # afterwards). 0 = permanent: ban-command runs instead.
+  ban-minutes: 15
+  # Console command for a permanent auto-ban (ban-minutes: 0). {player} = player name, {check} = check ID, {vl} = confirmed violations,
   # {detail} = the evidence of the violation that reached the VL (e.g. "ray 3.412 > 3.0" for ReachA).
   ban-command: "ban {player} [AntiCheat] Unfair advantage ({check})"

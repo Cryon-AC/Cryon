@@ -55,6 +55,7 @@ public final class CheckMenu implements Listener {
     private static final long[] COOLDOWNS_MS = {0L, 250L, 500L, 1000L, 2000L, 5000L};
     private static final long[] CANCEL_HITS_MS = {500L, 1000L, 2000L, 3000L, 5000L, 10000L};
     private static final int[] BAN_VLS = {0, 5, 10, 20, 40, 80};
+    private static final long[] BAN_MINUTES = {0L, 5L, 15L, 30L, 60L, 1440L};
     private static final int BAN_COMMAND_MAX_LENGTH = 200;
     private static final int WIDTH = 30;
 
@@ -200,6 +201,7 @@ public final class CheckMenu implements Listener {
     private static final int SETTINGS_MITIGATE_HITS = 30;
     private static final int SETTINGS_SETBACK = 32;
     private static final int SETTINGS_CANCEL_HITS_MS = 34;
+    private static final int SETTINGS_BAN_MINUTES = 13;
 
     private static final int SHIELD_FIRST = 19;
 
@@ -441,6 +443,10 @@ public final class CheckMenu implements Listener {
         inv.setItem(SETTINGS_AUTOBAN, glow(button(Material.INK_SACK, autoBan ? 10 : 8, "Auto-ban", "Bannér automatisk,"
                         + " når et check når sin ban-VL. Spillere med anticheat.bypass bannes aldrig.",
                 "Klik for at slå " + (autoBan ? "fra" : "til"), stat("Status", onOff(autoBan))), autoBan));
+        long banMinutes = checks.banMinutes();
+        inv.setItem(SETTINGS_BAN_MINUTES, button(Material.WATCH, 0, "Ban-længde", "Hvor længe et auto-ban varer."
+                        + " Bagefter kan spilleren joine igen. Permanent bruger ban-kommandoen.",
+                "Klik: " + banLength(nextBanMinutes(banMinutes)), stat("Nu", banLength(banMinutes))));
         List<String> command = new ArrayList<>();
         command.add(ChatColor.GRAY + "Nu:");
         for (String line : wrap(checks.banCommand(), WIDTH)) {
@@ -452,7 +458,7 @@ public final class CheckMenu implements Listener {
         command.add(bullet("Klik: skriv ny kommando i chatten"));
         command.add(bullet("Højreklik: nulstil til standard"));
         inv.setItem(SETTINGS_BAN_COMMAND, button(Material.BOOK_AND_QUILL, 0, "Ban-kommando", "Køres fra konsollen"
-                + " ved auto-ban.", null, command.toArray(new String[0])));
+                + " ved permanent auto-ban (ban-længde permanent).", null, command.toArray(new String[0])));
         long cooldown = checks.alertCooldownMillis();
         inv.setItem(SETTINGS_COOLDOWN, button(Material.WATCH, 0, "Alert-cooldown", "Mindste tid mellem to"
                         + " chat-alerts for samme spiller og check. Alt logges stadig.",
@@ -741,6 +747,11 @@ public final class CheckMenu implements Listener {
                 player.sendMessage(prefix() + "{player} = spillernavn, {check} = check-ID'er. Nu: "
                         + ChatColor.WHITE + checks.banCommand());
                 break;
+            case SETTINGS_BAN_MINUTES:
+                long minutes = nextBanMinutes(checks.banMinutes());
+                checks.setBanMinutes(minutes, player.getName());
+                player.sendMessage(prefix() + "Ban-længde " + ChatColor.WHITE + banLength(minutes));
+                break;
             case SETTINGS_COOLDOWN:
                 long next = nextCooldown(checks.alertCooldownMillis());
                 checks.setAlertCooldownMillis(next, player.getName());
@@ -927,6 +938,19 @@ public final class CheckMenu implements Listener {
             }
         }
         return CANCEL_HITS_MS[0];
+    }
+
+    private static long nextBanMinutes(long current) {
+        for (long m : BAN_MINUTES) {
+            if (m > current) {
+                return m;
+            }
+        }
+        return BAN_MINUTES[0];
+    }
+
+    private static String banLength(long minutes) {
+        return minutes == 0 ? "permanent" : minutes + " min";
     }
 
     private static int nextBanVl(int current) {

@@ -27,6 +27,7 @@ import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.shield.ShieldOption;
 import com.rajozost.anticheat.core.shield.ShieldSettings;
+import org.bukkit.BanList;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.configuration.ConfigurationSection;
@@ -67,6 +68,8 @@ public final class CheckService implements ViolationSink {
      * {@code {detail}} (the evidence of the violation that reached the VL, e.g. the reach distance) are replaced.
      */
     public static final String DEFAULT_BAN_COMMAND = "ban {player} [AntiCheat] Unfair advantage ({check})";
+    /** Default for {@code punishment.ban-minutes}: an auto-ban lasts this long; 0 = the ban command (permanent). */
+    public static final long DEFAULT_BAN_MINUTES = 15L;
     /** Default for {@code mitigation.cancel-hits-ms}. */
     public static final long DEFAULT_CANCEL_HITS_MS = 2000L;
     /** Players with this permission are never auto-banned or set back (their hits are still cancelled). */
@@ -84,6 +87,7 @@ public final class CheckService implements ViolationSink {
     private volatile Punishments punishments = Punishments.defaults();
     private volatile boolean swordBlockFix = true;
     private volatile String banCommand = DEFAULT_BAN_COMMAND;
+    private volatile long banMinutes = DEFAULT_BAN_MINUTES;
     private volatile ShieldSettings shield = ShieldSettings.defaults();
     // Since server start, per CheckType ordinal; read by the menu.
     private final AtomicLongArray failedCount = new AtomicLongArray(CheckType.values().length);
@@ -175,6 +179,7 @@ public final class CheckService implements ViolationSink {
         swordBlockFix = file.getBoolean("mitigation.sword-block-fix", true);
         String command = file.getString("punishment.ban-command", DEFAULT_BAN_COMMAND);
         banCommand = command == null || command.trim().isEmpty() ? DEFAULT_BAN_COMMAND : command.trim();
+        banMinutes = Math.max(0L, file.getLong("punishment.ban-minutes", DEFAULT_BAN_MINUTES));
         ShieldSettings nextShield = ShieldSettings.defaults();
         for (ShieldOption option : ShieldOption.values()) {
             nextShield = nextShield.with(option, file.getBoolean("anti-esp." + option.key(), option.defaultValue()));
@@ -358,6 +363,19 @@ public final class CheckService implements ViolationSink {
         save();
         punishments = punishments.withBanVl(type, value);
         plugin.getLogger().info(actor + " set " + type.id() + " ban-vl " + value);
+    }
+
+    /** How long an auto-ban lasts; 0 = permanent through {@link #banCommand()}. */
+    public long banMinutes() {
+        return banMinutes;
+    }
+
+    public void setBanMinutes(long value, String actor) {
+        value = Math.max(0L, value);
+        plugin.getConfig().set("punishment.ban-minutes", value);
+        save();
+        banMinutes = value;
+        plugin.getLogger().info(actor + " set ban-minutes to " + value);
     }
 
     public String banCommand() {
@@ -627,10 +645,12 @@ public final class CheckService implements ViolationSink {
     }
 
     private void ban(Violation v, int vl) {
-        String command = banCommand.replace("{player}", v.playerName).replace("{check}", v.check.id())
+        long minutes = banMinutes;
+        String command = minutes > 0 ? "temp-ban " + minutes + " min" : banCommand.replace("{player}", v.playerName).replace("{check}", v.check.id())
                 .replace("{vl}", String.valueOf(vl)).replace("{detail}", v.detail);
         String message = ChatColor.DARK_GRAY + "[" + ChatColor.RED + "AC" + ChatColor.DARK_GRAY + "] "
-                + ChatColor.WHITE + v.playerName + ChatColor.RED + " auto-banned" + ChatColor.GRAY + " for "
+                + ChatColor.WHITE + v.playerName + ChatColor.RED + " auto-banned"
+                + (minutes > 0 ? " " + minutes + " min" : "") + ChatColor.GRAY + " for "
                 + ChatColor.RED + v.check.id() + ChatColor.GRAY + " (VL " + vl + ", "
                 + v.detail + ", ping " + (v.pingNanos < 0 ? "-" : Math.round(v.pingNanos / 1e6) + "ms") + ")";
         writeLine(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS").format(new Date()) + " " + v.playerName + " "
@@ -642,7 +662,17 @@ public final class CheckService implements ViolationSink {
                         + BYPASS_PERMISSION + "; not banned");
                 return;
             }
-            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command);
+            if (minutes > 0) {
+                // Bukkit's own ban list with an expiry: the player may join again once it has passed.
+                String reason = "[AntiCheat] Unfair advantage (" + v.check.id() + "), " + minutes + " min";
+                Bukkit.getBanList(BanList.Type.NAME).addBan(v.playerName, reason,
+                        new Date(System.currentTimeMillis() + TimeUnit.MINUTES.toMillis(minutes)), "AntiCheat");
+                if (target != null) {
+                    target.kickPlayer(reason);
+                }
+            } else {
+                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command);
+            }
             for (Player p : Bukkit.getOnlinePlayers()) {
                 if (p.hasPermission(ALERT_PERMISSION)) {
                     p.sendMessage(message);
