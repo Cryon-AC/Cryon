@@ -35,7 +35,9 @@ Requires network access to Maven Central, `hub.spigotmc.org` and `repo.codemc.io
    - `/ac info <player>`, `/ac debug <player>` (live attack geometry), `/ac trace <player>` (record a replayable trace
      to `plugins/AntiCheat189/traces/`).
 
-Checks raise alerts and write `plugins/AntiCheat189/violations.log`; nothing is punished yet. The `anti-esp` section of
+Checks raise alerts and write `plugins/AntiCheat189/violations.log`. Confirmed violations cancel hits or set the player
+back, and with `punishment.auto-ban` on a check's `ban-vl` runs the ban command
+([`docs/checks/punishment.md`](docs/checks/punishment.md)). The `anti-esp` section of
 `config.yml` hides other players' health, effects, gear details and (optionally) names from cheat clients
 ([`docs/checks/anti-esp.md`](docs/checks/anti-esp.md)).
 

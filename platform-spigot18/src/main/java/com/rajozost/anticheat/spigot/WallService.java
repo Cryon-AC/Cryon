@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.speed.SpeedChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
+import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
@@ -65,6 +66,10 @@ final class WallService implements Listener {
     private final BukkitBlockView view = new BukkitBlockView(recent);
     private final BukkitMotionView motionView = new BukkitMotionView(recent);
     private BukkitTask task;
+    /** Main thread scratch for {@link #guard}. */
+    private final Location here = new Location(null, 0, 0, 0);
+    /** A failed movement check holds the safe position this long (the client's ticks are judged a tick late). */
+    private static final long SAFE_AFTER_FAIL_NANOS = 1_000_000_000L;
 
     WallService(JavaPlugin plugin, SessionRegistry sessions, PlayerObstacles obstacles) {
         this.plugin = plugin;
@@ -112,6 +117,10 @@ final class WallService implements Listener {
                     || (fly != null && fly.hasQueued())) {
                 drainMotion(session, velocity, keepSprint, noSlow, speed, fly, now);
             }
+            if (speed != null && online != null) {
+                // After the drain: this tick's movement failures are known before the safe position may move on.
+                guard(session, online, now);
+            }
             WallChecks checks = session.wallChecks();
             if (checks == null || !checks.hasQueued()) {
                 continue;
@@ -151,6 +160,36 @@ final class WallService implements Listener {
         if (fly != null) {
             fly.drain(motionView);
         }
+    }
+
+    // ---- setbacks ---------------------------------------------------------------------------------------------------
+
+    /**
+     * Sets the player back to its last safe position when a movement check confirmed cheating (and mitigation asked
+     * for it, see {@link CheckService#punish}); otherwise moves the safe position on to where the player stands, if
+     * it is on the ground and no movement check failed in the last {@link #SAFE_AFTER_FAIL_NANOS}. One reused
+     * Location per tick; a setback allocates one.
+     */
+    @SuppressWarnings("deprecation") // isOnGround is the client's claim; FlyB fails a spoofed one, which holds the position
+    private void guard(Session session, Player player, long now) {
+        if (session.takeSetback()) {
+            Location to = new Location(null, 0, 0, 0);
+            if (!player.isDead() && !player.isInsideVehicle() && session.safe(player.getWorld(), to)
+                    && !player.hasPermission(CheckService.BYPASS_PERMISSION)) {
+                player.getLocation(here);
+                to.setYaw(here.getYaw());
+                to.setPitch(here.getPitch());
+                player.teleport(to, PlayerTeleportEvent.TeleportCause.UNKNOWN);
+                session.countSetback();
+            }
+            return;
+        }
+        if (now - session.lastMoveFailNanos() < SAFE_AFTER_FAIL_NANOS || !player.isOnGround() || player.isFlying()
+                || player.isInsideVehicle() || player.isDead()) {
+            return;
+        }
+        player.getLocation(here);
+        session.setSafe(here.getWorld(), here.getX(), here.getY(), here.getZ());
     }
 
     // ---- teleports -------------------------------------------------------------------------------------------------

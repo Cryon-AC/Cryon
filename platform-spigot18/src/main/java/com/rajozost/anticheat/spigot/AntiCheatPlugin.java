@@ -13,7 +13,7 @@ import java.io.File;
 
 /**
  * Plugin entry point: the server-authoritative model (latency, own state, other players as each client sees them,
- * attack geometry), the combat checks built on it, and diagnostics. Checks raise alerts; nothing is punished.
+ * attack geometry), the combat checks built on it, and diagnostics. Checks raise alerts; confirmed ones cancel hits, set back or auto-ban (see CheckService#punish).
  */
 public final class AntiCheatPlugin extends JavaPlugin {
 
@@ -61,8 +61,9 @@ public final class AntiCheatPlugin extends JavaPlugin {
             command.setExecutor(diagnostics);
         }
         getLogger().info("Checks active: ReachA, ReachB, HitboxA, HitboxB, KillAuraA, KillAuraB, KillAuraD, WallA, WallB, WallC, TimerA, "
-                + "TimerB, BacktrackA, BacktrackB, FakeLagA, FakeLagB, BlinkA, BlinkB, VelocityA, VelocityB, VelocityC, AutoClickerA, AutoClickerB, AutoClickerC, InventoryWalkA, KeepSprintA, KeepSprintB, NoSlowA, KnockbackDelayA, KnockbackDelayB, KnockbackDisplaceA, KnockbackDisplaceB, FastBreakA, CriticalsA, CriticalsB, CriticalsC, CriticalsD, SpeedA, SpeedB, FlyA, FlyB (alerts only, nothing is punished). "
-                + "Anti-ESP: " + checks.shield() + ". Sword block fix: " + checks.swordBlockFix() + ".");
+                + "TimerB, BacktrackA, BacktrackB, FakeLagA, FakeLagB, BlinkA, BlinkB, VelocityA, VelocityB, VelocityC, AutoClickerA, AutoClickerB, AutoClickerC, InventoryWalkA, KeepSprintA, KeepSprintB, NoSlowA, KnockbackDelayA, KnockbackDelayB, KnockbackDisplaceA, KnockbackDisplaceB, FastBreakA, CriticalsA, CriticalsB, CriticalsC, CriticalsD, SpeedA, SpeedB, FlyA, FlyB. "
+                + "Auto-ban: " + checks.autoBan() + ", cancel hits: " + checks.cancelHits() + ", setback: "
+                + checks.setback() + ". Anti-ESP: " + checks.shield() + ". Sword block fix: " + checks.swordBlockFix() + ".");
     }
 
     @Override

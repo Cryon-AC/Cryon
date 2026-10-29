@@ -8,6 +8,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWi
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CameraWatch;
+import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.criticals.CriticalsChecks;
@@ -31,9 +32,13 @@ import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.shield.PlayerEntities;
 import com.rajozost.anticheat.core.shield.Pseudonyms;
 
+import org.bukkit.Location;
+import org.bukkit.World;
+
 import java.security.SecureRandom;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicIntegerArray;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -96,6 +101,19 @@ public final class Session {
     private final PlayerEntities playerEntities = new PlayerEntities();
     private final Pseudonyms pseudonyms = new Pseudonyms(new SecureRandom());
     private volatile boolean spoofNames;
+    // Punishment (CheckService.punish): confirmed violations per CheckType ordinal this session, and what they set off.
+    private final AtomicIntegerArray confirmedVl = new AtomicIntegerArray(CheckType.values().length);
+    private final AtomicBoolean banned = new AtomicBoolean();
+    private volatile long cancelHitsUntil = Long.MIN_VALUE;
+    private final AtomicInteger mitigatedAttacks = new AtomicInteger();
+    private volatile long lastMoveFailNanos = Long.MIN_VALUE;
+    private final AtomicBoolean setbackPending = new AtomicBoolean();
+    private final AtomicInteger setbacks = new AtomicInteger();
+    // Last position no movement check failed at (main thread only; safeWorld null until the first one).
+    private World safeWorld;
+    private double safeX;
+    private double safeY;
+    private double safeZ;
 
     Session(User user) {
         this.user = user;
@@ -131,6 +149,86 @@ public final class Session {
     /** Attacks dropped before the server processed them because they were impossible. */
     public int cancelledAttacks() {
         return cancelledAttacks.get();
+    }
+
+    /** Any thread: one more confirmed violation of {@code type}; returns the session's total for it. */
+    int addConfirmed(CheckType type) {
+        return confirmedVl.incrementAndGet(type.ordinal());
+    }
+
+    /** Confirmed violations of {@code type} this session. */
+    public int confirmed(CheckType type) {
+        return confirmedVl.get(type.ordinal());
+    }
+
+    /** True once: the caller runs the ban. */
+    boolean claimBan() {
+        return banned.compareAndSet(false, true);
+    }
+
+    void cancelHitsUntil(long nanos) {
+        if (nanos > cancelHitsUntil) {
+            cancelHitsUntil = nanos;
+        }
+    }
+
+    boolean hitsCancelled(long now) {
+        return now < cancelHitsUntil;
+    }
+
+    void countMitigatedAttack() {
+        mitigatedAttacks.incrementAndGet();
+    }
+
+    /** Attacks dropped because a combat check had confirmed cheating shortly before. */
+    public int mitigatedAttacks() {
+        return mitigatedAttacks.get();
+    }
+
+    void markMoveFail(long nanos) {
+        lastMoveFailNanos = nanos;
+    }
+
+    long lastMoveFailNanos() {
+        return lastMoveFailNanos;
+    }
+
+    void requestSetback() {
+        setbackPending.set(true);
+    }
+
+    /** Main thread: true (and cleared) if a setback was requested since the last call. */
+    boolean takeSetback() {
+        return setbackPending.getAndSet(false);
+    }
+
+    void countSetback() {
+        setbacks.incrementAndGet();
+    }
+
+    /** Setbacks done after confirmed movement cheating. */
+    public int setbacks() {
+        return setbacks.get();
+    }
+
+    /** Main thread. */
+    void setSafe(World world, double x, double y, double z) {
+        safeWorld = world;
+        safeX = x;
+        safeY = y;
+        safeZ = z;
+    }
+
+    /** Main thread: the last safe position in {@code world}, written into {@code into}; false if there is none. */
+    boolean safe(World world, Location into) {
+        if (safeWorld == null || safeWorld != world) {
+            return false;
+        }
+        into.setWorld(world);
+        into.setX(safeX);
+        into.setY(safeY);
+        into.setZ(safeZ);
+        return true;
     }
 
     void setCombatChecks(CombatChecks checks) {

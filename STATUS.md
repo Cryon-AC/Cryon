@@ -68,6 +68,7 @@ Ikke checks, men i `main`:
 | Anti-ESP / anti-Nametags | #14 | Merged | Live-testet, virker |
 | `/ac menu` | #3, #5 | Merged | Live-testet |
 | Sværd-block-fix | #20 | Merged | Mangler traces |
-| Annullér lag-slag (`mitigation.cancel-lagged-hits`, standard fra) | (denne PR) | PR | Replay: 0 legit-slag droppet i 224 traces; 5-385 slag droppet pr. Backtrack/FakeLag/LagRange-trace. Mangler live-test |
+| Annullér lag-slag (`mitigation.cancel-lagged-hits`, standard fra) | #55 | Merged | Replay: 0 legit-slag droppet i 224 traces; 5-385 slag droppet pr. Backtrack/FakeLag/LagRange-trace. Mangler live-test |
+| Auto-ban (ban-VL pr. check, standard fra), annullér slag og setback ved bekræftet snyd (standard til) | (denne PR) | PR | Kun bekræftede overtrædelser; corpus: 0 bekræftede på legit. Mangler live-test |
 
 Ikke startet (fra trace-listen, del B "movement og blokke"): Step, NoFall m.fl. (Fly i egen tråd).

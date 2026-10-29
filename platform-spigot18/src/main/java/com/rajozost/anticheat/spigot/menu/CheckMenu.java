@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.shield.ShieldOption;
 import com.rajozost.anticheat.spigot.CheckService;
+import com.rajozost.anticheat.spigot.Punishments;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
@@ -42,8 +43,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * {@code /ac menu}: chest GUI over {@link CheckService} (design §5.J). Every page has a red top row with a book (or
  * the family icon) explaining the page and a grey bottom row with the back arrow. Main page: detections, info,
  * settings. Detections: one icon per family (planned families greyed out) plus bulk actions for all checks. A family
- * page has a column per sub-check (info with sensitivity, enabled, alerts). Settings hold hit cancelling, auto-ban
- * (stored, not active yet), the ban command and the alert cooldown; Anti-ESP has one toggle per shield option. Runs
+ * page has a column per sub-check (info with sensitivity and ban-VL, enabled, alerts, mitigation). Settings hold hit
+ * cancelling, setbacks, auto-ban, the ban command and the alert cooldown; Anti-ESP has one toggle per shield option. Runs
  * on the main thread only and never touches check state: every change goes through {@link CheckService}, which saves
  * {@code config.yml} and swaps the config.
  */
@@ -52,6 +53,8 @@ public final class CheckMenu implements Listener {
     public static final String PERMISSION = "anticheat.admin";
 
     private static final long[] COOLDOWNS_MS = {0L, 250L, 500L, 1000L, 2000L, 5000L};
+    private static final long[] CANCEL_HITS_MS = {500L, 1000L, 2000L, 3000L, 5000L, 10000L};
+    private static final int[] BAN_VLS = {0, 5, 10, 20, 40, 80};
     private static final int BAN_COMMAND_MAX_LENGTH = 200;
     private static final int WIDTH = 30;
 
@@ -194,11 +197,14 @@ public final class CheckMenu implements Listener {
     private static final int SETTINGS_BAN_COMMAND = 23;
     private static final int SETTINGS_COOLDOWN = 25;
     private static final int SETTINGS_CANCEL_LAGGED_HITS = 28;
+    private static final int SETTINGS_MITIGATE_HITS = 30;
+    private static final int SETTINGS_SETBACK = 32;
+    private static final int SETTINGS_CANCEL_HITS_MS = 34;
 
     private static final int SHIELD_FIRST = 19;
 
     private void show(Player player, Page page) {
-        int size = page.kind == Kind.DETECTIONS ? 54 : 45;
+        int size = page.kind == Kind.DETECTIONS || page.kind == Kind.FAMILY ? 54 : 45;
         String title;
         switch (page.kind) {
             case MAIN:
@@ -378,18 +384,49 @@ public final class CheckMenu implements Listener {
                     stat("Threshold", num(s.threshold)),
                     stat("Decay", num(s.decay)),
                     stat("Margin", num(s.margin)),
+                    stat("Ban-VL", banVl(checks.punishments().banVl(type))),
                     ChatColor.GRAY + "Siden start: " + counts(type),
                     "",
-                    bullet("Shift-klik: følsomhed " + next.label)), s.enabled));
+                    bullet("Shift-klik: følsomhed " + next.label),
+                    bullet("Højreklik: ban-VL " + banVl(nextBanVl(checks.punishments().banVl(type))))), s.enabled));
             inv.setItem(18 + columns[i], toggle("Aktiv", s.enabled, type.id()));
             inv.setItem(27 + columns[i], toggle("Alerts", s.alerts, type.id()));
+            Punishments.Kind kind = Punishments.kind(type);
+            if (kind == Punishments.Kind.NONE) {
+                inv.setItem(36 + columns[i], button(Material.INK_SACK, 8, "Mitigation", "Intet at annullere for"
+                        + " dette check; kun alerts og auto-ban.", null, ChatColor.DARK_GRAY + type.id()));
+            } else {
+                boolean on = checks.punishments().mitigate(type);
+                inv.setItem(36 + columns[i], glow(button(Material.INK_SACK, on ? 10 : 8,
+                        kind == Punishments.Kind.HITS ? "Annullér slag" : "Setback",
+                        kind == Punishments.Kind.HITS ? "Ved bekræftet snyd droppes spillerens slag i "
+                                + checks.cancelHitsMillis() + " ms." : "Ved bekræftet snyd sættes spilleren"
+                                + " tilbage til sidste sikre position.",
+                        "Klik for at slå " + (on ? "fra" : "til"), stat("Status", onOff(on)),
+                        ChatColor.DARK_GRAY + type.id()), on));
+            }
         }
     }
 
     private void renderSettings(Inventory inv) {
-        inv.setItem(BOOK, button(Material.BOOK, 0, "Indstillinger", "Auto-ban er gemt men endnu ikke aktivt:"
-                + " ingen bliver straffet. Når det aktiveres, kører serveren ban-kommandoen fra konsollen, når et check"
-                + " bekræfter snyd (buffer over threshold).", null));
+        inv.setItem(BOOK, button(Material.BOOK, 0, "Indstillinger", "Med auto-ban til kører serveren"
+                + " ban-kommandoen fra konsollen, når et check har nået sin ban-VL (bekræftede overtrædelser i samme"
+                + " session; sættes pr. check). Mitigation virker kun på bekræftet snyd.", null));
+        boolean mitigateHits = checks.cancelHits();
+        inv.setItem(SETTINGS_MITIGATE_HITS, glow(button(Material.INK_SACK, mitigateHits ? 10 : 8,
+                "Annullér slag ved snyd", "Når et kamp-check (Reach, KillAura, Velocity ...) bekræfter snyd, droppes"
+                        + " spillerens slag i " + checks.cancelHitsMillis() + " ms. Slås fra pr. check.",
+                "Klik for at slå " + (mitigateHits ? "fra" : "til"), stat("Status", onOff(mitigateHits))),
+                mitigateHits));
+        boolean setback = checks.setback();
+        inv.setItem(SETTINGS_SETBACK, glow(button(Material.INK_SACK, setback ? 10 : 8, "Setback ved snyd",
+                "Når Speed, Fly, NoSlow, TimerA, InventoryWalk eller Blink bekræfter snyd, sættes spilleren tilbage"
+                        + " til sidste position på jorden uden fejl. Slås fra pr. check.",
+                "Klik for at slå " + (setback ? "fra" : "til"), stat("Status", onOff(setback))), setback));
+        long hitsMs = checks.cancelHitsMillis();
+        inv.setItem(SETTINGS_CANCEL_HITS_MS, button(Material.WATCH, 0, "Slag-annullering", "Hvor længe slag"
+                        + " droppes efter et bekræftet kamp-check.",
+                "Klik: " + nextCancelHits(hitsMs) + " ms", stat("Nu", hitsMs + " ms")));
         boolean cancelHits = checks.cancelImpossibleHits();
         inv.setItem(SETTINGS_CANCEL_HITS, glow(button(Material.INK_SACK, cancelHits ? 10 : 8, "Annullér umulige slag",
                 "Dropper et slag, når selv det nærmeste punkt på målet var uden for reach (kræver ReachB), eller når"
@@ -401,15 +438,16 @@ public final class CheckMenu implements Listener {
                         + " klienten holder pakker tilbage lige nu. Rammer aldrig en legit spiller med et lag-spike.",
                 "Klik for at slå " + (laggedHits ? "fra" : "til"), stat("Status", onOff(laggedHits))), laggedHits));
         boolean autoBan = checks.autoBan();
-        inv.setItem(SETTINGS_AUTOBAN, glow(button(Material.INK_SACK, autoBan ? 10 : 8, "Auto-ban", "Bannér automatisk"
-                        + " ved bekræftet snyd. Ikke aktivt endnu: intet straffes, selv når den er til.",
+        inv.setItem(SETTINGS_AUTOBAN, glow(button(Material.INK_SACK, autoBan ? 10 : 8, "Auto-ban", "Bannér automatisk,"
+                        + " når et check når sin ban-VL. Spillere med anticheat.bypass bannes aldrig.",
                 "Klik for at slå " + (autoBan ? "fra" : "til"), stat("Status", onOff(autoBan))), autoBan));
         List<String> command = new ArrayList<>();
         command.add(ChatColor.GRAY + "Nu:");
         for (String line : wrap(checks.banCommand(), WIDTH)) {
             command.add(ChatColor.WHITE + line);
         }
-        command.add(ChatColor.DARK_GRAY + "{player} = navn, {check} = check-ID'er");
+        command.add(ChatColor.DARK_GRAY + "{player} = navn, {check} = check-ID,");
+        command.add(ChatColor.DARK_GRAY + "{vl} = VL, {detail} = bevis (fx reach)");
         command.add("");
         command.add(bullet("Klik: skriv ny kommando i chatten"));
         command.add(bullet("Højreklik: nulstil til standard"));
@@ -612,7 +650,11 @@ public final class CheckMenu implements Listener {
         CheckSettings s = checks.config().get(type);
         switch (slot / 9) {
             case 1:
-                if (click.isShiftClick()) {
+                if (click.isRightClick() && !click.isShiftClick()) {
+                    int vl = nextBanVl(checks.punishments().banVl(type));
+                    checks.setBanVl(type, vl, player.getName());
+                    player.sendMessage(prefix() + type.id() + " ban-VL " + ChatColor.WHITE + banVl(vl));
+                } else if (click.isShiftClick()) {
                     Preset next = Preset.next(type, s);
                     checks.update(type, next.apply(type, s), player.getName());
                     player.sendMessage(prefix() + type.id() + " følsomhed " + ChatColor.WHITE + next.label
@@ -627,6 +669,13 @@ public final class CheckMenu implements Listener {
             case 3:
                 checks.setAlerts(type, !s.alerts, player.getName());
                 player.sendMessage(prefix() + type.id() + " alerts " + onOff(!s.alerts));
+                break;
+            case 4:
+                if (Punishments.kind(type) != Punishments.Kind.NONE) {
+                    boolean mitigate = !checks.punishments().mitigate(type);
+                    checks.setMitigate(type, mitigate, player.getName());
+                    player.sendMessage(prefix() + type.id() + " mitigation " + onOff(mitigate));
+                }
                 break;
             default:
                 break;
@@ -661,8 +710,22 @@ public final class CheckMenu implements Listener {
             case SETTINGS_AUTOBAN:
                 boolean value = !checks.autoBan();
                 checks.setAutoBan(value, player.getName());
-                player.sendMessage(prefix() + "Auto-ban " + onOff(value) + ChatColor.GRAY
-                        + " (ikke aktivt endnu: intet straffes)");
+                player.sendMessage(prefix() + "Auto-ban " + onOff(value));
+                break;
+            case SETTINGS_MITIGATE_HITS:
+                boolean hits = !checks.cancelHits();
+                checks.setCancelHits(hits, player.getName());
+                player.sendMessage(prefix() + "Annullér slag ved snyd " + onOff(hits));
+                break;
+            case SETTINGS_SETBACK:
+                boolean back = !checks.setback();
+                checks.setSetback(back, player.getName());
+                player.sendMessage(prefix() + "Setback ved snyd " + onOff(back));
+                break;
+            case SETTINGS_CANCEL_HITS_MS:
+                long ms = nextCancelHits(checks.cancelHitsMillis());
+                checks.setCancelHitsMillis(ms, player.getName());
+                player.sendMessage(prefix() + "Slag-annullering " + ChatColor.WHITE + ms + " ms");
                 break;
             case SETTINGS_BAN_COMMAND:
                 if (click.isRightClick()) {
@@ -855,6 +918,28 @@ public final class CheckMenu implements Listener {
             result[i] = first + i * step;
         }
         return result;
+    }
+
+    private static long nextCancelHits(long current) {
+        for (long c : CANCEL_HITS_MS) {
+            if (c > current) {
+                return c;
+            }
+        }
+        return CANCEL_HITS_MS[0];
+    }
+
+    private static int nextBanVl(int current) {
+        for (int v : BAN_VLS) {
+            if (v > current) {
+                return v;
+            }
+        }
+        return BAN_VLS[0];
+    }
+
+    private static String banVl(int vl) {
+        return vl == 0 ? "aldrig" : String.valueOf(vl);
     }
 
     private static long nextCooldown(long current) {

@@ -179,6 +179,17 @@ final class Diagnostics implements CommandExecutor {
                 + ", attacks without swing " + ctx.attacksWithoutSwing()
                 + ", game mode " + ctx.gameMode().latest()
                 + ", impossible hits cancelled " + session.cancelledAttacks());
+        StringBuilder vl = new StringBuilder();
+        for (CheckType type : CheckType.values()) {
+            int n = session.confirmed(type);
+            if (n > 0) {
+                vl.append(vl.length() == 0 ? "" : ", ").append(type.id()).append(' ').append(n).append('/')
+                        .append(checks.punishments().banVl(type));
+            }
+        }
+        sender.sendMessage(ChatColor.GRAY + " punishment: VL (confirmed/ban-vl) " + (vl.length() == 0 ? "none" : vl)
+                + "; hits cancelled after a confirmed combat check " + session.mitigatedAttacks()
+                + ", setbacks " + session.setbacks());
         CombatChecks combat = session.combatChecks();
         if (combat == null) {
             sender.sendMessage(ChatColor.GRAY + " combat checks: not running");

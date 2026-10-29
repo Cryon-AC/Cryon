@@ -62,8 +62,15 @@ import java.util.concurrent.atomic.AtomicLongArray;
 public final class CheckService implements ViolationSink {
 
     static final String ALERT_PERMISSION = "anticheat.alerts";
-    /** Default for {@code punishment.ban-command}; {@code {player}} and {@code {check}} are replaced. */
+    /**
+     * Default for {@code punishment.ban-command}; {@code {player}}, {@code {check}}, {@code {vl}} and
+     * {@code {detail}} (the evidence of the violation that reached the VL, e.g. the reach distance) are replaced.
+     */
     public static final String DEFAULT_BAN_COMMAND = "ban {player} [AntiCheat] Unfair advantage ({check})";
+    /** Default for {@code mitigation.cancel-hits-ms}. */
+    public static final long DEFAULT_CANCEL_HITS_MS = 2000L;
+    /** Players with this permission are never auto-banned or set back (their hits are still cancelled). */
+    static final String BYPASS_PERMISSION = "anticheat.bypass";
 
     private final JavaPlugin plugin;
     private volatile CheckConfig config = CheckConfig.defaults();
@@ -71,6 +78,10 @@ public final class CheckService implements ViolationSink {
     private volatile boolean autoBan;
     private volatile boolean cancelImpossibleHits;
     private volatile boolean cancelLaggedHits;
+    private volatile boolean cancelHits = true;
+    private volatile long cancelHitsNanos = TimeUnit.MILLISECONDS.toNanos(DEFAULT_CANCEL_HITS_MS);
+    private volatile boolean setback = true;
+    private volatile Punishments punishments = Punishments.defaults();
     private volatile boolean swordBlockFix = true;
     private volatile String banCommand = DEFAULT_BAN_COMMAND;
     private volatile ShieldSettings shield = ShieldSettings.defaults();
@@ -146,6 +157,17 @@ public final class CheckService implements ViolationSink {
             }
         }
         config = next;
+        Punishments nextPunishments = Punishments.defaults();
+        for (CheckType type : CheckType.values()) {
+            String path = "checks." + type.id() + ".";
+            nextPunishments = nextPunishments.withMitigate(type, file.getBoolean(path + "mitigate", true))
+                    .withBanVl(type, file.getInt(path + "ban-vl", Punishments.DEFAULT_BAN_VL));
+        }
+        punishments = nextPunishments;
+        cancelHits = file.getBoolean("mitigation.cancel-hits", true);
+        cancelHitsNanos = TimeUnit.MILLISECONDS.toNanos(Math.max(0L, file.getLong("mitigation.cancel-hits-ms",
+                DEFAULT_CANCEL_HITS_MS)));
+        setback = file.getBoolean("mitigation.setback", true);
         alertCooldownNanos = TimeUnit.MILLISECONDS.toNanos(Math.max(0L, file.getLong("alerts.cooldown-ms", 0L)));
         autoBan = file.getBoolean("punishment.auto-ban", false);
         cancelImpossibleHits = file.getBoolean("mitigation.cancel-impossible-hits", false);
@@ -217,9 +239,14 @@ public final class CheckService implements ViolationSink {
     /**
      * Network thread, right after {@code clientAttack}: true if the attack must be dropped because even the nearest
      * point of its target was beyond reach when it arrived, or because the client held it back (BlinkB's proof), or
-     * because a client with a confirmed Backtrack/FakeLag is holding packets right now ({@link LagChecks#laggedHit}).
+     * because a client with a confirmed Backtrack/FakeLag is holding packets right now ({@link LagChecks#laggedHit}),
+     * or because a combat check confirmed cheating in the last {@code mitigation.cancel-hits-ms} ({@link #punish}).
      */
     boolean shouldCancelAttack(Session session, long now) {
+        if (cancelHits && session.hitsCancelled(now)) {
+            session.countMitigatedAttack();
+            return true;
+        }
         LagChecks lag = session.lagChecks();
         if (cancelLaggedHits && lag != null && lag.laggedHit(session.context(), now)) {
             return true;
@@ -270,12 +297,67 @@ public final class CheckService implements ViolationSink {
         return autoBan;
     }
 
-    /** Stored only: no punishment is wired to it yet. */
     public void setAutoBan(boolean value, String actor) {
         plugin.getConfig().set("punishment.auto-ban", value);
         save();
         autoBan = value;
         plugin.getLogger().info(actor + " set auto-ban " + (value ? "on" : "off"));
+    }
+
+    /** Drop the attacks of a player a combat check confirmed in the last {@link #cancelHitsMillis()}. */
+    public boolean cancelHits() {
+        return cancelHits;
+    }
+
+    public void setCancelHits(boolean value, String actor) {
+        plugin.getConfig().set("mitigation.cancel-hits", value);
+        save();
+        cancelHits = value;
+        plugin.getLogger().info(actor + " set cancel-hits " + (value ? "on" : "off"));
+    }
+
+    public long cancelHitsMillis() {
+        return TimeUnit.NANOSECONDS.toMillis(cancelHitsNanos);
+    }
+
+    public void setCancelHitsMillis(long value, String actor) {
+        plugin.getConfig().set("mitigation.cancel-hits-ms", value);
+        save();
+        cancelHitsNanos = TimeUnit.MILLISECONDS.toNanos(Math.max(0L, value));
+        plugin.getLogger().info(actor + " set cancel-hits-ms to " + value);
+    }
+
+    /** Set a player back to the last safe position when a movement check confirms cheating. */
+    public boolean setback() {
+        return setback;
+    }
+
+    public void setSetback(boolean value, String actor) {
+        plugin.getConfig().set("mitigation.setback", value);
+        save();
+        setback = value;
+        plugin.getLogger().info(actor + " set setback " + (value ? "on" : "off"));
+    }
+
+    public Punishments punishments() {
+        return punishments;
+    }
+
+    /** Sets whether a confirmed violation of {@code type} cancels hits or sets back ({@link Punishments#kind}). */
+    public void setMitigate(CheckType type, boolean value, String actor) {
+        plugin.getConfig().set("checks." + type.id() + ".mitigate", value);
+        save();
+        punishments = punishments.withMitigate(type, value);
+        plugin.getLogger().info(actor + " set " + type.id() + " mitigate " + (value ? "on" : "off"));
+    }
+
+    /** Sets the confirmed violations of {@code type} before auto-ban (0 = never). */
+    public void setBanVl(CheckType type, int value, String actor) {
+        value = Math.max(0, value);
+        plugin.getConfig().set("checks." + type.id() + ".ban-vl", value);
+        save();
+        punishments = punishments.withBanVl(type, value);
+        plugin.getLogger().info(actor + " set " + type.id() + " ban-vl " + value);
     }
 
     public String banCommand() {
@@ -359,110 +441,112 @@ public final class CheckService implements ViolationSink {
     }
 
     void attach(Session session) {
+        // Per session, so a violation reaches its session without a lookup (punish).
+        ViolationSink sink = v -> onViolation(session, v);
         // Every client, Via-translated ones too: what they are told about others does not depend on the version.
         session.setSpoofNames(shield.names());
         if (!session.nativeClient()) {
             // Via-translated clients (1.7, 1.9+) get only Reach/Hitbox: the 1.8 hitbox and reach are at least as wide
             // as theirs, and the gate drops attacks after a tick without flying (1.9+ skip idle ticks). The rest of
             // the model (swing order, tick cadence, clicks) is 1.8-specific.
-            CombatChecks checks = new CombatChecks(this::config, this);
+            CombatChecks checks = new CombatChecks(this::config, sink);
             session.setCombatChecks(checks);
             SteadyTickGate gate = new SteadyTickGate(checks);
             session.context().addAttackListener(gate);
             session.context().addTickListener(gate);
             return;
         }
-        CombatChecks checks = new CombatChecks(this::config, this);
+        CombatChecks checks = new CombatChecks(this::config, sink);
         session.setCombatChecks(checks);
         session.context().addAttackListener(checks);
         // 1.9+ clients (through ViaVersion) do not send a flying packet every tick.
-        TimerChecks timer = new TimerChecks(this::config, this);
+        TimerChecks timer = new TimerChecks(this::config, sink);
         session.setTimerChecks(timer);
         session.context().addTickListener(timer);
-        KillAuraChecks killAura = new KillAuraChecks(this::config, this, session.camera());
+        KillAuraChecks killAura = new KillAuraChecks(this::config, sink, session.camera());
         session.setKillAuraChecks(killAura);
         session.context().addAttackListener(killAura);
         session.context().addTickListener(killAura);
-        InventoryChecks inventory = new InventoryChecks(this::config, this);
+        InventoryChecks inventory = new InventoryChecks(this::config, sink);
         session.setInventoryChecks(inventory);
         session.context().addTickListener(inventory);
         // Needs one flying packet per tick and the 1.8.9 position-send rule.
-        CriticalsChecks criticals = new CriticalsChecks(this::config, this);
+        CriticalsChecks criticals = new CriticalsChecks(this::config, sink);
         session.setCriticalsChecks(criticals);
         session.context().addTickListener(criticals);
         session.context().addAttackListener(criticals);
         session.context().addTransactionListener(criticals);
-        LagChecks lag = new LagChecks(this::config, this);
+        LagChecks lag = new LagChecks(this::config, sink);
         session.setLagChecks(lag);
         session.context().addAttackListener(lag);
         session.context().addTickListener(lag);
         session.context().addTransactionListener(lag);
         session.context().addKeepAliveListener(lag);
         // Judged on the main thread by WallService, which may read blocks.
-        WallChecks walls = new WallChecks(this::config, this, session.camera());
+        WallChecks walls = new WallChecks(this::config, sink, session.camera());
         session.setWallChecks(walls);
         session.context().addAttackListener(walls);
         session.context().addTickListener(walls);
         // Judged at the attack; WallService tells it which players and entities the server knows more about.
-        EntityWallChecks entityWalls = new EntityWallChecks(this::config, this, session.camera(),
+        EntityWallChecks entityWalls = new EntityWallChecks(this::config, sink, session.camera(),
                 obstacles.view(session));
         session.setEntityWallChecks(entityWalls);
         session.context().addAttackListener(entityWalls);
         session.context().addTickListener(entityWalls);
         // Judged on the main thread by WallService, which checks the blocks around the player.
-        VelocityChecks velocity = new VelocityChecks(this::config, this);
+        VelocityChecks velocity = new VelocityChecks(this::config, sink);
         session.setVelocityChecks(velocity);
         session.context().addAttackListener(velocity);
         session.context().addTickListener(velocity);
         session.context().addMotionListener(velocity);
         // Judged on the main thread by WallService, which checks the blocks around the player and the floor.
-        KeepSprintChecks keepSprint = new KeepSprintChecks(this::config, this);
+        KeepSprintChecks keepSprint = new KeepSprintChecks(this::config, sink);
         session.setKeepSprintChecks(keepSprint);
         session.context().addAttackListener(keepSprint);
         session.context().addTickListener(keepSprint);
         session.context().addMotionListener(keepSprint);
         session.context().addFlagListener(keepSprint);
         // Judged on the main thread by WallService, which checks the blocks around the player and the floor.
-        NoSlowChecks noSlow = new NoSlowChecks(this::config, this);
+        NoSlowChecks noSlow = new NoSlowChecks(this::config, sink);
         session.setNoSlowChecks(noSlow);
         session.context().addTickListener(noSlow);
         session.context().addMotionListener(noSlow);
         session.context().addItemUseListener(noSlow);
         session.context().addFlagListener(noSlow);
         // Judged on the main thread by WallService, which checks for liquids, flight, the floor and (SpeedB) blocks.
-        SpeedChecks speed = new SpeedChecks(this::config, this);
+        SpeedChecks speed = new SpeedChecks(this::config, sink);
         session.setSpeedChecks(speed);
         session.context().addTickListener(speed);
         session.context().addMotionListener(speed);
-        KnockbackDelayChecks knockbackDelay = new KnockbackDelayChecks(this::config, this);
+        KnockbackDelayChecks knockbackDelay = new KnockbackDelayChecks(this::config, sink);
         session.setKnockbackDelayChecks(knockbackDelay);
         session.context().addMotionListener(knockbackDelay);
         session.context().addTransactionListener(knockbackDelay);
         session.context().addTickListener(knockbackDelay);
-        KnockbackDisplaceChecks knockbackDisplace = new KnockbackDisplaceChecks(this::config, this);
+        KnockbackDisplaceChecks knockbackDisplace = new KnockbackDisplaceChecks(this::config, sink);
         session.setKnockbackDisplaceChecks(knockbackDisplace);
         session.context().addAttackListener(knockbackDisplace);
         session.context().addTickListener(knockbackDisplace);
-        AutoClickerChecks clicker = new AutoClickerChecks(this::config, this);
+        AutoClickerChecks clicker = new AutoClickerChecks(this::config, sink);
         session.setAutoClickerChecks(clicker);
         session.context().addTickListener(clicker);
         // The platform writes what each START and FINISH dug (InboundBridge, DigTargets).
-        FastBreakChecks fastBreak = new FastBreakChecks(this::config, this);
+        FastBreakChecks fastBreak = new FastBreakChecks(this::config, sink);
         session.setFastBreakChecks(fastBreak);
         session.context().addDigListener(fastBreak);
         session.context().addTickListener(fastBreak);
         session.context().addMotionListener(fastBreak);
         // Judged on the main thread by WallService, which checks the blocks around and under the player.
-        FlyChecks fly = new FlyChecks(this::config, this);
+        FlyChecks fly = new FlyChecks(this::config, sink);
         session.setFlyChecks(fly);
         session.context().addTickListener(fly);
         session.context().addMotionListener(fly);
         // Order of keep-alive answers against transactions; O(1) per keep-alive answer.
-        PingSpoofChecks pingSpoof = new PingSpoofChecks(this::config, this);
+        PingSpoofChecks pingSpoof = new PingSpoofChecks(this::config, sink);
         session.setPingSpoofChecks(pingSpoof);
         session.context().addKeepAliveListener(pingSpoof);
         // Order of the answers to our own transactions; O(1) per answer.
-        BadPacketsChecks badPackets = new BadPacketsChecks(this::config, this);
+        BadPacketsChecks badPackets = new BadPacketsChecks(this::config, sink);
         session.setBadPacketsChecks(badPackets);
         session.context().addTransactionListener(badPackets);
     }
@@ -471,10 +555,17 @@ public final class CheckService implements ViolationSink {
 
     @Override
     public void onViolation(Violation v) {
+        onViolation(null, v);
+    }
+
+    private void onViolation(Session session, Violation v) {
         if (!plugin.isEnabled()) {
             return;
         }
         writeLog(v);
+        if (session != null) {
+            punish(session, v);
+        }
         failedCount.incrementAndGet(v.check.ordinal());
         if (v.confirmed) {
             confirmedCount.incrementAndGet(v.check.ordinal());
@@ -505,11 +596,71 @@ public final class CheckService implements ViolationSink {
         });
     }
 
+    /**
+     * Any thread, for every failed check: a failed movement check stops the safe position from moving on; a confirmed
+     * one requests a setback ({@link Punishments.Kind#SETBACK}), a confirmed combat check drops the player's attacks
+     * for {@code mitigation.cancel-hits-ms} ({@link Punishments.Kind#HITS}), and the check's {@code ban-vl}-th
+     * confirmed violation this session runs the ban command once (auto-ban on). O(1), no allocation until a ban.
+     */
+    private void punish(Session session, Violation v) {
+        Punishments.Kind kind = Punishments.kind(v.check);
+        long now = System.nanoTime();
+        if (kind == Punishments.Kind.SETBACK) {
+            session.markMoveFail(now);
+        }
+        if (!v.confirmed) {
+            return;
+        }
+        Punishments p = punishments;
+        if (p.mitigate(v.check)) {
+            if (kind == Punishments.Kind.HITS && cancelHits) {
+                session.cancelHitsUntil(now + cancelHitsNanos);
+            } else if (kind == Punishments.Kind.SETBACK && setback) {
+                session.requestSetback();
+            }
+        }
+        int vl = session.addConfirmed(v.check);
+        int limit = p.banVl(v.check);
+        if (autoBan && limit > 0 && vl >= limit && session.claimBan()) {
+            ban(v, vl);
+        }
+    }
+
+    private void ban(Violation v, int vl) {
+        String command = banCommand.replace("{player}", v.playerName).replace("{check}", v.check.id())
+                .replace("{vl}", String.valueOf(vl)).replace("{detail}", v.detail);
+        String message = ChatColor.DARK_GRAY + "[" + ChatColor.RED + "AC" + ChatColor.DARK_GRAY + "] "
+                + ChatColor.WHITE + v.playerName + ChatColor.RED + " auto-banned" + ChatColor.GRAY + " for "
+                + ChatColor.RED + v.check.id() + ChatColor.GRAY + " (VL " + vl + ", "
+                + v.detail + ", ping " + (v.pingNanos < 0 ? "-" : Math.round(v.pingNanos / 1e6) + "ms") + ")";
+        writeLine(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS").format(new Date()) + " " + v.playerName + " "
+                + v.player + " " + v.check.id() + " AUTO-BAN vl=" + vl + " " + v.detail + " command=" + command);
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            Player target = Bukkit.getPlayer(v.player);
+            if (target != null && target.hasPermission(BYPASS_PERMISSION)) {
+                plugin.getLogger().info(v.playerName + " reached the ban VL of " + v.check.id() + " but has "
+                        + BYPASS_PERMISSION + "; not banned");
+                return;
+            }
+            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command);
+            for (Player p : Bukkit.getOnlinePlayers()) {
+                if (p.hasPermission(ALERT_PERMISSION)) {
+                    p.sendMessage(message);
+                }
+            }
+            Bukkit.getConsoleSender().sendMessage(message);
+        });
+    }
+
     private void writeLog(Violation v) {
         String line = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS").format(new Date()) + " " + v.playerName
                 + " " + v.player + " " + v.check.id() + " count=" + v.count + " confirmed=" + v.confirmed
                 + String.format(" buffer=%.2f magnitude=%.4f ping=%s ", v.buffer, v.magnitude,
                 v.pingNanos < 0 ? "-" : String.format("%.1fms", v.pingNanos / 1e6)) + v.detail;
+        writeLine(line);
+    }
+
+    private void writeLine(String line) {
         logWriter.execute(() -> {
             try {
                 if (log == null) {
