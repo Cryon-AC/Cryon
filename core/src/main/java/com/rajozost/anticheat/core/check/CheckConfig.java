@@ -94,6 +94,13 @@ public final class CheckConfig {
     /** KnockbackDisplaceB: as KnockbackDisplaceA, for a turned yaw held 2-10 ticks before the hit. */
     public static final CheckSettings KNOCKBACK_DISPLACE_B_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 38.0D);
 
+    /**
+     * SpeedA and SpeedB judge every calm client tick: decay is per passed tick, margin is the blocks beyond the vanilla
+     * input (A) or off the key directions (B) that still pass. See {@code docs/checks/speed.md}.
+     */
+    public static final CheckSettings SPEED_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 0.0D);
+    public static final CheckSettings SPEED_B_SETTINGS = new CheckSettings(true, true, 4.0D, 0.05D, 0.0D);
+
     private final Map<CheckType, CheckSettings> settings;
 
     private CheckConfig(Map<CheckType, CheckSettings> settings) {
@@ -148,6 +155,10 @@ public final class CheckConfig {
                 return KNOCKBACK_DISPLACE_B_SETTINGS;
             case FASTBREAK_A:
                 return FASTBREAK_A_SETTINGS;
+            case SPEED_A:
+                return SPEED_A_SETTINGS;
+            case SPEED_B:
+                return SPEED_B_SETTINGS;
             default:
                 return DEFAULT_SETTINGS;
         }

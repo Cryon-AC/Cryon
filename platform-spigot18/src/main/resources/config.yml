@@ -255,6 +255,28 @@ checks:
     threshold: 6.0
     decay: 0.25
     margin: 0.0
+  # SpeedA: each client tick moves by its last move times the friction (0.546 on a plain floor, 0.91 in the air) plus
+  # an input of at most 0.13 on the ground while sprinting (x1.2 per Speed level) and 0.026 in the air, plus 0.2 along
+  # the yaw on a sprinting jump. A longer input fails (Speed, Bhop, LowHop, OnGround speed). Blocks may only slow a
+  # move, so SpeedA judges next to walls too; not judged: knockback, teleports, flight, vehicles, liquids, ice/slime,
+  # a player close enough to push. `margin` is blocks per tick beyond the vanilla input (0: only float rounding). A
+  # plugin that raises the walk speed (setWalkSpeed) causes false flags: disable SpeedA there. See docs/checks/speed.md.
+  SpeedA:  # moved faster than its keys allow
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+  # SpeedB: the input lies along one of the 8 key directions at the tick's yaw (sneak, items and the 0.98 scale both
+  # keys alike). Strafe and speeds that set the motion instead of adding to it point elsewhere. Judged only with no
+  # block in the player's way (a wall turns the move), so traces cannot replay it. `margin` is blocks off the nearest
+  # key direction that still pass.
+  SpeedB:  # moved in a direction its keys cannot give
+    enabled: true
+    alerts: true
+    threshold: 4.0
+    decay: 0.05
+    margin: 0.0
   # KnockbackDelayA: the server writes a transaction right before and right after the player's own knockback (S12).
   # A client that holds every inbound packet from the knockback on (Knockback Delay) answers the second one late while
   # it keeps ticking. A knockback after which the answers were held 21 ms + `margin` with smooth ticks is "held"; it

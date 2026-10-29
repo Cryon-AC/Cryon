@@ -148,7 +148,7 @@ public final class CheckMenu implements Listener {
 
     static {
         TILES.put(9, new Tile("Fly", Material.FEATHER, 0, "Flyvning uden vanilla-fysik."));
-        TILES.put(10, new Tile("Speed", Material.DIAMOND_BOOTS, 0, "Bevægelse hurtigere end vanilla."));
+        TILES.put(10, new Tile("Speed", Material.DIAMOND_BOOTS, 0, null));
         TILES.put(11, new Tile("Velocity", Material.SLIME_BALL, 0, null));
         TILES.put(12, new Tile("Timer", Material.WATCH, 0, null));
         TILES.put(13, new Tile("FastBreak", Material.GOLD_PICKAXE, 0, null));
@@ -729,6 +729,7 @@ public final class CheckMenu implements Listener {
         FAMILY_TEXT.put("KnockbackDelay", "Holder sin egen knockback tilbage.");
         FAMILY_TEXT.put("KnockbackDisplace", "Drejer yaw væk lige omkring slaget for at styre knockback.");
         FAMILY_TEXT.put("FastBreak", "Bryder blokke hurtigere end hårdhed og værktøj tillader.");
+        FAMILY_TEXT.put("Speed", "Bevæger sig vandret hurtigere eller i andre retninger, end tasterne kan.");
 
         CHECK_TEXT.put(CheckType.REACH_A, "Sigtelinjens afstand til målet er over reach.");
         CHECK_TEXT.put(CheckType.REACH_B, "Selv målets nærmeste punkt er over reach.");
@@ -763,6 +764,8 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.KNOCKBACK_DISPLACE_A, "Drejede yaw væk kun til slaget.");
         CHECK_TEXT.put(CheckType.KNOCKBACK_DISPLACE_B, "Holdt yaw drejet væk indtil slaget.");
         CHECK_TEXT.put(CheckType.FASTBREAK_A, "Brød en blok hurtigere end hårdhed og værktøj tillader.");
+        CHECK_TEXT.put(CheckType.SPEED_A, "Flyttede sig længere i et tick, end tasterne og farten tillader.");
+        CHECK_TEXT.put(CheckType.SPEED_B, "Tasterne skubbede i en retning, ingen tast-kombination giver.");
     }
 
     private static String familyText(String family) {

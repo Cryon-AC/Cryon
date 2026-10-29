@@ -10,7 +10,7 @@ import java.util.EnumSet;
 import java.util.Set;
 
 /**
- * The Velocity and KeepSprint checks' view of one player's surroundings, main thread only. A box is clear only if every block in it
+ * The Velocity, KeepSprint, NoSlow and Speed checks' view of one player's surroundings, main thread only. A box is clear only if every block in it
  * is a type with no 1.8.9 collision box that does not change movement, the client had settled on it
  * ({@link BlockSync}), no block event touched it recently, and the player cannot fly.
  */
@@ -37,8 +37,16 @@ final class BukkitMotionView implements MotionView {
             Material.BIRCH_FENCE_GATE, Material.JUNGLE_FENCE_GATE, Material.DARK_OAK_FENCE_GATE,
             Material.ACACIA_FENCE_GATE, Material.COBBLE_WALL);
 
+    /** Blocks that push a player further than its own motion: flowing liquids and moving pistons. */
+    private static final Set<Material> PUSHING = EnumSet.of(
+            Material.WATER, Material.STATIONARY_WATER, Material.LAVA, Material.STATIONARY_LAVA,
+            Material.PISTON_MOVING_PIECE, Material.PISTON_EXTENSION);
+
     /** Blocks whose slipperiness is not the default 0.6 (Block.slipperiness): ice and packed ice 0.98, slime 0.8. */
     private static final Set<Material> SLIPPERY = EnumSet.of(Material.ICE, Material.PACKED_ICE, Material.SLIME_BLOCK);
+
+    /** {@code EntityPlayerSP.pushOutOfBlocks} tests points {@code width * 0.35} from the centre. */
+    private static final double PUSH_INSET = 0.6D * 0.35D;
 
     /** Larger boxes are never judged (a velocity this large is not knockback). */
     private static final int MAX_BLOCKS = 512;
@@ -92,6 +100,59 @@ final class BukkitMotionView implements MotionView {
             }
         }
         return true;
+    }
+
+    @Override
+    public boolean calm(double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
+                        long ackedSequence) {
+        if (player.getAllowFlight() || player.isFlying() || player.isInsideVehicle()) {
+            return false;
+        }
+        int x0 = floor(minX);
+        int y0 = floor(minY);
+        int z0 = floor(minZ);
+        int x1 = floor(maxX);
+        int y1 = floor(maxY);
+        int z1 = floor(maxZ);
+        if ((long) (x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1) > MAX_BLOCKS || y0 < 0 || y1 > 255) {
+            return false;
+        }
+        for (int x = x0; x <= x1; x++) {
+            for (int z = z0; z <= z1; z++) {
+                if (!world.isChunkLoaded(x >> 4, z >> 4)) {
+                    return false;
+                }
+                for (int y = y0; y <= y1; y++) {
+                    // Any other block, settled or not, can only stop or slow the move.
+                    if (PUSHING.contains(world.getBlockAt(x, y, z).getType())) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
+    @Override
+    public boolean stuck(double x, double y, double z, long ackedSequence) {
+        int by = floor(y + 0.5D);
+        if (by < 0 || by > 254) {
+            return true;
+        }
+        for (int i = 0; i < 4; i++) {
+            int bx = floor(x + ((i & 1) == 0 ? -PUSH_INSET : PUSH_INSET));
+            int bz = floor(z + ((i & 2) == 0 ? -PUSH_INSET : PUSH_INSET));
+            if (!world.isChunkLoaded(bx >> 4, bz >> 4)) {
+                return true;
+            }
+            for (int dy = 0; dy <= 1; dy++) {
+                if (world.getBlockAt(bx, by + dy, bz).getType().isOccluding() || !settled(bx, by + dy, bz,
+                        ackedSequence)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     @Override

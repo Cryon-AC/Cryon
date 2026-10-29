@@ -19,4 +19,24 @@ public interface MotionView {
     default boolean plainFloor(double x, double y, double z, long ackedSequence) {
         return false;
     }
+
+    /**
+     * True only if nothing in the box can have moved the client further than its own input and motion: no liquid
+     * (flow), no moving piston, and the player cannot fly or ride. Unlike {@link #clear}, blocks that only stop or slow
+     * a move (walls, ladders, cobweb, soul sand) are allowed. When in doubt, false.
+     */
+    default boolean calm(double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
+                         long ackedSequence) {
+        return clear(minX, minY, minZ, maxX, maxY, maxZ, ackedSequence);
+    }
+
+    /**
+     * True if a player whose feet are at {@code x, y, z} may be inside a block on the client:
+     * {@code EntityPlayerSP.pushOutOfBlocks} then sets its motion to 0.1 away from it. It tests the four points
+     * {@code 0.21} from the centre at feet height + 0.5: a normal cube there or right above pushes. When in doubt,
+     * true.
+     */
+    default boolean stuck(double x, double y, double z, long ackedSequence) {
+        return false;
+    }
 }

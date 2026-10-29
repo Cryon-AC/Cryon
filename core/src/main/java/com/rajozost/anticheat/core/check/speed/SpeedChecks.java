@@ -1,0 +1,555 @@
+package com.rajozost.anticheat.core.check.speed;
+
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckSettings;
+import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.check.velocity.MotionView;
+import com.rajozost.anticheat.core.self.GameModeTracker;
+import com.rajozost.anticheat.core.self.SelfState;
+import com.rajozost.anticheat.core.tracking.TrackedPlayer;
+import com.rajozost.anticheat.geometry.VanillaMath;
+
+import java.util.ArrayDeque;
+import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+
+/**
+ * SpeedA and SpeedB for one player: the horizontal part of each client tick's move, checked against what the 1.8.9
+ * movement code can produce. See {@code docs/checks/speed.md}.
+ *
+ * <h2>The model</h2>
+ * {@code EntityLivingBase.moveEntityWithHeading} moves by the motion it starts the tick with plus the input
+ * ({@code moveFlying}), then multiplies the motion by the friction chosen before the move: 0.6 x 0.91 on a plain floor,
+ * 0.91 in the air. So without anything else acting on the player, a tick's displacement is the last displacement
+ * times the friction picked from the {@code onGround} reported two packets ago (components under 0.005 zeroed by
+ * {@code onLivingUpdate}), plus an input of at most the acceleration picked from the {@code onGround} reported in the
+ * last packet: the movement speed attribute times {@code 0.16277136 / (0.6 x 0.91)^3} on the ground (0.13 sprinting,
+ * times 1.2 per Speed level), {@code jumpMovementFactor} in the air (0.026 sprinting). {@code moveFlying} scales the
+ * keys so that a diagonal never exceeds that length. A sprinting jump ({@code EntityLivingBase.jump}) adds 0.2 along
+ * the yaw on top, in the tick that leaves the ground. The rest of the tick's displacement is the residual input.
+ *
+ * <h2>SpeedA</h2>
+ * The residual input is longer than the largest vanilla input. Speed, Bhop, LowHop, Strafe with speed and OnGround
+ * speed all add motion every tick; a block can only take some away. A collision clips a component towards zero, so a
+ * component that moved less far than its motion in the same direction (or not at all) is not counted: SpeedA judges
+ * only what moved further than vanilla, which also lets it judge next to walls.
+ *
+ * <h2>SpeedB</h2>
+ * The residual input points in a direction no keys give. {@code moveFlying} rotates the strafe and forward inputs by
+ * the yaw of the same tick, and every vanilla modifier (0.98, sneaking x0.3, an item in use x0.2, the diagonal
+ * normalisation) scales both keys alike, so the input lies along one of eight directions 45 degrees apart from the yaw,
+ * computed with the client's sine table. Strafe, which turns the motion towards the keys without the friction, and
+ * every speed that sets the motion instead of adding to it, leaves the residual off those directions. Judged only
+ * where nothing can have clipped the move ({@link MotionView#clear}) and the residual is long enough for its
+ * direction to be measured.
+ *
+ * <h2>What is not judged</h2>
+ * Velocity and explosions in the tick they arrive and the next, teleports, riding, creative and spectator, flight,
+ * pushes from a player within reach of the boxes, liquids, ice and slime under the feet, a block the client may push
+ * the player out of ({@link MotionView#stuck}), positions the client did not send (it moved less than 0.03). Speed effects are taken from the server's {@code S1D}/{@code S1E}; a raised walk
+ * speed from a plugin is not known.
+ *
+ * <h2>Threads</h2>
+ * Judgements are made on the network thread and queued; {@link #drain} runs them through the {@link MotionView} and
+ * the buffers on the main thread, in order.
+ */
+public final class SpeedChecks implements PlayerContext.TickListener, PlayerContext.MotionListener {
+
+    /** Rounding in the client's float movement code and the position written as a double. */
+    static final double EPSILON = 1.0E-4D;
+    /** {@code 0.16277136F / (f4 * f4 * f4)} with {@code f4 = 0.6F * 0.91F}, in float as the client does. */
+    static final double GROUND_MULTIPLIER = (double) (0.16277136F / (0.6F * 0.91F * (0.6F * 0.91F) * (0.6F * 0.91F)));
+    /** Movement speed attribute while sprinting: 0.1 x (1 + 0.3), as the float the client passes to moveFlying. */
+    static final double SPRINT_SPEED = (double) (float) (0.1D * (1.0D + (double) 0.3F));
+    /** {@code jumpMovementFactor} while sprinting: 0.02 + 0.02 x 0.3. */
+    static final double SPRINT_AIR_ACCEL = (double) (0.02F + 0.02F * 0.3F);
+    static final double AIR_FRICTION = (double) 0.91F;
+    static final double GROUND_FRICTION = (double) (0.6F * 0.91F);
+    /** Added along the yaw by a sprinting jump. */
+    static final double JUMP_BOOST = (double) 0.2F;
+    /** OptiFine's Fast Math sine table: the angle error of the jump boost and of the eight input directions. */
+    static final double FAST_MATH_RAD = 1.0E-3D;
+    /** A sprinting hit multiplies the attacker's motion by 0.6 (see KeepSprintA); a 2nd one only with Knockback. */
+    static final double HIT_SLOWDOWN = 0.6D;
+    static final int MAX_SLOWDOWNS = 4;
+    /** Shortest residual input whose direction SpeedB judges (the slowest vanilla input is about 0.006). */
+    static final double MIN_DIRECTED = 0.01D;
+    static final int MAX_PENDING = 8;
+    static final int MAX_QUEUED = 256;
+    static final int SPEED = 1;
+    static final double HALF_WIDTH = 0.3D;
+    static final double PLAYER_HEIGHT = 1.8D;
+    static final double INSET = 0.001D;
+    /** Players push each other (up to 0.05 per axis) when their centres are closer than 0.8 on both axes. */
+    static final double PUSH_REACH = 0.8D + 0.05D;
+    /** Excess (blocks) at which a failure gets the full weight of 2. */
+    static final double FULL_WEIGHT_AT = 0.05D;
+
+    private final Supplier<CheckConfig> config;
+    private final ViolationSink sink;
+
+    // Network thread.
+    private final ArrayDeque<Long> velocities = new ArrayDeque<>();
+    private long explosionSeq = -1;
+    private int motionHold;
+    private int speedLevel;
+    private int previousSpeed;
+    private long speedSeq = -1;
+
+    private boolean hasPrev;
+    private double prevX;
+    private double prevY;
+    private double prevZ;
+    private boolean prevExact;
+    private boolean prevOnGround;
+    private boolean prevUsable;
+    private boolean prevCrowded;
+    private long prevTeleportAnswers;
+    private double ppX;
+    private double ppZ;
+    private double ppY;
+    private boolean ppExact;
+    private boolean ppOnGround;
+
+    private double crowdX;
+    private double crowdY;
+    private double crowdZ;
+    private boolean crowdFound;
+    private final Consumer<TrackedPlayer> crowdTest = this::testCrowd;
+
+    // Main thread.
+    private final ArrayDeque<Judgement> queue = new ArrayDeque<>();
+    private final Buffer a = new Buffer(CheckType.SPEED_A);
+    private final Buffer b = new Buffer(CheckType.SPEED_B);
+    private long judged;
+    private long directed;
+
+    public SpeedChecks(Supplier<CheckConfig> config, ViolationSink sink) {
+        this.config = config;
+        this.sink = sink;
+    }
+
+    public static boolean judges(CheckType type) {
+        return type == CheckType.SPEED_A || type == CheckType.SPEED_B;
+    }
+
+    // ---- network thread ----------------------------------------------------------------------------------------
+
+    @Override
+    public void onServerVelocity(PlayerContext player, double x, double y, double z) {
+        if (velocities.size() == MAX_PENDING) {
+            velocities.removeFirst();
+        }
+        velocities.addLast(player.latency().sentSequence());
+    }
+
+    @Override
+    public void onServerExplosion(PlayerContext player, double x, double y, double z) {
+        explosionSeq = player.latency().sentSequence();
+    }
+
+    @Override
+    public void onServerEffect(PlayerContext player, int effectId, int amplifier) {
+        if (effectId == SPEED) {
+            previousSpeed = Math.max(previousSpeed, speedLevel);
+            speedLevel = Math.max(0, amplifier + 1);
+            speedSeq = player.latency().sentSequence();
+        }
+    }
+
+    @Override
+    public void onClientTick(PlayerContext player, long nanos) {
+        SelfState self = player.self();
+        long acked = player.latency().ackedSequence();
+
+        // A velocity or explosion the client may have applied sets the motion of this tick and the next.
+        boolean motion = false;
+        while (!velocities.isEmpty() && velocities.peekFirst() <= acked) {
+            motion = true;
+            if (velocities.peekFirst() < acked) {
+                velocities.removeFirst();
+            } else {
+                break;
+            }
+        }
+        if (explosionSeq >= 0 && explosionSeq <= acked) {
+            motion = true;
+            if (explosionSeq < acked) {
+                explosionSeq = -1;
+            }
+        }
+        if (motion) {
+            motionHold = 2;
+        }
+        // Without the own entity id the player's velocity packets are not known (older traces).
+        boolean usable = hasPrev && self.hasPosition() && self.hasLook() && player.selfEntityId() != -1
+                && player.pendingTeleports() == 0 && player.teleportAnswers() == prevTeleportAnswers
+                && !player.gameMode().possibly(GameModeTracker.CREATIVE)
+                && !player.gameMode().possibly(GameModeTracker.SPECTATOR)
+                && !player.riding().possiblyRiding(player.selfEntityId(), acked)
+                && motionHold == 0;
+        if (motionHold > 0) {
+            motionHold--;
+        }
+        boolean crowded = crowded(player, self);
+        // A push after the previous move is part of this move.
+        boolean pushed = prevCrowded;
+        prevCrowded = crowded;
+
+        if (usable && prevUsable && !pushed && ppExact && prevExact && self.positionExact()) {
+            judge(player, self, acked);
+        }
+
+        if (speedSeq >= 0 && acked > speedSeq) {
+            previousSpeed = 0;
+            speedSeq = -1;
+        }
+        prevUsable = usable;
+        ppX = prevX;
+        ppY = prevY;
+        ppZ = prevZ;
+        ppExact = prevExact;
+        ppOnGround = prevOnGround;
+        hasPrev = self.hasPosition();
+        prevX = self.x();
+        prevY = self.y();
+        prevZ = self.z();
+        prevExact = self.positionExact();
+        prevOnGround = self.onGround();
+        prevTeleportAnswers = player.teleportAnswers();
+    }
+
+    /** True if some player the client may show stands close enough to push this one after this tick's move. */
+    private boolean crowded(PlayerContext player, SelfState self) {
+        if (!self.hasPosition()) {
+            return false;
+        }
+        crowdX = self.x();
+        crowdY = self.y();
+        crowdZ = self.z();
+        crowdFound = false;
+        player.entities().forEach(crowdTest);
+        return crowdFound;
+    }
+
+    private void testCrowd(TrackedPlayer p) {
+        double slack = SelfState.OMITTED_POSITION_RADIUS;
+        for (int i = 0; i < p.branchCount() && !crowdFound; i++) {
+            double r = p.branchRadius(i) + slack;
+            crowdFound = Math.abs(p.branchX(i) - crowdX) < PUSH_REACH + r
+                    && Math.abs(p.branchZ(i) - crowdZ) < PUSH_REACH + r
+                    && Math.abs(p.branchY(i) - crowdY) < PLAYER_HEIGHT + r;
+        }
+    }
+
+    /** Ground speed relative to no effect, from the Speed effects the client may have applied. */
+    private double speedFactor() {
+        return 1.0D + 0.2D * Math.max(speedLevel, previousSpeed);
+    }
+
+    private void judge(PlayerContext player, SelfState self, long acked) {
+        // moveEntityWithHeading picks friction and input from onGround before the move: the previous move's
+        // friction from the state reported two ticks ago, this move's input from the previous state.
+        double friction = ppOnGround ? GROUND_FRICTION : AIR_FRICTION;
+        double fx = (prevX - ppX) * friction;
+        double fz = (prevZ - ppZ) * friction;
+        double dx = self.x() - prevX;
+        double dz = self.z() - prevZ;
+        double accel = prevOnGround ? SPRINT_SPEED * speedFactor() * GROUND_MULTIPLIER : SPRINT_AIR_ACCEL;
+
+        // A jump leaves the ground in this move: only then may a sprinting jump add its boost along the yaw. The
+        // sprint flag is not trusted for it: unknown when a trace starts mid-session, and the server's S1C can set it.
+        boolean mayBoost = prevOnGround && self.y() > prevY;
+        float yawRad = self.yaw() * 0.017453292F;
+        double jx = -(double) (VanillaMath.sin(yawRad) * 0.2F);
+        double jz = (double) (VanillaMath.cos(yawRad) * 0.2F);
+
+        // A vanilla client may hit before it moves (Minecraft.runTick handles the attack key first): a sprinting hit
+        // slows the motion before the move. Not knowing whether it was sprinting, the smallest explanation is taken.
+        double bestA = Double.MAX_VALUE;
+        double bestB = Double.MAX_VALUE;
+        double bestR = 0.0D;
+        double mx = 0.0D;
+        double mz = 0.0D;
+        boolean boosted = false;
+        double scale = 1.0D;
+        for (int k = 0; k <= Math.min(player.attacksThisTick(), MAX_SLOWDOWNS); k++) {
+            double sx = zeroSmall(fx * scale);
+            double sz = zeroSmall(fz * scale);
+            for (int boost = 0; boost <= (mayBoost ? 1 : 0); boost++) {
+                double ex = sx + (boost == 1 ? jx : 0.0D);
+                double ez = sz + (boost == 1 ? jz : 0.0D);
+                double rx = dx - ex;
+                double rz = dz - ez;
+                // SpeedA: a collision clips a component towards zero, and zeroes its motion for the next tick.
+                double cx = beyond(dx, ex, boost == 1 ? jx : 0.0D);
+                double cz = beyond(dz, ez, boost == 1 ? jz : 0.0D);
+                double lengthA = Math.sqrt(cx * cx + cz * cz);
+                if (lengthA < bestA) {
+                    bestA = lengthA;
+                    mx = ex;
+                    mz = ez;
+                    boosted = boost == 1;
+                }
+                double r = Math.sqrt(rx * rx + rz * rz);
+                double off = offDirection(rx, rz, r, yawRad);
+                if (off < bestB) {
+                    bestB = off;
+                    bestR = r;
+                }
+            }
+            scale *= HIT_SLOWDOWN;
+        }
+        double excessA = bestA - accel - (boosted ? JUMP_BOOST * FAST_MATH_RAD : 0.0D) - EPSILON;
+        // The direction is measured at the residual's length: Fast Math turns the input by up to 1e-3 rad.
+        double excessB = bestR < MIN_DIRECTED ? Double.NaN : bestB - bestR * FAST_MATH_RAD - EPSILON;
+
+        double margin = HALF_WIDTH + 0.05D;
+        double[] box = {
+                Math.min(ppX, Math.min(prevX, self.x())) - margin, Math.min(ppY, Math.min(prevY, self.y())) + INSET,
+                Math.min(ppZ, Math.min(prevZ, self.z())) - margin,
+                Math.max(ppX, Math.max(prevX, self.x())) + margin,
+                Math.max(ppY, Math.max(prevY, self.y())) + PLAYER_HEIGHT + 0.05D,
+                Math.max(ppZ, Math.max(prevZ, self.z())) + margin};
+        String detailA = excessA <= 0.0D ? null : String.format("moved %.3f, vanilla at most %.3f + %.4f input "
+                        + "(%s%s, input %.4f = x%.2f)", Math.sqrt(dx * dx + dz * dz), Math.sqrt(mx * mx + mz * mz),
+                accel, prevOnGround ? "ground" : "air", boosted ? ", sprint jump" : "", bestA, bestA / accel);
+        String detailB = !(excessB > 0.0D) ? null : String.format("input %.4f points %.4f off every key direction "
+                + "(%s)", bestR, bestB, prevOnGround ? "ground" : "air");
+        enqueue(new Judgement(excessA, excessB, detailA, detailB, box, ppOnGround, ppX, ppY, ppZ, prevX, prevY, prevZ,
+                acked, player.uuid(), player.name(), player.latency().medianRttNanos()));
+    }
+
+    /**
+     * The input along one axis that moving {@code moved} needs beyond what a collision can explain: none if the move
+     * may have been clipped towards zero this tick, otherwise the smaller of the input with the expected motion and
+     * with the motion a collision in the last tick left ({@code Entity.moveEntity} zeroes it; the jump boost is added
+     * after that).
+     */
+    private static double beyond(double moved, double motion, double boost) {
+        if (clipped(moved, motion) || clipped(moved, boost)) {
+            return 0.0D;
+        }
+        double a = moved - motion;
+        double b = moved - boost;
+        return Math.abs(a) < Math.abs(b) ? a : b;
+    }
+
+    /** True if moving {@code moved} instead of {@code motion} along an axis can be a collision's clip. */
+    private static boolean clipped(double moved, double motion) {
+        return moved == 0.0D || (moved > 0.0D && motion > moved) || (moved < 0.0D && motion < moved);
+    }
+
+    /**
+     * Distance (blocks) from the residual input to the nearest of the eight key directions of {@code moveFlying} at
+     * this yaw; the residual's own length when it points against all of them (never: one is always within 22.5°).
+     */
+    static double offDirection(double rx, double rz, double length, float yawRad) {
+        if (length == 0.0D) {
+            return 0.0D;
+        }
+        float sin = VanillaMath.sin(yawRad);
+        float cos = VanillaMath.cos(yawRad);
+        double best = length;
+        for (int strafe = -1; strafe <= 1; strafe++) {
+            for (int forward = -1; forward <= 1; forward++) {
+                if (strafe == 0 && forward == 0) {
+                    continue;
+                }
+                double ix = (double) (strafe * cos - forward * sin);
+                double iz = (double) (forward * cos + strafe * sin);
+                double n = Math.sqrt(ix * ix + iz * iz);
+                ix /= n;
+                iz /= n;
+                double along = rx * ix + rz * iz;
+                if (along <= 0.0D) {
+                    continue;
+                }
+                best = Math.min(best, Math.abs(rx * iz - rz * ix));
+            }
+        }
+        return best;
+    }
+
+    private void enqueue(Judgement j) {
+        synchronized (queue) {
+            if (queue.size() == MAX_QUEUED) {
+                queue.removeFirst();
+            }
+            queue.addLast(j);
+        }
+    }
+
+    private static double zeroSmall(double v) {
+        // EntityLivingBase.onLivingUpdate zeroes motion components under 0.005 before moving.
+        return Math.abs(v) < 0.005D ? 0.0D : v;
+    }
+
+    // ---- main thread -------------------------------------------------------------------------------------------
+
+    /** Judges the queued ticks against the blocks around the player. Main thread (or the replay thread). */
+    public void drain(MotionView view) {
+        CheckConfig cfg = config.get();
+        CheckSettings sa = cfg.get(CheckType.SPEED_A);
+        CheckSettings sb = cfg.get(CheckType.SPEED_B);
+        while (true) {
+            Judgement j;
+            synchronized (queue) {
+                j = queue.pollFirst();
+            }
+            if (j == null) {
+                return;
+            }
+            if (!sa.enabled && !sb.enabled) {
+                continue;
+            }
+            if (!view.calm(j.box[0], j.box[1], j.box[2], j.box[3], j.box[4], j.box[5], j.acked)
+                    || (j.groundFriction && !view.plainFloor(j.floorX, j.floorY, j.floorZ, j.acked))
+                    || view.stuck(j.startX, j.startY, j.startZ, j.acked)) {
+                // Liquid, flight, a slippery floor or a push out of a block may explain it: neither pass nor fail.
+                continue;
+            }
+            judged++;
+            if (sa.enabled) {
+                a.judge(sa, j.excessA, j.detailA, j);
+            }
+            if (sb.enabled && !Double.isNaN(j.excessB)
+                    && view.clear(j.box[0], j.box[1], j.box[2], j.box[3], j.box[4], j.box[5], j.acked)) {
+                directed++;
+                b.judge(sb, j.excessB, j.detailB, j);
+            }
+        }
+    }
+
+    public boolean hasQueued() {
+        synchronized (queue) {
+            return !queue.isEmpty();
+        }
+    }
+
+    public double buffer(CheckType type) {
+        return buf(type).buffer;
+    }
+
+    public int violations(CheckType type) {
+        return buf(type).violations;
+    }
+
+    public long failures(CheckType type) {
+        return buf(type).failures;
+    }
+
+    public long passes(CheckType type) {
+        return buf(type).passes;
+    }
+
+    /** Largest excess of a failed tick (0 without failures). */
+    public double maxExcess(CheckType type) {
+        return buf(type).maxExcess;
+    }
+
+    /** Largest excess of any judged tick, failed or not (negative: always below the limit). */
+    public double maxSeen(CheckType type) {
+        return buf(type).maxSeen;
+    }
+
+    /** Ticks run through {@link #drain} on calm ground (SpeedA). */
+    public long judged() {
+        return judged;
+    }
+
+    /** Ticks whose direction SpeedB judged. */
+    public long directed() {
+        return directed;
+    }
+
+    private Buffer buf(CheckType type) {
+        return type == CheckType.SPEED_B ? b : a;
+    }
+
+    // ---- state -------------------------------------------------------------------------------------------------
+
+    private final class Buffer {
+        final CheckType type;
+        double buffer;
+        int violations;
+        long failures;
+        long passes;
+        double maxExcess;
+        double maxSeen = Double.NEGATIVE_INFINITY;
+
+        Buffer(CheckType type) {
+            this.type = type;
+        }
+
+        void judge(CheckSettings s, double excess, String detail, Judgement j) {
+            maxSeen = Math.max(maxSeen, excess);
+            if (excess <= 0.0D) {
+                passes++;
+                buffer = Math.max(0.0D, buffer - s.decay);
+                return;
+            }
+            if (excess <= s.margin) {
+                // Within the margin: too close to the vanilla limit to tell.
+                return;
+            }
+            failures++;
+            maxExcess = Math.max(maxExcess, excess);
+            double weight = 1.0D + Math.min(1.0D, excess / FULL_WEIGHT_AT);
+            buffer = Math.min(2.0D * s.threshold, buffer + weight);
+            boolean confirmed = buffer >= s.threshold;
+            if (confirmed) {
+                violations++;
+            }
+            sink.onViolation(new Violation(type, j.player, j.name, (int) failures, confirmed, buffer, excess,
+                    detail, j.pingNanos));
+        }
+    }
+
+    private static final class Judgement {
+        /** SpeedA: input beyond the vanilla limit (blocks); at most 0 is a pass. */
+        final double excessA;
+        /** SpeedB: distance off the key directions beyond the tolerance; NaN when the input is too short to tell. */
+        final double excessB;
+        final String detailA;
+        final String detailB;
+        final double[] box;
+        final boolean groundFriction;
+        final double floorX;
+        final double floorY;
+        final double floorZ;
+        /** Position at the start of the judged move, where {@code pushOutOfBlocks} looks. */
+        final double startX;
+        final double startY;
+        final double startZ;
+        final long acked;
+        final UUID player;
+        final String name;
+        final long pingNanos;
+
+        Judgement(double excessA, double excessB, String detailA, String detailB, double[] box,
+                  boolean groundFriction, double floorX, double floorY, double floorZ, double startX, double startY,
+                  double startZ, long acked, UUID player, String name, long pingNanos) {
+            this.excessA = excessA;
+            this.excessB = excessB;
+            this.detailA = detailA;
+            this.detailB = detailB;
+            this.box = box;
+            this.groundFriction = groundFriction;
+            this.floorX = floorX;
+            this.floorY = floorY;
+            this.floorZ = floorZ;
+            this.startX = startX;
+            this.startY = startY;
+            this.startZ = startZ;
+            this.acked = acked;
+            this.player = player;
+            this.name = name;
+            this.pingNanos = pingNanos;
+        }
+    }
+}

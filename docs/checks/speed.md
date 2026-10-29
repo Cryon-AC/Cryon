@@ -1,0 +1,94 @@
+# Speed: SpeedA, SpeedB
+
+Code: `core/.../check/speed/SpeedChecks`; judged on the main thread from `WallService` through `BukkitMotionView`
+(`calm` for liquids, pistons, flight and vehicles around the moves, `plainFloor` for the block under the feet, `stuck`
+for a push out of a block, `clear` for SpeedB's free space). Horizontal movement only; vertical movement (Fly, Step,
+NoFall) is a separate family.
+
+The idea of checking each tick against the inputs the client could have pressed comes from prediction anticheats such
+as Grim (GPL-3). No code is taken from them: the model below is our own, written from the 1.8.9 client
+(`EntityLivingBase.moveEntityWithHeading`, `Entity.moveFlying`, `EntityLivingBase.jump`, `EntityPlayerSP`).
+
+## The model
+
+Per client tick (one flying packet), with `d` the horizontal displacement and `pp`/`prev` the two packets before:
+
+| Part | Value |
+|------|-------|
+| Motion at the start of the tick | last displacement x friction chosen from onGround two packets ago: 0.91 air, 0.6 x 0.91 plain floor |
+| Components under 0.005 | zeroed (`onLivingUpdate`) |
+| Sprinting hit before the move (attack key is handled first) | motion x 0.6 per hit; the smallest explanation is taken |
+| Jump (left the ground: onGround before and higher now) | + 0.2 along the yaw (`MathHelper.sin` table), sprint flag not trusted |
+| Input, ground (onGround in the last packet) | at most 0.13 x (1 + 0.2 per Speed level) x `0.16277136 / 0.546^3` (sprint) |
+| Input, air | at most 0.026 (sprint `jumpMovementFactor`) |
+
+`moveFlying` scales the keys so that a diagonal never exceeds the acceleration; sneaking, item use and the 0.98 factor
+only shorten it. Everything is computed as the client does (float constants, sine table). On legit traces the largest
+input is exactly the limit (`max -0.0001` = `-EPSILON`).
+
+## SpeedA: input too long
+
+The input the tick needed (displacement minus motion) is longer than the vanilla maximum. Blocks can only take motion
+away, so per axis:
+
+- a component that moved less far than its motion in the same direction, or not at all, may be a collision this tick
+  and counts 0;
+- a collision in the last tick zeroes the motion (`Entity.moveEntity`), so the smaller of "with motion" and "from 0"
+  is taken.
+
+That keeps SpeedA exact in open space and lets it judge next to walls without knowing the blocks, so the corpus can
+replay it. Speed (ground multiplier), Bhop, LowHop, OnGround speed and Strafe with extra speed all fail every tick.
+
+Fails when the input is more than `margin` (default 0, only `EPSILON` = 1e-4) beyond the limit. Weight 1-2 (full at
+0.05 blocks), threshold 2.5, decay 0.05 per passed tick.
+
+## SpeedB: input in a direction no keys give
+
+`moveFlying` rotates the strafe and forward inputs by the yaw of the same tick, and every vanilla modifier scales both
+keys alike, so the input lies on one of 8 directions 45 degrees apart from the yaw. SpeedB measures how far (in blocks)
+the input is from the nearest of them, minus 1e-3 rad of the input's length (OptiFine Fast Math) and `EPSILON`.
+Strafe (turning the motion towards the keys without friction) and speeds that set the motion instead of adding to it
+leave the direction.
+
+A wall turns a move, so SpeedB is judged only where `MotionView.clear` says no block can have touched the moves, and
+only for inputs of at least 0.01. Traces carry no blocks, so **SpeedB is not replayed in the corpus** (like WallA and
+WallC). In the corpus without blocks, ticks next to walls fail it (fastbreak tunnels, wall sliding); none of those is
+judged on the server. Threshold 4, decay 0.05, margin 0.
+
+## What is not judged
+
+Velocity and explosions (that tick and the next); teleports; riding; creative and spectator; flight allowed; liquids
+and moving pistons in the box around the moves; ice, packed ice and slime under the feet; a player close enough to push
+(0.8 + 0.05); a block at feet + 0.5 at any of the four `pushOutOfBlocks` points (the client sets 0.1 motion out of it);
+positions the client did not send (moved less than 0.03); unknown own entity id (velocity unknown, older traces).
+
+## Measured
+
+- Simulator (`SpeedChecksTest`): 80 legit runs of 60 s (random keys and turns, sprint, sneak, jumps, sprinting hits,
+  Speed I/II on and off, knockback, 10-400 ms jittery ping): 0 failures, >500 ticks and >300 directions judged per run.
+  Cheats over 30 s: Speed x1.3 (A 63-65 flags), Bhop 0.55 (A 530, B 570), OnGround x1.1 (A 103, B 495), Strafe (A
+  226-238, B 340-345).
+- Corpus (2026-10-29): 2,316 judged ticks in legit traces (`keepsprint-slinky-trace6`, `noslow-bow-switch-legit`, the
+  six `fastbreak-legit-*`, `legit-hitflick-delta002`), 0 failed; 21,489 ticks in cheat traces of other checks (lag,
+  KeepSprint, KB delay, FastBreak, ...), 0 failed. Older traces (`legit-pvp-*`, `legit-player-*`, `legit-highping-*`)
+  have no own entity id and are not judged.
+- Outside the corpus (`traces/velocity`, `traces/suspects`): `vel-legit` and `vel-legit-lag75` (75 ms Clumsy lag, being
+  hit into walls), `echoplayer-20261028-clean`, and the 2026-10-22 velocity tests: about 21,000 ticks, 0 failed, except
+  `(test3)022_Charli`: 6 failed ticks, 5 of them a push out of a block (exactly 0.1 per tick), which `stuck` now skips
+  on the server.
+- Before the collision rules: `vel-legit` failed 10 ticks (motion zeroed by a wall in the last tick, sprint jump at the
+  start of a trace with an unknown sprint flag); both are modelled now.
+- No Speed cheat traces yet.
+
+## Known false positives (to verify with traces)
+
+- A plugin that raises the walk speed (`setWalkSpeed`, attributes): the server's `S20` is not tracked. Disable SpeedA
+  there or raise `margin`.
+- Mobs pushing the player (only players are tracked).
+- SpeedB: blocks the server and client disagree on (ghost blocks) right next to the player.
+
+## Ideas, not built
+
+- Exact magnitude: the input length is one of a few values (walk, sprint, sneak, item use, x Speed); SpeedA only bounds
+  it by the sprint value, so walking 1.3x faster without sprinting passes.
+- Track `S20 UpdateAttributes` for the own movement speed (needs a new trace record).

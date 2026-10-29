@@ -18,6 +18,7 @@ import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
 import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
 import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
+import com.rajozost.anticheat.core.check.speed.SpeedChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
@@ -72,6 +73,7 @@ public final class Session {
     private volatile VelocityChecks velocityChecks;
     private volatile KeepSprintChecks keepSprintChecks;
     private volatile NoSlowChecks noSlowChecks;
+    private volatile SpeedChecks speedChecks;
     /** Hotbar slot from the client's last C09 or the server's last S09, or -1 before either (network thread). */
     private volatile int heldSlot = -1;
     private volatile KnockbackDelayChecks knockbackDelayChecks;
@@ -223,6 +225,15 @@ public final class Session {
 
     void setNoSlowChecks(NoSlowChecks checks) {
         this.noSlowChecks = checks;
+    }
+
+    /** SpeedA/B on this connection (judged on the main thread), or null when the client is not a native 1.8 client. */
+    public SpeedChecks speedChecks() {
+        return speedChecks;
+    }
+
+    void setSpeedChecks(SpeedChecks checks) {
+        this.speedChecks = checks;
     }
 
     int heldSlot() {

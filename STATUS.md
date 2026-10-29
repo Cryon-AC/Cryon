@@ -49,6 +49,8 @@ legit-traces i corpus. *Mangler traces* = kun unit tests/simulator, eller cheat-
 | KnockbackDisplaceA | #25, #39 | Merged | Mangler traces | 0 fejl på 14.066 corpus-hits (legit max 37,7°, grænse 38°); kun simulator for cheat. |
 | KnockbackDisplaceB | #30, #39 | Merged | Testet | Vape HitFlick (holdt flick 2-5 ticks): 4 traces, 29-51 fejl hver; 0 fejl på legit inkl. legit hitflick (delta002). |
 | FastBreakA | #29 | Merged | Testet | FastMine 2.0/0, 1.2/250, 1.0/0, 1.0/150, 1.5/100 Eff V fanges; 0 fejl på 203 legit-brud (værktøjer, Haste, Clumsy). Strict standard: margin 0, threshold 2.05, decay 0.1. |
+| SpeedA | (denne PR) | PR | Mangler traces | Vandret input efter friktion over vanilla-max (sprint 0,13 x Speed / luft 0,026 / +0,2 sprint-hop); vægge tåles. 0 fejl på 2.316 legit-ticks i corpus og ~21.000 ticks i velocity- og suspect-traces (inkl. 75 ms lag). Simulator: Speed, Bhop, OnGround, Strafe fanget. Ingen Speed cheat-traces endnu. |
+| SpeedB | (denne PR) | PR | Ikke testet | Input-retning uden for de 8 tast-retninger (Strafe). Kun hvor ingen blok rører bevægelsen; traces har ingen blokke, så kun simulator. Kræver live-test. |
 
 **Via-klienter (1.7 via ViaRewind, 1.9+ via ViaVersion):** får kun ReachA/B og HitboxA/B (bag `SteadyTickGate`).
 Alle andre checks springes over for dem. Foxtrotplayer-trace (1.9+, 2026-10-26): ReachA 213 flags. Mangler legit
@@ -62,4 +64,4 @@ Ikke checks, men i `main`:
 | `/ac menu` | #3, #5 | Merged | Live-testet |
 | Sværd-block-fix | #20 | Merged | Mangler traces |
 
-Ikke startet (fra trace-listen, del B "movement og blokke"): Speed/Bhop/Strafe m.fl.
+Ikke startet (fra trace-listen, del B "movement og blokke"): Step, NoFall m.fl. (Fly i egen tråd).

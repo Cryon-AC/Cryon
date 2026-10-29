@@ -1,0 +1,370 @@
+package com.rajozost.anticheat.core.check.speed;
+
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.velocity.MotionView;
+import com.rajozost.anticheat.geometry.VanillaMath;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.PriorityQueue;
+import java.util.Random;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * SpeedA and SpeedB against a small simulated 1.8.9 client on flat open ground: random keys, turns, sprint, sneak,
+ * jumps, sprinting hits, Speed effects and knockback, through a jittery network, with the client's float movement
+ * code. Legitimate clients must never fail; speed cheats must be confirmed by the check that sees them.
+ */
+class SpeedChecksTest {
+
+    private static final long MS = 1_000_000L;
+    private static final long TICK = 50 * MS;
+    private static final double GROUND = 64.0D;
+    private static final int SELF = 7;
+    private static final int TARGET = 42;
+    private static final MotionView OPEN = new MotionView() {
+        @Override
+        public boolean clear(double a, double b, double c, double d, double e, double f, long acked) {
+            return true;
+        }
+
+        @Override
+        public boolean plainFloor(double x, double y, double z, long acked) {
+            return true;
+        }
+    };
+
+    enum Client {
+        VANILLA,
+        /** Ground acceleration x1.3 (a plain speed multiplier). */
+        SPEED,
+        /** Jumps whenever on the ground and sets 0.55 along the keys at take-off, with less air friction. */
+        BHOP,
+        /** Vanilla speed, but each air tick turns the whole motion towards the keys (Strafe). */
+        STRAFE,
+        /** Stays on the ground and multiplies the ground motion by 1.1 each tick (OnGround speed). */
+        ONGROUND
+    }
+
+    static final class Result {
+        long judged;
+        long directed;
+        final long[] failed = new long[2];
+        final int[] confirmed = new int[2];
+        final List<String> details = new ArrayList<>();
+    }
+
+    private static final class Event implements Comparable<Event> {
+        final long nanos;
+        final long order;
+        final Runnable action;
+
+        Event(long nanos, long order, Runnable action) {
+            this.nanos = nanos;
+            this.order = order;
+            this.action = action;
+        }
+
+        @Override
+        public int compareTo(Event o) {
+            return nanos != o.nanos ? Long.compare(nanos, o.nanos) : Long.compare(order, o.order);
+        }
+    }
+
+    static Result simulate(long seed, int seconds, Client client, int downMs, int jitterMs) {
+        Random rnd = new Random(seed);
+        PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
+        Result r = new Result();
+        SpeedChecks checks = new SpeedChecks(CheckConfig::defaults, v -> {
+            int i = v.check == CheckType.SPEED_A ? 0 : 1;
+            r.failed[i]++;
+            if (r.details.size() < 6) {
+                r.details.add(v.check.id() + " " + v.detail);
+            }
+        });
+        ctx.addTickListener(checks);
+        ctx.addMotionListener(checks);
+        ctx.addTickListener((p, n) -> checks.drain(OPEN));
+
+        PriorityQueue<Event> wire = new PriorityQueue<>();
+        long[] order = {0};
+        wire.add(new Event(0, order[0]++, () -> ctx.serverJoinGame(0, SELF)));
+        // The target stands far away: nobody pushes anybody.
+        wire.add(new Event(0, order[0]++, () -> ctx.serverSpawnPlayer(0, TARGET, 3200, (int) (GROUND * 32), 3200)));
+
+        // Server side: a transaction every tick, sometimes knockback or a Speed effect between two of them. Each
+        // downlink packet is applied by the client at the start of the first tick after it arrived.
+        List<long[]> downlink = new ArrayList<>();
+        List<double[]> knockback = new ArrayList<>();
+        List<Integer> speedAt = new ArrayList<>();
+        long end = seconds * 1000L * MS;
+        long lastDown = 0;
+        short txId = -1;
+        int speedLevel = 0;
+        for (long t = MS; t < end; t += TICK) {
+            long sent = t;
+            short id = txId--;
+            long arrive = Math.max(lastDown, sent + (downMs + rnd.nextInt(jitterMs + 1)) * MS);
+            lastDown = arrive;
+            wire.add(new Event(sent, order[0]++, () -> ctx.serverTransaction(sent, 0, id, false)));
+            double[] kb = null;
+            int effect = -1;
+            if (rnd.nextInt(80) == 0) {
+                kb = new double[]{rnd.nextGaussian() * 0.4D, 0.36D, rnd.nextGaussian() * 0.4D};
+                int vx = (int) (kb[0] * 8000);
+                int vy = (int) (kb[1] * 8000);
+                int vz = (int) (kb[2] * 8000);
+                kb = new double[]{vx / 8000.0D, vy / 8000.0D, vz / 8000.0D};
+                wire.add(new Event(sent, order[0]++, () -> ctx.serverEntityVelocity(sent, SELF, vx, vy, vz)));
+            } else if (rnd.nextInt(300) == 0) {
+                speedLevel = speedLevel == 0 ? 1 + rnd.nextInt(2) : 0;
+                effect = speedLevel;
+                int amp = speedLevel - 1;
+                wire.add(new Event(sent, order[0]++, amp < 0
+                        ? () -> ctx.serverRemoveEntityEffect(sent, SELF, 1)
+                        : () -> ctx.serverEntityEffect(sent, SELF, 1, amp)));
+            }
+            downlink.add(new long[]{arrive, id});
+            knockback.add(kb);
+            speedAt.add(effect);
+        }
+
+        double x = 0;
+        double y = GROUND;
+        double z = 0;
+        double mx = 0;
+        double my = 0;
+        double mz = 0;
+        boolean onGround = true;
+        double lastX = x;
+        double lastY = y;
+        double lastZ = z;
+        int sinceSent = 0;
+        float yaw = 0;
+        int next = 0;
+        int level = 0;
+        boolean sprinting = false;
+        boolean serverSprint = false;
+        boolean sneaking = false;
+        int forward = 1;
+        int strafe = 0;
+        long lastUp = 0;
+        for (long ct = 17 * MS; ct < end; ct += TICK) {
+            List<Runnable> out = new ArrayList<>();
+            while (next < downlink.size() && downlink.get(next)[0] <= ct) {
+                double[] kb = knockback.get(next);
+                if (kb != null) {
+                    mx = kb[0];
+                    my = kb[1];
+                    mz = kb[2];
+                }
+                if (speedAt.get(next) >= 0) {
+                    level = speedAt.get(next);
+                }
+                short id = (short) downlink.get(next++)[1];
+                out.add(() -> ctx.clientTransaction(0, 0, id, true));
+            }
+            long arrive = Math.max(lastUp, ct + (downMs + rnd.nextInt(jitterMs + 1)) * MS);
+            lastUp = arrive;
+
+            yaw += (float) (rnd.nextGaussian() * 12);
+            if (rnd.nextInt(10) == 0) {
+                forward = rnd.nextInt(5) == 0 ? rnd.nextInt(3) - 1 : 1;
+                strafe = rnd.nextInt(3) - 1;
+            }
+            if (rnd.nextInt(40) == 0) {
+                sneaking = !sneaking;
+                int action = sneaking ? PlayerContext.ACTION_START_SNEAKING : PlayerContext.ACTION_STOP_SNEAKING;
+                out.add(() -> ctx.clientEntityAction(0, action));
+            }
+            // Minecraft.runTick handles the attack key before the player's tick: a sprinting hit slows the motion.
+            if (rnd.nextInt(15) == 0) {
+                out.add(() -> ctx.clientSwing(0));
+                out.add(() -> ctx.clientAttack(0, TARGET));
+                if (sprinting) {
+                    mx *= 0.6D;
+                    mz *= 0.6D;
+                    sprinting = false;
+                }
+            }
+            sprinting = forward == 1 && !sneaking;
+
+            if (Math.abs(mx) < 0.005D) {
+                mx = 0;
+            }
+            if (Math.abs(mz) < 0.005D) {
+                mz = 0;
+            }
+            float yawRad = yaw * 0.017453292F;
+            boolean jump = client == Client.BHOP || (client != Client.ONGROUND && rnd.nextInt(5) == 0);
+            if (onGround && jump) {
+                my = 0.42F;
+                if (sprinting) {
+                    mx -= (double) (VanillaMath.sin(yawRad) * 0.2F);
+                    mz += (double) (VanillaMath.cos(yawRad) * 0.2F);
+                }
+            }
+            float moveStrafe = strafe;
+            float moveForward = forward;
+            if (sneaking) {
+                moveStrafe = (float) ((double) moveStrafe * 0.3D);
+                moveForward = (float) ((double) moveForward * 0.3D);
+            }
+            moveStrafe *= 0.98F;
+            moveForward *= 0.98F;
+            double speedAttr = 0.10000000149011612D * (sprinting ? 1.0D + 0.30000001192092896D : 1.0D)
+                    * (1.0D + 0.20000000298023224D * level);
+            float f4 = onGround ? 0.6F * 0.91F : 0.91F;
+            float groundAccel = (float) speedAttr * (0.16277136F / (f4 * f4 * f4));
+            if (client == Client.SPEED) {
+                groundAccel *= 1.3F;
+            }
+            float airAccel = sprinting ? (float) ((double) 0.02F + (double) 0.02F * 0.3D) : 0.02F;
+            float accel = onGround ? groundAccel : airAccel;
+            double ix = 0;
+            double iz = 0;
+            float len = moveStrafe * moveStrafe + moveForward * moveForward;
+            if (len >= 1.0E-4F) {
+                len = (float) Math.sqrt(len);
+                if (len < 1.0F) {
+                    len = 1.0F;
+                }
+                len = accel / len;
+                float s = moveStrafe * len;
+                float fw = moveForward * len;
+                float sin = VanillaMath.sin(yaw * (float) Math.PI / 180.0F);
+                float cos = VanillaMath.cos(yaw * (float) Math.PI / 180.0F);
+                ix = (double) (s * cos - fw * sin);
+                iz = (double) (fw * cos + s * sin);
+            }
+            mx += ix;
+            mz += iz;
+            if (client == Client.BHOP && onGround && (ix != 0 || iz != 0)) {
+                double n = Math.sqrt(ix * ix + iz * iz);
+                mx = ix / n * 0.55D;
+                mz = iz / n * 0.55D;
+            } else if (client == Client.STRAFE && !onGround && (ix != 0 || iz != 0)) {
+                double n = Math.sqrt(ix * ix + iz * iz);
+                double speed = Math.sqrt(mx * mx + mz * mz);
+                mx = ix / n * speed;
+                mz = iz / n * speed;
+            } else if (client == Client.ONGROUND && onGround) {
+                mx *= 1.1D;
+                mz *= 1.1D;
+            }
+            x += mx;
+            z += mz;
+            y += my;
+            if (y <= GROUND) {
+                y = GROUND;
+                my = 0;
+                onGround = true;
+            } else {
+                onGround = false;
+            }
+            double friction = client == Client.BHOP && !onGround ? 0.98D : (double) f4;
+            mx *= friction;
+            mz *= friction;
+            my = (my - 0.08D) * 0.98D;
+            if (sprinting != serverSprint) {
+                serverSprint = sprinting;
+                int action = sprinting ? PlayerContext.ACTION_START_SPRINTING : PlayerContext.ACTION_STOP_SPRINTING;
+                out.add(() -> ctx.clientEntityAction(0, action));
+            }
+            boolean moved = (x - lastX) * (x - lastX) + (y - lastY) * (y - lastY) + (z - lastZ) * (z - lastZ) > 9.0E-4D
+                    || ++sinceSent >= 20;
+            if (moved) {
+                lastX = x;
+                lastY = y;
+                lastZ = z;
+                sinceSent = 0;
+            }
+            double fx = x;
+            double fy = y;
+            double fz = z;
+            float fyaw = yaw;
+            boolean g = onGround;
+            out.add(() -> ctx.clientFlying(0, moved, fx, fy, fz, true, fyaw, 0, g));
+            for (Runnable action : out) {
+                wire.add(new Event(arrive, order[0]++, action));
+            }
+        }
+        while (!wire.isEmpty()) {
+            wire.poll().action.run();
+        }
+        checks.drain(OPEN);
+        r.judged = checks.judged();
+        r.directed = checks.directed();
+        r.confirmed[0] = checks.violations(CheckType.SPEED_A);
+        r.confirmed[1] = checks.violations(CheckType.SPEED_B);
+        return r;
+    }
+
+    @Test
+    void legitimateClientsNeverFail() {
+        int[][] networks = {{10, 0}, {40, 30}, {100, 120}, {150, 250}};
+        for (int[] n : networks) {
+            for (long seed = 1; seed <= 20; seed++) {
+                Result r = simulate(seed, 60, Client.VANILLA, n[0], n[1]);
+                assertTrue(r.judged > 500, "too few ticks judged: " + r.judged);
+                assertTrue(r.directed > 300, "too few directions judged: " + r.directed);
+                assertEquals(0, r.failed[0] + r.failed[1], "net " + n[0] + "+" + n[1] + " seed " + seed + ": "
+                        + r.details);
+            }
+        }
+    }
+
+    @Test
+    void speedCheatsAreConfirmed() {
+        for (Client c : new Client[]{Client.SPEED, Client.BHOP, Client.ONGROUND}) {
+            for (int[] n : new int[][]{{10, 0}, {100, 120}}) {
+                Result r = simulate(3, 30, c, n[0], n[1]);
+                System.out.printf("%s net %d+%d: %d judged, A %d/%d, B %d/%d%n", c, n[0], n[1], r.judged,
+                        r.failed[0], r.confirmed[0], r.failed[1], r.confirmed[1]);
+                assertTrue(r.confirmed[0] > 0, c + " not confirmed by SpeedA");
+            }
+        }
+    }
+
+    @Test
+    void strafeIsConfirmedBySpeedB() {
+        for (int[] n : new int[][]{{10, 0}, {100, 120}}) {
+            Result r = simulate(5, 30, Client.STRAFE, n[0], n[1]);
+            System.out.printf("STRAFE net %d+%d: %d directed, A %d/%d, B %d/%d%n", n[0], n[1], r.directed,
+                    r.failed[0], r.confirmed[0], r.failed[1], r.confirmed[1]);
+            assertTrue(r.confirmed[1] > 0, "Strafe not confirmed by SpeedB");
+        }
+    }
+
+    @Test
+    void offDirectionIsZeroAlongEveryKeyDirection() {
+        for (float yaw = -720.0F; yaw < 720.0F; yaw += 7.3F) {
+            float rad = yaw * 0.017453292F;
+            float sin = VanillaMath.sin(rad);
+            float cos = VanillaMath.cos(rad);
+            for (int strafe = -1; strafe <= 1; strafe++) {
+                for (int forward = -1; forward <= 1; forward++) {
+                    if (strafe == 0 && forward == 0) {
+                        continue;
+                    }
+                    float s = strafe * 0.13F;
+                    float f = forward * 0.13F;
+                    double rx = (double) (s * cos - f * sin);
+                    double rz = (double) (f * cos + s * sin);
+                    double len = Math.sqrt(rx * rx + rz * rz);
+                    assertTrue(SpeedChecks.offDirection(rx, rz, len, rad) < 1.0E-7D, "yaw " + yaw);
+                }
+            }
+            // Half way between two key directions: 22.5 degrees off.
+            double half = Math.toRadians(yaw + 22.5D);
+            double off = SpeedChecks.offDirection(-Math.sin(half) * 0.1D, Math.cos(half) * 0.1D, 0.1D, rad);
+            assertTrue(Math.abs(off - 0.1D * Math.sin(Math.toRadians(22.5D))) < 1.0E-3D, "yaw " + yaw + ": " + off);
+        }
+    }
+}

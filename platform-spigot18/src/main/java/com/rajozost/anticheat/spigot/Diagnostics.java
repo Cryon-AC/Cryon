@@ -11,6 +11,7 @@ import com.rajozost.anticheat.core.check.criticals.CriticalsChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
 import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
 import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
+import com.rajozost.anticheat.core.check.speed.SpeedChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
@@ -186,7 +187,7 @@ final class Diagnostics implements CommandExecutor {
                     || AutoClickerChecks.judges(type) || InventoryChecks.judges(type)
                     || KeepSprintChecks.judges(type) || NoSlowChecks.judges(type) || KnockbackDelayChecks.judges(type)
                     || KnockbackDisplaceChecks.judges(type) || FastBreakChecks.judges(type)
-                    || CriticalsChecks.judges(type)) {
+                    || CriticalsChecks.judges(type) || SpeedChecks.judges(type)) {
                 continue;
             }
             line.append(String.format(" %s %d failed / %d flags (buffer %.2f);", type.id(),
@@ -284,6 +285,16 @@ final class Diagnostics implements CommandExecutor {
                     noSlow.violations(), noSlow.buffer(), noSlow.maxExcess(), noSlow.unknownUses(), noSlow.racedUses(),
                     noSlow.switchedTicks(),
                     noSlow.attacksWhileUsing(), noSlow.reusesWhileUsing(), noSlow.sprintsWhileUsing()));
+        }
+        SpeedChecks speed = session.speedChecks();
+        if (speed != null) {
+            sender.sendMessage(ChatColor.GRAY + String.format(" SpeedA %d ticks judged (%d passed), %d failed / %d "
+                            + "flags (buffer %.2f), most +%.4f; SpeedB %d directions judged, %d failed / %d flags "
+                            + "(buffer %.2f), most +%.4f", speed.judged(), speed.passes(CheckType.SPEED_A),
+                    speed.failures(CheckType.SPEED_A), speed.violations(CheckType.SPEED_A),
+                    speed.buffer(CheckType.SPEED_A), speed.maxExcess(CheckType.SPEED_A), speed.directed(),
+                    speed.failures(CheckType.SPEED_B), speed.violations(CheckType.SPEED_B),
+                    speed.buffer(CheckType.SPEED_B), speed.maxExcess(CheckType.SPEED_B)));
         }
         KnockbackDelayChecks knockbackDelay = session.knockbackDelayChecks();
         if (knockbackDelay != null) {

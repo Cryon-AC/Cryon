@@ -77,7 +77,11 @@ public enum CheckType {
     /** As KnockbackDisplaceA, with the turned yaw held for 2-10 ticks before the hit (Vape HitFlick). */
     KNOCKBACK_DISPLACE_B("KnockbackDisplace", "B", "held its yaw turned away until the hit"),
     /** A block finished before the ticks since its START could have broken it with the held item (FastMine). */
-    FASTBREAK_A("FastBreak", "A", "broke a block faster than its hardness and tool allow");
+    FASTBREAK_A("FastBreak", "A", "broke a block faster than its hardness and tool allow"),
+    /** A tick's horizontal move needed a longer input than the 1.8.9 keys give, after the motion and friction. */
+    SPEED_A("Speed", "A", "moved faster than its keys allow"),
+    /** A tick's horizontal input pointed in a direction none of the eight key combinations give at its yaw. */
+    SPEED_B("Speed", "B", "moved in a direction its keys cannot give");
 
     private final String family;
     private final String letter;

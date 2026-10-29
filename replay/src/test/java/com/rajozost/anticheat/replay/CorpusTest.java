@@ -9,6 +9,7 @@ import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.criticals.CriticalsChecks;
 import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
 import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
+import com.rajozost.anticheat.core.check.speed.SpeedChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
@@ -39,8 +40,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * not fail a single attack in any check (any failure is a model bug, never a threshold to raise); cheat traces must
  * raise violations in their expected checks, and fail no attack at all in a Reach/Hitbox check listed as {@code !ID}
  * (the hits must not be blamed on the wrong cheat). Only the timer traces used a timer, so no other trace may fail a timer
- * check. WallA and WallC need the world's blocks, which traces do not carry, so they are not replayed; WallB is, with
- * every other player counting as cover (traces carry no deaths, game modes or mobs). Traces labelled
+ * check. WallA, WallC and SpeedB need the world's blocks, which traces do not carry, so they are not replayed; WallB
+ * is, with every other player counting as cover (traces carry no deaths, game modes or mobs). Traces labelled
  * {@code pending} use a cheat no check can judge (FakeLag with a constant delay looks like real ping): they must
  * replay cleanly and may not fail a timer check, but other failures are allowed as the cheat may explain them.
  */
@@ -100,6 +101,25 @@ class CorpusTest {
                 return true;
             }
         };
+        SpeedChecks speed = new SpeedChecks(CheckConfig::defaults, v -> { });
+        // SpeedA lets blocks only slow a move, so it replays without them; SpeedB judges only where the box is
+        // certainly free of blocks, which traces cannot tell, so it is not replayed.
+        MotionView calmNoBlocks = new MotionView() {
+            @Override
+            public boolean clear(double a, double b, double c, double d, double e, double f, long acked) {
+                return false;
+            }
+
+            @Override
+            public boolean calm(double a, double b, double c, double d, double e, double f, long acked) {
+                return true;
+            }
+
+            @Override
+            public boolean plainFloor(double x, double y, double z, long acked) {
+                return true;
+            }
+        };
         KnockbackDelayChecks knockbackDelay = new KnockbackDelayChecks(CheckConfig::defaults, v -> { });
         KnockbackDisplaceChecks knockbackDisplace = new KnockbackDisplaceChecks(CheckConfig::defaults, v -> { });
         FastBreakChecks fastBreak = new FastBreakChecks(CheckConfig::defaults, v -> { });
@@ -145,6 +165,9 @@ class CorpusTest {
             ctx.addItemUseListener(noSlow);
             ctx.addFlagListener(noSlow);
             ctx.addTickListener((p, nanos) -> noSlow.drain(plainOpenAir));
+            ctx.addTickListener(speed);
+            ctx.addMotionListener(speed);
+            ctx.addTickListener((p, nanos) -> speed.drain(calmNoBlocks));
             ctx.addMotionListener(knockbackDelay);
             ctx.addTransactionListener(knockbackDelay);
             ctx.addTickListener(knockbackDelay);
@@ -201,6 +224,10 @@ class CorpusTest {
                                 + "%d attacks while using)", t.id(), noSlow.failures(), noSlow.violations(),
                         noSlow.uses(), noSlow.unknownUses(), noSlow.usingTicks(), noSlow.passes(), noSlow.maxExcess(),
                         noSlow.attacksWhileUsing()));
+            } else if (SpeedChecks.judges(t)) {
+                summary.append(String.format(" %s %d/%d (%d judged, max %+.4f)", t.id(), speed.failures(t),
+                        speed.violations(t), t == CheckType.SPEED_A ? speed.judged() : speed.directed(),
+                        speed.maxSeen(t)));
             } else if (KnockbackDelayChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d knockbacks, %d held, %d held 15ms+, longest %.0fms)",
                         t.id(), knockbackDelay.failures(t), knockbackDelay.violations(t), knockbackDelay.judged(),
@@ -248,6 +275,7 @@ class CorpusTest {
                         : LagChecks.judges(t) ? lag.failures(t)
                         : KeepSprintChecks.judges(t) ? keepSprint.failures(t)
                         : NoSlowChecks.judges(t) ? noSlow.failures()
+                        : SpeedChecks.judges(t) ? speed.failures(t)
                         : KnockbackDelayChecks.judges(t) ? knockbackDelay.failures(t)
                         : KnockbackDisplaceChecks.judges(t) ? knockbackDisplace.failures(t)
                         : FastBreakChecks.judges(t) ? fastBreak.failures()
@@ -272,6 +300,7 @@ class CorpusTest {
                         : LagChecks.judges(t) ? lag.violations(t)
                         : KeepSprintChecks.judges(t) ? keepSprint.violations(t)
                         : NoSlowChecks.judges(t) ? noSlow.violations()
+                        : SpeedChecks.judges(t) ? speed.violations(t)
                         : KnockbackDelayChecks.judges(t) ? knockbackDelay.violations(t)
                         : KnockbackDisplaceChecks.judges(t) ? knockbackDisplace.violations(t)
                         : FastBreakChecks.judges(t) ? fastBreak.violations()

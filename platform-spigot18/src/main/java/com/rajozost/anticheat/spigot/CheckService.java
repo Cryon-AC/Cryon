@@ -15,6 +15,7 @@ import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
 import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
+import com.rajozost.anticheat.core.check.speed.SpeedChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
@@ -408,6 +409,11 @@ public final class CheckService implements ViolationSink {
         session.context().addMotionListener(noSlow);
         session.context().addItemUseListener(noSlow);
         session.context().addFlagListener(noSlow);
+        // Judged on the main thread by WallService, which checks for liquids, flight, the floor and (SpeedB) blocks.
+        SpeedChecks speed = new SpeedChecks(this::config, this);
+        session.setSpeedChecks(speed);
+        session.context().addTickListener(speed);
+        session.context().addMotionListener(speed);
         KnockbackDelayChecks knockbackDelay = new KnockbackDelayChecks(this::config, this);
         session.setKnockbackDelayChecks(knockbackDelay);
         session.context().addMotionListener(knockbackDelay);
