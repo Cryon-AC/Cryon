@@ -29,6 +29,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
     @Override
     public void onEnable() {
         checks.load();
+        checks.history().start();
         inbound = PacketEvents.getAPI().getEventManager()
                 .registerListener(new InboundBridge(sessions, checks), PacketListenerPriority.LOWEST);
         outbound = PacketEvents.getAPI().getEventManager()
@@ -59,6 +60,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
         PluginCommand command = getCommand("ac");
         if (command != null) {
             command.setExecutor(diagnostics);
+            command.setTabCompleter(diagnostics);
         }
         getLogger().info("Checks active: ReachA, ReachB, HitboxA, HitboxB, KillAuraA, KillAuraB, KillAuraD, WallA, WallB, WallC, TimerA, "
                 + "TimerB, BacktrackA, BacktrackB, FakeLagA, FakeLagB, BlinkA, BlinkB, VelocityA, VelocityB, VelocityC, AutoClickerA, AutoClickerB, AutoClickerC, InventoryWalkA, KeepSprintA, KeepSprintB, NoSlowA, KnockbackDelayA, KnockbackDelayB, KnockbackDisplaceA, KnockbackDisplaceB, FastBreakA, CriticalsA, CriticalsB, CriticalsC, CriticalsD, SpeedA, SpeedB, FlyA, FlyB. "
@@ -88,5 +90,6 @@ public final class AntiCheatPlugin extends JavaPlugin {
         }
         sessions.clear();
         checks.close();
+        checks.history().close();
     }
 }

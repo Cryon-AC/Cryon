@@ -512,6 +512,14 @@ anti-esp:
   # list, or look up the UUID), so leave it off unless the pseudonyms confuse your players.
   show-real-name-in-tab: false
 
+history:
+  # Every failed check is also kept per player (UUID) in plugins/AntiCheat189/history, so /ac lookup <player> and
+  # the menu show what a player was flagged for, also when they are offline: totals per check and the 50 newest
+  # flags with evidence. Written off the main thread every 30 s; one small file per flagged player.
+  enabled: true
+  # Players with no flag for this many days are deleted (checked at start and every 6 hours).
+  retention-days: 30
+
 punishment:
   # Run ban-command once when a check reaches its `ban-vl` in a session. Players with anticheat.bypass are never banned.
   auto-ban: false

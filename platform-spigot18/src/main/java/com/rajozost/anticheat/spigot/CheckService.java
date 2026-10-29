@@ -101,9 +101,11 @@ public final class CheckService implements ViolationSink {
     });
     private BufferedWriter log;
     private final PlayerObstacles obstacles = new PlayerObstacles();
+    private final HistoryService history;
 
     CheckService(JavaPlugin plugin) {
         this.plugin = plugin;
+        this.history = new HistoryService(plugin);
     }
 
     // ---- configuration (main thread) ------------------------------------------------------------------------------
@@ -185,6 +187,12 @@ public final class CheckService implements ViolationSink {
             nextShield = nextShield.with(option, file.getBoolean("anti-esp." + option.key(), option.defaultValue()));
         }
         shield = nextShield;
+        history.configure(file.getBoolean("history.enabled", true), file.getInt("history.retention-days", 30));
+    }
+
+    /** Persistent per-player violation history ({@code /ac lookup}). */
+    public HistoryService history() {
+        return history;
     }
 
     public CheckConfig config() {
@@ -581,6 +589,7 @@ public final class CheckService implements ViolationSink {
             return;
         }
         writeLog(v);
+        history.record(v);
         if (session != null) {
             punish(session, v);
         }
@@ -662,6 +671,8 @@ public final class CheckService implements ViolationSink {
                         + BYPASS_PERMISSION + "; not banned");
                 return;
             }
+            history.recordBan(v.player, v.playerName, v.check.id() + " VL " + vl
+                    + (minutes > 0 ? ", " + minutes + " min" : "") + ": " + v.detail);
             if (minutes > 0) {
                 // Bukkit's own ban list with an expiry: the player may join again once it has passed.
                 String reason = "[AntiCheat] Unfair advantage (" + v.check.id() + "), " + minutes + " min";

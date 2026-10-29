@@ -34,6 +34,9 @@ Requires network access to Maven Central, `hub.spigotmc.org` and `repo.codemc.io
    - `/ac alerts` turns your own alerts on or off (alerts need `anticheat.alerts`).
    - `/ac info <player>`, `/ac debug <player>` (live attack geometry), `/ac trace <player>` (record a replayable trace
      to `plugins/AntiCheat189/traces/`).
+   - `/ac lookup <player> [entries]` shows what a player was flagged for, also offline: totals per check (highest VL,
+     furthest beyond the limit) and the newest flags with evidence (e.g. the reach distance). Also under Spillere in
+     `/ac menu`. Stored per UUID in `plugins/AntiCheat189/history/` (section `history` in `config.yml`).
 
 Checks raise alerts and write `plugins/AntiCheat189/violations.log`. Confirmed violations cancel hits or set the player
 back, and with `punishment.auto-ban` on a check's `ban-vl` runs the ban command

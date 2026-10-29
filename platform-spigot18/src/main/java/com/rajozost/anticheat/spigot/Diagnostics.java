@@ -26,6 +26,7 @@ import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
+import com.rajozost.anticheat.core.history.PlayerHistory;
 import com.rajozost.anticheat.replay.ConnectionEventsTee;
 import com.rajozost.anticheat.replay.TraceWriter;
 import com.rajozost.anticheat.spigot.menu.CheckMenu;
@@ -34,6 +35,7 @@ import org.bukkit.ChatColor;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
+import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 
@@ -42,17 +44,22 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 
 /**
  * {@code /ac info <player>}, {@code /ac debug <player>} (live attack geometry), {@code /ac trace <player>}
  * (start/stop recording a replayable trace to {@code plugins/AntiCheat189/traces}), and check control:
- * {@code /ac checks}, {@code /ac toggle <check>}, {@code /ac alerts}, {@code /ac reload}, {@code /ac menu}.
+ * {@code /ac checks}, {@code /ac toggle <check>}, {@code /ac alerts}, {@code /ac reload}, {@code /ac menu}, and
+ * {@code /ac lookup <player>} (stored violation history, also for offline players).
  */
-final class Diagnostics implements CommandExecutor {
+final class Diagnostics implements CommandExecutor, TabCompleter {
 
     private final Plugin plugin;
     private final SessionRegistry sessions;
@@ -72,8 +79,9 @@ final class Diagnostics implements CommandExecutor {
         this.traceDir = traceDir;
     }
 
-    private static final String USAGE = "/ac info|debug|trace <player>, /ac checks, /ac toggle <check>, /ac alerts, "
-            + "/ac reload, /ac menu";
+    private static final String USAGE = "/ac info|debug|trace <player>, /ac lookup <player> [entries], /ac checks, "
+            + "/ac toggle <check>, /ac alerts, /ac reload, /ac menu";
+    private static final int LOOKUP_DEFAULT = 10;
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
@@ -107,6 +115,9 @@ final class Diagnostics implements CommandExecutor {
                 checks.load();
                 sender.sendMessage(ChatColor.GRAY + "Configuration reloaded.");
                 return true;
+            case "lookup":
+                lookup(sender, args);
+                return true;
             default:
                 break;
         }
@@ -133,6 +144,74 @@ final class Diagnostics implements CommandExecutor {
             default:
                 sender.sendMessage(ChatColor.GRAY + USAGE);
                 return true;
+        }
+    }
+
+    @Override
+    public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        if (args.length != 2 || !args[0].equalsIgnoreCase("lookup")) {
+            return null; // Bukkit's default: online player names.
+        }
+        String prefix = args[1].toLowerCase(Locale.ROOT);
+        List<String> out = new ArrayList<>();
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            if (p.getName().toLowerCase(Locale.ROOT).startsWith(prefix)) {
+                out.add(p.getName());
+            }
+        }
+        for (String name : checks.history().names()) {
+            if (out.size() >= 50) {
+                break;
+            }
+            if (name.toLowerCase(Locale.ROOT).startsWith(prefix) && !out.contains(name)) {
+                out.add(name);
+            }
+        }
+        return out;
+    }
+
+    /** {@code /ac lookup <player> [entries]}: the stored history, also for offline players. */
+    private void lookup(CommandSender sender, String[] args) {
+        if (args.length < 2) {
+            sender.sendMessage(ChatColor.GRAY + "/ac lookup <spiller> [antal seneste, 1-" + PlayerHistory.RECENT + "]");
+            return;
+        }
+        if (!checks.history().enabled()) {
+            sender.sendMessage(ChatColor.RED + "Historik er slået fra (history.enabled i config.yml).");
+            return;
+        }
+        int entries = LOOKUP_DEFAULT;
+        if (args.length >= 3) {
+            try {
+                entries = Math.max(1, Math.min(PlayerHistory.RECENT, Integer.parseInt(args[2])));
+            } catch (NumberFormatException e) {
+                sender.sendMessage(ChatColor.RED + "Antal skal være et tal.");
+                return;
+            }
+        }
+        String query = args[1];
+        // An online player's current name finds the history even if it was stored under an older name.
+        Player online = Bukkit.getPlayerExact(query);
+        int shown = entries;
+        UUID self = sender instanceof Player ? ((Player) sender).getUniqueId() : null;
+        Consumer<PlayerHistory> done = h -> {
+            CommandSender to = self == null ? sender : Bukkit.getPlayer(self);
+            if (to == null) {
+                return;
+            }
+            if (h == null) {
+                to.sendMessage(ChatColor.GRAY + "Ingen detections gemt for " + ChatColor.WHITE + query
+                        + ChatColor.GRAY + ".");
+                return;
+            }
+            for (String line : HistoryText.lookup(h, shown, Bukkit.getPlayer(h.player) != null)) {
+                to.sendMessage(line);
+            }
+        };
+        if (online != null) {
+            checks.history().find(online.getUniqueId(), done);
+        } else {
+            checks.history().find(query, done);
         }
     }
 

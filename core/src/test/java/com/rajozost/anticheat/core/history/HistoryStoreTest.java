@@ -1,0 +1,116 @@
+package com.rajozost.anticheat.core.history;
+
+import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.Violation;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.File;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class HistoryStoreTest {
+
+    @TempDir
+    File dir;
+
+    private static final UUID ALICE = UUID.fromString("00000000-0000-0000-0000-00000000a11c");
+
+    private static Violation reach(int count, boolean confirmed, double magnitude) {
+        return new Violation(CheckType.REACH_A, ALICE, "Alice", count, confirmed, 2.0, magnitude,
+                String.format("ray %.3f > 3.0", 3.0 + magnitude), 80_000_000L);
+    }
+
+    @Test
+    void survivesRestartAndFindsOfflinePlayerByName() throws IOException {
+        HistoryStore store = new HistoryStore(dir);
+        assertEquals(0, store.load(new ArrayList<>()));
+        store.record(reach(1, false, 0.21), 1000L);
+        store.record(reach(2, true, 0.47), 2000L);
+        store.recordBan(ALICE, "Alice", "ReachA", 3000L);
+        assertTrue(store.flush(3000L, 0L).isEmpty());
+
+        HistoryStore restarted = new HistoryStore(dir);
+        assertEquals(1, restarted.load(new ArrayList<>()));
+        PlayerHistory h = restarted.find("aLiCe");
+        assertNotNull(h);
+        assertEquals("Alice", h.name());
+        assertEquals(2, h.failed());
+        assertEquals(1, h.confirmed());
+        assertEquals(1, h.bans());
+        assertEquals(1000L, h.firstMillis());
+        assertEquals(3000L, h.lastMillis());
+        Map.Entry<String, PlayerHistory.CheckStat> stat = h.checks().get(0);
+        assertEquals("ReachA", stat.getKey());
+        assertEquals(2, stat.getValue().failed);
+        assertEquals(2, stat.getValue().maxCount);
+        assertEquals(0.47, stat.getValue().maxMagnitude, 1e-12);
+        List<PlayerHistory.Entry> recent = h.recent();
+        assertEquals(3, recent.size());
+        assertTrue(recent.get(0).ban(), "newest first");
+        assertEquals("ray 3.470 > 3.0", recent.get(1).detail);
+        assertEquals(0.47, recent.get(1).magnitude, 1e-6);
+        assertEquals(80, recent.get(1).pingMs);
+        assertEquals(h.name(), restarted.find(ALICE).name());
+        assertNull(restarted.find("Bob"));
+    }
+
+    @Test
+    void keepsOnlyTheNewestEntries() throws IOException {
+        HistoryStore store = new HistoryStore(dir);
+        store.load(new ArrayList<>());
+        int n = PlayerHistory.RECENT + 7;
+        for (int i = 1; i <= n; i++) {
+            store.record(reach(i, false, 0.1), i);
+        }
+        store.flush(n, 0L);
+        HistoryStore restarted = new HistoryStore(dir);
+        restarted.load(new ArrayList<>());
+        PlayerHistory h = restarted.find(ALICE);
+        assertEquals(n, h.failed(), "totals count everything");
+        assertEquals(PlayerHistory.RECENT, h.recent().size());
+        assertEquals(n, h.recent().get(0).count);
+        assertEquals(n - PlayerHistory.RECENT + 1, h.recent().get(PlayerHistory.RECENT - 1).count);
+    }
+
+    @Test
+    void purgeDeletesOldPlayers() throws IOException {
+        HistoryStore store = new HistoryStore(dir);
+        store.load(new ArrayList<>());
+        store.record(reach(1, false, 0.1), 1000L);
+        store.flush(1000L, 0L);
+        assertEquals(1, store.purge(5000L));
+        assertNull(store.find("Alice"));
+        assertEquals(0, store.size());
+        assertFalse(new File(dir, ALICE + HistoryStore.SUFFIX).exists());
+    }
+
+    @Test
+    void renameMovesTheIndex() throws IOException {
+        HistoryStore store = new HistoryStore(dir);
+        store.load(new ArrayList<>());
+        store.record(reach(1, false, 0.1), 1000L);
+        store.record(new Violation(CheckType.TIMER_A, ALICE, "Alicia", 1, false, 1, 0.02, "fast", -1), 2000L);
+        assertNull(store.find("Alice"));
+        assertEquals("Alicia", store.find("alicia").name());
+        assertEquals(-1, store.find("alicia").recent().get(0).pingMs);
+    }
+
+    @Test
+    void ignoresBrokenFiles() throws IOException {
+        java.nio.file.Files.write(new File(dir, "junk" + HistoryStore.SUFFIX).toPath(), new byte[]{1, 2, 3});
+        List<String> problems = new ArrayList<>();
+        HistoryStore store = new HistoryStore(dir);
+        assertEquals(0, store.load(problems));
+        assertEquals(1, problems.size());
+    }
+}

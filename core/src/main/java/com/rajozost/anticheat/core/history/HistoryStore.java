@@ -1,0 +1,275 @@
+package com.rajozost.anticheat.core.history;
+
+import com.rajozost.anticheat.core.check.Violation;
+
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * Violation history on disk: one small file per flagged player ({@code <uuid>.achist}) and an in-memory index (name,
+ * last flag, totals) of every file, so lookups work for offline players. Violations go to a cached
+ * {@link PlayerHistory} that {@link #flush()} writes later; the cache is bounded and drops clean, idle players.
+ * Files whose last flag is older than the retention are deleted by {@link #purge}. Not thread-safe: every method
+ * must run on the one thread that owns the store (never the main thread, it does file IO).
+ */
+public final class HistoryStore {
+
+    static final String SUFFIX = ".achist";
+    /** Cached players beyond this are written and dropped, least recently used first. */
+    static final int CACHE_MAX = 256;
+
+    /** One indexed player, without checks and entries. */
+    public static final class Summary {
+        public final UUID player;
+        public final String name;
+        public final long lastMillis;
+        public final long failed;
+        public final long confirmed;
+        public final int bans;
+
+        Summary(PlayerHistory h) {
+            player = h.player;
+            name = h.name;
+            lastMillis = h.lastMillis;
+            failed = h.failed;
+            confirmed = h.confirmed;
+            bans = h.bans;
+        }
+    }
+
+    private final File dir;
+    private final Map<UUID, Summary> index = new HashMap<>();
+    private final Map<String, UUID> byName = new HashMap<>();
+    /** Access order: the eldest is the least recently used. */
+    private final LinkedHashMap<UUID, PlayerHistory> cache = new LinkedHashMap<>(64, 0.75f, true);
+    private final Map<UUID, Long> touched = new HashMap<>();
+    private final Set<UUID> dirty = new HashSet<>();
+
+    public HistoryStore(File dir) {
+        this.dir = dir;
+    }
+
+    /** Builds the index from the files' headers. Returns the number of players, or -1 if the folder is unusable. */
+    public int load(List<String> problems) {
+        if (!dir.isDirectory() && !dir.mkdirs()) {
+            problems.add("cannot create " + dir);
+            return -1;
+        }
+        File[] files = dir.listFiles((d, n) -> n.endsWith(SUFFIX));
+        if (files == null) {
+            return 0;
+        }
+        for (File f : files) {
+            try (DataInputStream in = new DataInputStream(new BufferedInputStream(new FileInputStream(f), 512))) {
+                index(PlayerHistory.readHeader(in));
+            } catch (IOException e) {
+                problems.add(f.getName() + ": " + e.getMessage());
+            }
+        }
+        return index.size();
+    }
+
+    public void record(Violation v, long millis) {
+        PlayerHistory h = loadOrCreate(v.player, v.playerName);
+        h.record(millis, v.playerName, v.check.id(), v.count, v.confirmed, v.magnitude,
+                v.pingNanos < 0 ? -1 : (int) Math.min(Integer.MAX_VALUE, v.pingNanos / 1_000_000L), v.detail);
+        changed(h, millis);
+    }
+
+    public void recordBan(UUID player, String name, String reason, long millis) {
+        PlayerHistory h = loadOrCreate(player, name);
+        h.recordBan(millis, name, reason);
+        changed(h, millis);
+    }
+
+    private void changed(PlayerHistory h, long millis) {
+        dirty.add(h.player);
+        touched.put(h.player, millis);
+        index(h);
+    }
+
+    private void index(PlayerHistory h) {
+        Summary old = index.put(h.player, new Summary(h));
+        if (old != null && !old.name.equalsIgnoreCase(h.name)) {
+            byName.remove(old.name.toLowerCase(Locale.ROOT), h.player);
+        }
+        byName.put(h.name.toLowerCase(Locale.ROOT), h.player);
+    }
+
+    /** Copy of a player's history by name (any case) or UUID, or null if never flagged (or the file is unreadable). */
+    public PlayerHistory find(String nameOrUuid) throws IOException {
+        UUID id = byName.get(nameOrUuid.toLowerCase(Locale.ROOT));
+        if (id == null) {
+            try {
+                id = UUID.fromString(nameOrUuid);
+            } catch (IllegalArgumentException e) {
+                return null;
+            }
+        }
+        return find(id);
+    }
+
+    public PlayerHistory find(UUID id) throws IOException {
+        PlayerHistory h = cache.get(id);
+        if (h == null) {
+            if (!index.containsKey(id)) {
+                return null;
+            }
+            h = readFile(id);
+        }
+        return h.copy();
+    }
+
+    /** Indexed players, most recently flagged first. */
+    public List<Summary> recent(int limit) {
+        List<Summary> all = new ArrayList<>(index.values());
+        all.sort((a, b) -> Long.compare(b.lastMillis, a.lastMillis));
+        return all.size() <= limit ? all : new ArrayList<>(all.subList(0, limit));
+    }
+
+    /** Names starting with {@code prefix} (any case), for tab completion. */
+    public List<String> names(String prefix, int limit) {
+        String p = prefix.toLowerCase(Locale.ROOT);
+        List<String> out = new ArrayList<>();
+        for (Summary s : index.values()) {
+            if (out.size() >= limit) {
+                break;
+            }
+            if (s.name.toLowerCase(Locale.ROOT).startsWith(p)) {
+                out.add(s.name);
+            }
+        }
+        return out;
+    }
+
+    public int size() {
+        return index.size();
+    }
+
+    /** Writes every changed player; drops clean players idle for {@code idleMillis}. Returns failures. */
+    public List<String> flush(long now, long idleMillis) {
+        List<String> problems = new ArrayList<>();
+        for (Iterator<UUID> it = dirty.iterator(); it.hasNext(); ) {
+            UUID id = it.next();
+            try {
+                writeFile(cache.get(id));
+                it.remove();
+            } catch (IOException e) {
+                problems.add(id + ": " + e.getMessage());
+            }
+        }
+        for (Iterator<Map.Entry<UUID, PlayerHistory>> it = cache.entrySet().iterator(); it.hasNext(); ) {
+            UUID id = it.next().getKey();
+            Long t = touched.get(id);
+            if (!dirty.contains(id) && (t == null || now - t >= idleMillis)) {
+                it.remove();
+                touched.remove(id);
+            }
+        }
+        return problems;
+    }
+
+    /** Deletes players whose last flag is before {@code cutoffMillis}. Returns how many were removed. */
+    public int purge(long cutoffMillis) {
+        int removed = 0;
+        for (Iterator<Summary> it = index.values().iterator(); it.hasNext(); ) {
+            Summary s = it.next();
+            if (s.lastMillis >= cutoffMillis) {
+                continue;
+            }
+            it.remove();
+            byName.remove(s.name.toLowerCase(Locale.ROOT), s.player);
+            cache.remove(s.player);
+            dirty.remove(s.player);
+            touched.remove(s.player);
+            if (file(s.player).delete()) {
+                removed++;
+            }
+        }
+        return removed;
+    }
+
+    private PlayerHistory loadOrCreate(UUID id, String name) {
+        PlayerHistory h = cache.get(id);
+        if (h != null) {
+            return h;
+        }
+        if (index.containsKey(id)) {
+            try {
+                h = readFile(id);
+            } catch (IOException e) {
+                h = null; // A broken file is replaced by a fresh history.
+            }
+        }
+        if (h == null) {
+            h = new PlayerHistory(id, name);
+            cache.put(id, h);
+        }
+        evictOverflow();
+        return h;
+    }
+
+    private void evictOverflow() {
+        for (Iterator<Map.Entry<UUID, PlayerHistory>> it = cache.entrySet().iterator();
+             it.hasNext() && cache.size() > CACHE_MAX; ) {
+            Map.Entry<UUID, PlayerHistory> e = it.next();
+            if (dirty.contains(e.getKey())) {
+                try {
+                    writeFile(e.getValue());
+                    dirty.remove(e.getKey());
+                } catch (IOException ex) {
+                    continue; // Kept; the next flush retries.
+                }
+            }
+            it.remove();
+            touched.remove(e.getKey());
+        }
+    }
+
+    private PlayerHistory readFile(UUID id) throws IOException {
+        PlayerHistory h;
+        try (DataInputStream in = new DataInputStream(new BufferedInputStream(new FileInputStream(file(id))))) {
+            h = PlayerHistory.read(in);
+        }
+        cache.put(id, h);
+        evictOverflow();
+        return h;
+    }
+
+    private void writeFile(PlayerHistory h) throws IOException {
+        File target = file(h.player);
+        File tmp = new File(dir, h.player + SUFFIX + ".tmp");
+        try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(new FileOutputStream(tmp)))) {
+            h.write(out);
+        }
+        try {
+            Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE);
+        } catch (AtomicMoveNotSupportedException e) {
+            Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
+    private File file(UUID id) {
+        return new File(dir, id + SUFFIX);
+    }
+}

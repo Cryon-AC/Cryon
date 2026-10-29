@@ -70,5 +70,6 @@ Ikke checks, men i `main`:
 | Sværd-block-fix | #20 | Merged | Mangler traces |
 | Annullér lag-slag (`mitigation.cancel-lagged-hits`, standard fra) | #55 | Merged | Replay: 0 legit-slag droppet i 224 traces; 5-385 slag droppet pr. Backtrack/FakeLag/LagRange-trace. Mangler live-test |
 | Auto-ban (ban-VL pr. check, standard fra), annullér slag og setback ved bekræftet snyd (standard til) | (denne PR) | PR | Kun bekræftede overtrædelser; corpus: 0 bekræftede på legit. Mangler live-test |
+| Violation-historik + `/ac lookup <spiller>` og Spillere-side i menuen (også offline) | (denne PR) | PR | Unit-tests; mangler live-test |
 
 Ikke startet (fra trace-listen, del B "movement og blokke"): Step, NoFall m.fl. (Fly i egen tråd).

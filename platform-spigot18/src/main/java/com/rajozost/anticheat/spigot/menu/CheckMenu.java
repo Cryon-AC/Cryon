@@ -4,7 +4,10 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.shield.ShieldOption;
+import com.rajozost.anticheat.core.history.HistoryStore;
+import com.rajozost.anticheat.core.history.PlayerHistory;
 import com.rajozost.anticheat.spigot.CheckService;
+import com.rajozost.anticheat.spigot.HistoryText;
 import com.rajozost.anticheat.spigot.Punishments;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
@@ -42,7 +45,8 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * {@code /ac menu}: chest GUI over {@link CheckService} (design §5.J). Every page has a red top row with a book (or
  * the family icon) explaining the page and a grey bottom row with the back arrow. Main page: detections, info,
- * settings. Detections: one icon per family (planned families greyed out) plus bulk actions for all checks. A family
+ * settings, players (stored history, also offline; loaded off the main thread by {@code HistoryService}).
+ * Detections: one icon per family (planned families greyed out) plus bulk actions for all checks. A family
  * page has a column per sub-check (info with sensitivity and ban-VL, enabled, alerts, mitigation). Settings hold hit
  * cancelling, setbacks, auto-ban, the ban command and the alert cooldown; Anti-ESP has one toggle per shield option. Runs
  * on the main thread only and never touches check state: every change goes through {@link CheckService}, which saves
@@ -65,6 +69,8 @@ public final class CheckMenu implements Listener {
     private final Map<String, List<CheckType>> families = new LinkedHashMap<>();
     /** Players whose next chat message is the new ban command. Written from the async chat thread. */
     private final Set<UUID> awaitingBanCommand = ConcurrentHashMap.newKeySet();
+    /** Players whose next chat message is a player name to look up. Written from the async chat thread. */
+    private final Set<UUID> awaitingLookup = ConcurrentHashMap.newKeySet();
     private final long startedAt = System.currentTimeMillis();
     private BukkitTask refresher;
 
@@ -106,6 +112,7 @@ public final class CheckMenu implements Listener {
             }
         }
         awaitingBanCommand.clear();
+        awaitingLookup.clear();
     }
 
     public void open(Player player) {
@@ -114,12 +121,16 @@ public final class CheckMenu implements Listener {
 
     // ---- pages ----------------------------------------------------------------------------------------------------
 
-    private enum Kind { MAIN, DETECTIONS, BULK, FAMILY, SETTINGS, SHIELD }
+    private enum Kind { MAIN, DETECTIONS, BULK, FAMILY, SETTINGS, SHIELD, PLAYERS, PLAYER }
 
     private static final class Page implements InventoryHolder {
         final Kind kind;
         final String family;
         Inventory inventory;
+        /** PLAYERS: most recently flagged players, null while loading. */
+        List<HistoryStore.Summary> players;
+        /** PLAYER: the history shown. */
+        PlayerHistory history;
 
         Page(Kind kind, String family) {
             this.kind = kind;
@@ -205,8 +216,17 @@ public final class CheckMenu implements Listener {
 
     private static final int SHIELD_FIRST = 19;
 
+    private static final int MAIN_PLAYERS = 31;
+    private static final int PLAYERS_FIRST = 9;
+    private static final int PLAYERS_COUNT = 36;
+    private static final int PLAYERS_SEARCH = 49;
+    private static final int PLAYER_CHECKS = 9;
+    private static final int PLAYER_RECENT = 27;
+    private static final int PLAYER_SLOTS = 18;
+
     private void show(Player player, Page page) {
-        int size = page.kind == Kind.DETECTIONS || page.kind == Kind.FAMILY ? 54 : 45;
+        int size = page.kind == Kind.DETECTIONS || page.kind == Kind.FAMILY || page.kind == Kind.PLAYERS
+                || page.kind == Kind.PLAYER ? 54 : 45;
         String title;
         switch (page.kind) {
             case MAIN:
@@ -223,6 +243,12 @@ public final class CheckMenu implements Listener {
                 break;
             case SHIELD:
                 title = "AntiCheat: Anti-ESP";
+                break;
+            case PLAYERS:
+                title = "AntiCheat: Spillere";
+                break;
+            case PLAYER:
+                title = "AntiCheat: " + page.history.name();
                 break;
             default:
                 title = "AntiCheat: " + page.family;
@@ -260,6 +286,12 @@ public final class CheckMenu implements Listener {
             case SHIELD:
                 renderShield(inv);
                 break;
+            case PLAYERS:
+                renderPlayers(inv, page);
+                break;
+            case PLAYER:
+                renderPlayer(inv, page.history);
+                break;
             default:
                 renderSettings(inv);
                 break;
@@ -293,6 +325,81 @@ public final class CheckMenu implements Listener {
         inv.setItem(MAIN_SETTINGS, button(Material.REDSTONE_COMPARATOR, 0, "Indstillinger", "Auto-ban,"
                 + " ban-kommando, alert-cooldown og annullering af umulige slag.", "Klik for at åbne",
                 stat("Auto-ban", onOff(checks.autoBan()))));
+        inv.setItem(MAIN_PLAYERS, button(Material.SKULL_ITEM, 3, "Spillere", "Hvad spillere er blevet flagget for,"
+                + " også når de er offline. Gemmes i " + checks.history().retentionDays() + " dage.",
+                "Klik for at åbne"));
+    }
+
+    private void renderPlayers(Inventory inv, Page page) {
+        inv.setItem(BOOK, button(Material.BOOK, 0, "Spillere", "De senest flaggede spillere, nyeste først. Klik"
+                + " på en spiller for checks og seneste flag. Samme som /ac lookup <spiller>.", null));
+        inv.setItem(PLAYERS_SEARCH, button(Material.COMPASS, 0, "Søg", "Slå en spiller op ved navn.",
+                "Klik: skriv navnet i chatten"));
+        if (page.players == null) {
+            inv.setItem(22, button(Material.WATCH, 0, "Henter...", null, null));
+            return;
+        }
+        if (page.players.isEmpty()) {
+            inv.setItem(22, button(Material.EMPTY_MAP, 0, "Ingen flag endnu", "Ingen spillere er blevet flagget.",
+                    null));
+            return;
+        }
+        for (int i = 0; i < page.players.size() && i < PLAYERS_COUNT; i++) {
+            HistoryStore.Summary p = page.players.get(i);
+            boolean online = Bukkit.getPlayer(p.player) != null;
+            inv.setItem(PLAYERS_FIRST + i, glow(item(Material.SKULL_ITEM, 3, (p.confirmed > 0 ? ChatColor.RED
+                    : ChatColor.GOLD) + p.name, lore(null, "Klik for at åbne",
+                    stat("Status", online ? ChatColor.GREEN + "online" : ChatColor.GRAY + "offline"),
+                    stat("Seneste flag", HistoryText.ago(p.lastMillis)),
+                    stat("Fejlede", String.valueOf(p.failed)),
+                    stat("Bekræftede", String.valueOf(p.confirmed)),
+                    stat("Bans", String.valueOf(p.bans)))), p.bans > 0));
+        }
+    }
+
+    private void renderPlayer(Inventory inv, PlayerHistory h) {
+        boolean online = Bukkit.getPlayer(h.player) != null;
+        inv.setItem(BOOK, item(Material.SKULL_ITEM, 3, ChatColor.RED.toString() + ChatColor.BOLD + h.name(), lore(
+                null, null,
+                stat("Status", online ? ChatColor.GREEN + "online" : ChatColor.GRAY + "offline"),
+                ChatColor.DARK_GRAY + h.player.toString(),
+                stat("Første flag", HistoryText.date(h.firstMillis())),
+                stat("Seneste flag", HistoryText.date(h.lastMillis())),
+                stat("Fejlede", String.valueOf(h.failed())),
+                stat("Bekræftede", String.valueOf(h.confirmed())),
+                stat("Bans", String.valueOf(h.bans())))));
+        List<Map.Entry<String, PlayerHistory.CheckStat>> stats = h.checks();
+        for (int i = 0; i < stats.size() && i < PLAYER_SLOTS; i++) {
+            String id = stats.get(i).getKey();
+            PlayerHistory.CheckStat s = stats.get(i).getValue();
+            CheckType type = CheckType.byId(id);
+            inv.setItem(PLAYER_CHECKS + i, glow(item(type == null ? Material.PAPER : familyIcon(type.family()), 0,
+                    (s.confirmed > 0 ? ChatColor.RED : ChatColor.GOLD).toString() + ChatColor.BOLD + id,
+                    lore(type == null ? null : description(type), null,
+                            stat("Fejlede", String.valueOf(s.failed)),
+                            stat("Bekræftede", String.valueOf(s.confirmed)),
+                            stat("Højeste VL", "x" + s.maxCount),
+                            stat("Længst over grænsen", String.format("+%.3f", s.maxMagnitude)),
+                            stat("Sidst", HistoryText.date(s.lastMillis)))), s.confirmed > 0));
+        }
+        List<PlayerHistory.Entry> recent = h.recent();
+        for (int i = 0; i < recent.size() && i < PLAYER_SLOTS; i++) {
+            PlayerHistory.Entry e = recent.get(i);
+            List<String> lines = new ArrayList<>();
+            lines.add(stat("Tid", HistoryText.date(e.millis)));
+            if (!e.ban()) {
+                lines.add(stat("VL", "x" + e.count + (e.confirmed ? ChatColor.RED + " bekræftet" : "")));
+                lines.add(stat("Over grænsen", String.format("+%.3f", e.magnitude)));
+                lines.add(stat("Ping", e.pingMs < 0 ? "-" : e.pingMs + " ms"));
+            }
+            lines.add(ChatColor.GRAY + (e.ban() ? "Grund:" : "Evidens:"));
+            for (String line : wrap(e.detail, WIDTH)) {
+                lines.add(ChatColor.WHITE + line);
+            }
+            inv.setItem(PLAYER_RECENT + i, item(e.ban() ? Material.BARRIER : e.confirmed ? Material.REDSTONE
+                    : Material.GLOWSTONE_DUST, 0, (e.ban() ? ChatColor.DARK_RED + "BAN" : (e.confirmed ? ChatColor.RED
+                    : ChatColor.GOLD) + e.check) + ChatColor.GRAY + " " + HistoryText.ago(e.millis), lines));
+        }
     }
 
     private void renderDetections(Inventory inv) {
@@ -511,8 +618,14 @@ public final class CheckMenu implements Listener {
         }
         Page page = (Page) top.getHolder();
         if (page.kind != Kind.MAIN && slot == top.getSize() - 1) {
-            Kind parent = page.kind == Kind.DETECTIONS || page.kind == Kind.SETTINGS ? Kind.MAIN : Kind.DETECTIONS;
-            later(() -> show(player, new Page(parent, null)));
+            if (page.kind == Kind.PLAYERS) {
+                later(() -> show(player, new Page(Kind.MAIN, null)));
+            } else if (page.kind == Kind.PLAYER) {
+                later(() -> openPlayers(player));
+            } else {
+                Kind parent = page.kind == Kind.DETECTIONS || page.kind == Kind.SETTINGS ? Kind.MAIN : Kind.DETECTIONS;
+                later(() -> show(player, new Page(parent, null)));
+            }
             return;
         }
         switch (page.kind) {
@@ -530,6 +643,11 @@ public final class CheckMenu implements Listener {
                 break;
             case SHIELD:
                 clickShield(player, slot);
+                break;
+            case PLAYERS:
+                clickPlayers(player, page, slot);
+                break;
+            case PLAYER:
                 break;
             default:
                 clickSettings(player, slot, event.getClick());
@@ -550,7 +668,54 @@ public final class CheckMenu implements Listener {
             later(() -> show(player, new Page(Kind.DETECTIONS, null)));
         } else if (slot == MAIN_SETTINGS) {
             later(() -> show(player, new Page(Kind.SETTINGS, null)));
+        } else if (slot == MAIN_PLAYERS) {
+            later(() -> openPlayers(player));
         }
+    }
+
+    /** Opens the players page at once and fills it when the history thread answers. */
+    private void openPlayers(Player player) {
+        Page page = new Page(Kind.PLAYERS, null);
+        show(player, page);
+        checks.history().recent(PLAYERS_COUNT, list -> {
+            page.players = list;
+            if (player.getOpenInventory().getTopInventory().getHolder() == page) {
+                render(page);
+            }
+        });
+    }
+
+    private void openPlayer(Player player, String nameOrUuid) {
+        checks.history().find(nameOrUuid, h -> {
+            if (!player.isOnline()) {
+                return;
+            }
+            if (h == null) {
+                player.sendMessage(prefix() + "Ingen detections gemt for " + ChatColor.WHITE + nameOrUuid
+                        + ChatColor.GRAY + ".");
+                return;
+            }
+            Page page = new Page(Kind.PLAYER, null);
+            page.history = h;
+            show(player, page);
+        });
+    }
+
+    private void clickPlayers(Player player, Page page, int slot) {
+        if (slot == PLAYERS_SEARCH) {
+            awaitingLookup.add(player.getUniqueId());
+            awaitingBanCommand.remove(player.getUniqueId());
+            later(player::closeInventory);
+            player.sendMessage(prefix() + "Skriv spillerens navn i chatten, eller " + ChatColor.WHITE + "cancel"
+                    + ChatColor.GRAY + ".");
+            return;
+        }
+        int index = slot - PLAYERS_FIRST;
+        if (page.players == null || index < 0 || index >= PLAYERS_COUNT || index >= page.players.size()) {
+            return;
+        }
+        UUID id = page.players.get(index).player;
+        openPlayer(player, id.toString());
     }
 
     private void clickDetections(Player player, int slot, ClickType click) {
@@ -741,6 +906,7 @@ public final class CheckMenu implements Listener {
                     break;
                 }
                 awaitingBanCommand.add(player.getUniqueId());
+                awaitingLookup.remove(player.getUniqueId());
                 later(player::closeInventory);
                 player.sendMessage(prefix() + "Skriv den nye ban-kommando i chatten (uden /), eller "
                         + ChatColor.WHITE + "cancel" + ChatColor.GRAY + ".");
@@ -765,6 +931,23 @@ public final class CheckMenu implements Listener {
     @EventHandler(priority = EventPriority.LOWEST)
     public void onChat(AsyncPlayerChatEvent event) {
         UUID id = event.getPlayer().getUniqueId();
+        if (awaitingLookup.remove(id)) {
+            event.setCancelled(true);
+            String name = event.getMessage().trim();
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                Player player = Bukkit.getPlayer(id);
+                if (player == null || !player.hasPermission(PERMISSION)) {
+                    return;
+                }
+                if (name.isEmpty() || name.equalsIgnoreCase("cancel")) {
+                    openPlayers(player);
+                    return;
+                }
+                Player online = Bukkit.getPlayerExact(name);
+                openPlayer(player, online != null ? online.getUniqueId().toString() : name);
+            });
+            return;
+        }
         if (!awaitingBanCommand.remove(id)) {
             return;
         }
@@ -792,6 +975,7 @@ public final class CheckMenu implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         awaitingBanCommand.remove(event.getPlayer().getUniqueId());
+        awaitingLookup.remove(event.getPlayer().getUniqueId());
     }
 
     // ---- texts ----------------------------------------------------------------------------------------------------
