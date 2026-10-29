@@ -46,7 +46,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * {@code /ac menu}: chest GUI over {@link CheckService} (design §5.J). Every page has a red top row with a book (or
  * the family icon) explaining the page and a grey bottom row with the back arrow. Main page: detections, info,
  * settings, players (stored history, also offline; loaded off the main thread by {@code HistoryService}).
- * Detections: one icon per family (planned families greyed out) plus bulk actions for all checks. A family
+ * Detections: one icon per category (Combat, Movement, Lag, Spiller) plus bulk actions for all checks; a category
+ * page has one icon per family (planned families greyed out). A family
  * page has a column per sub-check (info with sensitivity and ban-VL, enabled, alerts, mitigation). Settings hold hit
  * cancelling, setbacks, auto-ban, the ban command and the alert cooldown; Anti-ESP has one toggle per shield option. Runs
  * on the main thread only and never touches check state: every change goes through {@link CheckService}, which saves
@@ -121,11 +122,13 @@ public final class CheckMenu implements Listener {
 
     // ---- pages ----------------------------------------------------------------------------------------------------
 
-    private enum Kind { MAIN, DETECTIONS, BULK, FAMILY, SETTINGS, SHIELD, PLAYERS, PLAYER }
+    private enum Kind { MAIN, DETECTIONS, CATEGORY, BULK, FAMILY, SETTINGS, SHIELD, PLAYERS, PLAYER }
 
     private static final class Page implements InventoryHolder {
         final Kind kind;
         final String family;
+        /** CATEGORY: the category shown. */
+        final Category category;
         Inventory inventory;
         /** PLAYERS: most recently flagged players, null while loading. */
         List<HistoryStore.Summary> players;
@@ -133,8 +136,13 @@ public final class CheckMenu implements Listener {
         PlayerHistory history;
 
         Page(Kind kind, String family) {
+            this(kind, family, null);
+        }
+
+        Page(Kind kind, String family, Category category) {
             this.kind = kind;
             this.family = family;
+            this.category = category;
         }
 
         @Override
@@ -143,7 +151,7 @@ public final class CheckMenu implements Listener {
         }
     }
 
-    /** A tile on the detections page: a check family, a planned family, or Anti-ESP. */
+    /** A tile on a category page: a check family, a planned family, or Anti-ESP. */
     private static final class Tile {
         final String family;
         final Material icon;
@@ -158,32 +166,72 @@ public final class CheckMenu implements Listener {
         }
     }
 
-    private static final String SHIELD_TILE = "Anti-ESP";
-    private static final Map<Integer, Tile> TILES = new LinkedHashMap<>();
+    /** A group of families on the detections page, like the Combat/Movement/Player split of the big anticheats. */
+    private static final class Category {
+        final String name;
+        final Material icon;
+        final int data;
+        final String text;
+        final int slot;
+        /** Tiles by slot on the category page. */
+        final Map<Integer, Tile> tiles = new LinkedHashMap<>();
 
-    static {
-        TILES.put(9, new Tile("Fly", Material.FEATHER, 0, null));
-        TILES.put(10, new Tile("Speed", Material.DIAMOND_BOOTS, 0, null));
-        TILES.put(11, new Tile("Velocity", Material.SLIME_BALL, 0, null));
-        TILES.put(12, new Tile("Timer", Material.WATCH, 0, null));
-        TILES.put(13, new Tile("FastBreak", Material.GOLD_PICKAXE, 0, null));
-        TILES.put(14, new Tile(SHIELD_TILE, Material.EYE_OF_ENDER, 0, null));
-        TILES.put(15, new Tile("KeepSprint", Material.SUGAR, 0, null));
-        TILES.put(16, new Tile("Backtrack", Material.COMPASS, 0, null));
-        TILES.put(17, new Tile("Wall", Material.BRICK, 0, null));
-        TILES.put(18, new Tile("Blink", Material.ENDER_PEARL, 0, null));
-        TILES.put(19, new Tile("NoSlow", Material.COOKED_BEEF, 0, null));
-        TILES.put(20, new Tile("FakeLag", Material.REDSTONE_LAMP_OFF, 0, null));
-        TILES.put(21, new Tile("KillAura", Material.BLAZE_ROD, 0, null));
-        TILES.put(22, new Tile("Hitbox", Material.ARROW, 0, null));
-        TILES.put(23, new Tile("Reach", Material.DIAMOND_SWORD, 0, null));
-        TILES.put(24, new Tile("Criticals", Material.NETHER_STAR, 0, null));
-        TILES.put(25, new Tile("InventoryWalk", Material.CHEST, 0, null));
-        TILES.put(30, new Tile("AutoClicker", Material.GOLD_SWORD, 0, null));
-        TILES.put(31, new Tile("KnockbackDelay", Material.STICK, 0, null));
-        TILES.put(32, new Tile("KnockbackDisplace", Material.FISHING_ROD, 0, null));
-        TILES.put(33, new Tile("PingSpoof", Material.NAME_TAG, 0, null));
-        TILES.put(34, new Tile("BadPackets", Material.PAPER, 0, null));
+        Category(String name, Material icon, int data, String text, int slot, Tile... tiles) {
+            this.name = name;
+            this.icon = icon;
+            this.data = data;
+            this.text = text;
+            this.slot = slot;
+            int[] slots = tileSlots(tiles.length);
+            for (int i = 0; i < tiles.length; i++) {
+                this.tiles.put(slots[i], tiles[i]);
+            }
+        }
+    }
+
+    private static final String SHIELD_TILE = "Anti-ESP";
+    private static final List<Category> CATEGORIES = Arrays.asList(
+            new Category("Combat", Material.IRON_SWORD, 0, "Slag, sigte, klik og knockback.", 19,
+                    new Tile("Reach", Material.DIAMOND_SWORD, 0, null),
+                    new Tile("Hitbox", Material.ARROW, 0, null),
+                    new Tile("KillAura", Material.BLAZE_ROD, 0, null),
+                    new Tile("Wall", Material.BRICK, 0, null),
+                    new Tile("Criticals", Material.NETHER_STAR, 0, null),
+                    new Tile("AutoClicker", Material.GOLD_SWORD, 0, null),
+                    new Tile("Velocity", Material.SLIME_BALL, 0, null),
+                    new Tile("KeepSprint", Material.SUGAR, 0, null),
+                    new Tile("KnockbackDelay", Material.STICK, 0, null),
+                    new Tile("KnockbackDisplace", Material.FISHING_ROD, 0, null)),
+            new Category("Movement", Material.LEATHER_BOOTS, 0, "Bevægelse mod vanilla-fysikken.", 21,
+                    new Tile("Fly", Material.FEATHER, 0, null),
+                    new Tile("Speed", Material.DIAMOND_BOOTS, 0, null),
+                    new Tile("NoSlow", Material.COOKED_BEEF, 0, null),
+                    new Tile("InventoryWalk", Material.CHEST, 0, null)),
+            new Category("Lag", Material.REDSTONE_TORCH_ON, 0, "Pakketiming: timer, tilbageholdte pakker og"
+                    + " falsk ping.", 23,
+                    new Tile("Timer", Material.WATCH, 0, null),
+                    new Tile("Backtrack", Material.COMPASS, 0, null),
+                    new Tile("FakeLag", Material.REDSTONE_LAMP_OFF, 0, null),
+                    new Tile("Blink", Material.ENDER_PEARL, 0, null),
+                    new Tile("PingSpoof", Material.NAME_TAG, 0, null)),
+            new Category("Spiller", Material.ARMOR_STAND, 0, "Blokke, ugyldige pakker og Anti-ESP.", 25,
+                    new Tile("FastBreak", Material.GOLD_PICKAXE, 0, null),
+                    new Tile("BadPackets", Material.PAPER, 0, null),
+                    new Tile(SHIELD_TILE, Material.EYE_OF_ENDER, 0, null)));
+
+    /** Slots for n tiles on a 45-slot category page: up to 7 per row, rows and columns centred. */
+    private static int[] tileSlots(int n) {
+        int[] result = new int[n];
+        int rows = (n + 6) / 7;
+        int perRow = (n + rows - 1) / rows;
+        int[] rowIndex = rows == 1 ? new int[] {2} : rows == 2 ? new int[] {1, 3} : new int[] {1, 2, 3};
+        for (int r = 0, i = 0; r < rows; r++) {
+            int[] cols = columns(Math.min(perRow, n - i));
+            for (int c : cols) {
+                result[i++] = rowIndex[r] * 9 + c;
+            }
+        }
+        return result;
     }
 
     // Shared frame: red top row with the page's book at 4, grey bottom row with the back arrow in the last slot.
@@ -192,7 +240,7 @@ public final class CheckMenu implements Listener {
     private static final int MAIN_DETECTIONS = 19;
     private static final int MAIN_INFO = 22;
     private static final int MAIN_SETTINGS = 25;
-    private static final int DETECTIONS_BULK = 40;
+    private static final int DETECTIONS_BULK = 31;
 
     private static final int BULK_STRICT = 10;
     private static final int BULK_NORMAL = 12;
@@ -225,7 +273,7 @@ public final class CheckMenu implements Listener {
     private static final int PLAYER_SLOTS = 18;
 
     private void show(Player player, Page page) {
-        int size = page.kind == Kind.DETECTIONS || page.kind == Kind.FAMILY || page.kind == Kind.PLAYERS
+        int size = page.kind == Kind.FAMILY || page.kind == Kind.PLAYERS
                 || page.kind == Kind.PLAYER ? 54 : 45;
         String title;
         switch (page.kind) {
@@ -234,6 +282,9 @@ public final class CheckMenu implements Listener {
                 break;
             case DETECTIONS:
                 title = "AntiCheat: Detections";
+                break;
+            case CATEGORY:
+                title = "AntiCheat: " + page.category.name;
                 break;
             case BULK:
                 title = "AntiCheat: Alle detections";
@@ -276,6 +327,9 @@ public final class CheckMenu implements Listener {
                 break;
             case DETECTIONS:
                 renderDetections(inv);
+                break;
+            case CATEGORY:
+                renderCategory(inv, page.category);
                 break;
             case BULK:
                 renderBulk(inv);
@@ -403,10 +457,45 @@ public final class CheckMenu implements Listener {
     }
 
     private void renderDetections(Inventory inv) {
-        inv.setItem(BOOK, button(Material.BOOK, 0, "Detections", "Alle detections. Grøn status er helt slået til,"
-                + " gul delvist, rød slået fra. Grå er ikke lavet endnu.", null));
+        inv.setItem(BOOK, button(Material.BOOK, 0, "Detections", "Alle detections delt i kategorier. Grøn status"
+                + " er helt slået til, gul delvist, rød slået fra.", null));
         CheckConfig cfg = checks.config();
-        for (Map.Entry<Integer, Tile> e : TILES.entrySet()) {
+        for (Category category : CATEGORIES) {
+            int on = 0;
+            int total = 0;
+            List<String> extra = new ArrayList<>();
+            for (Tile tile : category.tiles.values()) {
+                List<CheckType> types = families.get(tile.family);
+                if (tile.planned != null || types == null) {
+                    extra.add(ChatColor.DARK_GRAY + tile.family);
+                    continue;
+                }
+                int familyOn = 0;
+                for (CheckType type : types) {
+                    familyOn += cfg.get(type).enabled ? 1 : 0;
+                }
+                on += familyOn;
+                total += types.size();
+                ChatColor color = familyOn == types.size() ? ChatColor.GREEN : familyOn == 0 ? ChatColor.RED
+                        : ChatColor.YELLOW;
+                extra.add(color + tile.family + ChatColor.GRAY + "  " + familyOn + "/" + types.size());
+            }
+            ChatColor color = on == total ? ChatColor.GREEN : on == 0 ? ChatColor.RED : ChatColor.YELLOW;
+            extra.add(0, ChatColor.GRAY + "Status: " + color + on + "/" + total + " til");
+            extra.add("");
+            extra.add(bullet("Klik for at åbne"));
+            extra.add(bullet("Højreklik: slå hele kategorien " + (on > 0 ? "fra" : "til")));
+            inv.setItem(category.slot, glow(button(category.icon, category.data, category.name, category.text, null,
+                    extra.toArray(new String[0])), on > 0));
+        }
+        inv.setItem(DETECTIONS_BULK, button(Material.REDSTONE_COMPARATOR, 0, "Alle detections", "Skift følsomhed"
+                + " for alle checks på én gang, slå alle til/fra eller nulstil til standard.", "Klik for at åbne"));
+    }
+
+    private void renderCategory(Inventory inv, Category category) {
+        inv.setItem(BOOK, button(category.icon, category.data, category.name, category.text, null));
+        CheckConfig cfg = checks.config();
+        for (Map.Entry<Integer, Tile> e : category.tiles.entrySet()) {
             Tile tile = e.getValue();
             if (tile.planned != null) {
                 inv.setItem(e.getKey(), item(tile.icon, tile.data, ChatColor.DARK_GRAY.toString() + ChatColor.BOLD
@@ -443,8 +532,6 @@ public final class CheckMenu implements Listener {
             inv.setItem(e.getKey(), glow(button(tile.icon, tile.data, tile.family, familyText(tile.family), null,
                     extra.toArray(new String[0])), on > 0));
         }
-        inv.setItem(DETECTIONS_BULK, button(Material.REDSTONE_COMPARATOR, 0, "Alle detections", "Skift følsomhed"
-                + " for alle checks på én gang, slå alle til/fra eller nulstil til standard.", "Klik for at åbne"));
     }
 
     private void renderBulk(Inventory inv) {
@@ -622,6 +709,10 @@ public final class CheckMenu implements Listener {
                 later(() -> show(player, new Page(Kind.MAIN, null)));
             } else if (page.kind == Kind.PLAYER) {
                 later(() -> openPlayers(player));
+            } else if (page.kind == Kind.FAMILY || page.kind == Kind.SHIELD) {
+                Category category = categoryOf(page.kind == Kind.SHIELD ? SHIELD_TILE : page.family);
+                later(() -> show(player, category == null ? new Page(Kind.DETECTIONS, null)
+                        : new Page(Kind.CATEGORY, null, category)));
             } else {
                 Kind parent = page.kind == Kind.DETECTIONS || page.kind == Kind.SETTINGS ? Kind.MAIN : Kind.DETECTIONS;
                 later(() -> show(player, new Page(parent, null)));
@@ -634,6 +725,9 @@ public final class CheckMenu implements Listener {
                 break;
             case DETECTIONS:
                 clickDetections(player, slot, event.getClick());
+                break;
+            case CATEGORY:
+                clickCategory(player, page.category, slot, event.getClick());
                 break;
             case BULK:
                 clickBulk(player, slot, event.getClick());
@@ -723,7 +817,37 @@ public final class CheckMenu implements Listener {
             later(() -> show(player, new Page(Kind.BULK, null)));
             return;
         }
-        Tile tile = TILES.get(slot);
+        for (Category category : CATEGORIES) {
+            if (category.slot != slot) {
+                continue;
+            }
+            if (!click.isRightClick()) {
+                later(() -> show(player, new Page(Kind.CATEGORY, null, category)));
+                return;
+            }
+            List<CheckType> types = new ArrayList<>();
+            for (Tile tile : category.tiles.values()) {
+                List<CheckType> family = families.get(tile.family);
+                if (tile.planned == null && family != null) {
+                    types.addAll(family);
+                }
+            }
+            boolean anyOn = false;
+            for (CheckType type : types) {
+                anyOn |= checks.config().get(type).enabled;
+            }
+            Map<CheckType, CheckSettings> changed = new EnumMap<>(CheckType.class);
+            for (CheckType type : types) {
+                changed.put(type, checks.config().get(type).withEnabled(!anyOn));
+            }
+            checks.updateAll(changed, player.getName());
+            player.sendMessage(prefix() + category.name + " er nu " + onOff(!anyOn));
+            return;
+        }
+    }
+
+    private void clickCategory(Player player, Category category, int slot, ClickType click) {
+        Tile tile = category.tiles.get(slot);
         if (tile == null) {
             return;
         }
@@ -1165,12 +1289,26 @@ public final class CheckMenu implements Listener {
     }
 
     private static Material familyIcon(String family) {
-        for (Tile tile : TILES.values()) {
-            if (tile.family.equals(family)) {
-                return tile.icon;
+        Category category = categoryOf(family);
+        if (category != null) {
+            for (Tile tile : category.tiles.values()) {
+                if (tile.family.equals(family)) {
+                    return tile.icon;
+                }
             }
         }
         return Material.PAPER;
+    }
+
+    private static Category categoryOf(String family) {
+        for (Category category : CATEGORIES) {
+            for (Tile tile : category.tiles.values()) {
+                if (tile.family.equals(family)) {
+                    return category;
+                }
+            }
+        }
+        return null;
     }
 
     private static ItemStack toggle(String what, boolean on, String id) {
