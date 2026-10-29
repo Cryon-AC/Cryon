@@ -177,7 +177,7 @@ public final class CheckMenu implements Listener {
         TILES.put(21, new Tile("KillAura", Material.BLAZE_ROD, 0, null));
         TILES.put(22, new Tile("Hitbox", Material.ARROW, 0, null));
         TILES.put(23, new Tile("Reach", Material.DIAMOND_SWORD, 0, null));
-        TILES.put(24, new Tile("Criticals", Material.NETHER_STAR, 0, "Kritiske slag uden et rigtigt hop."));
+        TILES.put(24, new Tile("Criticals", Material.NETHER_STAR, 0, null));
         TILES.put(25, new Tile("InventoryWalk", Material.CHEST, 0, null));
         TILES.put(30, new Tile("AutoClicker", Material.GOLD_SWORD, 0, null));
         TILES.put(31, new Tile("KnockbackDelay", Material.STICK, 0, null));
@@ -999,6 +999,7 @@ public final class CheckMenu implements Listener {
         FAMILY_TEXT.put("NoSlow", "Bliver ikke sat ned i fart, mens et item bruges.");
         FAMILY_TEXT.put("KnockbackDelay", "Holder sin egen knockback tilbage.");
         FAMILY_TEXT.put("KnockbackDisplace", "Drejer yaw væk lige omkring slaget for at styre knockback.");
+        FAMILY_TEXT.put("Criticals", "Kritiske slag uden et rigtigt fald: falske pakker, langsom timer eller lag.");
         FAMILY_TEXT.put("FastBreak", "Bryder blokke hurtigere end hårdhed og værktøj tillader.");
         FAMILY_TEXT.put("Speed", "Bevæger sig vandret hurtigere eller i andre retninger, end tasterne kan.");
         FAMILY_TEXT.put("Fly", "Flyver, svæver eller hopper i luften mod vanilla-tyngdekraften.");
@@ -1037,6 +1038,10 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.KNOCKBACK_DELAY_B, "Holdt sin knockback lidt tilbage, hver gang.");
         CHECK_TEXT.put(CheckType.KNOCKBACK_DISPLACE_A, "Drejede yaw væk kun til slaget.");
         CHECK_TEXT.put(CheckType.KNOCKBACK_DISPLACE_B, "Holdt yaw drejet væk indtil slaget.");
+        CHECK_TEXT.put(CheckType.CRITICALS_A, "Positionspakke, en 1.8.9-klient ikke sender, ved et slag.");
+        CHECK_TEXT.put(CheckType.CRITICALS_B, "Tilbage i jordhøjde i luften uden at lande, ved et slag.");
+        CHECK_TEXT.put(CheckType.CRITICALS_C, "Klienten tikker langsommere på vej ned efter et hop under kamp.");
+        CHECK_TEXT.put(CheckType.CRITICALS_D, "Slag sendt, mens bevægelsen blev holdt tilbage i luften.");
         CHECK_TEXT.put(CheckType.FASTBREAK_A, "Brød en blok hurtigere end hårdhed og værktøj tillader.");
         CHECK_TEXT.put(CheckType.SPEED_A, "Flyttede sig længere i et tick, end tasterne og farten tillader.");
         CHECK_TEXT.put(CheckType.SPEED_B, "Tasterne skubbede i en retning, ingen tast-kombination giver.");
