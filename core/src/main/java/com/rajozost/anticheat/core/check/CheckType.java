@@ -85,7 +85,11 @@ public enum CheckType {
     /** A move in the air (or a takeoff or landing) that 1.8.9 gravity and collisions do not explain, in open air. */
     FLY_A("Fly", "A", "moved up or down against gravity"),
     /** On the ground according to its flying packet, with nothing under the feet that could hold it. */
-    FLY_B("Fly", "B", "claimed ground with nothing to stand on");
+    FLY_B("Fly", "B", "claimed ground with nothing to stand on"),
+    /** A keep-alive answered after a transaction the server wrote later than it (keep-alive answers held back). */
+    PINGSPOOF_A("PingSpoof", "A", "keep-alive answered after a later transaction"),
+    /** A keep-alive answer whose id the server never sent (made up, or answered twice). */
+    PINGSPOOF_B("PingSpoof", "B", "keep-alive answered that was never sent");
 
     private final String family;
     private final String letter;

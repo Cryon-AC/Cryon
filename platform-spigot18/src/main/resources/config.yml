@@ -346,6 +346,22 @@ checks:
     threshold: 2.5
     decay: 0.05
     margin: 0.0
+  # PingSpoofA: the 1.8.9 client answers a keep-alive the moment it reads it, before any transaction written after it,
+  # so a keep-alive answered after such a transaction was held back on purpose (ping spoof). Exact order, no timing:
+  # a failure adds 1-2, an answer in order removes `decay`. `margin` is unused. See docs/checks/pingspoof.md.
+  PingSpoofA:  # keep-alive answered after a later transaction
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+  # PingSpoofB: a keep-alive answer with an id the server never sent or that was already answered. A failure adds 2.
+  PingSpoofB:  # keep-alive answered that was never sent
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
 
 alerts:
   # Minimum time between two chat alerts for the same player and check; 0 = every failed attack is shown.

@@ -20,6 +20,7 @@ import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.fly.FlyChecks;
+import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
@@ -438,6 +439,10 @@ public final class CheckService implements ViolationSink {
         session.setFlyChecks(fly);
         session.context().addTickListener(fly);
         session.context().addMotionListener(fly);
+        // Order of keep-alive answers against transactions; O(1) per keep-alive answer.
+        PingSpoofChecks pingSpoof = new PingSpoofChecks(this::config, this);
+        session.setPingSpoofChecks(pingSpoof);
+        session.context().addKeepAliveListener(pingSpoof);
     }
 
     // ---- violations (network threads) ------------------------------------------------------------------------------

@@ -40,9 +40,14 @@ public final class LatencyTracker {
     private static final int KEEPALIVE_CAPACITY = 64;
     private final long[] keepAliveIds = new long[KEEPALIVE_CAPACITY];
     private final long[] keepAliveNanos = new long[KEEPALIVE_CAPACITY];
+    /** The last own transaction written before each pending keep-alive ({@link #sentSequence()} at its write). */
+    private final long[] keepAliveSeqs = new long[KEEPALIVE_CAPACITY];
     private int keepAliveHead;
     private int keepAliveSize;
     private long lastKeepAliveRttNanos = -1;
+    private long lastKeepAliveSequence = -1;
+    private boolean keepAliveMatched;
+    private boolean keepAliveOverflowed;
 
     /** True if the transaction is one this tracker owns (window 0, negative id, not yet accepted). */
     public static boolean isOwnTransaction(int windowId, short actionId, boolean accepted) {
@@ -112,12 +117,14 @@ public final class LatencyTracker {
 
     public void onKeepAliveSent(long id, long nanos) {
         if (keepAliveSize == KEEPALIVE_CAPACITY) {
+            keepAliveOverflowed = true;
             keepAliveHead = (keepAliveHead + 1) % KEEPALIVE_CAPACITY;
             keepAliveSize--;
         }
         int slot = (keepAliveHead + keepAliveSize) % KEEPALIVE_CAPACITY;
         keepAliveIds[slot] = id;
         keepAliveNanos[slot] = nanos;
+        keepAliveSeqs[slot] = sentSequence;
         keepAliveSize++;
     }
 
@@ -130,6 +137,8 @@ public final class LatencyTracker {
             int slot = (keepAliveHead + i) % KEEPALIVE_CAPACITY;
             if (keepAliveIds[slot] == id) {
                 lastKeepAliveRttNanos = nanos - keepAliveNanos[slot];
+                lastKeepAliveSequence = keepAliveSeqs[slot];
+                keepAliveMatched = true;
                 keepAliveHead = (slot + 1) % KEEPALIVE_CAPACITY;
                 keepAliveSize -= i + 1;
                 return lastKeepAliveRttNanos;
@@ -164,6 +173,23 @@ public final class LatencyTracker {
 
     public long lastKeepAliveRttNanos() {
         return lastKeepAliveRttNanos;
+    }
+
+    /**
+     * The last own transaction written before the keep-alive answered last, or -1 if none was answered. Keep-alives and
+     * transactions travel in one TCP stream and the client handles them in order, so once that keep-alive is answered,
+     * no transaction written after it may have been answered before it.
+     */
+    public long lastKeepAliveSequence() {
+        return lastKeepAliveSequence;
+    }
+
+    /**
+     * True if an unknown keep-alive answer can only be one the client made up: one keep-alive was matched already
+     * (earlier ones may predate tracking, e.g. a trace started mid-session) and none was ever dropped unanswered.
+     */
+    public boolean keepAliveIdsReliable() {
+        return keepAliveMatched && !keepAliveOverflowed;
     }
 
     public long lastAckNanos() {

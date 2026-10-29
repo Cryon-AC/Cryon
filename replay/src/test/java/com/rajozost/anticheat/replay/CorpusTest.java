@@ -14,6 +14,7 @@ import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.fly.FlyChecks;
+import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
@@ -126,6 +127,7 @@ class CorpusTest {
         FastBreakChecks fastBreak = new FastBreakChecks(CheckConfig::defaults, v -> { });
         // Open air on a plain floor, as for NoSlow; FlyB needs the blocks under the feet, so it never judges here.
         FlyChecks fly = new FlyChecks(CheckConfig::defaults, v -> { });
+        PingSpoofChecks pingSpoof = new PingSpoofChecks(CheckConfig::defaults, v -> { });
         // Traces carry no deaths, game modes or mobs: every other player counts as cover.
         EntityWallChecks entityWalls = new EntityWallChecks(CheckConfig::defaults, v -> { });
         int[] notOk = new int[1];
@@ -182,6 +184,7 @@ class CorpusTest {
             ctx.addAttackListener(entityWalls);
             ctx.addTickListener(entityWalls);
             ctx.addTickListener(fly);
+            ctx.addKeepAliveListener(pingSpoof);
             ctx.addMotionListener(fly);
             ctx.addTickListener((p, nanos) -> fly.drain(plainOpenAir));
             reader.replay(new ConnectionEventsTee(ctx, new NoOpConnectionEvents() {
@@ -245,6 +248,9 @@ class CorpusTest {
             } else if (FastBreakChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d breaks, max x%.2f)", t.id(), fastBreak.failures(),
                         fastBreak.violations(), fastBreak.judged(), fastBreak.maxSpeed()));
+            } else if (PingSpoofChecks.judges(t)) {
+                summary.append(String.format(" %s %d/%d (%d keep-alives)", t.id(), pingSpoof.failures(t),
+                        pingSpoof.violations(t), pingSpoof.judged()));
             } else if (FlyChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d judged, max miss %.4f)", t.id(), fly.failures(t),
                         fly.violations(t), fly.judged(), fly.maxMiss()));
@@ -268,6 +274,9 @@ class CorpusTest {
         assertEquals(0, criticals.failures(CheckType.CRITICALS_B), "CriticalsB failed a trace without criticals");
         // No trace in the corpus used fly, and FlyA is exact (gravity to rounding).
         assertEquals(0, fly.failures(CheckType.FLY_A), "FlyA failed a trace without fly");
+        // No trace used ping spoof, and the keep-alive order is exact (TCP order, no timing).
+        assertEquals(0, pingSpoof.failures(CheckType.PINGSPOOF_A), "PingSpoofA failed a trace without ping spoof");
+        assertEquals(0, pingSpoof.failures(CheckType.PINGSPOOF_B), "PingSpoofB failed a trace without ping spoof");
         if (!expected.contains("Timer")) {
             assertEquals(0, timer.failedTicks(CheckType.TIMER_A), "TimerA failed a tick without timer");
             assertEquals(0, timer.failedTicks(CheckType.TIMER_B), "TimerB failed a tick without timer");
@@ -291,6 +300,7 @@ class CorpusTest {
                         : KnockbackDisplaceChecks.judges(t) ? knockbackDisplace.failures(t)
                         : FastBreakChecks.judges(t) ? fastBreak.failures()
                         : FlyChecks.judges(t) ? fly.failures(t)
+                        : PingSpoofChecks.judges(t) ? pingSpoof.failures(t)
                         : t == CheckType.WALL_B ? entityWalls.failures()
                         : AutoClickerChecks.judges(t) ? clicker.failures(t) : checks.failedAttacks(t);
                 assertEquals(0, failed, t.id() + " failed legit play");
@@ -317,6 +327,7 @@ class CorpusTest {
                         : KnockbackDisplaceChecks.judges(t) ? knockbackDisplace.violations(t)
                         : FastBreakChecks.judges(t) ? fastBreak.violations()
                         : FlyChecks.judges(t) ? fly.violations(t)
+                        : PingSpoofChecks.judges(t) ? pingSpoof.violations(t)
                         : t == CheckType.WALL_B ? entityWalls.violations()
                         : AutoClickerChecks.judges(t) ? clicker.violations(t) : checks.violations(t);
                 assertTrue(raised > 0, t.id() + " raised no violation");

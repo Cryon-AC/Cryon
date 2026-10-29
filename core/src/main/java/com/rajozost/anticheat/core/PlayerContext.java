@@ -163,6 +163,10 @@ public final class PlayerContext implements ConnectionEvents {
      */
     public interface KeepAliveListener {
         void onKeepAliveAck(PlayerContext player, long rttNanos, long nanos);
+
+        /** A keep-alive answer whose id matches no pending keep-alive. */
+        default void onUnknownKeepAlive(PlayerContext player, long id, long nanos) {
+        }
     }
 
     public void addKeepAliveListener(KeepAliveListener listener) {
@@ -440,6 +444,10 @@ public final class PlayerContext implements ConnectionEvents {
         if (rtt >= 0) {
             for (KeepAliveListener listener : keepAliveListeners) {
                 listener.onKeepAliveAck(this, rtt, nanos);
+            }
+        } else {
+            for (KeepAliveListener listener : keepAliveListeners) {
+                listener.onUnknownKeepAlive(this, id, nanos);
             }
         }
     }
