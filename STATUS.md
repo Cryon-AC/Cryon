@@ -46,8 +46,8 @@ legit-traces i corpus. *Mangler traces* = kun unit tests/simulator, eller cheat-
 | NoSlowA | #26 | Merged | Delvist testet | NoSlow/NoItemRelease fanget i Slinky-traces (953/713 flags). Bue med slotskift rettet (legit bue-trace i corpus, 0 fejl); mangler legit sværd- og mad-traces med item-records. |
 | KnockbackDelayA | #25, #39 | Merged | Testet | Strict (21 ms): alle 6 Slinky/Vape KB-delay-traces bekræftet, også Slinky 25 ms; 0 fejl på 43 legit-traces. |
 | KnockbackDelayB | #27, #39 | Merged | Testet | Strict (8 ms, 4 af 10): alle 6 KB-delay-traces bekræftet; 0 fejl på 43 legit-traces. |
-| KnockbackDisplaceA | #25, #39 | Merged | Mangler traces | 0 fejl på 14.066 corpus-hits (legit max 37,7°, grænse 38°); kun simulator for cheat. |
-| KnockbackDisplaceB | #30, #39 | Merged | Testet | Vape HitFlick (holdt flick 2-5 ticks): 4 traces, 29-51 fejl hver; 0 fejl på legit inkl. legit hitflick (delta002). |
+| KnockbackDisplaceA | #25, #39 | Merged | Mangler traces | 0 fejl på 14.066 corpus-hits (legit max 37,7°, grænse 38°); kun simulator for cheat. Kun log som standard (falske flags på legit hitflick). |
+| KnockbackDisplaceB | #30, #39 | Merged | Testet | Vape HitFlick (holdt flick 2-5 ticks): 4 traces, 29-51 fejl hver; 0 fejl på legit inkl. legit hitflick (delta002). Kun log som standard (falske flags på legit hitflick). |
 | FastBreakA | #29 | Merged | Testet | FastMine 2.0/0, 1.2/250, 1.0/0, 1.0/150, 1.5/100 Eff V fanges; 0 fejl på 203 legit-brud (værktøjer, Haste, Clumsy). Strict standard: margin 0, threshold 2.05, decay 0.1. |
 | SpeedA | (denne PR) | PR | Mangler traces | Vandret input efter friktion over vanilla-max (sprint 0,13 x Speed / luft 0,026 / +0,2 sprint-hop); vægge tåles. 0 fejl på 2.316 legit-ticks i corpus og ~21.000 ticks i velocity- og suspect-traces (inkl. 75 ms lag). Simulator: Speed, Bhop, OnGround, Strafe fanget. Ingen Speed cheat-traces endnu. |
 | SpeedB | (denne PR) | PR | Ikke testet | Input-retning uden for de 8 tast-retninger (Strafe). Kun hvor ingen blok rører bevægelsen; traces har ingen blokke, så kun simulator. Kræver live-test. |

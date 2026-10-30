@@ -80,6 +80,14 @@ flying packet. delta002 doing this on purpose (`legit-hitflick-delta002`, 15 jud
 times with the yaw held away 6, 8, 6 and 6 ticks (55-89 deg). Vape holds 2-5 ticks (2-3 almost always, 5 at most in
 159 failed hits), so the longest hold is now 5 ticks: 0 failures on that trace, the Vape traces unchanged.
 
+## Log only by default (2026-10-30)
+
+The owner reports that a legit hitflick done by hand flags every time on the server, and that no other anticheat flags it.
+None of the legit traces we have reproduce that (0 failures on all of them, delta002's hitflick included), so the
+false flags come from play we have not recorded. Until they are told apart, both checks are log only by default:
+`alerts: false`, `mitigate: false`, `ban-vl: 0`. Failures still go to `violations.log` and `/ac lookup`. An existing
+`config.yml` with the old `alerts: true`, `mitigate: true` and `ban-vl: 20` is migrated.
+
 ## Known false-positive risks
 
 - A legit flick of 40+ deg away and back within two ticks around a hit while the flicked ray misses (the closest seen

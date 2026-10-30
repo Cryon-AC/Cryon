@@ -46,6 +46,7 @@ import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.EnumSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -111,8 +112,9 @@ public final class CheckService implements ViolationSink {
     // ---- configuration (main thread) ------------------------------------------------------------------------------
 
     /**
-     * Defaults changed after release ({check, key, old default}). saveDefaultConfig never overwrites an existing
-     * config.yml, so a file still holding the old default gets the new one.
+     * Defaults changed after release ({check, key, old default} for threshold/decay/margin, {check, key, old default,
+     * new default} for any key). saveDefaultConfig never overwrites an existing config.yml, so a file still holding the
+     * old default gets the new one.
      */
     private static final Object[][] RETIRED_DEFAULTS = {
             {CheckType.KEEPSPRINT_A, "margin", 0.02D},
@@ -124,7 +126,20 @@ public final class CheckService implements ViolationSink {
             {CheckType.KNOCKBACK_DISPLACE_B, "margin", 40.0D},
             // The CriticalsC test jar (PR #22) wrote 0.15.
             {CheckType.CRITICALS_C, "margin", 0.15D},
+            {CheckType.KNOCKBACK_DISPLACE_A, "alerts", true, false},
+            {CheckType.KNOCKBACK_DISPLACE_A, "mitigate", true, false},
+            {CheckType.KNOCKBACK_DISPLACE_A, "ban-vl", 20, 0},
+            {CheckType.KNOCKBACK_DISPLACE_B, "alerts", true, false},
+            {CheckType.KNOCKBACK_DISPLACE_B, "mitigate", true, false},
+            {CheckType.KNOCKBACK_DISPLACE_B, "ban-vl", 20, 0},
     };
+
+    /**
+     * Log only (violations.log and /ac lookup): no alert, no mitigation, no ban. A legit hitflick (snapping onto the
+     * target and clicking in one tick) sends the same yaw pattern as Knockback Displace.
+     */
+    private static final Set<CheckType> LOG_ONLY = EnumSet.of(CheckType.KNOCKBACK_DISPLACE_A,
+            CheckType.KNOCKBACK_DISPLACE_B);
 
     void load() {
         plugin.saveDefaultConfig();
@@ -135,9 +150,13 @@ public final class CheckService implements ViolationSink {
             CheckType type = (CheckType) retired[0];
             String key = (String) retired[1];
             String path = "checks." + type.id() + "." + key;
-            if (file.isSet(path) && file.getDouble(path) == (Double) retired[2]) {
+            Object old = retired[2];
+            boolean stale = file.isSet(path) && (old instanceof Boolean ? file.getBoolean(path) == (Boolean) old
+                    : old instanceof Integer ? file.getInt(path) == (Integer) old : file.getDouble(path) == (Double) old);
+            if (stale) {
                 CheckSettings d = CheckConfig.defaultSettings(type);
-                double now = key.equals("threshold") ? d.threshold : key.equals("decay") ? d.decay : d.margin;
+                Object now = retired.length > 3 ? retired[3]
+                        : key.equals("threshold") ? d.threshold : key.equals("decay") ? d.decay : d.margin;
                 file.set(path, now);
                 migrated = true;
                 plugin.getLogger().info("config.yml: " + path + " was the old default " + retired[2] + ", now " + now);
@@ -166,8 +185,9 @@ public final class CheckService implements ViolationSink {
         Punishments nextPunishments = Punishments.defaults();
         for (CheckType type : CheckType.values()) {
             String path = "checks." + type.id() + ".";
-            nextPunishments = nextPunishments.withMitigate(type, file.getBoolean(path + "mitigate", true))
-                    .withBanVl(type, file.getInt(path + "ban-vl", Punishments.DEFAULT_BAN_VL));
+            boolean logOnly = LOG_ONLY.contains(type);
+            nextPunishments = nextPunishments.withMitigate(type, file.getBoolean(path + "mitigate", !logOnly))
+                    .withBanVl(type, file.getInt(path + "ban-vl", logOnly ? 0 : Punishments.DEFAULT_BAN_VL));
         }
         punishments = nextPunishments;
         cancelHits = file.getBoolean("mitigation.cancel-hits", true);

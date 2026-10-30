@@ -377,24 +377,26 @@ checks:
   # A hit fails when that yaw flicked at least `margin` degrees away from the tick before and back in the tick after
   # (net turn at most 3/4 of it), and its ray misses the target while the real yaw hits. A passed hit removes
   # `decay`. Legit traces flick at most 37.7 deg this way. See docs/checks/knockback-displace.md.
+  # Log only by default (violations.log, /ac lookup): a legit hitflick, snapping onto the target and clicking in one
+  # tick, sends the same yaw pattern.
   KnockbackDisplaceA:  # turned its yaw away only for the hit
     enabled: true
-    alerts: true
+    alerts: false
     threshold: 2.5
     decay: 0.05
     margin: 38.0
-    mitigate: true
-    ban-vl: 20
+    mitigate: false
+    ban-vl: 0
   # KnockbackDisplaceB: as KnockbackDisplaceA, but the turned yaw was held 2-5 ticks before the hit (within 20 deg of
   # the hit's yaw) and returned in the hit's tick, as Vape HitFlick does. Same `margin` in degrees.
-  KnockbackDisplaceB:  # held its yaw turned away until the hit
+  KnockbackDisplaceB:  # held its yaw turned away until the hit (log only by default, as KnockbackDisplaceA)
     enabled: true
-    alerts: true
+    alerts: false
     threshold: 2.5
     decay: 0.05
     margin: 38.0
-    mitigate: true
-    ban-vl: 20
+    mitigate: false
+    ban-vl: 0
   # FastBreakA: from START to FINISH, every client tick may add at most the block's vanilla damage per tick for the held
   # tool (Efficiency, Haste, Mining Fatigue, in the air /5), after the 5-tick break delay that follows each break. A
   # break fails when that damage is below 1 / (1 + margin), i.e. faster than (1 + margin) times vanilla. A passed break
