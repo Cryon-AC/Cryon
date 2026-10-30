@@ -53,8 +53,9 @@ import java.util.function.Supplier;
  * A flying packet with {@code onGround=true} claims the move ended on a collision box. When every block that could hold
  * the feet at that height, within the position's precision, is passable and settled on the client, nothing held them:
  * the client spoofs its ground state (hover or air jumps with ground spoof). Only the platform knows the blocks
- * ({@link MotionView#unsupported}); traces carry none. Landings and every {@link #GROUND_SAMPLE}th tick on the ground
- * are judged.
+ * ({@link MotionView#unsupported}); traces carry none. The y move comes before x and z, so the block that held the
+ * feet may lie under the start of the tick (sliding off an edge keeps {@code onGround}): every spot from the previous
+ * position to this one counts. Landings and every {@link #GROUND_SAMPLE}th tick on the ground are judged.
  *
  * <h2>Threads</h2>
  * Judgements are made on the network thread and queued; {@link #drain} runs them through the {@link MotionView} and
@@ -247,11 +248,18 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
         }
         if (usable && onGround) {
             groundRun++;
-            if (!prevOnGround || !continuous || groundRun % GROUND_SAMPLE == 0) {
+            if (continuous && (!prevOnGround || groundRun % GROUND_SAMPLE == 0)) {
+                // moveEntity moves y before x and z: the block that stopped the fall is under the box where the tick
+                // started, and the feet may then slide off its edge with onGround still true. The feet may have stood
+                // anywhere between the previous position and this one,
+                // at this height (a step up ends on the step).
                 double slack = exact ? EPSILON : OMITTED;
+                double prevSlack = prevExact ? EPSILON : OMITTED;
                 enqueue(player, CheckType.FLY_B, true, 0.0D, null, new double[]{
-                        self.x() - HALF_WIDTH - slack, self.y() - slack, self.z() - HALF_WIDTH - slack,
-                        self.x() + HALF_WIDTH + slack, self.y() + slack, self.z() + HALF_WIDTH + slack}, acked);
+                        Math.min(self.x() - slack, prevX - prevSlack) - HALF_WIDTH, self.y() - slack,
+                        Math.min(self.z() - slack, prevZ - prevSlack) - HALF_WIDTH,
+                        Math.max(self.x() + slack, prevX + prevSlack) + HALF_WIDTH, self.y() + slack,
+                        Math.max(self.z() + slack, prevZ + prevSlack) + HALF_WIDTH}, acked);
             }
         } else {
             groundRun = 0;

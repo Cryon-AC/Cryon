@@ -280,6 +280,71 @@ class FlyChecksTest {
         assertTrue(jump.confirmedB > 0, "air jump with ground spoof: " + jump.details);
     }
 
+    /**
+     * The owner 2026-10-30: FlyB failed while jumping around. moveEntity moves y first, so a landing is decided over the
+     * box where the tick started; the feet then slide past the edge with onGround=true.
+     */
+    @Test
+    void landingThatSlidesOffAnEdgeIsSupported() {
+        double edge = 3.6D;
+        MotionView ledge = new MotionView() {
+            @Override
+            public boolean clear(double a, double b, double c, double d, double e, double f, long acked) {
+                return true;
+            }
+
+            @Override
+            public boolean unsupported(double minX, double minZ, double maxX, double maxZ, double minFeetY,
+                                       double maxFeetY, long acked) {
+                // A floor at FLOOR only for x < edge.
+                return !(minX < edge && minFeetY <= FLOOR + 1.0E-3D && maxFeetY >= FLOOR - 1.0E-3D);
+            }
+        };
+        int[] failed = {0};
+        FlyChecks checks = new FlyChecks(CheckConfig::defaults, v -> failed[0]++);
+        PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
+        ctx.addTickListener(checks);
+        ctx.addMotionListener(checks);
+        ctx.addTickListener((p, n) -> checks.drain(ledge));
+        ctx.serverJoinGame(0L, SELF);
+        double dx = 0.3D;
+        double x = 0.6D;
+        double y = FLOOR;
+        double motion = FlyChecks.RESET_MOTION;
+        boolean ground = true;
+        boolean landedPastEdge = false;
+        long t = 0;
+        for (int tick = 0; tick < 40 && !landedPastEdge; tick++) {
+            if (Math.abs(motion) < FlyChecks.MIN_MOTION) {
+                motion = 0.0D;
+            }
+            if (ground && tick == 4) {
+                motion = FlyChecks.jumpMotion(0);
+            }
+            double dy = motion;
+            // The y move first, over the box where the tick starts.
+            boolean overFloor = x - FlyChecks.HALF_WIDTH < edge;
+            boolean collided = false;
+            if (overFloor && y + dy < FLOOR) {
+                dy = FLOOR - y;
+                collided = true;
+            }
+            y += dy;
+            ground = collided && motion < 0.0D;
+            if (collided) {
+                motion = 0.0D;
+            }
+            motion = (motion - FlyChecks.GRAVITY) * FlyChecks.DRAG;
+            if (tick >= 4) {
+                x += dx;
+            }
+            landedPastEdge = ground && x - FlyChecks.HALF_WIDTH >= edge;
+            ctx.clientFlying(t += TICK, true, x, y, 0.5D, true, 0.0F, 0.0F, ground);
+        }
+        assertTrue(landedPastEdge, "the jump should land with the feet past the edge");
+        assertEquals(0, failed[0]);
+    }
+
     @Test
     void jumpMotionMatchesTheClient() {
         assertEquals((double) 0.42F, FlyChecks.jumpMotion(0));

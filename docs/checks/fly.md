@@ -66,7 +66,10 @@ also needs a plain floor (a slime block bounces).
 A flying packet with `onGround=true` claims the move ended on a collision box. FlyB fails when every block whose
 collision box could have its top at that height (layers `floor(y) - 1` to `floor(y)`, with the 0.03 of an omitted
 position) under the 0.6-wide feet is passable and settled on the client (`BlockSync`, no recent block event), the chunk
-is loaded and no boat or minecart is within 2 blocks. Judged on every landing and every 4th tick on the ground.
+is loaded and no boat or minecart is within 2 blocks. `moveEntity` moves y before x and z, so the block that stopped
+the fall lies under the box where the tick started, and the feet may slide past its edge with `onGround` still true:
+the feet span from the previous position to this one (fixed 2026-10-30 after a false FlyB while jumping around).
+Judged on every landing and every 4th tick on the ground, only when the previous position is known.
 Traces carry no blocks, so `CorpusTest` cannot replay FlyB.
 
 ## Buffer
@@ -99,7 +102,9 @@ The simulator is written from the same facts, so it proves consistency, not real
 
 ## Known false positives / limits
 
-- None seen on legit traces. Theoretical: a block change the server did not report as an event and the client did
+- FlyB, 2026-10-30 (fixed): a landing or a walk-off whose feet slid past a block edge in the same tick (the owner,
+  jumping around, `y=69.0000`).
+- None else seen on legit traces. Theoretical: a block change the server did not report as an event and the client did
   not get as a packet (FlyB, `BlockSync` covers packets); a plugin that moves the player without `S08`/`S12`.
 - VelocityChecks uses a step height of 0.5 for its boxes; the corpus shows 0.6 (G6).
 - Fly cheats that obey gravity on every tick (e.g. a "damage fly" riding real knockback) are not FlyA's business.
