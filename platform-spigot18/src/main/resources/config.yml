@@ -173,6 +173,14 @@ checks:
     margin: 0.0
     mitigate: true
     ban-vl: 20
+  BlinkC:       # ticks held back for 1 s or more, then sent at once, three times within 30 s with the same length
+    enabled: true   # to 10 ms (a blink with a fixed duration, also when it holds the server's packets too)
+    alerts: true
+    threshold: 2.5
+    decay: 0.002
+    margin: 0.0
+    mitigate: true
+    ban-vl: 20
   # Velocity checks judge every knockback the server sends (S12) in the client's first tick after it applied it, and
   # only in open air (no blocks, liquids, cobwebs or ladders around). `margin` is in blocks of missing movement.
   # See docs/checks/velocity.md.

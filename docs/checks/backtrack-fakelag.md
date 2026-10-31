@@ -1,4 +1,4 @@
-# BacktrackA, BacktrackB, FakeLagA, FakeLagB, BlinkA, BlinkB
+# BacktrackA, BacktrackB, FakeLagA, FakeLagB, BlinkA, BlinkB, BlinkC
 
 Both checks live in `core/.../check/lag/LagChecks.java` and judge *hold episodes*, not single packets. They read every
 answer to an own transaction (`PlayerContext.TransactionListener`, with its round trip), every client tick and every
@@ -250,6 +250,38 @@ a full tick of margin.
 
 Known false-positive risks: none measured. In theory: a client whose game keeps running but skips ticks and then
 replays all of them at once (no vanilla 1.8.9 behaviour); a proxy that does not keep the order of one connection.
+
+## BlinkC
+
+BlinkA and BlinkB both need the server's packets to get through during the stall (answers on time, or a proving
+answer). A blink that holds both directions (Slinky Blink, Direction Both) looks like an outage both ways to them.
+What gives it away is its length: Slinky releases after its "Maximum duration", so every hold lasts the same to a few
+milliseconds (`blink-slinky-both-2.95s`: six holds of 2951-2957 ms).
+
+**Fails when** a stall of 1 s or more, whose burst brought at least 90% of the ticks it lasted, lasted the same within
+10 ms as at least 2 other such stalls that started in the last 30 s. Each further matching stall fails again. Weight
+and buffer as BlinkA (threshold 2.5, so the second failure confirms). Judged on its own, next to BlinkA and BlinkB.
+
+- The full burst rules out freezes: a frozen 1.8.9 game catches up at most 10 ticks per frame, a dead player or one
+  in an unloaded chunk none. What is left is ticks written on time and held somewhere: by the network or by a cheat.
+- The 1 s minimum rules out TCP retransmissions, which do repeat their length: legit Clumsy traces have 300-420 ms
+  stalls 1 ms apart and 790-850 ms stalls within 12 ms of each other. No legit trace has a full-burst stall of 1 s or
+  more at all.
+- Outages of a second or more come from the network and vary in length.
+
+| Trace | BlinkC | BlinkA | BlinkB | Notes |
+|---|---|---|---|---|
+| Slinky Blink Both 2.95 s (7 holds) | 4 | 0 | 0 | flagged from the 3rd hold, ~13 s in; the last hold (2.80 s) was cut short |
+| Slinky Blink Out 1.95 s (14 holds) | 6 | 13 | 0 | holds that ended early (disable on attack etc.) do not match |
+| Vape Blink Outgoing / Bi-Directional | 0 | 2 / 1 | 8 / 9 | Vape's hold lengths vary |
+| all other 129 traces (legit incl. high ping 200-340 ms, Clumsy lag and drop, bad wifi; cheats) | 0 | | | |
+
+Not caught: Slinky holds under 1 s (0.25 and 0.5 s): legit TCP stalls of that length repeat just as precisely. A
+blink with a random duration.
+
+Known false-positive risks: none measured. In theory: a connection that drops out for exactly the same time (within
+10 ms, over 1 s) three times in 30 s while the client keeps writing ticks, for example a router or VPN that reconnects
+on a fixed timer.
 
 ## Limitations
 

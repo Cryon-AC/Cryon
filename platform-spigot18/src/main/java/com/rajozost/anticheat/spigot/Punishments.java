@@ -53,6 +53,7 @@ public final class Punishments {
             case INVENTORY_WALK_A:
             case BLINK_A:
             case BLINK_B:
+            case BLINK_C:
                 return Kind.SETBACK;
             case FASTBREAK_A:
                 return Kind.NONE;

@@ -93,3 +93,5 @@ wallb-killaura-through-player.actrace	cheat	WallB	KillAura hitting a player behi
 legit-hitflick-delta002.actrace	legit	-	delta002 hitflicking by hand (look away, snap onto the target and click in one tick), 9 ms, 2026-10-26; held away 6-8 ticks before the hits
 blink-slinky-in-0.5s.actrace	cheat	BacktrackB	Slinky Blink, Direction In, Maximum duration 0.5 s, all Disable on OFF (2026-10-26), walking, 20 s; incoming packets held 390-500 ms about once a second, ticks smooth
 blink-slinky-in-2.0s.actrace	cheat	BacktrackB	Slinky Blink, Direction In, Maximum duration 2.0 s (2026-10-26), walking, 27 s; incoming packets held 1.8-1.9 s every ~2.4 s, ticks smooth
+blink-slinky-both-2.95s.actrace	cheat	BlinkC	Slinky Blink, Direction Both, Maximum duration 2.95 s (2026-10-26), walking; 7 holds of 2.80-2.96 s, six of them within 6 ms of each other; server packets held too
+blink-slinky-out-1.95s.actrace	cheat	BlinkA,BlinkC	Slinky Blink, Direction Out, Maximum duration 1.95 s (2026-10-26), walking; 14 holds of 1.3-2.6 s, eight of them 1.95-1.97 s

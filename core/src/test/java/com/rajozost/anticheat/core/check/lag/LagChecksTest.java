@@ -440,4 +440,47 @@ class LagChecksTest {
         assertEquals(3, held[0]);
         assertEquals(1, held[1]);
     }
+
+    @Test
+    void blinksOfAFixedLengthFailBlinkC() {
+        // Slinky Blink, Direction Both, 2.95 s: everything held both ways, so there is no proof and no on-time answer.
+        Wire w = new Wire(20, 20);
+        w.holds(w.blinks, 2_000, 4_000, 2_950, 6, false);
+        w.holds(w.inboundHolds, 2_000, 4_000, 2_950, 6, false);
+        LagChecks checks = w.run(30_000);
+        assertEquals(4, checks.failures(CheckType.BLINK_C));
+        assertTrue(checks.violations(CheckType.BLINK_C) > 0);
+        assertEquals(0, checks.failures(CheckType.BLINK_A));
+        assertEquals(0, checks.failures(CheckType.BLINK_B));
+    }
+
+    @Test
+    void outagesOfChangingLengthAreNotBlinkC() {
+        long[] lengths = {1_000, 1_300, 1_700, 1_150, 1_480, 1_020, 1_260, 1_640, 1_190, 1_530, 1_045, 1_340, 1_720,
+            1_110, 1_420};
+        Wire w = new Wire(20, 20);
+        w.varying(w.outboundHolds, 2_000, 3_000, lengths, 15);
+        w.varying(w.inboundHolds, 2_000, 3_000, lengths, 15);
+        assertEquals(0, w.run(50_000).failures(CheckType.BLINK_C));
+    }
+
+    @Test
+    void shortOrRareStallsOfOneLengthAreNotBlinkC() {
+        // TCP retransmissions repeat their length to a few ms (Clumsy traces), but stay under a second.
+        Wire shortOnes = new Wire(20, 20);
+        shortOnes.holds(shortOnes.outboundHolds, 2_000, 2_000, 850, 12, false);
+        assertEquals(0, shortOnes.run(30_000).failures(CheckType.BLINK_C));
+        // Three of the same length, but over more than 30 s.
+        Wire rare = new Wire(20, 20);
+        rare.holds(rare.outboundHolds, 2_000, 16_000, 1_500, 3, false);
+        assertEquals(0, rare.run(40_000).failures(CheckType.BLINK_C));
+    }
+
+    @Test
+    void stallsWithoutTheirTicksAreNotBlinkC() {
+        // A frozen or dead client does not bring the ticks of the stall afterwards.
+        Wire w = new Wire(20, 20);
+        w.holds(w.noTicks, 2_000, 3_000, 1_500, 9, false);
+        assertEquals(0, w.run(30_000).failures(CheckType.BLINK_C));
+    }
 }

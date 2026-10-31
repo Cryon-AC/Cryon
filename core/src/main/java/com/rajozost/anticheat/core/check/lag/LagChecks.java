@@ -107,6 +107,23 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
      * ticks.
      */
     static final int BLINKB_MIN_PROVEN_ANSWERS = 2;
+    /**
+     * BlinkC: a stall of at least this long whose burst brought {@value #BLINKC_BURST_SHARE} of its ticks. A frozen
+     * client catches up at most 10 ticks per frame, so a full burst after a long stall means the ticks were written on
+     * time and held back somewhere: by the network (TCP retransmission) or by a cheat.
+     */
+    static final int BLINKC_MIN_STALL_MS = 1000;
+    static final double BLINKC_BURST_SHARE = 0.9D;
+    /**
+     * BlinkC fails a full-burst stall when at least {@value #BLINKC_MATCHES} earlier ones of the last
+     * {@value #BLINKC_WINDOW_SECONDS} s lasted the same within {@value #BLINKC_SPREAD_MS} ms. A blink set to a fixed
+     * duration (Slinky's "Maximum duration") repeats its length to a few ms; network outages of a second or more do
+     * not repeat like that.
+     */
+    static final int BLINKC_MATCHES = 2;
+    static final long BLINKC_SPREAD_MS = 10L;
+    static final int BLINKC_WINDOW_SECONDS = 30;
+    static final int BLINKC_CAPACITY = 16;
     /** Attacks arriving after this much proven silence, or in the burst after it, were held back (hit cancelling). */
     static final int HELD_HIT_LEAD_MS = 150;
     /**
@@ -203,6 +220,13 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     private int blinkProven;
     private int blinkOnTimeB;
 
+    // BlinkC: start and length of the recent full-burst stalls of BLINKC_MIN_STALL_MS or more, newest at
+    // repeatNext - 1.
+    private final long[] repeatStart = new long[BLINKC_CAPACITY];
+    private final long[] repeatLength = new long[BLINKC_CAPACITY];
+    private int repeatNext;
+    private int repeatCount;
+
     // Proof that the connection works during the current silence (since lastFlying); reset by every tick.
     private long proofSent = -1;
 
@@ -228,10 +252,10 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     private int shareNext;
     private int shareCount;
 
-    private final double[] buffers = new double[6];
-    private final int[] violations = new int[6];
-    private final long[] failures = new long[6];
-    private final long[] combatHolds = new long[6];
+    private final double[] buffers = new double[7];
+    private final int[] violations = new int[7];
+    private final long[] failures = new long[7];
+    private final long[] combatHolds = new long[7];
 
     public LagChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
@@ -412,6 +436,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         decay(cfg.get(CheckType.FAKELAG_B), 3);
         decay(cfg.get(CheckType.BLINK_B), 4);
         decay(cfg.get(CheckType.BACKTRACK_B), 5);
+        decay(cfg.get(CheckType.BLINK_C), 6);
     }
 
     private void finishStall(PlayerContext player) {
@@ -467,6 +492,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         boolean onTime = blinkAnswers > 0 && blinkOnTime >= BLINK_ON_TIME * blinkAnswers;
         boolean onTimeB = blinkAnswers > 0 && blinkOnTimeB >= BLINK_ON_TIME * blinkAnswers;
         boolean fullBurst = blinkTicks >= BLINKB_BURST_SHARE * (stalled / TICK_NANOS);
+        repeatedStall(player, stalled);
         if (stalled >= BLINKB_MIN_STALL_MS * MS && fullBurst
                 && blinkProofSent >= 0 && onTimeB && blinkProven >= BLINKB_MIN_PROVEN_ANSWERS) {
             String detail = String.format("%.0fms without ticks while answers still came through (%.0fms into it), then"
@@ -481,6 +507,43 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         blinkFailure(player, CheckType.BLINK_A, 2, stalled, String.format(
                 "%.0fms without packets while %d of %d transactions were handled on time, then %d ticks at once",
                 stalled / 1e6, blinkOnTime, blinkAnswers, blinkTicks));
+    }
+
+    /**
+     * BlinkC: the stall that just ended brought (almost) all its ticks at once and lasted as long as at least
+     * {@value #BLINKC_MATCHES} other such stalls of the last {@value #BLINKC_WINDOW_SECONDS} s. Judged on its own, next
+     * to BlinkA and BlinkB: it needs no answers, so it also sees a blink that holds the server's packets too.
+     */
+    private void repeatedStall(PlayerContext player, long stalled) {
+        if (stalled < BLINKC_MIN_STALL_MS * MS || blinkTicks < BLINKC_BURST_SHARE * (stalled / TICK_NANOS)) {
+            return;
+        }
+        int matches = 0;
+        long shortest = stalled;
+        long longest = stalled;
+        for (int k = 1; k <= repeatCount; k++) {
+            int at = Math.floorMod(repeatNext - k, BLINKC_CAPACITY);
+            if (blinkStart - repeatStart[at] > BLINKC_WINDOW_SECONDS * 1000L * MS) {
+                break;
+            }
+            long length = repeatLength[at];
+            if (Math.abs(length - stalled) <= BLINKC_SPREAD_MS * MS) {
+                matches++;
+                shortest = Math.min(shortest, length);
+                longest = Math.max(longest, length);
+            }
+        }
+        repeatStart[repeatNext] = blinkStart;
+        repeatLength[repeatNext] = stalled;
+        repeatNext = (repeatNext + 1) % BLINKC_CAPACITY;
+        repeatCount = Math.min(BLINKC_CAPACITY, repeatCount + 1);
+        if (matches < BLINKC_MATCHES) {
+            return;
+        }
+        blinkFailure(player, CheckType.BLINK_C, 6, stalled, String.format(
+                "%.0fms without ticks, then %d ticks at once; %d earlier stalls of the last %ds lasted the same"
+                        + " (%.0f-%.0fms)", stalled / 1e6, blinkTicks, matches, BLINKC_WINDOW_SECONDS,
+                shortest / 1e6, longest / 1e6));
     }
 
     private void blinkFailure(PlayerContext player, CheckType type, int i, long stalled, String detail) {
@@ -762,13 +825,17 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         if (type == CheckType.BACKTRACK_B) {
             return 5;
         }
+        if (type == CheckType.BLINK_C) {
+            return 6;
+        }
         throw new IllegalArgumentException(type.id() + " is not a lag check");
     }
 
     /** True for the checks this class judges. */
     public static boolean judges(CheckType type) {
         return type == CheckType.BACKTRACK_A || type == CheckType.FAKELAG_A || type == CheckType.BLINK_A
-                || type == CheckType.FAKELAG_B || type == CheckType.BLINK_B || type == CheckType.BACKTRACK_B;
+                || type == CheckType.FAKELAG_B || type == CheckType.BLINK_B || type == CheckType.BACKTRACK_B
+                || type == CheckType.BLINK_C;
     }
 
     public double buffer(CheckType type) {
