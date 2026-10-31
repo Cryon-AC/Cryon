@@ -16,6 +16,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
 /**
@@ -37,6 +38,9 @@ public final class HistoryService {
         t.setDaemon(true);
         return t;
     });
+    /** Violations waiting for the history thread; beyond this a flood is dropped instead of queued without bound. */
+    static final int PENDING_MAX = 4096;
+    private final AtomicInteger pending = new AtomicInteger();
     private volatile boolean enabled = true;
     private volatile long retentionMillis = TimeUnit.DAYS.toMillis(30);
     private volatile List<String> names = Collections.emptyList();
@@ -83,9 +87,14 @@ public final class HistoryService {
 
     /** Any thread. */
     void record(Violation v) {
-        if (enabled) {
+        if (enabled && pending.incrementAndGet() <= PENDING_MAX) {
             long now = System.currentTimeMillis();
-            run(() -> store.record(v, now));
+            run(() -> {
+                pending.decrementAndGet();
+                store.record(v, now);
+            });
+        } else if (enabled) {
+            pending.decrementAndGet();
         }
     }
 

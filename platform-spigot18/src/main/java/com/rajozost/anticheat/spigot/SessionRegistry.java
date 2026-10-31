@@ -3,8 +3,11 @@ package com.rajozost.anticheat.spigot;
 import com.github.retrooper.packetevents.protocol.player.User;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
 
 /**
  * All live sessions, keyed by PacketEvents user (identity), by UUID for commands, and by exact name for the anti-ESP
@@ -16,6 +19,7 @@ public final class SessionRegistry {
     private final ConcurrentHashMap<UUID, Session> byUuid = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Session> byName = new ConcurrentHashMap<>();
     private final CheckService checks;
+    private final List<Consumer<Session>> removeListeners = new CopyOnWriteArrayList<>();
 
     SessionRegistry(CheckService checks) {
         this.checks = checks;
@@ -34,8 +38,19 @@ public final class SessionRegistry {
         return session;
     }
 
+    /** Called with every session that leaves (network thread), after it is unregistered. */
+    void onRemove(Consumer<Session> listener) {
+        removeListeners.add(listener);
+    }
+
     void remove(User user) {
         Session session = byUser.remove(user);
+        checks.forget(user.getUUID());
+        if (session != null) {
+            for (Consumer<Session> l : removeListeners) {
+                l.accept(session);
+            }
+        }
         if (session != null && user.getUUID() != null) {
             byUuid.remove(user.getUUID(), session);
         }

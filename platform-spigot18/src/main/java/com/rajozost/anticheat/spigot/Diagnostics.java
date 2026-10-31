@@ -77,6 +77,27 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         this.checks = checks;
         this.menu = menu;
         this.traceDir = traceDir;
+        sessions.onRemove(this::closeTrace);
+    }
+
+    /** The traced player left: close the file now instead of holding it open (and unflushed) until shutdown. */
+    private void closeTrace(Session session) {
+        UUID id = session.context().uuid();
+        TraceWriter running = id == null ? null : traces.remove(id);
+        TraceStats stats = id == null ? null : traceStats.remove(id);
+        if (running == null) {
+            return;
+        }
+        ChannelHelper.runInEventLoop(session.user().getChannel(), () -> {
+            session.setSink(session.context());
+            try {
+                running.close();
+            } catch (IOException e) {
+                plugin.getLogger().warning("Closing trace failed: " + e);
+            }
+        });
+        plugin.getLogger().info("Trace stopped for " + session.context().name() + " (left the server)"
+                + (stats == null ? "" : ": " + stats.summary()));
     }
 
     private static final String USAGE = "/ac info|debug|trace <player>, /ac lookup <player> [entries], /ac checks, "

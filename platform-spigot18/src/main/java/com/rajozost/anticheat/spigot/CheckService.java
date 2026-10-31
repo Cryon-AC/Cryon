@@ -51,9 +51,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicLongArray;
 
 /**
@@ -93,14 +94,21 @@ public final class CheckService implements ViolationSink {
     // Since server start, per CheckType ordinal; read by the menu.
     private final AtomicLongArray failedCount = new AtomicLongArray(CheckType.values().length);
     private final AtomicLongArray confirmedCount = new AtomicLongArray(CheckType.values().length);
-    private final ConcurrentHashMap<String, Long> lastAlert = new ConcurrentHashMap<>();
+    // Last alert per player, nanoTime per CheckType ordinal; dropped when the player leaves (forget).
+    private final ConcurrentHashMap<UUID, long[]> lastAlert = new ConcurrentHashMap<>();
     private final Set<UUID> alertsMuted = ConcurrentHashMap.newKeySet();
-    private final ExecutorService logWriter = Executors.newSingleThreadExecutor(r -> {
+    /** violations.log lines waiting for the writer thread; beyond this a flood is dropped (counted), never queued. */
+    static final int LOG_QUEUE_MAX = 4096;
+    private final AtomicLong droppedLines = new AtomicLong();
+    private final ThreadPoolExecutor logWriter = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
+            new ArrayBlockingQueue<>(LOG_QUEUE_MAX), r -> {
         Thread t = new Thread(r, "AntiCheat189-violation-log");
         t.setDaemon(true);
         return t;
-    });
+    }, (r, executor) -> droppedLines.incrementAndGet());
+    // Writer thread only.
     private BufferedWriter log;
+    private final SimpleDateFormat logTime = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS");
     private final PlayerObstacles obstacles = new PlayerObstacles();
     private final HistoryService history;
 
@@ -622,12 +630,12 @@ public final class CheckService implements ViolationSink {
             return;
         }
         long now = System.nanoTime();
-        String key = v.player + ":" + v.check.ordinal();
-        Long last = lastAlert.get(key);
-        if (last != null && now - last < alertCooldownNanos) {
+        long[] last = lastAlert.computeIfAbsent(v.player, k -> new long[CheckType.values().length]);
+        int i = v.check.ordinal();
+        if (last[i] != 0L && now - last[i] < alertCooldownNanos) {
             return;
         }
-        lastAlert.put(key, now);
+        last[i] = now;
         String message = ChatColor.DARK_GRAY + "[" + ChatColor.RED + "AC" + ChatColor.DARK_GRAY + "] "
                 + ChatColor.WHITE + v.playerName + ChatColor.GRAY + " failed "
                 + (v.confirmed ? ChatColor.RED : ChatColor.GOLD) + v.check.id()
@@ -683,8 +691,9 @@ public final class CheckService implements ViolationSink {
                 + (minutes > 0 ? " " + minutes + " min" : "") + ChatColor.GRAY + " for "
                 + ChatColor.RED + v.check.id() + ChatColor.GRAY + " (VL " + vl + ", "
                 + v.detail + ", ping " + (v.pingNanos < 0 ? "-" : Math.round(v.pingNanos / 1e6) + "ms") + ")";
-        writeLine(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS").format(new Date()) + " " + v.playerName + " "
-                + v.player + " " + v.check.id() + " AUTO-BAN vl=" + vl + " " + v.detail + " command=" + command);
+        String ban = v.playerName + " " + v.player + " " + v.check.id() + " AUTO-BAN vl=" + vl + " " + v.detail
+                + " command=" + command;
+        writeLine(System.currentTimeMillis(), null, ban);
         Bukkit.getScheduler().runTask(plugin, () -> {
             Player target = Bukkit.getPlayer(v.player);
             if (target != null && target.hasPermission(BYPASS_PERMISSION)) {
@@ -714,46 +723,69 @@ public final class CheckService implements ViolationSink {
         });
     }
 
+    /** Any thread: the line is formatted and written on the writer thread, never on a network thread. */
     private void writeLog(Violation v) {
-        String line = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS").format(new Date()) + " " + v.playerName
-                + " " + v.player + " " + v.check.id() + " count=" + v.count + " confirmed=" + v.confirmed
-                + String.format(" buffer=%.2f magnitude=%.4f ping=%s ", v.buffer, v.magnitude,
-                v.pingNanos < 0 ? "-" : String.format("%.1fms", v.pingNanos / 1e6)) + v.detail;
-        writeLine(line);
+        writeLine(System.currentTimeMillis(), v, null);
     }
 
-    private void writeLine(String line) {
+    private static String format(Violation v) {
+        return v.playerName + " " + v.player + " " + v.check.id() + " count=" + v.count + " confirmed=" + v.confirmed
+                + String.format(" buffer=%.2f magnitude=%.4f ping=%s ", v.buffer, v.magnitude,
+                v.pingNanos < 0 ? "-" : String.format("%.1fms", v.pingNanos / 1e6)) + v.detail;
+    }
+
+    /**
+     * Queues one line ({@code v} formatted, or {@code text}). The file is flushed once the queue is empty, not per
+     * line, so a burst of violations costs one write. A full queue drops lines and says how many in the next line.
+     */
+    private void writeLine(long millis, Violation v, String text) {
         logWriter.execute(() -> {
             try {
                 if (log == null) {
                     File file = new File(plugin.getDataFolder(), "violations.log");
                     log = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(file, true),
-                            StandardCharsets.UTF_8));
+                            StandardCharsets.UTF_8), 1 << 14);
                 }
-                log.write(line);
+                String time = logTime.format(new Date(millis));
+                long dropped = droppedLines.getAndSet(0L);
+                if (dropped > 0) {
+                    log.write(time + " " + dropped + " lines dropped (log queue full)");
+                    log.newLine();
+                }
+                log.write(time);
+                log.write(' ');
+                log.write(v != null ? format(v) : text);
                 log.newLine();
-                log.flush();
+                if (logWriter.getQueue().isEmpty()) {
+                    log.flush();
+                }
             } catch (IOException e) {
                 plugin.getLogger().warning("Cannot write violations.log: " + e);
             }
         });
     }
 
+    /** Network thread: the player left; drops their alert cooldowns. */
+    void forget(UUID player) {
+        if (player != null) {
+            lastAlert.remove(player);
+        }
+    }
+
     void close() {
-        logWriter.execute(() -> {
-            try {
-                if (log != null) {
-                    log.close();
-                }
-            } catch (IOException ignored) {
-                // Shutting down.
-            }
-        });
+        // Every queued line runs first; the log is closed after the writer thread has stopped.
         logWriter.shutdown();
         try {
             logWriter.awaitTermination(2, TimeUnit.SECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+        }
+        try {
+            if (log != null) {
+                log.close();
+            }
+        } catch (IOException ignored) {
+            // Shutting down.
         }
     }
 }
