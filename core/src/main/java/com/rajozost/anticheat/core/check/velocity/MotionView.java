@@ -31,6 +31,15 @@ public interface MotionView {
     }
 
     /**
+     * True if no entity other than a player (tracked by the checks themselves) can push a player moving in this box:
+     * mobs, armor stands, boats and minecarts ({@code EntityLivingBase.collideWithNearbyEntities}). When in doubt,
+     * false.
+     */
+    default boolean alone(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
+        return true;
+    }
+
+    /**
      * True if a player whose feet are at {@code x, y, z} may be inside a block on the client:
      * {@code EntityPlayerSP.pushOutOfBlocks} then sets its motion to 0.1 away from it. It tests the four points
      * {@code 0.21} from the centre at feet height + 0.5: a normal cube there or right above pushes. When in doubt,

@@ -77,6 +77,17 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
      * input directions alike. 2e-3 covers that with float rounding to spare; Strafe is off by whole degrees.
      */
     static final double FAST_MATH_RAD = 2.0E-3D;
+    /**
+     * SpeedB's angular tolerance for the residual input: Fast Math (above) plus float rounding of the friction and the
+     * position. Measured legit residuals stay under 0.1 degrees in the simulator; live servers flagged legit players
+     * past the Fast Math bound, so B allows a whole degree. Strafe and Bhop leave the key directions by 10-45 degrees.
+     */
+    static final double B_TOLERANCE_RAD = Math.toRadians(1.0D);
+    /**
+     * Ticks not judged after a teleport answer: the client keeps the motion it had before the teleport (an ender pearl
+     * thrown while jumping) and may stand partly inside the block it landed against.
+     */
+    static final int TELEPORT_HOLD = 3;
     /** A sprinting hit multiplies the attacker's motion by 0.6 (see KeepSprintA); a 2nd one only with Knockback. */
     static final double HIT_SLOWDOWN = 0.6D;
     static final int MAX_SLOWDOWNS = 4;
@@ -100,6 +111,7 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
     private final ArrayDeque<Long> velocities = new ArrayDeque<>();
     private long explosionSeq = -1;
     private int motionHold;
+    private int teleportHold;
     private int speedLevel;
     private int previousSpeed;
     private long speedSeq = -1;
@@ -189,15 +201,21 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         if (motion) {
             motionHold = 2;
         }
+        if (player.pendingTeleports() != 0 || player.teleportAnswers() != prevTeleportAnswers) {
+            teleportHold = TELEPORT_HOLD;
+        }
         // Without the own entity id the player's velocity packets are not known (older traces).
         boolean usable = hasPrev && self.hasPosition() && self.hasLook() && player.selfEntityId() != -1
                 && player.pendingTeleports() == 0 && player.teleportAnswers() == prevTeleportAnswers
                 && !player.gameMode().possibly(GameModeTracker.CREATIVE)
                 && !player.gameMode().possibly(GameModeTracker.SPECTATOR)
                 && !player.riding().possiblyRiding(player.selfEntityId(), acked)
-                && motionHold == 0;
+                && motionHold == 0 && teleportHold == 0;
         if (motionHold > 0) {
             motionHold--;
+        }
+        if (teleportHold > 0) {
+            teleportHold--;
         }
         boolean crowded = crowded(player, self);
         // A push after the previous move is part of this move.
@@ -300,10 +318,10 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
                     mz = ez;
                     boosted = boost == 1;
                 }
-                // SpeedB: Fast Math turns the input, and the jump boost, by up to FAST_MATH_RAD.
+                // SpeedB: the input may be turned by B_TOLERANCE_RAD, the jump boost by Fast Math's FAST_MATH_RAD.
                 double r = Math.sqrt(rx * rx + rz * rz);
                 double off = offDirection(rx, rz, r, yawRad);
-                double excess = off - r * FAST_MATH_RAD - (boost == 1 ? JUMP_BOOST * FAST_MATH_RAD : 0.0D);
+                double excess = off - r * B_TOLERANCE_RAD - (boost == 1 ? JUMP_BOOST * FAST_MATH_RAD : 0.0D);
                 if (excess < bestExcessB) {
                     bestExcessB = excess;
                     bestB = off;
@@ -313,7 +331,10 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
             scale *= HIT_SLOWDOWN;
         }
         double excessA = bestA - accel - (boosted ? JUMP_BOOST * FAST_MATH_RAD : 0.0D) - EPSILON;
-        double excessB = bestR < MIN_DIRECTED ? Double.NaN : bestExcessB - EPSILON;
+        // Sneaking on the ground stops the move at a block edge without a block in the box (Entity.moveEntity tests
+        // the space one block down) and leaves the motion unclipped: SpeedB cannot tell that from Strafe.
+        boolean edgeSneak = prevOnGround && (self.sneaking() || self.sneakChangedWithin(2));
+        double excessB = bestR < MIN_DIRECTED || edgeSneak ? Double.NaN : bestExcessB - EPSILON;
 
         double margin = HALF_WIDTH + 0.05D;
         double[] box = {
@@ -415,6 +436,7 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
                 continue;
             }
             if (!view.calm(j.box[0], j.box[1], j.box[2], j.box[3], j.box[4], j.box[5], j.acked)
+                    || !view.alone(j.box[0], j.box[1], j.box[2], j.box[3], j.box[4], j.box[5])
                     || (j.groundFriction && !view.plainFloor(j.floorX, j.floorY, j.floorZ, j.acked))
                     || view.stuck(j.startX, j.startY, j.startZ, j.acked)) {
                 // Liquid, flight, a slippery floor or a push out of a block may explain it: neither pass nor fail.

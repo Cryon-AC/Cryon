@@ -46,10 +46,15 @@ Fails when the input is more than `margin` (default 0, only `EPSILON` = 1e-4) be
 
 `moveFlying` rotates the strafe and forward inputs by the yaw of the same tick, and every vanilla modifier scales both
 keys alike, so the input lies on one of 8 directions 45 degrees apart from the yaw. SpeedB measures how far (in blocks)
-the input is from the nearest of them, minus 2e-3 rad of the input's length (and of the 0.2 jump boost on a jump
-tick) and `EPSILON`. OptiFine's Fast Math (also Lunar, Badlion) uses a 4096-entry table indexed by a truncated cast:
+the input is from the nearest of them, minus 1 degree of the input's length, 2e-3 rad of the 0.2 jump boost on a jump
+tick, and `EPSILON`. OptiFine's Fast Math (also Lunar, Badlion) uses a 4096-entry table indexed by a truncated cast:
 for negative yaws the angle is off by up to a whole step, 1.53e-3 rad. The first build allowed 1e-3 and flagged legit
-Fast Math players running normally (2026-10-31, live; reproduced in the simulator: 26 failures a minute).
+Fast Math players running normally (2026-10-31, live; reproduced in the simulator: 26 failures a minute). 2e-3 rad
+still flagged legit players live the same day (no log lines or traces yet), so the input now gets a whole degree;
+Strafe and Bhop leave the key directions by 10-45 degrees.
+SpeedB is not judged while sneaking on the ground or within 2 ticks of a sneak change: at a block edge
+`Entity.moveEntity` stops the move by testing the space one block down (no block in the box) and leaves the motion
+unclipped.
 Strafe (turning the motion towards the keys without friction) and speeds that set the motion instead of adding to it
 leave the direction.
 
@@ -60,17 +65,20 @@ judged on the server. Threshold 4, decay 0.05, margin 0.
 
 ## What is not judged
 
-Velocity and explosions (that tick and the next); teleports; riding; creative and spectator; flight allowed; liquids
-and moving pistons in the box around the moves; ice, packed ice and slime under the feet; a player close enough to push
-(0.8 + 0.05); a block at feet + 0.5 at any of the four `pushOutOfBlocks` points (the client sets 0.1 motion out of it);
+Velocity and explosions (that tick and the next); teleports and the 3 ticks after (the client keeps the motion it
+had before an ender pearl and may stand partly inside the block it landed against); riding; creative and spectator; flight allowed; liquids
+, moving pistons, soul sand (x0.4 after the move) and cobweb in the box around the moves; ice, packed ice and slime
+under the feet; a player close enough to push (0.8 + 0.05); a mob, armor stand, boat or minecart within 1.2 of the box
+(`MotionView.alone`); a solid block at feet + 0.5 or + 1.5 at any of the four `pushOutOfBlocks` points (the client
+sets 0.1 motion out of a normal cube);
 positions the client did not send (moved less than 0.03); unknown own entity id (velocity unknown, older traces).
 
 ## Measured
 
 - Simulator (`SpeedChecksTest`): 80 legit runs of 60 s, each with the vanilla and the Fast Math sine table (random keys and turns, sprint, sneak, jumps, sprinting hits,
   Speed I/II on and off, knockback, 10-400 ms jittery ping): 0 failures, >500 ticks and >300 directions judged per run.
-  Cheats over 30 s: Speed x1.3 (A 63-65 flags), Bhop 0.55 (A 530, B 570), OnGround x1.1 (A 103, B 495), Strafe (A
-  226-238, B 340-345).
+  Cheats over 30 s: Speed x1.3 (A 62-64 flags), Bhop 0.55 (A 522-525, B 504-513), OnGround x1.1 (A 101-102, B 69-70
+  since the 1 degree tolerance), Strafe (A 221-232, B 329-335).
 - Corpus (2026-10-29): 2,316 judged ticks in legit traces (`keepsprint-slinky-trace6`, `noslow-bow-switch-legit`, the
   six `fastbreak-legit-*`, `legit-hitflick-delta002`), 0 failed; 21,489 ticks in cheat traces of other checks (lag,
   KeepSprint, KB delay, FastBreak, ...), 0 failed. Older traces (`legit-pvp-*`, `legit-player-*`, `legit-highping-*`)
@@ -87,7 +95,11 @@ positions the client did not send (moved less than 0.03); unknown own entity id 
 
 - A plugin that raises the walk speed (`setWalkSpeed`, attributes): the server's `S20` is not tracked. Disable SpeedA
   there or raise `margin`.
-- Mobs pushing the player (only players are tracked).
+- 2026-10-31, live: SpeedA flagged an ender pearl thrown up the side of a wall (`moved 0.064, vanilla at most 0.000 +
+  0.0260 input (air)`) on the tick after the teleport answer: the client kept motion from before the teleport, or was
+  pushed out of the wall. Fixed by the 3-tick teleport hold and the wider `stuck` test.
+- 2026-10-31, live: SpeedB flagged legit players running normally after the Fast Math fix. Without log lines the
+  cause is unknown; fixed by the 1 degree tolerance, the sneak skip and the entity skip. Needs a trace if it returns.
 - SpeedB: blocks the server and client disagree on (ghost blocks) right next to the player.
 
 ## Ideas, not built

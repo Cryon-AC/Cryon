@@ -2,10 +2,12 @@ package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
+import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.entity.Boat;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Minecart;
 import org.bukkit.entity.Player;
 
@@ -41,10 +43,16 @@ final class BukkitMotionView implements MotionView {
             Material.BIRCH_FENCE_GATE, Material.JUNGLE_FENCE_GATE, Material.DARK_OAK_FENCE_GATE,
             Material.ACACIA_FENCE_GATE, Material.COBBLE_WALL);
 
-    /** Blocks that push a player further than its own motion: flowing liquids and moving pistons. */
+    /**
+     * Blocks that push a player further than its own motion (flowing liquids, moving pistons) or change the motion
+     * behind the displacement's back (soul sand multiplies it by 0.4 after the move, cobweb zeroes it).
+     */
     private static final Set<Material> PUSHING = EnumSet.of(
             Material.WATER, Material.STATIONARY_WATER, Material.LAVA, Material.STATIONARY_LAVA,
-            Material.PISTON_MOVING_PIECE, Material.PISTON_EXTENSION);
+            Material.PISTON_MOVING_PIECE, Material.PISTON_EXTENSION, Material.SOUL_SAND, Material.WEB);
+
+    /** An entity this close to the box (0.2 reach plus up to a wide mob's half width) may push the player. */
+    private static final double ENTITY_REACH = 0.2D + 1.0D;
 
     /** Blocks whose slipperiness is not the default 0.6 (Block.slipperiness): ice and packed ice 0.98, slime 0.8. */
     private static final Set<Material> SLIPPERY = EnumSet.of(Material.ICE, Material.PACKED_ICE, Material.SLIME_BLOCK);
@@ -162,13 +170,34 @@ final class BukkitMotionView implements MotionView {
                 return true;
             }
             for (int dy = 0; dy <= 1; dy++) {
-                if (world.getBlockAt(bx, by + dy, bz).getType().isOccluding() || !settled(bx, by + dy, bz,
+                // Vanilla pushes only out of normal cubes; any solid block is taken, an extra skip costs nothing.
+                if (world.getBlockAt(bx, by + dy, bz).getType().isSolid() || !settled(bx, by + dy, bz,
                         ackedSequence)) {
                     return true;
                 }
             }
         }
         return false;
+    }
+
+    @Override
+    public boolean alone(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
+        double hx = (maxX - minX) / 2.0D + ENTITY_REACH;
+        double hy = (maxY - minY) / 2.0D + ENTITY_REACH;
+        double hz = (maxZ - minZ) / 2.0D + ENTITY_REACH;
+        if (hx > 16.0D || hy > 16.0D || hz > 16.0D) {
+            return false;
+        }
+        Location centre = new Location(world, (minX + maxX) / 2.0D, (minY + maxY) / 2.0D, (minZ + maxZ) / 2.0D);
+        for (Entity e : world.getNearbyEntities(centre, hx, hy, hz)) {
+            if (e instanceof Player) {
+                continue;
+            }
+            if (e instanceof LivingEntity || e instanceof Boat || e instanceof Minecart) {
+                return false;
+            }
+        }
+        return true;
     }
 
     @Override
