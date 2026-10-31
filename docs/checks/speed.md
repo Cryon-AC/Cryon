@@ -46,7 +46,10 @@ Fails when the input is more than `margin` (default 0, only `EPSILON` = 1e-4) be
 
 `moveFlying` rotates the strafe and forward inputs by the yaw of the same tick, and every vanilla modifier scales both
 keys alike, so the input lies on one of 8 directions 45 degrees apart from the yaw. SpeedB measures how far (in blocks)
-the input is from the nearest of them, minus 1e-3 rad of the input's length (OptiFine Fast Math) and `EPSILON`.
+the input is from the nearest of them, minus 2e-3 rad of the input's length (and of the 0.2 jump boost on a jump
+tick) and `EPSILON`. OptiFine's Fast Math (also Lunar, Badlion) uses a 4096-entry table indexed by a truncated cast:
+for negative yaws the angle is off by up to a whole step, 1.53e-3 rad. The first build allowed 1e-3 and flagged legit
+Fast Math players running normally (2026-10-31, live; reproduced in the simulator: 26 failures a minute).
 Strafe (turning the motion towards the keys without friction) and speeds that set the motion instead of adding to it
 leave the direction.
 
@@ -64,7 +67,7 @@ positions the client did not send (moved less than 0.03); unknown own entity id 
 
 ## Measured
 
-- Simulator (`SpeedChecksTest`): 80 legit runs of 60 s (random keys and turns, sprint, sneak, jumps, sprinting hits,
+- Simulator (`SpeedChecksTest`): 80 legit runs of 60 s, each with the vanilla and the Fast Math sine table (random keys and turns, sprint, sneak, jumps, sprinting hits,
   Speed I/II on and off, knockback, 10-400 ms jittery ping): 0 failures, >500 ticks and >300 directions judged per run.
   Cheats over 30 s: Speed x1.3 (A 63-65 flags), Bhop 0.55 (A 530, B 570), OnGround x1.1 (A 103, B 495), Strafe (A
   226-238, B 340-345).

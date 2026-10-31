@@ -71,8 +71,12 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
     static final double GROUND_FRICTION = (double) (0.6F * 0.91F);
     /** Added along the yaw by a sprinting jump. */
     static final double JUMP_BOOST = (double) 0.2F;
-    /** OptiFine's Fast Math sine table: the angle error of the jump boost and of the eight input directions. */
-    static final double FAST_MATH_RAD = 1.0E-3D;
+    /**
+     * OptiFine's Fast Math sine table (also in Lunar and Badlion): 4096 entries indexed by a truncated cast, so for a
+     * negative yaw the angle is off by up to a whole step, 2 pi / 4096 = 1.53e-3 rad, for the jump boost and the eight
+     * input directions alike. 2e-3 covers that with float rounding to spare; Strafe is off by whole degrees.
+     */
+    static final double FAST_MATH_RAD = 2.0E-3D;
     /** A sprinting hit multiplies the attacker's motion by 0.6 (see KeepSprintA); a 2nd one only with Knockback. */
     static final double HIT_SLOWDOWN = 0.6D;
     static final int MAX_SLOWDOWNS = 4;
@@ -273,6 +277,7 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         double bestA = Double.MAX_VALUE;
         double bestB = Double.MAX_VALUE;
         double bestR = 0.0D;
+        double bestExcessB = Double.MAX_VALUE;
         double mx = 0.0D;
         double mz = 0.0D;
         boolean boosted = false;
@@ -295,9 +300,12 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
                     mz = ez;
                     boosted = boost == 1;
                 }
+                // SpeedB: Fast Math turns the input, and the jump boost, by up to FAST_MATH_RAD.
                 double r = Math.sqrt(rx * rx + rz * rz);
                 double off = offDirection(rx, rz, r, yawRad);
-                if (off < bestB) {
+                double excess = off - r * FAST_MATH_RAD - (boost == 1 ? JUMP_BOOST * FAST_MATH_RAD : 0.0D);
+                if (excess < bestExcessB) {
+                    bestExcessB = excess;
                     bestB = off;
                     bestR = r;
                 }
@@ -305,8 +313,7 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
             scale *= HIT_SLOWDOWN;
         }
         double excessA = bestA - accel - (boosted ? JUMP_BOOST * FAST_MATH_RAD : 0.0D) - EPSILON;
-        // The direction is measured at the residual's length: Fast Math turns the input by up to 1e-3 rad.
-        double excessB = bestR < MIN_DIRECTED ? Double.NaN : bestB - bestR * FAST_MATH_RAD - EPSILON;
+        double excessB = bestR < MIN_DIRECTED ? Double.NaN : bestExcessB - EPSILON;
 
         double margin = HALF_WIDTH + 0.05D;
         double[] box = {

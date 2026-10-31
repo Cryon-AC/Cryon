@@ -42,6 +42,8 @@ class SpeedChecksTest {
 
     enum Client {
         VANILLA,
+        /** Vanilla with OptiFine's Fast Math: a 4096-entry sine table indexed by a truncated cast. */
+        FAST_MATH,
         /** Ground acceleration x1.3 (a plain speed multiplier). */
         SPEED,
         /** Jumps whenever on the ground and sets 0.55 along the keys at take-off, with less air friction. */
@@ -75,6 +77,25 @@ class SpeedChecksTest {
         public int compareTo(Event o) {
             return nanos != o.nanos ? Long.compare(nanos, o.nanos) : Long.compare(order, o.order);
         }
+    }
+
+    private static final float[] FAST_SIN = new float[4096];
+
+    static {
+        for (int i = 0; i < FAST_SIN.length; i++) {
+            FAST_SIN[i] = (float) Math.sin((i + 0.5D) / 4096.0D * Math.PI * 2.0D);
+        }
+    }
+
+    private static final float RAD_TO_INDEX = (float) (4096.0D / (Math.PI * 2.0D));
+
+    private static float sin(Client c, float rad) {
+        return c == Client.FAST_MATH ? FAST_SIN[(int) (rad * RAD_TO_INDEX) & 4095] : VanillaMath.sin(rad);
+    }
+
+    private static float cos(Client c, float rad) {
+        return c == Client.FAST_MATH ? FAST_SIN[(int) ((rad + (float) Math.PI / 2.0F) * RAD_TO_INDEX) & 4095]
+                : VanillaMath.cos(rad);
     }
 
     static Result simulate(long seed, int seconds, Client client, int downMs, int jitterMs) {
@@ -206,8 +227,8 @@ class SpeedChecksTest {
             if (onGround && jump) {
                 my = 0.42F;
                 if (sprinting) {
-                    mx -= (double) (VanillaMath.sin(yawRad) * 0.2F);
-                    mz += (double) (VanillaMath.cos(yawRad) * 0.2F);
+                    mx -= (double) (sin(client, yawRad) * 0.2F);
+                    mz += (double) (cos(client, yawRad) * 0.2F);
                 }
             }
             float moveStrafe = strafe;
@@ -238,8 +259,8 @@ class SpeedChecksTest {
                 len = accel / len;
                 float s = moveStrafe * len;
                 float fw = moveForward * len;
-                float sin = VanillaMath.sin(yaw * (float) Math.PI / 180.0F);
-                float cos = VanillaMath.cos(yaw * (float) Math.PI / 180.0F);
+                float sin = sin(client, yaw * (float) Math.PI / 180.0F);
+                float cos = cos(client, yaw * (float) Math.PI / 180.0F);
                 ix = (double) (s * cos - fw * sin);
                 iz = (double) (fw * cos + s * sin);
             }
@@ -311,11 +332,13 @@ class SpeedChecksTest {
         int[][] networks = {{10, 0}, {40, 30}, {100, 120}, {150, 250}};
         for (int[] n : networks) {
             for (long seed = 1; seed <= 20; seed++) {
-                Result r = simulate(seed, 60, Client.VANILLA, n[0], n[1]);
-                assertTrue(r.judged > 500, "too few ticks judged: " + r.judged);
-                assertTrue(r.directed > 300, "too few directions judged: " + r.directed);
-                assertEquals(0, r.failed[0] + r.failed[1], "net " + n[0] + "+" + n[1] + " seed " + seed + ": "
-                        + r.details);
+                for (Client c : new Client[]{Client.VANILLA, Client.FAST_MATH}) {
+                    Result r = simulate(seed, 60, c, n[0], n[1]);
+                    assertTrue(r.judged > 500, "too few ticks judged: " + r.judged);
+                    assertTrue(r.directed > 300, "too few directions judged: " + r.directed);
+                    assertEquals(0, r.failed[0] + r.failed[1], c + " net " + n[0] + "+" + n[1] + " seed " + seed
+                            + ": " + r.details);
+                }
             }
         }
     }
