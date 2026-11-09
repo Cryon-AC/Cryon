@@ -57,6 +57,7 @@ ticks later (Vape `Ticks`, Drip `Delay Ticks`). Judged only when the space aroun
     (`BlockSync`) and unchanged recently. Unclear boxes are neither a pass nor a failure.
 - Sneaking on the ground (edge clamping), flying or allowed to fly, riding, creative or spectator, pending teleports.
 - Explosions (`S27` adds to a motion the check does not know): velocities around one are not judged.
+- The death: from the transaction before `S19` status 3 / `S06` health 0 until one after the respawn (`EntityPlayer.onDeath` sets the motion to 0.1 up and 0.1 sideways, input is blocked, the box is 0.2); VelocityC stops following the knockback there.
 
 ## Buffer
 

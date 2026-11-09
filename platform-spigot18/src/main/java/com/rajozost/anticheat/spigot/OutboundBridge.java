@@ -19,6 +19,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEn
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRelativeMoveAndRotation;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityEffect;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRotation;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityStatus;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityTeleport;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityVelocity;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerExplosion;
@@ -31,6 +32,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPl
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerRemoveEntityEffect;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerRespawn;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnPlayer;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateHealth;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWindowConfirmation;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
@@ -187,6 +189,18 @@ final class OutboundBridge implements PacketListener {
             session.blockSync().clear();
             sink.serverRespawn(now);
             sink.serverGameMode(now, new WrapperPlayServerRespawn(event).getGameMode().getId());
+        } else if (type == PacketType.Play.Server.ENTITY_STATUS) {
+            // Status 3 for the own entity: EntityLivingBase.handleStatusUpdate runs onDeath on the client.
+            WrapperPlayServerEntityStatus status = new WrapperPlayServerEntityStatus(event);
+            if (status.getStatus() == 3 && status.getEntityId() == session.context().selfEntityId()) {
+                sink.serverSelfDeath(now);
+                schedulePostTransaction(event, session);
+            }
+        } else if (type == PacketType.Play.Server.UPDATE_HEALTH) {
+            if (new WrapperPlayServerUpdateHealth(event).getHealth() <= 0.0F) {
+                sink.serverSelfDeath(now);
+                schedulePostTransaction(event, session);
+            }
         } else if (type == PacketType.Play.Server.JOIN_GAME) {
             session.blockSync().clear();
             WrapperPlayServerJoinGame join = new WrapperPlayServerJoinGame(event);

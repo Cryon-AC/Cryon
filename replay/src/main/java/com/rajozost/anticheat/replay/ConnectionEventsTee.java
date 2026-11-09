@@ -111,6 +111,12 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void serverSelfDeath(long nanos) {
+        first.serverSelfDeath(nanos);
+        second.serverSelfDeath(nanos);
+    }
+
+    @Override
     public void serverGameMode(long nanos, int gameMode) {
         first.serverGameMode(nanos, gameMode);
         second.serverGameMode(nanos, gameMode);

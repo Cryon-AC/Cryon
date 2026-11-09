@@ -116,6 +116,10 @@ public final class PlayerContext implements ConnectionEvents {
     private int windowClicksThisTick;
     /** Sequence written before the last packet that moved the player from the server (velocity, explosion, S08). */
     private long serverMotionSeq = Long.MIN_VALUE;
+    /** Sequence written before this player's death ({@link #serverSelfDeath}), or -1 while alive. */
+    private long deathSeq = -1;
+    /** Sequence written before the respawn that follows {@link #deathSeq}, or -1 before it was sent. */
+    private long deathRespawnSeq = -1;
     private long attacksWithoutSwing;
     /** A C0A arrived and nothing has broken the vanilla C0A, C02 order since (flying, C0B, another C02). */
     private boolean swingArmed;
@@ -560,7 +564,20 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     @Override
+    public void serverSelfDeath(long nanos) {
+        // The first death packet counts (S19 then S06); onDeath sets the motion.
+        serverMotionSeq = latency.sentSequence();
+        if (deathSeq == -1 || deathRespawnSeq != -1) {
+            deathSeq = latency.sentSequence();
+            deathRespawnSeq = -1;
+        }
+    }
+
+    @Override
     public void serverRespawn(long nanos) {
+        if (deathSeq != -1 && deathRespawnSeq == -1) {
+            deathRespawnSeq = latency.sentSequence();
+        }
         openWindow = -1;
         serverMotionSeq = latency.sentSequence();
         entities.clear();
@@ -589,6 +606,8 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void serverJoinGame(long nanos, int entityId) {
         selfEntityId = entityId;
+        deathSeq = -1;
+        deathRespawnSeq = -1;
         cameraEntityId = -1;
     }
 
@@ -906,6 +925,23 @@ public final class PlayerContext implements ConnectionEvents {
      */
     public long serverMotionSeq() {
         return serverMotionSeq;
+    }
+
+    /**
+     * True if the client may be dead at {@code acked} ({@code latency().ackedSequence()}): from the acknowledgement of
+     * the transaction before its death packet until one after its respawn. A dead client moves by the motion
+     * {@code EntityPlayer.onDeath} set, with no input and a 0.2 box, which no movement check models; it cannot attack.
+     */
+    public boolean possiblyDead(long acked) {
+        if (deathSeq == -1 || acked < deathSeq) {
+            return false;
+        }
+        if (deathRespawnSeq != -1 && acked > deathRespawnSeq) {
+            deathSeq = -1;
+            deathRespawnSeq = -1;
+            return false;
+        }
+        return true;
     }
 
     public RidingTracker riding() {

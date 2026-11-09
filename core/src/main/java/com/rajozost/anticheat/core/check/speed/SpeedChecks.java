@@ -210,6 +210,7 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
                 && !player.gameMode().possibly(GameModeTracker.CREATIVE)
                 && !player.gameMode().possibly(GameModeTracker.SPECTATOR)
                 && !player.riding().possiblyRiding(player.selfEntityId(), acked)
+                && !player.possiblyDead(acked)
                 && motionHold == 0 && teleportHold == 0;
         if (motionHold > 0) {
             motionHold--;

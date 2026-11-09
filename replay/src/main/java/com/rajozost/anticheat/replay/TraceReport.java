@@ -330,6 +330,11 @@ public final class TraceReport {
         }
 
         @Override
+        public void serverSelfDeath(long nanos) {
+            at(nanos);
+        }
+
+        @Override
         public void serverGameMode(long nanos, int gameMode) {
             at(nanos);
             gameModes++;

@@ -224,6 +224,15 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
     }
 
     @Override
+    public void serverSelfDeath(long nanos) {
+        try {
+            head(TraceFormat.SERVER_SELF_DEATH, nanos);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
     public void serverGameMode(long nanos, int gameMode) {
         try {
             head(TraceFormat.SERVER_GAME_MODE, nanos);

@@ -348,6 +348,7 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
                 && !player.gameMode().possibly(GameModeTracker.CREATIVE)
                 && !player.gameMode().possibly(GameModeTracker.SPECTATOR)
                 && !(player.selfEntityId() != -1 && player.riding().possiblyRiding(player.selfEntityId(), acked))
+                && !player.possiblyDead(acked)
                 && motionHold == 0;
         if (motionHold > 0) {
             motionHold--;

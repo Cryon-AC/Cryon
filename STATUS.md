@@ -33,7 +33,7 @@ legit-traces i corpus. *Mangler traces* = kun unit tests/simulator, eller cheat-
 | BlinkC | (denne PR) | PR | Testet | Gentagne hold ≥1 s af samme længde (±10 ms, 3 på 30 s) med fuld burst: Slinky Blink Both 2,95 s fanget (før 0), Slinky Out 1,95 s 6. 0 på alle 133 andre traces. Hold under 1 s kan ikke skelnes fra TCP. Fra 2026-11-09: holdene skal komme i træk (≤3 s spil imellem). |
 | VelocityA | #12, #19 | Merged | Mangler traces | Kun simulator; velocity-traces fra 2026-10-22 er ikke analyseret endnu. |
 | VelocityB | #12, #19 | Merged | Mangler traces | Som VelocityA. |
-| VelocityC | #19 | Merged | Mangler traces | Som VelocityA. |
+| VelocityC | #19, (død-fix) | Merged | Mangler traces | Som VelocityA. Falsk flag ved død rettet: ingen dom fra død til respawn. |
 | AutoClickerA | #10, #18 | Merged | Testet | 0 fejl på legit (max 18,6 klik/s). |
 | AutoClickerB | #18 | Merged | Testet | Fanger Vape Normal; ikke Vape Extra/de fleste Drip-modes. |
 | AutoClickerC | #18 | Merged | Mangler traces | Ingen 40+ CPS cheat-trace; drag-click-grænse uafklaret. |
@@ -56,7 +56,7 @@ legit-traces i corpus. *Mangler traces* = kun unit tests/simulator, eller cheat-
 | ScaffoldB | #72 | Merged | Ikke testet | Klik på et punkt, ingen stråle langs tickets look rammer (samme model som Reach: forrige yaw/live pitch). Ban-vl 0. |
 | ScaffoldC | #72 | Merged | Ikke testet | Klik længere væk end 4,5 (creative 5,0). Ban-vl 0. |
 | SpeedA | #51 | Merged | Mangler traces | Vandret input efter friktion over vanilla-max (sprint 0,13 x Speed / luft 0,026 / +0,2 sprint-hop); vægge tåles. 0 fejl på 2.316 legit-ticks i corpus og ~21.000 ticks i velocity- og suspect-traces (inkl. 75 ms lag). Simulator: Speed, Bhop, OnGround, Strafe fanget. Ingen Speed cheat-traces endnu. Ender pearl-flag (live) rettet: 3 ticks pause efter teleport, bredere "inde i blok"-tjek, soul sand/cobweb og mobs tæt på springes over (denne PR). |
-| SpeedB | #51, #66, (denne PR) | Merged | Ikke testet | Input-retning uden for de 8 tast-retninger (Strafe). Live falske flag rettet i to omgange: Fast Math (#66), derefter 1° tolerance, ingen dom ved sneak på jorden eller med mobs/både tæt på. Kun hvor ingen blok rører bevægelsen; traces har ingen blokke, så kun simulator. Kræver live-test. |
+| SpeedB | #51, #66, (denne PR) | Merged | Ikke testet | Input-retning uden for de 8 tast-retninger (Strafe). Live falske flag rettet i to omgange: Fast Math (#66), derefter 1° tolerance, ingen dom ved sneak på jorden eller med mobs/både tæt på. Kun hvor ingen blok rører bevægelsen; traces har ingen blokke, så kun simulator. Kræver live-test. Falsk flag ved død rettet (død-fix): ingen dom fra død til respawn. |
 | FlyA | (denne PR) | PR | Mangler traces | Tyngdekraft pr. tick (eksakt til 1E-7): 0 fejl på 36.223 luft-ticks i alle traces; simulator fanger hover, glide, airjump, fly op og stillestående hover. Mangler Fly-cheat-traces. |
 | FlyB | (denne PR) | PR | Ikke testet | onGround uden blok under fødderne (ground spoof). Kræver blokke: kun live; simulator fanger ground-spoof-hover og airjump. |
 | StepA | (denne PR) | PR | Mangler traces | Jord-til-jord-move over 0,6 op (step height). 0 fejl på 17.367 jord-moves i corpus (max +0,5). Ingen setback/ban som standard. |

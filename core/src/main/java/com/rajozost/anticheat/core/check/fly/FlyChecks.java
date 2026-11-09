@@ -231,7 +231,8 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
                 && player.pendingTeleports() == 0
                 && !player.gameMode().possibly(GameModeTracker.CREATIVE)
                 && !player.gameMode().possibly(GameModeTracker.SPECTATOR)
-                && !player.riding().possiblyRiding(player.selfEntityId(), acked);
+                && !player.riding().possiblyRiding(player.selfEntityId(), acked)
+                && !player.possiblyDead(acked);
         boolean usable = steady && !serverMotion;
         boolean exact = self.positionExact();
         boolean onGround = self.onGround();

@@ -280,6 +280,7 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
                 && !player.gameMode().possibly(GameModeTracker.CREATIVE)
                 && !player.gameMode().possibly(GameModeTracker.SPECTATOR)
                 && !player.riding().possiblyRiding(player.selfEntityId(), acked)
+                && !player.possiblyDead(acked)
                 && player.openWindow() == -1
                 && motionHold == 0;
         if (motionHold > 0) {

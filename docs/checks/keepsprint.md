@@ -74,6 +74,8 @@ transaction written before the flag packet until it answered 3 more before its p
   both axes).
 - Previous move times friction under 0.1 blocks (not enough motion to tell 0.6 from 1.0).
 - Attacks after a `C0B` in the same tick (KillAuraA's order) or on players not yet shown on the client.
+- Death: from the transaction before `S19` status 3 / `S06` health 0 until one after the respawn (input blocked,
+  motion set by `EntityPlayer.onDeath`).
 
 Speed levels the session did not see (trace started mid-session, plugins changing the speed attribute) are learned from
 plain ground moves without hits (up to Speed V, forgotten after 60 s without need).

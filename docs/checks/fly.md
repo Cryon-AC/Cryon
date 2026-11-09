@@ -60,6 +60,7 @@ also needs a plain floor (a slime block bounces).
 - A pending teleport, the tick after a teleport answer, riding, creative or spectator (possibly), allowed to fly or
   flying, and **5 s after the server last allowed flight** (the client keeps flying until it has processed the
   abilities change).
+- The death: from the transaction before `S19` status 3 / `S06` health 0 until one after the respawn (`EntityPlayer.onDeath` sets the motion to 0.1 up and 0.1 sideways, input is blocked, the box is 0.2).
 
 ## FlyB: ground without ground (live only)
 

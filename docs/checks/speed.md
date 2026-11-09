@@ -71,7 +71,8 @@ had before an ender pearl and may stand partly inside the block it landed agains
 under the feet; a player close enough to push (0.8 + 0.05); a mob, armor stand, boat or minecart within 1.2 of the box
 (`MotionView.alone`); a solid block at feet + 0.5 or + 1.5 at any of the four `pushOutOfBlocks` points (the client
 sets 0.1 motion out of a normal cube);
-positions the client did not send (moved less than 0.03); unknown own entity id (velocity unknown, older traces).
+positions the client did not send (moved less than 0.03); unknown own entity id (velocity unknown, older traces);
+death: from the transaction before `S19` status 3 / `S06` health 0 until one after the respawn (`EntityPlayer.onDeath` sets the motion to 0.1 up and 0.1 sideways, input is blocked, the box is 0.2).
 
 ## Measured
 
@@ -101,6 +102,10 @@ positions the client did not send (moved less than 0.03); unknown own entity id 
 - 2026-10-31, live: SpeedB flagged legit players running normally after the Fast Math fix. Without log lines the
   cause is unknown; fixed by the 1 degree tolerance, the sneak skip and the entity skip. Needs a trace if it returns.
 - SpeedB: blocks the server and client disagree on (ghost blocks) right next to the player.
+- 2026-11-09, live (fixed): SpeedB `input 0.0551 ... off every key direction (air)` and VelocityC `moved 0.431 ...
+  (93%, 4 ticks after knockback)` on legit players the moment they died. `S19` status 3 runs `EntityPlayer.onDeath` on
+  the client, which sets the motion and blocks input; no check knew. Now not judged from death to respawn
+  (`DeathMotionTest` reproduces both flags without the exemption).
 
 ## Ideas, not built
 

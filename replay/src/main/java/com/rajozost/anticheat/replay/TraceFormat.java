@@ -60,6 +60,7 @@ public final class TraceFormat {
     public static final byte SERVER_WINDOW_ITEMS = 43;
     /** Platform record (not a packet): see {@code ConnectionEvents.placeTarget}. */
     public static final byte PLACE_TARGET = 44;
+    public static final byte SERVER_SELF_DEATH = 45;
 
     private TraceFormat() {
     }

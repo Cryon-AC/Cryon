@@ -71,6 +71,10 @@ public class NoOpConnectionEvents implements ConnectionEvents {
     }
 
     @Override
+    public void serverSelfDeath(long nanos) {
+    }
+
+    @Override
     public void serverGameMode(long nanos, int gameMode) {
     }
 
