@@ -217,6 +217,7 @@ public final class CheckMenu implements Listener {
             new Category("Spiller", Material.ARMOR_STAND, 0, "Blokke, ugyldige pakker og Anti-ESP.", 25,
                     new Tile("FastBreak", Material.GOLD_PICKAXE, 0, null),
                     new Tile("FastPlace", Material.SMOOTH_BRICK, 0, null),
+                    new Tile("Scaffold", Material.LADDER, 0, null),
                     new Tile("BadPackets", Material.PAPER, 0, null),
                     new Tile(SHIELD_TILE, Material.EYE_OF_ENDER, 0, null)));
 
@@ -1126,6 +1127,7 @@ public final class CheckMenu implements Listener {
         FAMILY_TEXT.put("KnockbackDisplace", "Drejer yaw væk lige omkring slaget for at styre knockback.");
         FAMILY_TEXT.put("Criticals", "Kritiske slag uden et rigtigt fald: falske pakker, langsom timer eller lag.");
         FAMILY_TEXT.put("FastBreak", "Bryder blokke hurtigere end hårdhed og værktøj tillader.");
+        FAMILY_TEXT.put("Scaffold", "Klikker på blokke, den ikke kan se, ikke kigger på eller ikke kan nå.");
         FAMILY_TEXT.put("FastPlace", "Placerer blokke hurtigere eller flere ad gangen end en 1.8.9-klient kan.");
         FAMILY_TEXT.put("Speed", "Bevæger sig vandret hurtigere eller i andre retninger, end tasterne kan.");
         FAMILY_TEXT.put("Fly", "Flyver, svæver eller hopper i luften mod vanilla-tyngdekraften.");
@@ -1171,6 +1173,9 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.CRITICALS_D, "Slag sendt, mens bevægelsen blev holdt tilbage i luften.");
         CHECK_TEXT.put(CheckType.FASTBREAK_A, "Brød en blok hurtigere end hårdhed og værktøj tillader.");
         CHECK_TEXT.put(CheckType.FASTPLACE_A, "Klikkede på blokke hvert tick mange gange i træk (holdt knap: hvert 4.).");
+        CHECK_TEXT.put(CheckType.SCAFFOLD_A, "Klikkede på en blokside, øjnene var bag ved.");
+        CHECK_TEXT.put(CheckType.SCAFFOLD_B, "Klikkede på et punkt, den ikke kiggede på.");
+        CHECK_TEXT.put(CheckType.SCAFFOLD_C, "Klikkede på en blok længere væk end 4,5 blokke.");
         CHECK_TEXT.put(CheckType.FASTPLACE_B, "Klikkede på to forskellige blokke i samme tick.");
         CHECK_TEXT.put(CheckType.SPEED_A, "Flyttede sig længere i et tick, end tasterne og farten tillader.");
         CHECK_TEXT.put(CheckType.SPEED_B, "Tasterne skubbede i en retning, ingen tast-kombination giver.");

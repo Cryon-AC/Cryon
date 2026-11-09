@@ -27,6 +27,7 @@ import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
+import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
@@ -89,6 +90,7 @@ public final class Session {
     private volatile KnockbackDisplaceChecks knockbackDisplaceChecks;
     private volatile FastBreakChecks fastBreakChecks;
     private volatile FastPlaceChecks fastPlaceChecks;
+    private volatile ScaffoldChecks scaffoldChecks;
     private volatile FlyChecks flyChecks;
     private volatile PingSpoofChecks pingSpoofChecks;
     private volatile BadPacketsChecks badPacketsChecks;
@@ -386,6 +388,15 @@ public final class Session {
 
     void setFastPlaceChecks(FastPlaceChecks checks) {
         this.fastPlaceChecks = checks;
+    }
+
+    /** ScaffoldA/B/C on this connection, or null when the client is not a native 1.8 client. */
+    public ScaffoldChecks scaffoldChecks() {
+        return scaffoldChecks;
+    }
+
+    void setScaffoldChecks(ScaffoldChecks checks) {
+        this.scaffoldChecks = checks;
     }
 
     /** FlyA/FlyB on this connection (judged on the main thread), or null when the client is not a native 1.8 client. */

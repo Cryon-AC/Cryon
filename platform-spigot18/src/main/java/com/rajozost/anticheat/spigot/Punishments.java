@@ -58,6 +58,9 @@ public final class Punishments {
             case FASTBREAK_A:
             case FASTPLACE_A:
             case FASTPLACE_B:
+            case SCAFFOLD_A:
+            case SCAFFOLD_B:
+            case SCAFFOLD_C:
                 return Kind.NONE;
             default:
                 return Kind.HITS;

@@ -440,6 +440,34 @@ checks:
     decay: 0.05
     margin: 0.0
     ban-vl: 20
+  # Scaffold: the client picks a clicked block with a ray from the eye at the end of the previous tick (1.62, 1.54
+  # sneaking) along the look, up to 4.5 blocks (5.0 creative); the C08 carries the hit point to 1/16 block. Slack: 0.03
+  # when the last flying packet omitted the position, plus 0.01. `margin` (blocks) widens it. A passed click removes
+  # `decay`. Not measured on traces yet: no ban by default. See docs/checks/scaffold.md.
+  # ScaffoldA: the eye was behind the clicked face's plane (a ray cannot enter a face from behind).
+  ScaffoldA:  # clicked a block face it could not see
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    ban-vl: 0
+  # ScaffoldB: no ray along the look of the click's tick (yaw of this or the previous tick) passes the hit point.
+  ScaffoldB:  # clicked a block point it was not looking at
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    ban-vl: 0
+  # ScaffoldC: the hit point is farther from the eye than the block reach.
+  ScaffoldC:  # clicked a block out of reach
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    ban-vl: 0
   # FlyA: in the air every 1.8.9 move follows from the one before: motionY = (motionY - 0.08) * 0.98, exact to
   # rounding. Only a ceiling (a move up cut short), a landing (only moving down, stopped short) or a jump/walk-off from
   # the ground explain anything else, and positions the client leaves out must stay within 0.03 of the last one.

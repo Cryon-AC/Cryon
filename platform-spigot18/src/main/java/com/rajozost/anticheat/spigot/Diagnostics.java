@@ -19,6 +19,7 @@ import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
+import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
@@ -304,7 +305,8 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     || KnockbackDisplaceChecks.judges(type) || FastBreakChecks.judges(type)
                     || CriticalsChecks.judges(type) || SpeedChecks.judges(type)
                     || FlyChecks.judges(type) || PingSpoofChecks.judges(type)
-                    || BadPacketsChecks.judges(type) || FastPlaceChecks.judges(type)) {
+                    || BadPacketsChecks.judges(type) || FastPlaceChecks.judges(type)
+                    || ScaffoldChecks.judges(type)) {
                 continue;
             }
             line.append(String.format(" %s %d failed / %d flags (buffer %.2f);", type.id(),
@@ -453,6 +455,17 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     fastPlace.buffer(CheckType.FASTPLACE_A), fastPlace.sameTickClicks(),
                     fastPlace.failures(CheckType.FASTPLACE_B), fastPlace.violations(CheckType.FASTPLACE_B),
                     fastPlace.buffer(CheckType.FASTPLACE_B)));
+        }
+        ScaffoldChecks scaffold = session.scaffoldChecks();
+        if (scaffold != null) {
+            StringBuilder clicks = new StringBuilder(" " + scaffold.judged() + " block clicks checked:");
+            for (CheckType type : CheckType.values()) {
+                if (ScaffoldChecks.judges(type)) {
+                    clicks.append(String.format(" %s %d failed / %d flags (buffer %.2f);", type.id(),
+                            scaffold.failures(type), scaffold.violations(type), scaffold.buffer(type)));
+                }
+            }
+            sender.sendMessage(ChatColor.GRAY + clicks.toString());
         }
         FlyChecks fly = session.flyChecks();
         if (fly != null) {

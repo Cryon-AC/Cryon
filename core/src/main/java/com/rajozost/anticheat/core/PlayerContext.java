@@ -685,6 +685,11 @@ public final class PlayerContext implements ConnectionEvents {
         pendingCount = 0;
     }
 
+    /** True if the player may ride an entity on the client now (its eye is then not at its reported position). */
+    public boolean selfPossiblyRiding() {
+        return selfEntityId != -1 && riding.possiblyRiding(selfEntityId, latency.ackedSequence());
+    }
+
     private boolean anyRiding(int targetId) {
         long acked = latency.ackedSequence();
         return riding.possiblyRiding(targetId, acked) || (selfEntityId != -1 && riding.possiblyRiding(selfEntityId, acked));

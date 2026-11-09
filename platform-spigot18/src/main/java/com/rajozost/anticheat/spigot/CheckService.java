@@ -23,6 +23,7 @@ import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
+import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
@@ -156,9 +157,10 @@ public final class CheckService implements ViolationSink {
 
     /**
      * No ban by default (alerts and violations.log only) until legit traces have measured them: FastPlaceA judges click
-     * timing, which a very steady human clicker could match.
+     * timing, which a very steady human clicker could match; Scaffold has not been measured on any trace yet.
      */
-    private static final Set<CheckType> NO_BAN = EnumSet.of(CheckType.FASTPLACE_A);
+    private static final Set<CheckType> NO_BAN = EnumSet.of(CheckType.FASTPLACE_A, CheckType.SCAFFOLD_A,
+            CheckType.SCAFFOLD_B, CheckType.SCAFFOLD_C);
 
     void load() {
         plugin.saveDefaultConfig();
@@ -607,6 +609,11 @@ public final class CheckService implements ViolationSink {
         session.setFastPlaceChecks(fastPlace);
         session.context().addPlaceListener(fastPlace);
         session.context().addTickListener(fastPlace);
+        // Eye, look and reach of each block click, judged in the flying packet that ends its tick.
+        ScaffoldChecks scaffold = new ScaffoldChecks(this::config, sink);
+        session.setScaffoldChecks(scaffold);
+        session.context().addPlaceListener(scaffold);
+        session.context().addTickListener(scaffold);
         // Judged on the main thread by WallService, which checks the blocks around and under the player.
         FlyChecks fly = new FlyChecks(this::config, sink);
         session.setFlyChecks(fly);

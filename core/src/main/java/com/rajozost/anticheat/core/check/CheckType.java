@@ -83,6 +83,12 @@ public enum CheckType {
     FASTPLACE_A("FastPlace", "A", "clicked blocks every tick"),
     /** Two block clicks in one tick at different targets: one tick's clicks share one pick (Scaffold, multi-place). */
     FASTPLACE_B("FastPlace", "B", "clicked two different blocks in one tick"),
+    /** A block click on a face whose plane the eye was behind: a ray cannot enter a face from behind. */
+    SCAFFOLD_A("Scaffold", "A", "clicked a block face it could not see"),
+    /** A block click whose hit point no ray along the tick's look passes through (no or late rotation). */
+    SCAFFOLD_B("Scaffold", "B", "clicked a block point it was not looking at"),
+    /** A block click whose hit point is beyond the block reach (4.5, 5.0 in creative). */
+    SCAFFOLD_C("Scaffold", "C", "clicked a block out of reach"),
     /** A tick's horizontal move needed a longer input than the 1.8.9 keys give, after the motion and friction. */
     SPEED_A("Speed", "A", "moved faster than its keys allow"),
     /** A tick's horizontal input pointed in a direction none of the eight key combinations give at its yaw. */

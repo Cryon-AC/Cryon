@@ -17,6 +17,7 @@ import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
+import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
@@ -128,6 +129,7 @@ class CorpusTest {
         KnockbackDisplaceChecks knockbackDisplace = new KnockbackDisplaceChecks(CheckConfig::defaults, v -> { });
         FastBreakChecks fastBreak = new FastBreakChecks(CheckConfig::defaults, v -> { });
         FastPlaceChecks fastPlace = new FastPlaceChecks(CheckConfig::defaults, v -> { });
+        ScaffoldChecks scaffold = new ScaffoldChecks(CheckConfig::defaults, v -> { });
         // Open air on a plain floor, as for NoSlow; FlyB needs the blocks under the feet, so it never judges here.
         FlyChecks fly = new FlyChecks(CheckConfig::defaults, v -> { });
         PingSpoofChecks pingSpoof = new PingSpoofChecks(CheckConfig::defaults, v -> { });
@@ -188,6 +190,8 @@ class CorpusTest {
             ctx.addMotionListener(fastBreak);
             ctx.addPlaceListener(fastPlace);
             ctx.addTickListener(fastPlace);
+            ctx.addPlaceListener(scaffold);
+            ctx.addTickListener(scaffold);
             ctx.addAttackListener(entityWalls);
             ctx.addTickListener(entityWalls);
             ctx.addTickListener(fly);
@@ -264,6 +268,9 @@ class CorpusTest {
                 summary.append(String.format(" %s %d/%d (%d block clicks, longest run %d, %d same-tick)", t.id(),
                         fastPlace.failures(t), fastPlace.violations(t), fastPlace.judged(), fastPlace.longestRun(),
                         fastPlace.sameTickClicks()));
+            } else if (ScaffoldChecks.judges(t)) {
+                summary.append(String.format(" %s %d/%d (%d clicks)", t.id(), scaffold.failures(t),
+                        scaffold.violations(t), scaffold.judged()));
             } else if (PingSpoofChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d keep-alives)", t.id(), pingSpoof.failures(t),
                         pingSpoof.violations(t), pingSpoof.judged()));
@@ -326,6 +333,7 @@ class CorpusTest {
                         : KnockbackDisplaceChecks.judges(t) ? knockbackDisplace.failures(t)
                         : FastBreakChecks.judges(t) ? fastBreak.failures()
                         : FastPlaceChecks.judges(t) ? fastPlace.failures(t)
+                        : ScaffoldChecks.judges(t) ? scaffold.failures(t)
                         : FlyChecks.judges(t) ? fly.failures(t)
                         : PingSpoofChecks.judges(t) ? pingSpoof.failures(t)
                         : BadPacketsChecks.judges(t) ? badPackets.failures(t)
@@ -355,6 +363,7 @@ class CorpusTest {
                         : KnockbackDisplaceChecks.judges(t) ? knockbackDisplace.violations(t)
                         : FastBreakChecks.judges(t) ? fastBreak.violations()
                         : FastPlaceChecks.judges(t) ? fastPlace.violations(t)
+                        : ScaffoldChecks.judges(t) ? scaffold.violations(t)
                         : FlyChecks.judges(t) ? fly.violations(t)
                         : PingSpoofChecks.judges(t) ? pingSpoof.violations(t)
                         : BadPacketsChecks.judges(t) ? badPackets.violations(t)
