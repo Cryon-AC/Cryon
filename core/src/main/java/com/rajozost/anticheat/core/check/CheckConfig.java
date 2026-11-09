@@ -24,6 +24,11 @@ public final class CheckConfig {
      * hold required. See {@code docs/checks/backtrack-fakelag.md}.
      */
     public static final CheckSettings LAG_SETTINGS = new CheckSettings(true, true, 2.5D, 0.002D, 0.0D);
+    /**
+     * BlinkA: log only (no alert). A 1 s+ stall of the uplink with every tick and answer in the burst is also what TCP
+     * retransmission on a lossy connection gives; BlinkB (proven silence) and BlinkC (repeated length) catch the cheats.
+     */
+    public static final CheckSettings BLINK_A_SETTINGS = new CheckSettings(true, false, 2.5D, 0.002D, 0.0D);
 
     /**
      * AutoClickerA judges once per second, so decay is per second, and margin is the click-rate cap in clicks per
@@ -122,10 +127,11 @@ public final class CheckConfig {
                 return TIMER_A_SETTINGS;
             case TIMER_B:
                 return TIMER_B_SETTINGS;
+            case BLINK_A:
+                return BLINK_A_SETTINGS;
             case BACKTRACK_A:
             case BACKTRACK_B:
             case FAKELAG_A:
-            case BLINK_A:
             case BLINK_B:
             case BLINK_C:
             case FAKELAG_B:

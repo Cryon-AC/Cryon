@@ -141,6 +141,10 @@ public final class CheckService implements ViolationSink {
             {CheckType.KNOCKBACK_DISPLACE_B, "alerts", true, false},
             {CheckType.KNOCKBACK_DISPLACE_B, "mitigate", true, false},
             {CheckType.KNOCKBACK_DISPLACE_B, "ban-vl", 20, 0},
+            // BlinkA flagged legit players on lossy connections (uplink TCP retransmission looks the same): log only.
+            {CheckType.BLINK_A, "alerts", true, false},
+            {CheckType.BLINK_A, "mitigate", true, false},
+            {CheckType.BLINK_A, "ban-vl", 20, 0},
     };
 
     /**
@@ -148,7 +152,7 @@ public final class CheckService implements ViolationSink {
      * target and clicking in one tick) sends the same yaw pattern as Knockback Displace.
      */
     private static final Set<CheckType> LOG_ONLY = EnumSet.of(CheckType.KNOCKBACK_DISPLACE_A,
-            CheckType.KNOCKBACK_DISPLACE_B);
+            CheckType.KNOCKBACK_DISPLACE_B, CheckType.BLINK_A);
 
     /**
      * No ban by default (alerts and violations.log only) until legit traces have measured them: FastPlaceA judges click

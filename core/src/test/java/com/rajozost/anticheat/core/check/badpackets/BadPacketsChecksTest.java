@@ -89,9 +89,28 @@ class BadPacketsChecksTest {
             player.clientFlying(t * MS + 25 * MS, false, 0, 0, 0, false, 0, 0, true);
         }
         // Then the client stops answering, but keeps ticking.
-        tickAndSend(2000, 5000, next);
+        tickAndSend(2000, 14000, next);
         assertEquals(1, checks.failures(CheckType.BADPACKETS_B), "one failure per unanswered transaction");
-        assertTrue(violations.get(violations.size() - 1).magnitude > 1000.0D);
+        assertTrue(violations.get(violations.size() - 1).magnitude > 10000.0D);
+    }
+
+    @Test
+    void slowDownlinkDoesNotFailB() {
+        int[] next = {-1};
+        for (long t = 0; t < 2000; t += 50) {
+            player.serverTransaction(t * MS, 0, (short) next[0], false);
+            player.clientTransaction(t * MS + 20 * MS, 0, (short) next[0]--, true);
+            player.clientFlying(t * MS + 25 * MS, false, 0, 0, 0, false, 0, 0, true);
+        }
+        // Chunk data queues the transactions of 4 s behind it (or TCP retransmits them) while the uplink stays smooth;
+        // then they all arrive.
+        int first = next[0];
+        tickAndSend(2000, 6000, next);
+        for (int id = first; id > next[0]; id--) {
+            player.clientTransaction(6010 * MS, 0, (short) id, true);
+        }
+        tickAndSend(6000, 8000, next);
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_B));
     }
 
     @Test

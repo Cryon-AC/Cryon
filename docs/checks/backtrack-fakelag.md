@@ -146,7 +146,31 @@ failure adds 1.5, so the second is confirmed. Not tied to combat.
 | Vape FakeLag Dynamic 300 | 2 / 0 |
 | every legit trace, incl. bad wifi, Clumsy lag and drop | 0 |
 
+## Bad connections (2026-11-09)
+
+The owner saw Blink flag legit players with bad internet live, although no recorded trace (all Clumsy on a good line)
+shows it. Grim, the open-source reference, never flags a delayed or held stream as such: it kicks only after a
+transaction stays unanswered for 60 s, flags answers out of order, and its NegativeTimer (experimental) needs the
+movement clock to fall 1200 ms behind the clock the client proved with transaction answers. We kept our checks but
+moved them to the same ground (ideas only, no Grim code):
+
+- **BlinkA is log only** (`alerts: false`, `mitigate: false`, `ban-vl: 0`, old values migrated). With no proof, a 1 s+
+  uplink stall with every tick and answer in the burst is exactly what TCP retransmission on a lossy uplink gives
+  (Windows' retransmission timeout starts at 300 ms and doubles: two losses of the same segment stall ~1 s). Every cheat
+  it caught is still caught by BlinkB or BlinkC.
+- **BlinkB needs the proof 1 s or more into the silence** (was 150 ms + one round trip with the probes). A vanilla game
+  that freezes catches up at most 10 ticks in its next frame, so after 1 s it can never bring the full burst; shorter
+  silences can be a hitch on a bad PC or a burst of loss.
+- **BlinkC needs the stalls back to back** (at most 3 s of play between them). Retransmission timeouts can repeat a
+  length; they come with loss bursts, not right after each other the way a fixed-duration blink restarts.
+
+Result on all 230 traces: legit 0 as before; Vape Blink Outgoing BlinkB 7 (was 8, its 0.79 s blink proven 169 ms in is
+no longer judged), Bi-Directional 9; Slinky Out 1.95 s BlinkC 6; Slinky Both 2.95 s BlinkC 4. Lost: Vape blinks under
+~1 s (they move the player less than a second's walk) and Slinky Out 1.95 s now has BlinkC only.
+
 ## BlinkA
+
+Log only by default since 2026-11-09 (see above).
 
 Blink holds the client's own packets for seconds while the game keeps running, then sends them at once: the player
 "teleports" for everyone else. BlinkA reads the burst that ends a stall of 1 s or more without flying packets. The
@@ -186,7 +210,7 @@ loaded, a slow timer, or a blink.
 
 **Judged at the burst.** When the ticks come back, BlinkB fails if
 
-1. the stall lasted 150 ms or more,
+1. the stall lasted 150 ms or more and the proving answer was sent 1 s or more into it (since 2026-11-09),
 2. the burst brought at least 80% of the ticks the stall lasted (a game frozen for over 0.55 s catches up at most 10
    ticks, a dead player or one in an unloaded chunk none; the Vape freeze in `backtrack-vape-latency100` brought 1 of
    109), and
@@ -239,7 +263,7 @@ right window and covers high ping with the proof instead of the 1 s minimum.
 
 | Trace | BlinkB | BlinkA | Notes |
 |---|---|---|---|
-| Vape Blink, Outgoing only (13 stalls of 0.22-7.5 s) | 8 / 7 | 2 / 1 | the 0.79 s blink proven by a keep-alive 169 ms into it; the 0.22, 0.30 and 0.84 s stalls had no keep-alive inside and stay unflagged offline |
+| Vape Blink, Outgoing only (13 stalls of 0.22-7.5 s) | 7 / 6 | 2 / 1 | the 0.79 s blink proven 169 ms into it is not judged since 2026-11-09; the 0.22, 0.30 and 0.84 s stalls had no keep-alive inside |
 | Vape Blink, Bi-Directional (10 blinks of 1.1-9.4 s) | 9 / 8 | 1 / 0 | the 1.1 s one had no keep-alive inside |
 | all other 119 traces: legit (high ping 200-340 ms, Clumsy lag, drop 3-4%, bad wifi), FakeLag, LagRange, Backtrack, Timer, velocity legit | 0 | 0 | no legit stall ever had a proving answer (largest lead 43 ms) |
 
@@ -259,7 +283,8 @@ What gives it away is its length: Slinky releases after its "Maximum duration", 
 milliseconds (`blink-slinky-both-2.95s`: six holds of 2951-2957 ms).
 
 **Fails when** a stall of 1 s or more, whose burst brought at least 90% of the ticks it lasted, lasted the same within
-10 ms as at least 2 other such stalls that started in the last 30 s. Each further matching stall fails again. Weight
+10 ms as at least 2 other such stalls that started in the last 30 s, in a chain with at most 3 s of play between one
+stall and the next (since 2026-11-09; Slinky restarts within 2.6 s). Each further matching stall fails again. Weight
 and buffer as BlinkA (threshold 2.5, so the second failure confirms). Judged on its own, next to BlinkA and BlinkB.
 
 - The full burst rules out freezes: a frozen 1.8.9 game catches up at most 10 ticks per frame, a dead player or one

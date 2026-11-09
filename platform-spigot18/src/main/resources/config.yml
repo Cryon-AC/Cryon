@@ -157,15 +157,17 @@ checks:
     margin: 0.0
     mitigate: true
     ban-vl: 20
+  # BlinkA is log only by default (violations.log, /ac lookup): TCP retransmission on a lossy uplink holds a legit
+  # player's packets for 1 s+ and sends them at once in the same way. BlinkB and BlinkC catch the Blink cheats.
   BlinkA:       # own packets held back for 1 s or more while the game kept running, then sent at once (Blink)
     enabled: true
-    alerts: true
+    alerts: false
     threshold: 2.5
     decay: 0.002
     margin: 0.0
-    mitigate: true
-    ban-vl: 20
-  BlinkB:       # ticks held back for 0.15 s or more while an answer proved the connection worked, then sent at once
+    mitigate: false
+    ban-vl: 0
+  BlinkB:       # ticks held back while an answer 1 s or more into the silence proved the connection worked, then sent at once
     enabled: true   # (Blink); also sends keep-alive probes while a player is silent
     alerts: true
     threshold: 2.5
@@ -492,10 +494,11 @@ checks:
     threshold: 2.5
     decay: 0.05
     margin: 0.0
-  # BadPacketsB: an own transaction left unanswered more than 1000 ms (+ `margin` ms) beyond the fastest recent round
+  # BadPacketsB: an own transaction left unanswered more than 10 s (+ `margin` ms) beyond the fastest recent round
   # trip while the client kept sending a flying packet at least every 110 ms (a client that cancels or holds
   # transactions, which blinds Velocity, KnockbackDelay, Backtrack and Reach's entity model). Fails once per
-  # unanswered transaction and adds 1-2; each tick removes `decay`. Legit worst on 224 traces: 689 ms.
+  # unanswered transaction and adds 2; each tick removes `decay`. A slow or lossy downlink delays transactions by
+  # seconds (chunk data, TCP retransmission) while ticks stay smooth, so shorter holds are left to BacktrackB.
   # See docs/checks/badpackets.md.
   BadPacketsB:  # transaction left unanswered while the client kept ticking
     enabled: true

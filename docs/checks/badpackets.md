@@ -8,7 +8,7 @@ punished.
 |---|---|---|
 | BadPacketsA | an answer to an own transaction that skips older pending ones, or answers one that is not pending (never sent, or answered before) | Cheats that drop or cancel transaction answers (disablers, "transaction" Velocity/Backtrack modes that only cancel the confirmations, broken packet-cancel modules) |
 
-| BadPacketsB | an own transaction left unanswered more than 1000 ms (+ `margin`) beyond the fastest recent round trip, while the client sent a flying packet at least every 110 ms the whole time | Clients that stop answering transactions but keep playing ("transaction disablers", which blind Velocity, KnockbackDelay, Backtrack and Reach's entity model), and inbound holds over a second |
+| BadPacketsB | an own transaction left unanswered more than 10 s (+ `margin`) beyond the fastest recent round trip, while the client sent a flying packet at least every 110 ms the whole time | Clients that stop answering transactions but keep playing ("transaction disablers", which blind Velocity, KnockbackDelay, Backtrack and Reach's entity model), and inbound holds over a second |
 
 ## Model
 
@@ -42,6 +42,15 @@ resets the smooth run.
 
 Fails once per unanswered transaction: a failure adds `1 + min(1, excess / 2 s)`, each tick removes `decay` (0.002),
 threshold 2.5, so a second hold within a few minutes is confirmed.
+
+## BadPacketsB on bad connections (2026-11-09)
+
+The limit was 1000 ms. The owner saw BadPackets flag legit players with bad internet live. A slow downlink queues the
+transactions behind chunk data (teleport, join, flying into new chunks) for seconds, and a lossy one holds them for
+TCP retransmission timeouts (200 ms doubling), while the uplink and the ticks stay smooth. Neither shows in our
+traces, which were recorded with Clumsy on a fast line. Grim does not flag a late transaction at all; it only kicks
+after 60 s without an answer. The limit is now 10 s: a client that stops answering (a disabler) still fails, holds of
+a few seconds are left to BacktrackB (Slinky Blink In 2.0 s: BacktrackB 9/8; BadPacketsB 0, was 11/10).
 
 ## Buffer and cost
 

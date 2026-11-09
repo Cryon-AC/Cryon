@@ -26,7 +26,7 @@ import java.util.function.Supplier;
  *       {@code margin}) older than the fastest recent round trip, while the client's flying packets kept arriving at
  *       least every {@value #SMOOTH_GAP_MS} ms the whole time. The client was running and its uplink worked, but it did
  *       not answer: it cancels or holds transactions (a "transaction disabler" that blinds every check above, or a
- *       Backtrack/Blink-In hold over a second). Fails once per unanswered transaction; a failure adds
+ *       Backtrack/Blink-In hold of 10 s or more). Fails once per unanswered transaction; a failure adds
  *       {@code 1 + min(1, excess / 2 s)}, each tick removes {@code decay}.</li>
  * </ul>
  * Not judged after pending transactions had to be dropped ({@link LatencyTracker#hasOverflowed()}). O(1) per answer
@@ -34,8 +34,13 @@ import java.util.function.Supplier;
  */
 public final class BadPacketsChecks implements PlayerContext.TransactionListener, PlayerContext.TickListener {
 
-    /** BadPacketsB: unanswered this long beyond the fastest recent round trip. Legit worst on 224 traces: 689 ms. */
-    static final int UNANSWERED_MS = 1000;
+    /**
+     * BadPacketsB: unanswered this long beyond the fastest recent round trip. Legit worst on 224 traces: 689 ms, but
+     * a slow downlink queues transactions behind chunk data for seconds (teleport, join) while ticks stay smooth, and
+     * a lossy one stalls them for TCP retransmission timeouts. Like Grim's transaction timeout, only a client that
+     * stops answering for a long time is judged; inbound holds of a few seconds are BacktrackB's job.
+     */
+    static final int UNANSWERED_MS = 10_000;
     /** BadPacketsB: longest gap between flying packets that still counts as a client that kept ticking. */
     static final int SMOOTH_GAP_MS = 110;
     private static final long MS = 1_000_000L;

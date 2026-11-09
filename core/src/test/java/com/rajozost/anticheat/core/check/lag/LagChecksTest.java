@@ -355,11 +355,23 @@ class LagChecksTest {
     }
 
     @Test
-    void shortBlinksWhileKeepAlivesPassFailBlinkB() {
-        // Vape Blink: game packets wait 300 ms, keep-alive answers come through. Too short for BlinkA.
+    void shortBlinksWhileKeepAlivesPassAreNotBlinkB() {
+        // Vape Blink: game packets wait 300 ms, keep-alive answers come through. A proof under 1 s into the silence can be
+        // a hitch on a bad PC or connection, so short blinks are left alone (they gain little).
         for (long ping : new long[]{8, 60}) {
             Wire w = probed(ping, ping);
             w.holds(w.blinks, 5_000, 4_000, 300, 5, false);
+            LagChecks checks = w.run(30_000);
+            assertEquals(0, checks.failures(CheckType.BLINK_B), "ping " + ping);
+            assertEquals(0, checks.failures(CheckType.BLINK_A));
+        }
+    }
+
+    @Test
+    void blinksProvenForASecondFailBlinkB() {
+        for (long ping : new long[]{8, 60}) {
+            Wire w = probed(ping, ping);
+            w.holds(w.blinks, 5_000, 4_000, 1_300, 5, false);
             LagChecks checks = w.run(30_000);
             assertEquals(5, checks.failures(CheckType.BLINK_B), "ping " + ping);
             assertEquals(0, checks.failures(CheckType.BLINK_A));
@@ -474,6 +486,15 @@ class LagChecksTest {
         Wire rare = new Wire(20, 20);
         rare.holds(rare.outboundHolds, 2_000, 16_000, 1_500, 3, false);
         assertEquals(0, rare.run(40_000).failures(CheckType.BLINK_C));
+    }
+
+    @Test
+    void stallsOfOneLengthWithPlayBetweenAreNotBlinkC() {
+        // Four of the same length within 30 s, but with 5.5 s of normal play between them: a blink of fixed duration
+        // restarts right after its flush.
+        Wire w = new Wire(20, 20);
+        w.holds(w.outboundHolds, 2_000, 7_000, 1_500, 4, false);
+        assertEquals(0, w.run(32_000).failures(CheckType.BLINK_C));
     }
 
     @Test

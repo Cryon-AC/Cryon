@@ -108,6 +108,13 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
      */
     static final int BLINKB_MIN_PROVEN_ANSWERS = 2;
     /**
+     * BlinkB: the proof must come at least this long into the stall. A vanilla client that freezes catches up at most
+     * 10 ticks in its next frame, so after a proven silence of 1 s or more it can never bring the full burst; shorter
+     * silences can be a frame hitch on a bad PC or connection. Same idea as a negative-timer drift of ~1 s against the
+     * client clock proven by answers.
+     */
+    static final int BLINKB_MIN_PROOF_MS = 1000;
+    /**
      * BlinkC: a stall of at least this long whose burst brought {@value #BLINKC_BURST_SHARE} of its ticks. A frozen
      * client catches up at most 10 ticks per frame, so a full burst after a long stall means the ticks were written on
      * time and held back somewhere: by the network (TCP retransmission) or by a cheat.
@@ -123,6 +130,12 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     static final int BLINKC_MATCHES = 2;
     static final long BLINKC_SPREAD_MS = 10L;
     static final int BLINKC_WINDOW_SECONDS = 30;
+    /**
+     * BlinkC only counts stalls that follow each other with at most this much normal play between them: a blink set
+     * to a fixed duration restarts right after its flush, while TCP retransmission timeouts (which can repeat a
+     * length) come with the loss bursts of a bad connection, not back to back.
+     */
+    static final int BLINKC_CHAIN_GAP_MS = 3000;
     static final int BLINKC_CAPACITY = 16;
     /** Attacks arriving after this much proven silence, or in the burst after it, were held back (hit cancelling). */
     static final int HELD_HIT_LEAD_MS = 150;
@@ -493,8 +506,8 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         boolean onTimeB = blinkAnswers > 0 && blinkOnTimeB >= BLINK_ON_TIME * blinkAnswers;
         boolean fullBurst = blinkTicks >= BLINKB_BURST_SHARE * (stalled / TICK_NANOS);
         repeatedStall(player, stalled);
-        if (stalled >= BLINKB_MIN_STALL_MS * MS && fullBurst
-                && blinkProofSent >= 0 && onTimeB && blinkProven >= BLINKB_MIN_PROVEN_ANSWERS) {
+        if (stalled >= BLINKB_MIN_STALL_MS * MS && fullBurst && blinkProofSent >= 0
+                && blinkProofSent - blinkStart >= BLINKB_MIN_PROOF_MS * MS && onTimeB && blinkProven >= BLINKB_MIN_PROVEN_ANSWERS) {
             String detail = String.format("%.0fms without ticks while answers still came through (%.0fms into it), then"
                     + " %d ticks at once with %d of %d transactions handled on time", stalled / 1e6,
                     (blinkProofSent - blinkStart) / 1e6, blinkTicks, blinkOnTimeB, blinkAnswers);
@@ -521,11 +534,14 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         int matches = 0;
         long shortest = stalled;
         long longest = stalled;
+        long chainStart = blinkStart;
         for (int k = 1; k <= repeatCount; k++) {
             int at = Math.floorMod(repeatNext - k, BLINKC_CAPACITY);
-            if (blinkStart - repeatStart[at] > BLINKC_WINDOW_SECONDS * 1000L * MS) {
+            if (blinkStart - repeatStart[at] > BLINKC_WINDOW_SECONDS * 1000L * MS
+                    || chainStart - (repeatStart[at] + repeatLength[at]) > BLINKC_CHAIN_GAP_MS * MS) {
                 break;
             }
+            chainStart = repeatStart[at];
             long length = repeatLength[at];
             if (Math.abs(length - stalled) <= BLINKC_SPREAD_MS * MS) {
                 matches++;

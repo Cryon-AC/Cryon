@@ -28,9 +28,9 @@ legit-traces i corpus. *Mangler traces* = kun unit tests/simulator, eller cheat-
 | BacktrackB | (denne PR) | PR | Testet | Indgående hold ≥1250 ms pr. 10 s, uden kamp-krav: Slinky Blink In 0,5/2 s fanget (før 0), Vape Backtrack efter 56 s (før 165 s). 0 på legit (max 1036 ms). |
 | FakeLagA | #11, #15 | Merged | Testet | |
 | FakeLagB | #15 | Merged | Testet | 1 cheat-trace. |
-| BlinkA | #15 | Merged | Testet | Vape Blink 10/10. |
-| BlinkB | (denne PR) | PR | Testet | Vape Blink: 17 af 23 stalls offline (BlinkA tager 3 til), kun med serverens keep-alives hvert 2. s; live sender pluginnet prober hver 0,1 s. 0 på alle 121 andre traces. Live-traces med prober mangler. |
-| BlinkC | (denne PR) | PR | Testet | Gentagne hold ≥1 s af samme længde (±10 ms, 3 på 30 s) med fuld burst: Slinky Blink Both 2,95 s fanget (før 0), Slinky Out 1,95 s 6. 0 på alle 133 andre traces. Hold under 1 s kan ikke skelnes fra TCP. |
+| BlinkA | #15 | Merged | Testet | Vape Blink 10/10. Log only fra 2026-11-09: kan ikke skelnes fra TCP-retransmission på dårligt net. |
+| BlinkB | (denne PR) | PR | Testet | Vape Blink: 17 af 23 stalls offline (BlinkA tager 3 til), kun med serverens keep-alives hvert 2. s; live sender pluginnet prober hver 0,1 s. 0 på alle 121 andre traces. Live-traces med prober mangler. Fra 2026-11-09: beviset skal komme ≥1 s inde i stilheden (Vape Outgoing 7/6). |
+| BlinkC | (denne PR) | PR | Testet | Gentagne hold ≥1 s af samme længde (±10 ms, 3 på 30 s) med fuld burst: Slinky Blink Both 2,95 s fanget (før 0), Slinky Out 1,95 s 6. 0 på alle 133 andre traces. Hold under 1 s kan ikke skelnes fra TCP. Fra 2026-11-09: holdene skal komme i træk (≤3 s spil imellem). |
 | VelocityA | #12, #19 | Merged | Mangler traces | Kun simulator; velocity-traces fra 2026-10-22 er ikke analyseret endnu. |
 | VelocityB | #12, #19 | Merged | Mangler traces | Som VelocityA. |
 | VelocityC | #19 | Merged | Mangler traces | Som VelocityA. |
@@ -59,7 +59,7 @@ legit-traces i corpus. *Mangler traces* = kun unit tests/simulator, eller cheat-
 | PingSpoofA | #53 | Merged | Mangler traces | Keep-alive besvaret efter en senere transaktion (eksakt TCP-rækkefølge, ingen timing). 0 fejl på 9.659 keep-alive-svar i alle 224 traces (inkl. Clumsy, Backtrack, FakeLag, Blink). Mangler PingSpoof-cheat-traces. |
 | PingSpoofB | #53 | Merged | Mangler traces | Keep-alive-svar med id serveren aldrig sendte/allerede fik svar på. 0 fejl i alle traces. |
 | BadPacketsA | #54 | Merged | Mangler traces | Egne transaktioner besvaret ude af rækkefølge, sprunget over eller aldrig sendt (eksakt, ingen timing). 0 fejl på 578.465 svar i alle 224 traces. Mangler cheat-traces, der dropper transaktions-svar. |
-| BadPacketsB | #61 | Merged | Mangler traces | Transaktion ubesvaret > 1000 ms over floor, mens klienten tickede jævnt ("transaction disabler"). 0 legit-fejl på alle traces (legit-maks 689 ms); Slinky Blink In 2,0 s fanges (11/10). Mangler disabler-traces. |
+| BadPacketsB | #61 | Merged | Mangler traces | Transaktion ubesvaret > 1000 ms over floor, mens klienten tickede jævnt ("transaction disabler"). 0 legit-fejl på alle traces (legit-maks 689 ms); Slinky Blink In 2,0 s fanges (11/10). Mangler disabler-traces. Fra 2026-11-09: grænse 10 s (falske flag ved langsom/tabsramt downlink); Slinky In tages af BacktrackB. |
 
 **Via-klienter (1.7 via ViaRewind, 1.9+ via ViaVersion):** får kun ReachA/B og HitboxA/B (bag `SteadyTickGate`).
 Alle andre checks springes over for dem. Foxtrotplayer-trace (1.9+, 2026-10-26): ReachA 213 flags. Mangler legit
