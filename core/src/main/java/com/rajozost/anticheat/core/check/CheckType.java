@@ -79,6 +79,10 @@ public enum CheckType {
     KNOCKBACK_DISPLACE_B("KnockbackDisplace", "B", "held its yaw turned away until the hit"),
     /** A block finished before the ticks since its START could have broken it with the held item (FastMine). */
     FASTBREAK_A("FastBreak", "A", "broke a block faster than its hardness and tool allow"),
+    /** Block clicks one tick apart, many in a row: a held button clicks every 4th tick (FastPlace delay 0). */
+    FASTPLACE_A("FastPlace", "A", "clicked blocks every tick"),
+    /** Two block clicks in one tick at different targets: one tick's clicks share one pick (Scaffold, multi-place). */
+    FASTPLACE_B("FastPlace", "B", "clicked two different blocks in one tick"),
     /** A tick's horizontal move needed a longer input than the 1.8.9 keys give, after the motion and friction. */
     SPEED_A("Speed", "A", "moved faster than its keys allow"),
     /** A tick's horizontal input pointed in a direction none of the eight key combinations give at its yaw. */

@@ -198,6 +198,10 @@ public final class TraceReader {
                 sink.digTarget(nanos, in.readInt(), in.readInt(), in.readInt(), in.readShort(), in.readShort(),
                         in.readShort());
                 break;
+            case TraceFormat.PLACE_TARGET:
+                sink.placeTarget(nanos, in.readInt(), in.readInt(), in.readInt(), in.readUnsignedByte(),
+                        in.readUnsignedByte(), in.readUnsignedByte());
+                break;
             default:
                 throw new IOException("unknown record type " + type);
         }

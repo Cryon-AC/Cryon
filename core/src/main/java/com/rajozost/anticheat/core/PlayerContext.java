@@ -73,6 +73,7 @@ public final class PlayerContext implements ConnectionEvents {
     private final CopyOnWriteArrayList<MotionListener> motionListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<ItemUseListener> itemUseListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<DigListener> digListeners = new CopyOnWriteArrayList<>();
+    private final CopyOnWriteArrayList<PlaceListener> placeListeners = new CopyOnWriteArrayList<>();
 
     // Attacks waiting for the end of their tick, with their packet order facts.
     private final int[] pendingTargets = new int[MAX_PENDING_ATTACKS];
@@ -266,6 +267,22 @@ public final class PlayerContext implements ConnectionEvents {
         digListeners.add(listener);
     }
 
+    /**
+     * Receives the player's {@code C08} packets that target a block (face not {@link ConnectionEvents#PLACE_FACE_USE_ITEM})
+     * and the platform's {@link #placeTarget} records, on arrival.
+     */
+    public interface PlaceListener {
+        /** A {@code C08} with a block face: one {@code rightClickMouse()} on a block (place or activate). */
+        void onBlockPlace(PlayerContext player, int face, long nanos);
+
+        /** See {@link ConnectionEvents#placeTarget}; follows the {@code C08} it describes. */
+        void onPlaceTarget(PlayerContext player, int x, int y, int z, int cursorX, int cursorY, int cursorZ);
+    }
+
+    public void addPlaceListener(PlaceListener listener) {
+        placeListeners.add(listener);
+    }
+
     public void addMotionListener(MotionListener listener) {
         motionListeners.add(listener);
     }
@@ -394,9 +411,19 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     @Override
+    public void placeTarget(long nanos, int x, int y, int z, int cursorX, int cursorY, int cursorZ) {
+        for (PlaceListener listener : placeListeners) {
+            listener.onPlaceTarget(this, x, y, z, cursorX, cursorY, cursorZ);
+        }
+    }
+
+    @Override
     public void clientBlockPlace(long nanos, int face) {
         if (face != USE_ITEM_FACE) {
             placeSwingPending = true;
+            for (PlaceListener listener : placeListeners) {
+                listener.onBlockPlace(this, face, nanos);
+            }
         } else {
             int kind = nextUseKind;
             nextUseKind = USE_UNKNOWN;

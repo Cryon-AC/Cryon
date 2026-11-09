@@ -446,6 +446,21 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
         }
     }
 
+    @Override
+    public void placeTarget(long nanos, int x, int y, int z, int cursorX, int cursorY, int cursorZ) {
+        try {
+            head(TraceFormat.PLACE_TARGET, nanos);
+            out.writeInt(x);
+            out.writeInt(y);
+            out.writeInt(z);
+            out.writeByte(cursorX);
+            out.writeByte(cursorY);
+            out.writeByte(cursorZ);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
     public void flush() throws IOException {
         out.flush();
     }

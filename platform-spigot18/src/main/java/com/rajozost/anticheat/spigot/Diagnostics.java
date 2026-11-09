@@ -17,6 +17,7 @@ import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChec
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.fly.FlyChecks;
+import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
@@ -303,7 +304,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     || KnockbackDisplaceChecks.judges(type) || FastBreakChecks.judges(type)
                     || CriticalsChecks.judges(type) || SpeedChecks.judges(type)
                     || FlyChecks.judges(type) || PingSpoofChecks.judges(type)
-                    || BadPacketsChecks.judges(type)) {
+                    || BadPacketsChecks.judges(type) || FastPlaceChecks.judges(type)) {
                 continue;
             }
             line.append(String.format(" %s %d failed / %d flags (buffer %.2f);", type.id(),
@@ -442,6 +443,16 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             sender.sendMessage(ChatColor.GRAY + String.format(" FastBreakA %d breaks timed, fastest failed x%.2f; "
                             + "%d failed / %d flags (buffer %.2f)", fastBreak.judged(), fastBreak.maxSpeed(),
                     fastBreak.failures(), fastBreak.violations(), fastBreak.buffer()));
+        }
+        FastPlaceChecks fastPlace = session.fastPlaceChecks();
+        if (fastPlace != null) {
+            sender.sendMessage(ChatColor.GRAY + String.format(" FastPlaceA %d block clicks, longest one-tick run %d; "
+                            + "%d failed / %d flags (buffer %.2f). FastPlaceB %d clicks in a tick with another, "
+                            + "%d failed / %d flags (buffer %.2f)", fastPlace.judged(), fastPlace.longestRun(),
+                    fastPlace.failures(CheckType.FASTPLACE_A), fastPlace.violations(CheckType.FASTPLACE_A),
+                    fastPlace.buffer(CheckType.FASTPLACE_A), fastPlace.sameTickClicks(),
+                    fastPlace.failures(CheckType.FASTPLACE_B), fastPlace.violations(CheckType.FASTPLACE_B),
+                    fastPlace.buffer(CheckType.FASTPLACE_B)));
         }
         FlyChecks fly = session.flyChecks();
         if (fly != null) {

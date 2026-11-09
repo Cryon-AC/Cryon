@@ -44,7 +44,7 @@ Nye checks: `core/src/main/java/com/rajozost/anticheat/core/check/<familie>/<Fam
   Digging, BlockPlace + hvad det holdte item gør (`traceItemUse`), inventory-pakker inkl. S2F/S30 og serverens
   spawn/move/teleport/velocity/effekt-pakker) plus et snapshot af
   synlige spillere ved start midt i en session. Ingen blokke, kun blok-id og værktøj for hvert START/FINISH-brud
-  (`digTarget`).
+  (`digTarget`) og blokposition + cursor for hvert blokklik (`placeTarget`).
 - Format: binært `.actrace`, se `replay/.../TraceFormat.java` (magic `ACTR`, version 1, big-endian).
 - Placering: `plugins/AntiCheat189/traces/<nr>_<spiller>-<tidspunkt>.actrace`.
 - Tilbage til Claude: omdøb filen (`legit`/`cheat`, klient, settings), zip og upload i projekt-chatten. Se

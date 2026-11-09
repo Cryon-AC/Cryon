@@ -58,6 +58,8 @@ public final class TraceFormat {
     /** Trace-only record (not a packet): see {@code ConnectionEvents.traceItemUse}. */
     public static final byte TRACE_ITEM_USE = 42;
     public static final byte SERVER_WINDOW_ITEMS = 43;
+    /** Platform record (not a packet): see {@code ConnectionEvents.placeTarget}. */
+    public static final byte PLACE_TARGET = 44;
 
     private TraceFormat() {
     }

@@ -230,4 +230,10 @@ public final class ConnectionEventsTee implements ConnectionEvents {
         first.digTarget(nanos, x, y, z, blockId, itemId, efficiency);
         second.digTarget(nanos, x, y, z, blockId, itemId, efficiency);
     }
+
+    @Override
+    public void placeTarget(long nanos, int x, int y, int z, int cursorX, int cursorY, int cursorZ) {
+        first.placeTarget(nanos, x, y, z, cursorX, cursorY, cursorZ);
+        second.placeTarget(nanos, x, y, z, cursorX, cursorY, cursorZ);
+    }
 }

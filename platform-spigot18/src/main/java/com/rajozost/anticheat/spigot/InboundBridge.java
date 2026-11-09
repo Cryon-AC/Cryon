@@ -19,6 +19,7 @@ import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientHe
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientInteractEntity;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientKeepAlive;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerBlockPlacement;
+import com.github.retrooper.packetevents.util.Vector3f;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerDigging;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerFlying;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientWindowConfirmation;
@@ -126,12 +127,20 @@ final class InboundBridge implements PacketListener {
                 event.setCancelled(true);
             }
         } else if (type == PacketType.Play.Client.PLAYER_BLOCK_PLACEMENT) {
-            int face = new WrapperPlayClientPlayerBlockPlacement(event).getFaceId();
+            WrapperPlayClientPlayerBlockPlacement place = new WrapperPlayClientPlayerBlockPlacement(event);
+            int face = place.getFaceId();
             if (face == ConnectionEvents.PLACE_FACE_USE_ITEM) {
                 // Before the server handles it: what the held item does when used (NoSlowA).
                 sink.traceItemUse(now, ItemUseKinds.of(event.getPlayer(), session.heldSlot()));
             }
             sink.clientBlockPlace(now, face);
+            if (face != ConnectionEvents.PLACE_FACE_USE_ITEM) {
+                // The 1.8 cursor is three unsigned bytes (1/16 block) that PacketEvents divides by 16 (FastPlaceB).
+                Vector3i pos = place.getBlockPosition();
+                Vector3f cursor = place.getCursorPosition();
+                sink.placeTarget(now, pos.getX(), pos.getY(), pos.getZ(), Math.round(cursor.getX() * 16.0F) & 0xFF,
+                        Math.round(cursor.getY() * 16.0F) & 0xFF, Math.round(cursor.getZ() * 16.0F) & 0xFF);
+            }
         } else if (type == PacketType.Play.Client.HELD_ITEM_CHANGE) {
             int slot = new WrapperPlayClientHeldItemChange(event).getSlot();
             session.setHeldSlot(slot);

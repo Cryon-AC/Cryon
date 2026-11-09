@@ -15,6 +15,7 @@ import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChec
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.fly.FlyChecks;
+import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
@@ -126,6 +127,7 @@ class CorpusTest {
         KnockbackDelayChecks knockbackDelay = new KnockbackDelayChecks(CheckConfig::defaults, v -> { });
         KnockbackDisplaceChecks knockbackDisplace = new KnockbackDisplaceChecks(CheckConfig::defaults, v -> { });
         FastBreakChecks fastBreak = new FastBreakChecks(CheckConfig::defaults, v -> { });
+        FastPlaceChecks fastPlace = new FastPlaceChecks(CheckConfig::defaults, v -> { });
         // Open air on a plain floor, as for NoSlow; FlyB needs the blocks under the feet, so it never judges here.
         FlyChecks fly = new FlyChecks(CheckConfig::defaults, v -> { });
         PingSpoofChecks pingSpoof = new PingSpoofChecks(CheckConfig::defaults, v -> { });
@@ -184,6 +186,8 @@ class CorpusTest {
             ctx.addDigListener(fastBreak);
             ctx.addTickListener(fastBreak);
             ctx.addMotionListener(fastBreak);
+            ctx.addPlaceListener(fastPlace);
+            ctx.addTickListener(fastPlace);
             ctx.addAttackListener(entityWalls);
             ctx.addTickListener(entityWalls);
             ctx.addTickListener(fly);
@@ -256,6 +260,10 @@ class CorpusTest {
             } else if (FastBreakChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d breaks, max x%.2f)", t.id(), fastBreak.failures(),
                         fastBreak.violations(), fastBreak.judged(), fastBreak.maxSpeed()));
+            } else if (FastPlaceChecks.judges(t)) {
+                summary.append(String.format(" %s %d/%d (%d block clicks, longest run %d, %d same-tick)", t.id(),
+                        fastPlace.failures(t), fastPlace.violations(t), fastPlace.judged(), fastPlace.longestRun(),
+                        fastPlace.sameTickClicks()));
             } else if (PingSpoofChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d keep-alives)", t.id(), pingSpoof.failures(t),
                         pingSpoof.violations(t), pingSpoof.judged()));
@@ -289,6 +297,9 @@ class CorpusTest {
         // No trace used ping spoof, and the keep-alive order is exact (TCP order, no timing).
         assertEquals(0, pingSpoof.failures(CheckType.PINGSPOOF_A), "PingSpoofA failed a trace without ping spoof");
         assertEquals(0, pingSpoof.failures(CheckType.PINGSPOOF_B), "PingSpoofB failed a trace without ping spoof");
+        // No trace used FastPlace or Scaffold; FastPlaceB is exact (one pick per tick).
+        assertEquals(0, fastPlace.failures(CheckType.FASTPLACE_A), "FastPlaceA failed a trace without FastPlace");
+        assertEquals(0, fastPlace.failures(CheckType.FASTPLACE_B), "FastPlaceB failed a trace without Scaffold");
         // No trace dropped or made up transaction answers, and the order is exact.
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_A), "BadPacketsA failed a trace");
         if (!expected.contains("Timer")) {
@@ -314,6 +325,7 @@ class CorpusTest {
                         : KnockbackDelayChecks.judges(t) ? knockbackDelay.failures(t)
                         : KnockbackDisplaceChecks.judges(t) ? knockbackDisplace.failures(t)
                         : FastBreakChecks.judges(t) ? fastBreak.failures()
+                        : FastPlaceChecks.judges(t) ? fastPlace.failures(t)
                         : FlyChecks.judges(t) ? fly.failures(t)
                         : PingSpoofChecks.judges(t) ? pingSpoof.failures(t)
                         : BadPacketsChecks.judges(t) ? badPackets.failures(t)
@@ -342,6 +354,7 @@ class CorpusTest {
                         : KnockbackDelayChecks.judges(t) ? knockbackDelay.violations(t)
                         : KnockbackDisplaceChecks.judges(t) ? knockbackDisplace.violations(t)
                         : FastBreakChecks.judges(t) ? fastBreak.violations()
+                        : FastPlaceChecks.judges(t) ? fastPlace.violations(t)
                         : FlyChecks.judges(t) ? fly.violations(t)
                         : PingSpoofChecks.judges(t) ? pingSpoof.violations(t)
                         : BadPacketsChecks.judges(t) ? badPackets.violations(t)

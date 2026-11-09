@@ -72,6 +72,8 @@ class TraceRoundTripTest {
             writer.clientBlockPlace(2L, ConnectionEvents.PLACE_FACE_USE_ITEM);
             writer.clientDigging(3L, ConnectionEvents.DIG_RELEASE_USE_ITEM);
             writer.digTarget(4L, -12, 64, 300000, -1, 278, 5);
+            writer.clientBlockPlace(5L, 1);
+            writer.placeTarget(6L, -7, 63, -300000, 0, 16, 255);
         }
         List<String> seen = new ArrayList<>();
         new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
@@ -89,9 +91,15 @@ class TraceRoundTripTest {
             public void digTarget(long nanos, int x, int y, int z, int blockId, int itemId, int efficiency) {
                 seen.add("target " + nanos + " " + x + " " + y + " " + z + " " + blockId + " " + itemId + " " + efficiency);
             }
+
+            @Override
+            public void placeTarget(long nanos, int x, int y, int z, int cursorX, int cursorY, int cursorZ) {
+                seen.add("placeTarget " + nanos + " " + x + " " + y + " " + z + " " + cursorX + " " + cursorY + " "
+                        + cursorZ);
+            }
         });
-        assertEquals(java.util.Arrays.asList("dig 1 0", "place 2 255", "dig 3 5", "target 4 -12 64 300000 -1 278 5"),
-                seen);
+        assertEquals(java.util.Arrays.asList("dig 1 0", "place 2 255", "dig 3 5", "target 4 -12 64 300000 -1 278 5",
+                "place 5 1", "placeTarget 6 -7 63 -300000 0 16 255"), seen);
     }
 
     @Test

@@ -21,6 +21,7 @@ import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChec
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.fly.FlyChecks;
+import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
@@ -149,6 +150,12 @@ public final class CheckService implements ViolationSink {
     private static final Set<CheckType> LOG_ONLY = EnumSet.of(CheckType.KNOCKBACK_DISPLACE_A,
             CheckType.KNOCKBACK_DISPLACE_B);
 
+    /**
+     * No ban by default (alerts and violations.log only) until legit traces have measured them: FastPlaceA judges click
+     * timing, which a very steady human clicker could match.
+     */
+    private static final Set<CheckType> NO_BAN = EnumSet.of(CheckType.FASTPLACE_A);
+
     void load() {
         plugin.saveDefaultConfig();
         plugin.reloadConfig();
@@ -195,7 +202,8 @@ public final class CheckService implements ViolationSink {
             String path = "checks." + type.id() + ".";
             boolean logOnly = LOG_ONLY.contains(type);
             nextPunishments = nextPunishments.withMitigate(type, file.getBoolean(path + "mitigate", !logOnly))
-                    .withBanVl(type, file.getInt(path + "ban-vl", logOnly ? 0 : Punishments.DEFAULT_BAN_VL));
+                    .withBanVl(type, file.getInt(path + "ban-vl",
+                            logOnly || NO_BAN.contains(type) ? 0 : Punishments.DEFAULT_BAN_VL));
         }
         punishments = nextPunishments;
         cancelHits = file.getBoolean("mitigation.cancel-hits", true);
@@ -590,6 +598,11 @@ public final class CheckService implements ViolationSink {
         session.context().addDigListener(fastBreak);
         session.context().addTickListener(fastBreak);
         session.context().addMotionListener(fastBreak);
+        // The platform writes where each block click points (InboundBridge); O(1) per click and per tick.
+        FastPlaceChecks fastPlace = new FastPlaceChecks(this::config, sink);
+        session.setFastPlaceChecks(fastPlace);
+        session.context().addPlaceListener(fastPlace);
+        session.context().addTickListener(fastPlace);
         // Judged on the main thread by WallService, which checks the blocks around and under the player.
         FlyChecks fly = new FlyChecks(this::config, sink);
         session.setFlyChecks(fly);

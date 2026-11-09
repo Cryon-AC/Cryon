@@ -416,6 +416,28 @@ checks:
     decay: 0.1
     margin: 0.0
     ban-vl: 20
+  # FastPlaceA: a held right button clicks a block every 4th tick (rightClickDelayTimer). Block clicks (C08 with a
+  # face) exactly one tick apart, 8 + `margin` times in a row (20 per second without a gap or a double click in a
+  # tick), fail; ticks are counted from flying packets, so lag does not matter. FastPlace delay 1-2 (every 2nd or 3rd
+  # tick) is not judged: a steady human clicker gives that too. A broken run removes `decay`. No ban by default.
+  # See docs/checks/fastplace.md.
+  FastPlaceA:  # clicked blocks every tick
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    ban-vl: 0
+  # FastPlaceB: all block clicks of one tick use the same pick (block, face and hit point under the crosshair), so two
+  # clicks in one tick at different targets are impossible for a 1.8.9 client (Scaffold, multi-place). Exact: a
+  # failure adds 2, a same-target double click removes `decay`. `margin` is unused.
+  FastPlaceB:  # clicked two different blocks in one tick
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    ban-vl: 20
   # FlyA: in the air every 1.8.9 move follows from the one before: motionY = (motionY - 0.08) * 0.98, exact to
   # rounding. Only a ceiling (a move up cut short), a landing (only moving down, stopped short) or a jump/walk-off from
   # the ground explain anything else, and positions the client leaves out must stay within 0.03 of the last one.

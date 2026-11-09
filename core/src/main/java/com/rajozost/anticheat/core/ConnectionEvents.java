@@ -189,4 +189,11 @@ public interface ConnectionEvents {
      * {@code efficiency} that item's Efficiency level.
      */
     void digTarget(long nanos, int x, int y, int z, int blockId, int itemId, int efficiency);
+
+    /**
+     * Not a packet: where a {@code C08} that targets a block points, written by the platform right after every
+     * {@code clientBlockPlace} whose face is not {@link #PLACE_FACE_USE_ITEM}. {@code x, y, z} is the packet's block
+     * position; {@code cursorX/Y/Z} the cursor bytes as on the wire (hit point inside the block, in 1/16 block, 0-255).
+     */
+    void placeTarget(long nanos, int x, int y, int z, int cursorX, int cursorY, int cursorZ);
 }

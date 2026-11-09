@@ -438,5 +438,10 @@ public final class TraceReport {
         public void digTarget(long nanos, int x, int y, int z, int blockId, int itemId, int efficiency) {
             at(nanos);
         }
+
+        @Override
+        public void placeTarget(long nanos, int x, int y, int z, int cursorX, int cursorY, int cursorZ) {
+            at(nanos);
+        }
     }
 }
