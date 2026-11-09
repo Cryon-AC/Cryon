@@ -97,6 +97,10 @@ public enum CheckType {
     FLY_A("Fly", "A", "moved up or down against gravity"),
     /** On the ground according to its flying packet, with nothing under the feet that could hold it. */
     FLY_B("Fly", "B", "claimed ground with nothing to stand on"),
+    /** A move from the ground to the ground that rose more than the 0.6 step height (Step). */
+    STEP_A("Step", "A", "stepped up higher than a block step"),
+    /** A move from the ground to the ground that sank faster than the 0.0784 a tick on the ground gives (ReverseStep). */
+    STEP_B("Step", "B", "stepped down faster than gravity on the ground"),
     /** A keep-alive answered after a transaction the server wrote later than it (keep-alive answers held back). */
     PINGSPOOF_A("PingSpoof", "A", "keep-alive answered after a later transaction"),
     /** A keep-alive answer whose id the server never sent (made up, or answered twice). */

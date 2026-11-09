@@ -52,13 +52,16 @@ legit-traces i corpus. *Mangler traces* = kun unit tests/simulator, eller cheat-
 | FastBreakA | #29 | Merged | Testet | FastMine 2.0/0, 1.2/250, 1.0/0, 1.0/150, 1.5/100 Eff V fanges; 0 fejl på 203 legit-brud (værktøjer, Haste, Clumsy). Strict standard: margin 0, threshold 2.05, decay 0.1. |
 | FastPlaceA | #70 | Merged | Mangler traces | Blokklik præcis 1 tick fra hinanden 8 gange i træk (holdt knap: hvert 4. tick). Delay 1-3 dømmes ikke (en stabil klikker giver det samme). 0 fejl i corpus; legit venstreklik når max 6 i træk. Ban-vl 0. Mangler legit bridging- og FastPlace-traces. |
 | FastPlaceB | #70 | Merged | Mangler traces | To blokklik i samme tick på forskellige blokke/sider/punkter (én pick pr. tick). Eksakt. 0 fejl i corpus. Mangler Scaffold-traces. |
-| ScaffoldA | (denne PR) | PR | Ikke testet | Klik på en blokside, øjet er bag ved (eksakt geometri med cursor-punktet). Ingen traces har blokklik-data endnu. Ban-vl 0. |
-| ScaffoldB | (denne PR) | PR | Ikke testet | Klik på et punkt, ingen stråle langs tickets look rammer (samme model som Reach: forrige yaw/live pitch). Ban-vl 0. |
-| ScaffoldC | (denne PR) | PR | Ikke testet | Klik længere væk end 4,5 (creative 5,0). Ban-vl 0. |
+| ScaffoldA | #72 | Merged | Ikke testet | Klik på en blokside, øjet er bag ved (eksakt geometri med cursor-punktet). Ingen traces har blokklik-data endnu. Ban-vl 0. |
+| ScaffoldB | #72 | Merged | Ikke testet | Klik på et punkt, ingen stråle langs tickets look rammer (samme model som Reach: forrige yaw/live pitch). Ban-vl 0. |
+| ScaffoldC | #72 | Merged | Ikke testet | Klik længere væk end 4,5 (creative 5,0). Ban-vl 0. |
 | SpeedA | #51 | Merged | Mangler traces | Vandret input efter friktion over vanilla-max (sprint 0,13 x Speed / luft 0,026 / +0,2 sprint-hop); vægge tåles. 0 fejl på 2.316 legit-ticks i corpus og ~21.000 ticks i velocity- og suspect-traces (inkl. 75 ms lag). Simulator: Speed, Bhop, OnGround, Strafe fanget. Ingen Speed cheat-traces endnu. Ender pearl-flag (live) rettet: 3 ticks pause efter teleport, bredere "inde i blok"-tjek, soul sand/cobweb og mobs tæt på springes over (denne PR). |
 | SpeedB | #51, #66, (denne PR) | Merged | Ikke testet | Input-retning uden for de 8 tast-retninger (Strafe). Live falske flag rettet i to omgange: Fast Math (#66), derefter 1° tolerance, ingen dom ved sneak på jorden eller med mobs/både tæt på. Kun hvor ingen blok rører bevægelsen; traces har ingen blokke, så kun simulator. Kræver live-test. |
 | FlyA | (denne PR) | PR | Mangler traces | Tyngdekraft pr. tick (eksakt til 1E-7): 0 fejl på 36.223 luft-ticks i alle traces; simulator fanger hover, glide, airjump, fly op og stillestående hover. Mangler Fly-cheat-traces. |
 | FlyB | (denne PR) | PR | Ikke testet | onGround uden blok under fødderne (ground spoof). Kræver blokke: kun live; simulator fanger ground-spoof-hover og airjump. |
+| StepA | (denne PR) | PR | Mangler traces | Jord-til-jord-move over 0,6 op (step height). 0 fejl på 17.367 jord-moves i corpus (max +0,5). Ingen setback/ban som standard. |
+| StepB | (denne PR) | PR | Mangler traces | Jord-til-jord-move ned mere end 0,0784 (ReverseStep). 0 fejl i corpus (min -0,0625). |
+| NoFall | – | – | Simulator | Intet eget check: Spoof → FlyA/FlyB, NoGround → FlyA, Packet → FlyA/FlyB (simulator). Mangler NoFall-traces. |
 | PingSpoofA | #53 | Merged | Mangler traces | Keep-alive besvaret efter en senere transaktion (eksakt TCP-rækkefølge, ingen timing). 0 fejl på 9.659 keep-alive-svar i alle 224 traces (inkl. Clumsy, Backtrack, FakeLag, Blink). Mangler PingSpoof-cheat-traces. |
 | PingSpoofB | #53 | Merged | Mangler traces | Keep-alive-svar med id serveren aldrig sendte/allerede fik svar på. 0 fejl i alle traces. |
 | BadPacketsA | #54 | Merged | Mangler traces | Egne transaktioner besvaret ude af rækkefølge, sprunget over eller aldrig sendt (eksakt, ingen timing). 0 fejl på 578.465 svar i alle 224 traces. Mangler cheat-traces, der dropper transaktions-svar. |
@@ -79,4 +82,4 @@ Ikke checks, men i `main`:
 | Auto-ban (ban-VL pr. check, standard fra), annullér slag og setback ved bekræftet snyd (standard til) | (denne PR) | PR | Kun bekræftede overtrædelser; corpus: 0 bekræftede på legit. Mangler live-test |
 | Violation-historik + `/ac lookup <spiller>` og Spillere-side i menuen (også offline) | (denne PR) | PR | Unit-tests; mangler live-test |
 
-Ikke startet (fra trace-listen, del B "movement og blokke"): Step, NoFall m.fl. (Fly i egen tråd).
+Ikke startet (fra trace-listen, del B): Jesus, Spider, FastLadder, FastEat/FastBow, AutoArmor/ChestStealer.

@@ -493,6 +493,26 @@ checks:
     margin: 0.0
     mitigate: true
     ban-vl: 20
+  # Step: a move from the ground to the ground (both packets onGround=true, both positions sent). moveEntity lifts the
+  # box at most 0.6 (step height) and the motion on the ground is -0.0784, so StepA fails a rise over 0.6 + `margin`
+  # and StepB a drop over 0.0784 + `margin`. Not judged after a velocity, teleport, while riding or in creative. No
+  # setback and no ban by default (pistons can lift a player). See docs/checks/step.md.
+  StepA:  # stepped up higher than a block step
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+  StepB:  # stepped down faster than gravity on the ground
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
   # PingSpoofA: the 1.8.9 client answers a keep-alive the moment it reads it, before any transaction written after it,
   # so a keep-alive answered after such a transaction was held back on purpose (ping spoof). Exact order, no timing:
   # a failure adds 1-2, an answer in order removes `decay`. `margin` is unused. See docs/checks/pingspoof.md.

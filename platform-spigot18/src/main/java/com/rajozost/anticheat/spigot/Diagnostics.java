@@ -304,7 +304,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     || KeepSprintChecks.judges(type) || NoSlowChecks.judges(type) || KnockbackDelayChecks.judges(type)
                     || KnockbackDisplaceChecks.judges(type) || FastBreakChecks.judges(type)
                     || CriticalsChecks.judges(type) || SpeedChecks.judges(type)
-                    || FlyChecks.judges(type) || PingSpoofChecks.judges(type)
+                    || FlyChecks.judges(type) || FlyChecks.judgesStep(type) || PingSpoofChecks.judges(type)
                     || BadPacketsChecks.judges(type) || FastPlaceChecks.judges(type)
                     || ScaffoldChecks.judges(type)) {
                 continue;
@@ -474,6 +474,12 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     fly.passes(), fly.maxMiss(), fly.failures(CheckType.FLY_A), fly.violations(CheckType.FLY_A),
                     fly.buffer(CheckType.FLY_A), fly.failures(CheckType.FLY_B), fly.violations(CheckType.FLY_B),
                     fly.buffer(CheckType.FLY_B)));
+            sender.sendMessage(ChatColor.GRAY + String.format(" StepA/B %d ground moves, range %+.4f..%+.4f; StepA %d "
+                            + "failed / %d flags (buffer %.2f). StepB %d failed / %d flags (buffer %.2f)",
+                    fly.stepJudged(), fly.minStep(), fly.maxStep(), fly.stepFailures(CheckType.STEP_A),
+                    fly.stepViolations(CheckType.STEP_A), fly.stepBuffer(CheckType.STEP_A),
+                    fly.stepFailures(CheckType.STEP_B), fly.stepViolations(CheckType.STEP_B),
+                    fly.stepBuffer(CheckType.STEP_B)));
         }
         PingSpoofChecks pingSpoof = session.pingSpoofChecks();
         if (pingSpoof != null) {

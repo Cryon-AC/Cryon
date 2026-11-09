@@ -49,6 +49,8 @@ public final class Punishments {
             case SPEED_B:
             case FLY_A:
             case FLY_B:
+            case STEP_A:
+            case STEP_B:
             case NOSLOW_A:
             case INVENTORY_WALK_A:
             case BLINK_A:

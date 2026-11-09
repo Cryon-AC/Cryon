@@ -150,10 +150,11 @@ public final class CheckService implements ViolationSink {
 
     /**
      * Log only (violations.log and /ac lookup): no alert, no mitigation, no ban. A legit hitflick (snapping onto the
-     * target and clicking in one tick) sends the same yaw pattern as Knockback Displace.
+     * target and clicking in one tick) sends the same yaw pattern as Knockback Displace. Step (no setback, no ban,
+     * alerts from config.yml): new and not live-tested, and pistons can lift a player.
      */
     private static final Set<CheckType> LOG_ONLY = EnumSet.of(CheckType.KNOCKBACK_DISPLACE_A,
-            CheckType.KNOCKBACK_DISPLACE_B, CheckType.BLINK_A);
+            CheckType.KNOCKBACK_DISPLACE_B, CheckType.BLINK_A, CheckType.STEP_A, CheckType.STEP_B);
 
     /**
      * No ban by default (alerts and violations.log only) until legit traces have measured them: FastPlaceA judges click

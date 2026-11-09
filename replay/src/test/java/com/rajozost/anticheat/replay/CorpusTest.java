@@ -278,6 +278,9 @@ class CorpusTest {
                 summary.append(String.format(" %s %d/%d (%d answers, max unanswered %.0fms)", t.id(),
                         badPackets.failures(t), badPackets.violations(t), badPackets.judged(),
                         badPackets.maxExcessNanos() / 1e6));
+            } else if (FlyChecks.judgesStep(t)) {
+                summary.append(String.format(" %s %d/%d (%d ground moves, %+.4f..%+.4f)", t.id(),
+                        fly.stepFailures(t), fly.stepViolations(t), fly.stepJudged(), fly.minStep(), fly.maxStep()));
             } else if (FlyChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d judged, max miss %.4f)", t.id(), fly.failures(t),
                         fly.violations(t), fly.judged(), fly.maxMiss()));
@@ -301,6 +304,9 @@ class CorpusTest {
         assertEquals(0, criticals.failures(CheckType.CRITICALS_B), "CriticalsB failed a trace without criticals");
         // No trace in the corpus used fly, and FlyA is exact (gravity to rounding).
         assertEquals(0, fly.failures(CheckType.FLY_A), "FlyA failed a trace without fly");
+        // No trace used Step; a ground-to-ground move cannot rise over 0.6 or sink faster than 0.0784.
+        assertEquals(0, fly.stepFailures(CheckType.STEP_A), "StepA failed a trace without step");
+        assertEquals(0, fly.stepFailures(CheckType.STEP_B), "StepB failed a trace without step");
         // No trace used ping spoof, and the keep-alive order is exact (TCP order, no timing).
         assertEquals(0, pingSpoof.failures(CheckType.PINGSPOOF_A), "PingSpoofA failed a trace without ping spoof");
         assertEquals(0, pingSpoof.failures(CheckType.PINGSPOOF_B), "PingSpoofB failed a trace without ping spoof");
@@ -334,6 +340,7 @@ class CorpusTest {
                         : FastBreakChecks.judges(t) ? fastBreak.failures()
                         : FastPlaceChecks.judges(t) ? fastPlace.failures(t)
                         : ScaffoldChecks.judges(t) ? scaffold.failures(t)
+                        : FlyChecks.judgesStep(t) ? fly.stepFailures(t)
                         : FlyChecks.judges(t) ? fly.failures(t)
                         : PingSpoofChecks.judges(t) ? pingSpoof.failures(t)
                         : BadPacketsChecks.judges(t) ? badPackets.failures(t)
@@ -364,6 +371,7 @@ class CorpusTest {
                         : FastBreakChecks.judges(t) ? fastBreak.violations()
                         : FastPlaceChecks.judges(t) ? fastPlace.violations(t)
                         : ScaffoldChecks.judges(t) ? scaffold.violations(t)
+                        : FlyChecks.judgesStep(t) ? fly.stepViolations(t)
                         : FlyChecks.judges(t) ? fly.violations(t)
                         : PingSpoofChecks.judges(t) ? pingSpoof.violations(t)
                         : BadPacketsChecks.judges(t) ? badPackets.violations(t)

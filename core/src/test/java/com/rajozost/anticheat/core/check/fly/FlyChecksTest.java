@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.fly;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import org.junit.jupiter.api.Test;
 
@@ -27,7 +28,7 @@ class FlyChecksTest {
     private static final double FLOOR = 64.0D;
     private static final int SELF = 7;
 
-    enum Cheat { NONE, HOVER, GLIDE, AIR_JUMP, FLY_UP, HOVER_STILL, GROUND_SPOOF, SPOOF_JUMP }
+    enum Cheat { NONE, HOVER, GLIDE, AIR_JUMP, FLY_UP, HOVER_STILL, GROUND_SPOOF, SPOOF_JUMP, NO_GROUND, NOFALL_PACKET }
 
     static final class Result {
         long failedA;
@@ -220,7 +221,9 @@ class FlyChecksTest {
             double x = s[0];
             double y = s[1];
             double z = s[2];
-            boolean g = ground[0];
+            // NoFall NoGround: never claims ground. NoFall Packet: claims ground once while falling fast.
+            boolean g = cheat == Cheat.NO_GROUND ? false
+                    : cheat == Cheat.NOFALL_PACKET && inAir && s[3] < -0.1D && rnd.nextInt(3) == 0 || ground[0];
             send(wire, order, lastArrival, clientNow + 1 + uplink + rnd.nextInt(jitterMs + 1) * MS,
                     at -> ctx.clientFlying(at, sendPos, x, y, z, true, 0.0F, 0.0F, g));
             while (!wire.isEmpty() && wire.peek().nanos <= now + TICK) {
@@ -278,6 +281,38 @@ class FlyChecksTest {
         System.out.printf("FlyB air jump with ground spoof: %d failed, %d confirmed; FlyA %d failed%n", jump.failedB,
                 jump.confirmedB, jump.failedA);
         assertTrue(jump.confirmedB > 0, "air jump with ground spoof: " + jump.details);
+    }
+
+    @Test
+    void stepIsCaught() {
+        PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "step");
+        List<Violation> seen = new ArrayList<>();
+        FlyChecks checks = new FlyChecks(CheckConfig::defaults, seen::add);
+        ctx.addTickListener(checks);
+        ctx.addMotionListener(checks);
+        ctx.serverJoinGame(0L, SELF);
+        double y = FLOOR;
+        long t = 0;
+        // Walking up stairs and slabs (0.5) and down by the ground motion passes; Step 1.0 and ReverseStep fail.
+        double[] moves = {0, 0, 0.5, 0, 0.5, 0, (double) 0.6F, 0, FlyChecks.RESET_MOTION, 0, 1.0, 0, 1.0, 0, -0.5, 0, -1.0};
+        for (double dy : moves) {
+            y += dy;
+            t += TICK;
+            ctx.clientFlying(t, true, 0.0, y, 0.0, true, 0.0F, 0.0F, true);
+        }
+        assertEquals(2, checks.stepFailures(CheckType.STEP_A), seen.toString());
+        assertEquals(2, checks.stepFailures(CheckType.STEP_B), seen.toString());
+        assertTrue(checks.stepViolations(CheckType.STEP_A) > 0);
+    }
+
+    @Test
+    void noFallIsCaught() {
+        for (Cheat cheat : new Cheat[]{Cheat.NO_GROUND, Cheat.NOFALL_PACKET}) {
+            Result r = simulate(9, 30, cheat, Double.MAX_VALUE, 40, 30);
+            System.out.printf("NoFall %-13s FlyA %d failed / %d confirmed, FlyB %d / %d%n", cheat, r.failedA,
+                    r.confirmedA, r.failedB, r.confirmedB);
+            assertTrue(r.confirmedA + r.confirmedB > 0, cheat + ": " + r.details);
+        }
     }
 
     /**
