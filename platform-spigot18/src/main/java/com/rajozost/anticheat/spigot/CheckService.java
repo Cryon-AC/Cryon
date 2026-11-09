@@ -3,6 +3,7 @@ package com.rajozost.anticheat.spigot;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.ClaudeConfig;
 import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.SteadyTickGate;
 import com.rajozost.anticheat.core.check.Violation;
@@ -27,6 +28,9 @@ import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
+import com.rajozost.anticheat.core.punish.BanRules;
+import com.rajozost.anticheat.core.punish.BanTracker;
+import com.rajozost.anticheat.core.punish.Escalation;
 import com.rajozost.anticheat.core.shield.ShieldOption;
 import com.rajozost.anticheat.core.shield.ShieldSettings;
 import org.bukkit.BanList;
@@ -47,8 +51,10 @@ import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -92,6 +98,11 @@ public final class CheckService implements ViolationSink {
     private volatile boolean swordBlockFix = true;
     private volatile String banCommand = DEFAULT_BAN_COMMAND;
     private volatile long banMinutes = DEFAULT_BAN_MINUTES;
+    private volatile BanRules banRules = BanRules.DEFAULT;
+    /** {@code punishment.escalation}: minutes of the 1st, 2nd, ... auto-ban; empty = always {@link #banMinutes}. */
+    private volatile long[] escalation = new long[0];
+    /** Auto-ban counters and score per player, kept across rejoins until idle ({@link BanRules#memoryMinutes}). */
+    private final ConcurrentHashMap<UUID, BanTracker> banTrackers = new ConcurrentHashMap<>();
     private volatile ShieldSettings shield = ShieldSettings.defaults();
     // Since server start, per CheckType ordinal; read by the menu.
     private final AtomicLongArray failedCount = new AtomicLongArray(CheckType.values().length);
@@ -205,14 +216,42 @@ public final class CheckService implements ViolationSink {
         }
         config = next;
         Punishments nextPunishments = Punishments.defaults();
+        BanRules.Mode mode = BanRules.Mode.parse(file.getString("punishment.mode", "simple"));
+        if (mode == null) {
+            plugin.getLogger().warning("punishment.mode must be simple or advanced; using simple.");
+            mode = BanRules.Mode.SIMPLE;
+        }
+        BanRules nextRules = BanRules.DEFAULT.withMode(mode)
+                .withCountFlags(file.getBoolean("punishment.simple.count-flags", false))
+                .withScoring(file.getDouble("punishment.advanced.ban-score", BanRules.DEFAULT_BAN_SCORE),
+                        file.getDouble("punishment.advanced.half-life-minutes", BanRules.DEFAULT_HALF_LIFE_MINUTES),
+                        file.getDouble("punishment.advanced.flag-factor", BanRules.DEFAULT_FLAG_FACTOR),
+                        file.getDouble("punishment.advanced.combo-bonus", BanRules.DEFAULT_COMBO_BONUS),
+                        file.getLong("punishment.memory-minutes", BanRules.DEFAULT_MEMORY_MINUTES));
         for (CheckType type : CheckType.values()) {
             String path = "checks." + type.id() + ".";
             boolean logOnly = LOG_ONLY.contains(type);
-            nextPunishments = nextPunishments.withMitigate(type, file.getBoolean(path + "mitigate", !logOnly))
-                    .withBanVl(type, file.getInt(path + "ban-vl",
-                            logOnly || NO_BAN.contains(type) ? 0 : Punishments.DEFAULT_BAN_VL));
+            boolean noBan = logOnly || NO_BAN.contains(type);
+            nextPunishments = nextPunishments.withMitigate(type, file.getBoolean(path + "mitigate", !logOnly));
+            nextRules = nextRules
+                    .withBanVl(type, file.getInt(path + "ban-vl", noBan ? 0 : BanRules.defaultBanVl(type)))
+                    .withWeight(type, file.getDouble(path + "ban-weight", noBan ? 0.0D : BanRules.defaultWeight(type)));
         }
         punishments = nextPunishments;
+        banRules = nextRules;
+        List<Long> steps = new ArrayList<>();
+        for (Object o : file.getList("punishment.escalation", new ArrayList<>())) {
+            try {
+                steps.add(Math.max(0L, Long.parseLong(String.valueOf(o).trim())));
+            } catch (NumberFormatException e) {
+                plugin.getLogger().warning("punishment.escalation: '" + o + "' is not a number of minutes; skipped.");
+            }
+        }
+        long[] nextEscalation = new long[steps.size()];
+        for (int i = 0; i < nextEscalation.length; i++) {
+            nextEscalation[i] = steps.get(i);
+        }
+        escalation = nextEscalation;
         cancelHits = file.getBoolean("mitigation.cancel-hits", true);
         cancelHitsNanos = TimeUnit.MILLISECONDS.toNanos(Math.max(0L, file.getLong("mitigation.cancel-hits-ms",
                 DEFAULT_CANCEL_HITS_MS)));
@@ -407,13 +446,94 @@ public final class CheckService implements ViolationSink {
         plugin.getLogger().info(actor + " set " + type.id() + " mitigate " + (value ? "on" : "off"));
     }
 
-    /** Sets the confirmed violations of {@code type} before auto-ban (0 = never). */
+    /** Auto-ban rules (mode, ban-vl and weight per check, score); read on network threads. */
+    public BanRules banRules() {
+        return banRules;
+    }
+
+    /** Simple mode: the count of {@code type} (confirmed or flags) before auto-ban (0 = never). */
     public void setBanVl(CheckType type, int value, String actor) {
         value = Math.max(0, value);
         plugin.getConfig().set("checks." + type.id() + ".ban-vl", value);
         save();
-        punishments = punishments.withBanVl(type, value);
+        banRules = banRules.withBanVl(type, value);
         plugin.getLogger().info(actor + " set " + type.id() + " ban-vl " + value);
+    }
+
+    /** Advanced mode: points per confirmed violation of {@code type} (0 = never counts). */
+    public void setBanWeight(CheckType type, double value, String actor) {
+        value = Math.max(0.0D, value);
+        plugin.getConfig().set("checks." + type.id() + ".ban-weight", value);
+        save();
+        banRules = banRules.withWeight(type, value);
+        plugin.getLogger().info(actor + " set " + type.id() + " ban-weight " + value);
+    }
+
+    public void setBanMode(BanRules.Mode value, String actor) {
+        plugin.getConfig().set("punishment.mode", value.name().toLowerCase(java.util.Locale.ROOT));
+        save();
+        banRules = banRules.withMode(value);
+        banTrackers.clear();
+        plugin.getLogger().info(actor + " set auto-ban mode " + value);
+    }
+
+    /** Simple mode: whether every flag counts towards ban-vl, not only confirmed violations. */
+    public void setCountFlags(boolean value, String actor) {
+        plugin.getConfig().set("punishment.simple.count-flags", value);
+        save();
+        banRules = banRules.withCountFlags(value);
+        banTrackers.clear();
+        plugin.getLogger().info(actor + " set auto-ban count-flags " + value);
+    }
+
+    /** Minutes of the 1st, 2nd, ... auto-ban (0 = permanent); empty = always {@link #banMinutes()}. */
+    public long[] escalation() {
+        return escalation.clone();
+    }
+
+    /** The auto-ban state of an online or recently flagged player, or null. */
+    public BanTracker banTracker(UUID player) {
+        return banTrackers.get(player);
+    }
+
+    /**
+     * Writes the {@link ClaudeConfig} preset into config.yml (one save) and applies it: every check's settings, ban-vl
+     * and ban-weight, advanced auto-ban with escalation, and cancelling of impossible and lagged hits. Whether
+     * auto-ban is on is left as it is.
+     */
+    public void applyClaudeConfig(String actor) {
+        FileConfiguration file = plugin.getConfig();
+        for (CheckType type : CheckType.values()) {
+            CheckSettings s = ClaudeConfig.settings(type);
+            String path = "checks." + type.id() + ".";
+            file.set(path + "enabled", s.enabled);
+            file.set(path + "alerts", s.alerts);
+            file.set(path + "threshold", s.threshold);
+            file.set(path + "decay", s.decay);
+            file.set(path + "margin", s.margin);
+            file.set(path + "ban-vl", ClaudeConfig.banVl(type));
+            file.set(path + "ban-weight", BanRules.defaultWeight(type));
+        }
+        BanRules r = ClaudeConfig.banRules();
+        file.set("punishment.mode", "advanced");
+        file.set("punishment.simple.count-flags", r.countFlags);
+        file.set("punishment.advanced.ban-score", r.banScore);
+        file.set("punishment.advanced.half-life-minutes", r.halfLifeMinutes);
+        file.set("punishment.advanced.flag-factor", r.flagFactor);
+        file.set("punishment.advanced.combo-bonus", r.comboBonus);
+        file.set("punishment.memory-minutes", r.memoryMinutes);
+        List<Long> steps = new ArrayList<>();
+        for (long m : ClaudeConfig.ESCALATION) {
+            steps.add(m);
+        }
+        file.set("punishment.escalation", steps);
+        file.set("mitigation.cancel-impossible-hits", true);
+        file.set("mitigation.cancel-lagged-hits", true);
+        file.set("preset", ClaudeConfig.NAME);
+        save();
+        load();
+        banTrackers.clear();
+        plugin.getLogger().info(actor + " applied " + ClaudeConfig.NAME);
     }
 
     /** How long an auto-ban lasts; 0 = permanent through {@link #banCommand()}. */
@@ -680,8 +800,9 @@ public final class CheckService implements ViolationSink {
     /**
      * Any thread, for every failed check: a failed movement check stops the safe position from moving on; a confirmed
      * one requests a setback ({@link Punishments.Kind#SETBACK}), a confirmed combat check drops the player's attacks
-     * for {@code mitigation.cancel-hits-ms} ({@link Punishments.Kind#HITS}), and the check's {@code ban-vl}-th
-     * confirmed violation this session runs the ban command once (auto-ban on). O(1), no allocation until a ban.
+     * for {@code mitigation.cancel-hits-ms} ({@link Punishments.Kind#HITS}). With auto-ban on, the flag goes to the
+     * player's {@link BanTracker} (simple: ban-vl per check; advanced: weighted, decaying, combined score), which
+     * decides the ban. O(1) without auto-ban, O(checks) with it; no allocation until a ban (and one tracker per player).
      */
     private void punish(Session session, Violation v) {
         Punishments.Kind kind = Punishments.kind(v.check);
@@ -689,63 +810,93 @@ public final class CheckService implements ViolationSink {
         if (kind == Punishments.Kind.SETBACK) {
             session.markMoveFail(now);
         }
-        if (!v.confirmed) {
+        if (v.confirmed) {
+            Punishments p = punishments;
+            if (p.mitigate(v.check)) {
+                if (kind == Punishments.Kind.HITS && cancelHits) {
+                    session.cancelHitsUntil(now + cancelHitsNanos);
+                } else if (kind == Punishments.Kind.SETBACK && setback) {
+                    session.requestSetback();
+                }
+            }
+            session.addConfirmed(v.check);
+        }
+        if (!autoBan) {
             return;
         }
-        Punishments p = punishments;
-        if (p.mitigate(v.check)) {
-            if (kind == Punishments.Kind.HITS && cancelHits) {
-                session.cancelHitsUntil(now + cancelHitsNanos);
-            } else if (kind == Punishments.Kind.SETBACK && setback) {
-                session.requestSetback();
-            }
+        BanRules rules = banRules;
+        if (!v.confirmed && !(rules.mode == BanRules.Mode.SIMPLE ? rules.countFlags : rules.flagFactor > 0.0D)) {
+            return;
         }
-        int vl = session.addConfirmed(v.check);
-        int limit = p.banVl(v.check);
-        if (autoBan && limit > 0 && vl >= limit && session.claimBan()) {
-            ban(v, vl);
+        BanTracker tracker = banTrackers.get(v.player);
+        if (tracker == null) {
+            tracker = banTrackers.computeIfAbsent(v.player, k -> new BanTracker());
+        }
+        BanTracker.Verdict verdict = tracker.record(v.check, v.confirmed, now, rules);
+        if (verdict != null) {
+            ban(v, verdict, tracker.bans());
         }
     }
 
-    private void ban(Violation v, int vl) {
-        long minutes = banMinutes;
-        String command = minutes > 0 ? "temp-ban " + minutes + " min" : banCommand.replace("{player}", v.playerName).replace("{check}", v.check.id())
-                .replace("{vl}", String.valueOf(vl)).replace("{detail}", v.detail);
-        String message = ChatColor.DARK_GRAY + "[" + ChatColor.RED + "AC" + ChatColor.DARK_GRAY + "] "
-                + ChatColor.WHITE + v.playerName + ChatColor.RED + " auto-banned"
-                + (minutes > 0 ? " " + minutes + " min" : "") + ChatColor.GRAY + " for "
-                + ChatColor.RED + v.check.id() + ChatColor.GRAY + " (VL " + vl + ", "
-                + v.detail + ", ping " + (v.pingNanos < 0 ? "-" : Math.round(v.pingNanos / 1e6) + "ms") + ")";
-        String ban = v.playerName + " " + v.player + " " + v.check.id() + " AUTO-BAN vl=" + vl + " " + v.detail
-                + " command=" + command;
-        writeLine(System.currentTimeMillis(), null, ban);
+    /**
+     * Network thread: the verdict's ban. On the main thread: players with {@link #BYPASS_PERMISSION} are skipped, then
+     * the ban length comes from {@code punishment.escalation} and the player's earlier auto-bans (history, read off the
+     * main thread; this uptime's count if the history is off).
+     */
+    private void ban(Violation v, BanTracker.Verdict verdict, int bansThisUptime) {
+        long[] steps = escalation;
         Bukkit.getScheduler().runTask(plugin, () -> {
             Player target = Bukkit.getPlayer(v.player);
             if (target != null && target.hasPermission(BYPASS_PERMISSION)) {
-                plugin.getLogger().info(v.playerName + " reached the ban VL of " + v.check.id() + " but has "
+                plugin.getLogger().info(v.playerName + " reached auto-ban (" + verdict.summary + ") but has "
                         + BYPASS_PERMISSION + "; not banned");
                 return;
             }
-            history.recordBan(v.player, v.playerName, v.check.id() + " VL " + vl
-                    + (minutes > 0 ? ", " + minutes + " min" : "") + ": " + v.detail);
-            if (minutes > 0) {
-                // Bukkit's own ban list with an expiry: the player may join again once it has passed.
-                String reason = "[AntiCheat] Unfair advantage (" + v.check.id() + "), " + minutes + " min";
-                Bukkit.getBanList(BanList.Type.NAME).addBan(v.playerName, reason,
-                        new Date(System.currentTimeMillis() + TimeUnit.MINUTES.toMillis(minutes)), "AntiCheat");
-                if (target != null) {
-                    target.kickPlayer(reason);
-                }
-            } else {
-                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command);
+            int uptimePrior = Math.max(0, bansThisUptime - 1);
+            if (steps.length == 0 || !history.enabled()) {
+                execute(v, verdict, Escalation.minutes(steps, uptimePrior, banMinutes), uptimePrior);
+                return;
             }
-            for (Player p : Bukkit.getOnlinePlayers()) {
-                if (p.hasPermission(ALERT_PERMISSION)) {
-                    p.sendMessage(message);
-                }
-            }
-            Bukkit.getConsoleSender().sendMessage(message);
+            history.find(v.player, h -> {
+                int prior = Math.max(uptimePrior, h == null ? 0 : h.bans());
+                execute(v, verdict, Escalation.minutes(steps, prior, banMinutes), prior);
+            });
         });
+    }
+
+    /** Main thread: bans for {@code minutes} (0 = the ban command, permanent), logs it and tells staff. */
+    private void execute(Violation v, BanTracker.Verdict verdict, long minutes, int priorBans) {
+        String command = minutes > 0 ? "temp-ban " + minutes + " min" : banCommand.replace("{player}", v.playerName)
+                .replace("{check}", verdict.trigger.id()).replace("{vl}", String.valueOf(verdict.vl))
+                .replace("{detail}", v.detail).replace("{reason}", verdict.summary);
+        String nth = (priorBans + 1) + ". auto-ban";
+        String message = ChatColor.DARK_GRAY + "[" + ChatColor.RED + "AC" + ChatColor.DARK_GRAY + "] "
+                + ChatColor.WHITE + v.playerName + ChatColor.RED + " auto-banned "
+                + (minutes > 0 ? minutes + " min" : "permanent") + ChatColor.GRAY + " (" + nth + ") for "
+                + ChatColor.RED + verdict.summary + ChatColor.GRAY + " (last " + v.check.id() + ": "
+                + v.detail + ", ping " + (v.pingNanos < 0 ? "-" : Math.round(v.pingNanos / 1e6) + "ms") + ")";
+        writeLine(System.currentTimeMillis(), null, v.playerName + " " + v.player + " " + verdict.trigger.id()
+                + " AUTO-BAN " + verdict.summary + " (" + nth + ") last=" + v.detail + " command=" + command);
+        history.recordBan(v.player, v.playerName, verdict.summary + (minutes > 0 ? ", " + minutes + " min"
+                : ", permanent") + ": " + v.detail);
+        Player target = Bukkit.getPlayer(v.player);
+        if (minutes > 0) {
+            // Bukkit's own ban list with an expiry: the player may join again once it has passed.
+            String reason = "[AntiCheat] Unfair advantage (" + verdict.trigger.id() + "), " + minutes + " min";
+            Bukkit.getBanList(BanList.Type.NAME).addBan(v.playerName, reason,
+                    new Date(System.currentTimeMillis() + TimeUnit.MINUTES.toMillis(minutes)), "AntiCheat");
+            if (target != null) {
+                target.kickPlayer(reason);
+            }
+        } else {
+            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command);
+        }
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            if (p.hasPermission(ALERT_PERMISSION)) {
+                p.sendMessage(message);
+            }
+        }
+        Bukkit.getConsoleSender().sendMessage(message);
     }
 
     /** Any thread: the line is formatted and written on the writer thread, never on a network thread. */
@@ -795,6 +946,10 @@ public final class CheckService implements ViolationSink {
         if (player != null) {
             lastAlert.remove(player);
         }
+        // Bounded: trackers of players who stopped flagging are dropped as anyone leaves (O(recently flagged)).
+        long now = System.nanoTime();
+        BanRules rules = banRules;
+        banTrackers.entrySet().removeIf(e -> e.getValue().idle(now, rules));
     }
 
     void close() {

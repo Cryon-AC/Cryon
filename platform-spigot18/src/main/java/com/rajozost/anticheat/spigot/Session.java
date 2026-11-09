@@ -105,9 +105,9 @@ public final class Session {
     private final PlayerEntities playerEntities = new PlayerEntities();
     private final Pseudonyms pseudonyms = new Pseudonyms(new SecureRandom());
     private volatile boolean spoofNames;
-    // Punishment (CheckService.punish): confirmed violations per CheckType ordinal this session, and what they set off.
+    // Punishment (CheckService.punish): confirmed violations per CheckType ordinal this session, and what they set off
+    // (auto-ban counters live in CheckService's BanTracker per UUID, across rejoins).
     private final AtomicIntegerArray confirmedVl = new AtomicIntegerArray(CheckType.values().length);
-    private final AtomicBoolean banned = new AtomicBoolean();
     private volatile long cancelHitsUntil = Long.MIN_VALUE;
     private final AtomicInteger mitigatedAttacks = new AtomicInteger();
     private volatile long lastMoveFailNanos = Long.MIN_VALUE;
@@ -163,11 +163,6 @@ public final class Session {
     /** Confirmed violations of {@code type} this session. */
     public int confirmed(CheckType type) {
         return confirmedVl.get(type.ordinal());
-    }
-
-    /** True once: the caller runs the ban. */
-    boolean claimBan() {
-        return banned.compareAndSet(false, true);
     }
 
     void cancelHitsUntil(long nanos) {

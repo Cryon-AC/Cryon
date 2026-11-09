@@ -3,6 +3,7 @@ package com.rajozost.anticheat.replay;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.ClaudeConfig;
 import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
@@ -35,6 +36,7 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -54,6 +56,17 @@ class CorpusTest {
 
     @TestFactory
     List<DynamicTest> corpus() throws IOException {
+        return corpus("", CheckConfig::defaults);
+    }
+
+    /** The same corpus under the ClaudeConfig preset: still 0 legit failures, every cheat still raised. */
+    @TestFactory
+    List<DynamicTest> corpusClaudeConfig() throws IOException {
+        CheckConfig claude = ClaudeConfig.checks();
+        return corpus("ClaudeConfig ", () -> claude);
+    }
+
+    private static List<DynamicTest> corpus(String prefix, Supplier<CheckConfig> cfg) throws IOException {
         List<DynamicTest> tests = new ArrayList<>();
         try (BufferedReader manifest = new BufferedReader(new InputStreamReader(
                 resource("corpus.tsv"), StandardCharsets.UTF_8))) {
@@ -63,19 +76,20 @@ class CorpusTest {
                     continue;
                 }
                 String[] f = line.split("\t");
-                tests.add(DynamicTest.dynamicTest(f[0], () -> check(f[0], f[1], f[2])));
+                tests.add(DynamicTest.dynamicTest(prefix + f[0], () -> check(prefix, f[0], f[1], f[2], cfg)));
             }
         }
         assertTrue(tests.size() >= 8);
         return tests;
     }
 
-    private static void check(String file, String label, String expected) throws IOException {
+    private static void check(String prefix, String file, String label, String expected, Supplier<CheckConfig> cfg)
+            throws IOException {
         assertTrue(label.equals("legit") || label.equals("cheat") || label.equals("pending"), "label " + label);
         long[] firstFlagAt = {-1};
         long[] firstAlertAt = {-1};
         CombatChecks[] holder = new CombatChecks[1];
-        CombatChecks checks = new CombatChecks(CheckConfig::defaults, v -> {
+        CombatChecks checks = new CombatChecks(cfg, v -> {
             if (firstAlertAt[0] < 0) {
                 firstAlertAt[0] = holder[0].evaluatedAttacks();
             }
@@ -84,16 +98,16 @@ class CorpusTest {
             }
         });
         holder[0] = checks;
-        TimerChecks timer = new TimerChecks(CheckConfig::defaults, v -> { });
-        KillAuraChecks killAura = new KillAuraChecks(CheckConfig::defaults, v -> { });
-        LagChecks lag = new LagChecks(CheckConfig::defaults, v -> { });
+        TimerChecks timer = new TimerChecks(cfg, v -> { });
+        KillAuraChecks killAura = new KillAuraChecks(cfg, v -> { });
+        LagChecks lag = new LagChecks(cfg, v -> { });
         // Traces carry no blocks: judged as if in open air, which is stricter than the plugin.
-        VelocityChecks velocity = new VelocityChecks(CheckConfig::defaults, v -> { });
-        AutoClickerChecks clicker = new AutoClickerChecks(CheckConfig::defaults, v -> { });
-        CriticalsChecks criticals = new CriticalsChecks(CheckConfig::defaults, v -> { });
+        VelocityChecks velocity = new VelocityChecks(cfg, v -> { });
+        AutoClickerChecks clicker = new AutoClickerChecks(cfg, v -> { });
+        CriticalsChecks criticals = new CriticalsChecks(cfg, v -> { });
         MotionView openAir = (a, b, c, d, e, f, acked) -> true;
-        KeepSprintChecks keepSprint = new KeepSprintChecks(CheckConfig::defaults, v -> { });
-        NoSlowChecks noSlow = new NoSlowChecks(CheckConfig::defaults, v -> { });
+        KeepSprintChecks keepSprint = new KeepSprintChecks(cfg, v -> { });
+        NoSlowChecks noSlow = new NoSlowChecks(cfg, v -> { });
         // The test server's floors are plain blocks (no ice or slime).
         MotionView plainOpenAir = new MotionView() {
             @Override
@@ -106,7 +120,7 @@ class CorpusTest {
                 return true;
             }
         };
-        SpeedChecks speed = new SpeedChecks(CheckConfig::defaults, v -> { });
+        SpeedChecks speed = new SpeedChecks(cfg, v -> { });
         // SpeedA lets blocks only slow a move, so it replays without them; SpeedB judges only where the box is
         // certainly free of blocks, which traces cannot tell, so it is not replayed.
         MotionView calmNoBlocks = new MotionView() {
@@ -125,17 +139,17 @@ class CorpusTest {
                 return true;
             }
         };
-        KnockbackDelayChecks knockbackDelay = new KnockbackDelayChecks(CheckConfig::defaults, v -> { });
-        KnockbackDisplaceChecks knockbackDisplace = new KnockbackDisplaceChecks(CheckConfig::defaults, v -> { });
-        FastBreakChecks fastBreak = new FastBreakChecks(CheckConfig::defaults, v -> { });
-        FastPlaceChecks fastPlace = new FastPlaceChecks(CheckConfig::defaults, v -> { });
-        ScaffoldChecks scaffold = new ScaffoldChecks(CheckConfig::defaults, v -> { });
+        KnockbackDelayChecks knockbackDelay = new KnockbackDelayChecks(cfg, v -> { });
+        KnockbackDisplaceChecks knockbackDisplace = new KnockbackDisplaceChecks(cfg, v -> { });
+        FastBreakChecks fastBreak = new FastBreakChecks(cfg, v -> { });
+        FastPlaceChecks fastPlace = new FastPlaceChecks(cfg, v -> { });
+        ScaffoldChecks scaffold = new ScaffoldChecks(cfg, v -> { });
         // Open air on a plain floor, as for NoSlow; FlyB needs the blocks under the feet, so it never judges here.
-        FlyChecks fly = new FlyChecks(CheckConfig::defaults, v -> { });
-        PingSpoofChecks pingSpoof = new PingSpoofChecks(CheckConfig::defaults, v -> { });
-        BadPacketsChecks badPackets = new BadPacketsChecks(CheckConfig::defaults, v -> { });
+        FlyChecks fly = new FlyChecks(cfg, v -> { });
+        PingSpoofChecks pingSpoof = new PingSpoofChecks(cfg, v -> { });
+        BadPacketsChecks badPackets = new BadPacketsChecks(cfg, v -> { });
         // Traces carry no deaths, game modes or mobs: every other player counts as cover.
-        EntityWallChecks entityWalls = new EntityWallChecks(CheckConfig::defaults, v -> { });
+        EntityWallChecks entityWalls = new EntityWallChecks(cfg, v -> { });
         int[] notOk = new int[1];
         int[] cancelled = new int[1];
         int[] laggedHits = new int[1];
@@ -215,7 +229,7 @@ class CorpusTest {
             // LatencyTracker itself ignores answers to transactions written before a mid-session trace began.
             assertEquals(0, ctx.latency().anomalyCount(), "transaction anomalies");
         }
-        StringBuilder summary = new StringBuilder(String.format("%-28s %-5s %4d attacks (%d not evaluated):",
+        StringBuilder summary = new StringBuilder(prefix + String.format("%-28s %-5s %4d attacks (%d not evaluated):",
                 file, label, checks.evaluatedAttacks(), notOk[0]));
         for (CheckType t : CheckType.values()) {
             if (t.family().equals("Velocity")) {

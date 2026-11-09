@@ -5,6 +5,9 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.ClaudeConfig;
+import com.rajozost.anticheat.core.punish.BanRules;
+import com.rajozost.anticheat.core.punish.BanTracker;
 import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.criticals.CriticalsChecks;
@@ -103,7 +106,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
     }
 
     private static final String USAGE = "/ac info|debug|trace <player>, /ac lookup <player> [entries], /ac checks, "
-            + "/ac toggle <check>, /ac alerts, /ac reload, /ac menu";
+            + "/ac toggle <check>, /ac alerts, /ac reload, /ac menu, /ac preset ClaudeConfig";
     private static final int LOOKUP_DEFAULT = 10;
 
     @Override
@@ -141,6 +144,15 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             case "lookup":
                 lookup(sender, args);
                 return true;
+            case "preset":
+                if (args.length < 2 || !args[1].equalsIgnoreCase(ClaudeConfig.NAME)) {
+                    sender.sendMessage(ChatColor.GRAY + "/ac preset " + ClaudeConfig.NAME);
+                } else {
+                    checks.applyClaudeConfig(sender.getName());
+                    sender.sendMessage(ChatColor.GRAY + ClaudeConfig.NAME + " anvendt (auto-ban er "
+                            + (checks.autoBan() ? "til" : "fra") + ").");
+                }
+                return true;
             default:
                 break;
         }
@@ -172,6 +184,9 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        if (args.length == 2 && args[0].equalsIgnoreCase("preset")) {
+            return java.util.Collections.singletonList(ClaudeConfig.NAME);
+        }
         if (args.length != 2 || !args[0].equalsIgnoreCase("lookup")) {
             return null; // Bukkit's default: online player names.
         }
@@ -286,12 +301,32 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             int n = session.confirmed(type);
             if (n > 0) {
                 vl.append(vl.length() == 0 ? "" : ", ").append(type.id()).append(' ').append(n).append('/')
-                        .append(checks.punishments().banVl(type));
+                        .append(checks.banRules().banVl(type));
             }
         }
-        sender.sendMessage(ChatColor.GRAY + " punishment: VL (confirmed/ban-vl) " + (vl.length() == 0 ? "none" : vl)
-                + "; hits cancelled after a confirmed combat check " + session.mitigatedAttacks()
-                + ", setbacks " + session.setbacks());
+        sender.sendMessage(ChatColor.GRAY + " punishment: VL this session (confirmed/ban-vl) "
+                + (vl.length() == 0 ? "none" : vl) + "; hits cancelled after a confirmed combat check "
+                + session.mitigatedAttacks() + ", setbacks " + session.setbacks());
+        BanRules rules = checks.banRules();
+        BanTracker tracker = checks.banTracker(ctx.uuid());
+        StringBuilder ban = new StringBuilder(" auto-ban " + (checks.autoBan() ? "on" : "off") + ", "
+                + rules.mode.name().toLowerCase(Locale.ROOT));
+        if (rules.mode == BanRules.Mode.ADVANCED) {
+            ban.append(String.format(Locale.ROOT, ": score %.1f/%.0f", tracker == null ? 0.0D
+                    : tracker.score(System.nanoTime(), rules), rules.banScore));
+        } else if (tracker != null) {
+            ban.append(rules.countFlags ? ": flags" : ": confirmed");
+            for (CheckType type : CheckType.values()) {
+                int n = tracker.count(type);
+                if (n > 0) {
+                    ban.append(' ').append(type.id()).append(' ').append(n).append('/').append(rules.banVl(type));
+                }
+            }
+        }
+        long[] steps = checks.escalation();
+        ban.append(steps.length == 0 ? "; ban " + checks.banMinutes() + " min" : "; escalation "
+                + java.util.Arrays.toString(steps) + " min");
+        sender.sendMessage(ChatColor.GRAY + ban.toString());
         CombatChecks combat = session.combatChecks();
         if (combat == null) {
             sender.sendMessage(ChatColor.GRAY + " combat checks: not running");

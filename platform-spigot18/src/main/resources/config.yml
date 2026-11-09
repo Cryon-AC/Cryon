@@ -13,8 +13,12 @@
 # Punishment (see docs/checks/punishment.md), per check:
 #   - `mitigate`: a confirmed violation cancels the player's hits for mitigation.cancel-hits-ms (combat checks) or sets
 #     the player back to its last safe position (TimerA, Speed, Fly, NoSlow, InventoryWalk, Blink). FastBreakA has none.
-#   - `ban-vl`: confirmed violations of this check in one session before punishment.ban-command runs (auto-ban on);
-#     0 = never.
+#   - `ban-vl` (auto-ban mode simple): confirmed violations of this check (or every flag with
+#     punishment.simple.count-flags) before the player is banned; 0 = never. E.g. ReachA ban-vl 10 = ban at 10 Reach.
+#   - `ban-weight` (auto-ban mode advanced): points a confirmed violation of this check adds to the player's score
+#     (an unconfirmed flag adds ban-weight * punishment.advanced.flag-factor); 0 = never counts.
+# Preset: `/ac preset ClaudeConfig` (or the nether star under "Alle detections" in /ac menu) writes the strictest
+# settings the trace corpus allows into this file; see docs/checks/claudeconfig.md.
 
 checks:
   ReachA:   # every legitimate look ray reaches the target only beyond 3.0 blocks (6.0 in creative)
@@ -25,6 +29,7 @@ checks:
     margin: 0.0
     mitigate: true
     ban-vl: 20
+    ban-weight: 25
   ReachB:   # even the nearest point of the target's hitbox is beyond reach (rotation-free)
     enabled: true
     alerts: true
@@ -33,6 +38,7 @@ checks:
     margin: 0.0
     mitigate: true
     ban-vl: 20
+    ban-weight: 25
   HitboxA:  # no legitimate look ray touches the target's hitbox
     enabled: true
     alerts: true
@@ -41,6 +47,7 @@ checks:
     margin: 0.0
     mitigate: true
     ban-vl: 20
+    ban-weight: 25
   HitboxB:  # the look ray reaches the hitbox within 3.0 only if the box is grown (Hitboxes with a small value); hits
             # that longer reach explains just as well go to ReachA only when the player recently hit a target whose
             # nearest point was beyond reach. `margin` is in blocks of box growth.
@@ -51,6 +58,7 @@ checks:
     margin: 0.0
     mitigate: true
     ban-vl: 20
+    ban-weight: 15
   # KillAura checks (see docs/checks/killaura.md). Buffers work as above, but what counts as one judged event differs:
   # KillAuraA judges every attack, KillAuraB every client tick with attacks and KillAuraD every combat rotation (a
   # failed stretch of a fight counts once). `margin` is only used by KillAuraD, as the fraction of a mouse step a
@@ -63,6 +71,7 @@ checks:
     margin: 0.0
     mitigate: true
     ban-vl: 20
+    ban-weight: 25
   KillAuraB:  # two different players attacked in one client tick
     enabled: true
     alerts: true
@@ -71,6 +80,7 @@ checks:
     margin: 0.0
     mitigate: true
     ban-vl: 20
+    ban-weight: 25
   KillAuraD:  # rotations during fights that a mouse cannot make at the player's own sensitivity
     enabled: true
     alerts: true
@@ -79,6 +89,7 @@ checks:
     margin: 0.0
     mitigate: true
     ban-vl: 20
+    ban-weight: 15
   # Wall checks (see docs/checks/wall.md) judge every attack they can.
   WallA:  # attack through a solid wall: every line of sight to the target crosses full blocks (glass and leaves too)
     enabled: true
@@ -88,6 +99,7 @@ checks:
     margin: 0.0
     mitigate: true
     ban-vl: 20
+    ban-weight: 15
   WallC:  # attack aimed through a solid wall: every look ray the client may have aimed along hits full blocks first
     enabled: true
     alerts: true
@@ -96,6 +108,7 @@ checks:
     margin: 0.0
     mitigate: true
     ban-vl: 20
+    ban-weight: 15
   WallB:  # attack through another player: every line of sight to the target enters another player's box first
     enabled: true
     alerts: true
@@ -104,6 +117,7 @@ checks:
     margin: 0.0
     mitigate: true
     ban-vl: 20
+    ban-weight: 15
   # Timer checks judge every client tick (20 per second) instead of every attack: a failed tick adds 1-2 to the
   # buffer, a passed tick removes `decay`, and `margin` is in milliseconds. See docs/checks/timer.md.
   TimerA:   # the client ran more ticks than 20 per second allow (each extra tick fails once)
@@ -114,6 +128,7 @@ checks:
     margin: 50.0
     mitigate: true
     ban-vl: 20
+    ban-weight: 25
   TimerB:   # the client ran fewer ticks than 20 per second while it kept processing packets
     enabled: true
     alerts: true
@@ -122,6 +137,7 @@ checks:
     margin: 300.0
     mitigate: true
     ban-vl: 20
+    ban-weight: 15
   # Lag checks judge hold episodes: a check fails only at the 3rd hold while fighting within 20 s, on a connection
   # whose fastest round trip is at most 80 ms. A failed hold adds 1-2 to the buffer, each client tick removes `decay`,
   # and `margin` is extra milliseconds of hold required. See docs/checks/backtrack-fakelag.md.
@@ -133,6 +149,7 @@ checks:
     margin: 0.0
     mitigate: true
     ban-vl: 20
+    ban-weight: 15
   BacktrackB:   # incoming packets held back 1250 ms (+ margin) of the last 10 s in 3+ holds of 150 ms+, ticks smooth,
     enabled: true   # fighting or not (Slinky Blink In, Backtrack, Knockback Delay); not tied to the 3-holds rule above
     alerts: true
@@ -141,6 +158,7 @@ checks:
     margin: 0.0
     mitigate: true
     ban-vl: 20
+    ban-weight: 15
   FakeLagA:     # own packets held back and released in bursts again and again while fighting (FakeLag, LagRange)
     enabled: true
     alerts: true
@@ -149,6 +167,7 @@ checks:
     margin: 0.0
     mitigate: true
     ban-vl: 20
+    ban-weight: 15
   FakeLagB:     # own packets held back in short bursts for 8 s or more while some still come through (LagRange)
     enabled: true
     alerts: true
@@ -157,6 +176,7 @@ checks:
     margin: 0.0
     mitigate: true
     ban-vl: 20
+    ban-weight: 15
   # BlinkA is log only by default (violations.log, /ac lookup): TCP retransmission on a lossy uplink holds a legit
   # player's packets for 1 s+ and sends them at once in the same way. BlinkB and BlinkC catch the Blink cheats.
   BlinkA:       # own packets held back for 1 s or more while the game kept running, then sent at once (Blink)
@@ -167,6 +187,7 @@ checks:
     margin: 0.0
     mitigate: false
     ban-vl: 0
+    ban-weight: 0
   BlinkB:       # ticks held back while an answer 1 s or more into the silence proved the connection worked, then sent at once
     enabled: true   # (Blink); also sends keep-alive probes while a player is silent
     alerts: true
@@ -175,6 +196,7 @@ checks:
     margin: 0.0
     mitigate: true
     ban-vl: 20
+    ban-weight: 15
   BlinkC:       # ticks held back for 1 s or more, then sent at once, three times within 30 s with the same length
     enabled: true   # to 10 ms (a blink with a fixed duration, also when it holds the server's packets too)
     alerts: true
@@ -183,6 +205,7 @@ checks:
     margin: 0.0
     mitigate: true
     ban-vl: 20
+    ban-weight: 15
   # Velocity checks judge every knockback the server sends (S12) in the client's first tick after it applied it, and
   # only in open air (no blocks, liquids, cobwebs or ladders around). `margin` is in blocks of missing movement.
   # See docs/checks/velocity.md.
@@ -194,6 +217,7 @@ checks:
     margin: 0.0
     mitigate: true
     ban-vl: 20
+    ban-weight: 15
   VelocityB:  # no vanilla key input explains the player's horizontal move after knockback
     enabled: true
     alerts: true
@@ -202,6 +226,7 @@ checks:
     margin: 0.0
     mitigate: true
     ban-vl: 20
+    ban-weight: 15
   VelocityC:  # in the air after knockback, the horizontal motion stopped following the tick before (delayed cut)
     enabled: true
     alerts: true
@@ -210,6 +235,7 @@ checks:
     margin: 0.0
     mitigate: true
     ban-vl: 20
+    ban-weight: 15
   # AutoClicker checks count left clicks per client tick (digging and placing swings excluded), so lag never changes
   # the rate. AutoClickerA averages the last 5 s once per second: `margin` is the allowed clicks per second, a failed
   # second adds 1-2 to the buffer, a passed second removes `decay`. See docs/checks/autoclicker.md.
@@ -221,6 +247,7 @@ checks:
     margin: 22.0
     mitigate: true
     ban-vl: 20
+    ban-weight: 15
   # AutoClickerB judges the last 300 click intervals every 20 intervals. A human follows a 2-tick gap with another
   # 2-tick gap about as often as 2-tick gaps occur at all; a clicker that spaces its clicks avoids it. `margin` is the
   # highest such rate, relative to the share of 2-tick gaps, that fails (0.10 = a tenth of the expected rate).
@@ -232,6 +259,7 @@ checks:
     margin: 0.10
     mitigate: true
     ban-vl: 20
+    ban-weight: 15
   # AutoClickerC counts clicks (or attacks, if more) over the last 10 ticks every tick. Above `margin` clicks per
   # second it fails at once (at most every 5 ticks, weight 1-2): 100 clicks/s alerts after 0.25 s and is confirmed
   # after 0.5 s. Legit traces reach 32 clicks/s over half a second; raise `margin` if drag clicking is allowed.
@@ -243,6 +271,7 @@ checks:
     margin: 40.0
     mitigate: true
     ban-vl: 20
+    ban-weight: 15
   # InventoryWalkA: while a window is open the 1.8.9 client reads no movement keys, so the player only coasts and
   # loses at least 9 % of the speed each tick. A tick at walking speed (0.15+ blocks) that keeps more than that is a
   # walking tick; `margin` walking ticks in one window fail it, then every 10 more. A window closed without failing
@@ -255,6 +284,7 @@ checks:
     margin: 5.0
     mitigate: true
     ban-vl: 20
+    ban-weight: 15
   # Criticals (see docs/checks/criticals.md). A and B judge the packets around each attack: a failed attack adds 2,
   # an attack without such packets removes `decay`; `margin` is not used. C judges every jump with an attack once 10
   # are measured: `margin` is how much slower (0.04 = 4 %) the median fall (way down) must run than real time and
@@ -269,6 +299,7 @@ checks:
     margin: 0.0
     mitigate: true
     ban-vl: 20
+    ban-weight: 25
   CriticalsB:  # back at the height it stood at, in the air, next to an attack
     enabled: true
     alerts: true
@@ -277,6 +308,7 @@ checks:
     margin: 0.0
     mitigate: true
     ban-vl: 20
+    ban-weight: 25
   CriticalsC:  # client ticks slower on the way down after a jump while fighting (Slinky timer criticals)
     enabled: true
     alerts: true
@@ -285,6 +317,7 @@ checks:
     margin: 0.04
     mitigate: true
     ban-vl: 20
+    ban-weight: 15
   CriticalsD:  # attack let through while its own movement was held back, mostly in the air (Slinky Packets criticals)
     enabled: true
     alerts: true
@@ -293,6 +326,7 @@ checks:
     margin: 0.0
     mitigate: true
     ban-vl: 20
+    ban-weight: 15
   # KeepSprintA: a 1.8.9 client that hits a player while sprinting loses 40 % of its horizontal motion in that tick
   # (x0.6). Judged per sprinting hit in open air on a plain floor (not ice or slime); hits right after the server may
   # have echoed a stopped sprint back to the client are skipped, and so are hits after a move that did not follow from
@@ -307,6 +341,7 @@ checks:
     margin: 0.0
     mitigate: true
     ban-vl: 20
+    ban-weight: 15
   # KeepSprintB: the mirror of KeepSprintA for clients that lose more than 40 % (Slinky "Retained speed" below 60 %).
   # A hit fails when the move fits a factor from x0 to x0.58 but not x0.6, the previous move was free (no block or
   # push cut it) and no kept factor fits either. `margin` 0.02 hides factors above about x0.4. See
@@ -319,6 +354,7 @@ checks:
     margin: 0.02
     mitigate: true
     ban-vl: 20
+    ban-weight: 15
   # NoSlowA: while a 1.8.9 client uses an item (blocks with a sword, draws a bow, eats, drinks) its input is cut to
   # x0.2 and it cannot sprint. NoSlow skips that; NoItemRelease stops using the item without telling the server (no
   # release packet). Judged per tick in use, in open air on a plain floor, without knockback or a player close enough
@@ -333,6 +369,7 @@ checks:
     margin: 0.0
     mitigate: true
     ban-vl: 20
+    ban-weight: 15
   # SpeedA: each client tick moves by its last move times the friction (0.546 on a plain floor, 0.91 in the air) plus
   # an input of at most 0.13 on the ground while sprinting (x1.2 per Speed level) and 0.026 in the air, plus 0.2 along
   # the yaw on a sprinting jump. A longer input fails (Speed, Bhop, LowHop, OnGround speed). Blocks may only slow a
@@ -347,6 +384,7 @@ checks:
     margin: 0.0
     mitigate: true
     ban-vl: 20
+    ban-weight: 15
   # SpeedB: the input lies along one of the 8 key directions at the tick's yaw (sneak, items and the 0.98 scale both
   # keys alike). Strafe and speeds that set the motion instead of adding to it point elsewhere. Judged only with no
   # block in the player's way (a wall turns the move), so traces cannot replay it. `margin` is blocks off the nearest
@@ -359,6 +397,7 @@ checks:
     margin: 0.0
     mitigate: true
     ban-vl: 20
+    ban-weight: 15
   # KnockbackDelayA: the server writes a transaction right before and right after the player's own knockback (S12).
   # A client that holds every inbound packet from the knockback on (Knockback Delay) answers the second one late while
   # it keeps ticking. A knockback after which the answers were held 21 ms + `margin` with smooth ticks is "held"; it
@@ -372,6 +411,7 @@ checks:
     margin: 0.0
     mitigate: true
     ban-vl: 20
+    ban-weight: 15
   # KnockbackDelayB: short holds hide in one knockback's jitter but not in ten. A knockback held 8 ms + `margin` with
   # smooth ticks is "slowed"; it fails once 4 of the last 10 knockbacks were slowed and that share is 2x the
   # connection's own rate. Legit traces never reach 4 of 10 (3 of 10 does, under Clumsy lag).
@@ -383,6 +423,7 @@ checks:
     margin: 0.0
     mitigate: true
     ban-vl: 20
+    ban-weight: 15
   # KnockbackDisplaceA: the server knocks the target back along the attacker's yaw from the packet before the hit.
   # A hit fails when that yaw flicked at least `margin` degrees away from the tick before and back in the tick after
   # (net turn at most 3/4 of it), and its ray misses the target while the real yaw hits. A passed hit removes
@@ -397,6 +438,7 @@ checks:
     margin: 38.0
     mitigate: false
     ban-vl: 0
+    ban-weight: 0
   # KnockbackDisplaceB: as KnockbackDisplaceA, but the turned yaw was held 2-5 ticks before the hit (within 20 deg of
   # the hit's yaw) and returned in the hit's tick, as Vape HitFlick does. Same `margin` in degrees.
   KnockbackDisplaceB:  # held its yaw turned away until the hit (log only by default, as KnockbackDisplaceA)
@@ -407,6 +449,7 @@ checks:
     margin: 38.0
     mitigate: false
     ban-vl: 0
+    ban-weight: 0
   # FastBreakA: from START to FINISH, every client tick may add at most the block's vanilla damage per tick for the held
   # tool (Efficiency, Haste, Mining Fatigue, in the air /5), after the 5-tick break delay that follows each break. A
   # break fails when that damage is below 1 / (1 + margin), i.e. faster than (1 + margin) times vanilla. A passed break
@@ -418,6 +461,7 @@ checks:
     decay: 0.1
     margin: 0.0
     ban-vl: 20
+    ban-weight: 15
   # FastPlaceA: a held right button clicks a block every 4th tick (rightClickDelayTimer). Block clicks (C08 with a
   # face) exactly one tick apart, 8 + `margin` times in a row (20 per second without a gap or a double click in a
   # tick), fail; ticks are counted from flying packets, so lag does not matter. FastPlace delay 1-2 (every 2nd or 3rd
@@ -430,6 +474,7 @@ checks:
     decay: 0.05
     margin: 0.0
     ban-vl: 0
+    ban-weight: 0
   # FastPlaceB: all block clicks of one tick use the same pick (block, face and hit point under the crosshair), so two
   # clicks in one tick at different targets are impossible for a 1.8.9 client (Scaffold, multi-place). Exact: a
   # failure adds 2, a same-target double click removes `decay`. `margin` is unused.
@@ -440,6 +485,7 @@ checks:
     decay: 0.05
     margin: 0.0
     ban-vl: 20
+    ban-weight: 25
   # Scaffold: the client picks a clicked block with a ray from the eye at the end of the previous tick (1.62, 1.54
   # sneaking) along the look, up to 4.5 blocks (5.0 creative); the C08 carries the hit point to 1/16 block. Slack: 0.03
   # when the last flying packet omitted the position, plus 0.01. `margin` (blocks) widens it. A passed click removes
@@ -452,6 +498,7 @@ checks:
     decay: 0.05
     margin: 0.0
     ban-vl: 0
+    ban-weight: 0
   # ScaffoldB: no ray along the look of the click's tick (yaw of this or the previous tick) passes the hit point.
   ScaffoldB:  # clicked a block point it was not looking at
     enabled: true
@@ -460,6 +507,7 @@ checks:
     decay: 0.05
     margin: 0.0
     ban-vl: 0
+    ban-weight: 0
   # ScaffoldC: the hit point is farther from the eye than the block reach.
   ScaffoldC:  # clicked a block out of reach
     enabled: true
@@ -468,6 +516,7 @@ checks:
     decay: 0.05
     margin: 0.0
     ban-vl: 0
+    ban-weight: 0
   # FlyA: in the air every 1.8.9 move follows from the one before: motionY = (motionY - 0.08) * 0.98, exact to
   # rounding. Only a ceiling (a move up cut short), a landing (only moving down, stopped short) or a jump/walk-off from
   # the ground explain anything else, and positions the client leaves out must stay within 0.03 of the last one.
@@ -482,6 +531,7 @@ checks:
     margin: 0.0
     mitigate: true
     ban-vl: 20
+    ban-weight: 25
   # FlyB: a flying packet with onGround=true while every block that could hold the feet at that height is air (or
   # another block without a collision box) and settled on the client, with no boat or minecart close (ground spoof).
   # Judged on landings and every 4th tick on the ground. See docs/checks/fly.md.
@@ -493,6 +543,7 @@ checks:
     margin: 0.0
     mitigate: true
     ban-vl: 20
+    ban-weight: 15
   # Step: a move from the ground to the ground (both packets onGround=true, both positions sent). moveEntity lifts the
   # box at most 0.6 (step height) and the motion on the ground is -0.0784, so StepA fails a rise over 0.6 + `margin`
   # and StepB a drop over 0.0784 + `margin`. Not judged after a velocity, teleport, while riding or in creative. No
@@ -505,6 +556,7 @@ checks:
     margin: 0.0
     mitigate: false
     ban-vl: 0
+    ban-weight: 0
   StepB:  # stepped down faster than gravity on the ground
     enabled: true
     alerts: true
@@ -513,6 +565,7 @@ checks:
     margin: 0.0
     mitigate: false
     ban-vl: 0
+    ban-weight: 0
   # PingSpoofA: the 1.8.9 client answers a keep-alive the moment it reads it, before any transaction written after it,
   # so a keep-alive answered after such a transaction was held back on purpose (ping spoof). Exact order, no timing:
   # a failure adds 1-2, an answer in order removes `decay`. `margin` is unused. See docs/checks/pingspoof.md.
@@ -524,6 +577,7 @@ checks:
     margin: 0.0
     mitigate: true
     ban-vl: 20
+    ban-weight: 25
   # PingSpoofB: a keep-alive answer with an id the server never sent or that was already answered. A failure adds 2.
   PingSpoofB:  # keep-alive answered that was never sent
     enabled: true
@@ -533,6 +587,7 @@ checks:
     margin: 0.0
     mitigate: true
     ban-vl: 20
+    ban-weight: 25
   # BadPacketsA: the 1.8.9 client answers every own transaction, oldest first. An answer that skips pending ones or
   # answers one that is not pending (never sent, answered twice) fails and adds 2; each answer in order removes
   # `decay` (20 per second). `margin` is unused. See docs/checks/badpackets.md.
@@ -556,6 +611,7 @@ checks:
     margin: 0.0
     mitigate: true
     ban-vl: 20
+    ban-weight: 15
 
 alerts:
   # Minimum time between two chat alerts for the same player and check; 0 = every failed attack is shown.
@@ -615,11 +671,32 @@ history:
   retention-days: 30
 
 punishment:
-  # Run ban-command once when a check reaches its `ban-vl` in a session. Players with anticheat.bypass are never banned.
+  # Ban automatically (see `mode`). Players with anticheat.bypass are never banned.
   auto-ban: false
+  # simple: a check that reaches its own `ban-vl` bans (e.g. ReachA ban-vl 10 = ban at the 10th Reach).
+  # advanced: every confirmed violation adds the check's `ban-weight` points to one score per player; the score halves
+  #   every half-life-minutes, a check from another family than those already in the score is worth combo-bonus more
+  #   per other family (up to 3), and the player is banned at ban-score.
+  mode: simple
+  simple:
+    # false: ban-vl counts confirmed violations (red "!"). true: every flag (every alert) counts.
+    count-flags: false
+  advanced:
+    ban-score: 100
+    half-life-minutes: 10
+    # Share of ban-weight an unconfirmed flag adds (0 = only confirmed violations count).
+    flag-factor: 0.0
+    combo-bonus: 0.25
+  # Counters and score are kept across rejoins and forgotten after this many minutes without a flag.
+  memory-minutes: 30
   # How long an auto-ban lasts, in minutes (Bukkit's ban list with an expiry; the player is kicked and may join again
-  # afterwards). 0 = permanent: ban-command runs instead.
+  # afterwards). 0 = permanent: ban-command runs instead. Used when escalation is empty.
   ban-minutes: 15
-  # Console command for a permanent auto-ban (ban-minutes: 0). {player} = player name, {check} = check ID, {vl} = confirmed violations,
-  # {detail} = the evidence of the violation that reached the VL (e.g. "ray 3.412 > 3.0" for ReachA).
+  # Tempban escalation: the 1st, 2nd, 3rd ... auto-ban of the same player lasts these minutes; the last value is used
+  # for every later ban, 0 = permanent. Earlier bans are counted from the history (history.enabled). Empty = ban-minutes.
+  # Example: [60, 1440, 10080, 0] = 1 hour, 1 day, 7 days, permanent.
+  escalation: []
+  # Console command for a permanent auto-ban. {player} = player name, {check} = check ID, {vl} = count (simple) or
+  # score (advanced), {detail} = the evidence of the last violation (e.g. "ray 3.412 > 3.0" for ReachA),
+  # {reason} = the checks behind the ban (e.g. "score 104: ReachA 60, KillAuraD 44").
   ban-command: "ban {player} [AntiCheat] Unfair advantage ({check})"

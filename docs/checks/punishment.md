@@ -9,7 +9,8 @@ check).
 | Nøgle | Standard | Virkning |
 |---|---|---|
 | `mitigate` | `true` | Kamp-checks: spillerens slag droppes i `mitigation.cancel-hits-ms`. Bevægelses-checks: setback. |
-| `ban-vl` | `20` | Bekræftede overtrædelser af checket i én session før ban-kommandoen køres (auto-ban til). 0 = aldrig. |
+| `ban-vl` | `20` | Simpel mode: bekræftede overtrædelser (eller alle flags med `punishment.simple.count-flags`) af checket før ban. 0 = aldrig. |
+| `ban-weight` | `25`/`15`/`0` | Avanceret mode: point pr. bekræftet overtrædelse. 25 for eksakte checks (Reach, HitboxA, KillAuraA/B, CriticalsA/B, FlyA, PingSpoof, BadPacketsA, FastPlaceB, TimerA), 0 for log-only/uden ban (KnockbackDisplace, BlinkA, Step, FastPlaceA, Scaffold), ellers 15. |
 
 Setback: TimerA, SpeedA/B, FlyA/B, NoSlowA, InventoryWalkA, BlinkA/B. Ingen mitigation: FastBreakA (bruddet er sket).
 Alle andre (Reach, Hitbox, KillAura, Wall, Backtrack, FakeLag, TimerB, Velocity, AutoClicker, Criticals, KeepSprint,
@@ -22,9 +23,34 @@ KnockbackDelay/Displace, PingSpoof, BadPackets): annullér slag.
 | `mitigation.cancel-hits` | `true` | Slå slag-annullering til/fra for alle checks. |
 | `mitigation.cancel-hits-ms` | `2000` | Hvor længe slag droppes efter seneste bekræftede kamp-check. |
 | `mitigation.setback` | `true` | Slå setback til/fra for alle checks. |
-| `punishment.auto-ban` | `false` | Bannér én gang pr. session, når et check når sin `ban-vl`. |
-| `punishment.ban-minutes` | `15` | Auto-ban varer så mange minutter (Bukkits banliste med udløb, spilleren kickes og kan joine igen bagefter). 0 = permanent via `ban-command`. |
-| `punishment.ban-command` | `ban {player} [AntiCheat] Unfair advantage ({check})` | `{player}`, `{check}`, `{vl}`, `{detail}` (beviset, fx `ray 3.412 > 3.0`). |
+| `punishment.auto-ban` | `false` | Auto-ban til/fra. |
+| `punishment.mode` | `simple` | `simple` eller `advanced` (se nedenfor). |
+| `punishment.simple.count-flags` | `false` | `true`: hvert flag (hver alert) tæller mod `ban-vl`, ikke kun bekræftede. |
+| `punishment.advanced.ban-score` | `100` | Ban ved denne score. |
+| `punishment.advanced.half-life-minutes` | `10` | Scoren halveres så ofte. |
+| `punishment.advanced.flag-factor` | `0.0` | Andel af `ban-weight` et ubekræftet flag giver. |
+| `punishment.advanced.combo-bonus` | `0.25` | Ekstra pr. anden check-familie i scoren (højst 3). |
+| `punishment.memory-minutes` | `30` | Tællere og score huskes på tværs af rejoins, til spilleren har været uden flag så længe. |
+| `punishment.ban-minutes` | `15` | Auto-ban varer så mange minutter (Bukkits banliste med udløb). 0 = permanent via `ban-command`. Bruges når `escalation` er tom. |
+| `punishment.escalation` | `[]` | Minutter for 1., 2., 3. ... auto-ban af samme spiller; sidste værdi gælder alle senere, 0 = permanent. Tidligere bans tælles fra historikken (ellers denne oppetid). Fx `[60, 1440, 10080, 0]`. |
+| `punishment.ban-command` | `ban {player} [AntiCheat] Unfair advantage ({check})` | Permanent ban. `{player}`, `{check}`, `{vl}` (antal eller score), `{detail}` (seneste bevis, fx `ray 3.412 > 3.0`), `{reason}` (fx `score 104: ReachA 60, KillAuraD 44`). |
+
+## Auto-ban: simpel og avanceret (`BanTracker`, core)
+
+- **Simpel:** et check, der når sin `ban-vl`, banner. Fx ReachA `ban-vl: 10` = ban ved 10. bekræftede Reach (eller
+  10. Reach-flag med `count-flags: true`).
+- **Avanceret:** én score pr. spiller. Bekræftet overtrædelse: `+ban-weight`; ubekræftet flag:
+  `+ban-weight * flag-factor`. Scoren halveres hver `half-life-minutes`, så spredte flag aldrig bliver til et ban,
+  mens et udbrud gør. Et flag fra en anden familie end dem, der allerede er i scoren (≥ 1 point), tæller
+  `1 + combo-bonus` pr. anden familie (højst 3): snyd rammer sjældent kun én familie. Standard: 4 bekræftede Reach
+  inden for sekunder = ban; 7 statistiske (fx Velocity) = ban, men kun 5, hvis de kommer fra tre familier.
+- Begge: tællere/score huskes pr. UUID på tværs af rejoins (`memory-minutes`) og nulstilles efter et ban. Kun når
+  auto-ban er til. O(1) pr. flag i simpel, O(antal checks) i avanceret, ingen allokering før et ban; trackere for
+  spillere uden flag i `memory-minutes` fjernes, når nogen logger ud.
+- Eskalering: ved ban slås spillerens tidligere bans op i historikken (off main-thread), og længden vælges fra
+  `escalation`. `anticheat.bypass` tjekkes først.
+- Ban-beskeden viser modens årsag (`ReachA 10 VL` eller `score 104: ReachA 60, KillAuraD 44`), nummer
+  (`2. auto-ban`) og seneste bevis. `/ac info <spiller>` viser score/tællere og eskalering.
 
 `anticheat.bypass` (standard ingen): aldrig ban eller setback; slag annulleres stadig.
 
@@ -43,4 +69,6 @@ KnockbackDelay/Displace, PingSpoof, BadPackets): annullér slag.
   Clumsy-tab) for alle checks undtagen TimerA/B, WallA og WallC, som ikke afspilles på legit-traces. SpeedB og FlyB
   kræver blokke og er kun testet med simulator: start med `mitigate` fra på dem, hvis live viser fejl.
 - Auto-ban er fra som standard. Testspillere med cheats skal have `anticheat.bypass` eller have auto-ban slået fra.
+- Avanceret mode med `flag-factor > 0` tæller også ubekræftede flag; corpus har 0 legit-flag på alle checks, der
+  afspilles (Timer, WallA/C, SpeedB og FlyB afspilles ikke på legit).
 - Mangler live-test.

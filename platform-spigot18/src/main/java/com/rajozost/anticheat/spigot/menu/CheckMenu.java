@@ -3,6 +3,8 @@ package com.rajozost.anticheat.spigot.menu;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.ClaudeConfig;
+import com.rajozost.anticheat.core.punish.BanRules;
 import com.rajozost.anticheat.core.shield.ShieldOption;
 import com.rajozost.anticheat.core.history.HistoryStore;
 import com.rajozost.anticheat.core.history.PlayerHistory;
@@ -254,6 +256,7 @@ public final class CheckMenu implements Listener {
     private static final int BULK_ALERTS_ON = 23;
     private static final int BULK_ALERTS_OFF = 25;
     private static final int BULK_RESET = 31;
+    private static final int BULK_CLAUDE = 29;
 
     private static final int SETTINGS_CANCEL_HITS = 19;
     private static final int SETTINGS_AUTOBAN = 21;
@@ -264,6 +267,8 @@ public final class CheckMenu implements Listener {
     private static final int SETTINGS_SETBACK = 32;
     private static final int SETTINGS_CANCEL_HITS_MS = 34;
     private static final int SETTINGS_BAN_MINUTES = 13;
+    private static final int SETTINGS_BAN_MODE = 11;
+    private static final int SETTINGS_COUNT_FLAGS = 15;
 
     private static final int SHIELD_FIRST = 19;
 
@@ -556,6 +561,11 @@ public final class CheckMenu implements Listener {
         inv.setItem(BULK_RESET, button(Material.LAVA_BUCKET, 0, "Nulstil til standard", "Sætter threshold, decay"
                 + " og margin for alle checks tilbage til standard. Til/fra og alerts beholdes.",
                 "Shift-klik for at nulstille"));
+        inv.setItem(BULK_CLAUDE, button(Material.NETHER_STAR, 0, ClaudeConfig.NAME, "Den strikseste config corpus"
+                + " tillader (0 legit-fejl): Reach/Hitbox bekræftes efter 2 slag og huskes ca. 100 slag, andre checks"
+                + " threshold 2,1 og 40 % decay. Avanceret auto-ban (point, decay, kombination) med eskalering"
+                + " 1 t, 1 dag, 7 dage, permanent. Annullér umulige slag og lag-slag til. Auto-ban til/fra røres ikke.",
+                "Shift-klik for at anvende"));
     }
 
     private ItemStack presetButton(Preset preset, int woolColor) {
@@ -579,15 +589,17 @@ public final class CheckMenu implements Listener {
             Preset preset = Preset.of(type, s);
             Preset next = Preset.next(type, s);
             inv.setItem(9 + columns[i], glow(button(Material.PAPER, 0, type.id(), description(type), null,
-                    stat("Følsomhed", preset == null ? "Brugerdefineret" : preset.label),
+                    stat("Følsomhed", preset != null ? preset.label
+                            : sameSettings(s, ClaudeConfig.settings(type)) ? ClaudeConfig.NAME : "Brugerdefineret"),
                     stat("Threshold", num(s.threshold)),
                     stat("Decay", num(s.decay)),
                     stat("Margin", num(s.margin)),
-                    stat("Ban-VL", banVl(checks.punishments().banVl(type))),
+                    stat("Ban-VL", banVl(checks.banRules().banVl(type))),
+                    stat("Ban-point", num(checks.banRules().weight(type))),
                     ChatColor.GRAY + "Siden start: " + counts(type),
                     "",
                     bullet("Shift-klik: følsomhed " + next.label),
-                    bullet("Højreklik: ban-VL " + banVl(nextBanVl(checks.punishments().banVl(type))))), s.enabled));
+                    bullet("Højreklik: ban-VL " + banVl(nextBanVl(checks.banRules().banVl(type))))), s.enabled));
             inv.setItem(18 + columns[i], toggle("Aktiv", s.enabled, type.id()));
             inv.setItem(27 + columns[i], toggle("Alerts", s.alerts, type.id()));
             Punishments.Kind kind = Punishments.kind(type);
@@ -608,9 +620,10 @@ public final class CheckMenu implements Listener {
     }
 
     private void renderSettings(Inventory inv) {
-        inv.setItem(BOOK, button(Material.BOOK, 0, "Indstillinger", "Med auto-ban til kører serveren"
-                + " ban-kommandoen fra konsollen, når et check har nået sin ban-VL (bekræftede overtrædelser i samme"
-                + " session; sættes pr. check). Mitigation virker kun på bekræftet snyd.", null));
+        inv.setItem(BOOK, button(Material.BOOK, 0, "Indstillinger", "Med auto-ban til bannes en spiller, når et"
+                + " check når sin ban-VL (simpel) eller point-scoren når grænsen (avanceret). Tællerne huskes på tværs"
+                + " af rejoins, til spilleren har været uden flag i " + checks.banRules().memoryMinutes + " min."
+                + " Mitigation virker kun på bekræftet snyd.", null));
         boolean mitigateHits = checks.cancelHits();
         inv.setItem(SETTINGS_MITIGATE_HITS, glow(button(Material.INK_SACK, mitigateHits ? 10 : 8,
                 "Annullér slag ved snyd", "Når et kamp-check (Reach, KillAura, Velocity ...) bekræfter snyd, droppes"
@@ -637,12 +650,30 @@ public final class CheckMenu implements Listener {
                         + " klienten holder pakker tilbage lige nu. Rammer aldrig en legit spiller med et lag-spike.",
                 "Klik for at slå " + (laggedHits ? "fra" : "til"), stat("Status", onOff(laggedHits))), laggedHits));
         boolean autoBan = checks.autoBan();
-        inv.setItem(SETTINGS_AUTOBAN, glow(button(Material.INK_SACK, autoBan ? 10 : 8, "Auto-ban", "Bannér automatisk,"
-                        + " når et check når sin ban-VL. Spillere med anticheat.bypass bannes aldrig.",
+        BanRules rules = checks.banRules();
+        boolean advanced = rules.mode == BanRules.Mode.ADVANCED;
+        inv.setItem(SETTINGS_BAN_MODE, glow(button(advanced ? Material.DIAMOND : Material.IRON_INGOT, 0,
+                "Auto-ban: " + (advanced ? "Avanceret" : "Simpel"), advanced
+                        ? "Hvert bekræftet check giver point (ban-point pr. check), point halveres hver "
+                        + num(rules.halfLifeMinutes) + " min, flere forskellige checks giver bonus. Ban ved "
+                        + num(rules.banScore) + " point."
+                        : "Bannér når ét check når sin ban-VL (sættes pr. check med højreklik), fx 10 Reach.",
+                "Klik: " + (advanced ? "Simpel" : "Avanceret"), stat("Nu", advanced ? "Avanceret" : "Simpel")),
+                advanced));
+        boolean flags = rules.countFlags;
+        inv.setItem(SETTINGS_COUNT_FLAGS, glow(button(Material.INK_SACK, flags ? 10 : 8, "Simpel: tæl alle flags",
+                "Til: ban-VL tæller hvert flag (hver alert). Fra: kun bekræftede (rød !). Kun i simpel mode.",
+                "Klik for at slå " + (flags ? "fra" : "til"), stat("Status", onOff(flags))), flags));
+        inv.setItem(SETTINGS_AUTOBAN, glow(button(Material.INK_SACK, autoBan ? 10 : 8, "Auto-ban", "Bannér automatisk"
+                        + " (simpel: ban-VL pr. check; avanceret: point). Spillere med anticheat.bypass bannes aldrig.",
                 "Klik for at slå " + (autoBan ? "fra" : "til"), stat("Status", onOff(autoBan))), autoBan));
         long banMinutes = checks.banMinutes();
-        inv.setItem(SETTINGS_BAN_MINUTES, button(Material.WATCH, 0, "Ban-længde", "Hvor længe et auto-ban varer."
-                        + " Bagefter kan spilleren joine igen. Permanent bruger ban-kommandoen.",
+        long[] steps = checks.escalation();
+        inv.setItem(SETTINGS_BAN_MINUTES, button(Material.WATCH, 0, "Ban-længde", steps.length > 0
+                        ? "Eskalering er sat i config.yml (punishment.escalation): " + escalationText(steps)
+                        + ". Denne længde bruges kun uden eskalering."
+                        : "Hvor længe et auto-ban varer. Bagefter kan spilleren joine igen. Permanent bruger"
+                        + " ban-kommandoen. Eskalering (1 t, 1 dag ...) sættes i config.yml eller med ClaudeConfig.",
                 "Klik: " + banLength(nextBanMinutes(banMinutes)), stat("Nu", banLength(banMinutes))));
         List<String> command = new ArrayList<>();
         command.add(ChatColor.GRAY + "Nu:");
@@ -913,6 +944,15 @@ public final class CheckMenu implements Listener {
                 }
                 message = "Alerts for alle checks er nu " + onOff(alerts);
                 break;
+            case BULK_CLAUDE:
+                if (!click.isShiftClick()) {
+                    player.sendMessage(prefix() + "Shift-klik for at anvende " + ClaudeConfig.NAME + ".");
+                    return;
+                }
+                checks.applyClaudeConfig(player.getName());
+                player.sendMessage(prefix() + ClaudeConfig.NAME + " er anvendt. Auto-ban er "
+                        + onOff(checks.autoBan()) + ChatColor.GRAY + ".");
+                return;
             case BULK_RESET:
                 if (!click.isShiftClick()) {
                     player.sendMessage(prefix() + "Shift-klik for at nulstille alle checks.");
@@ -949,7 +989,7 @@ public final class CheckMenu implements Listener {
         switch (slot / 9) {
             case 1:
                 if (click.isRightClick() && !click.isShiftClick()) {
-                    int vl = nextBanVl(checks.punishments().banVl(type));
+                    int vl = nextBanVl(checks.banRules().banVl(type));
                     checks.setBanVl(type, vl, player.getName());
                     player.sendMessage(prefix() + type.id() + " ban-VL " + ChatColor.WHITE + banVl(vl));
                 } else if (click.isShiftClick()) {
@@ -1004,6 +1044,18 @@ public final class CheckMenu implements Listener {
                 boolean lagged = !checks.cancelLaggedHits();
                 checks.setCancelLaggedHits(lagged, player.getName());
                 player.sendMessage(prefix() + "Annullér lag-slag " + onOff(lagged));
+                break;
+            case SETTINGS_BAN_MODE:
+                BanRules.Mode mode = checks.banRules().mode == BanRules.Mode.ADVANCED ? BanRules.Mode.SIMPLE
+                        : BanRules.Mode.ADVANCED;
+                checks.setBanMode(mode, player.getName());
+                player.sendMessage(prefix() + "Auto-ban mode " + ChatColor.WHITE
+                        + (mode == BanRules.Mode.ADVANCED ? "avanceret" : "simpel"));
+                break;
+            case SETTINGS_COUNT_FLAGS:
+                boolean count = !checks.banRules().countFlags;
+                checks.setCountFlags(count, player.getName());
+                player.sendMessage(prefix() + "Simpel auto-ban tæller alle flags " + onOff(count));
                 break;
             case SETTINGS_AUTOBAN:
                 boolean value = !checks.autoBan();
@@ -1279,6 +1331,19 @@ public final class CheckMenu implements Listener {
 
     private static String banLength(long minutes) {
         return minutes == 0 ? "permanent" : minutes + " min";
+    }
+
+    private static String escalationText(long[] steps) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < steps.length; i++) {
+            b.append(i == 0 ? "" : ", ").append(banLength(steps[i]));
+        }
+        return b.toString();
+    }
+
+    private static boolean sameSettings(CheckSettings a, CheckSettings b) {
+        return Math.abs(a.threshold - b.threshold) < 1e-9 && Math.abs(a.decay - b.decay) < 1e-9
+                && Math.abs(a.margin - b.margin) < 1e-9;
     }
 
     private static int nextBanVl(int current) {

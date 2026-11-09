@@ -81,5 +81,7 @@ Ikke checks, men i `main`:
 | Annullér lag-slag (`mitigation.cancel-lagged-hits`, standard fra) | #55 | Merged | Replay: 0 legit-slag droppet i 224 traces; 5-385 slag droppet pr. Backtrack/FakeLag/LagRange-trace. Mangler live-test |
 | Auto-ban (ban-VL pr. check, standard fra), annullér slag og setback ved bekræftet snyd (standard til) | (denne PR) | PR | Kun bekræftede overtrædelser; corpus: 0 bekræftede på legit. Mangler live-test |
 | Violation-historik + `/ac lookup <spiller>` og Spillere-side i menuen (også offline) | (denne PR) | PR | Unit-tests; mangler live-test |
+| Auto-ban simpel (ban-VL pr. check, bekræftede eller alle flags) og avanceret (point pr. check, halveringstid, kombinations-bonus), tempban-eskalering, huskes på tværs af rejoins | (denne PR) | PR | Unit-tests (`BanTrackerTest`); mangler live-test |
+| ClaudeConfig-preset (`/ac preset ClaudeConfig`, menu) | (denne PR) | PR | Hele corpus afspilles også under ClaudeConfig: 0 legit-fejl, alle cheats rejst. Mangler live-test |
 
 Ikke startet (fra trace-listen, del B): Jesus, Spider, FastLadder, FastEat/FastBow, AutoArmor/ChestStealer.

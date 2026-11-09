@@ -5,7 +5,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import java.util.Arrays;
 
 /**
- * Per-check punishment settings ({@code checks.<id>.mitigate} and {@code checks.<id>.ban-vl}), indexed by
+ * Per-check mitigation settings ({@code checks.<id>.mitigate}; auto-ban is {@code BanRules}), indexed by
  * {@link CheckType#ordinal()}. Immutable: replaced as a whole when one changes, so network threads read it without
  * locks.
  */
@@ -21,25 +21,18 @@ public final class Punishments {
         NONE
     }
 
-    /** Confirmed violations of one check in one session before auto-ban. */
-    public static final int DEFAULT_BAN_VL = 20;
-
     private static final int CHECKS = CheckType.values().length;
 
     private final boolean[] mitigate;
-    private final int[] banVl;
 
-    private Punishments(boolean[] mitigate, int[] banVl) {
+    private Punishments(boolean[] mitigate) {
         this.mitigate = mitigate;
-        this.banVl = banVl;
     }
 
     public static Punishments defaults() {
         boolean[] mitigate = new boolean[CHECKS];
         Arrays.fill(mitigate, true);
-        int[] banVl = new int[CHECKS];
-        Arrays.fill(banVl, DEFAULT_BAN_VL);
-        return new Punishments(mitigate, banVl);
+        return new Punishments(mitigate);
     }
 
     public static Kind kind(CheckType type) {
@@ -73,20 +66,10 @@ public final class Punishments {
         return mitigate[type.ordinal()];
     }
 
-    /** Confirmed violations before auto-ban; 0 = never. */
-    public int banVl(CheckType type) {
-        return banVl[type.ordinal()];
-    }
-
     public Punishments withMitigate(CheckType type, boolean value) {
         boolean[] next = mitigate.clone();
         next[type.ordinal()] = value;
-        return new Punishments(next, banVl);
+        return new Punishments(next);
     }
 
-    public Punishments withBanVl(CheckType type, int value) {
-        int[] next = banVl.clone();
-        next[type.ordinal()] = Math.max(0, value);
-        return new Punishments(mitigate, next);
-    }
 }
