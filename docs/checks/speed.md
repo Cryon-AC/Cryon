@@ -72,6 +72,9 @@ under the feet; a player close enough to push (0.8 + 0.05); a mob, armor stand, 
 (`MotionView.alone`); a solid block at feet + 0.5 or + 1.5 at any of the four `pushOutOfBlocks` points (the client
 sets 0.1 motion out of a normal cube);
 positions the client did not send (moved less than 0.03); unknown own entity id (velocity unknown, older traces);
+blocks the client was sent that the world does not hold (`BlockSync` ghosts: a combat-tag glass wall sent with
+`Player.sendBlockChange`, compared with the world on the main thread every tick; they count as unsettled until the
+world's state is sent again or chunk data replaces the section; first seen live 2026-11-09 on an HCF spawn wall);
 death: from the transaction before `S19` status 3 / `S06` health 0 until one after the respawn (`EntityPlayer.onDeath` sets the motion to 0.1 up and 0.1 sideways, input is blocked, the box is 0.2).
 
 ## Measured

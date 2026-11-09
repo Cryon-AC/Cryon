@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.check.wall;
 
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -105,5 +106,100 @@ class BlockSyncTest {
         assertFalse(sync.stable(15, 255, 15, 5, LATER + 5 * S));
         assertFalse(sync.stable(15, 255, 15, 6, LATER + S));
         assertTrue(sync.stable(15, 255, 15, 6, LATER + 5 * S));
+    }
+
+    // ---- ghosts: blocks sent that the world does not hold ----------------------------------------------------------
+
+    private static final int GLASS = 20 << 4;
+    /** A world of air with one glass block placed for real at (1, 64, 1). */
+    private static final BlockSync.WorldStates AIR = (x, y, z) -> x == 1 && y == 64 && z == 1 ? GLASS : 0;
+
+    @Test
+    void aFakeBlockIsNeverStableWhileTheClientHasIt() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        sync.blockSent(3, 64, 5, GLASS, 2, 0, 1);
+        sync.reconcile(AIR);
+        assertTrue(sync.ghost(3, 64, 5));
+        // Long acknowledged and outside the window: a real change would be stable by now, the fake one is not.
+        assertFalse(sync.stable(3, 64, 5, 50, 100 * S));
+        assertTrue(sync.stable(4, 64, 5, 50, 100 * S));
+    }
+
+    @Test
+    void sendingTheWorldsStateAgainEndsTheGhost() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        sync.blockSent(3, 64, 5, GLASS, 2, 0, 1);
+        sync.reconcile(AIR);
+        sync.blockSent(3, 64, 5, 0, 3, S, 2);
+        sync.reconcile(AIR);
+        assertFalse(sync.ghost(3, 64, 5));
+        assertTrue(sync.stable(3, 64, 5, 50, 100 * S));
+    }
+
+    @Test
+    void realChangesAreNoGhosts() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        sync.blockSent(1, 64, 1, GLASS, 2, 0, 1);
+        sync.blockSent(2, 64, 1, 0, 2, 0, 1);
+        sync.reconcile(AIR);
+        assertEquals(0, sync.ghostCount());
+    }
+
+    @Test
+    void negativeCoordinatesRoundTrip() {
+        sync.chunkLoaded(-1, -1, 1, 0);
+        sync.blockSent(-3, 70, -5, GLASS, 2, 0, 1);
+        int[] seen = new int[3];
+        sync.reconcile((x, y, z) -> {
+            seen[0] = x;
+            seen[1] = y;
+            seen[2] = z;
+            return 0;
+        });
+        assertEquals(-3, seen[0]);
+        assertEquals(70, seen[1]);
+        assertEquals(-5, seen[2]);
+        assertTrue(sync.ghost(-3, 70, -5));
+        assertFalse(sync.ghost(-3, 70, -4));
+    }
+
+    @Test
+    void chunkDataReplacesOnlyItsSections() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        sync.blockSent(3, 64, 5, GLASS, 2, 0, 1);
+        sync.blockSent(3, 10, 5, GLASS, 2, 0, 1);
+        sync.blockSent(20, 64, 5, GLASS, 2, 0, 1);
+        sync.reconcile(AIR);
+        sync.chunkUpdated(0, 0, 1 << 4, 3, S);
+        sync.reconcile(AIR);
+        assertFalse(sync.ghost(3, 64, 5));
+        assertTrue(sync.ghost(3, 10, 5));
+        assertTrue(sync.ghost(20, 64, 5));
+        sync.chunkUnloaded(1, 0);
+        sync.reconcile(AIR);
+        assertFalse(sync.ghost(20, 64, 5));
+    }
+
+    @Test
+    void aNewWorldDropsTheGhosts() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        sync.blockSent(3, 64, 5, GLASS, 2, 0, 1);
+        sync.reconcile(AIR);
+        sync.clear();
+        sync.reconcile(AIR);
+        assertEquals(0, sync.ghostCount());
+    }
+
+    @Test
+    void aFloodOfChangesMakesEveryBlockUnknown() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        for (int i = 0; i <= BlockSync.MAX_QUEUE; i++) {
+            sync.blockSent(i % 16, 64, 0, 0, 2, 0, 1);
+        }
+        sync.reconcile(AIR);
+        assertTrue(sync.ghost(8, 100, 8));
+        sync.clear();
+        sync.reconcile(AIR);
+        assertFalse(sync.ghost(8, 100, 8));
     }
 }

@@ -65,6 +65,7 @@ final class WallService implements Listener {
     private final RecentChanges recent = new RecentChanges();
     private final BukkitBlockView view = new BukkitBlockView(recent);
     private final BukkitMotionView motionView = new BukkitMotionView(recent);
+    private final WorldStates worldStates = new WorldStates();
     private BukkitTask task;
     /** Main thread scratch for {@link #guard}. */
     private final Location here = new Location(null, 0, 0, 0);
@@ -96,6 +97,11 @@ final class WallService implements Listener {
         for (Session session : sessions.all()) {
             UUID who = session.user().getUUID();
             Player online = who == null ? null : plugin.getServer().getPlayer(who);
+            if (online != null) {
+                // Before anything reads the blocks: blocks sent that the world does not hold become ghosts.
+                worldStates.world = online.getWorld();
+                session.blockSync().reconcile(worldStates);
+            }
             if (online != null && (online.getAllowFlight() || online.isFlying())) {
                 // The client keeps flying until it has processed the abilities change: see BukkitMotionView.
                 session.markFlight(now);
@@ -159,6 +165,21 @@ final class WallService implements Listener {
         }
         if (fly != null) {
             fly.drain(motionView);
+        }
+    }
+
+    /** {@link BlockSync.WorldStates} for one world, main thread; reused for every session. */
+    private static final class WorldStates implements BlockSync.WorldStates {
+        World world;
+
+        @Override
+        @SuppressWarnings("deprecation") // 1.8 sends id << 4 | data; Bukkit 1.8 still names blocks by both
+        public int state(int x, int y, int z) {
+            if (y < 0 || y > 255 || !world.isChunkLoaded(x >> 4, z >> 4)) {
+                return -1;
+            }
+            Block block = world.getBlockAt(x, y, z);
+            return block.getTypeId() << 4 | (block.getData() & 0xF);
         }
     }
 

@@ -123,14 +123,15 @@ final class OutboundBridge implements PacketListener {
                     look.getRelativeFlags().getMask());
         } else if (type == PacketType.Play.Server.BLOCK_CHANGE) {
             if (session.wallChecks() != null) {
-                Vector3i p = new WrapperPlayServerBlockChange(event).getBlockPosition();
-                blockChanged(session, p.getX(), p.getY(), p.getZ(), now);
+                WrapperPlayServerBlockChange change = new WrapperPlayServerBlockChange(event);
+                Vector3i p = change.getBlockPosition();
+                blockSent(session, p.getX(), p.getY(), p.getZ(), change.getBlockId(), now);
             }
         } else if (type == PacketType.Play.Server.MULTI_BLOCK_CHANGE) {
             if (session.wallChecks() != null) {
                 for (WrapperPlayServerMultiBlockChange.EncodedBlock b
                         : new WrapperPlayServerMultiBlockChange(event).getBlocks()) {
-                    blockChanged(session, b.getX(), b.getY(), b.getZ(), now);
+                    blockSent(session, b.getX(), b.getY(), b.getZ(), b.getBlockId(), now);
                 }
             }
         } else if (type == PacketType.Play.Server.EXPLOSION) {
@@ -138,7 +139,7 @@ final class OutboundBridge implements PacketListener {
             if (session.wallChecks() != null) {
                 // The client removes these blocks itself when it handles the explosion.
                 for (Vector3i p : explosion.getRecords()) {
-                    blockChanged(session, p.getX(), p.getY(), p.getZ(), now);
+                    blockSent(session, p.getX(), p.getY(), p.getZ(), 0, now);
                 }
             }
             Vector3d motion = explosion.getKnockback();
@@ -230,8 +231,9 @@ final class OutboundBridge implements PacketListener {
         shield.onPacketSend(event, session, type);
     }
 
-    private static void blockChanged(Session session, int x, int y, int z, long now) {
-        session.blockSync().blockChanged(x, y, z, session.context().latency().sentSequence(), now,
+    /** {@code state} is the 1.8 network id, {@code id << 4 | data}: a ghost if the world holds another (BlockSync). */
+    private static void blockSent(Session session, int x, int y, int z, int state, long now) {
+        session.blockSync().blockSent(x, y, z, state, session.context().latency().sentSequence(), now,
                 session.context().latency().ackedSequence());
     }
 
@@ -255,7 +257,7 @@ final class OutboundBridge implements PacketListener {
             } else if (groundUp) {
                 sync.chunkLoaded(x, z, sequence, now);
             } else {
-                sync.chunkUpdated(x, z, sequence, now);
+                sync.chunkUpdated(x, z, sections, sequence, now);
             }
         } finally {
             ByteBufHelper.readerIndex(buf, start);
