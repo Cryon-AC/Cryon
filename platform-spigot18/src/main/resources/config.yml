@@ -159,6 +159,15 @@ checks:
     mitigate: true
     ban-vl: 20
     ban-weight: 15
+  BacktrackC:   # incoming packets held 40 ms+ from right after a hit until the next hit, 3 times within 30 s and at
+    enabled: true   # least a quarter of all holds then (a Backtrack that only holds a short delay after each hit)
+    alerts: true
+    threshold: 2.5
+    decay: 0.002
+    margin: 0.0
+    mitigate: true
+    ban-vl: 20
+    ban-weight: 15
   FakeLagA:     # own packets held back and released in bursts again and again while fighting (FakeLag, LagRange)
     enabled: true
     alerts: true

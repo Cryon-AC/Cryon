@@ -9,11 +9,12 @@ import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 
+import java.util.Arrays;
 import java.util.function.Supplier;
 
 /**
  * BacktrackA and FakeLagA: packets held back on purpose while fighting; BacktrackB: incoming packets held back for a
- * large share of the time, fighting or not; FakeLagB, BlinkA and BlinkB: own packets held back at any time. See {@code docs/checks/backtrack-fakelag.md}.
+ * large share of the time, fighting or not; BacktrackC: short inbound holds from one hit to the next; FakeLagB, BlinkA and BlinkB: own packets held back at any time. See {@code docs/checks/backtrack-fakelag.md}.
  *
  * <h2>Model</h2>
  * A hold shows up as own transactions answered later than the connection's <em>floor</em> (the fastest round trip in
@@ -169,6 +170,28 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     static final int SHARE_HELD_MS = 1250;
     static final int SHARE_MIN_HOLDS = 3;
     private static final int SHARE_CAPACITY = 64;
+    /**
+     * BacktrackC: a hit-triggered hold. A Backtrack that only holds for a short delay right after its own hit (target
+     * in range) shows as one batch of transactions answered {@value #FLUSH_EXCESS_MS}+ ms above the floor that was
+     * sent at most {@value #FLUSH_AFTER_ATTACK_MS} ms after an attack, whose first answer arrives at most
+     * {@value #FLUSH_RELEASE_MS} ms after a tick with an attack (the cheat flushes when it hits again), with ticks
+     * smooth. A bad connection spikes at random: its holds rarely start after a hit and end on one.
+     */
+    static final int FLUSH_EXCESS_MS = 40;
+    static final int FLUSH_AFTER_ATTACK_MS = 100;
+    static final int FLUSH_RELEASE_MS = 10;
+    /** The hold must exceed the longest tick gap since the batch was sent, minus one tick, by this much (hitches). */
+    static final int FLUSH_SMOOTH_MS = 20;
+    /** Answers to transactions sent this close together are one batch (the server writes them in the same tick). */
+    static final long FLUSH_BATCH_NANOS = 10_000_000L;
+    /** BacktrackC fails at the {@value #FLUSH_HOLDS}th hit-triggered hold within {@value #FLUSH_WINDOW_SECONDS} s ... */
+    static final int FLUSH_HOLDS = 3;
+    static final int FLUSH_WINDOW_SECONDS = 30;
+    /** ... when they are at least this share of all held batches in that time (a bad connection holds many at random). */
+    static final double FLUSH_SHARE = 0.25D;
+    private static final double FLUSH_WEIGHT = 1.5D;
+    private static final int FLUSH_CAPACITY = 16;
+    private static final int ATTACK_CAPACITY = 16;
 
     private static final long MS = 1_000_000L;
     private static final long FLOOR_WINDOW_NANOS = FLOOR_WINDOW_SECONDS * 1_000_000_000L;
@@ -265,19 +288,33 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     private int shareNext;
     private int shareCount;
 
-    private final double[] buffers = new double[7];
-    private final int[] violations = new int[7];
-    private final long[] failures = new long[7];
-    private final long[] combatHolds = new long[7];
+    // BacktrackC: recent attack arrivals, the batch being read, hit-triggered holds and held batches per second.
+    private final long[] attacks = new long[ATTACK_CAPACITY];
+    private int attackCount;
+    private boolean tickAttacked;
+    private long flushBatch = Long.MIN_VALUE;
+    private final long[] flushTimes = new long[FLUSH_CAPACITY];
+    private int flushNext;
+    private int flushCount;
+    private final int[] heldPerSecond = new int[FLUSH_WINDOW_SECONDS];
+    private final long[] heldSecond = new long[FLUSH_WINDOW_SECONDS];
+
+    private final double[] buffers = new double[8];
+    private final int[] violations = new int[8];
+    private final long[] failures = new long[8];
+    private final long[] combatHolds = new long[8];
 
     public LagChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
         this.sink = sink;
+        Arrays.fill(heldSecond, Long.MIN_VALUE);
     }
 
     @Override
     public void onAttack(PlayerContext player, AttackResult result) {
         lastAttack = Math.max(lastAttack, result.arrivalNanos);
+        attacks[attackCount % ATTACK_CAPACITY] = result.arrivalNanos;
+        attackCount++;
     }
 
     @Override
@@ -312,6 +349,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
             return;
         }
         pulse(player, nanos, rttNanos - floor, floor);
+        hitHold(player, nanos, rttNanos, floor);
         CheckSettings s = config.get().get(CheckType.BACKTRACK_A);
         long excess = rttNanos - floor;
         boolean held = excess > INBOUND_EXCESS_MS * MS + Math.round(s.margin * MS);
@@ -382,6 +420,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         }
         CheckConfig cfg = config.get();
         if (!confirmed(cfg, CheckType.BACKTRACK_A, 0) && !confirmed(cfg, CheckType.BACKTRACK_B, 5)
+                && !confirmed(cfg, CheckType.BACKTRACK_C, 7)
                 && !confirmed(cfg, CheckType.FAKELAG_A, 1) && !confirmed(cfg, CheckType.FAKELAG_B, 3)) {
             return false;
         }
@@ -423,6 +462,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
             blinkOnTimeB = 0;
         }
         proofSent = -1;
+        tickAttacked = lastFlying >= 0 && lastAttack != Long.MIN_VALUE && lastAttack - lastFlying > 0;
         if (lastFlying >= 0) {
             long gap = nanos - lastFlying;
             long floor = floor(nanos);
@@ -450,6 +490,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         decay(cfg.get(CheckType.BLINK_B), 4);
         decay(cfg.get(CheckType.BACKTRACK_B), 5);
         decay(cfg.get(CheckType.BLINK_C), 6);
+        decay(cfg.get(CheckType.BACKTRACK_C), 7);
     }
 
     private void finishStall(PlayerContext player) {
@@ -666,6 +707,89 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
                 player.latency().medianRttNanos()));
     }
 
+    /**
+     * BacktrackC: reads the first answer of each batch of transactions. A held batch that was sent right after an
+     * attack and released right after the next attack tick, with smooth ticks, is a hit-triggered hold; the
+     * {@value #FLUSH_HOLDS}th in {@value #FLUSH_WINDOW_SECONDS} s fails when they are {@value #FLUSH_SHARE} or more of
+     * all held batches in that time. O(capacity), no allocation.
+     */
+    private void hitHold(PlayerContext player, long nanos, long rtt, long floor) {
+        long sent = nanos - rtt;
+        if (flushBatch != Long.MIN_VALUE && Math.abs(sent - flushBatch) <= FLUSH_BATCH_NANOS) {
+            return;
+        }
+        flushBatch = sent;
+        CheckSettings s = config.get().get(CheckType.BACKTRACK_C);
+        long excess = rtt - floor;
+        if (excess <= FLUSH_EXCESS_MS * MS + Math.round(s.margin * MS)) {
+            return;
+        }
+        long second = Math.floorDiv(nanos, 1_000_000_000L);
+        int slot = (int) Math.floorMod(second, (long) FLUSH_WINDOW_SECONDS);
+        if (heldSecond[slot] != second) {
+            heldSecond[slot] = second;
+            heldPerSecond[slot] = 0;
+        }
+        heldPerSecond[slot]++;
+        long attack = attackAtOrBefore(sent);
+        if (attack == Long.MIN_VALUE || sent - attack > FLUSH_AFTER_ATTACK_MS * MS
+                || !tickAttacked || nanos - lastFlying > FLUSH_RELEASE_MS * MS) {
+            return;
+        }
+        long gap = maxGapSince(sent);
+        if (gap < 0 || gap > SMOOTH_GAP_MS * MS || excess <= gap - TICK_NANOS + FLUSH_SMOOTH_MS * MS) {
+            return;
+        }
+        if (flushCount > 0 && nanos - flushTimes[Math.floorMod(flushNext - 1, FLUSH_CAPACITY)] < TICK_NANOS) {
+            return; // another batch of the same flush
+        }
+        flushTimes[flushNext] = nanos;
+        flushNext = (flushNext + 1) % FLUSH_CAPACITY;
+        flushCount = Math.min(FLUSH_CAPACITY, flushCount + 1);
+        long window = FLUSH_WINDOW_SECONDS * 1_000_000_000L;
+        int recent = 0;
+        for (int k = 0; k < flushCount; k++) {
+            if (nanos - flushTimes[k] <= window) {
+                recent++;
+            }
+        }
+        int held = 0;
+        for (int k = 0; k < FLUSH_WINDOW_SECONDS; k++) {
+            if (heldSecond[k] != Long.MIN_VALUE && second - heldSecond[k] < FLUSH_WINDOW_SECONDS) {
+                held += heldPerSecond[k];
+            }
+        }
+        combatHolds[7]++;
+        if (!s.enabled || recent < FLUSH_HOLDS || recent < FLUSH_SHARE * held) {
+            return;
+        }
+        failures[7]++;
+        // Holds are short (the cheat's delay), so a flat weight: the second failure within ~25 s is confirmed.
+        buffers[7] = Math.min(2.0D * s.threshold, buffers[7] + FLUSH_WEIGHT);
+        boolean confirmed = buffers[7] >= s.threshold;
+        if (confirmed) {
+            violations[7]++;
+        }
+        sink.onViolation(new Violation(CheckType.BACKTRACK_C, player.uuid(), player.name(), (int) failures[7],
+                confirmed, buffers[7], excess / 1e6, String.format(
+                        "incoming packets held %.0fms above the %.0fms floor from %.0fms after a hit until the next hit;"
+                                + " %d such holds in %ds, %d held batches in all", excess / 1e6, floor / 1e6,
+                        (sent - attack) / 1e6, recent, FLUSH_WINDOW_SECONDS, held),
+                player.latency().medianRttNanos()));
+    }
+
+    /** Arrival of the latest attack at or before {@code nanos}, or {@code Long.MIN_VALUE} if none is remembered. */
+    private long attackAtOrBefore(long nanos) {
+        int n = Math.min(attackCount, ATTACK_CAPACITY);
+        for (int k = 1; k <= n; k++) {
+            long t = attacks[(attackCount - k) % ATTACK_CAPACITY];
+            if (t - nanos <= 0) {
+                return t;
+            }
+        }
+        return Long.MIN_VALUE;
+    }
+
     private void hold(PlayerContext player, CheckSettings s, CheckType type, int i, long start, long nanos, long excess,
                       String detail) {
         if (!attackedSince(start - COMBAT_LEAD_NANOS)) {
@@ -844,6 +968,9 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         if (type == CheckType.BLINK_C) {
             return 6;
         }
+        if (type == CheckType.BACKTRACK_C) {
+            return 7;
+        }
         throw new IllegalArgumentException(type.id() + " is not a lag check");
     }
 
@@ -851,7 +978,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     public static boolean judges(CheckType type) {
         return type == CheckType.BACKTRACK_A || type == CheckType.FAKELAG_A || type == CheckType.BLINK_A
                 || type == CheckType.FAKELAG_B || type == CheckType.BLINK_B || type == CheckType.BACKTRACK_B
-                || type == CheckType.BLINK_C;
+                || type == CheckType.BLINK_C || type == CheckType.BACKTRACK_C;
     }
 
     public double buffer(CheckType type) {

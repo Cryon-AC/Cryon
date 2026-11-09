@@ -131,6 +131,7 @@ public final class CheckConfig {
                 return BLINK_A_SETTINGS;
             case BACKTRACK_A:
             case BACKTRACK_B:
+            case BACKTRACK_C:
             case FAKELAG_A:
             case BLINK_B:
             case BLINK_C:

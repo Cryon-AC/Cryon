@@ -26,6 +26,7 @@ legit-traces i corpus. *Mangler traces* = kun unit tests/simulator, eller cheat-
 | TimerB | #4, #6, #8 | Merged | Testet | |
 | BacktrackA | #11, #15, (denne PR) | Merged / PR | Testet | Konstant forsinkelse kan ikke skelnes fra ping. Ens hold dømmes nu uden 5 s rolig tid: Drip Backtrack 100 (newkb) fanges efter 12 s (før 30 s). 0 legit. |
 | BacktrackB | (denne PR) | PR | Testet | Indgående hold ≥1250 ms pr. 10 s, uden kamp-krav: Slinky Blink In 0,5/2 s fanget (før 0), Vape Backtrack efter 56 s (før 165 s). 0 på legit (max 1036 ms). |
+| BacktrackC | (denne PR) | PR | Testet | Korte indgående hold fra ét slag til det næste (PeterPleb, Delay 100, range 2,01-3,25): 7/6, bekræftet efter 25 s. 0 på alle 232 andre traces. |
 | FakeLagA | #11, #15 | Merged | Testet | |
 | FakeLagB | #15 | Merged | Testet | 1 cheat-trace. |
 | BlinkA | #15 | Merged | Testet | Vape Blink 10/10. Log only fra 2026-11-09: kan ikke skelnes fra TCP-retransmission på dårligt net. |

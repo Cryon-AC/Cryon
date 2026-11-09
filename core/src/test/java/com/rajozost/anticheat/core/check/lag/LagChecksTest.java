@@ -205,7 +205,38 @@ class LagChecksTest {
         LagChecks checks = w.run(62_000);
         assertTrue(checks.combatHolds(CheckType.BACKTRACK_A) >= 15);
         assertEquals(0, checks.failures(CheckType.BACKTRACK_A));
+        assertEquals(0, checks.failures(CheckType.BACKTRACK_C));
         // BacktrackB fails this model: ~1.3 s of 150 ms+ spikes per 10 s, denser than the real delta002 trace (1036 ms).
+    }
+
+    /**
+     * A Backtrack that holds the server's packets for a short delay right after a hit and lets them go when it hits
+     * again (PeterPleb, 2026-11-09: Delay 100, range 2.01-3.25). Holds of 45 ms every 2 s, from a hit on a tick to
+     * the next hit two ticks later.
+     */
+    private static Wire hitTriggered(long holdEndAfterHitMs) {
+        Wire w = new Wire(8, 8);
+        for (long hit = 2_025; hit < 30_000; hit += 2_000) {
+            w.attacks.add(hit);
+            w.attacks.add(hit + 100);
+            w.inboundHolds.add(new long[]{hit + 5, hit + 5 + holdEndAfterHitMs});
+        }
+        return w;
+    }
+
+    @Test
+    void holdsFromOneHitToTheNextFailBacktrackC() {
+        LagChecks checks = hitTriggered(95).run(30_000);
+        assertEquals(14, checks.combatHolds(CheckType.BACKTRACK_C));
+        assertEquals(12, checks.failures(CheckType.BACKTRACK_C));
+        assertTrue(checks.violations(CheckType.BACKTRACK_C) > 0);
+        assertEquals(0, checks.failures(CheckType.BACKTRACK_B));
+    }
+
+    @Test
+    void holdsAfterAHitThatDoNotEndOnTheNextAreNotBacktrackC() {
+        // Same holds, released 2 ticks before the next hit: the release is not tied to the player's own attack.
+        assertEquals(0, hitTriggered(70).run(30_000).failures(CheckType.BACKTRACK_C));
     }
 
     @Test

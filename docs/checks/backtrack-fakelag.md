@@ -1,4 +1,4 @@
-# BacktrackA, BacktrackB, FakeLagA, FakeLagB, BlinkA, BlinkB, BlinkC
+# BacktrackA, BacktrackB, BacktrackC, FakeLagA, FakeLagB, BlinkA, BlinkB, BlinkC
 
 Both checks live in `core/.../check/lag/LagChecks.java` and judge *hold episodes*, not single packets. They read every
 answer to an own transaction (`PlayerContext.TransactionListener`, with its round trip), every client tick and every
@@ -127,6 +127,49 @@ Known false-positive risks: a downlink worse than delta002's bad wifi at a low f
 trace. At 1500 ms it would pass, but Vape Backtrack 1-100 would be caught after 176 s instead of 56 s and LagRange 302
 after 56 s instead of 13 s; the default follows the corpus (strict). Raise `margin` (ms) if bad-wifi players flag.
 Short Backtrack delays (100 ms or less) stay with BacktrackA.
+
+## BacktrackC
+
+Added 2026-11-09 after the owner recorded a live cheater (PeterPleb, Backtrack Delay 100, Min range 2.01, Max range
+3.25; `backtrack-peterpleb-delay100-range2.01-3.25`). That Backtrack holds rarely and briefly: 17 holds in 63 s, each
+one batch of transactions answered 40-105 ms above an 8 ms floor. BacktrackB needs holds of 150 ms+; Reach sees nothing
+(transactions are held with the entity moves, longest hit 2.98). What gives it away is *when* it holds:
+
+- every hold starts with a batch the server sent 3-96 ms after an attack arrived (the cheat starts holding on its hit),
+  while 0 of the 227 batches sent at other times in combat were held;
+- the held answers arrive 1-6 ms after the flying packet of a tick with an attack (it lets go when it hits again):
+  9 of 14 held batches, against 15% of all answers in combat.
+
+**Hit-triggered hold.** The first answer of a batch (answers to transactions sent within 10 ms) more than 40 ms
+(+ `margin`) above the floor, sent at most 100 ms after an attack, arriving at most 10 ms after the flying packet of a
+tick that carried an attack, with the ticks since it was sent at most 110 ms apart and the hold more than 20 ms longer
+than the longest tick gap minus one tick (a frame hitch delays answers and ticks alike). Batches of the same flush (less
+than one tick apart) count once.
+
+**Fails when** the 3rd hit-triggered hold arrives within 30 s and they are at least 25% of all held batches (40 ms+)
+in that time. A bad connection spikes at random: its holds rarely start after a hit and end on the next one, and the
+share keeps a connection that is held all the time from adding up coincidences (delta002 bad wifi: 4 in 150 s among
+286 held batches; Clumsy Drop 4%: 1). Each failure adds 1.5 (threshold 2.5), so the second within ~25 s confirms. No
+calm baseline is needed. Counts in `heldPerSecond` (30 ints) and two 16-slot rings; no allocation.
+
+| Trace | BacktrackC | First failure | First confirmed | BacktrackA |
+|---|---|---|---|---|
+| PeterPleb, Backtrack Delay 100, range 2.01-3.25 (63 s, 289 hits) | 7 / 6 | 14.8 s | 24.8 s | 8 / 7, confirmed 24.8 s |
+| every other trace (232: all legit incl. bad wifi, Clumsy lag/drop, high ping; all cheats) | 0 | | | |
+
+Looser settings tried for headroom: 3 holds at a 10% share and a 25 ms release window still give 0 on every legit trace
+(the most any legit trace reaches is 1 hit-triggered hold in 30 s). The window of 100 ms after the attack matches the
+server's player tracker (positions every 2 ticks, so one batch per 100 ms).
+
+Not caught: a Backtrack that holds whether or not it hits (Drip, Vape: BacktrackA/B), or that holds after a hit but
+releases on a timer instead of on the next hit.
+
+Known false-positive risks: none measured. In theory a client whose own hits make it stall its network reading for
+40 ms+ while its ticks stay smooth, and whose next hit makes it read again.
+
+Offline BacktrackA also fails this trace (8 / 7, confirmed at 24.8 s, the 3-hold rule over its baseline), yet the owner
+saw no alert live. BacktrackC does not need the calm baseline, so it does not depend on what the player did before
+the trace started.
 
 ## FakeLagB
 
