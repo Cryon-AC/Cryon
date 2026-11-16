@@ -2,6 +2,8 @@ package com.rajozost.anticheat.core.tracking;
 
 import com.rajozost.anticheat.geometry.Aabb;
 
+import java.util.Arrays;
+
 /**
  * One other player as seen by one viewer's client, reconstructed from the outbound packets that viewer received.
  *
@@ -35,6 +37,13 @@ public final class TrackedPlayer {
     /** Branches closer than this are merged (the radius absorbs the difference). */
     public static final double MERGE_DISTANCE = 1.0e-3D;
     private static final int QUEUE_CAPACITY = 256;
+    /**
+     * Arrays start this small and double up to {@link #QUEUE_CAPACITY} / {@link #MAX_BRANCHES} only when a busy or
+     * lagging entity needs it: a viewer keeps one of these per visible player, mostly with 1-3 branches and a few
+     * queued updates (about 1 KB instead of 10 KB).
+     */
+    private static final int INITIAL_QUEUE = 16;
+    private static final int INITIAL_BRANCHES = 4;
 
     private static final byte KIND_MOVE = 0;
     private static final byte KIND_TELEPORT = 1;
@@ -46,38 +55,39 @@ public final class TrackedPlayer {
     private int serverY;
     private int serverZ;
 
-    // Update queue, indexed by absolute update number modulo capacity.
-    private final byte[] kinds = new byte[QUEUE_CAPACITY];
-    private final int[] targetX = new int[QUEUE_CAPACITY];
-    private final int[] targetY = new int[QUEUE_CAPACITY];
-    private final int[] targetZ = new int[QUEUE_CAPACITY];
-    private final long[] seqBefore = new long[QUEUE_CAPACITY];
+    // Update queue, indexed by absolute update number modulo its (power of two) length.
+    private byte[] kinds = new byte[INITIAL_QUEUE];
+    private int[] targetX = new int[INITIAL_QUEUE];
+    private int[] targetY = new int[INITIAL_QUEUE];
+    private int[] targetZ = new int[INITIAL_QUEUE];
+    private long[] seqBefore = new long[INITIAL_QUEUE];
+    private int queueMask = INITIAL_QUEUE - 1;
     private long queueHead; // lowest retained absolute index
     private long queueTail; // next absolute index
 
     // Branches: candidate client-side states at the end of the last simulated tick.
     private int branchCount;
-    private final double[] posX = new double[MAX_BRANCHES];
-    private final double[] posY = new double[MAX_BRANCHES];
-    private final double[] posZ = new double[MAX_BRANCHES];
-    private final double[] tgtX = new double[MAX_BRANCHES];
-    private final double[] tgtY = new double[MAX_BRANCHES];
-    private final double[] tgtZ = new double[MAX_BRANCHES];
-    private final int[] increments = new int[MAX_BRANCHES];
-    private final long[] applied = new long[MAX_BRANCHES];
-    private final double[] radius = new double[MAX_BRANCHES];
+    private double[] posX = new double[INITIAL_BRANCHES];
+    private double[] posY = new double[INITIAL_BRANCHES];
+    private double[] posZ = new double[INITIAL_BRANCHES];
+    private double[] tgtX = new double[INITIAL_BRANCHES];
+    private double[] tgtY = new double[INITIAL_BRANCHES];
+    private double[] tgtZ = new double[INITIAL_BRANCHES];
+    private int[] increments = new int[INITIAL_BRANCHES];
+    private long[] applied = new long[INITIAL_BRANCHES];
+    private double[] radius = new double[INITIAL_BRANCHES];
 
     // Scratch for the next generation of branches.
     private int nextCount;
-    private final double[] nPosX = new double[MAX_BRANCHES];
-    private final double[] nPosY = new double[MAX_BRANCHES];
-    private final double[] nPosZ = new double[MAX_BRANCHES];
-    private final double[] nTgtX = new double[MAX_BRANCHES];
-    private final double[] nTgtY = new double[MAX_BRANCHES];
-    private final double[] nTgtZ = new double[MAX_BRANCHES];
-    private final int[] nIncrements = new int[MAX_BRANCHES];
-    private final long[] nApplied = new long[MAX_BRANCHES];
-    private final double[] nRadius = new double[MAX_BRANCHES];
+    private double[] nPosX = new double[INITIAL_BRANCHES];
+    private double[] nPosY = new double[INITIAL_BRANCHES];
+    private double[] nPosZ = new double[INITIAL_BRANCHES];
+    private double[] nTgtX = new double[INITIAL_BRANCHES];
+    private double[] nTgtY = new double[INITIAL_BRANCHES];
+    private double[] nTgtZ = new double[INITIAL_BRANCHES];
+    private int[] nIncrements = new int[INITIAL_BRANCHES];
+    private long[] nApplied = new long[INITIAL_BRANCHES];
+    private double[] nRadius = new double[INITIAL_BRANCHES];
 
     private boolean degraded;
     private double maxRadius;
@@ -149,6 +159,9 @@ public final class TrackedPlayer {
     }
 
     private void enqueue(byte kind, long seq) {
+        if (queueTail - queueHead == kinds.length && kinds.length < QUEUE_CAPACITY) {
+            growQueue();
+        }
         if (queueTail - queueHead == QUEUE_CAPACITY) {
             // The client is far behind; we can no longer reconstruct its view exactly.
             degraded = true;
@@ -159,7 +172,7 @@ public final class TrackedPlayer {
                 }
             }
         }
-        int slot = (int) (queueTail % QUEUE_CAPACITY);
+        int slot = (int) queueTail & queueMask;
         kinds[slot] = kind;
         targetX[slot] = serverX;
         targetY[slot] = serverY;
@@ -174,11 +187,11 @@ public final class TrackedPlayer {
     public void tick(long ackedSeq) {
         // Updates are queued in wire order, so seqBefore is non-decreasing along the queue.
         long must = queueHead;
-        while (must < queueTail && seqBefore[(int) (must % QUEUE_CAPACITY)] < ackedSeq) {
+        while (must < queueTail && seqBefore[(int) must & queueMask] < ackedSeq) {
             must++;
         }
         long may = must;
-        while (may < queueTail && seqBefore[(int) (may % QUEUE_CAPACITY)] <= ackedSeq) {
+        while (may < queueTail && seqBefore[(int) may & queueMask] <= ackedSeq) {
             may++;
         }
 
@@ -231,7 +244,7 @@ public final class TrackedPlayer {
         double r = radius[b];
         int inc = increments[b];
         for (long u = applied[b]; u < count; u++) {
-            int slot = (int) (u % QUEUE_CAPACITY);
+            int slot = (int) u & queueMask;
             double ux = targetX[slot] / 32.0D;
             double uy = targetY[slot] / 32.0D;
             double uz = targetZ[slot] / 32.0D;
@@ -294,6 +307,9 @@ public final class TrackedPlayer {
             degraded = true;
             return;
         }
+        if (nextCount == nPosX.length) {
+            growBranches();
+        }
         nPosX[nextCount] = px;
         nPosY[nextCount] = py;
         nPosZ[nextCount] = pz;
@@ -304,6 +320,55 @@ public final class TrackedPlayer {
         nApplied[nextCount] = count;
         nRadius[nextCount] = r;
         nextCount++;
+    }
+
+    /** Doubles the queue; every retained update moves to its slot under the new mask. */
+    private void growQueue() {
+        int capacity = kinds.length * 2;
+        int mask = capacity - 1;
+        byte[] k = new byte[capacity];
+        int[] x = new int[capacity];
+        int[] y = new int[capacity];
+        int[] z = new int[capacity];
+        long[] q = new long[capacity];
+        for (long u = queueHead; u < queueTail; u++) {
+            int from = (int) u & queueMask;
+            int to = (int) u & mask;
+            k[to] = kinds[from];
+            x[to] = targetX[from];
+            y[to] = targetY[from];
+            z[to] = targetZ[from];
+            q[to] = seqBefore[from];
+        }
+        kinds = k;
+        targetX = x;
+        targetY = y;
+        targetZ = z;
+        seqBefore = q;
+        queueMask = mask;
+    }
+
+    /** Doubles both generations of branch arrays (never beyond {@link #MAX_BRANCHES}). */
+    private void growBranches() {
+        int capacity = Math.min(MAX_BRANCHES, nPosX.length * 2);
+        posX = Arrays.copyOf(posX, capacity);
+        posY = Arrays.copyOf(posY, capacity);
+        posZ = Arrays.copyOf(posZ, capacity);
+        tgtX = Arrays.copyOf(tgtX, capacity);
+        tgtY = Arrays.copyOf(tgtY, capacity);
+        tgtZ = Arrays.copyOf(tgtZ, capacity);
+        increments = Arrays.copyOf(increments, capacity);
+        applied = Arrays.copyOf(applied, capacity);
+        radius = Arrays.copyOf(radius, capacity);
+        nPosX = Arrays.copyOf(nPosX, capacity);
+        nPosY = Arrays.copyOf(nPosY, capacity);
+        nPosZ = Arrays.copyOf(nPosZ, capacity);
+        nTgtX = Arrays.copyOf(nTgtX, capacity);
+        nTgtY = Arrays.copyOf(nTgtY, capacity);
+        nTgtZ = Arrays.copyOf(nTgtZ, capacity);
+        nIncrements = Arrays.copyOf(nIncrements, capacity);
+        nApplied = Arrays.copyOf(nApplied, capacity);
+        nRadius = Arrays.copyOf(nRadius, capacity);
     }
 
     /** Number of candidate client-side states for the current tick. */

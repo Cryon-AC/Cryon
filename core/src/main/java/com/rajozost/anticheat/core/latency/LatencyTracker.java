@@ -32,6 +32,11 @@ public final class LatencyTracker {
 
     private final long[] rttWindow = new long[RTT_WINDOW];
     private int rttCount;
+    /** Round trips recorded so far; the median cache is valid while it still equals {@link #medianStamp}. */
+    private long rttSamples;
+    private long medianStamp = -1;
+    private long medianCache = -1;
+    private final long[] medianScratch = new long[RTT_WINDOW];
     private int rttIndex;
     private long lastRttNanos = -1;
 
@@ -122,6 +127,7 @@ public final class LatencyTracker {
         if (rttCount < RTT_WINDOW) {
             rttCount++;
         }
+        rttSamples++;
         return skipped;
     }
 
@@ -206,14 +212,25 @@ public final class LatencyTracker {
         return lastAckNanos;
     }
 
-    /** Median of the last {@value #RTT_WINDOW} transaction round trips, or -1 without samples. Allocates a small array. */
-    public long medianRttNanos() {
-        if (rttCount == 0) {
+    /**
+     * Median of the last {@value #RTT_WINDOW} transaction round trips, or -1 without samples. Every check asks for it
+     * with each judgement, so it is sorted once per new round trip and cached; no allocation. Synchronized only for
+     * the rare reader on another thread (diagnostics), which may share the scratch array.
+     */
+    public synchronized long medianRttNanos() {
+        long stamp = rttSamples;
+        if (stamp == medianStamp) {
+            return medianCache;
+        }
+        int n = rttCount;
+        if (n == 0) {
             return -1;
         }
-        long[] copy = java.util.Arrays.copyOf(rttWindow, rttCount);
-        java.util.Arrays.sort(copy);
-        return copy[rttCount / 2];
+        System.arraycopy(rttWindow, 0, medianScratch, 0, n);
+        java.util.Arrays.sort(medianScratch, 0, n);
+        medianCache = medianScratch[n / 2];
+        medianStamp = stamp;
+        return medianCache;
     }
 
     /** Fastest of the last {@value #RTT_WINDOW} transaction round trips, or -1 without samples. O(64), no allocation. */
