@@ -1,4 +1,4 @@
-# BacktrackA, BacktrackB, BacktrackC, FakeLagA, FakeLagB, BlinkA, BlinkB, BlinkC, BlinkD
+# BacktrackA, BacktrackB, BacktrackC, FakeLagA, FakeLagB, FakeLagC, BlinkA, BlinkB, BlinkC, BlinkD
 
 Both checks live in `core/.../check/lag/LagChecks.java` and judge *hold episodes*, not single packets. They read every
 answer to an own transaction (`PlayerContext.TransactionListener`, with its round trip), every client tick and every
@@ -188,6 +188,60 @@ failure adds 1.5, so the second is confirmed. Not tied to combat.
 | Drip LagRange, Delay 300 / 302 | 9 / 8, 2 / 1 |
 | Vape FakeLag Dynamic 300 | 2 / 0 |
 | every legit trace, incl. bad wifi, Clumsy lag and drop | 0 |
+
+## FakeLagC
+
+Added 2026-11-16. Vape FakeLag Dynamic 300 sends its ticks at ~12 per second for up to 15 s while its backlog grows
+(transactions answered up to 7.4 s late), with no gap over 230 ms. FakeLagA needs a stall of 150 ms+ ending in a burst,
+FakeLagB a floor the answers keep touching, BadPacketsB 10 s; it was only confirmed after 33 s (BacktrackA). What gives
+it (and Vape Blink) away: the server's keep-alives are answered within ~8 ms the whole time. Vape lets keep-alives
+through its queue so the player is not kicked.
+
+**Why that is impossible for a vanilla client.** The server writes keep-alives and transactions in one TCP stream, so
+the client reads a transaction written before a keep-alive first. It answers the keep-alive at once on its network
+thread, the transaction in its next frame, before that frame's ticks. Upstream, its packets arrive in the order it
+wrote them, whatever the network does. So between the keep-alive answer and the transaction answer, the only flying
+packets that can arrive are the rest of the frame that was running when the transaction came in: at most 9 (a 1.8.9
+frame catches up at most 10 ticks), written back to back. A lost uplink segment holds the keep-alive answer with
+everything else; a frozen game answers the transaction before its catch-up ticks; an inbound hold delays the
+keep-alive as much as the transaction.
+
+**Fails when** a keep-alive is answered while an own transaction the server wrote before it is unanswered, and before
+that answer at least 3 (+ `margin`) flying packets arrive, and either more than 10 or spread over 150 ms or more.
+Pure ordering, no floor or timing baseline, so it works at any ping. A failure adds `1 + min(1, ticks / 20)`
+(threshold 2.5), so the second confirms. State: four longs and an int; O(1) per packet, no allocation. Included in
+`cancel-lagged-hits`. New: alerts and hit cancelling like FakeLagA/B, no ban (`ban-vl: 0`) until it has run live.
+
+| Trace | FakeLagC | First confirmed | Before |
+|---|---|---|---|
+| Vape FakeLag Dynamic 300 | 32 / 31 | 3.6 s | BacktrackA 33 s, FakeLagA 100 s |
+| Vape Blink Outgoing | 5 / 4 | 12.8 s | BlinkB 12.8 s |
+| Vape Blink Bi-Directional | 9 / 8 | 11.6 s | BlinkB 11.6 s |
+| every other trace (155 distinct: corpus + project traces, legit incl. high ping 200-340 ms, Clumsy lag and drop, bad wifi; all other cheats) | 0 | | |
+
+Measured on all traces: in every legit trace at most 1 flying packet ever arrives between a keep-alive answer and the
+answer to a transaction written before it (the theory allows 9). Drip, Slinky and Vape Backtrack hold keep-alives
+with everything else, so FakeLagC does not see them.
+
+Offline the traces only have the server's keep-alives (every 2 s). Live, BlinkB's probes add keep-alives during every
+silence of 100 ms+.
+
+Not caught: a cheat that holds keep-alives too (Drip FakeLag, Slinky). A FakeLag with a constant delay that holds
+keep-alives too is plain latency (see below).
+
+Known false-positive risks: none measured. In theory a client mod that answers keep-alives at once but queues its game
+packets for several frames (no known 1.8.9 client does).
+
+## Constant FakeLag (research, 2026-11-16)
+
+Drip FakeLag Static 200 and Vape FakeLag Latency 300 delay every outgoing packet, keep-alives included, by a constant
+amount from the first second of the trace. On the wire that is the same as a player with 200-300 ms ping: one-way delays
+cannot be measured without a shared clock, and the round trip is all the server has. The one physical difference is
+that the delay is only upstream and is added in the client, not on the network, so the operating system's TCP round
+trip (`TCP_INFO`) stays low while the game's round trip is high. That cannot be used here: the server sits behind
+BungeeCord (`bungeecord: true`), so the backend's TCP peer is the proxy, and Spigot 1.8.8's Netty 4.0.23 has no
+`EpollTcpInfo`. It could only work as a plugin on the proxy. A constant delay switched on mid-fight (floor jumping from
+~10 to ~210 ms in one step and back) would be visible, but no trace shows it yet.
 
 ## Bad connections (2026-11-09)
 

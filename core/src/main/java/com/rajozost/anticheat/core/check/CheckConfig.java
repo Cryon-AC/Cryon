@@ -143,6 +143,7 @@ public final class CheckConfig {
             case BLINK_C:
             case BLINK_D:
             case FAKELAG_B:
+            case FAKELAG_C:
             case BADPACKETS_B:
                 return LAG_SETTINGS;
             case AUTOCLICKER_A:

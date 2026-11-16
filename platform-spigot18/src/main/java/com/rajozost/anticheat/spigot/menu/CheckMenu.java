@@ -1205,6 +1205,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.BACKTRACK_C, "Indgående pakker holdt kort tilbage fra ét slag til det næste.");
         CHECK_TEXT.put(CheckType.FAKELAG_A, "Egne pakker holdt tilbage under kamp.");
         CHECK_TEXT.put(CheckType.FAKELAG_B, "Egne pakker holdt tilbage i korte stød i flere sekunder.");
+        CHECK_TEXT.put(CheckType.FAKELAG_C, "Keep-alive sendt forbi egne pakker, der blev holdt tilbage.");
         CHECK_TEXT.put(CheckType.BLINK_A, "Egne pakker holdt tilbage, mens spillet kørte videre.");
         CHECK_TEXT.put(CheckType.BLINK_B, "Ticks holdt tilbage, mens forbindelsen beviseligt virkede.");
         CHECK_TEXT.put(CheckType.BLINK_C, "Ticks holdt tilbage i præcis lige lang tid igen og igen.");

@@ -186,6 +186,15 @@ checks:
     mitigate: true
     ban-vl: 20
     ban-weight: 15
+  FakeLagC:     # a keep-alive answered while a transaction sent before it is held back and 3+ ticks keep coming (Vape
+    enabled: true   # FakeLag/Blink let keep-alives through). `margin` is extra ticks. New: alerts, no ban yet
+    alerts: true
+    threshold: 2.5
+    decay: 0.002
+    margin: 0.0
+    mitigate: true
+    ban-vl: 0
+    ban-weight: 0
   # BlinkA is log only by default (violations.log, /ac lookup): TCP retransmission on a lossy uplink holds a legit
   # player's packets for 1 s+ and sends them at once in the same way. BlinkB, BlinkC and BlinkD catch the Blink cheats.
   BlinkA:       # own packets held back for 1 s or more while the game kept running, then sent at once (Blink)
@@ -654,7 +663,7 @@ mitigation:
   # ever removes cheated hits. Needs ReachB enabled; its margin applies. Also drops attacks a client held back
   # while BlinkB's probes proved its connection worked (never a flag on its own). Needs BlinkB enabled.
   cancel-impossible-hits: false
-  # Drop an attack from a player whose BacktrackA/B or FakeLagA/B is confirmed (buffer at or above its threshold,
+  # Drop an attack from a player whose Backtrack or FakeLag (A/B/C) is confirmed (buffer at or above its threshold,
   # i.e. a failed hold in roughly the last minute) while the client is holding packets right now: its oldest
   # unanswered transaction is 50+ ms older than its fastest round trip, or the attack came in the burst ending a
   # FakeLag stall. The hit was aimed at an older world than the connection explains. Legit players never confirm these
