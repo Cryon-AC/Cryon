@@ -223,8 +223,12 @@ Measured on all traces: in every legit trace at most 1 flying packet ever arrive
 answer to a transaction written before it (the theory allows 9). Drip, Slinky and Vape Backtrack hold keep-alives
 with everything else, so FakeLagC does not see them.
 
-Offline the traces only have the server's keep-alives (every 2 s). Live, BlinkB's probes add keep-alives during every
-silence of 100 ms+.
+Offline the traces only have the server's keep-alives (every 2 s). Live, the plugin also writes its own keep-alive at
+least every 250 ms while FakeLagC is enabled (since 2026-11-16; answers are dropped before the server sees them, ~4
+small packets a second per player), plus BlinkB's probes every 100 ms during a silence. So a hold that lets
+keep-alives through is judged ~8 times as often as in the traces: Vape FakeLag Dynamic should confirm within a second
+or two of its first hold, and a Vape Backtrack/Blink hold of 150 ms+ is seen whenever it happens instead of only when a
+2 s keep-alive falls inside it.
 
 Not caught: a cheat that holds keep-alives too (Drip FakeLag, Slinky). A FakeLag with a constant delay that holds
 keep-alives too is plain latency (see below).
@@ -242,6 +246,29 @@ trip (`TCP_INFO`) stays low while the game's round trip is high. That cannot be 
 BungeeCord (`bungeecord: true`), so the backend's TCP peer is the proxy, and Spigot 1.8.8's Netty 4.0.23 has no
 `EpollTcpInfo`. It could only work as a plugin on the proxy. A constant delay switched on mid-fight (floor jumping from
 ~10 to ~210 ms in one step and back) would be visible, but no trace shows it yet.
+
+## Ideas tried and rejected (2026-11-16)
+
+Measured on all traces; none of them separates cheats from legit traces well enough to become a check.
+
+- **Holds tied to the target's distance** (Slinky's and Drip's Backtrack only hold inside a range band). Drip
+  Backtrack holds 7-30% of answers while the nearest player is 3-6 blocks away and ~0% under 3 blocks; Vape Backtrack
+  holds at every distance (22-43%). But legit Clumsy Drop 4% holds more the closer the fight (alfa 22% under 3 blocks,
+  12% beyond 12), and BacktrackA already catches Drip in 12-25 s.
+- **Holds of a quantized length** (Vape Backtrack Latency 100 holds for +100 or +200 ms: 44% of its held answers sit
+  100-110 ms above the floor). Legit bad wifi (delta002) has its own peak at 100-120 ms (17%), most likely Wi-Fi power
+  save buffering on the access point's ~102 ms beacon. Not safe.
+- **Inbound holds measured against keep-alives** (keep-alive answered at once, transaction after an inbound hold).
+  Drip, Slinky and Vape Backtrack hold keep-alives together with everything else; only 1 of 206 keep-alives in the
+  Vape Backtrack trace was overtaken. FakeLagC already judges the cases where they are not.
+- **Where answers sit between ticks** (a FakeLag that releases its queue on the client tick glues answers to flying
+  packets). Clumsy (legit lag) batches packets the same way: 27-62% of answers glued in legit high-ping traces.
+
+Public sources read: Grim issue #1080 (Backtrack: maintainers have no Backtrack check, a commenter suggests "transaction
+stale while positions continue", which is BacktrackA/B), LiquidBounce issues #5168 and #8115 (their Backtrack broke
+transaction order on target switches; Grim flags that with its order checks, BadPacketsA here), Slinky's Backtrack
+docs (holds all incoming packets inside a target range, optionally only while the target's hurt time is low; "Disable
+on hit" for knockback), AntiFakeLag (Modrinth: burst and keep-alive timing variance, no source).
 
 ## Bad connections (2026-11-09)
 

@@ -39,11 +39,12 @@ public final class AntiCheatPlugin extends JavaPlugin {
         // One transaction per tick at the start of the tick (the scheduler runs before world and tracker updates).
         pinger = getServer().getScheduler().runTaskTimer(this, () -> {
             long now = System.nanoTime();
-            boolean probe = checks.config().get(CheckType.BLINK_B).enabled;
+            boolean silent = checks.config().get(CheckType.BLINK_B).enabled;
+            boolean steady = checks.config().get(CheckType.FAKELAG_C).enabled;
             for (Session session : sessions.all()) {
                 session.sendTransaction();
-                if (probe && session.lagChecks() != null) {
-                    session.probeIfSilent(now);
+                if ((silent || steady) && session.lagChecks() != null) {
+                    session.probe(now, silent, steady);
                 }
             }
         }, 1L, 1L);

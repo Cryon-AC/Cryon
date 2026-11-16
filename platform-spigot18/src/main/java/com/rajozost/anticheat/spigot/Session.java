@@ -52,6 +52,8 @@ public final class Session {
     static final int PROBE_SILENCE_MS = 100;
     static final int PROBE_EVERY_MS = 100;
     static final int PROBE_MAX_SILENCE_MS = 10_000;
+    /** FakeLagC: a probe at least this often while the player ticks normally. */
+    static final int PROBE_STEADY_MS = 250;
     private static final int PROBE_CAPACITY = 128;
     /** Probe ids count down from here; the server's own ids are its clock in milliseconds. */
     private static final long PROBE_ID_BASE = -1_000_000_000L;
@@ -524,15 +526,23 @@ public final class Session {
     }
 
     /**
-     * Main thread, every tick: while no flying packet has come for {@value #PROBE_SILENCE_MS} ms, writes an own
-     * keep-alive every {@value #PROBE_EVERY_MS} ms (up to {@value #PROBE_MAX_SILENCE_MS} ms). The 1.8.9 client answers
-     * keep-alives on its network thread, so an answer that comes while ticks do not proves the connection works
-     * (BlinkB). The answers are dropped before the server sees them.
+     * Main thread, every tick. If {@code silent}: while no flying packet has come for {@value #PROBE_SILENCE_MS} ms,
+     * writes an own keep-alive every {@value #PROBE_EVERY_MS} ms (up to {@value #PROBE_MAX_SILENCE_MS} ms). The 1.8.9
+     * client answers keep-alives on its network thread, so an answer that comes while ticks do not proves the
+     * connection works (BlinkB). If {@code steady}: also one at least every {@value #PROBE_STEADY_MS} ms while the
+     * player ticks. A keep-alive the client answers ahead of a transaction written before it, while held ticks keep
+     * coming, shows a client that holds its own packets and lets keep-alives through (FakeLagC); the server writes one
+     * only every 2 s. The answers are dropped before the server sees them.
      */
-    void probeIfSilent(long now) {
+    void probe(long now, boolean silent, boolean steady) {
         long last = lastFlyingNanos;
-        if (!inWorld || last < 0 || now - last < PROBE_SILENCE_MS * 1_000_000L
-                || now - last > PROBE_MAX_SILENCE_MS * 1_000_000L || now - lastProbeNanos < PROBE_EVERY_MS * 1_000_000L) {
+        if (!inWorld || last < 0 || now - last > PROBE_MAX_SILENCE_MS * 1_000_000L) {
+            return;
+        }
+        long since = now - lastProbeNanos;
+        boolean due = silent && now - last >= PROBE_SILENCE_MS * 1_000_000L && since >= PROBE_EVERY_MS * 1_000_000L
+                || steady && since >= PROBE_STEADY_MS * 1_000_000L;
+        if (!due) {
             return;
         }
         lastProbeNanos = now;
