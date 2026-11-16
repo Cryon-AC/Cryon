@@ -1,4 +1,4 @@
-# AutoClicker: AutoClickerA, AutoClickerB, AutoClickerC
+# AutoClicker: AutoClickerA, AutoClickerB, AutoClickerC, AutoClickerD
 
 Code: `core/.../check/autoclicker/AutoClickerChecks`; clicks are counted in `PlayerContext.clicksThisTick()`.
 
@@ -82,7 +82,36 @@ but the 10-tick window still covers the same half second of client time.
 
 Hand drag clicking can pass 40 clicks/s for a moment; raise `margin` if drag clicking is allowed.
 
+## AutoClickerD (even, fast clicking; 2026-11-16)
+
+Of the last 100 click intervals (within series, as for B), the share that is exactly one tick is judged every 10 new
+intervals. Above `margin` (0.83) the step fails: weight 1-2 (2 at a click in every tick), threshold 2.5, a passed
+step removes 0.25. New check: log and alert only (`ban-vl` 0).
+
+Why it separates: clicks are only seen per client tick, so a clicker running at 18-20 clicks/s puts one click in
+nearly every tick. A hand that fast is not that even: jitter clicking tops out around 14-16 clicks/s (60-80 % one-tick
+gaps), and a butterfly or drag click lands several clicks in one tick (0-tick gaps). AutoClickerA (22/s over 5 s)
+misses these clickers because they stay at 16-19/s, and B needs enough 2-tick gaps to judge.
+
+| Traces (all offline traces, 2026-11-16) | Most 1-tick gaps of 100 | AutoClickerD |
+|--------|---------------------|--------------|
+| Legit corpus (14 traces, alfa's incl. light autoclicker) | 80 (`legit-pvp-a-01`) | 0 |
+| Human references (`velocity/(LEGITCPS)*`, `autoclicker-human/019`, `vel-legit*`) | 59 | 0 |
+| Slinky jitter / butterfly 14 | 37-66 | 0 |
+| Drip autoclicker (11 traces) | 79-99 | 9 fail, 7 confirmed (first confirmed after 6-8 s) |
+| Vape autoclicker (7 traces) | 18-98 | Normal 001 and Extra 002 confirmed after 6-7 s; slower Extra settings pass |
+| Vape KillAura 360 / angle 25 + AimAssist / AimAssist lag75 / through a player | 91-100 | confirmed after 9-18 s |
+| alfa's other cheat traces (reach, backtrack, fakelag; same light clicker as the legit traces) | 80-82 | 0 |
+
+Vape KillAura angle 25 with AimAssist hits inside the hitbox, so before AutoClickerD only 4 of 517 hits failed
+(HitboxA, confirmed at 34 s); AutoClickerD confirms it at 10 s.
+
+Simulated hand clicks (Gaussian intervals, 20,000 clicks): the most one-tick gaps in 100 reach 79-82 at 16
+clicks/s and 86-89 at 17 clicks/s with 5-20 ms jitter. So in practice the check fails steady clicking at about 17
+clicks/s or more without double clicks, for 100 clicks in a row (~6 s). **Known false-positive risk:** a human who
+jitter-clicks at 17+ clicks/s for 6 s. No such legit trace exists yet; raise `margin` (0.90 = ~18/s) if one shows up.
+
 ## Next
 
-More human references from different people and click styles, and clicker traces from more clients.
+More human references from different people and click styles (especially fast jitter clicking at 15-18 clicks/s for AutoClickerD), and clicker traces from more clients.
 `TraceReport` prints the click-interval histogram (0 = several clicks in one tick).

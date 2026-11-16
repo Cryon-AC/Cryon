@@ -133,6 +133,40 @@ class AutoClickerChecksTest {
     }
 
     @Test
+    void clickInEveryTickIsConfirmed() {
+        // A clicker at 20 clicks/s: one click per tick. 100 intervals, then the second judged step confirms.
+        click(new int[]{1}, 111);
+        assertEquals(100, checks.maxOneTickIntervals());
+        assertEquals(2, checks.failures(CheckType.AUTOCLICKER_D));
+        assertEquals(1, checks.violations(CheckType.AUTOCLICKER_D));
+        assertEquals(0, checks.failures(CheckType.AUTOCLICKER_A));
+    }
+
+    @Test
+    void evenEighteenClicksPerSecondFails() {
+        // A clicker at ~18 clicks/s: a 2-tick gap every 9th interval (89 of 100 one tick).
+        click(new int[]{1, 1, 1, 1, 1, 1, 1, 1, 1, 0}, 600);
+        assertTrue(checks.maxOneTickIntervals() >= 88, "max " + checks.maxOneTickIntervals());
+        assertTrue(checks.violations(CheckType.AUTOCLICKER_D) > 0);
+    }
+
+    @Test
+    void humanAndButterflyClickingPassEvenness() {
+        // ~14 clicks/s with double clicks, then a butterfly at ~20 clicks/s (two fingers: several clicks in a tick).
+        click(new int[]{1, 0, 2, 0, 1, 1, 0, 1, 0, 2, 0, 1, 0, 1, 0, 1, 0, 1, 1, 1}, 2_000);
+        click(new int[]{2, 0, 1, 1, 2, 1, 0, 2, 1, 1}, 2_000);
+        // Independent gaps at ~15 clicks/s.
+        Random random = new Random(1);
+        int[] g = new int[2_000];
+        for (int i = 0; i < g.length; i++) {
+            g[i] = random.nextDouble() < 0.35D ? 2 : 1;
+        }
+        gaps(g);
+        assertTrue(checks.maxOneTickIntervals() <= 80, "max " + checks.maxOneTickIntervals());
+        assertEquals(0, checks.failures(CheckType.AUTOCLICKER_D));
+    }
+
+    @Test
     void diggingAndPlacingSwingsAreNotClicks() {
         for (int i = 0; i < 400; i++) {
             if (i % 8 == 0) {

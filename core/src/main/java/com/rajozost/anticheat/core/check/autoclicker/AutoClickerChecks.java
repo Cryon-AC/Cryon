@@ -10,7 +10,8 @@ import com.rajozost.anticheat.core.check.ViolationSink;
 import java.util.function.Supplier;
 
 /**
- * AutoClickerA (sustained click rate above a cap) and AutoClickerB (click rhythm) for one player.
+ * AutoClickerA (sustained click rate above a cap), AutoClickerB (click rhythm), AutoClickerC (short bursts) and
+ * AutoClickerD (fast, even clicking) for one player.
  * Counts {@link PlayerContext#clicksThisTick()} per client tick, so lag, packet bursts and frozen clients never change
  * the rate: a client tick is 50 ms of the client's own time. See {@code docs/checks/autoclicker.md}.
  *
@@ -27,6 +28,11 @@ import java.util.function.Supplier;
  * ticks fails at once (at most every {@link #BURST_COOLDOWN_TICKS} ticks, weight 1-2 with 2 at twice the margin), so
  * 100 clicks per second alerts after 5 ticks and is confirmed after 10. Attacks without an
  * arm swing count as clicks too.
+ *
+ * <p>AutoClickerD catches fast, even clicking: of the last {@link #EVEN_INTERVALS} click intervals, a share above
+ * {@code margin} is exactly one tick. That is a click in every tick at 18-20 clicks per second; a hand that fast is not
+ * that even (a jitter of a few milliseconds puts a click in the same or the tick after next), and a butterfly or drag
+ * click lands several clicks in one tick. Judged every {@link #EVEN_STEP} intervals.
  */
 public final class AutoClickerChecks implements PlayerContext.TickListener {
 
@@ -44,6 +50,9 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
     static final int RHYTHM_STEP = 20;
     /** AutoClickerB: fewest 2-tick gaps followed by a 1- or 2-tick gap in the window for a judgement. */
     static final int RHYTHM_MIN_PAIRS = 40;
+    /** AutoClickerD: click intervals judged at once, and how many new ones between two judgements. */
+    static final int EVEN_INTERVALS = 100;
+    static final int EVEN_STEP = 10;
 
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
@@ -70,14 +79,19 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
     private int previousInterval = -1;
     private double minRhythmRatio = Double.NaN;
 
+    private final boolean[] oneTick = new boolean[EVEN_INTERVALS];
+    private int oneTickCount;
+    private long evenIntervals;
+    private int maxOneTick;
+
     private final int[] burst = new int[BURST_TICKS];
     private int burstClicks;
     private int maxBurstClicks;
     private long nextBurstFail;
 
-    private final double[] buffer = new double[3];
-    private final int[] violations = new int[3];
-    private final long[] failures = new long[3];
+    private final double[] buffer = new double[4];
+    private final int[] violations = new int[4];
+    private final long[] failures = new long[4];
 
     public AutoClickerChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
@@ -152,6 +166,9 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
 
     /** One click interval in ticks: 0 for a second click in the same tick, -1 for a pause that ends a series. */
     private void rhythm(PlayerContext player, int interval) {
+        if (interval >= 0) {
+            even(player, interval == 1);
+        }
         int slot = (int) (rhythmIntervals % RHYTHM_INTERVALS);
         fastCount -= fast[slot] ? 1 : 0;
         slowCount -= slow[slot] ? 1 : 0;
@@ -187,6 +204,31 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         }
     }
 
+    /** AutoClickerD: one click interval within a series, {@code one} if it was exactly one tick. */
+    private void even(PlayerContext player, boolean one) {
+        int slot = (int) (evenIntervals % EVEN_INTERVALS);
+        oneTickCount += (one ? 1 : 0) - (oneTick[slot] ? 1 : 0);
+        oneTick[slot] = one;
+        evenIntervals++;
+        if (evenIntervals < EVEN_INTERVALS || evenIntervals % EVEN_STEP != 0) {
+            return;
+        }
+        maxOneTick = Math.max(maxOneTick, oneTickCount);
+        CheckSettings s = config.get().get(CheckType.AUTOCLICKER_D);
+        if (!s.enabled) {
+            return;
+        }
+        double share = (double) oneTickCount / EVEN_INTERVALS;
+        if (share > s.margin) {
+            // Full weight at a click in every tick (share 1).
+            double weight = 1.0D + Math.min(1.0D, (share - s.margin) / Math.max(1e-9, 1.0D - s.margin));
+            fail(player, CheckType.AUTOCLICKER_D, s, weight, share - s.margin, String.format(
+                    "%d of the last %d click intervals exactly 1 tick", oneTickCount, EVEN_INTERVALS));
+        } else {
+            pass(CheckType.AUTOCLICKER_D, s);
+        }
+    }
+
     private void fail(PlayerContext player, CheckType type, CheckSettings s, double weight, double excess,
             String detail) {
         int i = type.ordinal() - CheckType.AUTOCLICKER_A.ordinal();
@@ -207,7 +249,8 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
 
     /** True for the checks this class judges. */
     public static boolean judges(CheckType type) {
-        return type == CheckType.AUTOCLICKER_A || type == CheckType.AUTOCLICKER_B || type == CheckType.AUTOCLICKER_C;
+        return type == CheckType.AUTOCLICKER_A || type == CheckType.AUTOCLICKER_B || type == CheckType.AUTOCLICKER_C
+                || type == CheckType.AUTOCLICKER_D;
     }
 
     private static void require(CheckType type) {
@@ -247,6 +290,11 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
     /** Most clicks in any {@link #BURST_TICKS} ticks. */
     public int maxBurstClicks() {
         return maxBurstClicks;
+    }
+
+    /** AutoClickerD: most 1-tick intervals among {@link #EVEN_INTERVALS} in a judged window (0 before the first). */
+    public int maxOneTickIntervals() {
+        return maxOneTick;
     }
 
     /** Highest average rate over a judged window (clicks per second). */

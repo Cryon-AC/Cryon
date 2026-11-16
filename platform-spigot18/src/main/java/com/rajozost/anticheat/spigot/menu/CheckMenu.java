@@ -1215,6 +1215,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.AUTOCLICKER_A, "Klikker hurtigere end den tilladte rate.");
         CHECK_TEXT.put(CheckType.AUTOCLICKER_B, "Klik fordelt af et program: lange pauser kommer aldrig i par.");
         CHECK_TEXT.put(CheckType.AUTOCLICKER_C, "Klikker langt hurtigere end et menneske i et halvt sekund.");
+        CHECK_TEXT.put(CheckType.AUTOCLICKER_D, "Klikker i næsten hvert tick: for jævnt til en hånd.");
         CHECK_TEXT.put(CheckType.INVENTORY_WALK_A, "Bevægede sig som gående med et inventory åbent.");
         CHECK_TEXT.put(CheckType.KEEPSPRINT_A, "Beholdt farten efter et sprint-slag.");
         CHECK_TEXT.put(CheckType.KEEPSPRINT_B, "Mistede mere fart end vanilla efter et sprint-slag.");

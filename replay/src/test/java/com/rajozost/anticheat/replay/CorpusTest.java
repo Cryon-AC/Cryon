@@ -246,6 +246,9 @@ class CorpusTest {
             } else if (t == CheckType.AUTOCLICKER_C) {
                 summary.append(String.format(" %s %d/%d (max %d in 0.5 s)", t.id(), clicker.failures(t),
                         clicker.violations(t), clicker.maxBurstClicks()));
+            } else if (t == CheckType.AUTOCLICKER_D) {
+                summary.append(String.format(" %s %d/%d (max %d of 100 one-tick)", t.id(), clicker.failures(t),
+                        clicker.violations(t), clicker.maxOneTickIntervals()));
             } else if (AutoClickerChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (max %.1f cps)", t.id(), clicker.failures(t),
                         clicker.violations(t), clicker.maxWindowCps()));

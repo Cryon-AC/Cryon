@@ -49,6 +49,12 @@ public final class CheckConfig {
     public static final CheckSettings AUTOCLICKER_C_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 40.0D);
 
     /**
+     * AutoClickerD judges every 10 click intervals, so decay is per judgement, and margin is the highest share of
+     * exactly 1-tick intervals among the last 100 that passes (legit corpus at most 0.80).
+     */
+    public static final CheckSettings AUTOCLICKER_D_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 0.83D);
+
+    /**
      * InventoryWalkA judges walking ticks in an open window: margin is the walking ticks a window needs before it
      * fails, decay is per window closed without a failure. See {@code docs/checks/inventory.md}.
      */
@@ -145,6 +151,8 @@ public final class CheckConfig {
                 return AUTOCLICKER_B_SETTINGS;
             case AUTOCLICKER_C:
                 return AUTOCLICKER_C_SETTINGS;
+            case AUTOCLICKER_D:
+                return AUTOCLICKER_D_SETTINGS;
             case INVENTORY_WALK_A:
                 return INVENTORY_WALK_A_SETTINGS;
             case CRITICALS_C:

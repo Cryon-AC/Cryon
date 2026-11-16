@@ -59,6 +59,7 @@ public enum CheckType {
     AUTOCLICKER_A("AutoClicker", "A", "clicks faster than the allowed rate"),
     AUTOCLICKER_B("AutoClicker", "B", "clicks spaced by a program: slow gaps never come in pairs"),
     AUTOCLICKER_C("AutoClicker", "C", "clicks far faster than a human for half a second"),
+    AUTOCLICKER_D("AutoClicker", "D", "clicks in every tick, too evenly for a hand"),
     INVENTORY_WALK_A("InventoryWalk", "A", "moved as if walking while an inventory was open"),
     /** A position packet closer to the last one than a 1.8.9 client sends, next to an attack (packet criticals). */
     CRITICALS_A("Criticals", "A", "position a 1.8.9 client would not send, next to an attack"),

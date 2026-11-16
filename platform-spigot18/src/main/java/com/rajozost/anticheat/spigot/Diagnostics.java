@@ -386,13 +386,16 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             sender.sendMessage(ChatColor.GRAY + String.format(
                     " %d clicks: max %d in 1 s, max %.1f/s over 5 s; AutoClickerA %d failed / %d flags (buffer %.2f);"
                             + " AutoClickerB lowest ratio %.2f, %d failed / %d flags (buffer %.2f);"
-                            + " AutoClickerC max %d in 0.5 s, %d failed / %d flags",
+                            + " AutoClickerC max %d in 0.5 s, %d failed / %d flags;"
+                            + " AutoClickerD most 1-tick gaps %d of 100, %d failed / %d flags (buffer %.2f)",
                     clicker.clicks(), clicker.maxSecondClicks(), clicker.maxWindowCps(),
                     clicker.failures(CheckType.AUTOCLICKER_A), clicker.violations(CheckType.AUTOCLICKER_A),
                     clicker.buffer(CheckType.AUTOCLICKER_A), clicker.minRhythmRatio(),
                     clicker.failures(CheckType.AUTOCLICKER_B), clicker.violations(CheckType.AUTOCLICKER_B),
                     clicker.buffer(CheckType.AUTOCLICKER_B), clicker.maxBurstClicks(),
-                    clicker.failures(CheckType.AUTOCLICKER_C), clicker.violations(CheckType.AUTOCLICKER_C)));
+                    clicker.failures(CheckType.AUTOCLICKER_C), clicker.violations(CheckType.AUTOCLICKER_C),
+                    clicker.maxOneTickIntervals(), clicker.failures(CheckType.AUTOCLICKER_D),
+                    clicker.violations(CheckType.AUTOCLICKER_D), clicker.buffer(CheckType.AUTOCLICKER_D)));
         }
         InventoryChecks inventory = session.inventoryChecks();
         if (inventory != null) {

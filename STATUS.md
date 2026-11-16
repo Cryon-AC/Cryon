@@ -39,6 +39,7 @@ legit-traces i corpus. *Mangler traces* = kun unit tests/simulator, eller cheat-
 | AutoClickerA | #10, #18 | Merged | Testet | 0 fejl på legit (max 18,6 klik/s). |
 | AutoClickerB | #18 | Merged | Testet | Fanger Vape Normal; ikke Vape Extra/de fleste Drip-modes. |
 | AutoClickerC | #18 | Merged | Mangler traces | Ingen 40+ CPS cheat-trace; drag-click-grænse uafklaret. |
+| AutoClickerD | (denne PR) | PR | Testet | Over 83 af 100 klik-mellemrum præcis 1 tick (jævne 17-20 CPS): Drip 9/11 clickers, Vape Normal og Extra 002, Vape KillAura 360/vinkel 25+AimAssist/AimAssist lag75/gennem spiller (vinkel 25 nu bekræftet efter 10 s, før 34 s). 0 på legit (max 80). Kun log/alert (ban-vl 0). Mangler legit-trace af hurtig jitter-klik (17+ CPS). |
 | InventoryWalkA | #20 | Merged | Mangler traces | Mangler InvWalk-cheat og legit-traces. |
 | CriticalsA | #22 | PR åben | Mangler traces | Packet-crits indsat i legit-traces fanges alle; mangler Slinky-traces. |
 | CriticalsB | #22 | PR åben | Mangler traces | Som CriticalsA. |
