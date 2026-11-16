@@ -112,12 +112,12 @@ final class BukkitMotionView implements MotionView {
                 if (!world.isChunkLoaded(x >> 4, z >> 4)) {
                     return false;
                 }
-                if (TALL.contains(world.getBlockAt(x, y0 - 1, z).getType())
+                if (TALL.contains(type(x, y0 - 1, z))
                         || !settled(x, y0 - 1, z, ackedSequence)) {
                     return false;
                 }
                 for (int y = y0; y <= y1; y++) {
-                    if (!PASSABLE.contains(world.getBlockAt(x, y, z).getType()) || !settled(x, y, z, ackedSequence)) {
+                    if (!PASSABLE.contains(type(x, y, z)) || !settled(x, y, z, ackedSequence)) {
                         return false;
                     }
                 }
@@ -148,7 +148,7 @@ final class BukkitMotionView implements MotionView {
                 }
                 for (int y = y0; y <= y1; y++) {
                     // Any other block, settled or not, can only stop or slow the move.
-                    if (PUSHING.contains(world.getBlockAt(x, y, z).getType())) {
+                    if (PUSHING.contains(type(x, y, z))) {
                         return false;
                     }
                 }
@@ -171,7 +171,7 @@ final class BukkitMotionView implements MotionView {
             }
             for (int dy = 0; dy <= 1; dy++) {
                 // Vanilla pushes only out of normal cubes; any solid block is taken, an extra skip costs nothing.
-                if (world.getBlockAt(bx, by + dy, bz).getType().isSolid() || !settled(bx, by + dy, bz,
+                if (type(bx, by + dy, bz).isSolid() || !settled(bx, by + dy, bz,
                         ackedSequence)) {
                     return true;
                 }
@@ -208,7 +208,7 @@ final class BukkitMotionView implements MotionView {
         if (by < 0 || by > 255 || !world.isChunkLoaded(bx >> 4, bz >> 4)) {
             return false;
         }
-        return !SLIPPERY.contains(world.getBlockAt(bx, by, bz).getType()) && settled(bx, by, bz, ackedSequence);
+        return !SLIPPERY.contains(type(bx, by, bz)) && settled(bx, by, bz, ackedSequence);
     }
 
     /**
@@ -238,7 +238,7 @@ final class BukkitMotionView implements MotionView {
                     return false;
                 }
                 for (int y = y0; y <= y1; y++) {
-                    if (!PASSABLE.contains(world.getBlockAt(x, y, z).getType()) || !settled(x, y, z, ackedSequence)) {
+                    if (!PASSABLE.contains(type(x, y, z)) || !settled(x, y, z, ackedSequence)) {
                         return false;
                     }
                 }
@@ -250,6 +250,15 @@ final class BukkitMotionView implements MotionView {
             }
         }
         return true;
+    }
+
+    /**
+     * The block type without a {@code CraftBlock} per lookup ({@code getBlockAt} allocates one; these scans read
+     * dozens of blocks per player per tick). The caller has checked that the chunk is loaded.
+     */
+    @SuppressWarnings("deprecation") // Bukkit 1.8 still names blocks by id
+    private Material type(int x, int y, int z) {
+        return Material.getMaterial(world.getBlockTypeIdAt(x, y, z));
     }
 
     private boolean settled(int x, int y, int z, long ackedSequence) {

@@ -97,15 +97,6 @@ public final class SelfState {
         }
     }
 
-    /** Server-forced position (teleport accepted). Rotation is left alone; the client echoes it in its answer. */
-    public void forcePosition(double x, double y, double z) {
-        this.x = x;
-        this.y = y;
-        this.z = z;
-        this.hasPosition = true;
-        this.positionExact = true;
-    }
-
     public void reset() {
         hasPosition = false;
         hasLook = false;

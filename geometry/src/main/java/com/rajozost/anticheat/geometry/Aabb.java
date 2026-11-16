@@ -52,17 +52,6 @@ public final class Aabb {
         return set(other.minX, other.minY, other.minZ, other.maxX, other.maxY, other.maxZ);
     }
 
-    /** Grows this box to also contain {@code other}. */
-    public Aabb union(Aabb other) {
-        minX = Math.min(minX, other.minX);
-        minY = Math.min(minY, other.minY);
-        minZ = Math.min(minZ, other.minZ);
-        maxX = Math.max(maxX, other.maxX);
-        maxY = Math.max(maxY, other.maxY);
-        maxZ = Math.max(maxZ, other.maxZ);
-        return this;
-    }
-
     public boolean contains(double x, double y, double z) {
         return x > minX && x < maxX && y > minY && y < maxY && z > minZ && z < maxZ;
     }

@@ -106,12 +106,8 @@ final class WallService implements Listener {
                 // The client keeps flying until it has processed the abilities change: see BukkitMotionView.
                 session.markFlight(now);
             }
-            if (session.entityWallChecks() != null) {
-                UUID uuid = session.user().getUUID();
-                Player attacker = uuid == null ? null : plugin.getServer().getPlayer(uuid);
-                if (attacker != null) {
-                    obstacles.scanAround(session, attacker, now);
-                }
+            if (session.entityWallChecks() != null && online != null) {
+                obstacles.scanAround(session, online, now);
             }
             VelocityChecks velocity = session.velocityChecks();
             KeepSprintChecks keepSprint = session.keepSprintChecks();
@@ -121,7 +117,7 @@ final class WallService implements Listener {
             if ((velocity != null && velocity.hasQueued()) || (keepSprint != null && keepSprint.hasQueued())
                     || (noSlow != null && noSlow.hasQueued()) || (speed != null && speed.hasQueued())
                     || (fly != null && fly.hasQueued())) {
-                drainMotion(session, velocity, keepSprint, noSlow, speed, fly, now);
+                drainMotion(session, online, velocity, keepSprint, noSlow, speed, fly, now);
             }
             if (speed != null && online != null) {
                 // After the drain: this tick's movement failures are known before the safe position may move on.
@@ -131,22 +127,19 @@ final class WallService implements Listener {
             if (checks == null || !checks.hasQueued()) {
                 continue;
             }
-            UUID id = session.user().getUUID();
-            Player player = id == null ? null : plugin.getServer().getPlayer(id);
-            if (player == null) {
+            if (online == null) {
                 checks.clear();
                 continue;
             }
             long mark = session.queueMark();
-            view.use(player.getWorld(), session.blockSync(), now);
+            view.use(online.getWorld(), session.blockSync(), now);
             checks.drain(view, now, session.serverTeleportNanos(), mark, session.markDone());
         }
     }
 
-    private void drainMotion(Session session, VelocityChecks velocity, KeepSprintChecks keepSprint, NoSlowChecks noSlow,
-                             SpeedChecks speed, FlyChecks fly, long now) {
-        UUID id = session.user().getUUID();
-        Player player = id == null ? null : plugin.getServer().getPlayer(id);
+    /** {@code player}: the session's online player this tick, or null. */
+    private void drainMotion(Session session, Player player, VelocityChecks velocity, KeepSprintChecks keepSprint,
+                             NoSlowChecks noSlow, SpeedChecks speed, FlyChecks fly, long now) {
         if (player == null) {
             return;
         }
@@ -403,6 +396,10 @@ final class WallService implements Listener {
         }
 
         boolean changed(World world, int x, int y, int z, long now) {
+            if (byWorld.isEmpty()) {
+                // The common case: no block event in the last window, so no boxed key per block lookup.
+                return false;
+            }
             Map<Long, Long> blocks = byWorld.get(world.getUID());
             Long at = blocks == null ? null : blocks.get(key(x, y, z));
             return at != null && now - at < BlockSync.WINDOW_NANOS;
