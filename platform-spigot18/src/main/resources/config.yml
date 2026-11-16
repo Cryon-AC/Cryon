@@ -187,7 +187,7 @@ checks:
     ban-vl: 20
     ban-weight: 15
   # BlinkA is log only by default (violations.log, /ac lookup): TCP retransmission on a lossy uplink holds a legit
-  # player's packets for 1 s+ and sends them at once in the same way. BlinkB and BlinkC catch the Blink cheats.
+  # player's packets for 1 s+ and sends them at once in the same way. BlinkB, BlinkC and BlinkD catch the Blink cheats.
   BlinkA:       # own packets held back for 1 s or more while the game kept running, then sent at once (Blink)
     enabled: true
     alerts: false
@@ -197,7 +197,7 @@ checks:
     mitigate: false
     ban-vl: 0
     ban-weight: 0
-  BlinkB:       # ticks held back while an answer 1 s or more into the silence proved the connection worked, then sent at once
+  BlinkB:       # ticks held back while an answer 0.15 s or more into the silence proved the connection worked, then sent at once
     enabled: true   # (Blink); also sends keep-alive probes while a player is silent
     alerts: true
     threshold: 2.5
@@ -215,6 +215,15 @@ checks:
     mitigate: true
     ban-vl: 20
     ban-weight: 15
+  BlinkD:       # ticks held back 0.2-1 s, then sent at once, 6 times in a row with the same length to 8 ms, ping under
+    enabled: true   # 80 ms (a short blink with a fixed duration). New: alerts and violations.log, no ban yet
+    alerts: true
+    threshold: 2.5
+    decay: 0.002
+    margin: 0.0
+    mitigate: true
+    ban-vl: 0
+    ban-weight: 0
   # Velocity checks judge every knockback the server sends (S12) in the client's first tick after it applied it, and
   # only in open air (no blocks, liquids, cobwebs or ladders around). `margin` is in blocks of missing movement.
   # See docs/checks/velocity.md.

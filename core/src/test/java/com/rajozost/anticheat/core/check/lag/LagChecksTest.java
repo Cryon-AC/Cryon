@@ -386,14 +386,15 @@ class LagChecksTest {
     }
 
     @Test
-    void shortBlinksWhileKeepAlivesPassAreNotBlinkB() {
-        // Vape Blink: game packets wait 300 ms, keep-alive answers come through. A proof under 1 s into the silence can be
-        // a hitch on a bad PC or connection, so short blinks are left alone (they gain little).
+    void shortBlinksWhileKeepAlivesPassFailBlinkB() {
+        // Vape Blink: game packets wait 300 ms, keep-alive answers come through. The probes prove the silence ~200 ms
+        // into it, and the transactions are handled between the held ticks on time.
         for (long ping : new long[]{8, 60}) {
             Wire w = probed(ping, ping);
             w.holds(w.blinks, 5_000, 4_000, 300, 5, false);
             LagChecks checks = w.run(30_000);
-            assertEquals(0, checks.failures(CheckType.BLINK_B), "ping " + ping);
+            assertEquals(5, checks.failures(CheckType.BLINK_B), "ping " + ping);
+            assertTrue(checks.violations(CheckType.BLINK_B) > 0);
             assertEquals(0, checks.failures(CheckType.BLINK_A));
         }
     }
@@ -534,5 +535,46 @@ class LagChecksTest {
         Wire w = new Wire(20, 20);
         w.holds(w.noTicks, 2_000, 3_000, 1_500, 9, false);
         assertEquals(0, w.run(30_000).failures(CheckType.BLINK_C));
+    }
+
+    @Test
+    void shortBlinksOfAFixedLengthFailBlinkD() {
+        // Slinky Blink, Direction Out, 0.5 s, restarting about every second: no keep-alive passes, so only the length.
+        Wire out = new Wire(8, 8);
+        out.holds(out.blinks, 2_000, 1_000, 500, 12, false);
+        LagChecks checks = out.run(16_000);
+        assertEquals(7, checks.failures(CheckType.BLINK_D));
+        assertTrue(checks.violations(CheckType.BLINK_D) > 0);
+        assertEquals(0, checks.failures(CheckType.BLINK_C));
+        // Direction Both, 0.25 s: the server's packets wait too.
+        Wire both = new Wire(8, 8);
+        both.holds(both.blinks, 2_000, 700, 250, 12, false);
+        both.holds(both.inboundHolds, 2_000, 700, 250, 12, false);
+        assertEquals(7, both.run(12_000).failures(CheckType.BLINK_D));
+    }
+
+    @Test
+    void lostUplinkPacketsAtLowPingAreNotBlinkD() {
+        // A lossy low-ping uplink (fastbreak-legit-jump, 4 ms floor): stalls of 250-330 ms back to back, each as long
+        // as its retransmission took.
+        long[] lengths = {247, 259, 262, 284, 296, 301, 287, 325, 297, 323, 270, 312};
+        Wire w = new Wire(4, 4);
+        w.varying(w.outboundHolds, 2_000, 600, lengths, 12);
+        assertEquals(0, w.run(12_000).failures(CheckType.BLINK_D));
+    }
+
+    @Test
+    void repeatedTimeoutsOnASlowConnectionAreNotBlinkD() {
+        // Clumsy lag 150 ms with drops: retransmission timeouts of ~400 ms repeat to a few ms, but the floor is high.
+        Wire w = new Wire(90, 90);
+        w.holds(w.outboundHolds, 2_000, 1_000, 400, 15, false);
+        assertEquals(0, w.run(20_000).failures(CheckType.BLINK_D));
+    }
+
+    @Test
+    void shortStallsOfOneLengthWithPlayBetweenAreNotBlinkD() {
+        Wire w = new Wire(8, 8);
+        w.holds(w.outboundHolds, 2_000, 4_000, 500, 8, false);
+        assertEquals(0, w.run(36_000).failures(CheckType.BLINK_D));
     }
 }

@@ -47,6 +47,8 @@ public enum CheckType {
     BLINK_A("Blink", "A", "own packets held back while the game kept running"),
     BLINK_B("Blink", "B", "own packets held back while the connection was proven to work"),
     BLINK_C("Blink", "C", "own packets held back for the same fixed time again and again"),
+    /** Own packets held back for the same fraction of a second again and again, back to back (short fixed Blink). */
+    BLINK_D("Blink", "D", "own packets held back for the same short time many times in a row"),
     /** The client moved up less than the vertical velocity the server set, in open air. */
     VELOCITY_A("Velocity", "A", "took less vertical knockback than sent"),
     /** No vanilla input explains the client's horizontal move after the server set its velocity, in open air. */

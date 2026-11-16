@@ -1,4 +1,4 @@
-# BacktrackA, BacktrackB, BacktrackC, FakeLagA, FakeLagB, BlinkA, BlinkB, BlinkC
+# BacktrackA, BacktrackB, BacktrackC, FakeLagA, FakeLagB, BlinkA, BlinkB, BlinkC, BlinkD
 
 Both checks live in `core/.../check/lag/LagChecks.java` and judge *hold episodes*, not single packets. They read every
 answer to an own transaction (`PlayerContext.TransactionListener`, with its round trip), every client tick and every
@@ -211,6 +211,21 @@ Result on all 230 traces: legit 0 as before; Vape Blink Outgoing BlinkB 7 (was 8
 no longer judged), Bi-Directional 9; Slinky Out 1.95 s BlinkC 6; Slinky Both 2.95 s BlinkC 4. Lost: Vape blinks under
 ~1 s (they move the player less than a second's walk) and Slinky Out 1.95 s now has BlinkC only.
 
+**2026-11-16: BlinkB's 1 s minimum is back to 150 ms.** Looking again, the 1 s minimum protected against nothing
+BlinkB's other rules do not already rule out, and it cost every blink under a second:
+
+- A lost uplink segment cannot give a proof at any length: the keep-alive answer queues behind it with the ticks
+  (TCP order), so it arrives in the burst, not during the silence (`lostPacketsAndOutagesAreNotBlinkB`).
+- A frame hitch (bad PC) gives a proof, but the game handles every transaction queued during the freeze at the start
+  of its next frame, before all of that frame's catch-up ticks. BlinkB needs at least 2 answers to transactions sent
+  before the proof sitting *between* the burst's ticks, on time; a hitch has none (`hitchesAreNotBlinkB`,
+  `aHitchFollowedByLostPacketsIsNotBlinkB`, with probes at 8, 60 and 150 ms ping).
+- What flagged legit players on 2026-11-09 was most likely BlinkA (it had alerts and no proof at all); it stays log
+  only.
+
+All 151 traces: legit 0 (as before). Vape Blink Outgoing BlinkB 8 (the 0.79 s blink is judged again). Live, the probes
+give a proof ~100-200 ms into every blink, so Vape-style blinks (keep-alives pass) from ~0.3 s on are caught.
+
 ## BlinkA
 
 Log only by default since 2026-11-09 (see above).
@@ -350,6 +365,46 @@ blink with a random duration.
 Known false-positive risks: none measured. In theory: a connection that drops out for exactly the same time (within
 10 ms, over 1 s) three times in 30 s while the client keeps writing ticks, for example a router or VPN that reconnects
 on a fixed timer.
+
+## BlinkD
+
+Added 2026-11-16. Slinky's Blink holds *everything* (keep-alives too: none of the 56 holds in the Slinky traces let one
+through), so BlinkB never gets a proof, and its "Maximum duration" of 0.25-0.5 s is under BlinkC's 1 s minimum. What
+gives it away is the same as for BlinkC: it restarts right after each flush and every hold lasts its set duration
+(Slinky Out 0.5 s: 29 holds of 497-514 ms, ~0.3-1 s of play between them).
+
+**Fails when** a stall of 200 ms up to 1 s, whose burst brought at least 90% of the ticks it lasted, lasted the same
+within 8 ms as at least 5 other such stalls in the same back-to-back chain (at most 3 s of play between one stall and
+the next, all within 30 s), while the floor is at most 80 ms. Each further matching stall fails again. Weight and
+buffer as BlinkA (a 0.5 s blink adds 1.25, so the second failure confirms). Own ring of 16 stalls, so short stalls never
+bridge or crowd out BlinkC's chain; no allocation.
+
+Why short stalls of one length are not the network: a lost uplink segment on a low-ping connection that keeps ticking
+is resent after three later segments (fast retransmit) or after a timeout, so its stall follows the loss and the
+round trip, not a timer. The legit low-ping traces show it: `fastbreak-legit-jump` (4 ms floor) has 11 back-to-back
+stalls of 158-325 ms, at most 2 of them within 8 ms of another; bad wifi (delta002) and Clumsy Drop 4% (alfa, delta002)
+none. Above an 80 ms floor this no longer holds: Clumsy lag 150 ms with drops gives retransmission timeouts of
+375-470 ms that repeat to a few ms (`legit-player-lag75-drop3`: 17 matches in a chain), hence the floor limit, as for
+the other lag checks.
+
+| Trace | BlinkD | Other lag checks |
+|---|---|---|
+| Slinky Blink Out 0.5 s (29 holds) | 24 / 22 | 0 before |
+| Slinky Blink Both 0.5 s (14 holds) | 6 / 4 | 0 before |
+| Slinky Blink Out 0.25 s, disable on attack (13 holds, some cut short) | 4 / 2 | FakeLagA 9 / 8 |
+| Vape HitFlick 90 + Blink | 5 / 3 | FakeLagA 16 / 15 |
+| Slinky Out 1.95 s, Both 2.95 s, Vape Blink | 0 (over 1 s: BlinkC / BlinkB) | |
+| every legit trace (corpus + project traces: high ping, Clumsy lag and drop, bad wifi) | 0 | |
+
+Measured on 151 distinct traces. Legit worst case: 2 matches at 8 ms (3 at 10 ms); BlinkD needs 5. New: alerts and
+setback, no ban (`ban-vl: 0`) until it has run live.
+
+Not caught: Slinky Blink In (BacktrackB takes it), blinks of a random duration under a second without keep-alives
+passing, and any of it above an 80 ms floor.
+
+Known false-positive risks: none measured. In theory a low-ping uplink that loses a segment every second and always
+recovers in the same time to 8 ms (a link whose retransmissions all end on the minimum timeout with no jitter). Live
+violations of BlinkD on players with bad internet are wanted (`violations.log`).
 
 ## Limitations
 

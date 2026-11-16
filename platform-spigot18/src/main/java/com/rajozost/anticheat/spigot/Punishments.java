@@ -49,6 +49,7 @@ public final class Punishments {
             case BLINK_A:
             case BLINK_B:
             case BLINK_C:
+            case BLINK_D:
                 return Kind.SETBACK;
             case FASTBREAK_A:
             case FASTPLACE_A:

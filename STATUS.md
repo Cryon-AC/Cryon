@@ -30,8 +30,9 @@ legit-traces i corpus. *Mangler traces* = kun unit tests/simulator, eller cheat-
 | FakeLagA | #11, #15 | Merged | Testet | |
 | FakeLagB | #15 | Merged | Testet | 1 cheat-trace. |
 | BlinkA | #15 | Merged | Testet | Vape Blink 10/10. Log only fra 2026-11-09: kan ikke skelnes fra TCP-retransmission på dårligt net. |
-| BlinkB | (denne PR) | PR | Testet | Vape Blink: 17 af 23 stalls offline (BlinkA tager 3 til), kun med serverens keep-alives hvert 2. s; live sender pluginnet prober hver 0,1 s. 0 på alle 121 andre traces. Live-traces med prober mangler. Fra 2026-11-09: beviset skal komme ≥1 s inde i stilheden (Vape Outgoing 7/6). |
+| BlinkB | (denne PR) | PR | Testet | Vape Blink: 17 af 23 stalls offline (BlinkA tager 3 til), kun med serverens keep-alives hvert 2. s; live sender pluginnet prober hver 0,1 s. 0 på alle 121 andre traces. Live-traces med prober mangler. Fra 2026-11-09: beviset skal komme ≥1 s inde i stilheden (Vape Outgoing 7/6). Fra 2026-11-16: tilbage til 0,15 s (hitch og TCP-tab udelukkes af svar-placeringen og TCP-rækkefølgen), Vape Outgoing 8/7. |
 | BlinkC | (denne PR) | PR | Testet | Gentagne hold ≥1 s af samme længde (±10 ms, 3 på 30 s) med fuld burst: Slinky Blink Both 2,95 s fanget (før 0), Slinky Out 1,95 s 6. 0 på alle 133 andre traces. Hold under 1 s kan ikke skelnes fra TCP. Fra 2026-11-09: holdene skal komme i træk (≤3 s spil imellem). |
+| BlinkD | (denne PR) | PR | Testet | Korte hold 0,2-1 s af samme længde (±8 ms, 6 i træk, floor ≤80 ms): Slinky Out 0,5 s 24/22, Both 0,5 s 6/4, Out 0,25 s 4/2 (alle 0 før). 0 legit på 151 traces (legit maks 2 ens). Ingen ban endnu, mangler live-test. |
 | VelocityA | #12, #19 | Merged | Mangler traces | Kun simulator; velocity-traces fra 2026-10-22 er ikke analyseret endnu. |
 | VelocityB | #12, #19 | Merged | Mangler traces | Som VelocityA. |
 | VelocityC | #19, (død-fix) | Merged | Mangler traces | Som VelocityA. Falsk flag ved død rettet: ingen dom fra død til respawn. |

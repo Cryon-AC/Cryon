@@ -1208,6 +1208,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.BLINK_A, "Egne pakker holdt tilbage, mens spillet kørte videre.");
         CHECK_TEXT.put(CheckType.BLINK_B, "Ticks holdt tilbage, mens forbindelsen beviseligt virkede.");
         CHECK_TEXT.put(CheckType.BLINK_C, "Ticks holdt tilbage i præcis lige lang tid igen og igen.");
+        CHECK_TEXT.put(CheckType.BLINK_D, "Ticks holdt tilbage under et sekund, lige længe mange gange i træk.");
         CHECK_TEXT.put(CheckType.VELOCITY_A, "Tog mindre lodret knockback end sendt.");
         CHECK_TEXT.put(CheckType.VELOCITY_B, "Tog mindre vandret knockback end sendt.");
         CHECK_TEXT.put(CheckType.VELOCITY_C, "Knockback stoppet for tidligt i luften.");
