@@ -275,9 +275,10 @@ class CorpusTest {
                         t.id(), knockbackDelay.failures(t), knockbackDelay.violations(t), knockbackDelay.judged(),
                         knockbackDelay.delayed(), knockbackDelay.slowed(), knockbackDelay.maxOnsetMs()));
             } else if (KnockbackDisplaceChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d hits, max flick %.1f, missed %.1f)", t.id(),
-                        knockbackDisplace.failures(t), knockbackDisplace.violations(t), knockbackDisplace.judged(),
-                        knockbackDisplace.maxFlick(), knockbackDisplace.maxMissedFlick()));
+                summary.append(String.format(" %s %d/%d (%d hits, max flick %.1f, missed %.1f, added angles %d, step %.5f)",
+                        t.id(), knockbackDisplace.failures(t), knockbackDisplace.violations(t),
+                        knockbackDisplace.judged(), knockbackDisplace.maxFlick(), knockbackDisplace.maxMissedFlick(),
+                        knockbackDisplace.addedAngles(), knockbackDisplace.mouseStep()));
             } else if (FastBreakChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d breaks, max x%.2f)", t.id(), fastBreak.failures(),
                         fastBreak.violations(), fastBreak.judged(), fastBreak.maxSpeed()));

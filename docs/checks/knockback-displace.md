@@ -1,4 +1,4 @@
-# KnockbackDisplace: KnockbackDisplaceA, KnockbackDisplaceB
+# KnockbackDisplace: KnockbackDisplaceA, KnockbackDisplaceB, KnockbackDisplaceC
 
 Code: `core/.../check/knockbackdisplace/KnockbackDisplaceChecks`; judged on the network thread from `AttackListener`
 and `TickListener`.
@@ -88,7 +88,61 @@ false flags come from play we have not recorded. Until they are told apart, both
 `alerts: false`, `mitigate: false`, `ban-vl: 0`. Failures still go to `violations.log` and `/ac lookup`. An existing
 `config.yml` with the old `alerts: true`, `mitigate: true` and `ban-vl: 20` is migrated.
 
-## Known false-positive risks
+## KnockbackDisplaceC: a flick no mouse made (2026-11-16)
+
+### Can a displace be told from a legit hitflick at all?
+
+Not from the yaws alone. With a mouse delay fix (Lunar, Badlion, Feather and most PvP mods) a legit hitflick sends
+exactly what HitFlick sends: yaw away for some ticks, `C02` with that yaw, the real yaw in the hit's tick. Hold length,
+angle and how often it happens differ only statistically, which is why A and B are log only. That is the false flag
+The owner sees on the server.
+
+What a hand cannot do is turn by anything but whole mouse steps. Every frame the 1.8.9 client adds
+`0.15 * (float) (counts * f1)` (`f1 = f^3 * 8`, `f = sensitivity * 0.6 + 0.2`) to the float yaw and pitch, so every turn
+between two flying packets is a whole number of steps, up to float rounding. HitFlick adds its angle (88-90, 177 deg)
+to the real yaw, so the jump away and/or the jump back are not whole steps:
+
+| Traces | Turns of 20+ deg in one tick | Off the steps (residual > 0.0015 deg) | Largest residual |
+|--------|----------------------------:|--------------------------------------:|-----------------:|
+| 14 legit traces (corpus `legit/`, suspects, velocity legit, keepsprint legit) | 1,300+ | 0 | 0.0015 deg at yaw 4,600 (float rounding, 3 ulps) |
+| Vape HitFlick angle 90 / delay200 / blink / 180 | 527 | 363 | 0.021 deg (half a step) |
+
+Bypass: a client that rounds its angle to the player's mouse step ("GCD fix") passes C. Then only A/B's statistics
+are left.
+
+### Rule
+
+The mouse step comes from calm pitch changes (no attack in the 10 ticks before) as for KillAuraD (`MouseStep`), then
+refined by least squares over every sample since the last sensitivity change (16+ samples needed). A hit **fails** when:
+
+| Condition | Why |
+|---|---|
+| A returned flick of at least `margin` deg as in A/B, held up to 10 ticks, the flicked ray missing | the displace pattern |
+| The jump away or the jump back (each one tick) is not whole steps: residual above `max(0.001, 16 ulps of the yaw) + turn/step * 3 * fit RMS` | no mouse made it |
+| Every turn under 15 deg in the 10 ticks before the jump away was whole steps | a cinematic camera, OptiFine zoom or aim assist is off the steps on small turns too |
+
+Tolerances that reach a quarter step (very large yaw values, the estimate still poor) are not judged. Buffer as A/B,
+defaults threshold 2.5, decay 0.05, margin 15. Alerts on, mitigate on, ban-vl 0 (new check).
+
+### Measured
+
+| Trace | Hits | KnockbackDisplaceB | KnockbackDisplaceC |
+|-------|-----:|-------------------:|-------------------:|
+| hitflick-vape-angle90 | 39 | 34 / 33 | 29 / 28 |
+| hitflick-vape-angle90-delay200 | 38 | 37 / 36 | 36 / 35 |
+| hitflick-vape-angle90-blink | 65 | 51 / 50 | 16 / 15 |
+| hitflick-vape-angle180 | 43 | 29 / 28 | 25 / 24 |
+
+0 failures on every other trace in the corpus and `/mnt/project-files/traces` (132 traces, legit hitflick delta002
+and 200-340 ms Clumsy lag included). Synthetic (`KnockbackDisplaceChecksTest`, 50 % sensitivity): 88 deg added and
+held 2 ticks fails all 30 hits; the same flick made with the mouse fails B but passes C; a smoothed camera disarms C.
+
+### Known false-positive risks
+
+- A sensitivity change right before a flick (the step is re-estimated after 24 calm samples).
+- A client mod that turns the camera by fractions of a step only during a flick (none known).
+
+## Known false-positive risks (A, B)
 
 - A legit flick of 40+ deg away and back within two ticks around a hit while the flicked ray misses (the closest seen
   is 37.7 deg, under 330 ms Clumsy lag). Single hits never confirm.

@@ -489,6 +489,19 @@ checks:
     mitigate: false
     ban-vl: 0
     ban-weight: 0
+  # KnockbackDisplaceC: a returned flick of at least `margin` degrees around a hit (held up to 10 ticks, the flicked
+  # ray missing) whose turn away and turn back are each not whole steps of the player's mouse sensitivity while the
+  # two together are: an angle added to the real yaw and taken off again. A hand only turns by whole steps, so a legit
+  # hitflick passes (0 of 1,300+ legit turns over 20 deg off the steps). New check: log and alert only (ban-vl 0).
+  KnockbackDisplaceC:  # turned its yaw away for the hit by an angle no mouse made
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 15.0
+    mitigate: true
+    ban-vl: 0
+    ban-weight: 0
   # FastBreakA: from START to FINISH, every client tick may add at most the block's vanilla damage per tick for the held
   # tool (Efficiency, Haste, Mining Fatigue, in the air /5), after the 5-tick break delay that follows each break. A
   # break fails when that damage is below 1 / (1 + margin), i.e. faster than (1 + margin) times vanilla. A passed break

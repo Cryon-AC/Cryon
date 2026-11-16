@@ -112,6 +112,7 @@ public final class BanRules {
                 return WEIGHT_EXACT;
             case KNOCKBACK_DISPLACE_A:
             case KNOCKBACK_DISPLACE_B:
+            case KNOCKBACK_DISPLACE_C:
             case BLINK_A:
             case STEP_A:
             case STEP_B:

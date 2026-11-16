@@ -84,6 +84,8 @@ public enum CheckType {
     KNOCKBACK_DISPLACE_A("KnockbackDisplace", "A", "turned its yaw away only for the hit"),
     /** As KnockbackDisplaceA, with the turned yaw held for 2-10 ticks before the hit (Vape HitFlick). */
     KNOCKBACK_DISPLACE_B("KnockbackDisplace", "B", "held its yaw turned away until the hit"),
+    /** A returned flick around a hit whose turns away and back were an angle added to the mouse's own yaw. */
+    KNOCKBACK_DISPLACE_C("KnockbackDisplace", "C", "turned its yaw away for the hit by an angle no mouse made"),
     /** A block finished before the ticks since its START could have broken it with the held item (FastMine). */
     FASTBREAK_A("FastBreak", "A", "broke a block faster than its hardness and tool allow"),
     /** Block clicks one tick apart, many in a row: a held button clicks every 4th tick (FastPlace delay 0). */

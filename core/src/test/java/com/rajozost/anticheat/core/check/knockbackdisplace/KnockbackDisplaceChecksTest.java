@@ -41,8 +41,12 @@ class KnockbackDisplaceChecksTest {
         }
 
         void tick(float yaw) {
+            tick(yaw, 0.0F);
+        }
+
+        void tick(float yaw, float pitch) {
             t += 50 * MS;
-            ctx.clientFlying(t, true, 0.0D, 64.0D, 0.0D, true, yaw, 0.0F, true);
+            ctx.clientFlying(t, true, 0.0D, 64.0D, 0.0D, true, yaw, pitch, true);
         }
 
         void attack() {
@@ -163,5 +167,73 @@ class KnockbackDisplaceChecksTest {
         assertEquals(-170.0D, KnockbackDisplaceChecks.wrap(190.0D), 1e-9);
         assertEquals(10.0D, KnockbackDisplaceChecks.wrap(-350.0D), 1e-9);
         assertEquals(-180.0D, KnockbackDisplaceChecks.wrap(180.0D), 1e-9);
+    }
+
+    /** A 1.8.9 mouse at 50 % sensitivity: every count turns 0.15 deg, added to the float angle as the client does. */
+    private static final class Mouse {
+        static final float F1 = 1.0F;
+        float yaw;
+        float pitch = 5.0F;
+
+        void move(int dx, int dy) {
+            yaw = (float) ((double) yaw + (double) ((float) dx * F1) * 0.15D);
+            pitch = (float) ((double) pitch - (double) ((float) dy * F1) * 0.15D);
+        }
+    }
+
+    /** Calm mouse movement (no attacks) so the mouse step is known, then {@code rounds} hits after a flick. */
+    private static Client flicks(boolean mouseFlick, boolean smoothed, int rounds) {
+        Client c = new Client();
+        Mouse m = new Mouse();
+        Random rnd = new Random(7);
+        for (int i = 0; i < 80; i++) {
+            m.move(rnd.nextInt(9) - 4, rnd.nextInt(9) - 4);
+            c.tick(m.yaw, m.pitch);
+        }
+        for (int i = 0; i < rounds; i++) {
+            for (int k = 0; k < 12; k++) {
+                m.move(rnd.nextInt(5) - 2, rnd.nextInt(5) - 2);
+                // A smoothed camera turns by fractions of a step.
+                c.tick(smoothed ? m.yaw + 0.05F * (float) rnd.nextGaussian() : m.yaw, m.pitch);
+            }
+            if (mouseFlick) {
+                // Looking away by hand and snapping back onto the target, clicking in the same tick.
+                m.move(587, 0);
+                c.tick(m.yaw, m.pitch);
+                c.tick(m.yaw, m.pitch);
+                m.move(-587 + rnd.nextInt(5) - 2, 0);
+            } else {
+                // Vape HitFlick: the real yaw plus 88 deg, held 2 ticks, then the real yaw again.
+                c.tick(m.yaw + 88.0F, m.pitch);
+                c.tick(m.yaw + 88.0F, m.pitch);
+            }
+            c.attack();
+            c.tick(m.yaw, m.pitch);
+        }
+        return c;
+    }
+
+    @Test
+    void addedAngleFailsKnockbackDisplaceC() {
+        Client c = flicks(false, false, 30);
+        assertTrue(c.checks.mouseStep() > 0.0D, "mouse step known");
+        assertEquals(0.15D, c.checks.mouseStep(), 1e-5);
+        assertEquals(30, c.checks.failures(CheckType.KNOCKBACK_DISPLACE_C), c.failures.toString());
+        assertTrue(c.checks.violations(CheckType.KNOCKBACK_DISPLACE_C) > 0);
+    }
+
+    @Test
+    void hitflickByMousePassesKnockbackDisplaceC() {
+        Client c = flicks(true, false, 30);
+        assertTrue(c.checks.mouseStep() > 0.0D, "mouse step known");
+        // The same yaws as a held flick (KnockbackDisplaceB), but every turn is whole mouse steps.
+        assertTrue(c.checks.failures(CheckType.KNOCKBACK_DISPLACE_B) > 0, "B sees the same pattern");
+        assertEquals(0, c.checks.failures(CheckType.KNOCKBACK_DISPLACE_C), c.failures.toString());
+    }
+
+    @Test
+    void smoothedCameraDisarmsKnockbackDisplaceC() {
+        Client c = flicks(false, true, 30);
+        assertEquals(0, c.checks.failures(CheckType.KNOCKBACK_DISPLACE_C), c.failures.toString());
     }
 }

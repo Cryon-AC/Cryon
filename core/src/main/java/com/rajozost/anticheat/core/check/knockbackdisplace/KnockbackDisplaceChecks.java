@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.check.killaura.MouseStep;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.geometry.Intersections;
@@ -38,6 +39,16 @@ import java.util.function.Supplier;
  * {@value #HOLD_TOLERANCE} deg from the hit's yaw, at most {@value #MAX_HOLD_TICKS} ticks back. The same three
  * conditions apply; a flick held for 2+ ticks fails KnockbackDisplaceB, one held for 1 tick KnockbackDisplaceA.
  *
+ * <h2>KnockbackDisplaceC: a flick no mouse made</h2>
+ * A legit hitflick (looking away, snapping onto the target and clicking in one tick with a mouse delay fix) sends the
+ * same yaws as a displacing client, so A and B cannot tell them apart. A mouse can only turn by whole steps of the
+ * player's sensitivity ({@link MouseStep}); a client that adds its angle to the real yaw and takes it off again turns
+ * by the angle plus mouse movement. KnockbackDisplaceC fails a returned flick (held up to {@value #MAX_HOLD_TICKS_C}
+ * ticks, at least {@code margin} degrees, the flicked ray missing) whose jump away or jump back is not whole steps.
+ * A smoothed camera (cinematic, OptiFine zoom) or an aim assist is off the steps on small turns too: a flick is judged
+ * only when every small turn ({@value #SMALL_TURN} deg or less) in the {@value #ARM_TICKS} ticks before it was whole
+ * steps.
+ *
  * <p>Ticks in which the server may have set the rotation (S08, respawn) or the camera was on another entity are not
  * judged. Every other evaluated attack on a player passes and removes {@code decay}.
  */
@@ -54,7 +65,26 @@ public final class KnockbackDisplaceChecks implements AttackListener, PlayerCont
      * (looking away, then snapping onto the target and clicking in one tick) held it 6-8.
      */
     static final int MAX_HOLD_TICKS = 5;
-    private static final int HISTORY = MAX_HOLD_TICKS + 1;
+    /** KnockbackDisplaceC: longest hold. The mouse steps tell a legit hitflick apart, so it may be longer. */
+    static final int MAX_HOLD_TICKS_C = 10;
+    private static final int HISTORY = MAX_HOLD_TICKS_C + 1;
+    /** Pitch changes this many ticks after an attack or later feed the mouse step. */
+    static final int CALM_TICKS = 10;
+    /** Pitch closer than this to +-90 degrees is not used for the mouse step (a frame may have been clamped). */
+    static final double PITCH_LIMIT = 75.0D;
+    /** Smallest rounding allowed for one tick's yaw change, in degrees (legit traces stay below 0.0015 at any yaw). */
+    static final double MIN_ROUNDING = 1.0e-3D;
+    /** Float rounding allowed for one tick's yaw change, in ulps of the larger yaw (legit traces reach about 6). */
+    static final int ROUNDING_ULPS = 16;
+    /** Turns below this (degrees) arm and disarm KnockbackDisplaceC; larger ones may be the flick itself. */
+    static final double SMALL_TURN = 15.0D;
+    /** Ticks before the jump away that must hold no small turn off the mouse steps. */
+    static final int ARM_TICKS = 10;
+    private static final long ARM_MASK = (1L << ARM_TICKS) - 1L;
+    /** Calm pitch samples on the step before its least-squares refinement is used. */
+    static final int MIN_REFINED = 16;
+    private static final CheckType[] TYPES = {CheckType.KNOCKBACK_DISPLACE_A, CheckType.KNOCKBACK_DISPLACE_B,
+            CheckType.KNOCKBACK_DISPLACE_C};
 
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
@@ -66,16 +96,31 @@ public final class KnockbackDisplaceChecks implements AttackListener, PlayerCont
     private int historyNext;
     private int historyCount;
 
+    // Mouse step from calm pitch changes, refined by least squares over every sample since the last change of step.
+    private final MouseStep mouse = new MouseStep();
+    private int stepChanges;
+    private long refinedCount;
+    private double sumKD;
+    private double sumKK;
+    private double sumDD;
+    private boolean havePitch;
+    // Bit j: the turn that ended j + 1 ticks ago had a small part that was not whole mouse steps.
+    private long offMask;
+    private float lastPitch;
+    private int ticksSinceAttack = CALM_TICKS;
+    private boolean attackedThisTick;
+
     // Attacks of the current tick.
     private boolean pending;
     private float attackYaw;
     private boolean flickedMissed;
     private int target;
 
-    private final double[] buffers = new double[2];
-    private final int[] violations = new int[2];
-    private final long[] failures = new long[2];
+    private final double[] buffers = new double[3];
+    private final int[] violations = new int[3];
+    private final long[] failures = new long[3];
     private long judged;
+    private long addedAngles;
     private double maxFlick;
     private double maxMissedFlick;
 
@@ -86,6 +131,7 @@ public final class KnockbackDisplaceChecks implements AttackListener, PlayerCont
 
     @Override
     public void onAttack(PlayerContext player, AttackResult attack) {
+        attackedThisTick = true;
         if (attack.status != AttackResult.Status.OK || attack.spectatorPossible
                 || attack.minRayDistance == Intersections.MISS) {
             // Not a hit along any legitimate ray: HitboxA's to judge.
@@ -109,6 +155,7 @@ public final class KnockbackDisplaceChecks implements AttackListener, PlayerCont
             judge(player, yaw);
         }
         pending = false;
+        feedMouse(player, forced, yaw);
         yaws[historyNext] = yaw;
         usable[historyNext] = !forced && player.self().hasLook();
         historyNext = (historyNext + 1) % HISTORY;
@@ -120,6 +167,111 @@ public final class KnockbackDisplaceChecks implements AttackListener, PlayerCont
         return (historyNext - back + HISTORY) % HISTORY;
     }
 
+    /**
+     * Feeds the pitch change of the tick that just ended to the mouse step when no attack was near, and records whether
+     * a small turn of it (under {@value #SMALL_TURN} deg) was not whole steps.
+     */
+    private void feedMouse(PlayerContext player, boolean forced, float yaw) {
+        float pitch = player.self().pitch();
+        boolean look = !forced && player.self().hasLook();
+        boolean off = false;
+        if (look && havePitch && historyCount > 0 && usable[slot(1)] && refinedCount >= MIN_REFINED) {
+            double s = step();
+            double err = stepError(s);
+            float prevYaw = yaws[slot(1)];
+            double dYaw = (double) yaw - (double) prevYaw;
+            double yawRounding = Math.max(MIN_ROUNDING, ROUNDING_ULPS * Math.ulp(Math.max(Math.abs(yaw),
+                    Math.abs(prevYaw))));
+            off = offSteps(dYaw, s, yawRounding + Math.abs(dYaw) / s * err);
+            if (Math.abs(pitch) < PITCH_LIMIT && Math.abs(lastPitch) < PITCH_LIMIT) {
+                double dPitch = (double) pitch - (double) lastPitch;
+                off |= offSteps(dPitch, s, MIN_ROUNDING + Math.abs(dPitch) / s * err);
+            }
+        }
+        offMask = (offMask << 1) | (off ? 1L : 0L);
+        ticksSinceAttack = attackedThisTick ? 0 : Math.min(CALM_TICKS, ticksSinceAttack + 1);
+        attackedThisTick = false;
+        if (look && havePitch && ticksSinceAttack >= CALM_TICKS && Math.abs(pitch) < PITCH_LIMIT
+                && Math.abs(lastPitch) < PITCH_LIMIT) {
+            double d = Math.abs((double) pitch - (double) lastPitch);
+            if (d > 2.0D * MouseStep.PITCH_TOLERANCE) {
+                mouse.add(d);
+                mouse.update();
+                refine(d);
+            }
+        }
+        havePitch = look;
+        lastPitch = pitch;
+    }
+
+    private void refine(double d) {
+        if (!mouse.known()) {
+            return;
+        }
+        if (mouse.changes() != stepChanges) {
+            stepChanges = mouse.changes();
+            refinedCount = 0;
+            sumKD = 0.0D;
+            sumKK = 0.0D;
+            sumDD = 0.0D;
+        }
+        double k = Math.rint(d / mouse.step());
+        if (k < 1.0D || Math.abs(d - k * mouse.step()) > MouseStep.PITCH_TOLERANCE) {
+            return;
+        }
+        refinedCount++;
+        sumKD += k * d;
+        sumKK += k * k;
+        sumDD += d * d;
+    }
+
+    /** The mouse step in degrees, refined when enough samples fit it, or 0 if unknown. */
+    double step() {
+        if (!mouse.known()) {
+            return 0.0D;
+        }
+        return refinedCount >= MIN_REFINED ? sumKD / sumKK : mouse.step();
+    }
+
+    /** Error bound of {@link #step()} per step: three times the fit's RMS over the root of the summed multiples. */
+    private double stepError(double s) {
+        double sq = Math.max(0.0D, sumDD - 2.0D * s * sumKD + s * s * sumKK);
+        return 3.0D * Math.sqrt(sq / refinedCount) / Math.sqrt(sumKK) + 1.0e-9D;
+    }
+
+    /** A small, nonzero turn that is not whole steps (and whose rounding allows telling). */
+    private static boolean offSteps(double delta, double s, double tolerance) {
+        return delta != 0.0D && Math.abs(delta) < SMALL_TURN && tolerance < s / 4.0D
+                && residual(delta, s) > tolerance;
+    }
+
+    /** Distance of {@code delta} from the nearest whole number of steps {@code s}. */
+    private static double residual(double delta, double s) {
+        return Math.abs(delta - Math.rint(delta / s) * s);
+    }
+
+    /**
+     * True if the jump away ({@code from} to {@code to}) or the jump back ({@code to2} to {@code back}) is not whole
+     * mouse steps, with the rounding of both well below a step.
+     */
+    private boolean addedAngle(float from, float to, float to2, float back) {
+        if (!mouse.known() || refinedCount < MIN_REFINED) {
+            return false;
+        }
+        double s = step();
+        double err = stepError(s);
+        double out = (double) to - (double) from;
+        double ret = (double) back - (double) to2;
+        double rounding = Math.max(MIN_ROUNDING, ROUNDING_ULPS * Math.ulp(Math.max(Math.max(Math.abs(from),
+                Math.abs(to)), Math.max(Math.abs(to2), Math.abs(back)))));
+        double outTolerance = rounding + Math.abs(out) / s * err;
+        double retTolerance = rounding + Math.abs(ret) / s * err;
+        if (outTolerance >= s / 4.0D || retTolerance >= s / 4.0D) {
+            return false;
+        }
+        return residual(out, s) > outTolerance || residual(ret, s) > retTolerance;
+    }
+
     private void judge(PlayerContext player, float yaw) {
         // The turned yaw may have been held for some ticks before the hit (Vape HitFlick): the yaw before the flick is
         // the first one further back that is not near the yaw of the hit.
@@ -128,12 +280,19 @@ public final class KnockbackDisplaceChecks implements AttackListener, PlayerCont
                 && Math.abs(wrap(yaws[slot(hold + 1)] - attackYaw)) <= HOLD_TOLERANCE) {
             hold++;
         }
-        if (hold >= historyCount || !usable[slot(hold + 1)] || hold > MAX_HOLD_TICKS) {
-            // No held flick: judge the tick before as KnockbackDisplaceA does (a turn of at most HOLD_TOLERANCE).
+        int holdC = hold;
+        if (hold >= historyCount || !usable[slot(hold + 1)]) {
             hold = 1;
-            if (!usable[slot(2)]) {
-                return;
+            holdC = 1;
+        } else if (hold > MAX_HOLD_TICKS) {
+            hold = 1;
+            if (holdC > MAX_HOLD_TICKS_C) {
+                holdC = 1;
             }
+        }
+        if (hold == 1 && !usable[slot(2)]) {
+            // No held flick and no usable tick before: nothing to judge.
+            return;
         }
         float beforeYaw = yaws[slot(hold + 1)];
         double out = wrap(attackYaw - beforeYaw);
@@ -149,28 +308,48 @@ public final class KnockbackDisplaceChecks implements AttackListener, PlayerCont
                 maxMissedFlick = Math.max(maxMissedFlick, flick);
             }
         }
-        CheckType failed = hold == 1 ? CheckType.KNOCKBACK_DISPLACE_A : CheckType.KNOCKBACK_DISPLACE_B;
-        for (CheckType type : new CheckType[]{CheckType.KNOCKBACK_DISPLACE_A, CheckType.KNOCKBACK_DISPLACE_B}) {
+        // KnockbackDisplaceC: the same flick over its own (longer) hold, made of an angle no mouse turned.
+        float beforeC = yaws[slot(holdC + 1)];
+        double outC = wrap(attackYaw - beforeC);
+        double flickC = Math.min(Math.abs(outC), Math.abs(back));
+        boolean returnedC = Math.abs(wrap(yaw - beforeC)) <= RETURN_SHARE * flickC;
+        // Armed: no small turn off the steps in the ARM_TICKS ticks before the jump away (no smoothed camera, zoom or
+        // aim assist). Bit j of offMask is the turn that ended j + 1 ticks ago; the jump away ended holdC ticks ago.
+        boolean armed = ((offMask >>> holdC) & ARM_MASK) == 0L;
+        boolean addedAngle = returnedC && flickedMissed && armed && addedAngle(beforeC, yaws[slot(holdC)], attackYaw, yaw);
+        if (addedAngle) {
+            addedAngles++;
+        }
+
+        CheckType failedAB = hold == 1 ? CheckType.KNOCKBACK_DISPLACE_A : CheckType.KNOCKBACK_DISPLACE_B;
+        for (CheckType type : TYPES) {
             CheckSettings s = config.get().get(type);
             int i = index(type);
             if (!s.enabled) {
                 continue;
             }
-            if (type != failed || !returned || !flickedMissed || flick < s.margin) {
+            boolean c = type == CheckType.KNOCKBACK_DISPLACE_C;
+            boolean fails = c ? addedAngle && flickC >= s.margin
+                    : type == failedAB && returned && flickedMissed && flick >= s.margin;
+            if (!fails) {
                 buffers[i] = Math.max(0.0D, buffers[i] - s.decay);
                 continue;
             }
+            int h = c ? holdC : hold;
+            double o = c ? outC : out;
+            double f = c ? flickC : flick;
             failures[i]++;
-            double weight = 1.0D + Math.min(1.0D, (flick - s.margin) / FULL_WEIGHT_DEGREES);
+            double weight = 1.0D + Math.min(1.0D, (f - s.margin) / FULL_WEIGHT_DEGREES);
             buffers[i] = Math.min(2.0D * s.threshold, buffers[i] + weight);
             boolean confirmed = buffers[i] >= s.threshold;
             if (confirmed) {
                 violations[i]++;
             }
             sink.onViolation(new Violation(type, player.uuid(), player.name(), (int) failures[i], confirmed,
-                    buffers[i], flick, String.format("hit %d with the yaw turned %.1f deg away%s and %.1f deg back "
-                                    + "(net %.1f), only for the hit", target, out,
-                            hold == 1 ? "" : " for " + hold + " ticks", back, net),
+                    buffers[i], f, String.format("hit %d with the yaw turned %.1f deg away%s and %.1f deg back "
+                                    + "(net %.1f), only for the hit%s", target, o,
+                            h == 1 ? "" : " for " + h + " ticks", back, Math.abs(wrap(yaw - yaws[slot(h + 1)])),
+                            c ? String.format(", not whole mouse steps of %.5f deg", step()) : ""),
                     player.latency().medianRttNanos()));
         }
     }
@@ -181,6 +360,9 @@ public final class KnockbackDisplaceChecks implements AttackListener, PlayerCont
         }
         if (type == CheckType.KNOCKBACK_DISPLACE_B) {
             return 1;
+        }
+        if (type == CheckType.KNOCKBACK_DISPLACE_C) {
+            return 2;
         }
         throw new IllegalArgumentException(type.id() + " is not a knockback displace check");
     }
@@ -198,7 +380,8 @@ public final class KnockbackDisplaceChecks implements AttackListener, PlayerCont
 
     /** True for the checks this class judges. */
     public static boolean judges(CheckType type) {
-        return type == CheckType.KNOCKBACK_DISPLACE_A || type == CheckType.KNOCKBACK_DISPLACE_B;
+        return type == CheckType.KNOCKBACK_DISPLACE_A || type == CheckType.KNOCKBACK_DISPLACE_B
+                || type == CheckType.KNOCKBACK_DISPLACE_C;
     }
 
     /** KnockbackDisplaceA. */
@@ -236,6 +419,16 @@ public final class KnockbackDisplaceChecks implements AttackListener, PlayerCont
     /** Largest returned flick seen on a judged hit, failed or not (degrees). */
     public double maxFlick() {
         return maxFlick;
+    }
+
+    /** Returned flicks with the flicked ray missing whose turn away and back were an added angle (any size). */
+    public long addedAngles() {
+        return addedAngles;
+    }
+
+    /** The player's mouse step in degrees as KnockbackDisplaceC uses it, or 0 if not known yet. */
+    public double mouseStep() {
+        return step();
     }
 
     /** Largest returned flick on a judged hit whose flicked yaw missed the target (degrees). */

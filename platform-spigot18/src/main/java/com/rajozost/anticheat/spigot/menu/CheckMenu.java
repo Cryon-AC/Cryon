@@ -1225,6 +1225,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.KNOCKBACK_DELAY_B, "Holdt sin knockback lidt tilbage, hver gang.");
         CHECK_TEXT.put(CheckType.KNOCKBACK_DISPLACE_A, "Drejede yaw væk kun til slaget.");
         CHECK_TEXT.put(CheckType.KNOCKBACK_DISPLACE_B, "Holdt yaw drejet væk indtil slaget.");
+        CHECK_TEXT.put(CheckType.KNOCKBACK_DISPLACE_C, "Yaw drejet væk til slaget med en vinkel ingen mus lavede.");
         CHECK_TEXT.put(CheckType.CRITICALS_A, "Positionspakke, en 1.8.9-klient ikke sender, ved et slag.");
         CHECK_TEXT.put(CheckType.CRITICALS_B, "Tilbage i jordhøjde i luften uden at lande, ved et slag.");
         CHECK_TEXT.put(CheckType.CRITICALS_C, "Klienten tikker langsommere på vej ned efter et hop under kamp.");

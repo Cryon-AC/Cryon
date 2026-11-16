@@ -171,10 +171,11 @@ public final class CheckService implements ViolationSink {
      * No ban by default (alerts and violations.log only) until legit traces have measured them: FastPlaceA judges click
      * timing, which a very steady human clicker could match; Scaffold has not been measured on any trace yet; BlinkD
      * is new and judges short stalls, where lossy connections live (not live-tested yet); FakeLagC is new (not
-     * live-tested yet).
+     * live-tested yet); KnockbackDisplaceC is new (not live-tested yet).
      */
     private static final Set<CheckType> NO_BAN = EnumSet.of(CheckType.FASTPLACE_A, CheckType.SCAFFOLD_A,
-            CheckType.SCAFFOLD_B, CheckType.SCAFFOLD_C, CheckType.BLINK_D, CheckType.FAKELAG_C);
+            CheckType.SCAFFOLD_B, CheckType.SCAFFOLD_C, CheckType.BLINK_D, CheckType.FAKELAG_C,
+            CheckType.KNOCKBACK_DISPLACE_C);
 
     void load() {
         plugin.saveDefaultConfig();

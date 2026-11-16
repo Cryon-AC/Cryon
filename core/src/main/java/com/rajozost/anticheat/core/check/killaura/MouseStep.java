@@ -10,7 +10,7 @@ package com.rajozost.anticheat.core.check.killaura;
  * <p>The step is estimated from pitch changes outside combat (pitch stays within +-90 degrees, so its float rounding
  * is tiny): the largest step that nearly every sample is a whole multiple of, refined by least squares.
  */
-final class MouseStep {
+public final class MouseStep {
 
     static final double MIN_STEP = 0.15D * 0.064D * 0.999D;
     static final double MAX_STEP = 0.15D * 8.0D * 1.001D;
@@ -18,7 +18,7 @@ final class MouseStep {
      * Float rounding allowed in one tick's pitch change: half an ulp of a pitch near 90 degrees per frame in which the
      * mouse moved, for about 80 such frames. The real corpus stays below a sixth of it.
      */
-    static final double PITCH_TOLERANCE = 3.0e-4D;
+    public static final double PITCH_TOLERANCE = 3.0e-4D;
     /** Yaw is unbounded, so its rounding grows with its magnitude: this many ulps of the larger yaw. */
     static final int YAW_TOLERANCE_ULPS = 64;
     static final int CAPACITY = 32;
@@ -38,21 +38,21 @@ final class MouseStep {
     private int changes;
 
     /** The estimated step in degrees, or 0 if unknown. */
-    double step() {
+    public double step() {
         return step;
     }
 
-    boolean known() {
+    public boolean known() {
         return step > 0.0D;
     }
 
     /** Counts the times the step was replaced by a different one (sensitivity changed), not refined. */
-    int changes() {
+    public int changes() {
         return changes;
     }
 
     /** Adds the magnitude of a pitch change seen outside combat (larger than the tolerance). */
-    void add(double magnitude) {
+    public void add(double magnitude) {
         samples[next] = magnitude;
         next = (next + 1) % CAPACITY;
         if (count < CAPACITY) {
@@ -71,7 +71,7 @@ final class MouseStep {
      * once they are gone. Keeps the old step if nothing fits, so a period of smoothed camera movement does not erase
      * it.
      */
-    void update() {
+    public void update() {
         if (count < MIN_SAMPLES || addedSinceFit < CAPACITY / 4) {
             return;
         }

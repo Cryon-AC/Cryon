@@ -477,6 +477,12 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     knockbackDisplace.failures(CheckType.KNOCKBACK_DISPLACE_B),
                     knockbackDisplace.violations(CheckType.KNOCKBACK_DISPLACE_B),
                     knockbackDisplace.buffer(CheckType.KNOCKBACK_DISPLACE_B)));
+            sender.sendMessage(ChatColor.GRAY + String.format(" KnockbackDisplaceC (flick not whole mouse steps of "
+                            + "%.5f deg) %d added angles, %d failed / %d flags (buffer %.2f)",
+                    knockbackDisplace.mouseStep(), knockbackDisplace.addedAngles(),
+                    knockbackDisplace.failures(CheckType.KNOCKBACK_DISPLACE_C),
+                    knockbackDisplace.violations(CheckType.KNOCKBACK_DISPLACE_C),
+                    knockbackDisplace.buffer(CheckType.KNOCKBACK_DISPLACE_C)));
         }
         FastBreakChecks fastBreak = session.fastBreakChecks();
         if (fastBreak != null) {

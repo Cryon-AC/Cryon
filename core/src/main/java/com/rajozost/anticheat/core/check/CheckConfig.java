@@ -106,6 +106,13 @@ public final class CheckConfig {
     public static final CheckSettings KNOCKBACK_DISPLACE_B_SETTINGS = new CheckSettings(true, false, 2.5D, 0.05D, 38.0D);
 
     /**
+     * KnockbackDisplaceC: a returned flick (held up to 10 ticks) whose turns are not whole mouse steps; margin is the
+     * smallest flick in degrees. Legit flicks are always whole steps, so it alerts. See
+     * {@code docs/checks/knockback-displace.md}.
+     */
+    public static final CheckSettings KNOCKBACK_DISPLACE_C_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 15.0D);
+
+    /**
      * SpeedA and SpeedB judge every calm client tick: decay is per passed tick, margin is the blocks beyond the vanilla
      * input (A) or off the key directions (B) that still pass. See {@code docs/checks/speed.md}.
      */
@@ -172,6 +179,8 @@ public final class CheckConfig {
                 return KNOCKBACK_DISPLACE_A_SETTINGS;
             case KNOCKBACK_DISPLACE_B:
                 return KNOCKBACK_DISPLACE_B_SETTINGS;
+            case KNOCKBACK_DISPLACE_C:
+                return KNOCKBACK_DISPLACE_C_SETTINGS;
             case FASTBREAK_A:
                 return FASTBREAK_A_SETTINGS;
             case SPEED_A:
