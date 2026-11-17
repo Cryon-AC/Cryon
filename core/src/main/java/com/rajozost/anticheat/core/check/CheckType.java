@@ -128,7 +128,11 @@ public enum CheckType {
     /** A rotation or held-item slot sent again unchanged; the 1.8.9 client sends both only when they change. */
     BADPACKETS_D("BadPackets", "D", "rotation or held slot sent again unchanged"),
     /** 21+ movement packets in a row without a position; the 1.8.9 client sends one at least every 20 ticks. */
-    BADPACKETS_E("BadPackets", "E", "movement packets without a position for over 20 ticks");
+    BADPACKETS_E("BadPackets", "E", "movement packets without a position for over 20 ticks"),
+    /** A sent position whose box overlaps a solid full cube that the box at the last sent position did not (Phase). */
+    PHASE_A("Phase", "A", "moved into a solid block"),
+    /** One tick's move that every 1.8.9 path (y, x, z or a step) takes through a solid full cube (VClip/HClip). */
+    PHASE_B("Phase", "B", "moved through a solid block");
 
     private final String family;
     private final String letter;

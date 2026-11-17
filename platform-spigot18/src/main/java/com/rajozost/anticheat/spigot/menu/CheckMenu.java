@@ -207,6 +207,7 @@ public final class CheckMenu implements Listener {
             new Category("Movement", Material.LEATHER_BOOTS, 0, "Bevægelse mod vanilla-fysikken.", 21,
                     new Tile("Fly", Material.FEATHER, 0, null),
                     new Tile("Step", Material.WOOD_STAIRS, 0, null),
+                    new Tile("Phase", Material.OBSIDIAN, 0, null),
                     new Tile("Speed", Material.DIAMOND_BOOTS, 0, null),
                     new Tile("NoSlow", Material.COOKED_BEEF, 0, null),
                     new Tile("InventoryWalk", Material.CHEST, 0, null)),
@@ -1200,6 +1201,7 @@ public final class CheckMenu implements Listener {
         FAMILY_TEXT.put("KnockbackDisplace", "Drejer yaw væk lige omkring slaget for at styre knockback.");
         FAMILY_TEXT.put("Criticals", "Kritiske slag uden et rigtigt fald: falske pakker, langsom timer eller lag.");
         FAMILY_TEXT.put("FastBreak", "Bryder blokke hurtigere end hårdhed og værktøj tillader.");
+        FAMILY_TEXT.put("Phase", "Går ind i eller igennem hele blokke (Phase, NoClip, VClip, HClip).");
         FAMILY_TEXT.put("Step", "Går op eller ned ad blokke hurtigere end på jorden muligt.");
         FAMILY_TEXT.put("Scaffold", "Klikker på blokke, den ikke kan se, ikke kigger på eller ikke kan nå.");
         FAMILY_TEXT.put("FastPlace", "Placerer blokke hurtigere eller flere ad gangen end en 1.8.9-klient kan.");
@@ -1253,6 +1255,8 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.CRITICALS_D, "Slag sendt, mens bevægelsen blev holdt tilbage i luften.");
         CHECK_TEXT.put(CheckType.FASTBREAK_A, "Brød en blok hurtigere end hårdhed og værktøj tillader.");
         CHECK_TEXT.put(CheckType.FASTPLACE_A, "Klikkede på blokke hvert tick mange gange i træk (holdt knap: hvert 4.).");
+        CHECK_TEXT.put(CheckType.PHASE_A, "Gik ind i en hel blok, den ikke stod i før (vanilla-kollision stopper altid).");
+        CHECK_TEXT.put(CheckType.PHASE_B, "Kom igennem en hel blok på ét tick, som ingen 1.8.9-bevægelse kan.");
         CHECK_TEXT.put(CheckType.STEP_A, "Steg mere end 0,6 blok på ét tick uden at forlade jorden.");
         CHECK_TEXT.put(CheckType.STEP_B, "Sank hurtigere end tyngdekraften på ét tick uden at forlade jorden.");
         CHECK_TEXT.put(CheckType.SCAFFOLD_A, "Klikkede på en blokside, øjnene var bag ved.");

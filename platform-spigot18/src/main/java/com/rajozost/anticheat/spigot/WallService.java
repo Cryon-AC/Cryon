@@ -3,6 +3,7 @@ package com.rajozost.anticheat.spigot;
 import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
 import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
 import com.rajozost.anticheat.core.check.fly.FlyChecks;
+import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.speed.SpeedChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
@@ -71,6 +72,11 @@ final class WallService implements Listener {
     private final Location here = new Location(null, 0, 0, 0);
     /** A failed movement check holds the safe position this long (the client's ticks are judged a tick late). */
     private static final long SAFE_AFTER_FAIL_NANOS = 1_000_000_000L;
+    /**
+     * After leaving a bed the client stands where the server put it; positions from while it lay in bed (a box that
+     * may reach into the ceiling) are not judged by Phase for this long.
+     */
+    private static final long BED_GRACE_NANOS = 2_000_000_000L;
 
     WallService(JavaPlugin plugin, SessionRegistry sessions, PlayerObstacles obstacles) {
         this.plugin = plugin;
@@ -118,6 +124,18 @@ final class WallService implements Listener {
                     || (noSlow != null && noSlow.hasQueued()) || (speed != null && speed.hasQueued())
                     || (fly != null && fly.hasQueued())) {
                 drainMotion(session, online, velocity, keepSprint, noSlow, speed, fly, now);
+            }
+            PhaseChecks phase = session.phaseChecks();
+            if (phase != null && online != null && online.isSleeping()) {
+                session.markBed(now);
+            }
+            if (phase != null && phase.hasQueued()) {
+                long bed = session.bedNanos();
+                boolean frozen = online == null || (bed != Long.MIN_VALUE && now - bed < BED_GRACE_NANOS);
+                if (!frozen) {
+                    view.use(online.getWorld(), session.blockSync(), now);
+                }
+                phase.drain(view, frozen);
             }
             if (speed != null && online != null) {
                 // After the drain: this tick's movement failures are known before the safe position may move on.

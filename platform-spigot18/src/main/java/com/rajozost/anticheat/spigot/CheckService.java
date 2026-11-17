@@ -23,6 +23,7 @@ import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChec
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.fly.FlyChecks;
+import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
@@ -196,12 +197,13 @@ public final class CheckService implements ViolationSink {
      * timing, which a very steady human clicker could match; Scaffold has not been measured on any trace yet; BlinkD
      * is new and judges short stalls, where lossy connections live (not live-tested yet); FakeLagC is new (not
      * live-tested yet); KnockbackDisplaceC is new (not live-tested yet); KillAuraE and BadPacketsC/D/E are new and
-     * exact, but no cheat trace has them yet and they are not live-tested.
+     * exact, but no cheat trace has them yet and they are not live-tested; Phase is new (traces carry no
+     * blocks, so only live play can measure it; setback stays on).
      */
     private static final Set<CheckType> NO_BAN = EnumSet.of(CheckType.FASTPLACE_A, CheckType.SCAFFOLD_A,
             CheckType.SCAFFOLD_B, CheckType.SCAFFOLD_C, CheckType.BLINK_D, CheckType.FAKELAG_C,
             CheckType.KNOCKBACK_DISPLACE_C, CheckType.KILLAURA_E, CheckType.BADPACKETS_C, CheckType.BADPACKETS_D,
-            CheckType.BADPACKETS_E);
+            CheckType.BADPACKETS_E, CheckType.PHASE_A, CheckType.PHASE_B);
 
     void load() {
         plugin.saveDefaultConfig();
@@ -853,6 +855,10 @@ public final class CheckService implements ViolationSink {
         session.setFlyChecks(fly);
         session.context().addTickListener(fly);
         session.context().addMotionListener(fly);
+        // Judged on the main thread by WallService, which reads the full cubes the client had settled on.
+        PhaseChecks phase = new PhaseChecks(this::config, sink);
+        session.setPhaseChecks(phase);
+        session.context().addTickListener(phase);
         // Order of keep-alive answers against transactions; O(1) per keep-alive answer.
         PingSpoofChecks pingSpoof = new PingSpoofChecks(this::config, sink);
         session.setPingSpoofChecks(pingSpoof);

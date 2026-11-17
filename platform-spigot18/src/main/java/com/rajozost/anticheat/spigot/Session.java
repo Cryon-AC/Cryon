@@ -25,6 +25,7 @@ import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChec
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.fly.FlyChecks;
+import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
@@ -94,6 +95,9 @@ public final class Session {
     private volatile FastPlaceChecks fastPlaceChecks;
     private volatile ScaffoldChecks scaffoldChecks;
     private volatile FlyChecks flyChecks;
+    private volatile PhaseChecks phaseChecks;
+    /** When the player was last seen in bed (main thread), see {@link #markBed}. */
+    private long bedNanos = Long.MIN_VALUE;
     private volatile PingSpoofChecks pingSpoofChecks;
     private volatile BadPacketsChecks badPacketsChecks;
     /** When the server last let the player fly (main thread), see {@link #markFlight}. */
@@ -426,6 +430,24 @@ public final class Session {
 
     void setFlyChecks(FlyChecks checks) {
         this.flyChecks = checks;
+    }
+
+    /** PhaseA/PhaseB on this connection (judged on the main thread), or null when the client is not native 1.8. */
+    public PhaseChecks phaseChecks() {
+        return phaseChecks;
+    }
+
+    void setPhaseChecks(PhaseChecks checks) {
+        this.phaseChecks = checks;
+    }
+
+    /** Main thread: the player was in bed at {@code nanos} (the client puts itself on the bed, not by a move). */
+    void markBed(long nanos) {
+        bedNanos = nanos;
+    }
+
+    long bedNanos() {
+        return bedNanos;
     }
 
     /** PingSpoofA/B on this connection, or null when the client is not a native 1.8 client. */

@@ -632,6 +632,32 @@ checks:
     mitigate: false
     ban-vl: 0
     ban-weight: 0
+  # Phase: 1.8.9 moveEntity clips every move against the blocks the box does not already overlap, so the client's own
+  # movement can never enter a full cube. PhaseA fails a sent position whose box overlaps a full cube (stone, glass,
+  # wool, barrier, ...) that the box at the last sent position did not overlap; PhaseB fails one tick's move that every
+  # 1.8.9 path (y, x, z, or a step up to 0.6) takes through a full cube neither end touches (VClip, HClip). Only blocks
+  # the client had certainly received count. Not judged while riding, dead, in spectator or in bed. A failure adds 2.5,
+  # so with threshold 2.5 every failure is confirmed and sets the player back; `margin` (PhaseA) is blocks of depth
+  # that still pass. New check:
+  # no ban (ban-vl 0) until live play has measured it. See docs/checks/phase.md.
+  PhaseA:  # moved into a solid block
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: true
+    ban-vl: 0
+    ban-weight: 0
+  PhaseB:  # moved through a solid block
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: true
+    ban-vl: 0
+    ban-weight: 0
   # PingSpoofA: the 1.8.9 client answers a keep-alive the moment it reads it, before any transaction written after it,
   # so a keep-alive answered after such a transaction was held back on purpose (ping spoof). Exact order, no timing:
   # a failure adds 1-2, an answer in order removes `decay`. `margin` is unused. See docs/checks/pingspoof.md.
