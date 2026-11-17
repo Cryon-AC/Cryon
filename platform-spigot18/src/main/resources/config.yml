@@ -863,6 +863,10 @@ mitigation:
   # Set a player back to its last safe position (on the ground, no movement check failed for 1 s) when a movement
   # check (`mitigate: true`) confirms cheating. Players with anticheat.bypass are never set back.
   setback: true
+  # Blink: on every BlinkB, BlinkC or BlinkD failure (with `mitigate: true`), teleport the player back to where it
+  # stood when the held stall began, so a blink moves it nowhere. BlinkA (log only) never does. Not after a server
+  # teleport, respawn or world change since the blink began. Players with anticheat.bypass are never set back.
+  blink-setback: true
 
 anti-esp:
   # Rewrites what each client is told about OTHER players (never mobs, never the player itself), so ESP, Nametags

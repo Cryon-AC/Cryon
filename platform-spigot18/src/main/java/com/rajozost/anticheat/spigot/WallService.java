@@ -72,6 +72,8 @@ final class WallService implements Listener {
     private BukkitTask task;
     /** Main thread scratch for {@link #guard}. */
     private final Location here = new Location(null, 0, 0, 0);
+    /** Main thread: the target of a Blink setback (Bukkit copies it on teleport). */
+    private final Location back = new Location(null, 0, 0, 0);
     /** A failed movement check holds the safe position this long (the client's ticks are judged a tick late). */
     private static final long SAFE_AFTER_FAIL_NANOS = 1_000_000_000L;
     /**
@@ -211,6 +213,20 @@ final class WallService implements Listener {
      */
     @SuppressWarnings("deprecation") // isOnGround is the client's claim; FlyB fails a spoofed one, which holds the position
     private void guard(Session session, Player player, long now) {
+        if (session.takeBlinkSetback(player.getWorld(), back)) {
+            if (!player.isDead() && !player.isInsideVehicle()
+                    && !player.hasPermission(CheckService.BYPASS_PERMISSION)) {
+                session.takeSetback(); // the usual setback would only reach where the blink ended
+                player.getLocation(here);
+                back.setYaw(here.getYaw());
+                back.setPitch(here.getPitch());
+                player.setFallDistance(0.0F);
+                player.teleport(back, PlayerTeleportEvent.TeleportCause.UNKNOWN);
+                session.setSafe(back.getWorld(), back.getX(), back.getY(), back.getZ());
+                session.countSetback();
+                return;
+            }
+        }
         if (session.takeSetback()) {
             Location to = new Location(null, 0, 0, 0);
             if (!player.isDead() && !player.isInsideVehicle() && session.safe(player.getWorld(), to)

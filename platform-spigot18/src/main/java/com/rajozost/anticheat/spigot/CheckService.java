@@ -114,6 +114,7 @@ public final class CheckService implements ViolationSink {
     private volatile int cpsCapLimit = DEFAULT_CPS_CAP;
     private volatile long cancelHitsNanos = TimeUnit.MILLISECONDS.toNanos(DEFAULT_CANCEL_HITS_MS);
     private volatile boolean setback = true;
+    private volatile boolean blinkSetback = true;
     private volatile Punishments punishments = Punishments.defaults();
     private volatile boolean swordBlockFix = true;
     private volatile String banCommand = DEFAULT_BAN_COMMAND;
@@ -309,6 +310,7 @@ public final class CheckService implements ViolationSink {
         cancelHitsNanos = TimeUnit.MILLISECONDS.toNanos(Math.max(0L, file.getLong("mitigation.cancel-hits-ms",
                 DEFAULT_CANCEL_HITS_MS)));
         setback = file.getBoolean("mitigation.setback", true);
+        blinkSetback = file.getBoolean("mitigation.blink-setback", true);
         cpsCap = file.getBoolean("mitigation.cps-cap", false);
         cpsCapLimit = clampCps(file.getInt("mitigation.cps-cap-limit", DEFAULT_CPS_CAP));
         alertCooldownNanos = TimeUnit.MILLISECONDS.toNanos(Math.max(0L, file.getLong("alerts.cooldown-ms", 0L)));
@@ -554,6 +556,18 @@ public final class CheckService implements ViolationSink {
         plugin.getLogger().info(actor + " set setback " + (value ? "on" : "off"));
     }
 
+    /** Set a player back to where a blink began on every failed Blink check (BlinkB/C/D; BlinkA is log only). */
+    public boolean blinkSetback() {
+        return blinkSetback;
+    }
+
+    public void setBlinkSetback(boolean value, String actor) {
+        plugin.getConfig().set("mitigation.blink-setback", value);
+        save();
+        blinkSetback = value;
+        plugin.getLogger().info(actor + " set blink-setback " + (value ? "on" : "off"));
+    }
+
     public Punishments punishments() {
         return punishments;
     }
@@ -795,6 +809,7 @@ public final class CheckService implements ViolationSink {
         session.context().addTransactionListener(lag);
         session.context().addKeepAliveListener(lag);
         session.context().addMotionListener(lag);
+        session.context().addTickListener(session::trackTick);
         // Judged on the main thread by WallService, which may read blocks.
         WallChecks walls = new WallChecks(this::config, sink, session.camera());
         session.setWallChecks(walls);
@@ -1047,12 +1062,19 @@ public final class CheckService implements ViolationSink {
         if (kind == Punishments.Kind.SETBACK) {
             session.markMoveFail(now);
         }
+        // Blink: every failure (each one already passed BlinkB's proof or BlinkC/D's repeated length) sends the player
+        // back to where the held stall began, so the blink gains nothing. The usual setback would only reach the last
+        // safe position, which the burst of held ticks has already moved on to.
+        boolean blinkBack = blinkSetback && v.check.family().equals("Blink") && punishments.mitigate(v.check);
+        if (blinkBack) {
+            session.requestBlinkSetback();
+        }
         if (v.confirmed) {
             Punishments p = punishments;
             if (p.mitigate(v.check)) {
                 if (kind == Punishments.Kind.HITS && cancelHits) {
                     session.cancelHitsUntil(now + cancelHitsNanos);
-                } else if (kind == Punishments.Kind.SETBACK && setback) {
+                } else if (kind == Punishments.Kind.SETBACK && setback && !blinkBack) {
                     session.requestSetback();
                 }
             }

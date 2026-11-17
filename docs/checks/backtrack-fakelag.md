@@ -382,6 +382,16 @@ blink that BlinkB fails is not also judged by BlinkA.
 150 ms of proven silence or in the burst that ends it: the client held it back. A frozen game sends no attacks, so a
 legit player loses at most the first click after a long freeze.
 
+**Blink setback (2026-11-17).** With `mitigation.blink-setback` on (default; menu: Indstillinger, "Teleport tilbage
+ved Blink"), every BlinkB, BlinkC or BlinkD failure (`mitigate: true`) teleports the player back to where it stood
+after the last tick before the held stall, so the blink moves it nowhere. The usual setback cannot do this: the
+failure is judged when the burst ends, and by then the held ticks have moved the last safe position to the blink's
+end. The network thread remembers the position before every stall of 150 ms or more (O(1) per tick, no allocation);
+the main thread teleports on its next tick, not after a server teleport, respawn or world change since the stall
+began, never for players with `anticheat.bypass`. Every failure, not only confirmed ones: each already needs BlinkB's
+proof or 6 (BlinkD) / 3 (BlinkC) equal stalls in a row, and freezes, tab-outs and lag do not fail them (see BlinkD).
+BlinkA is log only and never sets back.
+
 **Lagged hits (no flag).** With `mitigation.cancel-lagged-hits` on (default off), an attack is dropped when the
 player's BacktrackA, BacktrackB, FakeLagA or FakeLagB is confirmed (buffer at or above its threshold: a hold failed in
 roughly the last minute) and the client is holding packets right now: its oldest unanswered transaction is more than
