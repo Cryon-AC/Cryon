@@ -256,6 +256,7 @@ class CorpusTest {
             ctx.addTransactionListener(badPackets);
             ctx.addTickListener(badPackets);
             ctx.addFlagListener(badPackets);
+            ctx.addItemUseListener(badPackets);
             ctx.addFishListener(autoFish);
             ctx.addTransactionListener(autoFish);
             ctx.addTickListener(autoFish);
@@ -407,6 +408,8 @@ class CorpusTest {
         assertEquals(0, killAura.failures(CheckType.KILLAURA_E), "KillAuraE failed a trace");
         assertEquals(0, autoFish.failures(), "AutoFishA failed a trace");
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_F), "BadPacketsF failed a trace");
+        assertEquals(0, badPackets.failures(CheckType.BADPACKETS_G), "BadPacketsG failed a trace");
+        assertEquals(0, badPackets.failures(CheckType.BADPACKETS_H), "BadPacketsH failed a trace");
         if (!expected.contains("Timer")) {
             assertEquals(0, timer.failedTicks(CheckType.TIMER_A), "TimerA failed a tick without timer");
             assertEquals(0, timer.failedTicks(CheckType.TIMER_B), "TimerB failed a tick without timer");

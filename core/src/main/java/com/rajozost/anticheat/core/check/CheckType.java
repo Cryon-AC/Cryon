@@ -144,7 +144,11 @@ public enum CheckType {
     /** A fishing rod reeled in within a tick of the client hearing the bite, again and again (AutoFish). */
     AUTOFISH_A("AutoFish", "A", "reeled in faster than a human reacts to a bite"),
     /** The position is not one the 1.8.9 movement code can reach with any input (wrong movement). */
-    PREDICTION_A("Prediction", "A", "moved where no 1.8.9 input leads");
+    PREDICTION_A("Prediction", "A", "moved where no 1.8.9 input leads"),
+    /** Still sprinting a tick after it started blocking with a sword; 1.8.9 stops sprint while using an item. */
+    BADPACKETS_G("BadPackets", "G", "kept sprinting while blocking with a sword"),
+    /** Attacked, swung, dug or clicked the world while a window was proven open (inventory KillAura). */
+    BADPACKETS_H("BadPackets", "H", "attacked or clicked the world with a window open");
 
     private final String family;
     private final String letter;

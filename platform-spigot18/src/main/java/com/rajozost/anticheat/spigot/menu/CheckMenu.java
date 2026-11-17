@@ -1286,6 +1286,8 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.BLOCKHIT_A, "Holdt pakker tilbage mens den blokerede og blev slået, slap og slog i burstet.");
         CHECK_TEXT.put(CheckType.WTAP_A, "Stoppede sprint højst et tick efter slaget og startede igen næste tick, 7 af 10 gange.");
         CHECK_TEXT.put(CheckType.BADPACKETS_F, "To sprint- eller to sneak-pakker i samme tick (NoStop).");
+        CHECK_TEXT.put(CheckType.BADPACKETS_G, "Blev ved med at sprinte, mens den blokerede med sværdet (NoSlow).");
+        CHECK_TEXT.put(CheckType.BADPACKETS_H, "Slog, svingede, gravede eller klikkede med et vindue åbent (inventory-aura).");
         CHECK_TEXT.put(CheckType.SPEED_C, "Bevægede sig med sprintfart, mens klienten sagde, den ikke sprintede (NoStop).");
         CHECK_TEXT.put(CheckType.AUTOFISH_A, "Hev stangen ind højst et tick efter biddet, tre gange i træk.");
         CHECK_TEXT.put(CheckType.BADPACKETS_E, "Over 20 bevægelsespakker i træk uden position (Freecam).");

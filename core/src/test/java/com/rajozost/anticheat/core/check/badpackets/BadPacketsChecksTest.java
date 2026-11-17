@@ -27,6 +27,7 @@ class BadPacketsChecksTest {
         player.addTransactionListener(checks);
         player.addTickListener(checks);
         player.addFlagListener(checks);
+        player.addItemUseListener(checks);
     }
 
     private void send(int from, int to) {
@@ -225,5 +226,100 @@ class BadPacketsChecksTest {
         player.clientEntityAction(0, ConnectionEvents.ACTION_START_SPRINTING);
         tick(true, false, 0F, 0F);
         assertEquals(1, checks.failures(CheckType.BADPACKETS_F));
+    }
+
+    private void block() {
+        player.traceItemUse(0, ConnectionEvents.USE_BLOCK);
+        player.clientBlockPlace(0, ConnectionEvents.PLACE_FACE_USE_ITEM);
+    }
+
+    @Test
+    void blockingStopsSprintInItsTickPassesG() {
+        player.clientEntityAction(0, ConnectionEvents.ACTION_START_SPRINTING);
+        tick(true, true, 0F, 0F);
+        block();
+        player.clientEntityAction(0, ConnectionEvents.ACTION_STOP_SPRINTING);
+        tick(true, false, 0F, 0F);
+        tick(true, false, 0F, 0F);
+        player.clientDigging(0, ConnectionEvents.DIG_RELEASE_USE_ITEM);
+        player.clientEntityAction(0, ConnectionEvents.ACTION_START_SPRINTING);
+        tick(true, false, 0F, 0F);
+        tick(true, false, 0F, 0F);
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_G));
+        assertEquals(2, checks.judgedBlockTicks());
+    }
+
+    @Test
+    void slotChangeEndsBlockSilentlyPassesG() {
+        tick(true, true, 0F, 0F);
+        block();
+        tick(true, false, 0F, 0F);
+        // Scrolling away ends the use in the client's tick; its C09 is sent at the start of the next one.
+        player.clientEntityAction(0, ConnectionEvents.ACTION_START_SPRINTING);
+        tick(true, false, 0F, 0F);
+        player.clientHeldItemChange(0, 3);
+        tick(true, false, 0F, 0F);
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_G));
+    }
+
+    @Test
+    void sprintKeptWhileBlockingFailsGOncePerBlock() {
+        player.clientEntityAction(0, ConnectionEvents.ACTION_START_SPRINTING);
+        tick(true, true, 0F, 0F);
+        block();
+        for (int i = 0; i < 10; i++) {
+            tick(true, false, 0F, 0F);
+        }
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_G));
+        player.clientDigging(0, ConnectionEvents.DIG_RELEASE_USE_ITEM);
+        tick(true, false, 0F, 0F);
+        block();
+        tick(true, false, 0F, 0F);
+        tick(true, false, 0F, 0F);
+        assertEquals(2, checks.failures(CheckType.BADPACKETS_G));
+    }
+
+    @Test
+    void attackWithInventoryOpenFailsH() {
+        tick(true, true, 0F, 0F);
+        player.clientSwing(0);
+        player.clientAttack(0, 5);
+        player.clientStatus(0, ConnectionEvents.STATUS_OPEN_INVENTORY);
+        tick(true, false, 0F, 0F);
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_H));
+        player.clientSwing(0);
+        player.clientAttack(0, 5);
+        tick(true, false, 0F, 0F);
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_H));
+        // Not again until the window is proven open again.
+        player.clientSwing(0);
+        tick(true, false, 0F, 0F);
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_H));
+        player.clientWindowClick(0, 0, 36, 0, 0);
+        player.clientSwing(0);
+        tick(true, false, 0F, 0F);
+        assertEquals(2, checks.failures(CheckType.BADPACKETS_H));
+        player.clientCloseWindow(0, 0);
+        player.clientSwing(0);
+        tick(true, false, 0F, 0F);
+        assertEquals(2, checks.failures(CheckType.BADPACKETS_H));
+    }
+
+    @Test
+    void clickInFlightAfterServerCloseDoesNotProveH() {
+        player.serverOpenWindow(0, 3);
+        player.serverTransaction(0, 0, (short) -1, false);
+        player.clientTransaction(0, 0, (short) -1, true);
+        player.clientWindowClick(0, 3, 0, 0, 0);
+        tick(true, true, 0F, 0F);
+        // The server closes the chest; a click sent before the client processed that arrives after it.
+        player.serverCloseWindow(0, 3);
+        player.serverTransaction(0, 0, (short) -2, false);
+        player.clientWindowClick(0, 3, 1, 0, 0);
+        player.clientTransaction(0, 0, (short) -2, true);
+        player.clientSwing(0);
+        player.clientAttack(0, 5);
+        tick(true, false, 0F, 0F);
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_H));
     }
 }
