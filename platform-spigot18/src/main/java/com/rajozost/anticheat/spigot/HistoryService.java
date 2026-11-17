@@ -85,13 +85,13 @@ public final class HistoryService {
         return TimeUnit.MILLISECONDS.toDays(retentionMillis);
     }
 
-    /** Any thread. */
-    void record(Violation v) {
+    /** Any thread. {@code note} (severity, connection, rating) goes before the evidence; {@code rating} in percent. */
+    void record(Violation v, String note, int rating) {
         if (enabled && pending.incrementAndGet() <= PENDING_MAX) {
             long now = System.currentTimeMillis();
             run(() -> {
                 pending.decrementAndGet();
-                store.record(v, now);
+                store.record(v, now, note, rating);
             });
         } else if (enabled) {
             pending.decrementAndGet();

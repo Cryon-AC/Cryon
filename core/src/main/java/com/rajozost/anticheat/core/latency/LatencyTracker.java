@@ -43,6 +43,20 @@ public final class LatencyTracker {
     private long anomalyCount;
     private boolean overflowed;
 
+    // Connection quality for the cheat rating (display and weighting only, never a verdict). O(1) per answer.
+    /** A round trip this far above the smoothed one (at least) is a lag spike: a stall, a retransmit or a burst. */
+    static final long SPIKE_MIN_NANOS = 75_000_000L;
+    /** Answers within this of the previous spike belong to the same spike (a stall answers many at once). */
+    static final long SPIKE_EPISODE_NANOS = 1_000_000_000L;
+    /** {@link #recentSpikes} halves every minute. */
+    static final double SPIKE_HALF_LIFE_NANOS = 60e9;
+    private long smoothedRtt = -1;
+    private long jitter;
+    private double spikeScore;
+    private long spikeScoreNanos;
+    private long lastSpikeNanos;
+    private boolean spiked;
+
     // Keep-alives written and not yet answered: the server's own and the anti-cheat's probes, oldest first.
     private static final int KEEPALIVE_CAPACITY = 64;
     private final long[] keepAliveIds = new long[KEEPALIVE_CAPACITY];
@@ -128,7 +142,30 @@ public final class LatencyTracker {
             rttCount++;
         }
         rttSamples++;
+        updateLink(lastRttNanos, nanos);
         return skipped;
+    }
+
+    /** RFC 6298-style smoothed round trip and mean deviation, plus lag spike episodes. No allocation. */
+    private void updateLink(long rtt, long nanos) {
+        if (smoothedRtt < 0) {
+            smoothedRtt = rtt;
+            jitter = rtt / 2;
+            return;
+        }
+        long base = smoothedRtt;
+        if (rtt - base > Math.max(SPIKE_MIN_NANOS, base / 2)) {
+            if (!spiked || nanos - lastSpikeNanos > SPIKE_EPISODE_NANOS) {
+                spikeScore = recentSpikes(nanos) + 1.0D;
+                spikeScoreNanos = nanos;
+            }
+            spiked = true;
+            lastSpikeNanos = nanos;
+            // A spike does not move the baseline much: the next calm answers show the real connection again.
+            rtt = base + Math.max(SPIKE_MIN_NANOS, base / 2);
+        }
+        jitter += (Math.abs(rtt - base) - jitter) / 4;
+        smoothedRtt = base + (rtt - base) / 8;
     }
 
     public void onKeepAliveSent(long id, long nanos) {
@@ -242,6 +279,39 @@ public final class LatencyTracker {
             }
         }
         return min;
+    }
+
+    /** Smoothed transaction round trip (spikes clipped), or -1 without samples. */
+    public long smoothedRttNanos() {
+        return smoothedRtt;
+    }
+
+    /** Mean deviation of the round trip (jitter), 0 without samples. */
+    public long jitterNanos() {
+        return jitter;
+    }
+
+    /** Lag spike episodes, halved every minute: about the spikes of the last one to two minutes. */
+    public double recentSpikes(long now) {
+        if (!spiked || spikeScore == 0.0D) {
+            return 0.0D;
+        }
+        long dt = Math.max(0L, now - spikeScoreNanos);
+        return spikeScore * Math.pow(0.5D, dt / SPIKE_HALF_LIFE_NANOS);
+    }
+
+    /** True if the last lag spike ended within {@code windowNanos}. */
+    public boolean spikedWithin(long now, long windowNanos) {
+        return spiked && now - lastSpikeNanos <= windowNanos;
+    }
+
+    /**
+     * True if an own transaction has waited clearly longer than the connection's usual round trip: the client (or its
+     * connection) is not answering right now.
+     */
+    public boolean stalled(long now) {
+        long base = smoothedRtt < 0 ? 0L : smoothedRtt;
+        return oldestPendingAgeNanos(now) > base + Math.max(SPIKE_MIN_NANOS * 2, base / 2);
     }
 
     public long anomalyCount() {

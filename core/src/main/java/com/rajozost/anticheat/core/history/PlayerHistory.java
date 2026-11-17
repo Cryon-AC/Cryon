@@ -22,7 +22,9 @@ public final class PlayerHistory {
     /** Pseudo check ID of a ban entry. */
     public static final String BAN = "BAN";
     static final int MAGIC = 0x41434849; // "ACHI"
-    static final int VERSION = 1;
+    static final int VERSION = 2;
+    /** Version 1 files (no cheat rating) are still read. */
+    static final int VERSION_NO_RATING = 1;
     private static final int DETAIL_MAX = 128;
 
     /** Totals of one check for this player. */
@@ -80,6 +82,12 @@ public final class PlayerHistory {
     long failed;
     long confirmed;
     int bans;
+    /** Highest cheat rating (percent) at any flag, when it was reached, and the rating at the last flag. */
+    int peakRating;
+    long peakRatingMillis;
+    int lastRating;
+    /** Format version this was read from (rest of the file follows it); {@link #VERSION} for a new one. */
+    private int fileVersion = VERSION;
     private final Map<String, CheckStat> checks = new LinkedHashMap<>();
     private final Entry[] recent = new Entry[RECENT];
     private int head; // next write index
@@ -92,7 +100,20 @@ public final class PlayerHistory {
 
     void record(long millis, String name, String check, int count, boolean confirmed, double magnitude, int pingMs,
                 String detail) {
+        record(millis, name, check, count, confirmed, magnitude, pingMs, detail, -1);
+    }
+
+    /** As above, with the cheat rating (percent) after this flag, or -1 if unknown. */
+    void record(long millis, String name, String check, int count, boolean confirmed, double magnitude, int pingMs,
+                String detail, int rating) {
         touch(millis, name);
+        if (rating >= 0) {
+            lastRating = rating;
+            if (rating >= peakRating) {
+                peakRating = rating;
+                peakRatingMillis = millis;
+            }
+        }
         failed++;
         CheckStat stat = checks.get(check);
         if (stat == null) {
@@ -155,6 +176,20 @@ public final class PlayerHistory {
         return failed;
     }
 
+    /** Highest cheat rating in percent ever stored (0 if none). */
+    public int peakRating() {
+        return peakRating;
+    }
+
+    public long peakRatingMillis() {
+        return peakRatingMillis;
+    }
+
+    /** Cheat rating in percent at the last flag (0 if none). */
+    public int lastRating() {
+        return lastRating;
+    }
+
     public long confirmed() {
         return confirmed;
     }
@@ -187,6 +222,9 @@ public final class PlayerHistory {
         c.failed = failed;
         c.confirmed = confirmed;
         c.bans = bans;
+        c.peakRating = peakRating;
+        c.peakRatingMillis = peakRatingMillis;
+        c.lastRating = lastRating;
         for (Map.Entry<String, CheckStat> e : checks.entrySet()) {
             c.checks.put(e.getKey(), e.getValue().copy());
         }
@@ -221,6 +259,9 @@ public final class PlayerHistory {
             out.writeInt(e.pingMs);
             out.writeUTF(e.detail);
         }
+        out.writeByte(peakRating);
+        out.writeLong(peakRatingMillis);
+        out.writeByte(lastRating);
     }
 
     private void writeHeader(DataOutputStream out) throws IOException {
@@ -242,10 +283,11 @@ public final class PlayerHistory {
             throw new IOException("not a history file");
         }
         int version = in.readUnsignedByte();
-        if (version != VERSION) {
+        if (version != VERSION && version != VERSION_NO_RATING) {
             throw new IOException("unknown history version " + version);
         }
         PlayerHistory h = new PlayerHistory(new UUID(in.readLong(), in.readLong()), in.readUTF());
+        h.fileVersion = version;
         h.firstMillis = in.readLong();
         h.lastMillis = in.readLong();
         h.failed = in.readLong();
@@ -256,6 +298,7 @@ public final class PlayerHistory {
 
     static PlayerHistory read(DataInputStream in) throws IOException {
         PlayerHistory h = readHeader(in);
+        int version = h.fileVersion;
         int checks = in.readUnsignedShort();
         for (int i = 0; i < checks; i++) {
             String id = in.readUTF();
@@ -271,6 +314,11 @@ public final class PlayerHistory {
         for (int i = 0; i < entries; i++) {
             h.add(new Entry(in.readLong(), in.readUTF(), in.readInt(), in.readBoolean(), in.readFloat(), in.readInt(),
                     in.readUTF()));
+        }
+        if (version >= VERSION) {
+            h.peakRating = in.readUnsignedByte();
+            h.peakRatingMillis = in.readLong();
+            h.lastRating = in.readUnsignedByte();
         }
         return h;
     }

@@ -26,6 +26,11 @@ public final class HistoryText {
         out.add(ChatColor.GRAY + " I alt " + ChatColor.WHITE + h.failed() + ChatColor.GRAY + " fejlede, "
                 + ChatColor.RED + h.confirmed() + ChatColor.GRAY + " bekræftede"
                 + (h.bans() > 0 ? ", " + ChatColor.DARK_RED + h.bans() + " ban" + ChatColor.GRAY : ""));
+        if (h.peakRating() > 0) {
+            out.add(ChatColor.GRAY + " Snyd-vurdering ved sidste flag " + CheckService.ratingColor(h.lastRating())
+                    + h.lastRating() + "%" + ChatColor.GRAY + ", højeste " + CheckService.ratingColor(h.peakRating())
+                    + h.peakRating() + "%" + ChatColor.GRAY + " (" + date(h.peakRatingMillis()) + ")");
+        }
         out.add(ChatColor.GRAY + " Checks:");
         for (Map.Entry<String, PlayerHistory.CheckStat> e : h.checks()) {
             out.add("  " + stat(e.getKey(), e.getValue()));

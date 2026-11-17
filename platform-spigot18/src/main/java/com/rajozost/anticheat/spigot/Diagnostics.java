@@ -32,6 +32,8 @@ import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.history.PlayerHistory;
+import com.rajozost.anticheat.core.rating.CheatRating;
+import com.rajozost.anticheat.core.rating.LinkQuality;
 import com.rajozost.anticheat.replay.ConnectionEventsTee;
 import com.rajozost.anticheat.replay.TraceWriter;
 import com.rajozost.anticheat.spigot.menu.CheckMenu;
@@ -242,7 +244,16 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                         + ChatColor.GRAY + ".");
                 return;
             }
-            for (String line : HistoryText.lookup(h, shown, Bukkit.getPlayer(h.player) != null)) {
+            Player onlineNow = Bukkit.getPlayer(h.player);
+            List<String> lines = HistoryText.lookup(h, shown, onlineNow != null);
+            if (onlineNow != null) {
+                Session live = sessions.get(onlineNow.getUniqueId());
+                lines.add(1, ratingLine(h.player));
+                if (live != null) {
+                    lines.add(2, linkLine(live.context().latency()));
+                }
+            }
+            for (String line : lines) {
                 to.sendMessage(line);
             }
         };
@@ -290,6 +301,8 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                 + ms(lat.medianRttNanos()) + " ms, pending " + lat.pendingCount()
                 + ", anomalies " + lat.anomalyCount());
         sender.sendMessage(ChatColor.GRAY + " keep-alive RTT: " + ms(lat.lastKeepAliveRttNanos()) + " ms");
+        sender.sendMessage(ratingLine(ctx.uuid()));
+        sender.sendMessage(linkLine(lat));
         sender.sendMessage(ChatColor.GRAY + " client tick " + ctx.self().tick() + ", tracked players "
                 + ctx.entities().size() + ", pending teleports " + ctx.pendingTeleports()
                 + ", unanswered teleports " + ctx.unansweredTeleports()
@@ -707,6 +720,30 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         }
         traces.clear();
         traceStats.clear();
+    }
+
+    /** The live cheat rating: percent, verdict and the families behind it. Any thread. */
+    String ratingLine(UUID player) {
+        CheatRating r = checks.cheatRating(player);
+        long now = System.nanoTime();
+        long halfLife = checks.ratingHalfLifeNanos();
+        int p = r == null ? 0 : r.percent(now, halfLife);
+        String reasons = r == null ? "" : r.breakdown(now, halfLife);
+        return ChatColor.GRAY + " Snyd-vurdering nu: " + CheckService.ratingColor(p) + p + "% " + ChatColor.GRAY + "("
+                + CheatRating.verdict(p) + ")" + (reasons.isEmpty() ? "" : ": " + ChatColor.WHITE + reasons)
+                + (r == null || r.peak() <= p ? "" : ChatColor.DARK_GRAY + ", højeste " + r.peak() + "%");
+    }
+
+    /** The connection as the rating sees it: lagging now or unstable, round trip, jitter and recent spikes. */
+    static String linkLine(LatencyTracker lat) {
+        long now = System.nanoTime();
+        LinkQuality.State state = LinkQuality.state(lat, now);
+        ChatColor c = state == LinkQuality.State.STABLE ? ChatColor.GREEN : state == LinkQuality.State.LAGGING
+                ? ChatColor.RED : ChatColor.YELLOW;
+        return ChatColor.GRAY + " Forbindelse: " + c + state.label + ChatColor.GRAY + ", ping " + ms(
+                lat.smoothedRttNanos()) + " ms \u00b1" + ms(lat.jitterNanos()) + " ms, lag-spikes seneste 1-2 min "
+                + String.format(Locale.ROOT, "%.1f", lat.recentSpikes(now))
+                + ChatColor.DARK_GRAY + " (flag fra lag-følsomme checks vejer mindre på en ustabil forbindelse)";
     }
 
     private static String ms(long nanos) {

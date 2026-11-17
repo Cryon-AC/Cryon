@@ -713,6 +713,16 @@ alerts:
   # Every failed attack is always written to violations.log.
   cooldown-ms: 0
 
+# Cheat rating (snyd-vurdering): how sure the anti-cheat is that a player cheats, 0-100 %, for staff only. Shown in
+# every alert, in /ac info and /ac lookup, and written to violations.log and the history. Never used for punishment.
+# Each flag counts by how reliable its check is, how far beyond the limit it went (grænse/lav/middel/høj) and, for
+# checks that lag alone can trip (Blink, FakeLag, Velocity, KnockbackDelay, ...), how stable the connection is.
+rating:
+  # The rating's evidence halves this often without new flags.
+  half-life-minutes: 5
+  # Tell staff when a player's rating rises past 50 %, 80 % and 95 %.
+  alerts: true
+
 mitigation:
   # Drop an attack before the server processes it when even the nearest point of the target is beyond reach (the
   # same test as ReachB, judged when the attack arrives). No legitimate client can make such a hit, so this only

@@ -31,6 +31,10 @@ import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.punish.BanRules;
 import com.rajozost.anticheat.core.punish.BanTracker;
 import com.rajozost.anticheat.core.punish.Escalation;
+import com.rajozost.anticheat.core.latency.LatencyTracker;
+import com.rajozost.anticheat.core.rating.CheatRating;
+import com.rajozost.anticheat.core.rating.LinkQuality;
+import com.rajozost.anticheat.core.rating.Severity;
 import com.rajozost.anticheat.core.shield.ShieldOption;
 import com.rajozost.anticheat.core.shield.ShieldSettings;
 import org.bukkit.BanList;
@@ -55,6 +59,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -110,6 +115,12 @@ public final class CheckService implements ViolationSink {
     // Last alert per player, nanoTime per CheckType ordinal; dropped when the player leaves (forget).
     private final ConcurrentHashMap<UUID, long[]> lastAlert = new ConcurrentHashMap<>();
     private final Set<UUID> alertsMuted = ConcurrentHashMap.newKeySet();
+    /** Default for {@code rating.half-life-minutes}. */
+    static final double DEFAULT_RATING_HALF_LIFE_MINUTES = 5.0D;
+    /** Cheat rating per player (staff information only), kept across rejoins until it has decayed below 1 %. */
+    private final ConcurrentHashMap<UUID, CheatRating> ratings = new ConcurrentHashMap<>();
+    private volatile long ratingHalfLifeNanos = (long) (DEFAULT_RATING_HALF_LIFE_MINUTES * 60e9);
+    private volatile boolean ratingAlerts = true;
     /** violations.log lines waiting for the writer thread; beyond this a flood is dropped (counted), never queued. */
     static final int LOG_QUEUE_MAX = 4096;
     private final AtomicLong droppedLines = new AtomicLong();
@@ -279,6 +290,9 @@ public final class CheckService implements ViolationSink {
                 DEFAULT_CANCEL_HITS_MS)));
         setback = file.getBoolean("mitigation.setback", true);
         alertCooldownNanos = TimeUnit.MILLISECONDS.toNanos(Math.max(0L, file.getLong("alerts.cooldown-ms", 0L)));
+        ratingHalfLifeNanos = (long) (Math.max(0.5D, file.getDouble("rating.half-life-minutes",
+                DEFAULT_RATING_HALF_LIFE_MINUTES)) * 60e9);
+        ratingAlerts = file.getBoolean("rating.alerts", true);
         autoBan = file.getBoolean("punishment.auto-ban", false);
         cancelImpossibleHits = file.getBoolean("mitigation.cancel-impossible-hits", false);
         cancelLaggedHits = file.getBoolean("mitigation.cancel-lagged-hits", false);
@@ -788,8 +802,22 @@ public final class CheckService implements ViolationSink {
         if (!plugin.isEnabled()) {
             return;
         }
-        writeLog(v);
-        history.record(v);
+        // Rating first: the log, the history and the alert all show it. O(families), no blocking.
+        long now = System.nanoTime();
+        CheatRating rating = rating(v.player);
+        LatencyTracker lat = session == null ? null : session.context().latency();
+        boolean timer = v.check == CheckType.TIMER_A || v.check == CheckType.TIMER_B;
+        double speed = timer ? rating.timerSpeed(v.check, now) : 1.0D;
+        Severity severity = Severity.of(v.check, v.magnitude, v.confirmed, speed);
+        LinkQuality.State link = lat == null ? null : LinkQuality.state(lat, now);
+        double linkFactor = lat == null ? 1.0D : LinkQuality.factor(v.check, lat, now);
+        int percent = rating.record(v.check, v.confirmed, severity, linkFactor, now, ratingHalfLifeNanos);
+        int risen = rating.risenTier(percent);
+        String note = severity.label + (timer ? String.format(Locale.ROOT, " %.2fx", speed) : "")
+                + (link == null ? "" : ", net " + link.label) + (linkFactor < 1.0D
+                ? String.format(Locale.ROOT, " (vægt x%.2f)", linkFactor) : "") + ", vurdering " + percent + "%";
+        writeLog(v, note);
+        history.record(v, note, percent);
         if (session != null) {
             punish(session, v);
         }
@@ -797,22 +825,55 @@ public final class CheckService implements ViolationSink {
         if (v.confirmed) {
             confirmedCount.incrementAndGet(v.check.ordinal());
         }
+        if (risen > 0 && ratingAlerts) {
+            String reasons = rating.breakdown(now, ratingHalfLifeNanos);
+            broadcast(ChatColor.DARK_GRAY + "[" + ChatColor.RED + "AC" + ChatColor.DARK_GRAY + "] "
+                    + ChatColor.WHITE + v.playerName + ChatColor.GRAY + " vurderes nu " + ratingColor(percent)
+                    + percent + "% " + ChatColor.GRAY + "(" + CheatRating.verdict(percent) + "): " + reasons
+                    + (link == null || link == LinkQuality.State.STABLE ? "" : ChatColor.YELLOW + " | net "
+                    + link.label));
+        }
         if (!config.get(v.check).alerts) {
             return;
         }
-        long now = System.nanoTime();
         long[] last = lastAlert.computeIfAbsent(v.player, k -> new long[CheckType.values().length]);
         int i = v.check.ordinal();
         if (last[i] != 0L && now - last[i] < alertCooldownNanos) {
             return;
         }
         last[i] = now;
-        String message = ChatColor.DARK_GRAY + "[" + ChatColor.RED + "AC" + ChatColor.DARK_GRAY + "] "
-                + ChatColor.WHITE + v.playerName + ChatColor.GRAY + " failed "
-                + (v.confirmed ? ChatColor.RED : ChatColor.GOLD) + v.check.id()
-                + ChatColor.GRAY + " x" + v.count + (v.confirmed ? ChatColor.RED + " !" : "") + ChatColor.DARK_GRAY + " (" + ChatColor.GRAY + v.detail
-                + ChatColor.DARK_GRAY + ") " + ChatColor.GRAY + "ping "
-                + (v.pingNanos < 0 ? "-" : Math.round(v.pingNanos / 1e6) + "ms");
+        StringBuilder m = new StringBuilder(160);
+        m.append(ChatColor.DARK_GRAY).append('[').append(ChatColor.RED).append("AC").append(ChatColor.DARK_GRAY)
+                .append("] ").append(ChatColor.WHITE).append(v.playerName).append(ChatColor.GRAY).append(" failed ")
+                .append(v.confirmed ? ChatColor.RED : ChatColor.GOLD).append(v.check.id()).append(ChatColor.GRAY)
+                .append(" x").append(v.count).append(v.confirmed ? ChatColor.RED + " !" : "").append(' ')
+                .append(severityColor(severity)).append(severity.label);
+        if (timer) {
+            m.append(String.format(Locale.ROOT, " %.2fx", speed));
+        }
+        if (severity == Severity.BORDER) {
+            m.append(" (mulig målefejl)");
+        }
+        m.append(ChatColor.DARK_GRAY).append(" (").append(ChatColor.GRAY).append(v.detail).append(ChatColor.DARK_GRAY)
+                .append(") ").append(ChatColor.GRAY).append("ping ")
+                .append(v.pingNanos < 0 ? "-" : Math.round(v.pingNanos / 1e6) + "ms");
+        if (lat != null && lat.smoothedRttNanos() >= 0) {
+            m.append(" \u00b1").append(Math.round(lat.jitterNanos() / 1e6));
+        }
+        if (link != null && link != LinkQuality.State.STABLE) {
+            m.append(link == LinkQuality.State.LAGGING ? ChatColor.RED : ChatColor.YELLOW).append(' ')
+                    .append(link.label);
+            double spikes = lat.recentSpikes(now);
+            if (spikes >= 0.5D) {
+                m.append(String.format(Locale.ROOT, " (%.0f spikes)", spikes));
+            }
+        }
+        m.append(ChatColor.DARK_GRAY).append(" | ").append(ratingColor(percent)).append(percent).append('%');
+        broadcast(m.toString());
+    }
+
+    /** Any thread: the message goes to staff with alerts on and the console, on the main thread. */
+    private void broadcast(String message) {
         Bukkit.getScheduler().runTask(plugin, () -> {
             for (Player p : Bukkit.getOnlinePlayers()) {
                 if (p.hasPermission(ALERT_PERMISSION) && !alertsMuted.contains(p.getUniqueId())) {
@@ -821,6 +882,38 @@ public final class CheckService implements ViolationSink {
             }
             Bukkit.getConsoleSender().sendMessage(message);
         });
+    }
+
+    private CheatRating rating(UUID player) {
+        CheatRating r = ratings.get(player);
+        return r != null ? r : ratings.computeIfAbsent(player, k -> new CheatRating());
+    }
+
+    /** The player's cheat rating, or null if they have not flagged lately. */
+    public CheatRating cheatRating(UUID player) {
+        return ratings.get(player);
+    }
+
+    public long ratingHalfLifeNanos() {
+        return ratingHalfLifeNanos;
+    }
+
+    static ChatColor severityColor(Severity s) {
+        switch (s) {
+            case HIGH:
+                return ChatColor.RED;
+            case MEDIUM:
+                return ChatColor.GOLD;
+            case LOW:
+                return ChatColor.YELLOW;
+            default:
+                return ChatColor.DARK_GRAY;
+        }
+    }
+
+    static ChatColor ratingColor(int percent) {
+        return percent >= 80 ? ChatColor.DARK_RED : percent >= 50 ? ChatColor.RED : percent >= 20 ? ChatColor.GOLD
+                : ChatColor.GREEN;
     }
 
     /**
@@ -926,8 +1019,8 @@ public final class CheckService implements ViolationSink {
     }
 
     /** Any thread: the line is formatted and written on the writer thread, never on a network thread. */
-    private void writeLog(Violation v) {
-        writeLine(System.currentTimeMillis(), v, null);
+    private void writeLog(Violation v, String note) {
+        writeLine(System.currentTimeMillis(), v, note);
     }
 
     private static String format(Violation v) {
@@ -937,7 +1030,7 @@ public final class CheckService implements ViolationSink {
     }
 
     /**
-     * Queues one line ({@code v} formatted, or {@code text}). The file is flushed once the queue is empty, not per
+     * Queues one line ({@code v} formatted with {@code text} as a note, or {@code text}). The file is flushed once the queue is empty, not per
      * line, so a burst of violations costs one write. A full queue drops lines and says how many in the next line.
      */
     private void writeLine(long millis, Violation v, String text) {
@@ -956,7 +1049,7 @@ public final class CheckService implements ViolationSink {
                 }
                 log.write(time);
                 log.write(' ');
-                log.write(v != null ? format(v) : text);
+                log.write(v != null ? (text == null ? format(v) : format(v) + " [" + text + "]") : text);
                 log.newLine();
                 if (logWriter.getQueue().isEmpty()) {
                     log.flush();
@@ -976,6 +1069,8 @@ public final class CheckService implements ViolationSink {
         long now = System.nanoTime();
         BanRules rules = banRules;
         banTrackers.entrySet().removeIf(e -> e.getValue().idle(now, rules));
+        long halfLife = ratingHalfLifeNanos;
+        ratings.entrySet().removeIf(e -> e.getValue().negligible(now, halfLife));
     }
 
     void close() {
