@@ -26,6 +26,7 @@ import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
+import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
@@ -99,6 +100,7 @@ public final class Session {
     private volatile ScaffoldChecks scaffoldChecks;
     private volatile FlyChecks flyChecks;
     private volatile PhaseChecks phaseChecks;
+    private volatile PredictionChecks predictionChecks;
     /** When the player was last seen in bed (main thread), see {@link #markBed}. */
     private long bedNanos = Long.MIN_VALUE;
     private volatile PingSpoofChecks pingSpoofChecks;
@@ -447,6 +449,15 @@ public final class Session {
 
     void setPhaseChecks(PhaseChecks checks) {
         this.phaseChecks = checks;
+    }
+
+    /** PredictionA on this connection (predicted on the main thread), or null when the client is not native 1.8. */
+    public PredictionChecks predictionChecks() {
+        return predictionChecks;
+    }
+
+    void setPredictionChecks(PredictionChecks checks) {
+        this.predictionChecks = checks;
     }
 
     /** Main thread: the player was in bed at {@code nanos} (the client puts itself on the bed, not by a move). */

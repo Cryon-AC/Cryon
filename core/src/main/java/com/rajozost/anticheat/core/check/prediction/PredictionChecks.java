@@ -1,0 +1,560 @@
+package com.rajozost.anticheat.core.check.prediction;
+
+import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckSettings;
+import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.movement.MoveSpeed;
+import com.rajozost.anticheat.core.movement.MovementPredictor;
+import com.rajozost.anticheat.core.movement.PlayerPhysics;
+import com.rajozost.anticheat.core.movement.PredictionWorld;
+import com.rajozost.anticheat.core.self.GameModeTracker;
+import com.rajozost.anticheat.core.self.SelfState;
+import com.rajozost.anticheat.core.tracking.TrackedPlayer;
+
+import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+
+/**
+ * PredictionA for one player: every client tick is run through the 1.8.9 movement code ({@link MovementPredictor}) with
+ * every input the client could have had, and the position it sent must be one of the results. See
+ * {@code docs/checks/prediction.md}.
+ *
+ * <h2>Threads</h2>
+ * The network thread writes each tick's facts (position, look, keys it sent, hits, item use, effects, the movement
+ * speed attribute, teleports) into a fixed ring, and velocities into a second one. {@link #drain} runs them on the main
+ * thread against the server's blocks, {@link #LOOKAHEAD} ticks behind the newest, so an effect that the client may have
+ * let run out a tick before the server's {@code S1E} arrived is seen in time. No allocation per tick.
+ *
+ * <h2>Velocity</h2>
+ * {@code S12} and {@code S27} are tied to the transaction written before them: the client may have applied one in a tick
+ * whose flying packet came after it answered that transaction, and certainly had once it answered the next one. The
+ * predictor tries the velocity in every tick it may have arrived in, and must apply it in the first tick it certainly
+ * had; a velocity the prediction used is dropped.
+ */
+public final class PredictionChecks implements PlayerContext.TickListener, PlayerContext.MotionListener,
+        PlayerContext.ItemUseListener {
+
+    static final int MAX_QUEUED = 256;
+    static final int LOOKAHEAD = 3;
+    static final int MAX_VELOCITIES = 16;
+    /** Buffer added per failure: 1 plus up to 1 more at {@link #FULL_WEIGHT_AT}. */
+    static final double FULL_WEIGHT_AT = 0.1D;
+    /** Players push each other (up to 0.05 per axis) when their centres are closer than 0.8 on both axes. */
+    static final double PUSH_REACH = 0.8D + 0.05D;
+
+    private static final int SPEED = 1;
+    private static final int SLOWNESS = 2;
+    private static final int JUMP_BOOST = 8;
+
+    // Tick flags.
+    private static final int UNKNOWN = 1;
+    private static final int RESET = 1 << 1;
+    private static final int EXACT = 1 << 2;
+    private static final int GROUND = 1 << 3;
+    private static final int SPRINT = 1 << 4;
+    private static final int SNEAK = 1 << 5;
+    private static final int CROWDED = 1 << 6;
+    private static final int EFFECT_EVENT = 1 << 7;
+    private static final int EFFECT_UNSURE = 1 << 8;
+    private static final int SPEED_EITHER = 1 << 9;
+
+    private final Supplier<CheckConfig> config;
+    private final ViolationSink sink;
+
+    // ---- network thread ---------------------------------------------------------------------------------------------
+    private long lastTeleportAnswers;
+    private final MoveSpeed moveSpeed = new MoveSpeed();
+    private final int[] level = new int[3];
+    private final int[] pendingLevel = new int[3];
+    private final long[] pendingSeq = {-1, -1, -1};
+    private boolean effectEvent;
+    /** Sequence of the last S20; the client's sprint modifier follows the server's until it changes sprint itself. */
+    private long attributeSeq = -1;
+    private boolean attributeSprintSettled = true;
+    private boolean lastSprint;
+    private boolean itemPossible;
+    private boolean crowdFound;
+    private double crowdX;
+    private double crowdY;
+    private double crowdZ;
+    private final Consumer<TrackedPlayer> crowdTest = this::testCrowd;
+
+    // ---- ring (guarded by lock) -------------------------------------------------------------------------------------
+    private final Object lock = new Object();
+    private final int[] qFlags = new int[MAX_QUEUED];
+    private final double[] qX = new double[MAX_QUEUED];
+    private final double[] qY = new double[MAX_QUEUED];
+    private final double[] qZ = new double[MAX_QUEUED];
+    private final double[] qRX = new double[MAX_QUEUED];
+    private final double[] qRY = new double[MAX_QUEUED];
+    private final double[] qRZ = new double[MAX_QUEUED];
+    private final float[] qYaw = new float[MAX_QUEUED];
+    private final long[] qAcked = new long[MAX_QUEUED];
+    private final int[] qItem = new int[MAX_QUEUED];
+    private final int[] qAttacks = new int[MAX_QUEUED];
+    private final float[] qWalk = new float[MAX_QUEUED];
+    private final float[] qSprint = new float[MAX_QUEUED];
+    private final int[] qJump = new int[MAX_QUEUED];
+    /** Ticks written so far (the index the next one gets). */
+    private long written;
+    private long read;
+    private final long[] vTick = new long[MAX_VELOCITIES];
+    private final long[] vSeq = new long[MAX_VELOCITIES];
+    private final double[] vX = new double[MAX_VELOCITIES];
+    private final double[] vY = new double[MAX_VELOCITIES];
+    private final double[] vZ = new double[MAX_VELOCITIES];
+    private final boolean[] vAdds = new boolean[MAX_VELOCITIES];
+    private int vHead;
+    private int vSize;
+
+    // ---- main thread ------------------------------------------------------------------------------------------------
+    private final MovementPredictor predictor = new MovementPredictor();
+    private final MovementPredictor.Tick tick = new MovementPredictor.Tick();
+    private final long[] pSeq = new long[MAX_VELOCITIES];
+    private final double[] pX = new double[MAX_VELOCITIES];
+    private final double[] pY = new double[MAX_VELOCITIES];
+    private final double[] pZ = new double[MAX_VELOCITIES];
+    private final boolean[] pAdds = new boolean[MAX_VELOCITIES];
+    private int pSize;
+    private volatile UUID uuid;
+    private volatile String name;
+    private volatile long pingNanos;
+    private double buffer;
+    private int violations;
+    private long failures;
+    private long judged;
+    private double maxOffset;
+    private double maxPassed;
+
+    public PredictionChecks(Supplier<CheckConfig> config, ViolationSink sink) {
+        this.config = config;
+        this.sink = sink;
+        tick.depthStrider = -1;
+    }
+
+    public static boolean judges(CheckType type) {
+        return type == CheckType.PREDICTION_A;
+    }
+
+    // ---- network thread ---------------------------------------------------------------------------------------------
+
+    @Override
+    public void onServerVelocity(PlayerContext player, double x, double y, double z) {
+        pushVelocity(player.latency().sentSequence(), x, y, z, false);
+    }
+
+    @Override
+    public void onServerExplosion(PlayerContext player, double x, double y, double z) {
+        pushVelocity(player.latency().sentSequence(), x, y, z, true);
+    }
+
+    private void pushVelocity(long seq, double x, double y, double z, boolean adds) {
+        synchronized (lock) {
+            if (vSize == MAX_VELOCITIES) {
+                vHead = (vHead + 1) % MAX_VELOCITIES;
+                vSize--;
+            }
+            int i = (vHead + vSize) % MAX_VELOCITIES;
+            vTick[i] = written;
+            vSeq[i] = seq;
+            vX[i] = x;
+            vY[i] = y;
+            vZ[i] = z;
+            vAdds[i] = adds;
+            vSize++;
+        }
+    }
+
+    @Override
+    public void onServerEffect(PlayerContext player, int effectId, int amplifier) {
+        int slot = effectId == SPEED ? 0 : effectId == SLOWNESS ? 1 : effectId == JUMP_BOOST ? 2 : -1;
+        if (slot < 0) {
+            return;
+        }
+        long acked = player.latency().ackedSequence();
+        if (pendingSeq[slot] >= 0 && acked > pendingSeq[slot]) {
+            level[slot] = pendingLevel[slot];
+        }
+        pendingLevel[slot] = Math.max(0, amplifier + 1);
+        pendingSeq[slot] = player.latency().sentSequence();
+        effectEvent = true;
+    }
+
+    @Override
+    public void onServerMovementSpeed(PlayerContext player, double base, long[] uuidMost, long[] uuidLeast,
+                                      double[] amounts, int[] operations) {
+        moveSpeed.apply(base, uuidMost, uuidLeast, amounts, operations);
+        attributeSeq = player.latency().sentSequence();
+        attributeSprintSettled = false;
+    }
+
+    @Override
+    public void onItemUse(PlayerContext player, int kind) {
+        if (kind != ConnectionEvents.USE_NONE) {
+            // A use after an end starts again; a server end still in flight may or may not cancel it (the client
+            // may have processed it before the click): kept possible either way.
+            itemPossible = true;
+            itemEnded = false;
+            itemEndSeq = -1;
+        }
+    }
+
+    @Override
+    public void onItemUseEnd(PlayerContext player, boolean fromServer) {
+        if (fromServer) {
+            // The client stops when it processes the packet: possible until it answered the next transaction.
+            itemEndSeq = Math.max(itemEndSeq, player.latency().sentSequence());
+        } else {
+            // The client stopped before it sent this: possible for the tick of the end, then cleared.
+            itemEnded = true;
+        }
+    }
+
+    private boolean itemEnded;
+    private long itemEndSeq = -1;
+
+    @Override
+    public void onClientTick(PlayerContext player, long nanos) {
+        SelfState self = player.self();
+        long acked = player.latency().ackedSequence();
+        if (uuid == null) {
+            uuid = player.uuid();
+            name = player.name();
+        }
+        pingNanos = player.latency().medianRttNanos();
+        int flags = 0;
+        boolean teleported = player.teleportAnswers() != lastTeleportAnswers;
+        lastTeleportAnswers = player.teleportAnswers();
+        boolean usable = self.hasPosition() && self.hasLook() && player.selfEntityId() != -1
+                && player.pendingTeleports() == 0
+                && !player.gameMode().possibly(GameModeTracker.CREATIVE)
+                && !player.gameMode().possibly(GameModeTracker.SPECTATOR)
+                && !player.riding().possiblyRiding(player.selfEntityId(), acked)
+                && !player.possiblyDead(acked);
+        if (!usable) {
+            flags |= UNKNOWN;
+        }
+        if (teleported) {
+            flags |= RESET;
+        }
+        if (self.positionExact()) {
+            flags |= EXACT;
+        }
+        if (self.onGround()) {
+            flags |= GROUND;
+        }
+        boolean sprint = self.sprinting();
+        if (sprint) {
+            flags |= SPRINT;
+        }
+        if (self.sneaking()) {
+            flags |= SNEAK;
+        }
+        if (crowded(player, self)) {
+            flags |= CROWDED;
+        }
+        // Effects the client has certainly processed are the level; one it may be processing is either.
+        boolean effectUnsure = false;
+        for (int i = 0; i < 3; i++) {
+            if (pendingSeq[i] >= 0) {
+                if (acked > pendingSeq[i]) {
+                    level[i] = pendingLevel[i];
+                    pendingSeq[i] = -1;
+                } else if (acked == pendingSeq[i]) {
+                    effectUnsure = true;
+                }
+            }
+        }
+        if (effectUnsure) {
+            flags |= EFFECT_UNSURE;
+        }
+        if (effectEvent) {
+            flags |= EFFECT_EVENT;
+            effectEvent = false;
+        }
+        // After an S20 the client holds the server's sprint modifier until it sets its own sprint state again.
+        if (!attributeSprintSettled && attributeSeq >= 0 && acked > attributeSeq && sprint != lastSprint) {
+            attributeSprintSettled = true;
+        }
+        if (!attributeSprintSettled && attributeSeq >= 0 && acked >= attributeSeq
+                && moveSpeed.serverSprint() != sprint) {
+            flags |= SPEED_EITHER;
+        }
+        lastSprint = sprint;
+        int item = itemPossible ? 2 : 0;
+        if (itemEndSeq >= 0 && acked > itemEndSeq) {
+            itemEndSeq = -1;
+            itemEnded = true;
+        }
+        if (itemEnded && itemEndSeq < 0) {
+            itemPossible = false;
+            itemEnded = false;
+        }
+        synchronized (lock) {
+            if (written - read == MAX_QUEUED) {
+                // The main thread fell behind: the oldest tick is lost and the prediction starts over there.
+                read++;
+                qFlags[(int) (read % MAX_QUEUED)] |= UNKNOWN;
+            }
+            int i = (int) (written % MAX_QUEUED);
+            qFlags[i] = flags;
+            if (teleported) {
+                // The client answered a teleport before this tick: it moved from there.
+                qRX[i] = player.teleportAnswerX();
+                qRY[i] = player.teleportAnswerY();
+                qRZ[i] = player.teleportAnswerZ();
+            }
+            qX[i] = self.x();
+            qY[i] = self.y();
+            qZ[i] = self.z();
+            qYaw[i] = self.yaw();
+            qAcked[i] = acked;
+            qItem[i] = item;
+            qAttacks[i] = player.attacksThisTick();
+            qWalk[i] = moveSpeed.value(false, level[0], level[1]);
+            qSprint[i] = moveSpeed.value(true, level[0], level[1]);
+            qJump[i] = level[2];
+            written++;
+        }
+    }
+
+    /** True if some player the client may show stands close enough to push this one in this tick. */
+    private boolean crowded(PlayerContext player, SelfState self) {
+        if (!self.hasPosition()) {
+            return false;
+        }
+        crowdX = self.x();
+        crowdY = self.y();
+        crowdZ = self.z();
+        crowdFound = false;
+        player.entities().forEach(crowdTest);
+        return crowdFound;
+    }
+
+    private void testCrowd(TrackedPlayer p) {
+        double slack = SelfState.OMITTED_POSITION_RADIUS + 1.0D;
+        for (int i = 0; i < p.branchCount() && !crowdFound; i++) {
+            double r = p.branchRadius(i) + slack;
+            crowdFound = Math.abs(p.branchX(i) - crowdX) < PUSH_REACH + r
+                    && Math.abs(p.branchZ(i) - crowdZ) < PUSH_REACH + r
+                    && Math.abs(p.branchY(i) - crowdY) < PlayerPhysics.HEIGHT + r;
+        }
+    }
+
+    // ---- main thread ------------------------------------------------------------------------------------------------
+
+    public boolean hasQueued() {
+        synchronized (lock) {
+            return written - read > LOOKAHEAD;
+        }
+    }
+
+    /** Main thread: predicts every queued tick but the newest {@link #LOOKAHEAD} against {@code world}. */
+    public void drain(PredictionWorld world) {
+        CheckSettings s = config.get().get(CheckType.PREDICTION_A);
+        while (true) {
+            synchronized (lock) {
+                if (written - read <= LOOKAHEAD) {
+                    return;
+                }
+                load(world);
+                read++;
+            }
+            if (!s.enabled) {
+                predictor.forget();
+                continue;
+            }
+            predictor.tick(world, tick);
+            if (predictor.usedVelocity()) {
+                consumeVelocity();
+            }
+            if (!predictor.judged()) {
+                continue;
+            }
+            judged++;
+            double excess = predictor.offset() - predictor.tolerance();
+            if (excess <= 0.0D) {
+                maxPassed = Math.max(maxPassed, predictor.offset());
+                buffer = Math.max(0.0D, buffer - s.decay);
+                continue;
+            }
+            if (excess <= s.margin) {
+                continue;
+            }
+            fail(s, excess);
+        }
+    }
+
+    /** Fills {@link #tick} from the ring entry at {@link #read} (lock held). */
+    private void load(PredictionWorld world) {
+        int i = (int) (read % MAX_QUEUED);
+        int flags = qFlags[i];
+        MovementPredictor.Tick t = tick;
+        long acked = qAcked[i];
+        world.at(acked);
+        t.unknown = (flags & UNKNOWN) != 0 || world.mayFly();
+        t.reset = (flags & RESET) != 0;
+        // The teleport answer: the client stood there, its motion cleared (only absolute S08s are answers).
+        t.resetMotionZero = true;
+        t.resetX = qRX[i];
+        t.resetY = qRY[i];
+        t.resetZ = qRZ[i];
+        t.exact = (flags & EXACT) != 0;
+        t.x = qX[i];
+        t.y = qY[i];
+        t.z = qZ[i];
+        t.yaw = qYaw[i];
+        t.onGround = (flags & GROUND) != 0;
+        t.sprinting = (flags & SPRINT) != 0;
+        t.sneaking = (flags & SNEAK) != 0;
+        t.itemUse = qItem[i];
+        t.attacks = qAttacks[i];
+        t.walkSpeed = qWalk[i];
+        t.sprintSpeed = qSprint[i];
+        t.speedEither = (flags & SPEED_EITHER) != 0;
+        t.jumpBoost = qJump[i];
+        t.depthStrider = world.depthStrider();
+        boolean effectNear = (flags & EFFECT_UNSURE) != 0;
+        for (long k = read; k <= read + LOOKAHEAD && k < written && !effectNear; k++) {
+            effectNear = (qFlags[(int) (k % MAX_QUEUED)] & EFFECT_EVENT) != 0;
+        }
+        t.noJudge = (flags & CROWDED) != 0 || effectNear || t.reset;
+        if (!t.unknown && t.exact) {
+            double h = PlayerPhysics.HALF_WIDTH + 1.0D;
+            if (!world.alone(t.x - h, t.y - 1.0D, t.z - h, t.x + h, t.y + PlayerPhysics.HEIGHT + 1.0D, t.z + h)) {
+                t.noJudge = true;
+            }
+        }
+        // Velocities sent before this tick's flying packet arrived.
+        while (vSize > 0 && vTick[vHead] <= read) {
+            if (pSize == MAX_VELOCITIES) {
+                System.arraycopy(pSeq, 1, pSeq, 0, pSize - 1);
+                System.arraycopy(pX, 1, pX, 0, pSize - 1);
+                System.arraycopy(pY, 1, pY, 0, pSize - 1);
+                System.arraycopy(pZ, 1, pZ, 0, pSize - 1);
+                System.arraycopy(pAdds, 1, pAdds, 0, pSize - 1);
+                pSize--;
+            }
+            pSeq[pSize] = vSeq[vHead];
+            pX[pSize] = vX[vHead];
+            pY[pSize] = vY[vHead];
+            pZ[pSize] = vZ[vHead];
+            pAdds[pSize] = vAdds[vHead];
+            pSize++;
+            vHead = (vHead + 1) % MAX_VELOCITIES;
+            vSize--;
+        }
+        t.velocity = 0;
+        int eligible = -1;
+        boolean forced = false;
+        for (int k = 0; k < pSize; k++) {
+            if (pSeq[k] <= acked) {
+                eligible = k;
+                if (pSeq[k] < acked) {
+                    forced = true;
+                }
+            }
+        }
+        if (eligible >= 0) {
+            t.velocity = forced && pSeq[eligible] < acked ? 2 : 1;
+            t.velX = pX[eligible];
+            t.velY = pY[eligible];
+            t.velZ = pZ[eligible];
+            t.velocityAdds = pAdds[eligible];
+            if (eligible > 0 || pAdds[eligible]) {
+                // Several at once, or an explosion (it adds, and moves blocks): followed, not judged.
+                t.noJudge = true;
+            }
+            if (forced && pSeq[eligible] == acked) {
+                // An older one was certainly applied, this newest one maybe: not judged.
+                t.noJudge = true;
+                t.velocity = 1;
+            }
+        }
+        velocityEligible = eligible;
+    }
+
+    private int velocityEligible = -1;
+
+    /** Drops the velocity the prediction applied and every older one. */
+    private void consumeVelocity() {
+        int n = velocityEligible + 1;
+        if (n <= 0) {
+            return;
+        }
+        System.arraycopy(pSeq, n, pSeq, 0, pSize - n);
+        System.arraycopy(pX, n, pX, 0, pSize - n);
+        System.arraycopy(pY, n, pY, 0, pSize - n);
+        System.arraycopy(pZ, n, pZ, 0, pSize - n);
+        System.arraycopy(pAdds, n, pAdds, 0, pSize - n);
+        pSize -= n;
+    }
+
+    private void fail(CheckSettings s, double excess) {
+        failures++;
+        maxOffset = Math.max(maxOffset, predictor.offset());
+        double weight = 1.0D + Math.min(1.0D, excess / FULL_WEIGHT_AT);
+        buffer = Math.min(2.0D * s.threshold, buffer + weight);
+        boolean confirmed = buffer >= s.threshold;
+        if (confirmed) {
+            violations++;
+        }
+        MovementPredictor.Tick t = tick;
+        String detail = String.format("off %.5f (tolerance %.5f): sent %.4f %.4f %.4f, predicted %.4f %.4f %.4f "
+                        + "(keys %d/%d%s%s%s)", predictor.offset(), predictor.tolerance(), t.x, t.y, t.z,
+                predictor.predictedX(), predictor.predictedY(), predictor.predictedZ(), predictor.forward(),
+                predictor.strafe(), predictor.jumped() ? ", jump" : "", predictor.usedVelocity() ? ", velocity" : "",
+                predictor.groundMismatch() ? ", ground differs" : "");
+        sink.onViolation(new Violation(CheckType.PREDICTION_A, uuid, name, (int) failures, confirmed, buffer,
+                excess, detail, pingNanos));
+    }
+
+    // ---- diagnostics ------------------------------------------------------------------------------------------------
+
+    public double buffer() {
+        return buffer;
+    }
+
+    public int violations() {
+        return violations;
+    }
+
+    public long failures() {
+        return failures;
+    }
+
+    public long judged() {
+        return judged;
+    }
+
+    /** Ticks judged with the state fully known (the strict tolerance). */
+    public long strict() {
+        return predictor.strictTicks();
+    }
+
+    /** Largest offset of a failed tick. */
+    public double maxOffset() {
+        return maxOffset;
+    }
+
+    /** Largest offset of a passed tick. */
+    public double maxPassed() {
+        return maxPassed;
+    }
+
+    /** Average one-tick simulations per predicted tick (cost). */
+    public double simulationsPerTick() {
+        long n = read;
+        return n == 0 ? 0.0D : (double) predictor.simulations() / (double) n;
+    }
+
+    /** Whether the client's ticks show OptiFine's Fast Math. */
+    public boolean fastMath() {
+        return predictor.fastMath();
+    }
+}

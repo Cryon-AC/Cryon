@@ -1,0 +1,169 @@
+package com.rajozost.anticheat.core.movement;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.HashMap;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+/** Known 1.8.9 values: sprint/walk speed, the jump arc, step, sneak at an edge, water, web. */
+class PlayerPhysicsTest {
+
+    /** Stone below y 64 everywhere, plus placed blocks. */
+    static final class World implements BlockStates {
+        final Map<Long, Integer> set = new HashMap<>();
+
+        World put(int x, int y, int z, int id, int data) {
+            set.put(key(x, y, z), id << 4 | data);
+            return this;
+        }
+
+        static long key(int x, int y, int z) {
+            return ((long) x & 0x3FFFFFF) << 38 | ((long) z & 0x3FFFFFF) << 12 | (long) y & 0xFFF;
+        }
+
+        @Override
+        public int state(int x, int y, int z) {
+            Integer s = set.get(key(x, y, z));
+            if (s != null) {
+                return s;
+            }
+            return y < 64 ? 1 << 4 : 0;
+        }
+    }
+
+    static PlayerPhysics standing(double x, double y, double z) {
+        PlayerPhysics p = new PlayerPhysics();
+        p.x = x;
+        p.y = y;
+        p.z = z;
+        p.onGround = true;
+        p.motionY = -0.0784000015258789D;
+        return p;
+    }
+
+    @Test
+    void sprintAndWalkReachVanillaSpeed() {
+        World w = new World();
+        PlayerPhysics p = standing(0.5, 64, 0.5);
+        p.sprinting = true;
+        p.moveSpeed = (float) (0.1D * 1.3D);
+        double last = 0;
+        for (int i = 0; i < 40; i++) {
+            double z0 = p.z;
+            p.tick(w, 1, 0, false, false);
+            last = p.z - z0;
+            assertEquals(64.0, p.y, 0.0);
+            assertTrue(p.onGround);
+        }
+        assertEquals(0.2806, last, 0.0001);
+        PlayerPhysics q = standing(0.5, 64, 0.5);
+        for (int i = 0; i < 40; i++) {
+            double z0 = q.z;
+            q.tick(w, 1, 0, false, false);
+            last = q.z - z0;
+        }
+        assertEquals(0.21585, last, 0.0001);
+    }
+
+    @Test
+    void jumpArcMatchesVanilla() {
+        World w = new World();
+        PlayerPhysics p = standing(0.5, 64, 0.5);
+        double[] expected = {0.41999998688697815, 0.33319999363422365, 0.24813599859094576, 0.16477328182606651,
+                0.08307781780646721, 0.0D, -0.0784000015258789D};
+        double y0 = p.y;
+        for (int i = 0; i < expected.length; i++) {
+            double before = p.y;
+            p.tick(w, 0, 0, i == 0, false);
+            assertEquals(expected[i], p.y - before, 1e-12, "tick " + i);
+        }
+        double peak = 0;
+        p = standing(0.5, 64, 0.5);
+        for (int i = 0; i < 20; i++) {
+            p.tick(w, 0, 0, i == 0, false);
+            peak = Math.max(peak, p.y - y0);
+        }
+        assertEquals(1.2491870787446828, peak, 1e-9);
+        assertEquals(64.0, p.y, 0.0);
+        assertTrue(p.onGround);
+    }
+
+    @Test
+    void stepsUpSlabAndNotFullBlock() {
+        World w = new World().put(0, 64, 2, 44, 0);
+        PlayerPhysics p = standing(0.5, 64, 0.5);
+        double top = 0;
+        for (int i = 0; i < 20; i++) {
+            p.tick(w, 1, 0, false, false);
+            if (p.z > 1.8 && p.z < 2.6) {
+                top = Math.max(top, p.y);
+            }
+        }
+        assertEquals(64.5, top, 1e-9);
+        World wall = new World().put(0, 64, 2, 1, 0);
+        PlayerPhysics q = standing(0.5, 64, 0.5);
+        for (int i = 0; i < 20; i++) {
+            q.tick(wall, 1, 0, false, false);
+        }
+        assertEquals(64.0, q.y, 0.0);
+        assertEquals(2.0 - PlayerPhysics.HALF_WIDTH, q.z, 1e-9);
+        assertTrue(q.collidedHorizontally);
+    }
+
+    @Test
+    void sneakStopsAtEdge() {
+        World w = new World();
+        for (int x = -3; x <= 3; x++) {
+            for (int z = 2; z <= 6; z++) {
+                w.put(x, 63, z, 0, 0);
+            }
+        }
+        PlayerPhysics p = standing(0.5, 64, 0.5);
+        p.sneaking = true;
+        for (int i = 0; i < 60; i++) {
+            p.tick(w, 1, 0, false, false);
+            assertTrue(p.onGround);
+            assertEquals(64.0, p.y, 0.0);
+        }
+        assertTrue(p.z <= 2.0 + PlayerPhysics.HALF_WIDTH + 1e-9);
+        assertTrue(p.z > 2.0 + PlayerPhysics.HALF_WIDTH - 0.06);
+    }
+
+    @Test
+    void waterSlowsTheFall() {
+        World w = new World();
+        for (int y = 64; y < 74; y++) {
+            for (int x = -2; x <= 2; x++) {
+                for (int z = -2; z <= 2; z++) {
+                    w.put(x, y, z, 9, 0);
+                }
+            }
+        }
+        PlayerPhysics p = standing(0.5, 70, 0.5);
+        p.onGround = false;
+        p.tick(w, 0, 0, false, false);
+        assertTrue(p.inWater);
+        for (int i = 0; i < 40; i++) {
+            p.tick(w, 0, 0, false, false);
+        }
+        // Terminal sink speed in still water: v = 0.8 v - 0.02 -> -0.1.
+        assertEquals(-0.1, p.motionY, 0.002);
+        assertFalse(p.uncertain);
+    }
+
+    @Test
+    void webSlowsEverything() {
+        World w = new World().put(0, 64, 0, 30, 0).put(0, 65, 0, 30, 0);
+        PlayerPhysics p = standing(0.5, 64, 0.5);
+        p.tick(w, 1, 0, false, false);
+        assertTrue(p.inWeb);
+        p.tick(w, 1, 0, false, false);
+        double z0 = p.z;
+        p.tick(w, 1, 0, false, false);
+        // Motion is cleared every tick in a web: one tick of input (0.098) x 0.25.
+        assertEquals(0.1F * 0.98F * 0.25D, p.z - z0, 1e-6);
+    }
+}

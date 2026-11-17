@@ -142,7 +142,9 @@ public enum CheckType {
     /** Blocked through incoming hits while holding its own packets, then released and attacked in the burst. */
     BLOCKHIT_A("BlockHit", "A", "held its packets while blocking through hits, then released and attacked"),
     /** A fishing rod reeled in within a tick of the client hearing the bite, again and again (AutoFish). */
-    AUTOFISH_A("AutoFish", "A", "reeled in faster than a human reacts to a bite");
+    AUTOFISH_A("AutoFish", "A", "reeled in faster than a human reacts to a bite"),
+    /** The position is not one the 1.8.9 movement code can reach with any input (wrong movement). */
+    PREDICTION_A("Prediction", "A", "moved where no 1.8.9 input leads");
 
     private final String family;
     private final String letter;

@@ -27,6 +27,7 @@ import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
+import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
@@ -208,7 +209,7 @@ public final class CheckService implements ViolationSink {
             CheckType.SCAFFOLD_B, CheckType.SCAFFOLD_C, CheckType.BLINK_D, CheckType.FAKELAG_C,
             CheckType.KNOCKBACK_DISPLACE_C, CheckType.KILLAURA_E, CheckType.BADPACKETS_C, CheckType.BADPACKETS_D,
             CheckType.BADPACKETS_E, CheckType.PHASE_A, CheckType.PHASE_B, CheckType.AUTOFISH_A, CheckType.BADPACKETS_F,
-            CheckType.SPEED_C, CheckType.WTAP_A, CheckType.BLOCKHIT_A);
+            CheckType.SPEED_C, CheckType.WTAP_A, CheckType.BLOCKHIT_A, CheckType.PREDICTION_A);
 
     void load() {
         plugin.saveDefaultConfig();
@@ -864,6 +865,13 @@ public final class CheckService implements ViolationSink {
         PhaseChecks phase = new PhaseChecks(this::config, sink);
         session.setPhaseChecks(phase);
         session.context().addTickListener(phase);
+        // Every tick predicted with the 1.8.9 movement code on the main thread by WallService, against the server's
+        // blocks; the network thread only records the tick's facts.
+        PredictionChecks prediction = new PredictionChecks(this::config, sink);
+        session.setPredictionChecks(prediction);
+        session.context().addTickListener(prediction);
+        session.context().addMotionListener(prediction);
+        session.context().addItemUseListener(prediction);
         // Order of keep-alive answers against transactions; O(1) per keep-alive answer.
         PingSpoofChecks pingSpoof = new PingSpoofChecks(this::config, sink);
         session.setPingSpoofChecks(pingSpoof);

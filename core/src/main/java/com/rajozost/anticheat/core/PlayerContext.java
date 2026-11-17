@@ -216,6 +216,14 @@ public final class PlayerContext implements ConnectionEvents {
 
         /** {@code S1D}/{@code S1E} for this player; {@code amplifier} is -1 when the effect is removed. */
         void onServerEffect(PlayerContext player, int effectId, int amplifier);
+
+        /**
+         * {@code S20} for this player's movement speed: the client replaces the attribute's base and all its
+         * modifiers with these (see {@link ConnectionEvents#serverMovementSpeed}). The arrays are the caller's.
+         */
+        default void onServerMovementSpeed(PlayerContext player, double base, long[] uuidMost, long[] uuidLeast,
+                                           double[] amounts, int[] operations) {
+        }
     }
 
     /**
@@ -689,6 +697,14 @@ public final class PlayerContext implements ConnectionEvents {
             for (MotionListener listener : motionListeners) {
                 listener.onServerEffect(this, effectId, amplifier);
             }
+        }
+    }
+
+    @Override
+    public void serverMovementSpeed(long nanos, double base, long[] uuidMost, long[] uuidLeast, double[] amounts,
+                                    int[] operations) {
+        for (MotionListener listener : motionListeners) {
+            listener.onServerMovementSpeed(this, base, uuidMost, uuidLeast, amounts, operations);
         }
     }
 

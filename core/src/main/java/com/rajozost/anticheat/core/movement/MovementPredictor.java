@@ -1,0 +1,570 @@
+package com.rajozost.anticheat.core.movement;
+
+/**
+ * Predicts one player's movement tick by tick with {@link PlayerPhysics} and compares it with the position the client
+ * sent. Every input the client could have had is tried (the keys, jump, an item in use, a sprinting hit's slowdown, a
+ * velocity it may have applied, OptiFine's Fast Math); the closest prediction is the client's tick, and its distance
+ * to the sent position is the offset. A legit client is reproduced to rounding (about 1e-12), so the offset of any
+ * movement cheat that changes the position is visible from the first tick.
+ *
+ * <h2>Following the client</h2>
+ * After each tick the prediction is corrected to the sent position: the chosen tick is run again with the difference
+ * added to the motion before the move, which reproduces the client's own post-move motion whatever input it had
+ * (the motion after a free move is the move times the friction). So each tick is judged on its own, starting where
+ * the client really was, and a cheat in one tick does not spill into the next.
+ *
+ * <h2>Uncertainty</h2>
+ * A position the client did not send (it moved less than 0.03 since the last one it sent) is only known to within
+ * 0.03 of that one: the prediction carries a slack ({@link #posSlack}, {@link #motionSlack}) that is added to the
+ * tolerance until a correction from an exactly known start removes it, and a tick whose move touched a block while
+ * the slack is not zero is not judged (a step or an edge turns a small difference into a large one). Ticks the model
+ * does not reproduce (unknown blocks, a push out of a block, flight, pushes from entities) are not judged; the
+ * prediction still follows the client through them.
+ *
+ * <p>No allocation per tick. Not thread-safe: one predictor per player, used by one thread at a time.
+ */
+public final class MovementPredictor {
+
+    /** Rounding: a legit tick is reproduced to about 1e-12; the client sends doubles. */
+    public static final double EPSILON = 1.0E-5D;
+    /** {@code EntityPlayerSP.onUpdateWalkingPlayer} sends a position only after a move of more than this. */
+    public static final double OMIT_RADIUS = 0.03D;
+    /** A correction landed on the sent position when it is this close. */
+    private static final double LANDED = 1.0E-9D;
+    /** Tie-break for the client's on-ground: above {@link #LANDED}, far below {@link #EPSILON}. */
+    private static final double GROUND_TIE = 1.0E-8D;
+    /** Slack beyond which the motion is taken as unknown: nothing is judged until it is learned again. */
+    private static final double MAX_SLACK = 0.5D;
+    /**
+     * Landed exact positions in a row after which the state is known exactly: the 1st fixes the position, the 2nd the
+     * motion (the post-move motion follows from the move and the start's friction), the 3rd the start's on-ground
+     * that the 2nd's friction came from.
+     */
+    static final int SETTLED = 3;
+    /** Extra tolerance while not {@link #SETTLED}: only plain cheats are judged then. */
+    static final double LOOSE = 0.01D;
+    /**
+     * Largest motion a sneaking player held at an edge can build along that axis: the input 0.1 x 0.98 x 0.3 x
+     * 0.16277136 / 0.546^3 over 1 - 0.546, with room for a Speed effect.
+     */
+    private static final double EDGE_SLACK = 0.15D;
+    /** 0.91 - 0.6 x 0.91: how much a wrong on-ground changes the friction of a move. */
+    private static final double GROUND_FRICTION_GAP = 0.91D - 0.6D * 0.91D;
+    /** Motion slack decay per tick (the largest friction or drag that keeps a motion error alive). */
+    private static final double SLACK_DECAY = 0.98D;
+    /** A sprinting hit multiplies the motion by 0.6 (EntityPlayer.attackTargetEntityWithCurrentItem). */
+    private static final double HIT_SLOWDOWN = 0.6D;
+    private static final int MAX_SLOWDOWNS = 2;
+
+    private static final int[] FORWARD = {0, 1, 1, 1, 0, 0, -1, -1, -1};
+    private static final int[] STRAFE = {0, 0, 1, -1, 1, -1, 0, 1, -1};
+
+    /** What the server knows about one client tick; filled by the caller and reused. */
+    public static final class Tick {
+        /** The player cannot be predicted (flight, creative, riding, dead, ...): forget the state. */
+        public boolean unknown;
+        /** A teleport was answered before this tick: the client stands at {@code resetX..Z}. */
+        public boolean reset;
+        /** With {@link #reset}: the teleport cleared the motion (absolute coordinates). */
+        public boolean resetMotionZero;
+        public double resetX;
+        public double resetY;
+        public double resetZ;
+        /** Follow the client but do not judge this tick (a push from an entity, an effect in transition, ...). */
+        public boolean noJudge;
+        /** The flying packet held a position. */
+        public boolean exact;
+        public double x;
+        public double y;
+        public double z;
+        public float yaw;
+        public boolean onGround;
+        public boolean sprinting;
+        public boolean sneaking;
+        /** 0 no item in use, 1 in use, 2 either (started or stopped around this tick). */
+        public int itemUse;
+        public int attacks;
+        /** The movement speed attribute without and with the sprint modifier. */
+        public float walkSpeed = 0.1F;
+        public float sprintSpeed = (float) (0.1D * 1.3D);
+        /** The attribute may hold the other sprint state (the server's S20 replaced the client's modifiers). */
+        public boolean speedEither;
+        public int jumpBoost;
+        public int depthStrider;
+        /** 0 none, 1 the velocity may have been applied before this tick, 2 it certainly was (if not already). */
+        public int velocity;
+        /** True for an explosion (added to the motion), false for S12 (sets it). */
+        public boolean velocityAdds;
+        public double velX;
+        public double velY;
+        public double velZ;
+    }
+
+    private final PlayerPhysics state = new PlayerPhysics();
+    private final PlayerPhysics start = new PlayerPhysics();
+    private final PlayerPhysics trial = new PlayerPhysics();
+    private final PlayerPhysics best = new PlayerPhysics();
+    private boolean known;
+    /** Consecutive sent positions the prediction landed on exactly: from {@link #SETTLED} on, all is known. */
+    private int settle;
+    private double posSlack;
+    private double motionSlack;
+    private double sentX;
+    private double sentY;
+    private double sentZ;
+    private boolean lastReportedGround;
+    private boolean lastSprinting;
+    private int lastKeys;
+    private boolean preferFastMath;
+
+    // Result of the last tick.
+    private boolean judged;
+    private double offset;
+    private double tolerance;
+    private boolean usedVelocity;
+    private boolean groundMismatch;
+    private double groundTie = GROUND_TIE;
+    private int bestKeys;
+    private boolean bestJump;
+    private boolean bestItem;
+    private int bestSlowdowns;
+    private boolean bestSprintSpeed;
+    private boolean bestStartGround;
+    private int bestStrider;
+    private double predictedX;
+    private double predictedY;
+    private double predictedZ;
+    private long judgedTicks;
+    private long strictTicks;
+    private long simulations;
+    private boolean strict;
+
+    /** Forgets the player (world change, respawn): the next exact position starts a new prediction. */
+    public void forget() {
+        known = false;
+    }
+
+    /**
+     * Runs one client tick. Afterwards {@link #judged()} tells whether it was compared, {@link #offset()} by how
+     * much the sent position differs from the closest legit prediction.
+     */
+    public void tick(BlockStates w, Tick t) {
+        judged = false;
+        usedVelocity = false;
+        offset = 0.0D;
+        if (t.unknown) {
+            known = false;
+            return;
+        }
+        if (t.reset) {
+            state.x = t.resetX;
+            state.y = t.resetY;
+            state.z = t.resetZ;
+            state.motionX = 0.0D;
+            state.motionY = 0.0D;
+            state.motionZ = 0.0D;
+            state.inWeb = false;
+            state.onGround = false;
+            sentX = t.resetX;
+            sentY = t.resetY;
+            sentZ = t.resetZ;
+            posSlack = 0.0D;
+            motionSlack = t.resetMotionZero ? 0.0D : MAX_SLACK;
+            settle = 0;
+            known = true;
+        }
+        if (!known) {
+            if (!t.exact) {
+                return;
+            }
+            // A new start: the position is the client's, the motion is learned from the next tick.
+            state.x = t.x;
+            state.y = t.y;
+            state.z = t.z;
+            state.motionX = 0.0D;
+            state.motionY = 0.0D;
+            state.motionZ = 0.0D;
+            state.onGround = t.onGround;
+            state.inWeb = false;
+            state.inWater = false;
+            state.inLava = false;
+            sentX = t.x;
+            sentY = t.y;
+            sentZ = t.z;
+            posSlack = 0.0D;
+            motionSlack = MAX_SLACK;
+            settle = 0;
+            known = true;
+            lastReportedGround = t.onGround;
+            lastSprinting = t.sprinting;
+            return;
+        }
+
+        start.copyFrom(state);
+        start.yaw = t.yaw;
+        start.airSprinting = lastSprinting;
+        start.sprinting = t.sprinting;
+        start.sneaking = t.sneaking;
+        start.jumpBoost = t.jumpBoost;
+        start.jumpTicks = 0;
+        start.corrX = 0.0D;
+        start.corrY = 0.0D;
+        start.corrZ = 0.0D;
+        boolean fuzzy = settle < SETTLED;
+        // The jump key only matters on the ground or in a liquid, which this tick's start decides (the water test
+        // runs at its beginning): tried unless the player is clearly in the air.
+        boolean liquid = start.inWater || start.inLava || nearLiquid(w, start);
+        boolean mayJump = start.onGround || liquid || (fuzzy && lastReportedGround);
+
+        // While the start is only known to within the slack, the client's on-ground decides between ticks that end
+        // within that slack of each other (a step and a jump onto the same slab).
+        groundTie = fuzzy ? Math.max(GROUND_TIE, posSlack) : GROUND_TIE;
+        double bestScore = Double.MAX_VALUE;
+        double spread = 0.0D;
+        boolean found = false;
+        // While not settled the start's on-ground may be wrong: the client's report is tried as well.
+        boolean stateGround = start.onGround;
+        boolean otherGround = fuzzy && lastReportedGround != stateGround;
+        // Depth Strider only matters in water; not knowing the boots, every level is tried there.
+        boolean anyStrider = t.depthStrider < 0 && liquid;
+        int striderFrom = anyStrider ? 0 : Math.max(0, t.depthStrider);
+        int striderTo = anyStrider ? 3 : striderFrom;
+        search:
+        for (int ds = striderFrom; ds <= striderTo; ds++) {
+        start.depthStrider = ds;
+        for (int g = 0; g <= (otherGround ? 1 : 0); g++) {
+        start.onGround = g == 0 ? stateGround : lastReportedGround;
+        for (int v = 0; v <= 1; v++) {
+            boolean vel = v == 1;
+            if (vel ? t.velocity == 0 : t.velocity == 2) {
+                continue;
+            }
+            for (int k = 0; k <= Math.min(t.attacks, MAX_SLOWDOWNS); k++) {
+                for (int m = 0; m <= 1; m++) {
+                    boolean fast = m == 0 ? preferFastMath : !preferFastMath;
+                    for (int s = 0; s <= (t.speedEither ? 1 : 0); s++) {
+                        boolean sprintSpeed = s == 0 ? t.sprinting : !t.sprinting;
+                        for (int u = 0; u <= (t.itemUse == 2 ? 1 : 0); u++) {
+                            boolean item = t.itemUse == 2 ? u == 0 : t.itemUse == 1;
+                            for (int j = 0; j <= (mayJump ? 1 : 0); j++) {
+                                boolean jump = j == 1;
+                                for (int n = 0; n < 9; n++) {
+                                    int keys = n == 0 ? lastKeys : (n <= lastKeys ? n - 1 : n);
+                                    run(w, t, trial, vel, k, fast, sprintSpeed, item, jump, keys);
+                                    double score = score(t, trial);
+                                    if (found && t.exact && Math.abs(score - bestScore) <= LANDED) {
+                                        // Same place, maybe not the same state (keys against a wall decide a
+                                        // climb out of water; a jump and a step can end alike).
+                                        spread = Math.max(spread, divergence(best, trial));
+                                    } else if (score < bestScore) {
+                                        spread = 0.0D;
+                                    }
+                                    if (score < bestScore) {
+                                        bestScore = score;
+                                        best.copyFrom(trial);
+                                        found = true;
+                                        usedVelocity = vel;
+                                        bestKeys = keys;
+                                        bestJump = jump;
+                                        bestItem = item;
+                                        bestSlowdowns = k;
+                                        bestSprintSpeed = sprintSpeed;
+                                        bestStartGround = start.onGround;
+                                        bestStrider = start.depthStrider;
+                                        // In a liquid or on a ladder, keys against a wall lift the player only
+                                        // after the move: the rest of the inputs are tried for a tie.
+                                        if (t.exact ? score <= LANDED && !trial.bumped && !trial.inWater
+                                                && !trial.inLava && !trial.onLadder : score == 0.0D) {
+                                            break search;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        }
+        }
+        if (!found) {
+            known = false;
+            return;
+        }
+        start.onGround = bestStartGround;
+        start.depthStrider = bestStrider;
+        lastKeys = bestKeys;
+        preferFastMath = best.fastMath;
+        predictedX = best.x;
+        predictedY = best.y;
+        predictedZ = best.z;
+
+        strict = settle >= SETTLED;
+        double slack = posSlack + motionSlack;
+        tolerance = strict ? EPSILON : EPSILON + LOOSE + slack;
+        judged = !t.noJudge && !best.uncertain && motionSlack < MAX_SLACK && (strict || !best.bumped);
+        if (t.exact) {
+            double dx = t.x - best.x;
+            double dy = t.y - best.y;
+            double dz = t.z - best.z;
+            offset = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            groundMismatch = best.onGround != t.onGround;
+            // Follow the client: the same tick with the difference added to the motion before the move.
+            boolean exactStart = posSlack == 0.0D;
+            trial.copyFrom(start);
+            trial.corrX = dx;
+            trial.corrY = dy;
+            trial.corrZ = dz;
+            runChosen(w, t, trial);
+            double ex = t.x - trial.x;
+            double ey = t.y - trial.y;
+            double ez = t.z - trial.z;
+            if (Math.sqrt(ex * ex + ey * ey + ez * ez) <= LANDED && trial.edged) {
+                // Held at an edge by sneaking: the motion keeps growing behind a position that does not move.
+                state.copyFrom(trial);
+                settle = 0;
+                motionSlack = Math.max(motionSlack * SLACK_DECAY, EDGE_SLACK);
+            } else if (Math.sqrt(ex * ex + ey * ey + ez * ez) <= LANDED) {
+                state.copyFrom(trial);
+                settle = exactStart ? settle + 1 : 1;
+                if (settle >= SETTLED) {
+                    motionSlack = 0.0D;
+                } else {
+                    // The start's on-ground (friction, a jump) may still be wrong: the post-move motion is the move
+                    // times 0.546 or 0.91, and a ground flip changes the vertical motion by up to 0.08.
+                    double mx = t.x - start.x;
+                    double mz = t.z - start.z;
+                    // A jump the slack hid (a jump onto a slab ends where the step does) leaves up to 0.42 more.
+                    double vertical = mayJump && posSlack > 0.0D ? MAX_SLACK : 0.08D;
+                    motionSlack = Math.max(posSlack, GROUND_FRICTION_GAP * Math.sqrt(mx * mx + mz * mz) + vertical);
+                }
+            } else {
+                state.copyFrom(best);
+                settle = 0;
+                motionSlack = Math.max(motionSlack * SLACK_DECAY, offset + posSlack);
+            }
+            if (spread > 0.0D) {
+                settle = 0;
+                motionSlack = Math.max(motionSlack, Math.min(spread, MAX_SLACK));
+            }
+            state.x = t.x;
+            state.y = t.y;
+            state.z = t.z;
+            posSlack = 0.0D;
+            sentX = t.x;
+            sentY = t.y;
+            sentZ = t.z;
+        } else {
+            // Judged as how far beyond the 0.03 sphere around the last sent position the closest tick ends.
+            offset = Math.max(0.0D, bestScore - (best.onGround == t.onGround ? 0.0D : groundTie));
+            groundMismatch = best.onGround != t.onGround;
+            state.copyFrom(best);
+            double mx = best.x - start.x;
+            double my = best.y - start.y;
+            double mz = best.z - start.z;
+            if (offset > 0.0D) {
+                // No legit tick ends where the client must be: continue from the last sent position.
+                state.x = sentX;
+                state.y = sentY;
+                state.z = sentZ;
+            }
+            double dx = state.x - sentX;
+            double dy = state.y - sentY;
+            double dz = state.z - sentZ;
+            double away = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            settle = 0;
+            posSlack = OMIT_RADIUS + away;
+            motionSlack = Math.max(motionSlack * SLACK_DECAY, 2.0D * OMIT_RADIUS + 0.08D
+                    + Math.sqrt(mx * mx + my * my + mz * mz));
+        }
+        if (judged) {
+            judgedTicks++;
+            if (strict) {
+                strictTicks++;
+            }
+        }
+        state.corrX = 0.0D;
+        state.corrY = 0.0D;
+        state.corrZ = 0.0D;
+        lastReportedGround = t.onGround;
+        lastSprinting = t.sprinting;
+    }
+
+    /** How different two ticks that ended in the same place leave the player: motion, or everything if on-ground. */
+    private static double divergence(PlayerPhysics a, PlayerPhysics b) {
+        if (a.onGround != b.onGround || a.inWeb != b.inWeb) {
+            return MAX_SLACK;
+        }
+        double dx = a.motionX - b.motionX;
+        double dy = a.motionY - b.motionY;
+        double dz = a.motionZ - b.motionZ;
+        double d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        return d <= LANDED ? 0.0D : d;
+    }
+
+    /** A liquid in or right around the box: the next tick may start in it. */
+    private static boolean nearLiquid(BlockStates w, PlayerPhysics p) {
+        int x0 = PlayerPhysics.floor(p.x - 1.0D);
+        int x1 = PlayerPhysics.floor(p.x + 1.0D);
+        int y0 = PlayerPhysics.floor(p.y - 1.0D);
+        int y1 = PlayerPhysics.floor(p.y + 2.0D);
+        int z0 = PlayerPhysics.floor(p.z - 1.0D);
+        int z1 = PlayerPhysics.floor(p.z + 1.0D);
+        for (int x = x0; x <= x1; x++) {
+            for (int y = y0; y <= y1; y++) {
+                for (int z = z0; z <= z1; z++) {
+                    int s = w.state(x, y, z);
+                    int id = s >>> 4;
+                    if (s == BlockStates.UNKNOWN || (id >= 8 && id <= 11)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Distance to the sent position, or for an omitted one how far beyond the 0.03 sphere the prediction ends. Plus
+     * {@link #GROUND_TIE} if the prediction's on-ground differs from the client's: of two ticks that end in the same
+     * place (a jump into a step lands where the step does, but in the air) the one the client reports is followed.
+     */
+    private double score(Tick t, PlayerPhysics p) {
+        double tie = p.onGround == t.onGround ? 0.0D : groundTie;
+        if (t.exact) {
+            double dx = t.x - p.x;
+            double dy = t.y - p.y;
+            double dz = t.z - p.z;
+            return Math.sqrt(dx * dx + dy * dy + dz * dz) + tie;
+        }
+        double dx = p.x - sentX;
+        double dy = p.y - sentY;
+        double dz = p.z - sentZ;
+        double d = dx * dx + dy * dy + dz * dz;
+        return (d <= OMIT_RADIUS * OMIT_RADIUS ? 0.0D : Math.sqrt(d) - OMIT_RADIUS) + tie;
+    }
+
+    private void runChosen(BlockStates w, Tick t, PlayerPhysics p) {
+        run(w, t, p, usedVelocity, bestSlowdowns, best.fastMath, bestSprintSpeed, bestItem, bestJump, bestKeys,
+                p.corrX, p.corrY, p.corrZ);
+    }
+
+    private void run(BlockStates w, Tick t, PlayerPhysics p, boolean vel, int slowdowns, boolean fast,
+                     boolean sprintSpeed, boolean item, boolean jump, int keys) {
+        run(w, t, p, vel, slowdowns, fast, sprintSpeed, item, jump, keys, 0.0D, 0.0D, 0.0D);
+    }
+
+    private void run(BlockStates w, Tick t, PlayerPhysics p, boolean vel, int slowdowns, boolean fast,
+                     boolean sprintSpeed, boolean item, boolean jump, int keys, double cx, double cy, double cz) {
+        p.copyFrom(start);
+        p.fastMath = fast;
+        p.moveSpeed = sprintSpeed ? t.sprintSpeed : t.walkSpeed;
+        p.corrX = cx;
+        p.corrY = cy;
+        p.corrZ = cz;
+        if (vel) {
+            // NetHandlerPlayClient runs before the tick: S12 sets the motion, S27 adds to it.
+            if (t.velocityAdds) {
+                p.motionX += t.velX;
+                p.motionY += t.velY;
+                p.motionZ += t.velZ;
+            } else {
+                p.motionX = t.velX;
+                p.motionY = t.velY;
+                p.motionZ = t.velZ;
+            }
+        }
+        for (int i = 0; i < slowdowns; i++) {
+            p.motionX *= HIT_SLOWDOWN;
+            p.motionZ *= HIT_SLOWDOWN;
+        }
+        p.tick(w, FORWARD[keys], STRAFE[keys], jump, item);
+        simulations++;
+    }
+
+    // ---- result of the last tick ------------------------------------------------------------------------------------
+
+    public boolean judged() {
+        return judged;
+    }
+
+    /** Distance (blocks) between the sent position and the closest legit prediction. */
+    public double offset() {
+        return offset;
+    }
+
+    /** The offset a legit tick can have here: rounding plus the slack of positions the client did not send. */
+    public double tolerance() {
+        return tolerance;
+    }
+
+    /** True if the chosen prediction applied the tick's velocity (the caller drops it from its queue). */
+    public boolean usedVelocity() {
+        return usedVelocity;
+    }
+
+    /** The client's on-ground differs from the closest prediction's (NoFall, or a ground spoof). */
+    public boolean groundMismatch() {
+        return groundMismatch;
+    }
+
+    public double predictedX() {
+        return predictedX;
+    }
+
+    public double predictedY() {
+        return predictedY;
+    }
+
+    public double predictedZ() {
+        return predictedZ;
+    }
+
+    /** The chosen keys: forward (-1..1). */
+    public int forward() {
+        return FORWARD[bestKeys];
+    }
+
+    /** The chosen keys: strafe (-1..1). */
+    public int strafe() {
+        return STRAFE[bestKeys];
+    }
+
+    public boolean jumped() {
+        return bestJump;
+    }
+
+    /** Whether the client uses OptiFine's Fast Math table, as far as its ticks tell. */
+    public boolean fastMath() {
+        return preferFastMath;
+    }
+
+    /** The predicted on-ground state after the last tick. */
+    public boolean predictedOnGround() {
+        return best.onGround;
+    }
+
+    /** The followed client state (tests). */
+    PlayerPhysics state() {
+        return state;
+    }
+
+    public long judgedTicks() {
+        return judgedTicks;
+    }
+
+    /** Judged ticks with the state fully known (tolerance {@link #EPSILON}). */
+    public long strictTicks() {
+        return strictTicks;
+    }
+
+    /** True if the last tick was judged with the state fully known. */
+    public boolean strict() {
+        return strict;
+    }
+
+    /** One-tick simulations run so far (cost). */
+    public long simulations() {
+        return simulations;
+    }
+}

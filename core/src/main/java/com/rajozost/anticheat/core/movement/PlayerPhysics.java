@@ -1,0 +1,944 @@
+package com.rajozost.anticheat.core.movement;
+
+import com.rajozost.anticheat.geometry.VanillaMath;
+
+/**
+ * One 1.8.9 client player's movement for one tick, written from {@code EntityPlayerSP}, {@code EntityPlayer},
+ * {@code EntityLivingBase} and {@code Entity} (onEntityUpdate's water handling, onLivingUpdate, moveEntityWithHeading,
+ * moveFlying, jump, moveEntity with sneaking at edges and the step, onLanded, onEntityCollidedWithBlock and
+ * doBlockCollisions). Float and double arithmetic as in the client, so a legit tick is reproduced to rounding.
+ *
+ * <p>The state is copied ({@link #copyFrom}) for every input the predictor tries; nothing allocates per tick.
+ * {@link #uncertain} is set when the world held something this model does not reproduce exactly (an unknown block, a
+ * shape it does not know, a block that would push the player out); the predictor does not judge such a tick.
+ */
+public final class PlayerPhysics {
+
+    public static final double HALF_WIDTH = (double) (0.6F / 2.0F);
+    public static final double HEIGHT = (double) 1.8F;
+    static final double STEP_HEIGHT = (double) 0.6F;
+    static final float SPEED_IN_AIR = 0.02F;
+    static final float JUMP_MOTION = 0.42F;
+    static final double DRAG = 0.9800000190734863D;
+
+    // ---- state (what the client keeps between ticks) ----------------------------------------------------------------
+    public double x;
+    public double y;
+    public double z;
+    public double motionX;
+    public double motionY;
+    public double motionZ;
+    public boolean onGround;
+    public boolean collidedHorizontally;
+    public boolean inWeb;
+    public int jumpTicks;
+    // ---- per-tick facts the server knows -------------------------------------------------------------------------
+    public float yaw;
+    public boolean sprinting;
+    /**
+     * The sprint state {@code jumpMovementFactor} was set from: {@code EntityPlayer.onLivingUpdate} sets it after the
+     * move ({@code super.onLivingUpdate()} comes first), so a tick in the air accelerates by the previous tick's sprint.
+     */
+    public boolean airSprinting;
+    public boolean sneaking;
+    /** {@code getAIMoveSpeed()}: the movement speed attribute value as a float (sprint modifier included). */
+    public float moveSpeed = 0.1F;
+    /** Jump Boost amplifier + 1, 0 without. */
+    public int jumpBoost;
+    /** Depth Strider level of the boots (0-3). */
+    public int depthStrider;
+    // ---- results of the last tick -----------------------------------------------------------------------------------
+    public boolean inWater;
+    public boolean inLava;
+    public boolean onLadder;
+    public boolean uncertain;
+    /** The move asked for this tick (after sneaking at an edge) and how it was changed by blocks. */
+    public double wantedX;
+    public double wantedY;
+    public double wantedZ;
+    /** A horizontal component was clipped, the step was taken, or sneaking held the player at an edge. */
+    public boolean bumped;
+    /** Sneaking held the player at an edge: the move no longer shows the motion along that axis. */
+    public boolean edged;
+    // ---- predictor controls -----------------------------------------------------------------------------------------
+    /** OptiFine's Fast Math sine table (Lunar, Badlion and OptiFine with the option on). */
+    public boolean fastMath;
+    /** Added to the motion right before the move: the predictor's correction to the position the client sent. */
+    public double corrX;
+    public double corrY;
+    public double corrZ;
+
+    private final BoxList boxes = new BoxList();
+
+    public void copyFrom(PlayerPhysics o) {
+        x = o.x;
+        y = o.y;
+        z = o.z;
+        motionX = o.motionX;
+        motionY = o.motionY;
+        motionZ = o.motionZ;
+        onGround = o.onGround;
+        collidedHorizontally = o.collidedHorizontally;
+        inWeb = o.inWeb;
+        jumpTicks = o.jumpTicks;
+        yaw = o.yaw;
+        sprinting = o.sprinting;
+        airSprinting = o.airSprinting;
+        sneaking = o.sneaking;
+        moveSpeed = o.moveSpeed;
+        jumpBoost = o.jumpBoost;
+        depthStrider = o.depthStrider;
+        inWater = o.inWater;
+        inLava = o.inLava;
+        onLadder = o.onLadder;
+        uncertain = o.uncertain;
+        wantedX = o.wantedX;
+        wantedY = o.wantedY;
+        wantedZ = o.wantedZ;
+        bumped = o.bumped;
+        edged = o.edged;
+        fastMath = o.fastMath;
+        corrX = o.corrX;
+        corrY = o.corrY;
+        corrZ = o.corrZ;
+    }
+
+    /**
+     * One client tick. {@code forward} and {@code strafe} are the keys (-1, 0, 1), {@code jump} the jump key,
+     * {@code usingItem} an item in use (sword block, eating, bow).
+     */
+    public void tick(BlockStates w, int forward, int strafe, boolean jump, boolean usingItem) {
+        uncertain = false;
+        bumped = false;
+        edged = false;
+        // Entity.onEntityUpdate: handleWaterMovement (also pushes along the flow).
+        inWater = handleWater(w);
+        // EntityLivingBase.onLivingUpdate
+        if (jumpTicks > 0) {
+            jumpTicks--;
+        }
+        if (Math.abs(motionX) < 0.005D) {
+            motionX = 0.0D;
+        }
+        if (Math.abs(motionY) < 0.005D) {
+            motionY = 0.0D;
+        }
+        if (Math.abs(motionZ) < 0.005D) {
+            motionZ = 0.0D;
+        }
+        // EntityPlayerSP.onLivingUpdate pushes a player out of normal cubes at four points (not modelled).
+        if (mayBePushedOut(w)) {
+            uncertain = true;
+        }
+        // MovementInputFromOptions + EntityPlayerSP.onLivingUpdate (sneak x0.3, item in use x0.2).
+        float moveStrafe = strafe;
+        float moveForward = forward;
+        if (sneaking) {
+            moveStrafe = (float) ((double) moveStrafe * 0.3D);
+            moveForward = (float) ((double) moveForward * 0.3D);
+        }
+        if (usingItem) {
+            moveStrafe *= 0.2F;
+            moveForward *= 0.2F;
+        }
+        if (jump) {
+            if (inWater) {
+                motionY += 0.03999999910593033D;
+            } else if (inLava()) {
+                motionY += 0.03999999910593033D;
+            } else if (onGround && jumpTicks == 0) {
+                jump();
+                jumpTicks = 10;
+            }
+        } else {
+            jumpTicks = 0;
+        }
+        moveStrafe *= 0.98F;
+        moveForward *= 0.98F;
+        moveWithHeading(w, moveStrafe, moveForward);
+    }
+
+    private void jump() {
+        motionY = (double) JUMP_MOTION;
+        if (jumpBoost > 0) {
+            motionY += (double) ((float) jumpBoost * 0.1F);
+        }
+        if (sprinting) {
+            float f = yaw * 0.017453292F;
+            motionX -= (double) (sin(f) * 0.2F);
+            motionZ += (double) (cos(f) * 0.2F);
+        }
+    }
+
+    private void moveWithHeading(BlockStates w, float strafe, float forward) {
+        if (inWater) {
+            double y0 = y;
+            float f1 = 0.8F;
+            float f2 = 0.02F;
+            float f3 = (float) Math.min(3, depthStrider);
+            if (!onGround) {
+                f3 *= 0.5F;
+            }
+            if (f3 > 0.0F) {
+                f1 += (0.54600006F - f1) * f3 / 3.0F;
+                f2 += (moveSpeed * 1.0F - f2) * f3 / 3.0F;
+            }
+            moveFlying(strafe, forward, f2);
+            correct();
+            move(w, motionX, motionY, motionZ);
+            motionX *= (double) f1;
+            motionY *= 0.800000011920929D;
+            motionZ *= (double) f1;
+            motionY -= 0.02D;
+            if (collidedHorizontally && offsetFree(w, motionX, motionY + 0.6000000238418579D - y + y0, motionZ)) {
+                motionY = 0.30000001192092896D;
+            }
+            return;
+        }
+        if (inLava()) {
+            double y0 = y;
+            moveFlying(strafe, forward, 0.02F);
+            correct();
+            move(w, motionX, motionY, motionZ);
+            motionX *= 0.5D;
+            motionY *= 0.5D;
+            motionZ *= 0.5D;
+            motionY -= 0.02D;
+            if (collidedHorizontally && offsetFree(w, motionX, motionY + 0.6000000238418579D - y + y0, motionZ)) {
+                motionY = 0.30000001192092896D;
+            }
+            return;
+        }
+        float f4 = 0.91F;
+        if (onGround) {
+            f4 = slipperiness(w) * 0.91F;
+        }
+        float f = 0.16277136F / (f4 * f4 * f4);
+        float f5;
+        if (onGround) {
+            f5 = moveSpeed * f;
+        } else {
+            f5 = jumpMovementFactor();
+        }
+        moveFlying(strafe, forward, f5);
+        f4 = 0.91F;
+        if (onGround) {
+            f4 = slipperiness(w) * 0.91F;
+        }
+        onLadder = onLadder(w);
+        if (onLadder) {
+            float f6 = 0.15F;
+            motionX = clamp(motionX, -f6, f6);
+            motionZ = clamp(motionZ, -f6, f6);
+            if (motionY < -0.15D) {
+                motionY = -0.15D;
+            }
+            if (sneaking && motionY < 0.0D) {
+                motionY = 0.0D;
+            }
+        }
+        correct();
+        move(w, motionX, motionY, motionZ);
+        if (collidedHorizontally && onLadder(w)) {
+            motionY = 0.2D;
+        }
+        motionY -= 0.08D;
+        motionY *= DRAG;
+        motionX *= (double) f4;
+        motionZ *= (double) f4;
+    }
+
+    private void correct() {
+        motionX += corrX;
+        motionY += corrY;
+        motionZ += corrZ;
+    }
+
+    private float sin(float f) {
+        return fastMath ? FastMath.sin(f) : VanillaMath.sin(f);
+    }
+
+    private float cos(float f) {
+        return fastMath ? FastMath.cos(f) : VanillaMath.cos(f);
+    }
+
+    /**
+     * {@code EntityPlayerSP.pushOutOfBlocks} at the four points {@code width * 0.35} from the centre, feet + 0.5: true
+     * if a normal cube is there or right above it (or the block is not known).
+     */
+    private boolean mayBePushedOut(BlockStates w) {
+        int by = floor(y + 0.5D);
+        for (int i = 0; i < 4; i++) {
+            int bx = floor(x + ((i & 1) == 0 ? -0.21D : 0.21D));
+            int bz = floor(z + ((i & 2) == 0 ? -0.21D : 0.21D));
+            for (int dy = 0; dy <= 1; dy++) {
+                int s = w.state(bx, by + dy, bz);
+                if (s == BlockStates.UNKNOWN || BlockShapes.normalCube(s >>> 4)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private float jumpMovementFactor() {
+        float f = SPEED_IN_AIR;
+        if (airSprinting) {
+            f = (float) ((double) f + (double) SPEED_IN_AIR * 0.3D);
+        }
+        return f;
+    }
+
+    private void moveFlying(float strafe, float forward, float friction) {
+        float f = strafe * strafe + forward * forward;
+        if (f >= 1.0E-4F) {
+            f = (float) Math.sqrt((double) f);
+            if (f < 1.0F) {
+                f = 1.0F;
+            }
+            f = friction / f;
+            strafe *= f;
+            forward *= f;
+            float f1 = sin(yaw * (float) Math.PI / 180.0F);
+            float f2 = cos(yaw * (float) Math.PI / 180.0F);
+            motionX += (double) (strafe * f2 - forward * f1);
+            motionZ += (double) (forward * f2 + strafe * f1);
+        }
+    }
+
+    // ---- Entity.moveEntity ------------------------------------------------------------------------------------------
+
+    private double bMinX;
+    private double bMinY;
+    private double bMinZ;
+    private double bMaxX;
+    private double bMaxY;
+    private double bMaxZ;
+
+    private void box() {
+        bMinX = x - HALF_WIDTH;
+        bMinY = y;
+        bMinZ = z - HALF_WIDTH;
+        bMaxX = x + HALF_WIDTH;
+        bMaxY = y + HEIGHT;
+        bMaxZ = z + HALF_WIDTH;
+    }
+
+    private void move(BlockStates w, double dx, double dy, double dz) {
+        box();
+        if (inWeb) {
+            inWeb = false;
+            dx *= 0.25D;
+            dy *= 0.05000000074505806D;
+            dz *= 0.25D;
+            motionX = 0.0D;
+            motionY = 0.0D;
+            motionZ = 0.0D;
+        }
+        double ox = dx;
+        double oy = dy;
+        double oz = dz;
+        double dx0 = dx;
+        double dz0 = dz;
+        if (onGround && sneaking) {
+            double d6 = 0.05D;
+            for (; dx != 0.0D && empty(w, bMinX + dx, bMinY - 1.0D, bMinZ, bMaxX + dx, bMaxY - 1.0D, bMaxZ); ox = dx) {
+                if (dx < d6 && dx >= -d6) {
+                    dx = 0.0D;
+                } else if (dx > 0.0D) {
+                    dx -= d6;
+                } else {
+                    dx += d6;
+                }
+            }
+            for (; dz != 0.0D && empty(w, bMinX, bMinY - 1.0D, bMinZ + dz, bMaxX, bMaxY - 1.0D, bMaxZ + dz); oz = dz) {
+                if (dz < d6 && dz >= -d6) {
+                    dz = 0.0D;
+                } else if (dz > 0.0D) {
+                    dz -= d6;
+                } else {
+                    dz += d6;
+                }
+            }
+            for (; dx != 0.0D && dz != 0.0D
+                    && empty(w, bMinX + dx, bMinY - 1.0D, bMinZ + dz, bMaxX + dx, bMaxY - 1.0D, bMaxZ + dz); oz = dz) {
+                if (dx < d6 && dx >= -d6) {
+                    dx = 0.0D;
+                } else if (dx > 0.0D) {
+                    dx -= d6;
+                } else {
+                    dx += d6;
+                }
+                ox = dx;
+                if (dz < d6 && dz >= -d6) {
+                    dz = 0.0D;
+                } else if (dz > 0.0D) {
+                    dz -= d6;
+                } else {
+                    dz += d6;
+                }
+            }
+        }
+        edged = ox != dx0 || oz != dz0;
+        bumped = edged;
+        wantedX = dx;
+        wantedY = dy;
+        wantedZ = dz;
+        double sMinX = bMinX;
+        double sMinY = bMinY;
+        double sMinZ = bMinZ;
+        double sMaxX = bMaxX;
+        double sMaxY = bMaxY;
+        double sMaxZ = bMaxZ;
+        collide(w, bMinX + Math.min(0, dx), bMinY + Math.min(0, dy), bMinZ + Math.min(0, dz),
+                bMaxX + Math.max(0, dx), bMaxY + Math.max(0, dy), bMaxZ + Math.max(0, dz));
+        for (int i = 0; i < boxes.size(); i++) {
+            dy = yOffset(i, bMinX, bMinY, bMinZ, bMaxX, bMaxY, bMaxZ, dy);
+        }
+        bMinY += dy;
+        bMaxY += dy;
+        boolean stepOk = onGround || oy != dy && oy < 0.0D;
+        for (int i = 0; i < boxes.size(); i++) {
+            dx = xOffset(i, bMinX, bMinY, bMinZ, bMaxX, bMaxY, bMaxZ, dx);
+        }
+        bMinX += dx;
+        bMaxX += dx;
+        for (int i = 0; i < boxes.size(); i++) {
+            dz = zOffset(i, bMinX, bMinY, bMinZ, bMaxX, bMaxY, bMaxZ, dz);
+        }
+        bMinZ += dz;
+        bMaxZ += dz;
+        if (stepOk && (ox != dx || oz != dz)) {
+            double keepX = dx;
+            double keepY = dy;
+            double keepZ = dz;
+            double kMinX = bMinX;
+            double kMinY = bMinY;
+            double kMinZ = bMinZ;
+            double kMaxX = bMaxX;
+            double kMaxY = bMaxY;
+            double kMaxZ = bMaxZ;
+            dy = STEP_HEIGHT;
+            collide(w, sMinX + Math.min(0, ox), sMinY, sMinZ + Math.min(0, oz), sMaxX + Math.max(0, ox),
+                    sMaxY + dy, sMaxZ + Math.max(0, oz));
+            // Variant 1: the lift is found for the box swept by the horizontal move.
+            double eMinX = sMinX + Math.min(0, ox);
+            double eMaxX = sMaxX + Math.max(0, ox);
+            double eMinZ = sMinZ + Math.min(0, oz);
+            double eMaxZ = sMaxZ + Math.max(0, oz);
+            double d9 = dy;
+            for (int i = 0; i < boxes.size(); i++) {
+                d9 = yOffset(i, eMinX, sMinY, eMinZ, eMaxX, sMaxY, eMaxZ, d9);
+            }
+            double aMinX = sMinX;
+            double aMinY = sMinY + d9;
+            double aMinZ = sMinZ;
+            double aMaxX = sMaxX;
+            double aMaxY = sMaxY + d9;
+            double aMaxZ = sMaxZ;
+            double d15 = ox;
+            for (int i = 0; i < boxes.size(); i++) {
+                d15 = xOffset(i, aMinX, aMinY, aMinZ, aMaxX, aMaxY, aMaxZ, d15);
+            }
+            aMinX += d15;
+            aMaxX += d15;
+            double d16 = oz;
+            for (int i = 0; i < boxes.size(); i++) {
+                d16 = zOffset(i, aMinX, aMinY, aMinZ, aMaxX, aMaxY, aMaxZ, d16);
+            }
+            aMinZ += d16;
+            aMaxZ += d16;
+            // Variant 2: the lift is found for the box where it stands.
+            double d17 = dy;
+            for (int i = 0; i < boxes.size(); i++) {
+                d17 = yOffset(i, sMinX, sMinY, sMinZ, sMaxX, sMaxY, sMaxZ, d17);
+            }
+            double cMinX = sMinX;
+            double cMinY = sMinY + d17;
+            double cMinZ = sMinZ;
+            double cMaxX = sMaxX;
+            double cMaxY = sMaxY + d17;
+            double cMaxZ = sMaxZ;
+            double d18 = ox;
+            for (int i = 0; i < boxes.size(); i++) {
+                d18 = xOffset(i, cMinX, cMinY, cMinZ, cMaxX, cMaxY, cMaxZ, d18);
+            }
+            cMinX += d18;
+            cMaxX += d18;
+            double d19 = oz;
+            for (int i = 0; i < boxes.size(); i++) {
+                d19 = zOffset(i, cMinX, cMinY, cMinZ, cMaxX, cMaxY, cMaxZ, d19);
+            }
+            cMinZ += d19;
+            cMaxZ += d19;
+            if (d15 * d15 + d16 * d16 > d18 * d18 + d19 * d19) {
+                dx = d15;
+                dz = d16;
+                dy = -d9;
+                bMinX = aMinX;
+                bMinY = aMinY;
+                bMinZ = aMinZ;
+                bMaxX = aMaxX;
+                bMaxY = aMaxY;
+                bMaxZ = aMaxZ;
+            } else {
+                dx = d18;
+                dz = d19;
+                dy = -d17;
+                bMinX = cMinX;
+                bMinY = cMinY;
+                bMinZ = cMinZ;
+                bMaxX = cMaxX;
+                bMaxY = cMaxY;
+                bMaxZ = cMaxZ;
+            }
+            for (int i = 0; i < boxes.size(); i++) {
+                dy = yOffset(i, bMinX, bMinY, bMinZ, bMaxX, bMaxY, bMaxZ, dy);
+            }
+            bMinY += dy;
+            bMaxY += dy;
+            if (keepX * keepX + keepZ * keepZ >= dx * dx + dz * dz) {
+                dx = keepX;
+                dy = keepY;
+                dz = keepZ;
+                bMinX = kMinX;
+                bMinY = kMinY;
+                bMinZ = kMinZ;
+                bMaxX = kMaxX;
+                bMaxY = kMaxY;
+                bMaxZ = kMaxZ;
+            }
+        }
+        // resetPositionToBB
+        x = (bMinX + bMaxX) / 2.0D;
+        y = bMinY;
+        z = (bMinZ + bMaxZ) / 2.0D;
+        collidedHorizontally = ox != dx || oz != dz;
+        if (collidedHorizontally || dy > oy) {
+            bumped = true;
+        }
+        boolean collidedVertically = oy != dy;
+        onGround = collidedVertically && oy < 0.0D;
+        // The block the player stands on (a fence, wall or gate one below an air block counts).
+        int bx = floor(x);
+        int by = floor(y - 0.20000000298023224D);
+        int bz = floor(z);
+        int under = w.state(bx, by, bz);
+        if (under == 0) {
+            int below = w.state(bx, by - 1, bz);
+            int id = below >>> 4;
+            if (below != BlockStates.UNKNOWN && (id == 85 || id == 113 || (id >= 188 && id <= 192) || id == 139
+                    || id == 107 || (id >= 183 && id <= 187))) {
+                under = below;
+            }
+        }
+        if (under == BlockStates.UNKNOWN) {
+            uncertain = true;
+        }
+        int underId = under >>> 4;
+        if (ox != dx) {
+            motionX = 0.0D;
+        }
+        if (oz != dz) {
+            motionZ = 0.0D;
+        }
+        if (oy != dy) {
+            // Block.onLanded: slime bounces (unless sneaking), everything else stops.
+            if (underId == 165 && !sneaking) {
+                if (motionY < 0.0D) {
+                    motionY = -motionY;
+                }
+            } else {
+                motionY = 0.0D;
+            }
+        }
+        if (!(onGround && sneaking) && onGround && underId == 165) {
+            // BlockSlime.onEntityCollidedWithBlock (walking on slime).
+            if (Math.abs(motionY) < 0.1D && !sneaking) {
+                double d0 = 0.4D + Math.abs(motionY) * 0.2D;
+                motionX *= d0;
+                motionZ *= d0;
+            }
+        }
+        blockCollisions(w);
+    }
+
+    /** {@code Entity.doBlockCollisions}: soul sand slows, cobweb catches, for blocks inside the box shrunk by 0.001. */
+    private void blockCollisions(BlockStates w) {
+        int x0 = floor(bMinX + 0.001D);
+        int y0 = floor(bMinY + 0.001D);
+        int z0 = floor(bMinZ + 0.001D);
+        int x1 = floor(bMaxX - 0.001D);
+        int y1 = floor(bMaxY - 0.001D);
+        int z1 = floor(bMaxZ - 0.001D);
+        for (int i = x0; i <= x1; i++) {
+            for (int j = y0; j <= y1; j++) {
+                for (int k = z0; k <= z1; k++) {
+                    int s = w.state(i, j, k);
+                    if (s == BlockStates.UNKNOWN) {
+                        uncertain = true;
+                        continue;
+                    }
+                    int id = s >>> 4;
+                    if (id == 88) {
+                        motionX *= 0.4D;
+                        motionZ *= 0.4D;
+                    } else if (id == 30) {
+                        inWeb = true;
+                    }
+                }
+            }
+        }
+    }
+
+    /** {@code World.getCollidingBoundingBoxes} for the query box (blocks only). */
+    private void collide(BlockStates w, double minX, double minY, double minZ, double maxX, double maxY,
+                         double maxZ) {
+        boxes.clear();
+        int x0 = floor(minX);
+        int x1 = floor(maxX + 1.0D);
+        int y0 = floor(minY - 1.0D);
+        int y1 = floor(maxY + 1.0D);
+        int z0 = floor(minZ);
+        int z1 = floor(maxZ + 1.0D);
+        for (int i = x0; i < x1; i++) {
+            for (int k = z0; k < z1; k++) {
+                for (int j = y0; j < y1; j++) {
+                    BlockShapes.collect(w, i, j, k, minX, minY, minZ, maxX, maxY, maxZ, boxes);
+                }
+            }
+        }
+        if (boxes.uncertain()) {
+            uncertain = true;
+        }
+    }
+
+    private boolean empty(BlockStates w, double minX, double minY, double minZ, double maxX, double maxY,
+                          double maxZ) {
+        collide(w, minX, minY, minZ, maxX, maxY, maxZ);
+        return boxes.size() == 0;
+    }
+
+    private double yOffset(int i, double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
+                           double d) {
+        if (maxX > boxes.minX(i) && minX < boxes.maxX(i) && maxZ > boxes.minZ(i) && minZ < boxes.maxZ(i)) {
+            if (d > 0.0D && maxY <= boxes.minY(i)) {
+                double e = boxes.minY(i) - maxY;
+                if (e < d) {
+                    d = e;
+                }
+            } else if (d < 0.0D && minY >= boxes.maxY(i)) {
+                double e = boxes.maxY(i) - minY;
+                if (e > d) {
+                    d = e;
+                }
+            }
+        }
+        return d;
+    }
+
+    private double xOffset(int i, double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
+                           double d) {
+        if (maxY > boxes.minY(i) && minY < boxes.maxY(i) && maxZ > boxes.minZ(i) && minZ < boxes.maxZ(i)) {
+            if (d > 0.0D && maxX <= boxes.minX(i)) {
+                double e = boxes.minX(i) - maxX;
+                if (e < d) {
+                    d = e;
+                }
+            } else if (d < 0.0D && minX >= boxes.maxX(i)) {
+                double e = boxes.maxX(i) - minX;
+                if (e > d) {
+                    d = e;
+                }
+            }
+        }
+        return d;
+    }
+
+    private double zOffset(int i, double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
+                           double d) {
+        if (maxX > boxes.minX(i) && minX < boxes.maxX(i) && maxY > boxes.minY(i) && minY < boxes.maxY(i)) {
+            if (d > 0.0D && maxZ <= boxes.minZ(i)) {
+                double e = boxes.minZ(i) - maxZ;
+                if (e < d) {
+                    d = e;
+                }
+            } else if (d < 0.0D && minZ >= boxes.maxZ(i)) {
+                double e = boxes.maxZ(i) - minZ;
+                if (e > d) {
+                    d = e;
+                }
+            }
+        }
+        return d;
+    }
+
+    // ---- surroundings -----------------------------------------------------------------------------------------------
+
+    private float slipperiness(BlockStates w) {
+        int s = w.state(floor(x), floor(y) - 1, floor(z));
+        if (s == BlockStates.UNKNOWN) {
+            uncertain = true;
+            return 0.6F;
+        }
+        switch (s >>> 4) {
+            case 79: case 174:
+                return 0.98F;
+            case 165:
+                return 0.8F;
+            default:
+                return 0.6F;
+        }
+    }
+
+    /** {@code EntityLivingBase.isOnLadder}: a ladder or vine in the cell of the feet. */
+    private boolean onLadder(BlockStates w) {
+        int s = w.state(floor(x), floor(y), floor(z));
+        if (s == BlockStates.UNKNOWN) {
+            uncertain = true;
+            return false;
+        }
+        int id = s >>> 4;
+        return id == 65 || id == 106;
+    }
+
+    private static boolean water(int id) {
+        return id == 8 || id == 9;
+    }
+
+    private static boolean lava(int id) {
+        return id == 10 || id == 11;
+    }
+
+    /** {@code Entity.isInLava}: lava anywhere in the box shrunk by 0.1 sideways and 0.4 vertically. */
+    private boolean inLava() {
+        return inLava;
+    }
+
+    private boolean lavaAround(BlockStates w) {
+        box();
+        return anyMaterial(w, bMinX + 0.10000000149011612D, bMinY + 0.4000000059604645D, bMinZ + 0.10000000149011612D,
+                bMaxX - 0.10000000149011612D, bMaxY - 0.4000000059604645D, bMaxZ - 0.10000000149011612D, true);
+    }
+
+    private boolean anyMaterial(BlockStates w, double minX, double minY, double minZ, double maxX, double maxY,
+                                double maxZ, boolean lavaWanted) {
+        int x0 = floor(minX);
+        int x1 = floor(maxX + 1.0D);
+        int y0 = floor(minY);
+        int y1 = floor(maxY + 1.0D);
+        int z0 = floor(minZ);
+        int z1 = floor(maxZ + 1.0D);
+        for (int i = x0; i < x1; i++) {
+            for (int j = y0; j < y1; j++) {
+                for (int k = z0; k < z1; k++) {
+                    int s = w.state(i, j, k);
+                    if (s == BlockStates.UNKNOWN) {
+                        uncertain = true;
+                        continue;
+                    }
+                    int id = s >>> 4;
+                    if (lavaWanted ? lava(id) : water(id)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * {@code Entity.handleWaterMovement}: water reaching the box shrunk by 0.4 vertically and 0.001 everywhere, up to
+     * its surface height; adds 0.014 along the normalised sum of the flows. Also decides lava for this tick.
+     */
+    private boolean handleWater(BlockStates w) {
+        inLava = lavaAround(w);
+        box();
+        double minX = bMinX + 0.001D;
+        double minY = bMinY + 0.4000000059604645D + 0.001D;
+        double minZ = bMinZ + 0.001D;
+        double maxX = bMaxX - 0.001D;
+        double maxY = bMaxY - 0.4000000059604645D - 0.001D;
+        double maxZ = bMaxZ - 0.001D;
+        int x0 = floor(minX);
+        int x1 = floor(maxX + 1.0D);
+        int y0 = floor(minY);
+        int y1 = floor(maxY + 1.0D);
+        int z0 = floor(minZ);
+        int z1 = floor(maxZ + 1.0D);
+        boolean found = false;
+        double fx = 0.0D;
+        double fy = 0.0D;
+        double fz = 0.0D;
+        for (int i = x0; i < x1; i++) {
+            for (int j = y0; j < y1; j++) {
+                for (int k = z0; k < z1; k++) {
+                    int s = w.state(i, j, k);
+                    if (s == BlockStates.UNKNOWN) {
+                        uncertain = true;
+                        continue;
+                    }
+                    if (!water(s >>> 4)) {
+                        continue;
+                    }
+                    int level = s & 15;
+                    double surface = (double) ((float) (j + 1) - liquidHeight(level));
+                    // World.handleMaterialAcceleration compares the block-rounded top, floor(maxY + 1).
+                    if ((double) y1 >= surface) {
+                        found = true;
+                        flow(w, i, j, k);
+                        fx += flowX;
+                        fy += flowY;
+                        fz += flowZ;
+                    }
+                }
+            }
+        }
+        double len = (double) (float) Math.sqrt(fx * fx + fy * fy + fz * fz);
+        if (len > 0.0D) {
+            if (len < 1.0E-4D) {
+                fx = fy = fz = 0.0D;
+            } else {
+                fx /= len;
+                fy /= len;
+                fz /= len;
+            }
+            motionX += fx * 0.014D;
+            motionY += fy * 0.014D;
+            motionZ += fz * 0.014D;
+        }
+        return found;
+    }
+
+    /** {@code BlockLiquid.getLiquidHeightPercent}. */
+    private static float liquidHeight(int level) {
+        if (level >= 8) {
+            level = 0;
+        }
+        return (float) (level + 1) / 9.0F;
+    }
+
+    private double flowX;
+    private double flowY;
+    private double flowZ;
+
+    /** {@code BlockLiquid.getFlowVector} for water, normalised (Vec3.normalize with a float length). */
+    private void flow(BlockStates w, int x, int y, int z) {
+        int here = w.state(x, y, z);
+        int decay = decay(here);
+        double vx = 0.0D;
+        double vy = 0.0D;
+        double vz = 0.0D;
+        // EnumFacing.Plane.HORIZONTAL: north, east, south, west.
+        for (int f = 0; f < 4; f++) {
+            int ox = f == 1 ? 1 : f == 3 ? -1 : 0;
+            int oz = f == 0 ? -1 : f == 2 ? 1 : 0;
+            int s = w.state(x + ox, y, z + oz);
+            if (s == BlockStates.UNKNOWN) {
+                uncertain = true;
+                continue;
+            }
+            int j = decay(s);
+            if (j < 0) {
+                if (!blocksMovement(s >>> 4)) {
+                    int below = w.state(x + ox, y - 1, z + oz);
+                    if (below == BlockStates.UNKNOWN) {
+                        uncertain = true;
+                        continue;
+                    }
+                    j = decay(below);
+                    if (j >= 0) {
+                        int k = j - (decay - 8);
+                        vx += ox * k;
+                        vz += oz * k;
+                    }
+                }
+            } else {
+                int l = j - decay;
+                vx += ox * l;
+                vz += oz * l;
+            }
+        }
+        if ((here & 15) >= 8) {
+            for (int f = 0; f < 4; f++) {
+                int ox = f == 1 ? 1 : f == 3 ? -1 : 0;
+                int oz = f == 0 ? -1 : f == 2 ? 1 : 0;
+                if (solidSide(w, x + ox, y, z + oz) || solidSide(w, x + ox, y + 1, z + oz)) {
+                    double len = (double) (float) Math.sqrt(vx * vx + vy * vy + vz * vz);
+                    if (len < 1.0E-4D) {
+                        vx = vy = vz = 0.0D;
+                    } else {
+                        vx /= len;
+                        vy /= len;
+                        vz /= len;
+                    }
+                    vy += -6.0D;
+                    break;
+                }
+            }
+        }
+        double len = (double) (float) Math.sqrt(vx * vx + vy * vy + vz * vz);
+        if (len < 1.0E-4D) {
+            flowX = flowY = flowZ = 0.0D;
+        } else {
+            flowX = vx / len;
+            flowY = vy / len;
+            flowZ = vz / len;
+        }
+    }
+
+    /** {@code BlockLiquid.getEffectiveFlowDecay} for water: -1 if not water, 0 for a falling or source block. */
+    private static int decay(int state) {
+        if (state == BlockStates.UNKNOWN || !water(state >>> 4)) {
+            return -1;
+        }
+        int level = state & 15;
+        return level >= 8 ? 0 : level;
+    }
+
+    /** {@code BlockLiquid.isBlockSolid} for a horizontal side: a solid material that is neither water nor ice. */
+    private boolean solidSide(BlockStates w, int x, int y, int z) {
+        int s = w.state(x, y, z);
+        if (s == BlockStates.UNKNOWN) {
+            uncertain = true;
+            return false;
+        }
+        int id = s >>> 4;
+        if (water(id) || id == 79) {
+            return false;
+        }
+        // Material.isSolid: as blocksMovement, except that cobweb is solid.
+        return id == 30 || blocksMovement(id);
+    }
+
+    /** {@code Material.blocksMovement} of the block's material. */
+    private static boolean blocksMovement(int id) {
+        return BlockShapes.blocksMovement(id);
+    }
+
+    /** {@code isOffsetPositionInLiquid}: no collision box and no liquid in the box moved by the offset. */
+    private boolean offsetFree(BlockStates w, double dx, double dy, double dz) {
+        box();
+        double minX = bMinX + dx;
+        double minY = bMinY + dy;
+        double minZ = bMinZ + dz;
+        double maxX = bMaxX + dx;
+        double maxY = bMaxY + dy;
+        double maxZ = bMaxZ + dz;
+        collide(w, minX, minY, minZ, maxX, maxY, maxZ);
+        if (boxes.size() > 0) {
+            return false;
+        }
+        return !anyMaterial(w, minX, minY, minZ, maxX, maxY, maxZ, false)
+                && !anyMaterial(w, minX, minY, minZ, maxX, maxY, maxZ, true);
+    }
+
+    private static double clamp(double v, double lo, double hi) {
+        return v < lo ? lo : v > hi ? hi : v;
+    }
+
+    static int floor(double v) {
+        int i = (int) v;
+        return v < i ? i - 1 : i;
+    }
+}

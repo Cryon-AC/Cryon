@@ -24,6 +24,7 @@ import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
+import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
@@ -363,7 +364,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     || FlyChecks.judges(type) || FlyChecks.judgesStep(type) || PingSpoofChecks.judges(type)
                     || BadPacketsChecks.judges(type) || FastPlaceChecks.judges(type)
                     || ScaffoldChecks.judges(type) || PhaseChecks.judges(type) || AutoFishChecks.judges(type)
-                    || WTapChecks.judges(type) || BlockHitChecks.judges(type)) {
+                    || WTapChecks.judges(type) || BlockHitChecks.judges(type) || PredictionChecks.judges(type)) {
                 continue;
             }
             line.append(String.format(" %s %d failed / %d flags (buffer %.2f);", type.id(),
@@ -558,6 +559,14 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     phase.violations(CheckType.PHASE_A), phase.buffer(CheckType.PHASE_A),
                     phase.failures(CheckType.PHASE_B), phase.violations(CheckType.PHASE_B),
                     phase.buffer(CheckType.PHASE_B)));
+        }
+        PredictionChecks prediction = session.predictionChecks();
+        if (prediction != null) {
+            sender.sendMessage(ChatColor.GRAY + String.format(" Prediction %d ticks judged (%d strict), largest legit "
+                            + "offset %.6f, %.1f simulations per tick%s; PredictionA %d failed / %d flags (buffer %.2f, "
+                            + "largest offset %.4f)", prediction.judged(), prediction.strict(), prediction.maxPassed(),
+                    prediction.simulationsPerTick(), prediction.fastMath() ? ", Fast Math" : "",
+                    prediction.failures(), prediction.violations(), prediction.buffer(), prediction.maxOffset()));
         }
         PingSpoofChecks pingSpoof = session.pingSpoofChecks();
         if (pingSpoof != null) {
