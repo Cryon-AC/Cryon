@@ -1,4 +1,4 @@
-# Speed: SpeedA, SpeedB
+# Speed: SpeedA, SpeedB, SpeedC
 
 Code: `core/.../check/speed/SpeedChecks`; judged on the main thread from `WallService` through `BukkitMotionView`
 (`calm` for liquids, pistons, flight and vehicles around the moves, `plainFloor` for the block under the feet, `stuck`
@@ -41,6 +41,12 @@ replay it. Speed (ground multiplier), Bhop, LowHop, OnGround speed and Strafe wi
 
 Fails when the input is more than `margin` (default 0, only `EPSILON` = 1e-4) beyond the limit. Weight 1-2 (full at
 0.05 blocks), threshold 2.5, decay 0.05 per passed tick.
+
+## SpeedC: sprint speed while not sprinting (NoStop)
+
+A tick the client reported not sprinting must fit the walking input: on the ground this tick's sprint actions, in the
+air the previous tick's (jumpMovementFactor is set after the move), no sprint-jump boost. Details and measurements in
+`wtap.md`. 0 failures on every legit trace and 160 simulator runs; a simulated NoStop client is confirmed.
 
 ## SpeedB: input in a direction no keys give
 

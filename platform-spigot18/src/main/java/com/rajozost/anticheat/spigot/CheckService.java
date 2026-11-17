@@ -21,6 +21,9 @@ import com.rajozost.anticheat.core.check.speed.SpeedChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
+import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
+import com.rajozost.anticheat.core.check.wtap.WTapChecks;
+import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
@@ -199,12 +202,14 @@ public final class CheckService implements ViolationSink {
      * is new and judges short stalls, where lossy connections live (not live-tested yet); FakeLagC is new (not
      * live-tested yet); KnockbackDisplaceC is new (not live-tested yet); KillAuraE and BadPacketsC/D/E are new and
      * exact, but no cheat trace has them yet and they are not live-tested; Phase is new (traces carry no
-     * blocks, so only live play can measure it; setback stays on).
+     * blocks, so only live play can measure it; setback stays on); AutoFishA has no fishing trace yet; BadPacketsF,
+     * SpeedC and WTapA (NoStop/WTap) are not live-tested; BlockHitA has no trace with the cheat yet.
      */
     private static final Set<CheckType> NO_BAN = EnumSet.of(CheckType.FASTPLACE_A, CheckType.SCAFFOLD_A,
             CheckType.SCAFFOLD_B, CheckType.SCAFFOLD_C, CheckType.BLINK_D, CheckType.FAKELAG_C,
             CheckType.KNOCKBACK_DISPLACE_C, CheckType.KILLAURA_E, CheckType.BADPACKETS_C, CheckType.BADPACKETS_D,
-            CheckType.BADPACKETS_E, CheckType.PHASE_A, CheckType.PHASE_B, CheckType.PREDICTION_A);
+            CheckType.BADPACKETS_E, CheckType.PHASE_A, CheckType.PHASE_B, CheckType.AUTOFISH_A, CheckType.BADPACKETS_F,
+            CheckType.SPEED_C, CheckType.WTAP_A, CheckType.BLOCKHIT_A, CheckType.PREDICTION_A);
 
     void load() {
         plugin.saveDefaultConfig();
@@ -877,6 +882,27 @@ public final class CheckService implements ViolationSink {
         session.context().addTransactionListener(badPackets);
         session.context().addTickListener(badPackets);
         session.context().addFlagListener(badPackets);
+        // Reaction from a heard bite on the own hook to the reel-in; O(1) per event.
+        AutoFishChecks autoFish = new AutoFishChecks(this::config, sink);
+        session.setAutoFishChecks(autoFish);
+        session.context().addFishListener(autoFish);
+        session.context().addTransactionListener(autoFish);
+        session.context().addTickListener(autoFish);
+        session.context().addItemUseListener(autoFish);
+        session.context().addFlagListener(autoFish);
+        // Sprint resets after hits: delay and length in client ticks; O(1) per packet.
+        WTapChecks wtap = new WTapChecks(this::config, sink);
+        session.setWTapChecks(wtap);
+        session.context().addFlagListener(wtap);
+        session.context().addTickListener(wtap);
+        // Blocking through hits during an own-packet hold, then release and attack in the burst; O(1) per packet.
+        BlockHitChecks blockHit = new BlockHitChecks(this::config, sink);
+        session.setBlockHitChecks(blockHit);
+        session.context().addItemUseListener(blockHit);
+        session.context().addFlagListener(blockHit);
+        session.context().addMotionListener(blockHit);
+        session.context().addTransactionListener(blockHit);
+        session.context().addTickListener(blockHit);
     }
 
     // ---- violations (network threads) ------------------------------------------------------------------------------

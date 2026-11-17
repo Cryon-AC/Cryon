@@ -138,6 +138,9 @@ public final class TraceReader {
             case TraceFormat.SERVER_SELF_DEATH:
                 sink.serverSelfDeath(nanos);
                 break;
+            case TraceFormat.SERVER_FISH_BITE:
+                sink.serverFishBite(nanos);
+                break;
             case TraceFormat.SERVER_GAME_MODE:
                 sink.serverGameMode(nanos, in.readUnsignedByte());
                 break;

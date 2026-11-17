@@ -74,6 +74,7 @@ public final class PlayerContext implements ConnectionEvents {
     private final CopyOnWriteArrayList<ItemUseListener> itemUseListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<DigListener> digListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<PlaceListener> placeListeners = new CopyOnWriteArrayList<>();
+    private final CopyOnWriteArrayList<FishListener> fishListeners = new CopyOnWriteArrayList<>();
 
     // Attacks waiting for the end of their tick, with their packet order facts.
     private final int[] pendingTargets = new int[MAX_PENDING_ATTACKS];
@@ -308,6 +309,18 @@ public final class PlayerContext implements ConnectionEvents {
 
     public void addPlaceListener(PlaceListener listener) {
         placeListeners.add(listener);
+    }
+
+    /**
+     * Receives the bites on this player's own fishing hook ({@link ConnectionEvents#serverFishBite}), on the network
+     * thread when the splash is written: {@code latency().sentSequence()} is the transaction written before it.
+     */
+    public interface FishListener {
+        void onFishBite(PlayerContext player, long nanos);
+    }
+
+    public void addFishListener(FishListener listener) {
+        fishListeners.add(listener);
     }
 
     public void addMotionListener(MotionListener listener) {
@@ -597,6 +610,13 @@ public final class PlayerContext implements ConnectionEvents {
         if (deathSeq == -1 || deathRespawnSeq != -1) {
             deathSeq = latency.sentSequence();
             deathRespawnSeq = -1;
+        }
+    }
+
+    @Override
+    public void serverFishBite(long nanos) {
+        for (FishListener listener : fishListeners) {
+            listener.onFishBite(this, nanos);
         }
     }
 

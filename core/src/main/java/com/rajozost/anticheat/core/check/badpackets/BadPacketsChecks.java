@@ -62,8 +62,9 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     private static final int C = 2;
     private static final int D = 3;
     private static final int E = 4;
+    private static final int F = 5;
     private static final CheckType[] TYPES = {CheckType.BADPACKETS_A, CheckType.BADPACKETS_B,
-        CheckType.BADPACKETS_C, CheckType.BADPACKETS_D, CheckType.BADPACKETS_E};
+        CheckType.BADPACKETS_C, CheckType.BADPACKETS_D, CheckType.BADPACKETS_E, CheckType.BADPACKETS_F};
 
     /**
      * BadPacketsB: unanswered this long beyond the fastest recent round trip. Legit worst on 224 traces: 689 ms, but
@@ -94,6 +95,9 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     private int noPositionRun;
     /** Own attacks of this tick, judged once the tick shows where the camera was. */
     private int selfAttacks;
+    /** BadPacketsF: sprint and sneak actions since the last tick-ending flying packet. */
+    private int sprintActions;
+    private int sneakActions;
 
     private long lastTick = Long.MIN_VALUE;
     /** Arrival of the first tick after the last gap over {@link #SMOOTH_GAP_MS}. */
@@ -132,6 +136,14 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
             if (target != -1 && target == player.selfEntityId()) {
                 selfAttacks++;
             }
+            return;
+        }
+        if (cause == PlayerContext.FlagCause.START_SPRINTING || cause == PlayerContext.FlagCause.STOP_SPRINTING) {
+            sprintActions++;
+            return;
+        }
+        if (cause == PlayerContext.FlagCause.SNEAKING) {
+            sneakActions++;
             return;
         }
         if (cause != PlayerContext.FlagCause.HELD_ITEM) {
@@ -183,6 +195,16 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         judgedTicks++;
         pass(C);
         pass(E);
+        // BadPacketsF: onUpdateWalkingPlayer compares isSprinting()/isSneaking() with the last state it sent once a
+        // tick and sends at most one action for each.
+        if (sprintActions > 1 || sneakActions > 1) {
+            judge(player, F, sprintActions > 1 ? sprintActions + " sprint actions in one tick (sprint reset without"
+                    + " stopping)" : sneakActions + " sneak actions in one tick");
+        } else {
+            pass(F);
+        }
+        sprintActions = 0;
+        sneakActions = 0;
         boolean forced = player.rotationForcedThisTick();
         boolean riding = player.selfPossiblyRiding();
         boolean spectator = player.gameMode().possibly(GameModeTracker.SPECTATOR);

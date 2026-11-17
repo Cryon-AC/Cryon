@@ -202,6 +202,8 @@ public final class CheckMenu implements Listener {
                     new Tile("AutoClicker", Material.GOLD_SWORD, 0, null),
                     new Tile("Velocity", Material.SLIME_BALL, 0, null),
                     new Tile("KeepSprint", Material.SUGAR, 0, null),
+                    new Tile("WTap", Material.LEATHER_BOOTS, 0, null),
+                    new Tile("BlockHit", Material.IRON_SWORD, 0, null),
                     new Tile("KnockbackDelay", Material.STICK, 0, null),
                     new Tile("KnockbackDisplace", Material.FISHING_ROD, 0, null)),
             new Category("Movement", Material.LEATHER_BOOTS, 0, "Bevægelse mod vanilla-fysikken.", 21,
@@ -219,11 +221,12 @@ public final class CheckMenu implements Listener {
                     new Tile("FakeLag", Material.REDSTONE_LAMP_OFF, 0, null),
                     new Tile("Blink", Material.ENDER_PEARL, 0, null),
                     new Tile("PingSpoof", Material.NAME_TAG, 0, null)),
-            new Category("Spiller", Material.ARMOR_STAND, 0, "Blokke, ugyldige pakker og Anti-ESP.", 25,
+            new Category("Spiller", Material.ARMOR_STAND, 0, "Blokke, fiskeri, ugyldige pakker og Anti-ESP.", 25,
                     new Tile("FastBreak", Material.GOLD_PICKAXE, 0, null),
                     new Tile("FastPlace", Material.SMOOTH_BRICK, 0, null),
                     new Tile("Scaffold", Material.LADDER, 0, null),
                     new Tile("BadPackets", Material.PAPER, 0, null),
+                    new Tile("AutoFish", Material.RAW_FISH, 0, null),
                     new Tile(SHIELD_TILE, Material.EYE_OF_ENDER, 0, null)));
 
     /** Slots for n tiles on a 45-slot category page: up to 7 per row, rows and columns centred. */
@@ -1212,6 +1215,9 @@ public final class CheckMenu implements Listener {
         FAMILY_TEXT.put("Fly", "Flyver, svæver eller hopper i luften mod vanilla-tyngdekraften.");
         FAMILY_TEXT.put("PingSpoof", "Holder keep-alive-svar tilbage eller finder på dem for at vise en falsk ping.");
         FAMILY_TEXT.put("BadPackets", "Sender pakker, en vanilla 1.8.9-klient aldrig sender.");
+        FAMILY_TEXT.put("BlockHit", "Blokerer gennem slag, mens egne pakker holdes tilbage, og slår så i samme burst.");
+        FAMILY_TEXT.put("WTap", "Sprint-reset efter slag, der er for hurtige og ens til en hånd (WTap/SprintReset-moduler).");
+        FAMILY_TEXT.put("AutoFish", "Hiver fiskestangen ind hurtigere, end et menneske kan reagere på et bid.");
 
         CHECK_TEXT.put(CheckType.REACH_A, "Sigtelinjens afstand til målet er over reach.");
         CHECK_TEXT.put(CheckType.REACH_B, "Selv målets nærmeste punkt er over reach.");
@@ -1277,6 +1283,11 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.BADPACKETS_A, "Sprang transaktioner over eller svarede på en, der aldrig blev sendt.");
         CHECK_TEXT.put(CheckType.BADPACKETS_C, "Pitch over 90, hotbar-slot uden for 0-8 eller slag på sig selv.");
         CHECK_TEXT.put(CheckType.BADPACKETS_D, "Sendte samme rotation eller samme hotbar-slot igen uændret.");
+        CHECK_TEXT.put(CheckType.BLOCKHIT_A, "Holdt pakker tilbage mens den blokerede og blev slået, slap og slog i burstet.");
+        CHECK_TEXT.put(CheckType.WTAP_A, "Stoppede sprint højst et tick efter slaget og startede igen næste tick, 7 af 10 gange.");
+        CHECK_TEXT.put(CheckType.BADPACKETS_F, "To sprint- eller to sneak-pakker i samme tick (NoStop).");
+        CHECK_TEXT.put(CheckType.SPEED_C, "Bevægede sig med sprintfart, mens klienten sagde, den ikke sprintede (NoStop).");
+        CHECK_TEXT.put(CheckType.AUTOFISH_A, "Hev stangen ind højst et tick efter biddet, tre gange i træk.");
         CHECK_TEXT.put(CheckType.BADPACKETS_E, "Over 20 bevægelsespakker i træk uden position (Freecam).");
         CHECK_TEXT.put(CheckType.BADPACKETS_B, "Lod en transaktion stå ubesvaret over et sekund, mens den blev ved med at ticke.");
     }

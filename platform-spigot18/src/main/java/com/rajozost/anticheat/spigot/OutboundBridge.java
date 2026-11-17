@@ -33,6 +33,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPl
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateAttributes;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerRemoveEntityEffect;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerRespawn;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSoundEffect;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnPlayer;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateHealth;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWindowConfirmation;
@@ -237,10 +238,41 @@ final class OutboundBridge implements PacketListener {
             if (state.getReason() == WrapperPlayServerChangeGameState.Reason.CHANGE_GAME_MODE) {
                 sink.serverGameMode(now, (int) state.getValue());
             }
+        } else if (type == PacketType.Play.Server.SOUND_EFFECT) {
+            if (session.fishHook() != null && isOwnBite(new WrapperPlayServerSoundEffect(event), session)) {
+                sink.serverFishBite(now);
+                schedulePostTransaction(event, session);
+            }
         } else if (type == PacketType.Play.Server.KEEP_ALIVE) {
             sink.serverKeepAlive(now, new WrapperPlayServerKeepAlive(event).getId());
         }
         shield.onPacketSend(event, session, type);
+    }
+
+    /** Bite splashes this far (blocks) from the own hook count; the hook may have moved since it played the sound. */
+    private static final double BITE_RANGE_SQ = 1.5D * 1.5D;
+
+    /**
+     * The 1.8 bite ({@code EntityFishHook.onUpdate}) plays {@code random.splash} at the hook. Reads the hook's
+     * position off the main thread: a stale read is at most a tick old.
+     */
+    private static boolean isOwnBite(WrapperPlayServerSoundEffect sound, Session session) {
+        org.bukkit.entity.Entity hook = session.fishHook();
+        if (hook == null || !hook.isValid() || sound.getSound() == null) {
+            return false;
+        }
+        // As Object: ResourceLocation implements an Adventure interface that is not on the compile classpath.
+        Object id = sound.getSound().getSoundId();
+        String name = String.valueOf(id);
+        if (!name.endsWith("random.splash") && !name.endsWith("bobber.splash")) {
+            return false;
+        }
+        Vector3d p = sound.getPosition();
+        org.bukkit.Location at = hook.getLocation();
+        double dx = p.getX() - at.getX();
+        double dy = p.getY() - at.getY();
+        double dz = p.getZ() - at.getZ();
+        return dx * dx + dy * dy + dz * dz <= BITE_RANGE_SQ;
     }
 
     /** {@code state} is the 1.8 network id, {@code id << 4 | data}: a ghost if the world holds another (BlockSync). */

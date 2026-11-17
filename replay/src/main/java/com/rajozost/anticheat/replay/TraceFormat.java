@@ -66,6 +66,8 @@ public final class TraceFormat {
     public static final byte SERVER_ABILITIES = 47;
     /** {@code S20} for the own entity, movement speed only: see {@code ConnectionEvents.serverMovementSpeed}. */
     public static final byte SERVER_MOVEMENT_SPEED = 48;
+    /** Platform record (not a packet): see {@code ConnectionEvents.serverFishBite}. */
+    public static final byte SERVER_FISH_BITE = 49;
 
     private TraceFormat() {
     }

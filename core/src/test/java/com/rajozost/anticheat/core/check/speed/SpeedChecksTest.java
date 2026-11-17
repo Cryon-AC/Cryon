@@ -42,6 +42,8 @@ class SpeedChecksTest {
 
     enum Client {
         VANILLA,
+        /** Vanilla movement, but a sprinting hit sends STOP_SPRINTING and START_SPRINTING without slowing (NoStop). */
+        NOSTOP,
         /** Vanilla with OptiFine's Fast Math: a 4096-entry sine table indexed by a truncated cast. */
         FAST_MATH,
         /** Ground acceleration x1.3 (a plain speed multiplier). */
@@ -57,8 +59,8 @@ class SpeedChecksTest {
     static final class Result {
         long judged;
         long directed;
-        final long[] failed = new long[2];
-        final int[] confirmed = new int[2];
+        final long[] failed = new long[3];
+        final int[] confirmed = new int[3];
         final List<String> details = new ArrayList<>();
     }
 
@@ -103,7 +105,7 @@ class SpeedChecksTest {
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
         Result r = new Result();
         SpeedChecks checks = new SpeedChecks(CheckConfig::defaults, v -> {
-            int i = v.check == CheckType.SPEED_A ? 0 : 1;
+            int i = v.check == CheckType.SPEED_A ? 0 : v.check == CheckType.SPEED_B ? 1 : 2;
             r.failed[i]++;
             if (r.details.size() < 6) {
                 r.details.add(v.check.id() + " " + v.detail);
@@ -171,7 +173,10 @@ class SpeedChecksTest {
         int next = 0;
         int level = 0;
         boolean sprinting = false;
+        // jumpMovementFactor is set after the move (EntityPlayer.onLivingUpdate): the air input lags a tick.
+        boolean airSprint = false;
         boolean serverSprint = false;
+        boolean fakeStart = false;
         boolean sneaking = false;
         int forward = 1;
         int strafe = 0;
@@ -208,7 +213,11 @@ class SpeedChecksTest {
             if (rnd.nextInt(15) == 0) {
                 out.add(() -> ctx.clientSwing(0));
                 out.add(() -> ctx.clientAttack(0, TARGET));
-                if (sprinting) {
+                if (sprinting && client == Client.NOSTOP) {
+                    // Reports a stop it does not make: the server's sprint flag resets, the motion does not.
+                    out.add(() -> ctx.clientEntityAction(0, PlayerContext.ACTION_STOP_SPRINTING));
+                    fakeStart = true;
+                } else if (sprinting) {
                     mx *= 0.6D;
                     mz *= 0.6D;
                     sprinting = false;
@@ -246,7 +255,7 @@ class SpeedChecksTest {
             if (client == Client.SPEED) {
                 groundAccel *= 1.3F;
             }
-            float airAccel = sprinting ? (float) ((double) 0.02F + (double) 0.02F * 0.3D) : 0.02F;
+            float airAccel = airSprint ? (float) ((double) 0.02F + (double) 0.02F * 0.3D) : 0.02F;
             float accel = onGround ? groundAccel : airAccel;
             double ix = 0;
             double iz = 0;
@@ -293,7 +302,12 @@ class SpeedChecksTest {
             mx *= friction;
             mz *= friction;
             my = (my - 0.08D) * 0.98D;
-            if (sprinting != serverSprint) {
+            airSprint = sprinting;
+            if (fakeStart) {
+                // NoStop: the stop went out in this tick; the next tick's comparison sends the start again.
+                fakeStart = false;
+                serverSprint = false;
+            } else if (sprinting != serverSprint) {
                 serverSprint = sprinting;
                 int action = sprinting ? PlayerContext.ACTION_START_SPRINTING : PlayerContext.ACTION_STOP_SPRINTING;
                 out.add(() -> ctx.clientEntityAction(0, action));
@@ -324,6 +338,7 @@ class SpeedChecksTest {
         r.directed = checks.directed();
         r.confirmed[0] = checks.violations(CheckType.SPEED_A);
         r.confirmed[1] = checks.violations(CheckType.SPEED_B);
+        r.confirmed[2] = checks.violations(CheckType.SPEED_C);
         return r;
     }
 
@@ -336,7 +351,7 @@ class SpeedChecksTest {
                     Result r = simulate(seed, 60, c, n[0], n[1]);
                     assertTrue(r.judged > 500, "too few ticks judged: " + r.judged);
                     assertTrue(r.directed > 300, "too few directions judged: " + r.directed);
-                    assertEquals(0, r.failed[0] + r.failed[1], c + " net " + n[0] + "+" + n[1] + " seed " + seed
+                    assertEquals(0, r.failed[0] + r.failed[1] + r.failed[2], c + " net " + n[0] + "+" + n[1] + " seed " + seed
                             + ": " + r.details);
                 }
             }
@@ -388,6 +403,17 @@ class SpeedChecksTest {
             double half = Math.toRadians(yaw + 22.5D);
             double off = SpeedChecks.offDirection(-Math.sin(half) * 0.1D, Math.cos(half) * 0.1D, 0.1D, rad);
             assertTrue(Math.abs(off - 0.1D * Math.sin(Math.toRadians(22.5D))) < 1.0E-3D, "yaw " + yaw + ": " + off);
+        }
+    }
+
+    @Test
+    void noStopIsConfirmedBySpeedC() {
+        for (int[] n : new int[][]{{10, 0}, {100, 120}}) {
+            Result r = simulate(7, 60, Client.NOSTOP, n[0], n[1]);
+            System.out.printf("NOSTOP net %d+%d: A %d/%d, B %d/%d, C %d/%d%n", n[0], n[1], r.failed[0], r.confirmed[0],
+                    r.failed[1], r.confirmed[1], r.failed[2], r.confirmed[2]);
+            assertEquals(0, r.failed[0] + r.failed[1], r.details.toString());
+            assertTrue(r.confirmed[2] > 0, "NoStop not confirmed by SpeedC: " + r.details);
         }
     }
 }

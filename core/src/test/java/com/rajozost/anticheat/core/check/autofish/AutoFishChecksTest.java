@@ -1,0 +1,166 @@
+package com.rajozost.anticheat.core.check.autofish;
+
+import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.Violation;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** AutoFishA on hand-written packet sequences of a fishing player. */
+class AutoFishChecksTest {
+
+    private static final long MS = 1_000_000L;
+
+    private final PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
+    private final List<Violation> raised = new ArrayList<>();
+    private final AutoFishChecks checks = new AutoFishChecks(CheckConfig::defaults, raised::add);
+    private long t = 10 * MS;
+    private short nextTransaction = -1;
+
+    AutoFishChecksTest() {
+        ctx.addFishListener(checks);
+        ctx.addTransactionListener(checks);
+        ctx.addTickListener(checks);
+        ctx.addItemUseListener(checks);
+        ctx.addFlagListener(checks);
+        ctx.serverJoinGame(0, 1);
+        transaction();
+        answer();
+        tick();
+    }
+
+    private void tick() {
+        ctx.clientFlying(t, true, 0.5, 64, 0.5, true, 0F, 30F, true);
+        t += 50 * MS;
+    }
+
+    private void transaction() {
+        ctx.serverTransaction(t, 0, nextTransaction, false);
+    }
+
+    private void answer() {
+        ctx.clientTransaction(t + MS, 0, nextTransaction--, true);
+    }
+
+    /** The bite: the splash, then the transaction written after it. */
+    private void bite() {
+        ctx.serverFishBite(t);
+        transaction();
+    }
+
+    private void reel() {
+        ctx.traceItemUse(t, ConnectionEvents.USE_NONE);
+        ctx.clientBlockPlace(t, ConnectionEvents.PLACE_FACE_USE_ITEM);
+    }
+
+    /** A bite heard, then {@code ticks} ticks without input, then a reel-in. */
+    private void fish(int ticks) {
+        for (int i = 0; i < 5; i++) {
+            tick();
+        }
+        bite();
+        tick();
+        answer();
+        for (int i = 0; i < ticks; i++) {
+            tick();
+        }
+        reel();
+        tick();
+    }
+
+    @Test
+    void humanReactionsPass() {
+        for (int i = 0; i < 30; i++) {
+            fish(3 + i % 6);
+        }
+        assertEquals(0, checks.failures(), raised.toString());
+        assertEquals(30, checks.judged());
+    }
+
+    @Test
+    void instantReelInsFail() {
+        fish(0);
+        fish(1);
+        fish(0);
+        assertEquals(3, checks.failures());
+        assertFalse(raised.get(1).confirmed);
+        assertTrue(raised.get(2).confirmed);
+    }
+
+    @Test
+    void aSlowReelInDecays() {
+        fish(0);
+        fish(0);
+        fish(5);
+        fish(0);
+        assertEquals(3, checks.failures());
+        assertFalse(raised.get(2).confirmed);
+    }
+
+    @Test
+    void reelInBeforeTheBiteIsHeardIsNotJudged() {
+        for (int i = 0; i < 5; i++) {
+            bite();
+            reel();      // clicked before the client answered the bite's transaction
+            tick();
+            answer();
+            tick();
+            tick();
+        }
+        assertEquals(0, checks.judged());
+    }
+
+    @Test
+    void slotChangeOrLateClickIsNotJudged() {
+        bite();
+        tick();
+        answer();
+        ctx.clientHeldItemChange(t, 3);
+        reel();
+        tick();
+        bite();
+        tick();
+        answer();
+        for (int i = 0; i <= AutoFishChecks.BITE_WINDOW_TICKS; i++) {
+            tick();
+        }
+        reel();
+        tick();
+        assertEquals(0, checks.judged());
+    }
+
+    @Test
+    void stalledClientIsNotFast() {
+        // The client froze 300 ms right after the bite and then ran its ticks at once: one tick, but not 100 ms.
+        for (int i = 0; i < 5; i++) {
+            bite();
+            tick();
+            answer();
+            t += 300 * MS;
+            reel();
+            tick();
+            tick();
+        }
+        assertEquals(5, checks.judged());
+        assertEquals(0, checks.failures(), raised.toString());
+    }
+
+    @Test
+    void anotherItemInUseIsNotJudged() {
+        bite();
+        tick();
+        answer();
+        ctx.traceItemUse(t, ConnectionEvents.USE_BLOCK);
+        ctx.clientBlockPlace(t, ConnectionEvents.PLACE_FACE_USE_ITEM);
+        tick();
+        assertEquals(0, checks.judged());
+    }
+}

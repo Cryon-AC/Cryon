@@ -6,6 +6,9 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
+import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
+import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
+import com.rajozost.anticheat.core.check.wtap.WTapChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.criticals.CriticalsChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
@@ -248,6 +251,9 @@ class CorpusBench {
         FlyChecks fly = new FlyChecks(cfg, sink);
         PingSpoofChecks pingSpoof = new PingSpoofChecks(cfg, sink);
         BadPacketsChecks badPackets = new BadPacketsChecks(cfg, sink);
+        AutoFishChecks autoFish = new AutoFishChecks(cfg, sink);
+        WTapChecks wtap = new WTapChecks(cfg, sink);
+        BlockHitChecks blockHit = new BlockHitChecks(cfg, sink);
         EntityWallChecks entityWalls = new EntityWallChecks(cfg, sink);
         InventoryChecks inventory = new InventoryChecks(cfg, sink);
         ctx.addAttackListener(checks);
@@ -304,6 +310,18 @@ class CorpusBench {
         ctx.addTransactionListener(badPackets);
         ctx.addTickListener(badPackets);
         ctx.addFlagListener(badPackets);
+        ctx.addFishListener(autoFish);
+        ctx.addTransactionListener(autoFish);
+        ctx.addTickListener(autoFish);
+        ctx.addItemUseListener(autoFish);
+        ctx.addFlagListener(autoFish);
+        ctx.addFlagListener(wtap);
+        ctx.addTickListener(wtap);
+        ctx.addItemUseListener(blockHit);
+        ctx.addFlagListener(blockHit);
+        ctx.addMotionListener(blockHit);
+        ctx.addTransactionListener(blockHit);
+        ctx.addTickListener(blockHit);
     }
 
     private static byte[] readAll(InputStream in) throws IOException {

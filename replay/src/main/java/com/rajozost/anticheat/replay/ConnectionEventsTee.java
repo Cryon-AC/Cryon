@@ -117,6 +117,12 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void serverFishBite(long nanos) {
+        first.serverFishBite(nanos);
+        second.serverFishBite(nanos);
+    }
+
+    @Override
     public void serverGameMode(long nanos, int gameMode) {
         first.serverGameMode(nanos, gameMode);
         second.serverGameMode(nanos, gameMode);

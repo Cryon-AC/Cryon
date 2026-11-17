@@ -14,6 +14,9 @@ import com.rajozost.anticheat.core.check.speed.SpeedChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
+import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
+import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
+import com.rajozost.anticheat.core.check.wtap.WTapChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
@@ -180,6 +183,9 @@ class CorpusTest {
         FlyChecks fly = new FlyChecks(cfg, rate);
         PingSpoofChecks pingSpoof = new PingSpoofChecks(cfg, rate);
         BadPacketsChecks badPackets = new BadPacketsChecks(cfg, rate);
+        AutoFishChecks autoFish = new AutoFishChecks(cfg, rate);
+        WTapChecks wtap = new WTapChecks(cfg, rate);
+        BlockHitChecks blockHit = new BlockHitChecks(cfg, rate);
         // Traces carry no deaths, game modes or mobs: every other player counts as cover.
         EntityWallChecks entityWalls = new EntityWallChecks(cfg, rate);
         int[] notOk = new int[1];
@@ -250,6 +256,18 @@ class CorpusTest {
             ctx.addTransactionListener(badPackets);
             ctx.addTickListener(badPackets);
             ctx.addFlagListener(badPackets);
+            ctx.addFishListener(autoFish);
+            ctx.addTransactionListener(autoFish);
+            ctx.addTickListener(autoFish);
+            ctx.addItemUseListener(autoFish);
+            ctx.addFlagListener(autoFish);
+            ctx.addFlagListener(wtap);
+            ctx.addTickListener(wtap);
+            ctx.addItemUseListener(blockHit);
+            ctx.addFlagListener(blockHit);
+            ctx.addMotionListener(blockHit);
+            ctx.addTransactionListener(blockHit);
+            ctx.addTickListener(blockHit);
             ctx.addMotionListener(fly);
             ctx.addTickListener((p, nanos) -> fly.drain(plainOpenAir));
             reader.replay(new ConnectionEventsTee(ctx, new NoOpConnectionEvents() {
@@ -306,7 +324,7 @@ class CorpusTest {
                         noSlow.attacksWhileUsing()));
             } else if (SpeedChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d judged, max %+.4f)", t.id(), speed.failures(t),
-                        speed.violations(t), t == CheckType.SPEED_A ? speed.judged() : speed.directed(),
+                        speed.violations(t), t == CheckType.SPEED_A ? speed.judged() : t == CheckType.SPEED_C ? speed.walked() : speed.directed(),
                         speed.maxSeen(t)));
             } else if (KnockbackDelayChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d knockbacks, %d held, %d held 15ms+, longest %.0fms)",
@@ -334,6 +352,15 @@ class CorpusTest {
                 summary.append(String.format(" %s %d/%d (%d answers, max unanswered %.0fms)", t.id(),
                         badPackets.failures(t), badPackets.violations(t), badPackets.judged(),
                         badPackets.maxExcessNanos() / 1e6));
+            } else if (BlockHitChecks.judges(t)) {
+                summary.append(String.format(" %s %d/%d (%d episodes)", t.id(), blockHit.failures(),
+                        blockHit.violations(), blockHit.episodes()));
+            } else if (WTapChecks.judges(t)) {
+                summary.append(String.format(" %s %d/%d (%d resets)", t.id(), wtap.failures(), wtap.violations(),
+                        wtap.judged()));
+            } else if (AutoFishChecks.judges(t)) {
+                summary.append(String.format(" %s %d/%d (%d reel-ins)", t.id(), autoFish.failures(),
+                        autoFish.violations(), autoFish.judged()));
             } else if (FlyChecks.judgesStep(t)) {
                 summary.append(String.format(" %s %d/%d (%d ground moves, %+.4f..%+.4f)", t.id(),
                         fly.stepFailures(t), fly.stepViolations(t), fly.stepJudged(), fly.minStep(), fly.maxStep()));
@@ -378,6 +405,8 @@ class CorpusTest {
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_D), "BadPacketsD failed a trace");
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_E), "BadPacketsE failed a trace");
         assertEquals(0, killAura.failures(CheckType.KILLAURA_E), "KillAuraE failed a trace");
+        assertEquals(0, autoFish.failures(), "AutoFishA failed a trace");
+        assertEquals(0, badPackets.failures(CheckType.BADPACKETS_F), "BadPacketsF failed a trace");
         if (!expected.contains("Timer")) {
             assertEquals(0, timer.failedTicks(CheckType.TIMER_A), "TimerA failed a tick without timer");
             assertEquals(0, timer.failedTicks(CheckType.TIMER_B), "TimerB failed a tick without timer");
@@ -407,6 +436,9 @@ class CorpusTest {
                         : FlyChecks.judges(t) ? fly.failures(t)
                         : PingSpoofChecks.judges(t) ? pingSpoof.failures(t)
                         : BadPacketsChecks.judges(t) ? badPackets.failures(t)
+                        : AutoFishChecks.judges(t) ? autoFish.failures()
+                        : WTapChecks.judges(t) ? wtap.failures()
+                        : BlockHitChecks.judges(t) ? blockHit.failures()
                         : t == CheckType.WALL_B ? entityWalls.failures()
                         : AutoClickerChecks.judges(t) ? clicker.failures(t) : checks.failedAttacks(t);
                 assertEquals(0, failed, t.id() + " failed legit play");
@@ -438,6 +470,9 @@ class CorpusTest {
                         : FlyChecks.judges(t) ? fly.violations(t)
                         : PingSpoofChecks.judges(t) ? pingSpoof.violations(t)
                         : BadPacketsChecks.judges(t) ? badPackets.violations(t)
+                        : AutoFishChecks.judges(t) ? autoFish.violations()
+                        : WTapChecks.judges(t) ? wtap.violations()
+                        : BlockHitChecks.judges(t) ? blockHit.violations()
                         : t == CheckType.WALL_B ? entityWalls.violations()
                         : AutoClickerChecks.judges(t) ? clicker.violations(t) : checks.violations(t);
                 assertTrue(raised > 0, t.id() + " raised no violation");

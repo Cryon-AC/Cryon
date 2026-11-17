@@ -29,6 +29,9 @@ import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
+import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
+import com.rajozost.anticheat.core.check.wtap.WTapChecks;
+import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
@@ -102,6 +105,11 @@ public final class Session {
     private long bedNanos = Long.MIN_VALUE;
     private volatile PingSpoofChecks pingSpoofChecks;
     private volatile BadPacketsChecks badPacketsChecks;
+    private volatile AutoFishChecks autoFishChecks;
+    private volatile WTapChecks wTapChecks;
+    private volatile BlockHitChecks blockHitChecks;
+    /** The player's fishing hook from the last PlayerFishEvent FISHING, or null (main thread writes, network reads). */
+    private volatile org.bukkit.entity.Entity fishHook;
     /** When the server last let the player fly (main thread), see {@link #markFlight}. */
     private volatile long flightNanos = Long.MIN_VALUE;
     private volatile AutoClickerChecks autoClickerChecks;
@@ -477,6 +485,41 @@ public final class Session {
 
     void setBadPacketsChecks(BadPacketsChecks checks) {
         this.badPacketsChecks = checks;
+    }
+
+    /** AutoFishA on this connection, or null when the client is not a native 1.8 client. */
+    public AutoFishChecks autoFishChecks() {
+        return autoFishChecks;
+    }
+
+    void setAutoFishChecks(AutoFishChecks checks) {
+        this.autoFishChecks = checks;
+    }
+
+    /** WTapA on this connection, or null when the client is not a native 1.8 client. */
+    public WTapChecks wTapChecks() {
+        return wTapChecks;
+    }
+
+    void setWTapChecks(WTapChecks checks) {
+        this.wTapChecks = checks;
+    }
+
+    /** BlockHitA on this connection, or null when the client is not a native 1.8 client. */
+    public BlockHitChecks blockHitChecks() {
+        return blockHitChecks;
+    }
+
+    void setBlockHitChecks(BlockHitChecks checks) {
+        this.blockHitChecks = checks;
+    }
+
+    org.bukkit.entity.Entity fishHook() {
+        return fishHook;
+    }
+
+    void setFishHook(org.bukkit.entity.Entity hook) {
+        this.fishHook = hook;
     }
 
     /** The server allowed flight (or the player was flying) at {@code nanos}; main thread. */

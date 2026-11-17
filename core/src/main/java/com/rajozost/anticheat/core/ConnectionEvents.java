@@ -116,6 +116,12 @@ public interface ConnectionEvents {
     void serverSelfDeath(long nanos);
 
     /**
+     * Not a packet: the platform saw the server write the bite splash ({@code S29 random.splash}) at this player's own
+     * fishing hook, right before that sound packet. The client hears the bite once it handled the packet.
+     */
+    void serverFishBite(long nanos);
+
+    /**
      * The game mode the client switches to: from {@code S01 JoinGame}, {@code S07 Respawn} (sent right after
      * {@link #serverRespawn}) and {@code S2B ChangeGameState} reason 3. Uses the {@code GAME_MODE_*} constants.
      */

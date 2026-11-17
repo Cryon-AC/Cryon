@@ -18,6 +18,9 @@ import com.rajozost.anticheat.core.check.speed.SpeedChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
+import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
+import com.rajozost.anticheat.core.check.wtap.WTapChecks;
+import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
@@ -360,8 +363,8 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     || CriticalsChecks.judges(type) || SpeedChecks.judges(type)
                     || FlyChecks.judges(type) || FlyChecks.judgesStep(type) || PingSpoofChecks.judges(type)
                     || BadPacketsChecks.judges(type) || FastPlaceChecks.judges(type)
-                    || ScaffoldChecks.judges(type) || PhaseChecks.judges(type)
-                    || PredictionChecks.judges(type)) {
+                    || ScaffoldChecks.judges(type) || PhaseChecks.judges(type) || AutoFishChecks.judges(type)
+                    || WTapChecks.judges(type) || BlockHitChecks.judges(type) || PredictionChecks.judges(type)) {
                 continue;
             }
             line.append(String.format(" %s %d failed / %d flags (buffer %.2f);", type.id(),
@@ -472,6 +475,9 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     speed.buffer(CheckType.SPEED_A), speed.maxExcess(CheckType.SPEED_A), speed.directed(),
                     speed.failures(CheckType.SPEED_B), speed.violations(CheckType.SPEED_B),
                     speed.buffer(CheckType.SPEED_B), speed.maxExcess(CheckType.SPEED_B)));
+            sender.sendMessage(ChatColor.GRAY + String.format(" SpeedC %d ticks without sprint judged, %d failed / %d "
+                    + "flags (buffer %.2f)", speed.walked(), speed.failures(CheckType.SPEED_C),
+                    speed.violations(CheckType.SPEED_C), speed.buffer(CheckType.SPEED_C)));
         }
         KnockbackDelayChecks knockbackDelay = session.knockbackDelayChecks();
         if (knockbackDelay != null) {
@@ -579,11 +585,29 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     badPackets.failures(CheckType.BADPACKETS_B), badPackets.violations(CheckType.BADPACKETS_B),
                     badPackets.buffer(CheckType.BADPACKETS_B)));
             sender.sendMessage(ChatColor.GRAY + String.format(" BadPackets %d ticks and %d slot changes judged:"
-                            + " C %d failed / %d flags, D %d / %d, E %d / %d",
+                            + " C %d failed / %d flags, D %d / %d, E %d / %d, F %d / %d",
                     badPackets.judgedTicks(), badPackets.judgedSlots(),
                     badPackets.failures(CheckType.BADPACKETS_C), badPackets.violations(CheckType.BADPACKETS_C),
                     badPackets.failures(CheckType.BADPACKETS_D), badPackets.violations(CheckType.BADPACKETS_D),
-                    badPackets.failures(CheckType.BADPACKETS_E), badPackets.violations(CheckType.BADPACKETS_E)));
+                    badPackets.failures(CheckType.BADPACKETS_E), badPackets.violations(CheckType.BADPACKETS_E),
+                    badPackets.failures(CheckType.BADPACKETS_F), badPackets.violations(CheckType.BADPACKETS_F)));
+        }
+        WTapChecks wtap = session.wTapChecks();
+        if (wtap != null) {
+            sender.sendMessage(ChatColor.GRAY + String.format(" WTapA %d sprint resets after hits, %d fast of the last 10,"
+                    + " %d failed / %d flags (buffer %.2f)", wtap.judged(), wtap.fastInWindow(), wtap.failures(),
+                    wtap.violations(), wtap.buffer()));
+        }
+        BlockHitChecks blockHit = session.blockHitChecks();
+        if (blockHit != null) {
+            sender.sendMessage(ChatColor.GRAY + String.format(" BlockHitA %d held blocks through hits, %d failed / %d flags"
+                    + " (buffer %.2f)", blockHit.episodes(), blockHit.failures(), blockHit.violations(),
+                    blockHit.buffer()));
+        }
+        AutoFishChecks autoFish = session.autoFishChecks();
+        if (autoFish != null) {
+            sender.sendMessage(ChatColor.GRAY + String.format(" AutoFishA %d reel-ins after a bite, %d failed / %d flags"
+                    + " (buffer %.2f)", autoFish.judged(), autoFish.failures(), autoFish.violations(), autoFish.buffer()));
         }
         WallChecks walls = session.wallChecks();
         if (walls != null) {
