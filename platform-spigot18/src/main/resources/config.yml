@@ -463,6 +463,7 @@ checks:
     mitigate: true
     ban-vl: 20
     ban-weight: 15
+  # KnockbackDisplace A, B and C are off (enabled: false) until they work properly live. Set enabled: true to try one.
   # KnockbackDisplaceA: the server knocks the target back along the attacker's yaw from the packet before the hit.
   # A hit fails when that yaw flicked at least `margin` degrees away from the tick before and back in the tick after
   # (net turn at most 3/4 of it), and its ray misses the target while the real yaw hits. A passed hit removes
@@ -470,7 +471,7 @@ checks:
   # Log only by default (violations.log, /ac lookup): a legit hitflick, snapping onto the target and clicking in one
   # tick, sends the same yaw pattern.
   KnockbackDisplaceA:  # turned its yaw away only for the hit
-    enabled: true
+    enabled: false
     alerts: false
     threshold: 2.5
     decay: 0.05
@@ -481,7 +482,7 @@ checks:
   # KnockbackDisplaceB: as KnockbackDisplaceA, but the turned yaw was held 2-5 ticks before the hit (within 20 deg of
   # the hit's yaw) and returned in the hit's tick, as Vape HitFlick does. Same `margin` in degrees.
   KnockbackDisplaceB:  # held its yaw turned away until the hit (log only by default, as KnockbackDisplaceA)
-    enabled: true
+    enabled: false
     alerts: false
     threshold: 2.5
     decay: 0.05
@@ -490,11 +491,11 @@ checks:
     ban-vl: 0
     ban-weight: 0
   # KnockbackDisplaceC: a returned flick of at least `margin` degrees around a hit (held up to 10 ticks, the flicked
-  # ray missing) whose turn away and turn back are each not whole steps of the player's mouse sensitivity while the
-  # two together are: an angle added to the real yaw and taken off again. A hand only turns by whole steps, so a legit
+  # ray missing) whose turn away or turn back is not whole steps of the player's mouse sensitivity: an angle added to
+  # the real yaw. Small turns in the 10 ticks before must be whole steps (no cinematic camera, zoom or aim assist). A hand only turns by whole steps, so a legit
   # hitflick passes (0 of 1,300+ legit turns over 20 deg off the steps). New check: log and alert only (ban-vl 0).
   KnockbackDisplaceC:  # turned its yaw away for the hit by an angle no mouse made
-    enabled: true
+    enabled: false
     alerts: true
     threshold: 2.5
     decay: 0.05
@@ -752,3 +753,6 @@ punishment:
   # score (advanced), {detail} = the evidence of the last violation (e.g. "ray 3.412 > 3.0" for ReachA),
   # {reason} = the checks behind the ban (e.g. "score 104: ReachA 60, KillAuraD 44").
   ban-command: "ban {player} [AntiCheat] Unfair advantage ({check})"
+# One-time config migrations already applied (set by the plugin; leave as is).
+migrations:
+  knockback-displace-off: true

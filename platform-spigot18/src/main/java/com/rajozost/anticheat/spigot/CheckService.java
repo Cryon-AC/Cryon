@@ -137,6 +137,9 @@ public final class CheckService implements ViolationSink {
      * new default} for any key). saveDefaultConfig never overwrites an existing config.yml, so a file still holding the
      * old default gets the new one.
      */
+    /** Set in config.yml once the one-time switch-off of KnockbackDisplace has run. */
+    static final String DISPLACE_OFF_MIGRATION = "migrations.knockback-displace-off";
+
     private static final Object[][] RETIRED_DEFAULTS = {
             {CheckType.KEEPSPRINT_A, "margin", 0.02D},
             {CheckType.NOSLOW_A, "margin", 0.01D},
@@ -182,6 +185,20 @@ public final class CheckService implements ViolationSink {
         plugin.reloadConfig();
         FileConfiguration file = plugin.getConfig();
         boolean migrated = false;
+        if (!file.getBoolean(DISPLACE_OFF_MIGRATION, false)) {
+            // Once: KnockbackDisplace is off until it works properly live (the owner, 2026-11-17). Only once, so an owner
+            // who turns one on again keeps it on.
+            for (CheckType type : new CheckType[]{CheckType.KNOCKBACK_DISPLACE_A, CheckType.KNOCKBACK_DISPLACE_B,
+                    CheckType.KNOCKBACK_DISPLACE_C}) {
+                String path = "checks." + type.id() + ".enabled";
+                if (file.isSet(path) && file.getBoolean(path)) {
+                    file.set(path, false);
+                    plugin.getLogger().info("config.yml: " + path + " set to false (KnockbackDisplace is off for now)");
+                }
+            }
+            file.set(DISPLACE_OFF_MIGRATION, true);
+            migrated = true;
+        }
         for (Object[] retired : RETIRED_DEFAULTS) {
             CheckType type = (CheckType) retired[0];
             String key = (String) retired[1];

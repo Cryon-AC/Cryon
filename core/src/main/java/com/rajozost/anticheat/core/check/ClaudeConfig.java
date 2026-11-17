@@ -46,6 +46,7 @@ public final class ClaudeConfig {
         switch (type) {
             case KNOCKBACK_DISPLACE_A:
             case KNOCKBACK_DISPLACE_B:
+            case KNOCKBACK_DISPLACE_C:
             case BLINK_A:
             case STEP_A:
             case STEP_B:

@@ -21,11 +21,29 @@ class KnockbackDisplaceChecksTest {
 
     private static final long MS = 1_000_000L;
     private static final int TARGET = 42;
+    /** Off by default (until it works live); enabled here to test the checks themselves. */
+    private static final CheckConfig ENABLED = enabled();
+
+    private static CheckConfig enabled() {
+        CheckConfig c = CheckConfig.defaults();
+        for (CheckType t : new CheckType[]{CheckType.KNOCKBACK_DISPLACE_A, CheckType.KNOCKBACK_DISPLACE_B,
+                CheckType.KNOCKBACK_DISPLACE_C}) {
+            c = c.with(t, c.get(t).withEnabled(true));
+        }
+        return c;
+    }
+
+    @Test
+    void offByDefault() {
+        assertTrue(!CheckConfig.defaults().get(CheckType.KNOCKBACK_DISPLACE_A).enabled
+                && !CheckConfig.defaults().get(CheckType.KNOCKBACK_DISPLACE_B).enabled
+                && !CheckConfig.defaults().get(CheckType.KNOCKBACK_DISPLACE_C).enabled);
+    }
 
     private static final class Client {
         final PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
         final List<String> failures = new ArrayList<>();
-        final KnockbackDisplaceChecks checks = new KnockbackDisplaceChecks(CheckConfig::defaults,
+        final KnockbackDisplaceChecks checks = new KnockbackDisplaceChecks(() -> ENABLED,
                 v -> failures.add(v.toString()));
         long t;
 
