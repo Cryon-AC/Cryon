@@ -567,6 +567,10 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                             + "largest offset %.4f)", prediction.judged(), prediction.strict(), prediction.maxPassed(),
                     prediction.simulationsPerTick(), prediction.fastMath() ? ", Fast Math" : "",
                     prediction.failures(), prediction.violations(), prediction.buffer(), prediction.maxOffset()));
+            sender.sendMessage(ChatColor.GRAY + String.format(" Jump %d jumps proven, %d instant, longest streak %d; "
+                            + "JumpA %d failed / %d flags (buffer %.2f)", prediction.groundJumps(),
+                    prediction.instantJumps(), prediction.longestJumpStreak(), prediction.jumpFailures(),
+                    prediction.jumpViolations(), prediction.jumpBuffer()));
         }
         PingSpoofChecks pingSpoof = session.pingSpoofChecks();
         if (pingSpoof != null) {

@@ -148,7 +148,9 @@ public enum CheckType {
     /** Still sprinting a tick after it started blocking with a sword; 1.8.9 stops sprint while using an item. */
     BADPACKETS_G("BadPackets", "G", "kept sprinting while blocking with a sword"),
     /** Attacked, swung, dug or clicked the world while a window was proven open (inventory KillAura). */
-    BADPACKETS_H("BadPackets", "H", "attacked or clicked the world with a window open");
+    BADPACKETS_H("BadPackets", "H", "attacked or clicked the world with a window open"),
+    /** Jumped again at every landing within the 1.8.9 jump delay, longer than a hand tapping space keeps up. */
+    JUMP_A("Jump", "A", "jumped at every landing without the jump delay (NoJumpDelay)");
 
     private final String family;
     private final String letter;

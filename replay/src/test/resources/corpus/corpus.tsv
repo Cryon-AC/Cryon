@@ -102,3 +102,5 @@ blink-slinky-both-0.5s.actrace	cheat	BlinkD	Slinky Blink, Direction Both, Maximu
 autoclicker-drip-009.actrace	cheat	AutoClickerD	Drip Lite autoclicker (2026-10-21, trace 009 of 11, mode not noted), ~19 clicks/s in the air; 99 of 100 click gaps exactly 1 tick; AutoClickerA/B never fail
 autoclicker-vape-normal-001.actrace	cheat	AutoClickerD	Vape v4 autoclicker, Normal randomisation (2026-10-21, trace 001), ~19 clicks/s; 98 of 100 gaps 1 tick; too few 2-tick gaps for AutoClickerB
 autoclicker-drip-005.actrace	cheat	AutoClickerD	Drip Lite autoclicker (2026-10-21, trace 005 of 11, mode not noted), ~19 clicks/s, 47 attacks; 98 of 100 gaps 1 tick; AutoClickerA/B never fail
+legit-jumpspam-ceiling-01.actrace	legit	-	space tapped as fast as possible under a 2-block ceiling (2026-11-17, blocks recorded): 77 jumps, 57 in the first tick after landing, at most 16 of those in a row
+nojumpdelay-ceiling-01.actrace	cheat	JumpA	NoJumpDelay under the same 2-block ceiling (2026-11-17, blocks recorded, client not noted): 121 jumps, 119 in the first tick after landing, 82 in a row
