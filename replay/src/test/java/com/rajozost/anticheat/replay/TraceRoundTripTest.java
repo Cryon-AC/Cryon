@@ -246,4 +246,37 @@ class TraceRoundTripTest {
         assertEquals(java.util.Arrays.asList("velocity 1 7 -3200 2880 8000", "explosion 2 0.5 -0.25 1.0",
                 "effect 3 7 1 1", "remove 4 7 8"), seen);
     }
+
+    @Test
+    void movementWorldRecordsRoundTrip() throws Exception {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (TraceWriter writer = new TraceWriter(bytes, "world", UUID.randomUUID(), "")) {
+            writer.traceBlock(1L, -30000000 + 5, 255, 29999999, 4095 << 4 | 15);
+            writer.serverAbilities(2L, 6, 0.05F, 0.1F);
+            writer.serverMovementSpeed(3L, 0.1D, new long[]{1L, -2L}, new long[]{3L, 4L}, new double[]{0.3D, -0.15D},
+                    new int[]{2, 2});
+        }
+        List<String> seen = new ArrayList<>();
+        new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
+            @Override
+            public void traceBlock(long nanos, int x, int y, int z, int state) {
+                seen.add("block " + nanos + " " + x + " " + y + " " + z + " " + state);
+            }
+
+            @Override
+            public void serverAbilities(long nanos, int flags, float flySpeed, float walkSpeed) {
+                seen.add("abilities " + nanos + " " + flags + " " + flySpeed + " " + walkSpeed);
+            }
+
+            @Override
+            public void serverMovementSpeed(long nanos, double base, long[] most, long[] least, double[] amounts,
+                                            int[] ops) {
+                seen.add("speed " + nanos + " " + base + " " + java.util.Arrays.toString(most)
+                        + java.util.Arrays.toString(least) + java.util.Arrays.toString(amounts)
+                        + java.util.Arrays.toString(ops));
+            }
+        });
+        assertEquals(java.util.Arrays.asList("block 1 -29999995 255 29999999 65535", "abilities 2 6 0.05 0.1",
+                "speed 3 0.1 [1, -2][3, 4][0.3, -0.15][2, 2]"), seen);
+    }
 }

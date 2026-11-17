@@ -203,4 +203,28 @@ public interface ConnectionEvents {
      * position; {@code cursorX/Y/Z} the cursor bytes as on the wire (hit point inside the block, in 1/16 block, 0-255).
      */
     void placeTarget(long nanos, int x, int y, int z, int cursorX, int cursorY, int cursorZ);
+
+    /**
+     * Not a packet, traces only: the server world's block state ({@code id << 4 | data}, as 1.8 sends it) at
+     * {@code x, y, z} near the traced player, written by the platform when the cell is first scanned and whenever it
+     * changes. Lets a replay rebuild the collision world the movement checks need. Live connections never get it.
+     */
+    default void traceBlock(long nanos, int x, int y, int z, int state) {
+    }
+
+    /**
+     * {@code S39 PlayerAbilities}: {@code flags} 1 invulnerable, 2 flying, 4 may fly, 8 creative; the fly speed and the
+     * walk speed (FOV modifier) as sent.
+     */
+    default void serverAbilities(long nanos, int flags, float flySpeed, float walkSpeed) {
+    }
+
+    /**
+     * {@code S20 EntityProperties} for the own entity, {@code generic.movementSpeed} only: the base value and every
+     * modifier (UUID halves, amount, operation 0 add / 1 multiply base / 2 multiply total). The client replaces its
+     * modifiers with these (the sprint modifier included).
+     */
+    default void serverMovementSpeed(long nanos, double base, long[] uuidMost, long[] uuidLeast, double[] amounts,
+                                     int[] operations) {
+    }
 }

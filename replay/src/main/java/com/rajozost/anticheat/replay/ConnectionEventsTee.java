@@ -242,4 +242,23 @@ public final class ConnectionEventsTee implements ConnectionEvents {
         first.placeTarget(nanos, x, y, z, cursorX, cursorY, cursorZ);
         second.placeTarget(nanos, x, y, z, cursorX, cursorY, cursorZ);
     }
+
+    @Override
+    public void traceBlock(long nanos, int x, int y, int z, int state) {
+        first.traceBlock(nanos, x, y, z, state);
+        second.traceBlock(nanos, x, y, z, state);
+    }
+
+    @Override
+    public void serverAbilities(long nanos, int flags, float flySpeed, float walkSpeed) {
+        first.serverAbilities(nanos, flags, flySpeed, walkSpeed);
+        second.serverAbilities(nanos, flags, flySpeed, walkSpeed);
+    }
+
+    @Override
+    public void serverMovementSpeed(long nanos, double base, long[] uuidMost, long[] uuidLeast, double[] amounts,
+                                    int[] operations) {
+        first.serverMovementSpeed(nanos, base, uuidMost, uuidLeast, amounts, operations);
+        second.serverMovementSpeed(nanos, base, uuidMost, uuidLeast, amounts, operations);
+    }
 }

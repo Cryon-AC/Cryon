@@ -43,8 +43,10 @@ Nye checks: `core/src/main/java/com/rajozost/anticheat/core/check/<familie>/<Fam
 - Gemmes: den normaliserede pakkestrøm for spilleren (Flying, Attack, Swing, EntityAction, Transaction, KeepAlive,
   Digging, BlockPlace, egen død (S19 status 3 / S06 helbred 0) + hvad det holdte item gør (`traceItemUse`), inventory-pakker inkl. S2F/S30 og serverens
   spawn/move/teleport/velocity/effekt-pakker) plus et snapshot af
-  synlige spillere ved start midt i en session. Ingen blokke, kun blok-id og værktøj for hvert START/FINISH-brud
-  (`digTarget`) og blokposition + cursor for hvert blokklik (`placeTarget`).
+  synlige spillere ved start midt i en session, blok-id og værktøj for hvert START/FINISH-brud
+  (`digTarget`) og blokposition + cursor for hvert blokklik (`placeTarget`). Fra 2026-11-17 også blokkene omkring
+  spilleren (`traceBlock`: serverens blok-state i ±4 vandret, -3..+4 lodret, hvert tick; kun nye/ændrede celler),
+  egne `S39`-abilities og `S20` movement speed. Ældre traces har ingen blokke.
 - Format: binært `.actrace`, se `replay/.../TraceFormat.java` (magic `ACTR`, version 1, big-endian).
 - Placering: `plugins/AntiCheat189/traces/<nr>_<spiller>-<tidspunkt>.actrace`.
 - Tilbage til Claude: omdøb filen (`legit`/`cheat`, klient, settings), zip og upload i projekt-chatten. Se

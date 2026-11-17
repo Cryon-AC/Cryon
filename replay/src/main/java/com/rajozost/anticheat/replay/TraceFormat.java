@@ -61,6 +61,11 @@ public final class TraceFormat {
     /** Platform record (not a packet): see {@code ConnectionEvents.placeTarget}. */
     public static final byte PLACE_TARGET = 44;
     public static final byte SERVER_SELF_DEATH = 45;
+    /** Trace-only record (not a packet): see {@code ConnectionEvents.traceBlock}. */
+    public static final byte TRACE_BLOCK = 46;
+    public static final byte SERVER_ABILITIES = 47;
+    /** {@code S20} for the own entity, movement speed only: see {@code ConnectionEvents.serverMovementSpeed}. */
+    public static final byte SERVER_MOVEMENT_SPEED = 48;
 
     private TraceFormat() {
     }
