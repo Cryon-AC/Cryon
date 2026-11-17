@@ -39,6 +39,7 @@ import com.rajozost.anticheat.core.punish.BanTracker;
 import com.rajozost.anticheat.core.punish.Escalation;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.rating.CheatRating;
+import com.rajozost.anticheat.core.rating.CheckProfile;
 import com.rajozost.anticheat.core.rating.LinkQuality;
 import com.rajozost.anticheat.core.rating.Severity;
 import com.rajozost.anticheat.core.shield.ShieldOption;
@@ -944,11 +945,13 @@ public final class CheckService implements ViolationSink {
         Severity severity = Severity.of(v.check, v.magnitude, v.confirmed, speed);
         LinkQuality.State link = lat == null ? null : LinkQuality.state(lat, now);
         double linkFactor = lat == null ? 1.0D : LinkQuality.factor(v.check, lat, now);
-        int percent = rating.record(v.check, v.confirmed, severity, linkFactor, now, ratingHalfLifeNanos);
+        boolean test = CheckProfile.tier(v.check) == CheckProfile.Tier.TEST;
+        int trust = (int) Math.round(CheckProfile.flagTrust(v.check, severity, v.confirmed, linkFactor) * 100.0D);
+        int percent = rating.record(v.check, v.confirmed, trust / 100.0D, now, ratingHalfLifeNanos);
         int risen = rating.risenTier(percent);
         String note = severity.label + (timer ? String.format(Locale.ROOT, " %.2fx", speed) : "")
-                + (link == null ? "" : ", net " + link.label) + (linkFactor < 1.0D
-                ? String.format(Locale.ROOT, " (vægt x%.2f)", linkFactor) : "") + ", vurdering " + percent + "%";
+                + (link == null ? "" : ", net " + link.label) + ", flag " + trust + "% sikkert"
+                + (test ? " (test-check)" : "") + ", spiller " + percent + "%";
         writeLog(v, note);
         history.record(v, note, percent);
         if (session != null) {
@@ -979,7 +982,8 @@ public final class CheckService implements ViolationSink {
         m.append(ChatColor.DARK_GRAY).append('[').append(ChatColor.RED).append("AC").append(ChatColor.DARK_GRAY)
                 .append("] ").append(ChatColor.WHITE).append(v.playerName).append(ChatColor.GRAY).append(" failed ")
                 .append(v.confirmed ? ChatColor.RED : ChatColor.GOLD).append(v.check.id()).append(ChatColor.GRAY)
-                .append(" x").append(v.count).append(v.confirmed ? ChatColor.RED + " !" : "").append(' ')
+                .append(" x").append(v.count).append(v.confirmed ? ChatColor.RED + " !" : "")
+                .append(test ? ChatColor.DARK_GRAY + " [test]" : "").append(' ')
                 .append(severityColor(severity)).append(severity.label);
         if (timer) {
             m.append(String.format(Locale.ROOT, " %.2fx", speed));
@@ -1001,7 +1005,10 @@ public final class CheckService implements ViolationSink {
                 m.append(String.format(Locale.ROOT, " (%.0f spikes)", spikes));
             }
         }
-        m.append(ChatColor.DARK_GRAY).append(" | ").append(ratingColor(percent)).append(percent).append('%');
+        // How likely this flag is real, then the player's combined rating.
+        m.append(ChatColor.DARK_GRAY).append(" | ").append(ratingColor(trust)).append("flag ").append(trust)
+                .append("% sikkert").append(ChatColor.DARK_GRAY).append(", spiller ").append(ratingColor(percent))
+                .append(percent).append('%');
         broadcast(m.toString());
     }
 

@@ -7,15 +7,16 @@ import java.util.Map;
 
 /**
  * One player's cheat rating: how sure the anti-cheat is that the player cheats, 0-100 %, for staff (alerts,
- * {@code /ac info}, {@code /ac lookup}). Never a verdict and never used for punishment.
+ * {@code /ac info}, {@code /ac lookup}). Never a verdict and never used for punishment. The trust of one flag is
+ * {@link CheckProfile#flagTrust}; this combines the flags.
  *
  * <h2>Model</h2>
- * Each flag adds evidence to its check family: {@code reliability * (confirmed ? 1 : 0.2) * severity * link}, where
- * reliability is how close the check is to proof ({@link CheckProfile#reliability}), severity how far the flag went
- * beyond the limit ({@link Severity}) and link how much a lagging or unstable connection may explain it
- * ({@link LinkQuality#factor}). A family's share is {@code cap * (1 - e^(-evidence / 1.5))}, so one family of a weak
- * check never passes its cap however often it flags. Families are combined as independent evidence:
- * {@code 1 - product(1 - share)}. All evidence halves every half-life, so a player who stops flagging drops back.
+ * Each flag adds its trust ({@code confirmed ? 1 : 0.3} of it) as evidence to its check family, kept apart for proven
+ * and for test checks ({@link CheckProfile.Tier}). A family's share is {@code cap * (1 - e^(-evidence / 3))}: one
+ * family alone never passes its tier's cap (proof 75 %, validated 60 %, test 35 %) however often it flags. Proven
+ * families combine as independent evidence, {@code 1 - product(1 - share)}; test families together add at most 50 %.
+ * Above 85 % needs two proven families at 40 %+ each: high only when independent, measured checks agree. All evidence
+ * halves every half-life, so a player who stops flagging drops back.
  *
  * <p>Any thread (flags come from network threads and the main thread); synchronized, O(families) per flag, no
  * allocation except {@link #breakdown}.
@@ -43,16 +44,22 @@ public final class CheatRating {
     }
 
     /** Evidence at which a family reaches 1 - 1/e (63 %) of its cap. */
-    static final double SCALE = 1.5D;
+    static final double SCALE = 3.0D;
     /** An unconfirmed flag (buffer below threshold) counts this much of a confirmed one. */
-    static final double UNCONFIRMED = 0.2D;
+    static final double UNCONFIRMED = 0.3D;
+    /** Test checks together never add more than this. */
+    static final double TEST_MAX = 0.5D;
+    /** Without two proven families at {@link #STRONG_SHARE} the rating stays at or below this. */
+    static final double SINGLE_MAX = 0.85D;
+    static final double STRONG_SHARE = 0.4D;
     /** Tiers for the rising alert, in percent. */
     private static final int[] TIERS = {50, 80, 95};
     /** Timer speed is measured over windows of this length (the current and the previous one). */
     static final long TIMER_WINDOW_NANOS = 2_000_000_000L;
 
-    private final double[] evidence = new double[FAMILY_NAME.length];
-    private final double[] cap = new double[FAMILY_NAME.length];
+    // Index family * 2 for proven/validated checks, family * 2 + 1 for test checks.
+    private final double[] evidence = new double[FAMILY_NAME.length * 2];
+    private final double[] cap = new double[FAMILY_NAME.length * 2];
     private long decayedAt;
     private boolean active;
     private int tier;
@@ -87,16 +94,15 @@ public final class CheatRating {
     }
 
     /**
-     * Adds one flag and returns the rating after it, in percent. {@code linkFactor} is
-     * {@link LinkQuality#factor} (1 if unknown).
+     * Adds one flag of trust {@code trust} ({@link CheckProfile#flagTrust}) and returns the rating after it, in
+     * percent.
      */
-    public synchronized int record(CheckType type, boolean confirmed, Severity severity, double linkFactor,
-                                   long now, long halfLifeNanos) {
+    public synchronized int record(CheckType type, boolean confirmed, double trust, long now, long halfLifeNanos) {
         decay(now, halfLifeNanos);
-        int f = FAMILY[type.ordinal()];
-        evidence[f] += CheckProfile.reliability(type) * (confirmed ? 1.0D : UNCONFIRMED) * severity.factor
-                * Math.max(0.0D, Math.min(1.0D, linkFactor));
-        cap[f] = Math.max(cap[f], CheckProfile.cap(type));
+        CheckProfile.Tier tier = CheckProfile.tier(type);
+        int f = FAMILY[type.ordinal()] * 2 + (tier == CheckProfile.Tier.TEST ? 1 : 0);
+        evidence[f] += Math.max(0.0D, trust) * (confirmed ? 1.0D : UNCONFIRMED);
+        cap[f] = Math.max(cap[f], tier.cap);
         active = true;
         int p = percent();
         peak = Math.max(peak, p);
@@ -153,7 +159,7 @@ public final class CheatRating {
                 break;
             }
             used[best] = true;
-            b.append(k == 0 ? "" : ", ").append(FAMILY_NAME[best]).append(' ')
+            b.append(k == 0 ? "" : ", ").append(FAMILY_NAME[best / 2]).append((best & 1) == 1 ? " [test] " : " ")
                     .append(Math.round(share(best) * 100.0D)).append('%');
         }
         return b.toString();
@@ -164,13 +170,25 @@ public final class CheatRating {
     }
 
     private int percent() {
-        double clean = 1.0D;
+        double proven = 1.0D;
+        double test = 1.0D;
+        int strong = 0;
         for (int f = 0; f < evidence.length; f++) {
             if (evidence[f] > 0.0D) {
-                clean *= 1.0D - share(f);
+                double share = share(f);
+                if ((f & 1) == 1) {
+                    test *= 1.0D - share;
+                } else {
+                    proven *= 1.0D - share;
+                    strong += share >= STRONG_SHARE ? 1 : 0;
+                }
             }
         }
-        return (int) Math.round((1.0D - clean) * 100.0D);
+        double p = 1.0D - proven * (1.0D - Math.min(TEST_MAX, 1.0D - test));
+        if (strong < 2) {
+            p = Math.min(SINGLE_MAX, p);
+        }
+        return (int) Math.round(p * 100.0D);
     }
 
     private void decay(long now, long halfLifeNanos) {

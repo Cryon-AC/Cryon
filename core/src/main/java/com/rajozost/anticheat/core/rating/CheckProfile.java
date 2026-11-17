@@ -1,18 +1,41 @@
 package com.rajozost.anticheat.core.rating;
 
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.punish.BanRules;
 
 /**
- * What one flag of a check is worth as evidence of cheating: how reliable the check is (from the auto-ban class of
- * {@link BanRules#defaultWeight}), the magnitude at which the check gives a flag full weight, and whether a bad
- * connection alone can make it fail. Static tables, no allocation.
+ * What one flag of a check is worth as evidence of cheating: how far the check is proven on real traces
+ * ({@link Tier}), the magnitude at which the check gives a flag full weight, and whether a bad connection alone can
+ * make it fail. Static tables, no allocation.
  */
 public final class CheckProfile {
 
     private static final int CHECKS = CheckType.values().length;
     private static final double[] CLEAR_AT = new double[CHECKS];
     private static final boolean[] LAG_SENSITIVE = new boolean[CHECKS];
+    private static final Tier[] TIER = new Tier[CHECKS];
+
+    /**
+     * How far a check has been proven on real traces. Every check not listed below is {@link #TEST}: a new check
+     * starts there and moves up only once legit and cheat traces have measured it.
+     */
+    public enum Tier {
+        /** Exact (geometry, packet order or tick count) and measured on legit and cheat traces: near proof. */
+        PROOF(0.95D, 0.75D),
+        /** Statistical or timing-based and measured on legit and cheat traces. */
+        VALIDATED(0.80D, 0.60D),
+        /** New, alert-only or with known false positives: not measured enough to trust alone. */
+        TEST(0.40D, 0.35D);
+
+        /** Highest chance one flag of such a check is real (before severity, repetition and connection). */
+        public final double trust;
+        /** Highest share of the player rating one family of such checks gives on its own. */
+        public final double cap;
+
+        Tier(double trust, double cap) {
+            this.trust = trust;
+            this.cap = cap;
+        }
+    }
 
     static {
         // The magnitude at which each check's own buffer gives a failure full weight (its FULL_WEIGHT_AT); 0 for
@@ -37,7 +60,46 @@ public final class CheckProfile {
         lagSensitive(CheckType.TIMER_B, CheckType.BLINK_A, CheckType.FAKELAG_A, CheckType.FAKELAG_B,
                 CheckType.BACKTRACK_B, CheckType.KNOCKBACK_DELAY_A, CheckType.KNOCKBACK_DELAY_B,
                 CheckType.VELOCITY_A, CheckType.VELOCITY_B, CheckType.VELOCITY_C, CheckType.BADPACKETS_B,
-                CheckType.CRITICALS_C, CheckType.CRITICALS_D, CheckType.KEEPSPRINT_A, CheckType.KEEPSPRINT_B);
+                CheckType.CRITICALS_C, CheckType.CRITICALS_D, CheckType.KEEPSPRINT_A, CheckType.KEEPSPRINT_B,
+                // Incoming holds: a bad downlink (Wi-Fi) holds them too (legit-charli/alfa 2026-11-17).
+                CheckType.BACKTRACK_A, CheckType.BACKTRACK_C);
+        for (int i = 0; i < CHECKS; i++) {
+            TIER[i] = Tier.TEST;
+        }
+        tier(Tier.PROOF, CheckType.REACH_A, CheckType.REACH_B, CheckType.HITBOX_A, CheckType.HITBOX_B,
+                CheckType.KILLAURA_A, CheckType.KILLAURA_B, CheckType.TIMER_A, CheckType.PINGSPOOF_A,
+                CheckType.PINGSPOOF_B, CheckType.BADPACKETS_A);
+        tier(Tier.VALIDATED, CheckType.KILLAURA_D, CheckType.TIMER_B, CheckType.BACKTRACK_A, CheckType.BACKTRACK_B,
+                CheckType.BACKTRACK_C, CheckType.FAKELAG_A, CheckType.FAKELAG_B, CheckType.FAKELAG_C,
+                CheckType.BLINK_B, CheckType.BLINK_C, CheckType.BLINK_D, CheckType.VELOCITY_A, CheckType.VELOCITY_B,
+                CheckType.VELOCITY_C, CheckType.AUTOCLICKER_A, CheckType.AUTOCLICKER_B, CheckType.AUTOCLICKER_C,
+                CheckType.KEEPSPRINT_A, CheckType.KEEPSPRINT_B, CheckType.KNOCKBACK_DELAY_A,
+                CheckType.KNOCKBACK_DELAY_B, CheckType.FASTBREAK_A);
+    }
+
+    private static void tier(Tier tier, CheckType... types) {
+        for (CheckType t : types) {
+            TIER[t.ordinal()] = tier;
+        }
+    }
+
+    /** How far the check is proven; {@link Tier#TEST} for anything new. */
+    public static Tier tier(CheckType type) {
+        return TIER[type.ordinal()];
+    }
+
+    /** Lag-sensitive checks count this much even on a stable connection: lag the server did not see may explain it. */
+    static final double LAG_BASE = 0.8D;
+
+    /**
+     * Chance that one flag is real (not lag, measurement error or a check bug), 0-1: how proven the check is, how far
+     * beyond the limit the flag went, whether the buffer confirmed it, and the connection at the time. Cheap, no
+     * allocation.
+     */
+    public static double flagTrust(CheckType type, Severity severity, boolean confirmed, double linkFactor) {
+        double t = tier(type).trust * severity.trust * (confirmed ? 1.0D : 0.6D)
+                * Math.max(0.0D, Math.min(1.0D, linkFactor));
+        return lagSensitive(type) ? t * LAG_BASE : t;
     }
 
     private CheckProfile() {
@@ -65,15 +127,4 @@ public final class CheckProfile {
         return LAG_SENSITIVE[type.ordinal()];
     }
 
-    /** Evidence per confirmed flag: 1.0 near-proof checks, 0.6 statistical ones, 0.3 log-only/unmeasured ones. */
-    public static double reliability(CheckType type) {
-        double w = BanRules.defaultWeight(type);
-        return w >= 25.0D ? 1.0D : w > 0.0D ? 0.6D : 0.3D;
-    }
-
-    /** The highest share of the rating one family of this check can give on its own. */
-    public static double cap(CheckType type) {
-        double r = reliability(type);
-        return r >= 1.0D ? 0.99D : r >= 0.6D ? 0.9D : 0.6D;
-    }
 }

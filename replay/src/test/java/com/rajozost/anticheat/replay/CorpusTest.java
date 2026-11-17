@@ -30,6 +30,7 @@ import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.rating.CheatRating;
+import com.rajozost.anticheat.core.rating.CheckProfile;
 import com.rajozost.anticheat.core.rating.LinkQuality;
 import com.rajozost.anticheat.core.rating.Severity;
 import org.junit.jupiter.api.DynamicTest;
@@ -111,6 +112,7 @@ class CorpusTest {
         PlayerContext[] ctxHolder = new PlayerContext[1];
         long[] clock = new long[1];
         int[] peak = new int[1];
+        double[] maxTrust = new double[1];
         double[] fastest = {1.0D, 1.0D};
         ViolationSink rate = v -> {
             long now = clock[0];
@@ -119,8 +121,10 @@ class CorpusTest {
             fastest[0] = Math.max(fastest[0], v.check == CheckType.TIMER_A ? speed : 1.0D);
             fastest[1] = Math.min(fastest[1], v.check == CheckType.TIMER_B ? speed : 1.0D);
             double link = ctxHolder[0] == null ? 1.0D : LinkQuality.factor(v.check, ctxHolder[0].latency(), now);
-            peak[0] = Math.max(peak[0], rating.record(v.check, v.confirmed,
-                    Severity.of(v.check, v.magnitude, v.confirmed, speed), link, now, halfLife));
+            double trust = CheckProfile.flagTrust(v.check, Severity.of(v.check, v.magnitude, v.confirmed, speed),
+                    v.confirmed, link);
+            maxTrust[0] = Math.max(maxTrust[0], trust);
+            peak[0] = Math.max(peak[0], rating.record(v.check, v.confirmed, trust, now, halfLife));
         };
         CombatChecks[] holder = new CombatChecks[1];
         CombatChecks checks = new CombatChecks(cfg, v -> {
@@ -379,8 +383,9 @@ class CorpusTest {
         summary.append("; cancelled at arrival ").append(cancelled[0]).append(", lagged hits ").append(laggedHits[0]);
         summary.append(firstAlertAt[0] < 0 ? "; no alert" : "; first alert at attack " + firstAlertAt[0]
                 + ", first confirmed at attack " + firstFlagAt[0]);
-        summary.append(String.format("; rating peak %d%%, end %d%% (%s), timer speed %.2fx..%.2fx", peak[0],
-                rating.percent(clock[0], halfLife), rating.breakdown(clock[0], halfLife), fastest[1], fastest[0]));
+        summary.append(String.format("; rating peak %d%%, end %d%% (%s), most trusted flag %.0f%%, timer speed "
+                        + "%.2fx..%.2fx", peak[0], rating.percent(clock[0], halfLife), rating.breakdown(clock[0], halfLife),
+                maxTrust[0] * 100.0D, fastest[1], fastest[0]));
         System.out.println(summary);
 
         assertEquals(0, notOk[0], "every attack in the corpus should be evaluable");
@@ -418,6 +423,7 @@ class CorpusTest {
         assertTrue(cancelled[0] <= checks.failedAttacks(CheckType.REACH_B),
                 "an attack cancelled at arrival must also fail ReachB");
         if (label.equals("legit")) {
+            assertTrue(peak[0] <= 20, "a legit player rated " + peak[0] + "%");
             assertEquals(0, cancelled[0], "a legit attack would have been cancelled");
             assertEquals(0, laggedHits[0], "a legit attack would have been cancelled as a lagged hit");
             for (CheckType t : CheckType.values()) {

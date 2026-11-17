@@ -5,12 +5,32 @@ Hvor sikker anticheatet er på, at en spiller snyder, 0-100 %. Kun til staff: vi
 `BanTracker`). Kode: `core/.../rating/` (`CheatRating`, `Severity`, `LinkQuality`, `CheckProfile`) og
 `CheckService.onViolation`.
 
-## Alert
+## To tal i hver alert
 
 ```
-[AC] Spiller failed TimerA x40 ! høj 2.02x (tick 61ms ahead of real time) ping 80ms ±12 | 99%
-[AC] Spiller failed BlinkA x2 grænse (mulig målefejl) (...) ping 140ms ±45 lagger nu (3 spikes) | 4%
-[AC] Spiller vurderes nu 82% (sandsynlig snyd): Reach 72%, KillAura 40%
+[AC] Spiller failed ReachA x6 ! høj (...) ping 40ms ±3 | flag 95% sikkert, spiller 77%
+[AC] alfa failed KillAuraE x95 ! [test] middel (...) ping 16ms ±10 lagger nu (7 spikes) | flag 32% sikkert, spiller 24%
+[AC] Spiller failed TimerA x2 grænse 1.02x (mulig målefejl) (...) | flag 15% sikkert, spiller 3%
+```
+
+- **Flag X % sikkert**: hvor sandsynligt det er, at netop dette flag er ægte snyd og ikke lag, målefejl eller en fejl
+  i checket (`CheckProfile.flagTrust`):
+  `tier × alvor × (bekræftet ? 1 : 0,6) × forbindelse × (lag-følsom ? 0,8 : 1)`.
+- **Spiller Y %**: alle flag lagt sammen over tid (se Model). Høj kun når flere uafhængige, validerede checks er enige.
+
+| Tier | Flag-loft | Familie-loft | Checks |
+|---|---|---|---|
+| Bevis | 95 % | 75 % | ReachA/B, HitboxA/B, KillAuraA/B, TimerA, PingSpoofA/B, BadPacketsA |
+| Valideret | 80 % | 60 % | KillAuraD, TimerB, Backtrack, FakeLag, BlinkB/C/D, Velocity, AutoClickerA/B/C, KeepSprint, KnockbackDelay, FastBreakA |
+| Test `[test]` | 40 % | 35 % | Alle andre, og alle nye checks indtil traces har målt dem (KillAuraE, BadPacketsB-H, WTap, SpeedC, AutoFish, BlockHit, Prediction, Phase, Wall, ...) |
+
+Alvor: grænse 0,4, lav 0,75, middel 0,9, høj 1,0. Mønster-checks i test-tier kaldes aldrig "høj".
+
+## Alert-felter
+
+```
+[AC] Spiller failed TimerA x40 ! høj 2.02x (tick 61ms ahead of real time) ping 80ms ±12 | flag 95% sikkert, spiller 75%
+[AC] Spiller vurderes nu 94% (sandsynlig snyd): Reach 75%, Hitbox 75%
 ```
 
 - **Alvor** pr. flag: `grænse` / `lav` / `middel` / `høj`, målt mod den størrelse, hvor checket selv giver et flag
@@ -23,35 +43,30 @@ Hvor sikker anticheatet er på, at en spiller snyder, 0-100 %. Kun til staff: vi
   et svar mere end `max(75 ms, RTT/2)` over den udglattede RTT; svar inden for 1 s er samme spike. TCP mister aldrig
   pakker, så packet loss ses som netop sådan en spike (retransmit). `lagger nu` = spike inden for 3 s eller en
   transaction der venter længere end normalt; `ustabil` = tidligere spikes de sidste 1-2 min eller jitter > 40 ms.
-- **Vurdering** efter flaget, farvet grøn < 20 %, guld < 50 %, rød < 80 %, mørkerød derover. Når den stiger forbi
-  50/80/95 % kommer en ekstra linje med de familier, der bærer den (`rating.alerts`).
+- Farver: grøn < 20 %, guld < 50 %, rød < 80 %, mørkerød derover. Når spiller-% stiger forbi 50/80/95 % kommer en
+  ekstra linje med de familier, der bærer den (`rating.alerts`).
 
-## Model
+## Model (spiller-%)
 
-Hvert flag giver evidens til sin familie:
-`pålidelighed × (bekræftet ? 1 : 0,2) × alvor (0,3/0,7/1,0/1,3) × forbindelse`.
+Hvert flag lægger sin flag-sikkerhed (bekræftet 1, ubekræftet 0,3 af den) til sin familie, holdt adskilt for
+validerede checks og test-checks. Familiens andel = `familie-loft × (1 − e^(−evidens/3))`. Validerede familier
+kombineres som uafhængige beviser `1 − ∏(1 − andel)`; test-familier tilsammen giver højst 50 %. Over 85 % kræver
+mindst to validerede familier på 40 %+ hver. Al evidens halveres hvert `rating.half-life-minutes` (standard 5).
 
-| Pålidelighed | Checks | Loft for én familie |
-|---|---|---|
-| 1,0 | Eksakte (ban-weight 25): Reach, HitboxA, KillAuraA/B, CriticalsA/B, FlyA, PingSpoof, BadPacketsA, FastPlaceB, TimerA | 99 % |
-| 0,6 | Statistiske (ban-weight 15) | 90 % |
-| 0,3 | Log-only/umålte (ban-weight 0): KnockbackDisplace, BlinkA, Step, FastPlaceA, AutoClickerD, Scaffold | 60 % |
-
-Familiens andel = `loft × (1 − e^(−evidens/1,5))`; familier kombineres som uafhængige beviser:
-`1 − ∏(1 − andel)`. Al evidens halveres hvert `rating.half-life-minutes` (standard 5). En spiller glemmes, når
-vurderingen er under 1 %.
-
-**Forbindelses-vægt**: Checks, som lag alene kan udløse (TimerB, BlinkA, FakeLagA/B, BacktrackB, KnockbackDelay,
-Velocity, KeepSprint, BadPacketsB, CriticalsC/D), vejer 0,25 på en forbindelse med 3+ tidligere spikes, 0,5 ved 1-2
-spikes eller jitter > 40 ms, og 0,75 hvis der kun lagger lige ved flaget. Andre checks vejer 0,85 på en meget ustabil
-forbindelse. BlinkB/C/D, FakeLagC og BacktrackA/C beviser selv, at forbindelsen virkede, og nedvægtes ikke.
+**Forbindelse**: lag-følsomme checks (TimerB, Blink A, FakeLagA/B, Backtrack, KnockbackDelay, Velocity, KeepSprint,
+BadPacketsB, CriticalsC/D) tæller altid kun 0,8, og 0,25 på en forbindelse med 3+ tidligere spikes, 0,5 ved 1-2
+spikes eller jitter > 40 ms, 0,75 hvis der kun lagger lige ved flaget. Andre checks 0,85 på en meget ustabil
+forbindelse. Backtrack er lag-følsom, fordi dårlig Wi-Fi holder serverens pakker på samme måde
+(legit-charli/alfa 2026-11-17).
 
 ## Målt på corpus (`CorpusTest`, standard-config)
 
-- 21 legit-traces (inkl. 200 ms ping i 25 min, lag 75-340 ms, packet drop): **0 %**.
-- Cheat-traces: Reach/Hitbox/KillAura 99-100 %, Timer 99 % (Vape 1.01x: 79 %), Backtrack 88-98 %, Blink 63-98 %,
-  FakeLag 90-100 %, KnockbackDelay 90-99 %, KeepSprint 58-97 %, FastBreak 84-90 %, KnockbackDisplace og
-  AutoClicker alene 60 % (log-only-loft).
+- 24 legit-traces (inkl. 200 ms i 25 min, lag 75-340 ms, drop, alfa/Charli dårlig download 2026-11-17): **0 %**,
+  og CorpusTest fejler hvis en legit-trace når over 20 %.
+- To validerede familier enige: KillAura 360/2 targets 96-97 %, Hitbox 2x 94 %.
+- Én familie alene: Reach 4.0 / Timer 2.0-10x / Hitbox 75 %, FakeLag/KeepSprint/FastBreak/KnockbackDelay 50-78 %,
+  Backtrack 34-66 %, Blink 10-75 %. Test-checks alene (KnockbackDisplace, AutoClickerD, Wall) højst 35-42 %.
+- Mest sikre enkelt-flag: Reach/Hitbox/Timer 95 %, Blink 68 %, Backtrack 16-58 %.
 - Timer-hastighed: Vape 2.0 → 2.02x, Drip 5.0 → 5.04x, Vape 10 → 10.02x, Vape 1.01 → 1.03x.
 
 ## Kendte begrænsninger
@@ -60,4 +75,5 @@ forbindelse. BlinkB/C/D, FakeLagC og BacktrackA/C beviser selv, at forbindelsen 
   gentagelser. BlinkB/C/D og FakeLagC bærer vurderingen i de tilfælde.
 - Vurderingen kender kun denne session (og rejoins inden den er decayet); `/ac lookup` viser seneste og højeste
   gemte vurdering for offline spillere.
+- Live-falske flag fra situationer corpus ikke har (fx KillAuraE i creative med sværd-bug) holdes nede af test-tier.
 - Forbindelses-vægten er ikke målt live endnu: kræver legit-traces fra en spiller med rigtig ustabil Wi-Fi.
