@@ -35,6 +35,11 @@ public final class PlayerPhysics {
     // ---- per-tick facts the server knows -------------------------------------------------------------------------
     public float yaw;
     public boolean sprinting;
+    /**
+     * The sprint state {@code jumpMovementFactor} was set from: {@code EntityPlayer.onLivingUpdate} sets it after the
+     * move ({@code super.onLivingUpdate()} comes first), so a tick in the air accelerates by the previous tick's sprint.
+     */
+    public boolean airSprinting;
     public boolean sneaking;
     /** {@code getAIMoveSpeed()}: the movement speed attribute value as a float (sprint modifier included). */
     public float moveSpeed = 0.1F;
@@ -78,6 +83,7 @@ public final class PlayerPhysics {
         jumpTicks = o.jumpTicks;
         yaw = o.yaw;
         sprinting = o.sprinting;
+        airSprinting = o.airSprinting;
         sneaking = o.sneaking;
         moveSpeed = o.moveSpeed;
         jumpBoost = o.jumpBoost;
@@ -277,7 +283,7 @@ public final class PlayerPhysics {
 
     private float jumpMovementFactor() {
         float f = SPEED_IN_AIR;
-        if (sprinting) {
+        if (airSprinting) {
             f = (float) ((double) f + (double) SPEED_IN_AIR * 0.3D);
         }
         return f;

@@ -62,6 +62,13 @@ public final class CheckConfig {
     public static final CheckSettings PHASE_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 0.0D);
 
     /**
+     * PredictionA: a failure adds 1 plus up to 1 more at an offset of 0.1 beyond the tolerance, a passed tick takes
+     * 0.02 off; confirmed at 3 (two plain failures close together). margin: blocks beyond the tolerance that still
+     * pass. See {@code docs/checks/prediction.md}.
+     */
+    public static final CheckSettings PREDICTION_SETTINGS = new CheckSettings(true, true, 3.0D, 0.02D, 0.0D);
+
+    /**
      * InventoryWalkA judges walking ticks in an open window: margin is the walking ticks a window needs before it
      * fails, decay is per window closed without a failure. See {@code docs/checks/inventory.md}.
      */
@@ -164,6 +171,8 @@ public final class CheckConfig {
             case PHASE_A:
             case PHASE_B:
                 return PHASE_SETTINGS;
+            case PREDICTION_A:
+                return PREDICTION_SETTINGS;
             case AUTOCLICKER_A:
                 return AUTOCLICKER_A_SETTINGS;
             case AUTOCLICKER_B:

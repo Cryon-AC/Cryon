@@ -113,6 +113,7 @@ public final class MovementPredictor {
     private double sentY;
     private double sentZ;
     private boolean lastReportedGround;
+    private boolean lastSprinting;
     private int lastKeys;
     private boolean preferFastMath;
 
@@ -129,6 +130,7 @@ public final class MovementPredictor {
     private int bestSlowdowns;
     private boolean bestSprintSpeed;
     private boolean bestStartGround;
+    private int bestStrider;
     private double predictedX;
     private double predictedY;
     private double predictedZ;
@@ -194,15 +196,16 @@ public final class MovementPredictor {
             settle = 0;
             known = true;
             lastReportedGround = t.onGround;
+            lastSprinting = t.sprinting;
             return;
         }
 
         start.copyFrom(state);
         start.yaw = t.yaw;
+        start.airSprinting = lastSprinting;
         start.sprinting = t.sprinting;
         start.sneaking = t.sneaking;
         start.jumpBoost = t.jumpBoost;
-        start.depthStrider = t.depthStrider;
         start.jumpTicks = 0;
         start.corrX = 0.0D;
         start.corrY = 0.0D;
@@ -210,8 +213,8 @@ public final class MovementPredictor {
         boolean fuzzy = settle < SETTLED;
         // The jump key only matters on the ground or in a liquid, which this tick's start decides (the water test
         // runs at its beginning): tried unless the player is clearly in the air.
-        boolean mayJump = start.onGround || start.inWater || start.inLava || (fuzzy && lastReportedGround)
-                || nearLiquid(w, start);
+        boolean liquid = start.inWater || start.inLava || nearLiquid(w, start);
+        boolean mayJump = start.onGround || liquid || (fuzzy && lastReportedGround);
 
         // While the start is only known to within the slack, the client's on-ground decides between ticks that end
         // within that slack of each other (a step and a jump onto the same slab).
@@ -222,7 +225,13 @@ public final class MovementPredictor {
         // While not settled the start's on-ground may be wrong: the client's report is tried as well.
         boolean stateGround = start.onGround;
         boolean otherGround = fuzzy && lastReportedGround != stateGround;
+        // Depth Strider only matters in water; not knowing the boots, every level is tried there.
+        boolean anyStrider = t.depthStrider < 0 && liquid;
+        int striderFrom = anyStrider ? 0 : Math.max(0, t.depthStrider);
+        int striderTo = anyStrider ? 3 : striderFrom;
         search:
+        for (int ds = striderFrom; ds <= striderTo; ds++) {
+        start.depthStrider = ds;
         for (int g = 0; g <= (otherGround ? 1 : 0); g++) {
         start.onGround = g == 0 ? stateGround : lastReportedGround;
         for (int v = 0; v <= 1; v++) {
@@ -261,6 +270,7 @@ public final class MovementPredictor {
                                         bestSlowdowns = k;
                                         bestSprintSpeed = sprintSpeed;
                                         bestStartGround = start.onGround;
+                                        bestStrider = start.depthStrider;
                                         // In a liquid or on a ladder, keys against a wall lift the player only
                                         // after the move: the rest of the inputs are tried for a tie.
                                         if (t.exact ? score <= LANDED && !trial.bumped && !trial.inWater
@@ -276,11 +286,13 @@ public final class MovementPredictor {
             }
         }
         }
+        }
         if (!found) {
             known = false;
             return;
         }
         start.onGround = bestStartGround;
+        start.depthStrider = bestStrider;
         lastKeys = bestKeys;
         preferFastMath = best.fastMath;
         predictedX = best.x;
@@ -375,6 +387,7 @@ public final class MovementPredictor {
         state.corrY = 0.0D;
         state.corrZ = 0.0D;
         lastReportedGround = t.onGround;
+        lastSprinting = t.sprinting;
     }
 
     /** How different two ticks that ended in the same place leave the player: motion, or everything if on-ground. */

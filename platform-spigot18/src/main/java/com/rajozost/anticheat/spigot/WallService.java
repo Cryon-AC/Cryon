@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
 import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
 import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
+import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.speed.SpeedChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
@@ -66,6 +67,7 @@ final class WallService implements Listener {
     private final RecentChanges recent = new RecentChanges();
     private final BukkitBlockView view = new BukkitBlockView(recent);
     private final BukkitMotionView motionView = new BukkitMotionView(recent);
+    private final BukkitPredictionWorld predictionWorld = new BukkitPredictionWorld(recent);
     private final WorldStates worldStates = new WorldStates();
     private BukkitTask task;
     /** Main thread scratch for {@link #guard}. */
@@ -136,6 +138,11 @@ final class WallService implements Listener {
                     view.use(online.getWorld(), session.blockSync(), now);
                 }
                 phase.drain(view, frozen);
+            }
+            PredictionChecks prediction = session.predictionChecks();
+            if (prediction != null && online != null && prediction.hasQueued()) {
+                predictionWorld.use(online, session.blockSync(), now, session.flightNanos());
+                prediction.drain(predictionWorld);
             }
             if (speed != null && online != null) {
                 // After the drain: this tick's movement failures are known before the safe position may move on.

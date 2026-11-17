@@ -658,6 +658,24 @@ checks:
     mitigate: true
     ban-vl: 0
     ban-weight: 0
+  # PredictionA: every client tick is run through the 1.8.9 movement code (collisions with every block shape, step,
+  # sneaking at edges, water, lava, cobweb, ladders, slime, ice, soul sand, effects, the speed attribute, knockback
+  # via transactions) with every input the client could have had: keys, jump, sprint, an item in use, a sprinting
+  # hit, OptiFine's Fast Math. The sent position must be one of the results: a legit tick is reproduced to about 1e-12
+  # blocks, so the tolerance is 1e-5 once three positions in a row are known (wider right after positions the client
+  # did not send, a teleport or knockback). Not judged while flying, riding, in creative/spectator, next to other
+  # players or mobs (pushing), or where a block is not known. A failure adds 1 + up to 1 more at 0.1 beyond the
+  # tolerance; a judged tick takes `decay` off. New check: alerts only, no setback or ban until live play has
+  # measured it. See docs/checks/prediction.md.
+  PredictionA:  # moved where no 1.8.9 input leads
+    enabled: true
+    alerts: true
+    threshold: 3.0
+    decay: 0.02
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
   # PingSpoofA: the 1.8.9 client answers a keep-alive the moment it reads it, before any transaction written after it,
   # so a keep-alive answered after such a transaction was held back on purpose (ping spoof). Exact order, no timing:
   # a failure adds 1-2, an answer in order removes `decay`. `margin` is unused. See docs/checks/pingspoof.md.

@@ -1,0 +1,96 @@
+package com.rajozost.anticheat.replay;
+
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
+import org.junit.jupiter.api.Test;
+
+import java.io.BufferedInputStream;
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Measures PredictionA on real traces: how many ticks it judges, how far the legit ones are from the prediction and
+ * what it fails. Traces without blocks run in a world inferred from where the player stood (see {@link TraceWorld}), so
+ * their failures near walls are the world's, not the client's. Prints; asserts nothing yet. Extra traces: the system
+ * property {@code prediction.traces} names a folder of {@code .actrace} files.
+ */
+class PredictionTraceTest {
+
+    @Test
+    void measure() throws IOException {
+        List<String[]> traces = new ArrayList<>();
+        try (BufferedReader manifest = new BufferedReader(new InputStreamReader(
+                PredictionTraceTest.class.getResourceAsStream("/corpus/corpus.tsv"), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = manifest.readLine()) != null) {
+                if (line.isEmpty() || line.startsWith("#")) {
+                    continue;
+                }
+                String[] f = line.split("\t");
+                traces.add(new String[]{"/corpus/" + f[0], f[1]});
+            }
+        }
+        String extra = System.getProperty("prediction.traces");
+        if (extra != null) {
+            File[] files = new File(extra).listFiles();
+            if (files != null) {
+                for (File f : files) {
+                    if (f.getName().endsWith(".actrace")) {
+                        traces.add(new String[]{f.getAbsolutePath(), f.getName().contains("legit") ? "legit" : "?"});
+                    }
+                }
+            }
+        }
+        for (String[] t : traces) {
+            run(t[0], t[1]);
+        }
+    }
+
+    private static void run(String path, String label) throws IOException {
+        CheckConfig cfg = CheckConfig.defaults();
+        List<String> details = new ArrayList<>();
+        PredictionChecks prediction = new PredictionChecks(() -> cfg, (Violation v) -> {
+            if (details.size() < 6) {
+                details.add(v.detail);
+            }
+        });
+        TraceWorld world = new TraceWorld();
+        try (InputStream in = new BufferedInputStream(path.startsWith("/corpus/")
+                ? PredictionTraceTest.class.getResourceAsStream(path) : new FileInputStream(path))) {
+            TraceReader reader = new TraceReader(in);
+            PlayerContext ctx = new PlayerContext(reader.uuid(), reader.playerName());
+            ctx.addTickListener((p, nanos) -> {
+                if (p.self().hasPosition() && p.self().positionExact()) {
+                    world.position(p.self().x(), p.self().y(), p.self().z(), p.self().onGround());
+                }
+            });
+            ctx.addTickListener(prediction);
+            ctx.addMotionListener(prediction);
+            ctx.addItemUseListener(prediction);
+            ctx.addTickListener((p, nanos) -> prediction.drain(world));
+            reader.replay(new ConnectionEventsTee(ctx, new NoOpConnectionEvents() {
+                @Override
+                public void traceBlock(long nanos, int x, int y, int z, int state) {
+                    world.block(x, y, z, state);
+                }
+            }));
+        }
+        String name = path.substring(path.lastIndexOf('/') + 1);
+        System.out.println(String.format("PRED %-52s %-6s %s judged %6d strict %6d failed %4d max-pass %.2e "
+                        + "max-fail %.4f sims/tick %.1f%s", name, label, world.recorded() ? "blocks" : "infer ",
+                prediction.judged(), prediction.strict(), prediction.failures(), prediction.maxPassed(),
+                prediction.maxOffset(), prediction.simulationsPerTick(), prediction.fastMath() ? " fastmath" : ""));
+        for (String d : details) {
+            System.out.println("PRED     " + d);
+        }
+    }
+}

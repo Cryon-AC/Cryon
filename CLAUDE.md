@@ -19,6 +19,7 @@ samt Anti-ESP.
 | `geometry/` | Vanilla-matematik: sinustabel, look-vektor, AABB, ray-afstand. |
 | `core/` | Platform-uafhængig model og alle checks. `ConnectionEvents` er pakke-kontrakten. |
 | `core/.../core/check/<familie>/` | Checks pr. familie, fx `timer/TimerChecks.java`, `fastbreak/FastBreakChecks.java`. Reach/Hitbox ligger i `check/CombatChecks.java`. |
+| `core/.../core/movement/` | 1.8.9-bevægelsesmotor: `PlayerPhysics` (ét tick), `BlockShapes` (kollisionsbokse), `MovementPredictor` (alle input, følger klienten). Bruges af PredictionA. |
 | `replay/` | Trace-format, writer, reader, `TraceReport`. Corpus: `replay/src/test/resources/corpus/` + `corpus.tsv`. |
 | `platform-spigot18/` | Bukkit-plugin: PacketEvents-bro, `/ac`-kommandoer, menu, `config.yml`. |
 | `docs/checks/` | Ét dokument pr. checkfamilie med målte resultater. |

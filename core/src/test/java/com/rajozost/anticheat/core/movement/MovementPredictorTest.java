@@ -78,8 +78,6 @@ class MovementPredictorTest {
         }
     }
 
-    static long DEBUG = 40;
-
     enum Cheat { NONE, SPEED, FLY, STEP, STRAFE }
 
     static final class Outcome {
@@ -113,7 +111,6 @@ class MovementPredictorTest {
         boolean prevItem = false;
         float yaw = 0;
         boolean sneak = false;
-        boolean prevSneakSent = false;
         double vx = 0;
         double vy = 0;
         double vz = 0;
@@ -174,6 +171,7 @@ class MovementPredictorTest {
                 client.motionZ *= 0.6;
             }
             client.yaw = yaw;
+            client.airSprinting = client.sprinting;
             client.sprinting = sprint;
             client.sneaking = sneak;
             client.moveSpeed = sprint ? (float) (0.1D * 1.3D) : 0.1F;
@@ -242,13 +240,8 @@ class MovementPredictorTest {
                 if (predictor.offset() > predictor.tolerance()) {
                     out.failed++;
                     if (cheat == Cheat.NONE) {
-                        System.out.println("FAIL seed " + seed + " tick " + i + " off " + predictor.offset() + " tol "
-                                + predictor.tolerance() + " pred " + predictor.predictedX() + "," + predictor.predictedY()
-                                + "," + predictor.predictedZ() + " real " + client.x + "," + client.y + "," + client.z
-                                + " keys " + forward + "/" + strafe + " j " + jump + " item " + item + " sneak " + sneak
-                                + " sprint " + sprint + " vel " + t.velocity + " apply " + applyNow + " att " + attacks
-                                + " ground " + client.onGround + " chose " + predictor.forward() + "/" + predictor.strafe()
-                                + " j " + predictor.jumped() + " web " + client.inWeb + " water " + client.inWater);
+                        System.out.println("legit tick failed: seed " + seed + " tick " + i + " offset "
+                                + predictor.offset() + " tolerance " + predictor.tolerance());
                     }
                 } else {
                     out.maxLegit = Math.max(out.maxLegit, predictor.offset());
@@ -260,17 +253,7 @@ class MovementPredictorTest {
                     }
                 }
             }
-            prevSneakSent = sneak;
             out.sims = predictor.simulations();
-            if (DEBUG == seed && i >= 258 && i <= 268) {
-                PlayerPhysics st = predictor.state();
-                System.out.println("DBG " + i + " exact " + exact + " c.m " + client.motionX + "," + client.motionY + ","
-                        + client.motionZ + " p.m " + st.motionX + "," + st.motionY + "," + st.motionZ + " c.g "
-                        + client.onGround + " p.g " + st.onGround + " judged " + predictor.judged() + " tol "
-                        + predictor.tolerance() + " keys " + forward + "/" + strafe + " chose " + predictor.forward()
-                        + "/" + predictor.strafe() + " j " + jump + "/" + predictor.jumped() + " y " + client.y + " pos "
-                        + client.x + "," + client.z + " cu " + client.uncertain + " " + client.inWater + st.inWater);
-            }
         }
         return out;
     }

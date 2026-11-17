@@ -132,7 +132,9 @@ public enum CheckType {
     /** A sent position whose box overlaps a solid full cube that the box at the last sent position did not (Phase). */
     PHASE_A("Phase", "A", "moved into a solid block"),
     /** One tick's move that every 1.8.9 path (y, x, z or a step) takes through a solid full cube (VClip/HClip). */
-    PHASE_B("Phase", "B", "moved through a solid block");
+    PHASE_B("Phase", "B", "moved through a solid block"),
+    /** The position is not one the 1.8.9 movement code can reach with any input (wrong movement). */
+    PREDICTION_A("Prediction", "A", "moved where no 1.8.9 input leads");
 
     private final String family;
     private final String letter;

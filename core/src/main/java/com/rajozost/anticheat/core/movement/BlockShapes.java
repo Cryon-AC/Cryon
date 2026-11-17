@@ -92,6 +92,11 @@ public final class BlockShapes {
         return KIND[id] == UNSURE || (OPAQUE_CUBE[id] && id != 152);
     }
 
+    /** True if the movement code reads the block's data (shapes, liquid levels), not only its id. */
+    public static boolean dataMatters(int id) {
+        return id >= 0 && id < 256 && (KIND[id] == SPECIAL || (id >= 8 && id <= 11));
+    }
+
     /** True if the block's collision box is the whole cell in every state. */
     public static boolean fullCube(int id) {
         return id >= 0 && id < 256 && KIND[id] == FULL;
