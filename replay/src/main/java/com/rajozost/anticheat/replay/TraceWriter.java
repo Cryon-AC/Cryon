@@ -470,6 +470,49 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
         }
     }
 
+    @Override
+    public void traceBlock(long nanos, int x, int y, int z, int state) {
+        try {
+            head(TraceFormat.TRACE_BLOCK, nanos);
+            out.writeInt(x);
+            out.writeShort(y);
+            out.writeInt(z);
+            out.writeShort(state);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverAbilities(long nanos, int flags, float flySpeed, float walkSpeed) {
+        try {
+            head(TraceFormat.SERVER_ABILITIES, nanos);
+            out.writeByte(flags);
+            out.writeFloat(flySpeed);
+            out.writeFloat(walkSpeed);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverMovementSpeed(long nanos, double base, long[] uuidMost, long[] uuidLeast, double[] amounts,
+                                    int[] operations) {
+        try {
+            head(TraceFormat.SERVER_MOVEMENT_SPEED, nanos);
+            out.writeDouble(base);
+            out.writeShort(amounts.length);
+            for (int i = 0; i < amounts.length; i++) {
+                out.writeLong(uuidMost[i]);
+                out.writeLong(uuidLeast[i]);
+                out.writeDouble(amounts[i]);
+                out.writeByte(operations[i]);
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
     public void flush() throws IOException {
         out.flush();
     }

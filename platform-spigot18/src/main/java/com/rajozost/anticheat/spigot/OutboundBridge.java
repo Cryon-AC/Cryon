@@ -28,7 +28,9 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerJo
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerKeepAlive;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerMultiBlockChange;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerOpenWindow;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerAbilities;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerPositionAndLook;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateAttributes;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerRemoveEntityEffect;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerRespawn;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnPlayer;
@@ -171,6 +173,16 @@ final class OutboundBridge implements PacketListener {
             if (effect.getEntityId() == session.context().selfEntityId()) {
                 sink.serverEntityEffect(now, effect.getEntityId(), effect.getPotionType().getId(CLIENT),
                         effect.getEffectAmplifier());
+            }
+        } else if (type == PacketType.Play.Server.PLAYER_ABILITIES) {
+            WrapperPlayServerPlayerAbilities abilities = new WrapperPlayServerPlayerAbilities(event);
+            int flags = (abilities.isInGodMode() ? 1 : 0) | (abilities.isFlying() ? 2 : 0)
+                    | (abilities.isFlightAllowed() ? 4 : 0) | (abilities.isInCreativeMode() ? 8 : 0);
+            sink.serverAbilities(now, flags, abilities.getFlySpeed(), abilities.getFOVModifier());
+        } else if (type == PacketType.Play.Server.UPDATE_ATTRIBUTES) {
+            WrapperPlayServerUpdateAttributes attributes = new WrapperPlayServerUpdateAttributes(event);
+            if (attributes.getEntityId() == session.context().selfEntityId()) {
+                movementSpeed(sink, now, attributes);
             }
         } else if (type == PacketType.Play.Server.REMOVE_ENTITY_EFFECT) {
             WrapperPlayServerRemoveEntityEffect effect = new WrapperPlayServerRemoveEntityEffect(event);
@@ -328,6 +340,31 @@ final class OutboundBridge implements PacketListener {
      * 1.8 encodes entity positions as integers in 1/32 block and PacketEvents divides by 32; multiplying back is
      * exact, rounding only guards against representation noise.
      */
+    /** The own {@code generic.movementSpeed} of an {@code S20}, if it holds one. Rare packet: arrays are fine. */
+    private static void movementSpeed(ConnectionEvents sink, long now, WrapperPlayServerUpdateAttributes attributes) {
+        for (WrapperPlayServerUpdateAttributes.Property p : attributes.getProperties()) {
+            String key = p.getKey();
+            if (key == null || !key.toLowerCase(java.util.Locale.ROOT).replace("_", "").endsWith("movementspeed")) {
+                continue;
+            }
+            java.util.List<WrapperPlayServerUpdateAttributes.PropertyModifier> mods = p.getModifiers();
+            int n = mods.size();
+            long[] most = new long[n];
+            long[] least = new long[n];
+            double[] amounts = new double[n];
+            int[] ops = new int[n];
+            for (int i = 0; i < n; i++) {
+                WrapperPlayServerUpdateAttributes.PropertyModifier m = mods.get(i);
+                java.util.UUID id = m.getUUID();
+                most[i] = id == null ? 0L : id.getMostSignificantBits();
+                least[i] = id == null ? 0L : id.getLeastSignificantBits();
+                amounts[i] = m.getAmount();
+                ops[i] = m.getOperation().ordinal();
+            }
+            sink.serverMovementSpeed(now, p.getValue(), most, least, amounts, ops);
+        }
+    }
+
     private static int fixed(double blocks) {
         return (int) Math.round(blocks * 32.0D);
     }

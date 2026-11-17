@@ -76,6 +76,9 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
     private final File traceDir;
     private final Map<UUID, TraceWriter> traces = new ConcurrentHashMap<>();
     private final Map<UUID, TraceStats> traceStats = new ConcurrentHashMap<>();
+    /** Main thread: the blocks written so far for each traced player. */
+    private final Map<UUID, TraceBlocks> traceBlocks = new java.util.HashMap<>();
+    private org.bukkit.scheduler.BukkitTask blockTask;
     private final Map<UUID, UUID> debugWatchers = new ConcurrentHashMap<>(); // watched player -> watcher
     private final Map<UUID, Boolean> debugAttached = new ConcurrentHashMap<>();
 
@@ -715,9 +718,57 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                 }
                 session.setSink(new ConnectionEventsTee(new ConnectionEventsTee(writer, counts), session.context()));
             });
+            if (blockTask == null) {
+                blockTask = Bukkit.getScheduler().runTaskTimer(plugin, this::sampleBlocks, 1L, 1L);
+            }
             sender.sendMessage(ChatColor.GRAY + "Tracing " + session.context().name() + " to " + file.getName());
         } catch (IOException e) {
             sender.sendMessage(ChatColor.RED + "Cannot start trace: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Main thread, every tick while a trace runs: writes the blocks around each traced player that are new or changed
+     * ({@link TraceBlocks}) on the player's network thread, where the trace is written, if the trace is still the same.
+     */
+    private void sampleBlocks() {
+        if (traces.isEmpty()) {
+            traceBlocks.clear();
+            if (blockTask != null) {
+                blockTask.cancel();
+                blockTask = null;
+            }
+            return;
+        }
+        traceBlocks.keySet().retainAll(traces.keySet());
+        for (Map.Entry<UUID, TraceWriter> e : traces.entrySet()) {
+            UUID id = e.getKey();
+            Player player = Bukkit.getPlayer(id);
+            Session session = sessions.get(id);
+            if (player == null || session == null) {
+                continue;
+            }
+            TraceBlocks blocks = traceBlocks.get(id);
+            if (blocks == null) {
+                blocks = new TraceBlocks();
+                traceBlocks.put(id, blocks);
+            }
+            org.bukkit.Location at = player.getLocation();
+            int n = blocks.scan(player.getWorld(), at.getX(), at.getY(), at.getZ());
+            if (n == 0) {
+                continue;
+            }
+            int[] cells = java.util.Arrays.copyOf(blocks.result(), n * 4);
+            TraceWriter writer = e.getValue();
+            ChannelHelper.runInEventLoop(session.user().getChannel(), () -> {
+                if (traces.get(id) != writer) {
+                    return;
+                }
+                long now = System.nanoTime();
+                for (int i = 0; i < cells.length; i += 4) {
+                    writer.traceBlock(now, cells[i], cells[i + 1], cells[i + 2], cells[i + 3]);
+                }
+            });
         }
     }
 
@@ -731,6 +782,11 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         }
         traces.clear();
         traceStats.clear();
+        traceBlocks.clear();
+        if (blockTask != null) {
+            blockTask.cancel();
+            blockTask = null;
+        }
     }
 
     /** The live cheat rating: percent, verdict and the families behind it. Any thread. */
