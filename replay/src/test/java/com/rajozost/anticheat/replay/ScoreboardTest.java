@@ -175,6 +175,7 @@ class ScoreboardTest {
             ctx.addTickListener(lag);
             ctx.addTransactionListener(lag);
             ctx.addKeepAliveListener(lag);
+            ctx.addMotionListener(lag);
             ctx.addAttackListener(velocity);
             ctx.addTickListener(velocity);
             ctx.addMotionListener(velocity);

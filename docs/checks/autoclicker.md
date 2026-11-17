@@ -103,6 +103,12 @@ misses these clickers because they stay at 16-19/s, and B needs enough 2-tick ga
 | Vape KillAura 360 / angle 25 + AimAssist / AimAssist lag75 / through a player | 91-100 | confirmed after 9-18 s |
 | alfa's other cheat traces (reach, backtrack, fakelag; same light clicker as the legit traces) | 80-82 | 0 |
 
+**Stale intervals (2026-11-17).** B and D count click intervals, not time, so an autoclicker turned off kept its
+intervals in the window until enough new clicks pushed them out: alfa turned a clicker off, clicked by hand and still
+flagged. Now a pause of 3 s (60 ticks) clears both windows, and D only fails when the newest 10 intervals are as even
+as the margin on their own (9 or 10 of 10 one tick). Cheat traces still fail (Drip 9/11, Vape Normal/Extra 002, Vape
+KillAura traces; a few failures fewer each), legit 0. Trace: `legit-alfa-after-autoclicker-off`.
+
 Vape KillAura angle 25 with AimAssist hits inside the hitbox, so before AutoClickerD only 4 of 517 hits failed
 (HitboxA, confirmed at 34 s); AutoClickerD confirms it at 10 s.
 

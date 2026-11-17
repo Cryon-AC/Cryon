@@ -794,6 +794,7 @@ public final class CheckService implements ViolationSink {
         session.context().addTickListener(lag);
         session.context().addTransactionListener(lag);
         session.context().addKeepAliveListener(lag);
+        session.context().addMotionListener(lag);
         // Judged on the main thread by WallService, which may read blocks.
         WallChecks walls = new WallChecks(this::config, sink, session.camera());
         session.setWallChecks(walls);

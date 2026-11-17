@@ -19,14 +19,14 @@ legit-traces i corpus. *Mangler traces* = kun unit tests/simulator, eller cheat-
 | KillAuraA | #7, #9 | Merged | Mangler traces | Vape sender vanilla-rækkefølge; kun simulator. |
 | KillAuraB | #7, #9 | Merged | Testet | Vape to mål: 230/230 ticks. |
 | KillAuraD | #7, #9 | Merged | Mangler traces | Mangler trace af en aura der drejer kameraet. |
-| KillAuraE | #87 | Merged | Mangler traces | Slag mens sværd/bue er i brug, i samme tick som en release, eller efter en C08 i samme tick (AutoBlock). Eksakt 1.8.9-regel (runTick dropper klik mens et item bruges). 0 fejl på 103 corpus + 136 project-traces (570+ legit blockhits). Ingen AutoBlock-trace endnu. Alerts, ban-vl 0. |
+| KillAuraE | #87 | Merged | Mangler traces | Slag mens sværd/bue er i brug, i samme tick som en release, eller efter en C08 i samme tick (AutoBlock). Eksakt 1.8.9-regel (runTick dropper klik mens et item bruges). 0 fejl på 103 corpus + 136 project-traces (570+ legit blockhits). Ingen AutoBlock-trace endnu. Alerts, ban-vl 0. Fra 2026-11-17: "stadig blokerer"-reglen dømmes ikke i creative. |
 | WallA | #9 | Merged | Ikke testet | Traces har ingen blokke; kræver live-test. |
 | WallC | #87 | Merged | Testet | Sigtet gennem væg (oven på muren/nedefra): the owner's trace 272/272 med væggen genskabt (WallA tog de 69 andre af 341). Traces har ingen blokke, så corpus kan ikke afspille den. |
 | WallB | – | PR | Ikke testet | Slag gennem en anden spiller; corpus 0 fejl, ingen cheat-trace endnu. |
 | TimerA | #4, #6, #8, #13, #16 | Merged | Testet | Vape/Drip timer-traces. |
 | TimerB | #4, #6, #8 | Merged | Testet | |
 | BacktrackA | #11, #15, (denne PR) | Merged / PR | Testet | Konstant forsinkelse kan ikke skelnes fra ping. Ens hold dømmes nu uden 5 s rolig tid: Drip Backtrack 100 (newkb) fanges efter 12 s (før 30 s). 0 legit. |
-| BacktrackB | #87 | Merged | Testet | Indgående hold ≥1250 ms pr. 10 s, uden kamp-krav: Slinky Blink In 0,5/2 s fanget (før 0), Vape Backtrack efter 56 s (før 165 s). 0 på legit (max 1036 ms). |
+| BacktrackB | #87 | Merged | Testet | Indgående hold ≥1250 ms pr. 10 s, kun i kamp (slag eller knockback inden for 10 s, fra 2026-11-17 efter falske flag på dårlig wifi): Slinky Blink In 2 s fanget, 0,5 s uden kamp ikke længere, Vape Backtrack efter 56 s (før 165 s). 0 på legit (max 1036 ms). |
 | BacktrackC | #87 | Merged | Testet | Korte indgående hold fra ét slag til det næste (PeterPleb, Delay 100, range 2,01-3,25): 7/6, bekræftet efter 25 s. 0 på alle 232 andre traces. |
 | FakeLagA | #11, #15 | Merged | Testet | |
 | FakeLagB | #15 | Merged | Testet | 1 cheat-trace. |
@@ -41,7 +41,7 @@ legit-traces i corpus. *Mangler traces* = kun unit tests/simulator, eller cheat-
 | AutoClickerA | #10, #18 | Merged | Testet | 0 fejl på legit (max 18,6 klik/s). |
 | AutoClickerB | #18 | Merged | Testet | Fanger Vape Normal; ikke Vape Extra/de fleste Drip-modes. |
 | AutoClickerC | #18 | Merged | Mangler traces | Ingen 40+ CPS cheat-trace; drag-click-grænse uafklaret. |
-| AutoClickerD | #87 | Merged | Testet | Over 83 af 100 klik-mellemrum præcis 1 tick (jævne 17-20 CPS): Drip 9/11 clickers, Vape Normal og Extra 002, Vape KillAura 360/vinkel 25+AimAssist/AimAssist lag75/gennem spiller (vinkel 25 nu bekræftet efter 10 s, før 34 s). 0 på legit (max 80). Kun log/alert (ban-vl 0). Mangler legit-trace af hurtig jitter-klik (17+ CPS). |
+| AutoClickerD | #87 | Merged | Testet | Over 83 af 100 klik-mellemrum præcis 1 tick (jævne 17-20 CPS): Drip 9/11 clickers, Vape Normal og Extra 002, Vape KillAura 360/vinkel 25+AimAssist/AimAssist lag75/gennem spiller (vinkel 25 nu bekræftet efter 10 s, før 34 s). 0 på legit (max 80). Kun log/alert (ban-vl 0). Mangler legit-trace af hurtig jitter-klik (17+ CPS). Fra 2026-11-17: 3 s pause nulstiller B/D, og D kræver at de nyeste 10 mellemrum også er jævne (gamle autoclicker-klik gav flag efter slukning). |
 | InventoryWalkA | #20 | Merged | Mangler traces | Mangler InvWalk-cheat og legit-traces. |
 | CriticalsA | #22 | PR åben | Mangler traces | Packet-crits indsat i legit-traces fanges alle; mangler Slinky-traces. |
 | CriticalsB | #22 | PR åben | Mangler traces | Som CriticalsA. |

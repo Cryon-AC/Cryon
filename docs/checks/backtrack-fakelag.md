@@ -111,7 +111,7 @@ holds needed). Outbound holds and frame hitches are not inbound holds (ticks not
 
 | Trace | Held in worst 10 s | BacktrackB | First confirmed | BacktrackA first |
 |---|---|---|---|---|
-| Slinky Blink In 0.5 s (no attacks) | 5262 ms | 18 / 17 | 4 s | never |
+| Slinky Blink In 0.5 s (no attacks) | 5262 ms | 0 since 2026-11-17 (was 18 / 17) | | never |
 | Slinky Blink In 2.0 s | 9543 ms | 9 / 8 | 10 s | never |
 | Vape Backtrack, Latency 1-100 | 2033 ms | 55 / 53 | 56 s | 165 s |
 | Vape Backtrack, Latency 0-100 | 2434 ms | 29 / 28 | 10 s | 55 s |
@@ -127,6 +127,15 @@ Known false-positive risks: a downlink worse than delta002's bad wifi at a low f
 trace. At 1500 ms it would pass, but Vape Backtrack 1-100 would be caught after 176 s instead of 56 s and LagRange 302
 after 56 s instead of 13 s; the default follows the corpus (strict). Raise `margin` (ms) if bad-wifi players flag.
 Short Backtrack delays (100 ms or less) stay with BacktrackA.
+
+**Combat only (2026-11-17).** A hold is only counted when the player attacked or got knockback (`S12`) at most 10 s
+before it began, or during it. Live false positives the same day: Charli walking alone (~20 ms ping, 150-400 ms
+downlink holds about once a second for 4 s, 1.9 s held in 10 s: confirmed BacktrackB) and alfa standing with the
+downlink held 0.8-4.8 s. Bad wifi looks exactly like Blink In, and out of combat a held downlink gains nothing.
+Cost: Slinky Blink In 0.5 s while only walking is no longer caught (0 / 0); Blink In 2.0 s still is (3 / 2, the trace
+has hits); every Backtrack, LagRange and Knockback Delay trace is unchanged (Vape Latency 1-100: 53 / 52 instead of
+55 / 53). Both live traces are in the corpus as legit (`legit-charli-walking-downlink-holds`,
+`legit-alfa-standing-downlink-lag`).
 
 ## BacktrackC
 

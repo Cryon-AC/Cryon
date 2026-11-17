@@ -116,13 +116,18 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
     }
 
     private static final String USAGE = "/ac info|debug|trace <player>, /ac lookup <player> [entries], /ac checks, "
-            + "/ac toggle <check>, /ac alerts, /ac reload, /ac menu, /ac preset ClaudeConfig";
+            + "/ac toggle <check>, /ac alerts, /ac reload, /ac or /ac menu, /ac preset ClaudeConfig";
     private static final int LOOKUP_DEFAULT = 10;
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (args.length == 0) {
-            sender.sendMessage(ChatColor.GRAY + USAGE);
+            // Plain /ac opens the menu (same as /ac menu); the console gets the usage.
+            if (sender instanceof Player) {
+                menu.open((Player) sender);
+            } else {
+                sender.sendMessage(ChatColor.GRAY + USAGE);
+            }
             return true;
         }
         switch (args[0].toLowerCase()) {

@@ -168,6 +168,28 @@ class AutoClickerChecksTest {
     }
 
     @Test
+    void clickerTurnedOffIsNotJudgedWithTheNextHumanClicks() {
+        // alfa 2026-11-17: an autoclicker at 20 clicks/s, turned off, a pause, then ~12 clicks/s by hand.
+        click(new int[]{1}, 200);
+        long failed = checks.failures(CheckType.AUTOCLICKER_D);
+        assertTrue(failed > 0);
+        click(new int[]{0}, 80);
+        click(new int[]{1, 0, 1, 1, 0, 1, 0, 1, 0, 0}, 400);
+        assertEquals(failed, checks.failures(CheckType.AUTOCLICKER_D));
+        assertEquals(0, checks.failures(CheckType.AUTOCLICKER_B));
+    }
+
+    @Test
+    void clickerTurnedOffMidSeriesStopsFailingAtOnce() {
+        // The same, but the hand takes over without a pause: the old 1-tick intervals are still in the window.
+        click(new int[]{1}, 200);
+        long failed = checks.failures(CheckType.AUTOCLICKER_D);
+        click(new int[]{1, 0, 1, 1, 0, 1, 0, 1, 0, 0}, 400);
+        // At most the step that still held the clicker's last intervals.
+        assertTrue(checks.failures(CheckType.AUTOCLICKER_D) <= failed + 1);
+    }
+
+    @Test
     void humanAndButterflyClickingPassEvenness() {
         // ~14 clicks/s with double clicks, then a butterfly at ~20 clicks/s (two fingers: several clicks in a tick).
         click(new int[]{1, 0, 2, 0, 1, 1, 0, 1, 0, 2, 0, 1, 0, 1, 0, 1, 0, 1, 1, 1}, 2_000);

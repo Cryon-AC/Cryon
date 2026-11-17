@@ -22,7 +22,7 @@ checket ville have gjort. Du behøver ikke kunne Java eller GitHub.
 
 1. Log ind som op (du skal have `anticheat.admin`).
 2. Skriv `/ac alerts`, så du ser alarmer i chatten.
-3. Skriv `/ac menu`, og tjek at det check, du vil teste, er slået til (grøn).
+3. Skriv `/ac` (eller `/ac menu`), og tjek at det check, du vil teste, er slået til (grøn).
 4. Stil dig, hvor testen siger. Fra 2026-11-17 gemmer traces blokkene omkring spilleren (ca. 4 blokke til hver
    side, hvert tick), så movement-checks kan afspilles med vægge, trapper, vand og stiger. Ældre traces har ingen
    blokke: dér er fladt, åbent terræn bedst.

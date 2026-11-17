@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.ViolationSink;
 
+import java.util.Arrays;
 import java.util.function.Supplier;
 
 /**
@@ -53,6 +54,11 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
     /** AutoClickerD: click intervals judged at once, and how many new ones between two judgements. */
     static final int EVEN_INTERVALS = 100;
     static final int EVEN_STEP = 10;
+    /**
+     * A pause this long (ticks) clears the AutoClickerB and AutoClickerD windows: they count click intervals, not time,
+     * so without it the intervals of an autoclicker turned off minutes ago would still be judged with the next clicks.
+     */
+    static final int PAUSE_RESET_TICKS = 60;
 
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
@@ -116,6 +122,9 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
                 intervals[(int) (ticks - lastClickTick)]++;
                 rhythm(player, (int) (ticks - lastClickTick));
             } else if (lastClickTick >= 0) {
+                if (ticks - lastClickTick >= PAUSE_RESET_TICKS) {
+                    clearSeries();
+                }
                 rhythm(player, -1);
             }
             // Several clicks in one tick are zero-tick intervals.
@@ -204,6 +213,23 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         }
     }
 
+    /** Clears the AutoClickerB and AutoClickerD interval windows after a long pause. O(window), no allocation. */
+    private void clearSeries() {
+        Arrays.fill(fast, false);
+        Arrays.fill(slow, false);
+        Arrays.fill(afterSlow, false);
+        Arrays.fill(slowAfterSlow, false);
+        fastCount = 0;
+        slowCount = 0;
+        afterSlowCount = 0;
+        slowAfterSlowCount = 0;
+        rhythmIntervals = 0;
+        previousInterval = -1;
+        Arrays.fill(oneTick, false);
+        oneTickCount = 0;
+        evenIntervals = 0;
+    }
+
     /** AutoClickerD: one click interval within a series, {@code one} if it was exactly one tick. */
     private void even(PlayerContext player, boolean one) {
         int slot = (int) (evenIntervals % EVEN_INTERVALS);
@@ -218,8 +244,14 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         if (!s.enabled) {
             return;
         }
+        // The newest EVEN_STEP intervals must be as even on their own: older ones only confirm it, so clicking that
+        // turned human stops failing at once instead of after the whole window has passed.
+        int recent = 0;
+        for (int k = 1; k <= EVEN_STEP; k++) {
+            recent += oneTick[(int) ((evenIntervals - k) % EVEN_INTERVALS)] ? 1 : 0;
+        }
         double share = (double) oneTickCount / EVEN_INTERVALS;
-        if (share > s.margin) {
+        if (share > s.margin && recent > s.margin * EVEN_STEP) {
             // Full weight at a click in every tick (share 1).
             double weight = 1.0D + Math.min(1.0D, (share - s.margin) / Math.max(1e-9, 1.0D - s.margin));
             fail(player, CheckType.AUTOCLICKER_D, s, weight, share - s.margin, String.format(

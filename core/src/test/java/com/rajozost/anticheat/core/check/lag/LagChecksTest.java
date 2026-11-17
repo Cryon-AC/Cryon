@@ -240,14 +240,25 @@ class LagChecksTest {
     }
 
     @Test
-    void inboundHoldsMuchOfTheTimeFailBacktrackB() {
-        // Slinky Blink In, 0.5 s: incoming packets held ~450 ms about once a second, no attacks.
+    void inboundHoldsMuchOfTheTimeWhileFightingFailBacktrackB() {
+        // Slinky Blink In, 0.5 s: incoming packets held ~450 ms about once a second, a hit every 8 s.
         Wire w = new Wire(8, 8);
         w.holds(w.inboundHolds, 2_000, 1_000, 450, 20, false);
+        for (long hit = 1_700; hit < 25_000; hit += 8_000) {
+            w.attacks.add(hit);
+        }
         LagChecks checks = w.run(25_000);
         assertTrue(checks.violations(CheckType.BACKTRACK_B) > 0);
         assertEquals(0, checks.failures(CheckType.BACKTRACK_A));
         assertEquals(0, checks.failures(CheckType.FAKELAG_A));
+    }
+
+    @Test
+    void inboundHoldsOutOfCombatAreNotBacktrackB() {
+        // Charli 2026-11-17: ~300 ms held about once a second while walking alone (bad wifi), no hits, no knockback.
+        Wire w = new Wire(8, 8);
+        w.holds(w.inboundHolds, 2_000, 1_000, 450, 20, false);
+        assertEquals(0, w.run(25_000).failures(CheckType.BACKTRACK_B));
     }
 
     @Test

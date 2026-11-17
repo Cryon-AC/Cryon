@@ -92,7 +92,7 @@ keepsprint-vape-retain0.65-resetoff.actrace	cheat	KeepSprintA	Vape v4 KeepSprint
 hitbox-vape-0.07.actrace	cheat	HitboxB,!ReachA,!ReachB	Vape v4 Hitboxes 0.07 (2026-10-25), hitting a player standing about 3 blocks away; before HitboxB this was 34 ReachA failures
 wallb-killaura-through-player.actrace	cheat	WallB,AutoClickerD	KillAura hitting a player behind another player, attacker standing still pressed against the player in front (position mostly left out), 15 ms
 legit-hitflick-delta002.actrace	legit	-	delta002 hitflicking by hand (look away, snap onto the target and click in one tick), 9 ms, 2026-10-26; held away 6-8 ticks before the hits
-blink-slinky-in-0.5s.actrace	cheat	BacktrackB	Slinky Blink, Direction In, Maximum duration 0.5 s, all Disable on OFF (2026-10-26), walking, 20 s; incoming packets held 390-500 ms about once a second, ticks smooth
+blink-slinky-in-0.5s.actrace	pending	-	Slinky Blink, Direction In, Maximum duration 0.5 s, all Disable on OFF (2026-10-26), walking, 20 s; incoming packets held 390-500 ms about once a second, ticks smooth; no hits or knockback, so BacktrackB (combat only since 2026-11-17) does not judge it
 blink-slinky-in-2.0s.actrace	cheat	BacktrackB	Slinky Blink, Direction In, Maximum duration 2.0 s (2026-10-26), walking, 27 s; incoming packets held 1.8-1.9 s every ~2.4 s, ticks smooth
 blink-slinky-both-2.95s.actrace	cheat	BlinkC	Slinky Blink, Direction Both, Maximum duration 2.95 s (2026-10-26), walking; 7 holds of 2.80-2.96 s, six of them within 6 ms of each other; server packets held too
 blink-slinky-out-1.95s.actrace	cheat	BlinkA,BlinkC	Slinky Blink, Direction Out, Maximum duration 1.95 s (2026-10-26), walking; 14 holds of 1.3-2.6 s, eight of them 1.95-1.97 s
@@ -102,3 +102,6 @@ blink-slinky-both-0.5s.actrace	cheat	BlinkD	Slinky Blink, Direction Both, Maximu
 autoclicker-drip-009.actrace	cheat	AutoClickerD	Drip Lite autoclicker (2026-10-21, trace 009 of 11, mode not noted), ~19 clicks/s in the air; 99 of 100 click gaps exactly 1 tick; AutoClickerA/B never fail
 autoclicker-vape-normal-001.actrace	cheat	AutoClickerD	Vape v4 autoclicker, Normal randomisation (2026-10-21, trace 001), ~19 clicks/s; 98 of 100 gaps 1 tick; too few 2-tick gaps for AutoClickerB
 autoclicker-drip-005.actrace	cheat	AutoClickerD	Drip Lite autoclicker (2026-10-21, trace 005 of 11, mode not noted), ~19 clicks/s, 47 attacks; 98 of 100 gaps 1 tick; AutoClickerA/B never fail
+legit-charli-walking-downlink-holds.actrace	legit	-	Charli walking alone, no hits or knockback (2026-11-17); RTT ~20 ms with ~150-400 ms downlink holds about once a second for 4 s, ticks smooth (bad wifi): failed BacktrackB live and offline before BacktrackB judged combat only
+legit-alfa-standing-downlink-lag.actrace	legit	-	alfa standing, no hits (2026-11-17); downlink held 0.8-4.8 s with ticks smooth: flagged Backtrack live
+legit-alfa-after-autoclicker-off.actrace	legit	-	alfa clicking by hand right after turning an autoclicker off (2026-11-17), 13 s; flagged AutoClicker live from the clicker's intervals still in the window

@@ -15,7 +15,7 @@ import java.util.function.Supplier;
 
 /**
  * BacktrackA and FakeLagA: packets held back on purpose while fighting; BacktrackB: incoming packets held back for a
- * large share of the time, fighting or not; BacktrackC: short inbound holds from one hit to the next; FakeLagB, BlinkA and BlinkB: own packets held back at any time; FakeLagC: a keep-alive answered ahead of own packets held back. See {@code docs/checks/backtrack-fakelag.md}.
+ * large share of the time while fighting (own hit or knockback within 10 s); BacktrackC: short inbound holds from one hit to the next; FakeLagB, BlinkA and BlinkB: own packets held back at any time; FakeLagC: a keep-alive answered ahead of own packets held back. See {@code docs/checks/backtrack-fakelag.md}.
  *
  * <h2>Model</h2>
  * A hold shows up as own transactions answered later than the connection's <em>floor</em> (the fastest round trip in
@@ -44,7 +44,7 @@ import java.util.function.Supplier;
  * is plain latency and is not detectable here; Reach already judges hits against what the client had been sent.
  */
 public final class LagChecks implements PlayerContext.TickListener, PlayerContext.TransactionListener,
-        PlayerContext.KeepAliveListener, AttackListener {
+        PlayerContext.KeepAliveListener, PlayerContext.MotionListener, AttackListener {
 
     static final int FLOOR_WINDOW_SECONDS = 30;
     static final int EPISODE_WINDOW_SECONDS = 20;
@@ -185,6 +185,13 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     static final int SHARE_MIN_HOLD_MS = 150;
     static final int SHARE_HELD_MS = 1250;
     static final int SHARE_MIN_HOLDS = 3;
+    /**
+     * BacktrackB only judges a hold while the player fights: an own attack or knockback ({@code S12}) at most this
+     * long before the hold began, or during it. Out of combat a held downlink gains nothing, and a bad wifi or a
+     * congested downlink looks the same as Blink In (Charli 2026-11-17: ~300 ms held every second for 4 s, walking
+     * alone, 1.9 s in 10 s; alfa the same day: 0.8-4.8 s held while standing).
+     */
+    static final long SHARE_COMBAT_NANOS = SHARE_WINDOW_SECONDS * 1_000_000_000L;
     private static final int SHARE_CAPACITY = 64;
     /**
      * BacktrackC: a hit-triggered hold. A Backtrack that only holds for a short delay right after its own hit (target
@@ -251,6 +258,8 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     private long lastFlying = -1;
 
     private long lastAttack = Long.MIN_VALUE;
+    /** Last own attack or knockback (S12) for this player, for BacktrackB. */
+    private long lastCombat = Long.MIN_VALUE;
 
     // Inbound hold in progress.
     private boolean inbound;
@@ -356,8 +365,25 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     @Override
     public void onAttack(PlayerContext player, AttackResult result) {
         lastAttack = Math.max(lastAttack, result.arrivalNanos);
+        lastCombat = Math.max(lastCombat, result.arrivalNanos);
         attacks[attackCount % ATTACK_CAPACITY] = result.arrivalNanos;
         attackCount++;
+    }
+
+    @Override
+    public void onServerVelocity(PlayerContext player, double x, double y, double z) {
+        // Sent on the main thread between ticks; the last flying packet's arrival is close enough for a 10 s window.
+        if (lastFlying >= 0) {
+            lastCombat = Math.max(lastCombat, lastFlying);
+        }
+    }
+
+    @Override
+    public void onServerExplosion(PlayerContext player, double x, double y, double z) {
+    }
+
+    @Override
+    public void onServerEffect(PlayerContext player, int effectId, int amplifier) {
     }
 
     @Override
@@ -807,7 +833,8 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
 
     /** BacktrackB: an inbound hold has ended; fails if the recent long holds add up to a large share of the time. */
     private void heldShare(PlayerContext player, long start, long excess, long floor) {
-        if (excess < SHARE_MIN_HOLD_MS * MS) {
+        if (excess < SHARE_MIN_HOLD_MS * MS || lastCombat == Long.MIN_VALUE
+                || lastCombat < start - SHARE_COMBAT_NANOS) {
             return;
         }
         shareStart[shareNext] = start;
