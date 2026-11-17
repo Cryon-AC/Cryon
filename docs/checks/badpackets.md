@@ -1,4 +1,4 @@
-# BadPacketsA, BadPacketsB, BadPacketsC, BadPacketsD, BadPacketsE, BadPacketsF
+# BadPacketsA, BadPacketsB, BadPacketsC, BadPacketsD, BadPacketsE, BadPacketsF, BadPacketsG, BadPacketsH
 
 Code: `core/.../check/badpackets/BadPacketsChecks` (`PlayerContext.TransactionListener`), from the anomalies
 `LatencyTracker` already counted. Native 1.8.x clients only. New check: alerts and `violations.log` only, nothing is
@@ -109,3 +109,32 @@ join when it starts mid-session. Sprint/sneak repeats (`C0B` start while started
 
 Cost: O(1) per tick and per `C09`, no allocation unless a failure is reported. New checks: alerts and `violations.log`,
 ban-vl 0. Idea source: Grim's BadPackets/duplicate-rotation checks (GPL, ideas only, own implementation).
+
+## BadPacketsG and H: sprint while blocking, actions with a window open (2026-11-17)
+
+Two more exact client rules. Ideas from Grim's Sprint/NoSlow and Inventory checks and Vulcan's Inventory checks (GPL
+and closed source: ideas only, own implementation from the 1.8.9 client code).
+
+| Check | Fails | Client rule |
+|---|---|---|
+| BadPacketsG | sprinting at the end of a tick while blocking with a sword (`C08`, no release since), unless the next tick brings a `C09` or a window click | `onLivingUpdate` scales `moveForward` by 0.2 while an item is used; sprinting needs 0.8, so `setSprinting(false)` runs in the tick the block starts and `C0B STOP_SPRINTING` goes out before that tick's flying packet. A slot change ends the use in the client's tick, but its `C09` is only sent by `updateController` at the start of the next tick |
+| BadPacketsH | an attack, arm swing, `C07 START_DESTROY_BLOCK` or `C08` while a window is proven open | `displayGuiScreen` calls `KeyBinding.unPressAllKeys()` and mouse input goes to the screen until `closeScreen` sends `C0D` |
+
+BadPacketsG judges swords only: a bow is drawn only when the client has arrows, and an arrow pickup may reach the
+client after the server. Not judged while riding (no 0.2 scaling there), and a block whose `C08` was sent before the
+client processed a server packet that ends it (slot set, `S09`, respawn) does not count. One failure per block, so a
+NoSlow that keeps sprint fails once per block-hit.
+
+BadPacketsH: the window is open from `C16` (own inventory) or the first click in it, and closed by `C0D`, `S2E` or a
+respawn. A click sent before the client processed the server's `S2E` (still in flight) does not prove the window:
+the proof must come with a transaction answered that was written after the last close. A screen closed without a
+packet (a nether portal closes it) could give one failure; after every failure the window must be proven again
+(another click or `C16`), so that case is never confirmed. Targets: KillAura with inventory open (AutoArmor,
+InvManager, ChestStealer while fighting), Inventory Move cheats that keep clicking the world.
+
+Measured: all 191 uploaded traces (incl. 250 sword/bow uses with item records and 1,738 ticks with a proven open
+window) and all corpus traces: **0 failures** for G and H. `BadPacketsChecksTest` covers block stops sprint, the
+silent slot change, kept sprint (once per block), the attack after `C16`, re-proof, and a click in flight after `S2E`.
+No cheat trace has either yet: wanted are Vape/Slinky NoSlow (sword, sprint on) and an inventory KillAura/AutoArmor.
+
+Cost: O(1) per tick, no allocation unless a failure is reported. Alerts and `violations.log`, ban-vl 0.

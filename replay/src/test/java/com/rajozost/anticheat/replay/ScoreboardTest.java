@@ -211,6 +211,7 @@ class ScoreboardTest {
             ctx.addTransactionListener(badPackets);
             ctx.addTickListener(badPackets);
             ctx.addFlagListener(badPackets);
+            ctx.addItemUseListener(badPackets);
             ctx.addFishListener(autoFish);
             ctx.addTransactionListener(autoFish);
             ctx.addTickListener(autoFish);

@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.check.badpackets;
 
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
@@ -49,11 +50,25 @@ import java.util.function.Supplier;
  *       {@code positionUpdateTicks >= 20} forces one (Freecam and packet modes that send only {@code C03}). Not
  *       judged while riding; a teleport or respawn restarts the count.</li>
  * </ul>
+ * <p>G and H are exact rules from {@code EntityPlayerSP.onLivingUpdate} and {@code Minecraft.displayGuiScreen}:
+ * <ul>
+ *   <li><b>BadPacketsG</b>, sprinting while blocking with a sword: a used item scales {@code moveForward} by 0.2, below
+ *       the 0.8 sprinting needs, so the client stops sprinting ({@code C0B STOP_SPRINTING}) in the tick it starts
+ *       blocking and cannot start again until it releases. Only a slot change (its {@code C09} is sent at the start of
+ *       the next tick) or a window click ends the block without a packet, so a sprinting tick-end while blocking fails
+ *       unless the next tick brings one. Swords only: a bow is only drawn with arrows the client may not have yet.
+ *       Not judged while riding (no 0.2 scaling). One failure per block. Catches NoSlow modes that keep sprint.</li>
+ *   <li><b>BadPacketsH</b>, a world action (attack, arm swing, dig start, block or item click) while a window is
+ *       proven open (C16 or a click sent after the client processed the last server close): opening a screen
+ *       releases every key binding and mouse input goes to the screen. Inventory KillAura, AutoArmor/ChestStealer
+ *       that keeps fighting. After a failure the window must be proven again (a screen closed without a packet, such
+ *       as by a portal, fails at most once).</li>
+ * </ul>
  * Each failure adds 2 (threshold 2.5: the second one within 10 judged packets is confirmed). O(1) per answer and per
  * tick (the round-trip scan only runs once the age is already over the limit); allocates only when it reports.
  */
 public final class BadPacketsChecks implements PlayerContext.TransactionListener, PlayerContext.TickListener,
-        PlayerContext.FlagListener {
+        PlayerContext.FlagListener, PlayerContext.ItemUseListener {
 
     /** BadPacketsE: {@code positionUpdateTicks >= 20} sends a position, so at most 20 ticks in a row omit it. */
     static final int MAX_NO_POSITION_TICKS = 21;
@@ -63,8 +78,11 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     private static final int D = 3;
     private static final int E = 4;
     private static final int F = 5;
+    private static final int G = 6;
+    private static final int H = 7;
     private static final CheckType[] TYPES = {CheckType.BADPACKETS_A, CheckType.BADPACKETS_B,
-        CheckType.BADPACKETS_C, CheckType.BADPACKETS_D, CheckType.BADPACKETS_E, CheckType.BADPACKETS_F};
+        CheckType.BADPACKETS_C, CheckType.BADPACKETS_D, CheckType.BADPACKETS_E, CheckType.BADPACKETS_F,
+        CheckType.BADPACKETS_G, CheckType.BADPACKETS_H};
 
     /**
      * BadPacketsB: unanswered this long beyond the fastest recent round trip. Legit worst on 224 traces: 689 ms, but
@@ -98,6 +116,20 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     /** BadPacketsF: sprint and sneak actions since the last tick-ending flying packet. */
     private int sprintActions;
     private int sneakActions;
+
+    // G: sword block state from C08/C07/C09, in client ticks.
+    private long tickIndex;
+    private boolean blocking;
+    private long blockTick;
+    private boolean blockFailed;
+    /** Sequence written before the last server packet that ends the use; a C08 sent before it was processed ends. */
+    private long serverEndSeq = Long.MIN_VALUE;
+    private boolean sprintBlockPending;
+    private boolean heldItemThisTick;
+    private long judgedBlockTicks;
+    // H: a failure needs a new proof of the open window before the next.
+    private boolean windowArmed = true;
+    private long judgedWindowActions;
 
     private long lastTick = Long.MIN_VALUE;
     /** Arrival of the first tick after the last gap over {@link #SMOOTH_GAP_MS}. */
@@ -149,6 +181,7 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         if (cause != PlayerContext.FlagCause.HELD_ITEM) {
             return;
         }
+        heldItemThisTick = true;
         judgedSlots++;
         int slot = player.slotPacket();
         if (slot < 0 || slot > 8) {
@@ -191,8 +224,74 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
                         excess / 1e6, floor / 1e6, SMOOTH_GAP_MS));
     }
 
+    @Override
+    public void onItemUse(PlayerContext player, int kind) {
+        blocking = kind == ConnectionEvents.USE_BLOCK && player.latency().ackedSequence() > serverEndSeq;
+        blockTick = tickIndex;
+        blockFailed = false;
+    }
+
+    @Override
+    public void onItemUseEnd(PlayerContext player, boolean fromServer) {
+        blocking = false;
+        if (fromServer) {
+            serverEndSeq = player.latency().sentSequence();
+        }
+    }
+
+    /** G: sprinting at a tick end while blocking; judged once the next tick shows no silent end (C09, window click). */
+    private void judgeSprintBlock(PlayerContext player) {
+        boolean silentEnd = heldItemThisTick || player.windowClicksThisTick() > 0;
+        heldItemThisTick = false;
+        if (sprintBlockPending) {
+            sprintBlockPending = false;
+            if (!silentEnd && !blockFailed) {
+                blockFailed = true;
+                judge(player, G, "kept sprinting while blocking with a sword (" + (tickIndex - blockTick)
+                        + " ticks after the block started)");
+            }
+        }
+        if (player.windowClicksThisTick() > 0) {
+            // A click in a window may move the sword away, which ends the block without a packet.
+            blocking = false;
+        }
+        if (blocking && !player.selfPossiblyRiding() && player.self().sprintKnown()) {
+            judgedBlockTicks++;
+            if (player.self().sprinting()) {
+                sprintBlockPending = true;
+            } else {
+                pass(G);
+            }
+        }
+        tickIndex++;
+    }
+
+    /** H: world actions while a window was certainly open; a failure waits for a new proof of the window. */
+    private void judgeWindowActions(PlayerContext player) {
+        int actions = player.windowWorldActionsThisTick();
+        boolean proven = player.windowProofsThisTick() > 0;
+        if (actions == 0) {
+            if (proven) {
+                windowArmed = true;
+            }
+            return;
+        }
+        judgedWindowActions += actions;
+        if (!windowArmed && !proven) {
+            return;
+        }
+        windowArmed = false;
+        int kind = player.windowWorldAction();
+        String what = kind == PlayerContext.WORLD_ATTACK ? "attacked" : kind == PlayerContext.WORLD_SWING
+                ? "swung its arm" : kind == PlayerContext.WORLD_DIG ? "started digging" : "clicked a block or item";
+        judge(player, H, what + " with window " + player.openWindow() + " open"
+                + (actions > 1 ? " (" + actions + " actions this tick)" : ""));
+    }
+
     private void judgePackets(PlayerContext player) {
         judgedTicks++;
+        judgeSprintBlock(player);
+        judgeWindowActions(player);
         pass(C);
         pass(E);
         // BadPacketsF: onUpdateWalkingPlayer compares isSprinting()/isSneaking() with the last state it sent once a
@@ -293,6 +392,16 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     /** {@code C09} held item changes judged by C and D. */
     public long judgedSlots() {
         return judgedSlots;
+    }
+
+    /** G: client ticks judged while blocking with a sword and the sprint state known. */
+    public long judgedBlockTicks() {
+        return judgedBlockTicks;
+    }
+
+    /** H: world actions that arrived while a window was certainly open. */
+    public long judgedWindowActions() {
+        return judgedWindowActions;
     }
 
     /** Transaction answers in order. */

@@ -119,6 +119,18 @@ public final class PlayerContext implements ConnectionEvents {
     /** The open window is proven open on the client: it sent C16 for it or clicked in it. */
     private boolean windowProven;
     private int windowClicksThisTick;
+    /**
+     * Acked sequence when the open window was last proven (C16 or a click), and the sequence written before the last
+     * server close ({@code S2E}) or respawn. A proof sent before the client processed that close (a click already in
+     * flight) does not show a window that is still open; one with {@code acked > close} does.
+     */
+    private long windowProofAcked = Long.MIN_VALUE;
+    private long serverWindowCloseSeq = Long.MIN_VALUE;
+    /** World actions (see {@link #WORLD_ATTACK} ...) that arrived this tick while the window was certainly open. */
+    private int windowWorldActionsThisTick;
+    private int windowWorldAction;
+    /** Window proofs (C16, clicks) that arrived this tick. */
+    private int windowProofsThisTick;
     /** Sequence written before the last packet that moved the player from the server (velocity, explosion, S08). */
     private long serverMotionSeq = Long.MIN_VALUE;
     /** Sequence written before this player's death ({@link #serverSelfDeath}), or -1 while alive. */
@@ -162,6 +174,12 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     /** Receives a callback at the end of every client tick (after attacks of that tick were resolved). */
+    /** World actions a 1.8.9 client cannot make while a screen is open; see {@link #windowWorldAction()}. */
+    public static final int WORLD_ATTACK = 1;
+    public static final int WORLD_SWING = 2;
+    public static final int WORLD_DIG = 3;
+    public static final int WORLD_USE = 4;
+
     public interface TickListener {
         void onClientTick(PlayerContext player, long nanos);
     }
@@ -387,12 +405,27 @@ public final class PlayerContext implements ConnectionEvents {
                 ticksSinceDig++;
             }
             windowClicksThisTick = 0;
+            windowWorldActionsThisTick = 0;
+            windowProofsThisTick = 0;
+        }
+    }
+
+    /** The window is proven open on the client by a proof sent after it processed the last server close. */
+    private boolean windowCertainlyOpen() {
+        return windowProven && windowProofAcked > serverWindowCloseSeq;
+    }
+
+    private void worldAction(int kind) {
+        if (windowCertainlyOpen()) {
+            windowWorldActionsThisTick++;
+            windowWorldAction = kind;
         }
     }
 
     @Override
     public void clientAttack(long nanos, int entityId) {
         lastAttackPointExcess = pointExcessNow(entityId);
+        worldAction(WORLD_ATTACK);
         boolean swung = swingArmed;
         swingArmed = false;
         attacksThisTick++;
@@ -418,6 +451,7 @@ public final class PlayerContext implements ConnectionEvents {
     public void clientSwing(long nanos) {
         swingArmed = true;
         swungThisTick = true;
+        worldAction(WORLD_SWING);
         if (placeSwingPending) {
             // rightClickMouse() swings right after a successful C08 placement.
             placeSwingPending = false;
@@ -433,6 +467,7 @@ public final class PlayerContext implements ConnectionEvents {
         ticksSinceDig = 0;
         if (action == DIG_START) {
             digging = true;
+            worldAction(WORLD_DIG);
         } else if (action == DIG_ABORT || action == DIG_FINISH) {
             digging = false;
         } else if (action == DIG_RELEASE_USE_ITEM) {
@@ -463,6 +498,7 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void clientBlockPlace(long nanos, int face) {
+        worldAction(WORLD_USE);
         if (face != USE_ITEM_FACE) {
             placeSwingPending = true;
             for (PlaceListener listener : placeListeners) {
@@ -626,6 +662,8 @@ public final class PlayerContext implements ConnectionEvents {
             deathRespawnSeq = latency.sentSequence();
         }
         openWindow = -1;
+        windowProven = false;
+        serverWindowCloseSeq = latency.sentSequence();
         serverMotionSeq = latency.sentSequence();
         entities.clear();
         riding.clear();
@@ -866,6 +904,8 @@ public final class PlayerContext implements ConnectionEvents {
             openWindow = windowId;
         }
         windowProven = true;
+        windowProofAcked = latency.ackedSequence();
+        windowProofsThisTick++;
         windowClicksThisTick++;
     }
 
@@ -881,6 +921,8 @@ public final class PlayerContext implements ConnectionEvents {
             // Minecraft.runTick sends C16 right before displayGuiScreen(new GuiInventory).
             openWindow = 0;
             windowProven = true;
+            windowProofAcked = latency.ackedSequence();
+            windowProofsThisTick++;
         }
     }
 
@@ -895,6 +937,7 @@ public final class PlayerContext implements ConnectionEvents {
     public void serverCloseWindow(long nanos, int windowId) {
         openWindow = -1;
         windowProven = false;
+        serverWindowCloseSeq = latency.sentSequence();
     }
 
     @Override
@@ -999,6 +1042,25 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     /** Valid during {@link TickListener} callbacks: C0E clicks of this tick. */
+    /**
+     * World actions (attack, arm swing, dig start, block or item click) that arrived this tick while a window was
+     * certainly open on the client. {@code displayGuiScreen} releases every key binding and mouse input goes to the
+     * screen, so a 1.8.9 client sends none of them until it closed the window (C0D) or the server closed it.
+     */
+    public int windowWorldActionsThisTick() {
+        return windowWorldActionsThisTick;
+    }
+
+    /** The last of {@link #windowWorldActionsThisTick()}: {@link #WORLD_ATTACK} ... {@link #WORLD_USE}. */
+    public int windowWorldAction() {
+        return windowWorldAction;
+    }
+
+    /** C16 and window clicks that arrived this tick. */
+    public int windowProofsThisTick() {
+        return windowProofsThisTick;
+    }
+
     public int windowClicksThisTick() {
         return windowClicksThisTick;
     }

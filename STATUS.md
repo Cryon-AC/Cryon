@@ -83,6 +83,8 @@ legit-traces i corpus. *Mangler traces* = kun unit tests/simulator, eller cheat-
 | SpeedC | (denne PR) | PR | Testet | Sprintfart i et tick, klienten meldte "ikke sprint" (NoStop). 0 legit-fejl (traces + 160 simulator-runs); 2 velocity-cheat-traces flagger. Alerts, ban-vl 0. |
 | WTapA | (denne PR) | PR | Testet | 7 af 10 sprint-resets stopper ≤1 tick efter slaget og starter næste tick. Legit maks 5/10; Vape Reset sprint 9-10/10 bekræftes på 4 traces. Alerts, ban-vl 0. |
 | BlockHitA | (denne PR) | PR | Mangler traces | Blokerede (server) gennem slag under et eget pakke-hold (150 ms-2 s, svar >150 ms over floor ≤80 ms), slap og slog i burstet; 3. episode inden for ~25 s bekræftes. 0 fejl på alle traces; kun simuleret. Alerts, ban-vl 0. |
+| BadPacketsG | (denne PR) | PR | Mangler traces | Sprinter stadig ved tick-slut, mens den blokerer med sværd (1.8.9 stopper sprint i samme tick; kun C09/vindues-klik næste tick undskylder). Eksakt. 0 fejl på 191 traces (250 sværd/bue-brug). Fanger NoSlow der beholder sprint. Alerts, ban-vl 0. |
+| BadPacketsH | (denne PR) | PR | Mangler traces | Slag, sving, grave eller klik i verden med et vindue bevist åbent (C16/klik efter sidste S2E). Eksakt. 0 fejl på 191 traces (1.738 ticks med åbent vindue). Inventory-KillAura/AutoArmor. Alerts, ban-vl 0. |
 
 **Via-klienter (1.7 via ViaRewind, 1.9+ via ViaVersion):** får kun ReachA/B og HitboxA/B (bag `SteadyTickGate`).
 Alle andre checks springes over for dem. Foxtrotplayer-trace (1.9+, 2026-10-26): ReachA 213 flags. Mangler legit

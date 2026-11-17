@@ -591,6 +591,11 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     badPackets.failures(CheckType.BADPACKETS_D), badPackets.violations(CheckType.BADPACKETS_D),
                     badPackets.failures(CheckType.BADPACKETS_E), badPackets.violations(CheckType.BADPACKETS_E),
                     badPackets.failures(CheckType.BADPACKETS_F), badPackets.violations(CheckType.BADPACKETS_F)));
+            sender.sendMessage(ChatColor.GRAY + String.format(" BadPacketsG %d blocking ticks judged, %d failed / %d"
+                            + " flags. BadPacketsH %d world actions with a window open, %d failed / %d flags",
+                    badPackets.judgedBlockTicks(), badPackets.failures(CheckType.BADPACKETS_G),
+                    badPackets.violations(CheckType.BADPACKETS_G), badPackets.judgedWindowActions(),
+                    badPackets.failures(CheckType.BADPACKETS_H), badPackets.violations(CheckType.BADPACKETS_H)));
         }
         WTapChecks wtap = session.wTapChecks();
         if (wtap != null) {
