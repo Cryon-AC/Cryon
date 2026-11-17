@@ -2,8 +2,15 @@
 
 Code: `core/.../movement/` (the engine: `PlayerPhysics`, `BlockShapes`, `MovementPredictor`, `MoveSpeed`, `FastMath`)
 and `core/.../check/prediction/PredictionChecks` (the check: ticks recorded on the network thread, predicted on the
-main thread by `WallService` against `BukkitPredictionWorld`). Native 1.8.x clients only. New check: alerts and
-`violations.log` only (`mitigate: false`, `ban-vl: 0`) until live play has measured it.
+main thread by `WallService` against `BukkitPredictionWorld`). Native 1.8.x clients only. No ban (`ban-vl: 0`) until
+live play has measured it.
+
+**Setback** (`mitigate: true`, since 2026-11-17; toggle per check in `/ac menu`, and globally with "Setback ved snyd" /
+`mitigation.setback`): every failure keeps the safe position (the last on-ground position the server saw with no
+movement failure in the last moment) from moving on, and a confirmed failure (buffer 3: two failures close together)
+teleports the player back to it. The teleport answer restarts the prediction there with zero motion, so a setback
+never leads to another. Ticks the prediction is unsure of (positions not sent, knockback that may not have arrived,
+blocks not settled on the client, pushing, flight) are not judged, so lag and velocity do not set a player back.
 
 The approach is Grim's (predict every input, follow the client); the code is written from the 1.8.9 client, except the
 OptiFine Fast Math table, which follows GrimAC's `LegacyFastMath` (GPL-3.0, credited in the file and the README).

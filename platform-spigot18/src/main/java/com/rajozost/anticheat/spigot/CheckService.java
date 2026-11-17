@@ -186,6 +186,8 @@ public final class CheckService implements ViolationSink {
             {CheckType.BLINK_A, "alerts", true, false},
             {CheckType.BLINK_A, "mitigate", true, false},
             {CheckType.BLINK_A, "ban-vl", 20, 0},
+            // PredictionA shipped alert-only (PR #94); setback on a confirmed failure since (the owner, 2026-11-17).
+            {CheckType.PREDICTION_A, "mitigate", false, true},
     };
 
     /**
