@@ -75,6 +75,10 @@ public class NoOpConnectionEvents implements ConnectionEvents {
     }
 
     @Override
+    public void serverFishBite(long nanos) {
+    }
+
+    @Override
     public void serverGameMode(long nanos, int gameMode) {
     }
 

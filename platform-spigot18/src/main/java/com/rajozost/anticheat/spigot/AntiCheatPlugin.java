@@ -53,6 +53,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
         walls.start();
 
         getServer().getPluginManager().registerEvents(new SwordBlockFix(checks), this);
+        getServer().getPluginManager().registerEvents(new FishHooks(sessions), this);
 
         File traceDir = new File(getDataFolder(), "traces");
         menu = new CheckMenu(this, checks);
@@ -64,7 +65,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
             command.setTabCompleter(diagnostics);
         }
         getLogger().info("Checks active: ReachA, ReachB, HitboxA, HitboxB, KillAuraA, KillAuraB, KillAuraD, KillAuraE, WallA, WallB, WallC, TimerA, "
-                + "TimerB, BacktrackA, BacktrackB, BacktrackC, FakeLagA, FakeLagB, FakeLagC, BlinkA, BlinkB, BlinkC, BlinkD, VelocityA, VelocityB, VelocityC, AutoClickerA, AutoClickerB, AutoClickerC, AutoClickerD, InventoryWalkA, KeepSprintA, KeepSprintB, NoSlowA, KnockbackDelayA, KnockbackDelayB, KnockbackDisplaceA, KnockbackDisplaceB, KnockbackDisplaceC, FastBreakA, CriticalsA, CriticalsB, CriticalsC, CriticalsD, SpeedA, SpeedB, FlyA, FlyB, BadPacketsC, BadPacketsD, BadPacketsE. "
+                + "TimerB, BacktrackA, BacktrackB, BacktrackC, FakeLagA, FakeLagB, FakeLagC, BlinkA, BlinkB, BlinkC, BlinkD, VelocityA, VelocityB, VelocityC, AutoClickerA, AutoClickerB, AutoClickerC, AutoClickerD, InventoryWalkA, KeepSprintA, KeepSprintB, NoSlowA, KnockbackDelayA, KnockbackDelayB, KnockbackDisplaceA, KnockbackDisplaceB, KnockbackDisplaceC, FastBreakA, CriticalsA, CriticalsB, CriticalsC, CriticalsD, SpeedA, SpeedB, SpeedC, FlyA, FlyB, BadPacketsC, BadPacketsD, BadPacketsE, BadPacketsF, WTapA, BlockHitA, AutoFishA. "
                 + "Auto-ban: " + checks.autoBan() + ", cancel hits: " + checks.cancelHits() + ", setback: "
                 + checks.setback() + ". Anti-ESP: " + checks.shield() + ". Sword block fix: " + checks.swordBlockFix() + ".");
     }

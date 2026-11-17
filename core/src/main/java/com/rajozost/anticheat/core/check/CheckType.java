@@ -107,6 +107,8 @@ public enum CheckType {
     SPEED_A("Speed", "A", "moved faster than its keys allow"),
     /** A tick's horizontal input pointed in a direction none of the eight key combinations give at its yaw. */
     SPEED_B("Speed", "B", "moved in a direction its keys cannot give"),
+    /** A tick moved with more input than walking while the client said it was not sprinting (NoStop, WTap modules). */
+    SPEED_C("Speed", "C", "moved at sprint speed while not sprinting"),
     /** A move in the air (or a takeoff or landing) that 1.8.9 gravity and collisions do not explain, in open air. */
     FLY_A("Fly", "A", "moved up or down against gravity"),
     /** On the ground according to its flying packet, with nothing under the feet that could hold it. */
@@ -132,7 +134,15 @@ public enum CheckType {
     /** A sent position whose box overlaps a solid full cube that the box at the last sent position did not (Phase). */
     PHASE_A("Phase", "A", "moved into a solid block"),
     /** One tick's move that every 1.8.9 path (y, x, z or a step) takes through a solid full cube (VClip/HClip). */
-    PHASE_B("Phase", "B", "moved through a solid block");
+    PHASE_B("Phase", "B", "moved through a solid block"),
+    /** Two sprint or two sneak actions in one tick; the 1.8.9 client sends at most one of each per tick (NoStop). */
+    BADPACKETS_F("BadPackets", "F", "sprint or sneak toggled twice in one tick"),
+    /** Sprint resets that stop within a tick of every hit and start the next tick, too often for a hand (WTap). */
+    WTAP_A("WTap", "A", "sprint reset after hits too fast and regular for a hand"),
+    /** Blocked through incoming hits while holding its own packets, then released and attacked in the burst. */
+    BLOCKHIT_A("BlockHit", "A", "held its packets while blocking through hits, then released and attacked"),
+    /** A fishing rod reeled in within a tick of the client hearing the bite, again and again (AutoFish). */
+    AUTOFISH_A("AutoFish", "A", "reeled in faster than a human reacts to a bite");
 
     private final String family;
     private final String letter;

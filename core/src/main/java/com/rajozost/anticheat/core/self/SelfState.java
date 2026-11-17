@@ -32,6 +32,8 @@ public final class SelfState {
     private boolean sneaking;
     private long sneakChangedTick = Long.MIN_VALUE;
     private boolean sprinting;
+    /** True once a sprint action since the last reset showed the client's sprint state. */
+    private boolean sprintKnown;
 
     /** Applies a flying packet and advances the tick counter. */
     public void onFlying(long nanos, boolean hasPos, double x, double y, double z,
@@ -92,8 +94,10 @@ public final class SelfState {
             }
         } else if (action == startSprinting) {
             sprinting = true;
+            sprintKnown = true;
         } else if (action == stopSprinting) {
             sprinting = false;
+            sprintKnown = true;
         }
     }
 
@@ -102,6 +106,7 @@ public final class SelfState {
         hasLook = false;
         sneaking = false;
         sprinting = false;
+        sprintKnown = false;
         sneakChangedTick = Long.MIN_VALUE;
     }
 
@@ -162,6 +167,15 @@ public final class SelfState {
     /** True if the sneak state changed in the last {@code ticks} ticks, so both eye heights are plausible. */
     public boolean sneakChangedWithin(int ticks) {
         return sneakChangedTick != Long.MIN_VALUE && tick - sneakChangedTick <= ticks;
+    }
+
+    /**
+     * True when a sprint action since the last reset told the client's sprint state: the 1.8.9 client sends one exactly
+     * when {@code isSprinting()} differs from the state it last sent ({@code onUpdateWalkingPlayer}), so
+     * {@link #sprinting()} is then the state the client moved with in the last tick.
+     */
+    public boolean sprintKnown() {
+        return sprintKnown;
     }
 
     public boolean sprinting() {

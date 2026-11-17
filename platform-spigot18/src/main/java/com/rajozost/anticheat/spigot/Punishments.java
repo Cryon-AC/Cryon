@@ -40,6 +40,7 @@ public final class Punishments {
             case TIMER_A:
             case SPEED_A:
             case SPEED_B:
+            case SPEED_C:
             case FLY_A:
             case FLY_B:
             case STEP_A:
@@ -59,6 +60,7 @@ public final class Punishments {
             case SCAFFOLD_A:
             case SCAFFOLD_B:
             case SCAFFOLD_C:
+            case AUTOFISH_A:
                 return Kind.NONE;
             default:
                 return Kind.HITS;

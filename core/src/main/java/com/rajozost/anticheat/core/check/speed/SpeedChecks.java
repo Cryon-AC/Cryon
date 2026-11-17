@@ -67,6 +67,10 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
     static final double SPRINT_SPEED = (double) (float) (0.1D * (1.0D + (double) 0.3F));
     /** {@code jumpMovementFactor} while sprinting: 0.02 + 0.02 x 0.3. */
     static final double SPRINT_AIR_ACCEL = (double) (0.02F + 0.02F * 0.3F);
+    /** Movement speed attribute while walking, as the float the client passes to moveFlying. */
+    static final double WALK_SPEED = (double) 0.1F;
+    /** {@code jumpMovementFactor} while not sprinting. */
+    static final double WALK_AIR_ACCEL = (double) 0.02F;
     static final double AIR_FRICTION = (double) 0.91F;
     static final double GROUND_FRICTION = (double) (0.6F * 0.91F);
     /** Added along the yaw by a sprinting jump. */
@@ -141,8 +145,12 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
     private final ArrayDeque<Judgement> queue = new ArrayDeque<>();
     private final Buffer a = new Buffer(CheckType.SPEED_A);
     private final Buffer b = new Buffer(CheckType.SPEED_B);
+    private final Buffer c = new Buffer(CheckType.SPEED_C);
     private long judged;
     private long directed;
+    private long walked;
+    /** The client reported not sprinting at the end of the previous tick. */
+    private boolean prevWalking;
 
     public SpeedChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
@@ -150,7 +158,7 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
     }
 
     public static boolean judges(CheckType type) {
-        return type == CheckType.SPEED_A || type == CheckType.SPEED_B;
+        return type == CheckType.SPEED_A || type == CheckType.SPEED_B || type == CheckType.SPEED_C;
     }
 
     // ---- network thread ----------------------------------------------------------------------------------------
@@ -244,6 +252,7 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         prevExact = self.positionExact();
         prevOnGround = self.onGround();
         prevTeleportAnswers = player.teleportAnswers();
+        prevWalking = self.sprintKnown() && !self.sprinting();
     }
 
     /** True if some player the client may show stands close enough to push this one after this tick's move. */
@@ -294,6 +303,8 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         // A vanilla client may hit before it moves (Minecraft.runTick handles the attack key first): a sprinting hit
         // slows the motion before the move. Not knowing whether it was sprinting, the smallest explanation is taken.
         double bestA = Double.MAX_VALUE;
+        // SpeedC: without the sprint jump boost, which needs isSprinting() in the jump tick.
+        double bestWalk = Double.MAX_VALUE;
         double bestB = Double.MAX_VALUE;
         double bestR = 0.0D;
         double bestExcessB = Double.MAX_VALUE;
@@ -313,6 +324,9 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
                 double cx = beyond(dx, ex, boost == 1 ? jx : 0.0D);
                 double cz = beyond(dz, ez, boost == 1 ? jz : 0.0D);
                 double lengthA = Math.sqrt(cx * cx + cz * cz);
+                if (boost == 0) {
+                    bestWalk = Math.min(bestWalk, lengthA);
+                }
                 if (lengthA < bestA) {
                     bestA = lengthA;
                     mx = ex;
@@ -344,12 +358,22 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
                 Math.max(ppX, Math.max(prevX, self.x())) + margin,
                 Math.max(ppY, Math.max(prevY, self.y())) + PLAYER_HEIGHT + 0.05D,
                 Math.max(ppZ, Math.max(prevZ, self.z())) + margin};
+        // SpeedC: the client said it is not sprinting, so it moved with the walking speed (NoStop/WTap modules send
+        // STOP_SPRINTING and keep the sprint motion). EntityPlayerSP.onLivingUpdate sets the sprint state (and with it
+        // the speed attribute) before the move and onUpdateWalkingPlayer reports it after, so on the ground the
+        // tick's actions show the state the move used. In the air the input is jumpMovementFactor, which
+        // EntityPlayer.onLivingUpdate sets after the move: the state the previous tick reported.
+        boolean walking = prevOnGround ? self.sprintKnown() && !self.sprinting() : prevWalking;
+        double walkAccel = prevOnGround ? WALK_SPEED * speedFactor() * GROUND_MULTIPLIER : WALK_AIR_ACCEL;
+        double excessC = walking ? bestWalk - walkAccel - EPSILON : Double.NaN;
+        String detailC = !(excessC > 0.0D) ? null : String.format("moved with input %.4f = x%.2f of walking (%s) "
+                + "while not sprinting", bestWalk, bestWalk / walkAccel, prevOnGround ? "ground" : "air");
         String detailA = excessA <= 0.0D ? null : String.format("moved %.3f, vanilla at most %.3f + %.4f input "
                         + "(%s%s, input %.4f = x%.2f)", Math.sqrt(dx * dx + dz * dz), Math.sqrt(mx * mx + mz * mz),
                 accel, prevOnGround ? "ground" : "air", boosted ? ", sprint jump" : "", bestA, bestA / accel);
         String detailB = !(excessB > 0.0D) ? null : String.format("input %.4f points %.4f off every key direction "
                 + "(%s)", bestR, bestB, prevOnGround ? "ground" : "air");
-        enqueue(new Judgement(excessA, excessB, detailA, detailB, box, ppOnGround, ppX, ppY, ppZ, prevX, prevY, prevZ,
+        enqueue(new Judgement(excessA, excessB, excessC, detailA, detailB, detailC, box, ppOnGround, ppX, ppY, ppZ, prevX, prevY, prevZ,
                 acked, player.uuid(), player.name(), player.latency().medianRttNanos()));
     }
 
@@ -425,6 +449,7 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         CheckConfig cfg = config.get();
         CheckSettings sa = cfg.get(CheckType.SPEED_A);
         CheckSettings sb = cfg.get(CheckType.SPEED_B);
+        CheckSettings sc = cfg.get(CheckType.SPEED_C);
         while (true) {
             Judgement j;
             synchronized (queue) {
@@ -433,7 +458,7 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
             if (j == null) {
                 return;
             }
-            if (!sa.enabled && !sb.enabled) {
+            if (!sa.enabled && !sb.enabled && !sc.enabled) {
                 continue;
             }
             if (!view.calm(j.box[0], j.box[1], j.box[2], j.box[3], j.box[4], j.box[5], j.acked)
@@ -446,6 +471,10 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
             judged++;
             if (sa.enabled) {
                 a.judge(sa, j.excessA, j.detailA, j);
+            }
+            if (sc.enabled && !Double.isNaN(j.excessC)) {
+                walked++;
+                c.judge(sc, j.excessC, j.detailC, j);
             }
             if (sb.enabled && !Double.isNaN(j.excessB)
                     && view.clear(j.box[0], j.box[1], j.box[2], j.box[3], j.box[4], j.box[5], j.acked)) {
@@ -492,13 +521,18 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         return judged;
     }
 
+    /** Ticks SpeedC judged: calm ticks the client moved without sprinting. */
+    public long walked() {
+        return walked;
+    }
+
     /** Ticks whose direction SpeedB judged. */
     public long directed() {
         return directed;
     }
 
     private Buffer buf(CheckType type) {
-        return type == CheckType.SPEED_B ? b : a;
+        return type == CheckType.SPEED_B ? b : type == CheckType.SPEED_C ? c : a;
     }
 
     // ---- state -------------------------------------------------------------------------------------------------
@@ -545,8 +579,11 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         final double excessA;
         /** SpeedB: distance off the key directions beyond the tolerance; NaN when the input is too short to tell. */
         final double excessB;
+        /** SpeedC: input beyond walking while the client said it is not sprinting; NaN when it may be sprinting. */
+        final double excessC;
         final String detailA;
         final String detailB;
+        final String detailC;
         final double[] box;
         final boolean groundFriction;
         final double floorX;
@@ -561,13 +598,16 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         final String name;
         final long pingNanos;
 
-        Judgement(double excessA, double excessB, String detailA, String detailB, double[] box,
+        Judgement(double excessA, double excessB, double excessC, String detailA, String detailB, String detailC,
+                  double[] box,
                   boolean groundFriction, double floorX, double floorY, double floorZ, double startX, double startY,
                   double startZ, long acked, UUID player, String name, long pingNanos) {
             this.excessA = excessA;
             this.excessB = excessB;
+            this.excessC = excessC;
             this.detailA = detailA;
             this.detailB = detailB;
+            this.detailC = detailC;
             this.box = box;
             this.groundFriction = groundFriction;
             this.floorX = floorX;

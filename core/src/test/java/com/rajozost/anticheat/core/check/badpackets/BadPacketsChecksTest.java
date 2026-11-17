@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.check.badpackets;
 
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
@@ -209,5 +210,20 @@ class BadPacketsChecksTest {
         player.clientAttack(0, 7);
         tick(false, true, 1, 0);
         assertEquals(1, checks.failures(CheckType.BADPACKETS_C));
+    }
+
+    @Test
+    void twoSprintActionsInOneTickFailF() {
+        tick(true, true, 0F, 0F);
+        player.clientEntityAction(0, ConnectionEvents.ACTION_STOP_SPRINTING);
+        tick(true, false, 0F, 0F);
+        player.clientEntityAction(0, ConnectionEvents.ACTION_START_SPRINTING);
+        player.clientEntityAction(0, ConnectionEvents.ACTION_START_SNEAKING);
+        tick(true, false, 0F, 0F);
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_F));
+        player.clientEntityAction(0, ConnectionEvents.ACTION_STOP_SPRINTING);
+        player.clientEntityAction(0, ConnectionEvents.ACTION_START_SPRINTING);
+        tick(true, false, 0F, 0F);
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_F));
     }
 }

@@ -81,8 +81,8 @@ fastbreak-legit-tools.actrace	legit	-	legit (Trace5 retake): diamond pickaxe on 
 fastbreak-legit-haste.actrace	legit	-	legit with Haste II switched on and off while mining stone (Trace6 retake): 43 breaks
 fastbreak-legit-clumsy.actrace	legit	-	legit mining stone with Clumsy lag (Trace8 retake): 46 breaks
 keepsprint-vape-retain1.0.actrace	cheat	KeepSprintA	Vape v4 KeepSprint Retain factor 1.0, Reset sprint ON (2026-10-25, Trace1), 57 hits, ~15 ms; judged hits fit x1.00
-keepsprint-vape-retain0.8.actrace	cheat	KeepSprintA	Vape v4 KeepSprint Retain factor 0.8, Reset sprint ON (Trace2), 127 hits; judged hits fit x0.80
-keepsprint-vape-retain0.7.actrace	cheat	KeepSprintA	Vape v4 KeepSprint Retain factor 0.7, Reset sprint ON (Trace3), 205 hits; judged hits fit x0.70
+keepsprint-vape-retain0.8.actrace	cheat	KeepSprintA,WTapA	Vape v4 KeepSprint Retain factor 0.8, Reset sprint ON (Trace2), 127 hits; judged hits fit x0.80; WTapA: Vape reset sprint, 14 confirmed
+keepsprint-vape-retain0.7.actrace	cheat	KeepSprintA,WTapA	Vape v4 KeepSprint Retain factor 0.7, Reset sprint ON (Trace3), 205 hits; judged hits fit x0.70; WTapA: Vape reset sprint, 6 confirmed
 keepsprint-vape-retain0.65.actrace	cheat	KeepSprintA	Vape v4 KeepSprint Retain factor 0.65, Reset sprint ON (Trace4), 135 hits; judged hits fit x0.66
 keepsprint-vape-retain0.6.actrace	pending	-	Vape v4 KeepSprint Retain factor 0.6 = vanilla (Trace5, control), 71 hits; KeepSprintA/B 0 failures on 31 judged hits (all x0.60); pending only because NoSlowA fails 1 tick
 keepsprint-vape-retain1.0-resetoff.actrace	cheat	KeepSprintA	Vape v4 KeepSprint Retain factor 1.0, Reset sprint OFF (Trace6), 49 hits; no trace of OFF found

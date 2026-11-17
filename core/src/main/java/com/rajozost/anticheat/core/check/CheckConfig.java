@@ -127,6 +127,21 @@ public final class CheckConfig {
     public static final CheckSettings SPEED_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 0.0D);
     public static final CheckSettings SPEED_B_SETTINGS = new CheckSettings(true, true, 4.0D, 0.05D, 0.0D);
 
+    /**
+     * AutoFishA: a reel-in within a tick of the bite adds 1, a slower one removes {@code decay}; the third fast one in
+     * a row is confirmed. See {@code docs/checks/autofish.md}.
+     */
+    public static final CheckSettings AUTOFISH_A_SETTINGS = new CheckSettings(true, true, 2.5D, 1.0D, 0.0D);
+
+    /**
+     * WTapA: a fast reset while 7 of the last 10 were fast adds 1, a slow reset removes {@code decay}. See
+     * {@code docs/checks/wtap.md}.
+     */
+    public static final CheckSettings WTAP_A_SETTINGS = new CheckSettings(true, true, 2.5D, 1.0D, 0.0D);
+
+    /** BlockHitA: one per episode, decay per tick (0.04 a second), the third within about 25 s confirmed. */
+    public static final CheckSettings BLOCKHIT_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.002D, 0.0D);
+
     private final Map<CheckType, CheckSettings> settings;
 
     private CheckConfig(Map<CheckType, CheckSettings> settings) {
@@ -198,6 +213,14 @@ public final class CheckConfig {
                 return SPEED_A_SETTINGS;
             case SPEED_B:
                 return SPEED_B_SETTINGS;
+            case SPEED_C:
+                return SPEED_A_SETTINGS;
+            case AUTOFISH_A:
+                return AUTOFISH_A_SETTINGS;
+            case WTAP_A:
+                return WTAP_A_SETTINGS;
+            case BLOCKHIT_A:
+                return BLOCKHIT_A_SETTINGS;
             default:
                 return DEFAULT_SETTINGS;
         }

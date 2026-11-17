@@ -233,6 +233,15 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
     }
 
     @Override
+    public void serverFishBite(long nanos) {
+        try {
+            head(TraceFormat.SERVER_FISH_BITE, nanos);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
     public void serverGameMode(long nanos, int gameMode) {
         try {
             head(TraceFormat.SERVER_GAME_MODE, nanos);

@@ -450,6 +450,17 @@ checks:
     mitigate: true
     ban-vl: 20
     ban-weight: 15
+  # SpeedC: a tick the client reported not sprinting (STOP_SPRINTING) moved with more input than walking (NoStop/WTap
+  # modules send the stop and keep the sprint motion). Ground: this tick's sprint state; air: the previous tick's.
+  SpeedC:  # moved at sprint speed while not sprinting
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
   # KnockbackDelayA: the server writes a transaction right before and right after the player's own knockback (S12).
   # A client that holds every inbound packet from the knockback on (Knockback Delay) answers the second one late while
   # it keeps ticking. A knockback after which the answers were held 21 ms + `margin` with smooth ticks is "held"; it
@@ -729,6 +740,45 @@ checks:
     alerts: true
     threshold: 2.5
     decay: 0.05
+    margin: 0.0
+    mitigate: true
+    ban-vl: 0
+    ban-weight: 0
+  BadPacketsF:  # two sprint or two sneak actions in one tick (NoStop)
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: true
+    ban-vl: 0
+    ban-weight: 0
+  # WTapA: 7 of the last 10 sprint resets after a hit stopped within a tick and started again the next tick.
+  WTapA:  # sprint resets after hits too fast and regular for a hand
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 1.0
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
+  # BlockHitA: blocking (server view) when its own packets stopped 150 ms-2 s, hit in that hold, burst answers 150 ms
+  # above a steady (<= 80 ms) floor, release and attack within 3 ticks after. Decay is per tick.
+  BlockHitA:  # held its packets while blocking through hits, then released and attacked
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.002
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
+  AutoFishA:  # reeled in within 1 tick (<= 110 ms) of hearing the bite; decay = removed per slower reel-in
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 1.0
     margin: 0.0
     mitigate: true
     ban-vl: 0
