@@ -266,9 +266,10 @@ public final class CheckMenu implements Listener {
     private static final int SETTINGS_MITIGATE_HITS = 30;
     private static final int SETTINGS_SETBACK = 32;
     private static final int SETTINGS_CANCEL_HITS_MS = 34;
-    private static final int SETTINGS_BAN_MINUTES = 13;
-    private static final int SETTINGS_BAN_MODE = 11;
-    private static final int SETTINGS_COUNT_FLAGS = 15;
+    private static final int SETTINGS_BAN_MINUTES = 12;
+    private static final int SETTINGS_BAN_MODE = 10;
+    private static final int SETTINGS_COUNT_FLAGS = 14;
+    private static final int SETTINGS_CPS_CAP = 16;
 
     private static final int SHIELD_FIRST = 19;
 
@@ -649,6 +650,14 @@ public final class CheckMenu implements Listener {
                 "Annullér lag-slag", "Dropper et slag fra en spiller med bekræftet Backtrack eller FakeLag, mens"
                         + " klienten holder pakker tilbage lige nu. Rammer aldrig en legit spiller med et lag-spike.",
                 "Klik for at slå " + (laggedHits ? "fra" : "til"), stat("Status", onOff(laggedHits))), laggedHits));
+        boolean cpsCap = checks.cpsCap();
+        int cps = checks.cpsCapLimit();
+        inv.setItem(SETTINGS_CPS_CAP, glow(button(Material.FEATHER, 0, "CPS-grænse", "Slag over " + cps
+                        + " klik i sekundet tæller ikke, og spilleren får besked i chatten. Kun 1.8-klienter.",
+                null, stat("Status", onOff(cpsCap)), stat("Grænse", cps + " CPS"), "",
+                bullet("Klik: slå " + (cpsCap ? "fra" : "til")),
+                bullet("Højreklik: +1 CPS"),
+                bullet("Shift-klik: -1 CPS")), cpsCap));
         boolean autoBan = checks.autoBan();
         BanRules rules = checks.banRules();
         boolean advanced = rules.mode == BanRules.Mode.ADVANCED;
@@ -1044,6 +1053,17 @@ public final class CheckMenu implements Listener {
                 boolean lagged = !checks.cancelLaggedHits();
                 checks.setCancelLaggedHits(lagged, player.getName());
                 player.sendMessage(prefix() + "Annullér lag-slag " + onOff(lagged));
+                break;
+            case SETTINGS_CPS_CAP:
+                if (click.isShiftClick() || click.isRightClick()) {
+                    int cps = checks.cpsCapLimit() + (click.isShiftClick() ? -1 : 1);
+                    checks.setCpsCapLimit(cps, player.getName());
+                    player.sendMessage(prefix() + "CPS-grænse " + ChatColor.WHITE + checks.cpsCapLimit() + " CPS");
+                } else {
+                    boolean cap = !checks.cpsCap();
+                    checks.setCpsCap(cap, player.getName());
+                    player.sendMessage(prefix() + "CPS-grænse " + onOff(cap));
+                }
                 break;
             case SETTINGS_BAN_MODE:
                 BanRules.Mode mode = checks.banRules().mode == BanRules.Mode.ADVANCED ? BanRules.Mode.SIMPLE

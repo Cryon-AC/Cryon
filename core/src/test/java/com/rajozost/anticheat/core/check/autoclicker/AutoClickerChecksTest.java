@@ -39,6 +39,23 @@ class AutoClickerChecksTest {
     }
 
     @Test
+    void clicksLastSecondCountsTwentyTicks() {
+        // 20 ended ticks at one click each: the oldest drops out, the open tick's clicks are added.
+        click(new int[]{1}, 40);
+        assertEquals(19, checks.clicksLastSecond(0));
+        assertEquals(21, checks.clicksLastSecond(2));
+        // 10 ticks of nothing: 9 clicks remain in the last 19 ended ticks.
+        click(new int[]{0}, 10);
+        assertEquals(9, checks.clicksLastSecond(0));
+    }
+
+    @Test
+    void clicksLastSecondBeforeOneSecond() {
+        click(new int[]{2}, 5);
+        assertEquals(11, checks.clicksLastSecond(1));
+    }
+
+    @Test
     void humanRateNeverFails() {
         // 14 clicks per second with double clicks mixed in.
         click(new int[]{1, 0, 2, 0, 1, 1, 0, 1, 0, 2, 0, 1, 0, 1, 0, 1, 0, 1, 1, 1}, 2_000);

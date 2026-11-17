@@ -743,6 +743,11 @@ mitigation:
   # Legit traces never confirm a check, so this never costs a legit player a hit.
   cancel-hits: true
   cancel-hits-ms: 2000
+  # CPS cap (off by default): drop every attack that is a click beyond cps-cap-limit in the last second of client
+  # time (20 client ticks, so lag and packet bursts never raise the count) and tell the player in chat (at most every
+  # 3 s). Not a check: nothing is flagged. Native 1.8 clients only. cps-cap-limit: 5-40, also set in /ac menu.
+  cps-cap: false
+  cps-cap-limit: 17
   # Set a player back to its last safe position (on the ground, no movement check failed for 1 s) when a movement
   # check (`mitigate: true`) confirms cheating. Players with anticheat.bypass are never set back.
   setback: true

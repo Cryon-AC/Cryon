@@ -319,7 +319,8 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         }
         sender.sendMessage(ChatColor.GRAY + " punishment: VL this session (confirmed/ban-vl) "
                 + (vl.length() == 0 ? "none" : vl) + "; hits cancelled after a confirmed combat check "
-                + session.mitigatedAttacks() + ", setbacks " + session.setbacks());
+                + session.mitigatedAttacks() + ", by the CPS cap " + session.cpsCappedAttacks() + ", setbacks "
+                + session.setbacks());
         BanRules rules = checks.banRules();
         BanTracker tracker = checks.banTracker(ctx.uuid());
         StringBuilder ban = new StringBuilder(" auto-ban " + (checks.autoBan() ? "on" : "off") + ", "

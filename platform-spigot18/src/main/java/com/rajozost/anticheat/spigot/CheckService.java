@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.spigot;
 
+import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
@@ -87,6 +88,13 @@ public final class CheckService implements ViolationSink {
     public static final long DEFAULT_BAN_MINUTES = 15L;
     /** Default for {@code mitigation.cancel-hits-ms}. */
     public static final long DEFAULT_CANCEL_HITS_MS = 2000L;
+    /** Default for {@code mitigation.cps-cap-limit}: clicks per second above which hits are dropped. */
+    public static final int DEFAULT_CPS_CAP = 17;
+    /** Range of {@code mitigation.cps-cap-limit}. */
+    public static final int MIN_CPS_CAP = 5;
+    public static final int MAX_CPS_CAP = 40;
+    /** At most one CPS-cap chat message per player this often. */
+    private static final long CPS_MESSAGE_NANOS = TimeUnit.SECONDS.toNanos(3L);
     /** Players with this permission are never auto-banned or set back (their hits are still cancelled). */
     static final String BYPASS_PERMISSION = "anticheat.bypass";
 
@@ -97,6 +105,8 @@ public final class CheckService implements ViolationSink {
     private volatile boolean cancelImpossibleHits;
     private volatile boolean cancelLaggedHits;
     private volatile boolean cancelHits = true;
+    private volatile boolean cpsCap;
+    private volatile int cpsCapLimit = DEFAULT_CPS_CAP;
     private volatile long cancelHitsNanos = TimeUnit.MILLISECONDS.toNanos(DEFAULT_CANCEL_HITS_MS);
     private volatile boolean setback = true;
     private volatile Punishments punishments = Punishments.defaults();
@@ -289,6 +299,8 @@ public final class CheckService implements ViolationSink {
         cancelHitsNanos = TimeUnit.MILLISECONDS.toNanos(Math.max(0L, file.getLong("mitigation.cancel-hits-ms",
                 DEFAULT_CANCEL_HITS_MS)));
         setback = file.getBoolean("mitigation.setback", true);
+        cpsCap = file.getBoolean("mitigation.cps-cap", false);
+        cpsCapLimit = clampCps(file.getInt("mitigation.cps-cap-limit", DEFAULT_CPS_CAP));
         alertCooldownNanos = TimeUnit.MILLISECONDS.toNanos(Math.max(0L, file.getLong("alerts.cooldown-ms", 0L)));
         ratingHalfLifeNanos = (long) (Math.max(0.5D, file.getDouble("rating.half-life-minutes",
                 DEFAULT_RATING_HALF_LIFE_MINUTES)) * 60e9);
@@ -374,6 +386,9 @@ public final class CheckService implements ViolationSink {
      * or because a combat check confirmed cheating in the last {@code mitigation.cancel-hits-ms} ({@link #punish}).
      */
     boolean shouldCancelAttack(Session session, long now) {
+        if (cpsCap && overCpsCap(session, now)) {
+            return true;
+        }
         if (cancelHits && session.hitsCancelled(now)) {
             session.countMitigatedAttack();
             return true;
@@ -395,6 +410,65 @@ public final class CheckService implements ViolationSink {
         CheckSettings reachB = config.get(CheckType.REACH_B);
         double excess = session.context().lastAttackPointExcess();
         return reachB.enabled && excess > reachB.margin;
+    }
+
+    /**
+     * CPS cap: true if this attack is a click beyond {@link #cpsCapLimit()} in the last second of client time
+     * ({@link AutoClickerChecks#clicksLastSecond}; 1.8.9 sends the swing before the attack, so the click is counted).
+     * The player is told at most every {@link #CPS_MESSAGE_NANOS}. Native 1.8 clients only (no click count otherwise).
+     */
+    private boolean overCpsCap(Session session, long now) {
+        AutoClickerChecks clicker = session.autoClickerChecks();
+        if (clicker == null) {
+            return false;
+        }
+        PlayerContext context = session.context();
+        int limit = cpsCapLimit;
+        if (clicker.clicksLastSecond(Math.max(context.clicksThisTick(), context.attacksThisTick())) <= limit) {
+            return false;
+        }
+        session.countCpsCappedAttack();
+        if (session.cpsMessageDue(now, CPS_MESSAGE_NANOS)) {
+            UUID id = context.uuid();
+            String message = ChatColor.DARK_GRAY + "[" + ChatColor.RED + "AC" + ChatColor.DARK_GRAY + "] "
+                    + ChatColor.RED + "Dine hits tæller ikke over " + limit + " CPS" + ChatColor.GRAY
+                    + " - klik under " + limit + " CPS.";
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                Player p = Bukkit.getPlayer(id);
+                if (p != null) {
+                    p.sendMessage(message);
+                }
+            });
+        }
+        return true;
+    }
+
+    private static int clampCps(int value) {
+        return Math.max(MIN_CPS_CAP, Math.min(MAX_CPS_CAP, value));
+    }
+
+    /** Drop hits beyond {@link #cpsCapLimit()} clicks per second and tell the player. */
+    public boolean cpsCap() {
+        return cpsCap;
+    }
+
+    public void setCpsCap(boolean value, String actor) {
+        plugin.getConfig().set("mitigation.cps-cap", value);
+        save();
+        cpsCap = value;
+        plugin.getLogger().info(actor + " set cps-cap " + (value ? "on" : "off"));
+    }
+
+    public int cpsCapLimit() {
+        return cpsCapLimit;
+    }
+
+    public void setCpsCapLimit(int value, String actor) {
+        int limit = clampCps(value);
+        plugin.getConfig().set("mitigation.cps-cap-limit", limit);
+        save();
+        cpsCapLimit = limit;
+        plugin.getLogger().info(actor + " set cps-cap-limit to " + limit);
     }
 
     /** End a sword block the server still holds when the player attacks, or opens or closes a window. */
