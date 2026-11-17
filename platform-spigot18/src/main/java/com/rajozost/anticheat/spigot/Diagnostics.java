@@ -20,6 +20,7 @@ import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChec
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.fly.FlyChecks;
+import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
@@ -341,7 +342,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     || CriticalsChecks.judges(type) || SpeedChecks.judges(type)
                     || FlyChecks.judges(type) || FlyChecks.judgesStep(type) || PingSpoofChecks.judges(type)
                     || BadPacketsChecks.judges(type) || FastPlaceChecks.judges(type)
-                    || ScaffoldChecks.judges(type)) {
+                    || ScaffoldChecks.judges(type) || PhaseChecks.judges(type)) {
                 continue;
             }
             line.append(String.format(" %s %d failed / %d flags (buffer %.2f);", type.id(),
@@ -524,6 +525,15 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     fly.stepViolations(CheckType.STEP_A), fly.stepBuffer(CheckType.STEP_A),
                     fly.stepFailures(CheckType.STEP_B), fly.stepViolations(CheckType.STEP_B),
                     fly.stepBuffer(CheckType.STEP_B)));
+        }
+        PhaseChecks phase = session.phaseChecks();
+        if (phase != null) {
+            sender.sendMessage(ChatColor.GRAY + String.format(" Phase %d moves checked, deepest into a block %.4f; "
+                            + "PhaseA %d failed / %d flags (buffer %.2f). PhaseB %d failed / %d flags (buffer %.2f)",
+                    phase.judged(), phase.maxDepth(), phase.failures(CheckType.PHASE_A),
+                    phase.violations(CheckType.PHASE_A), phase.buffer(CheckType.PHASE_A),
+                    phase.failures(CheckType.PHASE_B), phase.violations(CheckType.PHASE_B),
+                    phase.buffer(CheckType.PHASE_B)));
         }
         PingSpoofChecks pingSpoof = session.pingSpoofChecks();
         if (pingSpoof != null) {

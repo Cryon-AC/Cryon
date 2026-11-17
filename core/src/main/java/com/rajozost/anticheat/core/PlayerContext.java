@@ -108,6 +108,10 @@ public final class PlayerContext implements ConnectionEvents {
     private int teleportCount;
 
     private long unansweredTeleports;
+    /** Position of the last teleport answer (the server's own position, where the client stood after it). */
+    private double teleportAnswerX;
+    private double teleportAnswerY;
+    private double teleportAnswerZ;
     private long teleportAnswers;
     /** Window the client has open (0 = its own inventory), or -1. See {@link #openWindow()}. */
     private int openWindow = -1;
@@ -322,6 +326,9 @@ public final class PlayerContext implements ConnectionEvents {
 
         if (teleportAnswer) {
             teleportAnswers++;
+            teleportAnswerX = x;
+            teleportAnswerY = y;
+            teleportAnswerZ = z;
         } else {
             // The flying packet proves the camera is back on the player; the span since the previous one may have
             // been spent looking through another entity if such a camera packet was not certainly processed then.
@@ -977,6 +984,19 @@ public final class PlayerContext implements ConnectionEvents {
     /** Teleport answers matched so far: each is a frame-start packet, sent from the client's packet handler. */
     public long teleportAnswers() {
         return teleportAnswers;
+    }
+
+    /** x of the last teleport answer; see {@link #teleportAnswers()}. */
+    public double teleportAnswerX() {
+        return teleportAnswerX;
+    }
+
+    public double teleportAnswerY() {
+        return teleportAnswerY;
+    }
+
+    public double teleportAnswerZ() {
+        return teleportAnswerZ;
     }
 
     /**

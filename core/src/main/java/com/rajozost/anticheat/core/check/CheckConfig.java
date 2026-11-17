@@ -55,6 +55,13 @@ public final class CheckConfig {
     public static final CheckSettings AUTOCLICKER_D_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 0.83D);
 
     /**
+     * PhaseA and PhaseB: the client's own movement can never enter a full cube it was not in, so a failure adds
+     * {@code PhaseChecks.FAIL_WEIGHT} (2.5) and is confirmed at once (one tick inside a wall is enough to pass it).
+     * margin (PhaseA) is blocks of depth that still pass. See {@code docs/checks/phase.md}.
+     */
+    public static final CheckSettings PHASE_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 0.0D);
+
+    /**
      * InventoryWalkA judges walking ticks in an open window: margin is the walking ticks a window needs before it
      * fails, decay is per window closed without a failure. See {@code docs/checks/inventory.md}.
      */
@@ -153,6 +160,9 @@ public final class CheckConfig {
             case FAKELAG_C:
             case BADPACKETS_B:
                 return LAG_SETTINGS;
+            case PHASE_A:
+            case PHASE_B:
+                return PHASE_SETTINGS;
             case AUTOCLICKER_A:
                 return AUTOCLICKER_A_SETTINGS;
             case AUTOCLICKER_B:

@@ -117,7 +117,11 @@ public enum CheckType {
     /** An own transaction answer a vanilla client never gives: pending ones skipped, or one never sent or answered. */
     BADPACKETS_A("BadPackets", "A", "transaction answered out of order or never sent"),
     /** An own transaction left unanswered for over a second beyond the fastest round trip while ticks kept coming. */
-    BADPACKETS_B("BadPackets", "B", "transaction left unanswered while the client kept ticking");
+    BADPACKETS_B("BadPackets", "B", "transaction left unanswered while the client kept ticking"),
+    /** A sent position whose box overlaps a solid full cube that the box at the last sent position did not (Phase). */
+    PHASE_A("Phase", "A", "moved into a solid block"),
+    /** One tick's move that every 1.8.9 path (y, x, z or a step) takes through a solid full cube (VClip/HClip). */
+    PHASE_B("Phase", "B", "moved through a solid block");
 
     private final String family;
     private final String letter;
