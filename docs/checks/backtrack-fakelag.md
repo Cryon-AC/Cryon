@@ -480,6 +480,20 @@ the other lag checks.
 Measured on 151 distinct traces. Legit worst case: 2 matches at 8 ms (3 at 10 ms); BlinkD needs 5. New: alerts and
 setback, no ban (`ban-vl: 0`) until it has run live.
 
+**Tabbed out or frozen (2026-11-17).** the owner saw older versions flag Blink on a player who had been out of Minecraft
+for a while. A 1.8.9 game that freezes (window dragged on Windows, a heavy program in front, a GC pause) still answers
+keep-alives on its network thread, answers the transactions it received at the start of its next frame, before that
+frame's ticks, and catches up at most 10 ticks. `tabbingOutOrFreezingIsNotBlink` simulates freezes of 0.3-20 s, 8 times
+in a row, at 8, 60 and 150 ms ping: BlinkA-D and FakeLagC 0. The older flag most likely came from BlinkB's transaction
+path (removed 2026-10-29) or BlinkA with alerts (log only since 2026-11-09).
+
+One case did flag: a client capped to a few frames per second while unfocused (Lunar/OptiFine "unfocused FPS", 2-4
+FPS) stalls 250-500 ms per frame at a steady interval and brings all those ticks in each frame: BlinkD 89 failures in
+20 s (`aLowFrameRateWhileUnfocusedIsNotBlink`). BlinkD now skips a stall when an answer the server sent 100 ms+ into it
+arrived before the burst (BlinkB's proof): such a client answers the probes and transactions during the silence, while
+a blink that holds everything, or a lost uplink segment, never lets one through. All traces unchanged (Slinky 0.25 /
+0.5 s still 24 / 6 / 4).
+
 Not caught: Slinky Blink In (BacktrackB takes it), blinks of a random duration under a second without keep-alives
 passing, and any of it above an 80 ms floor.
 

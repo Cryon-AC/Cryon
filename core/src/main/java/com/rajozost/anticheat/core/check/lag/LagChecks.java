@@ -148,7 +148,8 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
      * their length follows the retransmission (fast retransmit after three later segments, or a timeout): legit
      * low-ping traces never show more than 2 matches in a chain at 8 ms, Slinky 0.25 / 0.5 s 8-24. Judged only while
      * the floor is at most {@value #MAX_FLOOR_MS} ms: Clumsy lag of 150 ms+ with drops gives timeouts of ~400 ms that
-     * repeat as precisely as a blink (17 matches).
+     * repeat as precisely as a blink (17 matches). Not judged when an answer proved the silence (see BlinkB): a game
+     * that freezes or runs at a few frames per second while tabbed out answers keep-alives and transactions during it.
      */
     static final int BLINKD_MIN_STALL_MS = 200;
     static final int BLINKD_MATCHES = 5;
@@ -700,8 +701,12 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
      * short stalls never bridge or crowd out BlinkC's chain. O(capacity), no allocation.
      */
     private void repeatedShortStall(PlayerContext player, long stalled) {
+        // Any answer the server sent 100 ms+ into the silence that arrived before the burst means the client was still
+        // reading and writing: a frozen game or one capped to a few frames per second while tabbed out (keep-alives on
+        // the network thread, transactions at the start of each frame, before its ticks), or a Blink that lets
+        // keep-alives through (BlinkB). A short blink that holds everything, and a lost uplink segment, never give one.
         if (stalled < BLINKD_MIN_STALL_MS * MS || stalled >= BLINKC_MIN_STALL_MS * MS || !blinkFloorLow
-                || blinkTicks < BLINKC_BURST_SHARE * (stalled / TICK_NANOS)) {
+                || blinkProofSent >= 0 || blinkTicks < BLINKC_BURST_SHARE * (stalled / TICK_NANOS)) {
             return;
         }
         int matches = 0;

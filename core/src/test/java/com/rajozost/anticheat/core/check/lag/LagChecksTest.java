@@ -615,4 +615,71 @@ class LagChecksTest {
             }
         }
     }
+
+    /**
+     * A vanilla 1.8.9 game that freezes (window dragged on Windows, tabbed out to something heavy, a GC pause) or is
+     * minimized for a while: its network thread still answers keep-alives, the transactions wait for the next frame and
+     * are answered before that frame's ticks, and the frame catches up at most 10 ticks (the rest are skipped).
+     */
+    private static Wire frozen(long ping, boolean answersFirst, long fromMs, long everyMs, long[] lengthsMs, int count) {
+        Wire w = new Wire(ping, ping);
+        w.keepAliveMs = 100;
+        w.answersFirst = answersFirst;
+        for (int i = 0; i < count; i++) {
+            long a = fromMs + i * everyMs;
+            long end = a + lengthsMs[i % lengthsMs.length];
+            w.hitches.add(new long[]{a, end});
+            long lastTick = end - 1 - Math.floorMod(end - 1 - 25, 50); // ticks are written at 25 + 50k ms
+            long tenthLast = lastTick - 9 * 50;
+            if (tenthLast > a) {
+                w.noTicks.add(new long[]{a, tenthLast}); // only the last 10 ticks are caught up
+            }
+        }
+        return w;
+    }
+
+    @Test
+    void tabbingOutOrFreezingIsNotBlink() {
+        CheckType[] blinks = {CheckType.BLINK_A, CheckType.BLINK_B, CheckType.BLINK_C, CheckType.BLINK_D,
+            CheckType.FAKELAG_C};
+        long[][] cases = {
+            {300}, {520}, {800}, {1_500}, {3_000}, {8_000}, {20_000},
+            {240, 310, 420, 275, 505, 360, 290, 450}, // short hitches back to back (chunk loading, bad PC)
+        };
+        for (long ping : new long[]{8, 60, 150}) {
+            for (boolean answersFirst : new boolean[]{true, false}) {
+                for (long[] lengths : cases) {
+                    // Each length 8 times in a row with little play between (the worst case for BlinkC/BlinkD).
+                    long every = Math.max(lengths[0], 505) + 900;
+                    Wire w = frozen(ping, answersFirst, 2_000, every, lengths, 8);
+                    LagChecks checks = w.run(2_000 + 8 * every + 3_000);
+                    for (CheckType t : blinks) {
+                        if (t == CheckType.FAKELAG_C && !answersFirst) {
+                            // FakeLagC relies on the vanilla order (a frame answers before its ticks).
+                            continue;
+                        }
+                        assertEquals(0, checks.failures(t), t.id() + " ping " + ping + " freeze " + lengths[0]
+                                + " ms" + (lengths.length > 1 ? " (varied)" : ""));
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    void aLowFrameRateWhileUnfocusedIsNotBlink() {
+        // A client capped to a few frames per second while tabbed out (Lunar/OptiFine "unfocused FPS"): every frame
+        // answers what it received, then catches up its ticks, at a steady interval.
+        for (long ping : new long[]{8, 60}) {
+            for (long frameMs : new long[]{210, 250, 333, 500, 900}) {
+                Wire w = frozen(ping, true, 2_000, frameMs, new long[]{frameMs}, (int) (20_000 / frameMs));
+                LagChecks checks = w.run(25_000);
+                for (CheckType t : new CheckType[]{CheckType.BLINK_A, CheckType.BLINK_B, CheckType.BLINK_C,
+                    CheckType.BLINK_D, CheckType.FAKELAG_C}) {
+                    assertEquals(0, checks.failures(t), t.id() + " ping " + ping + " frame " + frameMs + " ms");
+                }
+            }
+        }
+    }
 }
+
