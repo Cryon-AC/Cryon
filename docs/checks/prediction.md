@@ -5,8 +5,8 @@ and `core/.../check/prediction/PredictionChecks` (the check: ticks recorded on t
 main thread by `WallService` against `BukkitPredictionWorld`). Native 1.8.x clients only. No ban (`ban-vl: 0`) until
 live play has measured it.
 
-**Setback** (`mitigate: true`, since 2026-11-17; toggle per check in `/ac menu`, and globally with "Setback ved snyd" /
-`mitigation.setback`): every failure keeps the safe position (the last on-ground position the server saw with no
+**Setback** (`mitigate`, off by default until legit traces with blocks have measured the check; toggle per check in
+`/ac menu`, and globally with "Setback ved snyd" / `mitigation.setback`): every failure keeps the safe position (the last on-ground position the server saw with no
 movement failure in the last moment) from moving on, and a confirmed failure (buffer 3: two failures close together)
 teleports the player back to it. The teleport answer restarts the prediction there with zero motion, so a setback
 never leads to another. Ticks the prediction is unsure of (positions not sent, knockback that may not have arrived,
