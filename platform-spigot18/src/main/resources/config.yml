@@ -90,6 +90,19 @@ checks:
     mitigate: true
     ban-vl: 20
     ban-weight: 15
+  # KillAuraE: a 1.8.9 client drops every attack click while an item is in use, releases (C07) in a tick without
+  # attacks and sends item uses (C08) after the attacks of a tick. Fails an attack in the tick of a release, after a
+  # C08 in its tick, or while a sword block or bow draw from an earlier tick surely goes on (AutoBlock). Exact, no
+  # margin. New check: log and alert only (ban-vl 0). See docs/checks/killaura.md.
+  KillAuraE:  # attacked while blocking or using an item
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: true
+    ban-vl: 0
+    ban-weight: 0
   # Wall checks (see docs/checks/wall.md) judge every attack they can.
   WallA:  # attack through a solid wall: every line of sight to the target crosses full blocks (glass and leaves too)
     enabled: true
@@ -665,6 +678,35 @@ checks:
     mitigate: true
     ban-vl: 20
     ban-weight: 15
+  # BadPacketsC/D/E: exact rules of the 1.8.9 client (EntityPlayerSP.onUpdateWalkingPlayer, syncCurrentPlayItem).
+  # Each failure adds 2; `margin` is unused. New checks: log and alert only (ban-vl 0). See docs/checks/badpackets.md.
+  BadPacketsC:  # pitch beyond +-90, hotbar slot outside 0-8, or an attack on itself
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: true
+    ban-vl: 0
+    ban-weight: 0
+  BadPacketsD:  # rotation or held slot sent again unchanged (the client sends both only on a change)
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: true
+    ban-vl: 0
+    ban-weight: 0
+  BadPacketsE:  # 21+ movement packets in a row without a position (Freecam, C03-only packet modes)
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: true
+    ban-vl: 0
+    ban-weight: 0
 
 alerts:
   # Minimum time between two chat alerts for the same player and check; 0 = every failed attack is shown.

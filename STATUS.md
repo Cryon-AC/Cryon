@@ -19,6 +19,7 @@ legit-traces i corpus. *Mangler traces* = kun unit tests/simulator, eller cheat-
 | KillAuraA | #7, #9 | Merged | Mangler traces | Vape sender vanilla-rækkefølge; kun simulator. |
 | KillAuraB | #7, #9 | Merged | Testet | Vape to mål: 230/230 ticks. |
 | KillAuraD | #7, #9 | Merged | Mangler traces | Mangler trace af en aura der drejer kameraet. |
+| KillAuraE | (denne PR) | PR | Mangler traces | Slag mens sværd/bue er i brug, i samme tick som en release, eller efter en C08 i samme tick (AutoBlock). Eksakt 1.8.9-regel (runTick dropper klik mens et item bruges). 0 fejl på 103 corpus + 136 project-traces (570+ legit blockhits). Ingen AutoBlock-trace endnu. Alerts, ban-vl 0. |
 | WallA | #9 | Merged | Ikke testet | Traces har ingen blokke; kræver live-test. |
 | WallC | (denne PR) | PR | Testet | Sigtet gennem væg (oven på muren/nedefra): the owner's trace 272/272 med væggen genskabt (WallA tog de 69 andre af 341). Traces har ingen blokke, så corpus kan ikke afspille den. |
 | WallB | – | PR | Ikke testet | Slag gennem en anden spiller; corpus 0 fejl, ingen cheat-trace endnu. |
@@ -71,6 +72,9 @@ legit-traces i corpus. *Mangler traces* = kun unit tests/simulator, eller cheat-
 | PingSpoofB | #53 | Merged | Mangler traces | Keep-alive-svar med id serveren aldrig sendte/allerede fik svar på. 0 fejl i alle traces. |
 | BadPacketsA | #54 | Merged | Mangler traces | Egne transaktioner besvaret ude af rækkefølge, sprunget over eller aldrig sendt (eksakt, ingen timing). 0 fejl på 578.465 svar i alle 224 traces. Mangler cheat-traces, der dropper transaktions-svar. |
 | BadPacketsB | #61 | Merged | Mangler traces | Transaktion ubesvaret > 1000 ms over floor, mens klienten tickede jævnt ("transaction disabler"). 0 legit-fejl på alle traces (legit-maks 689 ms); Slinky Blink In 2,0 s fanges (11/10). Mangler disabler-traces. Fra 2026-11-09: grænse 10 s (falske flag ved langsom/tabsramt downlink); Slinky In tages af BacktrackB. |
+| BadPacketsC | (denne PR) | PR | Mangler traces | Pitch over ±90, slot uden for 0-8, slag på sig selv. Eksakt. 0 fejl på alle traces. Alerts, ban-vl 0. |
+| BadPacketsD | (denne PR) | PR | Mangler traces | Samme rotation eller samme slot sendt igen (klienten sender kun ændringer). Eksakt. 0 fejl på alle traces. Alerts, ban-vl 0. |
+| BadPacketsE | (denne PR) | PR | Mangler traces | 21+ bevægelsespakker i træk uden position (Freecam, C03-pakker). Eksakt. 0 fejl på alle traces. Alerts, ban-vl 0. |
 
 **Via-klienter (1.7 via ViaRewind, 1.9+ via ViaVersion):** får kun ReachA/B og HitboxA/B (bag `SteadyTickGate`).
 Alle andre checks springes over for dem. Foxtrotplayer-trace (1.9+, 2026-10-26): ReachA 213 flags. Mangler legit

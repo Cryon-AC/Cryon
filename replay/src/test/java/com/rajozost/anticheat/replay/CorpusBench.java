@@ -254,6 +254,9 @@ class CorpusBench {
         ctx.addTickListener(timer);
         ctx.addAttackListener(killAura);
         ctx.addTickListener(killAura);
+        ctx.addFlagListener(killAura);
+        ctx.addItemUseListener(killAura);
+        ctx.addPlaceListener(killAura);
         ctx.addTickListener(inventory);
         ctx.addTickListener(criticals);
         ctx.addAttackListener(criticals);
@@ -300,6 +303,7 @@ class CorpusBench {
         ctx.addKeepAliveListener(pingSpoof);
         ctx.addTransactionListener(badPackets);
         ctx.addTickListener(badPackets);
+        ctx.addFlagListener(badPackets);
     }
 
     private static byte[] readAll(InputStream in) throws IOException {

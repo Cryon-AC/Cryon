@@ -1195,6 +1195,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.KILLAURA_A, "Angrebspakker i en rækkefølge vanilla aldrig sender.");
         CHECK_TEXT.put(CheckType.KILLAURA_B, "To mål angrebet i samme tick.");
         CHECK_TEXT.put(CheckType.KILLAURA_D, "Kamp-rotation, der ikke er lavet af en mus.");
+        CHECK_TEXT.put(CheckType.KILLAURA_E, "Slog mens sværdet blokerede (AutoBlock) eller i samme tick som en blokering.");
         CHECK_TEXT.put(CheckType.WALL_A, "Angreb gennem en solid væg.");
         CHECK_TEXT.put(CheckType.WALL_B, "Angreb gennem en anden spiller.");
         CHECK_TEXT.put(CheckType.WALL_C, "Sigtet gennem en solid væg, selv om en lille del af målet kunne ses.");
@@ -1245,6 +1246,9 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.PINGSPOOF_A, "Svarede på en keep-alive efter en transaktion sendt senere.");
         CHECK_TEXT.put(CheckType.PINGSPOOF_B, "Svarede på en keep-alive, serveren aldrig sendte.");
         CHECK_TEXT.put(CheckType.BADPACKETS_A, "Sprang transaktioner over eller svarede på en, der aldrig blev sendt.");
+        CHECK_TEXT.put(CheckType.BADPACKETS_C, "Pitch over 90, hotbar-slot uden for 0-8 eller slag på sig selv.");
+        CHECK_TEXT.put(CheckType.BADPACKETS_D, "Sendte samme rotation eller samme hotbar-slot igen uændret.");
+        CHECK_TEXT.put(CheckType.BADPACKETS_E, "Over 20 bevægelsespakker i træk uden position (Freecam).");
         CHECK_TEXT.put(CheckType.BADPACKETS_B, "Lod en transaktion stå ubesvaret over et sekund, mens den blev ved med at ticke.");
     }
 

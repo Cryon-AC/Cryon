@@ -174,11 +174,13 @@ public final class CheckService implements ViolationSink {
      * No ban by default (alerts and violations.log only) until legit traces have measured them: FastPlaceA judges click
      * timing, which a very steady human clicker could match; Scaffold has not been measured on any trace yet; BlinkD
      * is new and judges short stalls, where lossy connections live (not live-tested yet); FakeLagC is new (not
-     * live-tested yet); KnockbackDisplaceC is new (not live-tested yet).
+     * live-tested yet); KnockbackDisplaceC is new (not live-tested yet); KillAuraE and BadPacketsC/D/E are new and
+     * exact, but no cheat trace has them yet and they are not live-tested.
      */
     private static final Set<CheckType> NO_BAN = EnumSet.of(CheckType.FASTPLACE_A, CheckType.SCAFFOLD_A,
             CheckType.SCAFFOLD_B, CheckType.SCAFFOLD_C, CheckType.BLINK_D, CheckType.FAKELAG_C,
-            CheckType.KNOCKBACK_DISPLACE_C);
+            CheckType.KNOCKBACK_DISPLACE_C, CheckType.KILLAURA_E, CheckType.BADPACKETS_C, CheckType.BADPACKETS_D,
+            CheckType.BADPACKETS_E);
 
     void load() {
         plugin.saveDefaultConfig();
@@ -676,6 +678,9 @@ public final class CheckService implements ViolationSink {
         session.setKillAuraChecks(killAura);
         session.context().addAttackListener(killAura);
         session.context().addTickListener(killAura);
+        session.context().addFlagListener(killAura);
+        session.context().addItemUseListener(killAura);
+        session.context().addPlaceListener(killAura);
         InventoryChecks inventory = new InventoryChecks(this::config, sink);
         session.setInventoryChecks(inventory);
         session.context().addTickListener(inventory);
@@ -769,6 +774,7 @@ public final class CheckService implements ViolationSink {
         session.setBadPacketsChecks(badPackets);
         session.context().addTransactionListener(badPackets);
         session.context().addTickListener(badPackets);
+        session.context().addFlagListener(badPackets);
     }
 
     // ---- violations (network threads) ------------------------------------------------------------------------------

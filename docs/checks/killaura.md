@@ -1,4 +1,4 @@
-# KillAuraA, KillAuraB, KillAuraD
+# KillAuraA, KillAuraB, KillAuraD, KillAuraE
 
 Kill aura picks targets and attacks them for the player: any player in range or chosen ones, several at once, through
 walls, without looking at them. Hits through walls are WallA's job (`docs/checks/wall.md`). Each check below judges one
@@ -12,6 +12,7 @@ only).
 | KillAuraA | an attack sits where a 1.8.9 client never puts one: no arm swing directly before it, after a sprint/sneak change of its own tick, or after its tick's flying packet ("post") | attack | 1 |
 | KillAuraB | two different players are attacked in one client tick | client tick with attacks | 1 |
 | KillAuraD | a stretch of a fight holds rotations that are not whole mouse steps of the player's own sensitivity, while the movement around it is | combat rotation (a failed stretch counts once) | mean offset, in steps |
+| KillAuraE | an attack while an item is in use, in the tick of a release, or after an item use in its tick (AutoBlock) | attack | 1 |
 
 KillAuraC (aim geometry) is not built: it overlaps HitboxA and does not separate the KillAura traces from the Hitboxes
 2x trace. That trace misses by up to 1.48 blocks of expansion and up to 135 degrees at 1.5-2 blocks, so aim geometry
@@ -90,6 +91,34 @@ Pitch is the main axis. Yaw is used only while its magnitude keeps float roundin
 unbounded; at 3,000,000 degrees one float ulp is 0.25 degrees). Pitch within 15 degrees of +-90 is not used, since a
 frame inside the tick may have been clamped.
 
+## KillAuraE: attacks while blocking (2026-11-17)
+
+`Minecraft.runTick` handles the mouse at the start of a tick. While an item is in use (sword block, bow, food) it
+sends `C07 RELEASE_USE_ITEM` if the use key is up and then **drops every attack click of that tick**. Otherwise it
+handles the attack clicks first (`clickMouse`: `C0A`, `C02`) and the use clicks after them (`rightClickMouse`: `C08`).
+So a 1.8.9 client never sends:
+
+- a release and an attack in the same tick (either order): the release tick drops the clicks;
+- a `C08` (item use or block click) before an attack in the same tick;
+- an attack while a sword block or bow draw from an earlier tick is still going.
+
+The last needs to know that the use is still going. It starts with a `C08` (face 255) whose item the server knows to
+be a sword or a bow (`traceItemUse`); food and potions also end without a packet when finished, so they are not
+judged. It ends with a release, a slot change, a drop, a window click (moving the stack in hand ends the use without a
+packet) or any server packet that may replace the stack in hand (`S2F`, `S30`, `S09`, death, respawn). The sword
+loses durability on every hit, so a hit is followed by an `S2F`: a block sent before the client processed such a
+packet (it answered no transaction written after it yet) is not judged either, because that packet ends it on the
+client. The sword block fix (`mitigation.sword-block-fix`) also ends blocks with an `S2F`.
+
+What it catches: "vanilla" AutoBlock (block and keep attacking), and "packet"/"interact" AutoBlock that releases,
+attacks and blocks again within one tick. An AutoBlock that releases a tick earlier and blocks after the attack is
+what a block-hitting human does and passes; it only looks like blocking.
+
+Measured: all 103 corpus traces and all 136 traces in `/mnt/project-files/traces` (legit block-hitting included:
+570+ attack-then-block ticks, 300+ uses with item records): **0 failures**. No trace with AutoBlock exists yet. Exact,
+so `margin` is unused; new check: alerts and `violations.log`, ban-vl 0, until a live or recorded AutoBlock confirms
+it. Unit tests: `AutoBlockTest`.
+
 ## Alerts, buffer and confirmation
 
 As for the other checks: every failed event is reported (staff alert with `anticheat.alerts`, a line in
@@ -99,11 +128,11 @@ confirmed. A and B fail with magnitude 1 (weight 2), so a second failure within 
 confirmed. D's weight grows with how far off the run's rotations were. `/ac info <player>` shows judged events,
 failures, confirmed violations, buffers and the learned mouse step.
 
-| Setting | KillAuraA | KillAuraB | KillAuraD |
-|---|---|---|---|
-| threshold | 2.5 | 2.5 | 2.5 |
-| decay (per pass) | 0.05 | 0.05 | 0.05 |
-| margin | not used | not used | 0.0 (fraction of a step a rotation may be off) |
+| Setting | KillAuraA | KillAuraB | KillAuraD | KillAuraE |
+|---|---|---|---|---|
+| threshold | 2.5 | 2.5 | 2.5 | 2.5 |
+| decay (per pass) | 0.05 | 0.05 | 0.05 | 0.05 |
+| margin | not used | not used | 0.0 (fraction of a step a rotation may be off) | not used |
 
 ## Measured (2026-10-20)
 
@@ -194,6 +223,6 @@ fighting.
 Studied for ideas only, no code copied. NoCheatPlus (GPLv3): `NoSwing`, the multi-target `Angle` heuristic, `Visible`
 (hits through blocks by ray tracing the server's world; WallA proves a wall instead and tracks what the client had).
 Hawk (GPLv3): `FightMulti` (several entities in one tick), `FightSynchronized` (attacks timed with movement packets) and
-occlusion checks. GrimAC (GPLv3): packet-order checks (`PacketOrder`, `Post`), `MultiInteract` (several entities in one
+occlusion checks. GrimAC (GPLv3): packet-order checks (`PacketOrder`, `Post`; the idea of an attack while using an item for KillAuraE), `MultiInteract` (several entities in one
 tick) and the aim processor's sensitivity estimate from the greatest common divisor of rotation changes, which KillAuraD
 replaces with a fit of the vanilla step formula over calm pitch changes only.

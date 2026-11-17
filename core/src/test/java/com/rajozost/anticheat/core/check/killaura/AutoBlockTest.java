@@ -1,0 +1,140 @@
+package com.rajozost.anticheat.core.check.killaura;
+
+import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.Violation;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** KillAuraE on hand-written packet sequences of a sword block-hitting player. */
+class AutoBlockTest {
+
+    private static final int TARGET = 7;
+
+    private final PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
+    private final List<Violation> raised = new ArrayList<>();
+    private final KillAuraChecks checks = new KillAuraChecks(CheckConfig::defaults, raised::add);
+    private long t = 10;
+    private short nextTransaction = -1;
+
+    AutoBlockTest() {
+        ctx.addAttackListener(checks);
+        ctx.addTickListener(checks);
+        ctx.addFlagListener(checks);
+        ctx.addItemUseListener(checks);
+        ctx.addPlaceListener(checks);
+        ctx.serverJoinGame(0, 1);
+        ctx.serverTransaction(2, 0, nextTransaction, false);
+        ctx.serverSpawnPlayer(2, TARGET, 80, 64 * 32, 16);
+        ctx.clientTransaction(3, 0, nextTransaction--, true);
+        tick();
+        tick();
+    }
+
+    private void tick() {
+        ctx.clientFlying(t++, true, 0.5, 64, 0.5, true, -90F, 0F, true);
+    }
+
+    private void attack() {
+        ctx.clientSwing(t++);
+        ctx.clientAttack(t++, TARGET);
+    }
+
+    private void block() {
+        ctx.traceItemUse(t++, ConnectionEvents.USE_BLOCK);
+        ctx.clientBlockPlace(t++, ConnectionEvents.PLACE_FACE_USE_ITEM);
+    }
+
+    private void release() {
+        ctx.clientDigging(t++, ConnectionEvents.DIG_RELEASE_USE_ITEM);
+    }
+
+    private long failures() {
+        return checks.failures(CheckType.KILLAURA_E);
+    }
+
+    @Test
+    void vanillaBlockHitsPass() {
+        for (int i = 0; i < 50; i++) {
+            attack();
+            block();      // attack, then block in the same tick
+            tick();
+            tick();
+            release();    // the release tick drops the clicks
+            tick();
+        }
+        assertEquals(0, failures(), raised.toString());
+        assertEquals(50, checks.judged(CheckType.KILLAURA_E));
+    }
+
+    @Test
+    void attackWhileBlockingFails() {
+        block();
+        tick();
+        attack();
+        tick();
+        attack();
+        tick();
+        assertEquals(2, failures());
+        assertTrue(raised.get(1).confirmed);
+    }
+
+    @Test
+    void releaseAttackBlockInOneTickFails() {
+        block();
+        tick();
+        release();
+        attack();
+        block();
+        tick();
+        assertEquals(1, failures());
+    }
+
+    @Test
+    void attackAfterUseInSameTickFails() {
+        block();
+        attack();
+        tick();
+        assertEquals(1, failures());
+    }
+
+    @Test
+    void serverReplacingTheSwordEndsTheBlock() {
+        block();
+        tick();
+        ctx.serverSetSlot(t++, 0, 36);  // durability update of the held sword (slot 0)
+        ctx.clientHeldItemChange(t++, 0);
+        tick();
+        attack();
+        tick();
+        assertEquals(0, failures());
+    }
+
+    @Test
+    void useRacingAServerEndIsNotJudged() {
+        ctx.serverSetSlot(t++, 0, 36);  // written before the block, processed by the client after it
+        block();
+        tick();
+        attack();
+        tick();
+        assertEquals(0, failures());
+    }
+
+    @Test
+    void foodIsNotJudged() {
+        ctx.traceItemUse(t++, ConnectionEvents.USE_CONSUME);
+        ctx.clientBlockPlace(t++, ConnectionEvents.PLACE_FACE_USE_ITEM);
+        tick();
+        attack();
+        tick();
+        assertEquals(0, failures());
+    }
+}

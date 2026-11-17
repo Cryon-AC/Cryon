@@ -137,6 +137,17 @@ public final class PlayerContext implements ConnectionEvents {
     private int nextUseKind = USE_UNKNOWN;
     /** Hotbar slot the client holds as of the last C09/S09 in wire order, or -1 before the first one. */
     private int heldSlot = -1;
+    /**
+     * The slot of the client's last {@code C09}, raw, as {@code PlayerControllerMP.currentPlayerItem} holds it, or -1
+     * while unknown (after a join, which traces also write mid-session).
+     */
+    private int lastSlotPacket = -1;
+    /** Valid during {@link FlagCause#HELD_ITEM} callbacks: the {@code C09} repeated the previous one. */
+    private boolean slotRepeated;
+    /** Valid during {@link FlagCause#HELD_ITEM} callbacks: the slot of that {@code C09}, raw (may be outside 0-8). */
+    private int slotPacket = -1;
+    /** Valid during {@link TickListener} callbacks: the tick-ending flying packet carried a rotation. */
+    private boolean tickHadLook;
     /** A C0A arrived since the previous flying packet. */
     private boolean swungThisTick;
 
@@ -326,6 +337,7 @@ public final class PlayerContext implements ConnectionEvents {
             // The flying packet proves the camera is back on the player; the span since the previous one may have
             // been spent looking through another entity if such a camera packet was not certainly processed then.
             cameraAwayThisTick = cameraAwaySeq != Long.MIN_VALUE && cameraAwaySeq >= ackedAtLastTick;
+            tickHadLook = hasLook;
             resolveAttacks(hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch());
             entities.tick(latency.ackedSequence());
         }
@@ -606,6 +618,9 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void serverJoinGame(long nanos, int entityId) {
         selfEntityId = entityId;
+        // handleJoinGame makes a new PlayerControllerMP (currentPlayerItem 0), but traces and late registrations see a
+        // join written mid-session: the controller's slot is unknown until the next C09.
+        lastSlotPacket = -1;
         deathSeq = -1;
         deathRespawnSeq = -1;
         cameraEntityId = -1;
@@ -786,6 +801,10 @@ public final class PlayerContext implements ConnectionEvents {
     public void clientHeldItemChange(long nanos, int slot) {
         // The same slot again keeps the stack in hand, and with it the server's item use.
         boolean changed = heldSlot < 0 || slot != heldSlot;
+        // syncCurrentPlayItem sends C09 only when the slot differs from the last one it sent.
+        slotRepeated = lastSlotPacket >= 0 && slot == lastSlotPacket;
+        slotPacket = slot;
+        lastSlotPacket = slot;
         if (slot >= 0 && slot <= 8) {
             heldSlot = slot;
         }
@@ -878,6 +897,28 @@ public final class PlayerContext implements ConnectionEvents {
     /** The hotbar slot (0-8) the client holds in wire order, or -1 before the first slot change was seen. */
     public int heldSlot() {
         return heldSlot;
+    }
+
+    /**
+     * Valid during {@link FlagCause#HELD_ITEM} callbacks: the {@code C09} names the slot the client's last {@code C09}
+     * named. {@code PlayerControllerMP.syncCurrentPlayItem} sends one only when the slot changed (a server {@code S09}
+     * changes the client's slot, not the controller's, so its echo is a change too).
+     */
+    public boolean slotRepeated() {
+        return slotRepeated;
+    }
+
+    /** Valid during {@link FlagCause#HELD_ITEM} callbacks: the raw slot of that {@code C09}. */
+    public int slotPacket() {
+        return slotPacket;
+    }
+
+    /**
+     * Valid during {@link TickListener} callbacks: the tick-ending flying packet carried a rotation ({@code C05} or
+     * {@code C06}); {@code self().yaw()}/{@code pitch()} are then its values. Teleport answers are not ticks.
+     */
+    public boolean tickHadLook() {
+        return tickHadLook;
     }
 
     public UUID uuid() {

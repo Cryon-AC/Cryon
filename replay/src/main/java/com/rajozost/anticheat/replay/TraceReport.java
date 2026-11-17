@@ -75,6 +75,9 @@ public final class TraceReport {
             });
             ctx.addAttackListener(killAura);
             ctx.addTickListener(killAura);
+            ctx.addFlagListener(killAura);
+            ctx.addItemUseListener(killAura);
+            ctx.addPlaceListener(killAura);
             AutoClickerChecks clicker = new AutoClickerChecks(CheckConfig::defaults, v -> {
                 if (listAttacks) {
                     System.out.println("  VIOLATION " + v);

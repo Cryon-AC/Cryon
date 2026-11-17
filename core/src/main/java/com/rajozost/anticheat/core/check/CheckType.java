@@ -23,6 +23,11 @@ public enum CheckType {
     KILLAURA_B("KillAura", "B", "two targets attacked in one tick"),
     /** Rotations in combat that are not whole mouse steps, while the player's other rotations are. */
     KILLAURA_D("KillAura", "D", "combat rotation not made by a mouse"),
+    /**
+     * An attack in a tick that began with an item in use (sword block, bow), or in the tick of a release or after an
+     * item use: {@code Minecraft.runTick} drops every attack click while an item is in use (AutoBlock).
+     */
+    KILLAURA_E("KillAura", "E", "attacked while blocking or using an item"),
     /** Every part of the target box is hidden behind a layer of full blocks from every possible eye point. */
     WALL_A("Wall", "A", "attack through a solid wall"),
     /** Every line of sight from every possible eye point to the target enters another player's box first. */
@@ -117,7 +122,13 @@ public enum CheckType {
     /** An own transaction answer a vanilla client never gives: pending ones skipped, or one never sent or answered. */
     BADPACKETS_A("BadPackets", "A", "transaction answered out of order or never sent"),
     /** An own transaction left unanswered for over a second beyond the fastest round trip while ticks kept coming. */
-    BADPACKETS_B("BadPackets", "B", "transaction left unanswered while the client kept ticking");
+    BADPACKETS_B("BadPackets", "B", "transaction left unanswered while the client kept ticking"),
+    /** A pitch beyond +-90, a hotbar slot outside 0-8 or an attack on itself: values a 1.8.9 client cannot send. */
+    BADPACKETS_C("BadPackets", "C", "pitch, slot or attack target a client cannot send"),
+    /** A rotation or held-item slot sent again unchanged; the 1.8.9 client sends both only when they change. */
+    BADPACKETS_D("BadPackets", "D", "rotation or held slot sent again unchanged"),
+    /** 21+ movement packets in a row without a position; the 1.8.9 client sends one at least every 20 ticks. */
+    BADPACKETS_E("BadPackets", "E", "movement packets without a position for over 20 ticks");
 
     private final String family;
     private final String letter;

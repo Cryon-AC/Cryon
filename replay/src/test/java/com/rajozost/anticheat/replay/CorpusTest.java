@@ -179,6 +179,9 @@ class CorpusTest {
             ctx.addTickListener(timer);
             ctx.addAttackListener(killAura);
             ctx.addTickListener(killAura);
+            ctx.addFlagListener(killAura);
+            ctx.addItemUseListener(killAura);
+            ctx.addPlaceListener(killAura);
             ctx.addAttackListener(lag);
             ctx.addTickListener(lag);
             ctx.addTransactionListener(lag);
@@ -222,6 +225,7 @@ class CorpusTest {
             ctx.addKeepAliveListener(pingSpoof);
             ctx.addTransactionListener(badPackets);
             ctx.addTickListener(badPackets);
+            ctx.addFlagListener(badPackets);
             ctx.addMotionListener(fly);
             ctx.addTickListener((p, nanos) -> fly.drain(plainOpenAir));
             reader.replay(new ConnectionEventsTee(ctx, new NoOpConnectionEvents() {
@@ -343,6 +347,11 @@ class CorpusTest {
         assertEquals(0, fastPlace.failures(CheckType.FASTPLACE_B), "FastPlaceB failed a trace without Scaffold");
         // No trace dropped or made up transaction answers, and the order is exact.
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_A), "BadPacketsA failed a trace");
+        // Exact client rules no corpus trace breaks (no AutoBlock, Freecam or packet-repeating cheat recorded).
+        assertEquals(0, badPackets.failures(CheckType.BADPACKETS_C), "BadPacketsC failed a trace");
+        assertEquals(0, badPackets.failures(CheckType.BADPACKETS_D), "BadPacketsD failed a trace");
+        assertEquals(0, badPackets.failures(CheckType.BADPACKETS_E), "BadPacketsE failed a trace");
+        assertEquals(0, killAura.failures(CheckType.KILLAURA_E), "KillAuraE failed a trace");
         if (!expected.contains("Timer")) {
             assertEquals(0, timer.failedTicks(CheckType.TIMER_A), "TimerA failed a tick without timer");
             assertEquals(0, timer.failedTicks(CheckType.TIMER_B), "TimerB failed a tick without timer");

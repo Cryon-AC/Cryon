@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.check.killaura;
 
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CameraWatch;
 import com.rajozost.anticheat.core.check.CheckConfig;
@@ -34,21 +35,35 @@ import java.util.function.Supplier;
  * Two different players attacked between the same two flying packets, with no transaction or teleport answer between
  * the attacks (same frame), fail.
  *
+ * <h2>KillAuraE</h2>
+ * {@code Minecraft.runTick} handles clicks at the start of a tick: while an item is in use it may release it
+ * ({@code C07 RELEASE_USE_ITEM}) and drops every attack click of that tick; otherwise it handles the attack clicks
+ * first and the use clicks ({@code C08}) after them. So an attack fails if a release came in its tick (before or after
+ * it), a {@code C08} came before it in its tick, or a sword block or bow draw started in an earlier tick is surely still
+ * going: no release, slot change or drop since, no window click, and no server packet that may have replaced the stack
+ * in hand ({@code S2F}, {@code S30}, {@code S09}, death; also one the client may have processed only after it sent the
+ * use). Food and potions end without a packet and are not judged (AutoBlock).
+ *
  * <p>Not judged: a span between two flying packets that may hold several ticks, because the client's camera may have
  * been on another entity ({@link CameraWatch}; no flying packets then), or attacks while the client may have been in
  * spectator mode at either end of the span.
  */
-public final class KillAuraChecks implements AttackListener, PlayerContext.TickListener {
+public final class KillAuraChecks implements AttackListener, PlayerContext.TickListener,
+        PlayerContext.FlagListener, PlayerContext.ItemUseListener, PlayerContext.PlaceListener {
 
     private static final int MAX_TICK_ATTACKS = 16;
     private static final int NO_SWING = 1;
     private static final int AFTER_ACTION = 2;
     private static final int POST = 4;
+    private static final int E_RELEASE = 1;
+    private static final int E_AFTER_USE = 2;
+    private static final int E_USING = 4;
 
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
     private final SubCheck order = new SubCheck(CheckType.KILLAURA_A);
     private final SubCheck multi = new SubCheck(CheckType.KILLAURA_B);
+    private final SubCheck blocking = new SubCheck(CheckType.KILLAURA_E);
     private final RotationCheck rotation = new RotationCheck();
     private final CameraWatch camera;
 
@@ -66,6 +81,19 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
 
     private long judgedAttacks;
     private long judgedTicks;
+
+    // KillAuraE, in arrival order within the current tick.
+    private long tickIndex;
+    private int useKind = ConnectionEvents.USE_NONE;
+    private long useTick;
+    /** Transaction written before the last server packet that may end the client's item use. */
+    private long serverEndSeq = Long.MIN_VALUE;
+    private boolean releaseThisTick;
+    private boolean useThisTick;
+    private int eCount;
+    private final int[] eFlags = new int[MAX_TICK_ATTACKS];
+    private final int[] eTargets = new int[MAX_TICK_ATTACKS];
+    private long judgedUseAttacks;
 
     /** For a client whose camera is never moved (replays: traces do not record camera packets). */
     public KillAuraChecks(Supplier<CheckConfig> config, ViolationSink sink) {
@@ -103,6 +131,55 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     }
 
     @Override
+    public void onFlagPacket(PlayerContext player, PlayerContext.FlagCause cause, int target) {
+        if (cause == PlayerContext.FlagCause.RELEASE_ITEM) {
+            releaseThisTick = true;
+            for (int i = 0; i < eCount; i++) {
+                eFlags[i] |= E_RELEASE;
+            }
+        } else if (cause == PlayerContext.FlagCause.ATTACK && eCount < MAX_TICK_ATTACKS) {
+            int flags = 0;
+            if (releaseThisTick) {
+                flags |= E_RELEASE;
+            }
+            if (useThisTick) {
+                flags |= E_AFTER_USE;
+            }
+            if (useKind != ConnectionEvents.USE_NONE && useTick < tickIndex && player.windowClicksThisTick() == 0) {
+                flags |= E_USING;
+            }
+            eTargets[eCount] = target;
+            eFlags[eCount++] = flags;
+        }
+    }
+
+    @Override
+    public void onItemUse(PlayerContext player, int kind) {
+        useThisTick = true;
+        boolean judged = kind == ConnectionEvents.USE_BLOCK || kind == ConnectionEvents.USE_BOW;
+        // Sent before the client processed a server packet that ends the use: that packet ends this one.
+        useKind = judged && player.latency().ackedSequence() > serverEndSeq ? kind : ConnectionEvents.USE_NONE;
+        useTick = tickIndex;
+    }
+
+    @Override
+    public void onItemUseEnd(PlayerContext player, boolean fromServer) {
+        useKind = ConnectionEvents.USE_NONE;
+        if (fromServer) {
+            serverEndSeq = player.latency().sentSequence();
+        }
+    }
+
+    @Override
+    public void onBlockPlace(PlayerContext player, int face, long nanos) {
+        useThisTick = true;
+    }
+
+    @Override
+    public void onPlaceTarget(PlayerContext player, int x, int y, int z, int cursorX, int cursorY, int cursorZ) {
+    }
+
+    @Override
     public void onClientTick(PlayerContext player, long nanos) {
         CheckConfig cfg = config.get();
         boolean spectator = player.gameMode().possibly(GameModeTracker.SPECTATOR);
@@ -114,6 +191,17 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
             judgeOrder(player, cfg.get(CheckType.KILLAURA_A), forced);
             judgeTargets(player, cfg.get(CheckType.KILLAURA_B), forced);
         }
+        if (eCount > 0 && !unknown) {
+            judgeBlocking(player, cfg.get(CheckType.KILLAURA_E));
+        }
+        if (player.windowClicksThisTick() > 0) {
+            // A click in a window may move the stack in hand away, which ends the use without a packet.
+            useKind = ConnectionEvents.USE_NONE;
+        }
+        eCount = 0;
+        releaseThisTick = false;
+        useThisTick = false;
+        tickIndex++;
         rotation.onTick(player, cfg, sink, count > 0, unknown, forced);
         count = 0;
     }
@@ -147,6 +235,24 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         }
     }
 
+    private void judgeBlocking(PlayerContext player, CheckSettings s) {
+        if (!s.enabled) {
+            return;
+        }
+        for (int i = 0; i < eCount; i++) {
+            int flags = eFlags[i];
+            judgedUseAttacks++;
+            if (flags == 0) {
+                blocking.pass(s);
+                continue;
+            }
+            String detail = "attack #" + eTargets[i] + ((flags & E_RELEASE) != 0 ? " in the tick of an item release"
+                    : (flags & E_AFTER_USE) != 0 ? " after an item use in the same tick"
+                    : useKind == ConnectionEvents.USE_BOW ? " while drawing a bow" : " while blocking with a sword");
+            blocking.fail(player, s, sink, 1.0D, detail);
+        }
+    }
+
     private void judgeTargets(PlayerContext player, CheckSettings s, boolean forced) {
         if (!s.enabled || forced) {
             return;
@@ -173,14 +279,17 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
                 return multi;
             case KILLAURA_D:
                 return rotation.check();
+            case KILLAURA_E:
+                return blocking;
             default:
                 throw new IllegalArgumentException(type.id() + " is not judged by KillAuraChecks");
         }
     }
 
-    /** True for the checks this class judges (KillAuraA, B and D). */
+    /** True for the checks this class judges (KillAuraA, B, D and E). */
     public static boolean judges(CheckType type) {
-        return type == CheckType.KILLAURA_A || type == CheckType.KILLAURA_B || type == CheckType.KILLAURA_D;
+        return type == CheckType.KILLAURA_A || type == CheckType.KILLAURA_B || type == CheckType.KILLAURA_D
+                || type == CheckType.KILLAURA_E;
     }
 
     public double buffer(CheckType type) {
@@ -213,6 +322,8 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
                 return judgedTicks;
             case KILLAURA_D:
                 return rotation.judgedRotations();
+            case KILLAURA_E:
+                return judgedUseAttacks;
             default:
                 throw new IllegalArgumentException(type.id() + " is not judged by KillAuraChecks");
         }
