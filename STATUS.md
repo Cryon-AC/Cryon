@@ -19,6 +19,7 @@ legit-traces i corpus. *Mangler traces* = kun unit tests/simulator, eller cheat-
 | KillAuraA | #7, #9 | Merged | Mangler traces | Vape sender vanilla-rækkefølge; kun simulator. |
 | KillAuraB | #7, #9 | Merged | Testet | Vape to mål: 230/230 ticks. |
 | KillAuraD | #7, #9 | Merged | Mangler traces | Mangler trace af en aura der drejer kameraet. |
+| KillAuraE | (denne PR) | PR | Mangler traces | Slag mens sværd/bue er i brug, i samme tick som en release, eller efter en C08 i samme tick (AutoBlock). Eksakt 1.8.9-regel (runTick dropper klik mens et item bruges). 0 fejl på 103 corpus + 136 project-traces (570+ legit blockhits). Ingen AutoBlock-trace endnu. Alerts, ban-vl 0. |
 | WallA | #9 | Merged | Ikke testet | Traces har ingen blokke; kræver live-test. |
 | WallC | (denne PR) | PR | Testet | Sigtet gennem væg (oven på muren/nedefra): the owner's trace 272/272 med væggen genskabt (WallA tog de 69 andre af 341). Traces har ingen blokke, så corpus kan ikke afspille den. |
 | WallB | – | PR | Ikke testet | Slag gennem en anden spiller; corpus 0 fejl, ingen cheat-trace endnu. |
@@ -51,9 +52,9 @@ legit-traces i corpus. *Mangler traces* = kun unit tests/simulator, eller cheat-
 | NoSlowA | #26 | Merged | Delvist testet | NoSlow/NoItemRelease fanget i Slinky-traces (953/713 flags). Bue med slotskift rettet (legit bue-trace i corpus, 0 fejl); mangler legit sværd- og mad-traces med item-records. |
 | KnockbackDelayA | #25, #39 | Merged | Testet | Strict (21 ms): alle 6 Slinky/Vape KB-delay-traces bekræftet, også Slinky 25 ms; 0 fejl på 43 legit-traces. |
 | KnockbackDelayB | #27, #39 | Merged | Testet | Strict (8 ms, 4 af 10): alle 6 KB-delay-traces bekræftet; 0 fejl på 43 legit-traces. |
-| KnockbackDisplaceA | #25, #39 | Merged | Mangler traces | 0 fejl på 14.066 corpus-hits (legit max 37,7°, grænse 38°); kun simulator for cheat. Kun log som standard (falske flags på legit hitflick). |
-| KnockbackDisplaceB | #30, #39 | Merged | Testet | Vape HitFlick (holdt flick 2-5 ticks): 4 traces, 29-51 fejl hver; 0 fejl på legit inkl. legit hitflick (delta002). Kun log som standard (falske flags på legit hitflick). |
-| KnockbackDisplaceC | (denne PR) | PR | Testet | Flick som ikke er hele musetrin (GCD): en hånd drejer kun i hele trin, Vape lægger sin vinkel oveni. Vape HitFlick 90/delay200/blink/180: 28/35/15/24 bekræftet. 0 på alle 132 andre traces inkl. legit hitflick. Alerts til, ban-vl 0. Omgås af en klient med GCD-fix. |
+| KnockbackDisplaceA | #25, #39 | Merged | Mangler traces | 0 fejl på 14.066 corpus-hits (legit max 37,7°, grænse 38°); kun simulator for cheat. Kun log som standard (falske flags på legit hitflick). Slået fra som standard fra 2026-11-17. |
+| KnockbackDisplaceB | #30, #39 | Merged | Testet | Vape HitFlick (holdt flick 2-5 ticks): 4 traces, 29-51 fejl hver; 0 fejl på legit inkl. legit hitflick (delta002). Kun log som standard (falske flags på legit hitflick). Slået fra som standard fra 2026-11-17. |
+| KnockbackDisplaceC | (denne PR) | PR | Testet | Flick som ikke er hele musetrin (GCD): en hånd drejer kun i hele trin, Vape lægger sin vinkel oveni. Vape HitFlick 90/delay200/blink/180: 28/35/15/24 bekræftet. 0 på alle 132 andre traces inkl. legit hitflick. Alerts til, ban-vl 0. Omgås af en klient med GCD-fix. Slået fra som standard fra 2026-11-17. |
 | FastBreakA | #29 | Merged | Testet | FastMine 2.0/0, 1.2/250, 1.0/0, 1.0/150, 1.5/100 Eff V fanges; 0 fejl på 203 legit-brud (værktøjer, Haste, Clumsy). Strict standard: margin 0, threshold 2.05, decay 0.1. |
 | FastPlaceA | #70 | Merged | Mangler traces | Blokklik præcis 1 tick fra hinanden 8 gange i træk (holdt knap: hvert 4. tick). Delay 1-3 dømmes ikke (en stabil klikker giver det samme). 0 fejl i corpus; legit venstreklik når max 6 i træk. Ban-vl 0. Mangler legit bridging- og FastPlace-traces. |
 | FastPlaceB | #70 | Merged | Mangler traces | To blokklik i samme tick på forskellige blokke/sider/punkter (én pick pr. tick). Eksakt. 0 fejl i corpus. Mangler Scaffold-traces. |
@@ -73,6 +74,9 @@ legit-traces i corpus. *Mangler traces* = kun unit tests/simulator, eller cheat-
 | PingSpoofB | #53 | Merged | Mangler traces | Keep-alive-svar med id serveren aldrig sendte/allerede fik svar på. 0 fejl i alle traces. |
 | BadPacketsA | #54 | Merged | Mangler traces | Egne transaktioner besvaret ude af rækkefølge, sprunget over eller aldrig sendt (eksakt, ingen timing). 0 fejl på 578.465 svar i alle 224 traces. Mangler cheat-traces, der dropper transaktions-svar. |
 | BadPacketsB | #61 | Merged | Mangler traces | Transaktion ubesvaret > 1000 ms over floor, mens klienten tickede jævnt ("transaction disabler"). 0 legit-fejl på alle traces (legit-maks 689 ms); Slinky Blink In 2,0 s fanges (11/10). Mangler disabler-traces. Fra 2026-11-09: grænse 10 s (falske flag ved langsom/tabsramt downlink); Slinky In tages af BacktrackB. |
+| BadPacketsC | (denne PR) | PR | Mangler traces | Pitch over ±90, slot uden for 0-8, slag på sig selv. Eksakt. 0 fejl på alle traces. Alerts, ban-vl 0. |
+| BadPacketsD | (denne PR) | PR | Mangler traces | Samme rotation eller samme slot sendt igen (klienten sender kun ændringer). Eksakt. 0 fejl på alle traces. Alerts, ban-vl 0. |
+| BadPacketsE | (denne PR) | PR | Mangler traces | 21+ bevægelsespakker i træk uden position (Freecam, C03-pakker). Eksakt. 0 fejl på alle traces. Alerts, ban-vl 0. |
 
 **Via-klienter (1.7 via ViaRewind, 1.9+ via ViaVersion):** får kun ReachA/B og HitboxA/B (bag `SteadyTickGate`).
 Alle andre checks springes over for dem. Foxtrotplayer-trace (1.9+, 2026-10-26): ReachA 213 flags. Mangler legit
@@ -86,9 +90,11 @@ Ikke checks, men i `main`:
 | `/ac menu` | #3, #5 | Merged | Live-testet |
 | Sværd-block-fix | #20 | Merged | Mangler traces |
 | Annullér lag-slag (`mitigation.cancel-lagged-hits`, standard fra) | #55 | Merged | Replay: 0 legit-slag droppet i 224 traces; 5-385 slag droppet pr. Backtrack/FakeLag/LagRange-trace. Mangler live-test |
+| CPS-grænse for slag (`mitigation.cps-cap`, standard fra, grænse 17) med chatbesked | (denne PR) | PR | Unit-tests; mangler live-test |
 | Auto-ban (ban-VL pr. check, standard fra), annullér slag og setback ved bekræftet snyd (standard til) | (denne PR) | PR | Kun bekræftede overtrædelser; corpus: 0 bekræftede på legit. Mangler live-test |
 | Violation-historik + `/ac lookup <spiller>` og Spillere-side i menuen (også offline) | (denne PR) | PR | Unit-tests; mangler live-test |
 | Auto-ban simpel (ban-VL pr. check, bekræftede eller alle flags) og avanceret (point pr. check, halveringstid, kombinations-bonus), tempban-eskalering, huskes på tværs af rejoins | (denne PR) | PR | Unit-tests (`BanTrackerTest`); mangler live-test |
+| Snyd-vurdering pr. spiller (0-100 %, alvor pr. flag, timer-hastighed, lag-kontekst) i alerts, `/ac info`, `/ac lookup` | (denne PR) | PR | Corpus: 0 % på alle legit, 58-100 % på cheats; timer-hastighed ±0,04x. Mangler live-test |
 | ClaudeConfig-preset (`/ac preset ClaudeConfig`, menu) | (denne PR) | PR | Hele corpus afspilles også under ClaudeConfig: 0 legit-fejl, alle cheats rejst. Mangler live-test |
 
 Ikke startet (fra trace-listen, del B): Jesus, Spider, FastLadder, FastEat/FastBow, AutoArmor/ChestStealer.

@@ -65,6 +65,54 @@ class HistoryStoreTest {
     }
 
     @Test
+    void keepsCheatRatingAndNote() throws IOException {
+        HistoryStore store = new HistoryStore(dir);
+        store.load(new ArrayList<>());
+        store.record(reach(1, false, 0.21), 1000L, "høj, stabil, 40%", 40);
+        store.record(reach(2, true, 0.47), 2000L, "høj, stabil, 91%", 91);
+        store.record(reach(3, false, 0.01), 3000L, "grænse, lagger nu, 88%", 88);
+        store.flush(3000L, 0L);
+        HistoryStore restarted = new HistoryStore(dir);
+        restarted.load(new ArrayList<>());
+        PlayerHistory h = restarted.find(ALICE);
+        assertEquals(91, h.peakRating());
+        assertEquals(2000L, h.peakRatingMillis());
+        assertEquals(88, h.lastRating());
+        assertEquals("[grænse, lagger nu, 88%] ray 3.010 > 3.0", h.recent().get(0).detail);
+    }
+
+    @Test
+    void readsVersionOneFiles() throws IOException {
+        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+        java.io.DataOutputStream out = new java.io.DataOutputStream(bytes);
+        out.writeInt(PlayerHistory.MAGIC);
+        out.writeByte(1);
+        out.writeLong(ALICE.getMostSignificantBits());
+        out.writeLong(ALICE.getLeastSignificantBits());
+        out.writeUTF("Alice");
+        out.writeLong(1000L);
+        out.writeLong(1000L);
+        out.writeLong(1L);
+        out.writeLong(0L);
+        out.writeInt(0);
+        out.writeShort(0);
+        out.writeShort(1);
+        out.writeLong(1000L);
+        out.writeUTF("ReachA");
+        out.writeInt(1);
+        out.writeBoolean(false);
+        out.writeFloat(0.2f);
+        out.writeInt(50);
+        out.writeUTF("old");
+        out.flush();
+        PlayerHistory h = PlayerHistory.read(new java.io.DataInputStream(
+                new java.io.ByteArrayInputStream(bytes.toByteArray())));
+        assertEquals("Alice", h.name());
+        assertEquals(1, h.recent().size());
+        assertEquals(0, h.peakRating());
+    }
+
+    @Test
     void keepsOnlyTheNewestEntries() throws IOException {
         HistoryStore store = new HistoryStore(dir);
         store.load(new ArrayList<>());

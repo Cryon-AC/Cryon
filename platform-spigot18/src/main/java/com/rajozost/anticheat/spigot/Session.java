@@ -116,6 +116,10 @@ public final class Session {
     private final AtomicIntegerArray confirmedVl = new AtomicIntegerArray(CheckType.values().length);
     private volatile long cancelHitsUntil = Long.MIN_VALUE;
     private final AtomicInteger mitigatedAttacks = new AtomicInteger();
+    private final AtomicInteger cpsCappedAttacks = new AtomicInteger();
+    /** Network thread only: when the player was last told about the CPS cap. */
+    private long cpsMessageNanos;
+    private boolean cpsMessageSent;
     private volatile long lastMoveFailNanos = Long.MIN_VALUE;
     private final AtomicBoolean setbackPending = new AtomicBoolean();
     private final AtomicInteger setbacks = new AtomicInteger();
@@ -179,6 +183,25 @@ public final class Session {
 
     boolean hitsCancelled(long now) {
         return now < cancelHitsUntil;
+    }
+
+    void countCpsCappedAttack() {
+        cpsCappedAttacks.incrementAndGet();
+    }
+
+    /** Attacks dropped by the CPS cap. */
+    public int cpsCappedAttacks() {
+        return cpsCappedAttacks.get();
+    }
+
+    /** Network thread: true (and resets the timer) if the CPS-cap message was not sent in the last {@code every}. */
+    boolean cpsMessageDue(long now, long every) {
+        if (cpsMessageSent && now - cpsMessageNanos < every) {
+            return false;
+        }
+        cpsMessageSent = true;
+        cpsMessageNanos = now;
+        return true;
     }
 
     void countMitigatedAttack() {

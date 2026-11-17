@@ -297,6 +297,18 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         return maxOneTick;
     }
 
+    /**
+     * Network thread, between two client ticks: clicks in the last second of client time, i.e. the last
+     * {@code STEP_TICKS - 1} ended ticks plus {@code current}, the clicks of the tick still open. Used by the CPS cap.
+     */
+    public int clicksLastSecond(int current) {
+        int ended = secondClicks;
+        if (ticks >= STEP_TICKS) {
+            ended -= window[(int) ((ticks - STEP_TICKS) % WINDOW_TICKS)];
+        }
+        return ended + current;
+    }
+
     /** Highest average rate over a judged window (clicks per second). */
     public double maxWindowCps() {
         return maxWindowCps;

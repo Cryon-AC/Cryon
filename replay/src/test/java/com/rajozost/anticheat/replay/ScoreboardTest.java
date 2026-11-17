@@ -162,6 +162,9 @@ class ScoreboardTest {
             ctx.addTickListener(timer);
             ctx.addAttackListener(killAura);
             ctx.addTickListener(killAura);
+            ctx.addFlagListener(killAura);
+            ctx.addItemUseListener(killAura);
+            ctx.addPlaceListener(killAura);
             ctx.addAttackListener(lag);
             ctx.addTickListener(lag);
             ctx.addTransactionListener(lag);
@@ -201,6 +204,7 @@ class ScoreboardTest {
             ctx.addKeepAliveListener(pingSpoof);
             ctx.addTransactionListener(badPackets);
             ctx.addTickListener(badPackets);
+            ctx.addFlagListener(badPackets);
             ctx.addMotionListener(fly);
             ctx.addTickListener((p, nanos) -> fly.drain(plainOpenAir));
             ConnectionEvents clock = (ConnectionEvents) Proxy.newProxyInstance(ConnectionEvents.class.getClassLoader(),

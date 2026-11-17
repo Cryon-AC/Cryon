@@ -7,11 +7,13 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
+import com.rajozost.anticheat.core.self.GameModeTracker;
 
 import java.util.function.Supplier;
 
 /**
- * BadPacketsA and BadPacketsB: the answers to the anti-cheat's own transactions are not what a 1.8.9 client gives. See
+ * BadPacketsA and BadPacketsB: the answers to the anti-cheat's own transactions are not what a 1.8.9 client gives.
+ * BadPacketsC, D and E: movement, slot and attack packets a 1.8.9 client never sends. See
  * {@code docs/checks/badpackets.md}.
  *
  * <p>The 1.8.9 client answers every {@code S32} for window 0 that is not accepted, in a game frame, in the order it
@@ -29,10 +31,39 @@ import java.util.function.Supplier;
  *       Backtrack/Blink-In hold of 10 s or more). Fails once per unanswered transaction; a failure adds
  *       {@code 1 + min(1, excess / 2 s)}, each tick removes {@code decay}.</li>
  * </ul>
- * Not judged after pending transactions had to be dropped ({@link LatencyTracker#hasOverflowed()}). O(1) per answer
- * and per tick (the round-trip scan only runs once the age is already over the limit); allocates only when it reports.
+ * Not judged after pending transactions had to be dropped ({@link LatencyTracker#hasOverflowed()}).
+ *
+ * <p>C, D and E are exact rules from {@code EntityPlayerSP.onUpdateWalkingPlayer} and
+ * {@code PlayerControllerMP.syncCurrentPlayItem}, judged on tick-ending flying packets (teleport answers are sent
+ * from the packet handler and follow none of them):
+ * <ul>
+ *   <li><b>BadPacketsC</b>, a value the client cannot hold: a pitch beyond +-90 (the mouse clamps it; only a server
+ *       teleport can set one, so a pitch already out of range is not judged until it is back), a {@code C09} slot
+ *       outside 0-8, or an attack on its own entity (the mouse-over never returns the camera entity; not judged
+ *       while the camera may be another entity or spectator mode is possible).</li>
+ *   <li><b>BadPacketsD</b>, a repeat: a {@code C05}/{@code C06} rotation equal to the last one sent (the client sends
+ *       a rotation only when it differs from {@code lastReportedYaw/Pitch}), or a {@code C09} to the slot of the last
+ *       {@code C09}. Not judged while riding (a {@code C06} every tick) or in a tick where a teleport or respawn may
+ *       have applied (a new player entity reports from 0/0).</li>
+ *   <li><b>BadPacketsE</b>, {@value #MAX_NO_POSITION_TICKS}+ tick-ending flying packets in a row without a position:
+ *       {@code positionUpdateTicks >= 20} forces one (Freecam and packet modes that send only {@code C03}). Not
+ *       judged while riding; a teleport or respawn restarts the count.</li>
+ * </ul>
+ * Each failure adds 2 (threshold 2.5: the second one within 10 judged packets is confirmed). O(1) per answer and per
+ * tick (the round-trip scan only runs once the age is already over the limit); allocates only when it reports.
  */
-public final class BadPacketsChecks implements PlayerContext.TransactionListener, PlayerContext.TickListener {
+public final class BadPacketsChecks implements PlayerContext.TransactionListener, PlayerContext.TickListener,
+        PlayerContext.FlagListener {
+
+    /** BadPacketsE: {@code positionUpdateTicks >= 20} sends a position, so at most 20 ticks in a row omit it. */
+    static final int MAX_NO_POSITION_TICKS = 21;
+    private static final int A = 0;
+    private static final int B = 1;
+    private static final int C = 2;
+    private static final int D = 3;
+    private static final int E = 4;
+    private static final CheckType[] TYPES = {CheckType.BADPACKETS_A, CheckType.BADPACKETS_B,
+        CheckType.BADPACKETS_C, CheckType.BADPACKETS_D, CheckType.BADPACKETS_E};
 
     /**
      * BadPacketsB: unanswered this long beyond the fastest recent round trip. Legit worst on 224 traces: 689 ms, but
@@ -49,10 +80,20 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
 
-    private final double[] buffers = new double[2];
-    private final int[] violations = new int[2];
-    private final long[] failures = new long[2];
+    private final double[] buffers = new double[TYPES.length];
+    private final int[] violations = new int[TYPES.length];
+    private final long[] failures = new long[TYPES.length];
     private long judged;
+    private long judgedTicks;
+    private long judgedSlots;
+
+    // C/D/E state from tick-ending flying packets.
+    private boolean rotationKnown;
+    private float lastYaw;
+    private float lastPitch;
+    private int noPositionRun;
+    /** Own attacks of this tick, judged once the tick shows where the camera was. */
+    private int selfAttacks;
 
     private long lastTick = Long.MIN_VALUE;
     /** Arrival of the first tick after the last gap over {@link #SMOOTH_GAP_MS}. */
@@ -86,7 +127,30 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     }
 
     @Override
+    public void onFlagPacket(PlayerContext player, PlayerContext.FlagCause cause, int target) {
+        if (cause == PlayerContext.FlagCause.ATTACK) {
+            if (target != -1 && target == player.selfEntityId()) {
+                selfAttacks++;
+            }
+            return;
+        }
+        if (cause != PlayerContext.FlagCause.HELD_ITEM) {
+            return;
+        }
+        judgedSlots++;
+        int slot = player.slotPacket();
+        if (slot < 0 || slot > 8) {
+            judge(player, C, "held item slot " + slot + " (the hotbar is 0-8)");
+        } else if (player.slotRepeated()) {
+            judge(player, D, "held item change to slot " + slot + ", the slot it already sent");
+        } else {
+            pass(D);
+        }
+    }
+
+    @Override
     public void onClientTick(PlayerContext player, long nanos) {
+        judgePackets(player);
         if (lastTick == Long.MIN_VALUE || nanos - lastTick > SMOOTH_GAP_MS * MS) {
             smoothSince = nanos;
         }
@@ -115,6 +179,62 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
                         excess / 1e6, floor / 1e6, SMOOTH_GAP_MS));
     }
 
+    private void judgePackets(PlayerContext player) {
+        judgedTicks++;
+        pass(C);
+        pass(E);
+        boolean forced = player.rotationForcedThisTick();
+        boolean riding = player.selfPossiblyRiding();
+        boolean spectator = player.gameMode().possibly(GameModeTracker.SPECTATOR);
+        if (selfAttacks > 0) {
+            if (!player.cameraAwayThisTick() && !spectator) {
+                judge(player, C, "attacked itself (#" + player.selfEntityId() + ")");
+            }
+            selfAttacks = 0;
+        }
+        // BadPacketsE: positionUpdateTicks forces a position every 21st tick at the latest.
+        if (player.self().positionExact() || riding || forced) {
+            noPositionRun = 0;
+        } else if (++noPositionRun >= MAX_NO_POSITION_TICKS) {
+            noPositionRun = 0;
+            judge(player, E, MAX_NO_POSITION_TICKS + " movement packets in a row without a position");
+        }
+        if (!player.tickHadLook()) {
+            if (forced) {
+                // A respawned player reports from 0/0; the teleport rotation was not reported by a tick.
+                rotationKnown = false;
+            }
+            return;
+        }
+        float yaw = player.self().yaw();
+        float pitch = player.self().pitch();
+        if (rotationKnown && !forced && !riding) {
+            if (Math.abs(pitch) > 90.0F && Math.abs(lastPitch) <= 90.0F) {
+                judge(player, C, String.format("pitch %.3f (the mouse clamps it to +-90)", pitch));
+            }
+            if (yaw == lastYaw && pitch == lastPitch) {
+                judge(player, D, String.format("rotation %.3f/%.3f sent again unchanged", yaw, pitch));
+            } else {
+                pass(D);
+            }
+        }
+        rotationKnown = true;
+        lastYaw = yaw;
+        lastPitch = pitch;
+    }
+
+    private void pass(int i) {
+        CheckSettings s = config.get().get(TYPES[i]);
+        buffers[i] = Math.max(0.0D, buffers[i] - s.decay);
+    }
+
+    private void judge(PlayerContext player, int i, String detail) {
+        CheckSettings s = config.get().get(TYPES[i]);
+        if (s.enabled) {
+            fail(player, i, s, 2.0D, 1.0D, detail);
+        }
+    }
+
     private void fail(PlayerContext player, int i, CheckSettings s, double weight, double magnitude, String detail) {
         failures[i]++;
         buffers[i] = Math.min(2.0D * s.threshold, buffers[i] + weight);
@@ -122,7 +242,7 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         if (confirmed) {
             violations[i]++;
         }
-        sink.onViolation(new Violation(i == 0 ? CheckType.BADPACKETS_A : CheckType.BADPACKETS_B, player.uuid(),
+        sink.onViolation(new Violation(TYPES[i], player.uuid(),
                 player.name(), (int) failures[i], confirmed, buffers[i], magnitude, detail,
                 player.latency().medianRttNanos()));
     }
@@ -130,18 +250,27 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     // ---- results ---------------------------------------------------------------------------------------------------
 
     private static int index(CheckType type) {
-        if (type == CheckType.BADPACKETS_A) {
-            return 0;
-        }
-        if (type == CheckType.BADPACKETS_B) {
-            return 1;
+        for (int i = 0; i < TYPES.length; i++) {
+            if (TYPES[i] == type) {
+                return i;
+            }
         }
         throw new IllegalArgumentException(type.id() + " is not a BadPackets check");
     }
 
     /** True for the checks this class judges. */
     public static boolean judges(CheckType type) {
-        return type == CheckType.BADPACKETS_A || type == CheckType.BADPACKETS_B;
+        return type.family().equals("BadPackets");
+    }
+
+    /** Tick-ending flying packets judged by C, D and E. */
+    public long judgedTicks() {
+        return judgedTicks;
+    }
+
+    /** {@code C09} held item changes judged by C and D. */
+    public long judgedSlots() {
+        return judgedSlots;
     }
 
     /** Transaction answers in order. */

@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.spigot;
 
+import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
@@ -32,6 +33,10 @@ import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.punish.BanRules;
 import com.rajozost.anticheat.core.punish.BanTracker;
 import com.rajozost.anticheat.core.punish.Escalation;
+import com.rajozost.anticheat.core.latency.LatencyTracker;
+import com.rajozost.anticheat.core.rating.CheatRating;
+import com.rajozost.anticheat.core.rating.LinkQuality;
+import com.rajozost.anticheat.core.rating.Severity;
 import com.rajozost.anticheat.core.shield.ShieldOption;
 import com.rajozost.anticheat.core.shield.ShieldSettings;
 import org.bukkit.BanList;
@@ -56,6 +61,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -83,6 +89,13 @@ public final class CheckService implements ViolationSink {
     public static final long DEFAULT_BAN_MINUTES = 15L;
     /** Default for {@code mitigation.cancel-hits-ms}. */
     public static final long DEFAULT_CANCEL_HITS_MS = 2000L;
+    /** Default for {@code mitigation.cps-cap-limit}: clicks per second above which hits are dropped. */
+    public static final int DEFAULT_CPS_CAP = 17;
+    /** Range of {@code mitigation.cps-cap-limit}. */
+    public static final int MIN_CPS_CAP = 5;
+    public static final int MAX_CPS_CAP = 40;
+    /** At most one CPS-cap chat message per player this often. */
+    private static final long CPS_MESSAGE_NANOS = TimeUnit.SECONDS.toNanos(3L);
     /** Players with this permission are never auto-banned or set back (their hits are still cancelled). */
     static final String BYPASS_PERMISSION = "anticheat.bypass";
 
@@ -93,6 +106,8 @@ public final class CheckService implements ViolationSink {
     private volatile boolean cancelImpossibleHits;
     private volatile boolean cancelLaggedHits;
     private volatile boolean cancelHits = true;
+    private volatile boolean cpsCap;
+    private volatile int cpsCapLimit = DEFAULT_CPS_CAP;
     private volatile long cancelHitsNanos = TimeUnit.MILLISECONDS.toNanos(DEFAULT_CANCEL_HITS_MS);
     private volatile boolean setback = true;
     private volatile Punishments punishments = Punishments.defaults();
@@ -111,6 +126,12 @@ public final class CheckService implements ViolationSink {
     // Last alert per player, nanoTime per CheckType ordinal; dropped when the player leaves (forget).
     private final ConcurrentHashMap<UUID, long[]> lastAlert = new ConcurrentHashMap<>();
     private final Set<UUID> alertsMuted = ConcurrentHashMap.newKeySet();
+    /** Default for {@code rating.half-life-minutes}. */
+    static final double DEFAULT_RATING_HALF_LIFE_MINUTES = 5.0D;
+    /** Cheat rating per player (staff information only), kept across rejoins until it has decayed below 1 %. */
+    private final ConcurrentHashMap<UUID, CheatRating> ratings = new ConcurrentHashMap<>();
+    private volatile long ratingHalfLifeNanos = (long) (DEFAULT_RATING_HALF_LIFE_MINUTES * 60e9);
+    private volatile boolean ratingAlerts = true;
     /** violations.log lines waiting for the writer thread; beyond this a flood is dropped (counted), never queued. */
     static final int LOG_QUEUE_MAX = 4096;
     private final AtomicLong droppedLines = new AtomicLong();
@@ -138,6 +159,9 @@ public final class CheckService implements ViolationSink {
      * new default} for any key). saveDefaultConfig never overwrites an existing config.yml, so a file still holding the
      * old default gets the new one.
      */
+    /** Set in config.yml once the one-time switch-off of KnockbackDisplace has run. */
+    static final String DISPLACE_OFF_MIGRATION = "migrations.knockback-displace-off";
+
     private static final Object[][] RETIRED_DEFAULTS = {
             {CheckType.KEEPSPRINT_A, "margin", 0.02D},
             {CheckType.NOSLOW_A, "margin", 0.01D},
@@ -172,18 +196,34 @@ public final class CheckService implements ViolationSink {
      * No ban by default (alerts and violations.log only) until legit traces have measured them: FastPlaceA judges click
      * timing, which a very steady human clicker could match; Scaffold has not been measured on any trace yet; BlinkD
      * is new and judges short stalls, where lossy connections live (not live-tested yet); FakeLagC is new (not
-     * live-tested yet); KnockbackDisplaceC is new (not live-tested yet); Phase is new (traces carry no blocks, so only
-     * live play can measure it; setback stays on).
+     * live-tested yet); KnockbackDisplaceC is new (not live-tested yet); KillAuraE and BadPacketsC/D/E are new and
+     * exact, but no cheat trace has them yet and they are not live-tested; Phase is new (traces carry no
+     * blocks, so only live play can measure it; setback stays on).
      */
     private static final Set<CheckType> NO_BAN = EnumSet.of(CheckType.FASTPLACE_A, CheckType.SCAFFOLD_A,
             CheckType.SCAFFOLD_B, CheckType.SCAFFOLD_C, CheckType.BLINK_D, CheckType.FAKELAG_C,
-            CheckType.KNOCKBACK_DISPLACE_C, CheckType.PHASE_A, CheckType.PHASE_B);
+            CheckType.KNOCKBACK_DISPLACE_C, CheckType.KILLAURA_E, CheckType.BADPACKETS_C, CheckType.BADPACKETS_D,
+            CheckType.BADPACKETS_E, CheckType.PHASE_A, CheckType.PHASE_B);
 
     void load() {
         plugin.saveDefaultConfig();
         plugin.reloadConfig();
         FileConfiguration file = plugin.getConfig();
         boolean migrated = false;
+        if (!file.getBoolean(DISPLACE_OFF_MIGRATION, false)) {
+            // Once: KnockbackDisplace is off until it works properly live (the owner, 2026-11-17). Only once, so an owner
+            // who turns one on again keeps it on.
+            for (CheckType type : new CheckType[]{CheckType.KNOCKBACK_DISPLACE_A, CheckType.KNOCKBACK_DISPLACE_B,
+                    CheckType.KNOCKBACK_DISPLACE_C}) {
+                String path = "checks." + type.id() + ".enabled";
+                if (file.isSet(path) && file.getBoolean(path)) {
+                    file.set(path, false);
+                    plugin.getLogger().info("config.yml: " + path + " set to false (KnockbackDisplace is off for now)");
+                }
+            }
+            file.set(DISPLACE_OFF_MIGRATION, true);
+            migrated = true;
+        }
         for (Object[] retired : RETIRED_DEFAULTS) {
             CheckType type = (CheckType) retired[0];
             String key = (String) retired[1];
@@ -261,7 +301,12 @@ public final class CheckService implements ViolationSink {
         cancelHitsNanos = TimeUnit.MILLISECONDS.toNanos(Math.max(0L, file.getLong("mitigation.cancel-hits-ms",
                 DEFAULT_CANCEL_HITS_MS)));
         setback = file.getBoolean("mitigation.setback", true);
+        cpsCap = file.getBoolean("mitigation.cps-cap", false);
+        cpsCapLimit = clampCps(file.getInt("mitigation.cps-cap-limit", DEFAULT_CPS_CAP));
         alertCooldownNanos = TimeUnit.MILLISECONDS.toNanos(Math.max(0L, file.getLong("alerts.cooldown-ms", 0L)));
+        ratingHalfLifeNanos = (long) (Math.max(0.5D, file.getDouble("rating.half-life-minutes",
+                DEFAULT_RATING_HALF_LIFE_MINUTES)) * 60e9);
+        ratingAlerts = file.getBoolean("rating.alerts", true);
         autoBan = file.getBoolean("punishment.auto-ban", false);
         cancelImpossibleHits = file.getBoolean("mitigation.cancel-impossible-hits", false);
         cancelLaggedHits = file.getBoolean("mitigation.cancel-lagged-hits", false);
@@ -343,6 +388,9 @@ public final class CheckService implements ViolationSink {
      * or because a combat check confirmed cheating in the last {@code mitigation.cancel-hits-ms} ({@link #punish}).
      */
     boolean shouldCancelAttack(Session session, long now) {
+        if (cpsCap && overCpsCap(session, now)) {
+            return true;
+        }
         if (cancelHits && session.hitsCancelled(now)) {
             session.countMitigatedAttack();
             return true;
@@ -364,6 +412,65 @@ public final class CheckService implements ViolationSink {
         CheckSettings reachB = config.get(CheckType.REACH_B);
         double excess = session.context().lastAttackPointExcess();
         return reachB.enabled && excess > reachB.margin;
+    }
+
+    /**
+     * CPS cap: true if this attack is a click beyond {@link #cpsCapLimit()} in the last second of client time
+     * ({@link AutoClickerChecks#clicksLastSecond}; 1.8.9 sends the swing before the attack, so the click is counted).
+     * The player is told at most every {@link #CPS_MESSAGE_NANOS}. Native 1.8 clients only (no click count otherwise).
+     */
+    private boolean overCpsCap(Session session, long now) {
+        AutoClickerChecks clicker = session.autoClickerChecks();
+        if (clicker == null) {
+            return false;
+        }
+        PlayerContext context = session.context();
+        int limit = cpsCapLimit;
+        if (clicker.clicksLastSecond(Math.max(context.clicksThisTick(), context.attacksThisTick())) <= limit) {
+            return false;
+        }
+        session.countCpsCappedAttack();
+        if (session.cpsMessageDue(now, CPS_MESSAGE_NANOS)) {
+            UUID id = context.uuid();
+            String message = ChatColor.DARK_GRAY + "[" + ChatColor.RED + "AC" + ChatColor.DARK_GRAY + "] "
+                    + ChatColor.RED + "Dine hits tæller ikke over " + limit + " CPS" + ChatColor.GRAY
+                    + " - klik under " + limit + " CPS.";
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                Player p = Bukkit.getPlayer(id);
+                if (p != null) {
+                    p.sendMessage(message);
+                }
+            });
+        }
+        return true;
+    }
+
+    private static int clampCps(int value) {
+        return Math.max(MIN_CPS_CAP, Math.min(MAX_CPS_CAP, value));
+    }
+
+    /** Drop hits beyond {@link #cpsCapLimit()} clicks per second and tell the player. */
+    public boolean cpsCap() {
+        return cpsCap;
+    }
+
+    public void setCpsCap(boolean value, String actor) {
+        plugin.getConfig().set("mitigation.cps-cap", value);
+        save();
+        cpsCap = value;
+        plugin.getLogger().info(actor + " set cps-cap " + (value ? "on" : "off"));
+    }
+
+    public int cpsCapLimit() {
+        return cpsCapLimit;
+    }
+
+    public void setCpsCapLimit(int value, String actor) {
+        int limit = clampCps(value);
+        plugin.getConfig().set("mitigation.cps-cap-limit", limit);
+        save();
+        cpsCapLimit = limit;
+        plugin.getLogger().info(actor + " set cps-cap-limit to " + limit);
     }
 
     /** End a sword block the server still holds when the player attacks, or opens or closes a window. */
@@ -661,6 +768,9 @@ public final class CheckService implements ViolationSink {
         session.setKillAuraChecks(killAura);
         session.context().addAttackListener(killAura);
         session.context().addTickListener(killAura);
+        session.context().addFlagListener(killAura);
+        session.context().addItemUseListener(killAura);
+        session.context().addPlaceListener(killAura);
         InventoryChecks inventory = new InventoryChecks(this::config, sink);
         session.setInventoryChecks(inventory);
         session.context().addTickListener(inventory);
@@ -758,6 +868,7 @@ public final class CheckService implements ViolationSink {
         session.setBadPacketsChecks(badPackets);
         session.context().addTransactionListener(badPackets);
         session.context().addTickListener(badPackets);
+        session.context().addFlagListener(badPackets);
     }
 
     // ---- violations (network threads) ------------------------------------------------------------------------------
@@ -771,8 +882,22 @@ public final class CheckService implements ViolationSink {
         if (!plugin.isEnabled()) {
             return;
         }
-        writeLog(v);
-        history.record(v);
+        // Rating first: the log, the history and the alert all show it. O(families), no blocking.
+        long now = System.nanoTime();
+        CheatRating rating = rating(v.player);
+        LatencyTracker lat = session == null ? null : session.context().latency();
+        boolean timer = v.check == CheckType.TIMER_A || v.check == CheckType.TIMER_B;
+        double speed = timer ? rating.timerSpeed(v.check, now) : 1.0D;
+        Severity severity = Severity.of(v.check, v.magnitude, v.confirmed, speed);
+        LinkQuality.State link = lat == null ? null : LinkQuality.state(lat, now);
+        double linkFactor = lat == null ? 1.0D : LinkQuality.factor(v.check, lat, now);
+        int percent = rating.record(v.check, v.confirmed, severity, linkFactor, now, ratingHalfLifeNanos);
+        int risen = rating.risenTier(percent);
+        String note = severity.label + (timer ? String.format(Locale.ROOT, " %.2fx", speed) : "")
+                + (link == null ? "" : ", net " + link.label) + (linkFactor < 1.0D
+                ? String.format(Locale.ROOT, " (vægt x%.2f)", linkFactor) : "") + ", vurdering " + percent + "%";
+        writeLog(v, note);
+        history.record(v, note, percent);
         if (session != null) {
             punish(session, v);
         }
@@ -780,22 +905,55 @@ public final class CheckService implements ViolationSink {
         if (v.confirmed) {
             confirmedCount.incrementAndGet(v.check.ordinal());
         }
+        if (risen > 0 && ratingAlerts) {
+            String reasons = rating.breakdown(now, ratingHalfLifeNanos);
+            broadcast(ChatColor.DARK_GRAY + "[" + ChatColor.RED + "AC" + ChatColor.DARK_GRAY + "] "
+                    + ChatColor.WHITE + v.playerName + ChatColor.GRAY + " vurderes nu " + ratingColor(percent)
+                    + percent + "% " + ChatColor.GRAY + "(" + CheatRating.verdict(percent) + "): " + reasons
+                    + (link == null || link == LinkQuality.State.STABLE ? "" : ChatColor.YELLOW + " | net "
+                    + link.label));
+        }
         if (!config.get(v.check).alerts) {
             return;
         }
-        long now = System.nanoTime();
         long[] last = lastAlert.computeIfAbsent(v.player, k -> new long[CheckType.values().length]);
         int i = v.check.ordinal();
         if (last[i] != 0L && now - last[i] < alertCooldownNanos) {
             return;
         }
         last[i] = now;
-        String message = ChatColor.DARK_GRAY + "[" + ChatColor.RED + "AC" + ChatColor.DARK_GRAY + "] "
-                + ChatColor.WHITE + v.playerName + ChatColor.GRAY + " failed "
-                + (v.confirmed ? ChatColor.RED : ChatColor.GOLD) + v.check.id()
-                + ChatColor.GRAY + " x" + v.count + (v.confirmed ? ChatColor.RED + " !" : "") + ChatColor.DARK_GRAY + " (" + ChatColor.GRAY + v.detail
-                + ChatColor.DARK_GRAY + ") " + ChatColor.GRAY + "ping "
-                + (v.pingNanos < 0 ? "-" : Math.round(v.pingNanos / 1e6) + "ms");
+        StringBuilder m = new StringBuilder(160);
+        m.append(ChatColor.DARK_GRAY).append('[').append(ChatColor.RED).append("AC").append(ChatColor.DARK_GRAY)
+                .append("] ").append(ChatColor.WHITE).append(v.playerName).append(ChatColor.GRAY).append(" failed ")
+                .append(v.confirmed ? ChatColor.RED : ChatColor.GOLD).append(v.check.id()).append(ChatColor.GRAY)
+                .append(" x").append(v.count).append(v.confirmed ? ChatColor.RED + " !" : "").append(' ')
+                .append(severityColor(severity)).append(severity.label);
+        if (timer) {
+            m.append(String.format(Locale.ROOT, " %.2fx", speed));
+        }
+        if (severity == Severity.BORDER) {
+            m.append(" (mulig målefejl)");
+        }
+        m.append(ChatColor.DARK_GRAY).append(" (").append(ChatColor.GRAY).append(v.detail).append(ChatColor.DARK_GRAY)
+                .append(") ").append(ChatColor.GRAY).append("ping ")
+                .append(v.pingNanos < 0 ? "-" : Math.round(v.pingNanos / 1e6) + "ms");
+        if (lat != null && lat.smoothedRttNanos() >= 0) {
+            m.append(" \u00b1").append(Math.round(lat.jitterNanos() / 1e6));
+        }
+        if (link != null && link != LinkQuality.State.STABLE) {
+            m.append(link == LinkQuality.State.LAGGING ? ChatColor.RED : ChatColor.YELLOW).append(' ')
+                    .append(link.label);
+            double spikes = lat.recentSpikes(now);
+            if (spikes >= 0.5D) {
+                m.append(String.format(Locale.ROOT, " (%.0f spikes)", spikes));
+            }
+        }
+        m.append(ChatColor.DARK_GRAY).append(" | ").append(ratingColor(percent)).append(percent).append('%');
+        broadcast(m.toString());
+    }
+
+    /** Any thread: the message goes to staff with alerts on and the console, on the main thread. */
+    private void broadcast(String message) {
         Bukkit.getScheduler().runTask(plugin, () -> {
             for (Player p : Bukkit.getOnlinePlayers()) {
                 if (p.hasPermission(ALERT_PERMISSION) && !alertsMuted.contains(p.getUniqueId())) {
@@ -804,6 +962,38 @@ public final class CheckService implements ViolationSink {
             }
             Bukkit.getConsoleSender().sendMessage(message);
         });
+    }
+
+    private CheatRating rating(UUID player) {
+        CheatRating r = ratings.get(player);
+        return r != null ? r : ratings.computeIfAbsent(player, k -> new CheatRating());
+    }
+
+    /** The player's cheat rating, or null if they have not flagged lately. */
+    public CheatRating cheatRating(UUID player) {
+        return ratings.get(player);
+    }
+
+    public long ratingHalfLifeNanos() {
+        return ratingHalfLifeNanos;
+    }
+
+    static ChatColor severityColor(Severity s) {
+        switch (s) {
+            case HIGH:
+                return ChatColor.RED;
+            case MEDIUM:
+                return ChatColor.GOLD;
+            case LOW:
+                return ChatColor.YELLOW;
+            default:
+                return ChatColor.DARK_GRAY;
+        }
+    }
+
+    static ChatColor ratingColor(int percent) {
+        return percent >= 80 ? ChatColor.DARK_RED : percent >= 50 ? ChatColor.RED : percent >= 20 ? ChatColor.GOLD
+                : ChatColor.GREEN;
     }
 
     /**
@@ -909,8 +1099,8 @@ public final class CheckService implements ViolationSink {
     }
 
     /** Any thread: the line is formatted and written on the writer thread, never on a network thread. */
-    private void writeLog(Violation v) {
-        writeLine(System.currentTimeMillis(), v, null);
+    private void writeLog(Violation v, String note) {
+        writeLine(System.currentTimeMillis(), v, note);
     }
 
     private static String format(Violation v) {
@@ -920,7 +1110,7 @@ public final class CheckService implements ViolationSink {
     }
 
     /**
-     * Queues one line ({@code v} formatted, or {@code text}). The file is flushed once the queue is empty, not per
+     * Queues one line ({@code v} formatted with {@code text} as a note, or {@code text}). The file is flushed once the queue is empty, not per
      * line, so a burst of violations costs one write. A full queue drops lines and says how many in the next line.
      */
     private void writeLine(long millis, Violation v, String text) {
@@ -939,7 +1129,7 @@ public final class CheckService implements ViolationSink {
                 }
                 log.write(time);
                 log.write(' ');
-                log.write(v != null ? format(v) : text);
+                log.write(v != null ? (text == null ? format(v) : format(v) + " [" + text + "]") : text);
                 log.newLine();
                 if (logWriter.getQueue().isEmpty()) {
                     log.flush();
@@ -959,6 +1149,8 @@ public final class CheckService implements ViolationSink {
         long now = System.nanoTime();
         BanRules rules = banRules;
         banTrackers.entrySet().removeIf(e -> e.getValue().idle(now, rules));
+        long halfLife = ratingHalfLifeNanos;
+        ratings.entrySet().removeIf(e -> e.getValue().negligible(now, halfLife));
     }
 
     void close() {

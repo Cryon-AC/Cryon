@@ -25,6 +25,10 @@ import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.combat.AttackResult;
+import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.rating.CheatRating;
+import com.rajozost.anticheat.core.rating.LinkQuality;
+import com.rajozost.anticheat.core.rating.Severity;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
 
@@ -56,13 +60,23 @@ class CorpusTest {
 
     @TestFactory
     List<DynamicTest> corpus() throws IOException {
-        return corpus("", CheckConfig::defaults);
+        CheckConfig defaults = withDisplace(CheckConfig.defaults());
+        return corpus("", () -> defaults);
+    }
+
+    /** KnockbackDisplace is off by default (until it works live) but still measured on the corpus. */
+    static CheckConfig withDisplace(CheckConfig c) {
+        for (CheckType t : new CheckType[]{CheckType.KNOCKBACK_DISPLACE_A, CheckType.KNOCKBACK_DISPLACE_B,
+                CheckType.KNOCKBACK_DISPLACE_C}) {
+            c = c.with(t, c.get(t).withEnabled(true));
+        }
+        return c;
     }
 
     /** The same corpus under the ClaudeConfig preset: still 0 legit failures, every cheat still raised. */
     @TestFactory
     List<DynamicTest> corpusClaudeConfig() throws IOException {
-        CheckConfig claude = ClaudeConfig.checks();
+        CheckConfig claude = withDisplace(ClaudeConfig.checks());
         return corpus("ClaudeConfig ", () -> claude);
     }
 
@@ -88,8 +102,26 @@ class CorpusTest {
         assertTrue(label.equals("legit") || label.equals("cheat") || label.equals("pending"), "label " + label);
         long[] firstFlagAt = {-1};
         long[] firstAlertAt = {-1};
+        // The staff cheat rating as the plugin computes it (5 min half-life), fed every flag of every check.
+        long halfLife = 300_000_000_000L;
+        CheatRating rating = new CheatRating();
+        PlayerContext[] ctxHolder = new PlayerContext[1];
+        long[] clock = new long[1];
+        int[] peak = new int[1];
+        double[] fastest = {1.0D, 1.0D};
+        ViolationSink rate = v -> {
+            long now = clock[0];
+            boolean timed = v.check == CheckType.TIMER_A || v.check == CheckType.TIMER_B;
+            double speed = timed ? rating.timerSpeed(v.check, now) : 1.0D;
+            fastest[0] = Math.max(fastest[0], v.check == CheckType.TIMER_A ? speed : 1.0D);
+            fastest[1] = Math.min(fastest[1], v.check == CheckType.TIMER_B ? speed : 1.0D);
+            double link = ctxHolder[0] == null ? 1.0D : LinkQuality.factor(v.check, ctxHolder[0].latency(), now);
+            peak[0] = Math.max(peak[0], rating.record(v.check, v.confirmed,
+                    Severity.of(v.check, v.magnitude, v.confirmed, speed), link, now, halfLife));
+        };
         CombatChecks[] holder = new CombatChecks[1];
         CombatChecks checks = new CombatChecks(cfg, v -> {
+            rate.onViolation(v);
             if (firstAlertAt[0] < 0) {
                 firstAlertAt[0] = holder[0].evaluatedAttacks();
             }
@@ -98,16 +130,16 @@ class CorpusTest {
             }
         });
         holder[0] = checks;
-        TimerChecks timer = new TimerChecks(cfg, v -> { });
-        KillAuraChecks killAura = new KillAuraChecks(cfg, v -> { });
-        LagChecks lag = new LagChecks(cfg, v -> { });
+        TimerChecks timer = new TimerChecks(cfg, rate);
+        KillAuraChecks killAura = new KillAuraChecks(cfg, rate);
+        LagChecks lag = new LagChecks(cfg, rate);
         // Traces carry no blocks: judged as if in open air, which is stricter than the plugin.
-        VelocityChecks velocity = new VelocityChecks(cfg, v -> { });
-        AutoClickerChecks clicker = new AutoClickerChecks(cfg, v -> { });
-        CriticalsChecks criticals = new CriticalsChecks(cfg, v -> { });
+        VelocityChecks velocity = new VelocityChecks(cfg, rate);
+        AutoClickerChecks clicker = new AutoClickerChecks(cfg, rate);
+        CriticalsChecks criticals = new CriticalsChecks(cfg, rate);
         MotionView openAir = (a, b, c, d, e, f, acked) -> true;
-        KeepSprintChecks keepSprint = new KeepSprintChecks(cfg, v -> { });
-        NoSlowChecks noSlow = new NoSlowChecks(cfg, v -> { });
+        KeepSprintChecks keepSprint = new KeepSprintChecks(cfg, rate);
+        NoSlowChecks noSlow = new NoSlowChecks(cfg, rate);
         // The test server's floors are plain blocks (no ice or slime).
         MotionView plainOpenAir = new MotionView() {
             @Override
@@ -120,7 +152,7 @@ class CorpusTest {
                 return true;
             }
         };
-        SpeedChecks speed = new SpeedChecks(cfg, v -> { });
+        SpeedChecks speed = new SpeedChecks(cfg, rate);
         // SpeedA lets blocks only slow a move, so it replays without them; SpeedB judges only where the box is
         // certainly free of blocks, which traces cannot tell, so it is not replayed.
         MotionView calmNoBlocks = new MotionView() {
@@ -139,17 +171,17 @@ class CorpusTest {
                 return true;
             }
         };
-        KnockbackDelayChecks knockbackDelay = new KnockbackDelayChecks(cfg, v -> { });
-        KnockbackDisplaceChecks knockbackDisplace = new KnockbackDisplaceChecks(cfg, v -> { });
-        FastBreakChecks fastBreak = new FastBreakChecks(cfg, v -> { });
-        FastPlaceChecks fastPlace = new FastPlaceChecks(cfg, v -> { });
-        ScaffoldChecks scaffold = new ScaffoldChecks(cfg, v -> { });
+        KnockbackDelayChecks knockbackDelay = new KnockbackDelayChecks(cfg, rate);
+        KnockbackDisplaceChecks knockbackDisplace = new KnockbackDisplaceChecks(cfg, rate);
+        FastBreakChecks fastBreak = new FastBreakChecks(cfg, rate);
+        FastPlaceChecks fastPlace = new FastPlaceChecks(cfg, rate);
+        ScaffoldChecks scaffold = new ScaffoldChecks(cfg, rate);
         // Open air on a plain floor, as for NoSlow; FlyB needs the blocks under the feet, so it never judges here.
-        FlyChecks fly = new FlyChecks(cfg, v -> { });
-        PingSpoofChecks pingSpoof = new PingSpoofChecks(cfg, v -> { });
-        BadPacketsChecks badPackets = new BadPacketsChecks(cfg, v -> { });
+        FlyChecks fly = new FlyChecks(cfg, rate);
+        PingSpoofChecks pingSpoof = new PingSpoofChecks(cfg, rate);
+        BadPacketsChecks badPackets = new BadPacketsChecks(cfg, rate);
         // Traces carry no deaths, game modes or mobs: every other player counts as cover.
-        EntityWallChecks entityWalls = new EntityWallChecks(cfg, v -> { });
+        EntityWallChecks entityWalls = new EntityWallChecks(cfg, rate);
         int[] notOk = new int[1];
         int[] cancelled = new int[1];
         int[] laggedHits = new int[1];
@@ -157,6 +189,8 @@ class CorpusTest {
         try (InputStream in = new BufferedInputStream(resource(file))) {
             TraceReader reader = new TraceReader(in);
             PlayerContext ctx = new PlayerContext(reader.uuid(), reader.playerName());
+            ctxHolder[0] = ctx;
+            ctx.addTickListener((p, nanos) -> clock[0] = nanos);
             ctx.addAttackListener((p, a) -> {
                 // A trace started mid-session knows the attacker's position and look only once packets carried them.
                 if (a.status != AttackResult.Status.OK
@@ -169,6 +203,9 @@ class CorpusTest {
             ctx.addTickListener(timer);
             ctx.addAttackListener(killAura);
             ctx.addTickListener(killAura);
+            ctx.addFlagListener(killAura);
+            ctx.addItemUseListener(killAura);
+            ctx.addPlaceListener(killAura);
             ctx.addAttackListener(lag);
             ctx.addTickListener(lag);
             ctx.addTransactionListener(lag);
@@ -212,6 +249,7 @@ class CorpusTest {
             ctx.addKeepAliveListener(pingSpoof);
             ctx.addTransactionListener(badPackets);
             ctx.addTickListener(badPackets);
+            ctx.addFlagListener(badPackets);
             ctx.addMotionListener(fly);
             ctx.addTickListener((p, nanos) -> fly.drain(plainOpenAir));
             reader.replay(new ConnectionEventsTee(ctx, new NoOpConnectionEvents() {
@@ -312,6 +350,8 @@ class CorpusTest {
         summary.append("; cancelled at arrival ").append(cancelled[0]).append(", lagged hits ").append(laggedHits[0]);
         summary.append(firstAlertAt[0] < 0 ? "; no alert" : "; first alert at attack " + firstAlertAt[0]
                 + ", first confirmed at attack " + firstFlagAt[0]);
+        summary.append(String.format("; rating peak %d%%, end %d%% (%s), timer speed %.2fx..%.2fx", peak[0],
+                rating.percent(clock[0], halfLife), rating.breakdown(clock[0], halfLife), fastest[1], fastest[0]));
         System.out.println(summary);
 
         assertEquals(0, notOk[0], "every attack in the corpus should be evaluable");
@@ -333,6 +373,11 @@ class CorpusTest {
         assertEquals(0, fastPlace.failures(CheckType.FASTPLACE_B), "FastPlaceB failed a trace without Scaffold");
         // No trace dropped or made up transaction answers, and the order is exact.
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_A), "BadPacketsA failed a trace");
+        // Exact client rules no corpus trace breaks (no AutoBlock, Freecam or packet-repeating cheat recorded).
+        assertEquals(0, badPackets.failures(CheckType.BADPACKETS_C), "BadPacketsC failed a trace");
+        assertEquals(0, badPackets.failures(CheckType.BADPACKETS_D), "BadPacketsD failed a trace");
+        assertEquals(0, badPackets.failures(CheckType.BADPACKETS_E), "BadPacketsE failed a trace");
+        assertEquals(0, killAura.failures(CheckType.KILLAURA_E), "KillAuraE failed a trace");
         if (!expected.contains("Timer")) {
             assertEquals(0, timer.failedTicks(CheckType.TIMER_A), "TimerA failed a tick without timer");
             assertEquals(0, timer.failedTicks(CheckType.TIMER_B), "TimerB failed a tick without timer");

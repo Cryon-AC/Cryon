@@ -1,5 +1,9 @@
 # KnockbackDisplace: KnockbackDisplaceA, KnockbackDisplaceB, KnockbackDisplaceC
 
+**Off by default (2026-11-17).** the owner: KnockbackDisplace stays off until it works properly live. A, B and C have
+`enabled: false`; an existing `config.yml` is switched off once (`migrations.knockback-displace-off`), after which an
+owner can turn one on again. `CorpusTest` still measures all three.
+
 Code: `core/.../check/knockbackdisplace/KnockbackDisplaceChecks`; judged on the network thread from `AttackListener`
 and `TickListener`.
 

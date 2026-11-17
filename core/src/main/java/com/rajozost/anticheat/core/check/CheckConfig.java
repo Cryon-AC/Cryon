@@ -100,7 +100,7 @@ public final class CheckConfig {
      * KnockbackDisplaceA judges every hit: decay is per passed hit, margin is the smallest flick in degrees that
      * fails. See {@code docs/checks/knockback-displace.md}.
      */
-    public static final CheckSettings KNOCKBACK_DISPLACE_A_SETTINGS = new CheckSettings(true, false, 2.5D, 0.05D, 38.0D);
+    public static final CheckSettings KNOCKBACK_DISPLACE_A_SETTINGS = new CheckSettings(false, false, 2.5D, 0.05D, 38.0D);
 
     /**
      * FastBreakA judges every timed break: decay is per break that passed, margin the share faster than vanilla that
@@ -110,14 +110,15 @@ public final class CheckConfig {
     public static final CheckSettings FASTBREAK_A_SETTINGS = new CheckSettings(true, true, 2.05D, 0.1D, 0.0D);
 
     /** KnockbackDisplaceB: as KnockbackDisplaceA, for a turned yaw held 2-10 ticks before the hit. */
-    public static final CheckSettings KNOCKBACK_DISPLACE_B_SETTINGS = new CheckSettings(true, false, 2.5D, 0.05D, 38.0D);
+    public static final CheckSettings KNOCKBACK_DISPLACE_B_SETTINGS = new CheckSettings(false, false, 2.5D, 0.05D, 38.0D);
 
     /**
      * KnockbackDisplaceC: a returned flick (held up to 10 ticks) whose turns are not whole mouse steps; margin is the
-     * smallest flick in degrees. Legit flicks are always whole steps, so it alerts. See
+     * smallest flick in degrees. Off by default with A and B since 2026-11-17 (the owner: off until KnockbackDisplace
+     * works properly live). See
      * {@code docs/checks/knockback-displace.md}.
      */
-    public static final CheckSettings KNOCKBACK_DISPLACE_C_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 15.0D);
+    public static final CheckSettings KNOCKBACK_DISPLACE_C_SETTINGS = new CheckSettings(false, true, 2.5D, 0.05D, 15.0D);
 
     /**
      * SpeedA and SpeedB judge every calm client tick: decay is per passed tick, margin is the blocks beyond the vanilla

@@ -1,4 +1,4 @@
-# BadPacketsA, BadPacketsB
+# BadPacketsA, BadPacketsB, BadPacketsC, BadPacketsD, BadPacketsE
 
 Code: `core/.../check/badpackets/BadPacketsChecks` (`PlayerContext.TransactionListener`), from the anomalies
 `LatencyTracker` already counted. Native 1.8.x clients only. New check: alerts and `violations.log` only, nothing is
@@ -79,3 +79,32 @@ confirmed.
   game thread out of order (none known).
 - No cheat trace that drops transaction answers yet; Vape/Drip/Slinky Velocity or Disabler modes in a "transaction"
   mode are wanted.
+
+## BadPacketsC, D and E: packets the client never sends (2026-11-17)
+
+Exact rules of the 1.8.9 client, judged on tick-ending flying packets (teleport answers come from the packet handler
+and follow none of them) and on `C09`. No timing, no margin; each failure adds 2, so the second within a few seconds
+is confirmed.
+
+| Check | Fails | Client rule |
+|---|---|---|
+| BadPacketsC | a pitch beyond +-90 (only judged when the last one was within), a `C09` slot outside 0-8, an attack on its own entity | `setAngles` clamps the pitch; `currentItem` is 0-8; `getMouseOver` never returns the camera entity |
+| BadPacketsD | a `C05`/`C06` rotation equal to the last one sent, or a `C09` to the slot of the last `C09` | `onUpdateWalkingPlayer` sends a rotation only when it differs from `lastReportedYaw/Pitch`; `syncCurrentPlayItem` sends a slot only when it differs from `currentPlayerItem` |
+| BadPacketsE | 21 tick-ending flying packets in a row without a position | `positionUpdateTicks >= 20` forces a position |
+
+Not judged: riding (a `C06` every tick), a tick in which a server teleport or respawn may have applied (a new player
+entity reports from 0/0 and from position 0), an attack on itself while the camera may be on another entity or
+spectator mode is possible, and a pitch already out of range (a server teleport can set one; the next mouse move
+clamps it). A server `S09` changes the client's slot but not `currentPlayerItem`, so its echo is a change. The first
+`C09` after a join is not judged (traces write a join mid-session).
+
+Targets: Freecam and packet modes that send only `C03` (E), Derp/headless and some aura rotations (C, D), silent
+slot switchers that resend a slot (D), broken target selection (C).
+
+Measured: all 103 corpus traces and all 136 traces in `/mnt/project-files/traces`: **0 failures**. A first version
+assumed the slot after a join is 0 (a new `PlayerControllerMP`): 3 legit traces failed, because a trace writes the
+join when it starts mid-session. Sprint/sneak repeats (`C0B` start while started) are not judged: a legit trace
+(`legit-stuck-in-block-setbacks`) sends a second START_SPRINTING without a STOP in between.
+
+Cost: O(1) per tick and per `C09`, no allocation unless a failure is reported. New checks: alerts and `violations.log`,
+ban-vl 0. Idea source: Grim's BadPackets/duplicate-rotation checks (GPL, ideas only, own implementation).

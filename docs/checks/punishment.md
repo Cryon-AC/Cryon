@@ -22,6 +22,8 @@ KnockbackDelay/Displace, PingSpoof, BadPackets): annullér slag.
 |---|---|---|
 | `mitigation.cancel-hits` | `true` | Slå slag-annullering til/fra for alle checks. |
 | `mitigation.cancel-hits-ms` | `2000` | Hvor længe slag droppes efter seneste bekræftede kamp-check. |
+| `mitigation.cps-cap` | `false` | CPS-grænse: et slag, der er klik nr. `cps-cap-limit`+1 eller mere inden for det seneste sekund klient-tid (20 klient-ticks, så lag og pakke-bursts aldrig hæver tallet), droppes, og spilleren får "Dine hits tæller ikke over N CPS - klik under N CPS" i chatten (højst hvert 3. s). Ikke et check: intet flag. Kun 1.8-klienter. Rammer legit spillere, der klikker hurtigere end grænsen (legit corpus max 18,6 klik/s over 5 s) - det er meningen. |
+| `mitigation.cps-cap-limit` | `17` | Grænsen (5-40). Menu: Indstillinger → CPS-grænse (klik til/fra, højreklik +1, shift-klik -1). |
 | `mitigation.setback` | `true` | Slå setback til/fra for alle checks. |
 | `punishment.auto-ban` | `false` | Auto-ban til/fra. |
 | `punishment.mode` | `simple` | `simple` eller `advanced` (se nedenfor). |

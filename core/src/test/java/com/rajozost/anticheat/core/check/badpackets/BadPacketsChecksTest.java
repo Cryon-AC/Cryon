@@ -25,6 +25,7 @@ class BadPacketsChecksTest {
     BadPacketsChecksTest() {
         player.addTransactionListener(checks);
         player.addTickListener(checks);
+        player.addFlagListener(checks);
     }
 
     private void send(int from, int to) {
@@ -75,7 +76,7 @@ class BadPacketsChecksTest {
     private void tickAndSend(long fromMs, long toMs, int[] nextId) {
         for (long t = fromMs; t < toMs; t += 50) {
             player.serverTransaction(t * MS, 0, (short) nextId[0]--, false);
-            player.clientFlying(t * MS + 20 * MS, false, 0, 0, 0, false, 0, 0, true);
+            player.clientFlying(t * MS + 20 * MS, true, 0, 0, 0, false, 0, 0, true);
         }
     }
 
@@ -86,7 +87,7 @@ class BadPacketsChecksTest {
         for (long t = 0; t < 2000; t += 50) {
             player.serverTransaction(t * MS, 0, (short) next[0], false);
             player.clientTransaction(t * MS + 20 * MS, 0, (short) next[0]--, true);
-            player.clientFlying(t * MS + 25 * MS, false, 0, 0, 0, false, 0, 0, true);
+            player.clientFlying(t * MS + 25 * MS, true, 0, 0, 0, false, 0, 0, true);
         }
         // Then the client stops answering, but keeps ticking.
         tickAndSend(2000, 14000, next);
@@ -100,7 +101,7 @@ class BadPacketsChecksTest {
         for (long t = 0; t < 2000; t += 50) {
             player.serverTransaction(t * MS, 0, (short) next[0], false);
             player.clientTransaction(t * MS + 20 * MS, 0, (short) next[0]--, true);
-            player.clientFlying(t * MS + 25 * MS, false, 0, 0, 0, false, 0, 0, true);
+            player.clientFlying(t * MS + 25 * MS, true, 0, 0, 0, false, 0, 0, true);
         }
         // Chunk data queues the transactions of 4 s behind it (or TCP retransmits them) while the uplink stays smooth;
         // then they all arrive.
@@ -119,7 +120,7 @@ class BadPacketsChecksTest {
         for (long t = 0; t < 2000; t += 50) {
             player.serverTransaction(t * MS, 0, (short) next[0], false);
             player.clientTransaction(t * MS + 20 * MS, 0, (short) next[0]--, true);
-            player.clientFlying(t * MS + 25 * MS, false, 0, 0, 0, false, 0, 0, true);
+            player.clientFlying(t * MS + 25 * MS, true, 0, 0, 0, false, 0, 0, true);
         }
         // 3 s without ticks or answers (a freeze), then everything at once, answers first.
         int first = next[0];
@@ -131,5 +132,82 @@ class BadPacketsChecksTest {
         }
         tickAndSend(5010, 6000, next);
         assertEquals(0, checks.failures(CheckType.BADPACKETS_B));
+    }
+
+    // ---- BadPacketsC/D/E -------------------------------------------------------------------------------------------
+
+    private void tick(boolean pos, boolean look, float yaw, float pitch) {
+        player.clientFlying(0, pos, 1, 64, 1, look, yaw, pitch, true);
+    }
+
+    @Test
+    void vanillaMovementPasses() {
+        for (int i = 0; i < 400; i++) {
+            // Position every 20 ticks when standing still, a new rotation in most ticks.
+            tick(i % 20 == 0, i % 3 != 0, i * 0.15F, (i % 50) - 25.0F);
+        }
+        assertTrue(violations.isEmpty(), violations.toString());
+        assertEquals(400, checks.judgedTicks());
+    }
+
+    @Test
+    void positionOmittedForTwentyOneTicksFailsE() {
+        tick(true, false, 0, 0);
+        for (int i = 0; i < 20; i++) {
+            tick(false, false, 0, 0);
+        }
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_E));
+        tick(false, false, 0, 0);
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_E));
+        for (int i = 0; i < 21; i++) {
+            tick(false, false, 0, 0);
+        }
+        assertEquals(2, checks.failures(CheckType.BADPACKETS_E));
+        assertTrue(violations.get(1).confirmed);
+    }
+
+    @Test
+    void unchangedRotationFailsD() {
+        tick(false, true, 10.0F, 5.0F);
+        tick(false, true, 11.0F, 5.0F);
+        tick(false, true, 11.0F, 5.0F);
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_D));
+    }
+
+    @Test
+    void teleportResetsRotationBaseline() {
+        tick(true, true, 10.0F, 5.0F);
+        player.serverPlayerPosLook(0, 5, 70, 5, 10.0F, 5.0F, 0);
+        // Not yet processed: the answer arrives after the client acknowledged the transaction before the teleport.
+        tick(true, true, 10.0F, 5.0F);
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_D));
+    }
+
+    @Test
+    void pitchBeyondNinetyFailsC() {
+        tick(false, true, 0, 80.0F);
+        tick(false, true, 0, 91.0F);
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_C));
+    }
+
+    @Test
+    void repeatedOrInvalidSlotFails() {
+        player.clientHeldItemChange(0, 3);
+        player.clientHeldItemChange(0, 4);
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_D));
+        player.clientHeldItemChange(0, 4);
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_D));
+        player.clientHeldItemChange(0, 9);
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_C));
+    }
+
+    @Test
+    void attackOnItselfFailsC() {
+        player.serverJoinGame(0, 7);
+        tick(true, true, 0, 0);
+        player.clientSwing(0);
+        player.clientAttack(0, 7);
+        tick(false, true, 1, 0);
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_C));
     }
 }

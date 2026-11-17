@@ -90,6 +90,19 @@ checks:
     mitigate: true
     ban-vl: 20
     ban-weight: 15
+  # KillAuraE: a 1.8.9 client drops every attack click while an item is in use, releases (C07) in a tick without
+  # attacks and sends item uses (C08) after the attacks of a tick. Fails an attack in the tick of a release, after a
+  # C08 in its tick, or while a sword block or bow draw from an earlier tick surely goes on (AutoBlock). Exact, no
+  # margin. New check: log and alert only (ban-vl 0). See docs/checks/killaura.md.
+  KillAuraE:  # attacked while blocking or using an item
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: true
+    ban-vl: 0
+    ban-weight: 0
   # Wall checks (see docs/checks/wall.md) judge every attack they can.
   WallA:  # attack through a solid wall: every line of sight to the target crosses full blocks (glass and leaves too)
     enabled: true
@@ -463,6 +476,7 @@ checks:
     mitigate: true
     ban-vl: 20
     ban-weight: 15
+  # KnockbackDisplace A, B and C are off (enabled: false) until they work properly live. Set enabled: true to try one.
   # KnockbackDisplaceA: the server knocks the target back along the attacker's yaw from the packet before the hit.
   # A hit fails when that yaw flicked at least `margin` degrees away from the tick before and back in the tick after
   # (net turn at most 3/4 of it), and its ray misses the target while the real yaw hits. A passed hit removes
@@ -470,7 +484,7 @@ checks:
   # Log only by default (violations.log, /ac lookup): a legit hitflick, snapping onto the target and clicking in one
   # tick, sends the same yaw pattern.
   KnockbackDisplaceA:  # turned its yaw away only for the hit
-    enabled: true
+    enabled: false
     alerts: false
     threshold: 2.5
     decay: 0.05
@@ -481,7 +495,7 @@ checks:
   # KnockbackDisplaceB: as KnockbackDisplaceA, but the turned yaw was held 2-5 ticks before the hit (within 20 deg of
   # the hit's yaw) and returned in the hit's tick, as Vape HitFlick does. Same `margin` in degrees.
   KnockbackDisplaceB:  # held its yaw turned away until the hit (log only by default, as KnockbackDisplaceA)
-    enabled: true
+    enabled: false
     alerts: false
     threshold: 2.5
     decay: 0.05
@@ -490,11 +504,11 @@ checks:
     ban-vl: 0
     ban-weight: 0
   # KnockbackDisplaceC: a returned flick of at least `margin` degrees around a hit (held up to 10 ticks, the flicked
-  # ray missing) whose turn away and turn back are each not whole steps of the player's mouse sensitivity while the
-  # two together are: an angle added to the real yaw and taken off again. A hand only turns by whole steps, so a legit
+  # ray missing) whose turn away or turn back is not whole steps of the player's mouse sensitivity: an angle added to
+  # the real yaw. Small turns in the 10 ticks before must be whole steps (no cinematic camera, zoom or aim assist). A hand only turns by whole steps, so a legit
   # hitflick passes (0 of 1,300+ legit turns over 20 deg off the steps). New check: log and alert only (ban-vl 0).
   KnockbackDisplaceC:  # turned its yaw away for the hit by an angle no mouse made
-    enabled: true
+    enabled: false
     alerts: true
     threshold: 2.5
     decay: 0.05
@@ -690,11 +704,50 @@ checks:
     mitigate: true
     ban-vl: 20
     ban-weight: 15
+  # BadPacketsC/D/E: exact rules of the 1.8.9 client (EntityPlayerSP.onUpdateWalkingPlayer, syncCurrentPlayItem).
+  # Each failure adds 2; `margin` is unused. New checks: log and alert only (ban-vl 0). See docs/checks/badpackets.md.
+  BadPacketsC:  # pitch beyond +-90, hotbar slot outside 0-8, or an attack on itself
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: true
+    ban-vl: 0
+    ban-weight: 0
+  BadPacketsD:  # rotation or held slot sent again unchanged (the client sends both only on a change)
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: true
+    ban-vl: 0
+    ban-weight: 0
+  BadPacketsE:  # 21+ movement packets in a row without a position (Freecam, C03-only packet modes)
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: true
+    ban-vl: 0
+    ban-weight: 0
 
 alerts:
   # Minimum time between two chat alerts for the same player and check; 0 = every failed attack is shown.
   # Every failed attack is always written to violations.log.
   cooldown-ms: 0
+
+# Cheat rating (snyd-vurdering): how sure the anti-cheat is that a player cheats, 0-100 %, for staff only. Shown in
+# every alert, in /ac info and /ac lookup, and written to violations.log and the history. Never used for punishment.
+# Each flag counts by how reliable its check is, how far beyond the limit it went (grænse/lav/middel/høj) and, for
+# checks that lag alone can trip (Blink, FakeLag, Velocity, KnockbackDelay, ...), how stable the connection is.
+rating:
+  # The rating's evidence halves this often without new flags.
+  half-life-minutes: 5
+  # Tell staff when a player's rating rises past 50 %, 80 % and 95 %.
+  alerts: true
 
 mitigation:
   # Drop an attack before the server processes it when even the nearest point of the target is beyond reach (the
@@ -716,6 +769,11 @@ mitigation:
   # Legit traces never confirm a check, so this never costs a legit player a hit.
   cancel-hits: true
   cancel-hits-ms: 2000
+  # CPS cap (off by default): drop every attack that is a click beyond cps-cap-limit in the last second of client
+  # time (20 client ticks, so lag and packet bursts never raise the count) and tell the player in chat (at most every
+  # 3 s). Not a check: nothing is flagged. Native 1.8 clients only. cps-cap-limit: 5-40, also set in /ac menu.
+  cps-cap: false
+  cps-cap-limit: 17
   # Set a player back to its last safe position (on the ground, no movement check failed for 1 s) when a movement
   # check (`mitigate: true`) confirms cheating. Players with anticheat.bypass are never set back.
   setback: true
@@ -778,3 +836,6 @@ punishment:
   # score (advanced), {detail} = the evidence of the last violation (e.g. "ray 3.412 > 3.0" for ReachA),
   # {reason} = the checks behind the ban (e.g. "score 104: ReachA 60, KillAuraD 44").
   ban-command: "ban {player} [AntiCheat] Unfair advantage ({check})"
+# One-time config migrations already applied (set by the plugin; leave as is).
+migrations:
+  knockback-displace-off: true
