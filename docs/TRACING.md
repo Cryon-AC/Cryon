@@ -8,15 +8,17 @@ checket ville have gjort. Du behøver ikke kunne Java eller GitHub.
 1. Gå til <https://github.com/RajoZOst/anticheat-189/actions>.
 2. Klik på det øverste byg med **grønt flueben**. Har Claude givet dig en bestemt branch, så vælg den i listen
    "Branch" til venstre først.
-3. Rul ned til **Artifacts**, og klik på **AntiCheat189**. Du får `AntiCheat189.zip`.
-4. Pak zip-filen ud. Indeni ligger `AntiCheat189-0.1.0-SNAPSHOT.jar`.
+3. Rul ned til **Artifacts**. Hvert byg har sit eget nummer, fx **AntiCheat189-build42-1a2b3c4** (42 = byg-nummeret,
+   1a2b3c4 = commit). Klik på det, og du får `AntiCheat189-build42-1a2b3c4.zip`.
+4. Pak zip-filen ud. Indeni ligger `AntiCheat189-0.1.0-build42-1a2b3c4.jar` med samme nummer.
 
 ## 2. Installér på testserveren
 
 1. Stop serveren.
 2. Tjek, at **PacketEvents** (2.14.0 eller nyere) ligger i mappen `plugins/`.
 3. Slet den gamle `AntiCheat189-...jar` i `plugins/`, og læg den nye ind. Der må kun ligge **én**.
-4. Start serveren. Konsollen skriver `Checks active: ...` med alle checks.
+4. Start serveren. Konsollen skriver `Build: 0.1.0-build42-1a2b3c4` og `Checks active: ...`. Tjek, at nummeret
+   passer med filen, du downloadede. I spillet viser `/ac version` (og "Version" i `/ac`-menuen) det samme.
 
 ## 3. Gør klar i spillet
 

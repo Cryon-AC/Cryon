@@ -29,6 +29,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
 
     @Override
     public void onEnable() {
+        getLogger().info("Build: " + getDescription().getVersion());
         checks.load();
         checks.history().start();
         // Before the packet listeners, so every new session gets its replay buffer.

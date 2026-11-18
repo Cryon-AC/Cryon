@@ -121,7 +121,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
 
     private static final String USAGE = "/ac info|debug|trace <player>, /ac lookup <player> [entries], /ac checks, "
             + "/ac replays [player|gem <nr>], "
-            + "/ac toggle <check>, /ac alerts, /ac reload, /ac or /ac menu, /ac preset ClaudeConfig";
+            + "/ac toggle <check>, /ac alerts, /ac reload, /ac version, /ac or /ac menu, /ac preset ClaudeConfig";
     private static final int LOOKUP_DEFAULT = 10;
 
     @Override
@@ -156,6 +156,9 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                 } else {
                     sender.sendMessage(ChatColor.RED + "Only players can open the menu.");
                 }
+                return true;
+            case "version":
+                sender.sendMessage(ChatColor.GRAY + plugin.getName() + " " + plugin.getDescription().getVersion());
                 return true;
             case "reload":
                 checks.load();

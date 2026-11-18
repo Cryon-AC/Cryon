@@ -10,7 +10,9 @@ samt Anti-ESP.
 - Pakker: PacketEvents 2.14.0 (installeres som eget plugin, `depend: [packetevents]`).
 - Java: alt kompileres til Java 8-bytecode (`options.release = 8`); serveren kører Java 8. CI bygger med JDK 17.
 - Build: Gradle Kotlin DSL (`./gradlew build`). CI: `.github/workflows/build.yml` uploader jarren som artifact
-  `AntiCheat189` (fil `platform-spigot18/build/libs/AntiCheat189-<version>.jar`).
+  `AntiCheat189-build<run>-<sha7>` (fil `AntiCheat189-0.1.0-build<run>-<sha7>.jar`; lokalt `0.1.0-SNAPSHOT`).
+  Versionen ses i startup-loggen (`Build: ...`), `/ac version` og menuen. Installationsvejledninger nævner den
+  præcise fil.
 - Tests: JUnit 5. `CorpusTest` afspiller alle rigtige traces ved hvert build.
 
 ## Mappestruktur

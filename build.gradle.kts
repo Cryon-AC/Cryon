@@ -4,7 +4,11 @@ plugins {
 
 allprojects {
     group = "com.rajozost.anticheat"
-    version = "0.1.0-SNAPSHOT"
+    // CI sets BUILD_NUMBER (Actions run number) and BUILD_SHA, so every downloaded jar has its own name and version,
+    // e.g. 0.1.0-build42-1a2b3c4. Local builds stay 0.1.0-SNAPSHOT.
+    version = System.getenv("BUILD_NUMBER")?.takeIf { it.isNotBlank() }
+        ?.let { n -> "0.1.0-build$n" + (System.getenv("BUILD_SHA")?.take(7)?.let { "-$it" } ?: "") }
+        ?: "0.1.0-SNAPSHOT"
 
     repositories {
         mavenCentral()
