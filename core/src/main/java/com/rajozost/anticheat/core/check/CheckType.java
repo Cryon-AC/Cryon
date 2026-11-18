@@ -44,6 +44,8 @@ public enum CheckType {
     BACKTRACK_B("Backtrack", "B", "incoming packets held back much of the time"),
     /** Short inbound holds that begin right after an attack and are released right after the next attack tick. */
     BACKTRACK_C("Backtrack", "C", "incoming packets held from one hit to the next"),
+    /** The fastest round trip while fighting stays well above the one out of combat, in two separate fights. */
+    BACKTRACK_D("Backtrack", "D", "ping rises while fighting"),
     /** Outbound packets held back and released in bursts again and again while attacking. */
     FAKELAG_A("FakeLag", "A", "own packets held back while fighting"),
     /** Own packets held back again and again for seconds, flushed every few ticks (LagRange, short FakeLag). */

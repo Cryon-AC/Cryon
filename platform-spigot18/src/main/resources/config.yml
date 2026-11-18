@@ -181,6 +181,15 @@ checks:
     mitigate: true
     ban-vl: 20
     ban-weight: 15
+  BacktrackD:   # fastest round trip in each second rises 60 ms+ over the calm level for 3 s in a row while fighting,
+    enabled: true   # in 2 separate fights within 5 minutes (a Backtrack that holds a constant delay in fights)
+    alerts: true
+    threshold: 2.5
+    decay: 0.002
+    margin: 0.0
+    mitigate: true
+    ban-vl: 0
+    ban-weight: 15
   FakeLagA:     # own packets held back and released in bursts again and again while fighting (FakeLag, LagRange)
     enabled: true
     alerts: true

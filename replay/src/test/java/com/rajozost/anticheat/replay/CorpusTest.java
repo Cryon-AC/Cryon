@@ -422,6 +422,20 @@ class CorpusTest {
         }
         assertTrue(cancelled[0] <= checks.failedAttacks(CheckType.REACH_B),
                 "an attack cancelled at arrival must also fail ReachB");
+        // The lag checks once more, after 40 s of walking alone first, as in a live session (see LagWarmup).
+        LagChecks warm;
+        try {
+            warm = LagWarmup.replay(() -> new BufferedInputStream(resource(file)), cfg, v -> { }, 40);
+        } catch (Exception e) {
+            throw new IOException(e);
+        }
+        if (label.equals("legit")) {
+            for (CheckType t : CheckType.values()) {
+                if (LagChecks.judges(t)) {
+                    assertEquals(0, warm.failures(t), t.id() + " failed legit play after a calm start");
+                }
+            }
+        }
         if (label.equals("legit")) {
             assertTrue(peak[0] <= 20, "a legit player rated " + peak[0] + "%");
             assertEquals(0, cancelled[0], "a legit attack would have been cancelled");
@@ -467,7 +481,7 @@ class CorpusTest {
                 int raised = t.family().equals("Velocity") ? velocity.violations(t)
                         : t.family().equals("Timer") ? timer.violations(t)
                         : KillAuraChecks.judges(t) ? killAura.violations(t)
-                        : LagChecks.judges(t) ? lag.violations(t)
+                        : LagChecks.judges(t) ? Math.max(lag.violations(t), warm.violations(t))
                         : KeepSprintChecks.judges(t) ? keepSprint.violations(t)
                         : NoSlowChecks.judges(t) ? noSlow.violations()
                         : SpeedChecks.judges(t) ? speed.violations(t)

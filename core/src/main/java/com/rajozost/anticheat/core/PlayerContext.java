@@ -83,6 +83,21 @@ public final class PlayerContext implements ConnectionEvents {
     private final boolean[] pendingAfterAction = new boolean[MAX_PENDING_ATTACKS];
     private final long[] pendingAcked = new long[MAX_PENDING_ATTACKS];
     private final long[] pendingAnswers = new long[MAX_PENDING_ATTACKS];
+
+    // Fresh view per pending attack (see AttackResult.freshRayDistance): x, y, z, radius per point.
+    /** Points of a fresh view; a view that needs more is not judged. */
+    private static final int MAX_FRESH_POINTS = 24;
+    /**
+     * Downlink jitter a fresh view allows on top of the floor and one tick: only updates written longer ago than
+     * floor + 50 ms + this count as ones the client should already have shown.
+     */
+    public static long freshToleranceNanos = 60_000_000L;
+    /** A fresh client may still be interpolating towards targets written this long before its cutoff. */
+    private static final long INTERPOLATION_NANOS = 150_000_000L;
+    private static final long TICK_NANOS = 50_000_000L;
+    private final long[] pendingHeld = new long[MAX_PENDING_ATTACKS];
+    private final int[] pendingFreshCount = new int[MAX_PENDING_ATTACKS];
+    private final double[] pendingFresh = new double[MAX_PENDING_ATTACKS * MAX_FRESH_POINTS * 4];
     private int pendingCount;
     private long droppedAttacks;
 
@@ -444,7 +459,36 @@ public final class PlayerContext implements ConnectionEvents {
         pendingAfterAction[pendingCount] = entityActionThisTick;
         pendingAcked[pendingCount] = latency.ackedSequence();
         pendingAnswers[pendingCount] = teleportAnswers;
+        freshView(nanos, entityId, pendingCount);
         pendingCount++;
+    }
+
+    /**
+     * Records how far the client's view was held back when attack {@code slot} arrived, and where a client with the
+     * connection's floor round trip would have shown the target (see {@link AttackResult#freshRayDistance}).
+     */
+    private void freshView(long nanos, int entityId, int slot) {
+        pendingFreshCount[slot] = 0;
+        long floor = latency.floorNanos(nanos);
+        if (floor < 0) {
+            pendingHeld[slot] = -1;
+            return;
+        }
+        pendingHeld[slot] = Math.max(0L, latency.oldestPendingAgeNanos(nanos) - floor - TICK_NANOS);
+        TrackedPlayer target = entities.get(entityId);
+        if (target == null || target.degraded()) {
+            return;
+        }
+        long cutoff = nanos - floor - freshToleranceNanos;
+        long acked = latency.ackedSequence();
+        long freshSeq = latency.sequenceSentBy(cutoff);
+        if (freshSeq <= acked) {
+            return;
+        }
+        long oldSeq = latency.sequenceSentBy(cutoff - INTERPOLATION_NANOS);
+        int n = target.freshView(freshSeq, oldSeq, oldSeq <= acked, pendingFresh,
+                slot * MAX_FRESH_POINTS * 4, MAX_FRESH_POINTS);
+        pendingFreshCount[slot] = n;
     }
 
     @Override
@@ -793,6 +837,19 @@ public final class PlayerContext implements ConnectionEvents {
             r.afterEntityAction = pendingAfterAction[i];
             r.ackedSequenceAtArrival = pendingAcked[i];
             r.teleportAnswersAtArrival = pendingAnswers[i];
+            r.heldNanos = pendingHeld[i];
+            r.freshRayDistance = Double.NaN;
+            r.freshPointDistance = Double.NaN;
+            int fresh = pendingFreshCount[i];
+            if (fresh > 0 && r.status == AttackResult.Status.OK) {
+                int offset = i * MAX_FRESH_POINTS * 4;
+                r.freshRayDistance = geometry.rayDistanceToPoints(self.x(), self.y(), self.z(), self.positionExact(),
+                        self.sneaking(), self.sneakChangedWithin(1),
+                        self.yaw(), self.pitch(), curYaw, curPitch, self.tickYaw(), self.tickPitch(),
+                        pendingFresh, offset, fresh);
+                r.freshPointDistance = geometry.pointDistanceToPoints(self.x(), self.y(), self.z(),
+                        self.positionExact(), pendingFresh, offset, fresh);
+            }
             for (AttackListener listener : attackListeners) {
                 listener.onAttack(this, r);
             }

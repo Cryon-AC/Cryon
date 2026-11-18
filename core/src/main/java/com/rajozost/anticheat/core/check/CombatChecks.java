@@ -89,6 +89,9 @@ public final class CombatChecks implements AttackListener {
                 : null);
     }
 
+    /** A Reach or Hitbox alert names Backtrack too when the client's view was held back at least this long. */
+    static final long HELD_NOTE_NANOS = 50_000_000L;
+
     private void judge(PlayerContext player, CheckConfig cfg, CheckType type, double magnitude, AttackResult a,
                        String detail) {
         CheckSettings s = cfg.get(type);
@@ -101,6 +104,14 @@ public final class CombatChecks implements AttackListener {
             return;
         }
         failedAttacks[i]++;
+        if (detail != null && a.heldNanos >= HELD_NOTE_NANOS) {
+            // Reach with Backtrack: the client's view of the target was held back when it hit (the owner 2026-11-18).
+            detail += a.freshRayDistance == a.freshRayDistance
+                    ? String.format(" + Backtrack: view held %.0fms, ray %s on the target's fresh position",
+                    a.heldNanos / 1e6, a.freshRayDistance == Double.POSITIVE_INFINITY ? "misses"
+                            : String.format("%.3f", a.freshRayDistance))
+                    : String.format(" + Backtrack: view held %.0fms", a.heldNanos / 1e6);
+        }
         double weight = 1.0D + Math.min(1.0D, magnitude / FULL_WEIGHT_AT);
         buffers[i] = Math.min(2.0D * s.threshold, buffers[i] + weight);
         boolean confirmed = buffers[i] >= s.threshold;

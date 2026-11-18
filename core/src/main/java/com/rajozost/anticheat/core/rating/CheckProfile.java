@@ -42,7 +42,7 @@ public final class CheckProfile {
         // pattern and protocol checks, where the magnitude is not a distance beyond a limit.
         clear(0.25D, CheckType.REACH_A, CheckType.REACH_B, CheckType.HITBOX_A, CheckType.HITBOX_B,
                 CheckType.KILLAURA_D);
-        clear(200.0D, CheckType.BACKTRACK_A, CheckType.BACKTRACK_B, CheckType.BACKTRACK_C, CheckType.FAKELAG_A,
+        clear(200.0D, CheckType.BACKTRACK_A, CheckType.BACKTRACK_B, CheckType.BACKTRACK_C, CheckType.BACKTRACK_D, CheckType.FAKELAG_A,
                 CheckType.KNOCKBACK_DELAY_A, CheckType.KNOCKBACK_DELAY_B);
         clear(2000.0D, CheckType.BLINK_A, CheckType.BLINK_B, CheckType.BADPACKETS_B);
         clear(20.0D, CheckType.FAKELAG_C, CheckType.PINGSPOOF_A);
@@ -62,7 +62,9 @@ public final class CheckProfile {
                 CheckType.VELOCITY_A, CheckType.VELOCITY_B, CheckType.VELOCITY_C, CheckType.BADPACKETS_B,
                 CheckType.CRITICALS_C, CheckType.CRITICALS_D, CheckType.KEEPSPRINT_A, CheckType.KEEPSPRINT_B,
                 // Incoming holds: a bad downlink (Wi-Fi) holds them too (legit-charli/alfa 2026-11-17).
-                CheckType.BACKTRACK_A, CheckType.BACKTRACK_C);
+                CheckType.BACKTRACK_A, CheckType.BACKTRACK_C,
+                // A ping that rises only in fights can also be a line that gets worse under load.
+                CheckType.BACKTRACK_D);
         for (int i = 0; i < CHECKS; i++) {
             TIER[i] = Tier.TEST;
         }

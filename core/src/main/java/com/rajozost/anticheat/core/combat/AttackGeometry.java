@@ -107,18 +107,8 @@ public final class AttackGeometry {
             eyeHeights[0] = sneaking ? SelfState.EYE_HEIGHT_SNEAKING : SelfState.EYE_HEIGHT;
             eyeCount = 1;
         }
-        yaws[0] = prevYaw;
-        yaws[1] = curYaw;
-        int yawCount = prevYaw == curYaw ? 1 : 2;
-        if (tickYaw != prevYaw && tickYaw != curYaw) {
-            yaws[yawCount++] = tickYaw;
-        }
-        pitches[0] = curPitch;
-        pitches[1] = prevPitch;
-        int pitchCount = prevPitch == curPitch ? 1 : 2;
-        if (tickPitch != prevPitch && tickPitch != curPitch) {
-            pitches[pitchCount++] = tickPitch;
-        }
+        int yawCount = rotations(prevYaw, curYaw, tickYaw, yaws);
+        int pitchCount = rotations(curPitch, prevPitch, tickPitch, pitches);
 
         int candidates = target.branchCount();
         out.targetCandidates = candidates;
@@ -181,5 +171,67 @@ public final class AttackGeometry {
         }
         out.requiredExpansion = bestExpansion == Double.POSITIVE_INFINITY ? 0.0D : bestExpansion;
         out.reachExpansion = bestReachExpansion == Double.POSITIVE_INFINITY ? 0.0D : bestReachExpansion;
+    }
+
+    /** Fills {@code out} with the distinct candidates first, second, third; returns how many. */
+    private static int rotations(float first, float second, float third, float[] out) {
+        out[0] = first;
+        out[1] = second;
+        int n = first == second ? 1 : 2;
+        if (third != first && third != second) {
+            out[n++] = third;
+        }
+        return n;
+    }
+
+    /**
+     * The shortest legitimate ray entry distance (same eyes and rotations as {@link #evaluate}) to the boxes of the
+     * given points (x, y, z, radius, see {@link TrackedPlayer#freshView}), each grown by the collision border, the
+     * position slack, {@link #NUMERIC_SLACK} and its radius. {@link Intersections#MISS} when no ray touches any.
+     */
+    public double rayDistanceToPoints(double eyeBaseX, double eyeBaseY, double eyeBaseZ, boolean positionExact,
+                                      boolean sneaking, boolean sneakUncertain,
+                                      float prevYaw, float prevPitch, float curYaw, float curPitch,
+                                      float tickYaw, float tickPitch, double[] points, int offset, int count) {
+        double expansion = Aabb.COLLISION_BORDER + (positionExact ? 0.0D : SelfState.OMITTED_POSITION_RADIUS)
+                + NUMERIC_SLACK;
+        int yawCount = rotations(prevYaw, curYaw, tickYaw, yaws);
+        int pitchCount = rotations(curPitch, prevPitch, tickPitch, pitches);
+        double best = Intersections.MISS;
+        for (int e = 0; e < (sneakUncertain ? 2 : 1); e++) {
+            double eyeHeight = sneakUncertain ? (e == 0 ? SelfState.EYE_HEIGHT : SelfState.EYE_HEIGHT_SNEAKING)
+                    : (sneaking ? SelfState.EYE_HEIGHT_SNEAKING : SelfState.EYE_HEIGHT);
+            double ey = eyeBaseY + eyeHeight;
+            for (int y = 0; y < yawCount; y++) {
+                for (int p = 0; p < pitchCount; p++) {
+                    LookVector.vanilla(yaws[y], pitches[p], look);
+                    for (int i = 0; i < count; i++) {
+                        int o = offset + 4 * i;
+                        box.setPlayer(points[o], points[o + 1], points[o + 2]).expand(expansion + points[o + 3]);
+                        double d = Intersections.rayEntryDistance(eyeBaseX, ey, eyeBaseZ, look.x, look.y, look.z, box);
+                        if (d < best) {
+                            best = d;
+                        }
+                    }
+                }
+            }
+        }
+        return best;
+    }
+
+    /** Nearest point of the boxes of the given points from either eye height (as {@link #minPointDistance}). */
+    public double pointDistanceToPoints(double eyeBaseX, double eyeBaseY, double eyeBaseZ, boolean positionExact,
+                                        double[] points, int offset, int count) {
+        double slack = (positionExact ? 0.0D : SelfState.OMITTED_POSITION_RADIUS) + NUMERIC_SLACK;
+        double best = Double.POSITIVE_INFINITY;
+        for (int i = 0; i < count; i++) {
+            int o = offset + 4 * i;
+            tight.setPlayer(points[o], points[o + 1], points[o + 2]).expand(points[o + 3] + Aabb.COLLISION_BORDER);
+            double low = Intersections.pointDistance(eyeBaseX, eyeBaseY + SelfState.EYE_HEIGHT_SNEAKING, eyeBaseZ,
+                    tight);
+            double high = Intersections.pointDistance(eyeBaseX, eyeBaseY + SelfState.EYE_HEIGHT, eyeBaseZ, tight);
+            best = Math.min(best, Math.min(low, high) - slack);
+        }
+        return Math.max(0.0D, best);
     }
 }

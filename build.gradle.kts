@@ -29,6 +29,7 @@ subprojects {
 
     tasks.withType<Test>().configureEach {
         useJUnitPlatform()
+        listOf("sim.debug", "sim.seed").forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
         testLogging {
             events("failed")
             exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL

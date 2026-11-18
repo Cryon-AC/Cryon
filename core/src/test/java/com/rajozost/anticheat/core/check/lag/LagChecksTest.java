@@ -241,13 +241,14 @@ class LagChecksTest {
 
     @Test
     void inboundHoldsMuchOfTheTimeWhileFightingFailBacktrackB() {
-        // Slinky Blink In, 0.5 s: incoming packets held ~450 ms about once a second, a hit every 8 s.
+        // Slinky Blink In, 0.5 s: incoming packets held ~450 ms about once a second, a hit every 8 s, after 25 s of
+        // walking alone on a clean line (BacktrackB needs 20 s out of combat to know the connection).
         Wire w = new Wire(8, 8);
-        w.holds(w.inboundHolds, 2_000, 1_000, 450, 20, false);
-        for (long hit = 1_700; hit < 25_000; hit += 8_000) {
+        w.holds(w.inboundHolds, 27_000, 1_000, 450, 20, false);
+        for (long hit = 26_700; hit < 50_000; hit += 8_000) {
             w.attacks.add(hit);
         }
-        LagChecks checks = w.run(25_000);
+        LagChecks checks = w.run(50_000);
         assertTrue(checks.violations(CheckType.BACKTRACK_B) > 0);
         assertEquals(0, checks.failures(CheckType.BACKTRACK_A));
         assertEquals(0, checks.failures(CheckType.FAKELAG_A));

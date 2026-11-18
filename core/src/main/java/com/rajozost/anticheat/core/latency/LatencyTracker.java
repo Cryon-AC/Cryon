@@ -143,7 +143,66 @@ public final class LatencyTracker {
         }
         rttSamples++;
         updateLink(lastRttNanos, nanos);
+        updateFloor(lastRttNanos, nanos);
         return skipped;
+    }
+
+    // Floor: the fastest round trip of the last FLOOR_SECONDS, as one minimum per second (O(1) per answer).
+    static final int FLOOR_SECONDS = 30;
+    private static final long SECOND = 1_000_000_000L;
+    private final long[] floorMin = new long[FLOOR_SECONDS];
+    private final long[] floorSecond = new long[FLOOR_SECONDS];
+    {
+        java.util.Arrays.fill(floorSecond, Long.MIN_VALUE);
+    }
+
+    private void updateFloor(long rtt, long nanos) {
+        long second = Math.floorDiv(nanos, SECOND);
+        int slot = (int) Math.floorMod(second, (long) FLOOR_SECONDS);
+        if (floorSecond[slot] != second) {
+            floorSecond[slot] = second;
+            floorMin[slot] = rtt;
+        } else if (rtt < floorMin[slot]) {
+            floorMin[slot] = rtt;
+        }
+    }
+
+    /**
+     * The fastest transaction round trip answered in the last {@value #FLOOR_SECONDS} s: what the connection can do
+     * when nothing holds packets back. -1 without an answer in that time. O(30), no allocation.
+     */
+    public long floorNanos(long now) {
+        long second = Math.floorDiv(now, SECOND);
+        long min = -1;
+        for (int i = 0; i < FLOOR_SECONDS; i++) {
+            long s = floorSecond[i];
+            if (s != Long.MIN_VALUE && second - s < FLOOR_SECONDS && second >= s && (min < 0 || floorMin[i] < min)) {
+                min = floorMin[i];
+            }
+        }
+        return min;
+    }
+
+    /**
+     * The last own transaction written at or before {@code cutoffNanos}, counting only unanswered ones; the
+     * acknowledged sequence when none of the unanswered ones is that old. Send times grow along the queue, so this is a
+     * binary search: O(log pending), no allocation.
+     */
+    public long sequenceSentBy(long cutoffNanos) {
+        if (pendingSize == 0 || pendingNanos[pendingHead] > cutoffNanos) {
+            return ackedSequence;
+        }
+        int lo = 0;
+        int hi = pendingSize - 1;
+        while (lo < hi) {
+            int mid = (lo + hi + 1) >>> 1;
+            if (pendingNanos[(pendingHead + mid) % PENDING_CAPACITY] <= cutoffNanos) {
+                lo = mid;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        return pendingSeqs[(pendingHead + lo) % PENDING_CAPACITY];
     }
 
     /** RFC 6298-style smoothed round trip and mean deviation, plus lag spike episodes. No allocation. */

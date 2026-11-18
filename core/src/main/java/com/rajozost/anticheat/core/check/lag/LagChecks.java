@@ -63,7 +63,9 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     /** Time constant of the player's hold baseline. */
     static final int BASELINE_TAU_SECONDS = 120;
     /** Out-of-combat time (decayed) needed before the baseline can be trusted. */
-    static final int MIN_CALM_SECONDS = 5;
+    static final int MIN_CALM_SECONDS = 10;
+    /** BacktrackB judges only after this much time out of combat (its own definition: no hit or knockback in 10 s). */
+    static final int SHARE_MIN_CALM_SECONDS = 20;
     /**
      * Prior added to the out-of-combat rate: as if the player had held this many times in {@link #CALM_PRIOR_SECONDS}
      * s. Keeps a few lucky calm seconds without holds from making every combat hold look suspicious, so the baseline
@@ -83,6 +85,8 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     static final int STEADY_MIN_ANSWERS = 3;
     static final long STEADY_SPREAD_MS = 15L;
     static final double STEADY_RATIO = 1.5D;
+    /** Standard deviations the combat holds must lie above the calm rate's expectation (see aboveBaseline). */
+    static final double SIGNIFICANCE = 3.0D;
     /** BlinkA: shortest stall judged; TCP retransmissions after packet loss stall the uplink for a few hundred ms. */
     static final int BLINK_MIN_STALL_MS = 1000;
     /** BlinkA needs this many answers to transactions sent during the stall, ... */
@@ -192,6 +196,17 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
      * alone, 1.9 s in 10 s; alfa the same day: 0.8-4.8 s held while standing).
      */
     static final long SHARE_COMBAT_NANOS = SHARE_WINDOW_SECONDS * 1_000_000_000L;
+    /**
+     * BacktrackB also needs the held share in combat to be {@value #SHARE_RATIO} times the player's own share out of
+     * combat (held time of 150 ms+ holds per second, both decaying with the BacktrackA baseline's tau). Bad wifi holds
+     * as much while walking as while fighting (Charli 2026-11-17: 1.9 s per 10 s walking alone); a Backtrack holds when
+     * a target is near. The prior ({@value #SHARE_PRIOR_HELD_MS} ms held in {@value #SHARE_PRIOR_SECONDS} s) keeps a
+     * short calm without holds from making every combat hold suspicious, and lets a player who fights from the first
+     * second be judged against a share of 2%.
+     */
+    static final double SHARE_RATIO = 3.0D;
+    static final int SHARE_PRIOR_HELD_MS = 200;
+    static final int SHARE_PRIOR_SECONDS = 10;
     private static final int SHARE_CAPACITY = 64;
     /**
      * BacktrackC: a hit-triggered hold. A Backtrack that only holds for a short delay right after its own hit (target
@@ -324,6 +339,9 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     // The player's own baseline (decayed): holds per second of fighting vs. per second out of combat, judged time only.
     private final double[] combatRateHolds = new double[2];
     private final double[] calmRateHolds = new double[2];
+    /** BacktrackB's baseline: seconds out of combat (no attack or knockback in 10 s) and held time in them. */
+    private double shareCalmSeconds;
+    private double calmHeldSeconds;
     private double combatSeconds;
     private double calmSeconds;
 
@@ -351,10 +369,64 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     private long overtakeLastTick;
     private long overtakeAnswered;
 
-    private final double[] buffers = new double[10];
-    private final int[] violations = new int[10];
-    private final long[] failures = new long[10];
-    private final long[] combatHolds = new long[10];
+    private final double[] buffers = new double[11];
+    private final int[] violations = new int[11];
+    private final long[] failures = new long[11];
+    private final long[] combatHolds = new long[11];
+
+    // Hits made on a held-back view of the target (AttackResult.heldAdvantage), shown in the Backtrack alerts.
+    private static final int ADVANTAGE_HITS = 32;
+    private final boolean[] advantageRing = new boolean[ADVANTAGE_HITS];
+    private int advantageNext;
+    private int advantageCount;
+    private int advantageHits;
+
+    /**
+     * For the alert: of the last hits made while the client's view was held back, how many hit only because of it
+     * (a miss or beyond reach on the target's fresh position). Empty when there were none.
+     */
+    private String advantageNote() {
+        return advantageCount == 0 ? "" : String.format("; %d of the last %d held hits only legal on the held view",
+                advantageHits, advantageCount);
+    }
+
+    // BacktrackD: the floor while fighting against the floor out of combat, one minimum per second of send time.
+    /**
+     * BacktrackD fails when the fastest round trip of the last {@value #STEP_WINDOW_SECONDS} s of fighting stays
+     * {@value #STEP_MS} ms (+ {@code margin}) above the typical fastest one (median of the per-second minima) out of
+     * combat in the last
+     * {@value #STEP_CALM_SECONDS} s for {@value #STEP_SECONDS} s in a row, in the second fight within
+     * {@value #STEP_FIGHTS_SECONDS} s that does so. Bad wifi holds some answers, but between its holds the answers
+     * still come back at the floor; a cheat that holds everything while fighting (a Backtrack or FakeLag with a fixed
+     * delay that switches on near a target) lifts the floor itself. Two separate fights, with the floor back down in
+     * between, keep a connection that got worse once from failing.
+     */
+    static final int STEP_MS = 60;
+    static final int STEP_WINDOW_SECONDS = 5;
+    static final int STEP_SECONDS = 3;
+    static final int STEP_CALM_SECONDS = 60;
+    static final int STEP_MIN_CALM_SECONDS = 10;
+    static final int STEP_FIGHTS_SECONDS = 300;
+    /** A fight ends after this long without an own attack; the next attack starts a new one. */
+    static final long FIGHT_GAP_NANOS = 3_000_000_000L;
+    private final long[] stepCalmMin = new long[STEP_CALM_SECONDS];
+    private final long[] stepCalmSecond = new long[STEP_CALM_SECONDS];
+    private final long[] stepScratch = new long[STEP_CALM_SECONDS];
+    private final long[] stepCombatMin = new long[STEP_WINDOW_SECONDS + 1];
+    private final long[] stepCombatSecond = new long[STEP_WINDOW_SECONDS + 1];
+
+    {
+        java.util.Arrays.fill(stepCalmSecond, Long.MIN_VALUE / 2);
+        java.util.Arrays.fill(stepCombatSecond, Long.MIN_VALUE / 2);
+    }
+    private long stepEvaluated = Long.MIN_VALUE;
+    private int stepRun;
+    private long fightStart = Long.MIN_VALUE;
+    private boolean fightStepped;
+    private final long[] steppedFights = new long[4];
+    private int steppedFightCount;
+    private long stepWorst;
+    private long stepCalmFloor;
 
     public LagChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
@@ -364,7 +436,23 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
 
     @Override
     public void onAttack(PlayerContext player, AttackResult result) {
+        if (lastAttack == Long.MIN_VALUE || result.arrivalNanos - lastAttack > FIGHT_GAP_NANOS) {
+            fightStart = result.arrivalNanos;
+            fightStepped = false;
+            stepRun = 0;
+        }
         lastAttack = Math.max(lastAttack, result.arrivalNanos);
+        if (result.freshRayDistance == result.freshRayDistance) {
+            boolean advantage = result.heldAdvantage();
+            if (advantageCount == ADVANTAGE_HITS) {
+                advantageHits -= advantageRing[advantageNext] ? 1 : 0;
+            } else {
+                advantageCount++;
+            }
+            advantageRing[advantageNext] = advantage;
+            advantageHits += advantage ? 1 : 0;
+            advantageNext = (advantageNext + 1) % ADVANTAGE_HITS;
+        }
         lastCombat = Math.max(lastCombat, result.arrivalNanos);
         attacks[attackCount % ATTACK_CAPACITY] = result.arrivalNanos;
         attackCount++;
@@ -394,6 +482,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         long floor = floor(nanos);
         addFloorSample(nanos, rttNanos);
         long sent = nanos - rttNanos;
+        stepSample(sent, rttNanos);
         if (proves(sent)) {
             // Proves the connection, not the game: some clients (not vanilla) answer transactions off the game thread,
             // so answers that keep coming while ticks do not can be a client that hitches while it loads chunks.
@@ -438,7 +527,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
             inbound = false;
             // A client that stalls itself (a frame hitch) delays its answers by as much as it delays its next flying
             // packet; only a hold clearly longer than any tick gap since it began was on the way in.
-            long gap = maxGapSince(inboundStart);
+            long gap = maxGapSince(inboundStart, nanos);
             if (gap >= 0 && gap <= SMOOTH_GAP_MS * MS
                     && inboundMaxExcess > gap - TICK_NANOS + INBOUND_EXCESS_MS * MS) {
                 heldShare(player, inboundStart, inboundMaxExcess, floor);
@@ -542,8 +631,105 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         return s.enabled && buffers[i] >= s.threshold;
     }
 
+    /** BacktrackD: files an answer under the second it was sent in, as fighting or calm (own attack within 1 s). */
+    private void stepSample(long sent, long rtt) {
+        long second = Math.floorDiv(sent, 1_000_000_000L);
+        long attack = attackAtOrBefore(sent);
+        if (attack != Long.MIN_VALUE && sent - attack <= COMBAT_LEAD_NANOS) {
+            int slot = (int) Math.floorMod(second, (long) stepCombatMin.length);
+            if (stepCombatSecond[slot] != second) {
+                stepCombatSecond[slot] = second;
+                stepCombatMin[slot] = rtt;
+            } else {
+                stepCombatMin[slot] = Math.min(stepCombatMin[slot], rtt);
+            }
+        } else if (attack == Long.MIN_VALUE || sent - attack > FIGHT_GAP_NANOS) {
+            int slot = (int) Math.floorMod(second, (long) STEP_CALM_SECONDS);
+            if (stepCalmSecond[slot] != second) {
+                stepCalmSecond[slot] = second;
+                stepCalmMin[slot] = rtt;
+            } else {
+                stepCalmMin[slot] = Math.min(stepCalmMin[slot], rtt);
+            }
+        }
+    }
+
+    /** BacktrackD, once a second: is the floor while fighting lifted above the calm floor? O(60), no allocation. */
+    private void stepEvaluate(PlayerContext player, long nanos) {
+        long second = Math.floorDiv(nanos, 1_000_000_000L);
+        if (second == stepEvaluated) {
+            return;
+        }
+        stepEvaluated = second;
+        // The last complete seconds: answers to what was sent in the current one may still be on their way.
+        long last = second - 2;
+        long combatFloor = Long.MAX_VALUE;
+        for (long k = last - STEP_WINDOW_SECONDS + 1; k <= last; k++) {
+            int slot = (int) Math.floorMod(k, (long) stepCombatMin.length);
+            if (stepCombatSecond[slot] != k) {
+                stepRun = 0;
+                return; // not fighting all of the window
+            }
+            combatFloor = Math.min(combatFloor, stepCombatMin[slot]);
+        }
+        // The calm reference is the median of the per-second minima, not their minimum: the minimum of 60 seconds is
+        // lower than that of 5 by chance alone on a jittery line (simulated jitter 0-150 ms failed).
+        int calmSeconds = 0;
+        for (int i = 0; i < STEP_CALM_SECONDS; i++) {
+            if (second - stepCalmSecond[i] <= STEP_CALM_SECONDS && stepCalmSecond[i] <= second) {
+                stepScratch[calmSeconds++] = stepCalmMin[i];
+            }
+        }
+        if (calmSeconds < STEP_MIN_CALM_SECONDS) {
+            stepRun = 0;
+            return;
+        }
+        java.util.Arrays.sort(stepScratch, 0, calmSeconds);
+        long calmFloor = stepScratch[calmSeconds / 2];
+        CheckSettings s = config.get().get(CheckType.BACKTRACK_D);
+        if (combatFloor - calmFloor < STEP_MS * MS + Math.round(s.margin * MS)) {
+            stepRun = 0;
+            return;
+        }
+        stepRun++;
+        if (stepRun < STEP_SECONDS || fightStepped) {
+            return;
+        }
+        fightStepped = true;
+        stepWorst = combatFloor - calmFloor;
+        stepCalmFloor = calmFloor;
+        steppedFights[steppedFightCount % steppedFights.length] = nanos;
+        steppedFightCount++;
+        int recent = 0;
+        for (int k = 0; k < Math.min(steppedFightCount, steppedFights.length); k++) {
+            if (nanos - steppedFights[k] <= STEP_FIGHTS_SECONDS * 1_000_000_000L) {
+                recent++;
+            }
+        }
+        if (recent < 2) {
+            return;
+        }
+        combatHolds[10]++;
+        if (!s.enabled) {
+            return;
+        }
+        failures[10]++;
+        // Two separate fights already: the failure is confirmed at once.
+        buffers[10] = Math.min(2.0D * s.threshold, buffers[10] + s.threshold);
+        boolean confirmed = buffers[10] >= s.threshold;
+        if (confirmed) {
+            violations[10]++;
+        }
+        sink.onViolation(new Violation(CheckType.BACKTRACK_D, player.uuid(), player.name(), (int) failures[10],
+                confirmed, buffers[10], stepWorst / 1e6, String.format(
+                        "fastest answer while fighting %.0fms above the %.0fms floor out of combat for %ds, in %d fights",
+                        stepWorst / 1e6, stepCalmFloor / 1e6, STEP_SECONDS + STEP_WINDOW_SECONDS - 1, recent) + advantageNote(),
+                player.latency().medianRttNanos()));
+    }
+
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
+        stepEvaluate(player, nanos);
         if (stall && nanos - stallEnd > BURST_NANOS) {
             finishStall(player);
         }
@@ -608,6 +794,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         decay(cfg.get(CheckType.BACKTRACK_C), 7);
         decay(cfg.get(CheckType.BLINK_D), 8);
         decay(cfg.get(CheckType.FAKELAG_C), 9);
+        decay(cfg.get(CheckType.BACKTRACK_D), 10);
     }
 
     private void finishStall(PlayerContext player) {
@@ -833,8 +1020,11 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
 
     /** BacktrackB: an inbound hold has ended; fails if the recent long holds add up to a large share of the time. */
     private void heldShare(PlayerContext player, long start, long excess, long floor) {
-        if (excess < SHARE_MIN_HOLD_MS * MS || lastCombat == Long.MIN_VALUE
-                || lastCombat < start - SHARE_COMBAT_NANOS) {
+        if (excess < SHARE_MIN_HOLD_MS * MS) {
+            return;
+        }
+        if (lastCombat == Long.MIN_VALUE || lastCombat < start - SHARE_COMBAT_NANOS) {
+            calmHeldSeconds += excess / 1e9;
             return;
         }
         shareStart[shareNext] = start;
@@ -853,6 +1043,13 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         if (holds < SHARE_MIN_HOLDS || held < SHARE_HELD_MS * MS + Math.round(s.margin * MS)) {
             return;
         }
+        // Too little time out of combat to know the connection: not judged. Holds of one length are no proof here:
+        // Wi-Fi power save holds for whole beacon intervals (~102 ms), so bad wifi clusters too (simulated duels
+        // on bad wifi and power save failed with 5 equal holds).
+        double calmShare = (calmHeldSeconds + SHARE_PRIOR_HELD_MS / 1000.0D) / (shareCalmSeconds + SHARE_PRIOR_SECONDS);
+        if (shareCalmSeconds < SHARE_MIN_CALM_SECONDS || held / 1e9 < SHARE_RATIO * calmShare * SHARE_WINDOW_SECONDS) {
+            return;
+        }
         combatHolds[5]++;
         if (!s.enabled) {
             return;
@@ -866,7 +1063,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         sink.onViolation(new Violation(CheckType.BACKTRACK_B, player.uuid(), player.name(), (int) failures[5],
                 confirmed, buffers[5], held / 1e6, String.format(
                         "incoming packets held %.0fms of the last %ds in %d holds (this one %.0fms) above the %.0fms floor"
-                                + " with smooth ticks", held / 1e6, SHARE_WINDOW_SECONDS, holds, excess / 1e6, floor / 1e6),
+                                + " with smooth ticks", held / 1e6, SHARE_WINDOW_SECONDS, holds, excess / 1e6, floor / 1e6) + advantageNote(),
                 player.latency().medianRttNanos()));
     }
 
@@ -899,7 +1096,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
                 || !tickAttacked || nanos - lastFlying > FLUSH_RELEASE_MS * MS) {
             return;
         }
-        long gap = maxGapSince(sent);
+        long gap = maxGapSince(sent, nanos);
         if (gap < 0 || gap > SMOOTH_GAP_MS * MS || excess <= gap - TICK_NANOS + FLUSH_SMOOTH_MS * MS) {
             return;
         }
@@ -937,7 +1134,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
                 confirmed, buffers[7], excess / 1e6, String.format(
                         "incoming packets held %.0fms above the %.0fms floor from %.0fms after a hit until the next hit;"
                                 + " %d such holds in %ds, %d held batches in all", excess / 1e6, floor / 1e6,
-                        (sent - attack) / 1e6, recent, FLUSH_WINDOW_SECONDS, held),
+                        (sent - attack) / 1e6, recent, FLUSH_WINDOW_SECONDS, held) + advantageNote(),
                 player.latency().medianRttNanos()));
     }
 
@@ -955,7 +1152,11 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
 
     private void hold(PlayerContext player, CheckSettings s, CheckType type, int i, long start, long nanos, long excess,
                       String detail) {
-        if (!attackedSince(start - COMBAT_LEAD_NANOS)) {
+        // Combat or calm by the state at the start of the hold, exactly as the time is counted (accountTime): a hold
+        // that begins in calm time and catches the first attack of a fight would otherwise count as a combat hold
+        // against calm time (a 15 FPS client, whose answers wait up to a frame, failed BacktrackA at every fight).
+        long attackBefore = attackAtOrBefore(start);
+        if (attackBefore == Long.MIN_VALUE || attackBefore < start - COMBAT_LEAD_NANOS) {
             calmRateHolds[i]++;
             return;
         }
@@ -992,7 +1193,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         // Every failed hold is reported; only confirmed ones count as violations for punishment.
         sink.onViolation(new Violation(type, player.uuid(), player.name(), (int) failures[i], confirmed, buffers[i],
                 excess / 1e6, detail + String.format(", %d combat holds in %ds%s", recent, EPISODE_WINDOW_SECONDS,
-                        steady ? ", all of the same length" : ""),
+                        steady ? ", all of the same length" : "") + (i == 0 ? advantageNote() : ""),
                 player.latency().medianRttNanos()));
     }
 
@@ -1008,7 +1209,13 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         }
         double calmRate = (calmRateHolds[i] + CALM_PRIOR_HOLDS) / (calmSeconds + CALM_PRIOR_SECONDS);
         double ratio = steady ? STEADY_RATIO : i == 0 ? BACKTRACK_RATIO : FAKELAG_RATIO;
-        return combatRateHolds[i] / combatSeconds >= ratio * calmRate;
+        // Both rates are estimates from a few holds. Besides the ratio, the combat holds must stand out from what
+        // ratio x the calm rate gives over the same time by SIGNIFICANCE standard deviations (Poisson): a bad
+        // connection that holds about once a second in and out of combat reached 4x by chance in the first seconds
+        // of a fight (simulated bad wifi, Charli-style downlink holds, 3% loss: BacktrackA and FakeLagA failed).
+        double expected = ratio * calmRate * combatSeconds;
+        return combatRateHolds[i] / combatSeconds >= ratio * calmRate
+                && (steady || combatRateHolds[i] >= expected + SIGNIFICANCE * Math.sqrt(expected));
     }
 
     /** True if the last {@link #STEADY_HOLDS} combat inbound holds were long and all of about the same excess. */
@@ -1042,6 +1249,11 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         } else {
             calmSeconds += dt;
         }
+        shareCalmSeconds *= keep;
+        calmHeldSeconds *= keep;
+        if (lastCombat == Long.MIN_VALUE || lastCombat < nanos - SHARE_COMBAT_NANOS) {
+            shareCalmSeconds += dt;
+        }
     }
 
     private void decay(CheckSettings s, int i) {
@@ -1053,9 +1265,11 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     }
 
     /** Largest gap between flying packets since {@code start}, or -1 if the ticks back to it are not remembered. */
-    private long maxGapSince(long start) {
+    private long maxGapSince(long start, long now) {
         int n = Math.min(flyingCount, FLYING_CAPACITY);
-        long max = 0;
+        // The gap still open counts too: a client at a low frame rate answers a frame's transactions just before that
+        // frame's ticks, so its held answers end before the next tick arrives (4-15 FPS failed BacktrackA/B).
+        long max = lastFlying >= 0 ? Math.max(0L, now - lastFlying) : 0;
         long next = lastFlying;
         for (int k = 1; k < n; k++) {
             long t = flyings[(flyingCount - 1 - k) % FLYING_CAPACITY];
@@ -1140,6 +1354,9 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         if (type == CheckType.FAKELAG_C) {
             return 9;
         }
+        if (type == CheckType.BACKTRACK_D) {
+            return 10;
+        }
         throw new IllegalArgumentException(type.id() + " is not a lag check");
     }
 
@@ -1148,7 +1365,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         return type == CheckType.BACKTRACK_A || type == CheckType.FAKELAG_A || type == CheckType.BLINK_A
                 || type == CheckType.FAKELAG_B || type == CheckType.BLINK_B || type == CheckType.BACKTRACK_B
                 || type == CheckType.BLINK_C || type == CheckType.BACKTRACK_C || type == CheckType.BLINK_D
-                || type == CheckType.FAKELAG_C;
+                || type == CheckType.FAKELAG_C || type == CheckType.BACKTRACK_D;
     }
 
     public double buffer(CheckType type) {

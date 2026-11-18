@@ -25,10 +25,11 @@ legit-traces i corpus. *Mangler traces* = kun unit tests/simulator, eller cheat-
 | WallB | – | PR | Ikke testet | Slag gennem en anden spiller; corpus 0 fejl, ingen cheat-trace endnu. |
 | TimerA | #4, #6, #8, #13, #16 | Merged | Testet | Vape/Drip timer-traces. |
 | TimerB | #4, #6, #8 | Merged | Testet | |
-| BacktrackA | #11, #15, (denne PR) | Merged / PR | Testet | Konstant forsinkelse kan ikke skelnes fra ping. Ens hold dømmes nu uden 5 s rolig tid: Drip Backtrack 100 (newkb) fanges efter 12 s (før 30 s). 0 legit. |
-| BacktrackB | #87 | Merged | Testet | Indgående hold ≥1250 ms pr. 10 s, kun i kamp (slag eller knockback inden for 10 s, fra 2026-11-17 efter falske flag på dårlig wifi): Slinky Blink In 2 s fanget, 0,5 s uden kamp ikke længere, Vape Backtrack efter 56 s (før 165 s). 0 på legit (max 1036 ms). |
+| BacktrackA | #11, #15, (denne PR) | Merged / PR | Testet | Konstant forsinkelse kan ikke skelnes fra ping. Ens hold dømmes nu uden 5 s rolig tid: Drip Backtrack 100 (newkb) fanges efter 12 s (før 30 s). 0 legit. Fra 2026-11-18: lav-FPS-fix (åbent tick-hul), 10 s rolig tid, 3 standardafvigelser; alerts viser held-view-fordel. |
+| BacktrackB | #87 | Merged | Testet | Indgående hold ≥1250 ms pr. 10 s, kun i kamp (slag eller knockback inden for 10 s, fra 2026-11-17 efter falske flag på dårlig wifi): Slinky Blink In 2 s fanget, 0,5 s uden kamp ikke længere, Vape Backtrack efter 56 s (før 165 s). 0 på legit (max 1036 ms). Fra 2026-11-18 med rolig baseline (20 s rolig tid, 3x den rolige andel): 0 på dårlig wifi i simulatoren. |
 | BacktrackC | #87 | Merged | Testet | Korte indgående hold fra ét slag til det næste (PeterPleb, Delay 100, range 2,01-3,25): 7/6, bekræftet efter 25 s. 0 på alle 232 andre traces. |
-| FakeLagA | #11, #15 | Merged | Testet | |
+| BacktrackD | (denne PR) | PR | Testet | Hurtigste ping pr. sekund 60 ms+ over det rolige niveau i 3 s, i 2 kampe inden for 5 min (konstant Backtrack kun i kamp). Simulator: Backtrack 100-400 fanget i alle seeds, også på dårlig wifi; 0 på alle legit-scenarier og alle legit-traces. Ingen ban endnu. |
+| FakeLagA | #11, #15, (denne PR) | Merged / PR | Testet | Fra 2026-11-18: kræver 10 s rolig tid og 3 standardafvigelser over baseline (støj tidligt i kampe). |
 | FakeLagB | #15 | Merged | Testet | 1 cheat-trace. |
 | FakeLagC | (denne PR) | PR | Testet | Keep-alive besvaret før en transaktion skrevet før den, mens 3+ ticks kom imellem (Vape slipper keep-alives forbi sin kø). Vape FakeLag Dynamic 300 bekræftet efter 3,6 s (før 33 s), Vape Blink Out/Bi 4/8. 0 på alle 155 traces (legit maks 1 tick imellem). Ren rækkefølge, virker ved enhver ping. Ingen ban endnu, mangler live-test. Fra 2026-11-17: dømmer ikke, når et svar kom igennem under stilheden (lav FPS når tabbet ud gav ellers flag); frys/tab-out 0,3-20 s giver 0 på BlinkA-D. |
 | BlinkA | #15 | Merged | Testet | Vape Blink 10/10. Log only fra 2026-11-09: kan ikke skelnes fra TCP-retransmission på dårligt net. |
