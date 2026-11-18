@@ -42,8 +42,6 @@ public final class PlayerContext implements ConnectionEvents {
     private static final int DIG_ABORT = 1;
     private static final int DIG_FINISH = 2;
     /** {@code C07} actions that drop the held item (Q with and without Ctrl). */
-    private static final int DIG_DROP_STACK = 3;
-    private static final int DIG_DROP_ITEM = 4;
     /** {@code C07} action when the client stops using an item (sword block, bow, food). */
     private static final int DIG_RELEASE_USE_ITEM = 5;
     /** Window slots of the hotbar in the player's own inventory window (window 0). */
@@ -517,10 +515,10 @@ public final class PlayerContext implements ConnectionEvents {
         } else if (action == DIG_RELEASE_USE_ITEM) {
             flagPacket(FlagCause.RELEASE_ITEM, -1);
             itemUseEnd(false);
-        } else if (action == DIG_DROP_STACK || action == DIG_DROP_ITEM) {
-            // Dropping the last item empties the hand, which ends the use.
-            itemUseEnd(false);
         }
+        // A drop (Q) does not end the use on the client: EntityPlayerSP.dropOneItem only sends the C07. The use ends
+        // when the server's S2F replaces the stack in hand (EntityPlayer.onUpdate: itemInUse != current item), which
+        // serverSetSlot reports as a server end. Eat + jump + drop is legit full speed only from that tick on.
         for (DigListener listener : digListeners) {
             listener.onDig(this, action, nanos);
         }

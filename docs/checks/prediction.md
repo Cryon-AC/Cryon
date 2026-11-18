@@ -88,6 +88,7 @@ is dropped with every older one.
 | Simulated 1.8.9 client (`MovementPredictorTest`, 40 seeds x 3000 ticks: slabs, stairs, fences, cobweb, ice, soul sand, water, snow, low ceilings, knockback 1-3 ticks late, sprint hits, item use, Fast Math) | 90,144 | 73,093 | 0 | strict 5.0E-15, loose 0.41 (within its slack) |
 | Real legit traces, floor inferred from where the player stood (traces before 2026-11-17 carry no blocks) | 98 | 97 | 0 | 1.4E-14 |
 | Real legit traces with recorded blocks (5, incl. `legit-alfa-wall-corner-04`: walking in a corner between clay walls, RTT 15 ms, no jitter or loss) | 620 | 600 | 0 | 7.1E-15 |
+| `legit-eat-jump-drop-alfa-01/-02` (2026-11-18, blocks): eating, jumping and dropping the food with Q, ~20 ms ping | 231 | 229 | 0 | 2.3E-13 |
 | All corpus traces, inferred floor | 3,509 | 3,319 | 56 | (the failures are at walls the inferred world does not have, and cheats) |
 
 Simulated cheats (10 seeds each): Speed x1.15 on the ground 5,629 failed ticks, Fly (no fall) 5,817, Step +1 block 505,
@@ -107,6 +108,8 @@ also explained a 1.8.9 detail live data showed at once: the air acceleration use
   numbers. Water, lava, ladders, soul sand and ice are modelled but measured only in the simulator.
 - A plugin that changes the player's movement without a packet the core sees (custom velocity through NMS, a walk speed
   set without `S20`) would fail every tick it acts.
+- Fixed 2026-11-18: a `C07` drop ended the item use at once, but the client keeps eating (slowed) until the server's
+  `S2F` replaces the stack. The two eat-jump-drop traces failed 5 and 9 ticks (0.0039-0.028 blocks), now 0.
 - Blocks the client predicts itself (placing under its feet) are unknown until settled: not judged, not a false flag.
 
 ## Cost

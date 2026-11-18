@@ -108,3 +108,6 @@ legit-alfa-after-autoclicker-off.actrace	legit	-	alfa clicking by hand right aft
 legit-jumpspam-ceiling-01.actrace	legit	-	space tapped as fast as possible under a 2-block ceiling (2026-11-17, blocks recorded): 77 jumps, 57 in the first tick after landing, at most 16 of those in a row
 nojumpdelay-ceiling-01.actrace	cheat	JumpA	NoJumpDelay under the same 2-block ceiling (2026-11-17, blocks recorded, client not noted): 121 jumps, 119 in the first tick after landing, 82 in a row
 legit-alfa-wall-corner-04.actrace	legit	-	alfa walking in a corner between clay walls (2026-11-18, blocks recorded), 15 s, no hits; flagged PredictionA live: position +- 0.3F lands an ulp inside the wall
+legit-eat-jump-drop-alfa-01.actrace	legit	-	alfa eating, jumping and dropping the food (Q) at once (2026-11-18); drop ends item use so full speed is legit
+legit-eat-jump-drop-alfa-02.actrace	legit	-	same as -01, second recording
+blink-eat-alfa-03.actrace	cheat	BlinkA,BlinkE	alfa eating (15 uses, some with Q-drop) and blinking in/out/both (2026-11-18, build260, blocks recorded), 97 s; flagged PredictionA live while eating before the drop fix (offline: 9 eat ticks on main, 0 now); the 9 offline ground fails left are replay-only (blocks scanned at the server position lag the blinked positions)

@@ -38,7 +38,8 @@ use while the client moves at full speed.
 | `C08` with food (hunger 18 or less; golden apple always), drinkable potion, milk | in use for the next 30 transactions the client answers (the server finishes after 32 ticks and only then sends `S19`) |
 | `C08` with food at hunger 19 | not judged: the client may still see 20 and not eat |
 | `C08` with anything else (rod, snowball, block, splash potion, empty bow) | not in use |
-| `C07` release, `C07` drop, `C09` to another slot, `S09`, respawn | ended |
+| `C07` release, `C09` to another slot, `S09`, respawn | ended |
+| `C07` drop (Q) | nothing by itself: `EntityPlayerSP.dropOneItem` only sends the packet, the client keeps using the item until the server's `S2F` for the smaller stack replaces it (next row). Eat + jump + drop is full speed from that tick on, not before (2026-11-18) |
 | `S2F` for the held hotbar slot (any hotbar slot while the held slot is unknown), `S2F` in another window, `S30` | ended: the client compares the stack in hand by identity and stops when it is replaced |
 
 `C08` uses without a `traceItemUse` record (traces before this check) are never judged.
