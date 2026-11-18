@@ -273,6 +273,15 @@ checks:
     mitigate: true
     ban-vl: 0
     ban-weight: 0
+  BlinkG:       # Blink In: a transaction unanswered 0.5 s+ beyond the ping although the client's machine acknowledged it
+    enabled: true   # (empty TCP send queue), while the client keeps ticking. Linux and direct connections only (off behind
+    alerts: true    # BungeeCord/TCPShield). mitigate: drops hits while the hold lasts. New: no ban yet
+    threshold: 2.5
+    decay: 0.002
+    margin: 0.0
+    mitigate: true
+    ban-vl: 0
+    ban-weight: 0
   # Velocity checks judge every knockback the server sends (S12) in the client's first tick after it applied it, and
   # only in open air (no blocks, liquids, cobwebs or ladders around). `margin` is in blocks of missing movement.
   # See docs/checks/velocity.md.

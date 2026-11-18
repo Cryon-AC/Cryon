@@ -62,6 +62,8 @@ public enum CheckType {
     BLINK_E("Blink", "E", "own packets held back for a long time while the game kept running"),
     /** Two full-burst stalls of 0.6 s or more within 30 s at a low ping, any length, any direction (repeated Blink). */
     BLINK_F("Blink", "F", "own packets held back for over half a second twice within 30 s"),
+    /** The server's packets held unhandled after the client's machine received them, while it kept ticking (Blink In). */
+    BLINK_G("Blink", "G", "server packets held back after they reached the client (Blink In)"),
     /** The client moved up less than the vertical velocity the server set, in open air. */
     VELOCITY_A("Velocity", "A", "took less vertical knockback than sent"),
     /** No vanilla input explains the client's horizontal move after the server set its velocity, in open air. */

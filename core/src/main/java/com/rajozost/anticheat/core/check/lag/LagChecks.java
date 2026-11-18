@@ -148,6 +148,19 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     static final int BLINKF_STALLS = 2;
     static final int BLINKF_WINDOW_SECONDS = 30;
     /**
+     * BlinkG (Blink In): the server's kernel says the client's kernel has acknowledged every byte written to it (the
+     * socket's send queue is empty, {@link #kernelAcked}), yet the oldest own transaction is still unanswered at least
+     * this long beyond the floor, while the client's ticks keep coming. The transaction reached the client's machine
+     * and the game, which handles what it received at the start of every frame, has not handled it. A network that
+     * holds the server's packets holds them before the client's kernel, which then acknowledges nothing. Needs a direct
+     * connection: a proxy (BungeeCord, TCPShield) acknowledges for the client, so the platform does not sample there.
+     */
+    static final int BLINKG_MIN_HELD_MS = 500;
+    /** BlinkG: a second empty send queue at least this long after the first, for the same unanswered transaction. */
+    static final int BLINKG_CONFIRM_MS = 150;
+    /** BlinkG: the client's ticks must still be coming (a frozen game handles nothing). */
+    static final int BLINKG_TICK_GAP_MS = 150;
+    /**
      * BlinkC fails a full-burst stall when at least {@value #BLINKC_MATCHES} earlier ones of the last
      * {@value #BLINKC_WINDOW_SECONDS} s lasted the same within {@value #BLINKC_SPREAD_MS} ms. A blink set to a fixed
      * duration (Slinky's "Maximum duration") repeats its length to a few ms; network outages of a second or more do
@@ -344,6 +357,10 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     /** BlinkF: start of the last qualifying stall (or -1). */
     private long longStallStart = -1L;
     private long prevLongStall = -1L;
+    /** BlinkG: send time of the unanswered transaction of the first proof, when that proof came, and the last flagged. */
+    private long inPending = Long.MIN_VALUE;
+    private long inFirstProof;
+    private long inFlagged = Long.MIN_VALUE;
 
     // Proof that the connection works during the current silence (since lastFlying); reset by every tick.
     private long proofSent = -1;
@@ -391,10 +408,10 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     private long overtakeLastTick;
     private long overtakeAnswered;
 
-    private final double[] buffers = new double[13];
-    private final int[] violations = new int[13];
-    private final long[] failures = new long[13];
-    private final long[] combatHolds = new long[13];
+    private final double[] buffers = new double[14];
+    private final int[] violations = new int[14];
+    private final long[] failures = new long[14];
+    private final long[] combatHolds = new long[14];
 
     // Hits made on a held-back view of the target (AttackResult.heldAdvantage), shown in the Backtrack alerts.
     private static final int ADVANTAGE_HITS = 32;
@@ -600,6 +617,42 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
                         "keep-alive answered %.0fms before a transaction sent before it; %d ticks over %.0fms came between",
                         (nanos - overtakeAnswered) / 1e6, overtakeTicks, spread / 1e6),
                 player.latency().medianRttNanos()));
+    }
+
+    /**
+     * BlinkG: the server's send queue to this client was empty at {@code nanos} (every byte written was acknowledged by
+     * the client's kernel). Call on the player's network thread. O(1), no allocation.
+     */
+    public void kernelAcked(PlayerContext player, long nanos) {
+        long age = player.latency().oldestPendingAgeNanos(nanos);
+        long floor = floor(nanos);
+        if (age <= 0 || floor < 0 || floor > MAX_FLOOR_MS * MS || age < floor + BLINKG_MIN_HELD_MS * MS
+                || lastFlying < 0 || nanos - lastFlying > BLINKG_TICK_GAP_MS * MS) {
+            return;
+        }
+        long sent = nanos - age;
+        if (sent != inPending) {
+            inPending = sent;
+            inFirstProof = nanos;
+            return;
+        }
+        if (nanos - inFirstProof < BLINKG_CONFIRM_MS * MS || inFlagged == sent) {
+            return;
+        }
+        inFlagged = sent;
+        blinkFailure(player, CheckType.BLINK_G, 13, age, String.format(
+                "a transaction unanswered for %.0fms (floor %.0fms) although the client's machine had acknowledged it"
+                        + " %.0fms earlier, while its ticks kept coming", age / 1e6, floor / 1e6,
+                (nanos - inFirstProof) / 1e6));
+    }
+
+    /**
+     * True if an attack arriving now comes while BlinkG has proven that the client is holding the server's packets:
+     * the transaction it failed on is still unanswered. Never a flag on its own. O(1), no allocation.
+     */
+    public boolean heldInbound(PlayerContext player, long nanos) {
+        long age = player.latency().oldestPendingAgeNanos(nanos);
+        return age > 0 && nanos - age == inFlagged;
     }
 
     /** True if an answer to a packet sent at {@code sent}, arriving now, proves the silence since the last tick. */
@@ -819,6 +872,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         decay(cfg.get(CheckType.BACKTRACK_D), 10);
         decay(cfg.get(CheckType.BLINK_E), 11);
         decay(cfg.get(CheckType.BLINK_F), 12);
+        decay(cfg.get(CheckType.BLINK_G), 13);
     }
 
     private void finishStall(PlayerContext player) {
@@ -1410,6 +1464,9 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         if (type == CheckType.BLINK_F) {
             return 12;
         }
+        if (type == CheckType.BLINK_G) {
+            return 13;
+        }
         throw new IllegalArgumentException(type.id() + " is not a lag check");
     }
 
@@ -1419,7 +1476,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
                 || type == CheckType.FAKELAG_B || type == CheckType.BLINK_B || type == CheckType.BACKTRACK_B
                 || type == CheckType.BLINK_C || type == CheckType.BACKTRACK_C || type == CheckType.BLINK_D
                 || type == CheckType.FAKELAG_C || type == CheckType.BACKTRACK_D || type == CheckType.BLINK_E
-                || type == CheckType.BLINK_F;
+                || type == CheckType.BLINK_F || type == CheckType.BLINK_G;
     }
 
     public double buffer(CheckType type) {

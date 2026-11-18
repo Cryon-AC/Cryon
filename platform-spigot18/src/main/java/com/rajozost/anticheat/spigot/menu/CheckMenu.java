@@ -1282,6 +1282,8 @@ public final class CheckMenu implements Listener {
                 + " pakker til tiden (langt blink, fx fra spawn til en safezone).");
         CHECK_TEXT.put(CheckType.BLINK_F, "Ticks holdt tilbage over et halvt sekund to gange på 30 s ved lav ping,"
                 + " uanset længde og retning (gentaget blink).");
+        CHECK_TEXT.put(CheckType.BLINK_G, "Serverens pakker holdt tilbage, efter klientens maskine har modtaget dem,"
+                + " mens spilleren tikker videre (Blink In). Kun Linux og direkte forbindelse (ikke bag proxy).");
         CHECK_TEXT.put(CheckType.VELOCITY_A, "Tog mindre lodret knockback end sendt.");
         CHECK_TEXT.put(CheckType.VELOCITY_B, "Tog mindre vandret knockback end sendt.");
         CHECK_TEXT.put(CheckType.VELOCITY_C, "Knockback stoppet for tidligt i luften.");

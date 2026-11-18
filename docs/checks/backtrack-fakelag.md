@@ -1,4 +1,4 @@
-# BacktrackA, BacktrackB, BacktrackC, BacktrackD, FakeLagA, FakeLagB, FakeLagC, BlinkA, BlinkB, BlinkC, BlinkD, BlinkE, BlinkF
+# BacktrackA, BacktrackB, BacktrackC, BacktrackD, FakeLagA, FakeLagB, FakeLagC, BlinkA, BlinkB, BlinkC, BlinkD, BlinkE, BlinkF, BlinkG
 
 Both checks live in `core/.../check/lag/LagChecks.java` and judge *hold episodes*, not single packets. They read every
 answer to an own transaction (`PlayerContext.TransactionListener`, with its round trip), every client tick and every
@@ -598,6 +598,45 @@ where the stall began.
 
 Not caught: Blink In (the client's own ticks keep flowing; BacktrackB judges it while fighting), blinks under 700 ms
 of changing length, the first blink of a series under 2 s, and anything above an 80 ms floor.
+
+## BlinkG (Blink In)
+
+Added 2026-11-18 from the owner's trace `BlinkSlinky22IN22` (Slinky Blink In, build with BlinkF, 8 ms floor, 95 s): 18
+holds of 1.2-9.6 s in which every transaction and keep-alive waited while the ticks kept coming every 50 ms (longest
+gap 112 ms). Nothing flagged until he attacked: Slinky releases the held packets on an attack, and BacktrackA/B judged
+that hold (a Blink In is a Backtrack: the client looks at an older world).
+
+**Why no Blink check saw it.** On the wire it is exactly downlink lag: the server's packets come back late, the
+client's ticks are fine. Legit traces have the same (`legit-alfa-standing-downlink-lag`, Charli's walking downlink
+holds, the simulator's "downlink holds 0.8-4.8 s every 8 s"), so no length, rhythm or answer pattern tells them apart,
+and keep-alives are held too (no TCP-order proof like BlinkB's).
+
+**The proof is one layer down.** When the network holds the server's packets, they have not reached the client's
+machine, which acknowledges nothing: the server's kernel keeps them in the socket's send queue. When Slinky holds them,
+the client's kernel received and acknowledged them at once; only the game sits on them. So the plugin reads the
+kernel's TCP table (`/proc/net/tcp`, `tcp6`; Linux) every 100 ms while a player has a transaction unanswered for 400
+ms or more, and calls `LagChecks.kernelAcked` when that player's send queue is empty. BlinkG fails when, at two such
+samples at least 150 ms apart for the same unanswered transaction:
+
+- it has been unanswered at least **500 ms beyond the floor** (so holds from ~0.8 s on),
+- the client's ticks are still coming (last one within 150 ms: a frozen game handles nothing, ticks included),
+- the floor is 80 ms or less.
+
+The 1.8.9 client handles every received packet at the start of each frame, before that frame's ticks, so a received
+transaction cannot wait half a second while ticks keep coming. One failure per hold; weight by length as the other
+Blink checks. `mitigate` drops the player's hits while a proven hold lasts (it aims at a world it stopped updating),
+and a confirmed violation cancels hits like the combat checks. No setback: Blink In does not move the player.
+
+**Only direct connections.** A proxy (BungeeCord, Velocity, TCPShield) acknowledges for the client, so lag behind it
+would look like Blink In. The platform does not sample when `settings.bungeecord` is on in spigot.yml, or for a socket
+from a loopback address, whose address differs from the game address (IP forwarding), or that shares its IP with
+another online player's socket. Not on Windows servers (no `/proc`).
+
+**Measured:** traces carry no kernel samples, so BlinkG is 0 on every trace by construction; the unit tests
+(`serverPacketsHeldAfterTheClientAcknowledgedThemFailBlinkG`, `downlinkLagFreezesAndShortHoldsAreNotBlinkG`) model
+both sides. It needs a live test. Known false-positive risks: a proxy the detection above misses (e.g. TCPShield
+without IP forwarding and only one player online); a client whose network thread is stuck for half a second while
+the game runs (not seen).
 
 ## Lag audit (2026-11-18)
 

@@ -205,8 +205,8 @@ public final class CheckService implements ViolationSink {
     /**
      * No ban by default (alerts and violations.log only) until legit traces have measured them: FastPlaceA judges click
      * timing, which a very steady human clicker could match; Scaffold has not been measured on any trace yet; BlinkD
-     * is new and judges short stalls, where lossy connections live (not live-tested yet); BlinkE and BlinkF are new (not
-     * live-tested yet); FakeLagC is new (not
+     * is new and judges short stalls, where lossy connections live (not live-tested yet); BlinkE, BlinkF and BlinkG are new (not
+     * live-tested yet; BlinkG has no trace at all, its proof is the kernel's TCP table); FakeLagC is new (not
      * live-tested yet); KnockbackDisplaceC is new (not live-tested yet); KillAuraE and BadPacketsC/D/E are new and
      * exact, but no cheat trace has them yet and they are not live-tested; Phase is new (traces carry no
      * blocks, so only live play can measure it; setback stays on); AutoFishA has no fishing trace yet; BadPacketsF,
@@ -214,7 +214,7 @@ public final class CheckService implements ViolationSink {
      * new and exact, but no cheat trace has them yet.
      */
     private static final Set<CheckType> NO_BAN = EnumSet.of(CheckType.FASTPLACE_A, CheckType.FASTPLACE_C, CheckType.SCAFFOLD_A,
-            CheckType.SCAFFOLD_B, CheckType.SCAFFOLD_C, CheckType.BLINK_D, CheckType.BLINK_E, CheckType.BLINK_F, CheckType.FAKELAG_C,
+            CheckType.SCAFFOLD_B, CheckType.SCAFFOLD_C, CheckType.BLINK_D, CheckType.BLINK_E, CheckType.BLINK_F, CheckType.BLINK_G, CheckType.FAKELAG_C,
             CheckType.KNOCKBACK_DISPLACE_C, CheckType.KILLAURA_E, CheckType.BADPACKETS_C, CheckType.BADPACKETS_D,
             CheckType.BADPACKETS_E, CheckType.PHASE_A, CheckType.PHASE_B, CheckType.AUTOFISH_A, CheckType.BADPACKETS_F,
             CheckType.SPEED_C, CheckType.WTAP_A, CheckType.BLOCKHIT_A, CheckType.PREDICTION_A,
@@ -427,6 +427,11 @@ public final class CheckService implements ViolationSink {
         if (lag != null && config.get(CheckType.BLINK_B).enabled && lag.heldHit(now)) {
             return true;
         }
+        if (lag != null && config.get(CheckType.BLINK_G).enabled && lag.heldInbound(session.context(), now)) {
+            // BlinkG proved that the client sits on the server's packets right now (Blink In): it aims at a world it
+            // chose to stop updating.
+            return true;
+        }
         if (session.combatChecks() == null || !session.nativeClient()) {
             // At arrival a Via client's targets may be modelled ticks behind (skipped idle ticks); only flag those.
             return false;
@@ -603,7 +608,7 @@ public final class CheckService implements ViolationSink {
         plugin.getLogger().info(actor + " set setback " + (value ? "on" : "off"));
     }
 
-    /** Set a player back to where a blink began on every failed Blink check (BlinkB-F; BlinkA is log only). */
+    /** Set a player back to where a blink began on every failed Blink check (BlinkB-F; BlinkA is log only, BlinkG holds no movement). */
     public boolean blinkSetback() {
         return blinkSetback;
     }
@@ -1126,7 +1131,10 @@ public final class CheckService implements ViolationSink {
         // Blink: every failure (each one already passed BlinkB's proof or BlinkC/D's repeated length) sends the player
         // back to where the held stall began, so the blink gains nothing. The usual setback would only reach the last
         // safe position, which the burst of held ticks has already moved on to.
-        boolean blinkBack = blinkSetback && v.check.family().equals("Blink") && punishments.mitigate(v.check);
+        // BlinkG (Blink In) holds the server's packets, not the player's movement: nothing to set back; its confirmed
+        // violations cancel hits instead.
+        boolean blinkBack = blinkSetback && v.check.family().equals("Blink") && v.check != CheckType.BLINK_G
+                && punishments.mitigate(v.check);
         if (blinkBack) {
             session.requestBlinkSetback();
         }

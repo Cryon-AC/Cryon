@@ -378,6 +378,73 @@ class LagChecksTest {
         assertEquals(0, o.run(40_000).failures(CheckType.BLINK_F));
     }
 
+    // ---- BlinkG ----------------------------------------------------------------------------------------------------
+
+    /**
+     * Ticks and transactions every 50 ms at {@code ping} ms each way; the answers to transactions that reach the client
+     * in [{@code holdFrom}, {@code holdTo}) wait until {@code holdTo}; ticks stop in that window if {@code frozen}. The
+     * server's send queue is sampled every 100 ms and found empty ({@link LagChecks#kernelAcked}) whenever
+     * {@code kernelAcks}: a client that holds what it received (Blink In) has acknowledged it.
+     */
+    private static LagChecks inbound(long ping, long holdFrom, long holdTo, boolean frozen, boolean kernelAcks) {
+        List<long[]> events = new ArrayList<>(); // {ms, kind (0 tick, 1 server tx, 2 answer, 3 sample), id}
+        short id = -1;
+        for (long t = 0; t < 20_000; t += 50) {
+            if (!frozen || t < holdFrom || t >= holdTo) {
+                events.add(new long[]{t + 25 + ping, 0, 0});
+            }
+            events.add(new long[]{t, 1, id});
+            long handled = t + ping >= holdFrom && t + ping < holdTo ? holdTo : t + ping;
+            events.add(new long[]{handled + ping, 2, id});
+            id--;
+        }
+        for (long t = 50; kernelAcks && t < 20_000; t += 100) {
+            events.add(new long[]{t, 3, 0});
+        }
+        events.sort(Comparator.<long[]>comparingLong(e -> e[0]).thenComparingLong(e -> e[1]));
+        PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
+        LagChecks checks = new LagChecks(CheckConfig::defaults, v -> { });
+        ctx.addAttackListener(checks);
+        ctx.addTickListener(checks);
+        ctx.addTransactionListener(checks);
+        ctx.addKeepAliveListener(checks);
+        for (long[] e : events) {
+            long nanos = e[0] * MS;
+            if (e[1] == 0) {
+                ctx.clientFlying(nanos, true, 0, 64, 0, true, 0, 0, true);
+            } else if (e[1] == 1) {
+                ctx.serverTransaction(nanos, 0, (short) e[2], false);
+            } else if (e[1] == 2) {
+                ctx.clientTransaction(nanos, 0, (short) e[2], true);
+            } else {
+                checks.kernelAcked(ctx, nanos);
+            }
+        }
+        return checks;
+    }
+
+    @Test
+    void serverPacketsHeldAfterTheClientAcknowledgedThemFailBlinkG() {
+        for (long ping : new long[]{4, 30}) {
+            for (long length : new long[]{900, 2_000, 9_000}) {
+                assertEquals(1, inbound(ping, 5_000, 5_000 + length, false, true).failures(CheckType.BLINK_G),
+                        "ping " + ping + " hold " + length);
+            }
+        }
+    }
+
+    @Test
+    void downlinkLagFreezesAndShortHoldsAreNotBlinkG() {
+        // The network holding the server's packets: the client's kernel acknowledges nothing, no empty send queue.
+        assertEquals(0, inbound(4, 5_000, 8_000, false, false).failures(CheckType.BLINK_G));
+        // A frozen game handles nothing, ticks included.
+        assertEquals(0, inbound(4, 5_000, 8_000, true, true).failures(CheckType.BLINK_G));
+        // Under 500 ms beyond the floor.
+        assertEquals(0, inbound(4, 5_000, 5_450, false, true).failures(CheckType.BLINK_G));
+        // Above an 80 ms floor.
+        assertEquals(0, inbound(60, 5_000, 8_000, false, true).failures(CheckType.BLINK_G));
+    }
+
     @Test
     void uplinkStallsUnderTwoSecondsAreNotBlinkE() {
         // A segment lost again and again (fast retransmit, then 300 + 600 ms timeouts) while the rest flows.

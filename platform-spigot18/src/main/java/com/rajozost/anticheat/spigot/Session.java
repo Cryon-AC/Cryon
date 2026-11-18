@@ -180,6 +180,17 @@ public final class Session {
         return user;
     }
 
+    /** BlinkG: this socket's rows in the kernel's TCP table, or null when it is not the client's own connection. */
+    private volatile String[] tcpKeys;
+
+    String[] tcpKeys() {
+        return tcpKeys;
+    }
+
+    void setTcpKeys(String[] keys) {
+        tcpKeys = keys;
+    }
+
     public PlayerContext context() {
         return context;
     }

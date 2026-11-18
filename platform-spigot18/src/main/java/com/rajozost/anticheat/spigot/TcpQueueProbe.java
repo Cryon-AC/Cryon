@@ -1,0 +1,188 @@
+package com.rajozost.anticheat.spigot;
+
+import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
+import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.lag.LagChecks;
+import org.bukkit.Bukkit;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.Player;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitTask;
+
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileReader;
+import java.io.IOException;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * BlinkG's proof (Linux only): reads the kernel's TCP table ({@code /proc/net/tcp} and {@code tcp6}) while a player
+ * has an own transaction unanswered for {@value #PENDING_MS} ms or more, and tells {@link LagChecks#kernelAcked} when
+ * that player's socket has nothing left in its send queue (every byte the server wrote was acknowledged by the
+ * client's kernel). A real downlink outage keeps the queue full; a client that holds what it received (Blink In)
+ * has acknowledged it.
+ *
+ * <p>Only for players connected directly: not with {@code bungeecord: true} in spigot.yml, not from a loopback
+ * address, not when the game address differs from the socket's (IP forwarding by a proxy), and not when two players
+ * share one socket address IP (a proxy without forwarding). A proxy acknowledges for the client, which would make lag
+ * behind it look like Blink In.
+ *
+ * <p>Async every 100 ms. Reads the table only while some player qualifies; allocation per read is the lines read.
+ */
+final class TcpQueueProbe {
+
+    static final int PENDING_MS = 400;
+    private static final long CLASSIFY_NANOS = 5_000_000_000L;
+    private static final String[] TABLES = {"/proc/net/tcp", "/proc/net/tcp6"};
+
+    private final JavaPlugin plugin;
+    private final SessionRegistry sessions;
+    private final CheckService checks;
+    private final boolean bungee;
+    private BukkitTask sampler;
+    private BukkitTask classifier;
+    private volatile boolean broken;
+
+    TcpQueueProbe(JavaPlugin plugin, SessionRegistry sessions, CheckService checks) {
+        this.plugin = plugin;
+        this.sessions = sessions;
+        this.checks = checks;
+        boolean b;
+        try {
+            b = YamlConfiguration.loadConfiguration(new File("spigot.yml")).getBoolean("settings.bungeecord", false);
+        } catch (RuntimeException e) {
+            b = false;
+        }
+        this.bungee = b;
+    }
+
+    void start() {
+        if (!new File(TABLES[0]).canRead()) {
+            plugin.getLogger().info("BlinkG: no " + TABLES[0] + " (not Linux), Blink In is not judged");
+            return;
+        }
+        if (bungee) {
+            plugin.getLogger().info("BlinkG: bungeecord is on in spigot.yml, Blink In is not judged");
+            return;
+        }
+        classifier = Bukkit.getScheduler().runTaskTimer(plugin, this::classify, 20L, CLASSIFY_NANOS / 50_000_000L);
+        sampler = Bukkit.getScheduler().runTaskTimerAsynchronously(plugin, this::sample, 2L, 2L);
+    }
+
+    void stop() {
+        if (sampler != null) {
+            sampler.cancel();
+        }
+        if (classifier != null) {
+            classifier.cancel();
+        }
+    }
+
+    /** Main thread: decides per session whether its socket is the client's own, and the keys of its table rows. */
+    private void classify() {
+        Map<InetAddress, Integer> shared = new HashMap<>();
+        for (Session session : sessions.all()) {
+            InetSocketAddress raw = socketAddress(session);
+            if (raw != null && raw.getAddress() != null) {
+                shared.merge(raw.getAddress(), 1, Integer::sum);
+            }
+        }
+        for (Session session : sessions.all()) {
+            InetSocketAddress raw = socketAddress(session);
+            String[] keys = null;
+            if (raw != null && raw.getAddress() != null && !raw.getAddress().isLoopbackAddress()
+                    && !raw.getAddress().isAnyLocalAddress() && shared.get(raw.getAddress()) == 1) {
+                Player player = Bukkit.getPlayer(session.context().uuid());
+                InetSocketAddress game = player == null ? null : player.getAddress();
+                if (game != null && raw.getAddress().equals(game.getAddress())) {
+                    keys = keys(raw);
+                }
+            }
+            session.setTcpKeys(keys);
+        }
+    }
+
+    private static InetSocketAddress socketAddress(Session session) {
+        try {
+            return session.user().getAddress();
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** The rem_address column for this address: IPv4, IPv4-mapped IPv6 (dual-stack listener), or IPv6. */
+    static String[] keys(InetSocketAddress address) {
+        byte[] b = address.getAddress().getAddress();
+        String port = String.format(":%04X", address.getPort());
+        if (address.getAddress() instanceof Inet4Address) {
+            String word = word(b, 0);
+            return new String[]{word + port, "0000000000000000FFFF0000" + word + port};
+        }
+        StringBuilder sb = new StringBuilder(32);
+        for (int i = 0; i < 16; i += 4) {
+            sb.append(word(b, i));
+        }
+        return new String[]{sb + port};
+    }
+
+    /** One 32-bit word as the kernel prints it: host order, little-endian on x86/ARM. */
+    private static String word(byte[] b, int at) {
+        return String.format("%02X%02X%02X%02X", b[at + 3] & 0xFF, b[at + 2] & 0xFF, b[at + 1] & 0xFF, b[at] & 0xFF);
+    }
+
+    /** Async: reads the table while some directly connected player has a transaction pending long enough. */
+    private void sample() {
+        if (broken || !checks.config().get(CheckType.BLINK_G).enabled) {
+            return;
+        }
+        long now = System.nanoTime();
+        Map<String, Session> wanted = null;
+        for (Session session : sessions.all()) {
+            String[] keys = session.tcpKeys();
+            LagChecks lag = session.lagChecks();
+            if (keys == null || lag == null
+                    || session.context().latency().oldestPendingAgeNanos(now) < PENDING_MS * 1_000_000L) {
+                continue;
+            }
+            if (wanted == null) {
+                wanted = new HashMap<>();
+            }
+            for (String key : keys) {
+                wanted.put(key, session);
+            }
+        }
+        if (wanted == null) {
+            return;
+        }
+        long sampled = System.nanoTime();
+        for (String table : TABLES) {
+            try (BufferedReader in = new BufferedReader(new FileReader(table))) {
+                in.readLine();
+                String line;
+                while ((line = in.readLine()) != null) {
+                    String[] f = line.trim().split("\\s+", 6);
+                    if (f.length < 5 || !"01".equals(f[3]) || !f[4].startsWith("00000000:")) {
+                        continue;
+                    }
+                    Session session = wanted.get(f[2]);
+                    if (session != null) {
+                        LagChecks lag = session.lagChecks();
+                        if (lag != null) {
+                            ChannelHelper.runInEventLoop(session.user().getChannel(),
+                                    () -> lag.kernelAcked(session.context(), sampled));
+                        }
+                    }
+                }
+            } catch (IOException | RuntimeException e) {
+                if (table.equals(TABLES[0])) {
+                    broken = true;
+                    plugin.getLogger().warning("BlinkG: cannot read " + table + " (" + e + "), Blink In is not judged");
+                }
+            }
+        }
+    }
+}
