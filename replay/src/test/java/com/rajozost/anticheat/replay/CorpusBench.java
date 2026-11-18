@@ -271,6 +271,7 @@ class CorpusBench {
         ctx.addTickListener(lag);
         ctx.addTransactionListener(lag);
         ctx.addKeepAliveListener(lag);
+        ctx.addMotionListener(lag);
         ctx.addAttackListener(entityWalls);
         ctx.addTickListener(entityWalls);
         ctx.addAttackListener(velocity);

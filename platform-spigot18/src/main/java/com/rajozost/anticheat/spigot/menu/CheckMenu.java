@@ -271,11 +271,14 @@ public final class CheckMenu implements Listener {
     private static final int SETTINGS_CANCEL_LAGGED_HITS = 28;
     private static final int SETTINGS_MITIGATE_HITS = 30;
     private static final int SETTINGS_SETBACK = 32;
+    private static final int SETTINGS_BLINK_SETBACK = 33;
     private static final int SETTINGS_CANCEL_HITS_MS = 34;
     private static final int SETTINGS_BAN_MINUTES = 12;
     private static final int SETTINGS_BAN_MODE = 10;
     private static final int SETTINGS_COUNT_FLAGS = 14;
     private static final int SETTINGS_CPS_CAP = 16;
+    private static final int SETTINGS_TIMER_DROP = 20;
+    private static final int SETTINGS_REPLAY = 22;
 
     private static final int SHIELD_FIRST = 19;
 
@@ -642,6 +645,11 @@ public final class CheckMenu implements Listener {
                 "Når Speed, Fly, NoSlow, TimerA, InventoryWalk eller Blink bekræfter snyd, sættes spilleren tilbage"
                         + " til sidste position på jorden uden fejl. Slås fra pr. check.",
                 "Klik for at slå " + (setback ? "fra" : "til"), stat("Status", onOff(setback))), setback));
+        boolean blinkBack = checks.blinkSetback();
+        inv.setItem(SETTINGS_BLINK_SETBACK, glow(button(Material.ENDER_PEARL, 0, "Teleport tilbage ved Blink",
+                "Hver gang BlinkB, BlinkC eller BlinkD flagger, sættes spilleren tilbage til hvor blinket startede,"
+                        + " så blinket ikke flytter dem. Frosne og laggende klienter flagges ikke.",
+                "Klik for at slå " + (blinkBack ? "fra" : "til"), stat("Status", onOff(blinkBack))), blinkBack));
         long hitsMs = checks.cancelHitsMillis();
         inv.setItem(SETTINGS_CANCEL_HITS_MS, button(Material.WATCH, 0, "Slag-annullering", "Hvor længe slag"
                         + " droppes efter et bekræftet kamp-check.",
@@ -656,6 +664,16 @@ public final class CheckMenu implements Listener {
                 "Annullér lag-slag", "Dropper et slag fra en spiller med bekræftet Backtrack eller FakeLag, mens"
                         + " klienten holder pakker tilbage lige nu. Rammer aldrig en legit spiller med et lag-spike.",
                 "Klik for at slå " + (laggedHits ? "fra" : "til"), stat("Status", onOff(laggedHits))), laggedHits));
+        boolean timerDrop = checks.timerDrop();
+        inv.setItem(SETTINGS_TIMER_DROP, glow(button(Material.WATCH, 0, "Timer: drop ekstra pakker",
+                "Bevægelsespakker ud over 20 i sekundet (TimerA) smides væk, før serveren ser dem, så timer ikke"
+                        + " giver mere fart, hurtigere spisning eller bue. Lag-spikes rammes aldrig.",
+                "Klik for at slå " + (timerDrop ? "fra" : "til"), stat("Status", onOff(timerDrop))), timerDrop));
+        boolean replay = checks.replayEnabled();
+        inv.setItem(SETTINGS_REPLAY, glow(button(Material.PAINTING, 0, "Auto-replay ved flag",
+                "Når nogen bekræftet flagger, gemmes tiden før og efter som en trace i replays/. Se dem med"
+                        + " /ac replays.",
+                "Klik for at slå " + (replay ? "fra" : "til"), stat("Status", onOff(replay))), replay));
         boolean cpsCap = checks.cpsCap();
         int cps = checks.cpsCapLimit();
         inv.setItem(SETTINGS_CPS_CAP, glow(button(Material.FEATHER, 0, "CPS-grænse", "Slag over " + cps
@@ -1055,6 +1073,16 @@ public final class CheckMenu implements Listener {
                 checks.setCancelImpossibleHits(cancel, player.getName());
                 player.sendMessage(prefix() + "Annullér umulige slag " + onOff(cancel));
                 break;
+            case SETTINGS_TIMER_DROP:
+                boolean drop = !checks.timerDrop();
+                checks.setTimerDrop(drop, player.getName());
+                player.sendMessage(prefix() + "Timer: drop ekstra pakker " + onOff(drop));
+                break;
+            case SETTINGS_REPLAY:
+                boolean rec = !checks.replayEnabled();
+                checks.setReplayEnabled(rec, player.getName());
+                player.sendMessage(prefix() + "Auto-replay ved flag " + onOff(rec));
+                break;
             case SETTINGS_CANCEL_LAGGED_HITS:
                 boolean lagged = !checks.cancelLaggedHits();
                 checks.setCancelLaggedHits(lagged, player.getName());
@@ -1097,6 +1125,11 @@ public final class CheckMenu implements Listener {
                 boolean back = !checks.setback();
                 checks.setSetback(back, player.getName());
                 player.sendMessage(prefix() + "Setback ved snyd " + onOff(back));
+                break;
+            case SETTINGS_BLINK_SETBACK:
+                boolean blinkBack = !checks.blinkSetback();
+                checks.setBlinkSetback(blinkBack, player.getName());
+                player.sendMessage(prefix() + "Teleport tilbage ved Blink " + onOff(blinkBack));
                 break;
             case SETTINGS_CANCEL_HITS_MS:
                 long ms = nextCancelHits(checks.cancelHitsMillis());
@@ -1237,6 +1270,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.BACKTRACK_A, "Indgående pakker holdt tilbage under kamp.");
         CHECK_TEXT.put(CheckType.BACKTRACK_B, "Indgående pakker holdt tilbage en stor del af tiden, også uden kamp.");
         CHECK_TEXT.put(CheckType.BACKTRACK_C, "Indgående pakker holdt kort tilbage fra ét slag til det næste.");
+        CHECK_TEXT.put(CheckType.BACKTRACK_D, "Ping stiger kun, når man slås, i to forskellige kampe.");
         CHECK_TEXT.put(CheckType.FAKELAG_A, "Egne pakker holdt tilbage under kamp.");
         CHECK_TEXT.put(CheckType.FAKELAG_B, "Egne pakker holdt tilbage i korte stød i flere sekunder.");
         CHECK_TEXT.put(CheckType.FAKELAG_C, "Keep-alive sendt forbi egne pakker, der blev holdt tilbage.");

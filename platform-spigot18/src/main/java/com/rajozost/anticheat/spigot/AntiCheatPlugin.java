@@ -25,11 +25,16 @@ public final class AntiCheatPlugin extends JavaPlugin {
     private WallService walls;
     private Diagnostics diagnostics;
     private CheckMenu menu;
+    private ReplayService replays;
 
     @Override
     public void onEnable() {
+        getLogger().info("Build: " + getDescription().getVersion());
         checks.load();
         checks.history().start();
+        // Before the packet listeners, so every new session gets its replay buffer.
+        replays = new ReplayService(this, sessions, checks, new File(getDataFolder(), "replays"));
+        replays.start();
         inbound = PacketEvents.getAPI().getEventManager()
                 .registerListener(new InboundBridge(sessions, checks), PacketListenerPriority.LOWEST);
         outbound = PacketEvents.getAPI().getEventManager()
@@ -58,16 +63,17 @@ public final class AntiCheatPlugin extends JavaPlugin {
         File traceDir = new File(getDataFolder(), "traces");
         menu = new CheckMenu(this, checks);
         menu.start();
-        diagnostics = new Diagnostics(this, sessions, checks, menu, traceDir);
+        diagnostics = new Diagnostics(this, sessions, checks, menu, traceDir, replays);
         PluginCommand command = getCommand("ac");
         if (command != null) {
             command.setExecutor(diagnostics);
             command.setTabCompleter(diagnostics);
         }
         getLogger().info("Checks active: ReachA, ReachB, HitboxA, HitboxB, KillAuraA, KillAuraB, KillAuraD, KillAuraE, WallA, WallB, WallC, TimerA, "
-                + "TimerB, BacktrackA, BacktrackB, BacktrackC, FakeLagA, FakeLagB, FakeLagC, BlinkA, BlinkB, BlinkC, BlinkD, VelocityA, VelocityB, VelocityC, AutoClickerA, AutoClickerB, AutoClickerC, AutoClickerD, InventoryWalkA, KeepSprintA, KeepSprintB, NoSlowA, KnockbackDelayA, KnockbackDelayB, KnockbackDisplaceA, KnockbackDisplaceB, KnockbackDisplaceC, FastBreakA, CriticalsA, CriticalsB, CriticalsC, CriticalsD, SpeedA, SpeedB, SpeedC, FlyA, FlyB, BadPacketsC, BadPacketsD, BadPacketsE, BadPacketsF, BadPacketsG, BadPacketsH, WTapA, BlockHitA, AutoFishA. "
+                + "TimerB, BacktrackA, BacktrackB, BacktrackC, BacktrackD, FakeLagA, FakeLagB, FakeLagC, BlinkA, BlinkB, BlinkC, BlinkD, VelocityA, VelocityB, VelocityC, AutoClickerA, AutoClickerB, AutoClickerC, AutoClickerD, InventoryWalkA, KeepSprintA, KeepSprintB, NoSlowA, KnockbackDelayA, KnockbackDelayB, KnockbackDisplaceA, KnockbackDisplaceB, KnockbackDisplaceC, FastBreakA, CriticalsA, CriticalsB, CriticalsC, CriticalsD, SpeedA, SpeedB, SpeedC, FlyA, FlyB, BadPacketsC, BadPacketsD, BadPacketsE, BadPacketsF, BadPacketsG, BadPacketsH, WTapA, BlockHitA, AutoFishA. "
                 + "Auto-ban: " + checks.autoBan() + ", cancel hits: " + checks.cancelHits() + ", setback: "
-                + checks.setback() + ". Anti-ESP: " + checks.shield() + ". Sword block fix: " + checks.swordBlockFix() + ".");
+                + checks.setback() + ", timer drop: " + checks.timerDrop() + ", auto-replay: " + checks.replayEnabled()
+                + ". Anti-ESP: " + checks.shield() + ". Sword block fix: " + checks.swordBlockFix() + ".");
     }
 
     @Override
@@ -89,6 +95,9 @@ public final class AntiCheatPlugin extends JavaPlugin {
         }
         if (diagnostics != null) {
             diagnostics.closeAll();
+        }
+        if (replays != null) {
+            replays.stop();
         }
         sessions.clear();
         checks.close();

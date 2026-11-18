@@ -181,6 +181,15 @@ checks:
     mitigate: true
     ban-vl: 20
     ban-weight: 15
+  BacktrackD:   # fastest round trip in each second rises 60 ms+ over the calm level for 3 s in a row while fighting,
+    enabled: true   # in 2 separate fights within 5 minutes (a Backtrack that holds a constant delay in fights)
+    alerts: true
+    threshold: 2.5
+    decay: 0.002
+    margin: 0.0
+    mitigate: true
+    ban-vl: 0
+    ban-weight: 15
   FakeLagA:     # own packets held back and released in bursts again and again while fighting (FakeLag, LagRange)
     enabled: true
     alerts: true
@@ -879,6 +888,33 @@ mitigation:
   # Set a player back to its last safe position (on the ground, no movement check failed for 1 s) when a movement
   # check (`mitigate: true`) confirms cheating. Players with anticheat.bypass are never set back.
   setback: true
+  # Timer mitigation (Intave-style): a movement packet that is one tick more than real time allows (a TimerA failure)
+  # is dropped before the server handles it, so a timer client gets no extra server ticks: no extra movement steps,
+  # faster eating, bow or regeneration. Lag bursts are never dropped (TimerA's catch-up allowance covers them; legit
+  # traces never fail TimerA). Needs TimerA enabled. Native 1.8 clients only.
+  timer-drop: true
+  # Blink: on every BlinkB, BlinkC or BlinkD failure (with `mitigate: true`), teleport the player back to where it
+  # stood when the held stall began, so a blink moves it nowhere. BlinkA (log only) never does. Not after a server
+  # teleport, respawn or world change since the blink began. Players with anticheat.bypass are never set back.
+  blink-setback: true
+
+# Auto-replay: every player's packets are kept in a small rolling buffer; a confirmed violation from a player whose
+# cheat rating is at least min-rating saves before-seconds (up to 1.5 times as much) before and after-seconds after it
+# as a normal trace in plugins/AntiCheat189/replays/ (<nr>_<player>-<time>-<checks>.actrace). List them with
+# /ac replays [player]; /ac replays gem <nr> moves one to replays/gemt/, which is never cleaned up. Blocks around the
+# player are included while the player has flagged in the last 30 s (max 16 players at once).
+replay:
+  enabled: true
+  min-rating: 50
+  before-seconds: 20
+  after-seconds: 10
+  # No new replay for the same player this long after one was saved.
+  cooldown-seconds: 60
+  # Oldest replays beyond max-files, or older than max-age-days (0 = never), are deleted.
+  max-files: 200
+  max-age-days: 14
+  # Memory bound of one player's rolling buffer; when full, the window before a flag gets shorter instead.
+  max-kb-per-player: 512
 
 anti-esp:
   # Rewrites what each client is told about OTHER players (never mobs, never the player itself), so ESP, Nametags

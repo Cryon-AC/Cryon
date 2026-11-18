@@ -88,6 +88,28 @@ public final class AttackResult {
     /** {@code PlayerContext.teleportAnswers()} when the attack arrived. */
     public long teleportAnswersAtArrival;
 
+    /**
+     * How much longer than the connection's floor round trip (plus one tick) the oldest own transaction the client had
+     * not answered when the attack arrived had waited: how far the client's view of the world was held back. 0 when
+     * it was not behind, -1 without a floor.
+     */
+    public long heldNanos = -1;
+    /**
+     * Shortest legitimate ray distance to the target as a client whose downlink is not held would have shown it (every
+     * update written more than floor + one tick + tolerance before the attack applied), or NaN when that view is the
+     * same as the client's own (not held back, or nothing new to show) or could not be built. Together with
+     * {@link #minRayDistance} it tells whether the held view gave the hit an advantage.
+     */
+    public double freshRayDistance = Double.NaN;
+    /** Nearest point of the target in the fresh view (see {@link #freshRayDistance}), NaN likewise. */
+    public double freshPointDistance = Double.NaN;
+
+    /** True if the hit is legitimate on the client's held view but not on the fresh one: Backtrack's advantage. */
+    public boolean heldAdvantage() {
+        return status == Status.OK && minRayDistance <= reachLimit && freshRayDistance == freshRayDistance
+                && freshRayDistance > reachLimit;
+    }
+
     void reset() {
         status = Status.OK;
         minRayDistance = Double.POSITIVE_INFINITY;
@@ -101,6 +123,9 @@ public final class AttackResult {
         attackerPositionApproximate = false;
         reachLimit = SURVIVAL_REACH;
         spectatorPossible = false;
+        heldNanos = -1;
+        freshRayDistance = Double.NaN;
+        freshPointDistance = Double.NaN;
     }
 
     @Override

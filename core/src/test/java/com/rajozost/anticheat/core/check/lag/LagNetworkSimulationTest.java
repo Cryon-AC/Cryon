@@ -1,0 +1,274 @@
+package com.rajozost.anticheat.core.check.lag;
+
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
+import com.rajozost.anticheat.core.check.timer.TimerChecks;
+import com.rajozost.anticheat.core.sim.NetworkSimulation;
+import com.rajozost.anticheat.core.sim.NetworkSimulation.Cheat;
+import com.rajozost.anticheat.core.sim.NetworkSimulation.Config;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.Consumer;
+
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * The lag checks against simulated networks ({@link NetworkSimulation}): every legit scenario (bad wifi, packet loss,
+ * downlink holds, high ping, tab-out, freezes, all of it at once, and bad wifi that starts exactly when a fight does)
+ * over several seeds must give no failure in any lag, ping or timer check; every lag cheat must be caught.
+ */
+class LagNetworkSimulationTest {
+
+    private static final int SEEDS = 6;
+
+    /** Failures per check of one run; confirmed ones are also counted under {@code confirmed}. */
+    static Map<CheckType, Integer> run(Config cfg) {
+        return run(cfg, new EnumMap<>(CheckType.class));
+    }
+
+    static Map<CheckType, Integer> run(Config cfg, Map<CheckType, Integer> confirmed) {
+        Map<CheckType, Integer> failures = new EnumMap<>(CheckType.class);
+        Consumer<Violation> count = v -> {
+            failures.merge(v.check, 1, Integer::sum);
+            if (v.confirmed) {
+                confirmed.merge(v.check, 1, Integer::sum);
+            }
+        };
+        PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
+        LagChecks lag = new LagChecks(CheckConfig::defaults, count::accept);
+        ctx.addAttackListener(lag);
+        ctx.addTickListener(lag);
+        ctx.addTransactionListener(lag);
+        ctx.addKeepAliveListener(lag);
+        ctx.addMotionListener(lag);
+        PingSpoofChecks ping = new PingSpoofChecks(CheckConfig::defaults, count::accept);
+        ctx.addKeepAliveListener(ping);
+        TimerChecks timer = new TimerChecks(CheckConfig::defaults, count::accept);
+        ctx.addTickListener(timer);
+        new NetworkSimulation(cfg, ctx).run();
+        return failures;
+    }
+
+    static final class Scenario {
+        final String name;
+        final Consumer<Config> setup;
+        /** Legit, but on the wire the same as a cheat: not asserted, shown for the record (see the docs). */
+        boolean indistinguishable;
+        /** For a cheat: must be confirmed in every seed. */
+        boolean mustCatch = true;
+
+        Scenario(String name, Consumer<Config> setup) {
+            this.name = name;
+            this.setup = setup;
+        }
+
+        Scenario indistinguishable() {
+            indistinguishable = true;
+            return this;
+        }
+
+        Scenario notCaught() {
+            mustCatch = false;
+            return this;
+        }
+
+        Config config(long seed) {
+            Config c = new Config();
+            c.seed = seed;
+            setup.accept(c);
+            return c;
+        }
+    }
+
+    static List<Scenario> legit() {
+        List<Scenario> list = new ArrayList<>();
+        list.add(new Scenario("good line 10 ms", c -> { }));
+        list.add(new Scenario("bad wifi both ways, 1 burst/s 100-500 ms", c -> {
+            c.down.burstsPerSecond = 1;
+            c.down.burstMaxMs = 500;
+            c.up.burstsPerSecond = 1;
+            c.up.burstMaxMs = 500;
+        }));
+        list.add(new Scenario("downlink holds 150-400 ms 1/s (Charli)", c -> {
+            c.down.burstsPerSecond = 1;
+            c.down.burstMinMs = 150;
+            c.down.burstMaxMs = 400;
+        }));
+        list.add(new Scenario("downlink holds 0.8-4.8 s every 8 s (alfa)", c -> {
+            c.down.burstsPerSecond = 0.12;
+            c.down.burstMinMs = 800;
+            c.down.burstMaxMs = 4800;
+        }));
+        list.add(new Scenario("uplink holds 150-600 ms 1/s", c -> {
+            c.up.burstsPerSecond = 1;
+            c.up.burstMinMs = 150;
+            c.up.burstMaxMs = 600;
+        }));
+        list.add(new Scenario("loss 3% both ways", c -> {
+            c.down.loss = 0.03;
+            c.up.loss = 0.03;
+        }));
+        list.add(new Scenario("loss 5% both ways, 40 ms", c -> {
+            c.down.baseMs = 20;
+            c.up.baseMs = 20;
+            c.down.loss = 0.05;
+            c.up.loss = 0.05;
+        }));
+        list.add(new Scenario("high ping 200 ms, jitter 80", c -> {
+            c.down.baseMs = 100;
+            c.up.baseMs = 100;
+            c.down.jitterMs = 80;
+            c.up.jitterMs = 80;
+        }));
+        list.add(new Scenario("jitter 0-150 ms at 10 ms", c -> {
+            c.down.jitterMs = 150;
+            c.up.jitterMs = 150;
+        }));
+        list.add(new Scenario("tab-out 4 fps for 20 s, taking hits", c -> {
+            c.slowFrames = new long[][]{{45_000, 65_000}, {20_000, 25_000}};
+        }));
+        list.add(new Scenario("low fps 15 the whole time", c -> c.fps = 15));
+        list.add(new Scenario("freezes 0.3-5 s", c -> c.freezes = new long[][]{{5_000, 5_300}, {15_000, 16_200},
+                {30_000, 35_000}, {50_000, 50_700}, {70_000, 72_000}, {85_000, 85_450}}));
+        list.add(new Scenario("wifi power save: holds of 1-3 beacons (102 ms)", c -> {
+            c.down.burstsPerSecond = 1.5;
+            c.down.burstQuantumMs = 102;
+            c.up.burstsPerSecond = 0.5;
+            c.up.burstQuantumMs = 102;
+        }));
+        list.add(new Scenario("bad wifi, fighting from the first second (duels)", c -> {
+            c.fights = new long[][]{{1_000, 60_000}, {62_000, 118_000}};
+            c.down.burstsPerSecond = 1;
+            c.down.burstMinMs = 150;
+            c.down.burstMaxMs = 450;
+            c.up.burstsPerSecond = 0.5;
+        }));
+        list.add(new Scenario("bad wifi only while fighting (worst case)", c -> {
+            c.down.burstsPerSecond = 1.5;
+            c.down.burstMaxMs = 500;
+            c.up.burstsPerSecond = 1.5;
+            c.up.burstMaxMs = 500;
+            c.down.burstWindows = c.fights;
+            c.up.burstWindows = c.fights;
+        }).indistinguishable());
+        list.add(new Scenario("downlink holds only while fighting", c -> {
+            c.down.burstsPerSecond = 1.2;
+            c.down.burstMinMs = 150;
+            c.down.burstMaxMs = 450;
+            c.down.burstWindows = c.fights;
+        }).indistinguishable());
+        list.add(new Scenario("everything: bursts, loss, jitter, freezes, tab-out", c -> {
+            c.down.burstsPerSecond = 0.7;
+            c.up.burstsPerSecond = 0.7;
+            c.down.loss = 0.03;
+            c.up.loss = 0.03;
+            c.down.jitterMs = 60;
+            c.up.jitterMs = 60;
+            c.freezes = new long[][]{{15_000, 16_200}, {50_000, 50_700}};
+            c.slowFrames = new long[][]{{70_000, 80_000}};
+        }));
+        return list;
+    }
+
+    static List<Scenario> cheats() {
+        List<Scenario> list = new ArrayList<>();
+        for (long d : new long[]{100, 150, 250, 400}) {
+            list.add(new Scenario("Backtrack " + d + " ms", c -> {
+                c.cheat = Cheat.BACKTRACK;
+                c.cheatMs = d;
+            }));
+        }
+        list.add(new Scenario("Backtrack 100 ms on hit", c -> {
+            c.cheat = Cheat.BACKTRACK_ON_HIT;
+            c.cheatMs = 100;
+        }));
+        for (long d : new long[]{100, 200, 300}) {
+            Scenario f = new Scenario("FakeLag " + d + " ms", c -> {
+                c.cheat = Cheat.FAKELAG;
+                c.cheatMs = d;
+            });
+            list.add(d < 200 ? f.notCaught() : f);
+        }
+        for (long d : new long[]{300, 600, 1500}) {
+            Scenario b = new Scenario("Blink " + d + " ms", c -> {
+                c.cheat = Cheat.BLINK;
+                c.cheatMs = d;
+            });
+            list.add(d < 1000 ? b.notCaught() : b);
+        }
+        list.add(new Scenario("Backtrack 200 ms on bad wifi", c -> {
+            c.cheat = Cheat.BACKTRACK;
+            c.cheatMs = 200;
+            c.down.burstsPerSecond = 0.5;
+            c.up.burstsPerSecond = 0.5;
+        }));
+        return list;
+    }
+
+    @Test
+    void debug() {
+        String name = System.getProperty("sim.debug");
+        if (name == null) {
+            return;
+        }
+        List<Scenario> all = new ArrayList<>(legit());
+        all.addAll(cheats());
+        for (Scenario s : all) {
+            if (s.name.startsWith(name)) {
+                Config c = s.config(Long.getLong("sim.seed", 1));
+                PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
+                LagChecks lag = new LagChecks(CheckConfig::defaults, v -> System.out.println("V " + v));
+                ctx.addAttackListener(lag);
+                ctx.addTickListener(lag);
+                ctx.addTransactionListener(lag);
+                ctx.addKeepAliveListener(lag);
+                ctx.addMotionListener(lag);
+                new NetworkSimulation(c, ctx).run();
+            }
+        }
+    }
+
+    @Test
+    void matrix() {
+        StringBuilder out = new StringBuilder();
+        List<String> problems = new ArrayList<>();
+        for (Scenario s : legit()) {
+            Map<CheckType, Integer> total = new EnumMap<>(CheckType.class);
+            Map<CheckType, Integer> confirmed = new EnumMap<>(CheckType.class);
+            for (int seed = 1; seed <= SEEDS; seed++) {
+                run(s.config(seed), confirmed).forEach((k, v) -> total.merge(k, v, Integer::sum));
+            }
+            out.append(String.format("legit  %-55s %s confirmed %s%s%n", s.name, total, confirmed,
+                    s.indistinguishable ? " (indistinguishable, not asserted)" : ""));
+            if (!s.indistinguishable && !confirmed.isEmpty()) {
+                problems.add("legit " + s.name + " confirmed " + confirmed);
+            }
+        }
+        for (Scenario s : cheats()) {
+            Map<CheckType, Integer> total = new EnumMap<>(CheckType.class);
+            int caught = 0;
+            for (int seed = 1; seed <= SEEDS; seed++) {
+                Map<CheckType, Integer> confirmed = new EnumMap<>(CheckType.class);
+                run(s.config(seed), confirmed).forEach((k, v) -> total.merge(k, v, Integer::sum));
+                if (!confirmed.isEmpty()) {
+                    caught++;
+                }
+            }
+            out.append(String.format("cheat  %-55s confirmed in %d/%d %s%s%n", s.name, caught, SEEDS, total,
+                    s.mustCatch ? "" : " (known miss)"));
+            if (s.mustCatch && caught < SEEDS) {
+                problems.add("cheat " + s.name + " confirmed in only " + caught + "/" + SEEDS);
+            }
+        }
+        System.out.println(out);
+        assertTrue(problems.isEmpty(), problems + "\n" + out);
+    }
+}

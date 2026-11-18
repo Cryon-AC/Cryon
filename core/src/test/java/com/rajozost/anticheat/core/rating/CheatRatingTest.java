@@ -12,63 +12,79 @@ class CheatRatingTest {
     private static final long S = 1_000_000_000L;
     private static final long HALF_LIFE = 300 * S;
 
-    @Test
-    void repeatedHighReachIsAlmostCertain() {
-        CheatRating r = new CheatRating();
+    private static int flags(CheatRating r, CheckType type, int n, Severity sev, double link, long from) {
         int p = 0;
-        for (int i = 0; i < 8; i++) {
-            p = r.record(CheckType.REACH_A, i >= 2, Severity.HIGH, 1.0D, i * S, HALF_LIFE);
+        for (int i = 0; i < n; i++) {
+            p = r.record(type, i >= 2, CheckProfile.flagTrust(type, sev, i >= 2, link), from + i * S, HALF_LIFE);
         }
-        assertTrue(p >= 95, "rating " + p);
-        assertTrue(r.breakdown(8 * S, HALF_LIFE).startsWith("Reach "));
+        return p;
+    }
+
+    @Test
+    void oneFamilyAloneNeverReachesNinety() {
+        CheatRating r = new CheatRating();
+        int p = flags(r, CheckType.REACH_A, 200, Severity.HIGH, 1.0D, 0);
+        assertEquals(75, p);
+        assertTrue(r.breakdown(200 * S, HALF_LIFE).startsWith("Reach "));
+    }
+
+    @Test
+    void twoProvenFamiliesAgreeingGoHigh() {
+        CheatRating r = new CheatRating();
+        flags(r, CheckType.REACH_A, 20, Severity.HIGH, 1.0D, 0);
+        int p = flags(r, CheckType.KILLAURA_A, 20, Severity.HIGH, 1.0D, 20 * S);
+        assertTrue(p >= 90, "rating " + p);
+    }
+
+    @Test
+    void testChecksStayBelowHalf() {
+        CheatRating r = new CheatRating();
+        flags(r, CheckType.KILLAURA_E, 300, Severity.HIGH, 1.0D, 0);
+        flags(r, CheckType.BADPACKETS_F, 300, Severity.HIGH, 1.0D, 0);
+        int p = flags(r, CheckType.PREDICTION_A, 300, Severity.HIGH, 1.0D, 0);
+        assertTrue(p <= 50, "rating " + p);
+        assertTrue(r.breakdown(300 * S, HALF_LIFE).contains("[test]"));
+    }
+
+    @Test
+    void flagTrust() {
+        // A clear, confirmed reach on a stable connection: near proof.
+        assertEquals(0.95D, CheckProfile.flagTrust(CheckType.REACH_A, Severity.HIGH, true, 1.0D), 1e-9);
+        // A border flag: likely measurement error.
+        assertTrue(CheckProfile.flagTrust(CheckType.TIMER_A, Severity.BORDER, false, 1.0D) < 0.25D);
+        // A test check (KillAuraE) can never be trusted much.
+        assertTrue(CheckProfile.flagTrust(CheckType.KILLAURA_E, Severity.HIGH, true, 1.0D) <= 0.4D);
+        assertEquals(Severity.MEDIUM, Severity.of(CheckType.KILLAURA_E, 1.0D, true, 0));
+        // Blink on a lagging connection.
+        assertTrue(CheckProfile.flagTrust(CheckType.BLINK_B, Severity.HIGH, true, 0.25D) <= 0.2D);
+        // Backtrack counts as lag-sensitive (bad downlink).
+        assertTrue(CheckProfile.lagSensitive(CheckType.BACKTRACK_B));
+        assertTrue(CheckProfile.flagTrust(CheckType.BACKTRACK_B, Severity.HIGH, true, 1.0D) < 0.7D);
     }
 
     @Test
     void singleBorderFlagStaysClean() {
         CheatRating r = new CheatRating();
-        int p = r.record(CheckType.TIMER_A, false, Severity.BORDER, 1.0D, 0, HALF_LIFE);
+        int p = r.record(CheckType.TIMER_A, false,
+                CheckProfile.flagTrust(CheckType.TIMER_A, Severity.BORDER, false, 1.0D), 0, HALF_LIFE);
         assertTrue(p < 5, "rating " + p);
         assertEquals("ren", CheatRating.verdict(p));
     }
 
     @Test
-    void weakCheckNeverPassesItsCapAlone() {
-        CheatRating r = new CheatRating();
-        int p = 0;
-        for (int i = 0; i < 200; i++) {
-            p = r.record(CheckType.BLINK_A, true, Severity.HIGH, 1.0D, i * S / 10, HALF_LIFE);
-        }
-        assertEquals(60, p);
-    }
-
-    @Test
     void laggingConnectionDiscountsBlink() {
-        CheatRating clean = new CheatRating();
-        CheatRating lagged = new CheatRating();
-        int a = 0;
-        int b = 0;
-        for (int i = 0; i < 4; i++) {
-            a = clean.record(CheckType.BLINK_A, true, Severity.MEDIUM, 1.0D, i * S, HALF_LIFE);
-            b = lagged.record(CheckType.BLINK_A, true, Severity.MEDIUM, 0.25D, i * S, HALF_LIFE);
-        }
+        int a = flags(new CheatRating(), CheckType.BLINK_B, 6, Severity.MEDIUM, 1.0D, 0);
+        int b = flags(new CheatRating(), CheckType.BLINK_B, 6, Severity.MEDIUM, 0.25D, 0);
         assertTrue(b < a / 2, a + " vs " + b);
     }
 
     @Test
     void ratingHalvesEvidenceOverTime() {
         CheatRating r = new CheatRating();
-        int p = r.record(CheckType.REACH_A, true, Severity.HIGH, 1.0D, 0, HALF_LIFE);
+        int p = flags(r, CheckType.REACH_A, 5, Severity.HIGH, 1.0D, 0);
         int later = r.percent(10 * HALF_LIFE, HALF_LIFE);
         assertTrue(later < p / 10, p + " -> " + later);
         assertTrue(r.negligible(40 * HALF_LIFE, HALF_LIFE));
-    }
-
-    @Test
-    void familiesCombine() {
-        CheatRating r = new CheatRating();
-        int reach = r.record(CheckType.REACH_A, true, Severity.MEDIUM, 1.0D, 0, HALF_LIFE);
-        int both = r.record(CheckType.KILLAURA_A, true, Severity.HIGH, 1.0D, 0, HALF_LIFE);
-        assertTrue(both > reach);
     }
 
     @Test

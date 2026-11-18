@@ -38,6 +38,8 @@ import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.shield.PlayerEntities;
 import com.rajozost.anticheat.core.shield.Pseudonyms;
+import com.rajozost.anticheat.replay.ConnectionEventsTee;
+import com.rajozost.anticheat.replay.ReplayRecorder;
 
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -69,6 +71,13 @@ public final class Session {
     private final AtomicInteger transactionCounter = new AtomicInteger();
     private final AtomicBoolean postTransactionScheduled = new AtomicBoolean();
     private volatile ConnectionEvents sink;
+    /** {@code /ac trace} recording in front of everything, or null (network thread). */
+    private volatile ConnectionEvents traceSink;
+    /** Auto-replay buffer in front of the context, or null (network thread). */
+    private volatile ReplayRecorder replay;
+    /** When any check last reported this player (any thread); auto-replay samples blocks while recent. */
+    private volatile long lastFlagNanos = Long.MIN_VALUE;
+    private final AtomicInteger droppedTicks = new AtomicInteger();
     private volatile boolean inWorld;
     private volatile long lastFlyingNanos = -1;
     // Keep-alive probes (BlinkB) written and not yet answered; main thread writes, network thread takes.
@@ -132,6 +141,23 @@ public final class Session {
     private boolean cpsMessageSent;
     private volatile long lastMoveFailNanos = Long.MIN_VALUE;
     private final AtomicBoolean setbackPending = new AtomicBoolean();
+    // Blink setback. Network thread: the position after the last tick before the newest stall of 150 ms+ (a blink's
+    // start), and the target copied from it when a Blink check fails; the main thread reads the target after taking
+    // the flag (the AtomicBoolean orders the plain fields).
+    private long lastTickNanos = Long.MIN_VALUE;
+    private boolean lastTickHasPos;
+    private double lastTickX;
+    private double lastTickY;
+    private double lastTickZ;
+    private long preStallNanos = Long.MIN_VALUE;
+    private double preStallX;
+    private double preStallY;
+    private double preStallZ;
+    private long blinkBackNanos;
+    private double blinkBackX;
+    private double blinkBackY;
+    private double blinkBackZ;
+    private final AtomicBoolean blinkBackPending = new AtomicBoolean();
     private final AtomicInteger setbacks = new AtomicInteger();
     // Last position no movement check failed at (main thread only; safeWorld null until the first one).
     private World safeWorld;
@@ -233,6 +259,60 @@ public final class Session {
 
     void requestSetback() {
         setbackPending.set(true);
+    }
+
+    /**
+     * Network thread, every client tick (after the context took its position): remembers where the player stood
+     * before each stall of {@value #STALL_NANOS} ns or more. O(1), no allocation.
+     */
+    void trackTick(PlayerContext player, long nanos) {
+        if (lastTickHasPos && lastTickNanos != Long.MIN_VALUE && nanos - lastTickNanos >= STALL_NANOS) {
+            preStallNanos = lastTickNanos;
+            preStallX = lastTickX;
+            preStallY = lastTickY;
+            preStallZ = lastTickZ;
+        }
+        lastTickNanos = nanos;
+        if (player.self().hasPosition()) {
+            lastTickHasPos = true;
+            lastTickX = player.self().x();
+            lastTickY = player.self().y();
+            lastTickZ = player.self().z();
+        }
+    }
+
+    static final long STALL_NANOS = 150_000_000L;
+
+    /**
+     * Network thread, when a Blink check fails at the end of a burst: set the player back to where it stood when the
+     * held stall began. Nothing if no stall was seen.
+     */
+    void requestBlinkSetback() {
+        if (preStallNanos == Long.MIN_VALUE) {
+            return;
+        }
+        blinkBackNanos = preStallNanos;
+        blinkBackX = preStallX;
+        blinkBackY = preStallY;
+        blinkBackZ = preStallZ;
+        blinkBackPending.set(true);
+    }
+
+    /**
+     * Main thread: if a Blink setback is pending (cleared), writes its target into {@code into} and returns true,
+     * unless the server teleported the player (or it respawned or changed world) after the blink began.
+     */
+    boolean takeBlinkSetback(World world, Location into) {
+        long teleported = serverTeleportNanos;
+        if (!blinkBackPending.getAndSet(false)
+                || teleported != WallChecks.NEVER && teleported - blinkBackNanos > 0) {
+            return false;
+        }
+        into.setWorld(world);
+        into.setX(blinkBackX);
+        into.setY(blinkBackY);
+        into.setZ(blinkBackZ);
+        return true;
     }
 
     /** Main thread: true (and cleared) if a setback was requested since the last call. */
@@ -600,8 +680,44 @@ public final class Session {
         return sink;
     }
 
-    void setSink(ConnectionEvents sink) {
-        this.sink = sink;
+    /** Network thread: starts ({@code trace} non-null) or stops an {@code /ac trace} recording. */
+    void setTraceSink(ConnectionEvents trace) {
+        this.traceSink = trace;
+        rebuildSink();
+    }
+
+    /** Network thread (or before the first packet): attaches or removes the auto-replay buffer. */
+    void setReplay(ReplayRecorder recorder) {
+        this.replay = recorder;
+        rebuildSink();
+    }
+
+    ReplayRecorder replay() {
+        return replay;
+    }
+
+    private void rebuildSink() {
+        ReplayRecorder r = replay;
+        ConnectionEvents base = r == null ? context : new ConnectionEventsTee(r, context);
+        ConnectionEvents t = traceSink;
+        sink = t == null ? base : new ConnectionEventsTee(t, base);
+    }
+
+    void markFlag(long nanos) {
+        lastFlagNanos = nanos;
+    }
+
+    long lastFlagNanos() {
+        return lastFlagNanos;
+    }
+
+    void countDroppedTick() {
+        droppedTicks.incrementAndGet();
+    }
+
+    /** Movement packets dropped by timer mitigation (ticks beyond real time). */
+    public int droppedTicks() {
+        return droppedTicks.get();
     }
 
     /**

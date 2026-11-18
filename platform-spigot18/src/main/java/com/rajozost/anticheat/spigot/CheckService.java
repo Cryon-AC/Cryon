@@ -39,6 +39,7 @@ import com.rajozost.anticheat.core.punish.BanTracker;
 import com.rajozost.anticheat.core.punish.Escalation;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.rating.CheatRating;
+import com.rajozost.anticheat.core.rating.CheckProfile;
 import com.rajozost.anticheat.core.rating.LinkQuality;
 import com.rajozost.anticheat.core.rating.Severity;
 import com.rajozost.anticheat.core.shield.ShieldOption;
@@ -114,6 +115,11 @@ public final class CheckService implements ViolationSink {
     private volatile int cpsCapLimit = DEFAULT_CPS_CAP;
     private volatile long cancelHitsNanos = TimeUnit.MILLISECONDS.toNanos(DEFAULT_CANCEL_HITS_MS);
     private volatile boolean setback = true;
+    private volatile boolean timerDrop = true;
+    private volatile ReplaySettings replaySettings = ReplaySettings.DEFAULTS;
+    /** Auto-replay, set by the plugin; null until then (and in tests). */
+    private volatile ReplayService replays;
+    private volatile boolean blinkSetback = true;
     private volatile Punishments punishments = Punishments.defaults();
     private volatile boolean swordBlockFix = true;
     private volatile String banCommand = DEFAULT_BAN_COMMAND;
@@ -309,6 +315,13 @@ public final class CheckService implements ViolationSink {
         cancelHitsNanos = TimeUnit.MILLISECONDS.toNanos(Math.max(0L, file.getLong("mitigation.cancel-hits-ms",
                 DEFAULT_CANCEL_HITS_MS)));
         setback = file.getBoolean("mitigation.setback", true);
+        timerDrop = file.getBoolean("mitigation.timer-drop", true);
+        replaySettings = ReplaySettings.read(file);
+        ReplayService r = replays;
+        if (r != null) {
+            r.settingsChanged();
+        }
+        blinkSetback = file.getBoolean("mitigation.blink-setback", true);
         cpsCap = file.getBoolean("mitigation.cps-cap", false);
         cpsCapLimit = clampCps(file.getInt("mitigation.cps-cap-limit", DEFAULT_CPS_CAP));
         alertCooldownNanos = TimeUnit.MILLISECONDS.toNanos(Math.max(0L, file.getLong("alerts.cooldown-ms", 0L)));
@@ -543,6 +556,41 @@ public final class CheckService implements ViolationSink {
     }
 
     /** Set a player back to the last safe position when a movement check confirms cheating. */
+    /** Drop movement packets beyond real time (TimerA), so timer gives no extra server ticks. */
+    public boolean timerDrop() {
+        return timerDrop;
+    }
+
+    public void setTimerDrop(boolean value, String actor) {
+        plugin.getConfig().set("mitigation.timer-drop", value);
+        save();
+        timerDrop = value;
+        plugin.getLogger().info(actor + " set timer-drop " + (value ? "on" : "off"));
+    }
+
+    ReplaySettings replaySettings() {
+        return replaySettings;
+    }
+
+    public boolean replayEnabled() {
+        return replaySettings.enabled;
+    }
+
+    public void setReplayEnabled(boolean value, String actor) {
+        plugin.getConfig().set("replay.enabled", value);
+        save();
+        replaySettings = replaySettings.withEnabled(value);
+        plugin.getLogger().info(actor + " set replay " + (value ? "on" : "off"));
+        ReplayService r = replays;
+        if (r != null) {
+            r.settingsChanged();
+        }
+    }
+
+    void setReplays(ReplayService replays) {
+        this.replays = replays;
+    }
+
     public boolean setback() {
         return setback;
     }
@@ -552,6 +600,18 @@ public final class CheckService implements ViolationSink {
         save();
         setback = value;
         plugin.getLogger().info(actor + " set setback " + (value ? "on" : "off"));
+    }
+
+    /** Set a player back to where a blink began on every failed Blink check (BlinkB/C/D; BlinkA is log only). */
+    public boolean blinkSetback() {
+        return blinkSetback;
+    }
+
+    public void setBlinkSetback(boolean value, String actor) {
+        plugin.getConfig().set("mitigation.blink-setback", value);
+        save();
+        blinkSetback = value;
+        plugin.getLogger().info(actor + " set blink-setback " + (value ? "on" : "off"));
     }
 
     public Punishments punishments() {
@@ -794,6 +854,8 @@ public final class CheckService implements ViolationSink {
         session.context().addTickListener(lag);
         session.context().addTransactionListener(lag);
         session.context().addKeepAliveListener(lag);
+        session.context().addMotionListener(lag);
+        session.context().addTickListener(session::trackTick);
         // Judged on the main thread by WallService, which may read blocks.
         WallChecks walls = new WallChecks(this::config, sink, session.camera());
         session.setWallChecks(walls);
@@ -928,13 +990,22 @@ public final class CheckService implements ViolationSink {
         Severity severity = Severity.of(v.check, v.magnitude, v.confirmed, speed);
         LinkQuality.State link = lat == null ? null : LinkQuality.state(lat, now);
         double linkFactor = lat == null ? 1.0D : LinkQuality.factor(v.check, lat, now);
-        int percent = rating.record(v.check, v.confirmed, severity, linkFactor, now, ratingHalfLifeNanos);
+        boolean test = CheckProfile.tier(v.check) == CheckProfile.Tier.TEST;
+        int trust = (int) Math.round(CheckProfile.flagTrust(v.check, severity, v.confirmed, linkFactor) * 100.0D);
+        int percent = rating.record(v.check, v.confirmed, trust / 100.0D, now, ratingHalfLifeNanos);
         int risen = rating.risenTier(percent);
         String note = severity.label + (timer ? String.format(Locale.ROOT, " %.2fx", speed) : "")
-                + (link == null ? "" : ", net " + link.label) + (linkFactor < 1.0D
-                ? String.format(Locale.ROOT, " (vægt x%.2f)", linkFactor) : "") + ", vurdering " + percent + "%";
+                + (link == null ? "" : ", net " + link.label) + ", flag " + trust + "% sikkert"
+                + (test ? " (test-check)" : "") + ", spiller " + percent + "%";
         writeLog(v, note);
         history.record(v, note, percent);
+        ReplayService r = replays;
+        if (session != null) {
+            session.markFlag(now);
+            if (r != null) {
+                r.onViolation(session, v, percent, now);
+            }
+        }
         if (session != null) {
             punish(session, v);
         }
@@ -963,7 +1034,8 @@ public final class CheckService implements ViolationSink {
         m.append(ChatColor.DARK_GRAY).append('[').append(ChatColor.RED).append("AC").append(ChatColor.DARK_GRAY)
                 .append("] ").append(ChatColor.WHITE).append(v.playerName).append(ChatColor.GRAY).append(" failed ")
                 .append(v.confirmed ? ChatColor.RED : ChatColor.GOLD).append(v.check.id()).append(ChatColor.GRAY)
-                .append(" x").append(v.count).append(v.confirmed ? ChatColor.RED + " !" : "").append(' ')
+                .append(" x").append(v.count).append(v.confirmed ? ChatColor.RED + " !" : "")
+                .append(test ? ChatColor.DARK_GRAY + " [test]" : "").append(' ')
                 .append(severityColor(severity)).append(severity.label);
         if (timer) {
             m.append(String.format(Locale.ROOT, " %.2fx", speed));
@@ -985,7 +1057,10 @@ public final class CheckService implements ViolationSink {
                 m.append(String.format(Locale.ROOT, " (%.0f spikes)", spikes));
             }
         }
-        m.append(ChatColor.DARK_GRAY).append(" | ").append(ratingColor(percent)).append(percent).append('%');
+        // How likely this flag is real, then the player's combined rating.
+        m.append(ChatColor.DARK_GRAY).append(" | ").append(ratingColor(trust)).append("flag ").append(trust)
+                .append("% sikkert").append(ChatColor.DARK_GRAY).append(", spiller ").append(ratingColor(percent))
+                .append(percent).append('%');
         broadcast(m.toString());
     }
 
@@ -1046,12 +1121,19 @@ public final class CheckService implements ViolationSink {
         if (kind == Punishments.Kind.SETBACK) {
             session.markMoveFail(now);
         }
+        // Blink: every failure (each one already passed BlinkB's proof or BlinkC/D's repeated length) sends the player
+        // back to where the held stall began, so the blink gains nothing. The usual setback would only reach the last
+        // safe position, which the burst of held ticks has already moved on to.
+        boolean blinkBack = blinkSetback && v.check.family().equals("Blink") && punishments.mitigate(v.check);
+        if (blinkBack) {
+            session.requestBlinkSetback();
+        }
         if (v.confirmed) {
             Punishments p = punishments;
             if (p.mitigate(v.check)) {
                 if (kind == Punishments.Kind.HITS && cancelHits) {
                     session.cancelHitsUntil(now + cancelHitsNanos);
-                } else if (kind == Punishments.Kind.SETBACK && setback) {
+                } else if (kind == Punishments.Kind.SETBACK && setback && !blinkBack) {
                     session.requestSetback();
                 }
             }

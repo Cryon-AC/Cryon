@@ -20,6 +20,7 @@ public final class SessionRegistry {
     private final ConcurrentHashMap<String, Session> byName = new ConcurrentHashMap<>();
     private final CheckService checks;
     private final List<Consumer<Session>> removeListeners = new CopyOnWriteArrayList<>();
+    private final List<Consumer<Session>> createListeners = new CopyOnWriteArrayList<>();
 
     SessionRegistry(CheckService checks) {
         this.checks = checks;
@@ -28,6 +29,9 @@ public final class SessionRegistry {
     Session create(User user) {
         Session session = new Session(user);
         checks.attach(session);
+        for (Consumer<Session> l : createListeners) {
+            l.accept(session);
+        }
         byUser.put(user, session);
         if (user.getUUID() != null) {
             byUuid.put(user.getUUID(), session);
@@ -36,6 +40,11 @@ public final class SessionRegistry {
             byName.put(user.getName(), session);
         }
         return session;
+    }
+
+    /** Called with every new session (network thread, before its first play packet). */
+    void onCreate(Consumer<Session> listener) {
+        createListeners.add(listener);
     }
 
     /** Called with every session that leaves (network thread), after it is unregistered. */

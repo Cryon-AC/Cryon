@@ -274,4 +274,46 @@ class TimerChecksTest {
         assertTrue(failed >= 80 && failed <= 92, "failed " + failed);
         assertTrue(checks.violations(CheckType.TIMER_A) > 0);
     }
+
+    /**
+     * Timer mitigation: dropping every tick {@link TimerChecks#takeExcessTick()} reports leaves the server exactly the
+     * ticks real time allows, so a timer client gets no extra server ticks at any speed.
+     */
+    @Test
+    void droppingExcessTicksLeavesRealTimeTicks() {
+        double[] speeds = {1.02D, 1.1D, 1.5D, 3.0D};
+        double cheatFromMs = 5_000;
+        double durationMs = 65_000;
+        for (double speed : speeds) {
+            for (long seed = 1; seed <= 3; seed++) {
+                PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
+                TimerChecks checks = new TimerChecks(CheckConfig::defaults, v -> { });
+                ctx.addTickListener(checks);
+                long[] kept = {0};
+                ctx.addTickListener((p, nanos) -> {
+                    boolean drop = checks.takeExcessTick();
+                    if (!drop && nanos >= cheatFromMs * 1e6) {
+                        kept[0]++;
+                    }
+                });
+                TimerSimulation.Profile profile = new TimerSimulation.Profile().named("ideal");
+                new TimerSimulation(profile, seed).run(durationMs, speed, cheatFromMs, ctx);
+                // Real time allows 20 ticks per second; the margin and the join catch-up allowance (11 ticks) are a
+                // one-off lead, not a rate.
+                long allowed = Math.round((durationMs - cheatFromMs) / 50.0D);
+                assertTrue(kept[0] <= allowed + 20 && kept[0] >= allowed - 30,
+                        "speed " + speed + " seed " + seed + ": " + kept[0] + " kept ticks, real time " + allowed);
+            }
+        }
+        // A legitimate client never has a tick dropped.
+        for (TimerSimulation.Profile profile : legitProfiles()) {
+            PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
+            TimerChecks checks = new TimerChecks(CheckConfig::defaults, v -> { });
+            ctx.addTickListener(checks);
+            long[] dropped = {0};
+            ctx.addTickListener((p, nanos) -> dropped[0] += checks.takeExcessTick() ? 1 : 0);
+            new TimerSimulation(profile, 7).run(5 * MINUTE, 1.0D, 0, ctx);
+            assertEquals(0, dropped[0], profile.name + " dropped ticks");
+        }
+    }
 }

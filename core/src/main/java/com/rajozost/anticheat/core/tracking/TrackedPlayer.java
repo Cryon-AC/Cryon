@@ -371,6 +371,93 @@ public final class TrackedPlayer {
         nRadius = Arrays.copyOf(nRadius, capacity);
     }
 
+    /**
+     * Writes where this entity could be on a client that had processed every update written before own transaction
+     * {@code freshSeq} (but none after it): a client whose downlink is not held. Points are x, y, z, radius in
+     * {@code out} from {@code offset}; returns how many points were written, 0 when that client would see nothing
+     * the current branches do not (no update before {@code freshSeq} is still queued), or -1 when more than
+     * {@code max} points would be needed.
+     *
+     * <p>The entity interpolates towards each new target over 3 ticks, so a fresh client may show it anywhere between
+     * the targets written in its last ~200 ms. Updates with {@code seqBefore >= oldSeq} are those; the last one before
+     * them is the start of the path. With {@code withBranches} (the fresh client may still be interpolating from
+     * where this client shows it now), the current branches are points too. Consecutive points are joined by
+     * thirds, so a box between them is covered. O(queue), no allocation.
+     */
+    public int freshView(long freshSeq, long oldSeq, boolean withBranches, double[] out, int offset, int max) {
+        long end = queueHead;
+        while (end < queueTail && seqBefore[(int) end & queueMask] < freshSeq) {
+            end++;
+        }
+        long minApplied = Long.MAX_VALUE;
+        for (int b = 0; b < branchCount; b++) {
+            minApplied = Math.min(minApplied, applied[b]);
+        }
+        if (end <= minApplied || end == queueHead) {
+            return 0;
+        }
+        long start = end - 1;
+        while (start > queueHead && seqBefore[(int) (start - 1) & queueMask] >= oldSeq) {
+            start--;
+        }
+        if (start > queueHead) {
+            start--; // where the path towards the first recent target began
+        }
+        int n = 0;
+        double lx = Double.NaN;
+        double ly = 0;
+        double lz = 0;
+        if (withBranches) {
+            for (int b = 0; b < branchCount; b++) {
+                if (n == max) {
+                    return -1;
+                }
+                int o = offset + 4 * n++;
+                out[o] = posX[b];
+                out[o + 1] = posY[b];
+                out[o + 2] = posZ[b];
+                out[o + 3] = radius[b];
+            }
+            if (branchCount == 1) {
+                lx = posX[0];
+                ly = posY[0];
+                lz = posZ[0];
+            }
+        }
+        for (long i = start; i < end; i++) {
+            int slot = (int) i & queueMask;
+            double x = targetX[slot] / 32.0D;
+            double y = targetY[slot] / 32.0D;
+            double z = targetZ[slot] / 32.0D;
+            if (lx == lx && kinds[slot] == KIND_MOVE) {
+                for (int k = 1; k <= 2; k++) {
+                    if (n == max) {
+                        return -1;
+                    }
+                    double t = k / 3.0D;
+                    int o = offset + 4 * n++;
+                    out[o] = lx + (x - lx) * t;
+                    out[o + 1] = ly + (y - ly) * t;
+                    out[o + 2] = lz + (z - lz) * t;
+                    // A third of the segment covers every point between the samples (half a third each way).
+                    out[o + 3] = Math.sqrt((x - lx) * (x - lx) + (y - ly) * (y - ly) + (z - lz) * (z - lz)) / 6.0D;
+                }
+            }
+            if (n == max) {
+                return -1;
+            }
+            int o = offset + 4 * n++;
+            out[o] = x;
+            out[o + 1] = y;
+            out[o + 2] = z;
+            out[o + 3] = 0.0D;
+            lx = x;
+            ly = y;
+            lz = z;
+        }
+        return n;
+    }
+
     /** Number of candidate client-side states for the current tick. */
     public int branchCount() {
         return branchCount;

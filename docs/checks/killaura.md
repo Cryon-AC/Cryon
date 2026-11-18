@@ -110,6 +110,10 @@ loses durability on every hit, so a hit is followed by an `S2F`: a block sent be
 packet (it answered no transaction written after it yet) is not judged either, because that packet ends it on the
 client. The sword block fix (`mitigation.sword-block-fix`) also ends blocks with an `S2F`.
 
+Creative mode (2026-11-17): only the two same-tick rules are judged. The creative client replaces the stack in hand
+itself (pick block, creative inventory, `C10`), which ends a block without a packet; alfa in gmc failed KillAuraE x95
+while block-hitting ("sword bug").
+
 What it catches: "vanilla" AutoBlock (block and keep attacking), and "packet"/"interact" AutoBlock that releases,
 attacks and blocks again within one tick. An AutoBlock that releases a tick earlier and blocks after the attack is
 what a block-hitting human does and passes; it only looks like blocking.

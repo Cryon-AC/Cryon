@@ -19,6 +19,21 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
 
     public TraceWriter(OutputStream stream, String playerName, UUID uuid, String comment) throws IOException {
         this.out = new DataOutputStream(stream);
+        writeHeader(out, playerName, uuid, comment);
+    }
+
+    private TraceWriter(OutputStream stream) {
+        this.out = new DataOutputStream(stream);
+    }
+
+    /** Records only, no header and no end marker on {@link #close()}: a piece of a trace ({@link ReplayRecorder}). */
+    public static TraceWriter body(OutputStream stream) {
+        return new TraceWriter(stream);
+    }
+
+    /** The {@link TraceFormat} header. */
+    public static void writeHeader(DataOutputStream out, String playerName, UUID uuid, String comment)
+            throws IOException {
         out.writeInt(TraceFormat.MAGIC);
         out.writeShort(TraceFormat.VERSION);
         out.writeUTF(playerName);

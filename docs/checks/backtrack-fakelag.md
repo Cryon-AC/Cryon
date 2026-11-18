@@ -1,4 +1,4 @@
-# BacktrackA, BacktrackB, BacktrackC, FakeLagA, FakeLagB, FakeLagC, BlinkA, BlinkB, BlinkC, BlinkD
+# BacktrackA, BacktrackB, BacktrackC, BacktrackD, FakeLagA, FakeLagB, FakeLagC, BlinkA, BlinkB, BlinkC, BlinkD
 
 Both checks live in `core/.../check/lag/LagChecks.java` and judge *hold episodes*, not single packets. They read every
 answer to an own transaction (`PlayerContext.TransactionListener`, with its round trip), every client tick and every
@@ -7,6 +7,7 @@ attack. Only native 1.8.x clients are checked.
 | Check | Cheats it targets | Fails when |
 |---|---|---|
 | BacktrackA | Backtrack (client sits on the server's packets, so it sees and hits the target at an old position) | the 3rd *inbound* combat hold within 20 s, at 4x the player's calm hold rate |
+| BacktrackD | Backtrack with a constant delay that is only on while fighting | the fastest round trip of each fighting second stays 60 ms+ above the calm level for 3 s, in 2 separate fights within 5 min |
 | FakeLagA | FakeLag, LagRange, Blink (client sits on its own packets and releases them in a burst) | the 3rd *outbound* combat hold within 20 s, at 3x the player's calm hold rate |
 
 ## Model
@@ -111,7 +112,7 @@ holds needed). Outbound holds and frame hitches are not inbound holds (ticks not
 
 | Trace | Held in worst 10 s | BacktrackB | First confirmed | BacktrackA first |
 |---|---|---|---|---|
-| Slinky Blink In 0.5 s (no attacks) | 5262 ms | 18 / 17 | 4 s | never |
+| Slinky Blink In 0.5 s (no attacks) | 5262 ms | 0 since 2026-11-17 (was 18 / 17) | | never |
 | Slinky Blink In 2.0 s | 9543 ms | 9 / 8 | 10 s | never |
 | Vape Backtrack, Latency 1-100 | 2033 ms | 55 / 53 | 56 s | 165 s |
 | Vape Backtrack, Latency 0-100 | 2434 ms | 29 / 28 | 10 s | 55 s |
@@ -127,6 +128,15 @@ Known false-positive risks: a downlink worse than delta002's bad wifi at a low f
 trace. At 1500 ms it would pass, but Vape Backtrack 1-100 would be caught after 176 s instead of 56 s and LagRange 302
 after 56 s instead of 13 s; the default follows the corpus (strict). Raise `margin` (ms) if bad-wifi players flag.
 Short Backtrack delays (100 ms or less) stay with BacktrackA.
+
+**Combat only (2026-11-17).** A hold is only counted when the player attacked or got knockback (`S12`) at most 10 s
+before it began, or during it. Live false positives the same day: Charli walking alone (~20 ms ping, 150-400 ms
+downlink holds about once a second for 4 s, 1.9 s held in 10 s: confirmed BacktrackB) and alfa standing with the
+downlink held 0.8-4.8 s. Bad wifi looks exactly like Blink In, and out of combat a held downlink gains nothing.
+Cost: Slinky Blink In 0.5 s while only walking is no longer caught (0 / 0); Blink In 2.0 s still is (3 / 2, the trace
+has hits); every Backtrack, LagRange and Knockback Delay trace is unchanged (Vape Latency 1-100: 53 / 52 instead of
+55 / 53). Both live traces are in the corpus as legit (`legit-charli-walking-downlink-holds`,
+`legit-alfa-standing-downlink-lag`).
 
 ## BacktrackC
 
@@ -373,6 +383,16 @@ blink that BlinkB fails is not also judged by BlinkA.
 150 ms of proven silence or in the burst that ends it: the client held it back. A frozen game sends no attacks, so a
 legit player loses at most the first click after a long freeze.
 
+**Blink setback (2026-11-17).** With `mitigation.blink-setback` on (default; menu: Indstillinger, "Teleport tilbage
+ved Blink"), every BlinkB, BlinkC or BlinkD failure (`mitigate: true`) teleports the player back to where it stood
+after the last tick before the held stall, so the blink moves it nowhere. The usual setback cannot do this: the
+failure is judged when the burst ends, and by then the held ticks have moved the last safe position to the blink's
+end. The network thread remembers the position before every stall of 150 ms or more (O(1) per tick, no allocation);
+the main thread teleports on its next tick, not after a server teleport, respawn or world change since the stall
+began, never for players with `anticheat.bypass`. Every failure, not only confirmed ones: each already needs BlinkB's
+proof or 6 (BlinkD) / 3 (BlinkC) equal stalls in a row, and freezes, tab-outs and lag do not fail them (see BlinkD).
+BlinkA is log only and never sets back.
+
 **Lagged hits (no flag).** With `mitigation.cancel-lagged-hits` on (default off), an attack is dropped when the
 player's BacktrackA, BacktrackB, FakeLagA or FakeLagB is confirmed (buffer at or above its threshold: a hold failed in
 roughly the last minute) and the client is holding packets right now: its oldest unanswered transaction is more than
@@ -501,6 +521,62 @@ Known false-positive risks: none measured. In theory a low-ping uplink that lose
 recovers in the same time to 8 ms (a link whose retransmissions all end on the minimum timeout with no jitter). Live
 violations of BlinkD on players with bad internet are wanted (`violations.log`).
 
+## Lag audit (2026-11-18)
+
+### Network simulator
+`core/src/testFixtures/.../sim/NetworkSimulation.java` replays a 2-minute session (three fights, calm walking in
+between) through a millisecond model of the link: base delay, jitter, random loss, TCP head-of-line blocking with fast
+retransmit (RTT + 40-160 ms) and RTO (200-300 ms, doubling), loss bursts in each direction, Wi-Fi power save (holds in
+~102 ms beacon steps), freezes, tab-out at 4 fps and low FPS (a frame answers transactions first, then runs its
+ticks). `LagNetworkSimulationTest.matrix()` runs every scenario with 6 seeds and asserts:
+
+- **Legit, 0 confirmed violations in every lag check:** good line, bad wifi both ways, long downlink holds
+  (Charli/alfa style), uplink holds, 3 % and 5 % loss, 200 ms ping with 80 ms jitter, jitter 0-150, tab-out at 4 fps
+  while taking hits, 15 fps, freezes, Wi-Fi power save, bad wifi from the first second, everything combined.
+- **Cheats, confirmed in every seed:** Backtrack 100/150/250/400, Backtrack on hit, FakeLag 200/300, Blink 1500,
+  Backtrack 200 on bad wifi.
+- Not asserted (known misses): FakeLag 100, Blink 300/600, and bad wifi that only happens while fighting (it is the
+  same signal as a cheat).
+
+Run one scenario with `./gradlew :core:test --tests '*LagNetworkSimulationTest*' -Dsim.debug=<name> -Dsim.seed=<n>`.
+
+### False positives the simulator found and fixed
+- **Low FPS in combat (A/B/C):** a hold was measured against the largest gap between client ticks, but the still-open
+  gap since the last tick was ignored. At 4-15 fps a hold during a slow frame looked like a hold with ticks flowing.
+  `maxGapSince` now includes the open gap.
+- **Early-fight noise (A, FakeLagA):** a hold is now combat or calm by when it *started* (same rule as the time
+  counting), calm needs 10 s (was 5), and the combat count must beat the expected count by 3 standard deviations
+  (Poisson) unless the holds are steady.
+- **BacktrackB on symmetric bad wifi:** B now has a calm baseline. It needs 20 s of calm (no hit or knockback within
+  10 s) and fails only when held time in combat is 3x the calm share (prior: 200 ms per 10 s).
+
+### BacktrackD
+Backtrack with a constant delay adds that delay to every transaction answer while it is on. BacktrackD keeps the
+fastest round trip of every second, split into fighting and calm seconds. A fight is *stepped* when the fastest round
+trip of its last 5 complete seconds is 60 ms+ above the median of the calm seconds' minima (last 60 s, at least 10 s)
+for 3 s in a row. The 2nd stepped fight within 5 minutes fails and is confirmed at once. A rise in fastest round trip
+is not jitter (jitter raises the slow answers, not the fastest one), so bad wifi does not trip it unless the line is
+worse in every second of two fights. Simulator: Backtrack 100-400 caught in every seed, also on bad wifi; 0 on every
+legit scenario. Corpus: 0 on every legit trace; Drip FakeLag Static 200 with the warm-up.
+
+### Advantage: did the held view give the hit?
+Every attack now also gets a *fresh view*: where a client at its fastest round trip (+60 ms) would have seen the
+target (`TrackedPlayer.freshView`, with interpolation samples). `AttackResult.heldAdvantage()` is true when the hit is
+within reach on the view the client had but out of reach on the fresh view. Measured on the corpus, this is **not a
+gate**: Backtrack cheat traces rarely win a measurable hit this way (Vape Latency 100: 12 of 684 hits, Drip 250: 3/393,
+Drip 100: 0), while legit lag traces win more (lag-340: 43, drop3: 95). It is shown in alerts instead:
+
+- BacktrackA-D alerts end with "N of the last 32 held hits only legal on the held view".
+- A Reach/Hitbox alert on a hit made while the view was held 50 ms+ beyond the fastest round trip gets
+  " + Backtrack: view held X ms, ray Y on the target's fresh position" (or "misses"). This is the "Backtrack + Reach"
+  case: reach over the limit *and* a held view.
+
+### Corpus warm-up
+Calm time is now required before A, B and FakeLagA judge, and most corpus cheat traces start fighting within seconds.
+`CorpusTest` therefore also replays every trace after a 40 s calm simulated prelude (`LagWarmup`), which is what a
+real session looks like. Legit traces must give 0 in both runs; a cheat counts as caught in either. With the warm-up
+every lag cheat caught before is caught again.
+
 ## Limitations
 
 - **Constant delay is ping.** A cheat that adds the same delay from login on (Vape FakeLag Latency, Drip FakeLag
@@ -515,3 +591,8 @@ violations of BlinkD on players with bad internet are wanted (`violations.log`).
 - Vape Backtrack 1-100 is first confirmed 164 s into its trace, but its first combat hold is at 157 s: the check
   needs ~7 s (3 holds) once the cheat holds while fighting. Vape Backtrack 0-100 (random delay, never steady) needs a
   calm baseline and is confirmed after 55 s.
+- **Fighting from the join** (no 10 s of calm yet) is no longer judged by A, B or FakeLagA; C, D and the Blink checks
+  still run. Slinky Blink In 2.0 s and Vape FakeLag Dynamic 300 are caught there only after the warm-up or by other
+  checks (FakeLagC, BadPacketsB).
+- **Simulator misses:** FakeLag 100 ms and Blink under 1 s. BlinkD and FakeLagB can flag (unconfirmed) at 5-8 % loss.
+- **Bad wifi only while fighting** is the same signal as a lag cheat and cannot be told apart.

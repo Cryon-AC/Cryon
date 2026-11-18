@@ -8,19 +8,19 @@ import com.rajozost.anticheat.core.check.CheckType;
  * the limit is {@link #BORDER} (possibly measurement error), one at or beyond that magnitude is {@link #HIGH}.
  */
 public enum Severity {
-    BORDER("grænse", 0.3D),
-    LOW("lav", 0.7D),
-    MEDIUM("middel", 1.0D),
-    HIGH("høj", 1.3D);
+    BORDER("grænse", 0.4D),
+    LOW("lav", 0.75D),
+    MEDIUM("middel", 0.9D),
+    HIGH("høj", 1.0D);
 
     /** Danish label. */
     public final String label;
-    /** How much the flag adds to the rating compared with a {@link #MEDIUM} one. */
-    public final double factor;
+    /** How much of the check's trust a flag this far beyond the limit keeps ({@link CheckProfile#flagTrust}). */
+    public final double trust;
 
-    Severity(String label, double factor) {
+    Severity(String label, double trust) {
         this.label = label;
-        this.factor = factor;
+        this.trust = trust;
     }
 
     /** Timer speed (ticks per 50 ms) at or within this of 1.0 is {@link #BORDER}: drift and lag catch-up. */
@@ -40,7 +40,8 @@ public enum Severity {
         double clear = CheckProfile.clearAt(type);
         if (clear <= 0.0D) {
             // A pattern or protocol check: the flag is either there or not; repetition is what the buffer measures.
-            return confirmed ? HIGH : MEDIUM;
+            // An unproven one is never called high: nothing measured says how far it is from a legit player.
+            return confirmed && CheckProfile.tier(type) != CheckProfile.Tier.TEST ? HIGH : MEDIUM;
         }
         double r = Math.max(0.0D, magnitude) / clear;
         return r < 0.1D ? BORDER : r < 0.4D ? LOW : r < 1.0D ? MEDIUM : HIGH;

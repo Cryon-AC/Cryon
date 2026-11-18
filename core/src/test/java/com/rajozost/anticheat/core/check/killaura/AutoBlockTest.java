@@ -76,6 +76,27 @@ class AutoBlockTest {
     }
 
     @Test
+    void attackWhileBlockingInCreativeIsNotJudgedAsStillBlocking() {
+        // The creative client swaps the stack in hand itself, which ends the block without a C07.
+        ctx.serverGameMode(t++, 1);
+        ctx.serverTransaction(t++, 0, nextTransaction, false);
+        ctx.clientTransaction(t++, 0, nextTransaction--, true);
+        tick();
+        block();
+        tick();
+        attack();
+        tick();
+        assertEquals(0, failures(), raised.toString());
+        // A release in the attack's tick is still a packet-order fact.
+        block();
+        tick();
+        attack();
+        release();
+        tick();
+        assertEquals(1, failures());
+    }
+
+    @Test
     void attackWhileBlockingFails() {
         block();
         tick();

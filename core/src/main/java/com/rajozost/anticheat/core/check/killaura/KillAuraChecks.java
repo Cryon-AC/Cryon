@@ -42,7 +42,8 @@ import java.util.function.Supplier;
  * it), a {@code C08} came before it in its tick, or a sword block or bow draw started in an earlier tick is surely still
  * going: no release, slot change or drop since, no window click, and no server packet that may have replaced the stack
  * in hand ({@code S2F}, {@code S30}, {@code S09}, death; also one the client may have processed only after it sent the
- * use). Food and potions end without a packet and are not judged (AutoBlock).
+ * use). Food and potions end without a packet and are not judged (AutoBlock). In creative mode only the first two are
+ * judged: the client may replace the stack in hand on its own, which ends the use without a packet.
  *
  * <p>Not judged: a span between two flying packets that may hold several ticks, because the client's camera may have
  * been on another entity ({@link CameraWatch}; no flying packets then), or attacks while the client may have been in
@@ -145,7 +146,10 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
             if (useThisTick) {
                 flags |= E_AFTER_USE;
             }
-            if (useKind != ConnectionEvents.USE_NONE && useTick < tickIndex && player.windowClicksThisTick() == 0) {
+            // Creative: the client swaps the stack in hand itself (pick block, creative inventory, C10) and that ends
+            // its use without a C07, so a block started earlier is not surely still going (alfa 2026-11-17, gmc).
+            if (useKind != ConnectionEvents.USE_NONE && useTick < tickIndex && player.windowClicksThisTick() == 0
+                    && !player.gameMode().possibly(GameModeTracker.CREATIVE)) {
                 flags |= E_USING;
             }
             eTargets[eCount] = target;

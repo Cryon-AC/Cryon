@@ -361,7 +361,7 @@ KillAura is not one behaviour; it is a family. Design as independent sub-checks,
 
 IDs never change meaning once released; a replaced algorithm gets a new letter, so logs and ban records stay interpretable.
 
-**Menu.** `/ac menu` opens a chest GUI (permission `anticheat.admin`):
+**Menu.** `/ac` (or `/ac menu`) opens a chest GUI (permission `anticheat.admin`):
 - Page 1: one item per family; click toggles the whole family; lore shows enabled sub-checks and live flag counts.
 - Family page: one item per sub-check with toggles for **enabled**, **alerts**, **mitigation (hit cancel/setback)**, **counts towards auto-ban**; shift-click cycles sensitivity presets; lore shows the current thresholds.
 - Global page: **auto-ban on/off**, minimum families required, risk threshold, ban command template, alert cooldown.

@@ -154,6 +154,20 @@ first alert after 18 s (before: 6 / 4, first after 32 s). 1.1x for 1 s every 15 
 A at 15 ms 5 of 7 bursts alerted and confirmed (before 3, none confirmed); 25 minutes at ~200 ms 99 of 101 bursts
 (before 94). The tables above were measured before this change.
 
+## Mitigation: dropping extra ticks (`mitigation.timer-drop`, default on)
+
+Intave-style: every tick that fails TimerA (one tick more than the client's real time allows; the tick TimerA already
+does not count) is cancelled in `InboundBridge` before the server handles it (`TimerChecks.takeExcessTick`). In 1.8 the
+server runs one player tick per flying packet (`EntityPlayer` update, eating, bow draw, regeneration, fall damage), so
+a timer client keeps exactly real-time ticks on the server. It is judged and recorded (trace, auto-replay) first.
+Teleport answers are never ticks and never dropped.
+
+- Simulator (`droppingExcessTicksLeavesRealTimeTicks`): 1.02x-3x timer keep real time within the one-off margin and
+  join catch-up (at most 20 extra ticks in 60 s); 0 dropped ticks for every legit profile (300 ms ping/200 ms jitter,
+  freezes, uplink/downlink stalls, server lag, death screens), because a legit tick never fails TimerA.
+- Corpus: unchanged, TimerA has 0 legit failures, so no legit packet is ever dropped. Not live-tested yet.
+- `/ac info <player>` shows the number of dropped packets.
+
 ## Limitations
 
 - Detection time is roughly `(ping / 2 + margin) / (speed-up − 0.1%)`: a 1% timer needs 15–70 s, more at high ping or low
@@ -168,4 +182,5 @@ A at 15 ms 5 of 7 bursts alerted and confirmed (before 3, none confirmed); 25 mi
 - TimerB judges clients below ~7 fps leniently and does not detect a client that stops ticking entirely.
 - Each freeze also hands TimerB up to 1 s of allowance (spent no faster than the vanilla dip could use it) and
   restores the full margin for 30 s, so a slow timer right after a freeze is detected later.
-- No mitigation yet: extra ticks are not cancelled and there is no setback (Phase 6).
+- Movement gained by the extra ticks is not undone by the drop alone: the next accepted packet carries the whole
+  position, so the server applies it. A confirmed TimerA sets back (`mitigation.setback`).

@@ -136,6 +136,9 @@ public final class TimerChecks implements PlayerContext.TickListener {
     private long evaluatedTicks;
     private long maxAheadNanos = Long.MIN_VALUE;
     private long maxSlowNanos = Long.MIN_VALUE;
+    /** The last tick failed TimerA (one tick more than real time allows); see {@link #takeExcessTick()}. */
+    private boolean excessTick;
+    private long excessTicks;
 
     public TimerChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
@@ -144,6 +147,7 @@ public final class TimerChecks implements PlayerContext.TickListener {
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
+        excessTick = false;
         LatencyTracker latency = player.latency();
         if (latency.ackedSequence() == 0) {
             // No answered transaction yet: no lower bound on the client's clock.
@@ -220,6 +224,8 @@ public final class TimerChecks implements PlayerContext.TickListener {
         if (ahead > marginNanos) {
             // Do not count this tick, so every extra tick fails exactly once.
             tickTime -= TICK_COST_A;
+            excessTick = true;
+            excessTicks++;
             judge(player, s, CheckType.TIMER_A, 0, (ahead - marginNanos) / 1e6, String.format(
                     "tick %.0fms ahead of real time", ahead / 1e6));
         } else {
@@ -329,6 +335,24 @@ public final class TimerChecks implements PlayerContext.TickListener {
     /** Ticks that failed the check, whether or not they raised a violation. */
     public long failedTicks(CheckType type) {
         return failedTicks[index(type)];
+    }
+
+    /**
+     * Network thread, right after the flying packet that ran {@link #onClientTick}: true (once) if that tick was one more
+     * than the client's real time allows (it failed TimerA). Timer mitigation drops such a packet before the server
+     * handles it, so the server runs exactly as many player ticks as real time allows (Intave-style). The tick is
+     * already not counted by TimerA, so a client that then slows down is not judged slow for the dropped ticks, and a
+     * legitimate client never fails it (lag bursts are covered by the catch-up allowance, see the class comment).
+     */
+    public boolean takeExcessTick() {
+        boolean excess = excessTick;
+        excessTick = false;
+        return excess;
+    }
+
+    /** Ticks that failed TimerA since the session started (each one a tick timer mitigation may drop). */
+    public long excessTicks() {
+        return excessTicks;
     }
 
     public long evaluatedTicks() {
