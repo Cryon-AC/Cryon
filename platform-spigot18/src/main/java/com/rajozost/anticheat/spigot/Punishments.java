@@ -57,6 +57,7 @@ public final class Punishments {
                 return Kind.SETBACK;
             case FASTBREAK_A:
             case FASTPLACE_A:
+            case FASTPLACE_C:
             case FASTPLACE_B:
             case SCAFFOLD_A:
             case SCAFFOLD_B:

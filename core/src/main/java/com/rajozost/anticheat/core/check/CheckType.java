@@ -99,6 +99,8 @@ public enum CheckType {
     FASTPLACE_A("FastPlace", "A", "clicked blocks every tick"),
     /** Two block clicks in one tick at different targets: one tick's clicks share one pick (Scaffold, multi-place). */
     FASTPLACE_B("FastPlace", "B", "clicked two different blocks in one tick"),
+    /** Clicks exactly 2 or 3 ticks apart, many in a row: a held button clicks every 4th tick (FastPlace delay 1-3). */
+    FASTPLACE_C("FastPlace", "C", "clicked blocks at a steady pace faster than a held button"),
     /** A block click on a face whose plane the eye was behind: a ray cannot enter a face from behind. */
     SCAFFOLD_A("Scaffold", "A", "clicked a block face it could not see"),
     /** A block click whose hit point no ray along the tick's look passes through (no or late rotation). */

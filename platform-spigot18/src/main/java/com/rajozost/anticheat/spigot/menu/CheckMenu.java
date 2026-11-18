@@ -1299,7 +1299,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.CRITICALS_C, "Klienten tikker langsommere på vej ned efter et hop under kamp.");
         CHECK_TEXT.put(CheckType.CRITICALS_D, "Slag sendt, mens bevægelsen blev holdt tilbage i luften.");
         CHECK_TEXT.put(CheckType.FASTBREAK_A, "Brød en blok hurtigere end hårdhed og værktøj tillader.");
-        CHECK_TEXT.put(CheckType.FASTPLACE_A, "Klikkede på blokke hvert tick mange gange i træk (holdt knap: hvert 4.).");
+        CHECK_TEXT.put(CheckType.FASTPLACE_A, "Klikkede hvert tick mange gange i træk (holdt knap: hvert 4.).");
         CHECK_TEXT.put(CheckType.PHASE_A, "Gik ind i en hel blok, den ikke stod i før (vanilla-kollision stopper altid).");
         CHECK_TEXT.put(CheckType.PHASE_B, "Kom igennem en hel blok på ét tick, som ingen 1.8.9-bevægelse kan.");
         CHECK_TEXT.put(CheckType.PREDICTION_A, "Stod et sted, ingen 1.8.9-input kan føre hen (afvigelse fra den "
@@ -1311,6 +1311,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.SCAFFOLD_A, "Klikkede på en blokside, øjnene var bag ved.");
         CHECK_TEXT.put(CheckType.SCAFFOLD_B, "Klikkede på et punkt, den ikke kiggede på.");
         CHECK_TEXT.put(CheckType.SCAFFOLD_C, "Klikkede på en blok længere væk end 4,5 blokke.");
+        CHECK_TEXT.put(CheckType.FASTPLACE_C, "Klikkede i fast takt hvert 2. eller 3. tick mange gange i træk (holdt knap: hvert 4.).");
         CHECK_TEXT.put(CheckType.FASTPLACE_B, "Klikkede på to forskellige blokke i samme tick.");
         CHECK_TEXT.put(CheckType.SPEED_A, "Flyttede sig længere i et tick, end tasterne og farten tillader.");
         CHECK_TEXT.put(CheckType.SPEED_B, "Tasterne skubbede i en retning, ingen tast-kombination giver.");

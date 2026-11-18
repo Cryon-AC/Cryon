@@ -302,6 +302,7 @@ class CorpusBench {
         ctx.addMotionListener(fastBreak);
         ctx.addPlaceListener(fastPlace);
         ctx.addTickListener(fastPlace);
+        ctx.addItemUseListener(fastPlace);
         ctx.addPlaceListener(scaffold);
         ctx.addTickListener(scaffold);
         ctx.addTickListener(fly);

@@ -212,7 +212,7 @@ public final class CheckService implements ViolationSink {
      * SpeedC and WTapA (NoStop/WTap) are not live-tested; BlockHitA has no trace with the cheat yet; BadPacketsG/H are
      * new and exact, but no cheat trace has them yet.
      */
-    private static final Set<CheckType> NO_BAN = EnumSet.of(CheckType.FASTPLACE_A, CheckType.SCAFFOLD_A,
+    private static final Set<CheckType> NO_BAN = EnumSet.of(CheckType.FASTPLACE_A, CheckType.FASTPLACE_C, CheckType.SCAFFOLD_A,
             CheckType.SCAFFOLD_B, CheckType.SCAFFOLD_C, CheckType.BLINK_D, CheckType.FAKELAG_C,
             CheckType.KNOCKBACK_DISPLACE_C, CheckType.KILLAURA_E, CheckType.BADPACKETS_C, CheckType.BADPACKETS_D,
             CheckType.BADPACKETS_E, CheckType.PHASE_A, CheckType.PHASE_B, CheckType.AUTOFISH_A, CheckType.BADPACKETS_F,
@@ -915,6 +915,7 @@ public final class CheckService implements ViolationSink {
         session.setFastPlaceChecks(fastPlace);
         session.context().addPlaceListener(fastPlace);
         session.context().addTickListener(fastPlace);
+        session.context().addItemUseListener(fastPlace);
         // Eye, look and reach of each block click, judged in the flying packet that ends its tick.
         ScaffoldChecks scaffold = new ScaffoldChecks(this::config, sink);
         session.setScaffoldChecks(scaffold);

@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.check.fastplace;
 
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
@@ -10,46 +11,64 @@ import com.rajozost.anticheat.core.check.ViolationSink;
 import java.util.function.Supplier;
 
 /**
- * FastPlaceA and FastPlaceB: block clicks ({@code C08} with a face) a 1.8.9 client cannot send. See
- * {@code docs/checks/fastplace.md}.
+ * FastPlaceA, FastPlaceB and FastPlaceC: right clicks a 1.8.9 client cannot send. See {@code docs/checks/fastplace.md}.
  *
  * <p>The client handles right clicks in {@code Minecraft.runTick()}: it picks the block under the crosshair once
  * ({@code getMouseOver(1.0F)}, "pick"), then calls {@code rightClickMouse()} once per mouse press of the tick and, while
  * the button is held, once more when {@code rightClickDelayTimer} is 0. Every call sets the timer to 4 and the timer
- * counts down once per tick, so a held button clicks every 4th tick. The flying packet of the tick is sent after the
- * clicks, so the {@code C08}s between two tick-ending flying packets are one tick's clicks.
+ * counts down once per tick, so a held button clicks every 4th tick. With an item in the hand every call sends exactly
+ * one {@code C08}: with a face when the pick is a block, face 255 when it is air (and a face-255 {@code C08} right
+ * after the block one when the block click did nothing). The flying packet of the tick is sent after the clicks, so
+ * the {@code C08}s between two tick-ending flying packets are one tick's clicks.
+ *
+ * <p>FastPlaceA and C count "click ticks": ticks with a block click, or with a face-255 click of an item that does
+ * nothing when used (a block, a snowball: {@link ConnectionEvents#USE_NONE}). Air under the crosshair while bridging
+ * therefore does not break a run. A second press in one tick (a second block click, or a face-255 click that does not
+ * directly follow a block click) ends the run: fast clickers do that, a held button cannot. Clicks of a sword, bow or
+ * food end the run too (blocking and eating are judged by other checks).
  * <ul>
- *   <li><b>FastPlaceA</b>: block clicks exactly one tick apart, {@value #STREAK} times in a row (20 per second without
- *       a gap or a double click in one tick). A held button gives one per 4 ticks; FastPlace with delay 0 gives one per
- *       tick for as long as the button is held. Pressing the button by hand that steadily 20 times a second is
- *       possible only by chance: fast clickers (butterfly, jitter) put two presses in one tick or skip a tick.
- *       Cadences of 2 and 3 ticks (FastPlace delay 1-2) are not judged: a steady clicker at 7-10 cps gives them
- *       too.</li>
+ *   <li><b>FastPlaceA</b>: click ticks exactly one tick apart, {@value #STREAK} times in a row (FastPlace delay
+ *       0).</li>
  *   <li><b>FastPlaceB</b>: two block clicks in one tick at different blocks, faces or cursor points. One tick's clicks
- *       all use the same pick, so they all carry the same position, face and hit point (Scaffold/multi-place that
- *       places several blocks per tick). Exact, no timing.</li>
+ *       all use the same pick (Scaffold/multi-place). Exact, no timing.</li>
+ *   <li><b>FastPlaceC</b>: click ticks exactly 2 ticks apart {@value #STREAK_2} times in a row, or exactly 3 ticks
+ *       apart {@value #STREAK_3} times in a row (FastPlace delay 1-2 with the button held, for 1-2 seconds). The
+ *       longest equal runs of legit clicking in the corpus are 11 and 9; a simulated steady clicker with 25 ms
+ *       jitter per press reaches 20, so the streaks keep room for a practised bridger.</li>
  * </ul>
  * Ticks are counted from flying packets, so lag and packet bursts do not change a cadence. A span in which the client
  * may have looked through another entity (S43, no flying packets) ends every run. O(1) per packet, no allocation
  * until a report.
  */
-public final class FastPlaceChecks implements PlayerContext.PlaceListener, PlayerContext.TickListener {
+public final class FastPlaceChecks implements PlayerContext.PlaceListener, PlayerContext.TickListener,
+        PlayerContext.ItemUseListener {
 
     /** One-tick intervals in a row from which FastPlaceA fails (plus the setting's margin, rounded). */
     public static final int STREAK = 8;
-    /** Run length at which a FastPlaceA failure gets the full weight of 2. */
+    /** Two-tick intervals in a row from which FastPlaceC fails (plus margin). */
+    public static final int STREAK_2 = 24;
+    /** Three-tick intervals in a row from which FastPlaceC fails (plus margin). */
+    public static final int STREAK_3 = 22;
+    /** Run length at which a failure gets the full weight of 2. */
     private static final double FULL_WEIGHT_AT = 2.0D * STREAK;
+
+    private static final int A = 0;
+    private static final int B = 1;
+    private static final int C = 2;
 
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
 
-    /** Tick-ending flying packets seen; block clicks before the next one belong to tick {@code ticks}. */
+    /** Tick-ending flying packets seen; clicks before the next one belong to tick {@code ticks}. */
     private long ticks;
 
-    // FastPlaceA
-    private long lastPlaceTick = Long.MIN_VALUE;
+    // FastPlaceA/C: the cadence of click ticks.
+    private long lastClickTick = Long.MIN_VALUE;
+    /** True while the last C08 of this tick was a block click (its own face-255 follow-up is not a second press). */
+    private boolean blockClickLast;
+    private long interval;
     private int run;
-    private int longestRun;
+    private final int[] longestRuns = new int[4];
     private long judged;
 
     // FastPlaceB: the first target of this tick.
@@ -62,9 +81,9 @@ public final class FastPlaceChecks implements PlayerContext.PlaceListener, Playe
     private int targetCursor;
     private long targets;
 
-    private final double[] buffers = new double[2];
-    private final int[] violations = new int[2];
-    private final long[] failures = new long[2];
+    private final double[] buffers = new double[3];
+    private final int[] violations = new int[3];
+    private final long[] failures = new long[3];
 
     public FastPlaceChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
@@ -75,36 +94,86 @@ public final class FastPlaceChecks implements PlayerContext.PlaceListener, Playe
     public void onClientTick(PlayerContext player, long nanos) {
         if (player.cameraAwayThisTick()) {
             // Clicks of many ticks may have arrived without flying packets between them.
-            lastPlaceTick = Long.MIN_VALUE;
-            run = 0;
+            endRun();
+            lastClickTick = Long.MIN_VALUE;
             targetTick = Long.MIN_VALUE;
         }
         ticks++;
+        blockClickLast = false;
     }
 
     @Override
     public void onBlockPlace(PlayerContext player, int face, long nanos) {
         pendingFace = face;
         judged++;
-        long interval = lastPlaceTick == Long.MIN_VALUE ? -1 : ticks - lastPlaceTick;
-        lastPlaceTick = ticks;
-        if (interval != 1) {
-            // A double click in one tick, a gap, or the first click: the run of one-tick clicks ends.
-            if (run > 0) {
-                pass(0, config.get().get(CheckType.FASTPLACE_A));
-            }
-            run = 0;
+        click(player);
+        blockClickLast = true;
+    }
+
+    @Override
+    public void onItemUse(PlayerContext player, int kind) {
+        if (kind != ConnectionEvents.USE_NONE) {
+            // A sword, bow or food (or an older trace that does not say): not a placing click.
+            endRun();
+            lastClickTick = Long.MIN_VALUE;
             return;
+        }
+        if (blockClickLast && lastClickTick == ticks) {
+            // The same rightClickMouse() call: the block click did nothing, so the item was used too.
+            blockClickLast = false;
+            return;
+        }
+        judged++;
+        click(player);
+        blockClickLast = false;
+    }
+
+    @Override
+    public void onItemUseEnd(PlayerContext player, boolean fromServer) {
+    }
+
+    private void click(PlayerContext player) {
+        if (lastClickTick == Long.MIN_VALUE) {
+            lastClickTick = ticks;
+            return;
+        }
+        long gap = ticks - lastClickTick;
+        lastClickTick = ticks;
+        if (gap == 0 || gap > 3) {
+            // A second press in one tick, or a gap a held vanilla button gives too: the run ends.
+            endRun();
+            return;
+        }
+        if (gap != interval) {
+            endRun();
+            interval = gap;
         }
         run++;
-        if (run > longestRun) {
-            longestRun = run;
+        if (run > longestRuns[(int) gap]) {
+            longestRuns[(int) gap] = run;
         }
-        CheckSettings s = config.get().get(CheckType.FASTPLACE_A);
-        if (!s.enabled || run < STREAK + (int) Math.round(s.margin)) {
+        if (gap == 1) {
+            CheckSettings s = config.get().get(CheckType.FASTPLACE_A);
+            if (s.enabled && run >= STREAK + (int) Math.round(s.margin)) {
+                fail(player, A, s, run, String.format("%d clicks in a row one tick apart (held: 4 ticks)", run + 1));
+            }
             return;
         }
-        fail(player, 0, s, run, String.format("%d block clicks in a row one tick apart (held: 4 ticks)", run + 1));
+        CheckSettings s = config.get().get(CheckType.FASTPLACE_C);
+        int streak = (gap == 2 ? STREAK_2 : STREAK_3) + (int) Math.round(s.margin);
+        if (s.enabled && run >= streak) {
+            fail(player, C, s, run * FULL_WEIGHT_AT / streak, String.format(
+                    "%d clicks in a row exactly %d ticks apart (held: 4 ticks)", run + 1, gap));
+        }
+    }
+
+    private void endRun() {
+        if (run > 0) {
+            int i = interval == 1 ? A : C;
+            pass(i, config.get().get(i == A ? CheckType.FASTPLACE_A : CheckType.FASTPLACE_C));
+        }
+        run = 0;
+        interval = 0;
     }
 
     @Override
@@ -127,13 +196,13 @@ public final class FastPlaceChecks implements PlayerContext.PlaceListener, Playe
         targets++;
         CheckSettings s = config.get().get(CheckType.FASTPLACE_B);
         if (x == targetX && y == targetY && z == targetZ && face == targetFace && cursor == targetCursor) {
-            pass(1, s);
+            pass(B, s);
             return;
         }
         if (!s.enabled) {
             return;
         }
-        fail(player, 1, s, FULL_WEIGHT_AT, String.format("clicked %d,%d,%d face %d after %d,%d,%d face %d in one tick",
+        fail(player, B, s, FULL_WEIGHT_AT, String.format("clicked %d,%d,%d face %d after %d,%d,%d face %d in one tick",
                 x, y, z, face, targetX, targetY, targetZ, targetFace));
     }
 
@@ -148,29 +217,29 @@ public final class FastPlaceChecks implements PlayerContext.PlaceListener, Playe
         if (confirmed) {
             violations[i]++;
         }
-        sink.onViolation(new Violation(i == 0 ? CheckType.FASTPLACE_A : CheckType.FASTPLACE_B, player.uuid(),
-                player.name(), (int) failures[i], confirmed, buffers[i], magnitude, detail,
-                player.latency().medianRttNanos()));
+        sink.onViolation(new Violation(TYPES[i], player.uuid(), player.name(), (int) failures[i], confirmed,
+                buffers[i], magnitude, detail, player.latency().medianRttNanos()));
     }
 
     // ---- results ---------------------------------------------------------------------------------------------------
 
+    private static final CheckType[] TYPES = {CheckType.FASTPLACE_A, CheckType.FASTPLACE_B, CheckType.FASTPLACE_C};
+
     private static int index(CheckType type) {
-        if (type == CheckType.FASTPLACE_A) {
-            return 0;
-        }
-        if (type == CheckType.FASTPLACE_B) {
-            return 1;
+        for (int i = 0; i < TYPES.length; i++) {
+            if (TYPES[i] == type) {
+                return i;
+            }
         }
         throw new IllegalArgumentException(type.id() + " is not a FastPlace check");
     }
 
     /** True for the checks this class judges. */
     public static boolean judges(CheckType type) {
-        return type == CheckType.FASTPLACE_A || type == CheckType.FASTPLACE_B;
+        return type == CheckType.FASTPLACE_A || type == CheckType.FASTPLACE_B || type == CheckType.FASTPLACE_C;
     }
 
-    /** Block clicks seen (FastPlaceA judges every one). */
+    /** Clicks judged by FastPlaceA/C (block clicks and placing-item uses). */
     public long judged() {
         return judged;
     }
@@ -182,7 +251,12 @@ public final class FastPlaceChecks implements PlayerContext.PlaceListener, Playe
 
     /** Longest run of one-tick intervals seen. */
     public int longestRun() {
-        return longestRun;
+        return longestRuns[1];
+    }
+
+    /** Longest run of equal {@code ticks}-tick intervals seen (1-3). */
+    public int longestRun(int ticks) {
+        return longestRuns[ticks];
     }
 
     public double buffer(CheckType type) {

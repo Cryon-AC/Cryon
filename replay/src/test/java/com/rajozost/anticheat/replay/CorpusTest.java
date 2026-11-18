@@ -253,6 +253,7 @@ class CorpusTest {
             ctx.addMotionListener(fastBreak);
             ctx.addPlaceListener(fastPlace);
             ctx.addTickListener(fastPlace);
+            ctx.addItemUseListener(fastPlace);
             ctx.addPlaceListener(scaffold);
             ctx.addTickListener(scaffold);
             ctx.addAttackListener(entityWalls);
@@ -346,9 +347,9 @@ class CorpusTest {
                 summary.append(String.format(" %s %d/%d (%d breaks, max x%.2f)", t.id(), fastBreak.failures(),
                         fastBreak.violations(), fastBreak.judged(), fastBreak.maxSpeed()));
             } else if (FastPlaceChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d block clicks, longest run %d, %d same-tick)", t.id(),
-                        fastPlace.failures(t), fastPlace.violations(t), fastPlace.judged(), fastPlace.longestRun(),
-                        fastPlace.sameTickClicks()));
+                summary.append(String.format(" %s %d/%d (%d clicks, longest runs %d/%d/%d, %d same-tick)", t.id(),
+                        fastPlace.failures(t), fastPlace.violations(t), fastPlace.judged(), fastPlace.longestRun(1),
+                        fastPlace.longestRun(2), fastPlace.longestRun(3), fastPlace.sameTickClicks()));
             } else if (ScaffoldChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d clicks)", t.id(), scaffold.failures(t),
                         scaffold.violations(t), scaffold.judged()));
@@ -406,6 +407,7 @@ class CorpusTest {
         // No trace used FastPlace or Scaffold; FastPlaceB is exact (one pick per tick).
         assertEquals(0, fastPlace.failures(CheckType.FASTPLACE_A), "FastPlaceA failed a trace without FastPlace");
         assertEquals(0, fastPlace.failures(CheckType.FASTPLACE_B), "FastPlaceB failed a trace without Scaffold");
+        assertEquals(0, fastPlace.failures(CheckType.FASTPLACE_C), "FastPlaceC failed a trace without FastPlace");
         // No trace dropped or made up transaction answers, and the order is exact.
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_A), "BadPacketsA failed a trace");
         // Exact client rules no corpus trace breaks (no AutoBlock, Freecam or packet-repeating cheat recorded).

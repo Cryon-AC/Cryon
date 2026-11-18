@@ -1,14 +1,15 @@
-# FastPlaceA, FastPlaceB
+# FastPlaceA, FastPlaceB, FastPlaceC
 
 Code: `core/.../check/fastplace/FastPlaceChecks` (`PlayerContext.PlaceListener`, `TickListener`). Native 1.8.x clients
 only. The platform writes where each block click points (`InboundBridge`, contract record `placeTarget`: block
 position and the three cursor bytes of the `C08`, after every `C08` with a face). New checks: alert and
-`violations.log`; FastPlaceA never bans by default (`ban-vl: 0`), FastPlaceB has the normal `ban-vl` 20 (auto-ban is
+`violations.log`; FastPlaceA and FastPlaceC never ban by default (`ban-vl: 0`), FastPlaceB has the normal `ban-vl` 20 (auto-ban is
 off globally). Nothing is cancelled.
 
 | Check | Fails | Targets |
 |---|---|---|
-| FastPlaceA | block clicks (`C08` with a face) exactly one tick apart, 8 + `margin` times in a row | FastPlace delay 0 (a block every tick while the button is held) |
+| FastPlaceA | click ticks exactly one tick apart, 8 + `margin` times in a row | FastPlace delay 0 (a block every tick while the button is held) |
+| FastPlaceC | click ticks exactly 2 ticks apart 24 + `margin` times, or 3 ticks apart 22 + `margin` times, in a row | FastPlace delay 1-2 held for 1-2 s (bridging) |
 | FastPlaceB | two block clicks in one tick at different blocks, faces or cursor points | Scaffold / multi-place that puts several blocks down per tick, packet "place" modules |
 
 ## Model (1.8.9 client)
@@ -24,16 +25,26 @@ per tick. The tick's flying packet is sent after the clicks (`onUpdateWalkingPla
   same block position, face and hit point (cursor bytes). A double click in one tick on the same target is legit (the
   second usually fails client-side and sends nothing, or activates a lever twice); a different target is not.
 
+**Click ticks** (FastPlaceA/C, since 2026-11-18): with an item in the hand every `rightClickMouse()` sends exactly one
+`C08`: with a face on a block, face 255 on air, and a face-255 `C08` right after the block one when the block click
+did nothing. A tick counts when it has a block click or a face-255 click of an item that does nothing on use (block,
+snowball: `USE_NONE`). Before, only block clicks counted, so every tick with air under the crosshair while bridging
+broke the run: that is why FastPlace delay 0 was caught only now and then. A second press in one tick (a second block
+click, or a face-255 click that does not directly follow a block click) ends the run (fast clickers, never a held
+button). Sword, bow and food clicks end the run (blocking/eating belong to other checks). Older traces without
+`traceItemUse` count block clicks only.
+
 Ticks are counted from tick-ending flying packets (teleport answers do not count), so ping, jitter and packet bursts do
 not move a click to another tick. A span in which the client may have looked through another entity (S43, no flying
 packets) ends the run and the pick.
 
 ## What is not caught (honest limits)
 
-- **FastPlace delay 1-3** (a block every 2nd or 3rd tick while held) is not judged: a steady human clicker at 7-10 cps
-  gives the same cadence. Legit left-click runs in the corpus reach 10 equal 2-tick intervals and 7 equal 3-tick
-  intervals in a row (Charli velocity test3, legit-pvp-b-01). Telling them apart would need to know whether the
-  button is held, which the server cannot see.
+- **FastPlace delay 1-2 in short bursts**: FastPlaceC needs 24 equal 2-tick or 22 equal 3-tick intervals (about
+  2.4 / 3.3 s held). A steady human clicker gives the same cadence for a while: legit left-click runs in the corpus
+  reach 11 (2 ticks) and 9 (3 ticks); a simulated clicker at exactly 10 or 6.67 cps with 25 ms jitter per press
+  reaches 20 (unit test `steadyHumanClickingPassesC`). The server cannot see whether the button is held, so shorter
+  runs stay unjudged. A delay that gives 4 ticks is vanilla.
 - **FastPlace delay 0 with clicking by hand** at under 20 cps looks like normal clicking.
 - **Scaffold that places at most one block per tick** passes FastPlaceB. Rotations, face visibility and place reach
   are not judged yet (a later Scaffold family).
@@ -48,15 +59,23 @@ No FastPlace, Scaffold or legit bridging traces exist yet (TRACE-LISTE B16-B18).
   of single clicks exactly one tick apart is 6 in every legit trace (25 min high-ping PvP included); 10 in
   `legit-pvp-a-01` (which used a light autoclicker); autoclickers 9-56, KillAura 115. FastPlaceA fails from 8 and is
   confirmed from 9. Right-click spam while bridging may differ from left clicks: legit bridging traces are needed.
+- Unit tests (2026-11-18): bridging every tick with air under the crosshair, failed block clicks with their
+  face-255 follow-up, held every 2 and every 3 ticks fail; sword blocking every tick, second presses in a tick, short
+  2/3-tick runs and steady human clicking at 6-11 cps pass.
 - Unit tests: held button every 4 ticks, jitter clicking 10-16 cps, 2-tick cadence, double clicks on one target and
   use-item clicks pass; every-tick placing, two blocks/faces/cursor points in one tick fail.
 
 Several big anticheats have place-timing and multi-place checks; this is our own implementation from the 1.8.9 client
 code, no code copied.
 
+Measured 2026-11-18 (FastPlaceA/C click ticks): all corpus traces 0 FastPlaceA/B/C failures; longest runs 1/1/4
+(1/2/3 ticks, `fastbreak-fastmine-2.0-0ms`). Right-click (C08) runs over all 130 traces: 1-tick max 1, 2-tick max 2,
+3-tick max 4; held button gives 34 four-tick intervals in a row (Charli velocity test3), as the model says.
+
 ## Buffer and cost
 
-A FastPlaceA failure adds `1 + min(1, run / 16)` for every click from the 8th one-tick interval on; a broken run removes
+A FastPlaceA failure adds `1 + min(1, run / 16)` for every click from the 8th one-tick interval on; a FastPlaceC
+failure adds 2 from its streak on; a broken run removes
 `decay`. A FastPlaceB failure adds 2, a same-target double click removes `decay`. Defaults: threshold 2.5, decay 0.05,
 margin 0 (FastPlaceA: extra one-tick intervals before failing; FastPlaceB: unused). So the second failure in a row is
 confirmed.

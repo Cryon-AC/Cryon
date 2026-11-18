@@ -548,11 +548,10 @@ checks:
     margin: 0.0
     ban-vl: 20
     ban-weight: 15
-  # FastPlaceA: a held right button clicks a block every 4th tick (rightClickDelayTimer). Block clicks (C08 with a
-  # face) exactly one tick apart, 8 + `margin` times in a row (20 per second without a gap or a double click in a
-  # tick), fail; ticks are counted from flying packets, so lag does not matter. FastPlace delay 1-2 (every 2nd or 3rd
-  # tick) is not judged: a steady human clicker gives that too. A broken run removes `decay`. No ban by default.
-  # See docs/checks/fastplace.md.
+  # FastPlaceA: a held right button clicks every 4th tick (rightClickDelayTimer). Clicks (C08 on a block, or on air
+  # with a block/snowball in hand) exactly one tick apart, 8 + `margin` times in a row (20 per second without a gap
+  # or a double press in a tick), fail; ticks are counted from flying packets, so lag does not matter. A broken run
+  # removes `decay`. No ban by default. See docs/checks/fastplace.md.
   FastPlaceA:  # clicked blocks every tick
     enabled: true
     alerts: true
@@ -572,6 +571,17 @@ checks:
     margin: 0.0
     ban-vl: 20
     ban-weight: 25
+  # FastPlaceC: the same clicks exactly 2 ticks apart 24 + `margin` times in a row, or exactly 3 ticks apart 22 +
+  # `margin` times in a row (FastPlace delay 1-2 with the button held). Legit clicking in the corpus reaches 11 and 9,
+  # a simulated steady clicker 20. A broken run removes `decay`. No ban by default.
+  FastPlaceC:  # clicked blocks at a steady pace faster than a held button
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    ban-vl: 0
+    ban-weight: 0
   # Scaffold: the client picks a clicked block with a ray from the eye at the end of the previous tick (1.62, 1.54
   # sneaking) along the look, up to 4.5 blocks (5.0 creative); the C08 carries the hit point to 1/16 block. Slack: 0.03
   # when the last flying packet omitted the position, plus 0.01. `margin` (blocks) widens it. A passed click removes

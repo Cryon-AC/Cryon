@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.check.fastplace;
 
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
@@ -27,6 +28,13 @@ class FastPlaceChecksTest {
     FastPlaceChecksTest() {
         player.addPlaceListener(checks);
         player.addTickListener(checks);
+        player.addItemUseListener(checks);
+    }
+
+    /** One rightClickMouse() on air (or a block click that did nothing) with an item of {@code kind} in hand. */
+    private void use(int kind) {
+        player.traceItemUse(t, kind);
+        player.clientBlockPlace(t, ConnectionEvents.PLACE_FACE_USE_ITEM);
     }
 
     private void tick() {
@@ -102,14 +110,119 @@ class FastPlaceChecksTest {
     }
 
     @Test
-    void cadenceOfTwoTicksIsNotJudged() {
+    void bridgingEveryTickWithAirUnderTheCrosshairFails() {
+        // FastPlace delay 0 while bridging: every 3rd tick the pick is air, so the client sends a face-255 C08.
+        for (int i = 0; i < 40; i++) {
+            if (i % 3 == 2) {
+                use(ConnectionEvents.USE_NONE);
+            } else {
+                place();
+            }
+            tick();
+        }
+        assertTrue(checks.violations(CheckType.FASTPLACE_A) > 0, violations.toString());
+        assertEquals(39, checks.longestRun(1));
+    }
+
+    @Test
+    void failedBlockClickWithItsItemUseCountsOnce() {
+        // A block click that did nothing is followed by a face-255 C08 of the same rightClickMouse().
+        for (int i = 0; i < 40; i++) {
+            place();
+            use(ConnectionEvents.USE_NONE);
+            tick();
+        }
+        assertTrue(checks.violations(CheckType.FASTPLACE_A) > 0, violations.toString());
+        assertEquals(39, checks.longestRun(1));
+    }
+
+    @Test
+    void secondPressInATickEndsTheRun() {
+        for (int i = 0; i < 400; i++) {
+            place();
+            if (i % 6 == 5) {
+                use(ConnectionEvents.USE_NONE);
+                place();
+            }
+            tick();
+        }
+        assertEquals(0, checks.failures(CheckType.FASTPLACE_A), violations.toString());
+    }
+
+    @Test
+    void swordBlockingEveryTickIsNotFastPlace() {
         for (int i = 0; i < 200; i++) {
+            use(ConnectionEvents.USE_BLOCK);
+            tick();
+        }
+        assertTrue(violations.isEmpty(), violations.toString());
+    }
+
+    @Test
+    void heldEveryTwoTicksFailsC() {
+        for (int i = 0; i < 120; i++) {
             if (i % 2 == 0) {
                 place();
             }
             tick();
         }
-        assertTrue(violations.isEmpty(), violations.toString());
+        assertEquals(0, checks.failures(CheckType.FASTPLACE_A));
+        assertTrue(checks.violations(CheckType.FASTPLACE_C) > 0, violations.toString());
+        assertEquals(59 - FastPlaceChecks.STREAK_2 + 1, checks.failures(CheckType.FASTPLACE_C));
+    }
+
+    @Test
+    void heldEveryThreeTicksFailsC() {
+        for (int i = 0; i < 120; i++) {
+            if (i % 3 == 0) {
+                place();
+            }
+            tick();
+        }
+        assertTrue(checks.violations(CheckType.FASTPLACE_C) > 0, violations.toString());
+    }
+
+    @Test
+    void shortRunsOfTwoAndThreeTicksPass() {
+        for (int r = 0; r < 40; r++) {
+            int gap = 2 + r % 2;
+            int streak = gap == 2 ? FastPlaceChecks.STREAK_2 : FastPlaceChecks.STREAK_3;
+            for (int i = 0; i < streak; i++) {
+                place();
+                for (int k = 0; k < gap; k++) {
+                    tick();
+                }
+            }
+            tick();
+            tick();
+            tick();
+            tick();
+            tick();
+        }
+        assertEquals(0, checks.failures(CheckType.FASTPLACE_C), violations.toString());
+    }
+
+    @Test
+    void steadyHumanClickingPassesC() {
+        // Right-click spam at 6-11 cps (6.67 and 10 = exactly 3 and 2 ticks) with 25 ms human jitter per press.
+        for (double cps : new double[] {6, 20.0 / 3.0, 7, 8, 9, 9.5, 10, 10.5, 11}) {
+            Random random = new Random((long) (cps * 100));
+            double next = 0;
+            for (int tickIndex = 0; tickIndex < 4000; tickIndex++) {
+                double end = (tickIndex + 1) * 50.0;
+                while (next < end) {
+                    click(0, 64 + tickIndex, 0, 1, 8, 16, 8);
+                    next += 1000.0 / cps + random.nextGaussian() * 25.0;
+                }
+                tick();
+            }
+            tick();
+            tick();
+            tick();
+            tick();
+            tick();
+        }
+        assertEquals(0, count(CheckType.FASTPLACE_C), violations.toString());
     }
 
     @Test

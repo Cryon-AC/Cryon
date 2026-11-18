@@ -537,11 +537,14 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         }
         FastPlaceChecks fastPlace = session.fastPlaceChecks();
         if (fastPlace != null) {
-            sender.sendMessage(ChatColor.GRAY + String.format(" FastPlaceA %d block clicks, longest one-tick run %d; "
-                            + "%d failed / %d flags (buffer %.2f). FastPlaceB %d clicks in a tick with another, "
-                            + "%d failed / %d flags (buffer %.2f)", fastPlace.judged(), fastPlace.longestRun(),
-                    fastPlace.failures(CheckType.FASTPLACE_A), fastPlace.violations(CheckType.FASTPLACE_A),
-                    fastPlace.buffer(CheckType.FASTPLACE_A), fastPlace.sameTickClicks(),
+            sender.sendMessage(ChatColor.GRAY + String.format(" FastPlaceA %d clicks, longest runs 1/2/3 ticks "
+                            + "%d/%d/%d; %d failed / %d flags (buffer %.2f). FastPlaceC %d failed / %d flags "
+                            + "(buffer %.2f). FastPlaceB %d clicks in a tick with another, %d failed / %d flags "
+                            + "(buffer %.2f)", fastPlace.judged(), fastPlace.longestRun(1), fastPlace.longestRun(2),
+                    fastPlace.longestRun(3), fastPlace.failures(CheckType.FASTPLACE_A),
+                    fastPlace.violations(CheckType.FASTPLACE_A), fastPlace.buffer(CheckType.FASTPLACE_A),
+                    fastPlace.failures(CheckType.FASTPLACE_C), fastPlace.violations(CheckType.FASTPLACE_C),
+                    fastPlace.buffer(CheckType.FASTPLACE_C), fastPlace.sameTickClicks(),
                     fastPlace.failures(CheckType.FASTPLACE_B), fastPlace.violations(CheckType.FASTPLACE_B),
                     fastPlace.buffer(CheckType.FASTPLACE_B)));
         }
