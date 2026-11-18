@@ -303,8 +303,50 @@ class LagChecksTest {
         Wire w = new Wire(8, 8);
         w.holds(w.outboundHolds, 5_000, 8_000, 3_000, 3, false);
         LagChecks checks = w.run(30_000);
-        assertEquals(3, checks.failures(CheckType.BLINK_A));
-        assertTrue(checks.violations(CheckType.BLINK_A) > 0);
+        // 2 s or more: BlinkE (alerts, setback) instead of BlinkA (log only).
+        assertEquals(3, checks.failures(CheckType.BLINK_E));
+        assertTrue(checks.violations(CheckType.BLINK_E) > 0);
+        assertEquals(0, checks.failures(CheckType.BLINK_A));
+    }
+
+    // ---- BlinkE ----------------------------------------------------------------------------------------------------
+
+    @Test
+    void oneLongBlinkThatHoldsKeepAlivesTooFailsBlinkE() {
+        // Running from spawn to a safezone: every own packet (keep-alive answers too, so no proof for BlinkB) waits
+        // once, for a few seconds, while the client keeps receiving and handling the server's packets.
+        for (long ping : new long[]{8, 60, 150}) {
+            for (long length : new long[]{2_100, 4_000, 9_000}) {
+                Wire w = probed(ping, ping);
+                w.holds(w.outboundHolds, 5_000, 1, length, 1, false);
+                LagChecks checks = w.run(20_000);
+                assertEquals(1, checks.failures(CheckType.BLINK_E), "ping " + ping + " blink " + length + " ms");
+                assertEquals(0, checks.failures(CheckType.BLINK_B));
+            }
+        }
+    }
+
+    @Test
+    void anUplinkOutageThatStopsTheDownlinkIsNotBlinkE() {
+        // A real outage: the server gets no ACKs, its retransmission timer collapses the window and the downlink stops
+        // a few hundred ms in, so the transactions of the rest of the outage reach the client late.
+        for (long ping : new long[]{8, 60, 150}) {
+            for (long length : new long[]{2_100, 4_000, 9_000}) {
+                Wire w = probed(ping, ping);
+                w.holds(w.outboundHolds, 5_000, 1, length, 1, false);
+                w.holds(w.inboundHolds, 5_000 + 300 + ping, 1, length - 300 - ping, 1, false);
+                LagChecks checks = w.run(20_000);
+                assertEquals(0, checks.failures(CheckType.BLINK_E), "ping " + ping + " outage " + length + " ms");
+            }
+        }
+    }
+
+    @Test
+    void uplinkStallsUnderTwoSecondsAreNotBlinkE() {
+        // A segment lost again and again (fast retransmit, then 300 + 600 ms timeouts) while the rest flows.
+        Wire w = probed(8, 8);
+        w.varying(w.outboundHolds, 2_000, 3_000, new long[]{900, 1_200, 1_500, 1_950}, 8);
+        assertEquals(0, w.run(30_000).failures(CheckType.BLINK_E));
     }
 
     @Test
@@ -653,7 +695,7 @@ class LagChecksTest {
     @Test
     void tabbingOutOrFreezingIsNotBlink() {
         CheckType[] blinks = {CheckType.BLINK_A, CheckType.BLINK_B, CheckType.BLINK_C, CheckType.BLINK_D,
-            CheckType.FAKELAG_C};
+            CheckType.BLINK_E, CheckType.FAKELAG_C};
         long[][] cases = {
             {300}, {520}, {800}, {1_500}, {3_000}, {8_000}, {20_000},
             {240, 310, 420, 275, 505, 360, 290, 450}, // short hitches back to back (chunk loading, bad PC)
@@ -687,7 +729,7 @@ class LagChecksTest {
                 Wire w = frozen(ping, true, 2_000, frameMs, new long[]{frameMs}, (int) (20_000 / frameMs));
                 LagChecks checks = w.run(25_000);
                 for (CheckType t : new CheckType[]{CheckType.BLINK_A, CheckType.BLINK_B, CheckType.BLINK_C,
-                    CheckType.BLINK_D, CheckType.FAKELAG_C}) {
+                    CheckType.BLINK_D, CheckType.BLINK_E, CheckType.FAKELAG_C}) {
                     assertEquals(0, checks.failures(t), t.id() + " ping " + ping + " frame " + frameMs + " ms");
                 }
             }

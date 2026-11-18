@@ -70,7 +70,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
             command.setTabCompleter(diagnostics);
         }
         getLogger().info("Checks active: ReachA, ReachB, HitboxA, HitboxB, KillAuraA, KillAuraB, KillAuraD, KillAuraE, WallA, WallB, WallC, TimerA, "
-                + "TimerB, BacktrackA, BacktrackB, BacktrackC, BacktrackD, FakeLagA, FakeLagB, FakeLagC, BlinkA, BlinkB, BlinkC, BlinkD, VelocityA, VelocityB, VelocityC, AutoClickerA, AutoClickerB, AutoClickerC, AutoClickerD, InventoryWalkA, KeepSprintA, KeepSprintB, NoSlowA, KnockbackDelayA, KnockbackDelayB, KnockbackDisplaceA, KnockbackDisplaceB, KnockbackDisplaceC, FastBreakA, CriticalsA, CriticalsB, CriticalsC, CriticalsD, SpeedA, SpeedB, SpeedC, FlyA, FlyB, BadPacketsC, BadPacketsD, BadPacketsE, BadPacketsF, BadPacketsG, BadPacketsH, WTapA, BlockHitA, AutoFishA. "
+                + "TimerB, BacktrackA, BacktrackB, BacktrackC, BacktrackD, FakeLagA, FakeLagB, FakeLagC, BlinkA, BlinkB, BlinkC, BlinkD, BlinkE, VelocityA, VelocityB, VelocityC, AutoClickerA, AutoClickerB, AutoClickerC, AutoClickerD, InventoryWalkA, KeepSprintA, KeepSprintB, NoSlowA, KnockbackDelayA, KnockbackDelayB, KnockbackDisplaceA, KnockbackDisplaceB, KnockbackDisplaceC, FastBreakA, CriticalsA, CriticalsB, CriticalsC, CriticalsD, SpeedA, SpeedB, SpeedC, FlyA, FlyB, BadPacketsC, BadPacketsD, BadPacketsE, BadPacketsF, BadPacketsG, BadPacketsH, WTapA, BlockHitA, AutoFishA. "
                 + "Auto-ban: " + checks.autoBan() + ", cancel hits: " + checks.cancelHits() + ", setback: "
                 + checks.setback() + ", timer drop: " + checks.timerDrop() + ", auto-replay: " + checks.replayEnabled()
                 + ". Anti-ESP: " + checks.shield() + ". Sword block fix: " + checks.swordBlockFix() + ".");

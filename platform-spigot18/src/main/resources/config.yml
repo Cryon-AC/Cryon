@@ -255,6 +255,15 @@ checks:
     mitigate: true
     ban-vl: 0
     ban-weight: 0
+  BlinkE:       # ticks held back 2 s or more, then sent at once, while 90 % of the transactions sent meanwhile were
+    enabled: true   # handled on time (one long blink, e.g. spawn to a safezone). New: alerts and violations.log, no ban yet
+    alerts: true
+    threshold: 2.5
+    decay: 0.002
+    margin: 0.0
+    mitigate: true
+    ban-vl: 0
+    ban-weight: 0
   # Velocity checks judge every knockback the server sends (S12) in the client's first tick after it applied it, and
   # only in open air (no blocks, liquids, cobwebs or ladders around). `margin` is in blocks of missing movement.
   # See docs/checks/velocity.md.
@@ -903,7 +912,7 @@ mitigation:
   # faster eating, bow or regeneration. Lag bursts are never dropped (TimerA's catch-up allowance covers them; legit
   # traces never fail TimerA). Needs TimerA enabled. Native 1.8 clients only.
   timer-drop: true
-  # Blink: on every BlinkB, BlinkC or BlinkD failure (with `mitigate: true`), teleport the player back to where it
+  # Blink: on every BlinkB, BlinkC, BlinkD or BlinkE failure (with `mitigate: true`), teleport the player back to where it
   # stood when the held stall began, so a blink moves it nowhere. BlinkA (log only) never does. Not after a server
   # teleport, respawn or world change since the blink began. Players with anticheat.bypass are never set back.
   blink-setback: true

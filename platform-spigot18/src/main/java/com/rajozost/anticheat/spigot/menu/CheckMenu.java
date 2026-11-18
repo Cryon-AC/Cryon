@@ -647,7 +647,7 @@ public final class CheckMenu implements Listener {
                 "Klik for at slå " + (setback ? "fra" : "til"), stat("Status", onOff(setback))), setback));
         boolean blinkBack = checks.blinkSetback();
         inv.setItem(SETTINGS_BLINK_SETBACK, glow(button(Material.ENDER_PEARL, 0, "Teleport tilbage ved Blink",
-                "Hver gang BlinkB, BlinkC eller BlinkD flagger, sættes spilleren tilbage til hvor blinket startede,"
+                "Hver gang BlinkB, BlinkC, BlinkD eller BlinkE flagger, sættes spilleren tilbage til hvor blinket startede,"
                         + " så blinket ikke flytter dem. Frosne og laggende klienter flagges ikke.",
                 "Klik for at slå " + (blinkBack ? "fra" : "til"), stat("Status", onOff(blinkBack))), blinkBack));
         long hitsMs = checks.cancelHitsMillis();
@@ -1278,6 +1278,8 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.BLINK_B, "Ticks holdt tilbage, mens forbindelsen beviseligt virkede.");
         CHECK_TEXT.put(CheckType.BLINK_C, "Ticks holdt tilbage i præcis lige lang tid igen og igen.");
         CHECK_TEXT.put(CheckType.BLINK_D, "Ticks holdt tilbage under et sekund, lige længe mange gange i træk.");
+        CHECK_TEXT.put(CheckType.BLINK_E, "Ticks holdt tilbage i 2 s eller mere, mens klienten håndterede serverens"
+                + " pakker til tiden (langt blink, fx fra spawn til en safezone).");
         CHECK_TEXT.put(CheckType.VELOCITY_A, "Tog mindre lodret knockback end sendt.");
         CHECK_TEXT.put(CheckType.VELOCITY_B, "Tog mindre vandret knockback end sendt.");
         CHECK_TEXT.put(CheckType.VELOCITY_C, "Knockback stoppet for tidligt i luften.");

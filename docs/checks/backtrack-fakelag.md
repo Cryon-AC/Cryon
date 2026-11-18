@@ -1,4 +1,4 @@
-# BacktrackA, BacktrackB, BacktrackC, BacktrackD, FakeLagA, FakeLagB, FakeLagC, BlinkA, BlinkB, BlinkC, BlinkD
+# BacktrackA, BacktrackB, BacktrackC, BacktrackD, FakeLagA, FakeLagB, FakeLagC, BlinkA, BlinkB, BlinkC, BlinkD, BlinkE
 
 Both checks live in `core/.../check/lag/LagChecks.java` and judge *hold episodes*, not single packets. They read every
 answer to an own transaction (`PlayerContext.TransactionListener`, with its round trip), every client tick and every
@@ -520,6 +520,47 @@ passing, and any of it above an 80 ms floor.
 Known false-positive risks: none measured. In theory a low-ping uplink that loses a segment every second and always
 recovers in the same time to 8 ms (a link whose retransmissions all end on the minimum timeout with no jitter). Live
 violations of BlinkD on players with bad internet are wanted (`violations.log`).
+
+## BlinkE
+
+Added 2026-11-18. The owner: a player can blink the whole way from spawn to a cell or a safezone, and can be hit and
+knocked back ("boosted") many times while blinking without the attackers following. BlinkB only sees a blink that lets
+keep-alives through, BlinkC/D only repeated blinks of one length, and BlinkA (one long blink with the server's packets
+handled on time) is log only. BlinkE is BlinkA's signal with a stricter shape, alerts and the blink setback:
+
+- a stall of **2 s or more** without flying packets,
+- a burst bringing **90 %** of the stall's ticks (a frozen game catches up 10 per frame, so it cannot),
+- **8+ answers** to transactions sent during the stall, **90 %** of them one round trip after they were sent, between
+  the ticks they belong to (BlinkB's window: lag in [-100 ms, floor + 100 ms]).
+
+Judged after BlinkB, before BlinkA; a stall BlinkE fails is not also judged by BlinkA. Weight and buffer as BlinkA: one
+blink adds up to 2 (unconfirmed, threshold 2.5), the second confirms. Every failure sets the player back to where the
+stall began (`mitigation.blink-setback`), so the knockback taken during the blink goes too: the server never saw the
+player move while it was held, and the setback skips nothing the server sent later (not after a server teleport).
+
+**Why 2 s and not BlinkA's 1 s.** BlinkA was made log only (2026-11-09) because one lost uplink segment holds every
+later tick (TCP order) while the downlink and the ACKs on the other later uplink segments flow, which is the same burst.
+That only lasts while the same segment is lost again: fast retransmit (~one round trip), then Windows' 300 ms timeout
+doubling (Linux/macOS from 200 ms). Three losses of one segment stall ~1.1 s; reaching 2 s takes four. A real uplink
+outage (all packets) gives no ACKs to the server, whose own retransmission timer collapses its window within a few
+hundred ms, so the transactions of the rest of the outage reach the client late and fail the 90 % rule
+(`anUplinkOutageThatStopsTheDownlinkIsNotBlinkE`).
+
+| Source | BlinkE | Notes |
+|---|---|---|
+| Simulator Blink 3000 ms (6 seeds) | 174 | confirmed 6/6 (was BlinkA/BlinkC only) |
+| Simulator legit, all 17 scenarios x 6 seeds (bad wifi, loss 3-5 %, downlink holds 0.8-4.8 s, freezes 0.3-5 s, tab-out, 200 ms ping with jitter) | 0 | |
+| `oneLongBlinkThatHoldsKeepAlivesTooFailsBlinkE` (8/60/150 ms, 2.1/4/9 s) | 1 each | BlinkB 0 (no proof) |
+| `tabbingOutOrFreezingIsNotBlink`, `aLowFrameRateWhileUnfocusedIsNotBlink` | 0 | |
+| All 162 traces (corpus + project traces) | 0 | the traced blinks over 2 s are all BlinkB already (Vape) or hold the server's packets too (Slinky Both 2.95 s, BlinkC) |
+
+Known false-positive risk: one uplink segment lost four times in a row while the rest of the connection works (at 5 %
+random loss roughly once per couple of hours of play; real loss comes in bursts that delay the downlink too). The cost
+is a setback to where the player stood 2 s earlier, which a player on such a line already sees as lag. New: alerts and
+setback, no ban (`ban-vl: 0`) until it has run live; live violations on players with bad internet are wanted.
+
+Not caught: a blink that also holds the server's packets (Slinky Both: answers late, looks like an outage both ways;
+BlinkC takes it when repeated), and blinks under 2 s without proof (BlinkA logs them).
 
 ## Lag audit (2026-11-18)
 

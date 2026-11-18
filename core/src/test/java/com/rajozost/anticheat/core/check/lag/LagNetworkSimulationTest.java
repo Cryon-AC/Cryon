@@ -197,7 +197,7 @@ class LagNetworkSimulationTest {
             });
             list.add(d < 200 ? f.notCaught() : f);
         }
-        for (long d : new long[]{300, 600, 1500}) {
+        for (long d : new long[]{300, 600, 1500, 3000}) {
             Scenario b = new Scenario("Blink " + d + " ms", c -> {
                 c.cheat = Cheat.BLINK;
                 c.cheatMs = d;

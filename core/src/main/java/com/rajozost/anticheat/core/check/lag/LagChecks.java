@@ -129,6 +129,14 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     static final int BLINKC_MIN_STALL_MS = 1000;
     static final double BLINKC_BURST_SHARE = 0.9D;
     /**
+     * BlinkE: one long silence the client did not lose. The burst brings {@value #BLINKC_BURST_SHARE} of its ticks
+     * (a frozen client catches up 10 per frame) and {@value #BLINK_ON_TIME} of the answers sit one round trip after
+     * their transaction, between the ticks they belong to. A real uplink outage cannot give that for long: the server
+     * gets no ACKs, its retransmission timer collapses the window and the downlink stops within a few hundred ms, so
+     * the transactions of the rest of the outage reach the client late. A cheat keeps the kernel's ACKs flowing.
+     */
+    static final int BLINKE_MIN_STALL_MS = 2000;
+    /**
      * BlinkC fails a full-burst stall when at least {@value #BLINKC_MATCHES} earlier ones of the last
      * {@value #BLINKC_WINDOW_SECONDS} s lasted the same within {@value #BLINKC_SPREAD_MS} ms. A blink set to a fixed
      * duration (Slinky's "Maximum duration") repeats its length to a few ms; network outages of a second or more do
@@ -369,10 +377,10 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     private long overtakeLastTick;
     private long overtakeAnswered;
 
-    private final double[] buffers = new double[11];
-    private final int[] violations = new int[11];
-    private final long[] failures = new long[11];
-    private final long[] combatHolds = new long[11];
+    private final double[] buffers = new double[12];
+    private final int[] violations = new int[12];
+    private final long[] failures = new long[12];
+    private final long[] combatHolds = new long[12];
 
     // Hits made on a held-back view of the target (AttackResult.heldAdvantage), shown in the Backtrack alerts.
     private static final int ADVANTAGE_HITS = 32;
@@ -795,6 +803,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         decay(cfg.get(CheckType.BLINK_D), 8);
         decay(cfg.get(CheckType.FAKELAG_C), 9);
         decay(cfg.get(CheckType.BACKTRACK_D), 10);
+        decay(cfg.get(CheckType.BLINK_E), 11);
     }
 
     private void finishStall(PlayerContext player) {
@@ -841,8 +850,8 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
      * The burst after a long stall has been read. BlinkB first: the stall was proven not to be the network (an answer
      * came through while ticks did not), the burst brought the ticks of the whole stall (a frozen or dead client, or
      * one in an unloaded chunk, brings few or none) and the client handled the server's packets between them on time
-     * (a client that only hitched answers them before its catch-up ticks). BlinkA judges the stalls of 1 s or more
-     * that BlinkB did not fail.
+     * (a client that only hitched answers them before its catch-up ticks). BlinkE judges the stalls of 2 s or more
+     * that BlinkB did not fail, BlinkA (log only) the rest of 1 s or more.
      */
     private void finishBlink(PlayerContext player) {
         blink = false;
@@ -858,6 +867,13 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
                     + " %d ticks at once with %d of %d transactions handled on time", stalled / 1e6,
                     (blinkProofSent - blinkStart) / 1e6, blinkTicks, blinkOnTimeB, blinkAnswers);
             blinkFailure(player, CheckType.BLINK_B, 4, stalled, detail);
+            return;
+        }
+        if (stalled >= BLINKE_MIN_STALL_MS * MS && blinkTicks >= BLINKC_BURST_SHARE * (stalled / TICK_NANOS)
+                && blinkAnswers >= BLINK_MIN_ANSWERS && onTimeB) {
+            blinkFailure(player, CheckType.BLINK_E, 11, stalled, String.format(
+                    "%.0fms without ticks, then %d ticks at once; %d of %d transactions sent meanwhile were handled on"
+                            + " time", stalled / 1e6, blinkTicks, blinkOnTimeB, blinkAnswers));
             return;
         }
         if (stalled < BLINK_MIN_STALL_MS * MS || blinkAnswers < BLINK_MIN_ANSWERS || !onTime) {
@@ -1357,6 +1373,9 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         if (type == CheckType.BACKTRACK_D) {
             return 10;
         }
+        if (type == CheckType.BLINK_E) {
+            return 11;
+        }
         throw new IllegalArgumentException(type.id() + " is not a lag check");
     }
 
@@ -1365,7 +1384,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         return type == CheckType.BACKTRACK_A || type == CheckType.FAKELAG_A || type == CheckType.BLINK_A
                 || type == CheckType.FAKELAG_B || type == CheckType.BLINK_B || type == CheckType.BACKTRACK_B
                 || type == CheckType.BLINK_C || type == CheckType.BACKTRACK_C || type == CheckType.BLINK_D
-                || type == CheckType.FAKELAG_C || type == CheckType.BACKTRACK_D;
+                || type == CheckType.FAKELAG_C || type == CheckType.BACKTRACK_D || type == CheckType.BLINK_E;
     }
 
     public double buffer(CheckType type) {
