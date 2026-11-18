@@ -117,7 +117,7 @@ final class WallService implements Listener {
                 session.markFlight(now);
             }
             if (online != null && online.isFlying()) {
-                session.markFlying(now);
+                session.markAirborneFlight(now);
             }
             if (session.entityWallChecks() != null && online != null) {
                 obstacles.scanAround(session, online, now);
@@ -147,7 +147,7 @@ final class WallService implements Listener {
             PredictionChecks prediction = session.predictionChecks();
             if (prediction != null && online != null && prediction.hasQueued()) {
                 predictionWorld.use(online, session.blockSync(), now, session.flightNanos(),
-                        session.flyingNanos());
+                        session.airborneFlightNanos());
                 prediction.drain(predictionWorld);
             }
             if (speed != null && online != null) {
