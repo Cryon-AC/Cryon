@@ -217,7 +217,7 @@ public final class CheckService implements ViolationSink {
             CheckType.KNOCKBACK_DISPLACE_C, CheckType.KILLAURA_E, CheckType.BADPACKETS_C, CheckType.BADPACKETS_D,
             CheckType.BADPACKETS_E, CheckType.PHASE_A, CheckType.PHASE_B, CheckType.AUTOFISH_A, CheckType.BADPACKETS_F,
             CheckType.SPEED_C, CheckType.WTAP_A, CheckType.BLOCKHIT_A, CheckType.PREDICTION_A,
-            CheckType.BADPACKETS_G, CheckType.BADPACKETS_H);
+            CheckType.BADPACKETS_G, CheckType.BADPACKETS_H, CheckType.JUMP_A);
 
     void load() {
         plugin.saveDefaultConfig();

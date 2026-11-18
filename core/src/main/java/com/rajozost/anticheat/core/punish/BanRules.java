@@ -119,6 +119,7 @@ public final class BanRules {
             case PHASE_A:
             case PHASE_B:
             case PREDICTION_A:
+            case JUMP_A:
             case FASTPLACE_A:
             case AUTOCLICKER_D:
             case SCAFFOLD_A:

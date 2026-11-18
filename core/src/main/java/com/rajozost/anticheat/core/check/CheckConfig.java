@@ -69,6 +69,12 @@ public final class CheckConfig {
     public static final CheckSettings PREDICTION_SETTINGS = new CheckSettings(true, true, 3.0D, 0.02D, 0.0D);
 
     /**
+     * JumpA: every instant jump past 16 in a row adds 1, a jump that waited takes 1 off; confirmed at 3. margin: more
+     * instant jumps in a row that still pass. See {@code docs/checks/jump.md}.
+     */
+    public static final CheckSettings JUMP_SETTINGS = new CheckSettings(true, true, 3.0D, 1.0D, 0.0D);
+
+    /**
      * InventoryWalkA judges walking ticks in an open window: margin is the walking ticks a window needs before it
      * fails, decay is per window closed without a failure. See {@code docs/checks/inventory.md}.
      */
@@ -189,6 +195,8 @@ public final class CheckConfig {
                 return PHASE_SETTINGS;
             case PREDICTION_A:
                 return PREDICTION_SETTINGS;
+            case JUMP_A:
+                return JUMP_SETTINGS;
             case AUTOCLICKER_A:
                 return AUTOCLICKER_A_SETTINGS;
             case AUTOCLICKER_B:

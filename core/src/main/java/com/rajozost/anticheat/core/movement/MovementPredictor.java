@@ -31,6 +31,8 @@ public final class MovementPredictor {
     public static final double OMIT_RADIUS = 0.03D;
     /** A correction landed on the sent position when it is this close. */
     private static final double LANDED = 1.0E-9D;
+    /** A jump's 0.42 is far beyond this: a tick this close to its jump prediction certainly jumped. */
+    static final double JUMP_LANDED = 1.0E-5D;
     /** Tie-break for the client's on-ground: above {@link #LANDED}, far below {@link #EPSILON}. */
     private static final double GROUND_TIE = 1.0E-8D;
     /** Slack beyond which the motion is taken as unknown: nothing is judged until it is learned again. */
@@ -126,6 +128,7 @@ public final class MovementPredictor {
     private double groundTie = GROUND_TIE;
     private int bestKeys;
     private boolean bestJump;
+    private boolean groundJump;
     private boolean bestItem;
     private int bestSlowdowns;
     private boolean bestSprintSpeed;
@@ -151,6 +154,7 @@ public final class MovementPredictor {
     public void tick(BlockStates w, Tick t) {
         judged = false;
         usedVelocity = false;
+        groundJump = false;
         offset = 0.0D;
         if (t.unknown) {
             known = false;
@@ -309,6 +313,8 @@ public final class MovementPredictor {
             double dz = t.z - best.z;
             offset = Math.sqrt(dx * dx + dy * dy + dz * dz);
             groundMismatch = best.onGround != t.onGround;
+            groundJump = bestJump && bestStartGround && !best.uncertain && !best.inWater && !best.inLava
+                    && offset <= JUMP_LANDED;
             // Follow the client: the same tick with the difference added to the motion before the move.
             boolean exactStart = posSlack == 0.0D;
             trial.copyFrom(start);
@@ -528,6 +534,14 @@ public final class MovementPredictor {
     /** The chosen keys: strafe (-1..1). */
     public int strafe() {
         return STRAFE[bestKeys];
+    }
+
+    /**
+     * The last tick was a jump off the ground that ended exactly on the sent position ({@link #JUMP_LANDED}), with no
+     * block it could not know: no input without the jump key ends there.
+     */
+    public boolean groundJump() {
+        return groundJump;
     }
 
     public boolean jumped() {

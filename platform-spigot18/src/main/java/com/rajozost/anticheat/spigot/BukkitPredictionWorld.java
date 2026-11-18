@@ -33,6 +33,7 @@ final class BukkitPredictionWorld implements PredictionWorld {
     private BlockSync sync;
     private long now;
     private long flightNanos;
+    private long flyingNanos;
     private long acked;
     private int ox;
     private int oy;
@@ -49,12 +50,13 @@ final class BukkitPredictionWorld implements PredictionWorld {
         this.recent = recent;
     }
 
-    void use(Player player, BlockSync sync, long now, long flightNanos) {
+    void use(Player player, BlockSync sync, long now, long flightNanos, long flyingNanos) {
         this.player = player;
         this.world = player.getWorld();
         this.sync = sync;
         this.now = now;
         this.flightNanos = flightNanos;
+        this.flyingNanos = flyingNanos;
         Location l = player.getLocation();
         ox = floor(l.getX()) - WINDOW;
         oy = floor(l.getY()) - 4;
@@ -75,6 +77,12 @@ final class BukkitPredictionWorld implements PredictionWorld {
     public boolean mayFly() {
         return player.getAllowFlight() || player.isFlying() || player.isInsideVehicle() || player.isSleeping()
                 || (flightNanos != Long.MIN_VALUE && now - flightNanos < BukkitMotionView.FLIGHT_GRACE_NANOS);
+    }
+
+    @Override
+    public boolean flying() {
+        return player.isFlying() || player.isInsideVehicle() || player.isSleeping()
+                || (flyingNanos != Long.MIN_VALUE && now - flyingNanos < BukkitMotionView.FLIGHT_GRACE_NANOS);
     }
 
     /**

@@ -33,6 +33,7 @@ import com.rajozost.anticheat.core.rating.CheatRating;
 import com.rajozost.anticheat.core.rating.CheckProfile;
 import com.rajozost.anticheat.core.rating.LinkQuality;
 import com.rajozost.anticheat.core.rating.Severity;
+import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
 
@@ -478,6 +479,9 @@ class CorpusTest {
                 }
                 CheckType t = CheckType.byId(id);
                 assertNotNull(t, id);
+                if (PredictionChecks.judges(t)) {
+                    continue; // needs the trace's blocks: asserted in PredictionTraceTest
+                }
                 int raised = t.family().equals("Velocity") ? velocity.violations(t)
                         : t.family().equals("Timer") ? timer.violations(t)
                         : KillAuraChecks.judges(t) ? killAura.violations(t)

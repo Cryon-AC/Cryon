@@ -12,6 +12,15 @@ public interface PredictionWorld extends BlockStates {
     /** True if the player may fly, ride or sleep now, or could recently: the prediction does not follow then. */
     boolean mayFly();
 
+    /**
+     * True if the player flies, rides or sleeps now, or did recently. Flight that is only allowed (an admin's
+     * {@code /fly}, creative) is not flying: the client walks and jumps exactly as in survival then. Only JumpA follows
+     * those ticks; PredictionA keeps judging nothing while {@link #mayFly}.
+     */
+    default boolean flying() {
+        return mayFly();
+    }
+
     /** True if no entity other than a player can push a player in this box (mobs, boats, minecarts). */
     boolean alone(double minX, double minY, double minZ, double maxX, double maxY, double maxZ);
 

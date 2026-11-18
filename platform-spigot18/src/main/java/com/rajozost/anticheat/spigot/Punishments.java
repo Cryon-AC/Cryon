@@ -47,6 +47,7 @@ public final class Punishments {
             case STEP_B:
             case PHASE_A:
             case PHASE_B:
+            case PREDICTION_A:
             case NOSLOW_A:
             case INVENTORY_WALK_A:
             case BLINK_A:
@@ -61,6 +62,7 @@ public final class Punishments {
             case SCAFFOLD_B:
             case SCAFFOLD_C:
             case AUTOFISH_A:
+            case JUMP_A:
                 return Kind.NONE;
             default:
                 return Kind.HITS;

@@ -17,11 +17,15 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 /**
  * Measures PredictionA on real traces: how many ticks it judges, how far the legit ones are from the prediction and
  * what it fails. Traces without blocks run in a world inferred from where the player stood (see {@link TraceWorld}), so
- * their failures near walls are the world's, not the client's. Prints; asserts nothing yet. Extra traces: the system
- * property {@code prediction.traces} names a folder of {@code .actrace} files.
+ * their failures near walls are the world's, not the client's. PredictionA only prints. JumpA, which counts only jumps
+ * the prediction proved, is asserted: no failure on a legit trace, raised on every trace that expects it. Extra traces:
+ * the system property {@code prediction.traces} names a folder of {@code .actrace} files.
  */
 class PredictionTraceTest {
 
@@ -36,7 +40,7 @@ class PredictionTraceTest {
                     continue;
                 }
                 String[] f = line.split("\t");
-                traces.add(new String[]{"/corpus/" + f[0], f[1]});
+                traces.add(new String[]{"/corpus/" + f[0], f[1], f[2]});
             }
         }
         String extra = System.getProperty("prediction.traces");
@@ -45,17 +49,17 @@ class PredictionTraceTest {
             if (files != null) {
                 for (File f : files) {
                     if (f.getName().endsWith(".actrace")) {
-                        traces.add(new String[]{f.getAbsolutePath(), f.getName().contains("legit") ? "legit" : "?"});
+                        traces.add(new String[]{f.getAbsolutePath(), f.getName().contains("legit") ? "legit" : "?", "-"});
                     }
                 }
             }
         }
         for (String[] t : traces) {
-            run(t[0], t[1]);
+            run(t[0], t[1], t[2]);
         }
     }
 
-    private static void run(String path, String label) throws IOException {
+    private static void run(String path, String label, String expected) throws IOException {
         CheckConfig cfg = CheckConfig.defaults();
         List<String> details = new ArrayList<>();
         PredictionChecks prediction = new PredictionChecks(() -> cfg, (Violation v) -> {
@@ -91,6 +95,15 @@ class PredictionTraceTest {
                 prediction.maxOffset(), prediction.simulationsPerTick(), prediction.fastMath() ? " fastmath" : ""));
         for (String d : details) {
             System.out.println("PRED     " + d);
+        }
+        System.out.println(String.format("JUMP %-52s %-6s jumps %4d instant %4d longest %3d failed %3d flags %3d", name,
+                label, prediction.groundJumps(), prediction.instantJumps(), prediction.longestJumpStreak(),
+                prediction.jumpFailures(), prediction.jumpViolations()));
+        if (label.equals("legit")) {
+            assertEquals(0, prediction.jumpFailures(), "JumpA failed legit " + name);
+        }
+        if (expected.contains("JumpA")) {
+            assertTrue(prediction.jumpViolations() > 0, "JumpA not raised on " + name);
         }
     }
 }

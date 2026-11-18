@@ -685,13 +685,29 @@ checks:
   # blocks, so the tolerance is 1e-5 once three positions in a row are known (wider right after positions the client
   # did not send, a teleport or knockback). Not judged while flying, riding, in creative/spectator, next to other
   # players or mobs (pushing), or where a block is not known. A failure adds 1 + up to 1 more at 0.1 beyond the
-  # tolerance; a judged tick takes `decay` off. New check: alerts only, no setback or ban until live play has
-  # measured it. See docs/checks/prediction.md.
+  # tolerance; a judged tick takes `decay` off. `mitigate`: a confirmed failure sets the player back to the last
+  # safe position (every failure keeps the safe position from moving on); also needs mitigation.setback. Off
+  # until legit traces with blocks have measured it; no ban. See docs/checks/prediction.md.
   PredictionA:  # moved where no 1.8.9 input leads
     enabled: true
     alerts: true
     threshold: 3.0
     decay: 0.02
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
+  # JumpA (NoJumpDelay): 1.8.9 waits 10 ticks before a held jump key jumps again. A normal jump is 12 ticks in the
+  # air, so this only matters under a low ceiling or in a corner: there a jump in the first tick after landing needs
+  # the key released and pressed again in the air. NoJumpDelay does it at every landing; a hand tapping space misses
+  # some (at most 16 in a row measured). Every instant jump past 16 in a row adds 1, a jump that waited takes `decay`
+  # off. `margin`: more instant jumps in a row that still pass. Uses PredictionA's prediction (only proven jumps).
+  # New check: alerts only. See docs/checks/jump.md.
+  JumpA:  # jumped at every landing without the jump delay
+    enabled: true
+    alerts: true
+    threshold: 3.0
+    decay: 1.0
     margin: 0.0
     mitigate: false
     ban-vl: 0

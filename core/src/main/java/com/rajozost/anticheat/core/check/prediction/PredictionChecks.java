@@ -46,6 +46,14 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     static final double FULL_WEIGHT_AT = 0.1D;
     /** Players push each other (up to 0.05 per axis) when their centres are closer than 0.8 on both axes. */
     static final double PUSH_REACH = 0.8D + 0.05D;
+    /** 1.8.9 {@code EntityLivingBase.jumpTicks}: a held jump key jumps again this many ticks after the last jump. */
+    static final int JUMP_DELAY = 10;
+    /**
+     * JumpA: instant jumps in a row that pass. A player tapping space under a 2-block ceiling made at most 16 in a row
+     * (legit-jumpspam trace, 2026-11-17); NoJumpDelay made 82. Strict: exactly the legit maximum.
+     */
+    static final int JUMP_STREAK = 16;
+    private static final long NO_JUMP = Long.MIN_VALUE / 2;
 
     private static final int SPEED = 1;
     private static final int SLOWNESS = 2;
@@ -130,6 +138,20 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private long judged;
     private double maxOffset;
     private double maxPassed;
+    /** The drained tick's player may fly ({@link PredictionWorld#mayFly}): PredictionA does not judge it. */
+    private boolean mayFly;
+    // JumpA (main thread)
+    private long drained;
+    private long lastJump = NO_JUMP;
+    private boolean groundBefore;
+    private boolean groundTwoBefore;
+    private int jumpStreak;
+    private int longestJumpStreak;
+    private long groundJumps;
+    private long instantJumps;
+    private double jumpBuffer;
+    private int jumpViolations;
+    private long jumpFailures;
 
     public PredictionChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
@@ -138,7 +160,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     }
 
     public static boolean judges(CheckType type) {
-        return type == CheckType.PREDICTION_A;
+        return type == CheckType.PREDICTION_A || type == CheckType.JUMP_A;
     }
 
     // ---- network thread ---------------------------------------------------------------------------------------------
@@ -357,6 +379,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     /** Main thread: predicts every queued tick but the newest {@link #LOOKAHEAD} against {@code world}. */
     public void drain(PredictionWorld world) {
         CheckSettings s = config.get().get(CheckType.PREDICTION_A);
+        CheckSettings jumpSettings = config.get().get(CheckType.JUMP_A);
         while (true) {
             synchronized (lock) {
                 if (written - read <= LOOKAHEAD) {
@@ -365,7 +388,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 load(world);
                 read++;
             }
-            if (!s.enabled) {
+            if (!s.enabled && !jumpSettings.enabled) {
                 predictor.forget();
                 continue;
             }
@@ -373,7 +396,10 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             if (predictor.usedVelocity()) {
                 consumeVelocity();
             }
-            if (!predictor.judged()) {
+            if (jumpSettings.enabled) {
+                jumpTick(jumpSettings);
+            }
+            if (!s.enabled || mayFly || !predictor.judged()) {
                 continue;
             }
             judged++;
@@ -390,6 +416,52 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         }
     }
 
+    /**
+     * JumpA: a jump in the first tick after landing, less than {@link #JUMP_DELAY} ticks after the last one, is only
+     * possible if the jump key was released and pressed again in the air (1.8.9 clears {@code jumpTicks} when the key
+     * is up). NoJumpDelay does it at every landing; a hand tapping space misses some. Only jumps the prediction proved
+     * (no input without the jump key ends there) count, so slime bounces, knockback and steps never do.
+     */
+    private void jumpTick(CheckSettings s) {
+        drained++;
+        MovementPredictor.Tick t = tick;
+        if (t.unknown || t.reset) {
+            jumpStreak = 0;
+            lastJump = NO_JUMP;
+        } else if (predictor.groundJump()) {
+            groundJumps++;
+            long since = drained - lastJump;
+            boolean instant = since < JUMP_DELAY && groundBefore && !groundTwoBefore;
+            lastJump = drained;
+            if (instant) {
+                instantJumps++;
+                jumpStreak++;
+                longestJumpStreak = Math.max(longestJumpStreak, jumpStreak);
+                if (jumpStreak > JUMP_STREAK + (int) s.margin) {
+                    failJump(s, since);
+                }
+            } else {
+                jumpStreak = 0;
+                jumpBuffer = Math.max(0.0D, jumpBuffer - s.decay);
+            }
+        }
+        groundTwoBefore = groundBefore;
+        groundBefore = t.onGround;
+    }
+
+    private void failJump(CheckSettings s, long since) {
+        jumpFailures++;
+        jumpBuffer = Math.min(2.0D * s.threshold, jumpBuffer + 1.0D);
+        boolean confirmed = jumpBuffer >= s.threshold;
+        if (confirmed) {
+            jumpViolations++;
+        }
+        String detail = String.format("%d jumps in a row in the first tick after landing (this one %d ticks after the "
+                + "last, the held key waits %d)", jumpStreak, since, JUMP_DELAY);
+        sink.onViolation(new Violation(CheckType.JUMP_A, uuid, name, (int) jumpFailures, confirmed, jumpBuffer,
+                jumpStreak - JUMP_STREAK, detail, pingNanos));
+    }
+
     /** Fills {@link #tick} from the ring entry at {@link #read} (lock held). */
     private void load(PredictionWorld world) {
         int i = (int) (read % MAX_QUEUED);
@@ -397,7 +469,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         MovementPredictor.Tick t = tick;
         long acked = qAcked[i];
         world.at(acked);
-        t.unknown = (flags & UNKNOWN) != 0 || world.mayFly();
+        t.unknown = (flags & UNKNOWN) != 0 || world.flying();
+        mayFly = world.mayFly();
         t.reset = (flags & RESET) != 0;
         // The teleport answer: the client stood there, its motion cleared (only absolute S08s are answers).
         t.resetMotionZero = true;
@@ -551,6 +624,33 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     public double simulationsPerTick() {
         long n = read;
         return n == 0 ? 0.0D : (double) predictor.simulations() / (double) n;
+    }
+
+    public double jumpBuffer() {
+        return jumpBuffer;
+    }
+
+    public int jumpViolations() {
+        return jumpViolations;
+    }
+
+    public long jumpFailures() {
+        return jumpFailures;
+    }
+
+    /** Most instant jumps in a row (JumpA). */
+    public int longestJumpStreak() {
+        return longestJumpStreak;
+    }
+
+    /** Jumps off the ground the prediction proved. */
+    public long groundJumps() {
+        return groundJumps;
+    }
+
+    /** Of those, jumps in the first tick after landing within the jump delay. */
+    public long instantJumps() {
+        return instantJumps;
     }
 
     /** Whether the client's ticks show OptiFine's Fast Math. */
