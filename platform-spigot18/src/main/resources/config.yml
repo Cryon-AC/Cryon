@@ -700,7 +700,7 @@ checks:
   # JumpA (NoJumpDelay): 1.8.9 waits 10 ticks before a held jump key jumps again. A normal jump is 12 ticks in the
   # air, so this only matters under a low ceiling or in a corner: there a jump in the first tick after landing needs
   # the key released and pressed again in the air. NoJumpDelay does it at every landing; a hand tapping space misses
-  # some (at most 16 in a row measured). Every instant jump past 20 in a row adds 1, a jump that waited takes `decay`
+  # some (at most 16 in a row measured). Every instant jump past 16 in a row adds 1, a jump that waited takes `decay`
   # off. `margin`: more instant jumps in a row that still pass. Uses PredictionA's prediction (only proven jumps).
   # New check: alerts only. See docs/checks/jump.md.
   JumpA:  # jumped at every landing without the jump delay

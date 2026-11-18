@@ -50,9 +50,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     static final int JUMP_DELAY = 10;
     /**
      * JumpA: instant jumps in a row that pass. A player tapping space under a 2-block ceiling made at most 16 in a row
-     * (legit-jumpspam trace, 2026-11-17); NoJumpDelay made 82.
+     * (legit-jumpspam trace, 2026-11-17); NoJumpDelay made 82. Strict: exactly the legit maximum.
      */
-    static final int JUMP_STREAK = 20;
+    static final int JUMP_STREAK = 16;
     private static final long NO_JUMP = Long.MIN_VALUE / 2;
 
     private static final int SPEED = 1;
@@ -138,6 +138,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private long judged;
     private double maxOffset;
     private double maxPassed;
+    /** The drained tick's player may fly ({@link PredictionWorld#mayFly}): PredictionA does not judge it. */
+    private boolean mayFly;
     // JumpA (main thread)
     private long drained;
     private long lastJump = NO_JUMP;
@@ -397,7 +399,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             if (jumpSettings.enabled) {
                 jumpTick(jumpSettings);
             }
-            if (!s.enabled || !predictor.judged()) {
+            if (!s.enabled || mayFly || !predictor.judged()) {
                 continue;
             }
             judged++;
@@ -467,7 +469,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         MovementPredictor.Tick t = tick;
         long acked = qAcked[i];
         world.at(acked);
-        t.unknown = (flags & UNKNOWN) != 0 || world.mayFly();
+        t.unknown = (flags & UNKNOWN) != 0 || world.flying();
+        mayFly = world.mayFly();
         t.reset = (flags & RESET) != 0;
         // The teleport answer: the client stood there, its motion cleared (only absolute S08s are answers).
         t.resetMotionZero = true;

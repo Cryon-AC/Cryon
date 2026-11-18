@@ -6,7 +6,7 @@ Code: `core/.../check/prediction/PredictionChecks` (`jumpTick`), using Predictio
 
 | Check | Fails | Targets |
 |---|---|---|
-| JumpA | the 21st and every later jump in a row made in the first tick after landing, less than 10 ticks after the jump before | NoJumpDelay |
+| JumpA | the 17th and every later jump in a row made in the first tick after landing, less than 10 ticks after the jump before | NoJumpDelay |
 
 ## The 1.8.9 rule
 
@@ -30,7 +30,7 @@ in a row that still pass.
 | Trace | Jumps proven | Instant | Longest streak | Failed | Flags |
 |---|---|---|---|---|---|
 | `legit-jumpspam-ceiling-01` (space tapped as fast as possible under a 2-block ceiling) | 77 | 57 | 16 | 0 | 0 |
-| `nojumpdelay-ceiling-01` (NoJumpDelay, same ceiling) | 121 | 119 | 82 | 79 | 77 |
+| `nojumpdelay-ceiling-01` (NoJumpDelay, same ceiling) | 121 | 119 | 82 | 87 | 85 |
 | Every other corpus trace | | 0 | 0 | 0 | 0 |
 
 Asserted in `PredictionTraceTest` on every build.
@@ -38,6 +38,8 @@ Asserted in `PredictionTraceTest` on every build.
 ## Known risks
 
 - Jump bound to the scroll wheel: it can release and press in every short airtime, like the cheat. One legit trace
-  (fast tapping) is measured; the 20 in a row has a margin of 4 over it.
-- Needs PredictionA's prediction: where PredictionA does not follow (flying, riding, unknown blocks, pushing), no jump
-  counts.
+  (fast tapping) is measured; JumpA passes exactly its 16 in a row (strict default).
+- Needs PredictionA's prediction: where it does not follow (flying, riding, sleeping, unknown blocks, pushing), no jump
+  counts. Flight that is only allowed (`/fly`, creative) does count: the client walks and jumps as in survival until it
+  really flies, and 5 s after its last flying tick JumpA follows again. (Until 2026-11-18 allowed flight alone stopped
+  JumpA, so an admin testing with `/fly` on never got a flag.)
