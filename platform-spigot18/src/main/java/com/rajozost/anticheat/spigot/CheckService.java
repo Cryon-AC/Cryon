@@ -205,8 +205,8 @@ public final class CheckService implements ViolationSink {
     /**
      * No ban by default (alerts and violations.log only) until legit traces have measured them: FastPlaceA judges click
      * timing, which a very steady human clicker could match; Scaffold has not been measured on any trace yet; BlinkD
-     * is new and judges short stalls, where lossy connections live (not live-tested yet); BlinkE is new (not live-tested
-     * yet); FakeLagC is new (not
+     * is new and judges short stalls, where lossy connections live (not live-tested yet); BlinkE and BlinkF are new (not
+     * live-tested yet); FakeLagC is new (not
      * live-tested yet); KnockbackDisplaceC is new (not live-tested yet); KillAuraE and BadPacketsC/D/E are new and
      * exact, but no cheat trace has them yet and they are not live-tested; Phase is new (traces carry no
      * blocks, so only live play can measure it; setback stays on); AutoFishA has no fishing trace yet; BadPacketsF,
@@ -214,7 +214,7 @@ public final class CheckService implements ViolationSink {
      * new and exact, but no cheat trace has them yet.
      */
     private static final Set<CheckType> NO_BAN = EnumSet.of(CheckType.FASTPLACE_A, CheckType.FASTPLACE_C, CheckType.SCAFFOLD_A,
-            CheckType.SCAFFOLD_B, CheckType.SCAFFOLD_C, CheckType.BLINK_D, CheckType.BLINK_E, CheckType.FAKELAG_C,
+            CheckType.SCAFFOLD_B, CheckType.SCAFFOLD_C, CheckType.BLINK_D, CheckType.BLINK_E, CheckType.BLINK_F, CheckType.FAKELAG_C,
             CheckType.KNOCKBACK_DISPLACE_C, CheckType.KILLAURA_E, CheckType.BADPACKETS_C, CheckType.BADPACKETS_D,
             CheckType.BADPACKETS_E, CheckType.PHASE_A, CheckType.PHASE_B, CheckType.AUTOFISH_A, CheckType.BADPACKETS_F,
             CheckType.SPEED_C, CheckType.WTAP_A, CheckType.BLOCKHIT_A, CheckType.PREDICTION_A,
@@ -603,7 +603,7 @@ public final class CheckService implements ViolationSink {
         plugin.getLogger().info(actor + " set setback " + (value ? "on" : "off"));
     }
 
-    /** Set a player back to where a blink began on every failed Blink check (BlinkB/C/D/E; BlinkA is log only). */
+    /** Set a player back to where a blink began on every failed Blink check (BlinkB-F; BlinkA is log only). */
     public boolean blinkSetback() {
         return blinkSetback;
     }

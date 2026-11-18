@@ -73,7 +73,7 @@ public final class CheckProfile {
                 CheckType.PINGSPOOF_B, CheckType.BADPACKETS_A);
         tier(Tier.VALIDATED, CheckType.KILLAURA_D, CheckType.TIMER_B, CheckType.BACKTRACK_A, CheckType.BACKTRACK_B,
                 CheckType.BACKTRACK_C, CheckType.FAKELAG_A, CheckType.FAKELAG_B, CheckType.FAKELAG_C,
-                CheckType.BLINK_B, CheckType.BLINK_C, CheckType.BLINK_D, CheckType.BLINK_E, CheckType.VELOCITY_A, CheckType.VELOCITY_B,
+                CheckType.BLINK_B, CheckType.BLINK_C, CheckType.BLINK_D, CheckType.BLINK_E, CheckType.BLINK_F, CheckType.VELOCITY_A, CheckType.VELOCITY_B,
                 CheckType.VELOCITY_C, CheckType.AUTOCLICKER_A, CheckType.AUTOCLICKER_B, CheckType.AUTOCLICKER_C,
                 CheckType.KEEPSPRINT_A, CheckType.KEEPSPRINT_B, CheckType.KNOCKBACK_DELAY_A,
                 CheckType.KNOCKBACK_DELAY_B, CheckType.FASTBREAK_A);

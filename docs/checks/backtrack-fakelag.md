@@ -1,4 +1,4 @@
-# BacktrackA, BacktrackB, BacktrackC, BacktrackD, FakeLagA, FakeLagB, FakeLagC, BlinkA, BlinkB, BlinkC, BlinkD, BlinkE
+# BacktrackA, BacktrackB, BacktrackC, BacktrackD, FakeLagA, FakeLagB, FakeLagC, BlinkA, BlinkB, BlinkC, BlinkD, BlinkE, BlinkF
 
 Both checks live in `core/.../check/lag/LagChecks.java` and judge *hold episodes*, not single packets. They read every
 answer to an own transaction (`PlayerContext.TransactionListener`, with its round trip), every client tick and every
@@ -561,6 +561,43 @@ setback, no ban (`ban-vl: 0`) until it has run live; live violations on players 
 
 Not caught: a blink that also holds the server's packets (Slinky Both: answers late, looks like an outage both ways;
 BlinkC takes it when repeated), and blinks under 2 s without proof (BlinkA logs them).
+
+## BlinkF
+
+Added 2026-11-18 from the owner's trace `blink-eat-alfa-03` (build260, 8 ms): Slinky Blink Both, In and Out with
+changing durations. Build260 caught 3 of its 19 stalls (BlinkE). The rest fell between the checks:
+
+- **7 Both blinks of 1.5-3.9 s**: the server's packets wait too, so every answer comes after the burst (no BlinkA/B/E),
+  and no two lengths match within 10 ms (no BlinkC).
+- **12 Out blinks of 0.36-3.5 s**: answers on time, but no keep-alive passes (no BlinkB proof), under 2 s (no BlinkE)
+  and of changing length (no BlinkD); BlinkA logs the ones of 1 s+.
+
+What every one of them has: a full burst (90 % of the stall's ticks, which a frozen game cannot bring) after a stall
+far longer than anything a legit player at a low floor shows. Across all 163 traces, full-burst stalls of 600 ms or
+more at a floor of 80 ms or less: **0 in legit traces**. The legit ones (680-850 ms) are all at 160-315 ms floors
+(Clumsy lag, 200 ms ping).
+
+BlinkF fails a full-burst stall of **700 ms** or more at a floor of **80 ms** or less when another one began within
+**30 s** before it, of any length and whether the server's packets were handled on time or not. Judged after BlinkB
+and BlinkE (one failure per stall), before BlinkA. Weight, buffer, setback and no ban as BlinkE.
+
+Why 700 ms: one lost uplink segment holds the ticks behind it until it gets through. Two losses of it (fast
+retransmit, then Windows' 300 ms timeout) stall ~0.45 s; a third (600 ms timeout) ~1.05 s. 700 ms needs the third
+loss, twice in 30 s. The simulator's "uplink holds 150-600 ms every second" gave BlinkF 21 failures at a 600 ms minimum
+and 0 at 700 ms. A real outage both ways twice in 30 s is a connection that barely plays; the cost is a setback to
+where the stall began.
+
+| Source | BlinkF | Notes |
+|---|---|---|
+| `blink-eat-alfa-03` (Both + Out, changing lengths) | 13 / 12 | BlinkE 3; together 16 of 19 stalls (missed: the first one, and two Out blinks of 361 / 466 ms) |
+| Slinky Out 1.95 s | 12 / 11 | was BlinkA (log) + BlinkC 6 |
+| Slinky Both 2.95 s | 6 / 5 | was BlinkC 4 |
+| Vape Blink Outgoing / Bi-Directional | 3 / 1 | the blinks BlinkB did not take |
+| Simulator Blink 1500 ms | 162 | confirmed 6/6; Blink 600 ms is under the minimum |
+| All legit traces and simulator scenarios | 0 | incl. freezes 0.3-20 s, tab-out, uplink holds up to 650 ms every second |
+
+Not caught: Blink In (the client's own ticks keep flowing; BacktrackB judges it while fighting), blinks under 700 ms
+of changing length, the first blink of a series under 2 s, and anything above an 80 ms floor.
 
 ## Lag audit (2026-11-18)
 

@@ -341,6 +341,43 @@ class LagChecksTest {
         }
     }
 
+    // ---- BlinkF ----------------------------------------------------------------------------------------------------
+
+    @Test
+    void blinksOfChangingLengthBothWaysFailBlinkF() {
+        // Slinky Both with a changing duration (the owner, 2026-11-18): the server's packets wait too, so the answers come
+        // late (no BlinkA/B/E) and no two lengths match (no BlinkC). Judged up to an 80 ms round trip.
+        for (long ping : new long[]{4, 35}) {
+            Wire w = probed(ping, ping);
+            long[] lengths = {1_510, 1_850, 1_500, 2_090, 1_560, 3_620, 3_940};
+            w.varying(w.outboundHolds, 2_000, 6_000, lengths, lengths.length);
+            w.varying(w.inboundHolds, 2_000, 6_000, lengths, lengths.length);
+            LagChecks checks = w.run(46_000);
+            assertEquals(lengths.length - 1, checks.failures(CheckType.BLINK_F), "ping " + ping);
+            assertEquals(0, checks.failures(CheckType.BLINK_C));
+        }
+    }
+
+    @Test
+    void outgoingBlinksUnderASecondFailBlinkF() {
+        Wire w = probed(8, 8);
+        w.varying(w.outboundHolds, 2_000, 3_000, new long[]{730, 760, 960, 1_160, 1_700}, 5);
+        assertEquals(4, w.run(20_000).failures(CheckType.BLINK_F));
+    }
+
+    @Test
+    void lostUplinkSegmentsAndSingleOutagesAreNotBlinkF() {
+        // Two losses of one segment (fast retransmit + a 300 ms timeout) stall well under 700 ms, every second.
+        Wire w = probed(8, 8);
+        w.varying(w.outboundHolds, 2_000, 1_000, new long[]{450, 600, 300, 640}, 25);
+        assertEquals(0, w.run(30_000).failures(CheckType.BLINK_F));
+        // One long outage both ways, then another more than 30 s later.
+        Wire o = probed(8, 8);
+        o.holds(o.outboundHolds, 2_000, 32_000, 2_500, 2, false);
+        o.holds(o.inboundHolds, 2_000, 32_000, 2_500, 2, false);
+        assertEquals(0, o.run(40_000).failures(CheckType.BLINK_F));
+    }
+
     @Test
     void uplinkStallsUnderTwoSecondsAreNotBlinkE() {
         // A segment lost again and again (fast retransmit, then 300 + 600 ms timeouts) while the rest flows.
@@ -695,7 +732,7 @@ class LagChecksTest {
     @Test
     void tabbingOutOrFreezingIsNotBlink() {
         CheckType[] blinks = {CheckType.BLINK_A, CheckType.BLINK_B, CheckType.BLINK_C, CheckType.BLINK_D,
-            CheckType.BLINK_E, CheckType.FAKELAG_C};
+            CheckType.BLINK_E, CheckType.BLINK_F, CheckType.FAKELAG_C};
         long[][] cases = {
             {300}, {520}, {800}, {1_500}, {3_000}, {8_000}, {20_000},
             {240, 310, 420, 275, 505, 360, 290, 450}, // short hitches back to back (chunk loading, bad PC)
@@ -729,7 +766,7 @@ class LagChecksTest {
                 Wire w = frozen(ping, true, 2_000, frameMs, new long[]{frameMs}, (int) (20_000 / frameMs));
                 LagChecks checks = w.run(25_000);
                 for (CheckType t : new CheckType[]{CheckType.BLINK_A, CheckType.BLINK_B, CheckType.BLINK_C,
-                    CheckType.BLINK_D, CheckType.BLINK_E, CheckType.FAKELAG_C}) {
+                    CheckType.BLINK_D, CheckType.BLINK_E, CheckType.BLINK_F, CheckType.FAKELAG_C}) {
                     assertEquals(0, checks.failures(t), t.id() + " ping " + ping + " frame " + frameMs + " ms");
                 }
             }
