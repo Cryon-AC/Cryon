@@ -24,6 +24,7 @@ import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPl
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerFlying;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientWindowConfirmation;
 import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.check.timer.TimerChecks;
 
 /**
  * Client-to-server packets into the core. Registered at the lowest priority so it sees every packet the client sent,
@@ -84,6 +85,13 @@ final class InboundBridge implements PacketListener {
             boolean hasLook = flying.hasRotationChanged();
             sink.clientFlying(now, hasPos, hasPos ? loc.getX() : 0, hasPos ? loc.getY() : 0, hasPos ? loc.getZ() : 0,
                     hasLook, hasLook ? loc.getYaw() : 0F, hasLook ? loc.getPitch() : 0F, flying.isOnGround());
+            TimerChecks timer = session.timerChecks();
+            if (timer != null && timer.takeExcessTick() && checks.timerDrop()) {
+                // A tick beyond real time (TimerA): the server never runs it, so timer gives no extra movement, eating,
+                // regeneration or bow ticks. Judged and recorded above like any other.
+                event.setCancelled(true);
+                session.countDroppedTick();
+            }
         } else if (type == PacketType.Play.Client.INTERACT_ENTITY) {
             WrapperPlayClientInteractEntity interact = new WrapperPlayClientInteractEntity(event);
             if (interact.getAction() == WrapperPlayClientInteractEntity.InteractAction.ATTACK) {

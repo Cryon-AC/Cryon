@@ -1,0 +1,108 @@
+package com.rajozost.anticheat.replay;
+
+import com.rajozost.anticheat.core.PlayerContext;
+import org.junit.jupiter.api.Test;
+
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * Auto-replay: a capture cut out of a real trace mid-session must replay into the core as the live connection ran
+ * (the keyframe of its first segment stands in for everything before it), cover the configured window, and stay
+ * within the memory bound.
+ */
+class ReplayRecorderTest {
+
+    private static final long SECOND = 1_000_000_000L;
+
+    @Test
+    void captureReplaysLikeTheLiveConnection() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        PlayerContext live = new PlayerContext(uuid, "live");
+        List<ReplayRecorder.Capture> out = new ArrayList<>();
+        ReplayRecorder recorder = new ReplayRecorder(live, out::add, 5 * SECOND, 5 * SECOND, 30 * SECOND, 1 << 20);
+        // Attack results by arrival time: the replay must resolve the same attacks the same way.
+        Map<Long, String> liveAttacks = new HashMap<>();
+        long[] triggerAt = {0};
+        int[] seen = {0};
+        live.addAttackListener((p, a) -> {
+            liveAttacks.put(a.arrivalNanos, a.toString());
+            if (++seen[0] == 40) {
+                triggerAt[0] = a.arrivalNanos;
+                assertTrue(recorder.trigger(a.arrivalNanos, "ReachA"));
+                assertTrue(recorder.trigger(a.arrivalNanos, "HitboxA"));
+                assertTrue(recorder.trigger(a.arrivalNanos, "ReachA"));
+            }
+        });
+        try (InputStream in = getClass().getResourceAsStream("/corpus/reach-vape-4.0.actrace")) {
+            assertNotNull(in);
+            new TraceReader(in).replay(new ConnectionEventsTee(recorder, live));
+        }
+        assertTrue(triggerAt[0] != 0, "trace has 40 attacks");
+        assertEquals(1, out.size(), "one capture");
+        ReplayRecorder.Capture c = out.get(0);
+        assertEquals("ReachA,HitboxA", c.label);
+        assertTrue(c.beforeNanos >= 10 * SECOND && c.beforeNanos <= 15 * SECOND, "before " + c.beforeNanos / 1e9);
+        assertTrue(c.afterNanos >= 5 * SECOND && c.afterNanos < 6 * SECOND, "after " + c.afterNanos / 1e9);
+        assertTrue(recorder.busy(triggerAt[0] + 10 * SECOND), "cooldown");
+
+        TraceReader reader = new TraceReader(new ByteArrayInputStream(c.trace));
+        assertEquals("live", reader.playerName());
+        assertEquals(uuid, reader.uuid());
+        assertTrue(reader.comment().contains("ReachA"));
+        PlayerContext replayed = new PlayerContext(uuid, "replayed");
+        List<long[]> times = new ArrayList<>();
+        List<String> results = new ArrayList<>();
+        replayed.addAttackListener((p, a) -> {
+            times.add(new long[]{a.arrivalNanos});
+            results.add(a.toString());
+        });
+        reader.replay(replayed);
+        assertTrue(results.size() >= 10, "attacks in capture: " + results.size());
+        int same = 0;
+        for (int i = 0; i < results.size(); i++) {
+            if (results.get(i).equals(liveAttacks.get(times.get(i)[0]))) {
+                same++;
+            }
+        }
+        // Every attack in the window resolves as it did live (the keyframe restores the targets).
+        assertEquals(results.size(), same, same + " of " + results.size() + " attacks identical");
+    }
+
+    @Test
+    void cooldownAndBoundedSegments() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        PlayerContext live = new PlayerContext(uuid, "live");
+        List<ReplayRecorder.Capture> out = new ArrayList<>();
+        // Tiny segments: rotation by size keeps memory bounded however long the trace.
+        ReplayRecorder recorder = new ReplayRecorder(live, out::add, 3600 * SECOND, SECOND, 3600 * SECOND, 4096);
+        long[] first = {0};
+        live.addTickListener((p, nanos) -> {
+            if (first[0] == 0) {
+                first[0] = nanos;
+            }
+            if (nanos - first[0] > 20 * SECOND) {
+                recorder.trigger(nanos, "TimerA");
+            }
+        });
+        try (InputStream in = getClass().getResourceAsStream("/corpus/reach-vape-4.0.actrace")) {
+            new TraceReader(in).replay(new ConnectionEventsTee(recorder, live));
+        }
+        // The cooldown allows only one capture, and it is at most SEGMENTS segments plus what the capture adds.
+        assertEquals(1, out.size());
+        assertTrue(out.get(0).trace.length < ReplayRecorder.SEGMENTS * 4096 + 4096 + 512,
+                "bytes " + out.get(0).trace.length);
+        // Still parses.
+        new TraceReader(new ByteArrayInputStream(out.get(0).trace)).replay(new PlayerContext(uuid, "r"));
+    }
+}

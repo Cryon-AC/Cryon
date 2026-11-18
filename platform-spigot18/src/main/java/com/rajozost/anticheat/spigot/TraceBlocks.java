@@ -67,6 +67,12 @@ final class TraceBlocks {
         return count;
     }
 
+    /** Forget what was written: the next scan writes the whole (wider) surroundings again. */
+    void reset() {
+        written.clear();
+        world = null;
+    }
+
     int[] result() {
         return out;
     }

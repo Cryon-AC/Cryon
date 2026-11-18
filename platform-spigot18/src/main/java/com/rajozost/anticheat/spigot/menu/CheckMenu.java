@@ -276,6 +276,8 @@ public final class CheckMenu implements Listener {
     private static final int SETTINGS_BAN_MODE = 10;
     private static final int SETTINGS_COUNT_FLAGS = 14;
     private static final int SETTINGS_CPS_CAP = 16;
+    private static final int SETTINGS_TIMER_DROP = 20;
+    private static final int SETTINGS_REPLAY = 22;
 
     private static final int SHIELD_FIRST = 19;
 
@@ -661,6 +663,16 @@ public final class CheckMenu implements Listener {
                 "Annullér lag-slag", "Dropper et slag fra en spiller med bekræftet Backtrack eller FakeLag, mens"
                         + " klienten holder pakker tilbage lige nu. Rammer aldrig en legit spiller med et lag-spike.",
                 "Klik for at slå " + (laggedHits ? "fra" : "til"), stat("Status", onOff(laggedHits))), laggedHits));
+        boolean timerDrop = checks.timerDrop();
+        inv.setItem(SETTINGS_TIMER_DROP, glow(button(Material.WATCH, 0, "Timer: drop ekstra pakker",
+                "Bevægelsespakker ud over 20 i sekundet (TimerA) smides væk, før serveren ser dem, så timer ikke"
+                        + " giver mere fart, hurtigere spisning eller bue. Lag-spikes rammes aldrig.",
+                "Klik for at slå " + (timerDrop ? "fra" : "til"), stat("Status", onOff(timerDrop))), timerDrop));
+        boolean replay = checks.replayEnabled();
+        inv.setItem(SETTINGS_REPLAY, glow(button(Material.PAINTING, 0, "Auto-replay ved flag",
+                "Når nogen bekræftet flagger, gemmes tiden før og efter som en trace i replays/. Se dem med"
+                        + " /ac replays.",
+                "Klik for at slå " + (replay ? "fra" : "til"), stat("Status", onOff(replay))), replay));
         boolean cpsCap = checks.cpsCap();
         int cps = checks.cpsCapLimit();
         inv.setItem(SETTINGS_CPS_CAP, glow(button(Material.FEATHER, 0, "CPS-grænse", "Slag over " + cps
@@ -1059,6 +1071,16 @@ public final class CheckMenu implements Listener {
                 boolean cancel = !checks.cancelImpossibleHits();
                 checks.setCancelImpossibleHits(cancel, player.getName());
                 player.sendMessage(prefix() + "Annullér umulige slag " + onOff(cancel));
+                break;
+            case SETTINGS_TIMER_DROP:
+                boolean drop = !checks.timerDrop();
+                checks.setTimerDrop(drop, player.getName());
+                player.sendMessage(prefix() + "Timer: drop ekstra pakker " + onOff(drop));
+                break;
+            case SETTINGS_REPLAY:
+                boolean rec = !checks.replayEnabled();
+                checks.setReplayEnabled(rec, player.getName());
+                player.sendMessage(prefix() + "Auto-replay ved flag " + onOff(rec));
                 break;
             case SETTINGS_CANCEL_LAGGED_HITS:
                 boolean lagged = !checks.cancelLaggedHits();

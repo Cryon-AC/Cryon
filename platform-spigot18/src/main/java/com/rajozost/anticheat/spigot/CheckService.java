@@ -115,6 +115,10 @@ public final class CheckService implements ViolationSink {
     private volatile int cpsCapLimit = DEFAULT_CPS_CAP;
     private volatile long cancelHitsNanos = TimeUnit.MILLISECONDS.toNanos(DEFAULT_CANCEL_HITS_MS);
     private volatile boolean setback = true;
+    private volatile boolean timerDrop = true;
+    private volatile ReplaySettings replaySettings = ReplaySettings.DEFAULTS;
+    /** Auto-replay, set by the plugin; null until then (and in tests). */
+    private volatile ReplayService replays;
     private volatile boolean blinkSetback = true;
     private volatile Punishments punishments = Punishments.defaults();
     private volatile boolean swordBlockFix = true;
@@ -311,6 +315,12 @@ public final class CheckService implements ViolationSink {
         cancelHitsNanos = TimeUnit.MILLISECONDS.toNanos(Math.max(0L, file.getLong("mitigation.cancel-hits-ms",
                 DEFAULT_CANCEL_HITS_MS)));
         setback = file.getBoolean("mitigation.setback", true);
+        timerDrop = file.getBoolean("mitigation.timer-drop", true);
+        replaySettings = ReplaySettings.read(file);
+        ReplayService r = replays;
+        if (r != null) {
+            r.settingsChanged();
+        }
         blinkSetback = file.getBoolean("mitigation.blink-setback", true);
         cpsCap = file.getBoolean("mitigation.cps-cap", false);
         cpsCapLimit = clampCps(file.getInt("mitigation.cps-cap-limit", DEFAULT_CPS_CAP));
@@ -546,6 +556,41 @@ public final class CheckService implements ViolationSink {
     }
 
     /** Set a player back to the last safe position when a movement check confirms cheating. */
+    /** Drop movement packets beyond real time (TimerA), so timer gives no extra server ticks. */
+    public boolean timerDrop() {
+        return timerDrop;
+    }
+
+    public void setTimerDrop(boolean value, String actor) {
+        plugin.getConfig().set("mitigation.timer-drop", value);
+        save();
+        timerDrop = value;
+        plugin.getLogger().info(actor + " set timer-drop " + (value ? "on" : "off"));
+    }
+
+    ReplaySettings replaySettings() {
+        return replaySettings;
+    }
+
+    public boolean replayEnabled() {
+        return replaySettings.enabled;
+    }
+
+    public void setReplayEnabled(boolean value, String actor) {
+        plugin.getConfig().set("replay.enabled", value);
+        save();
+        replaySettings = replaySettings.withEnabled(value);
+        plugin.getLogger().info(actor + " set replay " + (value ? "on" : "off"));
+        ReplayService r = replays;
+        if (r != null) {
+            r.settingsChanged();
+        }
+    }
+
+    void setReplays(ReplayService replays) {
+        this.replays = replays;
+    }
+
     public boolean setback() {
         return setback;
     }
@@ -954,6 +999,13 @@ public final class CheckService implements ViolationSink {
                 + (test ? " (test-check)" : "") + ", spiller " + percent + "%";
         writeLog(v, note);
         history.record(v, note, percent);
+        ReplayService r = replays;
+        if (session != null) {
+            session.markFlag(now);
+            if (r != null) {
+                r.onViolation(session, v, percent, now);
+            }
+        }
         if (session != null) {
             punish(session, v);
         }

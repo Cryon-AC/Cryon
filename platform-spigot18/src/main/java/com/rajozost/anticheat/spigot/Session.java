@@ -38,6 +38,8 @@ import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.shield.PlayerEntities;
 import com.rajozost.anticheat.core.shield.Pseudonyms;
+import com.rajozost.anticheat.replay.ConnectionEventsTee;
+import com.rajozost.anticheat.replay.ReplayRecorder;
 
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -69,6 +71,13 @@ public final class Session {
     private final AtomicInteger transactionCounter = new AtomicInteger();
     private final AtomicBoolean postTransactionScheduled = new AtomicBoolean();
     private volatile ConnectionEvents sink;
+    /** {@code /ac trace} recording in front of everything, or null (network thread). */
+    private volatile ConnectionEvents traceSink;
+    /** Auto-replay buffer in front of the context, or null (network thread). */
+    private volatile ReplayRecorder replay;
+    /** When any check last reported this player (any thread); auto-replay samples blocks while recent. */
+    private volatile long lastFlagNanos = Long.MIN_VALUE;
+    private final AtomicInteger droppedTicks = new AtomicInteger();
     private volatile boolean inWorld;
     private volatile long lastFlyingNanos = -1;
     // Keep-alive probes (BlinkB) written and not yet answered; main thread writes, network thread takes.
@@ -671,8 +680,44 @@ public final class Session {
         return sink;
     }
 
-    void setSink(ConnectionEvents sink) {
-        this.sink = sink;
+    /** Network thread: starts ({@code trace} non-null) or stops an {@code /ac trace} recording. */
+    void setTraceSink(ConnectionEvents trace) {
+        this.traceSink = trace;
+        rebuildSink();
+    }
+
+    /** Network thread (or before the first packet): attaches or removes the auto-replay buffer. */
+    void setReplay(ReplayRecorder recorder) {
+        this.replay = recorder;
+        rebuildSink();
+    }
+
+    ReplayRecorder replay() {
+        return replay;
+    }
+
+    private void rebuildSink() {
+        ReplayRecorder r = replay;
+        ConnectionEvents base = r == null ? context : new ConnectionEventsTee(r, context);
+        ConnectionEvents t = traceSink;
+        sink = t == null ? base : new ConnectionEventsTee(t, base);
+    }
+
+    void markFlag(long nanos) {
+        lastFlagNanos = nanos;
+    }
+
+    long lastFlagNanos() {
+        return lastFlagNanos;
+    }
+
+    void countDroppedTick() {
+        droppedTicks.incrementAndGet();
+    }
+
+    /** Movement packets dropped by timer mitigation (ticks beyond real time). */
+    public int droppedTicks() {
+        return droppedTicks.get();
     }
 
     /**

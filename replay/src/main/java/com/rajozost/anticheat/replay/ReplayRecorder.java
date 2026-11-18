@@ -1,0 +1,759 @@
+package com.rajozost.anticheat.replay;
+
+import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.PlayerContext;
+
+import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+
+/**
+ * Auto-replay: records one connection's events into a bounded rolling buffer, and on {@link #trigger} keeps recording
+ * for a while and hands out a complete {@link TraceFormat} trace covering the time before and after the trigger.
+ * Not thread-safe: every call on the connection's network thread, in front of the player's context (so a violation
+ * raised by an event sees that event already recorded).
+ *
+ * <h2>Segments</h2>
+ * The buffer is {@link #SEGMENTS} segments of {@code segmentNanos} each, written in turn. Every segment starts with a
+ * keyframe: the synthetic records a trace started mid-session needs (own position and look, held slot, own entity,
+ * own effects, abilities and movement speed, riding, the players the client sees, camera, game mode; the same as
+ * {@code /ac trace} writes). A replay is the oldest kept segment whole, then the records of the newer ones without
+ * their keyframes, so it replays exactly as one trace started at that segment. The window before a trigger is
+ * therefore between {@code (SEGMENTS - 1) * segmentNanos} and {@code SEGMENTS * segmentNanos}.
+ *
+ * <h2>Bounds</h2>
+ * A segment that grows past {@code maxSegmentBytes} is started over early (one more segment boundary, so the window
+ * shrinks instead of the memory growing). While capturing, segments are not rotated; the capture ends after
+ * {@code afterNanos} or when it holds {@code SEGMENTS * maxSegmentBytes}. The byte buffers are reused: after warm-up
+ * recording allocates nothing (the {@code S20} movement speed record, sent rarely, copies its arrays).
+ */
+public final class ReplayRecorder implements ConnectionEvents {
+
+    /** A finished replay: the complete trace bytes, and when it was triggered and by what. */
+    public static final class Capture {
+        public final byte[] trace;
+        public final String label;
+        public final long triggerNanos;
+        public final long beforeNanos;
+        public final long afterNanos;
+
+        Capture(byte[] trace, String label, long triggerNanos, long beforeNanos, long afterNanos) {
+            this.trace = trace;
+            this.label = label;
+            this.triggerNanos = triggerNanos;
+            this.beforeNanos = beforeNanos;
+            this.afterNanos = afterNanos;
+        }
+    }
+
+    /** Receives finished replays (network thread; must not block). */
+    public interface Output {
+        void accept(Capture capture);
+    }
+
+    public static final int SEGMENTS = 3;
+    private static final int EFFECTS = 32;
+    private static final int MAX_LABEL = 64;
+
+    private static final class Segment {
+        final Bytes bytes = new Bytes();
+        final TraceWriter writer = TraceWriter.body(bytes);
+        int keyframeEnd;
+        long startNanos;
+        boolean used;
+    }
+
+    /** Growable byte buffer, reset without freeing. */
+    private static final class Bytes extends ByteArrayOutputStream {
+        Bytes() {
+            super(4096);
+        }
+
+        void copyTo(int from, byte[] dst, int at) {
+            System.arraycopy(buf, from, dst, at, count - from);
+        }
+    }
+
+    private final PlayerContext context;
+    private final Output output;
+    private final long segmentNanos;
+    private final long afterNanos;
+    private final long cooldownNanos;
+    private final int maxSegmentBytes;
+    private final Segment[] ring = new Segment[SEGMENTS];
+    private int current = -1;
+    private TraceWriter writer;
+    private volatile boolean capturing;
+    private long captureStart;
+    private long captureUntil;
+    private volatile long cooldownUntil;
+    private boolean cooldownSet;
+    private final StringBuilder label = new StringBuilder();
+    private volatile String lastTrigger;
+    private volatile boolean blocksReset;
+    private boolean closed;
+
+    // Keyframe state the context does not keep.
+    private final int[] effects = new int[EFFECTS];
+    private boolean hasAbilities;
+    private int abilityFlags;
+    private float abilityFlySpeed;
+    private float abilityWalkSpeed;
+    private double speedBase = Double.NaN;
+    private long[] speedUuidMost;
+    private long[] speedUuidLeast;
+    private double[] speedAmounts;
+    private int[] speedOperations;
+
+    /**
+     * @param segmentNanos   length of one segment (the window before a trigger is 2-3 of them)
+     * @param afterNanos     how long recording goes on after a trigger
+     * @param cooldownNanos  no new trigger this long after a capture ended
+     * @param maxSegmentBytes a segment is started over early when it grows past this
+     */
+    public ReplayRecorder(PlayerContext context, Output output, long segmentNanos, long afterNanos,
+                          long cooldownNanos, int maxSegmentBytes) {
+        this.context = context;
+        this.output = output;
+        this.segmentNanos = Math.max(1L, segmentNanos);
+        this.afterNanos = Math.max(0L, afterNanos);
+        this.cooldownNanos = Math.max(0L, cooldownNanos);
+        this.maxSegmentBytes = Math.max(4096, maxSegmentBytes);
+        for (int i = 0; i < SEGMENTS; i++) {
+            ring[i] = new Segment();
+        }
+    }
+
+    /** Any thread: a capture is running (a trigger now only adds its label). */
+    public boolean capturing() {
+        return capturing;
+    }
+
+    /** Any thread: what the last {@link #trigger} named (lets callers skip posting the same check again). */
+    public String lastTrigger() {
+        return lastTrigger;
+    }
+
+    /** Any thread: a new trigger would be ignored (capture running or cooldown). */
+    public boolean busy(long nanos) {
+        return capturing || cooldownSet && nanos - cooldownUntil < 0;
+    }
+
+    /**
+     * Any thread: true (once) after a new segment started, so the block sampler writes the whole surroundings again
+     * ({@code traceBlock} holds only new or changed cells).
+     */
+    public boolean takeBlocksReset() {
+        if (!blocksReset) {
+            return false;
+        }
+        blocksReset = false;
+        return true;
+    }
+
+    /**
+     * Starts a capture, or adds {@code what} to the running one. Returns false if ignored (cooldown, closed or nothing
+     * recorded yet).
+     */
+    public boolean trigger(long nanos, String what) {
+        if (closed || writer == null) {
+            return false;
+        }
+        lastTrigger = what;
+        if (capturing) {
+            addLabel(what);
+            return true;
+        }
+        if (cooldownSet && nanos - cooldownUntil < 0) {
+            return false;
+        }
+        capturing = true;
+        captureStart = nanos;
+        captureUntil = nanos + afterNanos;
+        label.setLength(0);
+        addLabel(what);
+        return true;
+    }
+
+    private void addLabel(String what) {
+        if (what == null || what.isEmpty()) {
+            return;
+        }
+        for (int at = 0; (at = label.indexOf(what, at)) >= 0; at++) {
+            boolean startOk = at == 0 || label.charAt(at - 1) == ',';
+            int end = at + what.length();
+            if (startOk && (end == label.length() || label.charAt(end) == ',')) {
+                return;
+            }
+        }
+        if (label.length() + what.length() + 1 > MAX_LABEL) {
+            return;
+        }
+        if (label.length() > 0) {
+            label.append(',');
+        }
+        label.append(what);
+    }
+
+    /** Network thread, from a timer: ends a capture whose time is up although no event came (player idle). */
+    public void poll(long nanos) {
+        if (capturing && nanos - captureUntil >= 0) {
+            finish(nanos);
+        }
+    }
+
+    /** Network thread, when the connection ends: hands out a running capture as it is and stops recording. */
+    public void close(long nanos) {
+        if (capturing) {
+            finish(nanos);
+        }
+        closed = true;
+    }
+
+    /** Before every event: false once closed; otherwise starts a new segment when the current one is full. */
+    private boolean begin(long nanos) {
+        if (closed) {
+            return false;
+        }
+        if (writer == null) {
+            rotate(nanos);
+        } else if (!capturing) {
+            Segment s = ring[current];
+            if (nanos - s.startNanos >= segmentNanos || s.bytes.size() > maxSegmentBytes) {
+                rotate(nanos);
+            }
+        }
+        return true;
+    }
+
+    private void end(long nanos) {
+        if (capturing && (nanos - captureUntil >= 0 || capturedBytes() > (long) SEGMENTS * maxSegmentBytes)) {
+            finish(nanos);
+        }
+    }
+
+    private long capturedBytes() {
+        long n = 0;
+        for (Segment s : ring) {
+            if (s.used) {
+                n += s.bytes.size();
+            }
+        }
+        return n;
+    }
+
+    private void rotate(long nanos) {
+        current = (current + 1) % SEGMENTS;
+        Segment s = ring[current];
+        s.bytes.reset();
+        s.used = true;
+        s.startNanos = nanos;
+        writer = s.writer;
+        keyframe(writer, nanos);
+        s.keyframeEnd = s.bytes.size();
+        blocksReset = true;
+    }
+
+    /** The records a trace started now needs to know the state the client is in (see {@code Diagnostics}). */
+    private void keyframe(ConnectionEvents w, long now) {
+        PlayerContext ctx = context;
+        if (ctx.self().hasPosition() && ctx.self().hasLook()) {
+            w.traceSelfState(now, ctx.self().x(), ctx.self().y(), ctx.self().z(), ctx.self().yaw(),
+                    ctx.self().pitch(), ctx.self().onGround());
+        }
+        if (ctx.heldSlot() >= 0) {
+            w.serverHeldItemChange(now, ctx.heldSlot());
+        }
+        int self = ctx.selfEntityId();
+        if (self != -1) {
+            w.serverJoinGame(now, self);
+            for (int id = 1; id < EFFECTS; id++) {
+                if (effects[id] > 0) {
+                    w.serverEntityEffect(now, self, id, effects[id] - 1);
+                }
+            }
+            if (ctx.riding().riding(self)) {
+                w.serverAttachEntity(now, self, 0);
+            }
+        }
+        if (hasAbilities) {
+            w.serverAbilities(now, abilityFlags, abilityFlySpeed, abilityWalkSpeed);
+        }
+        if (!Double.isNaN(speedBase)) {
+            w.serverMovementSpeed(now, speedBase, speedUuidMost, speedUuidLeast, speedAmounts, speedOperations);
+        }
+        ctx.entities().forEach(p -> {
+            w.serverSpawnPlayer(now, p.entityId(), p.serverFixedX(), p.serverFixedY(), p.serverFixedZ());
+            if (ctx.riding().riding(p.entityId())) {
+                w.serverAttachEntity(now, p.entityId(), 0);
+            }
+        });
+        if (ctx.cameraEntityId() != -1 && ctx.cameraEntityId() != self) {
+            w.serverCamera(now, ctx.cameraEntityId());
+        }
+        w.serverGameMode(now, ctx.gameMode().applied());
+        if (ctx.gameMode().latest() != ctx.gameMode().applied()) {
+            w.serverGameMode(now, ctx.gameMode().latest());
+        }
+    }
+
+    private void finish(long nanos) {
+        capturing = false;
+        cooldownUntil = nanos + cooldownNanos;
+        cooldownSet = true;
+        // Oldest used segment first: the one after the current, going round.
+        int first = -1;
+        int total = 0;
+        for (int k = 1; k <= SEGMENTS; k++) {
+            int i = (current + k) % SEGMENTS;
+            Segment s = ring[i];
+            if (!s.used) {
+                continue;
+            }
+            if (first < 0) {
+                first = i;
+                total += s.bytes.size();
+            } else {
+                total += s.bytes.size() - s.keyframeEnd;
+            }
+        }
+        byte[] head = header();
+        byte[] trace = new byte[head.length + total + 1];
+        System.arraycopy(head, 0, trace, 0, head.length);
+        int at = head.length;
+        long startNanos = 0;
+        for (int k = 1; k <= SEGMENTS; k++) {
+            int i = (current + k) % SEGMENTS;
+            Segment s = ring[i];
+            if (!s.used) {
+                continue;
+            }
+            int from = i == first ? 0 : s.keyframeEnd;
+            if (i == first) {
+                startNanos = s.startNanos;
+            }
+            s.bytes.copyTo(from, trace, at);
+            at += s.bytes.size() - from;
+        }
+        trace[at] = TraceFormat.TYPE_END;
+        String what = label.toString();
+        // Start over: the next event begins a fresh segment with a keyframe.
+        for (Segment s : ring) {
+            s.used = false;
+            s.bytes.reset();
+        }
+        writer = null;
+        current = -1;
+        output.accept(new Capture(trace, what, captureStart, captureStart - startNanos, nanos - captureStart));
+    }
+
+    private byte[] header() {
+        try {
+            ByteArrayOutputStream b = new ByteArrayOutputStream(128);
+            DataOutputStream out = new DataOutputStream(b);
+            TraceWriter.writeHeader(out, context.name(), context.uuid(), "auto-replay " + label);
+            out.flush();
+            return b.toByteArray();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    // ---- events ------------------------------------------------------------------------------------------------
+
+    @Override
+    public void clientFlying(long nanos, boolean hasPos, double x, double y, double z, boolean hasLook, float yaw, float pitch, boolean onGround) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.clientFlying(nanos, hasPos, x, y, z, hasLook, yaw, pitch, onGround);
+        end(nanos);
+    }
+
+    @Override
+    public void clientAttack(long nanos, int entityId) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.clientAttack(nanos, entityId);
+        end(nanos);
+    }
+
+    @Override
+    public void clientSwing(long nanos) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.clientSwing(nanos);
+        end(nanos);
+    }
+
+    @Override
+    public void clientDigging(long nanos, int action) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.clientDigging(nanos, action);
+        end(nanos);
+    }
+
+    @Override
+    public void clientBlockPlace(long nanos, int face) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.clientBlockPlace(nanos, face);
+        end(nanos);
+    }
+
+    @Override
+    public void clientEntityAction(long nanos, int action) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.clientEntityAction(nanos, action);
+        end(nanos);
+    }
+
+    @Override
+    public void clientTransaction(long nanos, int windowId, short actionId, boolean accepted) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.clientTransaction(nanos, windowId, actionId, accepted);
+        end(nanos);
+    }
+
+    @Override
+    public void clientKeepAlive(long nanos, long id) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.clientKeepAlive(nanos, id);
+        end(nanos);
+    }
+
+    @Override
+    public void serverTransaction(long nanos, int windowId, short actionId, boolean accepted) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverTransaction(nanos, windowId, actionId, accepted);
+        end(nanos);
+    }
+
+    @Override
+    public void serverKeepAlive(long nanos, long id) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverKeepAlive(nanos, id);
+        end(nanos);
+    }
+
+    @Override
+    public void serverSpawnPlayer(long nanos, int entityId, int fixedX, int fixedY, int fixedZ) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverSpawnPlayer(nanos, entityId, fixedX, fixedY, fixedZ);
+        end(nanos);
+    }
+
+    @Override
+    public void serverEntityRelativeMove(long nanos, int entityId, int deltaX, int deltaY, int deltaZ, boolean onGround) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverEntityRelativeMove(nanos, entityId, deltaX, deltaY, deltaZ, onGround);
+        end(nanos);
+    }
+
+    @Override
+    public void serverEntityTeleport(long nanos, int entityId, int fixedX, int fixedY, int fixedZ, boolean onGround) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverEntityTeleport(nanos, entityId, fixedX, fixedY, fixedZ, onGround);
+        end(nanos);
+    }
+
+    @Override
+    public void serverDestroyEntities(long nanos, int[] entityIds) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverDestroyEntities(nanos, entityIds);
+        end(nanos);
+    }
+
+    @Override
+    public void serverPlayerPosLook(long nanos, double x, double y, double z, float yaw, float pitch, int relativeFlags) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverPlayerPosLook(nanos, x, y, z, yaw, pitch, relativeFlags);
+        end(nanos);
+    }
+
+    @Override
+    public void serverRespawn(long nanos) {
+        if (!begin(nanos)) {
+            return;
+        }
+        java.util.Arrays.fill(effects, 0);
+        writer.serverRespawn(nanos);
+        end(nanos);
+    }
+
+    @Override
+    public void serverSelfDeath(long nanos) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverSelfDeath(nanos);
+        end(nanos);
+    }
+
+    @Override
+    public void serverFishBite(long nanos) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverFishBite(nanos);
+        end(nanos);
+    }
+
+    @Override
+    public void serverGameMode(long nanos, int gameMode) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverGameMode(nanos, gameMode);
+        end(nanos);
+    }
+
+    @Override
+    public void serverJoinGame(long nanos, int selfEntityId) {
+        if (!begin(nanos)) {
+            return;
+        }
+        java.util.Arrays.fill(effects, 0);
+        writer.serverJoinGame(nanos, selfEntityId);
+        end(nanos);
+    }
+
+    @Override
+    public void serverAttachEntity(long nanos, int entityId, int vehicleId) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverAttachEntity(nanos, entityId, vehicleId);
+        end(nanos);
+    }
+
+    @Override
+    public void serverCamera(long nanos, int entityId) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverCamera(nanos, entityId);
+        end(nanos);
+    }
+
+    @Override
+    public void serverEntityVelocity(long nanos, int entityId, int velX, int velY, int velZ) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverEntityVelocity(nanos, entityId, velX, velY, velZ);
+        end(nanos);
+    }
+
+    @Override
+    public void serverExplosion(long nanos, float motionX, float motionY, float motionZ) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverExplosion(nanos, motionX, motionY, motionZ);
+        end(nanos);
+    }
+
+    @Override
+    public void serverEntityEffect(long nanos, int entityId, int effectId, int amplifier) {
+        if (!begin(nanos)) {
+            return;
+        }
+        if (entityId == context.selfEntityId() && effectId > 0 && effectId < EFFECTS) {
+            effects[effectId] = amplifier + 1;
+        }
+        writer.serverEntityEffect(nanos, entityId, effectId, amplifier);
+        end(nanos);
+    }
+
+    @Override
+    public void serverRemoveEntityEffect(long nanos, int entityId, int effectId) {
+        if (!begin(nanos)) {
+            return;
+        }
+        if (entityId == context.selfEntityId() && effectId > 0 && effectId < EFFECTS) {
+            effects[effectId] = 0;
+        }
+        writer.serverRemoveEntityEffect(nanos, entityId, effectId);
+        end(nanos);
+    }
+
+    @Override
+    public void clientHeldItemChange(long nanos, int slot) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.clientHeldItemChange(nanos, slot);
+        end(nanos);
+    }
+
+    @Override
+    public void clientWindowClick(long nanos, int windowId, int slot, int button, int mode) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.clientWindowClick(nanos, windowId, slot, button, mode);
+        end(nanos);
+    }
+
+    @Override
+    public void clientCloseWindow(long nanos, int windowId) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.clientCloseWindow(nanos, windowId);
+        end(nanos);
+    }
+
+    @Override
+    public void clientStatus(long nanos, int action) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.clientStatus(nanos, action);
+        end(nanos);
+    }
+
+    @Override
+    public void serverOpenWindow(long nanos, int windowId) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverOpenWindow(nanos, windowId);
+        end(nanos);
+    }
+
+    @Override
+    public void serverCloseWindow(long nanos, int windowId) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverCloseWindow(nanos, windowId);
+        end(nanos);
+    }
+
+    @Override
+    public void serverHeldItemChange(long nanos, int slot) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverHeldItemChange(nanos, slot);
+        end(nanos);
+    }
+
+    @Override
+    public void traceItemUse(long nanos, int kind) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.traceItemUse(nanos, kind);
+        end(nanos);
+    }
+
+    @Override
+    public void serverSetSlot(long nanos, int windowId, int slot) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverSetSlot(nanos, windowId, slot);
+        end(nanos);
+    }
+
+    @Override
+    public void serverWindowItems(long nanos, int windowId) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverWindowItems(nanos, windowId);
+        end(nanos);
+    }
+
+    @Override
+    public void digTarget(long nanos, int x, int y, int z, int blockId, int itemId, int efficiency) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.digTarget(nanos, x, y, z, blockId, itemId, efficiency);
+        end(nanos);
+    }
+
+    @Override
+    public void placeTarget(long nanos, int x, int y, int z, int cursorX, int cursorY, int cursorZ) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.placeTarget(nanos, x, y, z, cursorX, cursorY, cursorZ);
+        end(nanos);
+    }
+
+    @Override
+    public void traceBlock(long nanos, int x, int y, int z, int state) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.traceBlock(nanos, x, y, z, state);
+        end(nanos);
+    }
+
+    @Override
+    public void serverAbilities(long nanos, int flags, float flySpeed, float walkSpeed) {
+        if (!begin(nanos)) {
+            return;
+        }
+        hasAbilities = true;
+        abilityFlags = flags;
+        abilityFlySpeed = flySpeed;
+        abilityWalkSpeed = walkSpeed;
+        writer.serverAbilities(nanos, flags, flySpeed, walkSpeed);
+        end(nanos);
+    }
+
+    @Override
+    public void serverMovementSpeed(long nanos, double base, long[] uuidMost, long[] uuidLeast, double[] amounts, int[] operations) {
+        if (!begin(nanos)) {
+            return;
+        }
+        speedBase = base;
+        speedUuidMost = uuidMost.clone();
+        speedUuidLeast = uuidLeast.clone();
+        speedAmounts = amounts.clone();
+        speedOperations = operations.clone();
+        writer.serverMovementSpeed(nanos, base, uuidMost, uuidLeast, amounts, operations);
+        end(nanos);
+    }
+
+    @Override
+    public void traceSelfState(long nanos, double x, double y, double z, float yaw, float pitch, boolean onGround) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.traceSelfState(nanos, x, y, z, yaw, pitch, onGround);
+        end(nanos);
+    }
+}

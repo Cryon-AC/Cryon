@@ -103,6 +103,8 @@ Ikke checks, men i `main`:
 | Violation-historik + `/ac lookup <spiller>` og Spillere-side i menuen (også offline) | (denne PR) | PR | Unit-tests; mangler live-test |
 | Auto-ban simpel (ban-VL pr. check, bekræftede eller alle flags) og avanceret (point pr. check, halveringstid, kombinations-bonus), tempban-eskalering, huskes på tværs af rejoins | (denne PR) | PR | Unit-tests (`BanTrackerTest`); mangler live-test |
 | Snyd-vurdering: flag-sikkerhed pr. alert (tier bevis/valideret/test × alvor × forbindelse) og spiller-% (høj kun når flere validerede checks er enige) i alerts, `/ac info`, `/ac lookup` | #88, (denne PR) | PR | Corpus: 0 % på alle 24 legit; én familie højst 75 %, test-checks højst 35-50 %, to validerede familier 94-97 %; timer-hastighed ±0,04x. Mangler live-test |
+| Timer-mitigation: drop movement-pakker ud over realtid (`mitigation.timer-drop`, standard til) | (denne PR) | PR | Simulator: 1,02-3x timer beholder realtid, 0 legit droppet; corpus 0 TimerA-legit-fejl. Mangler live-test |
+| Auto-replay ved bekræftet flag (`replay.*`, standard til, vurdering ≥50 %), `/ac replays`, menu | (denne PR) | PR | `ReplayRecorderTest`: udklip af rigtig trace afspilles med identiske slag; hukommelse begrænset. Mangler live-test |
 | ClaudeConfig-preset (`/ac preset ClaudeConfig`, menu) | (denne PR) | PR | Hele corpus afspilles også under ClaudeConfig: 0 legit-fejl, alle cheats rejst. Mangler live-test |
 
 Ikke startet (fra trace-listen, del B): Jesus, Spider, FastLadder, FastEat/FastBow, AutoArmor/ChestStealer.

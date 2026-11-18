@@ -86,8 +86,12 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
     private final Map<UUID, UUID> debugWatchers = new ConcurrentHashMap<>(); // watched player -> watcher
     private final Map<UUID, Boolean> debugAttached = new ConcurrentHashMap<>();
 
-    Diagnostics(Plugin plugin, SessionRegistry sessions, CheckService checks, CheckMenu menu, File traceDir) {
+    private final ReplayService replays;
+
+    Diagnostics(Plugin plugin, SessionRegistry sessions, CheckService checks, CheckMenu menu, File traceDir,
+                ReplayService replays) {
         this.plugin = plugin;
+        this.replays = replays;
         this.sessions = sessions;
         this.checks = checks;
         this.menu = menu;
@@ -104,7 +108,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             return;
         }
         ChannelHelper.runInEventLoop(session.user().getChannel(), () -> {
-            session.setSink(session.context());
+            session.setTraceSink(null);
             try {
                 running.close();
             } catch (IOException e) {
@@ -116,6 +120,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
     }
 
     private static final String USAGE = "/ac info|debug|trace <player>, /ac lookup <player> [entries], /ac checks, "
+            + "/ac replays [player|gem <nr>], "
             + "/ac toggle <check>, /ac alerts, /ac reload, /ac or /ac menu, /ac preset ClaudeConfig";
     private static final int LOOKUP_DEFAULT = 10;
 
@@ -158,6 +163,10 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                 return true;
             case "lookup":
                 lookup(sender, args);
+                return true;
+            case "replays":
+            case "replay":
+                replays(sender, args);
                 return true;
             case "preset":
                 if (args.length < 2 || !args[1].equalsIgnoreCase(ClaudeConfig.NAME)) {
@@ -384,6 +393,8 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     timer.failedTicks(CheckType.TIMER_A), timer.violations(CheckType.TIMER_A),
                     timer.buffer(CheckType.TIMER_A), timer.failedTicks(CheckType.TIMER_B),
                     timer.violations(CheckType.TIMER_B), timer.buffer(CheckType.TIMER_B)));
+            sender.sendMessage(ChatColor.GRAY + " timer mitigation " + (checks.timerDrop() ? "on" : "off")
+                    + ": " + session.droppedTicks() + " movement packets dropped (ticks beyond real time)");
         }
         KillAuraChecks aura = session.killAuraChecks();
         if (aura != null) {
@@ -681,6 +692,47 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         }
     }
 
+    /** {@code /ac replays [player]}: the newest auto-replays; {@code /ac replays gem <nr>} keeps one for good. */
+    private void replays(CommandSender sender, String[] args) {
+        if (args.length >= 3 && args[1].equalsIgnoreCase("gem")) {
+            try {
+                File kept = replays.keep(Integer.parseInt(args[2]));
+                sender.sendMessage(kept == null ? ChatColor.RED + "Ingen replay #" + args[2]
+                        : ChatColor.GRAY + "Gemt for altid: " + ChatColor.WHITE + "replays/" + ReplayService.SAVED
+                        + "/" + kept.getName());
+            } catch (NumberFormatException e) {
+                sender.sendMessage(ChatColor.RED + "/ac replays gem <nr>");
+            } catch (IOException e) {
+                sender.sendMessage(ChatColor.RED + "Kunne ikke flytte: " + e.getMessage());
+            }
+            return;
+        }
+        String player = args.length >= 2 ? args[1] : null;
+        java.util.List<File> files = replays.list(player);
+        sender.sendMessage(ChatColor.GRAY + "Auto-replay " + (checks.replayEnabled() ? "til" : "fra") + ", "
+                + files.size() + " gemt" + (player == null ? "" : " for " + player) + " i plugins/"
+                + plugin.getName() + "/replays (nyeste først):");
+        SimpleDateFormat time = new SimpleDateFormat("dd-MM HH:mm");
+        for (int i = 0; i < files.size() && i < LOOKUP_DEFAULT; i++) {
+            File f = files.get(i);
+            String name = f.getName();
+            // <nr>_<player>-<yyyyMMdd>-<HHmmss>-<checks>.actrace
+            String rest = name.substring(name.indexOf('_') + 1, name.length() - ".actrace".length());
+            String[] parts = rest.split("-", 4);
+            String who = parts[0];
+            String what = parts.length == 4 ? parts[3].replace('+', ',') : "?";
+            boolean kept = f.getParentFile().getName().equals(ReplayService.SAVED);
+            sender.sendMessage(ChatColor.WHITE + " #" + ReplayService.number(name) + " " + who + ChatColor.GRAY + " "
+                    + what + ", " + time.format(new Date(f.lastModified())) + ", " + (f.length() + 1023) / 1024
+                    + " KB" + (kept ? ChatColor.GREEN + " (gemt)" : ""));
+        }
+        if (files.size() > LOOKUP_DEFAULT) {
+            sender.sendMessage(ChatColor.DARK_GRAY + " ... og " + (files.size() - LOOKUP_DEFAULT) + " ældre");
+        }
+        sender.sendMessage(ChatColor.DARK_GRAY + " /ac replays gem <nr> flytter en til replays/" + ReplayService.SAVED
+                + " (slettes aldrig automatisk). Filerne er almindelige traces.");
+    }
+
     private void toggleTrace(CommandSender sender, Session session) {
         UUID id = session.context().uuid();
         Object channel = session.user().getChannel();
@@ -689,7 +741,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         if (running != null) {
             // Swap back and close on the network thread so no event is written after close.
             ChannelHelper.runInEventLoop(channel, () -> {
-                session.setSink(session.context());
+                session.setTraceSink(null);
                 try {
                     running.close();
                 } catch (IOException e) {
@@ -760,7 +812,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                 if (ctx.gameMode().latest() != ctx.gameMode().applied()) {
                     writer.serverGameMode(now, ctx.gameMode().latest());
                 }
-                session.setSink(new ConnectionEventsTee(new ConnectionEventsTee(writer, counts), session.context()));
+                session.setTraceSink(new ConnectionEventsTee(writer, counts));
             });
             if (blockTask == null) {
                 blockTask = Bukkit.getScheduler().runTaskTimer(plugin, this::sampleBlocks, 1L, 1L);
