@@ -39,6 +39,10 @@ checket ville have gjort. Du behøver ikke kunne Java eller GitHub.
    hvis du har skrevet kommandoen to gange (så blev den stoppet) eller har optaget den forkerte spiller.
 5. Vil du teste en anden indstilling, så start en ny trace. Én indstilling pr. trace.
 
+**Trace fra join:** Er spilleren ikke online, så arm tracen med `/ac trace <spillernavn>`. Den starter med
+spillerens næste join, fra den første pakke (login-teleport, chunks og de første ticks). Stop den som normalt med
+`/ac trace <spillernavn>`, eller når spilleren logger ud. Kommandoen igen, før spilleren joiner, annullerer den.
+
 Legit-traces (uden hack) er lige så vigtige: de viser, om checket giver **falske flag**. Brug kun spillere, du ved
 spiller legit, og gerne med høj ping (Clumsy lag 150-300 ms, lidt packet drop).
 

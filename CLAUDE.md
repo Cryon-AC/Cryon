@@ -42,7 +42,8 @@ Nye checks: `core/src/main/java/com/rajozost/anticheat/core/check/<familie>/<Fam
   5. Dokumentér i `docs/checks/<familie>.md` og opdatér `STATUS.md`.
 
 ## Trace-systemet
-- Start/stop: `/ac trace <spiller>` (samme kommando slår til og fra, kræver `anticheat.admin`).
+- Start/stop: `/ac trace <spiller>` (samme kommando slår til og fra, kræver `anticheat.admin`). For en spiller, der
+  ikke er online, arms tracen og starter ved næste join fra første pakke (fra 2026-11-18).
 - Gemmes: den normaliserede pakkestrøm for spilleren (Flying, Attack, Swing, EntityAction, Transaction, KeepAlive,
   Digging, BlockPlace, egen død (S19 status 3 / S06 helbred 0), bid på egen fiskekrog (`serverFishBite`) + hvad det holdte item gør (`traceItemUse`), inventory-pakker inkl. S2F/S30 og serverens
   spawn/move/teleport/velocity/effekt-pakker) plus et snapshot af

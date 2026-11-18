@@ -83,6 +83,8 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
     /** Main thread: the blocks written so far for each traced player. */
     private final Map<UUID, TraceBlocks> traceBlocks = new java.util.HashMap<>();
     private org.bukkit.scheduler.BukkitTask blockTask;
+    /** Lower-case names of offline players whose next join is traced from its first packet, and who asked. */
+    private final Map<String, CommandSender> armedTraces = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> debugWatchers = new ConcurrentHashMap<>(); // watched player -> watcher
     private final Map<UUID, Boolean> debugAttached = new ConcurrentHashMap<>();
 
@@ -97,6 +99,16 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         this.menu = menu;
         this.traceDir = traceDir;
         sessions.onRemove(this::closeTrace);
+        sessions.onCreate(this::startArmedTrace);
+    }
+
+    /** Network thread, before the session's first play packet: an armed trace starts here, so it holds the join. */
+    private void startArmedTrace(Session session) {
+        String name = session.user().getName();
+        CommandSender sender = name == null ? null : armedTraces.remove(name.toLowerCase(Locale.ROOT));
+        if (sender != null && !traces.containsKey(session.context().uuid())) {
+            startTrace(sender, session);
+        }
     }
 
     /** The traced player left: close the file now instead of holding it open (and unflushed) until shutdown. */
@@ -189,6 +201,18 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         }
         Player target = Bukkit.getPlayerExact(args[1]);
         Session session = target == null ? null : sessions.get(target.getUniqueId());
+        if (session == null && target == null && args[0].equalsIgnoreCase("trace")) {
+            // Not online: the trace starts with the player's next join (login teleport, chunks, first ticks).
+            String key = args[1].toLowerCase(Locale.ROOT);
+            if (armedTraces.remove(key) != null) {
+                sender.sendMessage(ChatColor.GRAY + "Trace ved join annulleret for " + args[1]);
+            } else {
+                armedTraces.put(key, sender);
+                sender.sendMessage(ChatColor.GRAY + args[1] + " er ikke online: tracen starter, når " + args[1]
+                        + " joiner. Stop den med /ac trace " + args[1] + ".");
+            }
+            return true;
+        }
         if (session == null) {
             sender.sendMessage(ChatColor.RED + "No anti-cheat session for " + args[1]);
             return true;
@@ -762,6 +786,13 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     + (stats == null ? "" : ": " + stats.summary()));
             return;
         }
+        startTrace(sender, session);
+    }
+
+    /** Any thread: opens the trace file and attaches it on the session's network thread. */
+    private void startTrace(CommandSender sender, Session session) {
+        UUID id = session.context().uuid();
+        Object channel = session.user().getChannel();
         if (!traceDir.isDirectory() && !traceDir.mkdirs()) {
             sender.sendMessage(ChatColor.RED + "Cannot create " + traceDir);
             return;
@@ -824,12 +855,20 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                 }
                 session.setTraceSink(new ConnectionEventsTee(writer, counts));
             });
-            if (blockTask == null) {
-                blockTask = Bukkit.getScheduler().runTaskTimer(plugin, this::sampleBlocks, 1L, 1L);
+            if (Bukkit.isPrimaryThread()) {
+                startBlockTask();
+            } else {
+                Bukkit.getScheduler().runTask(plugin, this::startBlockTask);
             }
             sender.sendMessage(ChatColor.GRAY + "Tracing " + session.context().name() + " to " + file.getName());
         } catch (IOException e) {
             sender.sendMessage(ChatColor.RED + "Cannot start trace: " + e.getMessage());
+        }
+    }
+
+    private void startBlockTask() {
+        if (blockTask == null) {
+            blockTask = Bukkit.getScheduler().runTaskTimer(plugin, this::sampleBlocks, 1L, 1L);
         }
     }
 
