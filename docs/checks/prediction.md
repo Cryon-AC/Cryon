@@ -87,6 +87,7 @@ is dropped with every older one.
 |---|---|---|---|---|
 | Simulated 1.8.9 client (`MovementPredictorTest`, 40 seeds x 3000 ticks: slabs, stairs, fences, cobweb, ice, soul sand, water, snow, low ceilings, knockback 1-3 ticks late, sprint hits, item use, Fast Math) | 90,144 | 73,093 | 0 | strict 5.0E-15, loose 0.41 (within its slack) |
 | Real legit traces, floor inferred from where the player stood (traces before 2026-11-17 carry no blocks) | 98 | 97 | 0 | 1.4E-14 |
+| Real legit traces with recorded blocks (5, incl. `legit-alfa-wall-corner-04`: walking in a corner between clay walls, RTT 15 ms, no jitter or loss) | 620 | 600 | 0 | 7.1E-15 |
 | All corpus traces, inferred floor | 3,509 | 3,319 | 56 | (the failures are at walls the inferred world does not have, and cheats) |
 
 Simulated cheats (10 seeds each): Speed x1.15 on the ground 5,629 failed ticks, Fly (no fall) 5,817, Step +1 block 505,
@@ -96,6 +97,11 @@ Real legit traces judged so far are few, because older traces have no blocks and
 also explained a 1.8.9 detail live data showed at once: the air acceleration uses the previous tick's sprint state.
 
 ## Known risks
+
+- Fixed 2026-11-18 (alfa 004, flagged live 14 times in 15 s): the client keeps its bounding box, so against a wall the
+  box ends exactly on the block edge, while the box rebuilt from the sent position (+- 0.3F) can end an ulp inside the
+  wall (50.69999998807908 + 0.3F = 51.00000000000001). Vanilla's offset code ignores a wall the box already overlaps,
+  so the prediction walked through it. Boxes within 1E-9 of a block now count as touching.
 
 - Traces with blocks (recorded from 2026-11-17) have not been replayed yet: the first ones decide the real-world
   numbers. Water, lava, ladders, soul sand and ice are modelled but measured only in the simulator.

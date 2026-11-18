@@ -107,3 +107,4 @@ legit-alfa-standing-downlink-lag.actrace	legit	-	alfa standing, no hits (2026-11
 legit-alfa-after-autoclicker-off.actrace	legit	-	alfa clicking by hand right after turning an autoclicker off (2026-11-17), 13 s; flagged AutoClicker live from the clicker's intervals still in the window
 legit-jumpspam-ceiling-01.actrace	legit	-	space tapped as fast as possible under a 2-block ceiling (2026-11-17, blocks recorded): 77 jumps, 57 in the first tick after landing, at most 16 of those in a row
 nojumpdelay-ceiling-01.actrace	cheat	JumpA	NoJumpDelay under the same 2-block ceiling (2026-11-17, blocks recorded, client not noted): 121 jumps, 119 in the first tick after landing, 82 in a row
+legit-alfa-wall-corner-04.actrace	legit	-	alfa walking in a corner between clay walls (2026-11-18, blocks recorded), 15 s, no hits; flagged PredictionA live: position +- 0.3F lands an ulp inside the wall

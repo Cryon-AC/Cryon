@@ -91,6 +91,27 @@ class PlayerPhysicsTest {
         assertTrue(p.onGround);
     }
 
+    /**
+     * alfa 004 (2026-11-18): the client sent z 50.69999998807908 against a wall at z 51 (its box ends exactly on 51).
+     * Rebuilt as z + 0.3F the box ends at 51.00000000000001, an ulp inside the wall, which vanilla's offset code would
+     * ignore and walk through. Same on the other side: 49.30000001192092 - 0.3F = 48.99999999999999.
+     */
+    @Test
+    void wallStopsBoxRebuiltAnUlpInsideIt() {
+        World w = new World().put(-1334, 64, 51, 82, 0).put(-1334, 65, 51, 82, 0)
+                .put(-1334, 64, 48, 159, 9).put(-1334, 65, 48, 159, 9);
+        PlayerPhysics p = standing(-1333.5943027749652D, 64, 50.69999998807908D);
+        p.motionX = 0.03429D;
+        p.yaw = -112.32F;
+        p.tick(w, 0, -1, false, false);
+        assertEquals(50.69999998807908D, p.z, 1e-9);
+        assertEquals(0.0D, p.motionZ, 0.0);
+        PlayerPhysics q = standing(-1333.6491816047287D, 64, 49.30000001192092D);
+        q.yaw = 180.0F;
+        q.tick(w, 1, 0, false, false);
+        assertEquals(49.30000001192092D, q.z, 1e-9);
+    }
+
     @Test
     void stepsUpSlabAndNotFullBlock() {
         World w = new World().put(0, 64, 2, 44, 0);

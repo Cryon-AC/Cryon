@@ -101,6 +101,10 @@ class PredictionTraceTest {
                 prediction.jumpFailures(), prediction.jumpViolations()));
         if (label.equals("legit")) {
             assertEquals(0, prediction.jumpFailures(), "JumpA failed legit " + name);
+            if (world.recorded()) {
+                // With the real blocks a legit trace has nothing to blame a miss on.
+                assertEquals(0, prediction.failures(), "PredictionA failed legit " + name);
+            }
         }
         if (expected.contains("JumpA")) {
             assertTrue(prediction.jumpViolations() > 0, "JumpA not raised on " + name);
