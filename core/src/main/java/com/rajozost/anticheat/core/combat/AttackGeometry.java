@@ -30,8 +30,25 @@ import com.rajozost.anticheat.geometry.Vec3;
  */
 public final class AttackGeometry {
 
-    /** Slack for float rounding and non-vanilla trig at reach distances (about 1 mrad at 4 blocks). Provisional. */
+    /**
+     * Slack for float rounding and non-vanilla trig at reach distances (about 1 mrad at 4 blocks), for the wall checks,
+     * which only try the vanilla look vector.
+     */
     public static final double NUMERIC_SLACK = 0.005D;
+    /**
+     * Reach/Hitbox slack. Every trig implementation is tried exactly ({@link #TRIG_VANILLA}, {@link #TRIG_FAST},
+     * {@link #TRIG_PRECISE}), the eye, the target's interpolated position and the box are the client's own doubles,
+     * so only the order of double operations in the ray test differs from {@code AxisAlignedBB.calculateIntercept}
+     * (about 1e-15 at reach distance). 1e-6 covers that with a wide margin; see docs/checks/reach-hitbox.md.
+     */
+    public static final double REACH_SLACK = 1.0e-6D;
+    public static final int TRIG_VANILLA = 0;
+    public static final int TRIG_FAST = 1;
+    public static final int TRIG_PRECISE = 2;
+    public static final int ALL_TRIG = (1 << TRIG_VANILLA) | (1 << TRIG_FAST) | (1 << TRIG_PRECISE);
+    /** Research hooks (ReachStatsTest): trig implementations tried (bit per TRIG_*) and the Reach/Hitbox slack. */
+    public static int trigModes = ALL_TRIG;
+    public static double reachSlack = REACH_SLACK;
     private static final double MAX_EXPANSION = 3.0D;
     private static final double EXPANSION_PRECISION = 1.0e-4D;
 
@@ -41,18 +58,21 @@ public final class AttackGeometry {
     private final Aabb grown = new Aabb();
     private final Vec3 look = new Vec3();
     private final float[] yaws = new float[3];
+    private final double[] lookX = new double[27];
+    private final double[] lookY = new double[27];
+    private final double[] lookZ = new double[27];
     private final float[] pitches = new float[3];
     private final double[] eyeHeights = new double[2];
 
     /**
      * Rotation-free lower bound on the distance from the attacker's eye to {@code target}'s hitbox, over both eye
-     * heights and every target candidate, including the omission slack and {@link #NUMERIC_SLACK}. Usable when the
+     * heights and every target candidate, including the omission slack and {@link #REACH_SLACK}. Usable when the
      * attack arrives, before the rotation of its tick is known: no legitimate hit can be farther than the reach limit
      * plus this.
      */
     public double minPointDistance(double eyeBaseX, double eyeBaseY, double eyeBaseZ, boolean positionExact,
                                    TrackedPlayer target) {
-        double slack = (positionExact ? 0.0D : SelfState.OMITTED_POSITION_RADIUS) + NUMERIC_SLACK;
+        double slack = (positionExact ? 0.0D : SelfState.OMITTED_POSITION_RADIUS) + reachSlack;
         double best = Double.POSITIVE_INFINITY;
         for (int c = 0; c < target.branchCount(); c++) {
             // The border grows the box, not the distance: near an edge or corner the grown box is closer than
@@ -96,7 +116,7 @@ public final class AttackGeometry {
         out.tickPitch = tickPitch;
 
         double positionSlack = positionExact ? 0.0D : SelfState.OMITTED_POSITION_RADIUS;
-        double expansion = Aabb.COLLISION_BORDER + positionSlack + NUMERIC_SLACK;
+        double expansion = Aabb.COLLISION_BORDER + positionSlack + reachSlack;
 
         int eyeCount;
         if (sneakUncertain) {
@@ -107,8 +127,7 @@ public final class AttackGeometry {
             eyeHeights[0] = sneaking ? SelfState.EYE_HEIGHT_SNEAKING : SelfState.EYE_HEIGHT;
             eyeCount = 1;
         }
-        int yawCount = rotations(prevYaw, curYaw, tickYaw, yaws);
-        int pitchCount = rotations(curPitch, prevPitch, tickPitch, pitches);
+        int lookCount = looks(prevYaw, prevPitch, curYaw, curPitch, tickYaw, tickPitch);
 
         int candidates = target.branchCount();
         out.targetCandidates = candidates;
@@ -133,38 +152,38 @@ public final class AttackGeometry {
                     out.minPointDistance = Math.max(0.0D, point);
                 }
 
-                for (int y = 0; y < yawCount; y++) {
-                    for (int p = 0; p < pitchCount; p++) {
-                        LookVector.vanilla(yaws[y], pitches[p], look);
-                        double d = Intersections.rayEntryDistance(ex, ey, ez, look.x, look.y, look.z, box);
-                        out.combinations++;
-                        if (d < out.minRayDistance) {
-                            out.minRayDistance = d;
+                for (int l = 0; l < lookCount; l++) {
+                    double lx = lookX[l];
+                    double ly = lookY[l];
+                    double lz = lookZ[l];
+                    double d = Intersections.rayEntryDistance(ex, ey, ez, lx, ly, lz, box);
+                    out.combinations++;
+                    if (d < out.minRayDistance) {
+                        out.minRayDistance = d;
+                    }
+                    if (l == 0 && d < out.vanillaRayDistance) {
+                        out.vanillaRayDistance = d;
+                    }
+                    if (d <= reachLimit) {
+                        bestReachExpansion = 0.0D;
+                    } else if (bestReachExpansion != 0.0D) {
+                        double need = Intersections.requiredExpansionWithin(ex, ey, ez, lx, ly, lz,
+                                box, reachLimit, MAX_EXPANSION, EXPANSION_PRECISION, scratch);
+                        if (need < bestReachExpansion) {
+                            bestReachExpansion = need;
                         }
-                        if (y == 0 && p == 0 && d < out.vanillaRayDistance) {
-                            out.vanillaRayDistance = d;
+                    }
+                    if (d == Intersections.MISS) {
+                        if (bestExpansion == 0.0D) {
+                            continue;
                         }
-                        if (d <= reachLimit) {
-                            bestReachExpansion = 0.0D;
-                        } else if (bestReachExpansion != 0.0D) {
-                            double need = Intersections.requiredExpansionWithin(ex, ey, ez, look.x, look.y, look.z,
-                                    box, reachLimit, MAX_EXPANSION, EXPANSION_PRECISION, scratch);
-                            if (need < bestReachExpansion) {
-                                bestReachExpansion = need;
-                            }
+                        double need = Intersections.requiredExpansion(ex, ey, ez, lx, ly, lz,
+                                box, MAX_EXPANSION, EXPANSION_PRECISION, scratch);
+                        if (need < bestExpansion) {
+                            bestExpansion = need;
                         }
-                        if (d == Intersections.MISS) {
-                            if (bestExpansion == 0.0D) {
-                                continue;
-                            }
-                            double need = Intersections.requiredExpansion(ex, ey, ez, look.x, look.y, look.z,
-                                    box, MAX_EXPANSION, EXPANSION_PRECISION, scratch);
-                            if (need < bestExpansion) {
-                                bestExpansion = need;
-                            }
-                        } else {
-                            bestExpansion = 0.0D;
-                        }
+                    } else {
+                        bestExpansion = 0.0D;
                     }
                 }
             }
@@ -185,33 +204,70 @@ public final class AttackGeometry {
     }
 
     /**
+     * Fills {@link #lookX}/{@link #lookY}/{@link #lookZ} with every distinct look vector the client may have aimed
+     * with: each yaw candidate (previous, current, previous tick-ending) with each pitch candidate (current, previous,
+     * previous tick-ending), each through every trig implementation in {@link #trigModes}. Entry 0 is the strict
+     * vanilla one (previous yaw, current pitch, vanilla table). Returns how many.
+     */
+    private int looks(float prevYaw, float prevPitch, float curYaw, float curPitch, float tickYaw, float tickPitch) {
+        int yawCount = rotations(prevYaw, curYaw, tickYaw, yaws);
+        int pitchCount = rotations(curPitch, prevPitch, tickPitch, pitches);
+        int modes = trigModes;
+        int n = 0;
+        for (int y = 0; y < yawCount; y++) {
+            for (int p = 0; p < pitchCount; p++) {
+                for (int m = 0; m < 3; m++) {
+                    if ((modes & (1 << m)) == 0 && !(y == 0 && p == 0 && m == 0)) {
+                        continue;
+                    }
+                    if (m == TRIG_VANILLA) {
+                        LookVector.vanilla(yaws[y], pitches[p], look);
+                    } else if (m == TRIG_FAST) {
+                        LookVector.fastMath(yaws[y], pitches[p], look);
+                    } else {
+                        LookVector.precise(yaws[y], pitches[p], look);
+                    }
+                    boolean seen = false;
+                    for (int k = 0; k < n && !seen; k++) {
+                        seen = lookX[k] == look.x && lookY[k] == look.y && lookZ[k] == look.z;
+                    }
+                    if (!seen) {
+                        lookX[n] = look.x;
+                        lookY[n] = look.y;
+                        lookZ[n] = look.z;
+                        n++;
+                    }
+                }
+            }
+        }
+        return n;
+    }
+
+    /**
      * The shortest legitimate ray entry distance (same eyes and rotations as {@link #evaluate}) to the boxes of the
      * given points (x, y, z, radius, see {@link TrackedPlayer#freshView}), each grown by the collision border, the
-     * position slack, {@link #NUMERIC_SLACK} and its radius. {@link Intersections#MISS} when no ray touches any.
+     * position slack, {@link #REACH_SLACK} and its radius. {@link Intersections#MISS} when no ray touches any.
      */
     public double rayDistanceToPoints(double eyeBaseX, double eyeBaseY, double eyeBaseZ, boolean positionExact,
                                       boolean sneaking, boolean sneakUncertain,
                                       float prevYaw, float prevPitch, float curYaw, float curPitch,
                                       float tickYaw, float tickPitch, double[] points, int offset, int count) {
         double expansion = Aabb.COLLISION_BORDER + (positionExact ? 0.0D : SelfState.OMITTED_POSITION_RADIUS)
-                + NUMERIC_SLACK;
-        int yawCount = rotations(prevYaw, curYaw, tickYaw, yaws);
-        int pitchCount = rotations(curPitch, prevPitch, tickPitch, pitches);
+                + reachSlack;
+        int lookCount = looks(prevYaw, prevPitch, curYaw, curPitch, tickYaw, tickPitch);
         double best = Intersections.MISS;
         for (int e = 0; e < (sneakUncertain ? 2 : 1); e++) {
             double eyeHeight = sneakUncertain ? (e == 0 ? SelfState.EYE_HEIGHT : SelfState.EYE_HEIGHT_SNEAKING)
                     : (sneaking ? SelfState.EYE_HEIGHT_SNEAKING : SelfState.EYE_HEIGHT);
             double ey = eyeBaseY + eyeHeight;
-            for (int y = 0; y < yawCount; y++) {
-                for (int p = 0; p < pitchCount; p++) {
-                    LookVector.vanilla(yaws[y], pitches[p], look);
-                    for (int i = 0; i < count; i++) {
-                        int o = offset + 4 * i;
-                        box.setPlayer(points[o], points[o + 1], points[o + 2]).expand(expansion + points[o + 3]);
-                        double d = Intersections.rayEntryDistance(eyeBaseX, ey, eyeBaseZ, look.x, look.y, look.z, box);
-                        if (d < best) {
-                            best = d;
-                        }
+            for (int l = 0; l < lookCount; l++) {
+                for (int i = 0; i < count; i++) {
+                    int o = offset + 4 * i;
+                    box.setPlayer(points[o], points[o + 1], points[o + 2]).expand(expansion + points[o + 3]);
+                    double d = Intersections.rayEntryDistance(eyeBaseX, ey, eyeBaseZ, lookX[l], lookY[l], lookZ[l],
+                            box);
+                    if (d < best) {
+                        best = d;
                     }
                 }
             }
@@ -222,7 +278,7 @@ public final class AttackGeometry {
     /** Nearest point of the boxes of the given points from either eye height (as {@link #minPointDistance}). */
     public double pointDistanceToPoints(double eyeBaseX, double eyeBaseY, double eyeBaseZ, boolean positionExact,
                                         double[] points, int offset, int count) {
-        double slack = (positionExact ? 0.0D : SelfState.OMITTED_POSITION_RADIUS) + NUMERIC_SLACK;
+        double slack = (positionExact ? 0.0D : SelfState.OMITTED_POSITION_RADIUS) + reachSlack;
         double best = Double.POSITIVE_INFINITY;
         for (int i = 0; i < count; i++) {
             int o = offset + 4 * i;

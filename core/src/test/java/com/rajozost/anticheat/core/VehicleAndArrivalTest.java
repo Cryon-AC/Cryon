@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core;
 
+import com.rajozost.anticheat.core.combat.AttackGeometry;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import org.junit.jupiter.api.Test;
 
@@ -53,7 +54,7 @@ class VehicleAndArrivalTest {
     void farHitIsImpossibleAtArrival() {
         // Box half width 0.3 + border 0.1: the nearest point of a target 5 blocks away is 4.6 away.
         double excess = attackAt(5.0);
-        assertEquals(5.0 - 0.4 - 3.0 - 0.005, excess, 1e-6);
+        assertEquals(5.0 - 0.4 - 3.0 - AttackGeometry.REACH_SLACK, excess, 1e-6);
     }
 
     @Test

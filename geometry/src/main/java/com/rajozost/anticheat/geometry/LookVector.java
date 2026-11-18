@@ -7,8 +7,9 @@ package com.rajozost.anticheat.geometry;
 public final class LookVector {
 
     /**
-     * Angular slack used to cover trig implementations other than the vanilla table (OptiFine Fast Math). Half a step
-     * of a 4096-entry table is about 7.7e-4 rad; this is rounded up. Provisional until measured against OptiFine.
+     * Angular slack for checks that do not try every trig implementation (WallA). Note: {@link #fastMath} can differ
+     * from exact trig by up to 3.2e-3 rad (its table truncates toward zero, LookVectorTest), more than this. Reach and
+     * Hitbox therefore try {@link #vanilla}, {@link #fastMath} and {@link #precise} exactly instead.
      */
     public static final double FAST_MATH_TOLERANCE_RAD = 1.0e-3;
 
@@ -23,6 +24,29 @@ public final class LookVector {
         float f1 = VanillaMath.sin(-yaw * DEG_TO_RAD - (float) Math.PI);
         float f2 = -VanillaMath.cos(-pitch * DEG_TO_RAD);
         float f3 = VanillaMath.sin(-pitch * DEG_TO_RAD);
+        return out.set((double) (f1 * f2), (double) f3, (double) (f * f2));
+    }
+
+    /** The same with OptiFine's "Fast Math" table ({@link FastMath}; also Lunar, Badlion and BetterFps' Riven table). */
+    public static Vec3 fastMath(float yaw, float pitch, Vec3 out) {
+        float f = FastMath.cos(-yaw * DEG_TO_RAD - (float) Math.PI);
+        float f1 = FastMath.sin(-yaw * DEG_TO_RAD - (float) Math.PI);
+        float f2 = -FastMath.cos(-pitch * DEG_TO_RAD);
+        float f3 = FastMath.sin(-pitch * DEG_TO_RAD);
+        return out.set((double) (f1 * f2), (double) f3, (double) (f * f2));
+    }
+
+    /**
+     * The same float formula with {@link Math} sine and cosine rounded to float: mods that replace the table with an
+     * accurate sine (BetterFps "java"/"taylors"). Every other accurate implementation lies within float rounding of it.
+     */
+    public static Vec3 precise(float yaw, float pitch, Vec3 out) {
+        float yawRad = -yaw * DEG_TO_RAD - (float) Math.PI;
+        float pitchRad = -pitch * DEG_TO_RAD;
+        float f = (float) Math.cos(yawRad);
+        float f1 = (float) Math.sin(yawRad);
+        float f2 = -(float) Math.cos(pitchRad);
+        float f3 = (float) Math.sin(pitchRad);
         return out.set((double) (f1 * f2), (double) f3, (double) (f * f2));
     }
 

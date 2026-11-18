@@ -1,4 +1,4 @@
-package com.rajozost.anticheat.core.movement;
+package com.rajozost.anticheat.geometry;
 
 /**
  * OptiFine's "Fast Math" sine for 1.8 clients (also used by Lunar and Badlion): a 4096-entry table indexed by a
@@ -7,7 +7,7 @@ package com.rajozost.anticheat.core.movement;
  * <p>Table and lookups after GrimAC's {@code LegacyFastMath} (https://github.com/GrimAnticheat/Grim, GPL-3.0), which
  * reproduces OptiFine's 1.8 {@code MathHelper}.
  */
-final class FastMath {
+public final class FastMath {
 
     private static final float[] SIN_TABLE_FAST = new float[4096];
 
@@ -23,11 +23,11 @@ final class FastMath {
     private FastMath() {
     }
 
-    static float sin(float f) {
+    public static float sin(float f) {
         return SIN_TABLE_FAST[(int) (f * 651.8986F) & 4095];
     }
 
-    static float cos(float f) {
+    public static float cos(float f) {
         return SIN_TABLE_FAST[(int) ((f + ((float) Math.PI / 2.0F)) * 651.8986F) & 4095];
     }
 }

@@ -12,7 +12,7 @@ legit-traces i corpus. *Mangler traces* = kun unit tests/simulator, eller cheat-
 
 | Check | PR | Kode | Test | Note |
 |---|---|---|---|---|
-| ReachA | #2, #16 | Merged | Testet | Vape/Drip reach-traces flagger. |
+| ReachA | #2, #16, (denne PR) | Merged / PR | Testet | Vape/Drip reach-traces flagger. Lag-kompenseret via transactions (grene pr. vindue). Fra 2026-11-18: alle trig-varianter (vanilla, Fast Math, præcis) prøves eksakt, slack 0,005 -> 1E-6; legit max 2,9967, 0 legit-fejl. |
 | ReachB | #2, #16 | Merged | Testet | |
 | HitboxA | #2 | Merged | Testet | Fanger også Vape KillAura (lav vinkel, væg). |
 | HitboxB | #87 | Merged | Testet | Lav Hitboxes-værdi (Vape 0.07: 32 flag, før 34 ReachA-fejl). 1 cheat-trace. |

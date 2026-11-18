@@ -5,8 +5,7 @@ package com.rajozost.anticheat.geometry;
  * indexed by {@code (int)(angle * 10430.378F)}. Using the table instead of {@link Math#sin} matters because the
  * client's look vector is built from these values, and the error of the table is not negligible at reach distance.
  *
- * <p>OptiFine's "Fast Math" option replaces the table with a coarser one. That variant is not modelled here; callers
- * cover it with an angular tolerance (see {@link LookVector#FAST_MATH_TOLERANCE_RAD}).
+ * <p>OptiFine's "Fast Math" option replaces the table with a coarser one: {@link FastMath}.
  */
 public final class VanillaMath {
 

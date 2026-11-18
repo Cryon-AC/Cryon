@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.movement;
 
+import com.rajozost.anticheat.geometry.FastMath;
 import com.rajozost.anticheat.geometry.VanillaMath;
 
 /**

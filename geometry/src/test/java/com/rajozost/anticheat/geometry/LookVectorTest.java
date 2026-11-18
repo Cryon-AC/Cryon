@@ -37,4 +37,38 @@ class LookVectorTest {
         }
         assertTrue(worst < LookVector.FAST_MATH_TOLERANCE_RAD, "worst angular error " + worst);
     }
+
+    @Test
+    void everyTrigVariantIsAUnitVectorNearTheExactOneAndFastMathDiffers() {
+        Random random = new Random(7);
+        Vec3 exact = new Vec3();
+        Vec3 v = new Vec3();
+        int fastDiffers = 0;
+        double worstFast = 0;
+        double worstPrecise = 0;
+        for (int i = 0; i < 100_000; i++) {
+            float yaw = (random.nextFloat() - 0.5F) * 2000F;
+            float pitch = (random.nextFloat() - 0.5F) * 180F;
+            LookVector.exact(yaw, pitch, exact);
+            LookVector.vanilla(yaw, pitch, v);
+            double vx = v.x;
+            LookVector.fastMath(yaw, pitch, v);
+            if (v.x != vx) {
+                fastDiffers++;
+            }
+            worstFast = Math.max(worstFast, angle(v, exact));
+            LookVector.precise(yaw, pitch, v);
+            worstPrecise = Math.max(worstPrecise, angle(v, exact));
+        }
+        // OptiFine's 4096 table truncates toward zero, so a negative angle is off by up to a full step (1.5e-3 rad) per
+        // angle, about 3.2e-3 rad together: more than the old 0.005-block slack covered at 3 blocks. Float formula: ulps.
+        assertTrue(worstFast < 4e-3, "fast math " + worstFast);
+        assertTrue(worstPrecise < 1e-5, "precise " + worstPrecise);
+        assertTrue(fastDiffers > 90_000, "fast math is a different table: " + fastDiffers);
+    }
+
+    private static double angle(Vec3 a, Vec3 b) {
+        double dot = Math.min(1.0, (a.x * b.x + a.y * b.y + a.z * b.z) / (a.length() * b.length()));
+        return Math.acos(dot);
+    }
 }

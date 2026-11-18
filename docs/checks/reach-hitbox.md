@@ -47,6 +47,30 @@ rarely passes 3.0) is reported as HitboxB instead of ReachA; it is still flagged
 reported as ReachA once a nearest-point hit occurs. HitboxB has the same false-positive exposure as ReachA had for
 these hits (same model, same favourable interpretation), so no new legitimate failures are possible.
 
+## Lag compensation and exact look vectors (2026-11-18)
+
+The target is lag-compensated by transactions, not by time: the server writes an own transaction at the start of
+each tick and one right after every entity packet to the player (`OutboundBridge.schedulePostTransaction`). Each
+entity update carries the last transaction written before it. When the client ends a tick having answered
+transaction `A`, updates before `A` are certainly applied, updates after `A+1` certainly not, and the ones in between
+may or may not be; `TrackedPlayer` keeps each possibility as a branch and runs the client's 3-step interpolation on
+each, so the hit is judged against every position the attacker's client could have shown (merged branches carry a
+radius). This was already in place; same idea as Grim, own implementation.
+
+What changed: the look vector. Before, only the vanilla sine table was tried, and 0.005 blocks of slack covered other
+trig (OptiFine Fast Math). Now every legit look vector is tried exactly: the vanilla table, OptiFine's Fast Math table
+(also Lunar, Badlion, BetterFps' Riven table; `geometry/FastMath`) and an accurate sine rounded to float (BetterFps
+java/taylors), each for every yaw/pitch candidate. The eye, the target's interpolated position and the box are the
+client's own doubles, so the slack (`AttackGeometry.REACH_SLACK`) is now 1e-6 instead of 0.005. Fast Math turned out
+to differ from exact trig by up to 3.2e-3 rad (the table truncates toward zero), about 0.01 blocks at reach: more
+than the old slack covered, so the old model could in principle fail a Fast Math player at an edge; the new one
+cannot.
+
+Measured (`ReachStatsTest`, all 145 project traces + corpus): legit max ray 2.9967 (before 2.9915), still 0 legit
+failures on all 14 legit traces with attacks (low ping, 75-340 ms lag, packet loss, 25 min at 200 ms). Each trig
+variant alone also gives 0 legit failures (max 2.9975). Cheat traces gain failures: Vape Reach 3.25 lag75 ReachA
+27 -> 30, Vape KillAura lowangle 180ms HitboxA 245 -> 255, KillAura 360 HitboxA 513 -> 516, lowangle 16ms 118 -> 121.
+
 ## Alerts, buffer and confirmation
 
 Every failed attack is reported: a chat alert to staff with `anticheat.alerts` (orange check name) and a line in
@@ -92,6 +116,7 @@ ReachA 0 / 0, ReachB 0 / 0, HitboxA 1 / 0, HitboxB 34 / 32, first confirmed at a
 HitboxB; current per-trace numbers are printed by `CorpusTest`.
 
 Legit maxima: favourable ray 2.992, nearest point 2.970, required expansion 0, reach expansion 0 (2026-10-25, all 13 legit corpus traces).
+Since the exact look vectors (2026-11-18): favourable ray 2.9967, nearest point 2.9923, 0 legit failures (14 legit traces with attacks).
 
 ## Limitations
 
