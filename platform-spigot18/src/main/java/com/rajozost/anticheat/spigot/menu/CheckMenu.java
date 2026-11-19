@@ -624,10 +624,13 @@ public final class CheckMenu implements Listener {
             } else {
                 boolean on = checks.punishments().mitigate(type);
                 inv.setItem(36 + columns[i], glow(button(Material.INK_SACK, on ? 10 : 8,
-                        kind == Punishments.Kind.HITS ? "Annullér slag" : "Setback",
+                        kind == Punishments.Kind.HITS ? "Annullér slag"
+                                : kind == Punishments.Kind.FALL_DAMAGE ? "Giv faldskade" : "Setback",
                         kind == Punishments.Kind.HITS ? "Ved bekræftet snyd droppes spillerens slag i "
-                                + checks.cancelHitsMillis() + " ms." : "Ved bekræftet snyd sættes spilleren"
-                                + " tilbage til sidste sikre position.",
+                                + checks.cancelHitsMillis() + " ms."
+                                : kind == Punishments.Kind.FALL_DAMAGE ? "Et fald med NoFall giver den faldskade,"
+                                + " 1.8.9 ville give for det rigtige fald, når fysikmotoren ser landingen."
+                                : "Ved bekræftet snyd sættes spilleren tilbage til sidste sikre position.",
                         "Klik for at slå " + (on ? "fra" : "til"), stat("Status", onOff(on)),
                         ChatColor.DARK_GRAY + type.id()), on));
             }

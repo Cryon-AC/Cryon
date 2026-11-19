@@ -17,6 +17,11 @@ public final class Punishments {
         HITS,
         /** The player is set back to the last position no movement check failed at. */
         SETBACK,
+        /**
+         * The fall damage a NoFall hid is dealt at the landing the prediction proves (GroundSpoofA), by the server
+         * itself through the player's fall distance.
+         */
+        FALL_DAMAGE,
         /** No mitigation (the advantage cannot be undone after the fact). */
         NONE
     }
@@ -37,6 +42,8 @@ public final class Punishments {
 
     public static Kind kind(CheckType type) {
         switch (type) {
+            case GROUNDSPOOF_A:
+                return Kind.FALL_DAMAGE;
             case TIMER_A:
             case SPEED_A:
             case SPEED_B:
@@ -48,7 +55,6 @@ public final class Punishments {
             case PHASE_A:
             case PHASE_B:
             case PREDICTION_A:
-            case GROUNDSPOOF_A:
             case NOSLOW_A:
             case INVENTORY_WALK_A:
             case BLINK_A:

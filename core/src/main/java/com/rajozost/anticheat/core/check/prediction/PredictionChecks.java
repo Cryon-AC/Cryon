@@ -379,8 +379,10 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             if (jumpSettings.enabled) {
                 jumpTick(jumpSettings);
             }
-            if (ground && !mayFly) {
-                groundTick(groundA, groundB);
+            if (ground && mayFly) {
+                resetFall();
+            } else if (ground) {
+                groundTick(world, groundA, groundB);
             }
             if (!s.enabled || mayFly || !predictor.judged()) {
                 continue;
@@ -445,19 +447,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         return t.onGround ? GROUND_CLAIMED : AIR_CLAIMED;
     }
 
-    private void groundTick(CheckSettings a, CheckSettings b) {
+    private void groundTick(PredictionWorld world, CheckSettings a, CheckSettings b) {
         MovementPredictor.Tick t = tick;
-        if (t.unknown || t.reset) {
-            groundFall = 0.0D;
-            groundFallY = Double.NaN;
-        } else if (t.exact) {
-            if (predictor.judged() && predictor.predictedOnGround()) {
-                groundFall = 0.0D;
-            } else if (t.y < groundFallY) {
-                groundFall += groundFallY - t.y;
-            }
-            groundFallY = t.y;
-        }
+        fallTick(world, t);
         if (!predictor.judged() || !predictor.strict() || !t.exact || predictor.offset() > predictor.tolerance()) {
             return;
         }
@@ -470,8 +462,11 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             groundBufferB = Math.max(0.0D, groundBufferB - b.decay);
             return;
         }
-        double fall = groundFall;
+        double fall = trueFall;
         boolean typeA = verdict == GROUND_CLAIMED;
+        if (typeA) {
+            spoofedFall = true;
+        }
         double buffer = Math.min(2.0D * s.threshold, (typeA ? groundBufferA : groundBufferB) + GROUND_WEIGHT);
         boolean confirmed = buffer >= s.threshold;
         long n;
@@ -615,9 +610,103 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private int groundViolationsB;
     private double groundBufferA;
     private double groundBufferB;
-    /** Blocks the prediction has the player falling since it last stood (for the alert). */
-    private double groundFall;
-    private double groundFallY = Double.NaN;
+    /** Fall distance as 1.8.9 counts it from the prediction's on-ground (the truth). */
+    private float trueFall;
+    /** Fall distance as the server counts it from the client's on-ground. */
+    private float serverFall;
+    /** Fall damage the server dealt during this fall (at the client's on-ground claims). */
+    private int serverDealt;
+    /** GroundSpoofA failed during this fall: the landing owes the damage the claims hid. */
+    private boolean spoofedFall;
+    private double fallY = Double.NaN;
+    private volatile FallDebt fallDebt;
+
+    /**
+     * Receives the fall damage a NoFall hid (main thread, at the predicted landing): {@code damage} hearts x2 as 1.8.9
+     * computes it from the real fall, minus what the server dealt at the client's false claims.
+     */
+    public interface FallDebt {
+        void owe(int damage, float fallen, int jumpBoost);
+    }
+
+    public void setFallDebt(FallDebt debt) {
+        this.fallDebt = debt;
+    }
+
+    /** 1.8.9 {@code EntityLivingBase.fall}: {@code ceil(distance - 3 - jump boost level)}. */
+    static int fallDamage(float distance, int jumpBoost) {
+        return Math.max(0, (int) Math.ceil(distance - 3.0F - (float) jumpBoost));
+    }
+
+    private void resetFall() {
+        trueFall = 0.0F;
+        serverFall = 0.0F;
+        serverDealt = 0;
+        spoofedFall = false;
+        fallY = Double.NaN;
+    }
+
+    /**
+     * Follows the fall twice: as the server counts it (the client's on-ground: a claim deals {@link #fallDamage} and
+     * clears it, a move down adds) and as it really is (the prediction's on-ground). At the predicted landing of a
+     * fall with a GroundSpoofA failure, the difference is owed ({@link FallDebt}). Slime without sneaking cancels it as
+     * in 1.8.9 {@code BlockSlime.onFallenUpon}; water, lava, cobweb and ladders clear the fall on both sides.
+     */
+    private void fallTick(PredictionWorld world, MovementPredictor.Tick t) {
+        if (t.unknown || t.reset || !predictor.followed()) {
+            resetFall();
+            return;
+        }
+        double y = t.exact ? t.y : predictor.predictedY();
+        float dy = Double.isNaN(fallY) ? 0.0F : (float) (y - fallY);
+        fallY = y;
+        if (t.onGround) {
+            serverDealt += fallDamage(serverFall, t.jumpBoost);
+            serverFall = 0.0F;
+        } else if (dy < 0.0F) {
+            serverFall -= dy;
+        }
+        if (predictor.predictedFallReset()) {
+            trueFall = 0.0F;
+            serverFall = 0.0F;
+            serverDealt = 0;
+            spoofedFall = false;
+            return;
+        }
+        if (!predictor.predictedOnGround()) {
+            if (dy < 0.0F) {
+                trueFall -= dy;
+            }
+            return;
+        }
+        if (spoofedFall) {
+            int owed = fallDamage(trueFall, t.jumpBoost) - serverDealt;
+            double x = t.exact ? t.x : predictor.predictedX();
+            double z = t.exact ? t.z : predictor.predictedZ();
+            int under = world.state((int) Math.floor(x), (int) Math.floor(y - 0.2D), (int) Math.floor(z));
+            if ((under >>> 4) == SLIME_BLOCK && !t.sneaking) {
+                owed = 0;
+            }
+            FallDebt debt = fallDebt;
+            if (owed > 0) {
+                owedDamage += owed;
+                if (debt != null) {
+                    debt.owe(owed, trueFall, t.jumpBoost);
+                }
+            }
+        }
+        trueFall = 0.0F;
+        serverDealt = 0;
+        spoofedFall = false;
+    }
+
+    private static final int SLIME_BLOCK = 165;
+    private long owedDamage;
+
+    /** Fall damage (half hearts) GroundSpoofA landings owed in total. */
+    public long owedDamage() {
+        return owedDamage;
+    }
 
     /** Drops the velocity the prediction applied and every older one. */
     private void consumeVelocity() {

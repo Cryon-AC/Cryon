@@ -35,6 +35,28 @@ Buffer: a failure adds 2, a judged tick takes `decay` (0.002) off, threshold 2.5
 1000 judged ticks confirms. The alert shows the position, the predicted motionY, how far the engine has the player
 falling and how far the closest input with the reported flag ends.
 
+## Fall damage owed (`mitigate`, off by default)
+
+Flagging NoFall does not undo it. With `mitigate` on (menu: "Giv faldskade"), a fall in which GroundSpoofA failed
+owes its damage at the landing the prediction proves:
+
+- The fall is followed twice, as 1.8.9 `Entity.updateFallState` does: a move down adds to the fall distance (in
+  float), an on-ground tick deals `ceil(distance - 3 - Jump Boost level)` and clears it; the landing tick's own move is
+  not added. Once with the client's on-ground (what the server dealt at the false claims), once with the prediction's
+  (the real fall). Water, lava, cobweb and ladders clear both.
+- At the predicted landing: owed = real damage - what the server dealt. Landing on slime without sneaking owes
+  nothing (`BlockSlime.onFallenUpon`).
+- The plugin sets the player's fall distance to `owed + 3 + Jump Boost level` (never lowering it). The server deals it
+  itself on the next on-ground packet, so every vanilla rule applies: Feather Falling, Protection, the `FALL` damage
+  event other plugins see, creative/invulnerable.
+
+Measured (`NoFallDebtTest`, 20-block pillar): legit walk-off 0 failures, 0 owed. NoFall on every falling tick: owed 16
+(`ceil(18.77 - 3)`; 1.8.9 counts 18.77 of the 20 blocks). One claim per fall: the claim's part was dealt by the server,
+the debt is the rest. Slime floor: 0 owed.
+
+Not covered: a fall with no strictly judged spoof (e.g. NoFall only in ticks PredictionA cannot judge) owes nothing;
+FlyB still flags ground claimed over air there.
+
 ## Measured (2026-11-19)
 
 - **Simulated legit client** (`MovementPredictorTest`, 40 seeds x 3000 ticks, arena with slabs, stairs, fences, web,

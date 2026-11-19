@@ -570,6 +570,16 @@ public final class MovementPredictor {
         return predictedX;
     }
 
+    /** True if the last tick was predicted (the state is followed); the predicted values below are this tick's. */
+    public boolean followed() {
+        return known;
+    }
+
+    /** The closest prediction ends in water, lava, cobweb or on a ladder: 1.8.9 clears (or caps) the fall there. */
+    public boolean predictedFallReset() {
+        return best.inWater || best.inLava || best.inWeb || best.onLadder;
+    }
+
     /** Vertical motion after the closest prediction's move. */
     public double predictedMotionY() {
         return best.motionY;

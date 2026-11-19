@@ -811,7 +811,9 @@ checks:
   # (NoFall spoof, the server never counts the fall). B: in the air claimed on the ground (NoGround, ground-spoof
   # criticals). A failure adds 2, a judged tick takes `decay` off: the second failure confirms. `margin`: blocks a tick
   # with the client's on-ground may end from the sent position and still pass. Not judged while flying, near other
-  # players/mobs or unknown blocks. New checks: alerts only. See docs/checks/groundspoof.md.
+  # players/mobs or unknown blocks. New checks: alerts only. GroundSpoofA `mitigate` (menu "Giv faldskade"): a fall
+  # with a failure deals the damage of the real fall at the landing the prediction proves (the server's own fall
+  # damage, so Feather Falling applies). See docs/checks/groundspoof.md.
   GroundSpoofA:  # claimed ground in the air (NoFall)
     enabled: true
     alerts: true

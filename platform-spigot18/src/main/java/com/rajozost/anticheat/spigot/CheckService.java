@@ -992,6 +992,23 @@ public final class CheckService implements ViolationSink {
         // Every tick predicted with the 1.8.9 movement code on the main thread by WallService, against the server's
         // blocks; the network thread only records the tick's facts.
         PredictionChecks prediction = new PredictionChecks(this::config, sink);
+        // NoFall: a fall with a GroundSpoofA failure owes the damage 1.8.9 deals for the real fall, at the predicted
+        // landing (main thread, from WallService's drain). Given as fall distance, so the server deals it itself on the
+        // next on-ground packet with every vanilla rule (Feather Falling, Jump Boost, slime, the FALL damage event).
+        UUID owner = session.context().uuid();
+        prediction.setFallDebt((damage, fallen, jumpBoost) -> {
+            if (!punishments.mitigate(CheckType.GROUNDSPOOF_A)) {
+                return;
+            }
+            Player player = Bukkit.getPlayer(owner);
+            if (player == null || !player.isOnline()) {
+                return;
+            }
+            float distance = damage + 3.0F + jumpBoost;
+            if (player.getFallDistance() < distance) {
+                player.setFallDistance(distance);
+            }
+        });
         session.setPredictionChecks(prediction);
         session.context().addTickListener(prediction);
         session.context().addMotionListener(prediction);
