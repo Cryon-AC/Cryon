@@ -103,6 +103,19 @@ checks:
     mitigate: true
     ban-vl: 0
     ban-weight: 0
+  # KillAuraF: a turn of 15+ degrees in one tick that ends within 0.15 degrees of a player's centre, stops (at most 1
+  # degree) in the next tick, with an attack in one of the two: an aura snapping onto its target. A mouse flick that
+  # big is spread over several ticks and ends degrees off. margin narrows the 0.15 degree window. New check: log and
+  # alert only (ban-vl 0). See docs/checks/killaura.md.
+  KillAuraF:  # snapped onto a player in one tick
+    enabled: true
+    alerts: true
+    threshold: 3.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: true
+    ban-vl: 0
+    ban-weight: 0
   # Wall checks (see docs/checks/wall.md) judge every attack they can.
   WallA:  # attack through a solid wall: every line of sight to the target crosses full blocks (glass and leaves too)
     enabled: true

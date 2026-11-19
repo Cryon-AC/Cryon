@@ -153,6 +153,11 @@ public final class CheckConfig {
     public static final CheckSettings WTAP_A_SETTINGS = new CheckSettings(true, true, 2.5D, 1.0D, 0.0D);
 
     /** BlockHitA: one per episode, decay per tick (0.04 a second), the third within about 25 s confirmed. */
+    /**
+     * KillAuraF: a failure weighs 2, so a second snap within 10 judged turns is confirmed; margin narrows the 0.15 degree
+     * landing window.
+     */
+    public static final CheckSettings KILLAURA_F_SETTINGS = new CheckSettings(true, true, 3.5D, 0.05D, 0.0D);
     public static final CheckSettings BLOCKHIT_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.002D, 0.0D);
 
     private final Map<CheckType, CheckSettings> settings;
@@ -242,6 +247,8 @@ public final class CheckConfig {
                 return WTAP_A_SETTINGS;
             case BLOCKHIT_A:
                 return BLOCKHIT_A_SETTINGS;
+            case KILLAURA_F:
+                return KILLAURA_F_SETTINGS;
             default:
                 return DEFAULT_SETTINGS;
         }

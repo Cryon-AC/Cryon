@@ -1265,6 +1265,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.KILLAURA_B, "To mål angrebet i samme tick.");
         CHECK_TEXT.put(CheckType.KILLAURA_D, "Kamp-rotation, der ikke er lavet af en mus.");
         CHECK_TEXT.put(CheckType.KILLAURA_E, "Slog mens sværdet blokerede (AutoBlock) eller i samme tick som en blokering.");
+        CHECK_TEXT.put(CheckType.KILLAURA_F, "Drejede 15+ grader på ét tick præcis ind på en spiller og stoppede (aura-snap).");
         CHECK_TEXT.put(CheckType.WALL_A, "Angreb gennem en solid væg.");
         CHECK_TEXT.put(CheckType.WALL_B, "Angreb gennem en anden spiller.");
         CHECK_TEXT.put(CheckType.WALL_C, "Sigtet gennem en solid væg, selv om en lille del af målet kunne ses.");

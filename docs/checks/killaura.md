@@ -1,4 +1,4 @@
-# KillAuraA, KillAuraB, KillAuraD, KillAuraE
+# KillAuraA, KillAuraB, KillAuraD, KillAuraE, KillAuraF
 
 Kill aura picks targets and attacks them for the player: any player in range or chosen ones, several at once, through
 walls, without looking at them. Hits through walls are WallA's job (`docs/checks/wall.md`). Each check below judges one
@@ -13,6 +13,7 @@ only).
 | KillAuraB | two different players are attacked in one client tick | client tick with attacks | 1 |
 | KillAuraD | a stretch of a fight holds rotations that are not whole mouse steps of the player's own sensitivity, while the movement around it is | combat rotation (a failed stretch counts once) | mean offset, in steps |
 | KillAuraE | an attack while an item is in use, in the tick of a release, or after an item use in its tick (AutoBlock) | attack | 1 |
+| KillAuraF | a yaw turn of 15+ degrees in one tick ends within 0.15 degrees of a player's centre, the next tick turns at most 1 degree, and one of the two ticks has an attack (aura snap) | turn of 15+ degrees with a player 1-6 blocks away | 1 |
 
 KillAuraC (aim geometry) is not built: it overlaps HitboxA and does not separate the KillAura traces from the Hitboxes
 2x trace. That trace misses by up to 1.48 blocks of expansion and up to 135 degrees at 1.5-2 blocks, so aim geometry
@@ -20,7 +21,8 @@ only separates 8% of the aura attacks (more than 45 degrees off at 2 blocks or m
 is HitboxA's job (`docs/checks/reach-hitbox.md`); on the Vape traces below it is what catches an aura that does not
 rotate.
 
-Code: `core/.../check/killaura/` (`KillAuraChecks` for A and B, `RotationCheck` and `MouseStep` for D).
+Code: `core/.../check/killaura/` (`KillAuraChecks` for A, B and E, `RotationCheck` and `MouseStep` for D, `SnapCheck`
+for F).
 
 ## KillAuraA: packet order
 
@@ -123,6 +125,42 @@ Measured: all 103 corpus traces and all 136 traces in `/mnt/project-files/traces
 so `margin` is unused; new check: alerts and `violations.log`, ban-vl 0, until a live or recorded AutoBlock confirms
 it. Unit tests: `AutoBlockTest`.
 
+## KillAuraF: snap onto a player (2026-11-18)
+
+An aura that rotates computes the yaw to its target with `atan2` and sends it in one tick, then holds it. A mouse
+flick of 15+ degrees takes several ticks (it speeds up and slows down) and ends degrees off the target's centre.
+A turn fails if
+
+- the yaw changes by at least 15 degrees between two flying packets,
+- the yaw after it is within 0.15 degrees (minus `margin`) of the horizontal direction to a player's centre, measured
+  from both eye positions of the tick to every candidate position the client may show the player at, 1-6 blocks away,
+- the next tick rotates by at most 1 degree (yaw and pitch together), and
+- the player attacked in the turn tick or the next one.
+
+Not judged: ticks with a server-set rotation (`S08`, respawn), spans that are not judged (spectator, camera elsewhere),
+unknown look or position, riding. Each judged turn is a pass or one failure (weight 2); threshold 3.5 and decay 0.05,
+so a second snap within 10 judged turns is confirmed. New check: alerts and `violations.log`, ban-vl 0.
+
+**Measured.** 143 traces (corpus and `/mnt/project-files/traces`, legit and every non-aim cheat, 4,353 judged
+turns): **0 failures**. The closest human landing among big turns that stopped dead was 0.18 degrees off (window
+0.15). `killaura-snap-alfa-01` (filed as `autoclicker-held-alfa-01`, alfa) holds a rotating aura nothing else caught:
+snaps of 37-110 degrees landing 0.003-0.09 degrees off the centre and settling with sub-step changes: 3 of 21 judged
+turns fail, 2 confirmed. Unit tests: `SnapTest`.
+
+**What it does not catch.** An aura that turns over several ticks (smoothing), aims at a random point of the hitbox,
+or never rotates (Vape KillAura as recorded here; HitboxA catches its misses).
+
+## AimAssist: what the traces show (2026-11-18)
+
+Vape AimAssist (`aimassist-vape-adaptive-closest`, `killaura-vape-angle25-aimassist`) moves the camera in whole
+mouse steps (KillAuraD cannot see it) and pulls gently. Measured against 90+ traces of human aim (combat ticks only):
+median aim error 1.7-2.3 degrees vs 2.9-12 for humans, and up to 17 rotating ticks within 0.1 degrees of the centre
+per 40 ticks vs at most 7 for humans. Both separations vanish once ticks where the target stands still are left out
+(a human micro-adjusting on a still target looks the same), and the lag of corrections (aim error to next turn) is the
+same as a human's. No AimAssist check is built: none of these separates it from legit play without false flags. More
+AimAssist traces (other clients, Simple/Center modes, moving targets) are needed. The research dump
+`RotationDumpTest` (`-Drotdump=<dir> -Drotdump.out=<dir>`) writes the per-tick look, eye and nearest target.
+
 ## Alerts, buffer and confirmation
 
 As for the other checks: every failed event is reported (staff alert with `anticheat.alerts`, a line in
@@ -132,11 +170,11 @@ confirmed. A and B fail with magnitude 1 (weight 2), so a second failure within 
 confirmed. D's weight grows with how far off the run's rotations were. `/ac info <player>` shows judged events,
 failures, confirmed violations, buffers and the learned mouse step.
 
-| Setting | KillAuraA | KillAuraB | KillAuraD | KillAuraE |
-|---|---|---|---|---|
-| threshold | 2.5 | 2.5 | 2.5 | 2.5 |
-| decay (per pass) | 0.05 | 0.05 | 0.05 | 0.05 |
-| margin | not used | not used | 0.0 (fraction of a step a rotation may be off) | not used |
+| Setting | KillAuraA | KillAuraB | KillAuraD | KillAuraE | KillAuraF |
+|---|---|---|---|---|---|
+| threshold | 2.5 | 2.5 | 2.5 | 2.5 | 3.5 |
+| decay (per pass) | 0.05 | 0.05 | 0.05 | 0.05 | 0.05 |
+| margin | not used | not used | 0.0 (fraction of a step a rotation may be off) | not used | 0.0 (degrees taken off the 0.15 landing window) |
 
 ## Measured (2026-10-20)
 
@@ -208,7 +246,8 @@ fighting.
 ## Limitations
 
 - An aura that turns smoothly towards its target looks like a smoothed camera and is dropped by KillAuraD; one that
-  rounds its turns to the player's mouse step passes it by construction. Neither is caught by any check here unless it
+  rounds its turns to the player's mouse step passes it by construction. KillAuraF catches one that snaps onto the
+  target in one tick, whatever it rounds to. Neither is caught by any check here unless it
   also misses the hitbox, reaches too far or hits several targets per tick.
 - An aura that does not rotate and only attacks targets under the crosshair is a legit hit geometrically. A click
   pattern check would be needed.

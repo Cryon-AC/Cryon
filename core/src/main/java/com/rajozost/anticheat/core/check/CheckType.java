@@ -28,6 +28,11 @@ public enum CheckType {
      * item use: {@code Minecraft.runTick} drops every attack click while an item is in use (AutoBlock).
      */
     KILLAURA_E("KillAura", "E", "attacked while blocking or using an item"),
+    /**
+     * A turn of 15+ degrees in one tick that ends within 0.15 degrees of a player's centre and stops dead in the next
+     * tick, with an attack in one of the two: an aura snapping onto its target.
+     */
+    KILLAURA_F("KillAura", "F", "snapped onto a player in one tick"),
     /** Every part of the target box is hidden behind a layer of full blocks from every possible eye point. */
     WALL_A("Wall", "A", "attack through a solid wall"),
     /** Every line of sight from every possible eye point to the target enters another player's box first. */
