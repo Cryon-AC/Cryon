@@ -203,6 +203,9 @@ final class InboundBridge implements PacketListener {
                 sink.traceItemUse(now, ItemUseKinds.of(event.getPlayer(), session.heldSlot()));
             }
             sink.clientBlockPlace(now, face);
+            Vector3i clicked = place.getBlockPosition();
+            ClientBlockChanges.placed(session, event.getPlayer(), clicked.getX(), clicked.getY(), clicked.getZ(), face,
+                    now);
             if (face != ConnectionEvents.PLACE_FACE_USE_ITEM) {
                 // The 1.8 cursor is three unsigned bytes (1/16 block) that PacketEvents divides by 16 (FastPlaceB).
                 Vector3i pos = place.getBlockPosition();
@@ -237,10 +240,12 @@ final class InboundBridge implements PacketListener {
                             dig.getBlockPosition());
                 }
             }
-            if (session.wallChecks() != null && (action == DiggingAction.START_DIGGING || action == DiggingAction.CANCELLED_DIGGING
-                    || action == DiggingAction.FINISHED_DIGGING)) {
-                // The client breaks blocks itself (at once in creative) before the server answers: for WallA the
-                // block is unsettled until the server's answer has been processed.
+            if (action == DiggingAction.START_DIGGING || action == DiggingAction.CANCELLED_DIGGING
+                    || action == DiggingAction.FINISHED_DIGGING) {
+                // The client breaks blocks itself (at once in creative or for an instant break, else at FINISH) before
+                // the server answers, which may refuse (WorldGuard) and send the block back: for WallA and PredictionA
+                // the block is unsettled until the server's answer has been processed (a cobweb broken while
+                // standing in it, then restored).
                 Vector3i p = dig.getBlockPosition();
                 session.blockSync().blockChanged(p.getX(), p.getY(), p.getZ(),
                         session.context().latency().sentSequence(), now, session.context().latency().ackedSequence());

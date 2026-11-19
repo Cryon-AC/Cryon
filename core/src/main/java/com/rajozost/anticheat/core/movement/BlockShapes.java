@@ -3,7 +3,8 @@ package com.rajozost.anticheat.core.movement;
 /**
  * 1.8.9 collision boxes of every block ({@code Block.addCollisionBoxesToList}, with the neighbour-dependent shapes of
  * stairs, fences, walls, panes, doors and chests), written from the 1.8.9 client's block classes. Shapes it cannot
- * know exactly (moving pistons, piston heads, cocoa, an unknown id) mark the list uncertain instead of guessing.
+ * know exactly (moving pistons, an unknown id) mark the list uncertain instead of guessing. Where the client computes a
+ * box in float arithmetic from the block position (cactus, cake, fence gates), so does this class.
  */
 public final class BlockShapes {
 
@@ -13,8 +14,13 @@ public final class BlockShapes {
     private static final byte UNSURE = 3;
 
     private static final byte[] KIND = new byte[256];
-    /** Opaque full cubes ({@code Material.isOpaque() && isFullCube()}, not gourds): fences, walls and panes join them. */
+    /**
+     * {@code Material.isOpaque() && isFullCube()}, not gourds: fences and walls join them, and without the power sources
+     * they are {@code isNormalCube}.
+     */
     private static final boolean[] OPAQUE_CUBE = new boolean[256];
+    /** {@code Block.isFullBlock()}: {@code isOpaqueCube()} when the block was constructed; panes join them. */
+    private static final boolean[] FULL_BLOCK = new boolean[256];
 
     static {
         for (int i = 0; i < 256; i++) {
@@ -35,21 +41,34 @@ public final class BlockShapes {
         for (int id : full) {
             KIND[id] = FULL;
         }
-        int[] special = {26, 29, 33, 44, 53, 54, 64, 65, 67, 71, 78, 81, 85, 88, 92, 93, 94, 96, 101, 102, 107, 108,
-            109, 111, 113, 114, 116, 117, 118, 120, 122, 126, 128, 130, 134, 135, 136, 139, 140, 144, 145, 146, 149,
+        int[] special = {26, 29, 33, 34, 44, 53, 54, 64, 65, 67, 71, 78, 81, 85, 88, 92, 93, 94, 96, 101, 102, 107, 108,
+            109, 111, 113, 114, 116, 117, 118, 120, 122, 126, 127, 128, 130, 134, 135, 136, 139, 140, 144, 145, 146, 149,
             150, 151, 154, 156, 160, 163, 164, 167, 171, 178, 180, 182, 183, 184, 185, 186, 187, 188, 189, 190, 191,
             192, 193, 194, 195, 196, 197};
         for (int id : special) {
             KIND[id] = SPECIAL;
         }
-        // Opaque full cubes. Left out: glass, leaves, ice, glowstone, sea lantern, beacon, TNT (translucent
-        // materials), pumpkins and melons (gourd), slime, spawner (not opaque cubes).
+        // Opaque material and full cube (isFullCube is only overridden by shapes that are not one). Left out: glass,
+        // leaves, ice, glowstone, sea lantern, beacon, TNT (translucent materials), pumpkins and melons (gourd),
+        // farmland and pistons (not full cubes). In: slime (clay), packed ice, spawner, soul sand and the end portal
+        // frame (they only override isOpaqueCube, or nothing).
         int[] opaque = {1, 2, 3, 4, 5, 7, 12, 13, 14, 15, 16, 17, 19, 21, 22, 23, 24, 25, 35, 41, 42, 43, 45, 47, 48,
-            49, 56, 57, 58, 60, 61, 62, 73, 74, 80, 82, 84, 87, 97, 98, 99, 100, 110, 112, 121, 123, 124, 125, 129,
-            133, 137, 152, 153, 155, 158, 159, 162, 168, 170, 172, 173, 179, 181};
+            49, 52, 56, 57, 58, 61, 62, 73, 74, 80, 82, 84, 87, 88, 97, 98, 99, 100, 110, 112, 120, 121, 123, 124,
+            125, 129, 133, 137, 152, 153, 155, 158, 159, 162, 165, 168, 170, 172, 173, 174, 179, 181};
         for (int id : opaque) {
             OPAQUE_CUBE[id] = true;
         }
+        // isOpaqueCube() is true unless overridden. Overridden false: glass, stained glass, ice, slime
+        // (BlockBreakable), beacon, spawner, barrier, and every shape that is not a full cube. Leaves answer
+        // !fancyGraphics, which is still false while Block's constructor runs: they count. Soul sand does not override.
+        for (int id = 0; id < 256; id++) {
+            FULL_BLOCK[id] = KIND[id] == FULL;
+        }
+        int[] notFull = {20, 95, 79, 165, 138, 52, 166, 60};
+        for (int id : notFull) {
+            FULL_BLOCK[id] = false;
+        }
+        FULL_BLOCK[88] = true;
     }
 
     private BlockShapes() {
@@ -90,6 +109,11 @@ public final class BlockShapes {
             return true;
         }
         return KIND[id] == UNSURE || (OPAQUE_CUBE[id] && id != 152);
+    }
+
+    /** True if this class knows the block's shape and properties (false for moving pistons and unknown ids). */
+    public static boolean known(int id) {
+        return id >= 0 && id < 256 && KIND[id] != UNSURE;
     }
 
     /** True if the movement code reads the block's data (shapes, liquid levels), not only its id. */
@@ -154,10 +178,12 @@ public final class BlockShapes {
             case 107: case 183: case 184: case 185: case 186: case 187: // fence gates
                 if ((meta & 4) == 0) {
                     int facing = meta & 3; // 0 south, 1 west, 2 north, 3 east
+                    // BlockFenceGate.getCollisionBoundingBox: float arithmetic on the position.
+                    double top = (double) ((float) y + 1.5F);
                     if (facing == 0 || facing == 2) {
-                        a.box(0, 0, 0.375, 1, 1.5, 0.625);
+                        a.abs(x, y, (double) ((float) z + 0.375F), x + 1, top, (double) ((float) z + 0.625F));
                     } else {
-                        a.box(0.375, 0, 0, 0.625, 1.5, 1);
+                        a.abs((double) ((float) x + 0.375F), y, z, (double) ((float) x + 0.625F), top, z + 1);
                     }
                 }
                 return;
@@ -184,15 +210,18 @@ public final class BlockShapes {
             case 171:
                 a.box(0, 0, 0, 1, (double) 0.0625F, 1);
                 return;
-            case 81:
-                a.box(0.0625, 0, 0.0625, 0.9375, 0.9375, 0.9375);
+            case 81: // BlockCactus.getCollisionBoundingBox, float arithmetic on the position
+                a.abs((double) ((float) x + 0.0625F), y, (double) ((float) z + 0.0625F),
+                        (double) ((float) (x + 1) - 0.0625F), (double) ((float) (y + 1) - 0.0625F),
+                        (double) ((float) (z + 1) - 0.0625F));
                 return;
             case 88:
                 a.box(0, 0, 0, 1, 0.875, 1);
                 return;
-            case 92: { // cake
-                double f1 = (double) ((float) (1 + meta * 2) / 16.0F);
-                a.box(f1, 0, 0.0625, 0.9375, 0.5, 0.9375);
+            case 92: { // BlockCake.getCollisionBoundingBox, float arithmetic on the position
+                float f1 = (float) (1 + (meta & 7) * 2) / 16.0F;
+                a.abs((double) ((float) x + f1), y, (double) ((float) z + 0.0625F), (double) ((float) (x + 1) - 0.0625F),
+                        (double) ((float) y + 0.5F), (double) ((float) (z + 1) - 0.0625F));
                 return;
             }
             case 111:
@@ -254,6 +283,12 @@ public final class BlockShapes {
                 return;
             case 29: case 33:
                 piston(meta, a);
+                return;
+            case 34:
+                pistonHead(meta, a);
+                return;
+            case 127:
+                cocoa(meta, a);
                 return;
             default:
                 a.uncertain();
@@ -537,14 +572,14 @@ public final class BlockShapes {
         a.box(f, 0, f2, f1, 1.5, f3);
     }
 
-    /** {@code BlockPane.canPaneConnectToBlock}: an opaque full cube, glass, stained glass, or any pane or bars. */
+    /** {@code BlockPane.canPaneConnectToBlock}: a full block ({@link #FULL_BLOCK}), glass, stained glass, any pane or bars. */
     private static boolean paneJoins(int state, Adder a) {
         if (state == BlockStates.UNKNOWN) {
             a.uncertain();
             return false;
         }
         int id = state >>> 4;
-        return (id < 256 && OPAQUE_CUBE[id]) || id == 20 || id == 95 || id == 101 || id == 102 || id == 160;
+        return (id < 256 && FULL_BLOCK[id]) || id == 20 || id == 95 || id == 101 || id == 102 || id == 160;
     }
 
     private static void pane(BlockStates w, int x, int y, int z, Adder a) {
@@ -748,6 +783,72 @@ public final class BlockShapes {
         }
     }
 
+    /**
+     * {@code BlockPistonExtension.addCollisionBoxesToList}: the head plate, then the arm (applyCoreBounds, including
+     * its west case, which 1.8.9 builds on the wrong axes).
+     */
+    private static void pistonHead(int meta, Adder a) {
+        switch (meta & 7) { // EnumFacing.getFront: down, up, north, south, west, east
+            case 0:
+                a.box(0, 0, 0, 1, 0.25, 1);
+                a.box(0.375, 0.25, 0.375, 0.625, 1, 0.625);
+                return;
+            case 1:
+                a.box(0, 0.75, 0, 1, 1, 1);
+                a.box(0.375, 0, 0.375, 0.625, 0.75, 0.625);
+                return;
+            case 2:
+                a.box(0, 0, 0, 1, 1, 0.25);
+                a.box(0.25, 0.375, 0.25, 0.75, 0.625, 1);
+                return;
+            case 3:
+                a.box(0, 0, 0.75, 1, 1, 1);
+                a.box(0.25, 0.375, 0, 0.75, 0.625, 0.75);
+                return;
+            case 4:
+                a.box(0, 0, 0, 0.25, 1, 1);
+                a.box(0.375, 0.25, 0.25, 0.625, 0.75, 1);
+                return;
+            case 5:
+                a.box(0.75, 0, 0, 1, 1, 1);
+                a.box(0, 0.375, 0.25, 0.75, 0.625, 0.75);
+                return;
+            default:
+                // No facing: the bounds left by the last block of this class (not knowable).
+                a.uncertain();
+        }
+    }
+
+    /** {@code BlockCocoa.setBlockBoundsBasedOnState}: the pod grows with its age (meta >> 2), facing getHorizontal. */
+    private static void cocoa(int meta, Adder a) {
+        int age = (meta & 15) >> 2;
+        if (age > 2) {
+            a.uncertain();
+            return;
+        }
+        int j = 4 + age * 2;
+        int k = 5 + age * 2;
+        float f = (float) j / 2.0F;
+        double low = (double) ((12.0F - (float) k) / 16.0F);
+        switch (meta & 3) { // getHorizontal: south, west, north, east
+            case 0:
+                a.box((double) ((8.0F - f) / 16.0F), low, (double) ((15.0F - (float) j) / 16.0F),
+                        (double) ((8.0F + f) / 16.0F), 0.75, 0.9375);
+                return;
+            case 1:
+                a.box(0.0625, low, (double) ((8.0F - f) / 16.0F), (double) ((1.0F + (float) j) / 16.0F), 0.75,
+                        (double) ((8.0F + f) / 16.0F));
+                return;
+            case 2:
+                a.box((double) ((8.0F - f) / 16.0F), low, 0.0625, (double) ((8.0F + f) / 16.0F), 0.75,
+                        (double) ((1.0F + (float) j) / 16.0F));
+                return;
+            default:
+                a.box((double) ((15.0F - (float) j) / 16.0F), low, (double) ((8.0F - f) / 16.0F), 0.9375, 0.75,
+                        (double) ((8.0F + f) / 16.0F));
+        }
+    }
+
     /** Cauldron and hopper walls. */
     private static void walls(Adder a) {
         double f = 0.125;
@@ -793,6 +894,13 @@ public final class BlockShapes {
             double bx = x + maxX;
             double by = y + maxY;
             double bz = z + maxZ;
+            if (bx > qMinX && ax < qMaxX && by > qMinY && ay < qMaxY && bz > qMinZ && az < qMaxZ) {
+                out.add(ax, ay, az, bx, by, bz);
+            }
+        }
+
+        /** A box already in world coordinates (computed as the client does). */
+        void abs(double ax, double ay, double az, double bx, double by, double bz) {
             if (bx > qMinX && ax < qMaxX && by > qMinY && ay < qMaxY && bz > qMinZ && az < qMaxZ) {
                 out.add(ax, ay, az, bx, by, bz);
             }

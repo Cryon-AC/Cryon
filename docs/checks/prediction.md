@@ -31,7 +31,10 @@ of 1.8.9 with the client's float and double arithmetic:
 | E3 | Ground: input = `getAIMoveSpeed` x 0.16277136 / f^3 with f = slipperiness x 0.91 (0.6, ice 0.98, slime 0.8); air: `jumpMovementFactor` 0.02, 0.026 if sprinting **in the previous tick** (`EntityPlayer.onLivingUpdate` sets it after the move); then gravity -0.08, x0.98 | `moveEntityWithHeading`, `EntityPlayer.onLivingUpdate` |
 | E4 | Ladder/vine: x/z clamped to 0.15, y at least -0.15, 0 when sneaking; 0.2 up against a wall | `moveEntityWithHeading` |
 | E5 | `moveEntity`: cobweb (x0.25 / x0.05), sneaking at an edge (0.05 steps), y-x-z clipping against every collision box, step (two lift variants, 0.6), `onLanded` (slime bounce), slime walk (x(0.4 + abs(y) x 0.2)), `doBlockCollisions` (soul sand x0.4, cobweb) | `Entity.moveEntity` |
-| E6 | Collision boxes of every 1.8.9 block, with the neighbour-dependent ones (stairs, fences, panes, walls, gates, doors, chests); shapes it cannot know (moving pistons, unknown ids) make the tick uncertain | `Block.addCollisionBoxesToList` and subclasses |
+| E6 | Collision boxes of every 1.8.9 block, with the neighbour-dependent ones (stairs, fences, panes, walls, gates, doors, chests), cocoa pods by age and piston heads (plate + arm, including 1.8.9's west arm on the wrong axes); cactus, cake and fence gates in the client's float arithmetic on the position; shapes it cannot know (moving pistons, a piston head without a facing, unknown ids) make the tick uncertain | `Block.addCollisionBoxesToList` and subclasses |
+| E6b | What fences and walls join: `Material.isOpaque() && isFullCube()`, not gourd or barrier (so soul sand, slime, packed ice, spawners and end portal frames, but not glass, ice, glowstone or pistons). Panes join `isFullBlock()` (`isOpaqueCube` when the block was constructed: leaves, glowstone, TNT, pumpkins, soul sand, but not ice, slime, spawners or barriers), glass and panes | `BlockFence/BlockWall.canConnectTo`, `BlockPane.canPaneConnectToBlock` |
+| E10 | Pushed out of blocks: at four points 0.21 from the centre, feet + 0.5, a normal cube there or above sets the motion towards the nearest open side to 0.1 (modelled; before 2026-11-19 such ticks were not judged) | `EntityPlayerSP.pushOutOfBlocks` |
+| E11 | In a chunk the client has not loaded at `((int) posX, (int) posZ)` it falls at 0.1: a column the moves read nowhere else that is not known makes the tick uncertain | `moveEntityWithHeading` |
 | E7 | Jump 0.42 + 0.1 per Jump Boost level; sprinting adds 0.2 along the yaw | `EntityLivingBase.jump` |
 | E8 | Movement speed attribute: base and modifiers from `S20`, potion modifiers from the effects, sprint modifier 0.30000001192092896 | `ModifiableAttributeInstance.computeValue` |
 | E9 | Sine table: vanilla (65536) or OptiFine Fast Math (4096, Lunar/Badlion) | `MathHelper` |
@@ -66,13 +69,46 @@ judged loosely (tolerance 0.01 + the slack) and not at all if its move touched a
 Of two inputs that end in the same place, the one whose on-ground matches the client's report is followed (1E-8
 tie-break, or the slack while not settled). The report is never trusted otherwise.
 
+## Audit against the client source (2026-11-19)
+
+Every rule above was compared line by line with the 1.8.9 client source (MCP 9.19 decompile: `Entity.moveEntity`,
+`EntityLivingBase.moveEntityWithHeading`/`onLivingUpdate`, `EntityPlayerSP.onLivingUpdate`, `World`'s collision and
+liquid queries, and every block class with a collision box). Differences found and fixed:
+
+| Was | Now | Effect |
+|---|---|---|
+| Fences/walls joined only blocks with `isOpaqueCube` | `Material.isOpaque() && isFullCube()` | a fence next to soul sand, slime, packed ice, a spawner or an end portal frame reaches out to it (0.375 wider box) |
+| Panes joined the same set | `isFullBlock()` | panes reach out to leaves, glowstone, sea lanterns, TNT, pumpkins, melons and soul sand |
+| Cactus, cake, gates in double arithmetic | float, as the client | exact beyond 2,097,152 blocks |
+| Cocoa, piston head unknown (tick not judged) | modelled | judged |
+| Push out of blocks not judged | modelled exactly | judged |
+| `floor(minY - 1)` as the lowest collision layer | `floor(minY) - 1` | exact at every height |
+| Water/lava test after a climb out of water: `floor(max + 1)` exclusive | `World.isAnyLiquid`'s inclusive `floor(max)` | exact |
+
+## Blocks the client changes itself
+
+The client changes blocks before the server answers, and the server may refuse (WorldGuard, spawn protection) and
+send the old block back. From 2026-11-19 every such block is unsettled (not judged, see `BlockSync`) from the moment
+the packet arrives until the server's answer has been processed, whatever checks are on:
+
+- Digging (`C07` start, cancel, finish): the client sets the block to air at the instant break or at the finish. A
+  cobweb broken while standing in it is air on the client at once; if WorldGuard cancels, the server sends the web
+  back and the client is caught again when it processes that. Neither tick is judged against the wrong state.
+- Right click on a block (`C08`): the clicked block, its upper and lower neighbour (doors toggle both halves, also
+  trapdoors, fence gates, cake), the block next to the clicked face and the one above it (placing, doors, tall
+  plants), and for a bed the four blocks around it.
+- A bucket used in the air: every block along the look ray within 5 blocks (both eye heights).
+- On the server: a right click on a block (`PlayerInteractEvent`, also cancelled) and bucket events mark the blocks
+  for every player near them, because the door or water changes in the world at once while the block change packet
+  only goes out at the end of the server tick.
+
 ## Not judged (followed, not compared)
 
 Flight allowed or recent (5 s), creative, spectator, riding, dead, a pending teleport (the answer restarts the
 prediction at the teleport position with zero motion), another player within 0.85 + 1 of the box (pushing), mobs,
 boats or minecarts within 4 blocks, an explosion or two velocities in one tick, an effect that changed within 3 ticks
 or is in flight, a block that is not loaded or not settled on the client (`BlockSync`, recent block events), a normal
-cube at the `pushOutOfBlocks` points, unknown block ids and moving pistons.
+unknown block ids and moving pistons.
 
 ## Velocity
 
@@ -110,7 +146,14 @@ also explained a 1.8.9 detail live data showed at once: the air acceleration use
   set without `S20`) would fail every tick it acts.
 - Fixed 2026-11-18: a `C07` drop ended the item use at once, but the client keeps eating (slowed) until the server's
   `S2F` replaces the stack. The two eat-jump-drop traces failed 5 and 9 ticks (0.0039-0.028 blocks), now 0.
-- Blocks the client predicts itself (placing under its feet) are unknown until settled: not judged, not a false flag.
+- Blocks the client predicts itself (placing under its feet, doors, buckets, digging) are unknown until settled: not
+  judged, not a false flag. A cheat could keep sending clicks or digs at the blocks around it to keep them unsettled:
+  a known way to avoid the check, to be closed by trying both states (the server's and the client's guess) instead.
+- A plugin that changes blocks without a Bukkit event in the same server tick, before the anticheat's task runs, can
+  have the world ahead of the client for that tick (doors opened by other plugins, WorldEdit).
+- Measured on real block traces only on flat ground, walls, a ceiling and eating (9 traces). Water, lava, ladders,
+  vines, cobwebs, slime, soul sand, ice, stairs, slabs, fences, doors and trapdoors are exact to the source but not yet
+  measured live: setback stays off by default until legit traces of each have been replayed.
 
 ## Cost
 

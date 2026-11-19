@@ -187,4 +187,22 @@ class PlayerPhysicsTest {
         // Motion is cleared every tick in a web: one tick of input (0.098) x 0.25.
         assertEquals(0.1F * 0.98F * 0.25D, p.z - z0, 1e-6);
     }
+
+    @Test
+    void pushOutOfBlocksIsModelled() {
+        // EntityPlayerSP.pushOutOfBlocks: a cube at the feet + 0.5. The four points are 0.21 from the centre; each
+        // picks the nearest open side, the last one (+x, +z) wins: east (1 - 0.71 = 0.29 beats west 0.71, and the
+        // south test needs strictly less than 0.29).
+        World w = new World().put(0, 64, 0, 1, 0);
+        PlayerPhysics p = standing(0.5, 64, 0.5);
+        p.tick(w, 0, 0, false, false);
+        assertFalse(p.uncertain);
+        assertEquals(0.5 + (double) 0.1F, p.x, 0.0);
+        assertEquals(0.5, p.z, 0.0);
+        // A neighbour that is not known makes the push unknown.
+        BlockStates u = (x, y, z) -> x == -1 && y == 64 && z == 0 ? BlockStates.UNKNOWN : w.state(x, y, z);
+        PlayerPhysics q = standing(0.5, 64, 0.5);
+        q.tick(u, 0, 0, false, false);
+        assertTrue(q.uncertain);
+    }
 }

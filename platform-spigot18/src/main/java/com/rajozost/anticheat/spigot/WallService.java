@@ -25,6 +25,7 @@ import org.bukkit.event.block.BlockBurnEvent;
 import org.bukkit.event.block.BlockExplodeEvent;
 import org.bukkit.event.block.BlockFadeEvent;
 import org.bukkit.event.block.BlockFormEvent;
+import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockGrowEvent;
 import org.bukkit.event.block.BlockMultiPlaceEvent;
 import org.bukkit.event.block.BlockPistonExtendEvent;
@@ -39,6 +40,9 @@ import org.bukkit.event.player.PlayerBedEnterEvent;
 import org.bukkit.event.player.PlayerBedLeaveEvent;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerGameModeChangeEvent;
+import org.bukkit.event.player.PlayerBucketEmptyEvent;
+import org.bukkit.event.player.PlayerBucketFillEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
@@ -338,6 +342,40 @@ final class WallService implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onBreak(BlockBreakEvent event) {
         mark(event.getBlock());
+    }
+
+    /**
+     * A right click on a block may toggle a door (both halves), trapdoor or fence gate, or eat cake, without a block
+     * event: the world changes at once, the block change packet only goes out at the end of the server tick. Players
+     * near it must not be judged against the new state before they can have it.
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onInteract(PlayerInteractEvent event) {
+        Block block = event.getClickedBlock();
+        if (block == null || event.getAction() != Action.RIGHT_CLICK_BLOCK) {
+            return;
+        }
+        mark(block);
+        mark(block.getRelative(BlockFace.UP));
+        mark(block.getRelative(BlockFace.DOWN));
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onBucketEmpty(PlayerBucketEmptyEvent event) {
+        Block block = event.getBlockClicked();
+        if (block != null) {
+            mark(block);
+            mark(block.getRelative(event.getBlockFace()));
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onBucketFill(PlayerBucketFillEvent event) {
+        Block block = event.getBlockClicked();
+        if (block != null) {
+            mark(block);
+            mark(block.getRelative(event.getBlockFace()));
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR)

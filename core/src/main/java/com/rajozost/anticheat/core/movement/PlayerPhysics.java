@@ -114,6 +114,11 @@ public final class PlayerPhysics {
         edged = false;
         // Entity.onEntityUpdate: handleWaterMovement (also pushes along the flow).
         inWater = handleWater(w);
+        // EntityPlayerSP.onLivingUpdate pushes the player out of normal cubes at four points.
+        pushOut(w, x - PUSH_OFFSET, z + PUSH_OFFSET);
+        pushOut(w, x - PUSH_OFFSET, z - PUSH_OFFSET);
+        pushOut(w, x + PUSH_OFFSET, z - PUSH_OFFSET);
+        pushOut(w, x + PUSH_OFFSET, z + PUSH_OFFSET);
         // EntityLivingBase.onLivingUpdate
         if (jumpTicks > 0) {
             jumpTicks--;
@@ -126,10 +131,6 @@ public final class PlayerPhysics {
         }
         if (Math.abs(motionZ) < 0.005D) {
             motionZ = 0.0D;
-        }
-        // EntityPlayerSP.onLivingUpdate pushes a player out of normal cubes at four points (not modelled).
-        if (mayBePushedOut(w)) {
-            uncertain = true;
         }
         // MovementInputFromOptions + EntityPlayerSP.onLivingUpdate (sneak x0.3, item in use x0.2).
         float moveStrafe = strafe;
@@ -243,6 +244,14 @@ public final class PlayerPhysics {
         if (collidedHorizontally && onLadder(w)) {
             motionY = 0.2D;
         }
+        // The client falls at 0.1 instead when the chunk at ((int) posX, (int) posZ) is not loaded. Truncation, not
+        // floor: for a negative coordinate just below a chunk edge that is the neighbouring chunk, which the moves
+        // read nowhere else.
+        int cx = (int) x;
+        int cz = (int) z;
+        if ((cx >> 4 != floor(x) >> 4 || cz >> 4 != floor(z) >> 4) && w.state(cx, floor(y), cz) == BlockStates.UNKNOWN) {
+            uncertain = true;
+        }
         motionY -= 0.08D;
         motionY *= DRAG;
         motionX *= (double) f4;
@@ -263,23 +272,71 @@ public final class PlayerPhysics {
         return fastMath ? FastMath.cos(f) : VanillaMath.cos(f);
     }
 
+    /** {@code (double) this.width * 0.35D}. */
+    private static final double PUSH_OFFSET = (double) 0.6F * 0.35D;
+
     /**
-     * {@code EntityPlayerSP.pushOutOfBlocks} at the four points {@code width * 0.35} from the centre, feet + 0.5: true
-     * if a normal cube is there or right above it (or the block is not known).
+     * {@code EntityPlayerSP.pushOutOfBlocks} at one point (feet + 0.5): if the cell or the one above holds a normal
+     * cube, the motion towards the nearest open neighbour (west, east, north, south) becomes 0.1.
      */
-    private boolean mayBePushedOut(BlockStates w) {
+    private void pushOut(BlockStates w, double px, double pz) {
+        int bx = floor(px);
         int by = floor(y + 0.5D);
-        for (int i = 0; i < 4; i++) {
-            int bx = floor(x + ((i & 1) == 0 ? -0.21D : 0.21D));
-            int bz = floor(z + ((i & 2) == 0 ? -0.21D : 0.21D));
-            for (int dy = 0; dy <= 1; dy++) {
-                int s = w.state(bx, by + dy, bz);
-                if (s == BlockStates.UNKNOWN || BlockShapes.normalCube(s >>> 4)) {
-                    return true;
-                }
-            }
+        int bz = floor(pz);
+        int open = openSpace(w, bx, by, bz);
+        if (open != 0) {
+            return; // open, or not known (uncertain is set)
         }
-        return false;
+        double d0 = px - (double) bx;
+        double d1 = pz - (double) bz;
+        int side = -1;
+        double d2 = 9999.0D;
+        // Each neighbour is looked at only if the earlier tests did not already rule it out by distance; vanilla
+        // evaluates isOpenBlockSpace first, so a neighbour that is not known makes the push unknown.
+        int o = openSpace(w, bx - 1, by, bz);
+        if (o == 1 && d0 < d2) {
+            d2 = d0;
+            side = 0;
+        }
+        o = openSpace(w, bx + 1, by, bz);
+        if (o == 1 && 1.0D - d0 < d2) {
+            d2 = 1.0D - d0;
+            side = 1;
+        }
+        o = openSpace(w, bx, by, bz - 1);
+        if (o == 1 && d1 < d2) {
+            d2 = d1;
+            side = 4;
+        }
+        o = openSpace(w, bx, by, bz + 1);
+        if (o == 1 && 1.0D - d1 < d2) {
+            side = 5;
+        }
+        float f = 0.1F;
+        if (side == 0) {
+            motionX = (double) (-f);
+        } else if (side == 1) {
+            motionX = (double) f;
+        } else if (side == 4) {
+            motionZ = (double) (-f);
+        } else if (side == 5) {
+            motionZ = (double) f;
+        }
+    }
+
+    /**
+     * {@code EntityPlayerSP.isOpenBlockSpace}: 1 if neither the cell nor the one above is a normal cube, 0 if one is,
+     * -1 if not known (and the tick is uncertain).
+     */
+    private int openSpace(BlockStates w, int bx, int by, int bz) {
+        int s = w.state(bx, by, bz);
+        int a = w.state(bx, by + 1, bz);
+        if (s == BlockStates.UNKNOWN || a == BlockStates.UNKNOWN || !BlockShapes.known(s >>> 4)
+                || !BlockShapes.known(a >>> 4)) {
+            uncertain = true;
+            return -1;
+        }
+        return BlockShapes.normalCube(s >>> 4) || BlockShapes.normalCube(a >>> 4) ? 0 : 1;
     }
 
     private float jumpMovementFactor() {
@@ -598,7 +655,7 @@ public final class PlayerPhysics {
         boxes.clear();
         int x0 = floor(minX);
         int x1 = floor(maxX + 1.0D);
-        int y0 = floor(minY - 1.0D);
+        int y0 = floor(minY) - 1;
         int y1 = floor(maxY + 1.0D);
         int z0 = floor(minZ);
         int z1 = floor(maxZ + 1.0D);
@@ -940,8 +997,23 @@ public final class PlayerPhysics {
         if (boxes.size() > 0) {
             return false;
         }
-        return !anyMaterial(w, minX, minY, minZ, maxX, maxY, maxZ, false)
-                && !anyMaterial(w, minX, minY, minZ, maxX, maxY, maxZ, true);
+        // World.isAnyLiquid: floor(min) to floor(max), inclusive.
+        for (int i = floor(minX); i <= floor(maxX); i++) {
+            for (int j = floor(minY); j <= floor(maxY); j++) {
+                for (int k = floor(minZ); k <= floor(maxZ); k++) {
+                    int s = w.state(i, j, k);
+                    if (s == BlockStates.UNKNOWN) {
+                        uncertain = true;
+                        continue;
+                    }
+                    int id = s >>> 4;
+                    if (water(id) || lava(id)) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
     }
 
     private static double clamp(double v, double lo, double hi) {
