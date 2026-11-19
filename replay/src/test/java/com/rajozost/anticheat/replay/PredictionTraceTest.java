@@ -2,6 +2,7 @@ package com.rajozost.anticheat.replay;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import org.junit.jupiter.api.Test;
@@ -24,7 +25,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Measures PredictionA on real traces: how many ticks it judges, how far the legit ones are from the prediction and
  * what it fails. Traces without blocks run in a world inferred from where the player stood (see {@link TraceWorld}), so
  * their failures near walls are the world's, not the client's. PredictionA only prints. JumpA, which counts only jumps
- * the prediction proved, is asserted: no failure on a legit trace, raised on every trace that expects it. Extra traces:
+ * the prediction proved, is asserted: no failure on a legit trace, raised on every trace that expects it. GroundSpoof
+ * (on-ground against the prediction) is asserted: no failure on a legit trace. Extra traces:
  * the system property {@code prediction.traces} names a folder of {@code .actrace} files.
  */
 class PredictionTraceTest {
@@ -96,11 +98,18 @@ class PredictionTraceTest {
         for (String d : details) {
             System.out.println("PRED     " + d);
         }
+        System.out.println(String.format("GSPF %-52s %-6s judged %6d GroundSpoofA %d/%d GroundSpoofB %d/%d", name,
+                label, prediction.groundJudged(), prediction.groundFailures(CheckType.GROUNDSPOOF_A),
+                prediction.groundViolations(CheckType.GROUNDSPOOF_A), prediction.groundFailures(CheckType.GROUNDSPOOF_B),
+                prediction.groundViolations(CheckType.GROUNDSPOOF_B)));
         System.out.println(String.format("JUMP %-52s %-6s jumps %4d instant %4d longest %3d failed %3d flags %3d", name,
                 label, prediction.groundJumps(), prediction.instantJumps(), prediction.longestJumpStreak(),
                 prediction.jumpFailures(), prediction.jumpViolations()));
         if (label.equals("legit")) {
             assertEquals(0, prediction.jumpFailures(), "JumpA failed legit " + name);
+            // Exact on every world: a position the prediction reached has the prediction's on-ground.
+            assertEquals(0, prediction.groundFailures(CheckType.GROUNDSPOOF_A), "GroundSpoofA failed legit " + name);
+            assertEquals(0, prediction.groundFailures(CheckType.GROUNDSPOOF_B), "GroundSpoofB failed legit " + name);
             if (world.recorded()) {
                 // With the real blocks a legit trace has nothing to blame a miss on.
                 assertEquals(0, prediction.failures(), "PredictionA failed legit " + name);

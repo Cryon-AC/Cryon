@@ -75,6 +75,13 @@ public final class CheckConfig {
     public static final CheckSettings JUMP_SETTINGS = new CheckSettings(true, true, 3.0D, 1.0D, 0.0D);
 
     /**
+     * GroundSpoofA/B: exact (the position matched, the on-ground did not): a failure adds 2, a judged tick takes 0.002
+     * off; confirmed at 2.5, so the second failure within about a minute of judged ticks. margin: blocks beyond the
+     * tolerance a tick with the client's on-ground may end and still pass. See {@code docs/checks/groundspoof.md}.
+     */
+    public static final CheckSettings GROUNDSPOOF_SETTINGS = new CheckSettings(true, true, 2.5D, 0.002D, 0.0D);
+
+    /**
      * InventoryWalkA judges walking ticks in an open window: margin is the walking ticks a window needs before it
      * fails, decay is per window closed without a failure. See {@code docs/checks/inventory.md}.
      */
@@ -205,6 +212,9 @@ public final class CheckConfig {
                 return PREDICTION_SETTINGS;
             case JUMP_A:
                 return JUMP_SETTINGS;
+            case GROUNDSPOOF_A:
+            case GROUNDSPOOF_B:
+                return GROUNDSPOOF_SETTINGS;
             case AUTOCLICKER_A:
                 return AUTOCLICKER_A_SETTINGS;
             case AUTOCLICKER_B:

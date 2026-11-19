@@ -181,7 +181,11 @@ public enum CheckType {
     /** A forbidden plugin channel was registered or used. */
     CLIENT_C("Client", "C", "forbidden plugin channel"),
     /** The brand does not fit the client (spoofed, sent twice, unprintable, missing) or a malformed mod list. */
-    CLIENT_D("Client", "D", "brand does not fit the client (spoofed or tampered)");
+    CLIENT_D("Client", "D", "brand does not fit the client (spoofed or tampered)"),
+    /** Reported on-ground where the 1.8.9 movement code proves the sent position is in the air (NoFall spoof). */
+    GROUNDSPOOF_A("GroundSpoof", "A", "claimed ground in the air (NoFall)"),
+    /** Reported in the air where the 1.8.9 movement code proves the sent position landed (NoGround, criticals). */
+    GROUNDSPOOF_B("GroundSpoof", "B", "claimed air while standing on the ground (NoGround/Criticals)");
 
     private final String family;
     private final String letter;

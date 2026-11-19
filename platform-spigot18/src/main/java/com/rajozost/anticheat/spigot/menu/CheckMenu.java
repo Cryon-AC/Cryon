@@ -212,6 +212,7 @@ public final class CheckMenu implements Listener {
                     new Tile("Phase", Material.OBSIDIAN, 0, null),
                     new Tile("Prediction", Material.COMPASS, 0, null),
                     new Tile("Jump", Material.RABBIT_FOOT, 0, null),
+                    new Tile("GroundSpoof", Material.GRASS, 0, null),
                     new Tile("Speed", Material.DIAMOND_BOOTS, 0, null),
                     new Tile("NoSlow", Material.COOKED_BEEF, 0, null),
                     new Tile("InventoryWalk", Material.CHEST, 0, null)),
@@ -1283,6 +1284,8 @@ public final class CheckMenu implements Listener {
         FAMILY_TEXT.put("Phase", "Går ind i eller igennem hele blokke (Phase, NoClip, VClip, HClip).");
         FAMILY_TEXT.put("Prediction", "Hvert tick køres gennem 1.8.9-bevægelseskoden med alle mulige input; "
                 + "positionen skal være en af dem (wrong movement: Speed, Fly, Strafe, Step, Jesus, Spider m.m.).");
+        FAMILY_TEXT.put("GroundSpoof", "Klienten lyver om onGround: fysikmotoren beviser, om spilleren står på jorden "
+                + "(NoFall, NoGround, Criticals).");
         FAMILY_TEXT.put("Jump", "Hopper igen ved hver landing uden 1.8.9's hop-forsinkelse (NoJumpDelay).");
         FAMILY_TEXT.put("Step", "Går op eller ned ad blokke hurtigere end på jorden muligt.");
         FAMILY_TEXT.put("Scaffold", "Klikker på blokke, den ikke kan se, ikke kigger på eller ikke kan nå.");
@@ -1356,6 +1359,10 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.PHASE_B, "Kom igennem en hel blok på ét tick, som ingen 1.8.9-bevægelse kan.");
         CHECK_TEXT.put(CheckType.PREDICTION_A, "Stod et sted, ingen 1.8.9-input kan føre hen (afvigelse fra den "
                 + "forudsagte position).");
+        CHECK_TEXT.put(CheckType.GROUNDSPOOF_A, "Sagde \"på jorden\" midt i luften, hvor positionen er præcis et fald "
+                + "(NoFall: undgår faldskade).");
+        CHECK_TEXT.put(CheckType.GROUNDSPOOF_B, "Sagde \"i luften\", hvor positionen er præcis en landing på jorden "
+                + "(NoGround/Criticals: gratis kritiske slag).");
         CHECK_TEXT.put(CheckType.JUMP_A, "Hoppede i første tick efter landing mere end 20 gange i træk, inden for "
                 + "hop-forsinkelsen (under loft eller i hjørner).");
         CHECK_TEXT.put(CheckType.STEP_A, "Steg mere end 0,6 blok på ét tick uden at forlade jorden.");

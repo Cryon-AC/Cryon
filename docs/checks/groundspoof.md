@@ -1,0 +1,52 @@
+# GroundSpoof: GroundSpoofA, GroundSpoofB
+
+Code: `core/.../check/prediction/PredictionChecks` (`groundSpoof`, `groundTick`), on PredictionA's prediction
+(`core/.../movement/MovementPredictor`). Native 1.8.x clients only. New checks: alerts and `violations.log` only
+(`ban-vl: 0`, `mitigate: false`).
+
+The 1.8.9 server takes fall damage and critical hits from the on-ground flag the client sends with every flying
+packet: on-ground resets the fall distance (no fall damage), in-the-air with a fall distance above 0 makes a hit
+critical. The flag is the client's word; the physics engine decides whether it is true.
+
+| Check | Fails | Targets |
+|---|---|---|
+| GroundSpoofA | on-ground reported on a tick whose sent position the prediction reached in the air | NoFall (Spoof, "smart" once per fall), Fly/Speed modes that spoof ground |
+| GroundSpoofB | in the air reported on a tick whose sent position the prediction reached on the ground | NoGround, ground-spoof Criticals (air only in the hit's tick) |
+
+## Rule
+
+1.8.9 `Entity.moveEntity` sets `onGround = isCollidedVertically && requested motionY < 0` from the same move that
+gives the position. A tick is judged when PredictionA judges it strictly (three sent positions in a row reproduced,
+tolerance 1E-5, all blocks known, not flying, not next to other players or mobs) and the sent position is within the
+tolerance of the prediction. It fails when the closest prediction's on-ground differs from the client's **and** no
+tried input (keys, jump, sprint, item, hit slowdown, velocity, Fast Math, start on-ground) that ends with the client's
+on-ground comes within the tolerance (+ `margin`) of the sent position (`MovementPredictor.groundOffset`). The
+search tries every input when the closest one's on-ground differs, so this is the whole answer, not the first hit.
+
+Why not PredictionA alone: NoFall does not change the position (the fall is real, only the flag lies), so PredictionA
+passes every NoFall tick. Packet criticals that move the player (0.0625 hops, 1E-5 offsets) are PredictionA, CriticalsA
+and CriticalsB failures; GroundSpoof takes the ones that only change the flag.
+
+A position the client stands on that the server does not have (ghost block, a block not yet confirmed) makes the
+position itself miss (PredictionA) or the tick uncertain; GroundSpoof needs the position to be exactly right, so a
+desync cannot fail it alone.
+
+Buffer: a failure adds 2, a judged tick takes `decay` (0.002) off, threshold 2.5: the second failure within about
+1000 judged ticks confirms. The alert shows the position, the predicted motionY, how far the engine has the player
+falling and how far the closest input with the reported flag ends.
+
+## Measured (2026-11-19)
+
+- **Simulated legit client** (`MovementPredictorTest`, 40 seeds x 3000 ticks, arena with slabs, stairs, fences, web,
+  ice, soul sand, water, snow, low ceilings, knockback, Fast Math): 0 failures on 73.093 strict ticks.
+- **Real traces**: corpus (114) and all 140 project traces: 0 failures on 15.273 judged ticks (1.868 on legit traces; combat ticks judged since #121).
+  Only traces from 2026-11-17 on carry blocks; older ones run in an inferred floor and judge few ticks.
+- **Simulated cheats** (10 seeds x 3000 ticks): NoFall spoof (every falling tick) 5.256 failures of 10.573 spoofed
+  ticks, PredictionA 10; NoFall once per fall 725 of 1.050 falls, PredictionA 0; NoGround 6.431 of 14.002; Criticals
+  NoGround (air only in hit ticks) 290 of 584. Never the wrong letter. Misses are ticks PredictionA does not judge
+  strictly (knockback not yet certain, positions omitted before, item switches).
+
+Known false positive risk: none measured. A block the engine models wrong would show as PredictionA failures first.
+
+Needs traces (with blocks, from the current build): NoFall in every mode (Spoof, Packet, NoGround, "smart") from 5, 10
+and 20 blocks; Criticals NoGround/Packet; legit falls (3-20 blocks, onto slabs, slime, hay, water, ladders).

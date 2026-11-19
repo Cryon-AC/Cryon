@@ -48,6 +48,7 @@ public final class Punishments {
             case PHASE_A:
             case PHASE_B:
             case PREDICTION_A:
+            case GROUNDSPOOF_A:
             case NOSLOW_A:
             case INVENTORY_WALK_A:
             case BLINK_A:

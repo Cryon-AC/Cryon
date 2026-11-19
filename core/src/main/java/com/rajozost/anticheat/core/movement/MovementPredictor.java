@@ -125,6 +125,8 @@ public final class MovementPredictor {
     private double tolerance;
     private boolean usedVelocity;
     private boolean groundMismatch;
+    /** Distance to the sent position of the closest tried tick that ends with the client's on-ground (exact ticks). */
+    private double groundOffset;
     private double groundTie = GROUND_TIE;
     private int bestKeys;
     private boolean bestJump;
@@ -224,6 +226,7 @@ public final class MovementPredictor {
         // within that slack of each other (a step and a jump onto the same slab).
         groundTie = fuzzy ? Math.max(GROUND_TIE, posSlack) : GROUND_TIE;
         double bestScore = Double.MAX_VALUE;
+        groundOffset = Double.MAX_VALUE;
         double spread = 0.0D;
         boolean found = false;
         // While not settled the start's on-ground may be wrong: the client's report is tried as well.
@@ -256,6 +259,9 @@ public final class MovementPredictor {
                                     int keys = n == 0 ? lastKeys : (n <= lastKeys ? n - 1 : n);
                                     run(w, t, trial, vel, k, fast, sprintSpeed, item, jump, keys);
                                     double score = score(t, trial);
+                                    if (t.exact && trial.onGround == t.onGround && score < groundOffset) {
+                                        groundOffset = score;
+                                    }
                                     if (found && t.exact && Math.abs(score - bestScore) <= LANDED) {
                                         // Same place, maybe not the same state (keys against a wall decide a
                                         // climb out of water; a jump and a step can end alike).
@@ -514,8 +520,22 @@ public final class MovementPredictor {
         return groundMismatch;
     }
 
+    /**
+     * For a sent position: how far from it the closest tried tick ends that has the client's on-ground
+     * ({@link Double#MAX_VALUE} if none). Every input is tried when the closest one's on-ground differs (a tick with
+     * the other on-ground never ends the search), so this is the whole search's answer.
+     */
+    public double groundOffset() {
+        return groundOffset;
+    }
+
     public double predictedX() {
         return predictedX;
+    }
+
+    /** Vertical motion after the closest prediction's move. */
+    public double predictedMotionY() {
+        return best.motionY;
     }
 
     public double predictedY() {

@@ -805,6 +805,31 @@ checks:
     mitigate: false
     ban-vl: 0
     ban-weight: 0
+  # GroundSpoof: the on-ground flag against PredictionA's physics. 1.8.9 sets on-ground from the same move
+  # (collided vertically while moving down), so on a tick the prediction reached exactly (state known, 1e-5) every
+  # input that ends at the sent position has one on-ground; the client's must be it. A: on ground claimed in the air
+  # (NoFall spoof, the server never counts the fall). B: in the air claimed on the ground (NoGround, ground-spoof
+  # criticals). A failure adds 2, a judged tick takes `decay` off: the second failure confirms. `margin`: blocks a tick
+  # with the client's on-ground may end from the sent position and still pass. Not judged while flying, near other
+  # players/mobs or unknown blocks. New checks: alerts only. See docs/checks/groundspoof.md.
+  GroundSpoofA:  # claimed ground in the air (NoFall)
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.002
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
+  GroundSpoofB:  # claimed air while standing on the ground (NoGround/Criticals)
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.002
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
   # PingSpoofA: the 1.8.9 client answers a keep-alive the moment it reads it, before any transaction written after it,
   # so a keep-alive answered after such a transaction was held back on purpose (ping spoof). Exact order, no timing:
   # a failure adds 1-2, an answer in order removes `decay`. `margin` is unused. See docs/checks/pingspoof.md.

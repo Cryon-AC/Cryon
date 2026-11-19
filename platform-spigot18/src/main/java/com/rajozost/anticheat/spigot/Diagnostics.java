@@ -796,6 +796,12 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                             + "JumpA %d failed / %d flags (buffer %.2f)", prediction.groundJumps(),
                     prediction.instantJumps(), prediction.longestJumpStreak(), prediction.jumpFailures(),
                     prediction.jumpViolations(), prediction.jumpBuffer()));
+            sender.sendMessage(ChatColor.GRAY + String.format(" GroundSpoof %d ticks judged; GroundSpoofA %d failed / "
+                            + "%d flags (buffer %.2f); GroundSpoofB %d failed / %d flags (buffer %.2f)",
+                    prediction.groundJudged(), prediction.groundFailures(CheckType.GROUNDSPOOF_A),
+                    prediction.groundViolations(CheckType.GROUNDSPOOF_A), prediction.groundBuffer(CheckType.GROUNDSPOOF_A),
+                    prediction.groundFailures(CheckType.GROUNDSPOOF_B),
+                    prediction.groundViolations(CheckType.GROUNDSPOOF_B), prediction.groundBuffer(CheckType.GROUNDSPOOF_B)));
         }
         PingSpoofChecks pingSpoof = session.pingSpoofChecks();
         if (pingSpoof != null) {

@@ -49,6 +49,12 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
      * (legit-jumpspam trace, 2026-11-17); NoJumpDelay made 82. Strict: exactly the legit maximum.
      */
     static final int JUMP_STREAK = 16;
+    /** {@link #groundSpoof}: the client's on-ground is the prediction's (or not judged). */
+    public static final int GROUND_OK = 0;
+    /** {@link #groundSpoof}: on-ground reported, the position is in the air (GroundSpoofA). */
+    public static final int GROUND_CLAIMED = 1;
+    /** {@link #groundSpoof}: in the air reported, the position landed (GroundSpoofB). */
+    public static final int AIR_CLAIMED = 2;
     private static final long NO_JUMP = Long.MIN_VALUE / 2;
 
     private static final int SPEED = 1;
@@ -150,7 +156,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     }
 
     public static boolean judges(CheckType type) {
-        return type == CheckType.PREDICTION_A || type == CheckType.JUMP_A;
+        return type == CheckType.PREDICTION_A || type == CheckType.JUMP_A || type == CheckType.GROUNDSPOOF_A
+                || type == CheckType.GROUNDSPOOF_B;
     }
 
     // ---- network thread ---------------------------------------------------------------------------------------------
@@ -348,6 +355,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     public void drain(PredictionWorld world) {
         CheckSettings s = config.get().get(CheckType.PREDICTION_A);
         CheckSettings jumpSettings = config.get().get(CheckType.JUMP_A);
+        CheckSettings groundA = config.get().get(CheckType.GROUNDSPOOF_A);
+        CheckSettings groundB = config.get().get(CheckType.GROUNDSPOOF_B);
+        boolean ground = groundA.enabled || groundB.enabled;
         while (true) {
             synchronized (lock) {
                 if (written - read <= LOOKAHEAD) {
@@ -356,7 +366,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 load(world);
                 read++;
             }
-            if (!s.enabled && !jumpSettings.enabled) {
+            if (!s.enabled && !jumpSettings.enabled && !ground) {
                 predictor.forget();
                 continue;
             }
@@ -366,6 +376,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             }
             if (jumpSettings.enabled) {
                 jumpTick(jumpSettings);
+            }
+            if (ground && !mayFly) {
+                groundTick(groundA, groundB);
             }
             if (!s.enabled || mayFly || !predictor.judged()) {
                 continue;
@@ -415,6 +428,72 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         }
         groundTwoBefore = groundBefore;
         groundBefore = t.onGround;
+    }
+
+    /**
+     * GroundSpoof: a strictly judged tick (state known, tolerance 1E-5) whose sent position the prediction reached, but
+     * every tick that ends there with the client's on-ground is farther than the tolerance (+ {@code margin}). 1.8.9
+     * sets on-ground from the same move ({@code isCollidedVertically && motionY < 0}), so a legit client never differs.
+     */
+    public static int groundSpoof(MovementPredictor p, MovementPredictor.Tick t, double margin) {
+        if (!p.judged() || !p.strict() || !t.exact || !p.groundMismatch() || p.offset() > p.tolerance()
+                || p.groundOffset() <= p.tolerance() + margin) {
+            return GROUND_OK;
+        }
+        return t.onGround ? GROUND_CLAIMED : AIR_CLAIMED;
+    }
+
+    private void groundTick(CheckSettings a, CheckSettings b) {
+        MovementPredictor.Tick t = tick;
+        if (t.unknown || t.reset) {
+            groundFall = 0.0D;
+            groundFallY = Double.NaN;
+        } else if (t.exact) {
+            if (predictor.judged() && predictor.predictedOnGround()) {
+                groundFall = 0.0D;
+            } else if (t.y < groundFallY) {
+                groundFall += groundFallY - t.y;
+            }
+            groundFallY = t.y;
+        }
+        if (!predictor.judged() || !predictor.strict() || !t.exact || predictor.offset() > predictor.tolerance()) {
+            return;
+        }
+        groundJudged++;
+        boolean claimed = t.onGround;
+        CheckSettings s = claimed ? a : b;
+        int verdict = s.enabled ? groundSpoof(predictor, t, s.margin) : GROUND_OK;
+        if (verdict == GROUND_OK) {
+            groundBufferA = Math.max(0.0D, groundBufferA - a.decay);
+            groundBufferB = Math.max(0.0D, groundBufferB - b.decay);
+            return;
+        }
+        double fall = groundFall;
+        boolean typeA = verdict == GROUND_CLAIMED;
+        double buffer = Math.min(2.0D * s.threshold, (typeA ? groundBufferA : groundBufferB) + GROUND_WEIGHT);
+        boolean confirmed = buffer >= s.threshold;
+        long n;
+        if (typeA) {
+            groundBufferA = buffer;
+            n = ++groundFailuresA;
+            if (confirmed) {
+                groundViolationsA++;
+            }
+        } else {
+            groundBufferB = buffer;
+            n = ++groundFailuresB;
+            if (confirmed) {
+                groundViolationsB++;
+            }
+        }
+        double gap = predictor.groundOffset() == Double.MAX_VALUE ? -1.0D : predictor.groundOffset();
+        String detail = String.format("reported %s at %.4f %.4f %.4f, the 1.8.9 move there ends %s (motionY %.4f, "
+                        + "fallen %.2f)%s", claimed ? "on ground" : "in the air", t.x, t.y, t.z,
+                claimed ? "in the air" : "on the ground", predictor.predictedMotionY(), fall,
+                gap < 0.0D ? "; no input ends there with the reported ground"
+                        : String.format("; closest input with the reported ground ends %.5f away", gap));
+        sink.onViolation(new Violation(typeA ? CheckType.GROUNDSPOOF_A : CheckType.GROUNDSPOOF_B, uuid, name, (int) n,
+                confirmed, buffer, gap < 0.0D ? 1.0D : gap, detail, pingNanos));
     }
 
     private void failJump(CheckSettings s, long since) {
@@ -524,6 +603,20 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
 
     private int velocityEligible = -1;
 
+    // ---- GroundSpoof (main thread) ----------------------------------------------------------------------------------
+    /** Buffer added per GroundSpoof failure: the second one within the decay confirms. */
+    static final double GROUND_WEIGHT = 2.0D;
+    private long groundJudged;
+    private long groundFailuresA;
+    private long groundFailuresB;
+    private int groundViolationsA;
+    private int groundViolationsB;
+    private double groundBufferA;
+    private double groundBufferB;
+    /** Blocks the prediction has the player falling since it last stood (for the alert). */
+    private double groundFall;
+    private double groundFallY = Double.NaN;
+
     /** Drops the velocity the prediction applied and every older one. */
     private void consumeVelocity() {
         int n = velocityEligible + 1;
@@ -594,6 +687,23 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     public double simulationsPerTick() {
         long n = read;
         return n == 0 ? 0.0D : (double) predictor.simulations() / (double) n;
+    }
+
+    /** Ticks GroundSpoof judged: strict, sent position reached. */
+    public long groundJudged() {
+        return groundJudged;
+    }
+
+    public long groundFailures(CheckType type) {
+        return type == CheckType.GROUNDSPOOF_A ? groundFailuresA : groundFailuresB;
+    }
+
+    public int groundViolations(CheckType type) {
+        return type == CheckType.GROUNDSPOOF_A ? groundViolationsA : groundViolationsB;
+    }
+
+    public double groundBuffer(CheckType type) {
+        return type == CheckType.GROUNDSPOOF_A ? groundBufferA : groundBufferB;
     }
 
     public double jumpBuffer() {

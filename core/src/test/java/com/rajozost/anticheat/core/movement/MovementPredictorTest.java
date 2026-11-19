@@ -4,12 +4,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Random;
+
+import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import org.junit.jupiter.api.Test;
 
 /**
  * A simulated 1.8.9 client (PlayerPhysics with random keys, look, sprint, sneak, item use, hits, velocity and Fast
  * Math) sends its positions as the client does, omitting moves under 0.03; the predictor must explain every judged
- * tick, and must see speed, fly and step cheats.
+ * tick, and must see speed, fly and step cheats, and ground spoofs (GroundSpoof) on positions it explains.
  */
 class MovementPredictorTest {
 
@@ -78,7 +80,17 @@ class MovementPredictorTest {
         }
     }
 
-    enum Cheat { NONE, SPEED, FLY, STEP, STRAFE }
+    enum Cheat {
+        NONE, SPEED, FLY, STEP, STRAFE,
+        /** NoFall spoof: on-ground in every falling tick. */
+        NOFALL,
+        /** NoFall that reports on-ground once per fall (resets the server's fall distance). */
+        NOFALL_ONCE,
+        /** NoGround: never on the ground. */
+        NOGROUND,
+        /** Criticals NoGround: in the air only in the ticks with an attack. */
+        CRIT_GROUND
+    }
 
     static final class Outcome {
         long judged;
@@ -87,6 +99,9 @@ class MovementPredictorTest {
         double maxStrict;
         long failed;
         double maxLegit;
+        long claimedGround;
+        long claimedAir;
+        long spoofed;
     }
 
     static Outcome run(long seed, int ticks, Cheat cheat) {
@@ -116,6 +131,7 @@ class MovementPredictorTest {
         double vz = 0;
         int velocityState = 0; // 0 none, 1 sent (maybe), 2 applied
         int velocityDelay = 0;
+        boolean spoofedThisFall = false;
         Outcome out = new Outcome();
         for (int i = 0; i < ticks; i++) {
             if (r.nextInt(8) == 0) {
@@ -228,7 +244,33 @@ class MovementPredictorTest {
             t.y = client.y;
             t.z = client.z;
             t.yaw = yaw;
-            t.onGround = client.onGround;
+            boolean reported = client.onGround;
+            if (client.onGround) {
+                spoofedThisFall = false;
+            }
+            switch (cheat) {
+                case NOFALL:
+                    reported = client.onGround || client.motionY < 0.0;
+                    break;
+                case NOFALL_ONCE:
+                    if (!client.onGround && client.motionY < -0.2 && !spoofedThisFall) {
+                        spoofedThisFall = true;
+                        reported = true;
+                    }
+                    break;
+                case NOGROUND:
+                    reported = false;
+                    break;
+                case CRIT_GROUND:
+                    reported = client.onGround && attacks == 0;
+                    break;
+                default:
+                    break;
+            }
+            t.onGround = reported;
+            if (reported != client.onGround) {
+                out.spoofed++;
+            }
             t.sprinting = sprint;
             t.sneaking = sneak;
             t.itemUse = item != prevItem ? 2 : item ? 1 : 0;
@@ -245,6 +287,15 @@ class MovementPredictorTest {
                     }
                 } else {
                     out.maxLegit = Math.max(out.maxLegit, predictor.offset());
+                }
+                int verdict = PredictionChecks.groundSpoof(predictor, t, 0.0D);
+                if (verdict == PredictionChecks.GROUND_CLAIMED) {
+                    out.claimedGround++;
+                } else if (verdict == PredictionChecks.AIR_CLAIMED) {
+                    out.claimedAir++;
+                }
+                if (verdict != PredictionChecks.GROUND_OK && cheat == Cheat.NONE) {
+                    System.out.println("legit ground spoof: seed " + seed + " tick " + i);
                 }
                 if (predictor.strict()) {
                     out.strict++;
@@ -268,6 +319,7 @@ class MovementPredictorTest {
         for (long seed = 1; seed <= 40; seed++) {
             Outcome o = run(seed, 3000, Cheat.NONE);
             assertEquals(0, o.failed, "seed " + seed);
+            assertEquals(0, o.claimedGround + o.claimedAir, "ground seed " + seed);
             judged += o.judged;
             strict += o.strict;
             sims += o.sims;
@@ -277,6 +329,33 @@ class MovementPredictorTest {
         System.out.println("legit judged " + judged + " strict " + strict + " max offset " + max + " max strict "
                 + maxStrict + " simulations/tick " + sims / (40.0 * 3000));
         assertTrue(judged > 40 * 3000 / 3, "judged " + judged);
+    }
+
+    /**
+     * GroundSpoof: the position is legit, only the on-ground is not. PredictionA cannot see NoFall (the position is the
+     * fall's); the on-ground the prediction proves can. The legit client never differs ({@link
+     * #legitClientIsAlwaysExplained}).
+     */
+    @Test
+    void groundSpoofIsSeen() {
+        for (Cheat c : new Cheat[] {Cheat.NOFALL, Cheat.NOFALL_ONCE, Cheat.NOGROUND, Cheat.CRIT_GROUND}) {
+            long ground = 0;
+            long air = 0;
+            long failed = 0;
+            long spoofed = 0;
+            for (long seed = 1; seed <= 10; seed++) {
+                Outcome o = run(seed, 3000, c);
+                ground += o.claimedGround;
+                air += o.claimedAir;
+                failed += o.failed;
+                spoofed += o.spoofed;
+            }
+            System.out.println(c + ": " + spoofed + " ticks spoofed, GroundSpoofA " + ground + ", GroundSpoofB " + air
+                    + ", PredictionA " + failed);
+            boolean claimsGround = c == Cheat.NOFALL || c == Cheat.NOFALL_ONCE;
+            assertTrue((claimsGround ? ground : air) > spoofed / 5, c.toString());
+            assertEquals(0, claimsGround ? air : ground, c.toString());
+        }
     }
 
     @Test
