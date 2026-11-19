@@ -159,6 +159,8 @@ final class OutboundBridge implements PacketListener {
             }
         } else if (type == PacketType.Play.Server.OPEN_WINDOW) {
             sink.serverOpenWindow(now, new WrapperPlayServerOpenWindow(event).getContainerId());
+            // ChestStealerA times the first click from the answer to this transaction (the client handled the window).
+            schedulePostTransaction(event, session);
         } else if (type == PacketType.Play.Server.CLOSE_WINDOW) {
             sink.serverCloseWindow(now, new WrapperPlayServerCloseWindow(event).getWindowId());
         } else if (type == PacketType.Play.Server.HELD_ITEM_CHANGE) {

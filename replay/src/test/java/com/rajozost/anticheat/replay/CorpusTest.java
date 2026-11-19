@@ -15,6 +15,8 @@ import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
+import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
+import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
 import com.rajozost.anticheat.core.check.wtap.WTapChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
@@ -192,6 +194,8 @@ class CorpusTest {
         PingSpoofChecks pingSpoof = new PingSpoofChecks(cfg, rate);
         BadPacketsChecks badPackets = new BadPacketsChecks(cfg, rate);
         AutoFishChecks autoFish = new AutoFishChecks(cfg, rate);
+        NukerChecks nuker = new NukerChecks(cfg, rate);
+        ChestStealerChecks stealer = new ChestStealerChecks(cfg, rate);
         WTapChecks wtap = new WTapChecks(cfg, rate);
         BlockHitChecks blockHit = new BlockHitChecks(cfg, rate);
         // Traces carry no deaths, game modes or mobs: every other player counts as cover.
@@ -275,6 +279,11 @@ class CorpusTest {
             ctx.addTickListener(autoFish);
             ctx.addItemUseListener(autoFish);
             ctx.addFlagListener(autoFish);
+            ctx.addDigListener(nuker);
+            ctx.addTickListener(nuker);
+            ctx.addWindowListener(stealer);
+            ctx.addTransactionListener(stealer);
+            ctx.addTickListener(stealer);
             ctx.addFlagListener(wtap);
             ctx.addTickListener(wtap);
             ctx.addItemUseListener(blockHit);
@@ -381,6 +390,12 @@ class CorpusTest {
             } else if (AutoFishChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d reel-ins)", t.id(), autoFish.failures(),
                         autoFish.violations(), autoFish.judged()));
+            } else if (NukerChecks.judges(t)) {
+                summary.append(String.format(" %s %d/%d (%d dig ticks)", t.id(), nuker.failures(),
+                        nuker.violations(), nuker.judgedTicks()));
+            } else if (ChestStealerChecks.judges(t)) {
+                summary.append(String.format(" %s %d/%d (%d windows, %d click ticks)", t.id(), stealer.failures(t),
+                        stealer.violations(t), stealer.windowsJudged(), stealer.burstTicksJudged()));
             } else if (FlyChecks.judgesStep(t)) {
                 summary.append(String.format(" %s %d/%d (%d ground moves, %+.4f..%+.4f)", t.id(),
                         fly.stepFailures(t), fly.stepViolations(t), fly.stepJudged(), fly.minStep(), fly.maxStep()));
@@ -436,6 +451,9 @@ class CorpusTest {
             assertEquals(0, killAura.failures(CheckType.KILLAURA_F), "KillAuraF failed a trace without a snapping aura");
         }
         assertEquals(0, autoFish.failures(), "AutoFishA failed a trace");
+        assertEquals(0, nuker.failures(), "NukerA failed a trace");
+        assertEquals(0, stealer.failures(CheckType.CHESTSTEALER_A), "ChestStealerA failed a trace");
+        assertEquals(0, stealer.failures(CheckType.CHESTSTEALER_B), "ChestStealerB failed a trace");
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_F), "BadPacketsF failed a trace");
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_G), "BadPacketsG failed a trace");
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_H), "BadPacketsH failed a trace");
@@ -485,6 +503,8 @@ class CorpusTest {
                         : PingSpoofChecks.judges(t) ? pingSpoof.failures(t)
                         : BadPacketsChecks.judges(t) ? badPackets.failures(t)
                         : AutoFishChecks.judges(t) ? autoFish.failures()
+                        : NukerChecks.judges(t) ? nuker.failures()
+                        : ChestStealerChecks.judges(t) ? stealer.failures(t)
                         : WTapChecks.judges(t) ? wtap.failures()
                         : BlockHitChecks.judges(t) ? blockHit.failures()
                         : t == CheckType.WALL_B ? entityWalls.failures()
@@ -523,6 +543,8 @@ class CorpusTest {
                         : PingSpoofChecks.judges(t) ? pingSpoof.violations(t)
                         : BadPacketsChecks.judges(t) ? badPackets.violations(t)
                         : AutoFishChecks.judges(t) ? autoFish.violations()
+                        : NukerChecks.judges(t) ? nuker.violations()
+                        : ChestStealerChecks.judges(t) ? stealer.violations(t)
                         : WTapChecks.judges(t) ? wtap.violations()
                         : BlockHitChecks.judges(t) ? blockHit.violations()
                         : t == CheckType.WALL_B ? entityWalls.violations()

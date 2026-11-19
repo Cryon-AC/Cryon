@@ -964,6 +964,37 @@ checks:
     mitigate: true
     ban-vl: 0
     ban-weight: 0
+  # Nuker: START/FINISH digs at 2+ different blocks in one client tick (vanilla digs only the picked block). Exact.
+  NukerA:  # dug several blocks in one tick; margin = extra blocks allowed per tick
+    enabled: true
+    alerts: true
+    threshold: 3.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
+  # ChestStealer: A = first click in a container <= 1 tick (<= 110 ms) after the client handled it, three in a row
+  # (decay = removed per slower first click). B = shift-clicks on 4+ different slots in one tick (not a shift
+  # double-click); margin = extra slots allowed.
+  ChestStealerA:  # clicked in a chest faster than a human reacts to it opening
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 1.0
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
+  ChestStealerB:  # shift-clicked many slots in one tick
+    enabled: true
+    alerts: true
+    threshold: 3.5
+    decay: 0.1
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
   # Client: what the client says about itself (brand MC|Brand, Forge mod list, plugin channels). A cheat can send
   # any of it, so a hit is evidence, never proof: every finding is reported once, none is confirmed alone, no ban.
   # Lists are in the "client" section below.

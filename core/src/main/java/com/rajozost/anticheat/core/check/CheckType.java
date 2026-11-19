@@ -185,7 +185,13 @@ public enum CheckType {
     /** Reported on-ground where the 1.8.9 movement code proves the sent position is in the air (NoFall spoof). */
     GROUNDSPOOF_A("GroundSpoof", "A", "claimed ground in the air (NoFall)"),
     /** Reported in the air where the 1.8.9 movement code proves the sent position landed (NoGround, criticals). */
-    GROUNDSPOOF_B("GroundSpoof", "B", "claimed air while standing on the ground (NoGround/Criticals)");
+    GROUNDSPOOF_B("GroundSpoof", "B", "claimed air while standing on the ground (NoGround/Criticals)"),
+    /** Dug (START/FINISH) two or more different blocks in one tick; the 1.8.9 client digs one picked block (Nuker). */
+    NUKER_A("Nuker", "A", "dug several blocks in one tick"),
+    /** First click in a container window within a tick of the window appearing, again and again (ChestStealer). */
+    CHESTSTEALER_A("ChestStealer", "A", "clicked in a chest faster than a human reacts to it opening"),
+    /** Shift-clicked 4+ different slots in one tick, not a shift double-click (ChestStealer). */
+    CHESTSTEALER_B("ChestStealer", "B", "shift-clicked many slots in one tick");
 
     private final String family;
     private final String letter;

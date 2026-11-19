@@ -99,6 +99,9 @@ legit-traces i corpus. *Mangler traces* = kun unit tests/simulator, eller cheat-
 | BadPacketsG | (denne PR) | PR | Mangler traces | Sprinter stadig ved tick-slut, mens den blokerer med sværd (1.8.9 stopper sprint i samme tick; kun C09/vindues-klik næste tick undskylder). Eksakt. 0 fejl på 191 traces (250 sværd/bue-brug). Fanger NoSlow der beholder sprint. Alerts, ban-vl 0. |
 | BadPacketsH | (denne PR) | PR | Mangler traces | Slag, sving, grave eller klik i verden med et vindue bevist åbent (C16/klik efter sidste S2E). Eksakt. 0 fejl på 191 traces (1.738 ticks med åbent vindue). Inventory-KillAura/AutoArmor. Alerts, ban-vl 0. |
 | ClientA-D | (denne PR) | PR | Mangler live-test | Brand (`MC\|Brand`) med forbudt navn (A), forbudt Forge-mod fra modlisten via FML-probe (B), forbudt plugin-kanal (C), brand passer ikke til klienten (D: vanilla med Forge-kanaler, Forge-brand uden, to brands, mangler). Klientens eget ord: indicium, ikke bevis. Kun alerts, ban-vl 0. Unit-tests; traces har ingen plugin-beskeder. |
+| NukerA | (denne PR) | PR | Mangler traces | START/FINISH på 2+ forskellige blokke i ét tick (1.8.9 graver kun den valgte blok). Eksakt. 0 fejl på 257 traces (1.700+ grave-ticks inkl. FastMine/Haste/Eff V). Ingen Nuker-traces. Alerts, ban-vl 0. |
+| ChestStealerA | (denne PR) | PR | Mangler traces | Første klik i en kiste ≤1 tick og ≤110 ms efter klienten håndterede den, 3 i træk. Ingen traces med kister endnu; kun unit-tests. Alerts, ban-vl 0. |
+| ChestStealerB | (denne PR) | PR | Mangler traces | 4+ shift-klik på forskellige felter i ét tick (ikke shift-dobbeltklik). 0 fejl på traces (legit maks 2). Alerts, ban-vl 0. |
 
 **Via-klienter (1.7 via ViaRewind, 1.9+ via ViaVersion):** får kun ReachA/B og HitboxA/B (bag `SteadyTickGate`).
 Alle andre checks springes over for dem. Foxtrotplayer-trace (1.9+, 2026-10-26): ReachA 213 flags. Mangler legit
@@ -122,4 +125,4 @@ Ikke checks, men i `main`:
 | ClaudeConfig-preset (`/ac preset ClaudeConfig`, menu) | (denne PR) | PR | Hele corpus afspilles også under ClaudeConfig: 0 legit-fejl, alle cheats rejst. Mangler live-test |
 | Ban-waves (`punishment.ban-wave`, standard fra): auto-bans i kø, udføres samlet hvert interval + tilfældig forsinkelse, gemt ved genstart; `/ac banwave`, menu. Discord-webhook (`discord.*`, standard fra): alerts samlet, bans og waves, rate-limited på egen tråd | (denne PR) | PR | Unit-tests (`BanWaveTest`, `DiscordPayloadTest`); mangler live-test |
 
-Ikke startet (fra trace-listen, del B): Jesus, Spider, FastLadder, FastEat/FastBow, AutoArmor/ChestStealer.
+Ikke startet (fra trace-listen, del B): Jesus, Spider, FastLadder, FastEat/FastBow, AutoArmor.

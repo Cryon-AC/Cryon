@@ -73,6 +73,7 @@ public final class PlayerContext implements ConnectionEvents {
     private final CopyOnWriteArrayList<DigListener> digListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<PlaceListener> placeListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<FishListener> fishListeners = new CopyOnWriteArrayList<>();
+    private final CopyOnWriteArrayList<WindowListener> windowListeners = new CopyOnWriteArrayList<>();
 
     // Attacks waiting for the end of their tick, with their packet order facts.
     private final int[] pendingTargets = new int[MAX_PENDING_ATTACKS];
@@ -352,6 +353,26 @@ public final class PlayerContext implements ConnectionEvents {
 
     public void addFishListener(FishListener listener) {
         fishListeners.add(listener);
+    }
+
+    /**
+     * Receives container windows the server opens and closes and the player's window clicks, on the network thread.
+     * For {@link #onServerOpenWindow} {@code latency().sentSequence()} is the transaction written before the
+     * {@code S2D}.
+     */
+    public interface WindowListener {
+        /** {@code S2D OpenWindow}. */
+        void onServerOpenWindow(PlayerContext player, int windowId, long nanos);
+
+        /** {@code C0E ClickWindow}, raw 1.8 values. */
+        void onWindowClick(PlayerContext player, int windowId, int slot, int button, int mode, long nanos);
+
+        /** {@code C0D} from the client or {@code S2E} from the server: the window is gone. */
+        void onWindowClose(PlayerContext player, boolean fromServer);
+    }
+
+    public void addWindowListener(WindowListener listener) {
+        windowListeners.add(listener);
     }
 
     public void addMotionListener(MotionListener listener) {
@@ -962,12 +983,18 @@ public final class PlayerContext implements ConnectionEvents {
         windowProofAcked = latency.ackedSequence();
         windowProofsThisTick++;
         windowClicksThisTick++;
+        for (WindowListener listener : windowListeners) {
+            listener.onWindowClick(this, windowId, slot, button, mode, nanos);
+        }
     }
 
     @Override
     public void clientCloseWindow(long nanos, int windowId) {
         openWindow = -1;
         windowProven = false;
+        for (WindowListener listener : windowListeners) {
+            listener.onWindowClose(this, false);
+        }
     }
 
     @Override
@@ -986,6 +1013,9 @@ public final class PlayerContext implements ConnectionEvents {
         // Open on the client only once it processed the packet: proven by the first click.
         openWindow = windowId;
         windowProven = false;
+        for (WindowListener listener : windowListeners) {
+            listener.onServerOpenWindow(this, windowId, nanos);
+        }
     }
 
     @Override
@@ -993,6 +1023,9 @@ public final class PlayerContext implements ConnectionEvents {
         openWindow = -1;
         windowProven = false;
         serverWindowCloseSeq = latency.sentSequence();
+        for (WindowListener listener : windowListeners) {
+            listener.onWindowClose(this, true);
+        }
     }
 
     @Override

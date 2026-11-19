@@ -136,6 +136,9 @@ public final class BanRules {
             case CLIENT_B:
             case CLIENT_C:
             case CLIENT_D:
+            case NUKER_A:
+            case CHESTSTEALER_A:
+            case CHESTSTEALER_B:
                 return 0.0D;
             default:
                 return WEIGHT_STATISTICAL;

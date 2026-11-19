@@ -20,6 +20,8 @@ import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
+import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
+import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.check.wtap.WTapChecks;
 import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
@@ -572,7 +574,8 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     || BadPacketsChecks.judges(type) || FastPlaceChecks.judges(type)
                     || ScaffoldChecks.judges(type) || PhaseChecks.judges(type) || AutoFishChecks.judges(type)
                     || WTapChecks.judges(type) || BlockHitChecks.judges(type) || PredictionChecks.judges(type)
-                    || InteractChecks.judges(type) || ClientChecks.judges(type)) {
+                    || InteractChecks.judges(type) || ClientChecks.judges(type) || NukerChecks.judges(type)
+                    || ChestStealerChecks.judges(type)) {
                 continue;
             }
             line.append(String.format(" %s %d failed / %d flags (buffer %.2f);", type.id(),
@@ -848,6 +851,19 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         if (autoFish != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" AutoFishA %d reel-ins after a bite, %d failed / %d flags"
                     + " (buffer %.2f)", autoFish.judged(), autoFish.failures(), autoFish.violations(), autoFish.buffer()));
+        }
+        NukerChecks nuker = session.nukerChecks();
+        if (nuker != null) {
+            sender.sendMessage(ChatColor.GRAY + String.format(" NukerA %d ticks with digs, %d failed / %d flags"
+                    + " (buffer %.2f)", nuker.judgedTicks(), nuker.failures(), nuker.violations(), nuker.buffer()));
+        }
+        ChestStealerChecks stealer = session.chestStealerChecks();
+        if (stealer != null) {
+            sender.sendMessage(ChatColor.GRAY + String.format(" ChestStealerA %d windows, %d failed / %d flags;"
+                    + " ChestStealerB %d click ticks, %d failed / %d flags", stealer.windowsJudged(),
+                    stealer.failures(CheckType.CHESTSTEALER_A), stealer.violations(CheckType.CHESTSTEALER_A),
+                    stealer.burstTicksJudged(), stealer.failures(CheckType.CHESTSTEALER_B),
+                    stealer.violations(CheckType.CHESTSTEALER_B)));
         }
         WallChecks walls = session.wallChecks();
         if (walls != null) {

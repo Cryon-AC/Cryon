@@ -167,6 +167,13 @@ public final class CheckConfig {
     public static final CheckSettings KILLAURA_F_SETTINGS = new CheckSettings(true, true, 3.5D, 0.05D, 0.0D);
     public static final CheckSettings BLOCKHIT_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.002D, 0.0D);
 
+    /** NukerA: exact, a failure weighs 2 so the second Nuker tick within a few judged ticks is confirmed. */
+    public static final CheckSettings NUKER_A_SETTINGS = new CheckSettings(true, true, 3.5D, 0.05D, 0.0D);
+    /** ChestStealerA: as AutoFishA, the third fast first click in a row is confirmed. */
+    public static final CheckSettings CHESTSTEALER_A_SETTINGS = new CheckSettings(true, true, 2.5D, 1.0D, 0.0D);
+    /** ChestStealerB: margin adds slots to the 4 that fail; a failure weighs 2, the second is confirmed. */
+    public static final CheckSettings CHESTSTEALER_B_SETTINGS = new CheckSettings(true, true, 3.5D, 0.1D, 0.0D);
+
     private final Map<CheckType, CheckSettings> settings;
 
     private CheckConfig(Map<CheckType, CheckSettings> settings) {
@@ -259,6 +266,12 @@ public final class CheckConfig {
                 return BLOCKHIT_A_SETTINGS;
             case KILLAURA_F:
                 return KILLAURA_F_SETTINGS;
+            case NUKER_A:
+                return NUKER_A_SETTINGS;
+            case CHESTSTEALER_A:
+                return CHESTSTEALER_A_SETTINGS;
+            case CHESTSTEALER_B:
+                return CHESTSTEALER_B_SETTINGS;
             default:
                 return DEFAULT_SETTINGS;
         }

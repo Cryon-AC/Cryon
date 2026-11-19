@@ -22,6 +22,8 @@ import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
+import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
+import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.check.wtap.WTapChecks;
 import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
@@ -227,7 +229,8 @@ public final class CheckService implements ViolationSink {
      * SpeedC and WTapA (NoStop/WTap) are not live-tested; BlockHitA has no trace with the cheat yet; BadPacketsG/H are
      * new and exact, but no cheat trace has them yet; Interact is new (no cheat traces, InteractA needs a live
      * test); KillAuraF is new (one aura trace, not live-tested); Client is the client's own word (a brand, mod list or
-     * channel can be spoofed), evidence and never proof.
+     * channel can be spoofed), evidence and never proof; Nuker and ChestStealer are new (no cheat traces, not
+     * live-tested).
      */
     private static final Set<CheckType> NO_BAN = EnumSet.of(CheckType.FASTPLACE_A, CheckType.FASTPLACE_C, CheckType.SCAFFOLD_A,
             CheckType.SCAFFOLD_B, CheckType.SCAFFOLD_C, CheckType.BLINK_D, CheckType.BLINK_E, CheckType.BLINK_F, CheckType.BLINK_G, CheckType.FAKELAG_C,
@@ -236,7 +239,8 @@ public final class CheckService implements ViolationSink {
             CheckType.SPEED_C, CheckType.WTAP_A, CheckType.BLOCKHIT_A, CheckType.PREDICTION_A,
             CheckType.BADPACKETS_G, CheckType.BADPACKETS_H, CheckType.JUMP_A, CheckType.GROUNDSPOOF_A, CheckType.GROUNDSPOOF_B,
             CheckType.INTERACT_A, CheckType.INTERACT_B, CheckType.INTERACT_C, CheckType.INTERACT_D,
-            CheckType.CLIENT_A, CheckType.CLIENT_B, CheckType.CLIENT_C, CheckType.CLIENT_D);
+            CheckType.CLIENT_A, CheckType.CLIENT_B, CheckType.CLIENT_C, CheckType.CLIENT_D,
+            CheckType.NUKER_A, CheckType.CHESTSTEALER_A, CheckType.CHESTSTEALER_B);
 
     void load() {
         plugin.saveDefaultConfig();
@@ -1032,6 +1036,17 @@ public final class CheckService implements ViolationSink {
         session.context().addTickListener(autoFish);
         session.context().addItemUseListener(autoFish);
         session.context().addFlagListener(autoFish);
+        // Distinct blocks dug per tick; O(1) per dig packet.
+        NukerChecks nuker = new NukerChecks(this::config, sink);
+        session.setNukerChecks(nuker);
+        session.context().addDigListener(nuker);
+        session.context().addTickListener(nuker);
+        // First click after a container opened, shift-click bursts; O(1) per packet.
+        ChestStealerChecks chestStealer = new ChestStealerChecks(this::config, sink);
+        session.setChestStealerChecks(chestStealer);
+        session.context().addWindowListener(chestStealer);
+        session.context().addTransactionListener(chestStealer);
+        session.context().addTickListener(chestStealer);
         // Sprint resets after hits: delay and length in client ticks; O(1) per packet.
         WTapChecks wtap = new WTapChecks(this::config, sink);
         session.setWTapChecks(wtap);

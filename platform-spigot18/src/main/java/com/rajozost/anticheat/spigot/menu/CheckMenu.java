@@ -228,6 +228,8 @@ public final class CheckMenu implements Listener {
                     new Tile("FastPlace", Material.SMOOTH_BRICK, 0, null),
                     new Tile("Scaffold", Material.LADDER, 0, null),
                     new Tile("Interact", Material.TRAPPED_CHEST, 0, null),
+                    new Tile("Nuker", Material.DIAMOND_PICKAXE, 0, null),
+                    new Tile("ChestStealer", Material.CHEST, 0, null),
                     new Tile("BadPackets", Material.PAPER, 0, null),
                     new Tile("AutoFish", Material.RAW_FISH, 0, null),
                     new Tile("Client", Material.BOOK_AND_QUILL, 0, null),
@@ -1303,6 +1305,8 @@ public final class CheckMenu implements Listener {
         FAMILY_TEXT.put("BadPackets", "Sender pakker, en vanilla 1.8.9-klient aldrig sender.");
         FAMILY_TEXT.put("BlockHit", "Blokerer gennem slag, mens egne pakker holdes tilbage, og slår så i samme burst.");
         FAMILY_TEXT.put("WTap", "Sprint-reset efter slag, der er for hurtige og ens til en hånd (WTap/SprintReset-moduler).");
+        FAMILY_TEXT.put("Nuker", "Graver mange blokke på én gang (Nuker).");
+        FAMILY_TEXT.put("ChestStealer", "Tømmer kister hurtigere, end en hånd kan (ChestStealer).");
         FAMILY_TEXT.put("AutoFish", "Hiver fiskestangen ind hurtigere, end et menneske kan reagere på et bid.");
 
         CHECK_TEXT.put(CheckType.REACH_A, "Sigtelinjens afstand til målet er over reach.");
@@ -1376,6 +1380,9 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.CLIENT_A, "Brandet (MC|Brand) indeholder et forbudt klientnavn.");
         CHECK_TEXT.put(CheckType.CLIENT_B, "Forge-modlisten har en forbudt mod.");
         CHECK_TEXT.put(CheckType.CLIENT_C, "Registrerede eller brugte en forbudt plugin-kanal.");
+        CHECK_TEXT.put(CheckType.NUKER_A, "Gravede to eller flere forskellige blokke i ét tick (vanilla: én).");
+        CHECK_TEXT.put(CheckType.CHESTSTEALER_A, "Klikkede i en kiste højst et tick efter den åbnede, tre gange i træk.");
+        CHECK_TEXT.put(CheckType.CHESTSTEALER_B, "Shift-klikkede fire eller flere forskellige felter i ét tick.");
         CHECK_TEXT.put(CheckType.CLIENT_D, "Brandet passer ikke til klienten (falsk, sendt to gange, mangler).");
         CHECK_TEXT.put(CheckType.INTERACT_A, "Brugte eller gravede en blok gennem en mur af hele blokke.");
         CHECK_TEXT.put(CheckType.INTERACT_B, "Brugte eller gravede en blok gennem en anden spiller.");

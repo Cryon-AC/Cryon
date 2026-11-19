@@ -30,6 +30,8 @@ import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
+import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
+import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.check.wtap.WTapChecks;
 import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
@@ -119,6 +121,8 @@ public final class Session {
     private volatile PingSpoofChecks pingSpoofChecks;
     private volatile BadPacketsChecks badPacketsChecks;
     private volatile AutoFishChecks autoFishChecks;
+    private volatile NukerChecks nukerChecks;
+    private volatile ChestStealerChecks chestStealerChecks;
     private volatile WTapChecks wTapChecks;
     private volatile BlockHitChecks blockHitChecks;
     /** The player's fishing hook from the last PlayerFishEvent FISHING, or null (main thread writes, network reads). */
@@ -614,6 +618,24 @@ public final class Session {
 
     void setAutoFishChecks(AutoFishChecks checks) {
         this.autoFishChecks = checks;
+    }
+
+    /** NukerA on this connection, or null when the client is not a native 1.8 client. */
+    public NukerChecks nukerChecks() {
+        return nukerChecks;
+    }
+
+    void setNukerChecks(NukerChecks checks) {
+        this.nukerChecks = checks;
+    }
+
+    /** ChestStealerA/B on this connection, or null when the client is not a native 1.8 client. */
+    public ChestStealerChecks chestStealerChecks() {
+        return chestStealerChecks;
+    }
+
+    void setChestStealerChecks(ChestStealerChecks checks) {
+        this.chestStealerChecks = checks;
     }
 
     /** WTapA on this connection, or null when the client is not a native 1.8 client. */
