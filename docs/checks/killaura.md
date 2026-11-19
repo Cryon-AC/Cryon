@@ -161,6 +161,19 @@ same as a human's. No AimAssist check is built: none of these separates it from 
 AimAssist traces (other clients, Simple/Center modes, moving targets) are needed. The research dump
 `RotationDumpTest` (`-Drotdump=<dir> -Drotdump.out=<dir>`) writes the per-tick look, eye and nearest target.
 
+### Three more aim ideas tested (2026-11-19), none built
+
+- **Reaction time** (target strafe reversal to the player's yaw turning back): legit players are as fast as an aura
+  would be. Across 33 traces with 10+ reversals the median lag was 1-5 ticks, 7 legit traces at 1 tick and up to 72 %
+  of reversals answered within a tick (strafe duels are rhythmic and anticipated). No separation.
+- **Same computed aim point** (pitch equal to `atan2` towards a fixed height on the target, tick after tick): the alfa
+  aura aims 1.52 blocks above the target's feet every time (snaps at 2.8, 2.3 and 1.1 blocks, within 0.001). Over
+  pitch changes with the yaw on the target: 6 matches within 0.001 in 17 s vs at most 1 per legit trace. The matches
+  are the snaps KillAuraF already fails, and one aura trace is too little to set a limit for a client that aims at
+  another height.
+- **Exponential approach** (a constant share of the remaining angle per tick): no trace holds an aura that turns
+  smoothly, so nothing can be measured. Needs Slinky KillAura "smooth" traces (wish list S5/S6).
+
 ## Alerts, buffer and confirmation
 
 As for the other checks: every failed event is reported (staff alert with `anticheat.alerts`, a line in
