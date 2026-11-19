@@ -287,6 +287,7 @@ public final class CheckMenu implements Listener {
     private static final int SETTINGS_COUNT_FLAGS = 14;
     private static final int SETTINGS_CPS_CAP = 16;
     private static final int SETTINGS_TIMER_DROP = 20;
+    private static final int SETTINGS_VELOCITY_PROBE = 24;
     private static final int SETTINGS_REPLAY = 22;
     private static final int SETTINGS_BAN_WAVE = 29;
     private static final int SETTINGS_DISCORD = 31;
@@ -683,6 +684,12 @@ public final class CheckMenu implements Listener {
                 "Bevægelsespakker ud over 20 i sekundet (TimerA) smides væk, før serveren ser dem, så timer ikke"
                         + " giver mere fart, hurtigere spisning eller bue. Lag-spikes rammes aldrig.",
                 "Klik for at slå " + (timerDrop ? "fra" : "til"), stat("Status", onOff(timerDrop))), timerDrop));
+        boolean probe = checks.velocityProbe();
+        inv.setItem(SETTINGS_VELOCITY_PROBE, glow(button(Material.SLIME_BALL, 0, "Velocity-probe",
+                "Hvert ~" + checks.velocityProbeIntervalSeconds() + ". sekund får en spiller uden for kamp et lille"
+                        + " skub opad (ca. 0,2 blok). VelocityA dømmer det som knockback, så AntiKB fanges uden kamp."
+                        + " Spillere kan mærke et lille hop.",
+                "Klik for at slå " + (probe ? "fra" : "til"), stat("Status", onOff(probe))), probe));
         boolean replay = checks.replayEnabled();
         inv.setItem(SETTINGS_REPLAY, glow(button(Material.PAINTING, 0, "Auto-replay ved flag",
                 "Når nogen bekræftet flagger, gemmes tiden før og efter som en trace i replays/. Se dem med"
@@ -1108,6 +1115,11 @@ public final class CheckMenu implements Listener {
                 boolean drop = !checks.timerDrop();
                 checks.setTimerDrop(drop, player.getName());
                 player.sendMessage(prefix() + "Timer: drop ekstra pakker " + onOff(drop));
+                break;
+            case SETTINGS_VELOCITY_PROBE:
+                boolean probe = !checks.velocityProbe();
+                checks.setVelocityProbe(probe, player.getName());
+                player.sendMessage(prefix() + "Velocity-probe " + onOff(probe));
                 break;
             case SETTINGS_REPLAY:
                 boolean rec = !checks.replayEnabled();

@@ -1192,6 +1192,16 @@ mitigation:
   # teleport, respawn or world change since the blink began. Players with anticheat.bypass are never set back.
   blink-setback: true
 
+# Velocity probe (off by default): now and then (every interval-seconds, randomised +-50 %) a player standing on the
+# ground in open air, out of combat for 5 s, gets a small upward velocity (vertical, blocks/tick, 0.1-0.42; 0.15 is a
+# hop of about 0.2 blocks). VelocityA judges it like any knockback: an anti-knockback that drops or scales every own
+# velocity packet fails it outside fights. Needs VelocityA enabled. Native 1.8 clients only; never players with
+# anticheat.bypass. Also in /ac menu > Indstillinger.
+velocity-probe:
+  enabled: false
+  interval-seconds: 60
+  vertical: 0.15
+
 # Auto-replay: every player's packets are kept in a small rolling buffer; a confirmed violation from a player whose
 # cheat rating is at least min-rating saves before-seconds (up to 1.5 times as much) before and after-seconds after it
 # as a normal trace in plugins/AntiCheat189/replays/ (<nr>_<player>-<time>-<checks>.actrace). List them with

@@ -27,6 +27,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
     private CheckMenu menu;
     private ReplayService replays;
     private TcpQueueProbe tcpProbe;
+    private VelocityProbe velocityProbe;
 
     @Override
     public void onEnable() {
@@ -59,6 +60,8 @@ public final class AntiCheatPlugin extends JavaPlugin {
         // WallA needs blocks, which only the main thread may read.
         walls = new WallService(this, sessions, checks.obstacles());
         walls.start();
+        velocityProbe = new VelocityProbe(this, sessions, checks);
+        velocityProbe.start();
         tcpProbe = new TcpQueueProbe(this, sessions, checks);
         tcpProbe.start();
         inboundBridge.setProxyProbe(tcpProbe.proxy());
@@ -78,7 +81,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
         getLogger().info("Checks active: ReachA, ReachB, HitboxA, HitboxB, KillAuraA, KillAuraB, KillAuraD, KillAuraE, KillAuraF, WallA, WallB, WallC, TimerA, "
                 + "TimerB, BacktrackA, BacktrackB, BacktrackC, BacktrackD, FakeLagA, FakeLagB, FakeLagC, BlinkA, BlinkB, BlinkC, BlinkD, BlinkE, BlinkF, BlinkG, PingSpoofC, VelocityA, VelocityB, VelocityC, AutoClickerA, AutoClickerB, AutoClickerC, AutoClickerD, InventoryWalkA, InventoryWalkB, KeepSprintA, KeepSprintB, NoSlowA, KnockbackDelayA, KnockbackDelayB, KnockbackDisplaceA, KnockbackDisplaceB, KnockbackDisplaceC, FastBreakA, CriticalsA, CriticalsB, CriticalsC, CriticalsD, SpeedA, SpeedB, SpeedC, FlyA, FlyB, BadPacketsC, BadPacketsD, BadPacketsE, BadPacketsF, BadPacketsG, BadPacketsH, WTapA, BlockHitA, AutoFishA, ClientA, ClientB, ClientC, ClientD, NukerA, ChestStealerA, ChestStealerB, FastEatA, FastBowA, RegenA, TowerA. "
                 + "Auto-ban: " + checks.autoBan() + ", cancel hits: " + checks.cancelHits() + ", setback: "
-                + checks.setback() + ", timer drop: " + checks.timerDrop() + ", auto-replay: " + checks.replayEnabled()
+                + checks.setback() + ", timer drop: " + checks.timerDrop() + ", velocity probe: " + checks.velocityProbe() + ", auto-replay: " + checks.replayEnabled()
                 + ". Anti-ESP: " + checks.shield() + ". Sword block fix: " + checks.swordBlockFix() + ".");
     }
 
@@ -92,6 +95,9 @@ public final class AntiCheatPlugin extends JavaPlugin {
         }
         if (tcpProbe != null) {
             tcpProbe.stop();
+        }
+        if (velocityProbe != null) {
+            velocityProbe.stop();
         }
         if (inbound != null) {
             PacketEvents.getAPI().getEventManager().unregisterListener(inbound);

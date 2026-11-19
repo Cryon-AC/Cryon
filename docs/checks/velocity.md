@@ -59,6 +59,18 @@ ticks later (Vape `Ticks`, Drip `Delay Ticks`). Judged only when the space aroun
 - Explosions (`S27` adds to a motion the check does not know): velocities around one are not judged.
 - The death: from the transaction before `S19` status 3 / `S06` health 0 until one after the respawn (`EntityPlayer.onDeath` sets the motion to 0.1 up and 0.1 sideways, input is blocked, the box is 0.2); VelocityC stops following the knockback there.
 
+## Velocity probe (`velocity-probe`, default off, 2026-11-19)
+
+`VelocityProbe` (platform): every `interval-seconds` (60, randomised ±50 %) a player standing on the ground in open
+air (air in the two blocks above the head at all four box corners; no liquid, ladder, vine or web at the feet), out
+of combat for 5 s (no damage dealt or taken), not sneaking, flying, allowed to fly, riding or dead, in survival or
+adventure, gets `setVelocity(0, vertical, 0)` (0.15, a hop of about 0.2 blocks). It is an ordinary own S12, so the
+transaction after it and VelocityA's whole model apply unchanged; nothing in the check knows it is a probe. An
+anti-knockback that drops or scales every own velocity packet fails VelocityA outside fights, where no wall, combo or
+hit back blurs it. A cheat that only cancels velocity while hurt (hurt time > 0) is not caught by it. Toggle in
+`/ac menu` > Indstillinger. Native 1.8 clients only, never players with `anticheat.bypass`. Needs a live test with
+an AntiKB at vertical 0 and with legit players.
+
 ## Buffer
 
 Per judged velocity: a failure adds `1 + min(1, missing blocks / 0.2)`, a pass removes `decay`. Defaults: threshold

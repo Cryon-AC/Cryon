@@ -127,6 +127,9 @@ public final class CheckService implements ViolationSink {
     private volatile long cancelHitsNanos = TimeUnit.MILLISECONDS.toNanos(DEFAULT_CANCEL_HITS_MS);
     private volatile boolean setback = true;
     private volatile boolean timerDrop = true;
+    private volatile boolean velocityProbe;
+    private volatile long velocityProbeIntervalSeconds = 60L;
+    private volatile double velocityProbeVertical = 0.15D;
     private volatile ClientRules clientRules = ClientRules.DEFAULTS;
     private volatile ReplaySettings replaySettings = ReplaySettings.DEFAULTS;
     /** Auto-replay, set by the plugin; null until then (and in tests). */
@@ -346,6 +349,10 @@ public final class CheckService implements ViolationSink {
                 DEFAULT_CANCEL_HITS_MS)));
         setback = file.getBoolean("mitigation.setback", true);
         timerDrop = file.getBoolean("mitigation.timer-drop", true);
+        velocityProbe = file.getBoolean("velocity-probe.enabled", false);
+        velocityProbeIntervalSeconds = Math.max(10L, file.getLong("velocity-probe.interval-seconds", 60L));
+        // VelocityA judges an axis from 0.1 blocks/tick; above 0.42 it would be a full jump.
+        velocityProbeVertical = Math.max(0.1D, Math.min(0.42D, file.getDouble("velocity-probe.vertical", 0.15D)));
         clientRules = new ClientRules(
                 file.isList("client.forbidden-brands") ? file.getStringList("client.forbidden-brands")
                         : ClientRules.DEFAULT_BRANDS,
@@ -618,6 +625,26 @@ public final class CheckService implements ViolationSink {
 
     public boolean timerDrop() {
         return timerDrop;
+    }
+
+    /** Velocity probe (VelocityProbe), default off. */
+    public boolean velocityProbe() {
+        return velocityProbe;
+    }
+
+    public long velocityProbeIntervalSeconds() {
+        return velocityProbeIntervalSeconds;
+    }
+
+    public double velocityProbeVertical() {
+        return velocityProbeVertical;
+    }
+
+    public void setVelocityProbe(boolean value, String actor) {
+        plugin.getConfig().set("velocity-probe.enabled", value);
+        save();
+        velocityProbe = value;
+        plugin.getLogger().info(actor + " set velocity-probe " + (value ? "on" : "off"));
     }
 
     public void setTimerDrop(boolean value, String actor) {
