@@ -99,6 +99,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private final double[] qRZ = new double[MAX_QUEUED];
     private final float[] qYaw = new float[MAX_QUEUED];
     private final long[] qAcked = new long[MAX_QUEUED];
+    private final long[] qNanos = new long[MAX_QUEUED];
     private final int[] qItem = new int[MAX_QUEUED];
     private final int[] qAttacks = new int[MAX_QUEUED];
     private final float[] qWalk = new float[MAX_QUEUED];
@@ -333,6 +334,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             qZ[i] = self.z();
             qYaw[i] = self.yaw();
             qAcked[i] = acked;
+            qNanos[i] = nanos;
             qItem[i] = item;
             qAttacks[i] = player.attacksThisTick();
             qWalk[i] = moveSpeed.value(false, level[0], level[1]);
@@ -515,7 +517,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         int flags = qFlags[i];
         MovementPredictor.Tick t = tick;
         long acked = qAcked[i];
-        world.at(acked);
+        world.at(acked, qNanos[i]);
         t.unknown = (flags & UNKNOWN) != 0 || world.flying();
         mayFly = world.mayFly();
         t.reset = (flags & RESET) != 0;

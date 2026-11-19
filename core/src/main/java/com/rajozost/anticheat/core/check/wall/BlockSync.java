@@ -46,7 +46,7 @@ public final class BlockSync {
 
     // Chunk key -> {sequence, time} of the last chunk data for it (the full chunk that loaded it, or sections since).
     private final Map<Long, long[]> chunks = new HashMap<>();
-    // Block key -> {sequence, time} of the last change sent or dug.
+    // Block key -> record (see SEQ..SENT_STATE) of the last change sent or dug.
     private final Map<Long, long[]> blocks = new HashMap<>();
     private int changesSincePrune;
     private boolean overflowed;
@@ -60,6 +60,20 @@ public final class BlockSync {
     // Main thread only: block key -> state sent that the world did not hold at the reconcile.
     private final Map<Long, Integer> ghosts = new HashMap<>();
     private volatile boolean ghostsLost;
+
+    // Block record: {sequence, nanos, flags, first dig nanos, sent non-air state}.
+    private static final int SEQ = 0;
+    private static final int NANOS = 1;
+    private static final int FLAGS = 2;
+    private static final int FIRST_DIG = 3;
+    private static final int SENT_STATE = 4;
+    /** Every change since the block was last settled is the client's own digging or the server's answer to it. */
+    private static final long DIG_ONLY = 1;
+    /** Air was sent for the block (the server let the dig through, or an explosion removed it). */
+    private static final long SENT_AIR = 2;
+    /** A non-air state was sent ({@link #SENT_STATE}); with {@link #SENT_MIXED} more than one. */
+    private static final long SENT_SOLID = 4;
+    private static final long SENT_MIXED = 8;
 
     /** A full chunk (ground-up with sections) was written: the client replaces whatever it had there. */
     public synchronized void chunkLoaded(int chunkX, int chunkZ, long sequence, long nanos) {
@@ -94,7 +108,30 @@ public final class BlockSync {
      */
     public synchronized void blockSent(int x, int y, int z, int state, long sequence, long nanos, long ackedNow) {
         enqueue(EVENT_BLOCK << 32 | (state & 0xFFFFFFFFL), blockKey(x, y, z));
-        blockChanged(x, y, z, sequence, nanos, ackedNow);
+        long[] b = mark(x, y, z, sequence, nanos, ackedNow);
+        if (state == 0) {
+            b[FLAGS] |= SENT_AIR;
+        } else if ((b[FLAGS] & SENT_SOLID) == 0) {
+            b[FLAGS] |= SENT_SOLID;
+            b[SENT_STATE] = state;
+        } else if (b[SENT_STATE] != state) {
+            b[FLAGS] |= SENT_MIXED;
+        }
+    }
+
+    /**
+     * The client dug at the block ({@code C07} start, cancel or finish): it may set the block to air itself before
+     * the server answers, which may refuse (WorldGuard) and send the block back. As long as nothing else changed the
+     * block since it was last settled, {@link #clientState} still knows the two states the client can hold.
+     */
+    public synchronized void blockDug(int x, int y, int z, long sequence, long nanos, long ackedNow) {
+        long[] b = blocks.get(blockKey(x, y, z));
+        boolean fresh = b == null || settled(b, ackedNow, nanos);
+        b = mark(x, y, z, sequence, nanos, ackedNow);
+        if (fresh) {
+            b[FLAGS] = DIG_ONLY;
+            b[FIRST_DIG] = nanos;
+        }
     }
 
     /**
@@ -102,13 +139,23 @@ public final class BlockSync {
      * predicts the result itself). {@code ackedNow} is the client's current acknowledged sequence, for pruning.
      */
     public synchronized void blockChanged(int x, int y, int z, long sequence, long nanos, long ackedNow) {
+        mark(x, y, z, sequence, nanos, ackedNow)[FLAGS] &= ~DIG_ONLY;
+    }
+
+    /** The block's record, started anew if the last one had settled; never null (an overflow leaves a loose one). */
+    private long[] mark(int x, int y, int z, long sequence, long nanos, long ackedNow) {
         long key = blockKey(x, y, z);
         long[] b = blocks.get(key);
         if (b == null) {
-            blocks.put(key, new long[]{sequence, nanos});
+            b = new long[]{sequence, nanos, 0, 0, 0};
+            blocks.put(key, b);
+        } else if (settled(b, ackedNow, nanos)) {
+            b[SEQ] = sequence;
+            b[NANOS] = nanos;
+            b[FLAGS] = 0;
         } else {
-            b[0] = Math.max(b[0], sequence);
-            b[1] = nanos;
+            b[SEQ] = Math.max(b[SEQ], sequence);
+            b[NANOS] = nanos;
         }
         if (blocks.size() >= PRUNE_AT && ++changesSincePrune >= PRUNE_AT / 4) {
             changesSincePrune = 0;
@@ -120,6 +167,11 @@ public final class BlockSync {
                 overflowNanos = nanos;
             }
         }
+        return b;
+    }
+
+    private static boolean settled(long[] b, long acked, long now) {
+        return b[SEQ] < acked && now - b[NANOS] >= WINDOW_NANOS;
     }
 
     /** The client created a new world (join, respawn, world change): it has no chunks until they are sent again. */
@@ -211,7 +263,55 @@ public final class BlockSync {
             return false;
         }
         long[] b = blocks.get(blockKey(x, y, z));
-        return b == null || (b[0] < ackedSequence && now - b[1] >= WINDOW_NANOS);
+        return b == null || (b[SEQ] < ackedSequence && now - b[NANOS] >= WINDOW_NANOS);
+    }
+
+    /** {@link #clientState}: the client holds the world's state or air (bit 30 set on the state). */
+    public static final int OR_AIR = com.rajozost.anticheat.core.movement.BlockStates.OR_AIR;
+
+    /**
+     * The block the client held at a tick that had answered {@code ackedSequence} and arrived at {@code tickNanos},
+     * given the state {@code world} the server's world holds at {@code now}: {@code world} if it was settled (as
+     * {@link #stable}), -1 if not known, or, while only the client's own digging changed it, what that leaves:
+     * <ul>
+     * <li>world air, nothing else sent: air from the first dig on (the client predicts the break; the server let it
+     * through), not known before it (the block it broke is gone);</li>
+     * <li>world not air, no air sent and nothing else sent: before the first dig the world's state, from it on the
+     * world's state {@link #OR_AIR} (broken on the client and maybe not yet restored, the WorldGuard cobweb).</li>
+     * </ul>
+     */
+    public synchronized int clientState(int x, int y, int z, int world, long ackedSequence, long now, long tickNanos) {
+        long[] c = chunks.get(chunkKey(x >> 4, z >> 4));
+        if (c == null || c[0] >= ackedSequence || now - c[1] < WINDOW_NANOS) {
+            return -1;
+        }
+        if (overflowed && (overflowSequence >= ackedSequence || now - overflowNanos < WINDOW_NANOS)) {
+            return -1;
+        }
+        if (ghost(x, y, z)) {
+            return -1;
+        }
+        long[] b = blocks.get(blockKey(x, y, z));
+        if (b == null || (b[SEQ] < ackedSequence && now - b[NANOS] >= WINDOW_NANOS)) {
+            return world;
+        }
+        long flags = b[FLAGS];
+        if ((flags & DIG_ONLY) == 0 || world < 0) {
+            return -1;
+        }
+        boolean afterDig = tickNanos - b[FIRST_DIG] >= 0;
+        if (world == 0) {
+            return (flags & SENT_SOLID) == 0 && afterDig ? 0 : -1;
+        }
+        if ((flags & SENT_AIR) != 0 || (flags & SENT_MIXED) != 0
+                || ((flags & SENT_SOLID) != 0 && b[SENT_STATE] != world)) {
+            return -1;
+        }
+        if (!afterDig) {
+            // A restore sent before the tick may have replaced another state the client held: only sure if none was.
+            return (flags & SENT_SOLID) == 0 ? world : -1;
+        }
+        return world | OR_AIR;
     }
 
     synchronized int trackedBlocks() {
@@ -252,7 +352,7 @@ public final class BlockSync {
     private void prune(long ackedNow, long now) {
         for (Iterator<long[]> it = blocks.values().iterator(); it.hasNext(); ) {
             long[] b = it.next();
-            if (b[0] < ackedNow && now - b[1] >= WINDOW_NANOS) {
+            if (settled(b, ackedNow, now)) {
                 it.remove();
             }
         }

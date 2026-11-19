@@ -202,4 +202,60 @@ class BlockSyncTest {
         sync.reconcile(AIR);
         assertFalse(sync.ghost(8, 100, 8));
     }
+
+    private static final int WEB = 30 << 4;
+
+    @Test
+    void ownDigLeavesTheWorldStateOrAir() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        long dig = LATER;
+        sync.blockDug(3, 64, 5, 7, dig, 2);
+        // Before the dig the client held the block; from it on, the block or air (WorldGuard may restore it).
+        assertEquals(WEB, sync.clientState(3, 64, 5, WEB, 7, dig + S, dig - 1));
+        assertEquals(WEB | BlockSync.OR_AIR, sync.clientState(3, 64, 5, WEB, 7, dig + S, dig + 1));
+        // The server's restore of the same block changes nothing.
+        sync.blockSent(3, 64, 5, WEB, 8, dig + S / 10, 7);
+        assertEquals(WEB | BlockSync.OR_AIR, sync.clientState(3, 64, 5, WEB, 8, dig + S, dig + 1));
+        // Before the dig is not sure once something was sent (it may have replaced another state).
+        assertEquals(-1, sync.clientState(3, 64, 5, WEB, 8, dig + S, dig - 1));
+        // Settled once processed and old.
+        assertEquals(WEB, sync.clientState(3, 64, 5, WEB, 9, dig + 4 * S, dig + 4 * S));
+    }
+
+    @Test
+    void ownDigTheServerAllowedIsAirAfterIt() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        sync.blockDug(3, 64, 5, 7, LATER, 2);
+        sync.blockSent(3, 64, 5, 0, 8, LATER + S / 10, 7);
+        assertEquals(0, sync.clientState(3, 64, 5, 0, 8, LATER + S, LATER + 1));
+        assertEquals(-1, sync.clientState(3, 64, 5, 0, 8, LATER + S, LATER - 1));
+        // Air was sent but the world holds a block again: not known.
+        assertEquals(-1, sync.clientState(3, 64, 5, WEB, 8, LATER + S, LATER + 1));
+    }
+
+    @Test
+    void anyOtherChangeMakesADugBlockUnknown() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        sync.blockDug(3, 64, 5, 7, LATER, 2);
+        sync.blockChanged(3, 64, 5, 7, LATER + 1, 2); // a block click
+        assertEquals(-1, sync.clientState(3, 64, 5, WEB, 7, LATER + S, LATER + 2));
+        // A change before the dig that has not settled keeps it unknown too.
+        sync.blockChanged(4, 64, 5, 7, LATER, 2);
+        sync.blockDug(4, 64, 5, 7, LATER + 1, 2);
+        assertEquals(-1, sync.clientState(4, 64, 5, WEB, 7, LATER + S, LATER + 2));
+        // A different state sent.
+        sync.blockDug(5, 64, 5, 7, LATER, 2);
+        sync.blockSent(5, 64, 5, 1 << 4, 8, LATER + 1, 2);
+        assertEquals(-1, sync.clientState(5, 64, 5, WEB, 8, LATER + S, LATER + 2));
+        // Untouched blocks are the world's.
+        assertEquals(WEB, sync.clientState(6, 64, 5, WEB, 8, LATER + S, LATER + 2));
+    }
+
+    @Test
+    void aDigAfterTheBlockSettledStartsAfresh() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        sync.blockChanged(3, 64, 5, 7, S, 2);
+        sync.blockDug(3, 64, 5, 9, LATER, 8);
+        assertEquals(WEB | BlockSync.OR_AIR, sync.clientState(3, 64, 5, WEB, 9, LATER + S, LATER + 1));
+    }
 }

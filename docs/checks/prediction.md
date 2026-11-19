@@ -93,7 +93,21 @@ the packet arrives until the server's answer has been processed, whatever checks
 
 - Digging (`C07` start, cancel, finish): the client sets the block to air at the instant break or at the finish. A
   cobweb broken while standing in it is air on the client at once; if WorldGuard cancels, the server sends the web
-  back and the client is caught again when it processes that. Neither tick is judged against the wrong state.
+  back and the client is caught again when it processes that. **From 2026-11-19 (second PR) these ticks are judged
+  with both states** (`BlockSync.clientState`, `MovementPredictor.DigView`): as long as nothing but the player's own
+  digs and the server's answers to them (the same block back, or air) changed the block since it was last settled,
+  the client holds
+  - before its first dig (by the flying packet's arrival time): the world's state, if nothing was sent since;
+  - from the dig on, with the world holding a block and no air sent: that block or air (`OR_AIR`). Every input is
+    tried with the block, and if none lands exactly, again with air; the closer one counts and the prediction follows
+    it;
+  - from the dig on, with the world holding air and no block sent: air.
+
+  Anything else (a click, a different block sent, air sent while the world holds a block again, another player's
+  break, a ghost) leaves the block unknown, as before. Two such blocks in one tick are tried all-block and all-air
+  only; a tick neither explains is not judged then. `MovementPredictor`'s `DugBlockTest`: a web broken in the walk and
+  restored after 8 ticks, or kept broken, is judged with 0 failures; a NoWeb client walking through a web it never dug
+  fails.
 - Right click on a block (`C08`): the clicked block, its upper and lower neighbour (doors toggle both halves, also
   trapdoors, fence gates, cake), the block next to the clicked face and the one above it (placing, doors, tall
   plants), and for a bed the four blocks around it.
@@ -153,9 +167,10 @@ also explained a 1.8.9 detail live data showed at once: the air acceleration use
   set without `S20`) would fail every tick it acts.
 - Fixed 2026-11-18: a `C07` drop ended the item use at once, but the client keeps eating (slowed) until the server's
   `S2F` replaces the stack. The two eat-jump-drop traces failed 5 and 9 ticks (0.0039-0.028 blocks), now 0.
-- Blocks the client predicts itself (placing under its feet, doors, buckets, digging) are unknown until settled: not
-  judged, not a false flag. A cheat could keep sending clicks or digs at the blocks around it to keep them unsettled:
-  a known way to avoid the check, to be closed by trying both states (the server's and the client's guess) instead.
+- Blocks the client predicts itself by clicking (placing under its feet, doors, buckets) are unknown until settled:
+  not judged, not a false flag. A cheat could keep sending clicks at the blocks around it to keep them unsettled.
+  Digs no longer hide anything but air: a NoWeb that keeps digging the web it stands in moves as if it had broken it,
+  which the dual state accepts (the server cannot tell from `C07` start alone whether the block breaks at once).
 - A plugin that changes blocks without a Bukkit event in the same server tick, before the anticheat's task runs, can
   have the world ahead of the client for that tick (doors opened by other plugins, WorldEdit).
 - Measured on real block traces only on flat ground, walls, a ceiling and eating (9 traces). Water, lava, ladders,

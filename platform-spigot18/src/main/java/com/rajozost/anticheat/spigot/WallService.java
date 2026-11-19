@@ -341,7 +341,8 @@ final class WallService implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onBreak(BlockBreakEvent event) {
-        mark(event.getBlock());
+        // The breaker's own dig is tracked per client (BlockSync.blockDug): PredictionA still knows its two states.
+        recent.markBreak(event.getBlock(), event.getPlayer().getUniqueId(), System.nanoTime());
     }
 
     /**
@@ -481,8 +482,18 @@ final class WallService implements Listener {
 
         private final Map<UUID, Map<Long, Long>> byWorld = new HashMap<>();
         private final ArrayDeque<Change> order = new ArrayDeque<>();
+        /** Blocks whose last change was a player breaking them: world -> block key -> that player. */
+        private final Map<UUID, Map<Long, UUID>> breakers = new HashMap<>();
 
         void mark(Block block, long now) {
+            mark(block, null, now);
+        }
+
+        void markBreak(Block block, UUID breaker, long now) {
+            mark(block, breaker, now);
+        }
+
+        private void mark(Block block, UUID breaker, long now) {
             UUID world = block.getWorld().getUID();
             long key = key(block.getX(), block.getY(), block.getZ());
             Map<Long, Long> blocks = byWorld.get(world);
@@ -492,6 +503,25 @@ final class WallService implements Listener {
             }
             blocks.put(key, now);
             order.addLast(new Change(world, key, now));
+            Map<Long, UUID> by = breakers.get(world);
+            if (breaker != null) {
+                if (by == null) {
+                    by = new HashMap<>();
+                    breakers.put(world, by);
+                }
+                by.put(key, breaker);
+            } else if (by != null) {
+                by.remove(key);
+            }
+        }
+
+        /** As {@link #changed}, except that a block the player {@code self} broke last does not count. */
+        boolean changedByOther(World world, int x, int y, int z, long now, UUID self) {
+            if (!changed(world, x, y, z, now)) {
+                return false;
+            }
+            Map<Long, UUID> by = breakers.get(world.getUID());
+            return by == null || !self.equals(by.get(key(x, y, z)));
         }
 
         boolean changed(World world, int x, int y, int z, long now) {
@@ -513,6 +543,10 @@ final class WallService implements Listener {
                 // Only if no later change of the same block renewed the entry.
                 if (at != null && at == c.nanos) {
                     blocks.remove(c.key);
+                    Map<Long, UUID> by = breakers.get(c.world);
+                    if (by != null && by.remove(c.key) != null && by.isEmpty()) {
+                        breakers.remove(c.world);
+                    }
                     if (blocks.isEmpty()) {
                         byWorld.remove(c.world);
                     }

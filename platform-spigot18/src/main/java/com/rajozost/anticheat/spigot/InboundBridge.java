@@ -247,7 +247,7 @@ final class InboundBridge implements PacketListener {
                 // the block is unsettled until the server's answer has been processed (a cobweb broken while
                 // standing in it, then restored).
                 Vector3i p = dig.getBlockPosition();
-                session.blockSync().blockChanged(p.getX(), p.getY(), p.getZ(),
+                session.blockSync().blockDug(p.getX(), p.getY(), p.getZ(),
                         session.context().latency().sentSequence(), now, session.context().latency().ackedSequence());
             }
         }

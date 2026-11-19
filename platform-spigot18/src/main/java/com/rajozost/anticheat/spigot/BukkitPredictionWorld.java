@@ -34,6 +34,10 @@ final class BukkitPredictionWorld implements PredictionWorld {
     private long flightNanos;
     private long flyingNanos;
     private long acked;
+    private long tickNanos;
+    private java.util.UUID self;
+    /** A cell of this generation was not simply the world's state: it may depend on the tick's time (a dig). */
+    private boolean timeDependent;
     private int ox;
     private int oy;
     private int oz;
@@ -51,6 +55,7 @@ final class BukkitPredictionWorld implements PredictionWorld {
 
     void use(Player player, BlockSync sync, long now, long flightNanos, long flyingNanos) {
         this.player = player;
+        this.self = player.getUniqueId();
         this.world = player.getWorld();
         this.sync = sync;
         this.now = now;
@@ -61,15 +66,23 @@ final class BukkitPredictionWorld implements PredictionWorld {
         oy = floor(l.getY()) - 4;
         oz = floor(l.getZ()) - WINDOW;
         generation++;
+        timeDependent = false;
         aloneKnown = false;
     }
 
     @Override
     public void at(long ackedSequence) {
-        if (ackedSequence != acked) {
+        at(ackedSequence, tickNanos);
+    }
+
+    @Override
+    public void at(long ackedSequence, long tickNanos) {
+        if (ackedSequence != acked || (timeDependent && tickNanos != this.tickNanos)) {
             acked = ackedSequence;
             generation++;
+            timeDependent = false;
         }
+        this.tickNanos = tickNanos;
     }
 
     @Override
@@ -139,14 +152,17 @@ final class BukkitPredictionWorld implements PredictionWorld {
         if (!world.isChunkLoaded(x >> 4, z >> 4)) {
             return UNKNOWN;
         }
-        if (!sync.stable(x, y, z, acked, now) || recent.changed(world, x, y, z, now)) {
+        if (recent.changedByOther(world, x, y, z, now, self)) {
             return UNKNOWN;
         }
         int id = world.getBlockTypeIdAt(x, y, z);
-        if (BlockShapes.dataMatters(id)) {
-            return id << 4 | (world.getBlockAt(x, y, z).getData() & 0xF);
+        int state = BlockShapes.dataMatters(id) ? id << 4 | (world.getBlockAt(x, y, z).getData() & 0xF) : id << 4;
+        // The world's state, air or both while only this player's digging changed it (BlockSync.clientState).
+        int client = sync.clientState(x, y, z, state, acked, now, tickNanos);
+        if (client != state) {
+            timeDependent = true;
         }
-        return id << 4;
+        return client < 0 ? UNKNOWN : client;
     }
 
     private static int floor(double v) {

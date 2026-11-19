@@ -143,6 +143,12 @@ public final class MovementPredictor {
     private long strictTicks;
     private long simulations;
     private boolean strict;
+    // search() state
+    private double bestScore;
+    private double spread;
+    private boolean found;
+    private boolean bestAir;
+    private final DigView dig = new DigView();
 
     /** Forgets the player (world change, respawn): the next exact position starts a new prediction. */
     public void forget() {
@@ -153,7 +159,10 @@ public final class MovementPredictor {
      * Runs one client tick. Afterwards {@link #judged()} tells whether it was compared, {@link #offset()} by how
      * much the sent position differs from the closest legit prediction.
      */
-    public void tick(BlockStates w, Tick t) {
+    public void tick(BlockStates world, Tick t) {
+        dig.world = world;
+        dig.air = false;
+        BlockStates w = dig;
         judged = false;
         usedVelocity = false;
         groundJump = false;
@@ -225,10 +234,6 @@ public final class MovementPredictor {
         // While the start is only known to within the slack, the client's on-ground decides between ticks that end
         // within that slack of each other (a step and a jump onto the same slab).
         groundTie = fuzzy ? Math.max(GROUND_TIE, posSlack) : GROUND_TIE;
-        double bestScore = Double.MAX_VALUE;
-        groundOffset = Double.MAX_VALUE;
-        double spread = 0.0D;
-        boolean found = false;
         // While not settled the start's on-ground may be wrong: the client's report is tried as well.
         boolean stateGround = start.onGround;
         boolean otherGround = fuzzy && lastReportedGround != stateGround;
@@ -236,67 +241,25 @@ public final class MovementPredictor {
         boolean anyStrider = t.depthStrider < 0 && liquid;
         int striderFrom = anyStrider ? 0 : Math.max(0, t.depthStrider);
         int striderTo = anyStrider ? 3 : striderFrom;
-        search:
-        for (int ds = striderFrom; ds <= striderTo; ds++) {
-        start.depthStrider = ds;
-        for (int g = 0; g <= (otherGround ? 1 : 0); g++) {
-        start.onGround = g == 0 ? stateGround : lastReportedGround;
-        for (int v = 0; v <= 1; v++) {
-            boolean vel = v == 1;
-            if (vel ? t.velocity == 0 : t.velocity == 2) {
-                continue;
-            }
-            for (int k = 0; k <= Math.min(t.attacks, MAX_SLOWDOWNS); k++) {
-                for (int m = 0; m <= 1; m++) {
-                    boolean fast = m == 0 ? preferFastMath : !preferFastMath;
-                    for (int s = 0; s <= (t.speedEither ? 1 : 0); s++) {
-                        boolean sprintSpeed = s == 0 ? t.sprinting : !t.sprinting;
-                        for (int u = 0; u <= (t.itemUse == 2 ? 1 : 0); u++) {
-                            boolean item = t.itemUse == 2 ? u == 0 : t.itemUse == 1;
-                            for (int j = 0; j <= (mayJump ? 1 : 0); j++) {
-                                boolean jump = j == 1;
-                                for (int n = 0; n < 9; n++) {
-                                    int keys = n == 0 ? lastKeys : (n <= lastKeys ? n - 1 : n);
-                                    run(w, t, trial, vel, k, fast, sprintSpeed, item, jump, keys);
-                                    double score = score(t, trial);
-                                    if (t.exact && trial.onGround == t.onGround && score < groundOffset) {
-                                        groundOffset = score;
-                                    }
-                                    if (found && t.exact && Math.abs(score - bestScore) <= LANDED) {
-                                        // Same place, maybe not the same state (keys against a wall decide a
-                                        // climb out of water; a jump and a step can end alike).
-                                        spread = Math.max(spread, divergence(best, trial));
-                                    } else if (score < bestScore) {
-                                        spread = 0.0D;
-                                    }
-                                    if (score < bestScore) {
-                                        bestScore = score;
-                                        best.copyFrom(trial);
-                                        found = true;
-                                        usedVelocity = vel;
-                                        bestKeys = keys;
-                                        bestJump = jump;
-                                        bestItem = item;
-                                        bestSlowdowns = k;
-                                        bestSprintSpeed = sprintSpeed;
-                                        bestStartGround = start.onGround;
-                                        bestStrider = start.depthStrider;
-                                        // In a liquid or on a ladder, keys against a wall lift the player only
-                                        // after the move: the rest of the inputs are tried for a tie.
-                                        if (t.exact ? score <= LANDED && !trial.bumped && !trial.inWater
-                                                && !trial.inLava && !trial.onLadder : score == 0.0D) {
-                                            break search;
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+        bestScore = Double.MAX_VALUE;
+        groundOffset = Double.MAX_VALUE;
+        spread = 0.0D;
+        found = false;
+        bestAir = false;
+        dig.air = false;
+        dig.touched = 0;
+        boolean landed = search(w, t, striderFrom, striderTo, otherGround, stateGround, mayJump);
+        if (dig.touched > 0 && !landed) {
+            // A block the client may have broken itself (its own dig, maybe refused): the same inputs with it gone.
+            dig.air = true;
+            search(w, t, striderFrom, striderTo, otherGround, stateGround, mayJump);
         }
-        }
-        }
+        // Two such blocks may each be either: only the all-or-nothing pairs were tried.
+        boolean mixedDigs = dig.touched > 1;
+        dig.air = bestAir;
+        double bestScore = this.bestScore;
+        double spread = this.spread;
+        boolean found = this.found;
         if (!found) {
             known = false;
             return;
@@ -389,6 +352,10 @@ public final class MovementPredictor {
             motionSlack = Math.max(motionSlack * SLACK_DECAY, 2.0D * OMIT_RADIUS + 0.08D
                     + Math.sqrt(mx * mx + my * my + mz * mz));
         }
+        if (mixedDigs && offset > tolerance) {
+            // One of two dug blocks broken and the other not: not tried, so a miss is no proof.
+            judged = false;
+        }
         if (judged) {
             judgedTicks++;
             if (strict) {
@@ -412,6 +379,76 @@ public final class MovementPredictor {
         double dz = a.motionZ - b.motionZ;
         double d = Math.sqrt(dx * dx + dy * dy + dz * dz);
         return d <= LANDED ? 0.0D : d;
+    }
+
+    /**
+     * Tries every input on {@link #start} and keeps the closest in {@link #best} (only if closer than what an earlier
+     * call kept). True if a tick that lands exactly was found.
+     */
+    private boolean search(BlockStates w, Tick t, int striderFrom, int striderTo, boolean otherGround,
+            boolean stateGround, boolean mayJump) {
+        for (int ds = striderFrom; ds <= striderTo; ds++) {
+        start.depthStrider = ds;
+        for (int g = 0; g <= (otherGround ? 1 : 0); g++) {
+        start.onGround = g == 0 ? stateGround : lastReportedGround;
+        for (int v = 0; v <= 1; v++) {
+            boolean vel = v == 1;
+            if (vel ? t.velocity == 0 : t.velocity == 2) {
+                continue;
+            }
+            for (int k = 0; k <= Math.min(t.attacks, MAX_SLOWDOWNS); k++) {
+                for (int m = 0; m <= 1; m++) {
+                    boolean fast = m == 0 ? preferFastMath : !preferFastMath;
+                    for (int s = 0; s <= (t.speedEither ? 1 : 0); s++) {
+                        boolean sprintSpeed = s == 0 ? t.sprinting : !t.sprinting;
+                        for (int u = 0; u <= (t.itemUse == 2 ? 1 : 0); u++) {
+                            boolean item = t.itemUse == 2 ? u == 0 : t.itemUse == 1;
+                            for (int j = 0; j <= (mayJump ? 1 : 0); j++) {
+                                boolean jump = j == 1;
+                                for (int n = 0; n < 9; n++) {
+                                    int keys = n == 0 ? lastKeys : (n <= lastKeys ? n - 1 : n);
+                                    run(w, t, trial, vel, k, fast, sprintSpeed, item, jump, keys);
+                                    double score = score(t, trial);
+                                    if (t.exact && trial.onGround == t.onGround && score < groundOffset) {
+                                        groundOffset = score;
+                                    }
+                                    if (found && t.exact && Math.abs(score - bestScore) <= LANDED) {
+                                        // Same place, maybe not the same state (keys against a wall decide a
+                                        // climb out of water; a jump and a step can end alike).
+                                        spread = Math.max(spread, divergence(best, trial));
+                                    } else if (score < bestScore) {
+                                        spread = 0.0D;
+                                    }
+                                    if (score < bestScore) {
+                                        bestScore = score;
+                                        best.copyFrom(trial);
+                                        found = true;
+                                        usedVelocity = vel;
+                                        bestKeys = keys;
+                                        bestJump = jump;
+                                        bestItem = item;
+                                        bestSlowdowns = k;
+                                        bestSprintSpeed = sprintSpeed;
+                                        bestStartGround = start.onGround;
+                                        bestStrider = start.depthStrider;
+                                        bestAir = dig.air;
+                                        // In a liquid or on a ladder, keys against a wall lift the player only
+                                        // after the move: the rest of the inputs are tried for a tie.
+                                        if (t.exact ? score <= LANDED && !trial.bumped && !trial.inWater
+                                                && !trial.inLava && !trial.onLadder : score == 0.0D) {
+                                            return true;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        }
+        }
+        return false;
     }
 
     /** A liquid in or right around the box: the next tick may start in it. */
@@ -600,5 +637,35 @@ public final class MovementPredictor {
     /** One-tick simulations run so far (cost). */
     public long simulations() {
         return simulations;
+    }
+
+    /**
+     * The world with every {@link BlockStates#OR_AIR} block as the world's state or as air ({@link #air}); counts the
+     * distinct such blocks a search touched (up to 2).
+     */
+    private static final class DigView implements BlockStates {
+        BlockStates world;
+        boolean air;
+        int touched;
+        private int firstX;
+        private int firstY;
+        private int firstZ;
+
+        @Override
+        public int state(int x, int y, int z) {
+            int s = world.state(x, y, z);
+            if (s == UNKNOWN || (s & OR_AIR) == 0) {
+                return s;
+            }
+            if (touched == 0) {
+                firstX = x;
+                firstY = y;
+                firstZ = z;
+                touched = 1;
+            } else if (touched == 1 && (x != firstX || y != firstY || z != firstZ)) {
+                touched = 2;
+            }
+            return air ? 0 : s & ~OR_AIR;
+        }
     }
 }

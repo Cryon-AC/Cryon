@@ -9,6 +9,14 @@ public interface PredictionWorld extends BlockStates {
      */
     void at(long ackedSequence);
 
+    /**
+     * As {@link #at(long)} for a tick whose flying packet arrived at {@code tickNanos}: a block only the client's own
+     * digging changed may then be known before the dig, air after it, or {@link #OR_AIR}.
+     */
+    default void at(long ackedSequence, long tickNanos) {
+        at(ackedSequence);
+    }
+
     /** True if the player may fly, ride or sleep now, or could recently: the prediction does not follow then. */
     boolean mayFly();
 
