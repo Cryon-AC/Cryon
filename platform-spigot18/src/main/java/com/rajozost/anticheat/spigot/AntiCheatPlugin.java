@@ -33,6 +33,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
         getLogger().info("Build: " + getDescription().getVersion());
         checks.load();
         checks.history().start();
+        checks.startServices();
         // Before the packet listeners, so every new session gets its replay buffer.
         replays = new ReplayService(this, sessions, checks, new File(getDataFolder(), "replays"));
         replays.start();

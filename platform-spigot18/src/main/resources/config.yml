@@ -1075,6 +1075,35 @@ punishment:
   # score (advanced), {detail} = the evidence of the last violation (e.g. "ray 3.412 > 3.0" for ReachA),
   # {reason} = the checks behind the ban (e.g. "score 104: ReachA 60, KillAuraD 44").
   ban-command: "ban {player} [AntiCheat] Unfair advantage ({check})"
+  # Ban waves: an auto-ban is not executed at once but queued, and every queued ban runs together at the next wave.
+  # The cheater cannot tell which check (or which moment) got them banned, and keeps adding evidence until then.
+  # The queue is saved in plugins/AntiCheat189/banwave.txt and survives restarts. /ac banwave shows, runs or edits it.
+  # Players with anticheat.bypass are skipped (checked again at the wave). Turning ban-wave off keeps the queue: it
+  # still runs at the next wave.
+  ban-wave:
+    enabled: false
+    # A wave every interval-minutes plus a random 0..random-minutes, so the time is not predictable.
+    interval-minutes: 60
+    random-minutes: 30
+    # A ban queued less than this before a wave waits for the next one.
+    min-queue-minutes: 10
+
+# Discord webhook: alerts and bans posted to a Discord channel (Server settings -> Integrations -> Webhooks -> New
+# webhook -> Copy webhook URL). Posted from its own thread, never from the server or network threads: at most one post
+# every 2 s (Discord allows about 30 a minute), and alerts are collected into one message every batch-seconds.
+# Test with /ac discord test. Keep the URL secret: anyone with it can post in the channel.
+discord:
+  enabled: false
+  webhook-url: ""
+  username: "AntiCheat"
+  # Alerts (same as the chat alerts, after alerts.cooldown-ms). confirmed-only: only confirmed violations (red "!").
+  alerts: true
+  confirmed-only: true
+  # Only alerts for players rated at least this cheat rating (0-100 %).
+  min-player-percent: 0
+  batch-seconds: 10
+  # Auto-bans, ban-wave queueing and each ban wave.
+  bans: true
 # One-time config migrations already applied (set by the plugin; leave as is).
 migrations:
   knockback-displace-off: true

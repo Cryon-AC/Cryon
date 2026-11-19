@@ -56,6 +56,34 @@ KnockbackDelay/Displace, PingSpoof, BadPackets): annullér slag.
 
 `anticheat.bypass` (standard ingen): aldrig ban eller setback; slag annulleres stadig.
 
+## Ban-waves
+
+`punishment.ban-wave.enabled` (standard fra). En auto-ban-dom udføres ikke med det samme, men sættes i kø; alle i køen
+bannes samlet ved næste wave. Snyderen kan ikke se, hvilket check eller hvilket øjeblik der fangede dem, og samler mere
+bevis indtil da. Mitigation (annullerede slag, setback) kører som normalt i ventetiden.
+
+- Tidsplan: næste wave = forrige + `interval-minutes` (60) + tilfældig 0..`random-minutes` (30). Et ban, der kom i kø
+  under `min-queue-minutes` (10) før wavet, venter til det næste.
+- Én post pr. spiller: en ny dom, mens spilleren står i kø, opdaterer kun grunden (ikke kø-tiden).
+- Eskalering (antal tidligere bans) og `anticheat.bypass` læses ved selve wavet.
+- Køen og tiden for næste wave gemmes i `plugins/AntiCheat189/banwave.txt` (skrives på log-tråden, temp-fil + rename)
+  og overlever genstart. Slås ban-waves fra, beholdes køen og køres stadig ved næste wave. Højst 1000 i kø; derover
+  bannes med det samme.
+- `/ac banwave` (kø og næste wave), `run` (alle nu), `cancel <spiller>`, `add <spiller> [grund]` (manuelt, kører ved
+  næste wave), `clear`, `on|off`. Menu: Indstillinger → Ban-waves (klik til/fra, shift-klik kør nu).
+
+## Discord-webhook
+
+`discord.enabled` + `discord.webhook-url` (standard fra). Én daemon-tråd poster; spil- og netværkstråde lægger kun en
+streng i en begrænset kø (40 alerts, 32 ban-beskeder; overløb tælles og nævnes).
+
+- Alerts: samme linje som chat-alerten (efter `alerts.cooldown-ms`), samlet i én besked hver `batch-seconds` (10).
+  `confirmed-only` (standard til) og `min-player-percent` filtrerer. Vurderings-stigninger sendes også.
+- Bans: embed ved kø-sætning, ved hvert ban (grund, sidste flag, ban nr.) og ved hver wave (navne).
+- Rate-limit: højst én post pr. 2 s; HTTP 429 pauser i `retry_after`. 401/403/404 stopper posting til `/ac reload`.
+- `allowed_mentions` er tom: et spillernavn kan aldrig pinge @everyone. Kun https-URL'er.
+- `/ac discord` (status), `test`, `on|off`. Menu: Indstillinger → Discord-webhook.
+
 ## Setback
 
 - Sikker position: hvert server-tick, når spilleren står på jorden (klientens onGround), ikke flyver, ikke rider, og

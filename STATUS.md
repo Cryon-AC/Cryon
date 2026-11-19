@@ -117,5 +117,6 @@ Ikke checks, men i `main`:
 | Timer-mitigation: drop movement-pakker ud over realtid (`mitigation.timer-drop`, standard til) | (denne PR) | PR | Simulator: 1,02-3x timer beholder realtid, 0 legit droppet; corpus 0 TimerA-legit-fejl. Mangler live-test |
 | Auto-replay ved bekræftet flag (`replay.*`, standard til, vurdering ≥50 %), `/ac replays`, menu | (denne PR) | PR | `ReplayRecorderTest`: udklip af rigtig trace afspilles med identiske slag; hukommelse begrænset. Mangler live-test |
 | ClaudeConfig-preset (`/ac preset ClaudeConfig`, menu) | (denne PR) | PR | Hele corpus afspilles også under ClaudeConfig: 0 legit-fejl, alle cheats rejst. Mangler live-test |
+| Ban-waves (`punishment.ban-wave`, standard fra): auto-bans i kø, udføres samlet hvert interval + tilfældig forsinkelse, gemt ved genstart; `/ac banwave`, menu. Discord-webhook (`discord.*`, standard fra): alerts samlet, bans og waves, rate-limited på egen tråd | (denne PR) | PR | Unit-tests (`BanWaveTest`, `DiscordPayloadTest`); mangler live-test |
 
 Ikke startet (fra trace-listen, del B): Jesus, Spider, FastLadder, FastEat/FastBow, AutoArmor/ChestStealer.

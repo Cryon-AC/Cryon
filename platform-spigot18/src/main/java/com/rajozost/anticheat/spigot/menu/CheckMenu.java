@@ -280,6 +280,8 @@ public final class CheckMenu implements Listener {
     private static final int SETTINGS_CPS_CAP = 16;
     private static final int SETTINGS_TIMER_DROP = 20;
     private static final int SETTINGS_REPLAY = 22;
+    private static final int SETTINGS_BAN_WAVE = 29;
+    private static final int SETTINGS_DISCORD = 31;
 
     private static final int SHIELD_FIRST = 19;
 
@@ -721,6 +723,23 @@ public final class CheckMenu implements Listener {
         command.add(bullet("Højreklik: nulstil til standard"));
         inv.setItem(SETTINGS_BAN_COMMAND, button(Material.BOOK_AND_QUILL, 0, "Ban-kommando", "Køres fra konsollen"
                 + " ved permanent auto-ban (ban-længde permanent).", null, command.toArray(new String[0])));
+        boolean wave = checks.banWaveEnabled();
+        int queued = checks.banWave().size();
+        inv.setItem(SETTINGS_BAN_WAVE, glow(button(Material.TNT, 0, "Ban-waves", "Auto-bans sættes i kø og"
+                        + " udføres samlet ved næste wave (fast interval + tilfældig forsinkelse), så snyderen ikke kan"
+                        + " se, hvilket check der fangede dem. Køen gemmes ved genstart. Se /ac banwave.", null,
+                stat("Status", onOff(wave)), stat("I kø", String.valueOf(queued)),
+                stat("Næste wave", com.rajozost.anticheat.core.punish.BanWave.duration(
+                        checks.banWave().nextWave() - System.currentTimeMillis())), "",
+                bullet("Klik: slå " + (wave ? "fra" : "til")),
+                bullet("Shift-klik: kør wave nu (" + queued + ")")), wave));
+        boolean discordOn = checks.discordEnabled();
+        boolean discordOk = checks.discordActive();
+        inv.setItem(SETTINGS_DISCORD, glow(button(Material.SIGN, 0, "Discord-webhook", "Alerts (samlet i én"
+                        + " besked ad gangen) og bans sendes til en Discord-kanal. URL sættes i config.yml"
+                        + " (discord.webhook-url). Test med /ac discord test.",
+                "Klik for at slå " + (discordOn ? "fra" : "til"), stat("Status", onOff(discordOn)),
+                stat("Webhook", discordOk ? "ok" : checks.discordHasUrl() ? "fejl" : "mangler")), discordOn));
         long cooldown = checks.alertCooldownMillis();
         inv.setItem(SETTINGS_COOLDOWN, button(Material.WATCH, 0, "Alert-cooldown", "Mindste tid mellem to"
                         + " chat-alerts for samme spiller og check. Alt logges stadig.",
@@ -1156,6 +1175,26 @@ public final class CheckMenu implements Listener {
                 long minutes = nextBanMinutes(checks.banMinutes());
                 checks.setBanMinutes(minutes, player.getName());
                 player.sendMessage(prefix() + "Ban-længde " + ChatColor.WHITE + banLength(minutes));
+                break;
+            case SETTINGS_BAN_WAVE:
+                if (click.isShiftClick()) {
+                    java.util.List<com.rajozost.anticheat.core.punish.BanWave.Entry> due = checks.banWave().runNow();
+                    if (due.isEmpty()) {
+                        player.sendMessage(prefix() + "Ban-wave-køen er tom.");
+                    } else {
+                        checks.runBanWave(due, player.getName());
+                    }
+                } else {
+                    boolean on = !checks.banWaveEnabled();
+                    checks.setBanWaveEnabled(on, player.getName());
+                    player.sendMessage(prefix() + "Ban-waves " + onOff(on));
+                }
+                break;
+            case SETTINGS_DISCORD:
+                boolean d = !checks.discordEnabled();
+                checks.setDiscordEnabled(d, player.getName());
+                player.sendMessage(prefix() + "Discord-webhook " + onOff(d) + (d && !checks.discordActive()
+                        ? ChatColor.RED + " (mangler gyldig discord.webhook-url i config.yml)" : ""));
                 break;
             case SETTINGS_COOLDOWN:
                 long next = nextCooldown(checks.alertCooldownMillis());

@@ -8,6 +8,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.ClaudeConfig;
 import com.rajozost.anticheat.core.punish.BanRules;
 import com.rajozost.anticheat.core.punish.BanTracker;
+import com.rajozost.anticheat.core.punish.BanWave;
 import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.criticals.CriticalsChecks;
@@ -134,7 +135,8 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
 
     private static final String USAGE = "/ac info|debug|trace <player>, /ac lookup <player> [entries], /ac checks, "
             + "/ac replays [player|gem <nr>], "
-            + "/ac toggle <check>, /ac alerts, /ac reload, /ac version, /ac or /ac menu, /ac preset ClaudeConfig";
+            + "/ac toggle <check>, /ac alerts, /ac reload, /ac version, /ac or /ac menu, /ac preset ClaudeConfig, "
+            + "/ac banwave [run|cancel <spiller>|add <spiller> [grund]|clear|on|off], /ac discord [test|on|off]";
     private static final int LOOKUP_DEFAULT = 10;
 
     @Override
@@ -193,6 +195,13 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                             + (checks.autoBan() ? "til" : "fra") + ").");
                 }
                 return true;
+            case "banwave":
+            case "bw":
+                banWave(sender, args);
+                return true;
+            case "discord":
+                discord(sender, args);
+                return true;
             default:
                 break;
         }
@@ -239,6 +248,24 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         if (args.length == 2 && args[0].equalsIgnoreCase("preset")) {
             return java.util.Collections.singletonList(ClaudeConfig.NAME);
         }
+        if (args.length == 2 && (args[0].equalsIgnoreCase("banwave") || args[0].equalsIgnoreCase("bw"))) {
+            return startingWith(args[1], java.util.Arrays.asList("run", "cancel", "add", "clear", "on", "off"));
+        }
+        if (args.length == 3 && (args[0].equalsIgnoreCase("banwave") || args[0].equalsIgnoreCase("bw"))
+                && args[1].equalsIgnoreCase("cancel")) {
+            List<String> queued = new ArrayList<>();
+            for (BanWave.Entry e : checks.banWave().entries()) {
+                queued.add(e.name);
+            }
+            return startingWith(args[2], queued);
+        }
+        if (args.length == 3 && (args[0].equalsIgnoreCase("banwave") || args[0].equalsIgnoreCase("bw"))
+                && args[1].equalsIgnoreCase("add")) {
+            return null;
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("discord")) {
+            return startingWith(args[1], java.util.Arrays.asList("test", "on", "off"));
+        }
         if (args.length != 2 || !args[0].equalsIgnoreCase("lookup")) {
             return null; // Bukkit's default: online player names.
         }
@@ -258,6 +285,132 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             }
         }
         return out;
+    }
+
+    private static List<String> startingWith(String prefix, List<String> options) {
+        List<String> out = new ArrayList<>();
+        for (String o : options) {
+            if (o.toLowerCase(Locale.ROOT).startsWith(prefix.toLowerCase(Locale.ROOT))) {
+                out.add(o);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * {@code /ac banwave}: the queue and the next wave; {@code run} bans every queued player now, {@code cancel
+     * <player>} takes one out, {@code add <player> [reason]} queues a player by hand, {@code clear} empties the queue,
+     * {@code on}/{@code off} sets whether auto-bans are queued.
+     */
+    private void banWave(CommandSender sender, String[] args) {
+        BanWave wave = checks.banWave();
+        String sub = args.length >= 2 ? args[1].toLowerCase(Locale.ROOT) : "";
+        String p = ChatColor.DARK_GRAY + "[" + ChatColor.RED + "AC" + ChatColor.DARK_GRAY + "] " + ChatColor.GRAY;
+        switch (sub) {
+            case "run": {
+                List<BanWave.Entry> due = wave.runNow();
+                if (due.isEmpty()) {
+                    sender.sendMessage(p + "Ban-wave-køen er tom.");
+                } else {
+                    sender.sendMessage(p + "Kører ban-wave nu: " + due.size() + " spiller(e).");
+                    checks.runBanWave(due, sender.getName());
+                }
+                return;
+            }
+            case "cancel":
+            case "remove": {
+                if (args.length < 3) {
+                    sender.sendMessage(p + "/ac banwave cancel <spiller>");
+                    return;
+                }
+                BanWave.Entry e = wave.remove(args[2]);
+                if (e == null) {
+                    sender.sendMessage(ChatColor.RED + args[2] + " står ikke i ban-wave-køen.");
+                } else {
+                    checks.saveBanWave();
+                    plugin.getLogger().info(sender.getName() + " removed " + e.name + " from the ban wave");
+                    sender.sendMessage(p + ChatColor.WHITE + e.name + ChatColor.GRAY + " er taget ud af ban-wave"
+                            + " (" + e.summary + ").");
+                }
+                return;
+            }
+            case "add": {
+                if (args.length < 3) {
+                    sender.sendMessage(p + "/ac banwave add <spiller> [grund]");
+                    return;
+                }
+                Player target = Bukkit.getPlayerExact(args[2]);
+                if (target == null) {
+                    sender.sendMessage(ChatColor.RED + args[2] + " er ikke online (kun online spillere kan sættes i"
+                            + " ban-wave).");
+                    return;
+                }
+                String reason = args.length > 3 ? String.join(" ", java.util.Arrays.copyOfRange(args, 3,
+                        args.length)) : "manuelt";
+                // By hand: ripe at the next wave regardless of min-queue (queued "long ago").
+                BanWave.Entry e = new BanWave.Entry(target.getUniqueId(), target.getName(), "Manual", 0,
+                        reason, reason, "manuelt af " + sender.getName(), 0, 0L, sender.getName());
+                if (!checks.queueBan(e)) {
+                    sender.sendMessage(ChatColor.RED + "Køen er fuld.");
+                }
+                return;
+            }
+            case "clear": {
+                int n = wave.clear().size();
+                checks.saveBanWave();
+                plugin.getLogger().info(sender.getName() + " cleared the ban wave (" + n + ")");
+                sender.sendMessage(p + "Ban-wave-køen er tømt (" + n + " fjernet).");
+                return;
+            }
+            case "on":
+            case "off":
+                checks.setBanWaveEnabled(sub.equals("on"), sender.getName());
+                sender.sendMessage(p + "Ban-wave " + (sub.equals("on") ? ChatColor.GREEN + "til" : ChatColor.RED
+                        + "fra") + ChatColor.GRAY + (sub.equals("on") ? ": auto-bans sættes i kø." : ": auto-bans"
+                        + " udføres med det samme (køen køres stadig ved næste wave)."));
+                return;
+            default:
+                break;
+        }
+        List<BanWave.Entry> queued = wave.entries();
+        long now = System.currentTimeMillis();
+        sender.sendMessage(p + "Ban-wave " + (checks.banWaveEnabled() ? ChatColor.GREEN + "til" : ChatColor.RED
+                + "fra") + ChatColor.GRAY + ", auto-ban " + (checks.autoBan() ? ChatColor.GREEN + "til"
+                : ChatColor.RED + "fra") + ChatColor.GRAY + ". Næste wave om " + ChatColor.WHITE
+                + BanWave.duration(wave.nextWave() - now) + ChatColor.GRAY + ", " + queued.size() + " i kø.");
+        int shown = 0;
+        for (BanWave.Entry e : queued) {
+            if (shown++ >= 20) {
+                sender.sendMessage(ChatColor.DARK_GRAY + "  ... og " + (queued.size() - 20) + " mere");
+                break;
+            }
+            sender.sendMessage(ChatColor.GRAY + "  " + ChatColor.WHITE + e.name + ChatColor.GRAY + " (" + e.summary
+                    + ")" + ChatColor.DARK_GRAY + " i kø " + BanWave.duration(now - e.queuedAt) + ", af " + e.by);
+        }
+        sender.sendMessage(ChatColor.DARK_GRAY + "/ac banwave run|cancel <spiller>|add <spiller> [grund]|clear|on|off");
+    }
+
+    /** {@code /ac discord}: status; {@code test} posts a test message; {@code on}/{@code off}. */
+    private void discord(CommandSender sender, String[] args) {
+        String sub = args.length >= 2 ? args[1].toLowerCase(Locale.ROOT) : "";
+        String p = ChatColor.DARK_GRAY + "[" + ChatColor.RED + "AC" + ChatColor.DARK_GRAY + "] " + ChatColor.GRAY;
+        if (sub.equals("on") || sub.equals("off")) {
+            checks.setDiscordEnabled(sub.equals("on"), sender.getName());
+        } else if (sub.equals("test")) {
+            boolean ok = checks.discord().test("Testbesked fra " + sender.getName() + " på "
+                    + Bukkit.getServerName() + ".");
+            sender.sendMessage(ok ? p + "Testbesked sendt til Discord (kommer inden for et par sekunder)."
+                    : ChatColor.RED + "Discord er ikke aktiv: sæt discord.enabled: true og discord.webhook-url i"
+                    + " config.yml, og kør /ac reload.");
+            return;
+        }
+        DiscordWebhook.Settings s = checks.discord().settings();
+        sender.sendMessage(p + "Discord " + (s.enabled ? ChatColor.GREEN + "til" : ChatColor.RED + "fra")
+                + ChatColor.GRAY + ", webhook " + (s.usable() ? (checks.discordActive() ? "ok" : ChatColor.RED
+                + "afvist af Discord" + ChatColor.GRAY) : s.url.isEmpty() ? ChatColor.RED + "mangler" + ChatColor.GRAY
+                : ChatColor.RED + "ugyldig (skal starte med https://)" + ChatColor.GRAY) + ". Alerts "
+                + (s.alerts ? (s.confirmedOnly ? "kun bekræftede" : "alle") : "fra") + ", bans "
+                + (s.bans ? "til" : "fra") + ".");
     }
 
     /** {@code /ac lookup <player> [entries]}: the stored history, also for offline players. */
