@@ -92,7 +92,7 @@ public final class BanRules {
 
     /**
      * Points per confirmed violation in advanced mode. Log-only and unmeasured checks (KnockbackDisplace, BlinkA, Step,
-     * FastPlaceA, AutoClickerD, Scaffold) get 0, as their {@code ban-vl} is 0.
+     * FastPlaceA, AutoClickerD, Scaffold, Interact) get 0, as their {@code ban-vl} is 0.
      */
     public static double defaultWeight(CheckType type) {
         switch (type) {
@@ -126,6 +126,10 @@ public final class BanRules {
             case SCAFFOLD_A:
             case SCAFFOLD_B:
             case SCAFFOLD_C:
+            case INTERACT_A:
+            case INTERACT_B:
+            case INTERACT_C:
+            case INTERACT_D:
                 return 0.0D;
             default:
                 return WEIGHT_STATISTICAL;

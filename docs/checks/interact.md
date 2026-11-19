@@ -1,0 +1,86 @@
+# InteractA, InteractB, InteractC, InteractD
+
+Block interactions the 1.8.9 client could not have made from where it stood: opening chests or pressing buttons
+through walls (ChestAura, GhostHand), through other players, digging out of reach or without looking (Nuker), and
+anything done from a freecam position. Code: `core/.../check/interact/InteractChecks` (`PlaceListener`, `DigListener`,
+`TickListener`), InteractA's main-thread half in `platform-spigot18/.../WallService`. Native 1.8.x clients only. New
+checks: alert and `violations.log` only, `ban-vl: 0`, nothing cancelled.
+
+| Check | Fails | Targets |
+|---|---|---|
+| InteractA | every line of sight from every possible eye point to the clicked point (`C08` cursor cube) or the dug block crosses a layer of full blocks first | ChestAura/GhostHand through walls, freecam behind a wall, Nuker through the ground |
+| InteractB | every such line enters another player's box (grown by 0.1) first | clicking/digging a block behind or under another player |
+| InteractC | the dug block (`C07` START/FINISH) is farther than 4.5 (5.0 creative) from both eye heights | Nuker, BlockReach on digging, freecam far away |
+| InteractD | no ray along the tick's candidate rotations enters the dug block | Nuker, digging without turning (silent rotations), freecam |
+
+Block *clicks* out of reach or without looking are ScaffoldC/ScaffoldB (they judge every `C08` with a face, chests
+included); Interact adds the same for digging, and line of sight (walls, players) for both.
+
+## Model (1.8.9 client)
+
+`Minecraft.runTick()` picks once at the start of the tick: `EntityRenderer.getMouseOver(1.0F)` traces blocks from the
+eye of the previous tick (last reported position + 1.62, 1.54 sneaking) along the look (yaw of the previous tick, live
+pitch) up to 4.5 (5.0 creative). The trace stops at the first block it enters. An entity whose box (grown by 0.1) the
+ray enters before that block takes the pick (beyond 3.0 the pick becomes MISS); a right click then goes to the entity
+and a left click hits it, so no `C08` with a face and no `C07` START is sent. `C08` with a face (`rightClickMouse`) and
+`C07` START/FINISH (`clickBlock`, `onPlayerDamageBlock` while still on the same block) are only sent for the picked
+block. The same eye and rotation candidates as Scaffold are used.
+
+- **InteractA**: `LineOfSight.hiddenByBlocks` (WallA's `WallGeometry`: a layer of full blocks on a whole-block plane
+  between the eye box and each part of the target, parts split down to 0.1). The interacted block itself never counts
+  as wall (the ray ends in it). Blocks count only as for WallA (`BukkitBlockView` + `BlockSync`: full cube in every
+  state, chunk loaded, the client certainly had it, not changed/sent/dug in the last 3 s). Judged on the main thread
+  100 ms after arrival and confirmed on a later tick only if the same wall still stands; dropped within 3 s of a
+  teleport, respawn or world change. Rotation-free and reach-free: a wall on the line to a point within reach is
+  within reach too.
+- **InteractB**: WallB's cover model (`PlayerCovers`, shared with WallB): the part of each other player's box every
+  candidate position shares; players not certainly spawned on the client, being destroyed, ridden, dead, spectating
+  or sleeping do not count. Skipped while the eye may be inside a player's box. From packets only (replayable).
+- **InteractC**: nearest point of the block's cell to either eye height minus reach. The cell holds every 1.8 block
+  box, so this is never stricter than the real hit point.
+- **InteractD**: as ScaffoldB with the whole cell as target (every 1.8 ray box lies in its cell). Skipped in a tick
+  where the server set the rotation (S08, respawn).
+
+Slack (C, D): 0.03 when the last flying packet left the position out, plus 0.01 (float rounding, OptiFine Fast Math
+at 5 blocks). `margin` adds blocks. A/B use WallA's eye box (0.03 + 0.001).
+
+## Skipped (honest limits)
+
+- Riding, possible spectator mode, camera on another entity (`S43`), and >8 interactions in one tick.
+- InteractA: slabs, stairs, fences, panes, glass panes, chests and other non-full blocks are not walls (as WallA). A
+  wall with gaps or a diagonal wall is not proven. Blocks changed within 3 s are not walls.
+- InteractB: mobs, armor stands, boats etc. are not cover (packets carry no boxes for them).
+- `C02` INTERACT on entities (villagers, item frames, armor stands, players) is not in the trace contract yet, so
+  right-clicking entities through walls is not judged.
+- Freecam as such is not visible: a freecam that sends the frozen position every tick looks like a player standing
+  still. Only what it *does* from the camera is caught (clicks: ScaffoldA/B/C + InteractA/B; digs: InteractA-D;
+  attacks: Reach/Hitbox/WallA). A freecam that stops sending flying packets is a blink for the Lag checks.
+
+## Measured (2026-11-16)
+
+Corpus (CorpusTest, 101 traces): InteractB/C/D 0 failures on 1,047 judged digs (fastbreak traces: tools, Haste,
+Efficiency V, Clumsy lag, jumping, slot switching), 45 of them with another player near. No trace has `placeTarget`
+records or cheat digs, so nothing is caught on real traces yet. InteractA cannot be replayed (traces have no blocks).
+Unit tests (`InteractChecksTest`): chest through a wall, block dug through a wall, the clicked/dug wall block itself,
+chest through a player and beside one, 2,000 random vanilla floor digs, Nuker behind the player, dig at 7 blocks, dig
+at 4.3 blocks.
+
+Own implementation from the 1.8.9 client code and the existing Wall/Scaffold geometry; no code copied.
+
+## Buffer and cost
+
+Every failure adds `1 + min(1, magnitude / 0.25)` (A and B magnitude 1), a pass removes `decay`. Defaults: threshold
+2.5, decay 0.05, margin 0. Network thread: fixed arrays, at most 18 ray tests per dig, one cover proof per interaction
+when players are near. Main thread: one query object per interaction (a few per second at most, at most 64 waiting),
+block lookups cached per query.
+
+## Live test / traces needed (new jar)
+
+1. **InteractA live** (alerts only, traces carry no blocks): a chest behind a 1-block stone wall; open it with a
+   ChestAura/GhostHand/freecam module. Legit control: open chests around corners, over walls, through a slab gap, while
+   building and breaking next to them.
+2. `interact-legit-<person>`: normal building, mining tunnels, strip-mining, opening chests in a base, bridging next to
+   other players, 0 and 150 ms lag.
+3. `nuker-<client>` / `ghosthand-<client>` / `freecam-<client>`: Nuker (all radii), GhostHand, ChestAura, freecam with
+   chest open and block breaking.
+4. `interact-player-<client>`: a chest behind a standing player, opened with ChestAura.

@@ -28,6 +28,7 @@ import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
+import com.rajozost.anticheat.core.check.interact.InteractChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
@@ -405,7 +406,8 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     || FlyChecks.judges(type) || FlyChecks.judgesStep(type) || PingSpoofChecks.judges(type)
                     || BadPacketsChecks.judges(type) || FastPlaceChecks.judges(type)
                     || ScaffoldChecks.judges(type) || PhaseChecks.judges(type) || AutoFishChecks.judges(type)
-                    || WTapChecks.judges(type) || BlockHitChecks.judges(type) || PredictionChecks.judges(type)) {
+                    || WTapChecks.judges(type) || BlockHitChecks.judges(type) || PredictionChecks.judges(type)
+                    || InteractChecks.judges(type)) {
                 continue;
             }
             line.append(String.format(" %s %d failed / %d flags (buffer %.2f);", type.id(),
@@ -582,6 +584,18 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                 }
             }
             sender.sendMessage(ChatColor.GRAY + clicks.toString());
+        }
+        InteractChecks interact = session.interactChecks();
+        if (interact != null) {
+            StringBuilder uses = new StringBuilder(String.format(" Interact: %d against blocks, %d with a player near, "
+                    + "%d digs:", interact.wallJudged(), interact.playerJudged(), interact.digsJudged()));
+            for (CheckType type : CheckType.values()) {
+                if (InteractChecks.judges(type)) {
+                    uses.append(String.format(" %s %d failed / %d flags (buffer %.2f);", type.id(),
+                            interact.failures(type), interact.violations(type), interact.buffer(type)));
+                }
+            }
+            sender.sendMessage(ChatColor.GRAY + uses.toString());
         }
         FlyChecks fly = session.flyChecks();
         if (fly != null) {

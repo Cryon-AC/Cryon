@@ -16,9 +16,7 @@ import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.geometry.Aabb;
 
 import java.util.ArrayDeque;
-import java.util.ArrayList;
 import java.util.Iterator;
-import java.util.List;
 import java.util.function.Supplier;
 
 /**
@@ -30,7 +28,7 @@ import java.util.function.Supplier;
  * <p>An attack fails when, for every candidate box at which the client may have shown the target, every part of that
  * box is hidden behind one other player ({@link WallGeometry#prove} with that player's box as the cover). The cover
  * is the part every candidate position of the other player shares: its boxes grown by the border, shrunk by each
- * candidate's radius and {@link AttackGeometry#NUMERIC_SLACK}. The ray must enter it at least {@link #GAP} before the
+ * candidate's radius and {@link AttackGeometry#NUMERIC_SLACK}. The ray must enter it at least {@link PlayerCovers#GAP} before the
  * target (on equal distances the list order decides). Rotation-free: no look direction can explain the hit.
  *
  * <p>Judged on the network thread at the attack, from packets only, so traces replay it. Not judged:
@@ -49,12 +47,10 @@ import java.util.function.Supplier;
  */
 public final class EntityWallChecks implements AttackListener, PlayerContext.TickListener {
 
-    /** The ray must enter the cover at least this much earlier along the axis than the target. */
-    static final double GAP = 1.0e-3D;
     /** Outcomes of {@link #evaluate}; a cover's entity id (0 or more) means the attack fails. */
-    private static final int PASS = -1;
-    private static final int SKIP = -2;
-    private static final int EYE_INSIDE = -3;
+    private static final int PASS = PlayerCovers.PASS;
+    private static final int SKIP = PlayerCovers.SKIP;
+    private static final int EYE_INSIDE = PlayerCovers.EYE_INSIDE;
     /** 1.8.9 sends its position at least every 20 ticks; a little more for a late packet. */
     static final long MAX_HOLD_TICKS = 25;
     private static final int MAX_PENDING = 64;
@@ -111,8 +107,7 @@ public final class EntityWallChecks implements AttackListener, PlayerContext.Tic
     private final Occluders occluders;
     private final SubCheck check = new SubCheck(CheckType.WALL_B);
     private final Aabb box = new Aabb();
-    private final List<double[]> covers = new ArrayList<>();
-    private final List<TrackedPlayer> coverPlayers = new ArrayList<>();
+    private final PlayerCovers covers = new PlayerCovers();
     private final ArrayDeque<Pending> pending = new ArrayDeque<>();
     private long ackedAtLastTick;
     private boolean spectatorAtLastTick;
@@ -206,111 +201,11 @@ public final class EntityWallChecks implements AttackListener, PlayerContext.Tic
 
     /**
      * The cover's entity id if every line of sight from {@code eye} to every candidate of the target enters another
-     * player first, else {@link #PASS}, {@link #SKIP} (no player in between, or an entity near the eye) or
-     * {@link #EYE_INSIDE}.
+     * player first, else {@link PlayerCovers#PASS}, {@link PlayerCovers#SKIP} (no player in between, or an entity near
+     * the eye) or {@link PlayerCovers#EYE_INSIDE}.
      */
     private int evaluate(PlayerContext player, int targetId, TrackedPlayer target, double[] eye) {
-        double[][] targets = WallChecks.targetBoxes(target, box);
-        // Everything between the eye and the target's candidates.
-        double[] span = eye.clone();
-        for (double[] t : targets) {
-            for (int axis = 0; axis < 3; axis++) {
-                span[axis] = Math.min(span[axis], t[axis]);
-                span[axis + 3] = Math.max(span[axis + 3], t[axis + 3]);
-            }
-        }
-        if (!collectCovers(player, targetId, eye, span)) {
-            return EYE_INSIDE;
-        }
-        if (covers.isEmpty() || occluders.otherEntityNearEye()) {
-            return SKIP;
-        }
-        WallGeometry.Blocker blocker = this::cover;
-        int coverIndex = -1;
-        for (double[] t : targets) {
-            WallGeometry.Proof proof = WallGeometry.prove(eye, t, blocker, false);
-            if (proof == null) {
-                return PASS;
-            }
-            coverIndex = (int) proof.codes[0];
-        }
-        return coverPlayers.get(coverIndex).entityId();
-    }
-
-    /**
-     * Fills {@link #covers} with the box every candidate position of each other player shares, for players that may
-     * stand between the eye and the target. False if the eye may be inside some player's box.
-     */
-    private boolean collectCovers(PlayerContext player, int targetId, double[] eye, double[] span) {
-        covers.clear();
-        coverPlayers.clear();
-        long acked = player.latency().ackedSequence();
-        boolean[] inside = {false};
-        player.entities().forEach(p -> {
-            if (inside[0]) {
-                return;
-            }
-            double[] core = {Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY,
-                    Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY};
-            for (int c = 0; c < p.branchCount(); c++) {
-                double r = p.branchRadius(c);
-                // Any box the client may show, whether or not it has the entity: the eye must be outside all.
-                p.branchBox(c, box).expand(r + Aabb.COLLISION_BORDER + AttackGeometry.NUMERIC_SLACK);
-                if (overlaps(eye, box)) {
-                    inside[0] = true;
-                    return;
-                }
-                p.branchBox(c, box).expand(Aabb.COLLISION_BORDER - r - AttackGeometry.NUMERIC_SLACK);
-                core[0] = Math.max(core[0], box.minX);
-                core[1] = Math.max(core[1], box.minY);
-                core[2] = Math.max(core[2], box.minZ);
-                core[3] = Math.min(core[3], box.maxX);
-                core[4] = Math.min(core[4], box.maxY);
-                core[5] = Math.min(core[5], box.maxZ);
-            }
-            int id = p.entityId();
-            if (id == targetId || p.branchCount() == 0 || !p.spawnedOnClient(acked) || p.destroyWritten()
-                    || p.degraded() || player.riding().possiblyRiding(id, acked) || occluders.unreliable(id)) {
-                return;
-            }
-            for (int axis = 0; axis < 3; axis++) {
-                if (core[axis] >= core[axis + 3] || core[axis + 3] <= span[axis] || core[axis] >= span[axis + 3]) {
-                    return;
-                }
-            }
-            covers.add(core);
-            coverPlayers.add(p);
-        });
-        return !inside[0];
-    }
-
-    private static boolean overlaps(double[] eye, Aabb b) {
-        return eye[0] <= b.maxX && eye[3] >= b.minX && eye[1] <= b.maxY && eye[4] >= b.minY
-                && eye[2] <= b.maxZ && eye[5] >= b.minZ;
-    }
-
-    /** Index of a cover that takes every line from the eye to {@code part} before it, or {@link WallGeometry#NONE}. */
-    private long cover(double[] eye, double[] part) {
-        for (int i = 0; i < covers.size(); i++) {
-            double[] o = covers.get(i);
-            for (int axis = 0; axis < 3; axis++) {
-                // Eye before the plane, part after it: the plane anywhere in the cover between them.
-                double low = Math.max(eye[axis + 3], o[axis]);
-                double high = Math.min(part[axis] - GAP, o[axis + 3]);
-                if (low <= high && (WallGeometry.crossesInside(eye, part, axis, low, o)
-                        || WallGeometry.crossesInside(eye, part, axis, high, o))) {
-                    return i;
-                }
-                // Part before the plane, eye after it.
-                low = Math.max(part[axis + 3] + GAP, o[axis]);
-                high = Math.min(eye[axis], o[axis + 3]);
-                if (low <= high && (WallGeometry.crossesInside(eye, part, axis, high, o)
-                        || WallGeometry.crossesInside(eye, part, axis, low, o))) {
-                    return i;
-                }
-            }
-        }
-        return WallGeometry.NONE;
+        return covers.hiddenBehind(player, targetId, eye, WallChecks.targetBoxes(target, box), occluders, true);
     }
 
     // ---- counters ---------------------------------------------------------------------------------------------------

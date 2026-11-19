@@ -64,6 +64,10 @@ public final class Punishments {
             case SCAFFOLD_A:
             case SCAFFOLD_B:
             case SCAFFOLD_C:
+            case INTERACT_A:
+            case INTERACT_B:
+            case INTERACT_C:
+            case INTERACT_D:
             case AUTOFISH_A:
             case JUMP_A:
                 return Kind.NONE;

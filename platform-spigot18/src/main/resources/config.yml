@@ -640,6 +640,49 @@ checks:
     margin: 0.0
     ban-vl: 0
     ban-weight: 0
+  # Interact: every block interaction (open a chest, press a button, place, dig) comes from the block under the
+  # crosshair: a ray from the eye along the look that stops at the first block, and at another player's box before it.
+  # A passed interaction removes `decay`. New, no cheat traces: no ban by default. See docs/checks/interact.md.
+  # InteractA: every line of sight to the clicked point or dug block crosses full blocks first (ChestAura, GhostHand,
+  # freecam behind a wall). Needs the world's blocks: judged on the main thread, like WallA. `margin` is unused.
+  InteractA:  # used or dug a block through a wall
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    ban-vl: 0
+    ban-weight: 0
+  # InteractB: every line of sight enters another player's box first (vanilla would click that player). `margin` is
+  # unused.
+  InteractB:  # used or dug a block through a player
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    ban-vl: 0
+    ban-weight: 0
+  # InteractC: a dug block farther than 4.5 (5.0 creative) from the eye (Nuker, BlockReach). Slack 0.03 when the
+  # position was left out, plus 0.01; `margin` (blocks) adds to it. Block clicks out of reach are ScaffoldC's.
+  InteractC:  # dug a block out of reach
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    ban-vl: 0
+    ban-weight: 0
+  # InteractD: no ray along the tick's look enters the dug block (Nuker, digging without turning). Same slack as
+  # InteractC. Block clicks are ScaffoldB's.
+  InteractD:  # dug a block it was not looking at
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    ban-vl: 0
+    ban-weight: 0
   # FlyA: in the air every 1.8.9 move follows from the one before: motionY = (motionY - 0.08) * 0.98, exact to
   # rounding. Only a ceiling (a move up cut short), a landing (only moving down, stopped short) or a jump/walk-off from
   # the ground explain anything else, and positions the client leaves out must stay within 0.03 of the last one.

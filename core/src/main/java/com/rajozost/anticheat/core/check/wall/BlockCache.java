@@ -4,9 +4,9 @@ package com.rajozost.anticheat.core.check.wall;
  * Remembers {@link BlockView#solid} answers for one attack: its target candidates, planes and parts look at mostly the
  * same blocks, and the platform's answer (world lookup, {@link BlockSync}, recent changes) is the expensive part.
  * Valid for one {@link #reset} only, since the answer depends on the attack's acknowledged sequence and on the time.
- * Not thread-safe; one per {@link WallChecks}, used on the main thread.
+ * Not thread-safe; one per check instance, used on the main thread.
  */
-final class BlockCache implements BlockView {
+public final class BlockCache implements BlockView {
 
     private static final int SIZE = 512;
     /** Above this many entries the table stops caching (probing stays short). */
@@ -21,7 +21,7 @@ final class BlockCache implements BlockView {
     private long lookups;
 
     /** Forgets every answer; later calls ask {@code view}. */
-    BlockCache reset(BlockView view) {
+    public BlockCache reset(BlockView view) {
         this.view = view;
         entries = 0;
         if (++stamp == 0) {
@@ -60,7 +60,7 @@ final class BlockCache implements BlockView {
     }
 
     /** Calls passed on to the platform's view since this cache was made. */
-    long lookups() {
+    public long lookups() {
         return lookups;
     }
 }

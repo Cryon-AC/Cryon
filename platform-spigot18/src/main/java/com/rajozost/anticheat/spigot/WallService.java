@@ -8,6 +8,7 @@ import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.speed.SpeedChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
+import com.rajozost.anticheat.core.check.interact.InteractChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -52,7 +53,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * The main-thread half of WallA (and the server facts WallB needs, see {@link PlayerObstacles}; and of VelocityA/B, see {@link #drainVelocity}): every tick it judges the attacks each session's {@link WallChecks} captured, with
+ * The main-thread half of WallA and InteractA (and the server facts WallB needs, see {@link PlayerObstacles}; and of VelocityA/B, see {@link #drainVelocity}): every tick it judges the attacks each session's {@link WallChecks} captured, with
  * a {@link BukkitBlockView} of the player's world, after queueing a mark on the player's network thread that tells
  * when the block packets written so far have been recorded. It also feeds that view what packets cannot tell yet:
  * block changes the server made in the last {@link BlockSync#WINDOW_NANOS} (their packets may not be written yet), and
@@ -155,16 +156,31 @@ final class WallService implements Listener {
                 guard(session, online, now);
             }
             WallChecks checks = session.wallChecks();
-            if (checks == null || !checks.hasQueued()) {
+            InteractChecks interact = session.interactChecks();
+            boolean walls = checks != null && checks.hasQueued();
+            boolean uses = interact != null && interact.hasQueued();
+            if (!walls && !uses) {
                 continue;
             }
             if (online == null) {
-                checks.clear();
+                if (walls) {
+                    checks.clear();
+                }
+                if (uses) {
+                    interact.clear();
+                }
                 continue;
             }
+            // One mark for both: it tells when every block packet written so far has been recorded.
             long mark = session.queueMark();
+            long markDone = session.markDone();
             view.use(online.getWorld(), session.blockSync(), now);
-            checks.drain(view, now, session.serverTeleportNanos(), mark, session.markDone());
+            if (walls) {
+                checks.drain(view, now, session.serverTeleportNanos(), mark, markDone);
+            }
+            if (uses) {
+                interact.drain(view, now, session.serverTeleportNanos(), mark, markDone);
+            }
         }
     }
 

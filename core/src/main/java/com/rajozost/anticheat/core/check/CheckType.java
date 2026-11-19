@@ -113,6 +113,14 @@ public enum CheckType {
     SCAFFOLD_B("Scaffold", "B", "clicked a block point it was not looking at"),
     /** A block click whose hit point is beyond the block reach (4.5, 5.0 in creative). */
     SCAFFOLD_C("Scaffold", "C", "clicked a block out of reach"),
+    /** A block click (open, use, place) or dig whose every line of sight from the eye crosses full blocks first. */
+    INTERACT_A("Interact", "A", "used or dug a block through a wall"),
+    /** A block click or dig whose every line of sight from the eye enters another player's box first. */
+    INTERACT_B("Interact", "B", "used or dug a block through a player"),
+    /** A dig (START or FINISH) of a block farther from the eye than the block reach (4.5, 5.0 in creative). */
+    INTERACT_C("Interact", "C", "dug a block out of reach"),
+    /** A dig of a block no ray along the tick's look enters (Nuker, digging without turning, freecam). */
+    INTERACT_D("Interact", "D", "dug a block it was not looking at"),
     /** A tick's horizontal move needed a longer input than the 1.8.9 keys give, after the motion and friction. */
     SPEED_A("Speed", "A", "moved faster than its keys allow"),
     /** A tick's horizontal input pointed in a direction none of the eight key combinations give at its yaw. */

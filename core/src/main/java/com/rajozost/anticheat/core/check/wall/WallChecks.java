@@ -226,7 +226,7 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
      * Every point the attacker's eye could have been at for the mouse-over: the last reported position (within the
      * omission radius if the packet left it out) at both eye heights while sneaking may have changed.
      */
-    static double[] eyeBox(SelfState self) {
+    public static double[] eyeBox(SelfState self) {
         return eyeBox(self, self.positionExact());
     }
 

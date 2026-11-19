@@ -13,6 +13,7 @@ import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
+import com.rajozost.anticheat.core.check.interact.InteractChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.combat.AttackResult;
 
@@ -128,6 +129,14 @@ public final class TraceReport {
             });
             ctx.addAttackListener(entityWalls);
             ctx.addTickListener(entityWalls);
+            InteractChecks interact = new InteractChecks(CheckConfig::defaults, v -> {
+                if (listAttacks) {
+                    System.out.println("  VIOLATION " + v);
+                }
+            });
+            ctx.addPlaceListener(interact);
+            ctx.addDigListener(interact);
+            ctx.addTickListener(interact);
             long records = reader.replay(new ConnectionEventsTee(counter, ctx));
             double seconds = (counter.lastNanos - counter.firstNanos) / 1e9;
 
@@ -154,7 +163,7 @@ public final class TraceReport {
                 if (t.family().equals("Timer") || t.family().equals("KillAura") || AutoClickerChecks.judges(t)
                         || KnockbackDelayChecks.judges(t) || KnockbackDisplaceChecks.judges(t)
                         || FastBreakChecks.judges(t) || t.family().equals("Wall")
-                        || CriticalsChecks.judges(t)) {
+                        || CriticalsChecks.judges(t) || InteractChecks.judges(t)) {
                     continue;
                 }
                 line.append(String.format(" %s failed %d / violations %d;", t.id(), checks.failedAttacks(t),
@@ -180,6 +189,13 @@ public final class TraceReport {
             System.out.printf("WallB (every other player counts as cover; traces carry no deaths or mobs): judged %d "
                             + "(%d standing still), eye in a player %d, failed %d / violations %d%n", entityWalls.judged(),
                     entityWalls.stillHeld(), entityWalls.eyeInside(), entityWalls.failures(), entityWalls.violations());
+            StringBuilder uses = new StringBuilder(String.format("interact (InteractA needs blocks, not replayed): %d digs, "
+                    + "%d with a player near:", interact.digsJudged(), interact.playerJudged()));
+            for (CheckType t : new CheckType[]{CheckType.INTERACT_B, CheckType.INTERACT_C, CheckType.INTERACT_D}) {
+                uses.append(String.format(" %s failed %d / violations %d;", t.id(), interact.failures(t),
+                        interact.violations(t)));
+            }
+            System.out.println(uses);
             StringBuilder click = new StringBuilder(String.format("clicks %d over %d ticks: max %d in 1 s, max %.1f/s "
                             + "over 5 s; AutoClickerA failed %d / violations %d; AutoClickerB lowest ratio %.2f, failed %d "
                             + "/ violations %d; AutoClickerC max %d in 0.5 s, failed %d / violations %d; intervals (ticks:count)",

@@ -226,6 +226,7 @@ public final class CheckMenu implements Listener {
                     new Tile("FastBreak", Material.GOLD_PICKAXE, 0, null),
                     new Tile("FastPlace", Material.SMOOTH_BRICK, 0, null),
                     new Tile("Scaffold", Material.LADDER, 0, null),
+                    new Tile("Interact", Material.TRAPPED_CHEST, 0, null),
                     new Tile("BadPackets", Material.PAPER, 0, null),
                     new Tile("AutoFish", Material.RAW_FISH, 0, null),
                     new Tile(SHIELD_TILE, Material.EYE_OF_ENDER, 0, null)));
@@ -1245,6 +1246,8 @@ public final class CheckMenu implements Listener {
         FAMILY_TEXT.put("Jump", "Hopper igen ved hver landing uden 1.8.9's hop-forsinkelse (NoJumpDelay).");
         FAMILY_TEXT.put("Step", "Går op eller ned ad blokke hurtigere end på jorden muligt.");
         FAMILY_TEXT.put("Scaffold", "Klikker på blokke, den ikke kan se, ikke kigger på eller ikke kan nå.");
+        FAMILY_TEXT.put("Interact", "Åbner kister, bruger eller graver blokke gennem vægge, gennem spillere, uden for"
+                + " rækkevidde eller uden at kigge på dem (ChestAura, GhostHand, Nuker, freecam).");
         FAMILY_TEXT.put("FastPlace", "Placerer blokke hurtigere eller flere ad gangen end en 1.8.9-klient kan.");
         FAMILY_TEXT.put("Speed", "Bevæger sig vandret hurtigere eller i andre retninger, end tasterne kan.");
         FAMILY_TEXT.put("Fly", "Flyver, svæver eller hopper i luften mod vanilla-tyngdekraften.");
@@ -1317,6 +1320,10 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.SCAFFOLD_A, "Klikkede på en blokside, øjnene var bag ved.");
         CHECK_TEXT.put(CheckType.SCAFFOLD_B, "Klikkede på et punkt, den ikke kiggede på.");
         CHECK_TEXT.put(CheckType.SCAFFOLD_C, "Klikkede på en blok længere væk end 4,5 blokke.");
+        CHECK_TEXT.put(CheckType.INTERACT_A, "Brugte eller gravede en blok gennem en mur af hele blokke.");
+        CHECK_TEXT.put(CheckType.INTERACT_B, "Brugte eller gravede en blok gennem en anden spiller.");
+        CHECK_TEXT.put(CheckType.INTERACT_C, "Gravede en blok længere væk end 4,5 blokke.");
+        CHECK_TEXT.put(CheckType.INTERACT_D, "Gravede en blok, den ikke kiggede på.");
         CHECK_TEXT.put(CheckType.FASTPLACE_C, "Klikkede i fast takt hvert 2. eller 3. tick mange gange i træk (holdt knap: hvert 4.).");
         CHECK_TEXT.put(CheckType.FASTPLACE_B, "Klikkede på to forskellige blokke i samme tick.");
         CHECK_TEXT.put(CheckType.SPEED_A, "Flyttede sig længere i et tick, end tasterne og farten tillader.");

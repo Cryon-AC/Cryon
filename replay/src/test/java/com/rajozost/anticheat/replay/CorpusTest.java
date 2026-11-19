@@ -22,6 +22,7 @@ import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
+import com.rajozost.anticheat.core.check.interact.InteractChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
@@ -184,6 +185,8 @@ class CorpusTest {
         FastBreakChecks fastBreak = new FastBreakChecks(cfg, rate);
         FastPlaceChecks fastPlace = new FastPlaceChecks(cfg, rate);
         ScaffoldChecks scaffold = new ScaffoldChecks(cfg, rate);
+        // InteractA needs blocks and is not replayed; B counts every other player as cover, as WallB.
+        InteractChecks interact = new InteractChecks(cfg, rate);
         // Open air on a plain floor, as for NoSlow; FlyB needs the blocks under the feet, so it never judges here.
         FlyChecks fly = new FlyChecks(cfg, rate);
         PingSpoofChecks pingSpoof = new PingSpoofChecks(cfg, rate);
@@ -256,6 +259,9 @@ class CorpusTest {
             ctx.addItemUseListener(fastPlace);
             ctx.addPlaceListener(scaffold);
             ctx.addTickListener(scaffold);
+            ctx.addPlaceListener(interact);
+            ctx.addDigListener(interact);
+            ctx.addTickListener(interact);
             ctx.addAttackListener(entityWalls);
             ctx.addTickListener(entityWalls);
             ctx.addTickListener(fly);
@@ -353,6 +359,12 @@ class CorpusTest {
             } else if (ScaffoldChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d clicks)", t.id(), scaffold.failures(t),
                         scaffold.violations(t), scaffold.judged()));
+            } else if (InteractChecks.judges(t)) {
+                if (t != CheckType.INTERACT_A) {
+                    summary.append(String.format(" %s %d/%d (%d digs, %d with a player near)", t.id(),
+                            interact.failures(t), interact.violations(t), interact.digsJudged(),
+                            interact.playerJudged()));
+                }
             } else if (PingSpoofChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d keep-alives)", t.id(), pingSpoof.failures(t),
                         pingSpoof.violations(t), pingSpoof.judged()));
@@ -408,6 +420,10 @@ class CorpusTest {
         assertEquals(0, fastPlace.failures(CheckType.FASTPLACE_A), "FastPlaceA failed a trace without FastPlace");
         assertEquals(0, fastPlace.failures(CheckType.FASTPLACE_B), "FastPlaceB failed a trace without Scaffold");
         assertEquals(0, fastPlace.failures(CheckType.FASTPLACE_C), "FastPlaceC failed a trace without FastPlace");
+        // No trace dug or clicked blocks it could not pick (no Nuker, ghost hand or freecam).
+        for (CheckType t : new CheckType[]{CheckType.INTERACT_B, CheckType.INTERACT_C, CheckType.INTERACT_D}) {
+            assertEquals(0, interact.failures(t), t.id() + " failed a trace without Nuker or ghost hand");
+        }
         // No trace dropped or made up transaction answers, and the order is exact.
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_A), "BadPacketsA failed a trace");
         // Exact client rules no corpus trace breaks (no AutoBlock, Freecam or packet-repeating cheat recorded).
@@ -459,6 +475,7 @@ class CorpusTest {
                         : FastBreakChecks.judges(t) ? fastBreak.failures()
                         : FastPlaceChecks.judges(t) ? fastPlace.failures(t)
                         : ScaffoldChecks.judges(t) ? scaffold.failures(t)
+                        : InteractChecks.judges(t) ? interact.failures(t)
                         : FlyChecks.judgesStep(t) ? fly.stepFailures(t)
                         : FlyChecks.judges(t) ? fly.failures(t)
                         : PingSpoofChecks.judges(t) ? pingSpoof.failures(t)
@@ -496,6 +513,7 @@ class CorpusTest {
                         : FastBreakChecks.judges(t) ? fastBreak.violations()
                         : FastPlaceChecks.judges(t) ? fastPlace.violations(t)
                         : ScaffoldChecks.judges(t) ? scaffold.violations(t)
+                        : InteractChecks.judges(t) ? interact.violations(t)
                         : FlyChecks.judgesStep(t) ? fly.stepViolations(t)
                         : FlyChecks.judges(t) ? fly.violations(t)
                         : PingSpoofChecks.judges(t) ? pingSpoof.violations(t)
