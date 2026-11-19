@@ -44,7 +44,7 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
     static final int MAX_PENDING = 8;
     public static final double SURVIVAL_REACH = 4.5D;
     public static final double CREATIVE_REACH = 5.0D;
-    /** Float rounding of the eye and hit point, and up to 1 mrad of trig error at 5 blocks. */
+    /** Float rounding of the eye and hit point (every trig variant is tried exactly, see {@link #rays}). */
     static final double NUMERIC_SLACK = 0.01D;
     private static final double CUBE = 1.0D / 16.0D;
     private static final double MAX_EXPANSION = 3.0D;
@@ -235,15 +235,18 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
                     if (b > 0 && (pitches[b] == pitches[0] || (b == 2 && pitches[2] == pitches[1]))) {
                         continue;
                     }
-                    LookVector.vanilla(yaws[a], pitches[b], look);
-                    if (!measure) {
-                        if (Intersections.rayEntryDistance(eyeX[i], ey, eyeZ[i], look.x, look.y, look.z, grown)
-                                != Intersections.MISS) {
-                            return 0.0D;
+                    // Vanilla table, OptiFine Fast Math (up to 3.2E-3 rad off) and accurate sine, each exact.
+                    for (int trig = 0; trig < LookVector.TRIG_VARIANTS; trig++) {
+                        LookVector.variant(trig, yaws[a], pitches[b], look);
+                        if (!measure) {
+                            if (Intersections.rayEntryDistance(eyeX[i], ey, eyeZ[i], look.x, look.y, look.z, grown)
+                                    != Intersections.MISS) {
+                                return 0.0D;
+                            }
+                        } else {
+                            best = Math.min(best, Intersections.requiredExpansion(eyeX[i], ey, eyeZ[i], look.x,
+                                    look.y, look.z, grown, MAX_EXPANSION, 1.0e-3D, scratch));
                         }
-                    } else {
-                        best = Math.min(best, Intersections.requiredExpansion(eyeX[i], ey, eyeZ[i], look.x, look.y,
-                                look.z, grown, MAX_EXPANSION, 1.0e-3D, scratch));
                     }
                 }
             }

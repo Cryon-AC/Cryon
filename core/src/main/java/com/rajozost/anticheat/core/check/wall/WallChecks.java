@@ -74,6 +74,8 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
     private static final double EYE_SLACK = 1.0e-3D;
     /** Grows WallC's eye box for float error beyond the look direction's angular tolerance. */
     private static final double BEAM_SLACK = 1.0e-3D;
+    /** Angular difference between accurate sine implementations rounded to float (a few float ulps), rounded up. */
+    private static final double TRIG_ROUNDING_RAD = 1.0e-6D;
 
     /** An attack whose wall stood on one drain, waiting for the drain that confirms it. Main thread only. */
     private static final class Pending {
@@ -201,21 +203,27 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
         queued.incrementAndGet();
     }
 
-    /** The distinct look directions of {@link AttackGeometry}'s rotation candidates (every yaw with every pitch). */
+    /**
+     * The distinct look directions of {@link AttackGeometry}'s rotation candidates (every yaw with every pitch), each
+     * through every trig implementation a client may use (vanilla table, OptiFine Fast Math, accurate sine): Fast Math
+     * differs from the vanilla table by up to 3.2E-3 rad.
+     */
     private double[][] looks(AttackResult a) {
         float[] yaws = {a.prevYaw, a.curYaw, a.tickYaw};
         float[] pitches = {a.curPitch, a.prevPitch, a.tickPitch};
-        ArrayList<double[]> out = new ArrayList<>(9);
+        ArrayList<double[]> out = new ArrayList<>(27);
         for (float yaw : yaws) {
             for (float pitch : pitches) {
-                LookVector.vanilla(yaw, pitch, look);
-                double[] d = {look.x, look.y, look.z};
-                boolean known = false;
-                for (double[] o : out) {
-                    known |= o[0] == d[0] && o[1] == d[1] && o[2] == d[2];
-                }
-                if (!known) {
-                    out.add(d);
+                for (int trig = 0; trig < LookVector.TRIG_VARIANTS; trig++) {
+                    LookVector.variant(trig, yaw, pitch, look);
+                    double[] d = {look.x, look.y, look.z};
+                    boolean known = false;
+                    for (double[] o : out) {
+                        known |= o[0] == d[0] && o[1] == d[1] && o[2] == d[2];
+                    }
+                    if (!known) {
+                        out.add(d);
+                    }
                 }
             }
         }
@@ -364,9 +372,10 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
         for (double[] target : q.targets) {
             far = Math.max(far, WallGeometry.maxDistance(q.eye, target));
         }
-        // The look direction is known to LookVector's tolerance: along a ray its error moves the point by at most the
-        // angle times the distance, which growing the eye box covers.
-        double slack = LookVector.FAST_MATH_TOLERANCE_RAD * far + BEAM_SLACK;
+        // Every trig implementation is tried exactly (looks); what is left is float rounding of other accurate sines:
+        // along a ray an angular error moves the point by at most the angle times the distance, which growing the eye
+        // box covers.
+        double slack = TRIG_ROUNDING_RAD * far + BEAM_SLACK;
         double[] eye = q.eye.clone();
         for (int a = 0; a < 3; a++) {
             eye[a] -= slack;

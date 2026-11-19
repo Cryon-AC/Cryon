@@ -23,8 +23,9 @@ both eye heights for one tick after a sneak change.
 `PlayerControllerMP.onPlayerRightClick` sends the hit point as `(int) ((float) (hit - block) * 16.0F)`, so the true hit
 point lies in a 1/16 cube. All three checks test that cube.
 
-Slack: 0.03 when the last flying packet omitted the position (`OMITTED_POSITION_RADIUS`), plus 0.01 for float rounding
-and up to 1 mrad of trig error (OptiFine Fast Math) at 5 blocks. `margin` (blocks) adds to it.
+Slack: 0.03 when the last flying packet omitted the position (`OMITTED_POSITION_RADIUS`), plus 0.01 for float rounding.
+Every rotation candidate is tried with the vanilla table, OptiFine Fast Math (up to 3.2e-3 rad off, Lunar/Badlion) and
+accurate sine, each exactly (since 2026-11-19; before, Fast Math could fail ScaffoldB at 4+ blocks). `margin` (blocks) adds to it.
 
 ## Skipped (honest limits)
 

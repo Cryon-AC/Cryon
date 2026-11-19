@@ -41,8 +41,8 @@ block. The same eye and rotation candidates as Scaffold are used.
 - **InteractD**: as ScaffoldB with the whole cell as target (every 1.8 ray box lies in its cell). Skipped in a tick
   where the server set the rotation (S08, respawn).
 
-Slack (C, D): 0.03 when the last flying packet left the position out, plus 0.01 (float rounding, OptiFine Fast Math
-at 5 blocks). `margin` adds blocks. A/B use WallA's eye box (0.03 + 0.001).
+Slack (C, D): 0.03 when the last flying packet left the position out, plus 0.01 (float rounding). InteractD tries
+every rotation with the vanilla table, OptiFine Fast Math and accurate sine, each exactly. `margin` adds blocks. A/B use WallA's eye box (0.03 + 0.001).
 
 ## Skipped (honest limits)
 

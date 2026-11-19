@@ -147,11 +147,14 @@ wall's top edge, so WallA proved only 69 of 341 attacks. The aura aims at the bo
 
 WallC (`BeamGeometry`, judged in `WallChecks` with WallA's blocks, confirm drain and grace rules) uses the rotations
 `AttackGeometry` accepts for reach: yaw of the previous tick, of the attack's tick and of the last tick before a
-teleport answer, each with the same three pitches (at most 9 directions). For each direction `d` and each target box:
+teleport answer, each with the same three pitches, each through every trig implementation a client may use: the
+vanilla table, OptiFine Fast Math (Lunar, Badlion; up to 3.2e-3 rad off the vanilla table) and accurate sine (at most
+27 directions). Since 2026-11-19; before, only the vanilla table with a 1e-3 rad tolerance, which Fast Math exceeds
+(possible false WallC flags for Fast Math players). For each direction `d` and each target box:
 
 - The eye box is WallA's (omitted-position slack, both eye heights while sneaking may have changed), grown by
-  `1e-3 rad × the farthest eye-to-target distance + 1e-3`: LookVector's tolerance for non-vanilla trig moves a point
-  on the ray by at most the angle times its distance.
+  `1e-6 rad × the farthest eye-to-target distance + 1e-3` (float rounding between accurate sine implementations; an
+  angle moves a point on the ray by at most the angle times its distance).
 - If no ray along `d` from that box enters the target within reach (3, or 6 in creative, + 0.005), the direction is
   not a hit and is skipped. If no direction is a hit, the attack is not judged (ReachA/HitboxA judge it).
 - Otherwise every ray that reaches the target must hit full blocks first. On an axis plane between the eye box and a

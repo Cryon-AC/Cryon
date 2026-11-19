@@ -22,6 +22,27 @@ class LookVectorTest {
     }
 
     @Test
+    void variantPicksEachTrigImplementation() {
+        Random random = new Random(7);
+        Vec3 a = new Vec3();
+        Vec3 b = new Vec3();
+        for (int i = 0; i < 1000; i++) {
+            float yaw = random.nextFloat() * 720F - 360F;
+            float pitch = random.nextFloat() * 180F - 90F;
+            LookVector.variant(0, yaw, pitch, a);
+            LookVector.vanilla(yaw, pitch, b);
+            assertTrue(a.x == b.x && a.y == b.y && a.z == b.z);
+            LookVector.variant(1, yaw, pitch, a);
+            LookVector.fastMath(yaw, pitch, b);
+            assertTrue(a.x == b.x && a.y == b.y && a.z == b.z);
+            LookVector.variant(2, yaw, pitch, a);
+            LookVector.precise(yaw, pitch, b);
+            assertTrue(a.x == b.x && a.y == b.y && a.z == b.z);
+        }
+        assertEquals(3, LookVector.TRIG_VARIANTS);
+    }
+
+    @Test
     void vanillaTableStaysWithinFastMathToleranceOfExactTrig() {
         Random random = new Random(42);
         Vec3 a = new Vec3();

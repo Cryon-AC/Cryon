@@ -7,9 +7,9 @@ package com.rajozost.anticheat.geometry;
 public final class LookVector {
 
     /**
-     * Angular slack for checks that do not try every trig implementation (WallA). Note: {@link #fastMath} can differ
-     * from exact trig by up to 3.2e-3 rad (its table truncates toward zero, LookVectorTest), more than this. Reach and
-     * Hitbox therefore try {@link #vanilla}, {@link #fastMath} and {@link #precise} exactly instead.
+     * Half a step of a 4096-entry sine table. Not a safe slack for other trig: {@link #fastMath} can differ from exact
+     * trig by up to 3.2e-3 rad (its table truncates toward zero, LookVectorTest). Every look-based check therefore
+     * tries {@link #vanilla}, {@link #fastMath} and {@link #precise} exactly ({@link #variant}).
      */
     public static final double FAST_MATH_TOLERANCE_RAD = 1.0e-3;
 
@@ -25,6 +25,21 @@ public final class LookVector {
         float f2 = -VanillaMath.cos(-pitch * DEG_TO_RAD);
         float f3 = VanillaMath.sin(-pitch * DEG_TO_RAD);
         return out.set((double) (f1 * f2), (double) f3, (double) (f * f2));
+    }
+
+    /** Trig implementations a 1.8.9 client may use: {@link #vanilla}, {@link #fastMath}, {@link #precise}. */
+    public static final int TRIG_VARIANTS = 3;
+
+    /** {@link #vanilla} (0), {@link #fastMath} (1) or {@link #precise} (2). */
+    public static Vec3 variant(int trig, float yaw, float pitch, Vec3 out) {
+        switch (trig) {
+            case 0:
+                return vanilla(yaw, pitch, out);
+            case 1:
+                return fastMath(yaw, pitch, out);
+            default:
+                return precise(yaw, pitch, out);
+        }
     }
 
     /** The same with OptiFine's "Fast Math" table ({@link FastMath}; also Lunar, Badlion and BetterFps' Riven table). */
