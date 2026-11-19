@@ -195,7 +195,13 @@ public enum CheckType {
     /** First click in a container window within a tick of the window appearing, again and again (ChestStealer). */
     CHESTSTEALER_A("ChestStealer", "A", "clicked in a chest faster than a human reacts to it opening"),
     /** Shift-clicked 4+ different slots in one tick, not a shift double-click (ChestStealer). */
-    CHESTSTEALER_B("ChestStealer", "B", "shift-clicked many slots in one tick");
+    CHESTSTEALER_B("ChestStealer", "B", "shift-clicked many slots in one tick"),
+    /** Ate or drank with ticks beyond real time; the 1.8 server counts eating per flying packet (FastEat). */
+    FASTEAT_A("FastEat", "A", "ate with more ticks than real time allows"),
+    /** Drew a bow with ticks beyond real time; the 1.8 server counts the draw per flying packet (FastBow). */
+    FASTBOW_A("FastBow", "A", "drew a bow with more ticks than real time allows"),
+    /** Regenerated with ticks beyond real time; the 1.8 server regenerates per flying packet (Regen). */
+    REGEN_A("Regen", "A", "regenerated with more ticks than real time allows");
 
     private final String family;
     private final String letter;

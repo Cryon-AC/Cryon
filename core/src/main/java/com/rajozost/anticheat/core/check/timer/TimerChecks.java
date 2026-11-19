@@ -350,6 +350,15 @@ public final class TimerChecks implements PlayerContext.TickListener {
         return excess;
     }
 
+    /**
+     * Valid during {@link PlayerContext.TickListener} callbacks registered after this one: the current tick failed
+     * TimerA (one more tick than the client's real time allows). Does not consume it; see {@link #takeExcessTick()}.
+     * Always false while TimerA is disabled.
+     */
+    public boolean excessThisTick() {
+        return excessTick;
+    }
+
     /** Ticks that failed TimerA since the session started (each one a tick timer mitigation may drop). */
     public long excessTicks() {
         return excessTicks;

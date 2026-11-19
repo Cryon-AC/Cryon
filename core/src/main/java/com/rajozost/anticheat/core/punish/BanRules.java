@@ -139,6 +139,9 @@ public final class BanRules {
             case NUKER_A:
             case CHESTSTEALER_A:
             case CHESTSTEALER_B:
+            case FASTEAT_A:
+            case FASTBOW_A:
+            case REGEN_A:
                 return 0.0D;
             default:
                 return WEIGHT_STATISTICAL;

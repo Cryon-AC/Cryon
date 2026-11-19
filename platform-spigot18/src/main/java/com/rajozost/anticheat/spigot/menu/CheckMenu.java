@@ -230,6 +230,9 @@ public final class CheckMenu implements Listener {
                     new Tile("Interact", Material.TRAPPED_CHEST, 0, null),
                     new Tile("Nuker", Material.DIAMOND_PICKAXE, 0, null),
                     new Tile("ChestStealer", Material.CHEST, 0, null),
+                    new Tile("FastEat", Material.COOKED_BEEF, 0, null),
+                    new Tile("FastBow", Material.BOW, 0, null),
+                    new Tile("Regen", Material.GOLDEN_APPLE, 0, null),
                     new Tile("BadPackets", Material.PAPER, 0, null),
                     new Tile("AutoFish", Material.RAW_FISH, 0, null),
                     new Tile("Client", Material.BOOK_AND_QUILL, 0, null),
@@ -1307,6 +1310,9 @@ public final class CheckMenu implements Listener {
         FAMILY_TEXT.put("WTap", "Sprint-reset efter slag, der er for hurtige og ens til en hånd (WTap/SprintReset-moduler).");
         FAMILY_TEXT.put("Nuker", "Graver mange blokke på én gang (Nuker).");
         FAMILY_TEXT.put("ChestStealer", "Tømmer kister hurtigere, end en hånd kan (ChestStealer).");
+        FAMILY_TEXT.put("FastEat", "Spiser hurtigere ved at sende ekstra bevægelsespakker (timer under spisning).");
+        FAMILY_TEXT.put("FastBow", "Spænder buen hurtigere ved at sende ekstra bevægelsespakker (timer under buen).");
+        FAMILY_TEXT.put("Regen", "Regenererer hurtigere ved at sende ekstra bevægelsespakker (timer mens skadet).");
         FAMILY_TEXT.put("AutoFish", "Hiver fiskestangen ind hurtigere, end et menneske kan reagere på et bid.");
 
         CHECK_TEXT.put(CheckType.REACH_A, "Sigtelinjens afstand til målet er over reach.");
@@ -1384,6 +1390,9 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.NUKER_A, "Gravede to eller flere forskellige blokke i ét tick (vanilla: én).");
         CHECK_TEXT.put(CheckType.CHESTSTEALER_A, "Klikkede i en kiste højst et tick efter den åbnede, tre gange i træk.");
         CHECK_TEXT.put(CheckType.CHESTSTEALER_B, "Shift-klikkede fire eller flere forskellige felter i ét tick.");
+        CHECK_TEXT.put(CheckType.FASTEAT_A, "Spiste med flere ticks, end realtiden tillader (TimerA under spisning).");
+        CHECK_TEXT.put(CheckType.FASTBOW_A, "Spændte buen med flere ticks, end realtiden tillader (TimerA under buen).");
+        CHECK_TEXT.put(CheckType.REGEN_A, "Fik et hjerte tilbage med ticks ud over realtid de sidste 80 ticks.");
         CHECK_TEXT.put(CheckType.CLIENT_D, "Brandet passer ikke til klienten (falsk, sendt to gange, mangler).");
         CHECK_TEXT.put(CheckType.INTERACT_A, "Brugte eller gravede en blok gennem en mur af hele blokke.");
         CHECK_TEXT.put(CheckType.INTERACT_B, "Brugte eller gravede en blok gennem en anden spiller.");

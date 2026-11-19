@@ -74,6 +74,7 @@ public final class PlayerContext implements ConnectionEvents {
     private final CopyOnWriteArrayList<PlaceListener> placeListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<FishListener> fishListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<WindowListener> windowListeners = new CopyOnWriteArrayList<>();
+    private final CopyOnWriteArrayList<HealthListener> healthListeners = new CopyOnWriteArrayList<>();
 
     // Attacks waiting for the end of their tick, with their packet order facts.
     private final int[] pendingTargets = new int[MAX_PENDING_ATTACKS];
@@ -373,6 +374,22 @@ public final class PlayerContext implements ConnectionEvents {
 
     public void addWindowListener(WindowListener listener) {
         windowListeners.add(listener);
+    }
+
+    /** Receives {@link ConnectionEvents#serverHealth} on the network thread when the {@code S06} is written. */
+    public interface HealthListener {
+        void onHealth(PlayerContext player, float health, int food, long nanos);
+    }
+
+    public void addHealthListener(HealthListener listener) {
+        healthListeners.add(listener);
+    }
+
+    @Override
+    public void serverHealth(long nanos, float health, int food) {
+        for (HealthListener listener : healthListeners) {
+            listener.onHealth(this, health, food, nanos);
+        }
     }
 
     public void addMotionListener(MotionListener listener) {

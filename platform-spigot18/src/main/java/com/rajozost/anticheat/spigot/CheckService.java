@@ -24,6 +24,9 @@ import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
 import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
 import com.rajozost.anticheat.core.check.nuker.NukerChecks;
+import com.rajozost.anticheat.core.check.fastbow.FastBowChecks;
+import com.rajozost.anticheat.core.check.fasteat.FastEatChecks;
+import com.rajozost.anticheat.core.check.regen.RegenChecks;
 import com.rajozost.anticheat.core.check.wtap.WTapChecks;
 import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
@@ -230,8 +233,8 @@ public final class CheckService implements ViolationSink {
      * new and exact, but no cheat trace has them yet; Interact is new (no cheat traces, InteractA needs a live
      * test); KillAuraF is new (one aura trace, not live-tested); Client is the client's own word (a brand, mod list or
      * channel can be spoofed), evidence and never proof; Nuker and ChestStealer are new (no cheat traces, not
-     * live-tested); InventoryWalkB is new and exact, not live-tested; PingSpoofC needs the
-     * proxy plugin and a live test.
+     * live-tested); FastEat, FastBow and Regen name TimerA failures during a use or heal (TimerA itself bans);
+     * InventoryWalkB is new and exact, not live-tested; PingSpoofC needs the proxy plugin and a live test.
      */
     private static final Set<CheckType> NO_BAN = EnumSet.of(CheckType.FASTPLACE_A, CheckType.FASTPLACE_C, CheckType.SCAFFOLD_A,
             CheckType.SCAFFOLD_B, CheckType.SCAFFOLD_C, CheckType.BLINK_D, CheckType.BLINK_E, CheckType.BLINK_F, CheckType.BLINK_G, CheckType.FAKELAG_C,
@@ -241,7 +244,8 @@ public final class CheckService implements ViolationSink {
             CheckType.BADPACKETS_G, CheckType.BADPACKETS_H, CheckType.JUMP_A, CheckType.GROUNDSPOOF_A, CheckType.GROUNDSPOOF_B, CheckType.INVENTORY_WALK_B, CheckType.PINGSPOOF_C,
             CheckType.INTERACT_A, CheckType.INTERACT_B, CheckType.INTERACT_C, CheckType.INTERACT_D,
             CheckType.CLIENT_A, CheckType.CLIENT_B, CheckType.CLIENT_C, CheckType.CLIENT_D,
-            CheckType.NUKER_A, CheckType.CHESTSTEALER_A, CheckType.CHESTSTEALER_B);
+            CheckType.NUKER_A, CheckType.CHESTSTEALER_A, CheckType.CHESTSTEALER_B,
+            CheckType.FASTEAT_A, CheckType.FASTBOW_A, CheckType.REGEN_A);
 
     void load() {
         plugin.saveDefaultConfig();
@@ -1048,6 +1052,21 @@ public final class CheckService implements ViolationSink {
         session.context().addWindowListener(chestStealer);
         session.context().addTransactionListener(chestStealer);
         session.context().addTickListener(chestStealer);
+        // FastEat/FastBow/Regen: TimerA's proven extra ticks during eating, drawing or healing (the 1.8 server counts
+        // all three per flying packet). Registered after TimerA, which marks the tick; O(1) per tick.
+        FastEatChecks fastEat = new FastEatChecks(this::config, sink, timer);
+        session.setFastEatChecks(fastEat);
+        session.context().addItemUseListener(fastEat);
+        session.context().addTickListener(fastEat);
+        FastBowChecks fastBow = new FastBowChecks(this::config, sink, timer);
+        session.setFastBowChecks(fastBow);
+        session.context().addItemUseListener(fastBow);
+        session.context().addTickListener(fastBow);
+        session.context().addFlagListener(fastBow);
+        RegenChecks regen = new RegenChecks(this::config, sink, timer);
+        session.setRegenChecks(regen);
+        session.context().addHealthListener(regen);
+        session.context().addTickListener(regen);
         // Sprint resets after hits: delay and length in client ticks; O(1) per packet.
         WTapChecks wtap = new WTapChecks(this::config, sink);
         session.setWTapChecks(wtap);

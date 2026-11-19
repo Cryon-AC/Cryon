@@ -22,6 +22,9 @@ import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
 import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
 import com.rajozost.anticheat.core.check.nuker.NukerChecks;
+import com.rajozost.anticheat.core.check.fastbow.FastBowChecks;
+import com.rajozost.anticheat.core.check.fasteat.FastEatChecks;
+import com.rajozost.anticheat.core.check.regen.RegenChecks;
 import com.rajozost.anticheat.core.check.wtap.WTapChecks;
 import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
@@ -575,7 +578,8 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     || ScaffoldChecks.judges(type) || PhaseChecks.judges(type) || AutoFishChecks.judges(type)
                     || WTapChecks.judges(type) || BlockHitChecks.judges(type) || PredictionChecks.judges(type)
                     || InteractChecks.judges(type) || ClientChecks.judges(type) || NukerChecks.judges(type)
-                    || ChestStealerChecks.judges(type)) {
+                    || ChestStealerChecks.judges(type) || FastEatChecks.judges(type) || FastBowChecks.judges(type)
+                    || RegenChecks.judges(type)) {
                 continue;
             }
             line.append(String.format(" %s %d failed / %d flags (buffer %.2f);", type.id(),
@@ -877,6 +881,15 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     stealer.failures(CheckType.CHESTSTEALER_A), stealer.violations(CheckType.CHESTSTEALER_A),
                     stealer.burstTicksJudged(), stealer.failures(CheckType.CHESTSTEALER_B),
                     stealer.violations(CheckType.CHESTSTEALER_B)));
+        }
+        FastEatChecks fastEat = session.fastEatChecks();
+        FastBowChecks fastBow = session.fastBowChecks();
+        RegenChecks regen = session.regenChecks();
+        if (fastEat != null && fastBow != null && regen != null) {
+            sender.sendMessage(ChatColor.GRAY + String.format(" FastEatA %d eats, %d failed / %d flags; FastBowA %d"
+                    + " shots, %d failed / %d flags; RegenA %d heals, %d failed / %d flags", fastEat.judged(),
+                    fastEat.failures(), fastEat.violations(), fastBow.judged(), fastBow.failures(),
+                    fastBow.violations(), regen.judged(), regen.failures(), regen.violations()));
         }
         WallChecks walls = session.wallChecks();
         if (walls != null) {

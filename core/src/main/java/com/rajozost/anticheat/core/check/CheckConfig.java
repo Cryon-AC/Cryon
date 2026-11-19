@@ -186,6 +186,12 @@ public final class CheckConfig {
     /** ChestStealerB: margin adds slots to the 4 that fail; a failure weighs 2, the second is confirmed. */
     public static final CheckSettings CHESTSTEALER_B_SETTINGS = new CheckSettings(true, true, 3.5D, 0.1D, 0.0D);
 
+    /**
+     * FastEatA, FastBowA, RegenA: a use or heal with TimerA-proven extra ticks weighs 2, a clean one removes
+     * {@code decay}; the second within a few is confirmed. margin = extra ticks tolerated.
+     */
+    public static final CheckSettings TIMER_EXPLOIT_SETTINGS = new CheckSettings(true, true, 3.5D, 0.5D, 0.0D);
+
     private final Map<CheckType, CheckSettings> settings;
 
     private CheckConfig(Map<CheckType, CheckSettings> settings) {
@@ -288,6 +294,10 @@ public final class CheckConfig {
                 return CHESTSTEALER_A_SETTINGS;
             case CHESTSTEALER_B:
                 return CHESTSTEALER_B_SETTINGS;
+            case FASTEAT_A:
+            case FASTBOW_A:
+            case REGEN_A:
+                return TIMER_EXPLOIT_SETTINGS;
             default:
                 return DEFAULT_SETTINGS;
         }

@@ -123,6 +123,12 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void serverHealth(long nanos, float health, int food) {
+        first.serverHealth(nanos, health, food);
+        second.serverHealth(nanos, health, food);
+    }
+
+    @Override
     public void serverGameMode(long nanos, int gameMode) {
         first.serverGameMode(nanos, gameMode);
         second.serverGameMode(nanos, gameMode);

@@ -1021,6 +1021,36 @@ checks:
     mitigate: false
     ban-vl: 0
     ban-weight: 0
+  # FastEat/FastBow/Regen: the 1.8 server counts eating, the bow draw and regeneration per flying packet, so these
+  # cheats are timer bursts. A use (or heal) fails when TimerA proved an extra tick during it (needs TimerA on;
+  # mitigation.timer-drop already drops those ticks). margin = extra ticks tolerated.
+  FastEatA:  # ate with ticks beyond real time
+    enabled: true
+    alerts: true
+    threshold: 3.5
+    decay: 0.5
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
+  FastBowA:  # drew a bow with ticks beyond real time
+    enabled: true
+    alerts: true
+    threshold: 3.5
+    decay: 0.5
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
+  RegenA:  # healed with ticks beyond real time in the last 80 ticks
+    enabled: true
+    alerts: true
+    threshold: 3.5
+    decay: 0.5
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
   # Client: what the client says about itself (brand MC|Brand, Forge mod list, plugin channels). A cheat can send
   # any of it, so a hit is evidence, never proof: every finding is reported once, none is confirmed alone, no ban.
   # Lists are in the "client" section below.

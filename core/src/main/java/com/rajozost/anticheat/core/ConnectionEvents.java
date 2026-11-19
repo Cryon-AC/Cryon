@@ -219,6 +219,13 @@ public interface ConnectionEvents {
     }
 
     /**
+     * {@code S06 UpdateHealth}: the player's health (without absorption) and food level as the server sent them. The
+     * 1.8 server sends it from its world tick whenever either changed.
+     */
+    default void serverHealth(long nanos, float health, int food) {
+    }
+
+    /**
      * {@code S39 PlayerAbilities}: {@code flags} 1 invulnerable, 2 flying, 4 may fly, 8 creative; the fly speed and the
      * walk speed (FOV modifier) as sent.
      */

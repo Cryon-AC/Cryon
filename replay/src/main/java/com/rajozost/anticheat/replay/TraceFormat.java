@@ -68,6 +68,8 @@ public final class TraceFormat {
     public static final byte SERVER_MOVEMENT_SPEED = 48;
     /** Platform record (not a packet): see {@code ConnectionEvents.serverFishBite}. */
     public static final byte SERVER_FISH_BITE = 49;
+    /** {@code S06 UpdateHealth}: float health, unsigned byte food (from 2026-11-19). */
+    public static final byte SERVER_HEALTH = 50;
 
     private TraceFormat() {
     }

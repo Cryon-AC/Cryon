@@ -104,6 +104,9 @@ legit-traces i corpus. *Mangler traces* = kun unit tests/simulator, eller cheat-
 | NukerA | (denne PR) | PR | Mangler traces | START/FINISH på 2+ forskellige blokke i ét tick (1.8.9 graver kun den valgte blok). Eksakt. 0 fejl på 257 traces (1.700+ grave-ticks inkl. FastMine/Haste/Eff V). Ingen Nuker-traces. Alerts, ban-vl 0. |
 | ChestStealerA | (denne PR) | PR | Mangler traces | Første klik i en kiste ≤1 tick og ≤110 ms efter klienten håndterede den, 3 i træk. Ingen traces med kister endnu; kun unit-tests. Alerts, ban-vl 0. |
 | ChestStealerB | (denne PR) | PR | Mangler traces | 4+ shift-klik på forskellige felter i ét tick (ikke shift-dobbeltklik). 0 fejl på traces (legit maks 2). Alerts, ban-vl 0. |
+| FastEatA | (denne PR) | PR | Mangler traces | Spisning, serveren afslutter, med TimerA-beviste ekstra ticks (1.8-serveren tæller spisning pr. flying-pakke, så FastEat = timer-burst). timer-drop blokerer effekten. 0 fejl på 54 spisninger i traces. Alerts, ban-vl 0. |
+| FastBowA | (denne PR) | PR | Mangler traces | Bue sluppet efter spænding med TimerA-beviste ekstra ticks. 0 fejl på 37 skud. Alerts, ban-vl 0. |
+| RegenA | (denne PR) | PR | Mangler traces | Heal ≤1,0 (S06, ny trace-record 50) med TimerA-beviste ekstra ticks de sidste 80 ticks. Kun simuleret (ældre traces har ingen S06). Alerts, ban-vl 0. |
 
 **Via-klienter (1.7 via ViaRewind, 1.9+ via ViaVersion):** får kun ReachA/B og HitboxA/B (bag `SteadyTickGate`).
 Alle andre checks springes over for dem. Foxtrotplayer-trace (1.9+, 2026-10-26): ReachA 213 flags. Mangler legit
@@ -127,4 +130,4 @@ Ikke checks, men i `main`:
 | ClaudeConfig-preset (`/ac preset ClaudeConfig`, menu) | (denne PR) | PR | Hele corpus afspilles også under ClaudeConfig: 0 legit-fejl, alle cheats rejst. Mangler live-test |
 | Ban-waves (`punishment.ban-wave`, standard fra): auto-bans i kø, udføres samlet hvert interval + tilfældig forsinkelse, gemt ved genstart; `/ac banwave`, menu. Discord-webhook (`discord.*`, standard fra): alerts samlet, bans og waves, rate-limited på egen tråd | (denne PR) | PR | Unit-tests (`BanWaveTest`, `DiscordPayloadTest`); mangler live-test |
 
-Ikke startet (fra trace-listen, del B): Jesus, Spider, FastLadder, FastEat/FastBow, AutoArmor.
+Ikke startet (fra trace-listen, del B): Jesus, Spider, FastLadder, AutoArmor.

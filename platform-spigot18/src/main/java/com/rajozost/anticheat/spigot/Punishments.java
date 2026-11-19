@@ -84,6 +84,9 @@ public final class Punishments {
             case NUKER_A:
             case CHESTSTEALER_A:
             case CHESTSTEALER_B:
+            case FASTEAT_A:
+            case FASTBOW_A:
+            case REGEN_A:
                 return Kind.NONE;
             default:
                 return Kind.HITS;

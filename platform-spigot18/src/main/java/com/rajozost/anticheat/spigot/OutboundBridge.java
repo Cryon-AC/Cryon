@@ -213,7 +213,9 @@ final class OutboundBridge implements PacketListener {
                 schedulePostTransaction(event, session);
             }
         } else if (type == PacketType.Play.Server.UPDATE_HEALTH) {
-            if (new WrapperPlayServerUpdateHealth(event).getHealth() <= 0.0F) {
+            WrapperPlayServerUpdateHealth health = new WrapperPlayServerUpdateHealth(event);
+            sink.serverHealth(now, health.getHealth(), health.getFood());
+            if (health.getHealth() <= 0.0F) {
                 sink.serverSelfDeath(now);
                 schedulePostTransaction(event, session);
             }

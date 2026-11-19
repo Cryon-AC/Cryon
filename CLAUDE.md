@@ -53,7 +53,7 @@ Nye checks: `core/src/main/java/com/rajozost/anticheat/core/check/<familie>/<Fam
   synlige spillere ved start midt i en session, blok-id og værktøj for hvert START/FINISH-brud
   (`digTarget`) og blokposition + cursor for hvert blokklik (`placeTarget`). Fra 2026-11-17 også blokkene omkring
   spilleren (`traceBlock`: serverens blok-state i ±4 vandret, -3..+4 lodret, hvert tick; kun nye/ændrede celler),
-  egne `S39`-abilities og `S20` movement speed. Ældre traces har ingen blokke.
+  egne `S39`-abilities og `S20` movement speed. Fra 2026-11-19 også `S06` helbred og mad (`serverHealth`). Ældre traces har ingen blokke.
 - Format: binært `.actrace`, se `replay/.../TraceFormat.java` (magic `ACTR`, version 1, big-endian).
 - Placering: `plugins/AntiCheat189/traces/<nr>_<spiller>-<tidspunkt>.actrace`.
 - Tilbage til Claude: omdøb filen (`legit`/`cheat`, klient, settings), zip og upload i projekt-chatten. Se

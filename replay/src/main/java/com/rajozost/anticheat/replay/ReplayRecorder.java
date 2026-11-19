@@ -526,6 +526,15 @@ public final class ReplayRecorder implements ConnectionEvents {
     }
 
     @Override
+    public void serverHealth(long nanos, float health, int food) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverHealth(nanos, health, food);
+        end(nanos);
+    }
+
+    @Override
     public void serverGameMode(long nanos, int gameMode) {
         if (!begin(nanos)) {
             return;

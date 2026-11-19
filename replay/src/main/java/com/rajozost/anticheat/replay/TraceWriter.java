@@ -257,6 +257,17 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
     }
 
     @Override
+    public void serverHealth(long nanos, float health, int food) {
+        try {
+            head(TraceFormat.SERVER_HEALTH, nanos);
+            out.writeFloat(health);
+            out.writeByte(Math.max(0, Math.min(255, food)));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
     public void serverGameMode(long nanos, int gameMode) {
         try {
             head(TraceFormat.SERVER_GAME_MODE, nanos);
