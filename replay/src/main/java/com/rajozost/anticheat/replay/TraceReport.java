@@ -209,10 +209,12 @@ public final class TraceReport {
             }
             System.out.println(click);
             System.out.printf("inventory: opens %d (C16) / %d (S2D), clicks %d, closes %d / %d (server), slot changes %d; "
-                            + "InventoryWalkA most walking ticks in a window %d, failed %d / violations %d%n",
+                            + "InventoryWalkA most walking ticks in a window %d, failed %d / violations %d; InventoryWalkB ticks with a"
+                            + " window open %d, failed %d / violations %d%n",
                     counter.inventoryOpens, counter.windowOpens, counter.windowClicks, counter.windowCloses,
                     counter.serverCloses, counter.slotChanges, inventory.maxWalkingTicks(), inventory.failures(),
-                    inventory.violations());
+                    inventory.violations(), inventory.turnTicksJudged(), inventory.failuresB(),
+                    inventory.violationsB());
             System.out.printf("criticals: CriticalsA failed %d / violations %d (%d out of combat); CriticalsB failed %d "
                             + "/ violations %d (%d out of combat); CriticalsC %d combat jumps, air %.3f / ground %.3f, "
                             + "failed %d / violations %d; CriticalsD air/ground held ratio %.2f, failed %d / violations %d%n",

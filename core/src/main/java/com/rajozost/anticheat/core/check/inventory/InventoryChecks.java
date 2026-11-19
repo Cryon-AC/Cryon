@@ -20,6 +20,15 @@ import java.util.function.Supplier;
  * tick's speed is a walking tick; {@code margin} walking ticks in one window fail it, then every further
  * {@link #REPEAT_TICKS}. Ticks until a server velocity, explosion or teleport has been applied, and
  * {@link #MOTION_GRACE_TICKS} after, are not judged.
+ *
+ * <p>InventoryWalkB (turning with a window open): {@code displayGuiScreen} calls {@code setIngameNotInFocus}, and
+ * {@code EntityRenderer.updateCameraAndRender} turns the player with the mouse only while {@code inGameHasFocus}. A
+ * window certainly open (proof sent after the last server close) at the end of the previous tick and still open at
+ * this one was on screen for every frame in between, so this tick's rotation must equal the previous one. The proof's
+ * own tick is never judged (the frames before it may have turned). Not judged when the client may have applied a
+ * server rotation (S08, respawn) or may be riding. After a failure the window must be proven again (a screen closed
+ * without a packet, such as by a portal, fails at most once). Catches InvMove with arrow-key rotation and auras or
+ * AutoArmor/AutoPot that turn the camera while a window is open.
  */
 public final class InventoryChecks implements PlayerContext.TickListener {
 
@@ -48,6 +57,16 @@ public final class InventoryChecks implements PlayerContext.TickListener {
     private double buffer;
     private int violations;
     private long failures;
+
+    private boolean openLastTick;
+    private boolean turnArmed;
+    private boolean rotationKnown;
+    private float lastYaw;
+    private float lastPitch;
+    private double bufferB;
+    private int violationsB;
+    private long failuresB;
+    private long turnTicksJudged;
 
     public InventoryChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
@@ -88,6 +107,49 @@ public final class InventoryChecks implements PlayerContext.TickListener {
             judge(player, speed);
         }
         previousSpeed = speed;
+        judgeTurn(player);
+    }
+
+    /** InventoryWalkB: a rotation change in a tick a proven window was on screen for its whole span. */
+    private void judgeTurn(PlayerContext player) {
+        boolean open = player.windowCertainlyOpen();
+        if (player.windowProofsThisTick() > 0) {
+            turnArmed = true;
+        }
+        float yaw = player.self().yaw();
+        float pitch = player.self().pitch();
+        if (open && openLastTick && turnArmed && rotationKnown && !player.rotationForcedThisTick()
+                && !player.selfPossiblyRiding()) {
+            turnTicksJudged++;
+            float dYaw = Math.abs(yaw - lastYaw);
+            float dPitch = Math.abs(pitch - lastPitch);
+            CheckSettings s = config.get().get(CheckType.INVENTORY_WALK_B);
+            if (s.enabled && (dYaw > s.margin || dPitch > s.margin)) {
+                turnArmed = false;
+                failuresB++;
+                buffer(player, s, dYaw, dPitch);
+            }
+        }
+        if (!open && openLastTick) {
+            CheckSettings s = config.get().get(CheckType.INVENTORY_WALK_B);
+            bufferB = Math.max(0.0D, bufferB - s.decay);
+        }
+        openLastTick = open;
+        lastYaw = yaw;
+        lastPitch = pitch;
+        rotationKnown = true;
+    }
+
+    private void buffer(PlayerContext player, CheckSettings s, float dYaw, float dPitch) {
+        bufferB = Math.min(2.0D * s.threshold, bufferB + 2.0D);
+        boolean confirmed = bufferB >= s.threshold;
+        if (confirmed) {
+            violationsB++;
+        }
+        sink.onViolation(new Violation(CheckType.INVENTORY_WALK_B, player.uuid(), player.name(), (int) failuresB,
+                confirmed, bufferB, Math.max(dYaw, dPitch), String.format("turned %.2f/%.2f degrees with %s open",
+                dYaw, dPitch, player.openWindow() == 0 ? "the inventory" : "window " + player.openWindow()),
+                player.latency().medianRttNanos()));
     }
 
     private void judge(PlayerContext player, double speed) {
@@ -126,7 +188,24 @@ public final class InventoryChecks implements PlayerContext.TickListener {
 
     /** True for the checks this class judges. */
     public static boolean judges(CheckType type) {
-        return type == CheckType.INVENTORY_WALK_A;
+        return type == CheckType.INVENTORY_WALK_A || type == CheckType.INVENTORY_WALK_B;
+    }
+
+    public double bufferB() {
+        return bufferB;
+    }
+
+    public int violationsB() {
+        return violationsB;
+    }
+
+    public long failuresB() {
+        return failuresB;
+    }
+
+    /** Ticks InventoryWalkB judged (a proven window on screen for the whole tick). */
+    public long turnTicksJudged() {
+        return turnTicksJudged;
     }
 
     public double buffer() {

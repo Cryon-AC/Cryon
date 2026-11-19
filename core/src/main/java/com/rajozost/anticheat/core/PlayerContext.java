@@ -445,8 +445,8 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     /** The window is proven open on the client by a proof sent after it processed the last server close. */
-    private boolean windowCertainlyOpen() {
-        return windowProven && windowProofAcked > serverWindowCloseSeq;
+    public boolean windowCertainlyOpen() {
+        return openWindow >= 0 && windowProven && windowProofAcked > serverWindowCloseSeq;
     }
 
     private void worldAction(int kind) {

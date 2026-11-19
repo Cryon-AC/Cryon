@@ -81,6 +81,8 @@ public enum CheckType {
     AUTOCLICKER_C("AutoClicker", "C", "clicks far faster than a human for half a second"),
     AUTOCLICKER_D("AutoClicker", "D", "clicks in every tick, too evenly for a hand"),
     INVENTORY_WALK_A("InventoryWalk", "A", "moved as if walking while an inventory was open"),
+    /** The camera turned while a window was on screen for the whole tick (no mouse look with a screen open). */
+    INVENTORY_WALK_B("InventoryWalk", "B", "turned the camera while an inventory was open"),
     /** A position packet closer to the last one than a 1.8.9 client sends, next to an attack (packet criticals). */
     CRITICALS_A("Criticals", "A", "position a 1.8.9 client would not send, next to an attack"),
     /** Back at the height it stood at, in the air, next to an attack (packet criticals). */

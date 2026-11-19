@@ -88,6 +88,12 @@ public final class CheckConfig {
     public static final CheckSettings INVENTORY_WALK_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 5.0D);
 
     /**
+     * InventoryWalkB: each turn with a window open adds 2 (the second within a few windows is confirmed); margin is the
+     * degrees a turn may have (0: exact, the client sends the same float); decay is per window closed.
+     */
+    public static final CheckSettings INVENTORY_WALK_B_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 0.0D);
+
+    /**
      * CriticalsC judges every combat jump once 10 are measured: margin is the share by which the median fall must run
      * slower than real time and than the ground, decay is per passed jump. See {@code docs/checks/criticals.md}.
      */
@@ -232,6 +238,8 @@ public final class CheckConfig {
                 return AUTOCLICKER_D_SETTINGS;
             case INVENTORY_WALK_A:
                 return INVENTORY_WALK_A_SETTINGS;
+            case INVENTORY_WALK_B:
+                return INVENTORY_WALK_B_SETTINGS;
             case CRITICALS_C:
                 return CRITICALS_C_SETTINGS;
             case KEEPSPRINT_A:

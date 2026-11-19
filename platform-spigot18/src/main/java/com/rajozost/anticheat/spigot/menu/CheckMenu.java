@@ -1279,7 +1279,7 @@ public final class CheckMenu implements Listener {
         FAMILY_TEXT.put("Blink", "Egne pakker holdes tilbage, mens spillet kører videre.");
         FAMILY_TEXT.put("Velocity", "Tager mindre knockback end serveren sendte.");
         FAMILY_TEXT.put("AutoClicker", "Klik for hurtige eller for regelmæssige til en hånd.");
-        FAMILY_TEXT.put("InventoryWalk", "Går rundt med et inventory åbent.");
+        FAMILY_TEXT.put("InventoryWalk", "Går rundt eller drejer kameraet med et inventory åbent.");
         FAMILY_TEXT.put("KeepSprint", "Beholder farten efter et sprint-slag.");
         FAMILY_TEXT.put("NoSlow", "Bliver ikke sat ned i fart, mens et item bruges.");
         FAMILY_TEXT.put("KnockbackDelay", "Holder sin egen knockback tilbage.");
@@ -1348,6 +1348,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.AUTOCLICKER_C, "Klikker langt hurtigere end et menneske i et halvt sekund.");
         CHECK_TEXT.put(CheckType.AUTOCLICKER_D, "Klikker i næsten hvert tick: for jævnt til en hånd.");
         CHECK_TEXT.put(CheckType.INVENTORY_WALK_A, "Bevægede sig som gående med et inventory åbent.");
+        CHECK_TEXT.put(CheckType.INVENTORY_WALK_B, "Drejede kameraet med et inventory åbent (musen styrer ikke kameraet i en GUI).");
         CHECK_TEXT.put(CheckType.KEEPSPRINT_A, "Beholdt farten efter et sprint-slag.");
         CHECK_TEXT.put(CheckType.KEEPSPRINT_B, "Mistede mere fart end vanilla efter et sprint-slag.");
         CHECK_TEXT.put(CheckType.NOSLOW_A, "Ikke sat ned i fart under brug af et item.");

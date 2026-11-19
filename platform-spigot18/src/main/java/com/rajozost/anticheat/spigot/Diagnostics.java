@@ -638,6 +638,9 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             sender.sendMessage(ChatColor.GRAY + String.format(" InventoryWalkA %d windows, most walking ticks %d, %d "
                             + "failed / %d flags (buffer %.2f)", inventory.windowsJudged(), inventory.maxWalkingTicks(),
                     inventory.failures(), inventory.violations(), inventory.buffer()));
+            sender.sendMessage(ChatColor.GRAY + String.format(" InventoryWalkB %d ticks with a window open, %d "
+                            + "failed / %d flags (buffer %.2f)", inventory.turnTicksJudged(), inventory.failuresB(),
+                    inventory.violationsB(), inventory.bufferB()));
         }
         CriticalsChecks criticals = session.criticalsChecks();
         if (criticals != null) {

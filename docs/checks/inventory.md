@@ -1,4 +1,4 @@
-# Inventory: InventoryWalkA and the sword block fix
+# Inventory: InventoryWalkA, InventoryWalkB and the sword block fix
 
 Code: `core/.../check/inventory/InventoryChecks`; window state in `PlayerContext` (`openWindow()`, `windowProven()`);
 sword fix in `platform-spigot18/.../SwordBlockFix`.
@@ -22,6 +22,25 @@ Not judged: until a server velocity, explosion, teleport or respawn has been app
 possibly riding, and ticks whose positions the client omitted (under 0.03 blocks of movement).
 
 Needs traces: InvWalk cheats, and legit inventory use right after sprinting, on ice, in water and with knockback.
+
+## InventoryWalkB (2026-11-19)
+
+`displayGuiScreen` calls `setIngameNotInFocus`, and `EntityRenderer.updateCameraAndRender` turns the player with the
+mouse only while `inGameHasFocus`. Nothing else turns a 1.8.9 player on foot except a server rotation (S08, respawn).
+A window certainly open (C16 or a click sent after the client processed the last server close) at the end of the
+previous tick and still open at this one was on screen for every frame in between, so this tick's yaw and pitch must
+equal the previous tick's exactly (`margin` 0 degrees). The proof's own tick is never judged: the frames before it had
+no screen (a click can even be a world click buffered before an S2D opened the window). A tick with C0D is not judged
+either (the window is no longer proven when its flying packet arrives).
+
+Each failure adds 2 (threshold 2.5, decay 0.5 per window closed); after a failure the window must be proven again, so
+a screen closed without a packet (portal) fails at most once. Not judged: ticks that may carry a server rotation,
+possibly riding. Catches InvMove that turns with the arrow keys, and auras, AimAssist, AutoArmor or AutoPot that turn
+the camera while a window is open. Alerts only, ban-vl 0.
+
+Measured: 0 failures on all corpus and project traces (~860 judged ticks with a window open, mostly short inventory
+use). Known false-positive risks: none in the client code; a mod that turns the camera inside a GUI would flag. Needs
+a legit trace with much inventory and chest use while running, being hit and teleported, and an InvMove trace.
 
 ## Sword block fix (`mitigation.sword-block-fix`)
 

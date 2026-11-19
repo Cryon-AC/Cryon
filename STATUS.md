@@ -48,6 +48,7 @@ legit-traces i corpus. *Mangler traces* = kun unit tests/simulator, eller cheat-
 | AutoClickerC | #18 | Merged | Mangler traces | Ingen 40+ CPS cheat-trace; drag-click-grænse uafklaret. |
 | AutoClickerD | #87 | Merged | Testet | Over 83 af 100 klik-mellemrum præcis 1 tick (jævne 17-20 CPS): Drip 9/11 clickers, Vape Normal og Extra 002, Vape KillAura 360/vinkel 25+AimAssist/AimAssist lag75/gennem spiller (vinkel 25 nu bekræftet efter 10 s, før 34 s). 0 på legit (max 80). Kun log/alert (ban-vl 0). Mangler legit-trace af hurtig jitter-klik (17+ CPS). Fra 2026-11-17: 3 s pause nulstiller B/D, og D kræver at de nyeste 10 mellemrum også er jævne (gamle autoclicker-klik gav flag efter slukning). |
 | InventoryWalkA | #20 | Merged | Mangler traces | Mangler InvWalk-cheat og legit-traces. |
+| InventoryWalkB | (denne PR) | PR | Mangler traces | Kameraet drejet i et tick, hvor et bevist åbent vindue var på skærmen hele tickket (1.8.9 drejer kun med musen uden GUI). Eksakt (margin 0°), S08/riding undtaget. 0 fejl på alle traces (~860 ticks med vindue åbent). InvMove med rotation, aura/AutoArmor/AutoPot der drejer i inventory. Alerts, ban-vl 0. |
 | CriticalsA | #22 | PR åben | Mangler traces | Packet-crits indsat i legit-traces fanges alle; mangler Slinky-traces. |
 | CriticalsB | #22 | PR åben | Mangler traces | Som CriticalsA. |
 | CriticalsC | #22 | PR åben | Mangler traces | Slinky Timer (langsom på vej ned), strict margin 4 %; 0 fejl på legit, flagger nogle lag-cheats. |
