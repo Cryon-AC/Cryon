@@ -24,6 +24,7 @@ import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
 import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
 import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
+import com.rajozost.anticheat.core.profile.CombatProfile;
 import com.rajozost.anticheat.core.check.refill.RefillChecks;
 import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.check.fastbow.FastBowChecks;
@@ -922,6 +923,11 @@ public final class CheckService implements ViolationSink {
         CombatChecks checks = new CombatChecks(this::config, sink);
         session.setCombatChecks(checks);
         session.context().addAttackListener(checks);
+        // Long-term combat profile (staff information for /ac profile, never a check).
+        CombatProfile profile = new CombatProfile();
+        session.setCombatProfile(profile);
+        session.context().addAttackListener(profile);
+        session.context().addTickListener(profile);
         // 1.9+ clients (through ViaVersion) do not send a flying packet every tick.
         TimerChecks timer = new TimerChecks(this::config, sink);
         session.setTimerChecks(timer);

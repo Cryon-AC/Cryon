@@ -1,0 +1,234 @@
+package com.rajozost.anticheat.core.profile;
+
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.EOFException;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * Every player's {@link ProfileTotals} in one file ({@code profiles.dat}, about 100 bytes per player), all in memory so a
+ * player can be compared with the whole server. Not thread-safe: one thread (the history thread) owns it.
+ *
+ * <p>Format (big-endian): magic {@code ACPR}, version, count, then per player UUID, name, last millis, sessions, hits,
+ * the reach buckets, combat clicks and combat attacks.
+ */
+public final class ProfileStore {
+
+    static final int MAGIC = 0x41435052; // "ACPR"
+    static final int VERSION = 1;
+    /** Fewest hits before a player's shares are compared with others. */
+    public static final long MIN_HITS = 300L;
+
+    private final File file;
+    private final Map<UUID, ProfileTotals> players = new HashMap<>();
+    private final Map<String, UUID> byName = new HashMap<>();
+    private boolean dirty;
+
+    public ProfileStore(File file) {
+        this.file = file;
+    }
+
+    /** Reads the file if it exists; returns the number of players. */
+    public int load() throws IOException {
+        players.clear();
+        byName.clear();
+        if (!file.isFile()) {
+            return 0;
+        }
+        try (DataInputStream in = new DataInputStream(new BufferedInputStream(new FileInputStream(file)))) {
+            if (in.readInt() != MAGIC) {
+                throw new IOException("not a profile file");
+            }
+            int version = in.readUnsignedByte();
+            if (version != VERSION) {
+                throw new IOException("unknown profile version " + version);
+            }
+            int count = in.readInt();
+            for (int i = 0; i < count; i++) {
+                UUID id = new UUID(in.readLong(), in.readLong());
+                ProfileTotals t = new ProfileTotals();
+                t.name = in.readUTF();
+                t.lastMillis = in.readLong();
+                t.sessions = in.readLong();
+                t.hits = in.readLong();
+                int buckets = in.readUnsignedByte();
+                for (int b = 0; b < buckets; b++) {
+                    long v = in.readLong();
+                    if (b < CombatProfile.BUCKETS) {
+                        t.reach[b] = v;
+                    }
+                }
+                t.combatClicks = in.readLong();
+                t.combatAttacks = in.readLong();
+                put(id, t);
+            }
+        } catch (EOFException e) {
+            throw new IOException("profile file cut short after " + players.size() + " players");
+        }
+        return players.size();
+    }
+
+    /** Adds one session's counters. */
+    public void add(UUID id, String name, long millis, ProfileTotals session) {
+        ProfileTotals t = players.get(id);
+        if (t == null) {
+            t = new ProfileTotals();
+            players.put(id, t);
+        } else if (!t.name.equalsIgnoreCase(name)) {
+            byName.remove(t.name.toLowerCase(Locale.ROOT), id);
+        }
+        t.name = name;
+        t.lastMillis = Math.max(t.lastMillis, millis);
+        t.add(session);
+        byName.put(name.toLowerCase(Locale.ROOT), id);
+        dirty = true;
+    }
+
+    private void put(UUID id, ProfileTotals t) {
+        players.put(id, t);
+        byName.put(t.name.toLowerCase(Locale.ROOT), id);
+    }
+
+    /** Copy of a player's totals by name (any case) or UUID, or null. */
+    public ProfileTotals find(String nameOrUuid) {
+        UUID id = byName.get(nameOrUuid.toLowerCase(Locale.ROOT));
+        if (id == null) {
+            try {
+                id = UUID.fromString(nameOrUuid);
+            } catch (IllegalArgumentException e) {
+                return null;
+            }
+        }
+        ProfileTotals t = players.get(id);
+        return t == null ? null : t.copy();
+    }
+
+    public UUID id(String nameOrUuid) {
+        UUID id = byName.get(nameOrUuid.toLowerCase(Locale.ROOT));
+        if (id != null) {
+            return id;
+        }
+        try {
+            id = UUID.fromString(nameOrUuid);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+        return players.containsKey(id) ? id : null;
+    }
+
+    /** How the server's other players compare with {@code share}: counts of players with at least {@link #MIN_HITS}. */
+    public static final class Rank {
+        /** Compared players (with enough hits), the player itself excluded. */
+        public int players;
+        /** Of those, how many have a lower share. */
+        public int below;
+
+        /** Percentile 0-100, or -1 with fewer than 10 other players. */
+        public int percentile() {
+            return players < 10 ? -1 : (int) Math.round(100.0D * below / players);
+        }
+    }
+
+    /** Rank of a far share (hits at 2.8 blocks or more) among all stored players except {@code self}. */
+    public Rank rankFarShare(UUID self, double share) {
+        return rank(self, share, false);
+    }
+
+    /** Rank of an accuracy (hits per click) among all stored players except {@code self}. */
+    public Rank rankAccuracy(UUID self, double accuracy) {
+        return rank(self, accuracy, true);
+    }
+
+    private Rank rank(UUID self, double value, boolean accuracy) {
+        Rank r = new Rank();
+        if (value != value) {
+            return r;
+        }
+        for (Map.Entry<UUID, ProfileTotals> e : players.entrySet()) {
+            ProfileTotals t = e.getValue();
+            if (e.getKey().equals(self) || t.hits < MIN_HITS) {
+                continue;
+            }
+            double other = accuracy ? t.accuracy() : t.farShare();
+            if (other != other) {
+                continue;
+            }
+            r.players++;
+            if (other < value) {
+                r.below++;
+            }
+        }
+        return r;
+    }
+
+    /** Drops players not seen since {@code cutoffMillis}; returns how many. */
+    public int purge(long cutoffMillis) {
+        int n = 0;
+        for (Iterator<Map.Entry<UUID, ProfileTotals>> it = players.entrySet().iterator(); it.hasNext(); ) {
+            Map.Entry<UUID, ProfileTotals> e = it.next();
+            if (e.getValue().lastMillis < cutoffMillis) {
+                byName.remove(e.getValue().name.toLowerCase(Locale.ROOT), e.getKey());
+                it.remove();
+                n++;
+            }
+        }
+        dirty |= n > 0;
+        return n;
+    }
+
+    public int size() {
+        return players.size();
+    }
+
+    /** Writes the file if anything changed (atomic replace). */
+    public void save() throws IOException {
+        if (!dirty) {
+            return;
+        }
+        File dir = file.getAbsoluteFile().getParentFile();
+        if (dir != null && !dir.isDirectory() && !dir.mkdirs()) {
+            throw new IOException("cannot create " + dir);
+        }
+        File tmp = new File(file.getPath() + ".tmp");
+        try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(new FileOutputStream(tmp)))) {
+            out.writeInt(MAGIC);
+            out.writeByte(VERSION);
+            out.writeInt(players.size());
+            for (Map.Entry<UUID, ProfileTotals> e : players.entrySet()) {
+                ProfileTotals t = e.getValue();
+                out.writeLong(e.getKey().getMostSignificantBits());
+                out.writeLong(e.getKey().getLeastSignificantBits());
+                out.writeUTF(t.name);
+                out.writeLong(t.lastMillis);
+                out.writeLong(t.sessions);
+                out.writeLong(t.hits);
+                out.writeByte(CombatProfile.BUCKETS);
+                for (long v : t.reach) {
+                    out.writeLong(v);
+                }
+                out.writeLong(t.combatClicks);
+                out.writeLong(t.combatAttacks);
+            }
+        }
+        try {
+            Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE);
+        } catch (AtomicMoveNotSupportedException e) {
+            Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        }
+        dirty = false;
+    }
+}

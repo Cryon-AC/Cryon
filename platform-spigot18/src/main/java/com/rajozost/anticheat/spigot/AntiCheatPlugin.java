@@ -114,6 +114,12 @@ public final class AntiCheatPlugin extends JavaPlugin {
         if (replays != null) {
             replays.stop();
         }
+        if (diagnostics != null) {
+            // Sessions still online keep their combat counters (the history thread writes them on close).
+            for (Session session : sessions.all()) {
+                diagnostics.keepProfile(session);
+            }
+        }
         sessions.clear();
         checks.close();
         checks.history().close();

@@ -1,0 +1,51 @@
+package com.rajozost.anticheat.core.profile;
+
+/** Summed {@link CombatProfile} counters of one player over sessions. Plain data; not thread-safe. */
+public final class ProfileTotals {
+
+    public String name = "";
+    public long lastMillis;
+    public long sessions;
+    public long hits;
+    public final long[] reach = new long[CombatProfile.BUCKETS];
+    public long combatClicks;
+    public long combatAttacks;
+
+    public void add(ProfileTotals o) {
+        sessions += o.sessions;
+        hits += o.hits;
+        for (int i = 0; i < CombatProfile.BUCKETS; i++) {
+            reach[i] += o.reach[i];
+        }
+        combatClicks += o.combatClicks;
+        combatAttacks += o.combatAttacks;
+    }
+
+    /** Share of hits whose shortest legitimate ray was 2.9-3.0 blocks, 0-1 (NaN without hits). */
+    public double edgeShare() {
+        return hits == 0 ? Double.NaN : (double) reach[CombatProfile.EDGE_BUCKET] / hits;
+    }
+
+    /**
+     * Share of hits at 2.8 blocks or more (the shortest legitimate ray, beyond 3.0 included), 0-1 (NaN without hits).
+     * The profile's main number: corpus legit players 0.06-0.25 (0.25 at 200 ms ping), blatant reach/aura 0.4-0.7.
+     */
+    public double farShare() {
+        return hits == 0 ? Double.NaN
+                : (double) (reach[CombatProfile.EDGE_BUCKET - 1] + reach[CombatProfile.EDGE_BUCKET]
+                + reach[CombatProfile.BUCKETS - 1]) / hits;
+    }
+
+    /** Attack packets per left click while fighting, 0-1 (NaN without clicks). */
+    public double accuracy() {
+        return combatClicks == 0 ? Double.NaN : Math.min(1.0D, (double) combatAttacks / combatClicks);
+    }
+
+    public ProfileTotals copy() {
+        ProfileTotals c = new ProfileTotals();
+        c.name = name;
+        c.lastMillis = lastMillis;
+        c.add(this);
+        return c;
+    }
+}

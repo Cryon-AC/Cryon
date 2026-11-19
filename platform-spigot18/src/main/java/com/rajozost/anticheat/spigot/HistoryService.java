@@ -3,6 +3,8 @@ package com.rajozost.anticheat.spigot;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.history.HistoryStore;
 import com.rajozost.anticheat.core.history.PlayerHistory;
+import com.rajozost.anticheat.core.profile.ProfileStore;
+import com.rajozost.anticheat.core.profile.ProfileTotals;
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.Plugin;
 
@@ -33,6 +35,8 @@ public final class HistoryService {
 
     private final Plugin plugin;
     private final HistoryStore store;
+    /** Long-term combat profiles of every player ({@code profiles.dat}), owned by the history thread. */
+    private final ProfileStore profiles;
     private final ScheduledExecutorService io = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "AntiCheat189-history");
         t.setDaemon(true);
@@ -48,6 +52,7 @@ public final class HistoryService {
     HistoryService(Plugin plugin) {
         this.plugin = plugin;
         this.store = new HistoryStore(new File(plugin.getDataFolder(), "history"));
+        this.profiles = new ProfileStore(new File(plugin.getDataFolder(), "profiles.dat"));
     }
 
     void start() {
@@ -61,6 +66,13 @@ public final class HistoryService {
             plugin.getLogger().info("History: " + Math.max(0, players - purged) + " players"
                     + (purged > 0 ? ", " + purged + " older than the retention deleted" : ""));
             names = store.names("", Integer.MAX_VALUE);
+            try {
+                int n = profiles.load();
+                n -= profiles.purge(System.currentTimeMillis() - retentionMillis);
+                plugin.getLogger().info("Profiles: " + n + " players");
+            } catch (IOException e) {
+                plugin.getLogger().warning("Profiles: cannot read profiles.dat (" + e.getMessage() + "), starting empty");
+            }
         });
         io.scheduleWithFixedDelay(this::flush, FLUSH_SECONDS, FLUSH_SECONDS, TimeUnit.SECONDS);
         io.scheduleWithFixedDelay(() -> {
@@ -68,6 +80,7 @@ public final class HistoryService {
             if (purged > 0) {
                 plugin.getLogger().info("History: " + purged + " players older than the retention deleted");
             }
+            profiles.purge(System.currentTimeMillis() - retentionMillis);
         }, PURGE_HOURS, PURGE_HOURS, TimeUnit.HOURS);
     }
 
@@ -136,6 +149,53 @@ public final class HistoryService {
         });
     }
 
+    /** Any thread: one session's combat counters, added to the player's long-term profile (kept even if disabled). */
+    void recordProfile(UUID player, String name, ProfileTotals session) {
+        if (session.hits == 0 && session.combatClicks == 0) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        run(() -> profiles.add(player, name, now, session));
+    }
+
+    /** A stored profile with how it compares with the server's other players. */
+    public static final class ProfileView {
+        public final UUID player;
+        public final ProfileTotals totals;
+        /** Rank of the share of hits at 2.8 blocks or more. */
+        public final ProfileStore.Rank far;
+        public final ProfileStore.Rank accuracy;
+
+        ProfileView(UUID player, ProfileTotals totals, ProfileStore.Rank far, ProfileStore.Rank accuracy) {
+            this.player = player;
+            this.totals = totals;
+            this.far = far;
+            this.accuracy = accuracy;
+        }
+    }
+
+    /**
+     * Looks up a stored profile by name or UUID, adds {@code live} (the current session, may be null) and ranks it
+     * against every other stored player off the main thread; {@code done} runs on the main thread (null if unknown).
+     */
+    public void profile(String nameOrUuid, UUID onlineId, ProfileTotals live, Consumer<ProfileView> done) {
+        run(() -> {
+            UUID id = onlineId != null ? onlineId : profiles.id(nameOrUuid);
+            ProfileTotals t = id == null ? null : profiles.find(id.toString());
+            if (live != null) {
+                if (t == null) {
+                    t = new ProfileTotals();
+                    t.name = nameOrUuid;
+                    t.sessions = 0;
+                }
+                t.add(live);
+            }
+            ProfileView view = id == null || t == null ? null : new ProfileView(id, t,
+                    profiles.rankFarShare(id, t.farShare()), profiles.rankAccuracy(id, t.accuracy()));
+            main(() -> done.accept(view));
+        });
+    }
+
     /** Known names for tab completion; a snapshot refreshed by the history thread, never waits. */
     List<String> names() {
         return names;
@@ -146,6 +206,11 @@ public final class HistoryService {
             plugin.getLogger().warning("History: cannot write " + p);
         }
         names = store.names("", Integer.MAX_VALUE);
+        try {
+            profiles.save();
+        } catch (IOException e) {
+            plugin.getLogger().warning("Profiles: cannot write profiles.dat: " + e);
+        }
     }
 
     void close() {

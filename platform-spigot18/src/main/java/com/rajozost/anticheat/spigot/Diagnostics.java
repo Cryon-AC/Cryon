@@ -22,6 +22,9 @@ import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
 import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
 import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
+import com.rajozost.anticheat.core.profile.CombatProfile;
+import com.rajozost.anticheat.core.profile.ProfileStore;
+import com.rajozost.anticheat.core.profile.ProfileTotals;
 import com.rajozost.anticheat.core.check.refill.RefillChecks;
 import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.check.fastbow.FastBowChecks;
@@ -111,7 +114,16 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         this.menu = menu;
         this.traceDir = traceDir;
         sessions.onRemove(this::closeTrace);
+        sessions.onRemove(this::keepProfile);
         sessions.onCreate(this::startArmedTrace);
+    }
+
+    /** A session that ends adds its combat counters to the player's long-term profile ({@code /ac profile}). */
+    void keepProfile(Session session) {
+        CombatProfile profile = session.combatProfile();
+        if (profile != null && session.context().uuid() != null) {
+            checks.history().recordProfile(session.context().uuid(), session.context().name(), profile.snapshot());
+        }
     }
 
     /** Network thread, before the session's first play packet: an armed trace starts here, so it holds the join. */
@@ -143,7 +155,8 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                 + (stats == null ? "" : ": " + stats.summary()));
     }
 
-    private static final String USAGE = "/ac info|debug|trace <player>, /ac lookup <player> [entries], /ac checks, "
+    private static final String USAGE = "/ac info|debug|trace <player>, /ac lookup <player> [entries], "
+            + "/ac profile <player>, /ac checks, "
             + "/ac replays [player|gem <nr>], "
             + "/ac toggle <check>, /ac alerts, /ac reload, /ac version, /ac or /ac menu, /ac preset ClaudeConfig, "
             + "/ac banwave [run|cancel <spiller>|add <spiller> [grund]|clear|on|off], /ac discord [test|on|off]";
@@ -191,6 +204,9 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                 return true;
             case "lookup":
                 lookup(sender, args);
+                return true;
+            case "profile":
+                profile(sender, args);
                 return true;
             case "replays":
             case "replay":
@@ -276,7 +292,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         if (args.length == 2 && args[0].equalsIgnoreCase("discord")) {
             return startingWith(args[1], java.util.Arrays.asList("test", "on", "off"));
         }
-        if (args.length != 2 || !args[0].equalsIgnoreCase("lookup")) {
+        if (args.length != 2 || !(args[0].equalsIgnoreCase("lookup") || args[0].equalsIgnoreCase("profile"))) {
             return null; // Bukkit's default: online player names.
         }
         String prefix = args[1].toLowerCase(Locale.ROOT);
@@ -421,6 +437,86 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                 : ChatColor.RED + "ugyldig (skal starte med https://)" + ChatColor.GRAY) + ". Alerts "
                 + (s.alerts ? (s.confirmedOnly ? "kun bekræftede" : "alle") : "fra") + ", bans "
                 + (s.bans ? "til" : "fra") + ".");
+    }
+
+    /**
+     * {@code /ac profile <player>}: the long-term combat profile (all stored sessions plus the current one) and where
+     * the player stands among the server's other players. Staff information, never a check.
+     */
+    private void profile(CommandSender sender, String[] args) {
+        if (args.length < 2) {
+            sender.sendMessage(ChatColor.GRAY + "/ac profile <spiller>");
+            return;
+        }
+        String query = args[1];
+        Player online = Bukkit.getPlayerExact(query);
+        Session live = online == null ? null : sessions.get(online.getUniqueId());
+        CombatProfile current = live == null ? null : live.combatProfile();
+        ProfileTotals now = current == null ? null : current.snapshot();
+        UUID self = sender instanceof Player ? ((Player) sender).getUniqueId() : null;
+        checks.history().profile(query, online == null ? null : online.getUniqueId(), now, view -> {
+            CommandSender to = self == null ? sender : Bukkit.getPlayer(self);
+            if (to == null) {
+                return;
+            }
+            if (view == null) {
+                to.sendMessage(ChatColor.GRAY + "Ingen kampprofil for " + ChatColor.WHITE + query + ChatColor.GRAY
+                        + ".");
+                return;
+            }
+            for (String line : profileLines(view)) {
+                to.sendMessage(line);
+            }
+        });
+    }
+
+    static List<String> profileLines(HistoryService.ProfileView view) {
+        ProfileTotals t = view.totals;
+        List<String> lines = new ArrayList<>();
+        lines.add(ChatColor.GOLD + "Kampprofil " + ChatColor.WHITE + t.name + ChatColor.GRAY + " (" + t.sessions
+                + " sessioner gemt, " + t.hits + " træf)");
+        if (t.hits == 0) {
+            lines.add(ChatColor.GRAY + " Ingen træf målt endnu.");
+        } else {
+            StringBuilder b = new StringBuilder(ChatColor.GRAY + " Rækkevidde:");
+            double lower = 0.0D;
+            for (int i = 0; i < CombatProfile.BUCKETS; i++) {
+                String range = i < CombatProfile.REACH_EDGES.length
+                        ? String.format("%.1f-%.1f", lower, CombatProfile.REACH_EDGES[i])
+                        : String.format(">%.1f", lower);
+                b.append(String.format(" %s %.0f%%", range, 100.0D * t.reach[i] / t.hits));
+                if (i < CombatProfile.REACH_EDGES.length) {
+                    lower = CombatProfile.REACH_EDGES[i];
+                }
+            }
+            lines.add(b.toString());
+            lines.add(ChatColor.GRAY + String.format(" Træf på 2,8+ blokke: %s%.1f%%%s%s", shareColor(view.far),
+                    100.0D * t.farShare(), ChatColor.GRAY, rankText(view.far, "andel lange træf")));
+            lines.add(ChatColor.DARK_GRAY + " (legit i vores traces: 6-25 %, 25 % ved 200 ms ping; blatant reach/aura 40-70 %)");
+        }
+        if (t.combatClicks > 0) {
+            lines.add(ChatColor.GRAY + String.format(" Træfsikkerhed i kamp: %s%.0f%%%s (%d slag / %d klik)%s",
+                    shareColor(view.accuracy), 100.0D * t.accuracy(), ChatColor.GRAY, t.combatAttacks,
+                    t.combatClicks, rankText(view.accuracy, "træfsikkerhed")));
+        }
+        if (t.hits < ProfileStore.MIN_HITS) {
+            lines.add(ChatColor.DARK_GRAY + " Under " + ProfileStore.MIN_HITS + " træf: tallene er usikre.");
+        }
+        lines.add(ChatColor.DARK_GRAY + " Kun til staff: et indicium over mange sessioner, aldrig et bevis.");
+        return lines;
+    }
+
+    private static ChatColor shareColor(ProfileStore.Rank rank) {
+        int p = rank.percentile();
+        return p >= 99 ? ChatColor.RED : p >= 95 ? ChatColor.GOLD : ChatColor.WHITE;
+    }
+
+    private static String rankText(ProfileStore.Rank rank, String what) {
+        int p = rank.percentile();
+        if (p < 0) {
+            return " (for få andre spillere at sammenligne med)";
+        }
+        return String.format(", højere %s end %d%% af %d spillere", what, p, rank.players);
     }
 
     /** {@code /ac lookup <player> [entries]}: the stored history, also for offline players. */
