@@ -22,6 +22,15 @@ import java.util.UUID;
  * request (backend -&gt; proxy): [version 1][type 1][nonce: 8 bytes]                          = 10 bytes
  * reply   (proxy -&gt; backend): [version 1][type 2][nonce: 8 bytes][status][mac: 16 bytes]   = 27 bytes
  * </pre>
+ *
+ * <p>PingSpoofC asks the proxy for the kernel's smoothed TCP round trip ({@code tcpi_rtt}) to the client and to the
+ * backend, the network's own ping, which a client cannot delay by holding packets in the game:
+ * <pre>
+ * rtt request (backend -&gt; proxy): [version 1][type 3][nonce: 8 bytes]                                   = 10 bytes
+ * rtt reply   (proxy -&gt; backend): [version 1][type 4][nonce: 8 bytes][status]
+ *                                  [client rtt µs: 4][backend rtt µs: 4][mac: 16 bytes]                 = 35 bytes
+ * </pre>
+ * Status {@link #ACKED} means both round trips were read; {@link #UNKNOWN} (no epoll socket, HAProxy) carries zeros.
  * Big-endian. Fixed lengths, no allocation beyond the returned array.
  */
 public final class ProbeProtocol {
@@ -31,6 +40,8 @@ public final class ProbeProtocol {
     public static final byte VERSION = 1;
     public static final byte REQUEST = 1;
     public static final byte REPLY = 2;
+    public static final byte RTT_REQUEST = 3;
+    public static final byte RTT_REPLY = 4;
     /** The proxy's send queue to the client was empty: every byte forwarded to it was acknowledged. */
     public static final byte ACKED = 0;
     /** Bytes were still unacknowledged in the proxy's send queue (the network holds them). */
@@ -41,6 +52,8 @@ public final class ProbeProtocol {
     public static final int REQUEST_LENGTH = 10;
     public static final int MAC_LENGTH = 16;
     public static final int REPLY_LENGTH = 11 + MAC_LENGTH;
+    private static final int RTT_HEAD = 19;
+    public static final int RTT_REPLY_LENGTH = RTT_HEAD + MAC_LENGTH;
     /** Shortest accepted secret (characters). */
     public static final int MIN_SECRET_LENGTH = 24;
     /** Returned by {@link #verifyReply} for anything that is not a correctly signed reply to this nonce. */
@@ -59,6 +72,59 @@ public final class ProbeProtocol {
         b[1] = REQUEST;
         putLong(b, 2, nonce);
         return b;
+    }
+
+    public static byte[] rttRequest(long nonce) {
+        byte[] b = request(nonce);
+        b[1] = RTT_REQUEST;
+        return b;
+    }
+
+    public static boolean isRttRequest(byte[] data) {
+        return data != null && data.length == REQUEST_LENGTH && data[0] == VERSION && data[1] == RTT_REQUEST;
+    }
+
+    /** A signed round-trip reply; round trips in microseconds, clamped to 0..Integer.MAX_VALUE. */
+    public static byte[] rttReply(Mac mac, UUID player, long nonce, byte status, long clientMicros, long backendMicros) {
+        byte[] b = new byte[RTT_REPLY_LENGTH];
+        b[0] = VERSION;
+        b[1] = RTT_REPLY;
+        putLong(b, 2, nonce);
+        b[10] = status;
+        putInt(b, 11, clamp(clientMicros));
+        putInt(b, 15, clamp(backendMicros));
+        byte[] full = sign(mac, player, b, RTT_HEAD);
+        System.arraycopy(full, 0, b, RTT_HEAD, MAC_LENGTH);
+        return b;
+    }
+
+    /** True if {@code data} has the shape of a round-trip reply (signed or not). */
+    public static boolean isRttReply(byte[] data) {
+        return data != null && data.length == RTT_REPLY_LENGTH && data[0] == VERSION && data[1] == RTT_REPLY;
+    }
+
+    /**
+     * The status of a correctly signed round-trip reply for {@code player} to {@code nonce}, or {@link #INVALID};
+     * read the round trips with {@link #clientRttMicros} and {@link #backendRttMicros}.
+     */
+    public static int verifyRttReply(Mac mac, UUID player, long nonce, byte[] data) {
+        if (!isRttReply(data) || getLong(data, 2) != nonce || data[10] < ACKED || data[10] > UNKNOWN) {
+            return INVALID;
+        }
+        byte[] full = sign(mac, player, data, RTT_HEAD);
+        int diff = 0;
+        for (int i = 0; i < MAC_LENGTH; i++) {
+            diff |= full[i] ^ data[RTT_HEAD + i];
+        }
+        return diff == 0 ? data[10] : INVALID;
+    }
+
+    public static long clientRttMicros(byte[] reply) {
+        return getInt(reply, 11) & 0xFFFFFFFFL;
+    }
+
+    public static long backendRttMicros(byte[] reply) {
+        return getInt(reply, 15) & 0xFFFFFFFFL;
     }
 
     /** True if {@code data} is a request this version understands; its nonce is {@link #nonce(byte[])}. */
@@ -105,8 +171,12 @@ public final class ProbeProtocol {
     }
 
     private static byte[] sign(Mac mac, UUID player, byte[] head) {
+        return sign(mac, player, head, 11);
+    }
+
+    private static byte[] sign(Mac mac, UUID player, byte[] head, int length) {
         mac.reset();
-        mac.update(head, 0, 11);
+        mac.update(head, 0, length);
         byte[] id = new byte[16];
         putLong(id, 0, player.getMostSignificantBits());
         putLong(id, 8, player.getLeastSignificantBits());
@@ -146,6 +216,21 @@ public final class ProbeProtocol {
             b[at + i] = (byte) v;
             v >>>= 8;
         }
+    }
+
+    private static int clamp(long v) {
+        return (int) Math.max(0L, Math.min(Integer.MAX_VALUE, v));
+    }
+
+    private static void putInt(byte[] b, int at, int v) {
+        b[at] = (byte) (v >>> 24);
+        b[at + 1] = (byte) (v >>> 16);
+        b[at + 2] = (byte) (v >>> 8);
+        b[at + 3] = (byte) v;
+    }
+
+    private static int getInt(byte[] b, int at) {
+        return ((b[at] & 0xFF) << 24) | ((b[at + 1] & 0xFF) << 16) | ((b[at + 2] & 0xFF) << 8) | (b[at + 3] & 0xFF);
     }
 
     private static long getLong(byte[] b, int at) {

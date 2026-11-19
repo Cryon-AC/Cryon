@@ -203,6 +203,10 @@ public final class Session {
     long proxyNonce;
     long proxySent;
     boolean proxyOutstanding;
+    // PingSpoofC's round-trip question in flight (ProxyQueueProbe). Network thread only.
+    long rttNonce;
+    long rttSent;
+    boolean rttOutstanding;
 
     public PlayerContext context() {
         return context;

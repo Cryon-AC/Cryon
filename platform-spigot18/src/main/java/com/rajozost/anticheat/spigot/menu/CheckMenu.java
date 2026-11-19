@@ -1397,6 +1397,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.FLY_B, "Meldte sig på jorden uden noget at stå på.");
         CHECK_TEXT.put(CheckType.PINGSPOOF_A, "Svarede på en keep-alive efter en transaktion sendt senere.");
         CHECK_TEXT.put(CheckType.PINGSPOOF_B, "Svarede på en keep-alive, serveren aldrig sendte.");
+        CHECK_TEXT.put(CheckType.PINGSPOOF_C, "Spillets ping langt over netværkets egen ping (proxyens TCP-måling): pakker holdt tilbage i klienten (FakeLag/Backtrack). Kræver AntiCheat189-Proxy.");
         CHECK_TEXT.put(CheckType.BADPACKETS_A, "Sprang transaktioner over eller svarede på en, der aldrig blev sendt.");
         CHECK_TEXT.put(CheckType.BADPACKETS_C, "Pitch over 90, hotbar-slot uden for 0-8 eller slag på sig selv.");
         CHECK_TEXT.put(CheckType.BADPACKETS_D, "Sendte samme rotation eller samme hotbar-slot igen uændret.");

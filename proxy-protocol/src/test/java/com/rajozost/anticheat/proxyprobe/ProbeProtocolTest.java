@@ -56,4 +56,20 @@ class ProbeProtocolTest {
         assertTrue(ProbeProtocol.validSecret(s));
         assertEquals(32, s.length());
     }
+
+    @Test
+    void rttReplyCarriesBothRoundTripsAndCannotBeTamperedWith() {
+        Mac mac = ProbeProtocol.mac(SECRET);
+        byte[] req = ProbeProtocol.rttRequest(99L);
+        assertTrue(ProbeProtocol.isRttRequest(req));
+        assertFalse(ProbeProtocol.isRequest(req));
+        byte[] reply = ProbeProtocol.rttReply(mac, PLAYER, 99L, ProbeProtocol.ACKED, 12_345L, 87L);
+        assertFalse(ProbeProtocol.isReply(reply));
+        assertEquals(ProbeProtocol.ACKED, ProbeProtocol.verifyRttReply(mac, PLAYER, 99L, reply));
+        assertEquals(12_345L, ProbeProtocol.clientRttMicros(reply));
+        assertEquals(87L, ProbeProtocol.backendRttMicros(reply));
+        assertEquals(ProbeProtocol.INVALID, ProbeProtocol.verifyRttReply(mac, PLAYER, 98L, reply));
+        reply[14]++;
+        assertEquals(ProbeProtocol.INVALID, ProbeProtocol.verifyRttReply(mac, PLAYER, 99L, reply));
+    }
 }

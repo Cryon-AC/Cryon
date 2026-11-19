@@ -3,6 +3,7 @@ package com.rajozost.anticheat.proxy.velocity;
 import com.google.inject.Inject;
 import com.rajozost.anticheat.proxy.ProbeConfig;
 import com.rajozost.anticheat.proxy.ProbeService;
+import com.rajozost.anticheat.proxy.TcpRtt;
 import com.rajozost.anticheat.proxyprobe.ProbeProtocol;
 import com.velocitypowered.api.event.Subscribe;
 import com.velocitypowered.api.event.connection.PluginMessageEvent;
@@ -66,12 +67,15 @@ public final class VelocityProbePlugin {
         // Never forwarded: not to the client (the question is the proxy's), not to the backend from a client (only
         // the proxy answers).
         event.setResult(PluginMessageEvent.ForwardResult.handled());
-        if (service == null || !(event.getSource() instanceof ServerConnection)
-                || !ProbeProtocol.isRequest(event.getData())) {
+        if (service == null || !(event.getSource() instanceof ServerConnection)) {
             return;
         }
         ServerConnection connection = (ServerConnection) event.getSource();
-        service.ask(new Asker(connection, server.getBoundAddress()), ProbeProtocol.nonce(event.getData()));
+        if (ProbeProtocol.isRequest(event.getData())) {
+            service.ask(new Asker(connection, server.getBoundAddress()), ProbeProtocol.nonce(event.getData()));
+        } else if (ProbeProtocol.isRttRequest(event.getData())) {
+            service.askRtt(new Asker(connection, server.getBoundAddress()), ProbeProtocol.nonce(event.getData()));
+        }
     }
 
     private static final class Asker implements ProbeService.Asker {
@@ -105,6 +109,16 @@ public final class VelocityProbePlugin {
         @Override
         public void answer(byte[] reply) {
             connection.sendPluginMessage(CHANNEL, reply);
+        }
+
+        @Override
+        public long clientRttMicros() {
+            return TcpRtt.micros(player, player.getRemoteAddress());
+        }
+
+        @Override
+        public long backendRttMicros() {
+            return TcpRtt.micros(connection, null);
         }
     }
 }

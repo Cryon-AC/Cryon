@@ -866,6 +866,20 @@ checks:
     mitigate: true
     ban-vl: 20
     ban-weight: 25
+  # PingSpoofC (behind BungeeCord/Velocity with AntiCheat189-Proxy and blinkg-proxy.secret): once a second the proxy
+  # reads the kernel's TCP round trip to the client and to this server, the network's own ping, which a client cannot
+  # raise by holding packets in the game. When the fastest transaction round trip of the last ~3 s exceeds it by more
+  # than `margin` ms for 20 samples in a row, it fails (then every 10 more). Catches constant FakeLag/Backtrack/ping
+  # spoof that otherwise looks like ping. A sample under the margin removes `decay`. See docs/checks/pingspoof.md.
+  PingSpoofC:  # game ping far above the network's own ping (packets held in the client)
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 40.0
+    mitigate: true
+    ban-vl: 0
+    ban-weight: 0
   # BadPacketsA: the 1.8.9 client answers every own transaction, oldest first. An answer that skips pending ones or
   # answers one that is not pending (never sent, answered twice) fails and adds 2; each answer in order removes
   # `decay` (20 per second). `margin` is unused. See docs/checks/badpackets.md.

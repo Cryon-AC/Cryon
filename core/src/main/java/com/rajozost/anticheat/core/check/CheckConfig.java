@@ -91,6 +91,12 @@ public final class CheckConfig {
      * InventoryWalkB: each turn with a window open adds 2 (the second within a few windows is confirmed); margin is the
      * degrees a turn may have (0: exact, the client sends the same float); decay is per window closed.
      */
+    /**
+     * PingSpoofC: margin is the milliseconds the game's fastest round trip may exceed the kernel's (one client frame
+     * and scheduling); decay is per sample under it. See {@code docs/checks/pingspoof.md}.
+     */
+    public static final CheckSettings PINGSPOOF_C_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 40.0D);
+
     public static final CheckSettings INVENTORY_WALK_B_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 0.0D);
 
     /**
@@ -240,6 +246,8 @@ public final class CheckConfig {
                 return INVENTORY_WALK_A_SETTINGS;
             case INVENTORY_WALK_B:
                 return INVENTORY_WALK_B_SETTINGS;
+            case PINGSPOOF_C:
+                return PINGSPOOF_C_SETTINGS;
             case CRITICALS_C:
                 return CRITICALS_C_SETTINGS;
             case KEEPSPRINT_A:

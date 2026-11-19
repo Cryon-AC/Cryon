@@ -27,6 +27,15 @@ import java.util.function.Supplier;
  * </ul>
  * Both are exact protocol facts with no timing in them, so a single failure is enough evidence; the buffer still
  * needs two before a failure is confirmed. Every call is O(1) and allocates only when it reports.
+ *
+ * <p><b>PingSpoofC</b> (game ping above network ping): the client's kernel acknowledges the proxy's TCP segments the
+ * moment they arrive, whatever the game does with them, so the proxy's kernel round trip ({@code tcpi_rtt}, via
+ * AntiCheat189-Proxy) is the network's own ping. The game's round trip (transaction to answer) is that plus at most one
+ * client frame, plus the proxy-backend hop. A client that holds packets in the game, in either direction (constant
+ * FakeLag, Backtrack, ping spoof), adds its delay to the game's round trip only. Each sample (one a second) compares
+ * the fastest of the last 64 transaction round trips with the sum of both kernel round trips; delayed ACKs and queues
+ * in the network make the kernel's value larger, never smaller, so they can only hide a cheat. A sample more than
+ * {@code margin} ms over fails once {@value #C_RUN} samples in a row are over, then every {@value #C_REPEAT} more.
  */
 public final class PingSpoofChecks implements PlayerContext.KeepAliveListener {
 
@@ -36,10 +45,22 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener {
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
 
-    private final double[] buffers = new double[2];
-    private final int[] violations = new int[2];
-    private final long[] failures = new long[2];
+    /** PingSpoofC: samples in a row over the margin before the first failure (one sample a second). */
+    static final int C_RUN = 20;
+    static final int C_REPEAT = 10;
+    /** PingSpoofC: excess (ms) over the margin at which a failure gets the full weight of 2. */
+    private static final double C_FULL_WEIGHT_MS = 100.0D;
+    private static final CheckType[] TYPES = {CheckType.PINGSPOOF_A, CheckType.PINGSPOOF_B, CheckType.PINGSPOOF_C};
+
+    private final double[] buffers = new double[3];
+    private final int[] violations = new int[3];
+    private final long[] failures = new long[3];
     private long judged;
+    private long kernelSamples;
+    private int overRun;
+    private long lastExcessNanos = Long.MIN_VALUE;
+    private long maxExcessNanos = Long.MIN_VALUE;
+    private long lastKernelRttNanos = -1L;
 
     public PingSpoofChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
@@ -76,18 +97,56 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener {
         fail(player, 1, s, FULL_WEIGHT_AT, "keep-alive id " + id + " was never sent or already answered");
     }
 
+    /**
+     * PingSpoofC: one sample of the kernel's smoothed round trips from the proxy, in nanoseconds ({@code backendRtt}
+     * 0 when the proxy and backend share a host). O(64), no allocation unless it reports.
+     */
+    public void kernelRtt(PlayerContext player, long nanos, long clientRttNanos, long backendRttNanos) {
+        LatencyTracker latency = player.latency();
+        long game = latency.minRecentRttNanos();
+        if (game < 0 || clientRttNanos <= 0 || latency.stalled(nanos)) {
+            return;
+        }
+        kernelSamples++;
+        lastKernelRttNanos = clientRttNanos;
+        long excess = game - clientRttNanos - Math.max(0L, backendRttNanos);
+        lastExcessNanos = excess;
+        maxExcessNanos = Math.max(maxExcessNanos, excess);
+        CheckSettings s = config.get().get(CheckType.PINGSPOOF_C);
+        if (!s.enabled) {
+            return;
+        }
+        double excessMs = excess / 1e6;
+        if (excessMs <= s.margin) {
+            overRun = 0;
+            pass(2, s);
+            return;
+        }
+        overRun++;
+        if (overRun < C_RUN || (overRun - C_RUN) % C_REPEAT != 0) {
+            return;
+        }
+        fail(player, 2, s, 1.0D + Math.min(1.0D, (excessMs - s.margin) / C_FULL_WEIGHT_MS), excessMs,
+                String.format("game ping %.0f ms, network ping %.0f ms (+%.0f ms held in the client, %d s in a row)",
+                        game / 1e6, (clientRttNanos + Math.max(0L, backendRttNanos)) / 1e6, excessMs, overRun));
+    }
+
     private void pass(int i, CheckSettings s) {
         buffers[i] = Math.max(0.0D, buffers[i] - s.decay);
     }
 
     private void fail(PlayerContext player, int i, CheckSettings s, double magnitude, String detail) {
+        fail(player, i, s, 1.0D + Math.min(1.0D, magnitude / FULL_WEIGHT_AT), magnitude, detail);
+    }
+
+    private void fail(PlayerContext player, int i, CheckSettings s, double weight, double magnitude, String detail) {
         failures[i]++;
-        buffers[i] = Math.min(2.0D * s.threshold, buffers[i] + 1.0D + Math.min(1.0D, magnitude / FULL_WEIGHT_AT));
+        buffers[i] = Math.min(2.0D * s.threshold, buffers[i] + weight);
         boolean confirmed = buffers[i] >= s.threshold;
         if (confirmed) {
             violations[i]++;
         }
-        sink.onViolation(new Violation(i == 0 ? CheckType.PINGSPOOF_A : CheckType.PINGSPOOF_B, player.uuid(),
+        sink.onViolation(new Violation(TYPES[i], player.uuid(),
                 player.name(), (int) failures[i], confirmed, buffers[i], magnitude, detail,
                 player.latency().medianRttNanos()));
     }
@@ -101,12 +160,34 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener {
         if (type == CheckType.PINGSPOOF_B) {
             return 1;
         }
+        if (type == CheckType.PINGSPOOF_C) {
+            return 2;
+        }
         throw new IllegalArgumentException(type.id() + " is not a PingSpoof check");
     }
 
     /** True for the checks this class judges. */
     public static boolean judges(CheckType type) {
-        return type == CheckType.PINGSPOOF_A || type == CheckType.PINGSPOOF_B;
+        return type == CheckType.PINGSPOOF_A || type == CheckType.PINGSPOOF_B || type == CheckType.PINGSPOOF_C;
+    }
+
+    /** PingSpoofC: kernel round-trip samples judged. */
+    public long kernelSamples() {
+        return kernelSamples;
+    }
+
+    /** PingSpoofC: the last game-minus-network excess, or Long.MIN_VALUE before the first sample. */
+    public long lastExcessNanos() {
+        return lastExcessNanos;
+    }
+
+    public long maxExcessNanos() {
+        return maxExcessNanos;
+    }
+
+    /** The proxy's last kernel round trip to the client, or -1. */
+    public long lastKernelRttNanos() {
+        return lastKernelRttNanos;
     }
 
     /** Keep-alive answers judged by PingSpoofA. */

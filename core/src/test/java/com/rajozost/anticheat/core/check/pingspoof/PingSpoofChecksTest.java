@@ -84,4 +84,52 @@ class PingSpoofChecksTest {
         assertEquals(2, checks.failures(CheckType.PINGSPOOF_B));
         assertEquals(1, checks.violations(CheckType.PINGSPOOF_B));
     }
+
+    /**
+     * {@code seconds} of play: a transaction every tick answered after {@code network} ms plus a frame wait of 0-16 ms
+     * plus {@code held} ms the client holds it, and one kernel sample a second reading {@code kernel} ms.
+     */
+    private long play(long t, int seconds, long network, long held, long kernel) {
+        java.util.Random random = new java.util.Random(7);
+        for (int s = 0; s < seconds; s++) {
+            for (int i = 0; i < 20; i++) {
+                transaction(t);
+                answerTransaction(t + (network + held + random.nextInt(17)) * MS);
+                t += 50 * MS;
+            }
+            checks.kernelRtt(player, t, kernel * MS, 0L);
+        }
+        return t;
+    }
+
+    @Test
+    void constantHoldOverTheKernelPingFailsPingSpoofC() {
+        long t = play(0, 10, 20, 0, 20);
+        assertEquals(0, checks.failures(CheckType.PINGSPOOF_C));
+        // Drip FakeLag Static 200 from here on: the game's ping is 220, the network's still 20.
+        play(t, 40, 20, 200, 20);
+        assertTrue(checks.failures(CheckType.PINGSPOOF_C) >= 2);
+        assertTrue(checks.violations(CheckType.PINGSPOOF_C) > 0);
+        assertTrue(checks.maxExcessNanos() > 190 * MS);
+    }
+
+    @Test
+    void highPingAndDelayedAcksPassPingSpoofC() {
+        // A real 250 ms ping: the kernel sees it too.
+        long t = play(0, 60, 250, 0, 252);
+        // Windows delayed ACKs: the kernel's round trip is larger than the game's.
+        t = play(t, 60, 40, 0, 140);
+        // A frame of a 30 fps client on top of the network.
+        play(t, 60, 40, 33, 40);
+        assertEquals(0, checks.failures(CheckType.PINGSPOOF_C));
+        assertEquals(180, checks.kernelSamples());
+    }
+
+    @Test
+    void aShortSpikePassesPingSpoofC() {
+        long t = play(0, 10, 20, 0, 20);
+        t = play(t, 15, 20, 200, 20);
+        play(t, 30, 20, 0, 20);
+        assertEquals(0, checks.failures(CheckType.PINGSPOOF_C));
+    }
 }

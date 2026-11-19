@@ -4,6 +4,7 @@ import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPluginMessage;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
+import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.proxyprobe.ProbeProtocol;
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -26,6 +27,11 @@ import java.util.concurrent.atomic.AtomicInteger;
  * <p>One question per player in flight (a lost one is retried after 1 s). Questions and answers are handled on the
  * player's network thread; the 100 ms timer only picks the players. If the proxy never answers (plugin missing), it
  * stops asking after {@value #GIVE_UP} questions so clients are not sent a channel nobody handles.
+ *
+ * <p>PingSpoofC: once a second every player is also asked for the proxy's kernel TCP round trips (to the client and
+ * to this server), answered signed at once by the proxy; {@link PingSpoofChecks#kernelRtt} compares them with the
+ * game's round trip. A proxy plugin too old to answer this is given up on separately after {@value #GIVE_UP}
+ * questions.
  */
 final class ProxyQueueProbe {
 
@@ -44,6 +50,12 @@ final class ProxyQueueProbe {
     private final AtomicBoolean badWarned = new AtomicBoolean();
     private volatile boolean givenUp;
     private BukkitTask sampler;
+    private BukkitTask rttSampler;
+    private final AtomicInteger rttUnanswered = new AtomicInteger();
+    private final AtomicBoolean rttAnswered = new AtomicBoolean();
+    private final AtomicBoolean rttKnown = new AtomicBoolean();
+    private final AtomicInteger rttUnknown = new AtomicInteger();
+    private volatile boolean rttGivenUp;
 
     ProxyQueueProbe(JavaPlugin plugin, SessionRegistry sessions, CheckService checks, String secret) {
         this.plugin = plugin;
@@ -56,11 +68,73 @@ final class ProxyQueueProbe {
     void start() {
         plugin.getLogger().info("BlinkG: behind a proxy, asking AntiCheat189-Proxy for the client's TCP send queue");
         sampler = Bukkit.getScheduler().runTaskTimerAsynchronously(plugin, this::sample, 2L, 2L);
+        rttSampler = Bukkit.getScheduler().runTaskTimerAsynchronously(plugin, this::sampleRtt, 20L, 20L);
     }
 
     void stop() {
         if (sampler != null) {
             sampler.cancel();
+        }
+        if (rttSampler != null) {
+            rttSampler.cancel();
+        }
+    }
+
+    /** Async, once a second: PingSpoofC asks for every player's kernel round trips on its network thread. */
+    private void sampleRtt() {
+        if (rttGivenUp || !checks.config().get(CheckType.PINGSPOOF_C).enabled) {
+            return;
+        }
+        for (Session session : sessions.all()) {
+            if (session.pingSpoofChecks() != null) {
+                ChannelHelper.runInEventLoop(session.user().getChannel(), () -> askRtt(session));
+            }
+        }
+    }
+
+    /** Network thread. */
+    private void askRtt(Session session) {
+        long now = System.nanoTime();
+        if (rttGivenUp || (session.rttOutstanding && now - session.rttSent < 3 * RETRY_NANOS)) {
+            return;
+        }
+        if (!rttAnswered.get() && rttUnanswered.incrementAndGet() > GIVE_UP) {
+            rttGivenUp = true;
+            plugin.getLogger().warning("PingSpoofC: no answer from the proxy to " + GIVE_UP + " round-trip questions."
+                    + " Update AntiCheat189-Proxy on the proxy to this build. Not asking again until restart.");
+            return;
+        }
+        long nonce = ThreadLocalRandom.current().nextLong();
+        session.rttNonce = nonce;
+        session.rttSent = now;
+        session.rttOutstanding = true;
+        session.user().sendPacketSilently(new WrapperPlayServerPluginMessage(ProbeProtocol.CHANNEL,
+                ProbeProtocol.rttRequest(nonce)));
+    }
+
+    /** Network thread: a round-trip reply. */
+    private void onRttReply(Session session, byte[] data) {
+        if (!session.rttOutstanding
+                || ProbeProtocol.verifyRttReply(macs.get(), session.context().uuid(), session.rttNonce, data)
+                == ProbeProtocol.INVALID) {
+            return;
+        }
+        session.rttOutstanding = false;
+        if (rttAnswered.compareAndSet(false, true)) {
+            plugin.getLogger().info("PingSpoofC: AntiCheat189-Proxy answers round-trip questions");
+        }
+        if (data[10] != ProbeProtocol.ACKED) {
+            if (!rttKnown.get() && rttUnknown.incrementAndGet() == UNKNOWN_WARN) {
+                plugin.getLogger().warning("PingSpoofC: the proxy cannot read its clients' TCP round trip (not Linux"
+                        + " epoll, or HAProxy/TCPShield in front of it): PingSpoofC is not judged");
+            }
+            return;
+        }
+        rttKnown.set(true);
+        PingSpoofChecks pingSpoof = session.pingSpoofChecks();
+        if (pingSpoof != null) {
+            pingSpoof.kernelRtt(session.context(), System.nanoTime(), ProbeProtocol.clientRttMicros(data) * 1_000L,
+                    ProbeProtocol.backendRttMicros(data) * 1_000L);
         }
     }
 
@@ -101,6 +175,10 @@ final class ProxyQueueProbe {
 
     /** Network thread: a plugin message on {@link ProbeProtocol#CHANNEL} from this player's connection. */
     void onMessage(Session session, byte[] data) {
+        if (ProbeProtocol.isRttReply(data)) {
+            onRttReply(session, data);
+            return;
+        }
         if (!session.proxyOutstanding) {
             return;
         }

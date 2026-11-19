@@ -713,7 +713,9 @@ every lag cheat caught before is caught again.
 ## Limitations
 
 - **Constant delay is ping.** A cheat that adds the same delay from login on (Vape FakeLag Latency, Drip FakeLag
-  Static) is indistinguishable from a player who really has that ping: the server cannot measure one-way delay. Reach
+  Static) is indistinguishable from a player who really has that ping: the server cannot measure one-way delay.
+  Behind a proxy with AntiCheat189-Proxy, PingSpoofC (2026-11-19, `pingspoof.md`) compares it with the kernel's TCP
+  round trip instead. Reach
   still judges every hit against what the client had been sent, so the gain is limited to what real ping gives.
 - **Slow connections are not judged.** Above an 80 ms floor, real jitter (and Clumsy) produces holds of hundreds of
   milliseconds in every fight, so a hold cannot be told apart from it. A cheater with a real 100 ms ping escapes.

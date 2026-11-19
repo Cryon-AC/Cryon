@@ -1,4 +1,4 @@
-# PingSpoofA, PingSpoofB
+# PingSpoofA, PingSpoofB, PingSpoofC
 
 Code: `core/.../check/pingspoof/PingSpoofChecks` (`PlayerContext.KeepAliveListener`). Native 1.8.x clients only. New
 checks: alerts and `violations.log` only, nothing is punished.
@@ -53,3 +53,41 @@ confirmed from the second; made-up and repeated ids fail PingSpoofB.
   that reorders one connection (no known one does).
 - No ping-spoof cheat trace yet. Wanted: Vape/Drip/Slinky "Ping Spoof" (or similar) at a few delays.
 - A spoof that holds keep-alives for less than one server tick is not seen (and changes the shown ping by < 50 ms).
+
+## PingSpoofC: game ping above network ping (2026-11-19)
+
+**Hole it closes.** A client that holds packets for a constant time from login on (Drip FakeLag Static 200, Vape
+FakeLag Latency 300, a constant Backtrack, a ping spoof that delays everything) looks exactly like a player with that
+much more ping: one-way delay cannot be measured, and every check judging holds works against the floor
+(`backtrack-fakelag.md`, "Constant delay is ping").
+
+**The proof.** The client's operating system acknowledges every TCP segment the moment it arrives, whatever the game
+does with the data afterwards, so the kernel's round trip on the socket that talks to the client (`tcpi_rtt`) is the
+network's own ping. The game's round trip (transaction written to answer read) is that, plus the proxy-backend hop,
+plus at most one client frame (1.8.9 handles received packets at the start of every frame). A delay added inside the
+client, in either direction, shows only in the game's round trip.
+
+**Where it is read.** Spigot 1.8.8's Netty has no `TCP_INFO`, and behind BungeeCord the backend's peer is the proxy, so
+AntiCheat189-Proxy reads it: once a second the backend sends `ac189:probe` type 3 on the player's connection
+(`ProxyQueueProbe`), the proxy reads `tcpInfo().rtt()` of its epoll channels to the client and to that backend
+(`TcpRtt`, by reflection through BungeeCord's `getCh().getHandle()` / Velocity's `getConnection().getChannel()`), and
+answers at once, HMAC-signed like BlinkG (`ProbeProtocol.rttReply`, 35 bytes). Unknown (NIO/io_uring transport, a
+peer that is not the client: HAProxy/TCPShield in front) is answered as `unknown` and never judged.
+
+**The rule.** Each sample: `excess = fastest of the last 64 transaction round trips (~3 s) - client kernel rtt -
+backend kernel rtt`. A sample with excess over `margin` (40 ms) extends a run; under it, the run restarts and the
+buffer loses `decay`. A run of 20 samples (20 s) fails, then every 10 more; weight 1-2 (2 at 140 ms excess), threshold
+2.5, so a constant 200 ms FakeLag is confirmed after ~30 s. Not judged while a transaction is stalled.
+
+**Why legit cannot fail it.** Delayed ACKs (Linux up to 40 ms, Windows up to 200 ms) and network queues raise the kernel
+value, never lower it; the game value is a minimum over ~60 answers, so frame waits and spikes vanish. The proxy-backend
+hop is subtracted.
+
+**Known false-positive risks.** Anything that acknowledges TCP for the client: a TCP-terminating VPN/"gaming
+accelerator" or a satellite performance proxy between player and server (ExitLag-like services, if they terminate TCP;
+not verified). Then the kernel times the accelerator. A client stuck under ~10 fps for 20 s (frame wait over 40 ms in
+every answer) could come close. Alerts only, ban-vl 0, until a live test.
+
+**Measured.** Traces carry no kernel samples, so only unit tests (`PingSpoofChecksTest`: constant 200 ms hold fails
+and confirms; 250 ms real ping, delayed ACKs, 30 fps and a 15 s hold pass; `TcpRttTest`, `ProbeProtocolTest`). Needs a
+live test behind the proxy: 2 min legit (also on wifi), then Drip FakeLag Static 200 and Vape FakeLag Latency 300.

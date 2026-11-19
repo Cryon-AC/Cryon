@@ -816,6 +816,16 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     pingSpoof.failures(CheckType.PINGSPOOF_A), pingSpoof.violations(CheckType.PINGSPOOF_A),
                     pingSpoof.buffer(CheckType.PINGSPOOF_A), pingSpoof.failures(CheckType.PINGSPOOF_B),
                     pingSpoof.violations(CheckType.PINGSPOOF_B), pingSpoof.buffer(CheckType.PINGSPOOF_B)));
+            if (pingSpoof.kernelSamples() > 0) {
+                sender.sendMessage(ChatColor.GRAY + String.format(" PingSpoofC %d samples, network ping %.0f ms, game"
+                                + " ping over it %.0f ms now / %.0f ms max, %d failed / %d flags (buffer %.2f)",
+                        pingSpoof.kernelSamples(), pingSpoof.lastKernelRttNanos() / 1e6,
+                        pingSpoof.lastExcessNanos() / 1e6, pingSpoof.maxExcessNanos() / 1e6,
+                        pingSpoof.failures(CheckType.PINGSPOOF_C), pingSpoof.violations(CheckType.PINGSPOOF_C),
+                        pingSpoof.buffer(CheckType.PINGSPOOF_C)));
+            } else {
+                sender.sendMessage(ChatColor.GRAY + " PingSpoofC no kernel samples (needs AntiCheat189-Proxy)");
+            }
         }
         BadPacketsChecks badPackets = session.badPacketsChecks();
         if (badPackets != null) {

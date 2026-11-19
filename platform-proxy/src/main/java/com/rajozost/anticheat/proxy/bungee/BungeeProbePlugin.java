@@ -2,6 +2,7 @@ package com.rajozost.anticheat.proxy.bungee;
 
 import com.rajozost.anticheat.proxy.ProbeConfig;
 import com.rajozost.anticheat.proxy.ProbeService;
+import com.rajozost.anticheat.proxy.TcpRtt;
 import com.rajozost.anticheat.proxyprobe.ProbeProtocol;
 import net.md_5.bungee.api.config.ListenerInfo;
 import net.md_5.bungee.api.connection.ProxiedPlayer;
@@ -51,13 +52,16 @@ public final class BungeeProbePlugin extends Plugin implements Listener {
         // Never forwarded: not to the client (the question is the proxy's), not to the backend from a client (only
         // the proxy answers).
         event.setCancelled(true);
-        if (service == null || !(event.getSender() instanceof Server) || !(event.getReceiver() instanceof ProxiedPlayer)
-                || !ProbeProtocol.isRequest(event.getData())) {
+        if (service == null || !(event.getSender() instanceof Server) || !(event.getReceiver() instanceof ProxiedPlayer)) {
             return;
         }
         Server server = (Server) event.getSender();
         ProxiedPlayer player = (ProxiedPlayer) event.getReceiver();
-        service.ask(new Asker(player, server), ProbeProtocol.nonce(event.getData()));
+        if (ProbeProtocol.isRequest(event.getData())) {
+            service.ask(new Asker(player, server), ProbeProtocol.nonce(event.getData()));
+        } else if (ProbeProtocol.isRttRequest(event.getData())) {
+            service.askRtt(new Asker(player, server), ProbeProtocol.nonce(event.getData()));
+        }
     }
 
     private static final class Asker implements ProbeService.Asker {
@@ -95,6 +99,16 @@ public final class BungeeProbePlugin extends Plugin implements Listener {
         @Override
         public void answer(byte[] reply) {
             server.sendData(ProbeProtocol.CHANNEL, reply);
+        }
+
+        @Override
+        public long clientRttMicros() {
+            return TcpRtt.micros(player, client());
+        }
+
+        @Override
+        public long backendRttMicros() {
+            return TcpRtt.micros(server, null);
         }
     }
 }

@@ -44,6 +44,16 @@ public final class ProbeService {
         int localPort();
 
         void answer(byte[] reply);
+
+        /** PingSpoofC: the kernel's smoothed round trip in µs to the client, or -1 if it cannot be read. */
+        default long clientRttMicros() {
+            return -1L;
+        }
+
+        /** PingSpoofC: the kernel's smoothed round trip in µs to the backend asking, or -1. */
+        default long backendRttMicros() {
+            return -1L;
+        }
     }
 
     static final int TICK_MS = 25;
@@ -76,6 +86,7 @@ public final class ProbeService {
     private final String[] tables;
     private final boolean readable;
     private volatile boolean broken;
+    private volatile boolean rttWarned;
     private ScheduledExecutorService worker;
 
     public ProbeService(String secret, Consumer<String> info, Consumer<String> warn) {
@@ -128,6 +139,31 @@ public final class ProbeService {
                 port > 0 ? String.format(":%04X", port) : null));
     }
 
+    /**
+     * Network thread: PingSpoofC's question, answered at once (two {@code getsockopt} calls, no table read). The
+     * answer is {@link ProbeProtocol#UNKNOWN} with zeros when either round trip cannot be read.
+     */
+    public void askRtt(Asker asker, long nonce) {
+        long client = asker.client() == null ? -1L : asker.clientRttMicros();
+        long backend = asker.backendRttMicros();
+        boolean known = client > 0 && backend >= 0;
+        byte[] reply;
+        synchronized (mac) {
+            reply = ProbeProtocol.rttReply(mac, asker.player(), nonce, known ? ProbeProtocol.ACKED : ProbeProtocol.UNKNOWN,
+                    known ? client : 0L, known ? backend : 0L);
+        }
+        if (!known && !rttWarned) {
+            rttWarned = true;
+            warn.accept("PingSpoofC: cannot read the kernel's TCP round trip (proxy not on Linux epoll, or HAProxy/"
+                    + "TCPShield in front): PingSpoofC is not judged");
+        }
+        try {
+            asker.answer(reply);
+        } catch (RuntimeException e) {
+            // The player left or switched servers meanwhile.
+        }
+    }
+
     private void tick() {
         tick(System.nanoTime());
     }
@@ -159,7 +195,11 @@ public final class ProbeService {
             }
             for (Pending p : ready) {
                 try {
-                    p.asker.answer(ProbeProtocol.reply(mac, p.asker.player(), p.nonce, p.status));
+                    byte[] reply;
+                    synchronized (mac) {
+                        reply = ProbeProtocol.reply(mac, p.asker.player(), p.nonce, p.status);
+                    }
+                    p.asker.answer(reply);
                 } catch (RuntimeException e) {
                     // The player left or switched servers meanwhile: nobody to answer.
                 }
