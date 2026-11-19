@@ -28,6 +28,7 @@ import com.rajozost.anticheat.core.check.fastbow.FastBowChecks;
 import com.rajozost.anticheat.core.check.fasteat.FastEatChecks;
 import com.rajozost.anticheat.core.check.regen.RegenChecks;
 import com.rajozost.anticheat.core.check.tower.TowerChecks;
+import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
 import com.rajozost.anticheat.core.check.wtap.WTapChecks;
 import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
@@ -250,7 +251,7 @@ public final class CheckService implements ViolationSink {
             CheckType.INTERACT_A, CheckType.INTERACT_B, CheckType.INTERACT_C, CheckType.INTERACT_D,
             CheckType.CLIENT_A, CheckType.CLIENT_B, CheckType.CLIENT_C, CheckType.CLIENT_D,
             CheckType.NUKER_A, CheckType.CHESTSTEALER_A, CheckType.CHESTSTEALER_B,
-            CheckType.FASTEAT_A, CheckType.FASTBOW_A, CheckType.REGEN_A, CheckType.TOWER_A);
+            CheckType.FASTEAT_A, CheckType.FASTBOW_A, CheckType.REGEN_A, CheckType.TOWER_A, CheckType.TICKBASE_A);
 
     void load() {
         plugin.saveDefaultConfig();
@@ -922,6 +923,12 @@ public final class CheckService implements ViolationSink {
         TimerChecks timer = new TimerChecks(this::config, sink);
         session.setTimerChecks(timer);
         session.context().addTickListener(timer);
+        // TickBase: ticks paused while frames ran (answers), then a full burst and a hit; O(1) per packet.
+        TickBaseChecks tickBase = new TickBaseChecks(this::config, sink);
+        session.setTickBaseChecks(tickBase);
+        session.context().addTransactionListener(tickBase);
+        session.context().addTickListener(tickBase);
+        session.context().addAttackListener(tickBase);
         KillAuraChecks killAura = new KillAuraChecks(this::config, sink, session.camera());
         session.setKillAuraChecks(killAura);
         session.context().addAttackListener(killAura);

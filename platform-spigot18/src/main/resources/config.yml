@@ -1063,6 +1063,18 @@ checks:
     mitigate: false
     ban-vl: 0
     ban-weight: 0
+  # TickBase: no ticks while the game provably ran frames (two transaction answers after the last tick, the later
+  # one to a transaction written 100+ ms after the earlier arrived), then a burst of the paused ticks and a hit in or
+  # right after it. Alerts only. margin = ms added to the 100 ms proof.
+  TickBaseA:  # paused ticks while running, then burst them out and hit
+    enabled: true
+    alerts: true
+    threshold: 3.0
+    decay: 0.002
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
   # Client: what the client says about itself (brand MC|Brand, Forge mod list, plugin channels). A cheat can send
   # any of it, so a hit is evidence, never proof: every finding is reported once, none is confirmed alone, no ban.
   # Lists are in the "client" section below.

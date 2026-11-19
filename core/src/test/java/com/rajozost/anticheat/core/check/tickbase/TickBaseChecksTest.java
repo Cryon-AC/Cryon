@@ -1,0 +1,104 @@
+package com.rajozost.anticheat.core.check.tickbase;
+
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.combat.AttackResult;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class TickBaseChecksTest {
+
+    private static final long MS = 1_000_000L;
+    private static final long RTT = 20 * MS;
+
+    private final List<Violation> violations = new ArrayList<>();
+    private final TickBaseChecks checks = new TickBaseChecks(CheckConfig::defaults, violations::add);
+    private final PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
+    private long seq;
+    private long now;
+
+    /** One normal tick: the transaction written 50 ms ago is answered, then the flying packet. */
+    private void tick() {
+        now += 50 * MS;
+        checks.onTransactionAck(ctx, seq++, RTT, now - 1 * MS);
+        checks.onClientTick(ctx, now);
+    }
+
+    private void attack(long at) {
+        AttackResult r = new AttackResult();
+        r.arrivalNanos = at;
+        checks.onAttack(ctx, r);
+    }
+
+    /**
+     * {@code paused} ticks without flying packets; frames keep answering when {@code framesRun}, then
+     * {@code burst} ticks within a millisecond, with an attack before the last one when {@code hit}.
+     */
+    private void pause(int paused, boolean framesRun, int burst, boolean hit) {
+        long start = now;
+        if (framesRun) {
+            for (int i = 1; i <= paused; i++) {
+                checks.onTransactionAck(ctx, seq++, RTT, start + i * 50 * MS - 1 * MS);
+            }
+        } else {
+            // A frozen game answers everything at once in its first frame after the freeze.
+            for (int i = 1; i <= paused; i++) {
+                checks.onTransactionAck(ctx, seq++, RTT + (paused - i) * 50 * MS, start + paused * 50 * MS + MS);
+            }
+        }
+        now = start + (paused + 1) * 50 * MS;
+        for (int i = 0; i < burst; i++) {
+            if (hit && i == burst - 1) {
+                attack(now);
+            }
+            checks.onClientTick(ctx, now);
+            now += 300_000L;
+        }
+        now = now - 300_000L;
+        for (int i = 0; i < 10; i++) {
+            tick();
+        }
+    }
+
+    private void warm() {
+        for (int i = 0; i < 40; i++) {
+            tick();
+        }
+    }
+
+    @Test
+    void tickBaseBeforeHitsFailsAndConfirms() {
+        warm();
+        pause(4, true, 5, true);
+        assertEquals(1, violations.size());
+        pause(6, true, 7, true);
+        assertEquals(2, violations.size());
+        assertTrue(violations.get(1).confirmed);
+    }
+
+    @Test
+    void freezeIsNotProof() {
+        warm();
+        for (int i = 0; i < 5; i++) {
+            pause(8, false, 9, true);
+        }
+        assertEquals(0, violations.size());
+    }
+
+    @Test
+    void pauseWithoutHitOrWithoutFullBurstPasses() {
+        warm();
+        pause(6, true, 7, false);
+        pause(6, true, 2, true);
+        pause(1, true, 2, true); // one missing tick: lead under 100 ms
+        assertEquals(0, violations.size());
+        assertTrue(checks.episodes() >= 2);
+    }
+}

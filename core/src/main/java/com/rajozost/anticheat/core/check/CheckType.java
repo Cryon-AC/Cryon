@@ -203,7 +203,9 @@ public enum CheckType {
     /** Regenerated with ticks beyond real time; the 1.8 server regenerates per flying packet (Regen). */
     REGEN_A("Regen", "A", "regenerated with more ticks than real time allows"),
     /** Placed blocks under itself, one level higher each, faster than a jump can rise (Tower). */
-    TOWER_A("Tower", "A", "towered up faster than a jump rises");
+    TOWER_A("Tower", "A", "towered up faster than a jump rises"),
+    /** Paused its ticks while frames kept running, then ran them all at once and hit (TickBase). */
+    TICKBASE_A("TickBase", "A", "paused ticks while running, then burst them out and hit");
 
     private final String family;
     private final String letter;

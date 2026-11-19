@@ -36,6 +36,7 @@ import com.rajozost.anticheat.core.check.fastbow.FastBowChecks;
 import com.rajozost.anticheat.core.check.fasteat.FastEatChecks;
 import com.rajozost.anticheat.core.check.regen.RegenChecks;
 import com.rajozost.anticheat.core.check.tower.TowerChecks;
+import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
 import com.rajozost.anticheat.core.check.wtap.WTapChecks;
 import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
@@ -131,6 +132,7 @@ public final class Session {
     private volatile FastBowChecks fastBowChecks;
     private volatile RegenChecks regenChecks;
     private volatile TowerChecks towerChecks;
+    private volatile TickBaseChecks tickBaseChecks;
     private volatile WTapChecks wTapChecks;
     private volatile BlockHitChecks blockHitChecks;
     /** The player's fishing hook from the last PlayerFishEvent FISHING, or null (main thread writes, network reads). */
@@ -684,6 +686,14 @@ public final class Session {
 
     void setTowerChecks(TowerChecks checks) {
         this.towerChecks = checks;
+    }
+
+    public TickBaseChecks tickBaseChecks() {
+        return tickBaseChecks;
+    }
+
+    void setTickBaseChecks(TickBaseChecks checks) {
+        this.tickBaseChecks = checks;
     }
 
     /** WTapA on this connection, or null when the client is not a native 1.8 client. */

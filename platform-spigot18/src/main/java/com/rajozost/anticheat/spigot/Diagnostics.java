@@ -26,6 +26,7 @@ import com.rajozost.anticheat.core.check.fastbow.FastBowChecks;
 import com.rajozost.anticheat.core.check.fasteat.FastEatChecks;
 import com.rajozost.anticheat.core.check.regen.RegenChecks;
 import com.rajozost.anticheat.core.check.tower.TowerChecks;
+import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
 import com.rajozost.anticheat.core.check.wtap.WTapChecks;
 import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
@@ -580,7 +581,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     || WTapChecks.judges(type) || BlockHitChecks.judges(type) || PredictionChecks.judges(type)
                     || InteractChecks.judges(type) || ClientChecks.judges(type) || NukerChecks.judges(type)
                     || ChestStealerChecks.judges(type) || FastEatChecks.judges(type) || FastBowChecks.judges(type)
-                    || RegenChecks.judges(type) || TowerChecks.judges(type)) {
+                    || RegenChecks.judges(type) || TowerChecks.judges(type) || TickBaseChecks.judges(type)) {
                 continue;
             }
             line.append(String.format(" %s %d failed / %d flags (buffer %.2f);", type.id(),
@@ -896,6 +897,11 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         if (tower != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" TowerA %d tower placements, %d failed / %d flags"
                     + " (buffer %.2f)", tower.placementsJudged(), tower.failures(), tower.violations(), tower.buffer()));
+        }
+        TickBaseChecks tickBase = session.tickBaseChecks();
+        if (tickBase != null) {
+            sender.sendMessage(ChatColor.GRAY + String.format(" TickBaseA %d proven tick pauses, %d failed / %d flags"
+                    + " (buffer %.2f)", tickBase.episodes(), tickBase.failures(), tickBase.violations(), tickBase.buffer()));
         }
         WallChecks walls = session.wallChecks();
         if (walls != null) {

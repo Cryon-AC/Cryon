@@ -193,6 +193,8 @@ public final class CheckConfig {
     public static final CheckSettings TIMER_EXPLOIT_SETTINGS = new CheckSettings(true, true, 3.5D, 0.5D, 0.0D);
     /** TowerA: exact tick count, a failure weighs 2; the second fast level is confirmed. margin = ticks forgiven. */
     public static final CheckSettings TOWER_A_SETTINGS = new CheckSettings(true, true, 3.5D, 0.25D, 0.0D);
+    /** TickBaseA: a failure weighs 1.4-2 (proof lead 100-250 ms); decay per tick; margin = ms added to the lead. */
+    public static final CheckSettings TICKBASE_A_SETTINGS = new CheckSettings(true, true, 3.0D, 0.002D, 0.0D);
 
     private final Map<CheckType, CheckSettings> settings;
 
@@ -302,6 +304,8 @@ public final class CheckConfig {
                 return TIMER_EXPLOIT_SETTINGS;
             case TOWER_A:
                 return TOWER_A_SETTINGS;
+            case TICKBASE_A:
+                return TICKBASE_A_SETTINGS;
             default:
                 return DEFAULT_SETTINGS;
         }
