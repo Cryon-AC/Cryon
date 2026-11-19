@@ -20,6 +20,7 @@ import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.check.fastbow.FastBowChecks;
 import com.rajozost.anticheat.core.check.fasteat.FastEatChecks;
 import com.rajozost.anticheat.core.check.regen.RegenChecks;
+import com.rajozost.anticheat.core.check.tower.TowerChecks;
 import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
 import com.rajozost.anticheat.core.check.wtap.WTapChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
@@ -202,6 +203,7 @@ class CorpusTest {
         FastEatChecks fastEat = new FastEatChecks(cfg, rate, timer);
         FastBowChecks fastBow = new FastBowChecks(cfg, rate, timer);
         RegenChecks regen = new RegenChecks(cfg, rate, timer);
+        TowerChecks tower = new TowerChecks(cfg, rate);
         WTapChecks wtap = new WTapChecks(cfg, rate);
         BlockHitChecks blockHit = new BlockHitChecks(cfg, rate);
         // Traces carry no deaths, game modes or mobs: every other player counts as cover.
@@ -297,6 +299,9 @@ class CorpusTest {
             ctx.addFlagListener(fastBow);
             ctx.addHealthListener(regen);
             ctx.addTickListener(regen);
+            ctx.addPlaceListener(tower);
+            ctx.addTickListener(tower);
+            ctx.addMotionListener(tower);
             ctx.addFlagListener(wtap);
             ctx.addTickListener(wtap);
             ctx.addItemUseListener(blockHit);
@@ -415,6 +420,9 @@ class CorpusTest {
             } else if (FastBowChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d shots)", t.id(), fastBow.failures(), fastBow.violations(),
                         fastBow.judged()));
+            } else if (TowerChecks.judges(t)) {
+                summary.append(String.format(" %s %d/%d (%d placements)", t.id(), tower.failures(), tower.violations(),
+                        tower.placementsJudged()));
             } else if (RegenChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d heals)", t.id(), regen.failures(), regen.violations(),
                         regen.judged()));
@@ -476,6 +484,7 @@ class CorpusTest {
         assertEquals(0, nuker.failures(), "NukerA failed a trace");
         assertEquals(0, stealer.failures(CheckType.CHESTSTEALER_A), "ChestStealerA failed a trace");
         assertEquals(0, stealer.failures(CheckType.CHESTSTEALER_B), "ChestStealerB failed a trace");
+        assertEquals(0, tower.failures(), "TowerA failed a trace");
         if (!expected.contains("Timer")) {
             assertEquals(0, fastEat.failures(), "FastEatA failed a trace without timer");
             assertEquals(0, fastBow.failures(), "FastBowA failed a trace without timer");
@@ -535,6 +544,7 @@ class CorpusTest {
                         : FastEatChecks.judges(t) ? fastEat.failures()
                         : FastBowChecks.judges(t) ? fastBow.failures()
                         : RegenChecks.judges(t) ? regen.failures()
+                        : TowerChecks.judges(t) ? tower.failures()
                         : WTapChecks.judges(t) ? wtap.failures()
                         : BlockHitChecks.judges(t) ? blockHit.failures()
                         : t == CheckType.WALL_B ? entityWalls.failures()
@@ -578,6 +588,7 @@ class CorpusTest {
                         : FastEatChecks.judges(t) ? fastEat.violations()
                         : FastBowChecks.judges(t) ? fastBow.violations()
                         : RegenChecks.judges(t) ? regen.violations()
+                        : TowerChecks.judges(t) ? tower.violations()
                         : WTapChecks.judges(t) ? wtap.violations()
                         : BlockHitChecks.judges(t) ? blockHit.violations()
                         : t == CheckType.WALL_B ? entityWalls.violations()

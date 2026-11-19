@@ -111,6 +111,10 @@ public final class PlayerContext implements ConnectionEvents {
 
     // Camera packets (S43) onto another entity: transaction sequence written before the latest one.
     private long cameraAwaySeq = Long.MIN_VALUE;
+    // S39 abilities: the latest flags and, until the client answered past them, the ones before.
+    private int abilityFlags;
+    private int abilityFlagsBefore;
+    private long abilitySeq = -1;
     private int cameraEntityId = -1;
     private boolean cameraAwayThisTick;
 
@@ -1257,6 +1261,22 @@ public final class PlayerContext implements ConnectionEvents {
      * entity (S43) since the previous tick-ending flying packet. Such a span can hold many ticks without flying
      * packets, and its clicks aim from the other entity's eyes.
      */
+    /**
+     * True if the client may be allowed to fly or flying ({@code S39} flags 2 or 4) by the latest abilities, or by
+     * the ones before while the latest is not certainly processed.
+     */
+    public boolean possiblyMayFly() {
+        int flags = abilityFlags | (latency.ackedSequence() > abilitySeq ? 0 : abilityFlagsBefore);
+        return (flags & 6) != 0;
+    }
+
+    @Override
+    public void serverAbilities(long nanos, int flags, float flySpeed, float walkSpeed) {
+        abilityFlagsBefore = latency.ackedSequence() > abilitySeq ? abilityFlags : abilityFlags | abilityFlagsBefore;
+        abilityFlags = flags;
+        abilitySeq = latency.sentSequence();
+    }
+
     public boolean cameraAwayThisTick() {
         return cameraAwayThisTick;
     }

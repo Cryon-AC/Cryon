@@ -107,6 +107,7 @@ legit-traces i corpus. *Mangler traces* = kun unit tests/simulator, eller cheat-
 | FastEatA | (denne PR) | PR | Mangler traces | Spisning, serveren afslutter, med TimerA-beviste ekstra ticks (1.8-serveren tæller spisning pr. flying-pakke, så FastEat = timer-burst). timer-drop blokerer effekten. 0 fejl på 54 spisninger i traces. Alerts, ban-vl 0. |
 | FastBowA | (denne PR) | PR | Mangler traces | Bue sluppet efter spænding med TimerA-beviste ekstra ticks. 0 fejl på 37 skud. Alerts, ban-vl 0. |
 | RegenA | (denne PR) | PR | Mangler traces | Heal ≤1,0 (S06, ny trace-record 50) med TimerA-beviste ekstra ticks de sidste 80 ticks. Kun simuleret (ældre traces har ingen S06). Alerts, ban-vl 0. |
+| TowerA | (denne PR) | PR | Mangler traces | Blokke under sig, et lag højere hver gang, på færre ticks end et hop (4 ticks for 1 lag, +8 pr. lag). Eksakt tick-tælling. Lukker hullet, hvor PredictionA venter på serverens svar på egne blokke. Simuleret legit-tower 0 fejl; ingen traces tower'er. Alerts, ban-vl 0. |
 
 **Via-klienter (1.7 via ViaRewind, 1.9+ via ViaVersion):** får kun ReachA/B og HitboxA/B (bag `SteadyTickGate`).
 Alle andre checks springes over for dem. Foxtrotplayer-trace (1.9+, 2026-10-26): ReachA 213 flags. Mangler legit

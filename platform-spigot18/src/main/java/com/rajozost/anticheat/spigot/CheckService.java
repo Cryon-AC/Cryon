@@ -27,6 +27,7 @@ import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.check.fastbow.FastBowChecks;
 import com.rajozost.anticheat.core.check.fasteat.FastEatChecks;
 import com.rajozost.anticheat.core.check.regen.RegenChecks;
+import com.rajozost.anticheat.core.check.tower.TowerChecks;
 import com.rajozost.anticheat.core.check.wtap.WTapChecks;
 import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
@@ -234,7 +235,8 @@ public final class CheckService implements ViolationSink {
      * test); KillAuraF is new (one aura trace, not live-tested); Client is the client's own word (a brand, mod list or
      * channel can be spoofed), evidence and never proof; Nuker and ChestStealer are new (no cheat traces, not
      * live-tested); FastEat, FastBow and Regen name TimerA failures during a use or heal (TimerA itself bans);
-     * InventoryWalkB is new and exact, not live-tested; PingSpoofC needs the proxy plugin and a live test.
+     * InventoryWalkB is new and exact, not live-tested; PingSpoofC needs the proxy plugin and a live test;
+     * Tower is new (no tower traces).
      */
     private static final Set<CheckType> NO_BAN = EnumSet.of(CheckType.FASTPLACE_A, CheckType.FASTPLACE_C, CheckType.SCAFFOLD_A,
             CheckType.SCAFFOLD_B, CheckType.SCAFFOLD_C, CheckType.BLINK_D, CheckType.BLINK_E, CheckType.BLINK_F, CheckType.BLINK_G, CheckType.FAKELAG_C,
@@ -245,7 +247,7 @@ public final class CheckService implements ViolationSink {
             CheckType.INTERACT_A, CheckType.INTERACT_B, CheckType.INTERACT_C, CheckType.INTERACT_D,
             CheckType.CLIENT_A, CheckType.CLIENT_B, CheckType.CLIENT_C, CheckType.CLIENT_D,
             CheckType.NUKER_A, CheckType.CHESTSTEALER_A, CheckType.CHESTSTEALER_B,
-            CheckType.FASTEAT_A, CheckType.FASTBOW_A, CheckType.REGEN_A);
+            CheckType.FASTEAT_A, CheckType.FASTBOW_A, CheckType.REGEN_A, CheckType.TOWER_A);
 
     void load() {
         plugin.saveDefaultConfig();
@@ -1067,6 +1069,12 @@ public final class CheckService implements ViolationSink {
         session.setRegenChecks(regen);
         session.context().addHealthListener(regen);
         session.context().addTickListener(regen);
+        // Tower: ticks between blocks placed under the player, one level higher each; O(1) per packet.
+        TowerChecks tower = new TowerChecks(this::config, sink);
+        session.setTowerChecks(tower);
+        session.context().addPlaceListener(tower);
+        session.context().addTickListener(tower);
+        session.context().addMotionListener(tower);
         // Sprint resets after hits: delay and length in client ticks; O(1) per packet.
         WTapChecks wtap = new WTapChecks(this::config, sink);
         session.setWTapChecks(wtap);

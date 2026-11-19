@@ -87,6 +87,7 @@ public final class Punishments {
             case FASTEAT_A:
             case FASTBOW_A:
             case REGEN_A:
+            case TOWER_A:
                 return Kind.NONE;
             default:
                 return Kind.HITS;

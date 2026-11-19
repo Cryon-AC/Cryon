@@ -227,6 +227,7 @@ public final class CheckMenu implements Listener {
                     new Tile("FastBreak", Material.GOLD_PICKAXE, 0, null),
                     new Tile("FastPlace", Material.SMOOTH_BRICK, 0, null),
                     new Tile("Scaffold", Material.LADDER, 0, null),
+                    new Tile("Tower", Material.SANDSTONE, 0, null),
                     new Tile("Interact", Material.TRAPPED_CHEST, 0, null),
                     new Tile("Nuker", Material.DIAMOND_PICKAXE, 0, null),
                     new Tile("ChestStealer", Material.CHEST, 0, null),
@@ -1313,6 +1314,7 @@ public final class CheckMenu implements Listener {
         FAMILY_TEXT.put("FastEat", "Spiser hurtigere ved at sende ekstra bevægelsespakker (timer under spisning).");
         FAMILY_TEXT.put("FastBow", "Spænder buen hurtigere ved at sende ekstra bevægelsespakker (timer under buen).");
         FAMILY_TEXT.put("Regen", "Regenererer hurtigere ved at sende ekstra bevægelsespakker (timer mens skadet).");
+        FAMILY_TEXT.put("Tower", "Bygger op under sig selv hurtigere, end et hop kan løfte spilleren (Tower).");
         FAMILY_TEXT.put("AutoFish", "Hiver fiskestangen ind hurtigere, end et menneske kan reagere på et bid.");
 
         CHECK_TEXT.put(CheckType.REACH_A, "Sigtelinjens afstand til målet er over reach.");
@@ -1393,6 +1395,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.FASTEAT_A, "Spiste med flere ticks, end realtiden tillader (TimerA under spisning).");
         CHECK_TEXT.put(CheckType.FASTBOW_A, "Spændte buen med flere ticks, end realtiden tillader (TimerA under buen).");
         CHECK_TEXT.put(CheckType.REGEN_A, "Fik et hjerte tilbage med ticks ud over realtid de sidste 80 ticks.");
+        CHECK_TEXT.put(CheckType.TOWER_A, "Satte blokke under sig, et lag højere hver gang, på færre ticks end et hop tager.");
         CHECK_TEXT.put(CheckType.CLIENT_D, "Brandet passer ikke til klienten (falsk, sendt to gange, mangler).");
         CHECK_TEXT.put(CheckType.INTERACT_A, "Brugte eller gravede en blok gennem en mur af hele blokke.");
         CHECK_TEXT.put(CheckType.INTERACT_B, "Brugte eller gravede en blok gennem en anden spiller.");

@@ -191,6 +191,8 @@ public final class CheckConfig {
      * {@code decay}; the second within a few is confirmed. margin = extra ticks tolerated.
      */
     public static final CheckSettings TIMER_EXPLOIT_SETTINGS = new CheckSettings(true, true, 3.5D, 0.5D, 0.0D);
+    /** TowerA: exact tick count, a failure weighs 2; the second fast level is confirmed. margin = ticks forgiven. */
+    public static final CheckSettings TOWER_A_SETTINGS = new CheckSettings(true, true, 3.5D, 0.25D, 0.0D);
 
     private final Map<CheckType, CheckSettings> settings;
 
@@ -298,6 +300,8 @@ public final class CheckConfig {
             case FASTBOW_A:
             case REGEN_A:
                 return TIMER_EXPLOIT_SETTINGS;
+            case TOWER_A:
+                return TOWER_A_SETTINGS;
             default:
                 return DEFAULT_SETTINGS;
         }

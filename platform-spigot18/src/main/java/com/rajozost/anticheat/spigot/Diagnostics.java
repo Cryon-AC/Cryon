@@ -25,6 +25,7 @@ import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.check.fastbow.FastBowChecks;
 import com.rajozost.anticheat.core.check.fasteat.FastEatChecks;
 import com.rajozost.anticheat.core.check.regen.RegenChecks;
+import com.rajozost.anticheat.core.check.tower.TowerChecks;
 import com.rajozost.anticheat.core.check.wtap.WTapChecks;
 import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
@@ -579,7 +580,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     || WTapChecks.judges(type) || BlockHitChecks.judges(type) || PredictionChecks.judges(type)
                     || InteractChecks.judges(type) || ClientChecks.judges(type) || NukerChecks.judges(type)
                     || ChestStealerChecks.judges(type) || FastEatChecks.judges(type) || FastBowChecks.judges(type)
-                    || RegenChecks.judges(type)) {
+                    || RegenChecks.judges(type) || TowerChecks.judges(type)) {
                 continue;
             }
             line.append(String.format(" %s %d failed / %d flags (buffer %.2f);", type.id(),
@@ -890,6 +891,11 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     + " shots, %d failed / %d flags; RegenA %d heals, %d failed / %d flags", fastEat.judged(),
                     fastEat.failures(), fastEat.violations(), fastBow.judged(), fastBow.failures(),
                     fastBow.violations(), regen.judged(), regen.failures(), regen.violations()));
+        }
+        TowerChecks tower = session.towerChecks();
+        if (tower != null) {
+            sender.sendMessage(ChatColor.GRAY + String.format(" TowerA %d tower placements, %d failed / %d flags"
+                    + " (buffer %.2f)", tower.placementsJudged(), tower.failures(), tower.violations(), tower.buffer()));
         }
         WallChecks walls = session.wallChecks();
         if (walls != null) {

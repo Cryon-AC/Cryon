@@ -201,7 +201,9 @@ public enum CheckType {
     /** Drew a bow with ticks beyond real time; the 1.8 server counts the draw per flying packet (FastBow). */
     FASTBOW_A("FastBow", "A", "drew a bow with more ticks than real time allows"),
     /** Regenerated with ticks beyond real time; the 1.8 server regenerates per flying packet (Regen). */
-    REGEN_A("Regen", "A", "regenerated with more ticks than real time allows");
+    REGEN_A("Regen", "A", "regenerated with more ticks than real time allows"),
+    /** Placed blocks under itself, one level higher each, faster than a jump can rise (Tower). */
+    TOWER_A("Tower", "A", "towered up faster than a jump rises");
 
     private final String family;
     private final String letter;

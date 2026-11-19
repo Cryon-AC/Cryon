@@ -142,6 +142,7 @@ public final class BanRules {
             case FASTEAT_A:
             case FASTBOW_A:
             case REGEN_A:
+            case TOWER_A:
                 return 0.0D;
             default:
                 return WEIGHT_STATISTICAL;

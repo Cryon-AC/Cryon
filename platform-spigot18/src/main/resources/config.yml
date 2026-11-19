@@ -1051,6 +1051,18 @@ checks:
     mitigate: false
     ban-vl: 0
     ban-weight: 0
+  # Tower: blocks placed under the player, one level higher each, in fewer client ticks than a jump rises (4 ticks
+  # for 1 level, 8 more per further level; Jump Boost II+, knockback, flight and slime bounces are not judged).
+  # margin = ticks forgiven.
+  TowerA:  # towered up faster than a jump rises
+    enabled: true
+    alerts: true
+    threshold: 3.5
+    decay: 0.25
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
   # Client: what the client says about itself (brand MC|Brand, Forge mod list, plugin channels). A cheat can send
   # any of it, so a hit is evidence, never proof: every finding is reported once, none is confirmed alone, no ban.
   # Lists are in the "client" section below.
