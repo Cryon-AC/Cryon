@@ -32,6 +32,8 @@ import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
 import com.rajozost.anticheat.core.check.interact.InteractChecks;
+import com.rajozost.anticheat.core.check.client.ClientChecks;
+import com.rajozost.anticheat.core.check.client.ClientRules;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
@@ -119,6 +121,7 @@ public final class CheckService implements ViolationSink {
     private volatile long cancelHitsNanos = TimeUnit.MILLISECONDS.toNanos(DEFAULT_CANCEL_HITS_MS);
     private volatile boolean setback = true;
     private volatile boolean timerDrop = true;
+    private volatile ClientRules clientRules = ClientRules.DEFAULTS;
     private volatile ReplaySettings replaySettings = ReplaySettings.DEFAULTS;
     /** Auto-replay, set by the plugin; null until then (and in tests). */
     private volatile ReplayService replays;
@@ -223,7 +226,8 @@ public final class CheckService implements ViolationSink {
      * blocks, so only live play can measure it; setback stays on); AutoFishA has no fishing trace yet; BadPacketsF,
      * SpeedC and WTapA (NoStop/WTap) are not live-tested; BlockHitA has no trace with the cheat yet; BadPacketsG/H are
      * new and exact, but no cheat trace has them yet; Interact is new (no cheat traces, InteractA needs a live
-     * test); KillAuraF is new (one aura trace, not live-tested).
+     * test); KillAuraF is new (one aura trace, not live-tested); Client is the client's own word (a brand, mod list or
+     * channel can be spoofed), evidence and never proof.
      */
     private static final Set<CheckType> NO_BAN = EnumSet.of(CheckType.FASTPLACE_A, CheckType.FASTPLACE_C, CheckType.SCAFFOLD_A,
             CheckType.SCAFFOLD_B, CheckType.SCAFFOLD_C, CheckType.BLINK_D, CheckType.BLINK_E, CheckType.BLINK_F, CheckType.BLINK_G, CheckType.FAKELAG_C,
@@ -231,7 +235,8 @@ public final class CheckService implements ViolationSink {
             CheckType.BADPACKETS_E, CheckType.PHASE_A, CheckType.PHASE_B, CheckType.AUTOFISH_A, CheckType.BADPACKETS_F,
             CheckType.SPEED_C, CheckType.WTAP_A, CheckType.BLOCKHIT_A, CheckType.PREDICTION_A,
             CheckType.BADPACKETS_G, CheckType.BADPACKETS_H, CheckType.JUMP_A,
-            CheckType.INTERACT_A, CheckType.INTERACT_B, CheckType.INTERACT_C, CheckType.INTERACT_D);
+            CheckType.INTERACT_A, CheckType.INTERACT_B, CheckType.INTERACT_C, CheckType.INTERACT_D,
+            CheckType.CLIENT_A, CheckType.CLIENT_B, CheckType.CLIENT_C, CheckType.CLIENT_D);
 
     void load() {
         plugin.saveDefaultConfig();
@@ -330,6 +335,14 @@ public final class CheckService implements ViolationSink {
                 DEFAULT_CANCEL_HITS_MS)));
         setback = file.getBoolean("mitigation.setback", true);
         timerDrop = file.getBoolean("mitigation.timer-drop", true);
+        clientRules = new ClientRules(
+                file.isList("client.forbidden-brands") ? file.getStringList("client.forbidden-brands")
+                        : ClientRules.DEFAULT_BRANDS,
+                file.isList("client.forbidden-mods") ? file.getStringList("client.forbidden-mods")
+                        : ClientRules.DEFAULT_MODS,
+                file.isList("client.forbidden-channels") ? file.getStringList("client.forbidden-channels")
+                        : ClientRules.DEFAULT_CHANNELS,
+                file.getBoolean("client.forge-mod-list", true));
         replaySettings = ReplaySettings.read(file);
         ReplayService r = replays;
         if (r != null) {
@@ -582,6 +595,16 @@ public final class CheckService implements ViolationSink {
 
     /** Set a player back to the last safe position when a movement check confirms cheating. */
     /** Drop movement packets beyond real time (TimerA), so timer gives no extra server ticks. */
+    /** Console line with a player's client (brand, Forge mods, channels) when it becomes known. Any thread. */
+    void logClient(String name, String summary) {
+        plugin.getLogger().info(name + " client: " + summary);
+    }
+
+    /** Forbidden brands, Forge mods and channels for ClientA-C. Any thread. */
+    public ClientRules clientRules() {
+        return clientRules;
+    }
+
     public boolean timerDrop() {
         return timerDrop;
     }
@@ -839,6 +862,10 @@ public final class CheckService implements ViolationSink {
         ViolationSink sink = v -> onViolation(session, v);
         // Every client, Via-translated ones too: what they are told about others does not depend on the version.
         session.setSpoofNames(shield.names());
+        // Brand, Forge mod list and plugin channels: every client; a missing brand is judged for 1.8 clients only.
+        ClientChecks client = new ClientChecks(this::config, this::clientRules, sink, session.nativeClient());
+        session.setClientChecks(client);
+        session.context().addTickListener(client);
         if (!session.nativeClient()) {
             // Via-translated clients (1.7, 1.9+) get only Reach/Hitbox: the 1.8 hitbox and reach are at least as wide
             // as theirs, and the gate drops attacks after a tick without flying (1.9+ skip idle ticks). The rest of

@@ -937,6 +937,81 @@ checks:
     mitigate: true
     ban-vl: 0
     ban-weight: 0
+  # Client: what the client says about itself (brand MC|Brand, Forge mod list, plugin channels). A cheat can send
+  # any of it, so a hit is evidence, never proof: every finding is reported once, none is confirmed alone, no ban.
+  # Lists are in the "client" section below.
+  ClientA:  # brand of a forbidden client (client.forbidden-brands)
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
+  ClientB:  # forbidden Forge mod (client.forbidden-mods)
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
+  ClientC:  # forbidden plugin channel registered or used (client.forbidden-channels)
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
+  ClientD:  # brand does not fit the client: 'vanilla' with Forge channels, 'fml,forge' without, another spelling of vanilla, two brands, unprintable, malformed mod list, or none from a 1.8 client
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
+
+# Client detection (ClientA-D). Every pattern is matched as part of the text, upper/lower case alike.
+client:
+  # Brands of forbidden clients (ClientA). Vanilla/OptiFine send "vanilla", Forge "fml,forge".
+  forbidden-brands:
+    - wurst
+    - liquidbounce
+    - sigma
+    - jigsaw
+    - huzuni
+    - wolfram
+    - aristois
+    - novoline
+    - vape
+  # Forge mod ids (ClientB). Example: "xray" matches "XRay" and "advancedxray".
+  forbidden-mods:
+    - xray
+    - freecam
+    - killaura
+    - aimbot
+    - aimassist
+    - autoclick
+    - triggerbot
+    - wurst
+    - liquidbounce
+    - vape
+    - cheat
+  # Plugin channels (ClientC). "wdl|" is World Downloader.
+  forbidden-channels:
+    - "wdl|"
+    - wurst
+    - liquidbounce
+    - vape
+  # Ask Forge clients for their mod list (FML handshake reset + server hello after their first tick). Needed for
+  # ClientB. Turn off if a Forge client misbehaves after joining.
+  forge-mod-list: true
 
 alerts:
   # Minimum time between two chat alerts for the same player and check; 0 = every failed attack is shown.

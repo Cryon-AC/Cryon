@@ -173,7 +173,15 @@ public enum CheckType {
     /** Attacked, swung, dug or clicked the world while a window was proven open (inventory KillAura). */
     BADPACKETS_H("BadPackets", "H", "attacked or clicked the world with a window open"),
     /** Jumped again at every landing within the 1.8.9 jump delay, longer than a hand tapping space keeps up. */
-    JUMP_A("Jump", "A", "jumped at every landing without the jump delay (NoJumpDelay)");
+    JUMP_A("Jump", "A", "jumped at every landing without the jump delay (NoJumpDelay)"),
+    /** The client brand (MC|Brand) names a forbidden client. The client's own word: evidence, not proof. */
+    CLIENT_A("Client", "A", "brand of a forbidden client"),
+    /** The Forge mod list has a forbidden mod. */
+    CLIENT_B("Client", "B", "forbidden Forge mod"),
+    /** A forbidden plugin channel was registered or used. */
+    CLIENT_C("Client", "C", "forbidden plugin channel"),
+    /** The brand does not fit the client (spoofed, sent twice, unprintable, missing) or a malformed mod list. */
+    CLIENT_D("Client", "D", "brand does not fit the client (spoofed or tampered)");
 
     private final String family;
     private final String letter;

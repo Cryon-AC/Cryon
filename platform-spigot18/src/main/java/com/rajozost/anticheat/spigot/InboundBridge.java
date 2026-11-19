@@ -24,9 +24,15 @@ import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPl
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerFlying;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPluginMessage;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientWindowConfirmation;
+import com.github.retrooper.packetevents.protocol.player.User;
+import com.rajozost.anticheat.core.check.client.ClientChecks;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.proxyprobe.ProbeProtocol;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Client-to-server packets into the core. Registered at the lowest priority so it sees every packet the client sent,
@@ -44,6 +50,14 @@ final class InboundBridge implements PacketListener {
     void setProxyProbe(ProxyQueueProbe probe) {
         this.proxyProbe = probe;
     }
+
+    /**
+     * Plugin messages that arrived before the player's session existed (Forge registers its channels at login
+     * success, before the join): handed to the session's ClientChecks with its first packet. At most
+     * {@value #MAX_PENDING} per connection; dropped when it leaves.
+     */
+    private final ConcurrentHashMap<User, List<Object[]>> pending = new ConcurrentHashMap<>();
+    private static final int MAX_PENDING = 16;
 
     InboundBridge(SessionRegistry sessions, CheckService checks) {
         this.sessions = sessions;
@@ -68,18 +82,38 @@ final class InboundBridge implements PacketListener {
 
     @Override
     public void onUserDisconnect(UserDisconnectEvent event) {
+        pending.remove(event.getUser());
         sessions.remove(event.getUser());
     }
 
     @Override
     public void onPacketReceive(PacketReceiveEvent event) {
         Session session = sessions.get(event.getUser());
+        PacketTypeCommon type = event.getPacketType();
         if (session == null) {
+            if (type == PacketType.Play.Client.PLUGIN_MESSAGE) {
+                WrapperPlayClientPluginMessage msg = new WrapperPlayClientPluginMessage(event);
+                List<Object[]> list = pending.computeIfAbsent(event.getUser(), u -> new ArrayList<>());
+                synchronized (list) {
+                    if (list.size() < MAX_PENDING) {
+                        list.add(new Object[]{msg.getChannelName(), msg.getData()});
+                    }
+                }
+            }
             return;
+        }
+        if (!pending.isEmpty()) {
+            List<Object[]> early = pending.remove(event.getUser());
+            if (early != null && session.clientChecks() != null) {
+                synchronized (early) {
+                    for (Object[] m : early) {
+                        session.clientChecks().onPluginMessage(session.context(), (String) m[0], (byte[]) m[1]);
+                    }
+                }
+            }
         }
         long now = System.nanoTime();
         ConnectionEvents sink = session.sink();
-        PacketTypeCommon type = event.getPacketType();
 
         if (type == PacketType.Play.Client.PLAYER_FLYING
                 || type == PacketType.Play.Client.PLAYER_POSITION
@@ -93,6 +127,10 @@ final class InboundBridge implements PacketListener {
             boolean hasLook = flying.hasRotationChanged();
             sink.clientFlying(now, hasPos, hasPos ? loc.getX() : 0, hasPos ? loc.getY() : 0, hasPos ? loc.getZ() : 0,
                     hasLook, hasLook ? loc.getYaw() : 0F, hasLook ? loc.getPitch() : 0F, flying.isOnGround());
+            ClientChecks client = session.clientChecks();
+            if (client != null && client.takeForgeProbe()) {
+                ForgeProbe.send(event.getUser());
+            }
             TimerChecks timer = session.timerChecks();
             if (timer != null && timer.takeExcessTick() && checks.timerDrop()) {
                 // A tick beyond real time (TimerA): the server never runs it, so timer gives no extra movement, eating,
@@ -108,6 +146,21 @@ final class InboundBridge implements PacketListener {
                     // Still judged and reported by the checks; only the server never applies it.
                     event.setCancelled(true);
                     session.countCancelledAttack();
+                }
+            }
+        } else if (type == PacketType.Play.Client.PLUGIN_MESSAGE) {
+            WrapperPlayClientPluginMessage msg = new WrapperPlayClientPluginMessage(event);
+            String channel = msg.getChannelName();
+            ProxyQueueProbe probe = proxyProbe;
+            ClientChecks client = session.clientChecks();
+            if (probe != null && ProbeProtocol.CHANNEL.equals(channel)) {
+                // The proxy's answer to BlinkG's question; the server has no use for it. Not the client's word.
+                event.setCancelled(true);
+                probe.onMessage(session, msg.getData());
+            } else if (client != null) {
+                client.onPluginMessage(session.context(), channel, msg.getData());
+                if (ClientChecks.BRAND.equals(channel) || ClientChecks.FML_HANDSHAKE.equals(channel)) {
+                    checks.logClient(session.context().name(), client.summary());
                 }
             }
         } else if (type == PacketType.Play.Client.ANIMATION) {
@@ -156,16 +209,6 @@ final class InboundBridge implements PacketListener {
                 Vector3f cursor = place.getCursorPosition();
                 sink.placeTarget(now, pos.getX(), pos.getY(), pos.getZ(), Math.round(cursor.getX() * 16.0F) & 0xFF,
                         Math.round(cursor.getY() * 16.0F) & 0xFF, Math.round(cursor.getZ() * 16.0F) & 0xFF);
-            }
-        } else if (type == PacketType.Play.Client.PLUGIN_MESSAGE) {
-            ProxyQueueProbe probe = proxyProbe;
-            if (probe != null) {
-                WrapperPlayClientPluginMessage message = new WrapperPlayClientPluginMessage(event);
-                if (ProbeProtocol.CHANNEL.equals(message.getChannelName())) {
-                    // The proxy's answer to BlinkG's question; the server has no use for it.
-                    event.setCancelled(true);
-                    probe.onMessage(session, message.getData());
-                }
             }
         } else if (type == PacketType.Play.Client.HELD_ITEM_CHANGE) {
             int slot = new WrapperPlayClientHeldItemChange(event).getSlot();

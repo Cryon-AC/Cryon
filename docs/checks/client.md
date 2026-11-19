@@ -1,0 +1,58 @@
+# Client (ClientA-D)
+
+Hvad klienten selv siger om sig selv i plugin-beskeder (`C17 CustomPayload`). Alt kan forfalskes af en cheat, så et
+fund er et **indicium, ikke et bevis**: hvert fund rapporteres én gang (alert + `violations.log`), intet bekræftes
+alene, ingen ban (`ban-vl 0`), ingen mitigation.
+
+| Check | Hvad | Kilde |
+|---|---|---|
+| ClientA | Brandet indeholder et forbudt navn (`client.forbidden-brands`). | `MC\|Brand`, sendes én gang af `NetHandlerPlayClient.handleJoinGame`. Vanilla/OptiFine: `vanilla`, Forge: `fml,forge`. |
+| ClientB | Forge-modlisten har en forbudt mod (`client.forbidden-mods`, del af mod-id). | `FML\|HS` ModList (discriminator 2), svar på vores probe. |
+| ClientC | En forbudt kanal registreret (`REGISTER`) eller brugt (`client.forbidden-channels`). | `REGISTER` (NUL-adskilt) og kanalnavnet på hver besked. |
+| ClientD | Brandet passer ikke til klienten. | Se nedenfor. |
+
+ClientD-grunde (hver højst én gang pr. session):
+- `vanilla` som brand, men `FML|HS` registreret (Forge, der skjuler sig).
+- `fml,...` som brand, men `FML|HS` aldrig registreret 100 ticks efter brandet (falsk Forge-brand, fx ClientSpoofer).
+  Forge 1.8.9 registrerer kanalen ved login success, altså før brandet.
+- Vanilla stavet anderledes (`Vanilla`, `vanilla `): vanilla sender præcis `vanilla`.
+- To brands i samme forbindelse (vanilla sender ét pr. join game).
+- Tomt, over 128 tegn, kontrol- eller farvetegn (`§`), eller ikke en gyldig 1.8-streng.
+- Ingen brand 100 ticks efter første tick, kun for native 1.8-klienter (Via-klienter dømmes ikke).
+- Ødelagt Forge-modliste (VarInt/strenge passer ikke, over 512 mods).
+
+## Forge-modlisten
+Serveren starter aldrig Forge-handshaket, så Forge-klienten kører i vanilla-mode. Efter klientens første tick (join
+game er håndteret) sender pluginnet `HandshakeReset` (-2) og `ServerHello` (0, protokol 2, dimension 0) på `FML|HS`,
+kun til klienter, der registrerede `FML|HS`. Forge svarer med `ClientHello` og `ModList`. Ingen server-modliste
+sendes bagefter, så FML sammenligner aldrig mods og kicker ikke; klienten venter bare på et handshake, der ikke
+fortsætter. Slås fra med `client.forge-mod-list: false`. Kun beskedformatet fra Forge 1.8.9 `FMLHandshakeMessage`
+(protokolfakta), ingen kode kopieret.
+
+Beskeder, der kommer før spillerens session findes (Forge `REGISTER` ved login), gemmes (højst 16 pr. forbindelse) og
+gives til checket med første pakke.
+
+## Visning
+- `/ac info <spiller>`: linjen `client:` med gæt (Vanilla/OptiFine, Forge, Lunar Client, LabyMod, Badlion, 5zig,
+  Hyperium), brand, antal Forge-mods, kanaler og antal fund pr. check.
+- Konsollen: `<spiller> client: ...` når brandet og når modlisten kommer.
+- Alerts: hvert fund har hele klient-linjen med.
+
+## Standardlister
+Brands og mods er navne på kendte 1.8 cheat-klienter/-mods (wurst, liquidbounce, sigma, vape, xray, freecam, ...).
+Kanaler: `wdl|` (World Downloader) og de samme cheat-navne. Injicerede cheats (Vape i Lunar/Forge) ændrer hverken
+brand, mods eller kanaler, så de fanges af de andre checks, ikke her. Listerne er en start; tilføj det, serveren vil
+forbyde.
+
+## Kendte falske positiver
+- En legit klient med et brand/mod-id, der indeholder et mønster (fx en mod med "cheat" i navnet). Ret listen.
+- ClientD "ingen brand": hvis en proxy (BungeeCord) sluger brandet. Ikke set; slå ClientD fra, hvis det sker.
+- Bag BungeeCord med `forge_support` håndterer proxyen selv Forge-handshaket; probe-svaret kan udeblive (ingen
+  dom, kun "Forge mod list not answered" i info).
+
+## Testet
+- `ClientChecksTest`: vanilla, Forge med modliste, forbudt mod/kanal/brand, spoof-grundene, Via-klient uden brand,
+  ødelagt modliste, Lunar-label.
+- Traces gemmer ikke plugin-beskeder, så corpus kan ikke afspille checket. **Mangler live-test** med vanilla,
+  OptiFine, Forge (med og uden mods), Lunar og Badlion: især at Forge-proben giver modlisten og ikke forstyrrer
+  klienten.

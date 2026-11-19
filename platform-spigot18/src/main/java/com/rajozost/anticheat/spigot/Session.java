@@ -34,6 +34,7 @@ import com.rajozost.anticheat.core.check.wtap.WTapChecks;
 import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
 import com.rajozost.anticheat.core.check.interact.InteractChecks;
+import com.rajozost.anticheat.core.check.client.ClientChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
@@ -109,6 +110,7 @@ public final class Session {
     private volatile FastPlaceChecks fastPlaceChecks;
     private volatile ScaffoldChecks scaffoldChecks;
     private volatile InteractChecks interactChecks;
+    private volatile ClientChecks clientChecks;
     private volatile FlyChecks flyChecks;
     private volatile PhaseChecks phaseChecks;
     private volatile PredictionChecks predictionChecks;
@@ -531,6 +533,15 @@ public final class Session {
 
     void setScaffoldChecks(ScaffoldChecks checks) {
         this.scaffoldChecks = checks;
+    }
+
+    /** ClientA-D (brand, Forge mods, plugin channels) on this connection; every client has one. */
+    public ClientChecks clientChecks() {
+        return clientChecks;
+    }
+
+    void setClientChecks(ClientChecks checks) {
+        this.clientChecks = checks;
     }
 
     /** InteractA-D on this connection, or null when the client is not a native 1.8 client. */

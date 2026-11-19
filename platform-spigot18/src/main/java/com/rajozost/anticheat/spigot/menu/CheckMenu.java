@@ -229,6 +229,7 @@ public final class CheckMenu implements Listener {
                     new Tile("Interact", Material.TRAPPED_CHEST, 0, null),
                     new Tile("BadPackets", Material.PAPER, 0, null),
                     new Tile("AutoFish", Material.RAW_FISH, 0, null),
+                    new Tile("Client", Material.BOOK_AND_QUILL, 0, null),
                     new Tile(SHIELD_TILE, Material.EYE_OF_ENDER, 0, null)));
 
     /** Slots for n tiles on a 45-slot category page: up to 7 per row, rows and columns centred. */
@@ -1285,6 +1286,8 @@ public final class CheckMenu implements Listener {
         FAMILY_TEXT.put("Jump", "Hopper igen ved hver landing uden 1.8.9's hop-forsinkelse (NoJumpDelay).");
         FAMILY_TEXT.put("Step", "Går op eller ned ad blokke hurtigere end på jorden muligt.");
         FAMILY_TEXT.put("Scaffold", "Klikker på blokke, den ikke kan se, ikke kigger på eller ikke kan nå.");
+        FAMILY_TEXT.put("Client", "Klientens brand, Forge-mods og plugin-kanaler. Klienten kan lyve om dem, så det er"
+                + " et indicium, ikke et bevis.");
         FAMILY_TEXT.put("Interact", "Åbner kister, bruger eller graver blokke gennem vægge, gennem spillere, uden for"
                 + " rækkevidde eller uden at kigge på dem (ChestAura, GhostHand, Nuker, freecam).");
         FAMILY_TEXT.put("FastPlace", "Placerer blokke hurtigere eller flere ad gangen end en 1.8.9-klient kan.");
@@ -1360,6 +1363,10 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.SCAFFOLD_A, "Klikkede på en blokside, øjnene var bag ved.");
         CHECK_TEXT.put(CheckType.SCAFFOLD_B, "Klikkede på et punkt, den ikke kiggede på.");
         CHECK_TEXT.put(CheckType.SCAFFOLD_C, "Klikkede på en blok længere væk end 4,5 blokke.");
+        CHECK_TEXT.put(CheckType.CLIENT_A, "Brandet (MC|Brand) indeholder et forbudt klientnavn.");
+        CHECK_TEXT.put(CheckType.CLIENT_B, "Forge-modlisten har en forbudt mod.");
+        CHECK_TEXT.put(CheckType.CLIENT_C, "Registrerede eller brugte en forbudt plugin-kanal.");
+        CHECK_TEXT.put(CheckType.CLIENT_D, "Brandet passer ikke til klienten (falsk, sendt to gange, mangler).");
         CHECK_TEXT.put(CheckType.INTERACT_A, "Brugte eller gravede en blok gennem en mur af hele blokke.");
         CHECK_TEXT.put(CheckType.INTERACT_B, "Brugte eller gravede en blok gennem en anden spiller.");
         CHECK_TEXT.put(CheckType.INTERACT_C, "Gravede en blok længere væk end 4,5 blokke.");

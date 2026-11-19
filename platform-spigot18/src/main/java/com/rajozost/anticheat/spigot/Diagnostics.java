@@ -30,6 +30,7 @@ import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
 import com.rajozost.anticheat.core.check.interact.InteractChecks;
+import com.rajozost.anticheat.core.check.client.ClientChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
@@ -500,6 +501,17 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         LatencyTracker lat = ctx.latency();
         sender.sendMessage(ChatColor.AQUA + ctx.name() + ChatColor.GRAY + " (client "
                 + (session.nativeClient() ? "1.8.x" : "via-translated, only Reach/Hitbox") + ")");
+        ClientChecks client = session.clientChecks();
+        if (client != null) {
+            // The client's own word (brand, Forge mods, channels): evidence, not proof.
+            StringBuilder c = new StringBuilder(" client: " + client.summary() + ";");
+            for (CheckType type : CheckType.values()) {
+                if (ClientChecks.judges(type)) {
+                    c.append(String.format(" %s %d", type.id(), client.failures(type)));
+                }
+            }
+            sender.sendMessage(ChatColor.GRAY + c.toString());
+        }
         sender.sendMessage(ChatColor.GRAY + " transaction RTT: " + ms(lat.lastRttNanos()) + " ms, median "
                 + ms(lat.medianRttNanos()) + " ms, pending " + lat.pendingCount()
                 + ", anomalies " + lat.anomalyCount());
@@ -560,7 +572,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     || BadPacketsChecks.judges(type) || FastPlaceChecks.judges(type)
                     || ScaffoldChecks.judges(type) || PhaseChecks.judges(type) || AutoFishChecks.judges(type)
                     || WTapChecks.judges(type) || BlockHitChecks.judges(type) || PredictionChecks.judges(type)
-                    || InteractChecks.judges(type)) {
+                    || InteractChecks.judges(type) || ClientChecks.judges(type)) {
                 continue;
             }
             line.append(String.format(" %s %d failed / %d flags (buffer %.2f);", type.id(),

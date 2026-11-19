@@ -130,6 +130,10 @@ public final class BanRules {
             case INTERACT_B:
             case INTERACT_C:
             case INTERACT_D:
+            case CLIENT_A:
+            case CLIENT_B:
+            case CLIENT_C:
+            case CLIENT_D:
                 return 0.0D;
             default:
                 return WEIGHT_STATISTICAL;

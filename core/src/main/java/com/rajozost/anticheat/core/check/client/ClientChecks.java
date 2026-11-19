@@ -1,0 +1,418 @@
+package com.rajozost.anticheat.core.check.client;
+
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckSettings;
+import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.SubCheck;
+import com.rajozost.anticheat.core.check.ViolationSink;
+
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.function.Supplier;
+
+/**
+ * ClientA-D: what the client says about itself in plugin messages ({@code C17 CustomPayload}). See
+ * {@code docs/checks/client.md}.
+ *
+ * <ul>
+ *   <li>ClientA: the brand ({@code MC|Brand}, sent once by {@code NetHandlerPlayClient.handleJoinGame}) contains a
+ *       forbidden name.</li>
+ *   <li>ClientB: the Forge mod list ({@code FML|HS} ModList, answered to our handshake probe) has a forbidden mod.</li>
+ *   <li>ClientC: a forbidden plugin channel was registered ({@code REGISTER}) or used.</li>
+ *   <li>ClientD: the brand does not fit the client: {@code vanilla} with Forge's channels registered, {@code fml,forge}
+ *       without them, vanilla in another spelling, two brands, unprintable text, a malformed mod list, or no brand at
+ *       all from a 1.8 client (vanilla, Forge, OptiFine always send one).</li>
+ * </ul>
+ *
+ * <p>Everything here is the client's own word: a cheat can send any brand, mod list and channels. A hit is evidence,
+ * never proof, so every finding is reported once and none is confirmed alone. Plugin messages are rare (a handful per
+ * join); the tick hook costs one branch once the join is settled.
+ */
+public final class ClientChecks implements PlayerContext.TickListener {
+
+    /** Forge's handshake channel; Forge 1.8.9 registers it at login (NetworkDispatcher). */
+    public static final String FML_HANDSHAKE = "FML|HS";
+    /** The 1.8 brand channel. */
+    public static final String BRAND = "MC|Brand";
+    /** Client ticks after the first one for the brand to arrive, and after the brand for Forge's channels. */
+    static final int SETTLE_TICKS = 100;
+    static final int MAX_BRAND_LENGTH = 128;
+    static final int MAX_CHANNELS = 64;
+    static final int MAX_MODS = 512;
+    static final int MAX_NAME = 64;
+
+    // ClientD reasons; each is reported once.
+    private static final int D_CASE = 1;
+    private static final int D_VANILLA_FORGE = 1 << 1;
+    private static final int D_FORGE_NO_CHANNEL = 1 << 2;
+    private static final int D_TWICE = 1 << 3;
+    private static final int D_TEXT = 1 << 4;
+    private static final int D_NO_BRAND = 1 << 5;
+    private static final int D_MODLIST = 1 << 6;
+
+    private final Supplier<CheckConfig> config;
+    private final Supplier<ClientRules> rules;
+    private final ViolationSink sink;
+    private final boolean expectBrand;
+    private final SubCheck brandCheck = new SubCheck(CheckType.CLIENT_A);
+    private final SubCheck modCheck = new SubCheck(CheckType.CLIENT_B);
+    private final SubCheck channelCheck = new SubCheck(CheckType.CLIENT_C);
+    private final SubCheck spoofCheck = new SubCheck(CheckType.CLIENT_D);
+
+    private String brand;
+    private int brands;
+    private final Set<String> channels = new LinkedHashSet<>();
+    private final Set<String> flaggedChannels = new LinkedHashSet<>();
+    private List<String> mods;
+    private boolean forgeChannel;
+    private boolean probeWanted;
+    private boolean probeSent;
+    private int ticks;
+    private int brandTick = -1;
+    private int reported;
+    private boolean settled;
+    private volatile String summary = "no brand yet";
+
+    /**
+     * @param expectBrand judge a missing brand: true for native 1.8 clients (ViaVersion/ViaRewind clients are not)
+     */
+    public ClientChecks(Supplier<CheckConfig> config, Supplier<ClientRules> rules, ViolationSink sink,
+                        boolean expectBrand) {
+        this.config = config;
+        this.rules = rules;
+        this.sink = sink;
+        this.expectBrand = expectBrand;
+    }
+
+    // ---- input (the connection's network thread) ----------------------------------------------------------------
+
+    /** Any plugin message from the client: its channel and raw data. */
+    public void onPluginMessage(PlayerContext player, String channel, byte[] data) {
+        if (channel == null) {
+            return;
+        }
+        if (channel.equals("REGISTER")) {
+            onRegister(player, data);
+            return;
+        }
+        if (channel.equals("UNREGISTER")) {
+            return;
+        }
+        if (channel.equals(BRAND)) {
+            onBrand(player, data);
+            return;
+        }
+        if (channel.equals(FML_HANDSHAKE) && data != null && data.length > 0 && data[0] == 2) {
+            onModList(player, data);
+        }
+        // A message on a channel it never registered counts like a registration (the channel is in use).
+        channel(player, channel);
+    }
+
+    private void onRegister(PlayerContext player, byte[] data) {
+        if (data == null) {
+            return;
+        }
+        String all = new String(data, StandardCharsets.UTF_8);
+        int start = 0;
+        for (int i = 0; i <= all.length(); i++) {
+            if (i == all.length() || all.charAt(i) == '\0') {
+                if (i > start) {
+                    channel(player, all.substring(start, i));
+                }
+                start = i + 1;
+            }
+        }
+    }
+
+    private void channel(PlayerContext player, String name) {
+        if (channels.size() >= MAX_CHANNELS || channels.contains(name)) {
+            return;
+        }
+        String shown = cut(name);
+        channels.add(shown);
+        updateSummary();
+        if (name.equals(FML_HANDSHAKE)) {
+            forgeChannel = true;
+            probeWanted = true;
+            if (brand != null && brand.equals("vanilla")) {
+                spoof(player, D_VANILLA_FORGE, "brand 'vanilla' but registered Forge's FML|HS");
+            }
+        }
+        String hit = rules.get().forbiddenChannel(name);
+        if (hit != null && flaggedChannels.add(shown)) {
+            report(player, channelCheck, "channel '" + shown + "' (matches '" + hit + "')");
+        }
+    }
+
+    private void onBrand(PlayerContext player, byte[] data) {
+        String b = readString(data, 0, MAX_BRAND_LENGTH * 4);
+        brands++;
+        if (brands > 1) {
+            spoof(player, D_TWICE, "sent a second brand '" + cut(clean(b)) + "' (first '" + brand + "')");
+            return;
+        }
+        brandTick = ticks;
+        if (b == null) {
+            brand = "?";
+            updateSummary();
+            spoof(player, D_TEXT, "brand is not a 1.8 string (" + (data == null ? 0 : data.length) + " bytes)");
+            return;
+        }
+        brand = cut(clean(b));
+        updateSummary();
+        if (b.isEmpty() || b.length() > MAX_BRAND_LENGTH || !printable(b)) {
+            spoof(player, D_TEXT, "brand '" + brand + "' is empty, too long or has control/color characters");
+        } else if (!b.equals("vanilla") && b.trim().equalsIgnoreCase("vanilla")) {
+            spoof(player, D_CASE, "brand '" + brand + "' is not vanilla's exact 'vanilla'");
+        }
+        if (b.equals("vanilla") && forgeChannel) {
+            spoof(player, D_VANILLA_FORGE, "brand 'vanilla' but registered Forge's FML|HS");
+        }
+        String hit = rules.get().forbiddenBrand(b);
+        if (hit != null) {
+            report(player, brandCheck, "brand '" + brand + "' (matches '" + hit + "')");
+        }
+    }
+
+    private void onModList(PlayerContext player, byte[] data) {
+        if (mods != null) {
+            return;
+        }
+        int[] pos = {1};
+        int count = readVarInt(data, pos);
+        if (count < 0 || count > MAX_MODS) {
+            spoof(player, D_MODLIST, "malformed Forge mod list (" + count + " mods)");
+            return;
+        }
+        List<String> list = new ArrayList<>(count);
+        ClientRules r = rules.get();
+        List<String> forbidden = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            String id = readString(data, pos, 256);
+            String version = readString(data, pos, 256);
+            if (id == null || version == null) {
+                spoof(player, D_MODLIST, "malformed Forge mod list (entry " + (i + 1) + " of " + count + ")");
+                return;
+            }
+            String shown = cut(clean(id)) + " " + cut(clean(version));
+            list.add(shown);
+            String hit = r.forbiddenMod(id);
+            if (hit != null) {
+                forbidden.add(shown + " (matches '" + hit + "')");
+            }
+        }
+        mods = Collections.unmodifiableList(list);
+        updateSummary();
+        for (String f : forbidden) {
+            report(player, modCheck, "Forge mod " + f);
+        }
+    }
+
+    @Override
+    public void onClientTick(PlayerContext player, long nanos) {
+        if (settled) {
+            return;
+        }
+        ticks++;
+        if (brand == null) {
+            if (ticks > SETTLE_TICKS) {
+                if (expectBrand) {
+                    spoof(player, D_NO_BRAND, "no brand (MC|Brand) " + SETTLE_TICKS + " ticks after joining");
+                }
+                settled = true;
+            }
+            return;
+        }
+        if (ticks - brandTick > SETTLE_TICKS) {
+            if (brand.startsWith("fml,") && !forgeChannel) {
+                spoof(player, D_FORGE_NO_CHANNEL, "brand '" + brand + "' but never registered Forge's FML|HS");
+            }
+            settled = true;
+        }
+    }
+
+    /**
+     * True once, on the first call after the client registered {@code FML|HS} with the mod list probe on: the platform
+     * then sends Forge's handshake reset and server hello, which Forge answers with its mod list. Called on the
+     * network thread with each client tick, so it always comes after the client handled the join game.
+     */
+    public boolean takeForgeProbe() {
+        if (!probeWanted || probeSent || !rules.get().forgeModList) {
+            return false;
+        }
+        probeSent = true;
+        updateSummary();
+        return true;
+    }
+
+    // ---- reporting ------------------------------------------------------------------------------------------------
+
+    private void spoof(PlayerContext player, int reason, String detail) {
+        if ((reported & reason) != 0) {
+            return;
+        }
+        reported |= reason;
+        report(player, spoofCheck, detail);
+    }
+
+    private void report(PlayerContext player, SubCheck check, String detail) {
+        CheckSettings s = config.get().get(check.type);
+        if (!s.enabled) {
+            return;
+        }
+        check.fail(player, s, sink, 0.0D, detail + "; client: " + summary());
+    }
+
+    private void updateSummary() {
+        StringBuilder b = new StringBuilder();
+        b.append(label());
+        b.append(", brand '").append(brand == null ? "-" : brand).append('\'');
+        if (mods != null) {
+            b.append(", ").append(mods.size()).append(" Forge mods");
+        } else if (probeSent) {
+            b.append(", Forge mod list not answered");
+        }
+        if (!channels.isEmpty()) {
+            b.append(", channels ").append(String.join(" ", channels));
+        }
+        summary = b.toString();
+    }
+
+    /** Best guess of the client from its brand and channels. */
+    private String label() {
+        String c = String.join(" ", channels).toLowerCase(Locale.ROOT);
+        String br = brand == null ? "" : brand.toLowerCase(Locale.ROOT);
+        if (c.contains("lunar") || br.startsWith("lunarclient")) {
+            return "Lunar Client";
+        }
+        if (c.contains("lmc") || c.contains("labymod") || br.contains("labymod")) {
+            return "LabyMod";
+        }
+        if (c.contains("badlion") || br.contains("badlion")) {
+            return "Badlion";
+        }
+        if (c.contains("5zig")) {
+            return "5zig";
+        }
+        if (c.contains("hyperium") || br.contains("hyperium")) {
+            return "Hyperium";
+        }
+        if (forgeChannel || br.startsWith("fml,")) {
+            return "Forge";
+        }
+        if (br.equals("vanilla")) {
+            return "Vanilla/OptiFine";
+        }
+        return brand == null ? "unknown" : "other";
+    }
+
+    // ---- 1.8 wire format ------------------------------------------------------------------------------------------
+
+    /** A {@code PacketBuffer.readStringFromBuffer} string (VarInt byte length, UTF-8) at {@code pos[0]}, or null. */
+    static String readString(byte[] data, int[] pos, int maxBytes) {
+        if (data == null) {
+            return null;
+        }
+        int len = readVarInt(data, pos);
+        if (len < 0 || len > maxBytes || pos[0] + len > data.length) {
+            return null;
+        }
+        String s = new String(data, pos[0], len, StandardCharsets.UTF_8);
+        pos[0] += len;
+        return s;
+    }
+
+    private static String readString(byte[] data, int at, int maxBytes) {
+        return readString(data, new int[]{at}, maxBytes);
+    }
+
+    /** VarInt at {@code pos[0]}, or -1 when it is cut off or longer than 5 bytes. */
+    static int readVarInt(byte[] data, int[] pos) {
+        int value = 0;
+        for (int i = 0; i < 5; i++) {
+            if (pos[0] >= data.length) {
+                return -1;
+            }
+            byte b = data[pos[0]++];
+            value |= (b & 0x7F) << (7 * i);
+            if ((b & 0x80) == 0) {
+                return value;
+            }
+        }
+        return -1;
+    }
+
+    private static boolean printable(String s) {
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c < 0x20 || c == 0x7F || c == '§') {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Control and color characters as '?', so a brand cannot color or break an alert line. */
+    private static String clean(String s) {
+        StringBuilder b = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            b.append(c < 0x20 || c == 0x7F || c == '§' ? '?' : c);
+        }
+        return b.toString();
+    }
+
+    private static String cut(String s) {
+        return s.length() <= MAX_NAME ? s : s.substring(0, MAX_NAME) + "...";
+    }
+
+    // ---- results (any thread) -----------------------------------------------------------------------------------
+
+    /** True for the checks this class judges. */
+    public static boolean judges(CheckType type) {
+        return type.family().equals("Client");
+    }
+
+    /** One line about the client: guess, brand, Forge mods, channels. Any thread. */
+    public String summary() {
+        return summary;
+    }
+
+    /** The brand as sent (cleaned), or null. Network thread. */
+    public String brand() {
+        return brand;
+    }
+
+    /** The Forge mod list ("id version"), or null when none arrived. Network thread. */
+    public List<String> mods() {
+        return mods;
+    }
+
+    public long failures(CheckType type) {
+        return sub(type).failures();
+    }
+
+    public int violations(CheckType type) {
+        return sub(type).violations();
+    }
+
+    private SubCheck sub(CheckType type) {
+        switch (type) {
+            case CLIENT_A:
+                return brandCheck;
+            case CLIENT_B:
+                return modCheck;
+            case CLIENT_C:
+                return channelCheck;
+            default:
+                return spoofCheck;
+        }
+    }
+}
