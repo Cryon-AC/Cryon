@@ -105,10 +105,16 @@ the packet arrives until the server's answer has been processed, whatever checks
 ## Not judged (followed, not compared)
 
 Flight allowed or recent (5 s), creative, spectator, riding, dead, a pending teleport (the answer restarts the
-prediction at the teleport position with zero motion), another player within 0.85 + 1 of the box (pushing), mobs,
-boats or minecarts within 4 blocks, an explosion or two velocities in one tick, an effect that changed within 3 ticks
-or is in flight, a block that is not loaded or not settled on the client (`BlockSync`, recent block events), a normal
-unknown block ids and moving pistons.
+prediction at the teleport position with zero motion), boats or minecarts within 4 blocks (their collision boxes),
+two velocities in one tick, an effect that changed within 3 ticks or is in flight, a block that is not loaded or not
+settled on the client (`BlockSync`, recent block events), unknown block ids and moving pistons.
+
+**Close combat is judged** (from 2026-11-19). The 1.8.9 client never pushes its own player away from other players or
+mobs: `EntityLivingBase.onLivingUpdate` runs `collideWithNearbyEntities` only `if (!this.worldObj.isRemote)`, and the
+server sends no velocity for its own push (`addVelocity` does not set `velocityChanged`). Players and mobs have no
+collision box either (`getCollisionBox` is only overridden by boats and minecarts). Until then every tick with another
+player within 1.85 blocks was skipped, which is most of a melee fight. An explosion alone is judged too: the client
+adds `S27`'s motion exactly and only removes the blocks (`doExplosionB`), which `BlockSync` marks unsettled.
 
 ## Velocity
 
@@ -125,6 +131,7 @@ is dropped with every older one.
 | Real legit traces, floor inferred from where the player stood (traces before 2026-11-17 carry no blocks) | 98 | 97 | 0 | 1.4E-14 |
 | Real legit traces with recorded blocks (5, incl. `legit-alfa-wall-corner-04`: walking in a corner between clay walls, RTT 15 ms, no jitter or loss) | 620 | 600 | 0 | 7.1E-15 |
 | `legit-eat-jump-drop-alfa-01/-02` (2026-11-18, blocks): eating, jumping and dropping the food with Q, ~20 ms ping | 231 | 229 | 0 | 2.3E-13 |
+| Close combat and explosions judged (2026-11-19), all 145 project traces | 8,983 (before 7,663) | 8,667 | legit: no new failure on a trace with blocks (`autoclicker-held-alfa-01` 37 → 129 judged, 0 failed; `blink-eat-alfa-03` 1,524 → 1,803, failures unchanged); KeepSprint cheats now fail often (Vape retain 0.65: 6 → 21) | |
 | All corpus traces, inferred floor | 3,509 | 3,319 | 56 | (the failures are at walls the inferred world does not have, and cheats) |
 
 Simulated cheats (10 seeds each): Speed x1.15 on the ground 5,629 failed ticks, Fly (no fall) 5,817, Step +1 block 505,

@@ -13,10 +13,8 @@ import com.rajozost.anticheat.core.movement.PlayerPhysics;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
-import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 
 import java.util.UUID;
-import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
@@ -44,8 +42,6 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     static final int MAX_VELOCITIES = 16;
     /** Buffer added per failure: 1 plus up to 1 more at {@link #FULL_WEIGHT_AT}. */
     static final double FULL_WEIGHT_AT = 0.1D;
-    /** Players push each other (up to 0.05 per axis) when their centres are closer than 0.8 on both axes. */
-    static final double PUSH_REACH = 0.8D + 0.05D;
     /** 1.8.9 {@code EntityLivingBase.jumpTicks}: a held jump key jumps again this many ticks after the last jump. */
     static final int JUMP_DELAY = 10;
     /**
@@ -66,7 +62,6 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private static final int GROUND = 1 << 3;
     private static final int SPRINT = 1 << 4;
     private static final int SNEAK = 1 << 5;
-    private static final int CROWDED = 1 << 6;
     private static final int EFFECT_EVENT = 1 << 7;
     private static final int EFFECT_UNSURE = 1 << 8;
     private static final int SPEED_EITHER = 1 << 9;
@@ -86,11 +81,6 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private boolean attributeSprintSettled = true;
     private boolean lastSprint;
     private boolean itemPossible;
-    private boolean crowdFound;
-    private double crowdX;
-    private double crowdY;
-    private double crowdZ;
-    private final Consumer<TrackedPlayer> crowdTest = this::testCrowd;
 
     // ---- ring (guarded by lock) -------------------------------------------------------------------------------------
     private final Object lock = new Object();
@@ -277,9 +267,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         if (self.sneaking()) {
             flags |= SNEAK;
         }
-        if (crowded(player, self)) {
-            flags |= CROWDED;
-        }
+        // No crowding test: the 1.8.9 client never pushes its own player away from other players or mobs
+        // (EntityLivingBase.collideWithNearbyEntities runs only on the server, which sends no velocity for it), so a
+        // fight at close range moves the client exactly as alone. Ticks there are judged.
         // Effects the client has certainly processed are the level; one it may be processing is either.
         boolean effectUnsure = false;
         for (int i = 0; i < 3; i++) {
@@ -345,28 +335,6 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         }
     }
 
-    /** True if some player the client may show stands close enough to push this one in this tick. */
-    private boolean crowded(PlayerContext player, SelfState self) {
-        if (!self.hasPosition()) {
-            return false;
-        }
-        crowdX = self.x();
-        crowdY = self.y();
-        crowdZ = self.z();
-        crowdFound = false;
-        player.entities().forEach(crowdTest);
-        return crowdFound;
-    }
-
-    private void testCrowd(TrackedPlayer p) {
-        double slack = SelfState.OMITTED_POSITION_RADIUS + 1.0D;
-        for (int i = 0; i < p.branchCount() && !crowdFound; i++) {
-            double r = p.branchRadius(i) + slack;
-            crowdFound = Math.abs(p.branchX(i) - crowdX) < PUSH_REACH + r
-                    && Math.abs(p.branchZ(i) - crowdZ) < PUSH_REACH + r
-                    && Math.abs(p.branchY(i) - crowdY) < PlayerPhysics.HEIGHT + r;
-        }
-    }
 
     // ---- main thread ------------------------------------------------------------------------------------------------
 
@@ -496,7 +464,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         for (long k = read; k <= read + LOOKAHEAD && k < written && !effectNear; k++) {
             effectNear = (qFlags[(int) (k % MAX_QUEUED)] & EFFECT_EVENT) != 0;
         }
-        t.noJudge = (flags & CROWDED) != 0 || effectNear || t.reset;
+        t.noJudge = effectNear || t.reset;
         if (!t.unknown && t.exact) {
             double h = PlayerPhysics.HALF_WIDTH + 1.0D;
             if (!world.alone(t.x - h, t.y - 1.0D, t.z - h, t.x + h, t.y + PlayerPhysics.HEIGHT + 1.0D, t.z + h)) {
@@ -539,10 +507,12 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             t.velY = pY[eligible];
             t.velZ = pZ[eligible];
             t.velocityAdds = pAdds[eligible];
-            if (eligible > 0 || pAdds[eligible]) {
-                // Several at once, or an explosion (it adds, and moves blocks): followed, not judged.
+            if (eligible > 0) {
+                // Several at once: followed, not judged.
                 t.noJudge = true;
             }
+            // An explosion alone is judged: the client adds S27's motion exactly (NetHandlerPlayClient
+            // .handleExplosion; doExplosionB only removes the blocks, which BlockSync marks unsettled).
             if (forced && pSeq[eligible] == acked) {
                 // An older one was certainly applied, this newest one maybe: not judged.
                 t.noJudge = true;

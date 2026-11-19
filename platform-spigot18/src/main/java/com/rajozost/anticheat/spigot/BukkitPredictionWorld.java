@@ -9,7 +9,6 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.World;
 import org.bukkit.entity.Boat;
 import org.bukkit.entity.Entity;
-import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Minecart;
 import org.bukkit.entity.Player;
 
@@ -43,7 +42,7 @@ final class BukkitPredictionWorld implements PredictionWorld {
     private int generation;
     private boolean aloneKnown;
     private boolean alone;
-    /** Entities this far from the player (a tick's move, 0.2 reach and a wide mob's half width) may push it. */
+    /** Boats and minecarts this far from the player (a tick's move plus their size) may block its move. */
     private static final double ALONE_REACH = 4.0D;
 
     BukkitPredictionWorld(WallService.RecentChanges recent) {
@@ -97,7 +96,9 @@ final class BukkitPredictionWorld implements PredictionWorld {
         aloneKnown = true;
         alone = true;
         for (Entity e : player.getNearbyEntities(ALONE_REACH, ALONE_REACH, ALONE_REACH)) {
-            if (!(e instanceof Player) && (e instanceof LivingEntity || e instanceof Boat || e instanceof Minecart)) {
+            // Only boats and minecarts have collision boxes the 1.8.9 client collides with (getCollisionBox); players
+            // and mobs never push the client's own player (collideWithNearbyEntities runs only on the server).
+            if (e instanceof Boat || e instanceof Minecart) {
                 alone = false;
                 break;
             }
