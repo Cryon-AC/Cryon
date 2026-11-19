@@ -139,6 +139,10 @@ public final class BanRules {
             case NUKER_A:
             case CHESTSTEALER_A:
             case CHESTSTEALER_B:
+            case AUTOPOT_A:
+            case AUTOPOT_B:
+            case REFILL_A:
+            case REFILL_B:
             case FASTEAT_A:
             case FASTBOW_A:
             case REGEN_A:

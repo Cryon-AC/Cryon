@@ -1021,6 +1021,47 @@ checks:
     mitigate: false
     ban-vl: 0
     ban-weight: 0
+  # AutoPot/AutoSoup: A = a slot change or item drop after an attack, item use or block click in the same tick
+  # (vanilla handles the hotbar and Q before the mouse buttons, so it never sends that order). B = the rotation
+  # jumped >= 20 degrees for an item use and came back to within margin degrees of where it was one tick later.
+  AutoPotA:  # switched slot or dropped after using an item in the same tick
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
+  AutoPotB:  # rotation jumped away for an item use and straight back
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.5
+    margin: 2.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
+  # Refill: A = a click in the own inventory (window 0) without opening it (C16) since it was last closed.
+  # B = the first click <= 1 tick (<= 110 ms) after opening the inventory, three in a row.
+  RefillA:  # clicked in the inventory without opening it
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
+  RefillB:  # clicked in the inventory faster than a human reacts to it opening
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 1.0
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
   # FastEat/FastBow/Regen: the 1.8 server counts eating, the bow draw and regeneration per flying packet, so these
   # cheats are timer bursts. A use (or heal) fails when TimerA proved an extra tick during it (needs TimerA on;
   # mitigation.timer-drop already drops those ticks). margin = extra ticks tolerated.

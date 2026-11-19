@@ -17,7 +17,7 @@ OptiFine Fast Math table, which follows GrimAC's `LegacyFastMath` (GPL-3.0, cred
 
 | Check | Fails | Targets |
 |---|---|---|
-| PredictionA | a sent position farther than the tolerance from every position the 1.8.9 movement code reaches from the last one with any input the client could have had | Speed, Bhop, Strafe, Fly/Glide/AirJump, Step/HighJump, Spider, Jesus, FastLadder, NoWeb, NoSlow on soul sand, Velocity (reduced or ignored knockback), any movement a cheat makes that the client code cannot |
+| PredictionA | a sent position farther than the tolerance from every position the 1.8.9 movement code reaches from the last one with any input the client could have had | Speed, Bhop, Strafe, Fly/Glide/AirJump, Step/HighJump, Spider, Jesus, FastLadder, NoWeb, NoSlow on soul sand, Velocity (reduced or ignored knockback), SafeWalk (stopping at edges without sneaking), any movement a cheat makes that the client code cannot |
 
 ## Engine
 
@@ -186,3 +186,15 @@ also explained a 1.8.9 detail live data showed at once: the air acceleration use
 Network thread: one ring write per tick. Main thread: 8-15 one-tick simulations per tick on clean movement (up to a few
 hundred for a cheater or around unknown blocks), a block cache per player and tick (no allocation per lookup), one
 entity scan per player per server tick.
+
+## SafeWalk og Eagle
+
+**SafeWalk** (stopper ved blokkanter uden at snige) fanges af PredictionA: serveren kender sneak-tilstanden fra `C0B`, og
+uden sneak har 1.8.9's `moveEntity` ingen kant-stop, så en spiller, der står stille ved kanten med fart på, er ikke en
+position nogen input når. `MovementPredictorTest.safeWalkIsSeen`: 40 gåture mod kanten af en 5x5-søjle, SafeWalk fejler
+1.252 af 3.040 dømte ticks (alle 32 gåture, der nåede en kant), ægte sneak (rapporteret) 0 af 1.868. Intet eget check.
+
+**Eagle** (trykker sneak automatisk ved kanten) laver bevægelse, en hånd også kan lave (ninja-bridge), så den er ikke en
+fysikfejl. Et timing-check (sneak starter netop i det tick, hvor spilleren ellers ville gå ud over kanten, og slippes
+lige efter blokken er sat) kræver legit-traces med ninja/speed-bridging og Eagle-traces for at sætte en grænse uden falske
+positiver. Ikke bygget endnu.

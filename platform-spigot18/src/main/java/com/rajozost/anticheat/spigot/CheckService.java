@@ -23,6 +23,8 @@ import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChec
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
 import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
+import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
+import com.rajozost.anticheat.core.check.refill.RefillChecks;
 import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.check.fastbow.FastBowChecks;
 import com.rajozost.anticheat.core.check.fasteat.FastEatChecks;
@@ -251,6 +253,7 @@ public final class CheckService implements ViolationSink {
             CheckType.INTERACT_A, CheckType.INTERACT_B, CheckType.INTERACT_C, CheckType.INTERACT_D,
             CheckType.CLIENT_A, CheckType.CLIENT_B, CheckType.CLIENT_C, CheckType.CLIENT_D,
             CheckType.NUKER_A, CheckType.CHESTSTEALER_A, CheckType.CHESTSTEALER_B,
+            CheckType.AUTOPOT_A, CheckType.AUTOPOT_B, CheckType.REFILL_A, CheckType.REFILL_B,
             CheckType.FASTEAT_A, CheckType.FASTBOW_A, CheckType.REGEN_A, CheckType.TOWER_A, CheckType.TICKBASE_A);
 
     void load() {
@@ -1088,6 +1091,16 @@ public final class CheckService implements ViolationSink {
         session.context().addWindowListener(chestStealer);
         session.context().addTransactionListener(chestStealer);
         session.context().addTickListener(chestStealer);
+        AutoPotChecks autoPot = new AutoPotChecks(this::config, sink);
+        session.setAutoPotChecks(autoPot);
+        session.context().addFlagListener(autoPot);
+        session.context().addPlaceListener(autoPot);
+        session.context().addDigListener(autoPot);
+        session.context().addTickListener(autoPot);
+        RefillChecks refill = new RefillChecks(this::config, sink);
+        session.setRefillChecks(refill);
+        session.context().addWindowListener(refill);
+        session.context().addTickListener(refill);
         // FastEat/FastBow/Regen: TimerA's proven extra ticks during eating, drawing or healing (the 1.8 server counts
         // all three per flying packet). Registered after TimerA, which marks the tick; O(1) per tick.
         FastEatChecks fastEat = new FastEatChecks(this::config, sink, timer);

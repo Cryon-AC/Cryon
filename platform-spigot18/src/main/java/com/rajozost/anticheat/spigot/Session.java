@@ -31,6 +31,8 @@ import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
 import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
+import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
+import com.rajozost.anticheat.core.check.refill.RefillChecks;
 import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.check.fastbow.FastBowChecks;
 import com.rajozost.anticheat.core.check.fasteat.FastEatChecks;
@@ -128,6 +130,8 @@ public final class Session {
     private volatile AutoFishChecks autoFishChecks;
     private volatile NukerChecks nukerChecks;
     private volatile ChestStealerChecks chestStealerChecks;
+    private volatile AutoPotChecks autoPotChecks;
+    private volatile RefillChecks refillChecks;
     private volatile FastEatChecks fastEatChecks;
     private volatile FastBowChecks fastBowChecks;
     private volatile RegenChecks regenChecks;
@@ -650,6 +654,24 @@ public final class Session {
 
     void setChestStealerChecks(ChestStealerChecks checks) {
         this.chestStealerChecks = checks;
+    }
+
+    /** AutoPotA/B on this connection, or null when the client is not a native 1.8 client. */
+    public AutoPotChecks autoPotChecks() {
+        return autoPotChecks;
+    }
+
+    void setAutoPotChecks(AutoPotChecks checks) {
+        this.autoPotChecks = checks;
+    }
+
+    /** RefillA/B on this connection, or null when the client is not a native 1.8 client. */
+    public RefillChecks refillChecks() {
+        return refillChecks;
+    }
+
+    void setRefillChecks(RefillChecks checks) {
+        this.refillChecks = checks;
     }
 
     /** FastEatA on this connection, or null when the client is not a native 1.8 client. */

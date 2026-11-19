@@ -232,6 +232,8 @@ public final class CheckMenu implements Listener {
                     new Tile("Interact", Material.TRAPPED_CHEST, 0, null),
                     new Tile("Nuker", Material.DIAMOND_PICKAXE, 0, null),
                     new Tile("ChestStealer", Material.CHEST, 0, null),
+                    new Tile("AutoPot", Material.POTION, 16421, null),
+                    new Tile("Refill", Material.HOPPER, 0, null),
                     new Tile("FastEat", Material.COOKED_BEEF, 0, null),
                     new Tile("FastBow", Material.BOW, 0, null),
                     new Tile("Regen", Material.GOLDEN_APPLE, 0, null),
@@ -1324,6 +1326,8 @@ public final class CheckMenu implements Listener {
         FAMILY_TEXT.put("WTap", "Sprint-reset efter slag, der er for hurtige og ens til en hånd (WTap/SprintReset-moduler).");
         FAMILY_TEXT.put("Nuker", "Graver mange blokke på én gang (Nuker).");
         FAMILY_TEXT.put("ChestStealer", "Tømmer kister hurtigere, end en hånd kan (ChestStealer).");
+        FAMILY_TEXT.put("AutoPot", "Smider potions eller spiser suppe automatisk midt i en kamp (AutoPot/AutoSoup).");
+        FAMILY_TEXT.put("Refill", "Fylder hotbaren fra inventory uden at åbne det eller hurtigere end en hånd kan (Refill).");
         FAMILY_TEXT.put("FastEat", "Spiser hurtigere ved at sende ekstra bevægelsespakker (timer under spisning).");
         FAMILY_TEXT.put("FastBow", "Spænder buen hurtigere ved at sende ekstra bevægelsespakker (timer under buen).");
         FAMILY_TEXT.put("Regen", "Regenererer hurtigere ved at sende ekstra bevægelsespakker (timer mens skadet).");
@@ -1407,6 +1411,10 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.NUKER_A, "Gravede to eller flere forskellige blokke i ét tick (vanilla: én).");
         CHECK_TEXT.put(CheckType.CHESTSTEALER_A, "Klikkede i en kiste højst et tick efter den åbnede, tre gange i træk.");
         CHECK_TEXT.put(CheckType.CHESTSTEALER_B, "Shift-klikkede fire eller flere forskellige felter i ét tick.");
+        CHECK_TEXT.put(CheckType.AUTOPOT_A, "Skiftede slot eller smed et item i samme tick som et slag eller en item-brug.");
+        CHECK_TEXT.put(CheckType.AUTOPOT_B, "Sigtet sprang væk for en item-brug og præcist tilbage, to gange.");
+        CHECK_TEXT.put(CheckType.REFILL_A, "Klikkede i sit inventory uden at have åbnet det.");
+        CHECK_TEXT.put(CheckType.REFILL_B, "Klikkede i inventory højst et tick efter det åbnede, tre gange i træk.");
         CHECK_TEXT.put(CheckType.FASTEAT_A, "Spiste med flere ticks, end realtiden tillader (TimerA under spisning).");
         CHECK_TEXT.put(CheckType.FASTBOW_A, "Spændte buen med flere ticks, end realtiden tillader (TimerA under buen).");
         CHECK_TEXT.put(CheckType.REGEN_A, "Fik et hjerte tilbage med ticks ud over realtid de sidste 80 ticks.");

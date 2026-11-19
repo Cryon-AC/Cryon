@@ -21,6 +21,8 @@ import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChec
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
 import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
+import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
+import com.rajozost.anticheat.core.check.refill.RefillChecks;
 import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.check.fastbow.FastBowChecks;
 import com.rajozost.anticheat.core.check.fasteat.FastEatChecks;
@@ -580,7 +582,8 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     || ScaffoldChecks.judges(type) || PhaseChecks.judges(type) || AutoFishChecks.judges(type)
                     || WTapChecks.judges(type) || BlockHitChecks.judges(type) || PredictionChecks.judges(type)
                     || InteractChecks.judges(type) || ClientChecks.judges(type) || NukerChecks.judges(type)
-                    || ChestStealerChecks.judges(type) || FastEatChecks.judges(type) || FastBowChecks.judges(type)
+                    || ChestStealerChecks.judges(type) || AutoPotChecks.judges(type) || RefillChecks.judges(type)
+                    || FastEatChecks.judges(type) || FastBowChecks.judges(type)
                     || RegenChecks.judges(type) || TowerChecks.judges(type) || TickBaseChecks.judges(type)) {
                 continue;
             }
@@ -883,6 +886,22 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     stealer.failures(CheckType.CHESTSTEALER_A), stealer.violations(CheckType.CHESTSTEALER_A),
                     stealer.burstTicksJudged(), stealer.failures(CheckType.CHESTSTEALER_B),
                     stealer.violations(CheckType.CHESTSTEALER_B)));
+        }
+        AutoPotChecks autoPot = session.autoPotChecks();
+        if (autoPot != null) {
+            sender.sendMessage(ChatColor.GRAY + String.format(" AutoPotA %d ticks, %d failed / %d flags;"
+                    + " AutoPotB %d uses, %d failed / %d flags (buffer %.2f)", autoPot.ticksJudged(),
+                    autoPot.failures(CheckType.AUTOPOT_A), autoPot.violations(CheckType.AUTOPOT_A),
+                    autoPot.usesJudged(), autoPot.failures(CheckType.AUTOPOT_B),
+                    autoPot.violations(CheckType.AUTOPOT_B), autoPot.buffer(CheckType.AUTOPOT_B)));
+        }
+        RefillChecks refill = session.refillChecks();
+        if (refill != null) {
+            sender.sendMessage(ChatColor.GRAY + String.format(" RefillA %d inventory clicks, %d failed / %d flags;"
+                    + " RefillB %d opens, %d failed / %d flags (buffer %.2f)", refill.clicksJudged(),
+                    refill.failures(CheckType.REFILL_A), refill.violations(CheckType.REFILL_A),
+                    refill.opensJudged(), refill.failures(CheckType.REFILL_B),
+                    refill.violations(CheckType.REFILL_B), refill.buffer(CheckType.REFILL_B)));
         }
         FastEatChecks fastEat = session.fastEatChecks();
         FastBowChecks fastBow = session.fastBowChecks();

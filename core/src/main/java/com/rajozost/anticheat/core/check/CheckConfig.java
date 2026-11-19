@@ -185,6 +185,14 @@ public final class CheckConfig {
     public static final CheckSettings CHESTSTEALER_A_SETTINGS = new CheckSettings(true, true, 2.5D, 1.0D, 0.0D);
     /** ChestStealerB: margin adds slots to the 4 that fail; a failure weighs 2, the second is confirmed. */
     public static final CheckSettings CHESTSTEALER_B_SETTINGS = new CheckSettings(true, true, 3.5D, 0.1D, 0.0D);
+    /** AutoPotA: a use and a slot change/drop in one tick is impossible for vanilla; a failure weighs 2, the second is confirmed. */
+    public static final CheckSettings AUTOPOT_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 0.0D);
+    /** AutoPotB: margin = degrees allowed between the return and the old rotation; a failure weighs 2, the second is confirmed. */
+    public static final CheckSettings AUTOPOT_B_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 2.0D);
+    /** RefillA: a click in the own inventory without opening it; a failure weighs 2, the second span is confirmed. */
+    public static final CheckSettings REFILL_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 0.0D);
+    /** RefillB: as ChestStealerA, the third fast first click in a row is confirmed. */
+    public static final CheckSettings REFILL_B_SETTINGS = new CheckSettings(true, true, 2.5D, 1.0D, 0.0D);
 
     /**
      * FastEatA, FastBowA, RegenA: a use or heal with TimerA-proven extra ticks weighs 2, a clean one removes
@@ -298,6 +306,14 @@ public final class CheckConfig {
                 return CHESTSTEALER_A_SETTINGS;
             case CHESTSTEALER_B:
                 return CHESTSTEALER_B_SETTINGS;
+            case AUTOPOT_A:
+                return AUTOPOT_A_SETTINGS;
+            case AUTOPOT_B:
+                return AUTOPOT_B_SETTINGS;
+            case REFILL_A:
+                return REFILL_A_SETTINGS;
+            case REFILL_B:
+                return REFILL_B_SETTINGS;
             case FASTEAT_A:
             case FASTBOW_A:
             case REGEN_A:

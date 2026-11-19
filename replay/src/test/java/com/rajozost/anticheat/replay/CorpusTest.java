@@ -16,6 +16,8 @@ import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChec
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
 import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
+import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
+import com.rajozost.anticheat.core.check.refill.RefillChecks;
 import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.check.fastbow.FastBowChecks;
 import com.rajozost.anticheat.core.check.fasteat.FastEatChecks;
@@ -201,6 +203,8 @@ class CorpusTest {
         AutoFishChecks autoFish = new AutoFishChecks(cfg, rate);
         NukerChecks nuker = new NukerChecks(cfg, rate);
         ChestStealerChecks stealer = new ChestStealerChecks(cfg, rate);
+        AutoPotChecks autoPot = new AutoPotChecks(cfg, rate);
+        RefillChecks refill = new RefillChecks(cfg, rate);
         FastEatChecks fastEat = new FastEatChecks(cfg, rate, timer);
         FastBowChecks fastBow = new FastBowChecks(cfg, rate, timer);
         RegenChecks regen = new RegenChecks(cfg, rate, timer);
@@ -294,6 +298,12 @@ class CorpusTest {
             ctx.addWindowListener(stealer);
             ctx.addTransactionListener(stealer);
             ctx.addTickListener(stealer);
+            ctx.addFlagListener(autoPot);
+            ctx.addPlaceListener(autoPot);
+            ctx.addDigListener(autoPot);
+            ctx.addTickListener(autoPot);
+            ctx.addWindowListener(refill);
+            ctx.addTickListener(refill);
             ctx.addItemUseListener(fastEat);
             ctx.addTickListener(fastEat);
             ctx.addItemUseListener(fastBow);
@@ -419,6 +429,12 @@ class CorpusTest {
             } else if (ChestStealerChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d windows, %d click ticks)", t.id(), stealer.failures(t),
                         stealer.violations(t), stealer.windowsJudged(), stealer.burstTicksJudged()));
+            } else if (AutoPotChecks.judges(t)) {
+                summary.append(String.format(" %s %d/%d (%d ticks, %d uses)", t.id(), autoPot.failures(t),
+                        autoPot.violations(t), autoPot.ticksJudged(), autoPot.usesJudged()));
+            } else if (RefillChecks.judges(t)) {
+                summary.append(String.format(" %s %d/%d (%d clicks, %d opens)", t.id(), refill.failures(t),
+                        refill.violations(t), refill.clicksJudged(), refill.opensJudged()));
             } else if (FastEatChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d eats)", t.id(), fastEat.failures(), fastEat.violations(),
                         fastEat.judged()));
@@ -492,6 +508,13 @@ class CorpusTest {
         assertEquals(0, nuker.failures(), "NukerA failed a trace");
         assertEquals(0, stealer.failures(CheckType.CHESTSTEALER_A), "ChestStealerA failed a trace");
         assertEquals(0, stealer.failures(CheckType.CHESTSTEALER_B), "ChestStealerB failed a trace");
+        assertEquals(0, autoPot.failures(CheckType.AUTOPOT_A), "AutoPotA failed a trace");
+        assertEquals(0, autoPot.failures(CheckType.AUTOPOT_B), "AutoPotB failed a trace");
+        assertEquals(0, refill.failures(CheckType.REFILL_A), "RefillA failed a trace");
+        if (!label.equals("cheat")) {
+            // The live PeterPleb cheater shift-clicks consecutive slots 50 ms after opening (refill-like), unconfirmed.
+            assertEquals(0, refill.failures(CheckType.REFILL_B), "RefillB failed a trace without a cheat client");
+        }
         assertEquals(0, tower.failures(), "TowerA failed a trace");
         assertEquals(0, tickBase.failures(), "TickBaseA failed a trace");
         if (!expected.contains("Timer")) {
@@ -550,6 +573,8 @@ class CorpusTest {
                         : AutoFishChecks.judges(t) ? autoFish.failures()
                         : NukerChecks.judges(t) ? nuker.failures()
                         : ChestStealerChecks.judges(t) ? stealer.failures(t)
+                        : AutoPotChecks.judges(t) ? autoPot.failures(t)
+                        : RefillChecks.judges(t) ? refill.failures(t)
                         : FastEatChecks.judges(t) ? fastEat.failures()
                         : FastBowChecks.judges(t) ? fastBow.failures()
                         : RegenChecks.judges(t) ? regen.failures()
@@ -595,6 +620,8 @@ class CorpusTest {
                         : AutoFishChecks.judges(t) ? autoFish.violations()
                         : NukerChecks.judges(t) ? nuker.violations()
                         : ChestStealerChecks.judges(t) ? stealer.violations(t)
+                        : AutoPotChecks.judges(t) ? autoPot.violations(t)
+                        : RefillChecks.judges(t) ? refill.violations(t)
                         : FastEatChecks.judges(t) ? fastEat.violations()
                         : FastBowChecks.judges(t) ? fastBow.violations()
                         : RegenChecks.judges(t) ? regen.violations()

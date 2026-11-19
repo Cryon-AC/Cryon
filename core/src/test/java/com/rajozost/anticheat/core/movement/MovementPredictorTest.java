@@ -372,4 +372,77 @@ class MovementPredictorTest {
             assertTrue(failed > 20, c + " failed " + failed);
         }
     }
+    /**
+     * SafeWalk: the client stops at block edges as if sneaking, at full walking speed, while it reports (and the
+     * server's C0B state says) it is not sneaking. Sneaking multiplies the input by 0.3, so the cheat is modelled as a
+     * sneaking client with the walk speed over 0.3. Every walk to an edge must leave PredictionA failures; the same
+     * walk with real sneak (reported) must pass.
+     */
+    @Test
+    void safeWalkIsSeen() {
+        long[] cheat = walkToEdges(true);
+        long[] legit = walkToEdges(false);
+        System.out.println("SafeWalk failed " + cheat[0] + " of " + cheat[1] + " judged ticks over " + cheat[2]
+                + " edge walks; legit sneak failed " + legit[0] + " of " + legit[1]);
+        assertEquals(0, legit[0], "a sneaking player at an edge failed");
+        assertTrue(cheat[0] >= cheat[2], "SafeWalk failed " + cheat[0] + " times over " + cheat[2] + " edge walks");
+    }
+
+    /** Failures, judged ticks and edge walks of a player walking from the middle of a 5x5 pillar to its edges. */
+    private static long[] walkToEdges(boolean safeWalk) {
+        PlayerPhysicsTest.World w = new PlayerPhysicsTest.World();
+        for (int x = -20; x <= 20; x++) {
+            for (int z = -20; z <= 20; z++) {
+                if (Math.abs(x) > 2 || Math.abs(z) > 2) {
+                    w.put(x, 63, z, 0, 0);
+                }
+            }
+        }
+        long failed = 0;
+        long judged = 0;
+        long walks = 0;
+        Random r = new Random(7);
+        for (int walk = 0; walk < 40; walk++) {
+            PlayerPhysics client = PlayerPhysicsTest.standing(0.5, 64, 0.5);
+            client.sneaking = true;
+            client.moveSpeed = safeWalk ? 0.1F / 0.3F : 0.1F;
+            MovementPredictor predictor = new MovementPredictor();
+            MovementPredictor.Tick t = new MovementPredictor.Tick();
+            float yaw = r.nextFloat() * 360F;
+            boolean reachedEdge = false;
+            for (int i = 0; i < 80; i++) {
+                double before = client.x * 31 + client.z;
+                client.yaw = yaw;
+                client.tick(w, 1, 0, false, false);
+                if (i > 5 && client.x * 31 + client.z == before) {
+                    reachedEdge = true;
+                }
+                t.unknown = false;
+                t.reset = false;
+                t.noJudge = client.uncertain;
+                t.exact = true;
+                t.x = client.x;
+                t.y = client.y;
+                t.z = client.z;
+                t.yaw = yaw;
+                t.onGround = client.onGround;
+                t.sprinting = false;
+                t.sneaking = !safeWalk;
+                t.itemUse = 0;
+                t.attacks = 0;
+                predictor.tick(w, t);
+                if (predictor.judged()) {
+                    judged++;
+                    if (predictor.offset() > predictor.tolerance()) {
+                        failed++;
+                    }
+                }
+                yaw += (float) (r.nextGaussian() * 2.0);
+            }
+            if (reachedEdge) {
+                walks++;
+            }
+        }
+        return new long[] {failed, judged, walks};
+    }
 }

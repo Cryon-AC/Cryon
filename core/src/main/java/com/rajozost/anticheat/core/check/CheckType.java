@@ -196,6 +196,14 @@ public enum CheckType {
     CHESTSTEALER_A("ChestStealer", "A", "clicked in a chest faster than a human reacts to it opening"),
     /** Shift-clicked 4+ different slots in one tick, not a shift double-click (ChestStealer). */
     CHESTSTEALER_B("ChestStealer", "B", "shift-clicked many slots in one tick"),
+    /** Slot change or drop after an item use or attack in the same tick (silent switch: AutoPot, AutoSoup). */
+    AUTOPOT_A("AutoPot", "A", "switched slot or dropped after using an item in the same tick"),
+    /** Rotation that jumps for the tick of an item use and returns to where it was (silent rotation). */
+    AUTOPOT_B("AutoPot", "B", "rotation jumped away for an item use and straight back"),
+    /** Click in the own inventory that was never opened (no C16). */
+    REFILL_A("Refill", "A", "clicked in the inventory without opening it"),
+    /** First click in the own inventory faster than a human reacts to it opening. */
+    REFILL_B("Refill", "B", "clicked in the inventory faster than a human reacts to it opening"),
     /** Ate or drank with ticks beyond real time; the 1.8 server counts eating per flying packet (FastEat). */
     FASTEAT_A("FastEat", "A", "ate with more ticks than real time allows"),
     /** Drew a bow with ticks beyond real time; the 1.8 server counts the draw per flying packet (FastBow). */

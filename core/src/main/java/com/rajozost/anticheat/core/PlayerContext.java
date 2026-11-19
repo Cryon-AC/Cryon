@@ -374,6 +374,10 @@ public final class PlayerContext implements ConnectionEvents {
 
         /** {@code C0D} from the client or {@code S2E} from the server: the window is gone. */
         void onWindowClose(PlayerContext player, boolean fromServer);
+
+        /** {@code C16} open inventory: the client opens its own inventory (window 0) in this tick. */
+        default void onOpenInventory(PlayerContext player, long nanos) {
+        }
     }
 
     public void addWindowListener(WindowListener listener) {
@@ -1026,6 +1030,9 @@ public final class PlayerContext implements ConnectionEvents {
             windowProven = true;
             windowProofAcked = latency.ackedSequence();
             windowProofsThisTick++;
+            for (WindowListener listener : windowListeners) {
+                listener.onOpenInventory(this, nanos);
+            }
         }
     }
 
