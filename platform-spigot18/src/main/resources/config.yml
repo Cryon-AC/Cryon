@@ -287,8 +287,8 @@ checks:
     ban-vl: 0
     ban-weight: 0
   BlinkG:       # Blink In: a transaction unanswered 0.5 s+ beyond the ping although the client's machine acknowledged it
-    enabled: true   # (empty TCP send queue), while the client keeps ticking. Linux and direct connections only (off behind
-    alerts: true    # BungeeCord/TCPShield). mitigate: drops hits while the hold lasts. New: no ban yet
+    enabled: true   # (empty TCP send queue), while the client keeps ticking. Linux only; behind BungeeCord/Velocity only with
+    alerts: true    # AntiCheat189-Proxy (blinkg-proxy below), never behind TCPShield. mitigate: drops hits. New: no ban yet
     threshold: 2.5
     decay: 0.002
     margin: 0.0
@@ -1028,6 +1028,14 @@ anti-esp:
   # With names: the tab list shows the real name. This makes the name spoof pointless (a cheat can read the tab
   # list, or look up the UUID), so leave it off unless the pseudonyms confuse your players.
   show-real-name-in-tab: false
+
+# BlinkG behind BungeeCord/Velocity (bungeecord: true in spigot.yml): the proxy owns the client's TCP connection, so
+# this server asks the proxy plugin AntiCheat189-Proxy whether the client's machine has acknowledged the held
+# packets. Paste the secret from the proxy's config.properties (plugins/AntiCheat189-Proxy/ on
+# BungeeCord, plugins/anticheat189-proxy/ on Velocity) here and restart. Empty:
+# BlinkG does not judge behind a proxy. Linux proxies only; not behind TCPShield/HAProxy. Read at startup.
+blinkg-proxy:
+  secret: ""
 
 history:
   # Every failed check is also kept per player (UUID) in plugins/AntiCheat189/history, so /ac lookup <player> and

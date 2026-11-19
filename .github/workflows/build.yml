@@ -25,4 +25,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.name.outputs.artifact }}
-          path: platform-spigot18/build/libs/*.jar
+          path: |
+            platform-spigot18/build/libs/*.jar
+            platform-proxy/build/libs/*.jar

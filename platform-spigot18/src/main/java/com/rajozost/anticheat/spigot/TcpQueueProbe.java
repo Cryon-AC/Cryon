@@ -3,6 +3,7 @@ package com.rajozost.anticheat.spigot;
 import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
+import com.rajozost.anticheat.proxyprobe.ProbeProtocol;
 import org.bukkit.Bukkit;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
@@ -26,7 +27,8 @@ import java.util.Map;
  * client's kernel). A real downlink outage keeps the queue full; a client that holds what it received (Blink In)
  * has acknowledged it.
  *
- * <p>Only for players connected directly: not with {@code bungeecord: true} in spigot.yml, not from a loopback
+ * <p>Only for players connected directly: not with {@code bungeecord: true} in spigot.yml (there
+ * {@link ProxyQueueProbe} asks the proxy instead, when {@code blinkg-proxy.secret} is set), not from a loopback
  * address, not when the game address differs from the socket's (IP forwarding by a proxy), and not when two players
  * share one socket address IP (a proxy without forwarding). A proxy acknowledges for the client, which would make lag
  * behind it look like Blink In.
@@ -43,6 +45,7 @@ final class TcpQueueProbe {
     private final SessionRegistry sessions;
     private final CheckService checks;
     private final boolean bungee;
+    private ProxyQueueProbe proxy;
     private BukkitTask sampler;
     private BukkitTask classifier;
     private volatile boolean broken;
@@ -66,14 +69,29 @@ final class TcpQueueProbe {
             return;
         }
         if (bungee) {
-            plugin.getLogger().info("BlinkG: bungeecord is on in spigot.yml, Blink In is not judged");
+            String secret = plugin.getConfig().getString("blinkg-proxy.secret", "");
+            if (ProbeProtocol.validSecret(secret)) {
+                proxy = new ProxyQueueProbe(plugin, sessions, checks, secret.trim());
+                proxy.start();
+            } else {
+                plugin.getLogger().info("BlinkG: bungeecord is on in spigot.yml and blinkg-proxy.secret is not set:"
+                        + " Blink In is not judged. Install AntiCheat189-Proxy on the proxy and copy its secret here.");
+            }
             return;
         }
         classifier = Bukkit.getScheduler().runTaskTimer(plugin, this::classify, 20L, CLASSIFY_NANOS / 50_000_000L);
         sampler = Bukkit.getScheduler().runTaskTimerAsynchronously(plugin, this::sample, 2L, 2L);
     }
 
+    /** The proxy probe, or null when this server does not ask a proxy. */
+    ProxyQueueProbe proxy() {
+        return proxy;
+    }
+
     void stop() {
+        if (proxy != null) {
+            proxy.stop();
+        }
         if (sampler != null) {
             sampler.cancel();
         }

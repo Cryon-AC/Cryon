@@ -22,9 +22,11 @@ import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPl
 import com.github.retrooper.packetevents.util.Vector3f;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerDigging;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerFlying;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPluginMessage;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientWindowConfirmation;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
+import com.rajozost.anticheat.proxyprobe.ProbeProtocol;
 
 /**
  * Client-to-server packets into the core. Registered at the lowest priority so it sees every packet the client sent,
@@ -36,6 +38,12 @@ final class InboundBridge implements PacketListener {
     private final SessionRegistry sessions;
 
     private final CheckService checks;
+    /** BlinkG behind a proxy: the proxy's answers arrive as plugin messages on this connection; null otherwise. */
+    private volatile ProxyQueueProbe proxyProbe;
+
+    void setProxyProbe(ProxyQueueProbe probe) {
+        this.proxyProbe = probe;
+    }
 
     InboundBridge(SessionRegistry sessions, CheckService checks) {
         this.sessions = sessions;
@@ -148,6 +156,16 @@ final class InboundBridge implements PacketListener {
                 Vector3f cursor = place.getCursorPosition();
                 sink.placeTarget(now, pos.getX(), pos.getY(), pos.getZ(), Math.round(cursor.getX() * 16.0F) & 0xFF,
                         Math.round(cursor.getY() * 16.0F) & 0xFF, Math.round(cursor.getZ() * 16.0F) & 0xFF);
+            }
+        } else if (type == PacketType.Play.Client.PLUGIN_MESSAGE) {
+            ProxyQueueProbe probe = proxyProbe;
+            if (probe != null) {
+                WrapperPlayClientPluginMessage message = new WrapperPlayClientPluginMessage(event);
+                if (ProbeProtocol.CHANNEL.equals(message.getChannelName())) {
+                    // The proxy's answer to BlinkG's question; the server has no use for it.
+                    event.setCancelled(true);
+                    probe.onMessage(session, message.getData());
+                }
             }
         } else if (type == PacketType.Play.Client.HELD_ITEM_CHANGE) {
             int slot = new WrapperPlayClientHeldItemChange(event).getSlot();

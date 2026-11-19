@@ -10,7 +10,8 @@ samt Anti-ESP.
 - Pakker: PacketEvents 2.14.0 (installeres som eget plugin, `depend: [packetevents]`).
 - Java: alt kompileres til Java 8-bytecode (`options.release = 8`); serveren kører Java 8. CI bygger med JDK 17.
 - Build: Gradle Kotlin DSL (`./gradlew build`). CI: `.github/workflows/build.yml` uploader jarren som artifact
-  `AntiCheat189-build<run>-<sha7>` (fil `AntiCheat189-0.1.0-build<run>-<sha7>.jar`; lokalt `0.1.0-SNAPSHOT`).
+  `AntiCheat189-build<run>-<sha7>` (fil `AntiCheat189-0.1.0-build<run>-<sha7>.jar`, plus proxy-pluginet
+  `AntiCheat189-Proxy-0.1.0-build<run>-<sha7>.jar`; lokalt `0.1.0-SNAPSHOT`).
   Versionen ses i startup-loggen (`Build: ...`), `/ac version` og menuen. Installationsvejledninger nævner den
   præcise fil.
 - Tests: JUnit 5. `CorpusTest` afspiller alle rigtige traces ved hvert build.
@@ -24,6 +25,8 @@ samt Anti-ESP.
 | `core/.../core/movement/` | 1.8.9-bevægelsesmotor: `PlayerPhysics` (ét tick), `BlockShapes` (kollisionsbokse), `MovementPredictor` (alle input, følger klienten). Bruges af PredictionA. |
 | `replay/` | Trace-format, writer, reader, `TraceReport`. Corpus: `replay/src/test/resources/corpus/` + `corpus.tsv`. |
 | `platform-spigot18/` | Bukkit-plugin: PacketEvents-bro, `/ac`-kommandoer, menu, `config.yml`. |
+| `proxy-protocol/` | BlinkG-proxyspørgsmålets wire-format og HMAC (`ProbeProtocol`), delt af backend og proxy. |
+| `platform-proxy/` | `AntiCheat189-Proxy`: ét jar til BungeeCord (Java 8) og Velocity (source set `velocity`, Java 11). Velocity-API'et ligger på repo.papermc.io, som kun CI når: lokalt bygges Velocity-delen kun med `-Pvelocity`. |
 | `docs/checks/` | Ét dokument pr. checkfamilie med målte resultater. |
 
 Nye checks: `core/src/main/java/com/rajozost/anticheat/core/check/<familie>/<Familie>Checks.java`, tests i

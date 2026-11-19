@@ -627,15 +627,31 @@ transaction cannot wait half a second while ticks keep coming. One failure per h
 Blink checks. `mitigate` drops the player's hits while a proven hold lasts (it aims at a world it stopped updating),
 and a confirmed violation cancels hits like the combat checks. No setback: Blink In does not move the player.
 
-**Only direct connections.** A proxy (BungeeCord, Velocity, TCPShield) acknowledges for the client, so lag behind it
-would look like Blink In. The platform does not sample when `settings.bungeecord` is on in spigot.yml, or for a socket
-from a loopback address, whose address differs from the game address (IP forwarding), or that shares its IP with
-another online player's socket. Not on Windows servers (no `/proc`).
+**Direct connections.** A proxy (BungeeCord, Velocity, TCPShield) acknowledges for the client, so the server's own
+queue says nothing about the client there. The platform does not read its own table when `settings.bungeecord` is
+on in spigot.yml, or for a socket from a loopback address, whose address differs from the game address (IP
+forwarding), or that shares its IP with another online player's socket. Not on Windows servers (no `/proc`).
+
+**Behind BungeeCord/Velocity (AntiCheat189-Proxy, 2026-11-18).** The proxy owns the client's socket, so it reads the
+queue. With `bungeecord: true` and `blinkg-proxy.secret` set, `ProxyQueueProbe` sends a question (plugin message
+`ac189:probe`, 10 bytes, `proxy-protocol/ProbeProtocol`) on the player's own connection every 100 ms while a
+transaction is unanswered for 400 ms or more, one in flight per player. It travels behind the transaction on the same
+TCP stream, so when the proxy reads it, the proxy has already forwarded the transaction to the client (BungeeCord and
+Velocity forward on the connection's event loop); the proxy waits 20 ms more for its own flush, reads `/proc/net/tcp`
+and `tcp6` once for every waiting question (row: the client's address, the listener's port, ESTABLISHED) and answers
+`acked` (tx_queue 0), `queued` or `unknown`, signed with HMAC-SHA256 over nonce, status and player UUID with the shared
+secret. `acked` calls `kernelAcked` at the time the question was *sent*, so the transaction's age is never overstated;
+the rest of BlinkG is unchanged (two proofs ≥150 ms apart, ≥500 ms beyond the floor, ticks coming). The proxy never
+forwards the channel: a client cannot answer for it, and could not sign. No answer to the first 50 questions (plugin
+missing) stops the asking until restart, with a warning; a wrong signature and only-`unknown` answers are logged once.
+Not behind TCPShield/HAProxy (the proxy's socket is the protection proxy's: no row matches, `unknown`), not for clients
+on the proxy's loopback (a local tunnel acknowledges for them).
 
 **Measured:** traces carry no kernel samples, so BlinkG is 0 on every trace by construction; the unit tests
 (`serverPacketsHeldAfterTheClientAcknowledgedThemFailBlinkG`, `downlinkLagFreezesAndShortHoldsAreNotBlinkG`) model
 both sides. It needs a live test. Known false-positive risks: a proxy the detection above misses (e.g. TCPShield
-without IP forwarding and only one player online); a client whose network thread is stuck for half a second while
+without IP forwarding and only one player online); behind a proxy, a transaction still in the proxy's own memory when
+it reads the table (not possible on its event loop; covered by the 20 ms wait and the second proof); a client whose network thread is stuck for half a second while
 the game runs (not seen).
 
 ## Lag audit (2026-11-18)

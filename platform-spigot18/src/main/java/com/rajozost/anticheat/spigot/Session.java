@@ -193,6 +193,11 @@ public final class Session {
         tcpKeys = keys;
     }
 
+    // BlinkG behind a proxy (ProxyQueueProbe): the question in flight. Network thread only.
+    long proxyNonce;
+    long proxySent;
+    boolean proxyOutstanding;
+
     public PlayerContext context() {
         return context;
     }

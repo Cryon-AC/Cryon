@@ -7,6 +7,7 @@ repositories {
 dependencies {
     "implementation"(project(":core"))
     "implementation"(project(":replay"))
+    "implementation"(project(":proxy-protocol"))
     // Non-transitive: its bungeecord-chat 1.8-SNAPSHOT dependency is no longer published, and nothing here uses it.
     "compileOnly"("org.spigotmc:spigot-api:1.8.8-R0.1-SNAPSHOT") { isTransitive = false }
     // Installed on the server as its own plugin (PacketEvents 2.14.0 supports 1.8.8 and Java 8).

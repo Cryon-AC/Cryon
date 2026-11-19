@@ -36,8 +36,9 @@ public final class AntiCheatPlugin extends JavaPlugin {
         // Before the packet listeners, so every new session gets its replay buffer.
         replays = new ReplayService(this, sessions, checks, new File(getDataFolder(), "replays"));
         replays.start();
+        InboundBridge inboundBridge = new InboundBridge(sessions, checks);
         inbound = PacketEvents.getAPI().getEventManager()
-                .registerListener(new InboundBridge(sessions, checks), PacketListenerPriority.LOWEST);
+                .registerListener(inboundBridge, PacketListenerPriority.LOWEST);
         outbound = PacketEvents.getAPI().getEventManager()
                 .registerListener(new OutboundBridge(sessions, new EspShield(sessions, checks, getLogger())),
                         PacketListenerPriority.MONITOR);
@@ -59,6 +60,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
         walls.start();
         tcpProbe = new TcpQueueProbe(this, sessions, checks);
         tcpProbe.start();
+        inboundBridge.setProxyProbe(tcpProbe.proxy());
 
         getServer().getPluginManager().registerEvents(new SwordBlockFix(checks), this);
         getServer().getPluginManager().registerEvents(new FishHooks(sessions), this);

@@ -1,0 +1,5 @@
+name: AntiCheat189-Proxy
+main: com.rajozost.anticheat.proxy.bungee.BungeeProbePlugin
+version: ${version}
+author: the owner
+description: Lets AntiCheat189's BlinkG judge Blink In behind BungeeCord (reads the proxy's TCP send queue to each client).
