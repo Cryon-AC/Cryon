@@ -258,4 +258,22 @@ class BlockSyncTest {
         sync.blockDug(3, 64, 5, 9, LATER, 8);
         assertEquals(WEB | BlockSync.OR_AIR, sync.clientState(3, 64, 5, WEB, 9, LATER + S, LATER + 1));
     }
+
+    @Test
+    void startedDigsAtAWebLeaveTheWeb() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        BlockSync.StartBreaks survival = state -> com.rajozost.anticheat.core.movement.BlockHardness
+                .mayBreakAtStart(state >> 4, -1);
+        // NoWeb that keeps starting digs at the web it stands in: still a web on the client.
+        sync.blockDug(3, 64, 5, false, 7, LATER, 2);
+        sync.blockDug(3, 64, 5, false, 7, LATER + 1, 2);
+        assertEquals(WEB, sync.clientState(3, 64, 5, WEB, survival, 7, LATER + S, LATER + 2));
+        // Tall grass breaks at the start.
+        sync.blockDug(4, 64, 5, false, 7, LATER, 2);
+        assertEquals(31 << 4 | 1 | BlockSync.OR_AIR,
+                sync.clientState(4, 64, 5, 31 << 4 | 1, survival, 7, LATER + S, LATER + 2));
+        // Finished: broken whatever the block.
+        sync.blockDug(3, 64, 5, true, 7, LATER + 2, 2);
+        assertEquals(WEB | BlockSync.OR_AIR, sync.clientState(3, 64, 5, WEB, survival, 7, LATER + S, LATER + 3));
+    }
 }

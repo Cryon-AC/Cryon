@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.check.wall.BlockSync;
+import com.rajozost.anticheat.core.movement.BlockHardness;
 import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
 import org.bukkit.Location;
@@ -11,6 +12,8 @@ import org.bukkit.entity.Boat;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Minecart;
 import org.bukkit.entity.Player;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
 
 /**
  * The server's blocks for PredictionA, main thread only: {@code id << 4 | data}, or {@link #UNKNOWN} where the chunk is
@@ -19,7 +22,7 @@ import org.bukkit.entity.Player;
  * tick in a window around the player ({@link #WINDOW}), without allocating, and only blocks whose shape depends on
  * their data cost a {@code getBlockAt}.
  */
-final class BukkitPredictionWorld implements PredictionWorld {
+final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBreaks {
 
     /** Window half-size around the player (cells): the moves of one tick reach at most about two blocks. */
     private static final int WINDOW = 4;
@@ -38,6 +41,8 @@ final class BukkitPredictionWorld implements PredictionWorld {
     private java.util.UUID self;
     /** A cell of this generation was not simply the world's state: it may depend on the tick's time (a dig). */
     private boolean timeDependent;
+    /** Haste amplifier now (-1 none), read once per drain when a dug block needs it; {@code Integer.MIN_VALUE} unread. */
+    private int haste = Integer.MIN_VALUE;
     private int ox;
     private int oy;
     private int oz;
@@ -67,6 +72,7 @@ final class BukkitPredictionWorld implements PredictionWorld {
         oz = floor(l.getZ()) - WINDOW;
         generation++;
         timeDependent = false;
+        haste = Integer.MIN_VALUE;
         aloneKnown = false;
     }
 
@@ -158,11 +164,26 @@ final class BukkitPredictionWorld implements PredictionWorld {
         int id = world.getBlockTypeIdAt(x, y, z);
         int state = BlockShapes.dataMatters(id) ? id << 4 | (world.getBlockAt(x, y, z).getData() & 0xF) : id << 4;
         // The world's state, air or both while only this player's digging changed it (BlockSync.clientState).
-        int client = sync.clientState(x, y, z, state, acked, now, tickNanos);
+        int client = sync.clientState(x, y, z, state, this, acked, now, tickNanos);
         if (client != state) {
             timeDependent = true;
         }
         return client < 0 ? UNKNOWN : client;
+    }
+
+    /** {@link BlockHardness#mayBreakAtStart} with the player's Haste (read once per drain, only for a dug block). */
+    @Override
+    public boolean mayBreakAtStart(int state) {
+        int id = state >> 4;
+        if (haste == Integer.MIN_VALUE) {
+            haste = -1;
+            for (PotionEffect e : player.getActivePotionEffects()) {
+                if (PotionEffectType.FAST_DIGGING.equals(e.getType())) {
+                    haste = Math.max(haste, e.getAmplifier());
+                }
+            }
+        }
+        return BlockHardness.mayBreakAtStart(id, haste);
     }
 
     private static int floor(double v) {

@@ -74,6 +74,8 @@ public final class BlockSync {
     /** A non-air state was sent ({@link #SENT_STATE}); with {@link #SENT_MIXED} more than one. */
     private static final long SENT_SOLID = 4;
     private static final long SENT_MIXED = 8;
+    /** A dig finished ({@code C07} finish): the client broke the block, whatever it is. */
+    private static final long BROKE = 16;
 
     /** A full chunk (ground-up with sections) was written: the client replaces whatever it had there. */
     public synchronized void chunkLoaded(int chunkX, int chunkZ, long sequence, long nanos) {
@@ -125,12 +127,24 @@ public final class BlockSync {
      * block since it was last settled, {@link #clientState} still knows the two states the client can hold.
      */
     public synchronized void blockDug(int x, int y, int z, long sequence, long nanos, long ackedNow) {
+        blockDug(x, y, z, true, sequence, nanos, ackedNow);
+    }
+
+    /**
+     * As {@link #blockDug(int, int, int, long, long, long)}; {@code finished} for a {@code C07} finish (the client
+     * broke the block), false for a start or cancel (it broke it only if it breaks at once, see {@link #clientState}).
+     */
+    public synchronized void blockDug(int x, int y, int z, boolean finished, long sequence, long nanos,
+            long ackedNow) {
         long[] b = blocks.get(blockKey(x, y, z));
         boolean fresh = b == null || settled(b, ackedNow, nanos);
         b = mark(x, y, z, sequence, nanos, ackedNow);
         if (fresh) {
             b[FLAGS] = DIG_ONLY;
             b[FIRST_DIG] = nanos;
+        }
+        if (finished) {
+            b[FLAGS] |= BROKE;
         }
     }
 
@@ -277,10 +291,27 @@ public final class BlockSync {
      * <li>world air, nothing else sent: air from the first dig on (the client predicts the break; the server let it
      * through), not known before it (the block it broke is gone);</li>
      * <li>world not air, no air sent and nothing else sent: before the first dig the world's state, from it on the
-     * world's state {@link #OR_AIR} (broken on the client and maybe not yet restored, the WorldGuard cobweb).</li>
+     * world's state {@link #OR_AIR} (broken on the client and maybe not yet restored, the WorldGuard cobweb); but only
+     * the world's state if no dig finished and the block cannot break at the start ({@code startBreaks} false: a
+     * cobweb never does in survival, so a NoWeb that keeps starting digs at it is still judged in it).</li>
      * </ul>
      */
     public synchronized int clientState(int x, int y, int z, int world, long ackedSequence, long now, long tickNanos) {
+        return clientState(x, y, z, world, null, ackedSequence, now, tickNanos);
+    }
+
+    /** Whether a {@code C07} start may break a block at once on this client. */
+    public interface StartBreaks {
+        /** {@code state} as {@code id << 4 | data}, not air. */
+        boolean mayBreakAtStart(int state);
+    }
+
+    /**
+     * As {@link #clientState(int, int, int, int, long, long, long)}; {@code startBreaks} is asked only for a block
+     * dug but not finished (null: every block may break at the start).
+     */
+    public synchronized int clientState(int x, int y, int z, int world, StartBreaks startBreaks, long ackedSequence,
+            long now, long tickNanos) {
         long[] c = chunks.get(chunkKey(x >> 4, z >> 4));
         if (c == null || c[0] >= ackedSequence || now - c[1] < WINDOW_NANOS) {
             return -1;
@@ -310,6 +341,10 @@ public final class BlockSync {
         if (!afterDig) {
             // A restore sent before the tick may have replaced another state the client held: only sure if none was.
             return (flags & SENT_SOLID) == 0 ? world : -1;
+        }
+        if ((flags & BROKE) == 0 && startBreaks != null && !startBreaks.mayBreakAtStart(world)) {
+            // Only starts and cancels: the client still holds the block (a restore sent the same state back).
+            return world;
         }
         return world | OR_AIR;
     }

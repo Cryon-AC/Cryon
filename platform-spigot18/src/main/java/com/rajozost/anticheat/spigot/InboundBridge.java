@@ -248,6 +248,7 @@ final class InboundBridge implements PacketListener {
                 // standing in it, then restored).
                 Vector3i p = dig.getBlockPosition();
                 session.blockSync().blockDug(p.getX(), p.getY(), p.getZ(),
+                        action == DiggingAction.FINISHED_DIGGING,
                         session.context().latency().sentSequence(), now, session.context().latency().ackedSequence());
             }
         }

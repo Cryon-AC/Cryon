@@ -169,8 +169,12 @@ also explained a 1.8.9 detail live data showed at once: the air acceleration use
   `S2F` replaces the stack. The two eat-jump-drop traces failed 5 and 9 ticks (0.0039-0.028 blocks), now 0.
 - Blocks the client predicts itself by clicking (placing under its feet, doors, buckets) are unknown until settled:
   not judged, not a false flag. A cheat could keep sending clicks at the blocks around it to keep them unsettled.
-  Digs no longer hide anything but air: a NoWeb that keeps digging the web it stands in moves as if it had broken it,
-  which the dual state accepts (the server cannot tell from `C07` start alone whether the block breaks at once).
+  Digs no longer hide anything but air, and a `C07` start only counts as a break if the block can break at once
+  (`BlockHardness`: hardness from the 1.8.9 client, the best tool there is (golden, Efficiency V, 38) and the
+  player's Haste; relative hardness of at least 1, `PlayerControllerMP.clickBlock`). A cobweb never breaks at the
+  start in survival, so a NoWeb that keeps starting digs at the web it stands in is judged in the web until a
+  finish (from 2026-11-19, third PR). A Haste the server just removed while the client still had it is not
+  covered (a dig in that window could break stone at once on the client).
 - A plugin that changes blocks without a Bukkit event in the same server tick, before the anticheat's task runs, can
   have the world ahead of the client for that tick (doors opened by other plugins, WorldEdit).
 - Measured on real block traces only on flat ground, walls, a ceiling and eating (9 traces). Water, lava, ladders,
