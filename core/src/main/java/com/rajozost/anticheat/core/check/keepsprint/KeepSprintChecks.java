@@ -11,12 +11,10 @@ import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
-import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.geometry.VanillaMath;
 
 import java.util.ArrayDeque;
 import java.util.UUID;
-import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
@@ -106,11 +104,6 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
     static final double HALF_WIDTH = 0.3D;
     static final double PLAYER_HEIGHT = 1.8D;
     static final double INSET = 0.001D;
-    /**
-     * {@code EntityLivingBase.collideWithNearbyEntities} pushes players apart (up to 0.05 per axis, added after the
-     * move's friction) when their boxes, one grown by 0.2, overlap: centres closer than 0.8 on both axes.
-     */
-    static final double PUSH_REACH = 0.8D + 0.05D;
     /** Magnitude (blocks) at which a failure gets the full weight of 2. */
     static final double FULL_WEIGHT_AT = 0.1D;
 
@@ -154,15 +147,8 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
     private long ppAcked;
     private long prevTeleportAnswers;
     private boolean prevUsable;
-    private boolean prevCrowded;
     /** The previous move followed from the one before it without a block or push in the way. */
     private boolean prevFree;
-    private double crowdX;
-    private double crowdY;
-    private double crowdZ;
-    private double crowdSlack;
-    private boolean crowdFound;
-    private final Consumer<TrackedPlayer> crowdTest = this::testCrowd;
     private double ppX;
     private double ppY;
     private double ppZ;
@@ -354,12 +340,6 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
             motionHold--;
         }
 
-        boolean crowded = crowded(player, self);
-        if (prevCrowded) {
-            // A push after the previous move is part of this move.
-            unclear = true;
-        }
-        prevCrowded = crowded;
         if (usable && prevUsable && hits == 0 && !unclear) {
             observeSpeed(self);
         }
@@ -394,29 +374,6 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
         ppAcked = prevAcked;
         prevAcked = acked;
         prevTeleportAnswers = player.teleportAnswers();
-    }
-
-    /** True if some player the client may show stands close enough to push this one after this tick's move. */
-    private boolean crowded(PlayerContext player, SelfState self) {
-        if (!self.hasPosition()) {
-            return false;
-        }
-        crowdX = self.x();
-        crowdY = self.y();
-        crowdZ = self.z();
-        crowdSlack = self.positionExact() ? 0.0D : SelfState.OMITTED_POSITION_RADIUS;
-        crowdFound = false;
-        player.entities().forEach(crowdTest);
-        return crowdFound;
-    }
-
-    private void testCrowd(TrackedPlayer p) {
-        for (int i = 0; i < p.branchCount() && !crowdFound; i++) {
-            double r = p.branchRadius(i) + crowdSlack;
-            crowdFound = Math.abs(p.branchX(i) - crowdX) < PUSH_REACH + r
-                    && Math.abs(p.branchZ(i) - crowdZ) < PUSH_REACH + r
-                    && Math.abs(p.branchY(i) - crowdY) < PLAYER_HEIGHT + r;
-        }
     }
 
     /**

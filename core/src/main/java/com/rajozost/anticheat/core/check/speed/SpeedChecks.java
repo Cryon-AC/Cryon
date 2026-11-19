@@ -9,12 +9,10 @@ import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
-import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.geometry.VanillaMath;
 
 import java.util.ArrayDeque;
 import java.util.UUID;
-import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
@@ -103,8 +101,6 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
     static final double HALF_WIDTH = 0.3D;
     static final double PLAYER_HEIGHT = 1.8D;
     static final double INSET = 0.001D;
-    /** Players push each other (up to 0.05 per axis) when their centres are closer than 0.8 on both axes. */
-    static final double PUSH_REACH = 0.8D + 0.05D;
     /** Excess (blocks) at which a failure gets the full weight of 2. */
     static final double FULL_WEIGHT_AT = 0.05D;
 
@@ -127,7 +123,6 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
     private boolean prevExact;
     private boolean prevOnGround;
     private boolean prevUsable;
-    private boolean prevCrowded;
     private long prevTeleportAnswers;
     private double ppX;
     private double ppZ;
@@ -135,11 +130,6 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
     private boolean ppExact;
     private boolean ppOnGround;
 
-    private double crowdX;
-    private double crowdY;
-    private double crowdZ;
-    private boolean crowdFound;
-    private final Consumer<TrackedPlayer> crowdTest = this::testCrowd;
 
     // Main thread.
     private final ArrayDeque<Judgement> queue = new ArrayDeque<>();
@@ -226,12 +216,8 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         if (teleportHold > 0) {
             teleportHold--;
         }
-        boolean crowded = crowded(player, self);
-        // A push after the previous move is part of this move.
-        boolean pushed = prevCrowded;
-        prevCrowded = crowded;
 
-        if (usable && prevUsable && !pushed && ppExact && prevExact && self.positionExact()) {
+        if (usable && prevUsable && ppExact && prevExact && self.positionExact()) {
             judge(player, self, acked);
         }
 
@@ -253,29 +239,6 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         prevOnGround = self.onGround();
         prevTeleportAnswers = player.teleportAnswers();
         prevWalking = self.sprintKnown() && !self.sprinting();
-    }
-
-    /** True if some player the client may show stands close enough to push this one after this tick's move. */
-    private boolean crowded(PlayerContext player, SelfState self) {
-        if (!self.hasPosition()) {
-            return false;
-        }
-        crowdX = self.x();
-        crowdY = self.y();
-        crowdZ = self.z();
-        crowdFound = false;
-        player.entities().forEach(crowdTest);
-        return crowdFound;
-    }
-
-    private void testCrowd(TrackedPlayer p) {
-        double slack = SelfState.OMITTED_POSITION_RADIUS;
-        for (int i = 0; i < p.branchCount() && !crowdFound; i++) {
-            double r = p.branchRadius(i) + slack;
-            crowdFound = Math.abs(p.branchX(i) - crowdX) < PUSH_REACH + r
-                    && Math.abs(p.branchZ(i) - crowdZ) < PUSH_REACH + r
-                    && Math.abs(p.branchY(i) - crowdY) < PLAYER_HEIGHT + r;
-        }
     }
 
     /** Ground speed relative to no effect, from the Speed effects the client may have applied. */

@@ -31,9 +31,9 @@ public interface MotionView {
     }
 
     /**
-     * True if no entity other than a player (tracked by the checks themselves) can push a player moving in this box:
-     * mobs, armor stands, boats and minecarts ({@code EntityLivingBase.collideWithNearbyEntities}). When in doubt,
-     * false.
+     * True if no boat or minecart (the only entities with a collision box the 1.8.9 client collides with) is near a
+     * player moving in this box. Players and mobs never push the client's own player: {@code
+     * collideWithNearbyEntities} runs only on the server. When in doubt, false.
      */
     default boolean alone(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
         return true;

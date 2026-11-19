@@ -70,8 +70,8 @@ transaction written before the flag packet until it answered 3 more before its p
   ceilings).
 - Sneaking on the ground, creative, spectator, riding, pending teleports, Weakness, a velocity or explosion applied in
   this or the previous tick.
-- Another player within push range after the previous move (`collideWithNearbyEntities`, centres closer than 0.85 on
-  both axes).
+- (Not excluded: players and mobs close by. The 1.8.9 client never pushes its own player away from them,
+  `collideWithNearbyEntities` runs only on the server, so close combat is judged since 2026-11-19.)
 - Previous move times friction under 0.1 blocks (not enough motion to tell 0.6 from 1.0).
 - Attacks after a `C0B` in the same tick (KillAuraA's order) or on players not yet shown on the client.
 - Death: from the transaction before `S19` status 3 / `S06` health 0 until one after the respawn (input blocked,

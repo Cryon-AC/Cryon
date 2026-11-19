@@ -74,8 +74,9 @@ judged on the server. Threshold 4, decay 0.05, margin 0.
 Velocity and explosions (that tick and the next); teleports and the 3 ticks after (the client keeps the motion it
 had before an ender pearl and may stand partly inside the block it landed against); riding; creative and spectator; flight allowed; liquids
 , moving pistons, soul sand (x0.4 after the move) and cobweb in the box around the moves; ice, packed ice and slime
-under the feet; a player close enough to push (0.8 + 0.05); a mob, armor stand, boat or minecart within 1.2 of the box
-(`MotionView.alone`); a solid block at feet + 0.5 or + 1.5 at any of the four `pushOutOfBlocks` points (the client
+under the feet; a boat or minecart within 1.2 of the box (`MotionView.alone`; players and mobs never push the
+1.8.9 client's own player, `collideWithNearbyEntities` runs only on the server, so close combat is judged since
+2026-11-19); a solid block at feet + 0.5 or + 1.5 at any of the four `pushOutOfBlocks` points (the client
 sets 0.1 motion out of a normal cube);
 positions the client did not send (moved less than 0.03); unknown own entity id (velocity unknown, older traces);
 blocks the client was sent that the world does not hold (`BlockSync` ghosts: a combat-tag glass wall sent with

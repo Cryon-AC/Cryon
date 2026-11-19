@@ -10,11 +10,9 @@ import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
-import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 
 import java.util.ArrayDeque;
 import java.util.UUID;
-import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
@@ -88,8 +86,6 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
     static final double HALF_WIDTH = 0.3D;
     static final double PLAYER_HEIGHT = 1.8D;
     static final double INSET = 0.001D;
-    /** Players push each other (up to 0.05 per axis) when their centres are closer than 0.8 on both axes. */
-    static final double PUSH_REACH = 0.8D + 0.05D;
     /** Excess (blocks) at which a failure gets the full weight of 2. */
     static final double FULL_WEIGHT_AT = 0.05D;
 
@@ -117,7 +113,6 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
     private boolean prevExact;
     private boolean prevOnGround;
     private boolean prevUsable;
-    private boolean prevCrowded;
     private long prevTeleportAnswers;
     private double ppX;
     private double ppZ;
@@ -125,12 +120,6 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
     private boolean ppExact;
     private boolean ppOnGround;
 
-    private double crowdX;
-    private double crowdY;
-    private double crowdZ;
-    private double crowdSlack;
-    private boolean crowdFound;
-    private final Consumer<TrackedPlayer> crowdTest = this::testCrowd;
 
     /** The last tick's judgement, queued when the next flying packet shows no slot change came before it. */
     private Judgement pending;
@@ -286,16 +275,12 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
         if (motionHold > 0) {
             motionHold--;
         }
-        boolean crowded = crowded(player, self);
-        // A push after the previous move is part of this move.
-        boolean pushed = prevCrowded;
-        prevCrowded = crowded;
 
         boolean using = surelyUsing(acked);
         if (using) {
             usingTicks++;
         }
-        if (usable && prevUsable && !pushed) {
+        if (usable && prevUsable) {
             if (using) {
                 judge(player, self, acked);
             } else if (useKind == ConnectionEvents.USE_NONE) {
@@ -320,29 +305,6 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
         prevExact = self.positionExact();
         prevOnGround = self.onGround();
         prevTeleportAnswers = player.teleportAnswers();
-    }
-
-    /** True if some player the client may show stands close enough to push this one after this tick's move. */
-    private boolean crowded(PlayerContext player, SelfState self) {
-        if (!self.hasPosition()) {
-            return false;
-        }
-        crowdX = self.x();
-        crowdY = self.y();
-        crowdZ = self.z();
-        crowdSlack = self.positionExact() ? 0.0D : SelfState.OMITTED_POSITION_RADIUS;
-        crowdFound = false;
-        player.entities().forEach(crowdTest);
-        return crowdFound;
-    }
-
-    private void testCrowd(TrackedPlayer p) {
-        for (int i = 0; i < p.branchCount() && !crowdFound; i++) {
-            double r = p.branchRadius(i) + crowdSlack;
-            crowdFound = Math.abs(p.branchX(i) - crowdX) < PUSH_REACH + r
-                    && Math.abs(p.branchZ(i) - crowdZ) < PUSH_REACH + r
-                    && Math.abs(p.branchY(i) - crowdY) < PLAYER_HEIGHT + r;
-        }
     }
 
     /**

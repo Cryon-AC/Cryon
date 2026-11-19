@@ -7,7 +7,6 @@ import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.entity.Boat;
 import org.bukkit.entity.Entity;
-import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Minecart;
 import org.bukkit.entity.Player;
 
@@ -190,10 +189,9 @@ final class BukkitMotionView implements MotionView {
         }
         Location centre = new Location(world, (minX + maxX) / 2.0D, (minY + maxY) / 2.0D, (minZ + maxZ) / 2.0D);
         for (Entity e : world.getNearbyEntities(centre, hx, hy, hz)) {
-            if (e instanceof Player) {
-                continue;
-            }
-            if (e instanceof LivingEntity || e instanceof Boat || e instanceof Minecart) {
+            // Only boats and minecarts have collision boxes the 1.8.9 client collides with (getCollisionBox); players
+            // and mobs never push the client's own player (collideWithNearbyEntities runs only on the server).
+            if (e instanceof Boat || e instanceof Minecart) {
                 return false;
             }
         }

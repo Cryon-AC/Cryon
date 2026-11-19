@@ -60,8 +60,11 @@ Trace records (from this build): `traceItemUse` (42) right before each `C08` ite
 ## What is not judged
 
 Walls, ice, slime, liquids, ladders and webs around the moves; velocity and explosions (that tick and the next);
-teleports; riding; creative and spectator; an open window (InventoryWalkA's case); a player close enough to push;
+teleports; riding; creative and spectator; an open window (InventoryWalkA's case);
 unknown own entity id (velocity unknown); the death: from the transaction before `S19` status 3 / `S06` health 0 until one after the respawn (`EntityPlayer.onDeath` sets the motion to 0.1 up and 0.1 sideways, input is blocked, the box is 0.2).
+
+Players and mobs close by do not count: the 1.8.9 client never pushes its own player away from them
+(`collideWithNearbyEntities` runs only on the server), so close combat is judged since 2026-11-19.
 
 ## Counted, not judged
 
