@@ -1,0 +1,292 @@
+package com.rajozost.anticheat.core.check.crasher;
+
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckSettings;
+import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.SubCheck;
+import com.rajozost.anticheat.core.check.ViolationSink;
+
+import java.util.function.Supplier;
+
+/**
+ * CrasherA-D: packets that only exist to lag or crash the server. Each method answers whether the packet failed, so
+ * the platform can drop it before the server handles it (per-check {@code mitigate}). See
+ * {@code docs/checks/crasher.md}.
+ *
+ * <ul>
+ *   <li><b>CrasherA</b> (flood): every client packet takes a token from a bucket of {@value #FLOOD_BURST} that refills
+ *       at {@value #FLOOD_RATE} per second (+ {@code margin}). A 1.8.9 client sends at most ~150 a second (traces: legit
+ *       maximum 148 in any second); after a stall of its uplink it delivers what it held at once, which the burst
+ *       covers up to a ~30 s stall (the server's read timeout). A packet with no token fails.</li>
+ *   <li><b>CrasherB</b> (window click): a mode, button or slot {@code GuiContainer} never sends. Modes 0/1/4 use
+ *       buttons 0-1, mode 2 a hotbar index 0-8, mode 5 the drag stages 0-2/4-6/8-10, mode 6 button 0; mode 3 (pick
+ *       block) any mouse button 0-15. Slots are 0-89 (a double chest with the inventory) or -999 outside the window
+ *       (modes 0, 4 and 5 only). An out-of-range button in mode 2 throws on the 1.8.8 main thread, which is how click
+ *       crashers lag it. Not judged in creative (the creative inventory clicks on its own terms). Exact.</li>
+ *   <li><b>CrasherC</b> (books, signs, plugin messages): book edits ({@code MC|BEdit}/{@code MC|BSign}) and sign
+ *       updates are sent once per closed editor, which needs a right click (4 ticks apart): more than
+ *       {@value #EDIT_BURST} in a burst refilling {@value #EDIT_RATE} a second fail; other plugin messages refill
+ *       {@value #PAYLOAD_RATE} a second from {@value #PAYLOAD_BURST} (anvil renames send one per key). A book with more
+ *       than 50 pages, a page over 256 characters or a title over 16 also fails ({@code GuiScreenBook} limits).</li>
+ *   <li><b>CrasherD</b> (numbers): a position or rotation that is NaN or infinite, or a position beyond the world
+ *       border's 30,000,000 blocks (y beyond +-{@value #MAX_Y}). Exact.</li>
+ * </ul>
+ * A failure weighs 2 (threshold 2.5: the second is confirmed); a flood reports at most once a second with the number of
+ * packets that failed in it, so a crasher cannot flood the alert log either. O(1) per packet, no allocation unless
+ * it reports.
+ */
+public final class CrasherChecks {
+
+    static final double FLOOD_RATE = 200.0D;
+    static final double FLOOD_BURST = 2000.0D;
+    static final double EDIT_RATE = 5.0D;
+    static final double EDIT_BURST = 6.0D;
+    static final double PAYLOAD_RATE = 20.0D;
+    static final double PAYLOAD_BURST = 64.0D;
+    static final int MAX_PAGES = 50;
+    static final int MAX_PAGE_LENGTH = 256;
+    static final int MAX_TITLE_LENGTH = 16;
+    static final double MAX_XZ = 3.0E7D;
+    static final double MAX_Y = 1.0E6D;
+    static final int MAX_SLOT = 89;
+
+    public static final int PAYLOAD_OTHER = 0;
+    public static final int PAYLOAD_BOOK = 1;
+    public static final int PAYLOAD_SIGN = 2;
+
+    private static final long SECOND = 1_000_000_000L;
+
+    private final Supplier<CheckConfig> config;
+    private final ViolationSink sink;
+    private final SubCheck flood = new SubCheck(CheckType.CRASHER_A);
+    private final SubCheck click = new SubCheck(CheckType.CRASHER_B);
+    private final SubCheck payload = new SubCheck(CheckType.CRASHER_C);
+    private final SubCheck numbers = new SubCheck(CheckType.CRASHER_D);
+
+    private final Bucket packets = new Bucket(FLOOD_BURST);
+    private final Bucket edits = new Bucket(EDIT_BURST);
+    private final Bucket payloads = new Bucket(PAYLOAD_BURST);
+
+    private long packetCount;
+    private long clicksJudged;
+    private long payloadsJudged;
+    private long droppedFlood;
+    private long droppedOther;
+
+    public CrasherChecks(Supplier<CheckConfig> config, ViolationSink sink) {
+        this.config = config;
+        this.sink = sink;
+    }
+
+    /** CrasherA: one client packet arrived. True if it failed (no token left). */
+    public boolean onPacket(PlayerContext player, long nanos) {
+        packetCount++;
+        CheckSettings s = config.get().get(CheckType.CRASHER_A);
+        if (!s.enabled) {
+            return false;
+        }
+        if (packets.take(nanos, FLOOD_RATE + s.margin)) {
+            return false;
+        }
+        droppedFlood++;
+        if (packets.report(nanos)) {
+            flood.fail(player, s, sink, SubCheck.FULL_WEIGHT_AT, String.format(
+                    "more than %.0f packets a second beyond a burst of %.0f (%d failed in the last second)",
+                    FLOOD_RATE + s.margin, FLOOD_BURST, packets.takeFailed()));
+        }
+        return true;
+    }
+
+    /** CrasherB: a window click; {@code mode} is the 1.8 mode (0-6), anything else is invalid. */
+    public boolean onWindowClick(PlayerContext player, int slot, int button, int mode, boolean creative) {
+        CheckSettings s = config.get().get(CheckType.CRASHER_B);
+        if (!s.enabled || creative) {
+            return false;
+        }
+        clicksJudged++;
+        if (validClick(slot, button, mode)) {
+            click.pass(s);
+            return false;
+        }
+        droppedOther++;
+        click.fail(player, s, sink, SubCheck.FULL_WEIGHT_AT, "window click mode " + mode + ", button " + button
+                + ", slot " + slot + " (the 1.8.9 client never sends it)");
+        return true;
+    }
+
+    static boolean validClick(int slot, int button, int mode) {
+        boolean outside = slot == -999;
+        if (!outside && (slot < 0 || slot > MAX_SLOT)) {
+            return false;
+        }
+        switch (mode) {
+            case 0:
+            case 4:
+                return button == 0 || button == 1;
+            case 1:
+                return !outside && (button == 0 || button == 1);
+            case 2:
+                return !outside && button >= 0 && button <= 8;
+            case 3:
+                return !outside && button >= 0 && button <= 15;
+            case 5:
+                return button >= 0 && button <= 10 && button % 4 != 3;
+            case 6:
+                return !outside && button == 0;
+            default:
+                return false;
+        }
+    }
+
+    /** CrasherC: a book edit, sign update or other plugin message ({@link #PAYLOAD_BOOK} ...). */
+    public boolean onPayload(PlayerContext player, long nanos, int kind) {
+        CheckSettings s = config.get().get(CheckType.CRASHER_C);
+        if (!s.enabled) {
+            return false;
+        }
+        payloadsJudged++;
+        boolean edit = kind != PAYLOAD_OTHER;
+        Bucket bucket = edit ? edits : payloads;
+        if (bucket.take(nanos, (edit ? EDIT_RATE : PAYLOAD_RATE) + s.margin)) {
+            payload.pass(s);
+            return false;
+        }
+        droppedOther++;
+        if (bucket.report(nanos)) {
+            payload.fail(player, s, sink, SubCheck.FULL_WEIGHT_AT, String.format("%s spam: %d over %.0f a second",
+                    kind == PAYLOAD_BOOK ? "book edit" : kind == PAYLOAD_SIGN ? "sign update" : "plugin message",
+                    bucket.takeFailed(), (edit ? EDIT_RATE : PAYLOAD_RATE) + s.margin));
+        }
+        return true;
+    }
+
+    /** CrasherC: the content of a book edit. */
+    public boolean onBook(PlayerContext player, int pages, int longestPage, int titleLength) {
+        CheckSettings s = config.get().get(CheckType.CRASHER_C);
+        if (!s.enabled) {
+            return false;
+        }
+        if (pages <= MAX_PAGES && longestPage <= MAX_PAGE_LENGTH && titleLength <= MAX_TITLE_LENGTH) {
+            return false;
+        }
+        droppedOther++;
+        payload.fail(player, s, sink, SubCheck.FULL_WEIGHT_AT, String.format("book with %d pages, longest %d"
+                + " characters, title %d (the book editor allows 50, 256, 16)", pages, longestPage, titleLength));
+        return true;
+    }
+
+    /** CrasherD: the numbers of a flying packet. True if one is not finite or outside the world. */
+    public boolean onFlying(PlayerContext player, boolean hasPos, double x, double y, double z, boolean hasLook,
+                            float yaw, float pitch) {
+        CheckSettings s = config.get().get(CheckType.CRASHER_D);
+        if (!s.enabled) {
+            return false;
+        }
+        boolean bad = hasPos && !(Math.abs(x) <= MAX_XZ && Math.abs(z) <= MAX_XZ && Math.abs(y) <= MAX_Y)
+                || hasLook && !(Float.isFinite(yaw) && Float.isFinite(pitch));
+        if (!bad) {
+            return false;
+        }
+        droppedOther++;
+        numbers.fail(player, s, sink, SubCheck.FULL_WEIGHT_AT, hasPos ? String.format(
+                "position %s/%s/%s, rotation %s/%s", x, y, z, yaw, pitch) : "rotation " + yaw + "/" + pitch);
+        return true;
+    }
+
+    /** Token bucket; also counts failures per second so a flood reports once a second. */
+    private static final class Bucket {
+        private final double capacity;
+        private double tokens;
+        private long last = Long.MIN_VALUE;
+        private long reportedAt = Long.MIN_VALUE;
+        private int failed;
+
+        Bucket(double capacity) {
+            this.capacity = capacity;
+            this.tokens = capacity;
+        }
+
+        boolean take(long nanos, double rate) {
+            if (last != Long.MIN_VALUE && nanos > last) {
+                tokens = Math.min(capacity, tokens + (nanos - last) * rate / SECOND);
+            }
+            last = Math.max(last, nanos);
+            if (tokens >= 1.0D) {
+                tokens -= 1.0D;
+                return true;
+            }
+            failed++;
+            return false;
+        }
+
+        boolean report(long nanos) {
+            if (reportedAt != Long.MIN_VALUE && nanos - reportedAt < SECOND) {
+                return false;
+            }
+            reportedAt = nanos;
+            return true;
+        }
+
+        int takeFailed() {
+            int f = failed;
+            failed = 0;
+            return f;
+        }
+    }
+
+    // ---- results ---------------------------------------------------------------------------------------------------
+
+    public static boolean judges(CheckType type) {
+        return type.family().equals("Crasher");
+    }
+
+    private SubCheck sub(CheckType type) {
+        switch (type) {
+            case CRASHER_A:
+                return flood;
+            case CRASHER_B:
+                return click;
+            case CRASHER_C:
+                return payload;
+            case CRASHER_D:
+                return numbers;
+            default:
+                throw new IllegalArgumentException(type.id() + " is not a Crasher check");
+        }
+    }
+
+    public double buffer(CheckType type) {
+        return sub(type).buffer();
+    }
+
+    public int violations(CheckType type) {
+        return sub(type).violations();
+    }
+
+    public long failures(CheckType type) {
+        return sub(type).failures();
+    }
+
+    /** Client packets counted by CrasherA. */
+    public long packets() {
+        return packetCount;
+    }
+
+    public long clicksJudged() {
+        return clicksJudged;
+    }
+
+    public long payloadsJudged() {
+        return payloadsJudged;
+    }
+
+    /** Packets that failed CrasherA / B-D (dropped when the check's mitigation is on). */
+    public long failedFlood() {
+        return droppedFlood;
+    }
+
+    public long failedOther() {
+        return droppedOther;
+    }
+}

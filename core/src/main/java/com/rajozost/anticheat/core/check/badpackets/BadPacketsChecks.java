@@ -64,7 +64,11 @@ import java.util.function.Supplier;
  *       that keeps fighting. After a failure the window must be proven again (a screen closed without a packet, such
  *       as by a portal, fails at most once).</li>
  * </ul>
- * Each failure adds 2 (threshold 2.5: the second one within 10 judged packets is confirmed). O(1) per answer and per
+ * <p><b>BadPacketsI</b>, a {@code C07 RELEASE_USE_ITEM} with no {@code C08} item use since the last release: the
+ * client releases only from {@code PlayerControllerMP.onStoppedUsingItem}, which runs only while {@code isUsingItem()},
+ * and only {@code sendUseItem} starts a use, right after it sends the {@code C08}. Exact. Catches auras that send an
+ * unblock before every hit without blocking, and NoSlow modes that spam releases.
+ * <p>Each failure adds 2 (threshold 2.5: the second one within 10 judged packets is confirmed). O(1) per answer and per
  * tick (the round-trip scan only runs once the age is already over the limit); allocates only when it reports.
  */
 public final class BadPacketsChecks implements PlayerContext.TransactionListener, PlayerContext.TickListener,
@@ -80,9 +84,13 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     private static final int F = 5;
     private static final int G = 6;
     private static final int H = 7;
+    private static final int I = 8;
     private static final CheckType[] TYPES = {CheckType.BADPACKETS_A, CheckType.BADPACKETS_B,
         CheckType.BADPACKETS_C, CheckType.BADPACKETS_D, CheckType.BADPACKETS_E, CheckType.BADPACKETS_F,
-        CheckType.BADPACKETS_G, CheckType.BADPACKETS_H};
+        CheckType.BADPACKETS_G, CheckType.BADPACKETS_H, CheckType.BADPACKETS_I};
+    private static final int USE_UNKNOWN = 0;
+    private static final int USE_SENT = 1;
+    private static final int USE_RELEASED = 2;
 
     /**
      * BadPacketsB: unanswered this long beyond the fastest recent round trip. Legit worst on 224 traces: 689 ms, but
@@ -130,6 +138,9 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     // H: a failure needs a new proof of the open window before the next.
     private boolean windowArmed = true;
     private long judgedWindowActions;
+    // I: whether a C08 item use came since the last C07 release (unknown until the first of either).
+    private int useState = USE_UNKNOWN;
+    private long judgedReleases;
 
     private long lastTick = Long.MIN_VALUE;
     /** Arrival of the first tick after the last gap over {@link #SMOOTH_GAP_MS}. */
@@ -176,6 +187,24 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         }
         if (cause == PlayerContext.FlagCause.SNEAKING) {
             sneakActions++;
+            return;
+        }
+        if (cause == PlayerContext.FlagCause.USE_ITEM) {
+            useState = USE_SENT;
+            return;
+        }
+        if (cause == PlayerContext.FlagCause.RELEASE_ITEM) {
+            // BadPacketsI: PlayerControllerMP.onStoppedUsingItem is the only sender of C07 RELEASE_USE_ITEM and runs only
+            // while isUsingItem(); itemInUse is set only by sendUseItem, right after its C08, and cleared by the release.
+            if (useState == USE_RELEASED) {
+                judge(player, I, "released an item use without using an item since its last release");
+            } else if (useState == USE_SENT) {
+                pass(I);
+            }
+            if (useState != USE_UNKNOWN) {
+                judgedReleases++;
+            }
+            useState = USE_RELEASED;
             return;
         }
         if (cause != PlayerContext.FlagCause.HELD_ITEM) {
@@ -402,6 +431,11 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     /** H: world actions that arrived while a window was certainly open. */
     public long judgedWindowActions() {
         return judgedWindowActions;
+    }
+
+    /** I: item releases judged (a release or use seen before them). */
+    public long judgedReleases() {
+        return judgedReleases;
     }
 
     /** Transaction answers in order. */

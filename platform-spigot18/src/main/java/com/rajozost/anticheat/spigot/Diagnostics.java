@@ -22,6 +22,7 @@ import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
 import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
 import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
+import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
 import com.rajozost.anticheat.core.profile.CombatProfile;
 import com.rajozost.anticheat.core.profile.ProfileStore;
 import com.rajozost.anticheat.core.profile.ProfileTotals;
@@ -680,7 +681,8 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     || InteractChecks.judges(type) || ClientChecks.judges(type) || NukerChecks.judges(type)
                     || ChestStealerChecks.judges(type) || AutoPotChecks.judges(type) || RefillChecks.judges(type)
                     || FastEatChecks.judges(type) || FastBowChecks.judges(type)
-                    || RegenChecks.judges(type) || TowerChecks.judges(type) || TickBaseChecks.judges(type)) {
+                    || RegenChecks.judges(type) || TowerChecks.judges(type) || TickBaseChecks.judges(type)
+                    || CrasherChecks.judges(type)) {
                 continue;
             }
             line.append(String.format(" %s %d failed / %d flags (buffer %.2f);", type.id(),
@@ -955,6 +957,9 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     badPackets.judgedBlockTicks(), badPackets.failures(CheckType.BADPACKETS_G),
                     badPackets.violations(CheckType.BADPACKETS_G), badPackets.judgedWindowActions(),
                     badPackets.failures(CheckType.BADPACKETS_H), badPackets.violations(CheckType.BADPACKETS_H)));
+            sender.sendMessage(ChatColor.GRAY + String.format(" BadPacketsI %d item releases judged, %d failed / %d flags",
+                    badPackets.judgedReleases(), badPackets.failures(CheckType.BADPACKETS_I),
+                    badPackets.violations(CheckType.BADPACKETS_I)));
         }
         WTapChecks wtap = session.wTapChecks();
         if (wtap != null) {
@@ -985,6 +990,16 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     stealer.failures(CheckType.CHESTSTEALER_A), stealer.violations(CheckType.CHESTSTEALER_A),
                     stealer.burstTicksJudged(), stealer.failures(CheckType.CHESTSTEALER_B),
                     stealer.violations(CheckType.CHESTSTEALER_B)));
+        }
+        CrasherChecks crasher = session.crasherChecks();
+        if (crasher != null) {
+            sender.sendMessage(ChatColor.GRAY + String.format(" Crasher %d packets, %d window clicks, %d payloads judged:"
+                    + " A %d failed / %d flags, B %d / %d, C %d / %d, D %d / %d", crasher.packets(),
+                    crasher.clicksJudged(), crasher.payloadsJudged(),
+                    crasher.failures(CheckType.CRASHER_A), crasher.violations(CheckType.CRASHER_A),
+                    crasher.failures(CheckType.CRASHER_B), crasher.violations(CheckType.CRASHER_B),
+                    crasher.failures(CheckType.CRASHER_C), crasher.violations(CheckType.CRASHER_C),
+                    crasher.failures(CheckType.CRASHER_D), crasher.violations(CheckType.CRASHER_D)));
         }
         AutoPotChecks autoPot = session.autoPotChecks();
         if (autoPot != null) {

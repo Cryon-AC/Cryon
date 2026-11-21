@@ -204,6 +204,9 @@ public final class CheckConfig {
     /** TickBaseA: a failure weighs 1.4-2 (proof lead 100-250 ms); decay per tick; margin = ms added to the lead. */
     public static final CheckSettings TICKBASE_A_SETTINGS = new CheckSettings(true, true, 3.0D, 0.002D, 0.0D);
 
+    /** KillAuraG: margin = degrees allowed between the return and the rotation before the jump; the second is confirmed. */
+    public static final CheckSettings KILLAURA_G_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 2.0D);
+
     private final Map<CheckType, CheckSettings> settings;
 
     private CheckConfig(Map<CheckType, CheckSettings> settings) {
@@ -322,6 +325,8 @@ public final class CheckConfig {
                 return TOWER_A_SETTINGS;
             case TICKBASE_A:
                 return TICKBASE_A_SETTINGS;
+            case KILLAURA_G:
+                return KILLAURA_G_SETTINGS;
             default:
                 return DEFAULT_SETTINGS;
         }

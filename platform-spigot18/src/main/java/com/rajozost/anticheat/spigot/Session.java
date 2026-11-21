@@ -32,6 +32,7 @@ import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
 import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
 import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
+import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
 import com.rajozost.anticheat.core.profile.CombatProfile;
 import com.rajozost.anticheat.core.check.refill.RefillChecks;
 import com.rajozost.anticheat.core.check.nuker.NukerChecks;
@@ -132,6 +133,7 @@ public final class Session {
     private volatile NukerChecks nukerChecks;
     private volatile ChestStealerChecks chestStealerChecks;
     private volatile AutoPotChecks autoPotChecks;
+    private volatile CrasherChecks crasherChecks;
     private volatile CombatProfile combatProfile;
     private volatile RefillChecks refillChecks;
     private volatile FastEatChecks fastEatChecks;
@@ -665,6 +667,15 @@ public final class Session {
 
     void setCombatProfile(CombatProfile profile) {
         this.combatProfile = profile;
+    }
+
+    /** CrasherA-D on this connection, or null when the client is not a native 1.8 client. */
+    public CrasherChecks crasherChecks() {
+        return crasherChecks;
+    }
+
+    void setCrasherChecks(CrasherChecks checks) {
+        this.crasherChecks = checks;
     }
 
     /** AutoPotA/B on this connection, or null when the client is not a native 1.8 client. */

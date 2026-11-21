@@ -32,6 +32,7 @@ import com.rajozost.anticheat.core.check.fasteat.FastEatChecks;
 import com.rajozost.anticheat.core.check.regen.RegenChecks;
 import com.rajozost.anticheat.core.check.tower.TowerChecks;
 import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
+import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
 import com.rajozost.anticheat.core.check.wtap.WTapChecks;
 import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
@@ -243,7 +244,8 @@ public final class CheckService implements ViolationSink {
      * channel can be spoofed), evidence and never proof; Nuker and ChestStealer are new (no cheat traces, not
      * live-tested); FastEat, FastBow and Regen name TimerA failures during a use or heal (TimerA itself bans);
      * InventoryWalkB is new and exact, not live-tested; PingSpoofC needs the proxy plugin and a live test;
-     * Tower is new (no tower traces); VelocityD is new (simulated anti-knockback only, not live-tested).
+     * Tower is new (no tower traces); VelocityD is new (simulated anti-knockback only, not live-tested); KillAuraG,
+     * BadPacketsI and Crasher are new (no cheat traces, not live-tested).
      */
     private static final Set<CheckType> NO_BAN = EnumSet.of(CheckType.FASTPLACE_A, CheckType.FASTPLACE_C, CheckType.SCAFFOLD_A,
             CheckType.SCAFFOLD_B, CheckType.SCAFFOLD_C, CheckType.BLINK_D, CheckType.BLINK_E, CheckType.BLINK_F, CheckType.BLINK_G, CheckType.FAKELAG_C,
@@ -256,7 +258,8 @@ public final class CheckService implements ViolationSink {
             CheckType.NUKER_A, CheckType.CHESTSTEALER_A, CheckType.CHESTSTEALER_B,
             CheckType.AUTOPOT_A, CheckType.AUTOPOT_B, CheckType.REFILL_A, CheckType.REFILL_B,
             CheckType.FASTEAT_A, CheckType.FASTBOW_A, CheckType.REGEN_A, CheckType.TOWER_A, CheckType.TICKBASE_A,
-            CheckType.VELOCITY_D);
+            CheckType.VELOCITY_D, CheckType.KILLAURA_G, CheckType.BADPACKETS_I, CheckType.CRASHER_A, CheckType.CRASHER_B,
+            CheckType.CRASHER_C, CheckType.CRASHER_D);
 
     void load() {
         plugin.saveDefaultConfig();
@@ -1098,6 +1101,8 @@ public final class CheckService implements ViolationSink {
         session.context().addWindowListener(chestStealer);
         session.context().addTransactionListener(chestStealer);
         session.context().addTickListener(chestStealer);
+        // Crasher: fed by InboundBridge before the server handles a packet, which it drops on a failure (mitigate).
+        session.setCrasherChecks(new CrasherChecks(this::config, sink));
         AutoPotChecks autoPot = new AutoPotChecks(this::config, sink);
         session.setAutoPotChecks(autoPot);
         session.context().addFlagListener(autoPot);

@@ -116,6 +116,18 @@ checks:
     mitigate: true
     ban-vl: 0
     ban-weight: 0
+  # KillAuraG: the rotation jumped 20+ degrees onto the attacked player (into its hitbox, 10+ degrees closer) for the
+  # attack's tick, and the next tick is back within margin degrees of where it was (silent aura: the camera never
+  # moved). Legit returns are 11.6+ degrees on all traces. margin = degrees. New check: alerts only (ban-vl 0).
+  KillAuraG:  # turned onto its target only for the attack and straight back
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.5
+    margin: 2.0
+    mitigate: true
+    ban-vl: 0
+    ban-weight: 0
   # Wall checks (see docs/checks/wall.md) judge every attack they can.
   WallA:  # attack through a solid wall: every line of sight to the target crosses full blocks (glass and leaves too)
     enabled: true
@@ -976,6 +988,17 @@ checks:
     mitigate: true
     ban-vl: 0
     ban-weight: 0
+  # BadPacketsI: an item release (C07) with no item use (C08) since the last release. The client releases only while
+  # it uses an item, and only a C08 starts a use. Exact. Fake unblocks of auras, NoSlow release spam. Alerts only.
+  BadPacketsI:  # released an item it was not using
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: true
+    ban-vl: 0
+    ban-weight: 0
   # WTapA: 7 of the last 10 sprint resets after a hit stopped within a tick and started again the next tick.
   WTapA:  # sprint resets after hits too fast and regular for a hand
     enabled: true
@@ -1130,6 +1153,47 @@ checks:
     decay: 0.002
     margin: 0.0
     mitigate: false
+    ban-vl: 0
+    ban-weight: 0
+  # Crasher: packets that only exist to lag or crash the server. mitigate: true drops the failing packet before the
+  # server handles it (no kick, no ban). A: more than 200 packets a second beyond a burst of 2000 (margin = packets a
+  # second added). B: a window click mode/button/slot the 1.8.9 client never sends. C: book edits or sign updates over
+  # 5 a second, other plugin messages over 20 a second (margin added to both), or a book over 50 pages, 256
+  # characters a page or a 16-character title. D: a position or rotation that is NaN, infinite or outside the world.
+  CrasherA:  # flooded the server with packets
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: true
+    ban-vl: 0
+    ban-weight: 0
+  CrasherB:  # window click a client cannot send
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: true
+    ban-vl: 0
+    ban-weight: 0
+  CrasherC:  # book, sign or plugin message spam or oversized book
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: true
+    ban-vl: 0
+    ban-weight: 0
+  CrasherD:  # position or rotation not a number or outside the world
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: true
     ban-vl: 0
     ban-weight: 0
   # Client: what the client says about itself (brand MC|Brand, Forge mod list, plugin channels). A cheat can send

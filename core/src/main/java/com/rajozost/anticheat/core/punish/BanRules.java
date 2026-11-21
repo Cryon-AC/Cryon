@@ -149,6 +149,12 @@ public final class BanRules {
             case REGEN_A:
             case TOWER_A:
             case TICKBASE_A:
+            case KILLAURA_G:
+            case BADPACKETS_I:
+            case CRASHER_A:
+            case CRASHER_B:
+            case CRASHER_C:
+            case CRASHER_D:
                 return 0.0D;
             default:
                 return WEIGHT_STATISTICAL;

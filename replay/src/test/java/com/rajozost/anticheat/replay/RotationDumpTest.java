@@ -34,7 +34,11 @@ class RotationDumpTest {
             if (f.isDirectory()) {
                 dumpDir(f, outDir);
             } else if (f.getName().endsWith(".actrace")) {
-                dump(f, new File(outDir, f.getName().replace(".actrace", ".tsv")));
+                try {
+                    dump(f, new File(outDir, f.getName().replace(".actrace", ".tsv")));
+                } catch (java.io.EOFException e) {
+                    // A trace cut off when the server stopped: keep what was read.
+                }
             }
         }
     }

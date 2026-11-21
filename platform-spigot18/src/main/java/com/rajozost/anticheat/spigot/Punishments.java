@@ -94,6 +94,10 @@ public final class Punishments {
             case TOWER_A:
             case TICKBASE_A:
             case VELOCITY_D:
+            case CRASHER_A:
+            case CRASHER_B:
+            case CRASHER_C:
+            case CRASHER_D:
                 return Kind.NONE;
             default:
                 return Kind.HITS;

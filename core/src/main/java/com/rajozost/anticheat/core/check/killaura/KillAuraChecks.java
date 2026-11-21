@@ -16,8 +16,8 @@ import java.util.function.Supplier;
 
 /**
  * KillAuraA (packet order), KillAuraB (two targets in one tick), KillAuraD (combat rotations not made by a mouse,
- * see {@link RotationCheck}), KillAuraE (attacks while blocking) and KillAuraF (snaps onto a player, see
- * {@link SnapCheck}) for one player. Runs on the player's network thread as both an {@link AttackListener},
+ * see {@link RotationCheck}), KillAuraE (attacks while blocking), KillAuraF (snaps onto a player, see
+ * {@link SnapCheck}) and KillAuraG (silent aim, see {@link SilentAimCheck}) for one player. Runs on the player's network thread as both an {@link AttackListener},
  * which collects the attacks of a tick, and a {@link PlayerContext.TickListener}, which judges them once the tick has
  * ended. See {@code docs/checks/killaura.md}.
  *
@@ -68,6 +68,7 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     private final SubCheck blocking = new SubCheck(CheckType.KILLAURA_E);
     private final RotationCheck rotation = new RotationCheck();
     private final SnapCheck snap = new SnapCheck();
+    private final SilentAimCheck silent = new SilentAimCheck();
     private final CameraWatch camera;
 
     // Attacks resolved in the current tick.
@@ -210,6 +211,7 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         tickIndex++;
         rotation.onTick(player, cfg, sink, count > 0, unknown, forced);
         snap.onTick(player, cfg, count > 0, unknown, forced, sink);
+        silent.onTick(player, cfg, count > 0 ? targets[0] : -1, unknown, forced, sink);
         count = 0;
     }
 
@@ -290,6 +292,8 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
                 return blocking;
             case KILLAURA_F:
                 return snap.check();
+            case KILLAURA_G:
+                return silent.check();
             default:
                 throw new IllegalArgumentException(type.id() + " is not judged by KillAuraChecks");
         }
@@ -298,7 +302,7 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     /** True for the checks this class judges (KillAuraA, B, D, E and F). */
     public static boolean judges(CheckType type) {
         return type == CheckType.KILLAURA_A || type == CheckType.KILLAURA_B || type == CheckType.KILLAURA_D
-                || type == CheckType.KILLAURA_E || type == CheckType.KILLAURA_F;
+                || type == CheckType.KILLAURA_E || type == CheckType.KILLAURA_F || type == CheckType.KILLAURA_G;
     }
 
     public double buffer(CheckType type) {
@@ -335,6 +339,8 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
                 return judgedUseAttacks;
             case KILLAURA_F:
                 return snap.judged();
+            case KILLAURA_G:
+                return silent.judged();
             default:
                 throw new IllegalArgumentException(type.id() + " is not judged by KillAuraChecks");
         }

@@ -150,6 +150,27 @@ turns fail, 2 confirmed. Unit tests: `SnapTest`.
 **What it does not catch.** An aura that turns over several ticks (smoothing), aims at a random point of the hitbox,
 or never rotates (Vape KillAura as recorded here; HitboxA catches its misses).
 
+## KillAuraG: silent aim (2026-11-21)
+
+**Rule.** The rotation of one tick jumps 20+ degrees onto the attacked player, an attack comes in that tick (pre aura:
+`C02` before the tick's flying packet) or the next (post aura: after it), and the next tick's rotation is back within
+`margin` (2) degrees of the rotation before the jump. "Onto" means: the jumped yaw lies inside the target's hitbox seen
+from the eye (half-width 0.4 incl. the 0.1 border, target 1-6 blocks away horizontally) and is at least 10 degrees
+closer to the target than the yaw before. A silent aura sends the target's rotation only for the attack while the
+camera stays where the player holds it; a hand that flicks onto a player and away again lands somewhere else. A legit
+hit-flick turns away from the target (KnockbackDisplace), so it is not judged.
+
+**Not judged:** ticks with a server rotation, riding, spectator, camera on another entity, unknown target.
+
+**Measured (all 145 uploaded traces + corpus, 2026-11-21):** 639 jumps onto an attacked target judged, **0 failures**.
+The closest legit return after such a jump is 11.6 degrees (delta002 hit-flick); a 28-degree jump with a 0.3-degree
+return in `legit-highping-200ms-25min` was at 0.2 blocks (yaw meaningless), now excluded by the 1-block minimum.
+Simulated: `SilentAimTest` (pre and post aura fail; hit-flicks, flicks that stay and flicks that return 15+ degrees
+pass). No silent-aura cheat trace yet.
+
+**Buffer.** A failure weighs 2, threshold 2.5: the second is confirmed. Alerts only, ban-vl 0. Bypassed by an aura that
+keeps the rotation on the target (KillAuraF/D) or turns back slowly.
+
 ## AimAssist: what the traces show (2026-11-18)
 
 Vape AimAssist (`aimassist-vape-adaptive-closest`, `killaura-vape-angle25-aimassist`) moves the camera in whole

@@ -26,6 +26,9 @@ import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPl
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientWindowConfirmation;
 import com.github.retrooper.packetevents.protocol.player.User;
 import com.rajozost.anticheat.core.check.client.ClientChecks;
+import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
+import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.proxyprobe.ProbeProtocol;
@@ -114,6 +117,14 @@ final class InboundBridge implements PacketListener {
         }
         long now = System.nanoTime();
         ConnectionEvents sink = session.sink();
+        CrasherChecks crasher = session.crasherChecks();
+        if (crasher != null && crasher.onPacket(session.context(), now)) {
+            // CrasherA: beyond any burst a client can send. Neither the checks nor (with mitigation) the server see it.
+            if (checks.punishments().mitigate(CheckType.CRASHER_A)) {
+                event.setCancelled(true);
+            }
+            return;
+        }
 
         if (type == PacketType.Play.Client.PLAYER_FLYING
                 || type == PacketType.Play.Client.PLAYER_POSITION
@@ -125,6 +136,14 @@ final class InboundBridge implements PacketListener {
             Location loc = flying.getLocation();
             boolean hasPos = flying.hasPositionChanged();
             boolean hasLook = flying.hasRotationChanged();
+            if (crasher != null && crasher.onFlying(session.context(), hasPos, loc.getX(), loc.getY(), loc.getZ(), hasLook,
+                    loc.getYaw(), loc.getPitch())) {
+                // CrasherD: not a number or outside the world; kept out of the checks' models either way.
+                if (checks.punishments().mitigate(CheckType.CRASHER_D)) {
+                    event.setCancelled(true);
+                }
+                return;
+            }
             sink.clientFlying(now, hasPos, hasPos ? loc.getX() : 0, hasPos ? loc.getY() : 0, hasPos ? loc.getZ() : 0,
                     hasLook, hasLook ? loc.getYaw() : 0F, hasLook ? loc.getPitch() : 0F, flying.isOnGround());
             ClientChecks client = session.clientChecks();
@@ -152,6 +171,20 @@ final class InboundBridge implements PacketListener {
             WrapperPlayClientPluginMessage msg = new WrapperPlayClientPluginMessage(event);
             String channel = msg.getChannelName();
             ProxyQueueProbe probe = proxyProbe;
+            if (crasher != null && !(probe != null && ProbeProtocol.CHANNEL.equals(channel))) {
+                boolean book = BookPayloads.isBook(channel);
+                boolean failed = crasher.onPayload(session.context(), now,
+                        book ? CrasherChecks.PAYLOAD_BOOK : CrasherChecks.PAYLOAD_OTHER);
+                if (!failed && book) {
+                    failed = BookPayloads.judge(crasher, session.context(), msg.getData());
+                }
+                if (failed) {
+                    if (checks.punishments().mitigate(CheckType.CRASHER_C)) {
+                        event.setCancelled(true);
+                    }
+                    return;
+                }
+            }
             ClientChecks client = session.clientChecks();
             if (probe != null && ProbeProtocol.CHANNEL.equals(channel)) {
                 // The proxy's answer to BlinkG's question; the server has no use for it. Not the client's word.
@@ -162,6 +195,11 @@ final class InboundBridge implements PacketListener {
                 if (ClientChecks.BRAND.equals(channel) || ClientChecks.FML_HANDSHAKE.equals(channel)) {
                     checks.logClient(session.context().name(), client.summary());
                 }
+            }
+        } else if (type == PacketType.Play.Client.UPDATE_SIGN) {
+            if (crasher != null && crasher.onPayload(session.context(), now, CrasherChecks.PAYLOAD_SIGN)
+                    && checks.punishments().mitigate(CheckType.CRASHER_C)) {
+                event.setCancelled(true);
             }
         } else if (type == PacketType.Play.Client.ANIMATION) {
             sink.clientSwing(now);
@@ -219,6 +257,15 @@ final class InboundBridge implements PacketListener {
             sink.clientHeldItemChange(now, slot);
         } else if (type == PacketType.Play.Client.CLICK_WINDOW) {
             WrapperPlayClientClickWindow click = new WrapperPlayClientClickWindow(event);
+            if (crasher != null && crasher.onWindowClick(session.context(), click.getSlot(), click.getButton(),
+                    click.getWindowClickType().ordinal(),
+                    session.context().gameMode().possibly(GameModeTracker.CREATIVE))) {
+                // CrasherB: a click the client never sends (a wrong button throws on the server's main thread).
+                if (checks.punishments().mitigate(CheckType.CRASHER_B)) {
+                    event.setCancelled(true);
+                }
+                return;
+            }
             // WindowClickType is declared in the 1.8 mode order (PICKUP = 0, QUICK_MOVE = 1, ...).
             sink.clientWindowClick(now, click.getWindowId(), click.getSlot(), click.getButton(),
                     click.getWindowClickType().ordinal());

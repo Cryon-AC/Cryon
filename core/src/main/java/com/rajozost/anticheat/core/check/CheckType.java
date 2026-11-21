@@ -218,7 +218,19 @@ public enum CheckType {
     /** Placed blocks under itself, one level higher each, faster than a jump can rise (Tower). */
     TOWER_A("Tower", "A", "towered up faster than a jump rises"),
     /** Paused its ticks while frames kept running, then ran them all at once and hit (TickBase). */
-    TICKBASE_A("TickBase", "A", "paused ticks while running, then burst them out and hit");
+    TICKBASE_A("TickBase", "A", "paused ticks while running, then burst them out and hit"),
+    /** Rotation jumped onto the attacked player only for the attack and straight back (silent aura). */
+    KILLAURA_G("KillAura", "G", "turned onto its target only for the attack and straight back"),
+    /** Item use released (C07) while no item was in use (fake unblock, NoSlow release spam). */
+    BADPACKETS_I("BadPackets", "I", "released an item it was not using"),
+    /** More client packets than a client can send, beyond a burst allowance (packet flood). */
+    CRASHER_A("Crasher", "A", "flooded the server with packets"),
+    /** Window click with a mode, button or slot the 1.8.9 client never sends. */
+    CRASHER_B("Crasher", "B", "window click a client cannot send"),
+    /** Book, sign or plugin message spam, or a book beyond the 1.8.9 editor's limits. */
+    CRASHER_C("Crasher", "C", "book, sign or plugin message spam or oversized book"),
+    /** Position or rotation that is not a finite number or lies outside the world. */
+    CRASHER_D("Crasher", "D", "position or rotation not a number or outside the world");
 
     private final String family;
     private final String letter;

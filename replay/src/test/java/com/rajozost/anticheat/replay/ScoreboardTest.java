@@ -9,6 +9,7 @@ import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
 import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
+import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
 import com.rajozost.anticheat.core.check.wtap.WTapChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.criticals.CriticalsChecks;
@@ -237,7 +238,8 @@ class ScoreboardTest {
                         }
                         return null;
                     });
-            reader.replay(new ConnectionEventsTee(clock, ctx));
+            CrasherChecks crasher = new CrasherChecks(cfg, sink);
+            reader.replay(new ConnectionEventsTee(clock, new ConnectionEventsTee(ctx, new CrasherFeed(ctx, crasher))));
         }
         double duration = (now[0] - now[1]) / 1e9;
         String name = file.getPath();

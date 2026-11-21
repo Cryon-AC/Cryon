@@ -322,4 +322,24 @@ class BadPacketsChecksTest {
         tick(true, false, 0F, 0F);
         assertEquals(0, checks.failures(CheckType.BADPACKETS_H));
     }
+
+    @Test
+    void releaseWithoutUseFails() {
+        player.clientBlockPlace(0, ConnectionEvents.PLACE_FACE_USE_ITEM);
+        player.clientDigging(1, ConnectionEvents.DIG_RELEASE_USE_ITEM);
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_I));
+        player.clientDigging(2, ConnectionEvents.DIG_RELEASE_USE_ITEM);
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_I));
+        player.clientBlockPlace(3, ConnectionEvents.PLACE_FACE_USE_ITEM);
+        player.clientDigging(4, ConnectionEvents.DIG_RELEASE_USE_ITEM);
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_I));
+        assertEquals(3, checks.judgedReleases());
+    }
+
+    @Test
+    void firstReleaseOfAMidSessionTraceIsNotJudged() {
+        player.clientDigging(1, ConnectionEvents.DIG_RELEASE_USE_ITEM);
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_I));
+        assertEquals(0, checks.judgedReleases());
+    }
 }

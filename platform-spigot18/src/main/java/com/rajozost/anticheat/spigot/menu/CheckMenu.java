@@ -238,6 +238,7 @@ public final class CheckMenu implements Listener {
                     new Tile("FastBow", Material.BOW, 0, null),
                     new Tile("Regen", Material.GOLDEN_APPLE, 0, null),
                     new Tile("BadPackets", Material.PAPER, 0, null),
+                    new Tile("Crasher", Material.TNT, 0, null),
                     new Tile("AutoFish", Material.RAW_FISH, 0, null),
                     new Tile("Client", Material.BOOK_AND_QUILL, 0, null),
                     new Tile(SHIELD_TILE, Material.EYE_OF_ENDER, 0, null)));
@@ -1444,6 +1445,13 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.WTAP_A, "Stoppede sprint højst et tick efter slaget og startede igen næste tick, 7 af 10 gange.");
         CHECK_TEXT.put(CheckType.BADPACKETS_F, "To sprint- eller to sneak-pakker i samme tick (NoStop).");
         CHECK_TEXT.put(CheckType.BADPACKETS_G, "Blev ved med at sprinte, mens den blokerede med sværdet (NoSlow).");
+        FAMILY_TEXT.put("Crasher", "Sender pakker, der kun findes for at lagge eller crashe serveren. Pakken droppes.");
+        CHECK_TEXT.put(CheckType.KILLAURA_G, "Sigtet sprang ind på målet kun til slaget og præcist tilbage (silent aura).");
+        CHECK_TEXT.put(CheckType.BADPACKETS_I, "Slap et item (C07), den ikke brugte (falsk unblock, NoSlow-spam).");
+        CHECK_TEXT.put(CheckType.CRASHER_A, "Flere pakker end en klient kan sende (pakke-flood).");
+        CHECK_TEXT.put(CheckType.CRASHER_B, "Vindues-klik med mode, knap eller slot, 1.8.9 aldrig sender.");
+        CHECK_TEXT.put(CheckType.CRASHER_C, "Spam med bøger, skilte eller plugin-beskeder, eller en bog over grænserne.");
+        CHECK_TEXT.put(CheckType.CRASHER_D, "Position eller rotation, der ikke er et tal eller ligger uden for verden.");
         CHECK_TEXT.put(CheckType.BADPACKETS_H, "Slog, svingede, gravede eller klikkede med et vindue åbent (inventory-aura).");
         CHECK_TEXT.put(CheckType.SPEED_C, "Bevægede sig med sprintfart, mens klienten sagde, den ikke sprintede (NoStop).");
         CHECK_TEXT.put(CheckType.AUTOFISH_A, "Hev stangen ind højst et tick efter biddet, tre gange i træk.");

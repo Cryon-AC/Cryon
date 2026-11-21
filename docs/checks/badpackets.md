@@ -138,3 +138,16 @@ silent slot change, kept sprint (once per block), the attack after `C16`, re-pro
 No cheat trace has either yet: wanted are Vape/Slinky NoSlow (sword, sprint on) and an inventory KillAura/AutoArmor.
 
 Cost: O(1) per tick, no allocation unless a failure is reported. Alerts and `violations.log`, ban-vl 0.
+
+## BadPacketsI: release without use (2026-11-21)
+
+**Rule.** A `C07 RELEASE_USE_ITEM` with no `C08` item use (face 255) since the last release. `PlayerControllerMP.onStoppedUsingItem`
+is the only sender of the release and runs only while `isUsingItem()`; `itemInUse` is set only by `sendUseItem`, right
+after its `C08`, and cleared by the release. Until the first `C08` or `C07` of a session (a trace started mid-use) the
+state is unknown and nothing is judged. Targets: auras whose AutoBlock sends an unblock before every hit without having
+blocked, and NoSlow modes that spam releases.
+
+Measured: all uploaded traces and the corpus, 2,157 releases judged, **0 failures**. `BadPacketsChecksTest` covers a
+second release and the mid-session start. No cheat trace yet. A failure weighs 2, the second is confirmed. Alerts only,
+ban-vl 0.
+
