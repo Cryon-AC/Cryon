@@ -123,6 +123,13 @@ prediction at the teleport position with zero motion), boats or minecarts within
 two velocities in one tick, an effect that changed within 3 ticks or is in flight, a block that is not loaded or not
 settled on the client (`BlockSync`, recent block events), unknown block ids and moving pistons.
 
+**The world border is a wall** (2026-11-21). `World.getCollidingBoundingBoxes` gives every block outside the border
+a stone box for an entity inside it (`isInsideBorder`, one block of hysteresis), so the client walks into the border
+as into a wall; the model walked through it and PredictionA failed at the edge of the map. Now cells outside the
+border are stone while the player is inside a border that has not been resized for 3 s and was not outside it in the
+last 10 s; otherwise unknown. The open-air tests of Velocity, Fly and Speed (`BukkitMotionView`) count cells outside
+the border as not clear.
+
 **After an uncertain tick the motion is learned again** (2026-11-21). A piston moves the player between its ticks
 (`TileEntityPiston.updatePushedObjects` calls `moveEntity`, the motion stays). The pushed tick touches the piston's
 cells (marked unknown for 3 s: the piston, the head, two cells ahead, every moved block, the cells on both sides of

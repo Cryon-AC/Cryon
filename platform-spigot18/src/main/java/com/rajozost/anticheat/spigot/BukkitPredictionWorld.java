@@ -51,6 +51,12 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
     private final int[] cache = new int[SIDE * SIDE * HEIGHT];
     private final int[] stamp = new int[SIDE * SIDE * HEIGHT];
     private int generation;
+    private final BorderCells border = new BorderCells();
+    /** Blocks outside the world border are stone to this player's client ({@link BorderCells#walled}). */
+    private boolean walled;
+    /** When each player was last outside the world border: its client may count it outside for a while after. */
+    private final java.util.Map<java.util.UUID, Long> outsideBorder = new java.util.HashMap<>();
+    private static final long OUTSIDE_NANOS = 10_000_000_000L;
     private boolean aloneKnown;
     private boolean alone;
     /** Boats and minecarts this far from the player (a tick's move plus their size) may block its move. */
@@ -69,6 +75,17 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
         this.flightNanos = flightNanos;
         this.flyingNanos = flyingNanos;
         Location l = player.getLocation();
+        walled = border.walled(world, l.getX(), l.getZ(), now);
+        if (!walled) {
+            outsideBorder.put(self, now);
+        } else if (!outsideBorder.isEmpty()) {
+            Long out = outsideBorder.get(self);
+            if (out != null && now - out < OUTSIDE_NANOS) {
+                walled = false;
+            } else if (out != null) {
+                outsideBorder.remove(self);
+            }
+        }
         ox = floor(l.getX()) - WINDOW;
         oy = floor(l.getY()) - 4;
         oz = floor(l.getZ()) - WINDOW;
@@ -168,6 +185,10 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
         }
         if (!world.isChunkLoaded(x >> 4, z >> 4)) {
             return UNKNOWN;
+        }
+        if (!border.inside(world, x, z, now)) {
+            // World.getCollidingBoundingBoxes: stone for a player inside the border.
+            return walled ? 1 << 4 : UNKNOWN;
         }
         if (recent.changedByOther(world, x, y, z, now, self)) {
             return UNKNOWN;

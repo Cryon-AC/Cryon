@@ -108,7 +108,7 @@ final class BukkitMotionView implements MotionView {
         }
         for (int x = x0; x <= x1; x++) {
             for (int z = z0; z <= z1; z++) {
-                if (!world.isChunkLoaded(x >> 4, z >> 4)) {
+                if (!loaded(x, z)) {
                     return false;
                 }
                 if (TALL.contains(type(x, y0 - 1, z))
@@ -142,7 +142,7 @@ final class BukkitMotionView implements MotionView {
         }
         for (int x = x0; x <= x1; x++) {
             for (int z = z0; z <= z1; z++) {
-                if (!world.isChunkLoaded(x >> 4, z >> 4)) {
+                if (!loaded(x, z)) {
                     return false;
                 }
                 for (int y = y0; y <= y1; y++) {
@@ -165,7 +165,7 @@ final class BukkitMotionView implements MotionView {
         for (int i = 0; i < 4; i++) {
             int bx = floor(x + ((i & 1) == 0 ? -PUSH_INSET : PUSH_INSET));
             int bz = floor(z + ((i & 2) == 0 ? -PUSH_INSET : PUSH_INSET));
-            if (!world.isChunkLoaded(bx >> 4, bz >> 4)) {
+            if (!loaded(bx, bz)) {
                 return true;
             }
             for (int dy = 0; dy <= 1; dy++) {
@@ -203,7 +203,7 @@ final class BukkitMotionView implements MotionView {
         int bx = floor(x);
         int by = floor(y) - 1;
         int bz = floor(z);
-        if (by < 0 || by > 255 || !world.isChunkLoaded(bx >> 4, bz >> 4)) {
+        if (by < 0 || by > 255 || !loaded(bx, bz)) {
             return false;
         }
         return !SLIPPERY.contains(type(bx, by, bz)) && settled(bx, by, bz, ackedSequence);
@@ -232,7 +232,7 @@ final class BukkitMotionView implements MotionView {
         }
         for (int x = x0; x <= x1; x++) {
             for (int z = z0; z <= z1; z++) {
-                if (!world.isChunkLoaded(x >> 4, z >> 4)) {
+                if (!loaded(x, z)) {
                     return false;
                 }
                 for (int y = y0; y <= y1; y++) {
@@ -249,6 +249,16 @@ final class BukkitMotionView implements MotionView {
         }
         return true;
     }
+
+    /**
+     * The column's chunk is loaded and it lies inside the world border (outside it the 1.8.9 client collides with
+     * stone, which these open-air tests do not model: not clear).
+     */
+    private boolean loaded(int x, int z) {
+        return world.isChunkLoaded(x >> 4, z >> 4) && border.inside(world, x, z, now);
+    }
+
+    private final BorderCells border = new BorderCells();
 
     /**
      * The block type without a {@code CraftBlock} per lookup ({@code getBlockAt} allocates one; these scans read
