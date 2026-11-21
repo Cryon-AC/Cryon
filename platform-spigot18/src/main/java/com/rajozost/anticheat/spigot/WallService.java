@@ -448,12 +448,15 @@ final class WallService implements Listener {
     private void piston(Block piston, List<Block> moved, BlockFace direction) {
         long now = System.nanoTime();
         recent.mark(piston, now);
-        // The head (extending) or the block pulled back into it (sticky retract), both sides of every moved block.
+        // The head (extending) or the block pulled back into it (sticky retract), both sides of every moved block and the
+        // cell beyond it.
         recent.mark(piston.getRelative(direction), now);
         recent.mark(piston.getRelative(direction, 2), now);
         for (Block block : moved) {
             recent.mark(block, now);
             recent.mark(block.getRelative(direction), now);
+            // Where a player in front of it ends up (TileEntityPiston moves it a whole block).
+            recent.mark(block.getRelative(direction, 2), now);
             recent.mark(block.getRelative(direction.getOppositeFace()), now);
         }
     }

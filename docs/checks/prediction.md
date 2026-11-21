@@ -123,6 +123,16 @@ prediction at the teleport position with zero motion), boats or minecarts within
 two velocities in one tick, an effect that changed within 3 ticks or is in flight, a block that is not loaded or not
 settled on the client (`BlockSync`, recent block events), unknown block ids and moving pistons.
 
+**After an uncertain tick the motion is learned again** (2026-11-21). A piston moves the player between its ticks
+(`TileEntityPiston.updatePushedObjects` calls `moveEntity`, the motion stays). The pushed tick touches the piston's
+cells (marked unknown for 3 s: the piston, the head, two cells ahead, every moved block, the cells on both sides of
+it and the cell beyond, where a player in front of it ends up), so it is not judged; but the correction learned the
+push as motion, and the next tick, already outside those cells, failed by up to 0.2 blocks
+(`MovementPredictorTest.pistonPushIsNotJudged`, 20 of 16 pushes failed). Now every tick whose prediction was uncertain
+leaves the motion unknown (`settle` 0, full motion slack): the next ticks are judged only once three exact positions
+have taught it again. Block traces unchanged; on traces without blocks (unknown cells everywhere) PredictionA's
+failures fell from 134 to 65.
+
 **Close combat is judged** (from 2026-11-19). The 1.8.9 client never pushes its own player away from other players or
 mobs: `EntityLivingBase.onLivingUpdate` runs `collideWithNearbyEntities` only `if (!this.worldObj.isRemote)`, and the
 server sends no velocity for its own push (`addVelocity` does not set `velocityChanged`). Players and mobs have no

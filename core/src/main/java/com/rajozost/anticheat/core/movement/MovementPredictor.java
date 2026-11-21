@@ -356,6 +356,12 @@ public final class MovementPredictor {
                 settle = 0;
                 motionSlack = Math.max(motionSlack, Math.min(spread, MAX_SLACK));
             }
+            if (best.uncertain) {
+                // Something the model does not reproduce touched the tick (a moving piston, a block not known): it may
+                // have moved the player without its motion, which the correction would then learn as motion.
+                settle = 0;
+                motionSlack = MAX_SLACK;
+            }
             state.x = t.x;
             state.y = t.y;
             state.z = t.z;

@@ -520,4 +520,69 @@ class MovementPredictorTest {
         }
         assertTrue(ok, results.toString());
     }
+
+    /**
+     * A piston pushes the player between its ticks (TileEntityPiston moves it, its motion stays): the pushed ticks
+     * touch the piston's cells, which the server marks unknown, and are not judged. The ticks after must not be judged
+     * from the motion the correction learned from the push.
+     */
+    @Test
+    void pistonPushIsNotJudged() {
+        long failed = 0;
+        long judged = 0;
+        for (int run = 0; run < 16; run++) {
+            PlayerPhysicsTest.World base = new PlayerPhysicsTest.World();
+            boolean[] marked = {false};
+            // A pushed block's cells: where it was and where it goes, not the cell it pushes the player into.
+            int reach = 1;
+            BlockStates w = (x, y, z) -> marked[0] && z == 0 && y >= 64 && y <= 65 && x >= 0 && x <= reach
+                    ? BlockStates.UNKNOWN : base.state(x, y, z);
+            PlayerPhysics client = PlayerPhysicsTest.standing(1.5, 64, 0.5);
+            MovementPredictor predictor = new MovementPredictor();
+            MovementPredictor.Tick t = new MovementPredictor.Tick();
+            int pushAt = 8 + run % 4;
+            int forward = run % 2;
+            for (int i = 0; i < 80; i++) {
+                if (i == pushAt) {
+                    marked[0] = true;
+                }
+                if (i == pushAt || i == pushAt + 1) {
+                    // Half a block per tick (the piston's progress), east, without touching the motion.
+                    client.x += 0.5;
+                }
+                if (i == pushAt + 4) {
+                    marked[0] = false;
+                }
+                float yaw = run < 8 ? 0F : -90F + run;
+                client.yaw = yaw;
+                client.moveSpeed = 0.1F;
+                client.tick(w, i > pushAt - 3 ? forward : 0, 0, false, false);
+                t.unknown = false;
+                t.reset = false;
+                t.noJudge = client.uncertain;
+                t.exact = true;
+                t.x = client.x;
+                t.y = client.y;
+                t.z = client.z;
+                t.yaw = yaw;
+                t.onGround = client.onGround;
+                t.sprinting = false;
+                t.sneaking = false;
+                t.itemUse = 0;
+                t.attacks = 0;
+                t.velocity = 0;
+                predictor.tick(w, t);
+                if (predictor.judged()) {
+                    judged++;
+                    if (predictor.offset() > predictor.tolerance()) {
+                        failed++;
+                        System.out.println("piston run " + run + " tick " + i + " off " + predictor.offset());
+                    }
+                }
+            }
+        }
+        System.out.println("piston: judged " + judged + ", failed " + failed);
+        assertEquals(0, failed, "a piston push failed");
+        assertTrue(judged > 16 * 30, "judged " + judged);
+    }
 }
