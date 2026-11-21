@@ -60,6 +60,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private static final int SPEED = 1;
     private static final int SLOWNESS = 2;
     private static final int JUMP_BOOST = 8;
+    private static final int HASTE = 3;
 
     // Tick flags.
     private static final int UNKNOWN = 1;
@@ -105,6 +106,12 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private final float[] qWalk = new float[MAX_QUEUED];
     private final float[] qSprint = new float[MAX_QUEUED];
     private final int[] qJump = new int[MAX_QUEUED];
+    /** The highest Haste level (amplifier + 1, 0 none) the client may hold in the tick. */
+    private final int[] qHaste = new int[MAX_QUEUED];
+    // Haste (network thread): the level the client certainly has, and one sent it may not have processed yet.
+    private int hasteLevel;
+    private int hastePending;
+    private long hasteSeq = -1;
     /** Ticks written so far (the index the next one gets). */
     private long written;
     private long read;
@@ -198,6 +205,16 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
 
     @Override
     public void onServerEffect(PlayerContext player, int effectId, int amplifier) {
+        if (effectId == HASTE) {
+            long acked = player.latency().ackedSequence();
+            if (hasteSeq >= 0) {
+                // Processed: the new level. Not yet: the client holds either, so the bound keeps the higher.
+                hasteLevel = acked > hasteSeq ? hastePending : Math.max(hasteLevel, hastePending);
+            }
+            hastePending = Math.max(0, amplifier + 1);
+            hasteSeq = player.latency().sentSequence();
+            return;
+        }
         int slot = effectId == SPEED ? 0 : effectId == SLOWNESS ? 1 : effectId == JUMP_BOOST ? 2 : -1;
         if (slot < 0) {
             return;
@@ -346,6 +363,11 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             qWalk[i] = moveSpeed.value(false, level[0], level[1]);
             qSprint[i] = moveSpeed.value(true, level[0], level[1]);
             qJump[i] = level[2];
+            if (hasteSeq >= 0 && acked > hasteSeq) {
+                hasteLevel = hastePending;
+                hasteSeq = -1;
+            }
+            qHaste[i] = hasteSeq >= 0 ? Math.max(hasteLevel, hastePending) : hasteLevel;
             written++;
         }
     }
@@ -522,6 +544,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         int flags = qFlags[i];
         MovementPredictor.Tick t = tick;
         long acked = qAcked[i];
+        world.clientHaste(qHaste[i] - 1);
         world.at(acked, qNanos[i]);
         t.unknown = (flags & UNKNOWN) != 0 || world.flying();
         mayFly = world.mayFly();

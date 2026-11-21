@@ -194,8 +194,9 @@ also explained a 1.8.9 detail live data showed at once: the air acceleration use
   (`BlockHardness`: hardness from the 1.8.9 client, the best tool there is (golden, Efficiency V, 38) and the
   player's Haste; relative hardness of at least 1, `PlayerControllerMP.clickBlock`). A cobweb never breaks at the
   start in survival, so a NoWeb that keeps starting digs at the web it stands in is judged in the web until a
-  finish (from 2026-11-19, third PR). A Haste the server just removed while the client still had it is not
-  covered (a dig in that window could break stone at once on the client).
+  finish (from 2026-11-19, third PR). A Haste the server removed or lowered counts until the client has
+  processed it (the transaction after `S1E`/`S1D` answered; `PredictionWorld.clientHaste`, from 2026-11-21), so a dig
+  in that window may still break at once (`ClientHasteTest`).
 - A plugin that changes blocks without a Bukkit event in the same server tick, before the anticheat's task runs, can
   have the world ahead of the client for that tick (doors opened by other plugins, WorldEdit).
 - Measured on real block traces only on flat ground, walls, a ceiling and eating (9 traces). Water, lava, ladders,

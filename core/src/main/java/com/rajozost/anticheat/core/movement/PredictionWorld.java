@@ -32,6 +32,14 @@ public interface PredictionWorld extends BlockStates {
     /** True if no entity other than a player can push a player in this box (mobs, boats, minecarts). */
     boolean alone(double minX, double minY, double minZ, double maxX, double maxY, double maxZ);
 
+    /**
+     * The highest Haste amplifier (-1 none) the client may still have in the next tick: one the server removed or
+     * lowered stays on the client until the transaction after the removal is answered, and a dug block breaks at the
+     * start by the client's Haste.
+     */
+    default void clientHaste(int amplifier) {
+    }
+
     /** Depth Strider level of the player's boots (0-3), or -1 if not known (every level is tried in water). */
     default int depthStrider() {
         return -1;

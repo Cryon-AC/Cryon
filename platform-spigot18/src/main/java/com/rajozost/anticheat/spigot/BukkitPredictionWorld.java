@@ -43,6 +43,8 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
     private boolean timeDependent;
     /** Haste amplifier now (-1 none), read once per drain when a dug block needs it; {@code Integer.MIN_VALUE} unread. */
     private int haste = Integer.MIN_VALUE;
+    /** The highest Haste amplifier the client may still have in this tick ({@link #clientHaste}). */
+    private int clientHaste = -1;
     private int ox;
     private int oy;
     private int oz;
@@ -89,6 +91,15 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
             timeDependent = false;
         }
         this.tickNanos = tickNanos;
+    }
+
+    @Override
+    public void clientHaste(int amplifier) {
+        if (amplifier != clientHaste) {
+            clientHaste = amplifier;
+            // Cached cells may hold a dug block's answer for the other level.
+            generation++;
+        }
     }
 
     @Override
@@ -183,7 +194,8 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
                 }
             }
         }
-        return BlockHardness.mayBreakAtStart(id, haste);
+        // Haste removed (or lowered) on the server stays on the client until it processes the packet.
+        return BlockHardness.mayBreakAtStart(id, Math.max(haste, clientHaste));
     }
 
     private static int floor(double v) {
