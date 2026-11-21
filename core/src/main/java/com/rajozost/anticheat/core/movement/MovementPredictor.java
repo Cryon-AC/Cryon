@@ -58,6 +58,15 @@ public final class MovementPredictor {
     private static final double HIT_SLOWDOWN = 0.6D;
     private static final int MAX_SLOWDOWNS = 2;
 
+    /** Ticks after an applied velocity in which a cut motion is still traced back to the knockback (VelocityD). */
+    public static final int KNOCKBACK_TICKS = 10;
+    /** A position moves less than this between share 0 and 1 on an axis: that axis does not tell the share. */
+    private static final double SHARE_BLIND = 1.0E-4D;
+    /** A share this close to 0.6 or 0.36 after the velocity tick is taken for a sprinting hit. */
+    private static final double SHARE_HIT = 1.0E-3D;
+    /** Step of a share when testing which coordinates it moves at a solution. */
+    private static final double SHARE_STEP = 0.05D;
+
     private static final int[] FORWARD = {0, 1, 1, 1, 0, 0, -1, -1, -1};
     private static final int[] STRAFE = {0, 0, 1, -1, 1, -1, 0, 1, -1};
 
@@ -106,6 +115,7 @@ public final class MovementPredictor {
     private final PlayerPhysics start = new PlayerPhysics();
     private final PlayerPhysics trial = new PlayerPhysics();
     private final PlayerPhysics best = new PlayerPhysics();
+    private final PlayerPhysics explained = new PlayerPhysics();
     private boolean known;
     /** Consecutive sent positions the prediction landed on exactly: from {@link #SETTLED} on, all is known. */
     private int settle;
@@ -149,10 +159,22 @@ public final class MovementPredictor {
     private boolean found;
     private boolean bestAir;
     private final DigView dig = new DigView();
+    // Knockback share (VelocityD): run() scales the applied velocity, or with scaleStart the start's motion.
+    private double scaleH = 1.0D;
+    private double scaleV = 1.0D;
+    private boolean scaleStart;
+    /** Ticks since the last tick that applied an S12 (0 = this one); above {@link #KNOCKBACK_TICKS} = none. */
+    private int sinceVelocity = Integer.MAX_VALUE;
+    private boolean knockbackFound;
+    private boolean knockbackIgnored;
+    private double knockbackH;
+    private double knockbackV;
+    private int knockbackTick;
 
     /** Forgets the player (world change, respawn): the next exact position starts a new prediction. */
     public void forget() {
         known = false;
+        sinceVelocity = Integer.MAX_VALUE;
     }
 
     /**
@@ -166,12 +188,18 @@ public final class MovementPredictor {
         judged = false;
         usedVelocity = false;
         groundJump = false;
+        knockbackFound = false;
         offset = 0.0D;
+        if (sinceVelocity <= KNOCKBACK_TICKS) {
+            sinceVelocity++;
+        }
         if (t.unknown) {
             known = false;
+            sinceVelocity = Integer.MAX_VALUE;
             return;
         }
         if (t.reset) {
+            sinceVelocity = Integer.MAX_VALUE;
             state.x = t.resetX;
             state.y = t.resetY;
             state.z = t.resetZ;
@@ -367,6 +395,17 @@ public final class MovementPredictor {
             if (strict) {
                 strictTicks++;
             }
+            if (strict && t.exact && offset > tolerance
+                    && (t.velocity != 0 ? !t.velocityAdds : sinceVelocity <= KNOCKBACK_TICKS)) {
+                knockback(w, t, mayJump);
+            }
+        }
+        if (usedVelocity) {
+            // The ticks after are traced back to it only if it was taken in full: after a miss the followed motion
+            // is the correction's, not the client's (a speed cheat's position moved without its motion).
+            sinceVelocity = t.velocityAdds || offset > tolerance ? Integer.MAX_VALUE : 0;
+        } else if (t.exact && offset > tolerance && !knockbackFound) {
+            sinceVelocity = Integer.MAX_VALUE;
         }
         state.corrX = 0.0D;
         state.corrY = 0.0D;
@@ -557,6 +596,176 @@ public final class MovementPredictor {
         }
     }
 
+    /**
+     * VelocityD: a strict tick no legit input explains, in which an S12 may have arrived or up to
+     * {@link #KNOCKBACK_TICKS} after one. Tries the same inputs with only a share of the knockback: the velocity's
+     * horizontal and vertical parts scaled on their own ({@code motion = share x velocity}), the velocity ignored
+     * altogether (once it was certainly applied), or in the ticks after, the start's motion scaled (a knockback cut a
+     * few ticks late). Positions are linear in the share until a block clips them: the share is solved per axis from
+     * shares 0 and 1 (and as a projection on x/z), then checked by running it. Found if one ends within the tolerance.
+     */
+    private void knockback(BlockStates w, Tick t, boolean mayJump) {
+        boolean velocityTick = t.velocity != 0;
+        knockbackTick = velocityTick ? 0 : sinceVelocity;
+        int slowdowns = Math.min(t.attacks, MAX_SLOWDOWNS);
+        if (t.velocity == 2) {
+            // Dropped: the inputs alone, with the motion the client had (the search had to apply it).
+            for (int k = 0; k <= slowdowns; k++) {
+                for (int j = 0; j <= (mayJump ? 1 : 0); j++) {
+                    for (int keys = 0; keys < 9; keys++) {
+                        run(w, t, trial, false, k, best.fastMath, bestSprintSpeed, bestItem, j == 1, keys);
+                        if (distance(t, trial) <= tolerance) {
+                            follow(t, trial);
+                            knockbackFound = true;
+                            knockbackIgnored = true;
+                            knockbackH = 0.0D;
+                            knockbackV = 0.0D;
+                            usedVelocity = true;
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+        knockbackIgnored = false;
+        double bestDist = Double.MAX_VALUE;
+        scaleStart = !velocityTick;
+        for (int k = 0; k <= slowdowns; k++) {
+            for (int j = 0; j <= (mayJump ? 1 : 0); j++) {
+                boolean jump = j == 1;
+                for (int keys = 0; keys < 9; keys++) {
+                    scaleH = 0.0D;
+                    scaleV = 0.0D;
+                    run(w, t, trial, velocityTick, k, best.fastMath, bestSprintSpeed, bestItem, jump, keys);
+                    double x0 = trial.x;
+                    double y0 = trial.y;
+                    double z0 = trial.z;
+                    scaleH = 1.0D;
+                    scaleV = 1.0D;
+                    run(w, t, trial, velocityTick, k, best.fastMath, bestSprintSpeed, bestItem, jump, keys);
+                    double ax = trial.x - x0;
+                    double ay = trial.y - y0;
+                    double az = trial.z - z0;
+                    boolean infoX = Math.abs(ax) >= SHARE_BLIND;
+                    boolean infoZ = Math.abs(az) >= SHARE_BLIND;
+                    boolean infoY = Math.abs(ay) >= SHARE_BLIND;
+                    int informative = (infoX ? 1 : 0) + (infoZ ? 1 : 0) + (infoY ? 1 : 0);
+                    double den = ax * ax + az * az;
+                    for (int c = 0; c < 4; c++) {
+                        double h;
+                        if (c == 0) {
+                            h = 1.0D;
+                        } else if (c == 1) {
+                            if (!infoX && !infoZ) {
+                                continue;
+                            }
+                            h = ((t.x - x0) * ax + (t.z - z0) * az) / den;
+                        } else if (c == 2) {
+                            if (!infoX || !infoZ) {
+                                continue;
+                            }
+                            h = (t.x - x0) / ax;
+                        } else {
+                            if (!infoX || !infoZ) {
+                                continue;
+                            }
+                            h = (t.z - z0) / az;
+                        }
+                        for (int e = 0; e < 2; e++) {
+                            if (e == 1 && (!infoY || !velocityTick)) {
+                                continue;
+                            }
+                            double v = e == 0 ? 1.0D : (t.y - y0) / ay;
+                            // More coordinates must tell the share than shares are fitted: with one axis clipped
+                            // by a wall, a fitted share matches any input on the other.
+                            int fitted = (c == 0 ? 0 : 1) + e;
+                            if (fitted == 0 || informative <= fitted || h < 0.0D || h > 1.0D || v < 0.0D
+                                    || v > 1.0D) {
+                                continue;
+                            }
+                            if (!velocityTick && (Math.abs(h - HIT_SLOWDOWN) < SHARE_HIT
+                                    || Math.abs(h - HIT_SLOWDOWN * HIT_SLOWDOWN) < SHARE_HIT)) {
+                                // The motion cut the way a sprinting hit cuts it: a hit counted in another tick (held
+                                // packets), not a knockback cut.
+                                continue;
+                            }
+                            scaleH = h;
+                            scaleV = v;
+                            run(w, t, trial, velocityTick, k, best.fastMath, bestSprintSpeed, bestItem, jump, keys);
+                            double d = distance(t, trial);
+                            if (d < bestDist && (d > tolerance
+                                    || sensitive(w, t, k, jump, keys, velocityTick, h, v, c != 0, e == 1) > fitted)) {
+                                bestDist = d;
+                                knockbackH = h;
+                                knockbackV = v;
+                                explained.copyFrom(trial);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        scaleH = 1.0D;
+        scaleV = 1.0D;
+        scaleStart = false;
+        knockbackFound = bestDist <= tolerance;
+        if (knockbackFound) {
+            follow(t, explained);
+            if (velocityTick) {
+                // The client handled it: dropped from the queue like an applied one.
+                usedVelocity = true;
+            }
+        }
+    }
+
+    /**
+     * How many coordinates of the tick's end move when a fitted share moves by {@link #SHARE_STEP} around (h, v): a
+     * wall that clips an axis at the solution leaves that axis telling nothing, though it moved between 0 and 1.
+     * Leaves {@link #trial} as it was (the run at h, v).
+     */
+    private int sensitive(BlockStates w, Tick t, int k, boolean jump, int keys, boolean vel, double h, double v,
+                          boolean fitH, boolean fitV) {
+        double x = trial.x;
+        double y = trial.y;
+        double z = trial.z;
+        boolean mx = false;
+        boolean my = false;
+        boolean mz = false;
+        for (int i = 0; i < 2; i++) {
+            if (i == 0 ? !fitH : !fitV) {
+                continue;
+            }
+            scaleH = i == 0 ? (h > 0.5D ? h - SHARE_STEP : h + SHARE_STEP) : h;
+            scaleV = i == 1 ? (v > 0.5D ? v - SHARE_STEP : v + SHARE_STEP) : v;
+            run(w, t, trial, vel, k, best.fastMath, bestSprintSpeed, bestItem, jump, keys);
+            mx |= Math.abs(trial.x - x) >= SHARE_BLIND * SHARE_STEP;
+            my |= Math.abs(trial.y - y) >= SHARE_BLIND * SHARE_STEP;
+            mz |= Math.abs(trial.z - z) >= SHARE_BLIND * SHARE_STEP;
+        }
+        scaleH = h;
+        scaleV = v;
+        run(w, t, trial, vel, k, best.fastMath, bestSprintSpeed, bestItem, jump, keys);
+        return (mx ? 1 : 0) + (my ? 1 : 0) + (mz ? 1 : 0);
+    }
+
+    /**
+     * Continues from the tick that explained the client (its motion and on-ground; the correction of a tick no input
+     * explains can leave a motion the client does not have, as when it ends just short of the floor).
+     */
+    private void follow(Tick t, PlayerPhysics p) {
+        state.copyFrom(p);
+        state.x = t.x;
+        state.y = t.y;
+        state.z = t.z;
+    }
+
+    private static double distance(Tick t, PlayerPhysics p) {
+        double dx = t.x - p.x;
+        double dy = t.y - p.y;
+        double dz = t.z - p.z;
+        return Math.sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
     private void runChosen(BlockStates w, Tick t, PlayerPhysics p) {
         run(w, t, p, usedVelocity, bestSlowdowns, best.fastMath, bestSprintSpeed, bestItem, bestJump, bestKeys,
                 p.corrX, p.corrY, p.corrZ);
@@ -582,10 +791,14 @@ public final class MovementPredictor {
                 p.motionY += t.velY;
                 p.motionZ += t.velZ;
             } else {
-                p.motionX = t.velX;
-                p.motionY = t.velY;
-                p.motionZ = t.velZ;
+                p.motionX = scaleH * t.velX;
+                p.motionY = scaleV * t.velY;
+                p.motionZ = scaleH * t.velZ;
             }
+        } else if (scaleStart) {
+            p.motionX *= scaleH;
+            p.motionY *= scaleV;
+            p.motionZ *= scaleH;
         }
         for (int i = 0; i < slowdowns; i++) {
             p.motionX *= HIT_SLOWDOWN;
@@ -614,6 +827,34 @@ public final class MovementPredictor {
     /** True if the chosen prediction applied the tick's velocity (the caller drops it from its queue). */
     public boolean usedVelocity() {
         return usedVelocity;
+    }
+
+    /**
+     * VelocityD: the last tick failed strictly, and the same inputs with only a share of the knockback explain it
+     * (see {@link #knockback}).
+     */
+    public boolean knockbackFound() {
+        return knockbackFound;
+    }
+
+    /** The found tick ignored the velocity altogether (shares 0). */
+    public boolean knockbackIgnored() {
+        return knockbackIgnored;
+    }
+
+    /** Horizontal share of the knockback the found tick kept (1 if its move does not tell). */
+    public double knockbackH() {
+        return knockbackH;
+    }
+
+    /** Vertical share of the knockback the found tick kept (1 if its move does not tell, as with a jump). */
+    public double knockbackV() {
+        return knockbackV;
+    }
+
+    /** 0 if the found tick is the one the velocity arrived in, else how many ticks after it the motion was cut. */
+    public int knockbackTick() {
+        return knockbackTick;
     }
 
     /** The client's on-ground differs from the closest prediction's (NoFall, or a ground spoof). */

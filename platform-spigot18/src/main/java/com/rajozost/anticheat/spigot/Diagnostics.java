@@ -913,6 +913,9 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     prediction.groundViolations(CheckType.GROUNDSPOOF_A), prediction.groundBuffer(CheckType.GROUNDSPOOF_A),
                     prediction.groundFailures(CheckType.GROUNDSPOOF_B),
                     prediction.groundViolations(CheckType.GROUNDSPOOF_B), prediction.groundBuffer(CheckType.GROUNDSPOOF_B)));
+            sender.sendMessage(ChatColor.GRAY + String.format(" VelocityD %d knockbacks judged by the engine, %d failed / %d"
+                            + " flags (buffer %.2f)", prediction.knockbackJudged(), prediction.knockbackFailures(),
+                    prediction.knockbackViolations(), prediction.knockbackBuffer()));
         }
         PingSpoofChecks pingSpoof = session.pingSpoofChecks();
         if (pingSpoof != null) {

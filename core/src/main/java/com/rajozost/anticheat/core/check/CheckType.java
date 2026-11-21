@@ -75,6 +75,11 @@ public enum CheckType {
     VELOCITY_B("Velocity", "B", "took less horizontal knockback than sent"),
     /** In the air after knockback, the horizontal motion did not follow from the tick before (a delayed cut). */
     VELOCITY_C("Velocity", "C", "knockback cut short in the air"),
+    /**
+     * A tick no 1.8.9 input explains (PredictionA, fully known state) that the same inputs explain with only a share of
+     * the knockback: at walls, in water, on the ground, or cut up to 10 ticks after it.
+     */
+    VELOCITY_D("Velocity", "D", "took only part of the knockback (movement engine)"),
     /** Left clicks averaged over 5 s of client ticks above the configured rate. */
     AUTOCLICKER_A("AutoClicker", "A", "clicks faster than the allowed rate"),
     AUTOCLICKER_B("AutoClicker", "B", "clicks spaced by a program: slow gaps never come in pairs"),

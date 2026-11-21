@@ -1370,6 +1370,8 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.VELOCITY_A, "Tog mindre lodret knockback end sendt.");
         CHECK_TEXT.put(CheckType.VELOCITY_B, "Tog mindre vandret knockback end sendt.");
         CHECK_TEXT.put(CheckType.VELOCITY_C, "Knockback stoppet for tidligt i luften.");
+        CHECK_TEXT.put(CheckType.VELOCITY_D, "Tog kun en del af knockbacken, målt med fysikmotoren (også ved vægge og "
+                + "i vand).");
         CHECK_TEXT.put(CheckType.AUTOCLICKER_A, "Klikker hurtigere end den tilladte rate.");
         CHECK_TEXT.put(CheckType.AUTOCLICKER_B, "Klik fordelt af et program: lange pauser kommer aldrig i par.");
         CHECK_TEXT.put(CheckType.AUTOCLICKER_C, "Klikker langt hurtigere end et menneske i et halvt sekund.");

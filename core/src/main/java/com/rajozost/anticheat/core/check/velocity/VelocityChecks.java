@@ -526,6 +526,11 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         return judged;
     }
 
+    /** VelocityA, B and C (VelocityD is the movement engine's: PredictionChecks). */
+    public static boolean judges(CheckType type) {
+        return type == CheckType.VELOCITY_A || type == CheckType.VELOCITY_B || type == CheckType.VELOCITY_C;
+    }
+
     private static int index(CheckType type) {
         if (type == CheckType.VELOCITY_A) {
             return 0;

@@ -325,6 +325,22 @@ checks:
     mitigate: true
     ban-vl: 20
     ban-weight: 15
+  # VelocityD: knockback through PredictionA's movement engine, so walls, ceilings, water, ladders and the ground count
+  # too. A tick PredictionA fails with the state fully known, in which a velocity arrived or up to 10 ticks after one
+  # taken in full, is run again with only a share of the knockback (horizontal and vertical apart, the packet dropped
+  # altogether, or the motion cut later). If one share lands on the sent position, the player took that share. Only
+  # where more coordinates tell the share than shares are fitted (a wall that stops one axis leaves the other two).
+  # A failure adds 1 + the missing share; a velocity taken in full takes `decay` off. `margin`: missing share (0-1)
+  # still accepted. Needs PredictionA's blocks; runs even when PredictionA is off. New: alerts only, no ban.
+  VelocityD:  # only a share of the knockback explains the move (movement engine)
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
   # AutoClicker checks count left clicks per client tick (digging and placing swings excluded), so lag never changes
   # the rate. AutoClickerA averages the last 5 s once per second: `margin` is the allowed clicks per second, a failed
   # second adds 1-2 to the buffer, a passed second removes `decay`. See docs/checks/autoclicker.md.

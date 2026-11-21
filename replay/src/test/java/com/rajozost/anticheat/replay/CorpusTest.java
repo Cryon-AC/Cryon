@@ -344,7 +344,7 @@ class CorpusTest {
         StringBuilder summary = new StringBuilder(prefix + String.format("%-28s %-5s %4d attacks (%d not evaluated):",
                 file, label, checks.evaluatedAttacks(), notOk[0]));
         for (CheckType t : CheckType.values()) {
-            if (t.family().equals("Velocity")) {
+            if (VelocityChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d", t.id(), velocity.failures(t), velocity.violations(t)));
             } else if (t.family().equals("Timer")) {
                 summary.append(String.format(" %s %d/%d", t.id(), timer.failedTicks(t), timer.violations(t)));
@@ -554,7 +554,7 @@ class CorpusTest {
                     continue;
                 }
                 long failed = CriticalsChecks.judges(t) ? criticals.failures(t)
-                        : t.family().equals("Velocity") ? velocity.failures(t)
+                        : VelocityChecks.judges(t) ? velocity.failures(t)
                         : KillAuraChecks.judges(t) ? killAura.failures(t)
                         : LagChecks.judges(t) ? lag.failures(t)
                         : KeepSprintChecks.judges(t) ? keepSprint.failures(t)
@@ -600,7 +600,7 @@ class CorpusTest {
                 if (PredictionChecks.judges(t)) {
                     continue; // needs the trace's blocks: asserted in PredictionTraceTest
                 }
-                int raised = t.family().equals("Velocity") ? velocity.violations(t)
+                int raised = VelocityChecks.judges(t) ? velocity.violations(t)
                         : t.family().equals("Timer") ? timer.violations(t)
                         : KillAuraChecks.judges(t) ? killAura.violations(t)
                         : LagChecks.judges(t) ? Math.max(lag.violations(t), warm.violations(t))

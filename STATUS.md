@@ -43,6 +43,7 @@ legit-traces i corpus. *Mangler traces* = kun unit tests/simulator, eller cheat-
 | VelocityA | #12, #19 | Merged | Mangler traces | Kun simulator; velocity-traces fra 2026-10-22 er ikke analyseret endnu. |
 | VelocityB | #12, #19 | Merged | Mangler traces | Som VelocityA. |
 | VelocityC | #19, (død-fix) | Merged | Mangler traces | Som VelocityA. Falsk flag ved død rettet: ingen dom fra død til respawn. |
+| VelocityD | (denne PR) | PR | Mangler live-test | Knockback gennem fysikmotoren: et strict tick PredictionA fejler, som de samme input forklarer med kun en andel af knockbacken (vandret/lodret hver for sig, pakken droppet, eller skåret op til 10 ticks efter). Dømmer ved vægge, lofter, i vand og på jorden, hvor A/B/C tier. Simulator: alle fire AntiKB-varianter fundet, 0 legit. Alerts, ingen ban. |
 | AutoClickerA | #10, #18 | Merged | Testet | 0 fejl på legit (max 18,6 klik/s). |
 | AutoClickerB | #18 | Merged | Testet | Fanger Vape Normal; ikke Vape Extra/de fleste Drip-modes. |
 | AutoClickerC | #18 | Merged | Mangler traces | Ingen 40+ CPS cheat-trace; drag-click-grænse uafklaret. |

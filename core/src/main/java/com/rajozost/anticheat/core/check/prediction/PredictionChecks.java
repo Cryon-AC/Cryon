@@ -130,6 +130,11 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private volatile String name;
     private volatile long pingNanos;
     private double buffer;
+    // VelocityD (main thread)
+    private double kbBuffer;
+    private int kbViolations;
+    private long kbFailures;
+    private long kbJudged;
     private int violations;
     private long failures;
     private long judged;
@@ -157,7 +162,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     }
 
     public static boolean judges(CheckType type) {
-        return type == CheckType.PREDICTION_A || type == CheckType.JUMP_A || type == CheckType.GROUNDSPOOF_A
+        return type == CheckType.PREDICTION_A || type == CheckType.VELOCITY_D || type == CheckType.JUMP_A
+                || type == CheckType.GROUNDSPOOF_A
                 || type == CheckType.GROUNDSPOOF_B;
     }
 
@@ -360,6 +366,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         CheckSettings groundA = config.get().get(CheckType.GROUNDSPOOF_A);
         CheckSettings groundB = config.get().get(CheckType.GROUNDSPOOF_B);
         boolean ground = groundA.enabled || groundB.enabled;
+        CheckSettings kb = config.get().get(CheckType.VELOCITY_D);
         while (true) {
             synchronized (lock) {
                 if (written - read <= LOOKAHEAD) {
@@ -368,13 +375,16 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 load(world);
                 read++;
             }
-            if (!s.enabled && !jumpSettings.enabled && !ground) {
+            if (!s.enabled && !jumpSettings.enabled && !ground && !kb.enabled) {
                 predictor.forget();
                 continue;
             }
             predictor.tick(world, tick);
             if (predictor.usedVelocity()) {
                 consumeVelocity();
+            }
+            if (kb.enabled && !mayFly) {
+                knockbackTick(kb);
             }
             if (jumpSettings.enabled) {
                 jumpTick(jumpSettings);
@@ -720,6 +730,56 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         System.arraycopy(pZ, n, pZ, 0, pSize - n);
         System.arraycopy(pAdds, n, pAdds, 0, pSize - n);
         pSize -= n;
+    }
+
+    /**
+     * VelocityD: a strict tick PredictionA fails that a share of the knockback explains (see
+     * {@link MovementPredictor#knockbackFound}); a velocity taken in full in a strict tick takes {@code decay} off.
+     */
+    private void knockbackTick(CheckSettings s) {
+        MovementPredictor p = predictor;
+        if (!p.knockbackFound()) {
+            if (p.usedVelocity() && p.judged() && p.strict() && p.offset() <= p.tolerance()) {
+                kbJudged++;
+                kbBuffer = Math.max(0.0D, kbBuffer - s.decay);
+            }
+            return;
+        }
+        kbJudged++;
+        double share = Math.min(p.knockbackH(), p.knockbackV());
+        double missing = 1.0D - share;
+        if (missing <= s.margin) {
+            return;
+        }
+        kbFailures++;
+        kbBuffer = Math.min(2.0D * s.threshold, kbBuffer + 1.0D + missing);
+        boolean confirmed = kbBuffer >= s.threshold;
+        if (confirmed) {
+            kbViolations++;
+        }
+        String detail = p.knockbackIgnored()
+                ? String.format("ignored the knockback (off %.4f with it)", p.offset())
+                : String.format("took %.0f%% horizontal / %.0f%% vertical knockback%s (off %.4f with all of it)",
+                        p.knockbackH() * 100.0D, p.knockbackV() * 100.0D,
+                        p.knockbackTick() > 0 ? ", cut " + p.knockbackTick() + " ticks after" : "", p.offset());
+        sink.onViolation(new Violation(CheckType.VELOCITY_D, uuid, name, (int) kbFailures, confirmed, kbBuffer,
+                missing, detail, pingNanos));
+    }
+
+    public long knockbackJudged() {
+        return kbJudged;
+    }
+
+    public long knockbackFailures() {
+        return kbFailures;
+    }
+
+    public int knockbackViolations() {
+        return kbViolations;
+    }
+
+    public double knockbackBuffer() {
+        return kbBuffer;
     }
 
     private void fail(CheckSettings s, double excess) {

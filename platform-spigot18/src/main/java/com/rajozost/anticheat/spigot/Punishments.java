@@ -93,6 +93,7 @@ public final class Punishments {
             case REGEN_A:
             case TOWER_A:
             case TICKBASE_A:
+            case VELOCITY_D:
                 return Kind.NONE;
             default:
                 return Kind.HITS;

@@ -119,6 +119,7 @@ public final class BanRules {
             case PHASE_A:
             case PHASE_B:
             case PREDICTION_A:
+            case VELOCITY_D:
             case JUMP_A:
             case GROUNDSPOOF_A:
             case GROUNDSPOOF_B:

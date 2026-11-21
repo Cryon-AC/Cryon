@@ -89,7 +89,15 @@ class MovementPredictorTest {
         /** NoGround: never on the ground. */
         NOGROUND,
         /** Criticals NoGround: in the air only in the ticks with an attack. */
-        CRIT_GROUND
+        CRIT_GROUND,
+        /** Anti-knockback that drops the velocity packet. */
+        KB_IGNORE,
+        /** Anti-knockback that keeps 50 % horizontal, 100 % vertical. */
+        KB_SCALE,
+        /** Anti-knockback that keeps 80 % horizontal, 0 % vertical. */
+        KB_FLAT,
+        /** Keeps the knockback's first ticks, then cuts the horizontal motion in the air (Vape Ticks). */
+        KB_LATE
     }
 
     static final class Outcome {
@@ -102,6 +110,11 @@ class MovementPredictorTest {
         long claimedGround;
         long claimedAir;
         long spoofed;
+        long knockbacks;
+        /** VelocityD: ticks the predictor traced to a share of the knockback. */
+        long knockbackFound;
+        double minShare = 1.0D;
+        double maxShare = -1.0D;
     }
 
     static Outcome run(long seed, int ticks, Cheat cheat) {
@@ -131,6 +144,8 @@ class MovementPredictorTest {
         double vz = 0;
         int velocityState = 0; // 0 none, 1 sent (maybe), 2 applied
         int velocityDelay = 0;
+        boolean forceNext = false;
+        int lateCut = -1;
         boolean spoofedThisFall = false;
         Outcome out = new Outcome();
         for (int i = 0; i < ticks; i++) {
@@ -176,11 +191,33 @@ class MovementPredictorTest {
                 t.velY = vy;
                 t.velZ = vz;
             }
+            if (forceNext) {
+                // The transaction after the dropped packet came back: certainly applied, for the server.
+                forceNext = false;
+                t.velocity = 2;
+                t.velX = vx;
+                t.velY = vy;
+                t.velZ = vz;
+            }
             if (applyNow) {
-                client.motionX = vx;
-                client.motionY = vy;
-                client.motionZ = vz;
+                out.knockbacks++;
+                double h = cheat == Cheat.KB_SCALE ? 0.5 : cheat == Cheat.KB_FLAT ? 0.8 : 1.0;
+                double v = cheat == Cheat.KB_FLAT ? 0.0 : 1.0;
+                if (cheat == Cheat.KB_IGNORE) {
+                    forceNext = true;
+                } else {
+                    client.motionX = vx * h;
+                    client.motionY = vy * v;
+                    client.motionZ = vz * h;
+                }
                 t.velocity = 1;
+                lateCut = cheat == Cheat.KB_LATE ? 3 : -1;
+            } else if (lateCut > 0 && --lateCut == 0) {
+                if (!client.onGround) {
+                    client.motionX *= 0.3;
+                    client.motionZ *= 0.3;
+                }
+                lateCut = -1;
             }
             if (attacks > 0 && client.sprinting) {
                 client.motionX *= 0.6;
@@ -277,6 +314,15 @@ class MovementPredictorTest {
             prevItem = item;
             t.attacks = attacks;
             predictor.tick(w, t);
+            if (predictor.knockbackFound()) {
+                out.knockbackFound++;
+                double share = Math.min(predictor.knockbackH(), predictor.knockbackV());
+                out.minShare = Math.min(out.minShare, share);
+                out.maxShare = Math.max(out.maxShare, share);
+                if (cheat == Cheat.NONE) {
+                    System.out.println("legit knockback share: seed " + seed + " tick " + i);
+                }
+            }
             if (predictor.judged()) {
                 out.judged++;
                 if (predictor.offset() > predictor.tolerance()) {
@@ -319,6 +365,7 @@ class MovementPredictorTest {
         for (long seed = 1; seed <= 40; seed++) {
             Outcome o = run(seed, 3000, Cheat.NONE);
             assertEquals(0, o.failed, "seed " + seed);
+            assertEquals(0, o.knockbackFound, "knockback seed " + seed);
             assertEquals(0, o.claimedGround + o.claimedAir, "ground seed " + seed);
             judged += o.judged;
             strict += o.strict;
@@ -444,5 +491,33 @@ class MovementPredictorTest {
             }
         }
         return new long[] {failed, judged, walks};
+    }
+
+    /**
+     * VelocityD: an anti-knockback's ticks fail PredictionA, and the same inputs with a share of the knockback explain
+     * them (walls and water included, as the arena has both).
+     */
+    @Test
+    void knockbackShareIsFound() {
+        StringBuilder results = new StringBuilder();
+        boolean ok = true;
+        for (Cheat c : new Cheat[] {Cheat.KB_IGNORE, Cheat.KB_SCALE, Cheat.KB_FLAT, Cheat.KB_LATE}) {
+            long knockbacks = 0;
+            long found = 0;
+            double min = 1.0;
+            double max = -1.0;
+            for (long seed = 1; seed <= 10; seed++) {
+                Outcome o = run(seed, 3000, c);
+                knockbacks += o.knockbacks;
+                found += o.knockbackFound;
+                min = Math.min(min, o.minShare);
+                max = Math.max(max, o.maxShare);
+            }
+            System.out.println(c + ": " + knockbacks + " knockbacks, VelocityD found " + found + ", share " + min
+                    + " .. " + max);
+            results.append(String.format("%s %d/%d share %.3f..%.3f; ", c, found, knockbacks, min, max));
+            ok &= found > knockbacks / 3 && max < 0.9;
+        }
+        assertTrue(ok, results.toString());
     }
 }

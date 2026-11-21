@@ -52,7 +52,7 @@ public final class CheckProfile {
         clear(0.1D, CheckType.KEEPSPRINT_A, CheckType.KEEPSPRINT_B);
         clear(0.05D, CheckType.NOSLOW_A, CheckType.SPEED_A, CheckType.SPEED_B);
         clear(45.0D, CheckType.KNOCKBACK_DISPLACE_A, CheckType.KNOCKBACK_DISPLACE_B);
-        clear(1.0D, CheckType.FASTBREAK_A, CheckType.SCAFFOLD_C);
+        clear(1.0D, CheckType.FASTBREAK_A, CheckType.SCAFFOLD_C, CheckType.VELOCITY_D);
         clear(0.5D, CheckType.SCAFFOLD_A, CheckType.SCAFFOLD_B);
         clear(25.0D, CheckType.CRITICALS_C);
         clear(140.0D, CheckType.PINGSPOOF_C);
@@ -60,7 +60,8 @@ public final class CheckProfile {
         // timing or prove the connection worked while the packets were held (BlinkB/C/D, FakeLagC, BacktrackA/C).
         lagSensitive(CheckType.TIMER_B, CheckType.BLINK_A, CheckType.FAKELAG_A, CheckType.FAKELAG_B,
                 CheckType.BACKTRACK_B, CheckType.KNOCKBACK_DELAY_A, CheckType.KNOCKBACK_DELAY_B,
-                CheckType.VELOCITY_A, CheckType.VELOCITY_B, CheckType.VELOCITY_C, CheckType.BADPACKETS_B,
+                CheckType.VELOCITY_A, CheckType.VELOCITY_B, CheckType.VELOCITY_C, CheckType.VELOCITY_D,
+                CheckType.BADPACKETS_B,
                 CheckType.CRITICALS_C, CheckType.CRITICALS_D, CheckType.KEEPSPRINT_A, CheckType.KEEPSPRINT_B,
                 // Incoming holds: a bad downlink (Wi-Fi) holds them too (legit-charli/alfa 2026-11-17).
                 CheckType.BACKTRACK_A, CheckType.BACKTRACK_C,
