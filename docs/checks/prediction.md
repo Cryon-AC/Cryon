@@ -137,11 +137,22 @@ packet came after the client answered that transaction, and certainly was once i
 tries it while it may have arrived and must use it in the first tick it certainly had. A velocity the chosen input used
 is dropped with every older one.
 
+**Flat open ground is judged while the start is loose** (from 2026-11-19). A tick that touched a block while the
+start was only known to within the slack (positions the client left out, the first ticks after it sends them again)
+was skipped, so that a step, a wall or a sneak edge could not turn a small difference into a large one. A player who
+stood still and starts walking lost three ticks that way every time, and the floor itself counted: a fall stopped by
+the floor sets `bumped`. Now such a tick is judged when only the floor stopped the fall (`PlayerPhysics.floorOnly`: no
+wall, no step tried, no edge) and the swept box, grown by the slack on each side, stands on plain full cubes (default
+slipperiness: not ice, packed ice or slime) with only air or plants without a box above, up to the head
+(`MovementPredictor.openFloor`). Every start within the slack then lands on the same floor, which only clips.
+`MovementPredictorTest`: 90,144 → 94,439 judged legit ticks, 0 failed. `autoclicker-held-alfa-01` 129 → 307 judged,
+`legit-alfa-after-autoclicker-off` 195 → 244, 0 failed.
+
 ## Measured
 
 | Data | Judged ticks | Strict | Failed | Largest legit offset |
 |---|---|---|---|---|
-| Simulated 1.8.9 client (`MovementPredictorTest`, 40 seeds x 3000 ticks: slabs, stairs, fences, cobweb, ice, soul sand, water, snow, low ceilings, knockback 1-3 ticks late, sprint hits, item use, Fast Math) | 90,144 | 73,093 | 0 | strict 5.0E-15, loose 0.41 (within its slack) |
+| Simulated 1.8.9 client (`MovementPredictorTest`, 40 seeds x 3000 ticks: slabs, stairs, fences, cobweb, ice, soul sand, water, snow, low ceilings, knockback 1-3 ticks late, sprint hits, item use, Fast Math) | 94,439 (90,144 before open floor) | 73,093 | 0 | strict 5.0E-15, loose 0.41 (within its slack) |
 | Real legit traces, floor inferred from where the player stood (traces before 2026-11-17 carry no blocks) | 98 | 97 | 0 | 1.4E-14 |
 | Real legit traces with recorded blocks (5, incl. `legit-alfa-wall-corner-04`: walking in a corner between clay walls, RTT 15 ms, no jitter or loss) | 620 | 600 | 0 | 7.1E-15 |
 | `legit-eat-jump-drop-alfa-01/-02` (2026-11-18, blocks): eating, jumping and dropping the food with Q, ~20 ms ping | 231 | 229 | 0 | 2.3E-13 |

@@ -61,6 +61,8 @@ public final class PlayerPhysics {
     public boolean bumped;
     /** Sneaking held the player at an edge: the move no longer shows the motion along that axis. */
     public boolean edged;
+    /** {@link #bumped} only because a fall was stopped by the floor (no step tried, no wall, no edge). */
+    public boolean floorOnly;
     // ---- predictor controls -----------------------------------------------------------------------------------------
     /** OptiFine's Fast Math sine table (Lunar, Badlion and OptiFine with the option on). */
     public boolean fastMath;
@@ -98,6 +100,7 @@ public final class PlayerPhysics {
         wantedZ = o.wantedZ;
         bumped = o.bumped;
         edged = o.edged;
+        floorOnly = o.floorOnly;
         fastMath = o.fastMath;
         corrX = o.corrX;
         corrY = o.corrY;
@@ -112,6 +115,7 @@ public final class PlayerPhysics {
         uncertain = false;
         bumped = false;
         edged = false;
+        floorOnly = false;
         // Entity.onEntityUpdate: handleWaterMovement (also pushes along the flow).
         inWater = handleWater(w);
         // EntityPlayerSP.onLivingUpdate pushes the player out of normal cubes at four points.
@@ -466,7 +470,8 @@ public final class PlayerPhysics {
         }
         bMinZ += dz;
         bMaxZ += dz;
-        if (stepOk && (ox != dx || oz != dz)) {
+        boolean stepTried = stepOk && (ox != dx || oz != dz);
+        if (stepTried) {
             double keepX = dx;
             double keepY = dy;
             double keepZ = dz;
@@ -573,6 +578,7 @@ public final class PlayerPhysics {
         z = (bMinZ + bMaxZ) / 2.0D;
         collidedHorizontally = ox != dx || oz != dz;
         if (collidedHorizontally || dy > oy) {
+            floorOnly = !bumped && !collidedHorizontally && !stepTried && oy < 0.0D && dy <= 0.0D;
             bumped = true;
         }
         boolean collidedVertically = oy != dy;

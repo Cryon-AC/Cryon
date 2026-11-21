@@ -276,6 +276,12 @@ public final class MovementPredictor {
         double slack = posSlack + motionSlack;
         tolerance = strict ? EPSILON : EPSILON + LOOSE + slack;
         judged = !t.noJudge && !best.uncertain && motionSlack < MAX_SLACK && (strict || !best.bumped);
+        if (!judged && !strict && best.floorOnly && !t.noJudge && !best.uncertain && motionSlack < MAX_SLACK
+                && openFloor(w)) {
+            // Only the floor stopped the fall, on flat open ground: every start within the slack lands on the same
+            // floor, which only clips (a step, a wall or an edge would turn a small difference into a large one).
+            judged = true;
+        }
         if (t.exact) {
             double dx = t.x - best.x;
             double dy = t.y - best.y;
@@ -491,6 +497,64 @@ public final class MovementPredictor {
         double dz = p.z - sentZ;
         double d = dx * dx + dy * dy + dz * dz;
         return (d <= OMIT_RADIUS * OMIT_RADIUS ? 0.0D : Math.sqrt(d) - OMIT_RADIUS) + tie;
+    }
+
+    /**
+     * True if the move from {@link #start} to {@link #best} ran over flat open ground for every start within the
+     * slack: the floor under the swept box, grown by the slack on each side, is plain full cubes (see
+     * {@link #PLAIN_FLOOR}) whose top is where the player stands, and every cell above it up to the head is air or a
+     * plant without a box or an effect.
+     */
+    private boolean openFloor(BlockStates w) {
+        double m = posSlack + motionSlack + LANDED;
+        int floorY = PlayerPhysics.floor(best.y) - 1;
+        if (best.y != floorY + 1) {
+            return false;
+        }
+        int x0 = PlayerPhysics.floor(Math.min(start.x, best.x) - PlayerPhysics.HALF_WIDTH - m);
+        int x1 = PlayerPhysics.floor(Math.max(start.x, best.x) + PlayerPhysics.HALF_WIDTH + m);
+        int z0 = PlayerPhysics.floor(Math.min(start.z, best.z) - PlayerPhysics.HALF_WIDTH - m);
+        int z1 = PlayerPhysics.floor(Math.max(start.z, best.z) + PlayerPhysics.HALF_WIDTH + m);
+        int y1 = PlayerPhysics.floor(Math.max(start.y, best.y) + posSlack + PlayerPhysics.HEIGHT);
+        if ((x1 - x0 + 1) * (z1 - z0 + 1) > 16) {
+            return false;
+        }
+        for (int x = x0; x <= x1; x++) {
+            for (int z = z0; z <= z1; z++) {
+                int f = w.state(x, floorY, z);
+                if (f < 0 || !PLAIN_FLOOR[f >>> 4]) {
+                    return false;
+                }
+                for (int y = floorY + 1; y <= y1; y++) {
+                    int s = w.state(x, y, z);
+                    if (s != 0 && (s < 0 || !OPEN[s >>> 4])) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Full cubes with the default slipperiness (0.6) and no landing or walking effect: any mix of them is the same
+     * floor to the movement code (not ice, packed ice, slime; soul sand is not a full cube).
+     */
+    private static final boolean[] PLAIN_FLOOR = new boolean[256];
+
+    static {
+        for (int id = 0; id < 256; id++) {
+            PLAIN_FLOOR[id] = BlockShapes.fullCube(id) && id != 79 && id != 174 && id != 165;
+        }
+    }
+
+    /** Blocks without a collision box or a movement effect (plants, torches, rails, redstone wire). */
+    private static final boolean[] OPEN = new boolean[256];
+
+    static {
+        for (int id : new int[]{0, 6, 27, 28, 31, 32, 37, 38, 39, 40, 50, 55, 59, 66, 75, 76, 83, 141, 142, 157, 175}) {
+            OPEN[id] = true;
+        }
     }
 
     private void runChosen(BlockStates w, Tick t, PlayerPhysics p) {
