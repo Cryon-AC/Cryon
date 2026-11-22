@@ -165,12 +165,18 @@ public final class HistoryService {
         /** Rank of the share of hits at 2.8 blocks or more. */
         public final ProfileStore.Rank far;
         public final ProfileStore.Rank accuracy;
+        public final ProfileStore.Rank centre;
+        public final ProfileStore.Rank cps;
+        public final ProfileStore.Rank knockback;
 
-        ProfileView(UUID player, ProfileTotals totals, ProfileStore.Rank far, ProfileStore.Rank accuracy) {
+        ProfileView(UUID player, ProfileTotals totals, ProfileStore store) {
             this.player = player;
             this.totals = totals;
-            this.far = far;
-            this.accuracy = accuracy;
+            this.far = store.rankFarShare(player, totals.farShare());
+            this.accuracy = store.rankAccuracy(player, totals.accuracy());
+            this.centre = store.rankCentre(player, totals.centreShare());
+            this.cps = store.rankCps(player, totals.combatCps());
+            this.knockback = store.rankKnockback(player, totals.knockbackShare());
         }
     }
 
@@ -190,8 +196,7 @@ public final class HistoryService {
                 }
                 t.add(live);
             }
-            ProfileView view = id == null || t == null ? null : new ProfileView(id, t,
-                    profiles.rankFarShare(id, t.farShare()), profiles.rankAccuracy(id, t.accuracy()));
+            ProfileView view = id == null || t == null ? null : new ProfileView(id, t, profiles);
             main(() -> done.accept(view));
         });
     }

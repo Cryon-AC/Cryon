@@ -117,6 +117,10 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
     private final Buffer[] buffers = {new Buffer(CheckType.VELOCITY_A), new Buffer(CheckType.VELOCITY_B),
             new Buffer(CheckType.VELOCITY_C)};
     private long judged;
+    // /ac profile: settled horizontal knockbacks and the summed share of each the client moved.
+    private long knockbacks;
+    private double knockbackTaken;
+    public static final double MAX_TAKEN = 1.5D;
 
     public VelocityChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
@@ -295,6 +299,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
                         double h = Math.sqrt(p.vx * p.vx + p.vz * p.vz);
                         double taken = (dx * p.vx + dz * p.vz) / h;
                         p.horizontalMiss = miss;
+                        p.taken = taken / h;
                         p.missX = horizontalMiss(p, dx, dz, slack, jumped, accel, sin, cos, attacks, true, false);
                         p.missZ = horizontalMiss(p, dx, dz, slack, jumped, accel, sin, cos, attacks, false, true);
                         double r = accel + (jumped ? SPRINT_JUMP_BOOST : 0.0D) + slack;
@@ -337,6 +342,10 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
                 enqueue(player, CheckType.VELOCITY_A, p.verticalMiss, p.verticalDetail, p.verticalBox, acked, null);
             }
             if (p.horizontal() && !p.horizontalUnknown) {
+                if (!Double.isNaN(p.taken)) {
+                    knockbacks++;
+                    knockbackTaken += Math.max(0.0D, Math.min(MAX_TAKEN, p.taken));
+                }
                 enqueue(player, CheckType.VELOCITY_B, p.horizontalMiss, p.horizontalDetail, null, acked, p);
             }
         }
@@ -521,6 +530,16 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         return buffers[index(type)].failures;
     }
 
+    /** Settled horizontal knockbacks with a measured share ({@code /ac profile}). */
+    public long knockbacks() {
+        return knockbacks;
+    }
+
+    /** Sum of the shares of {@link #knockbacks()} (each 0-{@value #MAX_TAKEN}). */
+    public double knockbackTaken() {
+        return knockbackTaken;
+    }
+
     /** Velocity judgements run through {@link #drain} (passed, failed or unclear). */
     public long judged() {
         return judged;
@@ -562,6 +581,8 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         double[] boxX;
         double[] boxZ;
         boolean horizontalUnknown;
+        /** Share of the horizontal knockback the best-fitting tick moved along it (NaN before one). */
+        double taken = Double.NaN;
 
         Pending(long seq, double vx, double vy, double vz) {
             this.seq = seq;

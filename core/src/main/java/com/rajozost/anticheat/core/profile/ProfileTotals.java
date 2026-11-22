@@ -10,6 +10,12 @@ public final class ProfileTotals {
     public final long[] reach = new long[CombatProfile.BUCKETS];
     public long combatClicks;
     public long combatAttacks;
+    /** Ticks counted as fighting (up to 40 after an attack). */
+    public long combatTicks;
+    public final long[] aim = new long[CombatProfile.AIM_BUCKETS];
+    /** Settled horizontal knockbacks and the summed share of each the client moved (VelocityChecks). */
+    public long knockbacks;
+    public double knockbackTaken;
 
     public void add(ProfileTotals o) {
         sessions += o.sessions;
@@ -19,6 +25,37 @@ public final class ProfileTotals {
         }
         combatClicks += o.combatClicks;
         combatAttacks += o.combatAttacks;
+        combatTicks += o.combatTicks;
+        for (int i = 0; i < CombatProfile.AIM_BUCKETS; i++) {
+            aim[i] += o.aim[i];
+        }
+        knockbacks += o.knockbacks;
+        knockbackTaken += o.knockbackTaken;
+    }
+
+    /** Hits whose aim was measured. */
+    public long aimed() {
+        long n = 0;
+        for (long v : aim) {
+            n += v;
+        }
+        return n;
+    }
+
+    /** Share of measured hits aimed within 1 degree of the target's centre, 0-1 (NaN without any). */
+    public double centreShare() {
+        long n = aimed();
+        return n == 0 ? Double.NaN : (double) aim[0] / n;
+    }
+
+    /** Left clicks per second while fighting (NaN without combat ticks). */
+    public double combatCps() {
+        return combatTicks == 0 ? Double.NaN : 20.0D * combatClicks / combatTicks;
+    }
+
+    /** Average share of the horizontal knockback taken, about 1 for vanilla (NaN without knockbacks). */
+    public double knockbackShare() {
+        return knockbacks == 0 ? Double.NaN : knockbackTaken / knockbacks;
     }
 
     /** Share of hits whose shortest legitimate ray was 2.9-3.0 blocks, 0-1 (NaN without hits). */

@@ -48,6 +48,7 @@ import com.rajozost.anticheat.core.check.client.ClientChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
+import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.combat.AttackListener;
@@ -124,10 +125,25 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
 
     /** A session that ends adds its combat counters to the player's long-term profile ({@code /ac profile}). */
     void keepProfile(Session session) {
-        CombatProfile profile = session.combatProfile();
-        if (profile != null && session.context().uuid() != null) {
-            checks.history().recordProfile(session.context().uuid(), session.context().name(), profile.snapshot());
+        ProfileTotals totals = profileSnapshot(session);
+        if (totals != null && session.context().uuid() != null) {
+            checks.history().recordProfile(session.context().uuid(), session.context().name(), totals);
         }
+    }
+
+    /** The session's combat profile so far, with the knockback it took (VelocityChecks); null without a profile. */
+    static ProfileTotals profileSnapshot(Session session) {
+        CombatProfile profile = session.combatProfile();
+        if (profile == null) {
+            return null;
+        }
+        ProfileTotals t = profile.snapshot();
+        VelocityChecks velocity = session.velocityChecks();
+        if (velocity != null) {
+            t.knockbacks = velocity.knockbacks();
+            t.knockbackTaken = velocity.knockbackTaken();
+        }
+        return t;
     }
 
     /** Network thread, before the session's first play packet: an armed trace starts here, so it holds the join. */
@@ -589,8 +605,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         String query = args[1];
         Player online = Bukkit.getPlayerExact(query);
         Session live = online == null ? null : sessions.get(online.getUniqueId());
-        CombatProfile current = live == null ? null : live.combatProfile();
-        ProfileTotals now = current == null ? null : current.snapshot();
+        ProfileTotals now = live == null ? null : profileSnapshot(live);
         UUID self = sender instanceof Player ? ((Player) sender).getUniqueId() : null;
         checks.history().profile(query, online == null ? null : online.getUniqueId(), now, view -> {
             CommandSender to = self == null ? sender : Bukkit.getPlayer(self);
@@ -607,6 +622,11 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             }
         });
     }
+
+    /** Measured on the corpus (docs/checks/profile.md). */
+    static final String PROFILE_CENTRE_NOTE = "(skiller ikke alene: legit 11-27 %, Vape KillAura 360 6 %; et mål der står stille"
+            + " giver op til 99 %)";
+    static final String PROFILE_KNOCKBACK_NOTE = "(legit i vores traces 60-73 %, stående stille ~100 %; velocity-cheats 1-28 %)";
 
     static List<String> profileLines(HistoryService.ProfileView view) {
         ProfileTotals t = view.totals;
@@ -636,6 +656,37 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             lines.add(ChatColor.GRAY + String.format(" Træfsikkerhed i kamp: %s%.0f%%%s (%d slag / %d klik)%s",
                     shareColor(view.accuracy), 100.0D * t.accuracy(), ChatColor.GRAY, t.combatAttacks,
                     t.combatClicks, rankText(view.accuracy, "træfsikkerhed")));
+        }
+        if (t.aimed() > 0) {
+            StringBuilder b = new StringBuilder(ChatColor.GRAY + " Sigte ved træf (grader fra midten):");
+            double lower = 0.0D;
+            for (int i = 0; i < CombatProfile.AIM_BUCKETS; i++) {
+                String range = i < CombatProfile.AIM_EDGES.length
+                        ? String.format("%.0f-%.0f", lower, CombatProfile.AIM_EDGES[i])
+                        : String.format(">%.0f", lower);
+                b.append(String.format(" %s %.0f%%", range, 100.0D * t.aim[i] / t.aimed()));
+                if (i < CombatProfile.AIM_EDGES.length) {
+                    lower = CombatProfile.AIM_EDGES[i];
+                }
+            }
+            lines.add(b.toString());
+            lines.add(ChatColor.GRAY + String.format(" Træf under 1 grad fra midten: %s%.1f%%%s%s", shareColor(view.centre),
+                    100.0D * t.centreShare(), ChatColor.GRAY, rankText(view.centre, "andel")));
+            lines.add(ChatColor.DARK_GRAY + " " + PROFILE_CENTRE_NOTE);
+        }
+        if (t.combatTicks > 0) {
+            lines.add(ChatColor.GRAY + String.format(" Klik i kamp: %s%.1f CPS%s%s", shareColor(view.cps), t.combatCps(),
+                    ChatColor.GRAY, rankText(view.cps, "CPS")));
+            lines.add(ChatColor.DARK_GRAY + " (legit i vores traces 9-12,5 CPS; autoclickere 14-24)");
+        }
+        if (t.knockbacks > 0) {
+            int p = view.knockback.percentile();
+            ChatColor c = p < 0 ? ChatColor.WHITE : p <= 1 ? ChatColor.RED : p <= 5 ? ChatColor.GOLD : ChatColor.WHITE;
+            lines.add(ChatColor.GRAY + String.format(" Knockback taget: %s%.0f%%%s af den sendte (%d knockbacks)%s", c,
+                    100.0D * t.knockbackShare(), ChatColor.GRAY, t.knockbacks,
+                    p < 0 ? " (for få at sammenligne med)"
+                            : String.format(", mindre end %d%% af %d spillere", 100 - p, view.knockback.players)));
+            lines.add(ChatColor.DARK_GRAY + " " + PROFILE_KNOCKBACK_NOTE);
         }
         if (t.hits < ProfileStore.MIN_HITS) {
             lines.add(ChatColor.DARK_GRAY + " Under " + ProfileStore.MIN_HITS + " træf: tallene er usikre.");

@@ -7,5 +7,5 @@ dependencies {
 // Opt-in ScoreboardTest: ./gradlew :replay:test --tests '*ScoreboardTest*' -Dscoreboard=<dir> -Dscoreboard.out=<file>
 // Opt-in PredictionTraceTest folder (-Dprediction.traces=<dir>) and PredictionDebugTest (-Dprediction.debug=<corpus file>).
 tasks.named<Test>("test") {
-    listOf("scoreboard", "scoreboard.out", "warmup", "warmup.seconds", "advantage", "advantage.out", "advantage.tol", "advantage.hits", "prediction.traces", "prediction.debug", "reachstats", "reachstats.out", "rotdump", "rotdump.out", "worldstats", "worldstats.out", "packetrate", "packetrate.out").forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
+    listOf("scoreboard", "scoreboard.out", "warmup", "warmup.seconds", "advantage", "advantage.out", "advantage.tol", "advantage.hits", "prediction.traces", "prediction.debug", "reachstats", "reachstats.out", "rotdump", "rotdump.out", "worldstats", "worldstats.out", "packetrate", "packetrate.out", "profilestats", "profilestats.out").forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
 }

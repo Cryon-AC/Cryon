@@ -5,7 +5,9 @@ import com.rajozost.anticheat.core.combat.AttackResult;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.DataOutputStream;
 import java.io.File;
+import java.io.FileOutputStream;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -90,5 +92,74 @@ class ProfileStoreTest {
         assertEquals(20, again.purge(1500L));
         assertNull(again.find("p3"));
         assertEquals(-1, again.rankFarShare(closet, 0.5).percentile());
+    }
+
+    @Test
+    void aimBucketsSplitAtTheEdges() {
+        assertEquals(0, CombatProfile.aimBucket(0.4));
+        assertEquals(1, CombatProfile.aimBucket(1.0));
+        assertEquals(2, CombatProfile.aimBucket(9.9));
+        assertEquals(CombatProfile.AIM_BUCKETS - 1, CombatProfile.aimBucket(45.0));
+    }
+
+    @Test
+    void versionTwoKeepsAimClicksAndKnockback(@TempDir File dir) throws Exception {
+        File f = new File(dir, "profiles.dat");
+        ProfileStore store = new ProfileStore(f);
+        UUID id = UUID.randomUUID();
+        ProfileTotals s = session(400, 4, 1000, 500);
+        s.combatTicks = 2000;
+        s.aim[0] = 30;
+        s.aim[3] = 70;
+        s.knockbacks = 60;
+        s.knockbackTaken = 39.0;
+        store.add(id, "Kb", 1000L, s);
+        for (int i = 0; i < 12; i++) {
+            ProfileTotals o = session(400, 4, 1000, 500);
+            o.knockbacks = 100;
+            o.knockbackTaken = 70.0 + i;
+            o.combatTicks = 2000;
+            store.add(UUID.randomUUID(), "o" + i, 1000L, o);
+        }
+        store.save();
+        ProfileStore again = new ProfileStore(f);
+        again.load();
+        ProfileTotals t = again.find("kb");
+        assertEquals(0.3, t.centreShare(), 1e-9);
+        assertEquals(10.0, t.combatCps(), 1e-9);
+        assertEquals(0.65, t.knockbackShare(), 1e-9);
+        ProfileStore.Rank r = again.rankKnockback(id, t.knockbackShare());
+        assertEquals(12, r.players);
+        assertEquals(0, r.below);
+    }
+
+    @Test
+    void readsVersionOneFiles(@TempDir File dir) throws Exception {
+        File f = new File(dir, "profiles.dat");
+        UUID id = UUID.randomUUID();
+        try (DataOutputStream out = new DataOutputStream(new FileOutputStream(f))) {
+            out.writeInt(ProfileStore.MAGIC);
+            out.writeByte(1);
+            out.writeInt(1);
+            out.writeLong(id.getMostSignificantBits());
+            out.writeLong(id.getLeastSignificantBits());
+            out.writeUTF("Old");
+            out.writeLong(5L);
+            out.writeLong(2L);
+            out.writeLong(10L);
+            out.writeByte(CombatProfile.BUCKETS);
+            for (int b = 0; b < CombatProfile.BUCKETS; b++) {
+                out.writeLong(b == 0 ? 10L : 0L);
+            }
+            out.writeLong(40L);
+            out.writeLong(20L);
+        }
+        ProfileStore store = new ProfileStore(f);
+        assertEquals(1, store.load());
+        ProfileTotals t = store.find("old");
+        assertEquals(10, t.hits);
+        assertEquals(20, t.combatAttacks);
+        assertEquals(0, t.knockbacks);
+        assertEquals(Double.NaN, t.knockbackShare());
     }
 }

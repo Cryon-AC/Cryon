@@ -28,9 +28,11 @@ import java.util.UUID;
 public final class ProfileStore {
 
     static final int MAGIC = 0x41435052; // "ACPR"
-    static final int VERSION = 1;
+    static final int VERSION = 2;
     /** Fewest hits before a player's shares are compared with others. */
     public static final long MIN_HITS = 300L;
+    /** Knockbacks a player needs before its knockback share is compared. */
+    public static final long MIN_KNOCKBACKS = 50L;
 
     private final File file;
     private final Map<UUID, ProfileTotals> players = new HashMap<>();
@@ -53,7 +55,7 @@ public final class ProfileStore {
                 throw new IOException("not a profile file");
             }
             int version = in.readUnsignedByte();
-            if (version != VERSION) {
+            if (version != 1 && version != VERSION) {
                 throw new IOException("unknown profile version " + version);
             }
             int count = in.readInt();
@@ -73,6 +75,18 @@ public final class ProfileStore {
                 }
                 t.combatClicks = in.readLong();
                 t.combatAttacks = in.readLong();
+                if (version >= 2) {
+                    t.combatTicks = in.readLong();
+                    int aims = in.readUnsignedByte();
+                    for (int b = 0; b < aims; b++) {
+                        long v = in.readLong();
+                        if (b < CombatProfile.AIM_BUCKETS) {
+                            t.aim[b] = v;
+                        }
+                    }
+                    t.knockbacks = in.readLong();
+                    t.knockbackTaken = in.readDouble();
+                }
                 put(id, t);
             }
         } catch (EOFException e) {
@@ -144,25 +158,56 @@ public final class ProfileStore {
 
     /** Rank of a far share (hits at 2.8 blocks or more) among all stored players except {@code self}. */
     public Rank rankFarShare(UUID self, double share) {
-        return rank(self, share, false);
+        return rank(self, share, Metric.FAR);
     }
 
     /** Rank of an accuracy (hits per click) among all stored players except {@code self}. */
     public Rank rankAccuracy(UUID self, double accuracy) {
-        return rank(self, accuracy, true);
+        return rank(self, accuracy, Metric.ACCURACY);
     }
 
-    private Rank rank(UUID self, double value, boolean accuracy) {
+    /** Rank of a share of hits aimed at the centre among players with at least {@link #MIN_HITS} measured hits. */
+    public Rank rankCentre(UUID self, double share) {
+        return rank(self, share, Metric.CENTRE);
+    }
+
+    /** Rank of a combat click rate among players with at least {@link #MIN_HITS} hits. */
+    public Rank rankCps(UUID self, double cps) {
+        return rank(self, cps, Metric.CPS);
+    }
+
+    /** Rank of a knockback share among players with at least {@link #MIN_KNOCKBACKS} knockbacks. */
+    public Rank rankKnockback(UUID self, double share) {
+        return rank(self, share, Metric.KNOCKBACK);
+    }
+
+    private enum Metric { FAR, ACCURACY, CENTRE, CPS, KNOCKBACK }
+
+    private static double value(ProfileTotals t, Metric m) {
+        switch (m) {
+            case FAR:
+                return t.hits < MIN_HITS ? Double.NaN : t.farShare();
+            case ACCURACY:
+                return t.hits < MIN_HITS ? Double.NaN : t.accuracy();
+            case CENTRE:
+                return t.aimed() < MIN_HITS ? Double.NaN : t.centreShare();
+            case CPS:
+                return t.hits < MIN_HITS ? Double.NaN : t.combatCps();
+            default:
+                return t.knockbacks < MIN_KNOCKBACKS ? Double.NaN : t.knockbackShare();
+        }
+    }
+
+    private Rank rank(UUID self, double value, Metric metric) {
         Rank r = new Rank();
         if (value != value) {
             return r;
         }
         for (Map.Entry<UUID, ProfileTotals> e : players.entrySet()) {
-            ProfileTotals t = e.getValue();
-            if (e.getKey().equals(self) || t.hits < MIN_HITS) {
+            if (e.getKey().equals(self)) {
                 continue;
             }
-            double other = accuracy ? t.accuracy() : t.farShare();
+            double other = value(e.getValue(), metric);
             if (other != other) {
                 continue;
             }
@@ -221,6 +266,13 @@ public final class ProfileStore {
                 }
                 out.writeLong(t.combatClicks);
                 out.writeLong(t.combatAttacks);
+                out.writeLong(t.combatTicks);
+                out.writeByte(CombatProfile.AIM_BUCKETS);
+                for (long v : t.aim) {
+                    out.writeLong(v);
+                }
+                out.writeLong(t.knockbacks);
+                out.writeDouble(t.knockbackTaken);
             }
         }
         try {
