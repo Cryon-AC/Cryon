@@ -989,6 +989,19 @@ checks:
     mitigate: true
     ban-vl: 0
     ban-weight: 0
+  # PingSpoofD: per transaction, how long the answer came after the client's machine had acknowledged it (the TCP
+  # send queue seen empty: this server's /proc/net/tcp, or the proxy's answer). A second fails when half its judged
+  # transactions were held over `margin` ms; 6 such seconds among the last 10 fail. Catches FakeLag that is only on
+  # in fights. Judged only for players whose queue empties between packets (ping under ~40 ms). New: alerts only.
+  PingSpoofD:  # answers held after the client's machine had acknowledged them
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.1
+    margin: 100.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
   # BadPacketsA: the 1.8.9 client answers every own transaction, oldest first. An answer that skips pending ones or
   # answers one that is not pending (never sent, answered twice) fails and adds 2; each answer in order removes
   # `decay` (20 per second). `margin` is unused. See docs/checks/badpackets.md.

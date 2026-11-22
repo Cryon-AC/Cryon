@@ -140,13 +140,16 @@ final class ProxyQueueProbe {
 
     /** Async: picks the players with a transaction pending long enough and asks on their network thread. */
     private void sample() {
-        if (givenUp || !checks.config().get(CheckType.BLINK_G).enabled) {
+        boolean blink = checks.config().get(CheckType.BLINK_G).enabled;
+        boolean hold = checks.config().get(CheckType.PINGSPOOF_D).enabled;
+        if (givenUp || (!blink && !hold)) {
             return;
         }
         long now = System.nanoTime();
+        long min = (hold ? PingSpoofChecks.D_PENDING_MS : TcpQueueProbe.PENDING_MS) * 1_000_000L;
         for (Session session : sessions.all()) {
-            if (session.lagChecks() != null
-                    && session.context().latency().oldestPendingAgeNanos(now) >= TcpQueueProbe.PENDING_MS * 1_000_000L) {
+            if ((session.lagChecks() != null || session.pingSpoofChecks() != null)
+                    && session.context().latency().oldestPendingAgeNanos(now) >= min) {
                 ChannelHelper.runInEventLoop(session.user().getChannel(), () -> ask(session));
             }
         }
@@ -205,8 +208,13 @@ final class ProxyQueueProbe {
         }
         proved.set(true);
         LagChecks lag = session.lagChecks();
-        if (status == ProbeProtocol.ACKED && lag != null) {
+        if (status == ProbeProtocol.ACKED && lag != null && checks.config().get(CheckType.BLINK_G).enabled) {
             lag.kernelAcked(session.context(), session.proxySent);
+        }
+        PingSpoofChecks pingSpoof = session.pingSpoofChecks();
+        if (status == ProbeProtocol.ACKED && pingSpoof != null) {
+            // PingSpoofD: what was written before the question was acknowledged before the proxy answered (now).
+            pingSpoof.kernelAcked(session.context(), session.proxySent, System.nanoTime());
         }
     }
 }

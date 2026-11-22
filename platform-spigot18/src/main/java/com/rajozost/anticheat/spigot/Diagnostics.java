@@ -1037,6 +1037,11 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             } else {
                 sender.sendMessage(ChatColor.GRAY + " PingSpoofC no kernel samples (needs Linux, or AntiCheat189-Proxy behind a proxy)");
             }
+            sender.sendMessage(ChatColor.GRAY + String.format(" PingSpoofD %d transactions with a kernel proof, longest"
+                            + " hold %.0f ms, %d failed / %d flags (buffer %.2f)", pingSpoof.holdJudged(),
+                    pingSpoof.holdJudged() > 0 ? pingSpoof.maxHoldNanos() / 1e6 : 0.0D,
+                    pingSpoof.failures(CheckType.PINGSPOOF_D), pingSpoof.violations(CheckType.PINGSPOOF_D),
+                    pingSpoof.buffer(CheckType.PINGSPOOF_D)));
         }
         BadPacketsChecks badPackets = session.badPacketsChecks();
         if (badPackets != null) {

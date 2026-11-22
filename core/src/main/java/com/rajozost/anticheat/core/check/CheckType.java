@@ -153,6 +153,8 @@ public enum CheckType {
     PINGSPOOF_B("PingSpoof", "B", "keep-alive answered that was never sent"),
     /** The game's round trip far above the network's (kernel TCP round trip read on the proxy): packets held in the game. */
     PINGSPOOF_C("PingSpoof", "C", "game ping far above the network's own ping (packets held in the client)"),
+    /** Transactions answered long after the client's machine acknowledged them, again and again (dynamic FakeLag). */
+    PINGSPOOF_D("PingSpoof", "D", "answers held after the client's machine had acknowledged them"),
     /** An own transaction answer a vanilla client never gives: pending ones skipped, or one never sent or answered. */
     BADPACKETS_A("BadPackets", "A", "transaction answered out of order or never sent"),
     /** An own transaction left unanswered for over a second beyond the fastest round trip while ticks kept coming. */

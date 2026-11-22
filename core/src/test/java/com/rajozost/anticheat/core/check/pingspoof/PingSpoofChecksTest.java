@@ -25,6 +25,7 @@ class PingSpoofChecksTest {
 
     PingSpoofChecksTest() {
         player.addKeepAliveListener(checks);
+        player.addTransactionListener(checks);
     }
 
     private void transaction(long nanos) {
@@ -150,5 +151,65 @@ class PingSpoofChecksTest {
         play(t, 40, 20, 200, standaloneBound(20));
         assertTrue(checks.failures(CheckType.PINGSPOOF_C) >= 2);
         assertTrue(checks.violations(CheckType.PINGSPOOF_C) > 0);
+    }
+
+    /**
+     * PingSpoofD: {@code seconds} of play at 1 ms resolution. A transaction every 50 ms; the client's kernel ACK is
+     * back {@code rtt} ms after the write (plus {@code delayedAck}); the answer after {@code rtt}, a frame wait of
+     * 0-16 ms and {@code held(t)} ms. Every 100 ms the server reads its queue while a transaction has waited 100 ms,
+     * and passes a proof when nothing written is unacknowledged.
+     */
+    private long playHolds(long start, int seconds, long rtt, long delayedAck, java.util.function.LongUnaryOperator held) {
+        java.util.Random random = new java.util.Random(11);
+        java.util.ArrayDeque<long[]> pending = new java.util.ArrayDeque<>(); // {written, ackBack, answer}
+        java.util.ArrayDeque<long[]> unacked = new java.util.ArrayDeque<>();
+        long end = start + seconds * 1000L;
+        for (long ms = start; ms < end; ms++) {
+            if (ms % 50 == 0) {
+                transaction(ms * MS);
+                long[] tx = {ms, ms + rtt + delayedAck, ms + rtt + random.nextInt(17) + held.applyAsLong(ms)};
+                pending.add(tx);
+                unacked.add(tx);
+            }
+            while (!unacked.isEmpty() && unacked.peek()[1] <= ms) {
+                unacked.poll();
+            }
+            while (!pending.isEmpty() && pending.peek()[2] <= ms) {
+                pending.poll();
+                answerTransaction(ms * MS);
+            }
+            if (ms % 100 == 37 && !pending.isEmpty() && ms - pending.peek()[0] >= PingSpoofChecks.D_PENDING_MS
+                    && unacked.isEmpty()) {
+                checks.kernelAcked(player, ms * MS, ms * MS);
+            }
+        }
+        return end;
+    }
+
+    @Test
+    void lowPingLegitAndOneFreezePassPingSpoofD() {
+        long t = playHolds(0, 30, 20, 0, ms -> 0);
+        // A 400 ms freeze (chunk load, GC) once.
+        t = playHolds(t, 5, 20, 0, ms -> ms % 5000 < 400 ? 400 - ms % 5000 : 0);
+        // Windows delayed ACKs (up to 200 ms): the proof comes later, never earlier.
+        playHolds(t, 30, 20, 200, ms -> 0);
+        assertEquals(0, checks.failures(CheckType.PINGSPOOF_D));
+    }
+
+    @Test
+    void fakeLagInFightsFailsPingSpoofD() {
+        long t = playHolds(0, 10, 20, 0, ms -> 0);
+        // FakeLag 350 ms, on for 15 s.
+        playHolds(t, 15, 20, 0, ms -> 350);
+        assertTrue(checks.failures(CheckType.PINGSPOOF_D) >= 3, "failures " + checks.failures(CheckType.PINGSPOOF_D));
+        assertTrue(checks.violations(CheckType.PINGSPOOF_D) > 0);
+        assertTrue(checks.holdJudged() > 0);
+    }
+
+    @Test
+    void highPingIsNotJudgedByPingSpoofD() {
+        // 80 ms: something written is always in flight, so the queue is never seen empty.
+        playHolds(0, 20, 80, 0, ms -> 350);
+        assertEquals(0, checks.holdJudged());
     }
 }

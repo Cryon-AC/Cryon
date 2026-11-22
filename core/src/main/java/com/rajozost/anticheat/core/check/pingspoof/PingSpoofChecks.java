@@ -36,8 +36,17 @@ import java.util.function.Supplier;
  * the fastest of the last 64 transaction round trips with the sum of both kernel round trips; delayed ACKs and queues
  * in the network make the kernel's value larger, never smaller, so they can only hide a cheat. A sample more than
  * {@code margin} ms over fails once {@value #C_RUN} samples in a row are over, then every {@value #C_REPEAT} more.
+ *
+ * <p><b>PingSpoofD</b> (hold per transaction): while a transaction is pending, the server's own TCP table (or the
+ * proxy's) shows moments when everything written to the client was acknowledged by the client's kernel
+ * ({@link #kernelAcked}). The first such moment after a transaction was written is no earlier than its arrival on the
+ * client's machine plus the ACK's way back; its answer travels the same uplink. So {@code answer - proof} is at least
+ * how long the game held it, minus at most the frame it waited for and the uplink's jitter. This catches holds that
+ * come and go (FakeLag only in fights), which PingSpoofC's minimum hides. A second fails when at least half of its
+ * judged transactions were held over {@code margin} ms; {@value #D_NEED} such seconds among the last
+ * {@value #D_WINDOW} judged ones fail, and each held second after.
  */
-public final class PingSpoofChecks implements PlayerContext.KeepAliveListener {
+public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, PlayerContext.TransactionListener {
 
     /** Transactions answered ahead of the keep-alive at which a failure gets the full weight of 2. */
     private static final double FULL_WEIGHT_AT = 20.0D;
@@ -50,11 +59,38 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener {
     static final int C_REPEAT = 10;
     /** PingSpoofC: excess (ms) over the margin at which a failure gets the full weight of 2. */
     private static final double C_FULL_WEIGHT_MS = 100.0D;
-    private static final CheckType[] TYPES = {CheckType.PINGSPOOF_A, CheckType.PINGSPOOF_B, CheckType.PINGSPOOF_C};
+    private static final CheckType[] TYPES = {CheckType.PINGSPOOF_A, CheckType.PINGSPOOF_B, CheckType.PINGSPOOF_C,
+            CheckType.PINGSPOOF_D};
 
-    private final double[] buffers = new double[3];
-    private final int[] violations = new int[3];
-    private final long[] failures = new long[3];
+    /** PingSpoofD: a transaction pending this long gets the kernel's queue read (the probes' trigger). */
+    public static final long D_PENDING_MS = 100L;
+    /**
+     * PingSpoofD: transactions written within this long before a proof are not counted as acknowledged (their bytes
+     * may still be on the way to the socket).
+     */
+    static final long D_FLUSH_SLACK_NANOS = 50_000_000L;
+    static final int D_WINDOW = 10;
+    static final int D_NEED = 6;
+    private static final int D_PROOFS = 16;
+    private static final long SECOND = 1_000_000_000L;
+
+    private final double[] buffers = new double[4];
+    private final int[] violations = new int[4];
+    private final long[] failures = new long[4];
+    // PingSpoofD: proofs (sequence covered, time), oldest first; ring.
+    private final long[] proofSeqs = new long[D_PROOFS];
+    private final long[] proofNanos = new long[D_PROOFS];
+    private int proofHead;
+    private int proofSize;
+    private long provenSeq;
+    private long bucket = Long.MIN_VALUE;
+    private int bucketJudged;
+    private int bucketHeld;
+    private long bucketMaxHold;
+    private int heldHistory;
+    private int historySize;
+    private long holdJudged;
+    private long maxHoldNanos = Long.MIN_VALUE;
     private long judged;
     private long kernelSamples;
     private int overRun;
@@ -131,6 +167,82 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener {
                         game / 1e6, (clientRttNanos + Math.max(0L, backendRttNanos)) / 1e6, excessMs, overRun));
     }
 
+    /**
+     * PingSpoofD: at {@code nanos} or before, the client's kernel had acknowledged everything written to the socket
+     * before {@code writtenBy} (its send queue was seen empty). Network thread. O(log pending), no allocation.
+     */
+    public void kernelAcked(PlayerContext player, long writtenBy, long nanos) {
+        long covered = player.latency().sequenceSentBy(writtenBy - D_FLUSH_SLACK_NANOS);
+        if (covered <= provenSeq || covered <= player.latency().ackedSequence()) {
+            return;
+        }
+        provenSeq = covered;
+        if (proofSize == D_PROOFS) {
+            proofHead = (proofHead + 1) % D_PROOFS;
+            proofSize--;
+        }
+        int slot = (proofHead + proofSize) % D_PROOFS;
+        proofSeqs[slot] = covered;
+        proofNanos[slot] = nanos;
+        proofSize++;
+    }
+
+    @Override
+    public void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos) {
+        while (proofSize > 0 && proofSeqs[proofHead] < sequence) {
+            proofHead = (proofHead + 1) % D_PROOFS;
+            proofSize--;
+        }
+        long second = nanos / SECOND;
+        if (bucket != second) {
+            closeSecond(player);
+            bucket = second;
+        }
+        if (proofSize == 0 || player.latency().hasOverflowed()) {
+            return;
+        }
+        // The earliest proof that covers this transaction (proofs are kept in order of sequence and time).
+        long hold = nanos - proofNanos[proofHead];
+        holdJudged++;
+        maxHoldNanos = Math.max(maxHoldNanos, hold);
+        bucketJudged++;
+        CheckSettings s = config.get().get(CheckType.PINGSPOOF_D);
+        if (hold > (long) (s.margin * 1e6)) {
+            bucketHeld++;
+            bucketMaxHold = Math.max(bucketMaxHold, hold);
+        }
+    }
+
+    private void closeSecond(PlayerContext player) {
+        int judgedNow = bucketJudged;
+        int held = bucketHeld;
+        long maxHold = bucketMaxHold;
+        bucketJudged = 0;
+        bucketHeld = 0;
+        bucketMaxHold = 0L;
+        if (judgedNow < 2) {
+            return;
+        }
+        CheckSettings s = config.get().get(CheckType.PINGSPOOF_D);
+        boolean heldSecond = held * 2 >= judgedNow;
+        heldHistory = ((heldHistory << 1) | (heldSecond ? 1 : 0)) & ((1 << D_WINDOW) - 1);
+        historySize = Math.min(D_WINDOW, historySize + 1);
+        if (!s.enabled) {
+            return;
+        }
+        if (!heldSecond) {
+            pass(3, s);
+            return;
+        }
+        int count = Integer.bitCount(heldHistory);
+        if (count < D_NEED) {
+            return;
+        }
+        fail(player, 3, s, 1.0D, maxHold / 1e6, String.format("held %d of %d transactions over %.0f ms after the "
+                        + "client's machine had acknowledged them (up to %.0f ms), in %d of the last %d seconds", held,
+                judgedNow, s.margin, maxHold / 1e6, count, historySize));
+    }
+
     private void pass(int i, CheckSettings s) {
         buffers[i] = Math.max(0.0D, buffers[i] - s.decay);
     }
@@ -163,12 +275,16 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener {
         if (type == CheckType.PINGSPOOF_C) {
             return 2;
         }
+        if (type == CheckType.PINGSPOOF_D) {
+            return 3;
+        }
         throw new IllegalArgumentException(type.id() + " is not a PingSpoof check");
     }
 
     /** True for the checks this class judges. */
     public static boolean judges(CheckType type) {
-        return type == CheckType.PINGSPOOF_A || type == CheckType.PINGSPOOF_B || type == CheckType.PINGSPOOF_C;
+        return type == CheckType.PINGSPOOF_A || type == CheckType.PINGSPOOF_B || type == CheckType.PINGSPOOF_C
+                || type == CheckType.PINGSPOOF_D;
     }
 
     /** PingSpoofC: kernel round-trip samples judged. */
@@ -188,6 +304,15 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener {
     /** The proxy's last kernel round trip to the client, or -1. */
     public long lastKernelRttNanos() {
         return lastKernelRttNanos;
+    }
+
+    /** PingSpoofD: transactions with a kernel proof, and the longest hold seen (or Long.MIN_VALUE). */
+    public long holdJudged() {
+        return holdJudged;
+    }
+
+    public long maxHoldNanos() {
+        return maxHoldNanos;
     }
 
     /** Keep-alive answers judged by PingSpoofA. */

@@ -113,3 +113,37 @@ spillere har høj ping), er risikoen der stadig, men sådan en route er sjælden
 **Målt:** `KernelRtoTest` (grænsen er aldrig under srtt for 0,5-400 ms og højst +14 ms ved rolig forbindelse),
 `PingSpoofChecksTest.standaloneBoundStillCatchesAConstantHold` (legit 20/80 ms passerer, et konstant 200 ms-hold
 fejler og bekræftes). Mangler: et live-test på en standalone server (2 min legit, så Drip FakeLag Static 200).
+
+## PingSpoofD: holdetid pr. transaktion (2026-11-22)
+
+**Hul den lukker.** PingSpoofC dømmer på den hurtigste transaktion over ~3 s. En FakeLag, der kun er tændt i kampe
+(Vape/Drip "only while fighting", dynamisk Backtrack), slipper derfor igennem.
+
+**Beviset.** Mens en transaktion har ventet 100 ms (`D_PENDING_MS`), læser serveren sin TCP-tabel hver 100 ms.
+Standalone sker det i `/proc/net/tcp` (samme læsning som BlinkG). Bag en proxy spørger serveren AntiCheat189-Proxy,
+og det er samme spørgsmål som BlinkG. Er sendekøen tom, har klientens kernel kvitteret for alt, der blev skrevet før
+læsningen (eller før spørgsmålet, for proxy-svar), minus 50 ms til flush.
+
+Det første sådanne tidspunkt efter en transaktion kan ikke ligge før transaktionens ankomst plus ACK'ens vej tilbage.
+Svaret går samme uplink, så `svar - bevis` er mindst den tid, spillet holdt den, minus ét frame og uplink-jitter.
+Delayed ACK og et senere læsetidspunkt gør beviset senere og holdetiden mindre. Det kan altså kun skjule, ikke
+anklage.
+
+**Regel.** En transaktion tæller som holdt, hvis `svar - bevis > margin` (100 ms: et frame ved 10 fps plus jitter).
+Et sekund med mindst 2 dømte transaktioner tæller som holdt, når mindst halvdelen af dem er holdt. 6 holdte sekunder
+blandt de seneste 10 dømte giver en fejl, og hvert holdt sekund derefter giver én til. Hver fejl lægger 1 til, og
+hvert rent sekund trækker 0,1 fra. Det bekræftes ved 2,5. Kun alerts.
+
+**Begrænsning.** Køen er kun tom, når der er pause mellem serverens pakker. Ved ping over ~40-50 ms er der altid
+noget undervejs, så PingSpoofD dømmer ikke de spillere (den er tavs, ikke falsk). Holdninger under ~250 ms ses
+dårligt, fordi beviset tidligst kommer 100 ms efter skrivningen.
+
+**Kendte falske-positiv-risici.** En klient, der fryser mange gange inden for 10 sekunder (stuttering under 10 fps,
+chunk-load-hak). En enkelt frysning på 400 ms fejler ikke.
+
+**Målt.** Kun unit-tests: `PingSpoofChecksTest`.
+- Legit ved 20 ms med frame-ventetid, én frysning på 400 ms og Windows delayed ACK (200 ms): 0 fejl.
+- FakeLag 350 ms i 15 s: fejler og bekræftes.
+- Ved 80 ms ping dømmes intet.
+
+Traces har ingen kerneldata. Der mangler en live-test med Vape/Drip FakeLag "only while fighting" ved lav ping.

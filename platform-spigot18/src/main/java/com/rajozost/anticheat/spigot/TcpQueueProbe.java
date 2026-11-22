@@ -242,18 +242,23 @@ final class TcpQueueProbe {
         return String.format("%02X%02X%02X%02X", b[at + 3] & 0xFF, b[at + 2] & 0xFF, b[at + 1] & 0xFF, b[at] & 0xFF);
     }
 
-    /** Async: reads the table while some directly connected player has a transaction pending long enough. */
+    /**
+     * Async: reads the table while some directly connected player has a transaction pending long enough (BlinkG:
+     * {@value #PENDING_MS} ms, PingSpoofD: {@link PingSpoofChecks#D_PENDING_MS} ms).
+     */
     private void sample() {
-        if (broken || !checks.config().get(CheckType.BLINK_G).enabled) {
+        boolean blink = checks.config().get(CheckType.BLINK_G).enabled;
+        boolean hold = checks.config().get(CheckType.PINGSPOOF_D).enabled;
+        if (broken || (!blink && !hold)) {
             return;
         }
         long now = System.nanoTime();
+        long min = (hold ? PingSpoofChecks.D_PENDING_MS : PENDING_MS) * 1_000_000L;
         Map<String, Session> wanted = null;
         for (Session session : sessions.all()) {
             String[] keys = session.tcpKeys();
-            LagChecks lag = session.lagChecks();
-            if (keys == null || lag == null
-                    || session.context().latency().oldestPendingAgeNanos(now) < PENDING_MS * 1_000_000L) {
+            if (keys == null || (session.lagChecks() == null && session.pingSpoofChecks() == null)
+                    || session.context().latency().oldestPendingAgeNanos(now) < min) {
                 continue;
             }
             if (wanted == null) {
@@ -278,11 +283,18 @@ final class TcpQueueProbe {
                     }
                     Session session = wanted.get(f[2]);
                     if (session != null) {
-                        LagChecks lag = session.lagChecks();
-                        if (lag != null) {
-                            ChannelHelper.runInEventLoop(session.user().getChannel(),
-                                    () -> lag.kernelAcked(session.context(), sampled));
-                        }
+                        LagChecks lag = blink ? session.lagChecks() : null;
+                        PingSpoofChecks pingSpoof = hold ? session.pingSpoofChecks() : null;
+                        // PingSpoofD: the queue was empty when read, which is now (later than sampled).
+                        long read = System.nanoTime();
+                        ChannelHelper.runInEventLoop(session.user().getChannel(), () -> {
+                            if (lag != null) {
+                                lag.kernelAcked(session.context(), sampled);
+                            }
+                            if (pingSpoof != null) {
+                                pingSpoof.kernelAcked(session.context(), read, read);
+                            }
+                        });
                     }
                 }
             } catch (IOException | RuntimeException e) {
