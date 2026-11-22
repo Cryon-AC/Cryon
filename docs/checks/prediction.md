@@ -42,6 +42,26 @@ of 1.8.9 with the client's float and double arithmetic:
 `PlayerPhysicsTest` checks known values: sprint 0.2806 and walk 0.21585 per tick, the jump arc (0.42, 0.3332, ... and
 0 in the 6th tick: 1.8 zeroes motion under 0.005), the slab step, sneaking at an edge, the water sink speed and cobweb.
 
+## Navn på fejlen i alerten (2026-11-22)
+
+PredictionA's alert og log begynder nu med, hvad fejlen ligner (`MovementPredictor.missKind`, kun i det tick der
+fejler, så det koster intet ellers):
+
+| Navn | Når |
+|---|---|
+| NoWeb | tickket startede i spindelvæv |
+| Jesus / WaterSpeed / Liquid | i vand eller lava: højere end muligt / hurtigere / andet |
+| FastLadder | på stige, højere end muligt |
+| Spider | mod en væg, i luften, højere end muligt |
+| Step / Fly | højere end muligt, på jorden / i luften (også HighJump, Glide) |
+| FastFall | lavere end muligt |
+| Speed / Slow / Velocity | længere vandret end muligt / kortere / kortere efter knockback (AntiKB) |
+| Movement | positionen var ikke sendt (ingen præcis afvigelse) |
+
+Det er kun et navn til staff. Dommen, bufferen og indstillingerne er PredictionA's. Simulator
+(`missesAreNamed`): Speed-cheat mest "Speed" (3.728 af 4.451), Fly mest "Fly" (5.110 af 5.516), Step mest "Step"
+(312 af 381). Ticks lige efter et miss kan få et andet navn, fordi motoren følger klienten videre.
+
 ## Prediction
 
 Per client tick the predictor tries every combination of: keys (9), jump, item in use (when one may be), up to two

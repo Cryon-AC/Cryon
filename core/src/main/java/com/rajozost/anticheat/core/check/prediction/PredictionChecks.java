@@ -1081,8 +1081,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             violations++;
         }
         MovementPredictor.Tick t = tick;
-        String detail = String.format("off %.5f (tolerance %.5f): sent %.4f %.4f %.4f, predicted %.4f %.4f %.4f "
-                        + "(keys %d/%d%s%s%s)", predictor.offset(), predictor.tolerance(), t.x, t.y, t.z,
+        String detail = String.format("%s, off %.5f (tolerance %.5f): sent %.4f %.4f %.4f, predicted %.4f %.4f %.4f "
+                        + "(keys %d/%d%s%s%s)", t.exact ? predictor.missKind(t) : "Movement", predictor.offset(), predictor.tolerance(), t.x, t.y, t.z,
                 predictor.predictedX(), predictor.predictedY(), predictor.predictedZ(), predictor.forward(),
                 predictor.strafe(), predictor.jumped() ? ", jump" : "", predictor.usedVelocity() ? ", velocity" : "",
                 predictor.groundMismatch() ? ", ground differs" : "");

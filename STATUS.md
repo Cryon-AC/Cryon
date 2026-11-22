@@ -153,4 +153,4 @@ Ikke checks, men i `main`:
 | Ban-waves (`punishment.ban-wave`, standard fra): auto-bans i kø, udføres samlet hvert interval + tilfældig forsinkelse, gemt ved genstart; `/ac banwave`, menu. Discord-webhook (`discord.*`, standard fra): alerts samlet, bans og waves, rate-limited på egen tråd | (denne PR) | PR | Unit-tests (`BanWaveTest`, `DiscordPayloadTest`); mangler live-test |
 | `/ac perf` (live forbrug: pakker ind/ud, main thread pr. tick; `detail` pr. check) og CI-vagt `PerfGuardTest` (buildet fejler ved stigning i allokering, simuleringer eller relativ CPU) | (denne PR) | PR | Unit-tests (`PerfTest`); CI-vagten kører ved hvert build. Mangler live-test |
 
-Ikke startet (fra trace-listen, del B): Jesus, Spider, FastLadder, AutoArmor.
+Ikke startet (fra trace-listen, del B): AutoArmor. Jesus, Spider, FastLadder og NoWeb dømmes af PredictionA og navngives i dens alert (2026-11-22).

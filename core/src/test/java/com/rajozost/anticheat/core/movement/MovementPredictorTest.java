@@ -132,6 +132,8 @@ class MovementPredictorTest {
         long afterWall;
         /** KillAuraH failures, and its longest run of compensating key changes. */
         long moveFix;
+        /** PredictionA misses by {@link MovementPredictor#missKind}. */
+        final java.util.Map<String, Integer> kinds = new java.util.TreeMap<>();
         int moveFixStreak;
         int moveFixWindow;
         double moveFixRatio;
@@ -408,6 +410,9 @@ class MovementPredictorTest {
                 out.judged++;
                 if (predictor.offset() > predictor.tolerance()) {
                     out.failed++;
+                    if (t.exact) {
+                        out.kinds.merge(predictor.missKind(t), 1, Integer::sum);
+                    }
                     if (cheat == Cheat.NONE) {
                         System.out.println("legit tick failed: seed " + seed + " tick " + i + " offset "
                                 + predictor.offset() + " tolerance " + predictor.tolerance());
@@ -520,6 +525,21 @@ class MovementPredictorTest {
         System.out.println("OmniSprint: SprintA " + seen + " of " + side + " strict sideways/backwards sprint ticks, "
                 + "PredictionA " + failed);
         assertTrue(seen > side / 2, "SprintA " + seen + " of " + side);
+    }
+
+    /** PredictionA's alert names what the miss looks like: each movement cheat mostly gets its own name. */
+    @Test
+    void missesAreNamed() {
+        Object[][] expect = {{Cheat.SPEED, "Speed"}, {Cheat.FLY, "Fly"}, {Cheat.STEP, "Step"}};
+        for (Object[] e : expect) {
+            java.util.Map<String, Integer> kinds = new java.util.TreeMap<>();
+            for (long seed = 1; seed <= 10; seed++) {
+                run(seed, 3000, (Cheat) e[0]).kinds.forEach((k, v) -> kinds.merge(k, v, Integer::sum));
+            }
+            System.out.println("KINDS " + e[0] + " " + kinds);
+            String top = kinds.entrySet().stream().max(java.util.Map.Entry.comparingByValue()).get().getKey();
+            assertEquals(e[1], top, e[0] + " " + kinds);
+        }
     }
 
     /** KillAuraH: Movement fix turns the keys against every turn of the aura's yaw. */

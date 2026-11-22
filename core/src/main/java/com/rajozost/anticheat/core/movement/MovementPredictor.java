@@ -1051,6 +1051,41 @@ public final class MovementPredictor {
         return groundJump;
     }
 
+    /**
+     * What the last tick's miss looks like, for staff (PredictionA's alert names it; the verdict is the same): in a
+     * web, in a liquid, on a ladder, against a wall, up, down, faster or slower than every legit move. Only for a
+     * tick with an exact position; computed on demand, no allocation.
+     */
+    public String missKind(Tick t) {
+        double dy = t.y - predictedY;
+        double sentH = Math.hypot(t.x - start.x, t.z - start.z);
+        double predH = Math.hypot(predictedX - start.x, predictedZ - start.z);
+        double dh = sentH - predH;
+        boolean up = dy > 0.0D && dy >= Math.abs(dh);
+        if (start.inWeb || best.inWeb) {
+            return "NoWeb";
+        }
+        if (start.inWater || start.inLava || best.inWater || best.inLava) {
+            return up ? "Jesus" : dh > 0.0D ? "WaterSpeed" : "Liquid";
+        }
+        if ((start.onLadder || best.onLadder) && dy > 0.0D) {
+            return "FastLadder";
+        }
+        if ((start.collidedHorizontally || best.collidedHorizontally) && up && !t.onGround) {
+            return "Spider";
+        }
+        if (up) {
+            return t.onGround ? "Step" : "Fly";
+        }
+        if (dy < 0.0D && -dy >= Math.abs(dh)) {
+            return "FastFall";
+        }
+        if (dh > 0.0D) {
+            return "Speed";
+        }
+        return usedVelocity ? "Velocity" : "Slow";
+    }
+
     public boolean jumped() {
         return bestJump;
     }
