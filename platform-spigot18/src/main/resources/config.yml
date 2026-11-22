@@ -1235,8 +1235,26 @@ checks:
     mitigate: false
     ban-vl: 0
     ban-weight: 0
+  ClientE:  # joined with another version than 1.8 (ViaVersion/ViaRewind): only ReachA/B and HitboxA/B judge it. See client-version.kick
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
+  ClientF:  # Forge version in the mod list belongs to another Minecraft version than the one joined with (ViaMCP version switcher)
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
 
-# Client detection (ClientA-D). Every pattern is matched as part of the text, upper/lower case alike.
+# Client detection (ClientA-F). Every pattern is matched as part of the text, upper/lower case alike.
 client:
   # Brands of forbidden clients (ClientA). Vanilla/OptiFine send "vanilla", Forge "fml,forge".
   forbidden-brands:
@@ -1271,6 +1289,14 @@ client:
   # Ask Forge clients for their mod list (FML handshake reset + server hello after their first tick). Needed for
   # ClientB. Turn off if a Forge client misbehaves after joining.
   forge-mod-list: true
+
+# Clients that join with another version than 1.8.x through ViaVersion/ViaRewind. Only ReachA/B and HitboxA/B judge
+# them (the rest of the anti-cheat is 1.8.9 physics and packets), so a cheat client with a built-in version switcher
+# (ViaMCP) can join as 1.7 or 1.9+ to leave every other check behind. ClientE reports each such join.
+client-version:
+  # Kick every client that is not 1.8.x (anticheat.bypass excepted). Turn on if the server is meant for 1.8.9 only.
+  kick: false
+  kick-message: "&cDenne server kræver Minecraft 1.8.9."
 
 alerts:
   # Minimum time between two chat alerts for the same player and check; 0 = every failed attack is shown.

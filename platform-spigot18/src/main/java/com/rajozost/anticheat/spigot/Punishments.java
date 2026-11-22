@@ -75,6 +75,8 @@ public final class Punishments {
             case CLIENT_B:
             case CLIENT_C:
             case CLIENT_D:
+            case CLIENT_E:
+            case CLIENT_F:
             case INTERACT_A:
             case INTERACT_B:
             case INTERACT_C:

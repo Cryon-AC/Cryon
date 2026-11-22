@@ -606,7 +606,8 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         PlayerContext ctx = session.context();
         LatencyTracker lat = ctx.latency();
         sender.sendMessage(ChatColor.AQUA + ctx.name() + ChatColor.GRAY + " (client "
-                + (session.nativeClient() ? "1.8.x" : "via-translated, only Reach/Hitbox") + ")");
+                + (session.nativeClient() ? "1.8.x" : (session.versionName() == null ? "protocol " + session.protocol()
+                : session.versionName()) + ", via-translated, only Reach/Hitbox") + ")");
         ClientChecks client = session.clientChecks();
         if (client != null) {
             // The client's own word (brand, Forge mods, channels): evidence, not proof.

@@ -200,6 +200,21 @@ public final class Session {
         ClientVersion version = user.getClientVersion();
         // Protocol 47 covers 1.8 - 1.8.9. Other versions join through ViaVersion and behave differently.
         this.nativeClient = version != null && version.getProtocolVersion() == ClientVersion.V_1_8.getProtocolVersion();
+        this.protocol = version == null ? -1 : version.getProtocolVersion();
+        this.versionName = version == null ? null : version.getReleaseName();
+    }
+
+    private final int protocol;
+    private final String versionName;
+
+    /** The protocol the client joined with (47 = 1.8.x), or -1 when unknown. */
+    public int protocol() {
+        return protocol;
+    }
+
+    /** The client's version as text ("1.7.10"), or null when unknown. */
+    public String versionName() {
+        return versionName;
     }
 
     public User user() {

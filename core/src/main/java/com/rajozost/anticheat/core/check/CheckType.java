@@ -191,6 +191,10 @@ public enum CheckType {
     CLIENT_C("Client", "C", "forbidden plugin channel"),
     /** The brand does not fit the client (spoofed, sent twice, unprintable, missing) or a malformed mod list. */
     CLIENT_D("Client", "D", "brand does not fit the client (spoofed or tampered)"),
+    /** Joined with another protocol than 1.8's through ViaVersion/ViaRewind; only Reach/Hitbox judge it. */
+    CLIENT_E("Client", "E", "joined with another version than 1.8 (only Reach/Hitbox judge it)"),
+    /** The Forge version in the mod list belongs to another Minecraft version than the protocol (ViaMCP spoof). */
+    CLIENT_F("Client", "F", "Forge version does not fit the joined version (version switcher)"),
     /** Reported on-ground where the 1.8.9 movement code proves the sent position is in the air (NoFall spoof). */
     GROUNDSPOOF_A("GroundSpoof", "A", "claimed ground in the air (NoFall)"),
     /** Reported in the air where the 1.8.9 movement code proves the sent position landed (NoGround, criticals). */

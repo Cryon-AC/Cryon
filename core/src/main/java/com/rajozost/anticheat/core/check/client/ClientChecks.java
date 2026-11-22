@@ -17,7 +17,7 @@ import java.util.Set;
 import java.util.function.Supplier;
 
 /**
- * ClientA-D: what the client says about itself in plugin messages ({@code C17 CustomPayload}). See
+ * ClientA-F: what the client says about itself in plugin messages ({@code C17 CustomPayload}). See
  * {@code docs/checks/client.md}.
  *
  * <ul>
@@ -28,6 +28,12 @@ import java.util.function.Supplier;
  *   <li>ClientD: the brand does not fit the client: {@code vanilla} with Forge's channels registered, {@code fml,forge}
  *       without them, vanilla in another spelling, two brands, unprintable text, a malformed mod list, or no brand at
  *       all from a 1.8 client (vanilla, Forge, OptiFine always send one).</li>
+ *   <li>ClientE: the client joined with another protocol than 1.8's (47), through ViaVersion/ViaRewind. Only
+ *       ReachA/B and HitboxA/B judge such a client, so staff see every one; {@code client-version.kick} keeps them
+ *       out instead.</li>
+ *   <li>ClientF: the Forge in the mod list belongs to another Minecraft version than the protocol the client joined
+ *       with: a 1.8.9 Forge client that a built-in version switcher (ViaMCP) sends in as 1.7 or 1.9+ to escape the
+ *       1.8 checks, or a mod list copied from another version.</li>
  * </ul>
  *
  * <p>Everything here is the client's own word: a cheat can send any brand, mod list and channels. A hit is evidence,
@@ -64,12 +70,19 @@ public final class ClientChecks implements PlayerContext.TickListener {
     private final SubCheck modCheck = new SubCheck(CheckType.CLIENT_B);
     private final SubCheck channelCheck = new SubCheck(CheckType.CLIENT_C);
     private final SubCheck spoofCheck = new SubCheck(CheckType.CLIENT_D);
+    private final SubCheck versionCheck = new SubCheck(CheckType.CLIENT_E);
+    private final SubCheck versionSpoofCheck = new SubCheck(CheckType.CLIENT_F);
+    /** The protocol the client joined with (47 = 1.8.x), or -1 when unknown. */
+    private final int protocol;
+    private final String versionName;
+    private boolean versionReported;
 
     private String brand;
     private int brands;
     private final Set<String> channels = new LinkedHashSet<>();
     private final Set<String> flaggedChannels = new LinkedHashSet<>();
     private List<String> mods;
+    private String forgeVersion;
     private boolean forgeChannel;
     private boolean probeWanted;
     private boolean probeSent;
@@ -84,11 +97,25 @@ public final class ClientChecks implements PlayerContext.TickListener {
      */
     public ClientChecks(Supplier<CheckConfig> config, Supplier<ClientRules> rules, ViolationSink sink,
                         boolean expectBrand) {
+        this(config, rules, sink, expectBrand ? PROTOCOL_1_8 : -1, null);
+    }
+
+    /**
+     * @param protocol    the protocol the client joined with (47 = 1.8.x), or -1 when unknown (not judged by E/F)
+     * @param versionName the client's version as text for alerts (e.g. "1.7.10"), or null
+     */
+    public ClientChecks(Supplier<CheckConfig> config, Supplier<ClientRules> rules, ViolationSink sink,
+                        int protocol, String versionName) {
         this.config = config;
         this.rules = rules;
         this.sink = sink;
-        this.expectBrand = expectBrand;
+        this.expectBrand = protocol == PROTOCOL_1_8;
+        this.protocol = protocol;
+        this.versionName = versionName == null ? "protocol " + protocol : versionName;
     }
+
+    /** The 1.8 - 1.8.9 protocol. */
+    public static final int PROTOCOL_1_8 = 47;
 
     // ---- input (the connection's network thread) ----------------------------------------------------------------
 
@@ -203,6 +230,9 @@ public final class ClientChecks implements PlayerContext.TickListener {
             }
             String shown = cut(clean(id)) + " " + cut(clean(version));
             list.add(shown);
+            if (id.equals("Forge") && forgeVersion == null) {
+                forgeVersion = cut(clean(version));
+            }
             String hit = r.forbiddenMod(id);
             if (hit != null) {
                 forbidden.add(shown + " (matches '" + hit + "')");
@@ -213,12 +243,77 @@ public final class ClientChecks implements PlayerContext.TickListener {
         for (String f : forbidden) {
             report(player, modCheck, "Forge mod " + f);
         }
+        String forge = forgeVersion;
+        if (forge != null && protocol >= 0) {
+            int family = forgeFamily(forge);
+            if (family != 0 && family != protocolFamily(protocol)) {
+                report(player, versionSpoofCheck, "Forge " + forge + " is for Minecraft " + familyName(family)
+                        + ", but the client joined as " + versionName + " (version switcher, e.g. ViaMCP)");
+            }
+        }
+    }
+
+    // ClientF: Minecraft version families. 0 = unknown (not judged).
+    static final int FAMILY_1_7 = 1;
+    static final int FAMILY_1_8 = 2;
+    static final int FAMILY_NEWER = 3;
+
+    /**
+     * The version family a Forge version belongs to (FML 1.7-1.12 send {@code Forge <version>} in the mod list):
+     * 10.12/10.13 = 1.7.2-1.7.10, 11.14/11.15 = 1.8-1.8.9, 12-14 = 1.9-1.12. 0 for anything else.
+     */
+    static int forgeFamily(String version) {
+        int dot = version.indexOf('.');
+        if (dot <= 0) {
+            return 0;
+        }
+        int dot2 = version.indexOf('.', dot + 1);
+        int major;
+        int minor;
+        try {
+            major = Integer.parseInt(version.substring(0, dot));
+            minor = Integer.parseInt(version.substring(dot + 1, dot2 < 0 ? version.length() : dot2));
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+        if (major == 10 && (minor == 12 || minor == 13)) {
+            return FAMILY_1_7;
+        }
+        if (major == 11 && (minor == 14 || minor == 15)) {
+            return FAMILY_1_8;
+        }
+        if (major >= 12 && major <= 14) {
+            return FAMILY_NEWER;
+        }
+        return 0;
+    }
+
+    /** The family of a protocol number: 4/5 = 1.7, 47 = 1.8, above 47 = 1.9+ (0 otherwise). */
+    static int protocolFamily(int protocol) {
+        if (protocol == 4 || protocol == 5) {
+            return FAMILY_1_7;
+        }
+        if (protocol == PROTOCOL_1_8) {
+            return FAMILY_1_8;
+        }
+        return protocol > PROTOCOL_1_8 ? FAMILY_NEWER : 0;
+    }
+
+    private static String familyName(int family) {
+        return family == FAMILY_1_7 ? "1.7" : family == FAMILY_1_8 ? "1.8" : "1.9-1.12";
     }
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
         if (settled) {
             return;
+        }
+        if (!versionReported) {
+            versionReported = true;
+            if (protocol >= 0 && protocol != PROTOCOL_1_8) {
+                report(player, versionCheck, "joined as " + versionName + " (protocol " + protocol
+                        + ") through ViaVersion/ViaRewind: only ReachA/B and HitboxA/B judge this client");
+            }
         }
         ticks++;
         if (brand == null) {
@@ -411,6 +506,10 @@ public final class ClientChecks implements PlayerContext.TickListener {
                 return modCheck;
             case CLIENT_C:
                 return channelCheck;
+            case CLIENT_E:
+                return versionCheck;
+            case CLIENT_F:
+                return versionSpoofCheck;
             default:
                 return spoofCheck;
         }

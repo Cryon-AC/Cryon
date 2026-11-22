@@ -254,7 +254,7 @@ public final class CheckService implements ViolationSink {
             CheckType.SPEED_C, CheckType.WTAP_A, CheckType.BLOCKHIT_A, CheckType.PREDICTION_A,
             CheckType.BADPACKETS_G, CheckType.BADPACKETS_H, CheckType.JUMP_A, CheckType.GROUNDSPOOF_A, CheckType.GROUNDSPOOF_B, CheckType.INVENTORY_WALK_B, CheckType.PINGSPOOF_C,
             CheckType.INTERACT_A, CheckType.INTERACT_B, CheckType.INTERACT_C, CheckType.INTERACT_D,
-            CheckType.CLIENT_A, CheckType.CLIENT_B, CheckType.CLIENT_C, CheckType.CLIENT_D,
+            CheckType.CLIENT_A, CheckType.CLIENT_B, CheckType.CLIENT_C, CheckType.CLIENT_D, CheckType.CLIENT_E, CheckType.CLIENT_F,
             CheckType.NUKER_A, CheckType.CHESTSTEALER_A, CheckType.CHESTSTEALER_B,
             CheckType.AUTOPOT_A, CheckType.AUTOPOT_B, CheckType.REFILL_A, CheckType.REFILL_B,
             CheckType.FASTEAT_A, CheckType.FASTBOW_A, CheckType.REGEN_A, CheckType.TOWER_A, CheckType.TICKBASE_A,
@@ -910,7 +910,8 @@ public final class CheckService implements ViolationSink {
         // Every client, Via-translated ones too: what they are told about others does not depend on the version.
         session.setSpoofNames(shield.names());
         // Brand, Forge mod list and plugin channels: every client; a missing brand is judged for 1.8 clients only.
-        ClientChecks client = new ClientChecks(this::config, this::clientRules, sink, session.nativeClient());
+        ClientChecks client = new ClientChecks(this::config, this::clientRules, sink, session.protocol(),
+                session.versionName());
         session.setClientChecks(client);
         session.context().addTickListener(client);
         if (!session.nativeClient()) {

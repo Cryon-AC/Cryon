@@ -174,4 +174,84 @@ class ClientChecksTest {
         assertNotNull(r.forbiddenBrand("VAPE v4"));
         assertEquals(null, r.forbiddenMod("vape"));
     }
+
+    // ---- ClientE/F: version ------------------------------------------------------------------------------------
+
+    private void join(int protocol, String name) {
+        checks = new ClientChecks(CheckConfig::defaults, () -> ClientRules.DEFAULTS, raised::add, protocol, name);
+    }
+
+    @Test
+    void nativeClientIsNotClientE() {
+        join(47, "1.8.9");
+        for (int i = 0; i < 5; i++) {
+            checks.onClientTick(ctx, 0L);
+        }
+        assertEquals(0, count(CheckType.CLIENT_E));
+    }
+
+    @Test
+    void viaClientIsReportedOnce() {
+        join(5, "1.7.10");
+        for (int i = 0; i < 300; i++) {
+            checks.onClientTick(ctx, 0L);
+        }
+        assertEquals(1, count(CheckType.CLIENT_E));
+        // Via clients are not judged for a missing brand.
+        assertEquals(0, count(CheckType.CLIENT_D));
+    }
+
+    @Test
+    void unknownVersionIsNotJudged() {
+        join(-1, null);
+        checks.onClientTick(ctx, 0L);
+        checks.onPluginMessage(ctx, "FML|HS", modList("mcp", "9.19", "FML", "8.0.99.99", "Forge", "11.15.1.1722"));
+        assertEquals(0, count(CheckType.CLIENT_E));
+        assertEquals(0, count(CheckType.CLIENT_F));
+    }
+
+    @Test
+    void forge189SentInAsOtherVersionIsClientF() {
+        join(5, "1.7.10");
+        checks.onPluginMessage(ctx, "FML|HS", modList("mcp", "9.19", "FML", "8.0.99.99", "Forge", "11.15.1.1722"));
+        assertEquals(1, count(CheckType.CLIENT_F));
+        join(110, "1.9.4");
+        checks.onPluginMessage(ctx, "FML|HS", modList("Forge", "11.15.1.2318"));
+        assertEquals(2, count(CheckType.CLIENT_F));
+        // A 1.7 mod list on a 1.8 connection.
+        join(47, "1.8.9");
+        checks.onPluginMessage(ctx, "FML|HS", modList("Forge", "10.13.4.1614"));
+        assertEquals(3, count(CheckType.CLIENT_F));
+    }
+
+    @Test
+    void forgeOfItsOwnVersionIsNotClientF() {
+        join(5, "1.7.10");
+        checks.onPluginMessage(ctx, "FML|HS", modList("Forge", "10.13.4.1614"));
+        join(47, "1.8.9");
+        checks.onPluginMessage(ctx, "FML|HS", modList("Forge", "11.15.1.1722"));
+        join(47, "1.8");
+        checks.onPluginMessage(ctx, "FML|HS", modList("Forge", "11.14.4.1577"));
+        join(340, "1.12.2");
+        checks.onPluginMessage(ctx, "FML|HS", modList("Forge", "14.23.5.2859"));
+        // No Forge entry or an unknown version: not judged.
+        join(5, "1.7.10");
+        checks.onPluginMessage(ctx, "FML|HS", modList("mcp", "9.19"));
+        join(5, "1.7.10");
+        checks.onPluginMessage(ctx, "FML|HS", modList("Forge", "custom"));
+        assertEquals(0, count(CheckType.CLIENT_F));
+    }
+
+    @Test
+    void forgeFamilies() {
+        assertEquals(ClientChecks.FAMILY_1_7, ClientChecks.forgeFamily("10.12.2.1161"));
+        assertEquals(ClientChecks.FAMILY_1_8, ClientChecks.forgeFamily("11.15"));
+        assertEquals(ClientChecks.FAMILY_NEWER, ClientChecks.forgeFamily("12.18.3.2511"));
+        assertEquals(0, ClientChecks.forgeFamily("9.11.1.965"));
+        assertEquals(0, ClientChecks.forgeFamily("x"));
+        assertEquals(ClientChecks.FAMILY_1_7, ClientChecks.protocolFamily(4));
+        assertEquals(ClientChecks.FAMILY_1_8, ClientChecks.protocolFamily(47));
+        assertEquals(ClientChecks.FAMILY_NEWER, ClientChecks.protocolFamily(763));
+        assertEquals(0, ClientChecks.protocolFamily(3));
+    }
 }

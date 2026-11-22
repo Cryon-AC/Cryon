@@ -1,4 +1,4 @@
-# Client (ClientA-D)
+# Client (ClientA-F)
 
 Hvad klienten selv siger om sig selv i plugin-beskeder (`C17 CustomPayload`). Alt kan forfalskes af en cheat, så et
 fund er et **indicium, ikke et bevis**: hvert fund rapporteres én gang (alert + `violations.log`), intet bekræftes
@@ -10,6 +10,8 @@ alene, ingen ban (`ban-vl 0`), ingen mitigation.
 | ClientB | Forge-modlisten har en forbudt mod (`client.forbidden-mods`, del af mod-id). | `FML\|HS` ModList (discriminator 2), svar på vores probe. |
 | ClientC | En forbudt kanal registreret (`REGISTER`) eller brugt (`client.forbidden-channels`). | `REGISTER` (NUL-adskilt) og kanalnavnet på hver besked. |
 | ClientD | Brandet passer ikke til klienten. | Se nedenfor. |
+| ClientE | Klienten joinede med en anden protokol end 1.8 (47) gennem ViaVersion/ViaRewind. Rapporteres én gang pr. join. | PacketEvents' klientversion ved login. |
+| ClientF | Forge-versionen i modlisten hører til en anden Minecraft-version end protokollen, klienten joinede med. | `Forge <version>` i `FML\|HS` ModList mod protokollen. |
 
 ClientD-grunde (hver højst én gang pr. session):
 - `vanilla` som brand, men `FML|HS` registreret (Forge, der skjuler sig).
@@ -20,6 +22,22 @@ ClientD-grunde (hver højst én gang pr. session):
 - Tomt, over 128 tegn, kontrol- eller farvetegn (`§`), eller ikke en gyldig 1.8-streng.
 - Ingen brand 100 ticks efter første tick, kun for native 1.8-klienter (Via-klienter dømmes ikke).
 - Ødelagt Forge-modliste (VarInt/strenge passer ikke, over 512 mods).
+
+## Version (ClientE, ClientF, `client-version.kick`)
+Via-klienter (1.7 via ViaRewind, 1.9+ via ViaVersion) dømmes kun af ReachA/B og HitboxA/B, fordi resten bygger på
+1.8.9-fysik og -pakker. Det er et hul: en cheat-klient med indbygget versionsskifter (ViaMCP i fx Rise, LiquidBounce og
+Raven-forks) kan joine som 1.7 eller 1.9+ og slippe for alle andre checks.
+- **ClientE** viser staff hver sådan join (alert + `violations.log`), så de kan se, hvem der spiller uden om checksene.
+- **ClientF** fanger versionsskifteren på Forge-klienter: Forge sender sin egen version i modlisten (10.12/10.13 =
+  1.7, 11.14/11.15 = 1.8, 12-14 = 1.9-1.12). En 1.8.9-Forge (11.15) på en 1.7- eller 1.9+-forbindelse er en
+  1.8.9-klient, der udgiver sig for at være en anden version. Ukendt eller manglende Forge-version dømmes ikke.
+  Kræver `client.forge-mod-list: true`.
+- **`client-version.kick`** (standard fra): kicker alle klienter, der ikke er 1.8.x, med `client-version.kick-message`
+  (`anticheat.bypass` undtaget). Det lukker hullet helt på en server, der kun er til 1.8.9.
+
+Kendte falske positiver: ClientE er ikke snyd i sig selv (en legit 1.7- eller 1.20-spiller giver også ClientE); derfor
+kun alert og ban-vl 0. ClientF kræver en modliste fra en anden version end forbindelsen, hvilket en legit klient ikke
+sender.
 
 ## Forge-modlisten
 Serveren starter aldrig Forge-handshaket, så Forge-klienten kører i vanilla-mode. Efter klientens første tick (join
@@ -51,7 +69,8 @@ forbyde.
   dom, kun "Forge mod list not answered" i info).
 
 ## Testet
-- `ClientChecksTest`: vanilla, Forge med modliste, forbudt mod/kanal/brand, spoof-grundene, Via-klient uden brand,
+- `ClientChecksTest`: ClientE (Via-klient én gang, 1.8 og ukendt version aldrig), ClientF (1.8.9-Forge som 1.7 og
+  1.9.4, 1.7-Forge på 1.8, Forge af egen version 1.7/1.8/1.12 og ukendte versioner giver 0), vanilla, Forge med modliste, forbudt mod/kanal/brand, spoof-grundene, Via-klient uden brand,
   ødelagt modliste, Lunar-label.
 - Traces gemmer ikke plugin-beskeder, så corpus kan ikke afspille checket. **Mangler live-test** med vanilla,
   OptiFine, Forge (med og uden mods), Lunar og Badlion: især at Forge-proben giver modlisten og ikke forstyrrer

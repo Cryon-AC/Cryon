@@ -137,6 +137,8 @@ public final class BanRules {
             case CLIENT_B:
             case CLIENT_C:
             case CLIENT_D:
+            case CLIENT_E:
+            case CLIENT_F:
             case NUKER_A:
             case CHESTSTEALER_A:
             case CHESTSTEALER_B:

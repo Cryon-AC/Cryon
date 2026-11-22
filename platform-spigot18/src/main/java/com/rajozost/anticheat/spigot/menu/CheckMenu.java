@@ -1314,7 +1314,7 @@ public final class CheckMenu implements Listener {
         FAMILY_TEXT.put("Jump", "Hopper igen ved hver landing uden 1.8.9's hop-forsinkelse (NoJumpDelay).");
         FAMILY_TEXT.put("Step", "Går op eller ned ad blokke hurtigere end på jorden muligt.");
         FAMILY_TEXT.put("Scaffold", "Klikker på blokke, den ikke kan se, ikke kigger på eller ikke kan nå.");
-        FAMILY_TEXT.put("Client", "Klientens brand, Forge-mods og plugin-kanaler. Klienten kan lyve om dem, så det er"
+        FAMILY_TEXT.put("Client", "Klientens brand, Forge-mods, plugin-kanaler og version. Klienten kan lyve om dem, så det er"
                 + " et indicium, ikke et bevis.");
         FAMILY_TEXT.put("Interact", "Åbner kister, bruger eller graver blokke gennem vægge, gennem spillere, uden for"
                 + " rækkevidde eller uden at kigge på dem (ChestAura, GhostHand, Nuker, freecam).");
@@ -1425,6 +1425,8 @@ public final class CheckMenu implements Listener {
                 + " alle ticks på én gang og et slag.");
         CHECK_TEXT.put(CheckType.TOWER_A, "Satte blokke under sig, et lag højere hver gang, på færre ticks end et hop tager.");
         CHECK_TEXT.put(CheckType.CLIENT_D, "Brandet passer ikke til klienten (falsk, sendt to gange, mangler).");
+        CHECK_TEXT.put(CheckType.CLIENT_E, "Joinede med en anden version end 1.8 (Via): kun Reach/Hitbox dømmer den.");
+        CHECK_TEXT.put(CheckType.CLIENT_F, "Forge-versionen passer ikke til versionen, den joinede med (versionsskifter).");
         CHECK_TEXT.put(CheckType.INTERACT_A, "Brugte eller gravede en blok gennem en mur af hele blokke.");
         CHECK_TEXT.put(CheckType.INTERACT_B, "Brugte eller gravede en blok gennem en anden spiller.");
         CHECK_TEXT.put(CheckType.INTERACT_C, "Gravede en blok længere væk end 4,5 blokke.");
