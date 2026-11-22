@@ -82,6 +82,7 @@ public final class PlayerContext implements ConnectionEvents {
     private final CopyOnWriteArrayList<HealthListener> healthListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<TeleportAnswerListener> teleportAnswerListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<VehicleListener> vehicleListeners = new CopyOnWriteArrayList<>();
+    private final CopyOnWriteArrayList<StatusListener> statusListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<InteractListener> interactListeners = new CopyOnWriteArrayList<>();
     private long clientPackets;
 
@@ -429,6 +430,15 @@ public final class PlayerContext implements ConnectionEvents {
 
     public void addTeleportAnswerListener(TeleportAnswerListener listener) {
         teleportAnswerListeners.add(listener);
+    }
+
+    /** Receives every {@code C16 ClientStatus} action on the network thread, after the context applied it. */
+    public interface StatusListener {
+        void onClientStatus(PlayerContext player, long nanos, int action);
+    }
+
+    public void addStatusListener(StatusListener listener) {
+        statusListeners.add(listener);
     }
 
     /**
@@ -1272,6 +1282,9 @@ public final class PlayerContext implements ConnectionEvents {
             for (WindowListener listener : windowListeners) {
                 listener.onOpenInventory(this, nanos);
             }
+        }
+        for (StatusListener listener : statusListeners) {
+            listener.onClientStatus(this, nanos, action);
         }
     }
 

@@ -98,6 +98,7 @@ public final class Punishments {
             case REGEN_A:
             case TOWER_A:
             case HORSEJUMP_A:
+            case AUTORESPAWN_A:
             case TICKBASE_A:
             case VELOCITY_D:
             case CRASHER_A:

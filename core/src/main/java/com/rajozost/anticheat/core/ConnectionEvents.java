@@ -31,6 +31,9 @@ public interface ConnectionEvents {
     int DIG_DROP_ITEM = 4;
     int DIG_RELEASE_USE_ITEM = 5;
 
+    /** {@code C16 ClientStatus} action sent by the death screen's respawn button. */
+    int STATUS_PERFORM_RESPAWN = 0;
+
     /** {@code C16 ClientStatus} action sent each time the player opens their own inventory (1.8 client). */
     int STATUS_OPEN_INVENTORY = 2;
 

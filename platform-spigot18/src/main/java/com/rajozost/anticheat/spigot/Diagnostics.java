@@ -34,6 +34,7 @@ import com.rajozost.anticheat.core.check.fasteat.FastEatChecks;
 import com.rajozost.anticheat.core.check.regen.RegenChecks;
 import com.rajozost.anticheat.core.check.tower.TowerChecks;
 import com.rajozost.anticheat.core.check.horsejump.HorseJumpChecks;
+import com.rajozost.anticheat.core.check.autorespawn.AutoRespawnChecks;
 import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
 import com.rajozost.anticheat.core.check.wtap.WTapChecks;
 import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
@@ -873,6 +874,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     || FastEatChecks.judges(type) || FastBowChecks.judges(type)
                     || RegenChecks.judges(type) || TowerChecks.judges(type) || TickBaseChecks.judges(type)
                     || HorseJumpChecks.judges(type)
+                    || AutoRespawnChecks.judges(type)
                     || CrasherChecks.judges(type)) {
                 continue;
             }
@@ -1248,6 +1250,12 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         if (horseJump != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" HorseJumpA %d horse jumps judged, %d failed / %d flags"
                     + " (buffer %.2f)", horseJump.judged(), horseJump.failures(), horseJump.violations(), horseJump.buffer()));
+        }
+        AutoRespawnChecks autoRespawn = session.autoRespawnChecks();
+        if (autoRespawn != null) {
+            sender.sendMessage(ChatColor.GRAY + String.format(" AutoRespawnA %d respawns judged (fewest %d ticks dead),"
+                    + " %d failed / %d flags", autoRespawn.judged(), autoRespawn.fewestTicks(), autoRespawn.failures(),
+                    autoRespawn.violations()));
         }
         TickBaseChecks tickBase = session.tickBaseChecks();
         if (tickBase != null) {

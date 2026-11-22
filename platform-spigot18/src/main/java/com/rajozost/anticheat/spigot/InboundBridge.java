@@ -300,6 +300,8 @@ final class InboundBridge implements PacketListener {
             WrapperPlayClientClientStatus.Action action = new WrapperPlayClientClientStatus(event).getAction();
             if (action == WrapperPlayClientClientStatus.Action.OPEN_INVENTORY_ACHIEVEMENT) {
                 sink.clientStatus(now, ConnectionEvents.STATUS_OPEN_INVENTORY);
+            } else if (action == WrapperPlayClientClientStatus.Action.PERFORM_RESPAWN) {
+                sink.clientStatus(now, ConnectionEvents.STATUS_PERFORM_RESPAWN);
             }
         } else if (type == PacketType.Play.Client.PLAYER_DIGGING) {
             WrapperPlayClientPlayerDigging dig = new WrapperPlayClientPlayerDigging(event);

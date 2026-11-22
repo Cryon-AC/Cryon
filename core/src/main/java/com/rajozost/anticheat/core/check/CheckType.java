@@ -252,6 +252,8 @@ public enum CheckType {
     BADPACKETS_K("BadPackets", "K", "sent an action after its tick's movement packet (post)"),
     /** Horse jump stronger than the held jump key charged, or sent without releasing it (HorseJump). */
     HORSEJUMP_A("HorseJump", "A", "jumped a horse with more power than the jump key charged"),
+    /** Respawn before the death screen's buttons work (AutoRespawn). */
+    AUTORESPAWN_A("AutoRespawn", "A", "respawned before the death screen's buttons work"),
     /** More client packets than a client can send, beyond a burst allowance (packet flood). */
     CRASHER_A("Crasher", "A", "flooded the server with packets"),
     /** Window click with a mode, button or slot the 1.8.9 client never sends. */

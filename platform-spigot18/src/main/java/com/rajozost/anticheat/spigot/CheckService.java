@@ -30,6 +30,7 @@ import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.check.fastbow.FastBowChecks;
 import com.rajozost.anticheat.core.check.fasteat.FastEatChecks;
 import com.rajozost.anticheat.core.check.horsejump.HorseJumpChecks;
+import com.rajozost.anticheat.core.check.autorespawn.AutoRespawnChecks;
 import com.rajozost.anticheat.core.check.regen.RegenChecks;
 import com.rajozost.anticheat.core.check.tower.TowerChecks;
 import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
@@ -247,8 +248,8 @@ public final class CheckService implements ViolationSink {
      * InventoryWalkB is new and exact, not live-tested; PingSpoofC needs the proxy plugin and a live test;
      * Tower is new (no tower traces); VelocityD is new (simulated anti-knockback only, not live-tested); KillAuraG,
      * BadPacketsI and Crasher are new (no cheat traces, not live-tested); BadPacketsJ is new and exact (no NoRotate
-     * trace yet); KillAuraI is new (no triggerbot trace yet); BadPacketsK is new and exact (no post-event cheat trace yet); HorseJumpA is new and exact (no
-     * horse traces yet); KillAuraJ is new and exact (no trace holds entity right clicks yet).
+     * trace yet); KillAuraI is new (no triggerbot trace yet); BadPacketsK is new and exact (no post-event cheat trace yet); HorseJumpA and AutoRespawnA are new and
+     * exact (no traces of them yet); KillAuraJ is new and exact (no trace holds entity right clicks yet).
      */
     private static final Set<CheckType> NO_BAN = EnumSet.of(CheckType.FASTPLACE_A, CheckType.FASTPLACE_C, CheckType.SCAFFOLD_A,
             CheckType.SCAFFOLD_B, CheckType.SCAFFOLD_C, CheckType.BLINK_D, CheckType.BLINK_E, CheckType.BLINK_F, CheckType.BLINK_G, CheckType.FAKELAG_C,
@@ -262,7 +263,7 @@ public final class CheckService implements ViolationSink {
             CheckType.AUTOPOT_A, CheckType.AUTOPOT_B, CheckType.REFILL_A, CheckType.REFILL_B,
             CheckType.FASTEAT_A, CheckType.FASTBOW_A, CheckType.REGEN_A, CheckType.TOWER_A, CheckType.TICKBASE_A,
             CheckType.VELOCITY_D, CheckType.KILLAURA_G, CheckType.AIM_A, CheckType.AIM_B, CheckType.AIM_C, CheckType.AIM_D,
-            CheckType.AIM_E, CheckType.BADPACKETS_I, CheckType.BADPACKETS_J, CheckType.BADPACKETS_K, CheckType.HORSEJUMP_A, CheckType.CRASHER_A, CheckType.CRASHER_B,
+            CheckType.AIM_E, CheckType.BADPACKETS_I, CheckType.BADPACKETS_J, CheckType.BADPACKETS_K, CheckType.HORSEJUMP_A, CheckType.AUTORESPAWN_A, CheckType.CRASHER_A, CheckType.CRASHER_B,
             CheckType.CRASHER_C, CheckType.CRASHER_D);
 
     void load() {
@@ -1150,6 +1151,12 @@ public final class CheckService implements ViolationSink {
         session.setHorseJumpChecks(horseJump);
         session.context().addVehicleListener(horseJump);
         session.context().addTickListener(horseJump);
+        // AutoRespawn: flying packets from the death S06 to the respawn C16; O(1) per packet.
+        AutoRespawnChecks autoRespawn = new AutoRespawnChecks(this::config, sink);
+        session.setAutoRespawnChecks(autoRespawn);
+        session.context().addHealthListener(autoRespawn);
+        session.context().addTickListener(autoRespawn);
+        session.context().addStatusListener(autoRespawn);
         // Sprint resets after hits: delay and length in client ticks; O(1) per packet.
         WTapChecks wtap = new WTapChecks(this::config, sink);
         session.setWTapChecks(wtap);

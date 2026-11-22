@@ -218,6 +218,8 @@ public final class CheckConfig {
     public static final CheckSettings TIMER_EXPLOIT_SETTINGS = new CheckSettings(true, true, 3.5D, 0.5D, 0.0D);
     /** HorseJumpA: exact client counter; a failure weighs 2, the second is confirmed. */
     public static final CheckSettings HORSEJUMP_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 0.0D);
+    /** AutoRespawnA: exact button delay; margin = ticks of slack below 20; the second early respawn is confirmed. */
+    public static final CheckSettings AUTORESPAWN_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 0.0D);
     /** TowerA: exact tick count, a failure weighs 2; the second fast level is confirmed. margin = ticks forgiven. */
     public static final CheckSettings TOWER_A_SETTINGS = new CheckSettings(true, true, 3.5D, 0.25D, 0.0D);
     /** TickBaseA: a failure weighs 1.4-2 (proof lead 100-250 ms); decay per tick; margin = ms added to the lead. */
@@ -368,6 +370,8 @@ public final class CheckConfig {
                 return TOWER_A_SETTINGS;
             case HORSEJUMP_A:
                 return HORSEJUMP_A_SETTINGS;
+            case AUTORESPAWN_A:
+                return AUTORESPAWN_A_SETTINGS;
             case TICKBASE_A:
                 return TICKBASE_A_SETTINGS;
             case KILLAURA_G:

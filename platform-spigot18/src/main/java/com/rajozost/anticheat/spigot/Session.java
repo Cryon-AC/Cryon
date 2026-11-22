@@ -41,6 +41,7 @@ import com.rajozost.anticheat.core.check.fasteat.FastEatChecks;
 import com.rajozost.anticheat.core.check.regen.RegenChecks;
 import com.rajozost.anticheat.core.check.tower.TowerChecks;
 import com.rajozost.anticheat.core.check.horsejump.HorseJumpChecks;
+import com.rajozost.anticheat.core.check.autorespawn.AutoRespawnChecks;
 import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
 import com.rajozost.anticheat.core.check.wtap.WTapChecks;
 import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
@@ -142,6 +143,7 @@ public final class Session {
     private volatile RegenChecks regenChecks;
     private volatile TowerChecks towerChecks;
     private volatile HorseJumpChecks horseJumpChecks;
+    private volatile AutoRespawnChecks autoRespawnChecks;
     private volatile TickBaseChecks tickBaseChecks;
     private volatile WTapChecks wTapChecks;
     private volatile BlockHitChecks blockHitChecks;
@@ -756,6 +758,15 @@ public final class Session {
 
     void setHorseJumpChecks(HorseJumpChecks checks) {
         this.horseJumpChecks = checks;
+    }
+
+    /** AutoRespawnA on this connection, or null when the client is not a native 1.8 client. */
+    public AutoRespawnChecks autoRespawnChecks() {
+        return autoRespawnChecks;
+    }
+
+    void setAutoRespawnChecks(AutoRespawnChecks checks) {
+        this.autoRespawnChecks = checks;
     }
 
     public TickBaseChecks tickBaseChecks() {

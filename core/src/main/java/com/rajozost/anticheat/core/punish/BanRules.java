@@ -162,6 +162,7 @@ public final class BanRules {
             case BADPACKETS_J:
             case BADPACKETS_K:
             case HORSEJUMP_A:
+            case AUTORESPAWN_A:
             case CRASHER_A:
             case CRASHER_B:
             case CRASHER_C:

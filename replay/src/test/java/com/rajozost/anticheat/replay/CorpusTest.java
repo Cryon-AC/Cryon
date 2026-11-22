@@ -29,6 +29,7 @@ import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
 import com.rajozost.anticheat.core.check.wtap.WTapChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.horsejump.HorseJumpChecks;
+import com.rajozost.anticheat.core.check.autorespawn.AutoRespawnChecks;
 import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
@@ -268,6 +269,7 @@ class CorpusTest {
         PingSpoofChecks pingSpoof = new PingSpoofChecks(cfg, rate);
         BadPacketsChecks badPackets = new BadPacketsChecks(cfg, rate);
         HorseJumpChecks horseJump = new HorseJumpChecks(cfg, rate);
+        AutoRespawnChecks autoRespawn = new AutoRespawnChecks(cfg, rate);
         AutoFishChecks autoFish = new AutoFishChecks(cfg, rate);
         NukerChecks nuker = new NukerChecks(cfg, rate);
         ChestStealerChecks stealer = new ChestStealerChecks(cfg, rate);
@@ -364,6 +366,9 @@ class CorpusTest {
             ctx.addTeleportAnswerListener(badPackets);
             ctx.addVehicleListener(horseJump);
             ctx.addTickListener(horseJump);
+            ctx.addHealthListener(autoRespawn);
+            ctx.addTickListener(autoRespawn);
+            ctx.addStatusListener(autoRespawn);
             ctx.addFishListener(autoFish);
             ctx.addTransactionListener(autoFish);
             ctx.addTickListener(autoFish);
@@ -501,6 +506,9 @@ class CorpusTest {
                 summary.append(String.format(" %s %d/%d (%d answers, max unanswered %.0fms)", t.id(),
                         badPackets.failures(t), badPackets.violations(t), badPackets.judged(),
                         badPackets.maxExcessNanos() / 1e6));
+            } else if (AutoRespawnChecks.judges(t)) {
+                summary.append(String.format(" %s %d/%d (%d respawns, fewest %d ticks)", t.id(), autoRespawn.failures(),
+                        autoRespawn.violations(), autoRespawn.judged(), autoRespawn.fewestTicks()));
             } else if (HorseJumpChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d horse jumps)", t.id(), horseJump.failures(),
                         horseJump.violations(), horseJump.judged()));
@@ -593,6 +601,7 @@ class CorpusTest {
             assertEquals(0, badPackets.failures(CheckType.BADPACKETS_K), "BadPacketsK failed a trace without a cheat");
         }
         assertEquals(0, horseJump.failures(), "HorseJumpA failed a trace");
+        assertEquals(0, autoRespawn.failures(), "AutoRespawnA failed a trace");
         // Exact client rules no corpus trace breaks (no AutoBlock, Freecam or packet-repeating cheat recorded).
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_C), "BadPacketsC failed a trace");
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_D), "BadPacketsD failed a trace");
@@ -681,6 +690,7 @@ class CorpusTest {
                         : PingSpoofChecks.judges(t) ? pingSpoof.failures(t)
                         : BadPacketsChecks.judges(t) ? badPackets.failures(t)
                         : HorseJumpChecks.judges(t) ? horseJump.failures()
+                        : AutoRespawnChecks.judges(t) ? autoRespawn.failures()
                         : AutoFishChecks.judges(t) ? autoFish.failures()
                         : NukerChecks.judges(t) ? nuker.failures()
                         : ChestStealerChecks.judges(t) ? stealer.failures(t)
@@ -730,6 +740,7 @@ class CorpusTest {
                         : PingSpoofChecks.judges(t) ? pingSpoof.violations(t)
                         : BadPacketsChecks.judges(t) ? badPackets.violations(t)
                         : HorseJumpChecks.judges(t) ? horseJump.violations()
+                        : AutoRespawnChecks.judges(t) ? autoRespawn.violations()
                         : AutoFishChecks.judges(t) ? autoFish.violations()
                         : NukerChecks.judges(t) ? nuker.violations()
                         : ChestStealerChecks.judges(t) ? stealer.violations(t)

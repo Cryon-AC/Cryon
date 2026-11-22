@@ -1311,6 +1311,18 @@ checks:
     mitigate: false
     ban-vl: 0
     ban-weight: 0
+  # AutoRespawn: the 1.8.9 death screen enables its respawn button after 20 ticks, and the dead player sends a flying
+  # packet each of those ticks. AutoRespawnA fails a respawn (C16) after fewer than 20 flying packets since the death
+  # S06 (minus `margin` ticks). Exact; one judgement per death, the second early respawn is confirmed.
+  AutoRespawnA:  # respawned before the death screen's buttons work
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.5
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
   # TickBase: no ticks while the game provably ran frames (two transaction answers after the last tick, the later
   # one to a transaction written 100+ ms after the earlier arrived), then a burst of the paused ticks and a hit in or
   # right after it. Alerts only. margin = ms added to the 100 ms proof.
