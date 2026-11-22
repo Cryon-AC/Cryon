@@ -41,7 +41,7 @@ import java.util.function.Supplier;
 public final class KnockbackDelayChecks implements PlayerContext.MotionListener, PlayerContext.TransactionListener,
         PlayerContext.TickListener {
 
-    static final long ONSET_MS = 21L;
+    public static final long ONSET_MS = 21L;
     static final long SMOOTH_GAP_MS = 110L;
     static final long TICK_NANOS = 50_000_000L;
     /** Velocities smaller than this (blocks per tick) on both axes are not judged. */

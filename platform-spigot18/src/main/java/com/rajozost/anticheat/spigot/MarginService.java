@@ -1,0 +1,174 @@
+package com.rajozost.anticheat.spigot;
+
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
+import com.rajozost.anticheat.core.check.fly.FlyChecks;
+import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
+import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
+import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
+import com.rajozost.anticheat.core.movement.MoveFixTracker;
+import com.rajozost.anticheat.core.profile.CombatProfile;
+import com.rajozost.anticheat.core.profile.MarginBoard;
+import org.bukkit.Bukkit;
+import org.bukkit.plugin.Plugin;
+import org.bukkit.scheduler.BukkitTask;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+import java.util.List;
+import java.util.logging.Level;
+
+/**
+ * {@code /ac margins}: every 30 s (and when a player leaves) each session offers its highest legit values to the
+ * {@link MarginBoard}; a session that has failed a check offers nothing for it, so the board shows how close the
+ * players who never failed came to each limit. Kept in {@code plugins/AntiCheat189/margins.properties}.
+ */
+final class MarginService {
+
+    static final long PERIOD_TICKS = 600L;
+
+    private final Plugin plugin;
+    private final SessionRegistry sessions;
+    private final CheckService checks;
+    private final File file;
+    private final MarginBoard board = new MarginBoard();
+    private BukkitTask task;
+    private volatile boolean dirty;
+
+    MarginService(Plugin plugin, SessionRegistry sessions, CheckService checks, File file) {
+        this.plugin = plugin;
+        this.sessions = sessions;
+        this.checks = checks;
+        this.file = file;
+        defineAll();
+        if (file.isFile()) {
+            try {
+                board.load(new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8));
+            } catch (IOException e) {
+                plugin.getLogger().log(Level.WARNING, "Could not read " + file, e);
+            }
+        }
+        sessions.onRemove(s -> {
+            offer(s, true);
+            dirty = true;
+        });
+    }
+
+    void start() {
+        task = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, PERIOD_TICKS, PERIOD_TICKS);
+    }
+
+    void stop() {
+        if (task != null) {
+            task.cancel();
+            task = null;
+        }
+        for (Session s : sessions.all()) {
+            offer(s, false);
+        }
+        save();
+    }
+
+    /** The limits follow the live config (a reload changes them). */
+    private void defineAll() {
+        CheckConfig c = checks.config();
+        board.define("reach.ray", "ReachA", "blokke", 3.0D);
+        board.define("reach.point", "HitboxA", "blokke", 3.0D);
+        board.define("prediction.offset", "PredictionA", "blokke", Double.NaN);
+        board.define("fly.miss", "FlyA", "blokke", c.get(CheckType.FLY_A).margin);
+        board.define("knockback.hold", "KnockbackDelayA", "ms",
+                KnockbackDelayChecks.ONSET_MS + c.get(CheckType.KNOCKBACK_DELAY_A).margin);
+        board.define("cps.5s", "AutoClickerA", "cps", c.get(CheckType.AUTOCLICKER_A).margin);
+        board.define("cps.1s", "AutoClickerA", "klik", Double.NaN);
+        board.define("ping.excess", "PingSpoofC", "ms", c.get(CheckType.PINGSPOOF_C).margin);
+        board.define("ping.hold", "PingSpoofD", "ms", c.get(CheckType.PINGSPOOF_D).margin);
+        board.define("movefix.window", "KillAuraH", "af 16", MoveFixTracker.NEED);
+    }
+
+    private void tick() {
+        defineAll();
+        for (Session s : sessions.all()) {
+            offer(s, false);
+        }
+        if (dirty) {
+            save();
+        }
+    }
+
+    /** Any thread: the session's maxima so far, skipping each check it has failed. */
+    private void offer(Session s, boolean ended) {
+        String name = s.context().name();
+        if (name == null) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        CombatProfile profile = s.combatProfile();
+        if (profile != null) {
+            put("reach.ray", profile.maxRayWithin(), name, now, ended);
+            put("reach.point", profile.maxPointWithin(), name, now, ended);
+        }
+        PredictionChecks prediction = s.predictionChecks();
+        if (prediction != null) {
+            if (prediction.failures() == 0L) {
+                put("prediction.offset", prediction.maxPassed(), name, now, ended);
+            }
+            if (prediction.moveFixFailures() == 0L) {
+                put("movefix.window", prediction.moveFix().maxWindow(), name, now, ended);
+            }
+        }
+        FlyChecks fly = s.flyChecks();
+        if (fly != null && fly.failures(CheckType.FLY_A) == 0L) {
+            put("fly.miss", fly.maxMiss(), name, now, ended);
+        }
+        KnockbackDelayChecks kb = s.knockbackDelayChecks();
+        if (kb != null && kb.failures() == 0L) {
+            put("knockback.hold", kb.maxOnsetMs(), name, now, ended);
+        }
+        AutoClickerChecks clicker = s.autoClickerChecks();
+        if (clicker != null && clicker.failures(CheckType.AUTOCLICKER_A) == 0L) {
+            put("cps.5s", clicker.maxWindowCps(), name, now, ended);
+            put("cps.1s", clicker.maxSecondClicks(), name, now, ended);
+        }
+        PingSpoofChecks ping = s.pingSpoofChecks();
+        if (ping != null) {
+            if (ping.kernelSamples() > 0L && ping.failures(CheckType.PINGSPOOF_C) == 0L) {
+                put("ping.excess", ping.maxExcessNanos() / 1e6, name, now, ended);
+            }
+            if (ping.holdJudged() > 0L && ping.failures(CheckType.PINGSPOOF_D) == 0L) {
+                put("ping.hold", ping.maxHoldNanos() / 1e6, name, now, ended);
+            }
+        }
+    }
+
+    private void put(String metric, double value, String name, long now, boolean ended) {
+        board.offer(metric, value, name, now);
+        if (ended && value > 0.0D) {
+            board.counted(metric);
+        }
+        dirty = true;
+    }
+
+    List<MarginBoard.Entry> entries() {
+        return board.entries();
+    }
+
+    void reset() {
+        board.reset();
+        save();
+    }
+
+    private void save() {
+        dirty = false;
+        try {
+            File tmp = new File(file.getPath() + ".tmp");
+            Files.write(tmp.toPath(), board.save().getBytes(StandardCharsets.UTF_8));
+            Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) {
+            plugin.getLogger().log(Level.WARNING, "Could not write " + file, e);
+        }
+    }
+}

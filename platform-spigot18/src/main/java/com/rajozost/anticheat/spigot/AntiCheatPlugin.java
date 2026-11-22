@@ -28,6 +28,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
     private ReplayService replays;
     private TcpQueueProbe tcpProbe;
     private VelocityProbe velocityProbe;
+    private MarginService margins;
 
     @Override
     public void onEnable() {
@@ -73,7 +74,10 @@ public final class AntiCheatPlugin extends JavaPlugin {
         File traceDir = new File(getDataFolder(), "traces");
         menu = new CheckMenu(this, checks);
         menu.start();
-        diagnostics = new Diagnostics(this, sessions, checks, menu, traceDir, replays);
+        getDataFolder().mkdirs();
+        margins = new MarginService(this, sessions, checks, new File(getDataFolder(), "margins.properties"));
+        margins.start();
+        diagnostics = new Diagnostics(this, sessions, checks, menu, traceDir, replays, margins);
         PluginCommand command = getCommand("ac");
         if (command != null) {
             command.setExecutor(diagnostics);
@@ -108,6 +112,9 @@ public final class AntiCheatPlugin extends JavaPlugin {
         }
         if (menu != null) {
             menu.stop();
+        }
+        if (margins != null) {
+            margins.stop();
         }
         if (diagnostics != null) {
             diagnostics.closeAll();

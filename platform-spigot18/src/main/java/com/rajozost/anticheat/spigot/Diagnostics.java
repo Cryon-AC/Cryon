@@ -106,10 +106,12 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
     private final Map<UUID, Boolean> debugAttached = new ConcurrentHashMap<>();
 
     private final ReplayService replays;
+    private final MarginService margins;
 
     Diagnostics(Plugin plugin, SessionRegistry sessions, CheckService checks, CheckMenu menu, File traceDir,
-                ReplayService replays) {
+                ReplayService replays, MarginService margins) {
         this.plugin = plugin;
+        this.margins = margins;
         this.replays = replays;
         this.sessions = sessions;
         this.checks = checks;
@@ -158,7 +160,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
     }
 
     private static final String USAGE = "/ac info|debug|trace <player>, /ac lookup <player> [entries], "
-            + "/ac profile <player>, /ac checks, "
+            + "/ac profile <player>, /ac margins [reset], /ac checks, "
             + "/ac replays [player|gem <nr>], "
             + "/ac toggle <check>, /ac alerts, /ac reload, /ac version, /ac or /ac menu, /ac preset ClaudeConfig, "
             + "/ac banwave [run|cancel <spiller>|add <spiller> [grund]|clear|on|off], /ac discord [test|on|off], "
@@ -249,6 +251,42 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         }
     }
 
+    /** {@code /ac margins [reset]}: the closest any legit player came to each limit, over all sessions. */
+    private void margins(CommandSender to, String[] args) {
+        if (args.length >= 2 && args[1].equalsIgnoreCase("reset")) {
+            if (!to.hasPermission("anticheat.admin")) {
+                to.sendMessage(ChatColor.RED + "Kræver anticheat.admin.");
+                return;
+            }
+            margins.reset();
+            to.sendMessage(ChatColor.GRAY + "Margins nulstillet.");
+            return;
+        }
+        to.sendMessage(ChatColor.GOLD + "Margins" + ChatColor.GRAY
+                + ": højeste værdi fra en spiller, der aldrig fejlede checket (opdateres hver 30. s)");
+        SimpleDateFormat date = new SimpleDateFormat("dd/MM HH:mm", Locale.ROOT);
+        for (com.rajozost.anticheat.core.profile.MarginBoard.Entry e : margins.entries()) {
+            String limit = Double.isNaN(e.limit) ? "" : String.format(Locale.ROOT, " / %s", number(e.limit));
+            if (Double.isNaN(e.value)) {
+                to.sendMessage(ChatColor.DARK_GRAY + String.format(" %-16s %s: ingen målinger endnu%s", e.check,
+                        e.metric, limit.isEmpty() ? "" : " (grænse" + limit.substring(2) + " " + e.unit + ")"));
+                continue;
+            }
+            double share = e.share();
+            ChatColor color = Double.isNaN(share) ? ChatColor.GRAY
+                    : share >= 0.95D ? ChatColor.RED : share >= 0.8D ? ChatColor.YELLOW : ChatColor.GREEN;
+            to.sendMessage(color + String.format(Locale.ROOT, " %-16s %s: %s%s %s%s, %s %s (%d sessioner)", e.check,
+                    e.metric, number(e.value), limit, e.unit,
+                    Double.isNaN(share) ? "" : String.format(Locale.ROOT, " (%.0f%%)", 100.0D * share),
+                    e.player, date.format(new Date(e.millis)), e.players));
+        }
+    }
+
+    private static String number(double v) {
+        return Math.abs(v) >= 10.0D ? String.format(Locale.ROOT, "%.1f", v)
+                : Math.abs(v) >= 0.1D ? String.format(Locale.ROOT, "%.3f", v) : String.format(Locale.ROOT, "%.5f", v);
+    }
+
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (args.length == 0) {
@@ -318,6 +356,10 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             case "perf":
                 perf(sender, args);
                 return true;
+            case "margins":
+            case "margin":
+                margins(sender, args);
+                return true;
             default:
                 break;
         }
@@ -378,6 +420,9 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         if (args.length == 3 && (args[0].equalsIgnoreCase("banwave") || args[0].equalsIgnoreCase("bw"))
                 && args[1].equalsIgnoreCase("add")) {
             return null;
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("margins")) {
+            return startingWith(args[1], java.util.Collections.singletonList("reset"));
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("perf")) {
             return startingWith(args[1], java.util.Arrays.asList("reset", "detail"));

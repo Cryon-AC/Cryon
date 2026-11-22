@@ -29,6 +29,9 @@ public final class CombatProfile implements AttackListener, PlayerContext.TickLi
     private long combatClicks;
     private long combatAttacks;
     private int ticksSinceAttack = Integer.MAX_VALUE;
+    // /ac margins: the longest shortest-ray and nearest point of hits that stayed within reach.
+    private volatile double maxRayWithin;
+    private volatile double maxPointWithin;
 
     @Override
     public void onAttack(PlayerContext player, AttackResult a) {
@@ -42,6 +45,12 @@ public final class CombatProfile implements AttackListener, PlayerContext.TickLi
         }
         hits++;
         reach[bucket(a.minRayDistance)]++;
+        if (a.minRayDistance <= a.reachLimit && a.minRayDistance > maxRayWithin) {
+            maxRayWithin = a.minRayDistance;
+        }
+        if (a.minPointDistance <= a.reachLimit && a.minPointDistance > maxPointWithin) {
+            maxPointWithin = a.minPointDistance;
+        }
     }
 
     static int bucket(double distance) {
@@ -64,6 +73,16 @@ public final class CombatProfile implements AttackListener, PlayerContext.TickLi
         if (ticksSinceAttack < Integer.MAX_VALUE) {
             ticksSinceAttack++;
         }
+    }
+
+    /** {@code /ac margins}: the longest shortest ray of a hit within reach (0 before one). */
+    public double maxRayWithin() {
+        return maxRayWithin;
+    }
+
+    /** {@code /ac margins}: the farthest nearest point of a hit within reach (0 before one). */
+    public double maxPointWithin() {
+        return maxPointWithin;
     }
 
     /** The counters so far, for the store or a command. */
