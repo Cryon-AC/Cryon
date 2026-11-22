@@ -103,11 +103,18 @@ import java.util.function.Supplier;
  * flying, and the client flies only when the server's {@code S39} allowed or set it. A {@code C13} while every
  * {@code S39} the client may have processed denied both is a Fly module that set {@code isFlying} itself (it sends
  * the packet when it lands or toggles). Exact; judged once an {@code S39} was seen.
+ * <p><b>BadPacketsP</b>, steering a client cannot send: while riding, {@code EntityPlayerSP.onUpdate} sends
+ * {@code C0C} with {@code moveStrafing} and {@code moveForward}, which {@code MovementInputFromOptions} sets to 0 or
+ * ±1 per key pair, {@code (float) (v * 0.3D)} while sneaking, and {@code EntityLivingBase.onLivingUpdate} multiplies
+ * by {@code 0.98F} before the packet. Any other value (a speed or vehicle module scaling the input, NaN, ±∞) cannot
+ * come from a keyboard. The item-use slowdown ({@code ×0.2F}) is not applied while riding but is allowed too. Exact
+ * float comparison; one failure per packet.
  * <p>Each failure adds 2 (threshold 2.5: the second one within 10 judged packets is confirmed). O(1) per answer and per
  * tick (the round-trip scan only runs once the age is already over the limit); allocates only when it reports.
  */
 public final class BadPacketsChecks implements PlayerContext.TransactionListener, PlayerContext.TickListener,
-        PlayerContext.FlagListener, PlayerContext.ItemUseListener, PlayerContext.TeleportAnswerListener {
+        PlayerContext.FlagListener, PlayerContext.ItemUseListener, PlayerContext.TeleportAnswerListener,
+        PlayerContext.VehicleListener {
 
     /** BadPacketsE: {@code positionUpdateTicks >= 20} sends a position, so at most 20 ticks in a row omit it. */
     static final int MAX_NO_POSITION_TICKS = 21;
@@ -126,6 +133,9 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     private static final int M = 12;
     private static final int N = 13;
     private static final int O = 14;
+    private static final int P = 15;
+    /** BadPacketsP: every steering value a 1.8.9 keyboard produces while riding, in the client's float math. */
+    private static final float[] STEER_VALUES = steerValues();
     private static final String[] DEAD_NAMES = {"", "attacked", "swung its arm", "started digging",
         "clicked a block or item", "right-clicked an entity"};
     /** BadPacketsL: {@code positionUpdateTicks >= 20} sends the position even when it did not move. */
@@ -138,7 +148,7 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         CheckType.BADPACKETS_C, CheckType.BADPACKETS_D, CheckType.BADPACKETS_E, CheckType.BADPACKETS_F,
         CheckType.BADPACKETS_G, CheckType.BADPACKETS_H, CheckType.BADPACKETS_I, CheckType.BADPACKETS_J,
         CheckType.BADPACKETS_K, CheckType.BADPACKETS_L, CheckType.BADPACKETS_M,
-        CheckType.BADPACKETS_N, CheckType.BADPACKETS_O};
+        CheckType.BADPACKETS_N, CheckType.BADPACKETS_O, CheckType.BADPACKETS_P};
     private static final int USE_UNKNOWN = 0;
     private static final int USE_SENT = 1;
     private static final int USE_RELEASED = 2;
@@ -203,6 +213,7 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     private long judgedReleases;
     private long postTicks;
     private long judgedTeleports;
+    private long judgedSteers;
 
     private long lastTick = Long.MIN_VALUE;
     /** Arrival of the first tick after the last gap over {@link #SMOOTH_GAP_MS}. */
@@ -574,6 +585,59 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
             judge(player, J, String.format("answered a teleport to yaw %.2f pitch %.2f with yaw %.2f pitch %.2f",
                     expectedYaw, expectedPitch, yaw, pitch));
         }
+    }
+
+    private static float[] steerValues() {
+        float[] out = new float[9];
+        int n = 0;
+        out[n++] = 0.0F;
+        for (float key : new float[]{1.0F, -1.0F}) {
+            for (int sneak = 0; sneak < 2; sneak++) {
+                for (int item = 0; item < 2; item++) {
+                    float v = key;
+                    if (sneak == 1) {
+                        v = (float) ((double) v * 0.3D);
+                    }
+                    if (item == 1) {
+                        v *= 0.2F;
+                    }
+                    out[n++] = v * 0.98F;
+                }
+            }
+        }
+        return out;
+    }
+
+    /** BadPacketsP: whether a 1.8.9 keyboard can produce this {@code C0C} value. */
+    static boolean validSteer(float v) {
+        for (float ok : STEER_VALUES) {
+            if (Float.floatToIntBits(v) == Float.floatToIntBits(ok) || (v == 0.0F && ok == 0.0F)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
+    public void onSteerVehicle(PlayerContext player, long nanos, float strafe, float forward, boolean jump,
+                               boolean unmount) {
+        judgedSteers++;
+        boolean strafeOk = validSteer(strafe);
+        if (strafeOk && validSteer(forward)) {
+            pass(P);
+        } else {
+            judge(player, P, String.format("steered a vehicle with %s %s, which no key gives",
+                    strafeOk ? "forward" : "strafe", Float.toString(strafeOk ? forward : strafe)));
+        }
+    }
+
+    @Override
+    public void onRidingJump(PlayerContext player, long nanos, int boost) {
+    }
+
+    /** P: {@code C0C} steering packets judged. */
+    public long judgedSteers() {
+        return judgedSteers;
     }
 
     /** L: tick-ending positions judged (the last sent position was known). */

@@ -364,6 +364,7 @@ class CorpusTest {
             ctx.addFlagListener(badPackets);
             ctx.addItemUseListener(badPackets);
             ctx.addTeleportAnswerListener(badPackets);
+            ctx.addVehicleListener(badPackets);
             ctx.addVehicleListener(horseJump);
             ctx.addTickListener(horseJump);
             ctx.addHealthListener(autoRespawn);
@@ -601,6 +602,7 @@ class CorpusTest {
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_M), "BadPacketsM failed a trace");
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_N), "BadPacketsN failed a trace");
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_O), "BadPacketsO failed a trace");
+        assertEquals(0, badPackets.failures(CheckType.BADPACKETS_P), "BadPacketsP failed a trace");
         if (!label.equals("cheat")) {
             assertEquals(0, badPackets.failures(CheckType.BADPACKETS_K), "BadPacketsK failed a trace without a cheat");
         }

@@ -1203,6 +1203,17 @@ checks:
     mitigate: false
     ban-vl: 0
     ban-weight: 0
+  # BadPacketsP: a C0C steering value (riding a horse, pig or boat) that no key combination gives: the 1.8.9 client
+  # sends 0 or +-0.98, times 0.3 while sneaking. Vehicle speed modules scale it. Exact. Alerts only.
+  BadPacketsP:  # steered a vehicle with a value no key gives
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
   # WTapA: 7 of the last 10 sprint resets after a hit stopped within a tick and started again the next tick.
   WTapA:  # sprint resets after hits too fast and regular for a hand
     enabled: true

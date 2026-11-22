@@ -29,6 +29,7 @@ class BadPacketsChecksTest {
         player.addFlagListener(checks);
         player.addItemUseListener(checks);
         player.addTeleportAnswerListener(checks);
+        player.addVehicleListener(checks);
     }
 
     /** A teleport after transaction {@code id}, which the client then answers (so it has processed the teleport). */
@@ -432,6 +433,30 @@ class BadPacketsChecksTest {
         player.clientAttack(-280 * MS, 7);
         player.clientFlying(-260 * MS, true, 3, 70, 5, true, 0, 0, true);
         assertEquals(1, checks.failures(CheckType.BADPACKETS_N));
+    }
+
+    @Test
+    void steeringOnlyWithKeyValuesPassesP() {
+        float sneak = (float) (1.0D * 0.3D) * 0.98F;
+        float[][] legit = {{0, 0}, {0, 0.98F}, {0.98F, -0.98F}, {-0.98F, 0.98F}, {sneak, -sneak}, {0, -sneak}};
+        long t = -500;
+        for (float[] v : legit) {
+            player.clientSteerVehicle(t++ * MS, v[0], v[1], false, false);
+        }
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_P));
+        assertEquals(legit.length, checks.judgedSteers());
+        assertTrue(BadPacketsChecks.validSteer(0.2F * 0.98F), "item slowdown is allowed");
+        assertFalse(BadPacketsChecks.validSteer(1.0F), "full input without the 0.98 factor");
+        assertFalse(BadPacketsChecks.validSteer(0.5F * 0.98F), "half input");
+    }
+
+    @Test
+    void scaledOrBrokenSteeringFailsP() {
+        player.clientSteerVehicle(-500 * MS, 0, 1.96F, false, false); // vehicle speed x2
+        player.clientSteerVehicle(-499 * MS, Float.NaN, 0.98F, false, false);
+        player.clientSteerVehicle(-498 * MS, 0.5F, 0, false, false); // analog value
+        assertEquals(3, checks.failures(CheckType.BADPACKETS_P));
+        assertTrue(checks.violations(CheckType.BADPACKETS_P) > 0, "confirmed from the second failure");
     }
 
     @Test

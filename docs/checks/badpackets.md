@@ -294,3 +294,25 @@ from a Fly module that set `isFlying` itself. Such a module sends the packet whe
 
 Traces record `C13` from 2026-11-22 (record 54); older traces have none. Wanted: `cheat-fly-<client>` (Fly in vanilla
 or creative mode, take off and land 5 times) and a legit trace using `/fly` on and off.
+
+## BadPacketsP: styring, ingen taster kan give (2026-11-22)
+
+**Hul den lukker.** Mens spilleren rider (hest, gris, båd), sender 1.8.9 `C0C` hvert tick med `moveStrafing` og
+`moveForward`. En vehicle-speed- eller boat-fly-modul, der skalerer input, eller en klient, der sender NaN/∞, var ikke
+dømt.
+
+**Beviset.** `MovementInputFromOptions` sætter hver akse til 0 eller ±1 (to taster samtidig giver 0), ved sneak
+`(float) (v * 0.3D)`. `EntityLivingBase.onLivingUpdate` ganger med `0.98F`, før `EntityPlayerSP.onUpdate` sender
+pakken. Tilladte værdier er altså 0, ±0,98 og ±0,294 i klientens float-regning. Item-brug (`×0.2F`) gælder ikke under
+ridning i 1.8.9, men er tilladt alligevel, så reglen kun er strengere end nødvendigt i spillerens favør. Alt andet
+fejler. Sammenligningen er eksakt (bit for bit), og der er ingen margin.
+
+**Buffer.** Hver fejl lægger 2 til (threshold 2,5: anden fejl bekræftes), hver gyldig pakke trækker 0,05 fra. Kun
+alerts, ban-vl 0.
+
+**Kendte falske positiver.** Ingen kendte i vanilla, Lunar eller Badlion (samme input-kode). En mod med analog
+controller-input ville fejle. Det er ikke 1.8.9-vanilla.
+
+**Målt.** Unit-tests (`BadPacketsChecksTest`: alle tastekombinationer passerer; ×2, NaN og 0,5 fejler). Corpus: traces
+før 2026-11-22 har ingen `C0C`, så intet dømt. Mangler en legit ride-trace (hest, gris med gulerod, båd) og en med
+vehicle speed / boat fly.

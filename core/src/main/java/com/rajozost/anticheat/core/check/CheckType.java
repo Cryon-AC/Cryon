@@ -258,6 +258,8 @@ public enum CheckType {
     BADPACKETS_N("BadPackets", "N", "attacked or clicked while dead"),
     /** C13 abilities sent while the server never allowed flight (Fly that sets isFlying). */
     BADPACKETS_O("BadPackets", "O", "sent flying abilities without being allowed to fly"),
+    /** Riding: a {@code C0C} strafe/forward value no 1.8.9 key combination produces (vehicle speed, NaN). */
+    BADPACKETS_P("BadPackets", "P", "steered a vehicle with a value no key gives"),
     /** Horse jump stronger than the held jump key charged, or sent without releasing it (HorseJump). */
     HORSEJUMP_A("HorseJump", "A", "jumped a horse with more power than the jump key charged"),
     /** Respawn before the death screen's buttons work (AutoRespawn). */
