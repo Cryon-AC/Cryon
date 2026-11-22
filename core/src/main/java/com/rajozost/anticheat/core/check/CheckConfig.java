@@ -214,6 +214,8 @@ public final class CheckConfig {
     public static final CheckSettings TICKBASE_A_SETTINGS = new CheckSettings(true, true, 3.0D, 0.002D, 0.0D);
 
     /** KillAuraG: margin = degrees allowed between the return and the rotation before the jump; the second is confirmed. */
+    /** KillAuraH: a failure is already 11 of 16 fitting key changes; the third in a row confirms. */
+    public static final CheckSettings KILLAURA_H_SETTINGS = new CheckSettings(true, true, 2.5D, 0.1D, 0.0D);
     public static final CheckSettings KILLAURA_G_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 2.0D);
 
     private final Map<CheckType, CheckSettings> settings;
@@ -264,6 +266,8 @@ public final class CheckConfig {
             case SPRINT_A:
             case SPRINT_B:
                 return SPRINT_SETTINGS;
+            case KILLAURA_H:
+                return KILLAURA_H_SETTINGS;
             case GROUNDSPOOF_A:
             case GROUNDSPOOF_B:
                 return GROUNDSPOOF_SETTINGS;

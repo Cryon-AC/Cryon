@@ -1457,6 +1457,8 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.BADPACKETS_F, "To sprint- eller to sneak-pakker i samme tick (NoStop).");
         CHECK_TEXT.put(CheckType.BADPACKETS_G, "Blev ved med at sprinte, mens den blokerede med sværdet (NoSlow).");
         FAMILY_TEXT.put("Crasher", "Sender pakker, der kun findes for at lagge eller crashe serveren. Pakken droppes.");
+        CHECK_TEXT.put(CheckType.KILLAURA_H, "Tasterne drejer imod hver eneste rotation, så gangen følger et skjult "
+                + "kamera (silent aura med Movement fix).");
         CHECK_TEXT.put(CheckType.KILLAURA_G, "Sigtet sprang ind på målet kun til slaget og præcist tilbage (silent aura).");
         CHECK_TEXT.put(CheckType.AIM_A, "Sigtet drejede med konstant acceleration 4 ticks i træk (lineær easing).");
         CHECK_TEXT.put(CheckType.AIM_B, "Hvert drej var samme brøkdel af det forrige 4 ticks i træk (eksponentiel easing).");

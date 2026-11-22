@@ -1,4 +1,4 @@
-# KillAuraA, KillAuraB, KillAuraD, KillAuraE, KillAuraF
+# KillAuraA, KillAuraB, KillAuraD, KillAuraE, KillAuraF, KillAuraH
 
 Kill aura picks targets and attacks them for the player: any player in range or chosen ones, several at once, through
 walls, without looking at them. Hits through walls are WallA's job (`docs/checks/wall.md`). Each check below judges one
@@ -194,6 +194,41 @@ AimAssist traces (other clients, Simple/Center modes, moving targets) are needed
   another height.
 - **Exponential approach** (a constant share of the remaining angle per tick): no trace holds an aura that turns
   smoothly, so nothing can be measured. Needs Slinky KillAura "smooth" traces (wish list S5/S6).
+
+## KillAuraH: Movement fix (2026-11-22)
+
+En silent aura sender rotationer, kameraet ikke har. For at spilleren stadig går derhen, hvor kameraet peger,
+drejer "Movement fix" (MoveFix, LiquidBounce/Vape m.fl.) WASD-inputtet med forskellen og tager den nærmeste af de 8
+taste-retninger. Serveren ser tasterne (PredictionA beviser dem relativt til den sendte yaw), og i hvert tick er
+gangens verdensretning (`yaw + tastevinkel`) inden for 22,5° af én retning I, kameraets, som en mus kun drejer
+gradvist.
+
+`MoveFixTracker`:
+- Taster bruges kun fra strenge ticks, der landede præcist uden blok-kontakt, uden uafgjort og uden væske eller
+  stige (`MovementPredictor.certainKeys`).
+- Mellem to tasteskift indsnævrer hvert tick intervallet af mulige I (`verdensretning ±22,5°`, udvidet 1° pr. tick
+  for kameraet).
+- Et tasteskift **passer**, når et I i intervallet ligger inden for 22,5° af de nye tasters retning og mindst
+  26,5° (22,5 + 4) fra de gamle tasters retning efter dette ticks yaw. Det betyder, at yaw'en har drejet de gamle
+  taster ud af deres sektor.
+- En spiller, der skifter taster med stille yaw, står præcis på kanten og passer derfor ikke. Det gør et
+  strafe-skift (A↔D) heller ikke, og det samme gælder taster, der holdes, mens yaw'en drejer mere end 45°.
+- 12 passende ud af de seneste 16 tasteskift giver en fejl. Hver fejl lægger 1 til, og hvert skift, der ikke
+  passer, trækker 0,1 fra. Det bekræftes ved 2,5, dvs. efter tre fejl. Kun alerts (ban-vl 0).
+
+**Målt:**
+- Simulator (`MovementPredictorTest.moveFixIsSeen`): aura-yaw med sweeps og snaps, MoveFix-taster, spillerens egne
+  tasteskift hvert ~8. tick. Resultat: 83 fejl over 10 seeds, op til 14 af 16 passende.
+- Legit-klient i simulatoren (40 seeds, yaw-random-walk 15°/tick, tilfældige taster): højst 5 af 16 og 0 fejl.
+- Traces: kun ticks med blokke giver sikre taster, så tallene er små. 56 legit-traces gav 55 tasteskift, hvoraf 5
+  passede, og højst 2 af 16. Alle 255 traces giver 0 fejl, og ingen trace er over 6 af 16.
+
+**Kendte begrænsninger og falske-positiv-risici:**
+- Ingen MoveFix-trace endnu. Ønsket: Vape/LiquidBounce/Raven KillAura med "Movement fix"/"Move fix" slået til og
+  WASD-strafing i en kamp (helst over 2 minutter med blokke i tracen), plus en legit PvP-trace med blokke.
+- En legit spiller, der systematisk skifter taster præcis imod sine egne hurtige drej, ville passe. Det ses ikke i
+  data, men er grunden til de 12 af 16.
+- En aura, der også drejer kameraet (ikke silent), har intet at skjule og fanges ikke her.
 
 ## Alerts, buffer and confirmation
 

@@ -8,6 +8,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.movement.MoveSpeed;
+import com.rajozost.anticheat.core.movement.MoveFixTracker;
 import com.rajozost.anticheat.core.movement.MovementPredictor;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
@@ -197,6 +198,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         return type == CheckType.PREDICTION_A || type == CheckType.VELOCITY_D || type == CheckType.JUMP_A
                 || type == CheckType.SPRINT_A
                 || type == CheckType.SPRINT_B
+                || type == CheckType.KILLAURA_H
                 || type == CheckType.GROUNDSPOOF_A
                 || type == CheckType.GROUNDSPOOF_B;
     }
@@ -480,6 +482,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         CheckSettings kb = config.get().get(CheckType.VELOCITY_D);
         CheckSettings sprintSettings = config.get().get(CheckType.SPRINT_A);
         CheckSettings sprintB = config.get().get(CheckType.SPRINT_B);
+        CheckSettings fix = config.get().get(CheckType.KILLAURA_H);
         while (true) {
             synchronized (lock) {
                 if (written - read <= LOOKAHEAD) {
@@ -489,7 +492,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 read++;
             }
             if (!s.enabled && !jumpSettings.enabled && !ground && !kb.enabled && !sprintSettings.enabled
-                    && !sprintB.enabled) {
+                    && !sprintB.enabled && !fix.enabled) {
                 predictor.forget();
                 continue;
             }
@@ -508,6 +511,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             }
             if (sprintB.enabled && !mayFly) {
                 sprintBTick(sprintB);
+            }
+            if (fix.enabled) {
+                moveFixTick(fix);
             }
             if (ground && mayFly) {
                 resetFall();
@@ -668,6 +674,55 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         }
         sink.onViolation(new Violation(CheckType.SPRINT_A, uuid, name, (int) sprintFailures, confirmed, sprintBuffer,
                 amount, detail, pingNanos));
+    }
+
+    private final MoveFixTracker moveFix = new MoveFixTracker();
+    private double moveFixBuffer;
+    private long moveFixFailures;
+    private int moveFixViolations;
+
+    /** KillAuraH: Movement fix, keys turned against the sent yaw's every turn ({@link MoveFixTracker}). */
+    private void moveFixTick(CheckSettings s) {
+        MovementPredictor.Tick t = tick;
+        if (t.reset) {
+            moveFix.reset();
+        }
+        int keys = t.unknown || mayFly || !t.exact ? -1 : predictor.certainKeys();
+        int r = moveFix.tick(t.yaw, keys, predictor.forward(), predictor.strafe());
+        if (r == MoveFixTracker.OTHER) {
+            moveFixBuffer = Math.max(0.0D, moveFixBuffer - s.decay);
+            return;
+        }
+        if (r != MoveFixTracker.FAIL) {
+            return;
+        }
+        moveFixFailures++;
+        moveFixBuffer = Math.min(2.0D * s.threshold, moveFixBuffer + 1.0D);
+        boolean confirmed = moveFixBuffer >= s.threshold;
+        if (confirmed) {
+            moveFixViolations++;
+        }
+        sink.onViolation(new Violation(CheckType.KILLAURA_H, uuid, name, (int) moveFixFailures, confirmed,
+                moveFixBuffer, moveFix.lastWindow(), String.format("%d of the last %d key changes turned the keys "
+                        + "back by the sent yaw's turn (Movement fix: the walk follows a camera the rotations do not "
+                        + "show)", moveFix.lastWindow(), MoveFixTracker.WINDOW), pingNanos));
+    }
+
+    public long moveFixFailures() {
+        return moveFixFailures;
+    }
+
+    public int moveFixViolations() {
+        return moveFixViolations;
+    }
+
+    public double moveFixBuffer() {
+        return moveFixBuffer;
+    }
+
+    /** KillAuraH: most fitting key changes among any 16 in a row so far, and fitting/all key changes. */
+    public MoveFixTracker moveFix() {
+        return moveFix;
     }
 
     private double sprintBBuffer;

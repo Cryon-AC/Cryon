@@ -85,6 +85,7 @@ public final class Punishments {
             case JUMP_A:
             case SPRINT_A:
             case SPRINT_B:
+            case KILLAURA_H:
             case NUKER_A:
             case CHESTSTEALER_A:
             case CHESTSTEALER_B:

@@ -109,6 +109,9 @@ class PredictionTraceTest {
         System.out.println(String.format("JUMP %-52s %-6s jumps %4d instant %4d longest %3d failed %3d flags %3d", name,
                 label, prediction.groundJumps(), prediction.instantJumps(), prediction.longestJumpStreak(),
                 prediction.jumpFailures(), prediction.jumpViolations()));
+        System.out.println(String.format("MFIX %-52s %-6s key changes %5d fit %5d most of 16 %2d failed %3d flags %3d",
+                name, label, prediction.moveFix().changes(), prediction.moveFix().fits(),
+                prediction.moveFix().maxWindow(), prediction.moveFixFailures(), prediction.moveFixViolations()));
         System.out.println(String.format("SPRT %-52s %-6s %s failed %4d flags %3d; SprintB failed %4d flags %3d", name,
                 label, world.recorded() ? "blocks" : "infer ", prediction.sprintFailures(),
                 prediction.sprintViolations(), prediction.sprintBFailures(), prediction.sprintBViolations()));
@@ -118,6 +121,7 @@ class PredictionTraceTest {
             assertEquals(0, prediction.sprintFailures(), "SprintA failed legit " + name);
             // Exact: a sprint right after a wall the prediction proved, or a sprint start while certainly blind.
             assertEquals(0, prediction.sprintBFailures(), "SprintB failed legit " + name);
+            assertEquals(0, prediction.moveFixFailures(), "KillAuraH failed legit " + name);
             // Exact on every world: a position the prediction reached has the prediction's on-ground.
             assertEquals(0, prediction.groundFailures(CheckType.GROUNDSPOOF_A), "GroundSpoofA failed legit " + name);
             assertEquals(0, prediction.groundFailures(CheckType.GROUNDSPOOF_B), "GroundSpoofB failed legit " + name);

@@ -178,6 +178,8 @@ public final class MovementPredictor {
     private double wallCertainClip;
     // Closest any input that did not hit a wall ended this tick (SprintB's "certainly").
     private double minFreeScore;
+    // KillAuraH: the last tick's keys are the only ones that explain it.
+    private boolean keysCertain;
     /**
      * A clip this small is not judged: the 1.8.9 test is {@code x != wanted}, and a clip near rounding could fall
      * either way between the model and the client.
@@ -208,6 +210,7 @@ public final class MovementPredictor {
         double clipBefore = wallCertainClip;
         wallCertain = false;
         wallSprint = false;
+        keysCertain = false;
         knockbackFound = false;
         offset = 0.0D;
         if (sinceVelocity <= KNOCKBACK_TICKS) {
@@ -444,6 +447,8 @@ public final class MovementPredictor {
         // (isCollidedHorizontally), after any start, so a tick reported sprinting had no wall clip the tick before.
         // "Hit a wall" only when the last tick was strict, landed exactly, and no input that missed every wall ends
         // there (pressing into a wall and walking along it can end in the same place).
+        keysCertain = judged && strict && t.exact && offset <= tolerance && !best.bumped && spread == 0.0D
+                && !best.inWater && !best.inLava && !best.onLadder && !mixedDigs;
         wallSprint = wallBefore && judged && strict && t.exact && t.sprinting && offset <= tolerance;
         wallClip = wallSprint ? clipBefore : 0.0D;
         if (judged && strict && t.exact && offset <= tolerance && spread == 0.0D && !best.uncertain && !mixedDigs
@@ -1021,6 +1026,14 @@ public final class MovementPredictor {
     }
 
     /** The chosen keys: forward (-1..1). */
+    /**
+     * KillAuraH: the index of the last tick's keys when only they explain it (strict, landed, no block touched, no
+     * tie, not in a liquid or on a ladder), else -1.
+     */
+    public int certainKeys() {
+        return keysCertain ? bestKeys : -1;
+    }
+
     public int forward() {
         return FORWARD[bestKeys];
     }

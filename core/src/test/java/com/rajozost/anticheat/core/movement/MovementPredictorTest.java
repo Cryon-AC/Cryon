@@ -101,7 +101,12 @@ class MovementPredictorTest {
         /** OmniSprint: sprints whatever keys are down (sideways and backwards too), reported sprinting. */
         OMNI_SPRINT,
         /** Keeps sprinting into walls (1.8.9 stops the sprint after any move a wall clipped). */
-        WALL_SPRINT
+        WALL_SPRINT,
+        /**
+         * Silent aura with Movement fix: sends an aura yaw (snaps and sweeps) and turns the keys so the world
+         * direction follows the camera (the random yaw), rounded to the nearest of the 8 key directions.
+         */
+        MOVE_FIX
     }
 
     static final class Outcome {
@@ -125,6 +130,11 @@ class MovementPredictorTest {
         long wallSprint;
         /** Sprinting ticks right after a move a wall clipped (what WALL_SPRINT adds). */
         long afterWall;
+        /** KillAuraH failures, and its longest run of compensating key changes. */
+        long moveFix;
+        int moveFixStreak;
+        int moveFixWindow;
+        double moveFixRatio;
         double minShare = 1.0D;
         double maxShare = -1.0D;
     }
@@ -160,6 +170,9 @@ class MovementPredictorTest {
         int lateCut = -1;
         boolean spoofedThisFall = false;
         Outcome out = new Outcome();
+        MoveFixTracker moveFix = new MoveFixTracker();
+        float auraOffset = 0;
+        float camera = 0;
         for (int i = 0; i < ticks; i++) {
             if (r.nextInt(8) == 0) {
                 forward = r.nextInt(3) - 1;
@@ -174,7 +187,10 @@ class MovementPredictorTest {
             if (r.nextInt(25) == 0) {
                 item = !item;
             }
-            yaw += (float) (r.nextGaussian() * 15.0);
+            float turnNow = (float) (r.nextGaussian() * 15.0);
+            yaw += turnNow;
+            // With an aura aiming, the player's own camera turns far less.
+            camera += turnNow * 0.2F;
             // EntityPlayerSP.onLivingUpdate: the sprint stops when the last move hit a wall.
             boolean wall = client.collidedHorizontally;
             boolean sprint = cheat == Cheat.OMNI_SPRINT ? (forward != 0 || strafe != 0) && !sneak && !item
@@ -241,7 +257,32 @@ class MovementPredictorTest {
                 client.motionX *= 0.6;
                 client.motionZ *= 0.6;
             }
-            client.yaw = yaw;
+            float sentYaw = yaw;
+            int keyForward = forward;
+            int keyStrafe = strafe;
+            if (cheat == Cheat.MOVE_FIX) {
+                // The aura: a sweep most ticks, a snap to another target now and then.
+                auraOffset += r.nextInt(12) == 0 ? (float) (r.nextGaussian() * 120.0) : (float) (r.nextGaussian() * 8.0);
+                sentYaw = camera + auraOffset;
+                if (forward != 0 || strafe != 0) {
+                    double world = camera + MoveFixTracker.keyAngle(forward, strafe);
+                    double best = Double.MAX_VALUE;
+                    for (int f = -1; f <= 1; f++) {
+                        for (int s2 = -1; s2 <= 1; s2++) {
+                            if (f == 0 && s2 == 0) {
+                                continue;
+                            }
+                            double d = Math.abs(MoveFixTracker.wrap(sentYaw + MoveFixTracker.keyAngle(f, s2) - world));
+                            if (d < best) {
+                                best = d;
+                                keyForward = f;
+                                keyStrafe = s2;
+                            }
+                        }
+                    }
+                }
+            }
+            client.yaw = sentYaw;
             client.airSprinting = client.sprinting;
             client.sprinting = sprint;
             client.sneaking = sneak;
@@ -249,7 +290,7 @@ class MovementPredictorTest {
             client.jumpTicks = 0;
             double bx = client.x;
             double bz = client.z;
-            client.tick(w, forward, strafe, jump, item);
+            client.tick(w, keyForward, keyStrafe, jump, item);
             if (client.uncertain) {
                 t.noJudge = true;
             }
@@ -298,7 +339,7 @@ class MovementPredictorTest {
             t.x = client.x;
             t.y = client.y;
             t.z = client.z;
-            t.yaw = yaw;
+            t.yaw = sentYaw;
             boolean reported = client.onGround;
             if (client.onGround) {
                 spoofedThisFall = false;
@@ -332,6 +373,13 @@ class MovementPredictorTest {
             prevItem = item;
             t.attacks = attacks;
             predictor.tick(w, t);
+            if (moveFix.tick(t.yaw, predictor.certainKeys(), predictor.forward(), predictor.strafe())
+                    == MoveFixTracker.FAIL) {
+                out.moveFix++;
+            }
+            out.moveFixStreak = moveFix.maxWindow();
+            out.moveFixWindow = moveFix.maxWindow();
+            out.moveFixRatio = moveFix.changes() == 0 ? 0 : (double) moveFix.fits() / moveFix.changes();
             if (predictor.wallSprint()) {
                 out.wallSprint++;
                 if (cheat == Cheat.NONE) {
@@ -395,6 +443,7 @@ class MovementPredictorTest {
         long sims = 0;
         double max = 0;
         double maxStrict = 0;
+        int longestFix = 0;
         for (long seed = 1; seed <= 40; seed++) {
             Outcome o = run(seed, 3000, Cheat.NONE);
             assertEquals(0, o.failed, "seed " + seed);
@@ -402,13 +451,15 @@ class MovementPredictorTest {
             assertEquals(0, o.claimedGround + o.claimedAir, "ground seed " + seed);
             assertEquals(0, o.omniSprint, "SprintA seed " + seed);
             assertEquals(0, o.wallSprint, "SprintB seed " + seed);
+            assertEquals(0, o.moveFix, "KillAuraH seed " + seed);
+            longestFix = Math.max(longestFix, o.moveFixStreak);
             judged += o.judged;
             strict += o.strict;
             sims += o.sims;
             max = Math.max(max, o.maxLegit);
             maxStrict = Math.max(maxStrict, o.maxStrict);
         }
-        System.out.println("legit judged " + judged + " strict " + strict + " max offset " + max + " max strict "
+        System.out.println("legit KillAuraH most fitting of 16 " + longestFix + "; legit judged " + judged + " strict " + strict + " max offset " + max + " max strict "
                 + maxStrict + " simulations/tick " + sims / (40.0 * 3000));
         assertTrue(judged > 40 * 3000 / 3, "judged " + judged);
     }
@@ -469,6 +520,21 @@ class MovementPredictorTest {
         System.out.println("OmniSprint: SprintA " + seen + " of " + side + " strict sideways/backwards sprint ticks, "
                 + "PredictionA " + failed);
         assertTrue(seen > side / 2, "SprintA " + seen + " of " + side);
+    }
+
+    /** KillAuraH: Movement fix turns the keys against every turn of the aura's yaw. */
+    @Test
+    void moveFixIsSeen() {
+        long failed = 0;
+        int longest = 0;
+        for (long seed = 1; seed <= 10; seed++) {
+            Outcome o = run(seed, 3000, Cheat.MOVE_FIX);
+            failed += o.moveFix;
+            longest = Math.max(longest, o.moveFixStreak);
+            assertEquals(0, o.failed, "PredictionA must explain MoveFix's moves, seed " + seed);
+        }
+        System.out.println("MoveFix: KillAuraH " + failed + " failures, most fitting of 16 " + longest);
+        assertTrue(failed > 20, "KillAuraH " + failed);
     }
 
     /** SprintB: a client that keeps sprinting into walls fails; the legit client (which stops) never does. */
