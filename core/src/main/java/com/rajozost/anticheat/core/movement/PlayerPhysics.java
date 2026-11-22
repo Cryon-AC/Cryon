@@ -600,6 +600,11 @@ public final class PlayerPhysics {
             uncertain = true;
         }
         int underId = under >>> 4;
+        // EntityLivingBase.updateFallState: out of water, the moved box is tested again (and pushed along the flow)
+        // before the collided axes stop; the push then takes the branch's friction. A fall into water is pushed twice.
+        if (!inWater && waterPush(w)) {
+            inWater = true;
+        }
         if (ox != dx) {
             motionX = 0.0D;
         }
@@ -822,11 +827,17 @@ public final class PlayerPhysics {
     }
 
     /**
-     * {@code Entity.handleWaterMovement}: water reaching the box shrunk by 0.4 vertically and 0.001 everywhere, up to
-     * its surface height; adds 0.014 along the normalised sum of the flows. Also decides lava for this tick.
+     * {@code Entity.handleWaterMovement} at the start of the tick (onEntityUpdate): water reaching the box shrunk by 0.4
+     * vertically and 0.001 everywhere, up to its
+     * surface height; adds 0.014 along the normalised sum of the flows. Also decides lava for this tick.
      */
     private boolean handleWater(BlockStates w) {
         inLava = lavaAround(w);
+        return waterPush(w);
+    }
+
+    /** {@code Entity.handleWaterMovement} without the lava test: the water test and its push, for the current box. */
+    private boolean waterPush(BlockStates w) {
         box();
         double minX = bMinX + 0.001D;
         double minY = bMinY + 0.4000000059604645D + 0.001D;

@@ -103,6 +103,11 @@ The simulator is written from the same facts, so it proves consistency, not real
 
 ## Known false positives / limits
 
+- Fixed 2026-11-22 (alfa, `legit-water-fall-alfa-01`, 5 FlyA failures of +0.06 to +0.33 from the ground): climbing out
+  of water onto a block. The swim up or the 0.3 climb against a wall comes from the previous tick's water test, which
+  ran where that tick started, outside the judged box. The box of a failure now also holds that position. The corpus
+  replays traces with blocks with views that refuse recorded water, webs and walls, as the plugin's do.
+
 - FlyB, 2026-10-30 (fixed): a landing or a walk-off whose feet slid past a block edge in the same tick (the owner,
   jumping around, `y=69.0000`).
 - None else seen on legit traces. Theoretical: a block change the server did not report as an event and the client did

@@ -30,7 +30,7 @@ of 1.8.9 with the client's float and double arithmetic:
 | E2 | Water: `moveFlying` 0.02 (Depth Strider), x0.8 / x0.800000011920929 - 0.02, climb out 0.30000001192092896 against a wall; lava x0.5 | `moveEntityWithHeading` |
 | E3 | Ground: input = `getAIMoveSpeed` x 0.16277136 / f^3 with f = slipperiness x 0.91 (0.6, ice 0.98, slime 0.8); air: `jumpMovementFactor` 0.02, 0.026 if sprinting **in the previous tick** (`EntityPlayer.onLivingUpdate` sets it after the move); then gravity -0.08, x0.98 | `moveEntityWithHeading`, `EntityPlayer.onLivingUpdate` |
 | E4 | Ladder/vine: x/z clamped to 0.15, y at least -0.15, 0 when sneaking; 0.2 up against a wall | `moveEntityWithHeading` |
-| E5 | `moveEntity`: cobweb (x0.25 / x0.05), sneaking at an edge (0.05 steps), y-x-z clipping against every collision box, step (two lift variants, 0.6), `onLanded` (slime bounce), slime walk (x(0.4 + abs(y) x 0.2)), `doBlockCollisions` (soul sand x0.4, cobweb) | `Entity.moveEntity` |
+| E5 | `moveEntity`: cobweb (x0.25 / x0.05), sneaking at an edge (0.05 steps), y-x-z clipping against every collision box, step (two lift variants, 0.6), out of water the water test and flow push again on the moved box before the collided axes stop (`EntityLivingBase.updateFallState`), `onLanded` (slime bounce), slime walk (x(0.4 + abs(y) x 0.2)), `doBlockCollisions` (soul sand x0.4, cobweb) | `Entity.moveEntity` |
 | E6 | Collision boxes of every 1.8.9 block, with the neighbour-dependent ones (stairs, fences, panes, walls, gates, doors, chests), cocoa pods by age and piston heads (plate + arm, including 1.8.9's west arm on the wrong axes); cactus, cake and fence gates in the client's float arithmetic on the position; shapes it cannot know (moving pistons, a piston head without a facing, unknown ids) make the tick uncertain | `Block.addCollisionBoxesToList` and subclasses |
 | E6b | What fences and walls join: `Material.isOpaque() && isFullCube()`, not gourd or barrier (so soul sand, slime, packed ice, spawners and end portal frames, but not glass, ice, glowstone or pistons). Panes join `isFullBlock()` (`isOpaqueCube` when the block was constructed: leaves, glowstone, TNT, pumpkins, soul sand, but not ice, slime, spawners or barriers), glass and panes | `BlockFence/BlockWall.canConnectTo`, `BlockPane.canPaneConnectToBlock` |
 | E10 | Pushed out of blocks: at four points 0.21 from the centre, feet + 0.5, a normal cube there or above sets the motion towards the nearest open side to 0.1 (modelled; before 2026-11-19 such ticks were not judged) | `EntityPlayerSP.pushOutOfBlocks` |
@@ -173,6 +173,7 @@ slipperiness: not ice, packed ice or slime) with only air or plants without a bo
 | Real legit traces, floor inferred from where the player stood (traces before 2026-11-17 carry no blocks) | 98 | 97 | 0 | 1.4E-14 |
 | Real legit traces with recorded blocks (5, incl. `legit-alfa-wall-corner-04`: walking in a corner between clay walls, RTT 15 ms, no jitter or loss) | 620 | 600 | 0 | 7.1E-15 |
 | `legit-eat-jump-drop-alfa-01/-02` (2026-11-18, blocks): eating, jumping and dropping the food with Q, ~20 ms ping | 231 | 229 | 0 | 2.3E-13 |
+| `legit-water-fall-alfa-01` (2026-11-22, blocks): falling and swimming into a stepped column of water sources over a pool, climbing out onto blocks | 957 | 925 | 0 (5 before the fix) | within loose slack (4.0E-3) |
 | Close combat and explosions judged (2026-11-19), all 145 project traces | 8,983 (before 7,663) | 8,667 | legit: no new failure on a trace with blocks (`autoclicker-held-alfa-01` 37 → 129 judged, 0 failed; `blink-eat-alfa-03` 1,524 → 1,803, failures unchanged); KeepSprint cheats now fail often (Vape retain 0.65: 6 → 21) | |
 | All corpus traces, inferred floor | 3,509 | 3,319 | 56 | (the failures are at walls the inferred world does not have, and cheats) |
 
@@ -189,6 +190,14 @@ also explained a 1.8.9 detail live data showed at once: the air acceleration use
   wall (50.69999998807908 + 0.3F = 51.00000000000001). Vanilla's offset code ignores a wall the box already overlaps,
   so the prediction walked through it. Boxes within 1E-9 of a block now count as touching.
 
+- Fixed 2026-11-22 (alfa, "ud af vand / strømmende vand"): out of water, `moveEntity` tests the water again on the
+  moved box (`EntityLivingBase.updateFallState` calls `handleWaterMovement`), so a fall into flowing water is pushed
+  0.014 along the flow after the move, before the air friction, and again at the start of the next tick. Without it
+  the tick after the entry missed by 0.014 x 0.91 along the flow (5 failures of 0.0018-0.0086 in
+  `legit-water-fall-alfa-01`, now 0; `PlayerPhysicsTest.movingIntoWaterPushesAfterTheMove`).
+  The same trace showed FlyA flagging the climb out of water (+0.06 to +0.33 from the ground): the motion came from
+  the previous tick's water test, outside the judged box. FlyA's box now also holds where the previous tick started
+  (`docs/checks/fly.md`).
 - Traces with blocks (recorded from 2026-11-17) have not been replayed yet: the first ones decide the real-world
   numbers. Water, lava, ladders, soul sand and ice are modelled but measured only in the simulator.
 - A plugin that changes the player's movement without a packet the core sees (custom velocity through NMS, a walk speed

@@ -118,6 +118,13 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
     private double prevY;
     private double prevZ;
     private boolean prevOnGround;
+    /**
+     * The position before {@link #prevX}: where the previous tick started, whose liquid test (a swim up, the 0.3 climb
+     * out of water against a wall) set the motion this move starts with.
+     */
+    private double beforeX;
+    private double beforeY;
+    private double beforeZ;
     /** Displacement of the previous tick, from two exact positions with nothing in between. */
     private boolean lastDyValid;
     private double lastDy;
@@ -279,6 +286,15 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
         // A velocity tick's own move still fixes the motion of the next one.
         lastDyValid = steady && prevValid && exact && prevExact;
         lastDy = self.y() - prevY;
+        if (prevValid && steady) {
+            beforeX = prevX;
+            beforeY = prevY;
+            beforeZ = prevZ;
+        } else {
+            beforeX = self.x();
+            beforeY = self.y();
+            beforeZ = self.z();
+        }
         prevValid = steady;
         prevExact = exact;
         prevX = self.x();
@@ -520,10 +536,13 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
                       double to, String detail) {
         double omitted = (prevExact ? 0.0D : OMITTED) + (self.positionExact() ? 0.0D : OMITTED);
         double side = HALF_WIDTH + omitted + 0.05D;
-        double lowY = Math.min(Math.min(prevY, self.y()), Math.min(from, to)) - omitted + INSET;
-        double highY = Math.max(Math.max(prevY, self.y()), Math.max(from, to)) + PLAYER_HEIGHT + omitted + 0.05D;
-        double[] box = {Math.min(prevX, self.x()) - side, lowY, Math.min(prevZ, self.z()) - side,
-                Math.max(prevX, self.x()) + side, highY, Math.max(prevZ, self.z()) + side};
+        // The previous tick's start too: water there set the motion this move starts with (climbing out of water).
+        double lowY = Math.min(Math.min(Math.min(prevY, self.y()), beforeY), Math.min(from, to)) - omitted + INSET;
+        double highY = Math.max(Math.max(Math.max(prevY, self.y()), beforeY), Math.max(from, to)) + PLAYER_HEIGHT
+                + omitted + 0.05D;
+        double[] box = {Math.min(Math.min(prevX, self.x()), beforeX) - side, lowY,
+                Math.min(Math.min(prevZ, self.z()), beforeZ) - side, Math.max(Math.max(prevX, self.x()), beforeX) + side,
+                highY, Math.max(Math.max(prevZ, self.z()), beforeZ) + side};
         enqueue(player, CheckType.FLY_A, false, miss, detail, box,
                 acked, floor ? new double[]{prevX, prevY, prevZ} : null);
     }

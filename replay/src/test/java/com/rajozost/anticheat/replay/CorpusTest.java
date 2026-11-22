@@ -35,6 +35,8 @@ import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
 import com.rajozost.anticheat.core.check.interact.InteractChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
+import com.rajozost.anticheat.core.movement.BlockShapes;
+import com.rajozost.anticheat.core.movement.BlockStates;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
@@ -111,6 +113,69 @@ class CorpusTest {
         }
         assertTrue(tests.size() >= 8);
         return tests;
+    }
+
+    /** {@code base}, except that a box holding a recorded block that changes the motion is not clear or calm. */
+    private static MotionView recorded(MotionView base, TraceWorld blocks) {
+        return new MotionView() {
+            @Override
+            public boolean clear(double a, double b, double c, double d, double e, double f, long acked) {
+                return base.clear(a, b, c, d, e, f, acked) && (!blocks.recorded() || openCells(blocks, a, b, c, d, e, f,
+                        false));
+            }
+
+            @Override
+            public boolean calm(double a, double b, double c, double d, double e, double f, long acked) {
+                return base.calm(a, b, c, d, e, f, acked) && (!blocks.recorded() || openCells(blocks, a, b, c, d, e, f,
+                        true));
+            }
+
+            @Override
+            public boolean plainFloor(double x, double y, double z, long acked) {
+                return base.plainFloor(x, y, z, acked);
+            }
+
+            @Override
+            public boolean alone(double a, double b, double c, double d, double e, double f) {
+                return base.alone(a, b, c, d, e, f);
+            }
+
+            @Override
+            public boolean stuck(double x, double y, double z, long acked) {
+                return base.stuck(x, y, z, acked);
+            }
+
+            @Override
+            public boolean unsupported(double a, double b, double c, double d, double e, double f, long acked) {
+                return base.unsupported(a, b, c, d, e, f, acked);
+            }
+        };
+    }
+
+    /**
+     * True unless a recorded cell in the box holds a block with a collision box or one that changes the motion
+     * (liquids, cobweb, vines), or for {@code calm} one that pushes or changes the motion behind the move's back
+     * (liquids, pistons, soul sand, cobweb, as the plugin's {@code PUSHING}); cells the trace did not record count as
+     * air, as in the traces without blocks.
+     */
+    private static boolean openCells(TraceWorld w, double minX, double minY, double minZ, double maxX, double maxY,
+                                     double maxZ, boolean calm) {
+        for (int x = (int) Math.floor(minX); x <= (int) Math.floor(maxX); x++) {
+            for (int y = (int) Math.floor(minY); y <= (int) Math.floor(maxY); y++) {
+                for (int z = (int) Math.floor(minZ); z <= (int) Math.floor(maxZ); z++) {
+                    int s = w.state(x, y, z);
+                    if (s == BlockStates.UNKNOWN || s == 0) {
+                        continue;
+                    }
+                    int id = s >>> 4;
+                    if (calm ? (id >= 8 && id <= 11) || id == 29 || id == 33 || id == 34 || id == 36 || id == 88
+                            || id == 30 : !BlockShapes.passable(id) || (id >= 8 && id <= 11) || id == 30 || id == 106) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
     }
 
     private static void check(String prefix, String file, String label, String expected, Supplier<CheckConfig> cfg)
@@ -245,10 +310,13 @@ class CorpusTest {
             ctx.addTransactionListener(lag);
             ctx.addKeepAliveListener(lag);
             ctx.addMotionListener(lag);
+            // Traces with blocks (from 2026-11-17): the views also refuse boxes holding a recorded block that changes the
+            // motion (water, a web, a wall), as the plugin's do; cells the trace did not record count as air.
+            TraceWorld blocks = new TraceWorld();
             ctx.addAttackListener(velocity);
             ctx.addTickListener(velocity);
             ctx.addMotionListener(velocity);
-            ctx.addTickListener((p, nanos) -> velocity.drain(openAir));
+            ctx.addTickListener((p, nanos) -> velocity.drain(recorded(openAir, blocks)));
             ctx.addTickListener(clicker);
             ctx.addTickListener(criticals);
             ctx.addAttackListener(criticals);
@@ -257,15 +325,15 @@ class CorpusTest {
             ctx.addTickListener(keepSprint);
             ctx.addMotionListener(keepSprint);
             ctx.addFlagListener(keepSprint);
-            ctx.addTickListener((p, nanos) -> keepSprint.drain(plainOpenAir));
+            ctx.addTickListener((p, nanos) -> keepSprint.drain(recorded(plainOpenAir, blocks)));
             ctx.addTickListener(noSlow);
             ctx.addMotionListener(noSlow);
             ctx.addItemUseListener(noSlow);
             ctx.addFlagListener(noSlow);
-            ctx.addTickListener((p, nanos) -> noSlow.drain(plainOpenAir));
+            ctx.addTickListener((p, nanos) -> noSlow.drain(recorded(plainOpenAir, blocks)));
             ctx.addTickListener(speed);
             ctx.addMotionListener(speed);
-            ctx.addTickListener((p, nanos) -> speed.drain(calmNoBlocks));
+            ctx.addTickListener((p, nanos) -> speed.drain(recorded(calmNoBlocks, blocks)));
             ctx.addMotionListener(knockbackDelay);
             ctx.addTransactionListener(knockbackDelay);
             ctx.addTickListener(knockbackDelay);
@@ -327,8 +395,14 @@ class CorpusTest {
             ctx.addTransactionListener(blockHit);
             ctx.addTickListener(blockHit);
             ctx.addMotionListener(fly);
-            ctx.addTickListener((p, nanos) -> fly.drain(plainOpenAir));
+            ctx.addTickListener((p, nanos) -> fly.drain(recorded(plainOpenAir, blocks)));
             reader.replay(new ConnectionEventsTee(ctx, new CrasherFeed(ctx, crasher) {
+                @Override
+                public void traceBlock(long nanos, int x, int y, int z, int state) {
+                    super.traceBlock(nanos, x, y, z, state);
+                    blocks.block(x, y, z, state);
+                }
+
                 @Override
                 public void clientAttack(long nanos, int entityId) {
                     super.clientAttack(nanos, entityId);

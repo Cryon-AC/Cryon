@@ -175,6 +175,35 @@ class PlayerPhysicsTest {
         assertFalse(p.uncertain);
     }
 
+    /**
+     * EntityLivingBase.updateFallState tests the water again after an air move: a player that falls into flowing water
+     * is pushed along the flow after the move, before the air friction (and again at the start of the next tick).
+     */
+    @Test
+    void movingIntoWaterPushesAfterTheMove() {
+        World w = new World();
+        for (int x = -2; x <= 2; x++) {
+            for (int z = -2; z <= 2; z++) {
+                w.put(x, 63, z, 9, 0);
+            }
+        }
+        // A source above the pool: air over water on three sides, stone to the south, so it flows north (-z).
+        w.put(0, 64, 0, 9, 0).put(0, 64, 1, 1, 0);
+        PlayerPhysics p = new PlayerPhysics();
+        p.x = 1.5;
+        p.y = 64.5;
+        p.z = 0.5;
+        p.motionX = -0.4;
+        p.tick(w, 0, 0, false, false);
+        assertTrue(p.inWater);
+        assertEquals(0.5, p.z, 0.0);
+        assertEquals(-0.014 * (double) 0.91F, p.motionZ, 1e-12);
+        p.tick(w, 0, 0, false, false);
+        // The next tick's own push (0.014) on top of the carried one.
+        assertEquals(0.5 - 0.014 * (double) 0.91F - 0.014, p.z, 1e-12);
+        assertFalse(p.uncertain);
+    }
+
     @Test
     void webSlowsEverything() {
         World w = new World().put(0, 64, 0, 30, 0).put(0, 65, 0, 30, 0);
