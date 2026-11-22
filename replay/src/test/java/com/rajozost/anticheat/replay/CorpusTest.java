@@ -307,6 +307,7 @@ class CorpusTest {
             ctx.addFlagListener(killAura);
             ctx.addItemUseListener(killAura);
             ctx.addPlaceListener(killAura);
+            ctx.addInteractListener(killAura);
             ctx.addAttackListener(lag);
             ctx.addTickListener(lag);
             ctx.addTransactionListener(lag);
@@ -597,6 +598,7 @@ class CorpusTest {
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_D), "BadPacketsD failed a trace");
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_E), "BadPacketsE failed a trace");
         assertEquals(0, killAura.failures(CheckType.KILLAURA_E), "KillAuraE failed a trace");
+        assertEquals(0, killAura.failures(CheckType.KILLAURA_J), "KillAuraJ failed a trace");
         if (!expected.contains("KillAuraF")) {
             // Human aim (every trace without a rotating aura) never snaps onto a player's centre in one tick.
             assertEquals(0, killAura.failures(CheckType.KILLAURA_F), "KillAuraF failed a trace without a snapping aura");

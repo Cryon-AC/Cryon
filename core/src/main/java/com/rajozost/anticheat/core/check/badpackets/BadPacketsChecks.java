@@ -99,7 +99,7 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     private static final int J = 9;
     private static final int K = 10;
     private static final String[] ORDER_NAMES = {"arm swing (C0A)", "dig/release/drop (C07)", "block/item click (C08)",
-        "sprint/sneak action (C0B)", "slot change (C09)", "window click (C0E)"};
+        "sprint/sneak action (C0B)", "slot change (C09)", "window click (C0E)", "entity right click (C02 interact)"};
     private static final CheckType[] TYPES = {CheckType.BADPACKETS_A, CheckType.BADPACKETS_B,
         CheckType.BADPACKETS_C, CheckType.BADPACKETS_D, CheckType.BADPACKETS_E, CheckType.BADPACKETS_F,
         CheckType.BADPACKETS_G, CheckType.BADPACKETS_H, CheckType.BADPACKETS_I, CheckType.BADPACKETS_J,

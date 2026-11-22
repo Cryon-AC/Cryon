@@ -242,6 +242,8 @@ public enum CheckType {
     /** Every click next to a player hit, though the crosshair kept leaving it: clicks only on target (triggerbot). */
     KILLAURA_I("KillAura", "I", "clicked only while the crosshair was on a player (triggerbot)"),
     KILLAURA_H("KillAura", "H", "turned its keys against every rotation (silent aura Movement fix)"),
+    /** Entity right click (C02 INTERACT/INTERACT_AT) that Minecraft.rightClickMouse cannot send (aura AutoBlock). */
+    KILLAURA_J("KillAura", "J", "right-clicked a player with packets a vanilla click cannot send (aura AutoBlock)"),
     /** Item use released (C07) while no item was in use (fake unblock, NoSlow release spam). */
     BADPACKETS_I("BadPackets", "I", "released an item it was not using"),
     /** Teleport (S08) answered with a rotation the teleport did not set (NoRotate). */

@@ -125,6 +125,7 @@ public final class BanRules {
             case SPRINT_B:
             case KILLAURA_H:
             case KILLAURA_I:
+            case KILLAURA_J:
             case GROUNDSPOOF_A:
             case GROUNDSPOOF_B:
             case FASTPLACE_A:

@@ -1,4 +1,4 @@
-# KillAuraA, KillAuraB, KillAuraD, KillAuraE, KillAuraF, KillAuraH, KillAuraI
+# KillAuraA, KillAuraB, KillAuraD, KillAuraE, KillAuraF, KillAuraH, KillAuraI, KillAuraJ
 
 Kill aura picks targets and attacks them for the player: any player in range or chosen ones, several at once, through
 walls, without looking at them. Hits through walls are WallA's job (`docs/checks/wall.md`). Each check below judges one
@@ -14,6 +14,7 @@ only).
 | KillAuraD | a stretch of a fight holds rotations that are not whole mouse steps of the player's own sensitivity, while the movement around it is | combat rotation (a failed stretch counts once) | mean offset, in steps |
 | KillAuraE | an attack while an item is in use, in the tick of a release, or after an item use in its tick (AutoBlock) | attack | 1 |
 | KillAuraF | a yaw turn of 15+ degrees in one tick ends within 0.15 degrees of a player's centre, the next tick turns at most 1 degree, and one of the two ticks has an attack (aura snap) | turn of 15+ degrees with a player 1-6 blocks away | 1 |
+| KillAuraJ | a right click on a player (`C02` INTERACT/INTERACT_AT) that `rightClickMouse` cannot send: unpaired packets, a hit point off the hitbox, or while blocking (aura "interact" AutoBlock) | right click | 1 |
 
 KillAuraC (aim geometry) is not built: it overlaps HitboxA and does not separate the KillAura traces from the Hitboxes
 2x trace. That trace misses by up to 1.48 blocks of expansion and up to 135 degrees at 1.5-2 blocks, so aim geometry
@@ -21,7 +22,7 @@ only separates 8% of the aura attacks (more than 45 degrees off at 2 blocks or m
 is HitboxA's job (`docs/checks/reach-hitbox.md`); on the Vape traces below it is what catches an aura that does not
 rotate.
 
-Code: `core/.../check/killaura/` (`KillAuraChecks` for A, B and E, `RotationCheck` and `MouseStep` for D, `SnapCheck`
+Code: `core/.../check/killaura/` (`KillAuraChecks` for A, B, E and J, `InteractVector` for J's hit point, `RotationCheck` and `MouseStep` for D, `SnapCheck`
 for F).
 
 ## KillAuraA: packet order
@@ -253,6 +254,45 @@ click on target). 0 legit failures.
 
 No real triggerbot trace yet: wanted is Vape/Slinky/Drip "TriggerBot" (or AutoClicker "only on entity") in a 1v1
 where the opponent strafes, plus a legit trace of fast, accurate clicking against a strafing opponent.
+
+## KillAuraJ: right clicks a vanilla client cannot send (2026-11-22)
+
+Many auras block-hit for the player ("AutoBlock"). The "interact" modes imitate a vanilla right click on the target
+before the `C08` block, so the server sees an entity right click, but they build the `C02` packets themselves. In
+1.8.9 a right click on an entity comes only from `Minecraft.rightClickMouse` (T10, T11 in
+`docs/reference/client-1.8.9.md`):
+
+1. `C02 INTERACT_AT` with the hit point of the tick's mouse-over relative to the entity, and **directly after it**
+   `C02 INTERACT` on the same entity (a player's `interactAt` returns false). The client sends both from its main
+   thread in one method; only a keep-alive answer (`C00`, sent from the network thread) can land between them.
+2. The hit point is where the look ray met the player's box grown by the collision border, so it lies **on the
+   surface** of the box x, z in [-0.4, 0.4], y in [-0.1, 1.9] (relative to the player), or of the shrunk box of a dying or
+   sleeping player (x, z in [-0.2, 0.2], y in [-0.1, 0.3]). Exact up to float rounding (tolerance 1e-4). The rule
+   needs no model of where the client saw the player: the point is relative to it.
+3. `rightClickMouse` is not called while an item is in use, nor in a tick that releases one (the same rule as
+   KillAuraE for attacks). Two right clicks in one tick after a `C08` are vanilla (two presses of the use key).
+
+A right click fails when its INTERACT has no INTERACT_AT on the same entity directly before it, an INTERACT_AT on a
+tracked player has no INTERACT directly after it (any packet but a keep-alive between them counts), the hit point is
+off both boxes, it came in the tick of a release, or while a sword block or bow draw from an earlier tick surely goes
+on (KillAuraE's model: not in creative, no window click, no server packet that may have replaced the stack). Known
+aura habits it catches: the target's absolute position as the hit point (LiquidBounce-style `positionVector`), `(0, 0,
+0)` or the eye point (inside the box), INTERACT alone, or INTERACT_AT alone. An aura that ray-traces its own hit
+point and sends both packets in order, outside a block, passes by construction.
+
+Entities that are not tracked players (villagers, armor stands, whose `interactAt` may end the click) are held only
+to rule 1 for INTERACT. The use rules are skipped in spectator mode and while the camera may be on another entity;
+the packet rules hold there too. Each failure has magnitude 1 (weight 2), threshold 2.5: the second is confirmed.
+Alerts only, ban-vl 0; `mitigate` cancels hits after a confirmed violation, like the other combat checks.
+
+**Measured:** traces recorded before 2026-11-22 hold no right clicks on entities, so only unit tests judge it: vanilla
+block-hit loops, keep-alive between the pair, two right clicks in one tick and the shrunk box pass; the absolute
+position, `(0, 0, 0)`, the eye point, lone packets, a swing between the pair, a right click while blocking and one in
+a release tick fail. A property test casts 200,000 random rays (eyes outside and inside the box, coordinates up to
+29 million) through 1.8.9's `calculateIntercept` and every float hit point is on the box. 0 failures on every corpus
+trace (nothing to judge). Traces now record `C02` INTERACT/INTERACT_AT, so the next legit block-hit trace checks it on
+real traffic. Wanted: a legit trace with lots of block-hitting while the crosshair is on the opponent, and AutoBlock
+traces (Vape, Slinky, Drip, Raven/LiquidBounce-style clients) with the "interact" or "packet" modes.
 
 ## Alerts, buffer and confirmation
 

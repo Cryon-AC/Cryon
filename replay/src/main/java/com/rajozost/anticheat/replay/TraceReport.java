@@ -145,7 +145,8 @@ public final class TraceReport {
             System.out.printf("flying %d (%.2f/s), attacks %d, swings %d, transactions out/in %d/%d, teleports %d%n",
                     counter.flying, seconds > 0 ? counter.flying / seconds : 0, counter.attacks, counter.swings,
                     counter.txOut, counter.txIn, counter.teleports);
-            System.out.printf("digging %d, block places %d%n", counter.digs, counter.places);
+            System.out.printf("digging %d, block places %d, entity right clicks %d (with hit point %d)%n",
+                    counter.digs, counter.places, counter.interacts, counter.interactsAt);
             System.out.printf("entity packets: spawn %d, move %d, teleport %d, destroy %d%n",
                     counter.spawns, counter.moves, counter.entityTeleports, counter.destroys);
             System.out.printf("transaction RTT median %.1f ms, anomalies %d, unanswered teleports %d, pending teleports %d%n",
@@ -250,6 +251,7 @@ public final class TraceReport {
         long firstNanos = Long.MIN_VALUE;
         long lastNanos;
         long flying, attacks, swings, digs, places, txOut, txIn, teleports, spawns, moves, entityTeleports, destroys, gameModes;
+        long interacts, interactsAt;
         long slotChanges, windowClicks, windowCloses, inventoryOpens, windowOpens, serverCloses;
 
         private void at(long nanos) {
@@ -276,6 +278,16 @@ public final class TraceReport {
         public void clientSwing(long nanos) {
             at(nanos);
             swings++;
+        }
+
+        @Override
+        public void clientInteractEntity(long nanos, int entityId, boolean at, float x, float y, float z) {
+            at(nanos);
+            if (at) {
+                interactsAt++;
+            } else {
+                interacts++;
+            }
         }
 
         @Override

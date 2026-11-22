@@ -140,6 +140,20 @@ checks:
     mitigate: true
     ban-vl: 0
     ban-weight: 0
+  # KillAuraJ: a 1.8.9 right click on a player sends C02 INTERACT_AT (the hit point on the player's hitbox, relative to
+  # the player) and directly after it C02 INTERACT, never while an item is in use or in the tick of a release. Fails an
+  # INTERACT without its INTERACT_AT, an INTERACT_AT without its INTERACT, a hit point off the hitbox (auras' interact
+  # AutoBlock often send the target's position or 0,0,0), or a right click while blocking. Exact, no margin. New check:
+  # log and alert only (ban-vl 0). See docs/checks/killaura.md.
+  KillAuraJ:  # right-clicked a player with packets a vanilla click cannot send (aura AutoBlock)
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: true
+    ban-vl: 0
+    ban-weight: 0
   # KillAuraH: Movement fix. A silent aura that turns the WASD input by its hidden rotation keeps the walk's world
   # direction (sent yaw + the keys PredictionA proves) within 22.5 degrees of the camera in every tick. A key change
   # "fits" when it is exactly the one that turn forces (the old keys turned 4+ degrees past the sector edge); 12

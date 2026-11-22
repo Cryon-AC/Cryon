@@ -252,6 +252,15 @@ public interface ConnectionEvents {
     default void clientSteerVehicle(long nanos, float strafe, float forward, boolean jump, boolean unmount) {
     }
 
+    /**
+     * {@code C02 UseEntity} with action INTERACT ({@code at} false) or INTERACT_AT ({@code at} true, with the hit point
+     * relative to the entity's position as the three floats on the wire; NaN for INTERACT). A 1.8.9 right click on an
+     * entity sends INTERACT_AT and then INTERACT ({@code PlayerControllerMP.isPlayerRightClickingOnEntity},
+     * {@code interactWithEntitySendPacket}).
+     */
+    default void clientInteractEntity(long nanos, int entityId, boolean at, float x, float y, float z) {
+    }
+
     default void serverMovementSpeed(long nanos, double base, long[] uuidMost, long[] uuidLeast, double[] amounts,
                                      int[] operations) {
     }

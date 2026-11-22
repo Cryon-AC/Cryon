@@ -148,6 +148,18 @@ public final class TraceReader {
                 sink.clientSteerVehicle(nanos, strafe, forward, (flags & 1) != 0, (flags & 2) != 0);
                 break;
             }
+            case TraceFormat.CLIENT_INTERACT_ENTITY: {
+                int entityId = in.readInt();
+                if (in.readUnsignedByte() != 0) {
+                    float x = in.readFloat();
+                    float y = in.readFloat();
+                    float z = in.readFloat();
+                    sink.clientInteractEntity(nanos, entityId, true, x, y, z);
+                } else {
+                    sink.clientInteractEntity(nanos, entityId, false, Float.NaN, Float.NaN, Float.NaN);
+                }
+                break;
+            }
             case TraceFormat.SERVER_HEALTH:
                 sink.serverHealth(nanos, in.readFloat(), in.readUnsignedByte());
                 break;

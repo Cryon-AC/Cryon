@@ -177,6 +177,13 @@ final class InboundBridge implements PacketListener {
                     event.setCancelled(true);
                     session.countCancelledAttack();
                 }
+            } else if (interact.getAction() == WrapperPlayClientInteractEntity.InteractAction.INTERACT_AT) {
+                // The hit point relative to the entity, as the floats on the wire (KillAuraJ).
+                Vector3f at = interact.getTarget().orElse(null);
+                sink.clientInteractEntity(now, interact.getEntityId(), true, at == null ? Float.NaN : at.getX(),
+                        at == null ? Float.NaN : at.getY(), at == null ? Float.NaN : at.getZ());
+            } else {
+                sink.clientInteractEntity(now, interact.getEntityId(), false, Float.NaN, Float.NaN, Float.NaN);
             }
         } else if (type == PacketType.Play.Client.PLUGIN_MESSAGE) {
             WrapperPlayClientPluginMessage msg = new WrapperPlayClientPluginMessage(event);

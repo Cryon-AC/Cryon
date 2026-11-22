@@ -74,6 +74,11 @@ public final class TraceFormat {
     public static final byte CLIENT_RIDING_JUMP = 51;
     /** {@code C0C SteerVehicle}: float strafe, float forward, byte flags (1 jump, 2 unmount) (from 2026-11-22). */
     public static final byte CLIENT_STEER_VEHICLE = 52;
+    /**
+     * {@code C02 UseEntity} INTERACT or INTERACT_AT: int entity id, byte at (0/1), and for INTERACT_AT three floats
+     * (the hit point relative to the entity) (from 2026-11-22).
+     */
+    public static final byte CLIENT_INTERACT_ENTITY = 53;
 
     private TraceFormat() {
     }

@@ -135,6 +135,12 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void clientInteractEntity(long nanos, int entityId, boolean at, float x, float y, float z) {
+        first.clientInteractEntity(nanos, entityId, at, x, y, z);
+        second.clientInteractEntity(nanos, entityId, at, x, y, z);
+    }
+
+    @Override
     public void serverHealth(long nanos, float health, int food) {
         first.serverHealth(nanos, health, food);
         second.serverHealth(nanos, health, food);

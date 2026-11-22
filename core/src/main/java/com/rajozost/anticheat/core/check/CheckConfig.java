@@ -232,6 +232,8 @@ public final class CheckConfig {
      * left the player within the 50 clicks for a window without a miss to fail (legit at most 2).
      */
     public static final CheckSettings KILLAURA_I_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 3.0D);
+    /** KillAuraJ: exact packet rules, no margin; the second failure is confirmed. */
+    public static final CheckSettings KILLAURA_J_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 0.0D);
 
     private final Map<CheckType, CheckSettings> settings;
 
@@ -372,6 +374,8 @@ public final class CheckConfig {
                 return KILLAURA_G_SETTINGS;
             case KILLAURA_I:
                 return KILLAURA_I_SETTINGS;
+            case KILLAURA_J:
+                return KILLAURA_J_SETTINGS;
             default:
                 return DEFAULT_SETTINGS;
         }

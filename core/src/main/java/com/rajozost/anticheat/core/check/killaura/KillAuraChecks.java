@@ -49,9 +49,21 @@ import java.util.function.Supplier;
  * <p>Not judged: a span between two flying packets that may hold several ticks, because the client's camera may have
  * been on another entity ({@link CameraWatch}; no flying packets then), or attacks while the client may have been in
  * spectator mode at either end of the span.
+ *
+ * <h2>KillAuraJ</h2>
+ * A right click on an entity is sent only by {@code Minecraft.rightClickMouse}: {@code C02 INTERACT_AT} with the hit
+ * point of the tick's mouse-over, then at once {@code C02 INTERACT} on the same entity (a player's {@code interactAt}
+ * is false), and nothing else in between: the client answers keep-alives from its network thread, so only those can
+ * slip between the two. {@code runTick} calls {@code rightClickMouse} only while no item is in use, and not in a tick
+ * that releases one. So a right click fails if its INTERACT has no INTERACT_AT on the same entity directly before it,
+ * an INTERACT_AT on a player has no INTERACT directly after it, the hit point is not on the player's box
+ * ({@link InteractVector}), it came in the tick of a release, or while a sword block or bow draw from an earlier tick
+ * is surely still going (as for KillAuraE). Auras' "interact" AutoBlock modes send these packets themselves, often
+ * with the target's absolute position or (0, 0, 0) as the hit point, or INTERACT alone.
  */
 public final class KillAuraChecks implements AttackListener, PlayerContext.TickListener,
-        PlayerContext.FlagListener, PlayerContext.ItemUseListener, PlayerContext.PlaceListener {
+        PlayerContext.FlagListener, PlayerContext.ItemUseListener, PlayerContext.PlaceListener,
+        PlayerContext.InteractListener {
 
     private static final int MAX_TICK_ATTACKS = 16;
     private static final int NO_SWING = 1;
@@ -60,12 +72,18 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     private static final int E_RELEASE = 1;
     private static final int E_AFTER_USE = 2;
     private static final int E_USING = 4;
+    private static final int J_NO_AT = 1;
+    private static final int J_NO_INTERACT = 2;
+    private static final int J_POINT = 4;
+    private static final int J_RELEASE = 8;
+    private static final int J_USING = 16;
 
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
     private final SubCheck order = new SubCheck(CheckType.KILLAURA_A);
     private final SubCheck multi = new SubCheck(CheckType.KILLAURA_B);
     private final SubCheck blocking = new SubCheck(CheckType.KILLAURA_E);
+    private final SubCheck interact = new SubCheck(CheckType.KILLAURA_J);
     private final RotationCheck rotation = new RotationCheck();
     private final SnapCheck snap = new SnapCheck();
     private final TriggerCheck trigger = new TriggerCheck();
@@ -100,6 +118,16 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     private final int[] eFlags = new int[MAX_TICK_ATTACKS];
     private final int[] eTargets = new int[MAX_TICK_ATTACKS];
     private long judgedUseAttacks;
+
+    // KillAuraJ: the right clicks of the current tick; the INTERACT_AT still waiting for its INTERACT.
+    private int jCount;
+    private final int[] jFlags = new int[MAX_TICK_ATTACKS];
+    private final int[] jTargets = new int[MAX_TICK_ATTACKS];
+    private final float[] jPoint = new float[MAX_TICK_ATTACKS * 3];
+    private int openAt = -1;
+    private long openAtPacket;
+    private boolean openAtPlayer;
+    private long judgedInteracts;
 
     /** For a client whose camera is never moved (replays: traces do not record camera packets). */
     public KillAuraChecks(Supplier<CheckConfig> config, ViolationSink sink) {
@@ -144,6 +172,9 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
             for (int i = 0; i < eCount; i++) {
                 eFlags[i] |= E_RELEASE;
             }
+            for (int i = 0; i < jCount; i++) {
+                jFlags[i] |= J_RELEASE;
+            }
         } else if (cause == PlayerContext.FlagCause.ATTACK && eCount < MAX_TICK_ATTACKS) {
             int flags = 0;
             if (releaseThisTick) {
@@ -154,13 +185,70 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
             }
             // Creative: the client swaps the stack in hand itself (pick block, creative inventory, C10) and that ends
             // its use without a C07, so a block started earlier is not surely still going (alfa 2026-11-17, gmc).
-            if (useKind != ConnectionEvents.USE_NONE && useTick < tickIndex && player.windowClicksThisTick() == 0
-                    && !player.gameMode().possibly(GameModeTracker.CREATIVE)) {
+            if (surelyUsing(player)) {
                 flags |= E_USING;
             }
             eTargets[eCount] = target;
             eFlags[eCount++] = flags;
         }
+    }
+
+    /** A sword block or bow draw started in an earlier tick surely still goes on (KillAuraE, KillAuraJ). */
+    private boolean surelyUsing(PlayerContext player) {
+        return useKind != ConnectionEvents.USE_NONE && useTick < tickIndex && player.windowClicksThisTick() == 0
+                && !player.gameMode().possibly(GameModeTracker.CREATIVE);
+    }
+
+    @Override
+    public void onInteract(PlayerContext player, long nanos, int entityId, boolean at, float x, float y, float z) {
+        long packet = player.clientPackets();
+        if (!at && openAt == entityId && packet == openAtPacket + 1) {
+            openAt = -1; // the INTERACT of the right click its INTERACT_AT started
+            return;
+        }
+        boolean late = !at && openAt == entityId;
+        closeOpenAt();
+        if (late) {
+            return; // judged with its INTERACT_AT: not directly after it
+        }
+        if (jCount == MAX_TICK_ATTACKS) {
+            return;
+        }
+        int i = jCount++;
+        boolean playerTarget = player.entities().get(entityId) != null;
+        int flags = at ? 0 : J_NO_AT;
+        if (at && playerTarget && !InteractVector.onPlayerBox(x, y, z)) {
+            flags |= J_POINT;
+        }
+        if (releaseThisTick) {
+            flags |= J_RELEASE;
+        }
+        if (surelyUsing(player)) {
+            flags |= J_USING;
+        }
+        jTargets[i] = entityId;
+        jFlags[i] = flags;
+        jPoint[3 * i] = x;
+        jPoint[3 * i + 1] = y;
+        jPoint[3 * i + 2] = z;
+        if (at) {
+            openAt = entityId;
+            openAtPacket = packet;
+            openAtPlayer = playerTarget;
+        }
+    }
+
+    /** The open INTERACT_AT got no INTERACT directly after it: a failure if it was on a player. */
+    private void closeOpenAt() {
+        if (openAt >= 0 && openAtPlayer) {
+            for (int i = jCount - 1; i >= 0; i--) {
+                if (jTargets[i] == openAt && (jFlags[i] & J_NO_AT) == 0) {
+                    jFlags[i] |= J_NO_INTERACT;
+                    break;
+                }
+            }
+        }
+        openAt = -1;
     }
 
     @Override
@@ -204,6 +292,11 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         if (eCount > 0 && !unknown) {
             judgeBlocking(player, cfg.get(CheckType.KILLAURA_E));
         }
+        closeOpenAt();
+        if (jCount > 0) {
+            judgeInteracts(player, cfg.get(CheckType.KILLAURA_J), unknown || spectator);
+        }
+        jCount = 0;
         if (player.windowClicksThisTick() > 0) {
             // A click in a window may move the stack in hand away, which ends the use without a packet.
             useKind = ConnectionEvents.USE_NONE;
@@ -267,6 +360,46 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         }
     }
 
+    private void judgeInteracts(PlayerContext player, CheckSettings s, boolean unknown) {
+        if (!s.enabled) {
+            return;
+        }
+        for (int i = 0; i < jCount; i++) {
+            int flags = jFlags[i];
+            if (unknown) {
+                // Spectator or a camera elsewhere: the use rules are not sure; the packet rules still hold.
+                flags &= ~(J_RELEASE | J_USING);
+            }
+            judgedInteracts++;
+            if (flags == 0) {
+                interact.pass(s);
+                continue;
+            }
+            StringBuilder detail = new StringBuilder("right click on #").append(jTargets[i]);
+            if ((flags & J_NO_AT) != 0) {
+                detail.append(": INTERACT without INTERACT_AT directly before it");
+            } else {
+                if ((flags & J_POINT) != 0) {
+                    detail.append(String.format(": hit point (%.4f, %.4f, %.4f) not on its hitbox", jPoint[3 * i],
+                            jPoint[3 * i + 1], jPoint[3 * i + 2]));
+                }
+                if ((flags & J_NO_INTERACT) != 0) {
+                    detail.append((flags & J_POINT) != 0 ? "," : ":")
+                            .append(" INTERACT_AT without INTERACT directly after it");
+                }
+            }
+            if ((flags & J_RELEASE) != 0) {
+                detail.append((flags & (J_NO_AT | J_POINT | J_NO_INTERACT)) != 0 ? "," : ":")
+                        .append(" in the tick of an item release");
+            } else if ((flags & J_USING) != 0) {
+                detail.append((flags & (J_NO_AT | J_POINT | J_NO_INTERACT)) != 0 ? "," : ":")
+                        .append(useKind == ConnectionEvents.USE_BOW ? " while drawing a bow"
+                                : " while blocking with a sword");
+            }
+            interact.fail(player, s, sink, 1.0D, detail.toString());
+        }
+    }
+
     private void judgeTargets(PlayerContext player, CheckSettings s, boolean forced) {
         if (!s.enabled || forced) {
             return;
@@ -295,6 +428,8 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
                 return rotation.check();
             case KILLAURA_E:
                 return blocking;
+            case KILLAURA_J:
+                return interact;
             case KILLAURA_F:
                 return snap.check();
             case KILLAURA_G:
@@ -312,11 +447,11 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         }
     }
 
-    /** True for the checks this class judges (KillAuraA, B, D, E and F). */
+    /** True for the checks this class judges (KillAuraA, B, D, E, F, G, I, J and Aim). */
     public static boolean judges(CheckType type) {
         return type == CheckType.KILLAURA_A || type == CheckType.KILLAURA_B || type == CheckType.KILLAURA_D
                 || type == CheckType.KILLAURA_E || type == CheckType.KILLAURA_F || type == CheckType.KILLAURA_G
-                || type == CheckType.KILLAURA_I
+                || type == CheckType.KILLAURA_I || type == CheckType.KILLAURA_J
                 || type.family().equals("Aim");
     }
 
@@ -352,6 +487,8 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
                 return rotation.judgedRotations();
             case KILLAURA_E:
                 return judgedUseAttacks;
+            case KILLAURA_J:
+                return judgedInteracts;
             case KILLAURA_F:
                 return snap.judged();
             case KILLAURA_G:

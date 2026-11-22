@@ -175,7 +175,8 @@ into a setback) a few times.
 
 The 1.8.9 client answers server packets (transactions, teleports) only in the scheduled tasks at the start of a frame,
 before its ticks. Inside a tick, `runTick` handles keys, mouse and the open screen (C0A swing, C07 dig/release/drop,
-C08 block/item click, C09 slot via `syncCurrentPlayItem`, C0E window click), and `onUpdateWalkingPlayer` then sends the
+C08 block/item click, C09 slot via `syncCurrentPlayItem`, C0E window click, and from 2026-11-22 C02 INTERACT/INTERACT_AT
+right clicks on an entity), and `onUpdateWalkingPlayer` then sends the
 tick's sprint/sneak C0B and its flying packet. So no action packet can be followed by a transaction or teleport answer
 before the flying packet that closes its span. A cheat acting in the "post" motion event sends its action after the
 flying packet; the next frame's answer then lands between the action and the next flying packet.

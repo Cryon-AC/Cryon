@@ -64,6 +64,24 @@ class TraceRoundTripTest {
     }
 
     @Test
+    void interactRecordsRoundTrip() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (TraceWriter writer = new TraceWriter(bytes, "rc", uuid, "")) {
+            writer.clientInteractEntity(1L, 1234567, true, -0.4F, 1.25F, 0.0625F);
+            writer.clientInteractEntity(2L, 1234567, false, Float.NaN, Float.NaN, Float.NaN);
+        }
+        List<String> seen = new ArrayList<>();
+        new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
+            @Override
+            public void clientInteractEntity(long nanos, int entityId, boolean at, float x, float y, float z) {
+                seen.add(nanos + " " + entityId + " " + at + " " + x + " " + y + " " + z);
+            }
+        });
+        assertEquals(java.util.Arrays.asList("1 1234567 true -0.4 1.25 0.0625", "2 1234567 false NaN NaN NaN"), seen);
+    }
+
+    @Test
     void diggingAndBlockPlaceRecordsRoundTrip() throws Exception {
         UUID uuid = UUID.randomUUID();
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();

@@ -82,6 +82,8 @@ public final class PlayerContext implements ConnectionEvents {
     private final CopyOnWriteArrayList<HealthListener> healthListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<TeleportAnswerListener> teleportAnswerListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<VehicleListener> vehicleListeners = new CopyOnWriteArrayList<>();
+    private final CopyOnWriteArrayList<InteractListener> interactListeners = new CopyOnWriteArrayList<>();
+    private long clientPackets;
 
     // Attacks waiting for the end of their tick, with their packet order facts.
     private final int[] pendingTargets = new int[MAX_PENDING_ATTACKS];
@@ -429,6 +431,36 @@ public final class PlayerContext implements ConnectionEvents {
         teleportAnswerListeners.add(listener);
     }
 
+    /**
+     * Receives every right click on an entity ({@code C02} INTERACT and INTERACT_AT) on the network thread, on arrival.
+     * {@link #clientPackets()} already counts it.
+     */
+    public interface InteractListener {
+        void onInteract(PlayerContext player, long nanos, int entityId, boolean at, float x, float y, float z);
+    }
+
+    public void addInteractListener(InteractListener listener) {
+        interactListeners.add(listener);
+    }
+
+    @Override
+    public void clientInteractEntity(long nanos, int entityId, boolean at, float x, float y, float z) {
+        clientPackets++;
+        orderAction(ORDER_INTERACT);
+        for (InteractListener listener : interactListeners) {
+            listener.onInteract(this, nanos, entityId, at, x, y, z);
+        }
+    }
+
+    /**
+     * Client packets the 1.8.9 client sends from its main thread (every {@code client*} event except
+     * {@link #clientKeepAlive}, which it answers from the network thread), counted on arrival. Two packets the client
+     * sends back to back from one method have consecutive counts.
+     */
+    public long clientPackets() {
+        return clientPackets;
+    }
+
     /** Receives the riding packets ({@code C0C} every riding tick, {@code C0B} riding jumps) on the network thread. */
     public interface VehicleListener {
         void onSteerVehicle(PlayerContext player, long nanos, float strafe, float forward, boolean jump,
@@ -443,6 +475,7 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void clientRidingJump(long nanos, int boost) {
+        clientPackets++;
         for (VehicleListener listener : vehicleListeners) {
             listener.onRidingJump(this, nanos, boost);
         }
@@ -450,6 +483,7 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void clientSteerVehicle(long nanos, float strafe, float forward, boolean jump, boolean unmount) {
+        clientPackets++;
         for (VehicleListener listener : vehicleListeners) {
             listener.onSteerVehicle(this, nanos, strafe, forward, jump, unmount);
         }
@@ -479,6 +513,7 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void clientFlying(long nanos, boolean hasPos, double x, double y, double z,
                              boolean hasLook, float yaw, float pitch, boolean onGround) {
+        clientPackets++;
         boolean teleportAnswer = false;
         if (teleportCount > 0 && hasPos && hasLook && !onGround) {
             // The client answers a processed teleport immediately from the packet handler with a C06 at exactly the
@@ -556,6 +591,7 @@ public final class PlayerContext implements ConnectionEvents {
     public static final int ORDER_ENTITY_ACTION = 3;
     public static final int ORDER_HELD_ITEM = 4;
     public static final int ORDER_WINDOW_CLICK = 5;
+    public static final int ORDER_INTERACT = 6;
 
     private void orderAction(int kind) {
         if (orderKind < 0) {
@@ -567,8 +603,8 @@ public final class PlayerContext implements ConnectionEvents {
 
     /**
      * Valid during {@link TickListener} callbacks: the first action packet ({@code ORDER_*}: C0A, C07, C08, C0B, C09,
-     * C0E) of the span this tick closed that was followed by a transaction or teleport answer before the flying
-     * packet, i.e. sent after the previous tick's flying packet ("post"); -1 for none. The 1.8.9 client sends all of
+     * C0E, C02 interact) of the span this tick closed that was followed by a transaction or teleport answer before the
+     * flying packet, i.e. sent after the previous tick's flying packet ("post"); -1 for none. The 1.8.9 client sends all of
      * them from {@code runTick} key/screen handling or {@code onUpdateWalkingPlayer}, before the tick's flying packet,
      * and answers server packets only at the start of a frame (client reference T3, T4, M1, M3).
      */
@@ -590,6 +626,7 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void clientAttack(long nanos, int entityId) {
+        clientPackets++;
         lastAttackPointExcess = pointExcessNow(entityId);
         worldAction(WORLD_ATTACK);
         boolean swung = swingArmed;
@@ -644,6 +681,7 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void clientSwing(long nanos) {
+        clientPackets++;
         orderAction(ORDER_SWING);
         swingArmed = true;
         swungThisTick = true;
@@ -658,6 +696,7 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void clientDigging(long nanos, int action) {
+        clientPackets++;
         orderAction(ORDER_DIG);
         // Holding the button on a block swings every tick (sendClickBlockToController), also through the 5-tick
         // blockHitDelay after a break and when instant-breaking a block per tick (a new START each tick).
@@ -695,6 +734,7 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void clientBlockPlace(long nanos, int face) {
+        clientPackets++;
         orderAction(ORDER_PLACE);
         worldAction(WORLD_USE);
         if (face != USE_ITEM_FACE) {
@@ -714,6 +754,7 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void clientEntityAction(long nanos, int action) {
+        clientPackets++;
         orderAction(ORDER_ENTITY_ACTION);
         if (action == ACTION_START_SNEAKING || action == ACTION_STOP_SNEAKING
                 || action == ACTION_START_SPRINTING || action == ACTION_STOP_SPRINTING) {
@@ -734,6 +775,7 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void clientTransaction(long nanos, int windowId, short actionId, boolean accepted) {
+        clientPackets++;
         if (LatencyTracker.isOwnTransaction(windowId, actionId, accepted)) {
             long ackedBefore = latency.ackedSequence();
             int anomaly = latency.onTransactionAck(actionId, nanos);
@@ -1172,6 +1214,7 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void clientHeldItemChange(long nanos, int slot) {
+        clientPackets++;
         orderAction(ORDER_HELD_ITEM);
         // The same slot again keeps the stack in hand, and with it the server's item use.
         boolean changed = heldSlot < 0 || slot != heldSlot;
@@ -1191,6 +1234,7 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void clientWindowClick(long nanos, int windowId, int slot, int button, int mode) {
+        clientPackets++;
         orderAction(ORDER_WINDOW_CLICK);
         if (windowId != openWindow) {
             // A click proves the window is open on the client, also when the server never opened it (own inventory
@@ -1208,6 +1252,7 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void clientCloseWindow(long nanos, int windowId) {
+        clientPackets++;
         openWindow = -1;
         windowProven = false;
         for (WindowListener listener : windowListeners) {
@@ -1217,6 +1262,7 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void clientStatus(long nanos, int action) {
+        clientPackets++;
         if (action == STATUS_OPEN_INVENTORY) {
             // Minecraft.runTick sends C16 right before displayGuiScreen(new GuiInventory).
             openWindow = 0;
