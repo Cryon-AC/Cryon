@@ -20,6 +20,9 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
       - run: ./gradlew build --no-daemon
+      - name: Performance (PerfGuardTest)
+        if: always()
+        run: cat replay/build/perf-guard.txt || true
       - id: name
         run: echo "artifact=AntiCheat189-build${BUILD_NUMBER}-${BUILD_SHA::7}" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4

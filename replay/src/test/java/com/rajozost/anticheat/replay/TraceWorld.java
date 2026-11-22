@@ -2,11 +2,6 @@ package com.rajozost.anticheat.replay;
 
 import com.rajozost.anticheat.core.movement.PredictionWorld;
 
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.Map;
-import java.util.Set;
-
 /**
  * The blocks of a trace for PredictionA. A trace from 2026-11-17 on carries the server's blocks around the player
  * ({@code traceBlock}): a cell is known once it was written or lies well inside the area scanned around a position the
@@ -17,9 +12,10 @@ import java.util.Set;
  */
 final class TraceWorld implements PredictionWorld {
 
-    private final Map<Long, Integer> blocks = new HashMap<>();
-    private final Set<Long> covered = new HashSet<>();
-    private final Set<Long> unknown = new HashSet<>();
+    // Primitive maps: a lookup allocates nothing, so PerfGuardTest measures PredictionA's allocation, not the world's.
+    private final LongIntMap blocks = new LongIntMap();
+    private final LongIntMap covered = new LongIntMap();
+    private final LongIntMap unknown = new LongIntMap();
     private boolean recorded;
 
     void block(int x, int y, int z, int state) {
@@ -40,7 +36,7 @@ final class TraceWorld implements PredictionWorld {
             for (int i = -3; i <= 3; i++) {
                 for (int j = -2; j <= 3; j++) {
                     for (int k = -3; k <= 3; k++) {
-                        covered.add(key(bx + i, by + j, bz + k));
+                        covered.put(key(bx + i, by + j, bz + k), 1);
                     }
                 }
             }
@@ -49,7 +45,7 @@ final class TraceWorld implements PredictionWorld {
         for (int i = -2; i <= 2; i++) {
             for (int j = -1; j <= 3; j++) {
                 for (int k = -2; k <= 2; k++) {
-                    covered.add(key(bx + i, by + j, bz + k));
+                    covered.put(key(bx + i, by + j, bz + k), 1);
                 }
             }
         }
@@ -75,10 +71,10 @@ final class TraceWorld implements PredictionWorld {
                     unknown.remove(at);
                 } else {
                     if (!blocks.containsKey(at)) {
-                        unknown.add(at);
+                        unknown.put(at, 1);
                     }
                     if (!blocks.containsKey(under)) {
-                        unknown.add(under);
+                        unknown.put(under, 1);
                     }
                 }
             }
@@ -88,11 +84,11 @@ final class TraceWorld implements PredictionWorld {
     @Override
     public int state(int x, int y, int z) {
         long k = key(x, y, z);
-        Integer s = blocks.get(k);
-        if (s != null) {
+        int s = blocks.get(k, Integer.MIN_VALUE);
+        if (s != Integer.MIN_VALUE) {
             return s;
         }
-        if (unknown.contains(k) || !covered.contains(k)) {
+        if (unknown.containsKey(k) || !covered.containsKey(k)) {
             return UNKNOWN;
         }
         return 0;
@@ -119,5 +115,91 @@ final class TraceWorld implements PredictionWorld {
     private static int floor(double v) {
         int i = (int) v;
         return v < i ? i - 1 : i;
+    }
+
+    /** Open-addressing long to int map (linear probing; removal by backward shift). Test code. */
+    static final class LongIntMap {
+        private static final long EMPTY = Long.MIN_VALUE;
+        private long[] keys = newKeys(1024);
+        private int[] values = new int[1024];
+        private int size;
+
+        private static long[] newKeys(int n) {
+            long[] k = new long[n];
+            java.util.Arrays.fill(k, EMPTY);
+            return k;
+        }
+
+        private int slot(long key) {
+            long h = key * 0x9E3779B97F4A7C15L;
+            return (int) (h ^ (h >>> 32)) & (keys.length - 1);
+        }
+
+        int get(long key, int missing) {
+            int i = slot(key);
+            while (keys[i] != EMPTY) {
+                if (keys[i] == key) {
+                    return values[i];
+                }
+                i = (i + 1) & (keys.length - 1);
+            }
+            return missing;
+        }
+
+        boolean containsKey(long key) {
+            return get(key, Integer.MIN_VALUE) != Integer.MIN_VALUE;
+        }
+
+        void put(long key, int value) {
+            if ((size + 1) * 2 > keys.length) {
+                grow();
+            }
+            int i = slot(key);
+            while (keys[i] != EMPTY) {
+                if (keys[i] == key) {
+                    values[i] = value;
+                    return;
+                }
+                i = (i + 1) & (keys.length - 1);
+            }
+            keys[i] = key;
+            values[i] = value;
+            size++;
+        }
+
+        void remove(long key) {
+            int i = slot(key);
+            while (keys[i] != EMPTY) {
+                if (keys[i] == key) {
+                    keys[i] = EMPTY;
+                    size--;
+                    // Re-insert the rest of the cluster so lookups keep working.
+                    int j = (i + 1) & (keys.length - 1);
+                    while (keys[j] != EMPTY) {
+                        long k = keys[j];
+                        int v = values[j];
+                        keys[j] = EMPTY;
+                        size--;
+                        put(k, v);
+                        j = (j + 1) & (keys.length - 1);
+                    }
+                    return;
+                }
+                i = (i + 1) & (keys.length - 1);
+            }
+        }
+
+        private void grow() {
+            long[] oldKeys = keys;
+            int[] oldValues = values;
+            keys = newKeys(oldKeys.length * 2);
+            values = new int[oldKeys.length * 2];
+            size = 0;
+            for (int i = 0; i < oldKeys.length; i++) {
+                if (oldKeys[i] != EMPTY) {
+                    put(oldKeys[i], oldValues[i]);
+                }
+            }
+        }
     }
 }

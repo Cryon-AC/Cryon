@@ -959,6 +959,11 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     }
 
     /** Average one-tick simulations per predicted tick (cost). */
+    /** One-tick simulations run so far (cost; deterministic for a given trace). */
+    public long simulations() {
+        return predictor.simulations();
+    }
+
     public double simulationsPerTick() {
         long n = read;
         return n == 0 ? 0.0D : (double) predictor.simulations() / (double) n;

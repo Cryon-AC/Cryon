@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.spigot;
 
+import com.rajozost.anticheat.core.perf.Perf;
 import com.github.retrooper.packetevents.event.PacketListener;
 import com.github.retrooper.packetevents.event.PacketSendEvent;
 import com.github.retrooper.packetevents.netty.buffer.ByteBufHelper;
@@ -71,6 +72,15 @@ final class OutboundBridge implements PacketListener {
 
     @Override
     public void onPacketSend(PacketSendEvent event) {
+        long t0 = System.nanoTime();
+        try {
+            handleSend(event);
+        } finally {
+            Perf.record(Perf.Section.OUTBOUND, System.nanoTime() - t0);
+        }
+    }
+
+    private void handleSend(PacketSendEvent event) {
         if (event.isCancelled()) {
             return;
         }

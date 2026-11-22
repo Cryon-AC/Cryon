@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.spigot;
 
+import com.rajozost.anticheat.core.perf.Perf;
 import com.github.retrooper.packetevents.event.PacketListener;
 import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.event.UserDisconnectEvent;
@@ -91,6 +92,15 @@ final class InboundBridge implements PacketListener {
 
     @Override
     public void onPacketReceive(PacketReceiveEvent event) {
+        long t0 = System.nanoTime();
+        try {
+            handleReceive(event);
+        } finally {
+            Perf.record(Perf.Section.INBOUND, System.nanoTime() - t0);
+        }
+    }
+
+    private void handleReceive(PacketReceiveEvent event) {
         Session session = sessions.get(event.getUser());
         PacketTypeCommon type = event.getPacketType();
         if (session == null) {

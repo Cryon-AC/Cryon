@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.combat.AttackGeometry;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
+import com.rajozost.anticheat.core.perf.Perf;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.EntityTracker;
@@ -454,8 +455,19 @@ public final class PlayerContext implements ConnectionEvents {
             self.endTick();
             entityActionThisTick = false;
             updateForcedRotation();
-            for (TickListener listener : tickListeners) {
-                listener.onClientTick(this, nanos);
+            java.util.concurrent.ConcurrentHashMap<Class<?>, java.util.concurrent.atomic.LongAdder[]> perf =
+                    Perf.detail();
+            if (perf == null) {
+                for (TickListener listener : tickListeners) {
+                    listener.onClientTick(this, nanos);
+                }
+            } else {
+                // /ac perf detail: each check's share of the tick (only while the breakdown runs).
+                for (TickListener listener : tickListeners) {
+                    long t0 = System.nanoTime();
+                    listener.onClientTick(this, nanos);
+                    Perf.detail(perf, listener.getClass(), System.nanoTime() - t0);
+                }
             }
             clicksThisTick = 0;
             attacksThisTick = 0;
@@ -904,8 +916,18 @@ public final class PlayerContext implements ConnectionEvents {
                 r.freshPointDistance = geometry.pointDistanceToPoints(self.x(), self.y(), self.z(),
                         self.positionExact(), pendingFresh, offset, fresh);
             }
-            for (AttackListener listener : attackListeners) {
-                listener.onAttack(this, r);
+            java.util.concurrent.ConcurrentHashMap<Class<?>, java.util.concurrent.atomic.LongAdder[]> perf =
+                    Perf.detail();
+            if (perf == null) {
+                for (AttackListener listener : attackListeners) {
+                    listener.onAttack(this, r);
+                }
+            } else {
+                for (AttackListener listener : attackListeners) {
+                    long t0 = System.nanoTime();
+                    listener.onAttack(this, r);
+                    Perf.detail(perf, listener.getClass(), System.nanoTime() - t0);
+                }
             }
         }
         pendingCount = 0;

@@ -1,5 +1,8 @@
 package com.rajozost.anticheat.spigot;
 
+import com.rajozost.anticheat.core.perf.Perf;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.LongAdder;
 import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
 import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
 import com.rajozost.anticheat.core.check.fly.FlyChecks;
@@ -106,7 +109,17 @@ final class WallService implements Listener {
     }
 
     private void tick() {
+        long t0 = System.nanoTime();
+        try {
+            drainAll();
+        } finally {
+            Perf.record(Perf.Section.MAIN, System.nanoTime() - t0);
+        }
+    }
+
+    private void drainAll() {
         long now = System.nanoTime();
+        ConcurrentHashMap<Class<?>, LongAdder[]> perf = Perf.detail();
         recent.prune(now);
         obstacles.scan(plugin.getServer().getOnlinePlayers(), now);
         for (Session session : sessions.all()) {
@@ -135,7 +148,11 @@ final class WallService implements Listener {
             if ((velocity != null && velocity.hasQueued()) || (keepSprint != null && keepSprint.hasQueued())
                     || (noSlow != null && noSlow.hasQueued()) || (speed != null && speed.hasQueued())
                     || (fly != null && fly.hasQueued())) {
+                long p0 = perf == null ? 0L : System.nanoTime();
                 drainMotion(session, online, velocity, keepSprint, noSlow, speed, fly, now);
+                if (perf != null) {
+                    Perf.detail(perf, VelocityChecks.class, System.nanoTime() - p0);
+                }
             }
             PhaseChecks phase = session.phaseChecks();
             if (phase != null && online != null && online.isSleeping()) {
@@ -147,13 +164,21 @@ final class WallService implements Listener {
                 if (!frozen) {
                     view.use(online.getWorld(), session.blockSync(), now);
                 }
+                long p0 = perf == null ? 0L : System.nanoTime();
                 phase.drain(view, frozen);
+                if (perf != null) {
+                    Perf.detail(perf, PhaseChecks.class, System.nanoTime() - p0);
+                }
             }
             PredictionChecks prediction = session.predictionChecks();
             if (prediction != null && online != null && prediction.hasQueued()) {
                 predictionWorld.use(online, session.blockSync(), now, session.flightNanos(),
                         session.airborneFlightNanos());
+                long p0 = perf == null ? 0L : System.nanoTime();
                 prediction.drain(predictionWorld);
+                if (perf != null) {
+                    Perf.detail(perf, PredictionChecks.class, System.nanoTime() - p0);
+                }
             }
             if (speed != null && online != null) {
                 // After the drain: this tick's movement failures are known before the safe position may move on.
@@ -179,11 +204,15 @@ final class WallService implements Listener {
             long mark = session.queueMark();
             long markDone = session.markDone();
             view.use(online.getWorld(), session.blockSync(), now);
+            long p0 = perf == null ? 0L : System.nanoTime();
             if (walls) {
                 checks.drain(view, now, session.serverTeleportNanos(), mark, markDone);
             }
             if (uses) {
                 interact.drain(view, now, session.serverTeleportNanos(), mark, markDone);
+            }
+            if (perf != null) {
+                Perf.detail(perf, WallChecks.class, System.nanoTime() - p0);
             }
         }
     }

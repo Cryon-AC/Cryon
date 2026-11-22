@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.spigot;
 
+import com.rajozost.anticheat.core.perf.Perf;
 import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
@@ -160,8 +161,93 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             + "/ac profile <player>, /ac checks, "
             + "/ac replays [player|gem <nr>], "
             + "/ac toggle <check>, /ac alerts, /ac reload, /ac version, /ac or /ac menu, /ac preset ClaudeConfig, "
-            + "/ac banwave [run|cancel <spiller>|add <spiller> [grund]|clear|on|off], /ac discord [test|on|off]";
+            + "/ac banwave [run|cancel <spiller>|add <spiller> [grund]|clear|on|off], /ac discord [test|on|off], "
+            + "/ac perf [reset|detail [sekunder]]";
     private static final int LOOKUP_DEFAULT = 10;
+    private static final int PERF_DETAIL_DEFAULT = 30;
+    private static final int PERF_DETAIL_MAX = 300;
+    private static final int PERF_DETAIL_LINES = 15;
+
+    /**
+     * {@code /ac perf}: the anti-cheat's own cost since the last reset (packets in/out on the network threads, the
+     * main-thread work per server tick). {@code reset} starts a new window; {@code detail [s]} times every check for a
+     * while and then lists the most expensive.
+     */
+    private void perf(CommandSender sender, String[] args) {
+        if (args.length >= 2 && args[1].equalsIgnoreCase("reset")) {
+            Perf.reset();
+            sender.sendMessage(ChatColor.GRAY + "Perf-måling nulstillet.");
+            return;
+        }
+        if (args.length >= 2 && args[1].equalsIgnoreCase("detail")) {
+            int seconds = PERF_DETAIL_DEFAULT;
+            if (args.length >= 3) {
+                try {
+                    seconds = Math.max(5, Math.min(PERF_DETAIL_MAX, Integer.parseInt(args[2])));
+                } catch (NumberFormatException e) {
+                    sender.sendMessage(ChatColor.RED + "/ac perf detail [sekunder 5-" + PERF_DETAIL_MAX + "]");
+                    return;
+                }
+            }
+            if (Perf.detailRunning()) {
+                sender.sendMessage(ChatColor.RED + "En perf-detail kører allerede.");
+                return;
+            }
+            Perf.startDetail(seconds);
+            sender.sendMessage(ChatColor.GRAY + "Måler hvert check i " + seconds + " s ...");
+            UUID who = sender instanceof Player ? ((Player) sender).getUniqueId() : null;
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                CommandSender to = who == null ? Bukkit.getConsoleSender() : Bukkit.getPlayer(who);
+                if (to == null) {
+                    to = Bukkit.getConsoleSender();
+                }
+                perfDetail(to);
+            }, seconds * 20L + 1L);
+            return;
+        }
+        java.util.List<Perf.Line> lines = Perf.snapshot();
+        double seconds = lines.isEmpty() ? 0.0D : lines.get(0).seconds;
+        sender.sendMessage(ChatColor.AQUA + "AntiCheat-forbrug" + ChatColor.GRAY + String.format(
+                " de sidste %.0f s (%d spillere, /ac perf reset starter forfra):", seconds,
+                Bukkit.getOnlinePlayers().size()));
+        for (Perf.Line l : lines) {
+            if (l.section == Perf.Section.MAIN) {
+                // Share of the 50 ms tick budget the anti-cheat's main-thread work takes on average.
+                sender.sendMessage(ChatColor.GRAY + String.format(" %s: gns. %.3f ms (%.2f %% af et tick), maks %.2f ms",
+                        l.section.label, l.averageMicros() / 1000.0D, l.averageMicros() / 500.0D,
+                        l.maxNanos / 1.0E6D));
+            } else {
+                sender.sendMessage(ChatColor.GRAY + String.format(" %s: %.0f/s, gns. %.1f µs, maks %.2f ms, "
+                                + "%.2f %% af én CPU-kerne", l.section.label, l.perSecond(), l.averageMicros(),
+                        l.maxNanos / 1.0E6D, l.cpuShare() * 100.0D));
+            }
+        }
+        Runtime rt = Runtime.getRuntime();
+        sender.sendMessage(ChatColor.GRAY + String.format(" Heap (hele serveren): %d / %d MB. /ac perf detail viser"
+                + " hvert check.", (rt.totalMemory() - rt.freeMemory()) >> 20, rt.maxMemory() >> 20));
+    }
+
+    private void perfDetail(CommandSender to) {
+        java.util.List<Perf.Entry> entries = Perf.detailResult();
+        long total = 0L;
+        for (Perf.Entry e : entries) {
+            total += e.nanos;
+        }
+        to.sendMessage(ChatColor.AQUA + "Perf pr. check" + ChatColor.GRAY + String.format(" (i alt %.1f ms CPU):",
+                total / 1.0E6D));
+        int n = 0;
+        for (Perf.Entry e : entries) {
+            if (n++ >= PERF_DETAIL_LINES) {
+                break;
+            }
+            to.sendMessage(ChatColor.GRAY + String.format(" %-22s %8.1f ms  %5.1f %%  %8d kald, gns. %.2f µs", e.name,
+                    e.nanos / 1.0E6D, total == 0L ? 0.0D : 100.0D * e.nanos / total, e.calls,
+                    e.calls == 0 ? 0.0D : e.nanos / 1000.0D / e.calls));
+        }
+        if (entries.isEmpty()) {
+            to.sendMessage(ChatColor.GRAY + " Ingen målinger (ingen spillere online?).");
+        }
+    }
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
@@ -229,6 +315,9 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             case "discord":
                 discord(sender, args);
                 return true;
+            case "perf":
+                perf(sender, args);
+                return true;
             default:
                 break;
         }
@@ -289,6 +378,9 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         if (args.length == 3 && (args[0].equalsIgnoreCase("banwave") || args[0].equalsIgnoreCase("bw"))
                 && args[1].equalsIgnoreCase("add")) {
             return null;
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("perf")) {
+            return startingWith(args[1], java.util.Arrays.asList("reset", "detail"));
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("discord")) {
             return startingWith(args[1], java.util.Arrays.asList("test", "on", "off"));

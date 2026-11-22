@@ -210,7 +210,7 @@ class CorpusBench {
 
     private static final int SESSIONS = 40;
 
-    private static long usedAfterGc() {
+    static long usedAfterGc() {
         for (int i = 0; i < 4; i++) {
             System.gc();
         }
@@ -219,7 +219,7 @@ class CorpusBench {
     }
 
     /** Replays one trace; returns its client ticks. */
-    private static long replay(byte[] trace, ViolationSink sink, boolean withChecks) throws IOException {
+    static long replay(byte[] trace, ViolationSink sink, boolean withChecks) throws IOException {
         TraceReader reader = new TraceReader(new ByteArrayInputStream(trace));
         PlayerContext ctx = new PlayerContext(reader.uuid(), reader.playerName());
         long[] ticks = new long[1];
@@ -231,7 +231,7 @@ class CorpusBench {
         return ticks[0];
     }
 
-    private static void wire(PlayerContext ctx, ViolationSink sink) {
+    static void wire(PlayerContext ctx, ViolationSink sink) {
         java.util.function.Supplier<CheckConfig> cfg = () -> CONFIG;
         CombatChecks checks = new CombatChecks(cfg, sink);
         TimerChecks timer = new TimerChecks(cfg, sink);
@@ -327,7 +327,7 @@ class CorpusBench {
         ctx.addTickListener(blockHit);
     }
 
-    private static byte[] readAll(InputStream in) throws IOException {
+    static byte[] readAll(InputStream in) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         byte[] buf = new byte[1 << 16];
         int n;
