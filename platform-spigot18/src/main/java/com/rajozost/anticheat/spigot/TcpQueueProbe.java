@@ -3,6 +3,8 @@ package com.rajozost.anticheat.spigot;
 import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
+import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
+import com.rajozost.anticheat.core.latency.KernelRto;
 import com.rajozost.anticheat.proxyprobe.ProbeProtocol;
 import org.bukkit.Bukkit;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -14,6 +16,9 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileReader;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -34,6 +39,10 @@ import java.util.Map;
  * behind it look like Blink In.
  *
  * <p>Async every 100 ms. Reads the table only while some player qualifies; allocation per read is the lines read.
+ *
+ * <p>PingSpoofC without a proxy: once a second the same table's RTO column of every such player's socket gives an
+ * upper bound of the kernel's round trip to the client ({@link KernelRto}), passed to
+ * {@link PingSpoofChecks#kernelRtt}. Behind BungeeCord the proxy answers instead ({@link ProxyQueueProbe}).
  */
 final class TcpQueueProbe {
 
@@ -48,7 +57,10 @@ final class TcpQueueProbe {
     private ProxyQueueProbe proxy;
     private BukkitTask sampler;
     private BukkitTask classifier;
+    private BukkitTask rttSampler;
     private volatile boolean broken;
+    private volatile boolean rttBroken;
+    private long rtoMinNanos = KernelRto.DEFAULT_RTO_MIN_NANOS;
 
     TcpQueueProbe(JavaPlugin plugin, SessionRegistry sessions, CheckService checks) {
         this.plugin = plugin;
@@ -81,6 +93,15 @@ final class TcpQueueProbe {
         }
         classifier = Bukkit.getScheduler().runTaskTimer(plugin, this::classify, 20L, CLASSIFY_NANOS / 50_000_000L);
         sampler = Bukkit.getScheduler().runTaskTimerAsynchronously(plugin, this::sample, 2L, 2L);
+        try {
+            rtoMinNanos = KernelRto.rtoMinNanos(new String(Files.readAllBytes(
+                    Paths.get("/proc/sys/net/ipv4/tcp_rto_min_us")), StandardCharsets.US_ASCII));
+        } catch (IOException | RuntimeException e) {
+            rtoMinNanos = KernelRto.DEFAULT_RTO_MIN_NANOS; // before Linux 6.11: the built-in 200 ms
+        }
+        plugin.getLogger().info(String.format("PingSpoofC: reading the clients' TCP round trip from %s (RTO minus"
+                + " %.0f ms)", TABLES[0], rtoMinNanos / 1e6));
+        rttSampler = Bukkit.getScheduler().runTaskTimerAsynchronously(plugin, this::sampleRtt, 20L, 20L);
     }
 
     /** The proxy probe, or null when this server does not ask a proxy. */
@@ -97,6 +118,75 @@ final class TcpQueueProbe {
         }
         if (classifier != null) {
             classifier.cancel();
+        }
+        if (rttSampler != null) {
+            rttSampler.cancel();
+        }
+    }
+
+    /**
+     * Async, once a second: PingSpoofC's kernel round trip of every directly connected player, an upper bound from
+     * the RTO column. One read of the table while some player qualifies.
+     */
+    private void sampleRtt() {
+        if (rttBroken || !checks.config().get(CheckType.PINGSPOOF_C).enabled) {
+            return;
+        }
+        Map<String, Session> wanted = null;
+        for (Session session : sessions.all()) {
+            String[] keys = session.tcpKeys();
+            if (keys == null || session.pingSpoofChecks() == null) {
+                continue;
+            }
+            if (wanted == null) {
+                wanted = new HashMap<>();
+            }
+            for (String key : keys) {
+                wanted.put(key, session);
+            }
+        }
+        if (wanted == null) {
+            return;
+        }
+        long sampled = System.nanoTime();
+        for (String table : TABLES) {
+            try (BufferedReader in = new BufferedReader(new FileReader(table))) {
+                in.readLine();
+                String line;
+                while ((line = in.readLine()) != null) {
+                    String[] f = line.trim().split("\\s+");
+                    if (f.length < 5 || !"01".equals(f[3])) {
+                        continue;
+                    }
+                    Session session = wanted.get(f[2]);
+                    if (session == null) {
+                        continue;
+                    }
+                    long ticks = KernelRto.rtoTicks(f);
+                    if (ticks < 0) {
+                        continue;
+                    }
+                    long upper = KernelRto.srttUpperNanos(ticks, rtoMinNanos);
+                    if (upper == KernelRto.LOWER_MIN) {
+                        rttBroken = true;
+                        plugin.getLogger().warning("PingSpoofC: a client socket has an RTO below "
+                                + rtoMinNanos / 1_000_000L + " ms (an rto_min route option?): the round trip cannot"
+                                + " be bounded, PingSpoofC is not judged until restart");
+                        return;
+                    }
+                    PingSpoofChecks pingSpoof = session.pingSpoofChecks();
+                    if (pingSpoof != null) {
+                        ChannelHelper.runInEventLoop(session.user().getChannel(),
+                                () -> pingSpoof.kernelRtt(session.context(), sampled, upper, 0L));
+                    }
+                }
+            } catch (IOException | RuntimeException e) {
+                if (table.equals(TABLES[0])) {
+                    rttBroken = true;
+                    plugin.getLogger().warning("PingSpoofC: cannot read " + table + " (" + e + "), not judged");
+                    return;
+                }
+            }
         }
     }
 

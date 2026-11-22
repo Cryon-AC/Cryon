@@ -132,4 +132,23 @@ class PingSpoofChecksTest {
         play(t, 30, 20, 0, 20);
         assertEquals(0, checks.failures(CheckType.PINGSPOOF_C));
     }
+
+    /** The kernel value a standalone server reads: the RTO column's bound for this srtt ({@code KernelRto}). */
+    private static long standaloneBound(long srttMs) {
+        long rtoUs = srttMs * 1_000L + 200_000L;
+        long ticks = ((rtoUs + 3_999L) / 4_000L) * 100L / 250L;
+        return com.rajozost.anticheat.core.latency.KernelRto.srttUpperNanos(ticks,
+                com.rajozost.anticheat.core.latency.KernelRto.DEFAULT_RTO_MIN_NANOS) / MS;
+    }
+
+    @Test
+    void standaloneBoundStillCatchesAConstantHold() {
+        // No proxy: the bound is up to 10 ms over the real 20 ms; legit passes, a 200 ms hold still fails.
+        long t = play(0, 60, 20, 0, standaloneBound(20));
+        t = play(t, 60, 80, 16, standaloneBound(80));
+        assertEquals(0, checks.failures(CheckType.PINGSPOOF_C));
+        play(t, 40, 20, 200, standaloneBound(20));
+        assertTrue(checks.failures(CheckType.PINGSPOOF_C) >= 2);
+        assertTrue(checks.violations(CheckType.PINGSPOOF_C) > 0);
+    }
 }

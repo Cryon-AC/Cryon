@@ -91,3 +91,25 @@ every answer) could come close. Alerts only, ban-vl 0, until a live test.
 **Measured.** Traces carry no kernel samples, so only unit tests (`PingSpoofChecksTest`: constant 200 ms hold fails
 and confirms; 250 ms real ping, delayed ACKs, 30 fps and a 15 s hold pass; `TcpRttTest`, `ProbeProtocolTest`). Needs a
 live test behind the proxy: 2 min legit (also on wifi), then Drip FakeLag Static 200 and Vape FakeLag Latency 300.
+
+## PingSpoofC uden proxy (2026-11-22)
+
+En standalone Linux-server (ingen BungeeCord) læser nu selv en øvre grænse for kernens ping til klienten, uden native
+kode og uden `ss`: `/proc/net/tcp`'s `rto`-kolonne. Linux sætter `RTO = srtt + rttvar`, og `tcp_rtt_estimator`
+lader aldrig `rttvar` falde under `tcp_rto_min` (200 ms; `tcp_rto_min_us` læses, hvis kernen har den, 6.11+).
+Kolonnen er i 10 ms-enheder, rundet ned. Så `srtt < (rto + 1) * 10 ms - 200 ms` (`KernelRto`). Grænsen er højst
+~10 ms over den rigtige ping, når forbindelsen er rolig. Jitter, retransmission og en ny socket gør den kun større,
+og det kan kun skjule en cheat, aldrig give en falsk alarm.
+
+Samme regel som før (`kernelRtt`, backend-hop 0). `TcpQueueProbe` (som BlinkG allerede bruger) afgør, hvilke spillere
+der har deres egen socket: ikke loopback, samme IP som spillerens spil-adresse (ikke TCPShield/HAProxy med
+IP-forwarding foran) og ikke to spillere på én IP. Én læsning af tabellen i sekundet, kun mens sådanne spillere er
+online.
+
+**Risiko:** en route med `rto_min` under 200 ms (`ip route ... rto_min`) ville undervurdere ping. Viser en klient-
+socket en RTO under minimum, opgives PingSpoofC til genstart med en advarsel i loggen. Ses det ikke (fordi alle
+spillere har høj ping), er risikoen der stadig, men sådan en route er sjælden på Minecraft-hosts.
+
+**Målt:** `KernelRtoTest` (grænsen er aldrig under srtt for 0,5-400 ms og højst +14 ms ved rolig forbindelse),
+`PingSpoofChecksTest.standaloneBoundStillCatchesAConstantHold` (legit 20/80 ms passerer, et konstant 200 ms-hold
+fejler og bekræftes). Mangler: et live-test på en standalone server (2 min legit, så Drip FakeLag Static 200).
