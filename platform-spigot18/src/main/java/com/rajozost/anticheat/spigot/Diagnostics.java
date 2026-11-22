@@ -1175,6 +1175,9 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             sender.sendMessage(ChatColor.GRAY + String.format(" BadPacketsK %d actions after the movement packet, %d failed"
                             + " / %d flags", badPackets.postTicks(), badPackets.failures(CheckType.BADPACKETS_K),
                     badPackets.violations(CheckType.BADPACKETS_K)));
+            sender.sendMessage(ChatColor.GRAY + String.format(" BadPacketsL %d positions judged, %d failed / %d flags",
+                    badPackets.judgedPositions(), badPackets.failures(CheckType.BADPACKETS_L),
+                    badPackets.violations(CheckType.BADPACKETS_L)));
         }
         WTapChecks wtap = session.wTapChecks();
         if (wtap != null) {

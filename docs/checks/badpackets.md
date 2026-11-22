@@ -195,3 +195,36 @@ their actions in the pre event). Wanted: a post-event cheat trace (Scaffold/Auto
 Raven/Rise-style clients) to confirm it on real traffic. Several ticks in one frame (low FPS catching up) pass: no
 answer falls between them.
 
+
+## BadPacketsL: a position the client would have left out (2026-11-22)
+
+`EntityPlayerSP.onUpdateWalkingPlayer` sends the position only when
+
+```
+++positionUpdateTicks;
+boolean flag2 = dx * dx + dy * dy + dz * dz > 9.0E-4D || positionUpdateTicks >= 20;
+```
+
+with `dx/dy/dz` measured from `lastReportedPosX/Y/Z`, the position it last sent (Y is the box's `minY` in both places,
+which is also what goes on the wire). After sending, it stores the position and resets the counter. So a tick-ending
+`C04`/`C06` within 0.03 of the last one, fewer than 20 ticks after it, cannot come from a 1.8.9 client. Cheats that
+send it:
+
+- NoFall and GroundSpoof modes that resend the current position with `onGround = true`.
+- Packet Criticals, Step and Phase modes with small offsets (1.0E-5, 0.0625 then 0.0625 + 1.1E-5, and so on).
+- Regen/FastHeal modes that spam position packets.
+
+CriticalsA judges the same rule only next to attacks; L judges every tick.
+
+- A teleport answer (`C06` sent from `handlePlayerPosLook`) does not change `lastReportedPos` on the client. It is not
+  a tick-ending packet and is not judged. The history restarts in a tick where a teleport or respawn may have applied
+  (a respawn gives a new player that reports from 0, 0, 0), and while riding (no `onUpdateWalkingPlayer`).
+- A tick the client skips because its chunk is not loaded sends nothing and counts nothing, on both sides.
+- The comparison is the same double arithmetic as the client: exact, margin unused. Each failure adds 2 (threshold
+  2.5). Alerts only, ban-vl 0.
+
+Measured on all corpus traces and the 146 project traces (legit and cheat, ping up to 300 ms, jitter and loss): 142,087
+judged positions, 0 failures. 3,496 of them were heartbeats (moved 0.03 or less, sent at exactly the 20th tick) and
+1,823 moved just over 0.03 (squared distance between 9.0E-4 and 1.5E-3), so both sides of the rule occur in legit
+play and hold exactly. No cheat trace has a packet NoFall or packet Criticals mode yet. Wanted: `cheat-nofall-<client>`
+(NoFall in packet/spoof mode, jump from 10 blocks 5 times) and `cheat-criticals-packet-<client>`.

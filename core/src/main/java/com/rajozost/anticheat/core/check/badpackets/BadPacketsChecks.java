@@ -79,6 +79,15 @@ import java.util.function.Supplier;
  * and answers server packets only at the start of a frame; a cheat that acts in the post-motion event sends them
  * after it (Scaffold, AutoBlock, AutoPot, AutoArmor). Attacks are KillAuraA's. Not judged in a tick where a teleport
  * or respawn may have applied, or while the camera may be on another entity. Exact.
+ * <p><b>BadPacketsL</b>, a position the client would have left out: {@code onUpdateWalkingPlayer} includes it only
+ * when {@code dx*dx + dy*dy + dz*dz > 9.0E-4} from the last position it sent (the same doubles that go on the wire;
+ * {@code y} is the box's {@code minY} in both) or when {@code positionUpdateTicks >= 20}. So a tick-ending
+ * {@code C04}/{@code C06} within 0.03 of the last one, fewer than {@value #FORCED_POSITION_TICKS} ticks later, was not
+ * made by a 1.8.9 client: NoFall and GroundSpoof modes that resend the position with {@code onGround}, packet
+ * Criticals/Step/Phase offsets of 1.0E-5 and the like, and position-spamming Regen. CriticalsA judges the same rule
+ * next to attacks; this one judges every tick. A teleport answer does not change the client's last sent position, but
+ * the history restarts on a teleport or respawn tick (a respawn makes a new player that reports from 0, 0, 0) and while
+ * riding. Exact.
  * <p>Each failure adds 2 (threshold 2.5: the second one within 10 judged packets is confirmed). O(1) per answer and per
  * tick (the round-trip scan only runs once the age is already over the limit); allocates only when it reports.
  */
@@ -98,12 +107,17 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     private static final int I = 8;
     private static final int J = 9;
     private static final int K = 10;
+    private static final int L = 11;
+    /** BadPacketsL: {@code positionUpdateTicks >= 20} sends the position even when it did not move. */
+    static final int FORCED_POSITION_TICKS = 20;
+    /** BadPacketsL: {@code onUpdateWalkingPlayer} sends a position that moved more than this squared distance. */
+    static final double MIN_MOVE_SQ = 9.0E-4D;
     private static final String[] ORDER_NAMES = {"arm swing (C0A)", "dig/release/drop (C07)", "block/item click (C08)",
         "sprint/sneak action (C0B)", "slot change (C09)", "window click (C0E)", "entity right click (C02 interact)"};
     private static final CheckType[] TYPES = {CheckType.BADPACKETS_A, CheckType.BADPACKETS_B,
         CheckType.BADPACKETS_C, CheckType.BADPACKETS_D, CheckType.BADPACKETS_E, CheckType.BADPACKETS_F,
         CheckType.BADPACKETS_G, CheckType.BADPACKETS_H, CheckType.BADPACKETS_I, CheckType.BADPACKETS_J,
-        CheckType.BADPACKETS_K};
+        CheckType.BADPACKETS_K, CheckType.BADPACKETS_L};
     private static final int USE_UNKNOWN = 0;
     private static final int USE_SENT = 1;
     private static final int USE_RELEASED = 2;
@@ -135,6 +149,13 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     private float lastYaw;
     private float lastPitch;
     private int noPositionRun;
+    // L: the last position a tick-ending flying packet sent, and the ticks since (the client's positionUpdateTicks).
+    private boolean sentKnown;
+    private double sentX;
+    private double sentY;
+    private double sentZ;
+    private int ticksSinceSent;
+    private long judgedPositions;
     /** Own attacks of this tick, judged once the tick shows where the camera was. */
     private int selfAttacks;
     /** BadPacketsF: sprint and sneak actions since the last tick-ending flying packet. */
@@ -376,6 +397,36 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
             noPositionRun = 0;
             judge(player, E, MAX_NO_POSITION_TICKS + " movement packets in a row without a position");
         }
+        // BadPacketsL: a position sent without moving 0.03 before positionUpdateTicks reached 20.
+        if (riding || forced) {
+            sentKnown = false;
+        } else {
+            ticksSinceSent++;
+            if (player.self().positionExact()) {
+                double x = player.self().x();
+                double y = player.self().y();
+                double z = player.self().z();
+                if (sentKnown) {
+                    judgedPositions++;
+                    double dx = x - sentX;
+                    double dy = y - sentY;
+                    double dz = z - sentZ;
+                    double moved = dx * dx + dy * dy + dz * dz;
+                    if (!(moved > MIN_MOVE_SQ) && ticksSinceSent < FORCED_POSITION_TICKS) {
+                        judge(player, L, String.format("sent a position %.6f from the last one after %d ticks (the"
+                                + " client leaves out moves within 0.03 for %d ticks)", Math.sqrt(moved),
+                                ticksSinceSent, FORCED_POSITION_TICKS));
+                    } else {
+                        pass(L);
+                    }
+                }
+                sentKnown = true;
+                sentX = x;
+                sentY = y;
+                sentZ = z;
+                ticksSinceSent = 0;
+            }
+        }
         if (!player.tickHadLook()) {
             if (forced) {
                 // A respawned player reports from 0/0; the teleport rotation was not reported by a tick.
@@ -483,6 +534,11 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
             judge(player, J, String.format("answered a teleport to yaw %.2f pitch %.2f with yaw %.2f pitch %.2f",
                     expectedYaw, expectedPitch, yaw, pitch));
         }
+    }
+
+    /** L: tick-ending positions judged (the last sent position was known). */
+    public long judgedPositions() {
+        return judgedPositions;
     }
 
     /** J: teleport answers judged (the teleport set yaw or pitch absolutely). */

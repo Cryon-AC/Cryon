@@ -1155,6 +1155,18 @@ checks:
     mitigate: true
     ban-vl: 0
     ban-weight: 0
+  # BadPacketsL: a movement packet with a position within 0.03 of the last one sent, fewer than 20 ticks later. The
+  # 1.8.9 client leaves such positions out (it sends only C03/C05). Exact: 0 failures on 142,000 legit positions.
+  # NoFall/GroundSpoof position resends, packet Criticals/Step offsets. `margin` is unused. Alerts only.
+  BadPacketsL:  # sent a position it had not moved far enough to send
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
   # WTapA: 7 of the last 10 sprint resets after a hit stopped within a tick and started again the next tick.
   WTapA:  # sprint resets after hits too fast and regular for a hand
     enabled: true

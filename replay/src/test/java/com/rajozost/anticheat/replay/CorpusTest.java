@@ -597,6 +597,7 @@ class CorpusTest {
         // No trace dropped or made up transaction answers, and the order is exact.
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_A), "BadPacketsA failed a trace");
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_J), "BadPacketsJ failed a trace");
+        assertEquals(0, badPackets.failures(CheckType.BADPACKETS_L), "BadPacketsL failed a trace");
         if (!label.equals("cheat")) {
             assertEquals(0, badPackets.failures(CheckType.BADPACKETS_K), "BadPacketsK failed a trace without a cheat");
         }

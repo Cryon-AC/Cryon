@@ -90,7 +90,7 @@ class BadPacketsChecksTest {
     private void tickAndSend(long fromMs, long toMs, int[] nextId) {
         for (long t = fromMs; t < toMs; t += 50) {
             player.serverTransaction(t * MS, 0, (short) nextId[0]--, false);
-            player.clientFlying(t * MS + 20 * MS, true, 0, 0, 0, false, 0, 0, true);
+            player.clientFlying(t * MS + 20 * MS, true, t / 1000.0D, 0, 0, false, 0, 0, true); // walking: 0.05 a tick
         }
     }
 
@@ -101,7 +101,7 @@ class BadPacketsChecksTest {
         for (long t = 0; t < 2000; t += 50) {
             player.serverTransaction(t * MS, 0, (short) next[0], false);
             player.clientTransaction(t * MS + 20 * MS, 0, (short) next[0]--, true);
-            player.clientFlying(t * MS + 25 * MS, true, 0, 0, 0, false, 0, 0, true);
+            player.clientFlying(t * MS + 25 * MS, true, t / 1000.0D, 0, 0, false, 0, 0, true); // walking: 0.05 a tick
         }
         // Then the client stops answering, but keeps ticking.
         tickAndSend(2000, 14000, next);
@@ -115,7 +115,7 @@ class BadPacketsChecksTest {
         for (long t = 0; t < 2000; t += 50) {
             player.serverTransaction(t * MS, 0, (short) next[0], false);
             player.clientTransaction(t * MS + 20 * MS, 0, (short) next[0]--, true);
-            player.clientFlying(t * MS + 25 * MS, true, 0, 0, 0, false, 0, 0, true);
+            player.clientFlying(t * MS + 25 * MS, true, t / 1000.0D, 0, 0, false, 0, 0, true); // walking: 0.05 a tick
         }
         // Chunk data queues the transactions of 4 s behind it (or TCP retransmits them) while the uplink stays smooth;
         // then they all arrive.
@@ -134,7 +134,7 @@ class BadPacketsChecksTest {
         for (long t = 0; t < 2000; t += 50) {
             player.serverTransaction(t * MS, 0, (short) next[0], false);
             player.clientTransaction(t * MS + 20 * MS, 0, (short) next[0]--, true);
-            player.clientFlying(t * MS + 25 * MS, true, 0, 0, 0, false, 0, 0, true);
+            player.clientFlying(t * MS + 25 * MS, true, t / 1000.0D, 0, 0, false, 0, 0, true); // walking: 0.05 a tick
         }
         // 3 s without ticks or answers (a freeze), then everything at once, answers first.
         int first = next[0];
@@ -178,6 +178,36 @@ class BadPacketsChecksTest {
         }
         assertEquals(2, checks.failures(CheckType.BADPACKETS_E));
         assertTrue(violations.get(1).confirmed);
+    }
+
+    private void at(double x, double y, double z, boolean onGround) {
+        player.clientFlying(0, true, x, y, z, false, 0, 0, onGround);
+    }
+
+    @Test
+    void positionWithoutMovingFailsL() {
+        at(1, 64, 1, true);
+        at(1, 64, 1.0301, true); // moved more than 0.03: vanilla sends it
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_L));
+        at(1, 64, 1.0301, true); // NoFall-style resend of the same position
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_L));
+        at(1, 64.00001, 1.0301, false); // packet Criticals offset
+        assertEquals(2, checks.failures(CheckType.BADPACKETS_L));
+        assertTrue(violations.get(1).confirmed);
+        assertEquals(3, checks.judgedPositions());
+    }
+
+    @Test
+    void heartbeatPositionPassesL() {
+        at(5, 64, 5, true);
+        for (int i = 0; i < 19; i++) {
+            tick(false, false, 0, 0);
+        }
+        at(5, 64, 5, true); // positionUpdateTicks reached 20
+        at(5, 64, 5.02, true);
+        at(5, 64, 5.06, true);
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_L));
+        assertEquals("BadPacketsL", violations.get(0).check.id());
     }
 
     @Test
