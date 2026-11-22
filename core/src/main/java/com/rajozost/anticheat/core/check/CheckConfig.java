@@ -260,6 +260,7 @@ public final class CheckConfig {
             case JUMP_A:
                 return JUMP_SETTINGS;
             case SPRINT_A:
+            case SPRINT_B:
                 return SPRINT_SETTINGS;
             case GROUNDSPOOF_A:
             case GROUNDSPOOF_B:

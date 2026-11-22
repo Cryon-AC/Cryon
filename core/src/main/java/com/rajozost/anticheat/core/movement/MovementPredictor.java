@@ -170,6 +170,19 @@ public final class MovementPredictor {
     // SprintA: the last tick moved at sprint speed with keys 1.8.9 stops sprinting for.
     private boolean omniSprint;
     private double sprintOffset;
+    // SprintB: the last tick reported sprinting right after a move a wall clipped (1.8.9 stops the sprint then).
+    private boolean wallSprint;
+    private double wallClip;
+    // SprintB: the last judged tick certainly ended against a wall (no input that did not hit one lands there).
+    private boolean wallCertain;
+    private double wallCertainClip;
+    // Closest any input that did not hit a wall ended this tick (SprintB's "certainly").
+    private double minFreeScore;
+    /**
+     * A clip this small is not judged: the 1.8.9 test is {@code x != wanted}, and a clip near rounding could fall
+     * either way between the model and the client.
+     */
+    static final double WALL_CLIP = 1.0E-6D;
     private double knockbackH;
     private double knockbackV;
     private int knockbackTick;
@@ -191,6 +204,10 @@ public final class MovementPredictor {
         judged = false;
         usedVelocity = false;
         groundJump = false;
+        boolean wallBefore = wallCertain;
+        double clipBefore = wallCertainClip;
+        wallCertain = false;
+        wallSprint = false;
         knockbackFound = false;
         offset = 0.0D;
         if (sinceVelocity <= KNOCKBACK_TICKS) {
@@ -273,6 +290,7 @@ public final class MovementPredictor {
         int striderFrom = anyStrider ? 0 : Math.max(0, t.depthStrider);
         int striderTo = anyStrider ? 3 : striderFrom;
         bestScore = Double.MAX_VALUE;
+        minFreeScore = Double.MAX_VALUE;
         groundOffset = Double.MAX_VALUE;
         spread = 0.0D;
         found = false;
@@ -334,6 +352,7 @@ public final class MovementPredictor {
                     && offset <= JUMP_LANDED;
             // Follow the client: the same tick with the difference added to the motion before the move.
             boolean exactStart = posSlack == 0.0D;
+            boolean missed = false;
             trial.copyFrom(start);
             trial.corrX = dx;
             trial.corrY = dy;
@@ -342,7 +361,10 @@ public final class MovementPredictor {
             double ex = t.x - trial.x;
             double ey = t.y - trial.y;
             double ez = t.z - trial.z;
-            if (Math.sqrt(ex * ex + ey * ey + ez * ez) <= LANDED && trial.edged) {
+            // A sneaking tick on the ground the prediction missed may have been held at an edge the corrected tick no
+            // longer reaches (the correction aims at the held position): the motion behind it is not known either.
+            boolean maybeEdged = trial.edged || t.sneaking && start.onGround && offset > LANDED;
+            if (Math.sqrt(ex * ex + ey * ey + ez * ez) <= LANDED && maybeEdged) {
                 // Held at an edge by sneaking: the motion keeps growing behind a position that does not move.
                 state.copyFrom(trial);
                 settle = 0;
@@ -365,6 +387,7 @@ public final class MovementPredictor {
                 state.copyFrom(best);
                 settle = 0;
                 motionSlack = Math.max(motionSlack * SLACK_DECAY, offset + posSlack);
+                missed = true;
             }
             if (spread > 0.0D) {
                 settle = 0;
@@ -379,6 +402,13 @@ public final class MovementPredictor {
             state.x = t.x;
             state.y = t.y;
             state.z = t.z;
+            if (missed) {
+                // The client's own move ended at the sent position, which decides its cobweb for the next tick.
+                int web = state.webAt(w);
+                if (web >= 0) {
+                    state.inWeb = web == 1;
+                }
+            }
             posSlack = 0.0D;
             sentX = t.x;
             sentY = t.y;
@@ -409,6 +439,17 @@ public final class MovementPredictor {
         if (mixedDigs && offset > tolerance) {
             // One of two dug blocks broken and the other not: not tried, so a miss is no proof.
             judged = false;
+        }
+        // SprintB: EntityPlayerSP.onLivingUpdate stops the sprint before the move when the last move hit a wall
+        // (isCollidedHorizontally), after any start, so a tick reported sprinting had no wall clip the tick before.
+        // "Hit a wall" only when the last tick was strict, landed exactly, and no input that missed every wall ends
+        // there (pressing into a wall and walking along it can end in the same place).
+        wallSprint = wallBefore && judged && strict && t.exact && t.sprinting && offset <= tolerance;
+        wallClip = wallSprint ? clipBefore : 0.0D;
+        if (judged && strict && t.exact && offset <= tolerance && spread == 0.0D && !best.uncertain && !mixedDigs
+                && state.collidedHorizontally && state.clipH > WALL_CLIP && minFreeScore > tolerance) {
+            wallCertain = true;
+            wallCertainClip = state.clipH;
         }
         if (judged) {
             judgedTicks++;
@@ -474,6 +515,9 @@ public final class MovementPredictor {
                                     int keys = n == 0 ? lastKeys : (n <= lastKeys ? n - 1 : n);
                                     run(w, t, trial, vel, k, fast, sprintSpeed, item, jump, keys);
                                     double score = score(t, trial);
+                                    if (!trial.collidedHorizontally && score < minFreeScore) {
+                                        minFreeScore = score;
+                                    }
                                     if (t.exact && trial.onGround == t.onGround && score < groundOffset) {
                                         groundOffset = score;
                                     }
@@ -959,6 +1003,16 @@ public final class MovementPredictor {
      */
     public boolean omniSprint() {
         return omniSprint;
+    }
+
+    /** SprintB: the last tick was reported sprinting, and the tick before it ended against a wall (strict). */
+    public boolean wallSprint() {
+        return wallSprint;
+    }
+
+    /** With {@link #wallSprint}: how much of the wanted horizontal move the wall took. */
+    public double wallClip() {
+        return wallClip;
     }
 
     /** With {@link #omniSprint}: how far the closest input with the forward key down ends from the sent position. */

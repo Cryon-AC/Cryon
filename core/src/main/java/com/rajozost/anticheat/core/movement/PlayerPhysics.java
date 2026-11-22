@@ -31,6 +31,8 @@ public final class PlayerPhysics {
     public double motionZ;
     public boolean onGround;
     public boolean collidedHorizontally;
+    /** With {@link #collidedHorizontally}: how much of the wanted horizontal move a wall took (largest axis). */
+    public double clipH;
     public boolean inWeb;
     public int jumpTicks;
     // ---- per-tick facts the server knows -------------------------------------------------------------------------
@@ -82,6 +84,7 @@ public final class PlayerPhysics {
         motionZ = o.motionZ;
         onGround = o.onGround;
         collidedHorizontally = o.collidedHorizontally;
+        clipH = o.clipH;
         inWeb = o.inWeb;
         jumpTicks = o.jumpTicks;
         yaw = o.yaw;
@@ -577,6 +580,7 @@ public final class PlayerPhysics {
         y = bMinY;
         z = (bMinZ + bMaxZ) / 2.0D;
         collidedHorizontally = ox != dx || oz != dz;
+        clipH = Math.max(Math.abs(ox - dx), Math.abs(oz - dz));
         if (collidedHorizontally || dy > oy) {
             floorOnly = !bumped && !collidedHorizontally && !stepTried && oy < 0.0D && dy <= 0.0D;
             bumped = true;
@@ -658,6 +662,33 @@ public final class PlayerPhysics {
                 }
             }
         }
+    }
+
+    /**
+     * The cobweb test of {@code Entity.doBlockCollisions} for the box at {@link #x}, {@link #y}, {@link #z}: 1 in a
+     * web, 0 not, -1 a block there is unknown. For a position moved after the tick (the client's, sent).
+     */
+    public int webAt(BlockStates w) {
+        int x0 = floor(x - HALF_WIDTH + 0.001D);
+        int y0 = floor(y + 0.001D);
+        int z0 = floor(z - HALF_WIDTH + 0.001D);
+        int x1 = floor(x + HALF_WIDTH - 0.001D);
+        int y1 = floor(y + HEIGHT - 0.001D);
+        int z1 = floor(z + HALF_WIDTH - 0.001D);
+        int result = 0;
+        for (int i = x0; i <= x1; i++) {
+            for (int j = y0; j <= y1; j++) {
+                for (int k = z0; k <= z1; k++) {
+                    int s = w.state(i, j, k);
+                    if (s == BlockStates.UNKNOWN) {
+                        result = -1;
+                    } else if (s >>> 4 == 30) {
+                        return 1;
+                    }
+                }
+            }
+        }
+        return result;
     }
 
     /** {@code World.getCollidingBoundingBoxes} for the query box (blocks only). */

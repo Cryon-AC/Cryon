@@ -1004,6 +1004,8 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     prediction.jumpViolations(), prediction.jumpBuffer()));
             sender.sendMessage(ChatColor.GRAY + String.format(" SprintA %d failed / %d flags (buffer %.2f)",
                     prediction.sprintFailures(), prediction.sprintViolations(), prediction.sprintBuffer()));
+            sender.sendMessage(ChatColor.GRAY + String.format(" SprintB %d failed / %d flags (buffer %.2f)",
+                    prediction.sprintBFailures(), prediction.sprintBViolations(), prediction.sprintBBuffer()));
             sender.sendMessage(ChatColor.GRAY + String.format(" GroundSpoof %d ticks judged; GroundSpoofA %d failed / "
                             + "%d flags (buffer %.2f); GroundSpoofB %d failed / %d flags (buffer %.2f)",
                     prediction.groundJudged(), prediction.groundFailures(CheckType.GROUNDSPOOF_A),

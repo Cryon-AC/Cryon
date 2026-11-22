@@ -122,6 +122,7 @@ public final class BanRules {
             case VELOCITY_D:
             case JUMP_A:
             case SPRINT_A:
+            case SPRINT_B:
             case GROUNDSPOOF_A:
             case GROUNDSPOOF_B:
             case FASTPLACE_A:

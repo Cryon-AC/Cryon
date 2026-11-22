@@ -1312,8 +1312,8 @@ public final class CheckMenu implements Listener {
                 + "positionen skal være en af dem (wrong movement: Speed, Fly, Strafe, Step, Jesus, Spider m.m.).");
         FAMILY_TEXT.put("GroundSpoof", "Klienten lyver om onGround: fysikmotoren beviser, om spilleren står på jorden "
                 + "(NoFall, NoGround, Criticals).");
-        FAMILY_TEXT.put("Sprint", "Sprinter, hvor 1.8.9 stopper sprinten: uden fremad-tasten (OmniSprint) eller"
-                + " med 6 eller mindre i mad.");
+        FAMILY_TEXT.put("Sprint", "Sprinter, hvor 1.8.9 stopper sprinten: uden fremad-tasten (OmniSprint), efter et "
+                + "væg-stød, med Blindness eller med 6 eller mindre i mad.");
         FAMILY_TEXT.put("Jump", "Hopper igen ved hver landing uden 1.8.9's hop-forsinkelse (NoJumpDelay).");
         FAMILY_TEXT.put("Step", "Går op eller ned ad blokke hurtigere end på jorden muligt.");
         FAMILY_TEXT.put("Scaffold", "Klikker på blokke, den ikke kan se, ikke kigger på eller ikke kan nå.");
@@ -1406,6 +1406,8 @@ public final class CheckMenu implements Listener {
                 + "(NoGround/Criticals: gratis kritiske slag).");
         CHECK_TEXT.put(CheckType.SPRINT_A, "Sprintede sidelæns/baglæns (ingen fremad-input forklarer bevægelsen)"
                 + " eller med 6 eller mindre i mad.");
+        CHECK_TEXT.put(CheckType.SPRINT_B, "Blev ved med at sprinte lige efter at have ramt en væg, eller startede "
+                + "et sprint med Blindness.");
         CHECK_TEXT.put(CheckType.JUMP_A, "Hoppede i første tick efter landing mere end 20 gange i træk, inden for "
                 + "hop-forsinkelsen (under loft eller i hjørner).");
         CHECK_TEXT.put(CheckType.STEP_A, "Steg mere end 0,6 blok på ét tick uden at forlade jorden.");

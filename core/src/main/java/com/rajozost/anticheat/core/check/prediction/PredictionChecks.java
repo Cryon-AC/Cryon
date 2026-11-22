@@ -61,6 +61,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private static final int SLOWNESS = 2;
     private static final int JUMP_BOOST = 8;
     private static final int HASTE = 3;
+    private static final int BLINDNESS = 15;
 
     // Tick flags.
     private static final int UNKNOWN = 1;
@@ -74,6 +75,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private static final int SPEED_EITHER = 1 << 9;
     /** The client certainly has food 6 or less (SprintA): it cannot sprint. */
     private static final int HUNGRY = 1 << 10;
+    /** SprintB: the sprint started in this tick while the client certainly had Blindness (it cannot start then). */
+    private static final int BLIND_START = 1 << 11;
     /** 1.8.9 {@code EntityPlayerSP.onLivingUpdate}: sprinting needs food above 6 (or being allowed to fly). */
     static final int SPRINT_FOOD = 6;
 
@@ -84,6 +87,16 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private int foodPendingMax;
     private long foodSeq = -1;
     private int lastRespawns;
+    // SprintB Blindness (network thread): certainly blind, and a change sent the client may not have processed yet.
+    private boolean blindConfirmed;
+    private boolean blindPending;
+    private long blindSeq = -1;
+    /**
+     * After the client stopped sprinting, the server may still echo its earlier sprint state back in the player's own
+     * metadata ({@code S1C}), which sets the client's flag again without the start rules: judged once the client
+     * answered a transaction written after the server processed the stop.
+     */
+    private long sprintStopSeq = -1;
 
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
@@ -183,6 +196,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     public static boolean judges(CheckType type) {
         return type == CheckType.PREDICTION_A || type == CheckType.VELOCITY_D || type == CheckType.JUMP_A
                 || type == CheckType.SPRINT_A
+                || type == CheckType.SPRINT_B
                 || type == CheckType.GROUNDSPOOF_A
                 || type == CheckType.GROUNDSPOOF_B;
     }
@@ -218,6 +232,17 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
 
     @Override
     public void onServerEffect(PlayerContext player, int effectId, int amplifier) {
+        if (effectId == BLINDNESS) {
+            checkRespawn(player);
+            settleBlind(player.latency().ackedSequence());
+            if (blindSeq >= 0) {
+                // A change still in flight: the client may hold either, so only a run of the same keeps "certain".
+                blindConfirmed = blindConfirmed && blindPending;
+            }
+            blindPending = amplifier >= 0;
+            blindSeq = player.latency().sentSequence();
+            return;
+        }
         if (effectId == HASTE) {
             long acked = player.latency().ackedSequence();
             if (hasteSeq >= 0) {
@@ -251,10 +276,33 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
 
     @Override
     public void onHealth(PlayerContext player, float health, int food, long nanos) {
+        checkRespawn(player);
         settleFood(player.latency().ackedSequence());
         foodPendingMax = foodSeq >= 0 ? Math.max(foodPendingMax, food) : food;
         foodPending = food;
         foodSeq = player.latency().sentSequence();
+    }
+
+    /**
+     * A new player entity starts with 20 food and no effects; the server's S06/S1D for it follow (checked as soon as
+     * the next of them or a tick comes, so an S06/S1D sent right after the respawn counts for the new entity).
+     */
+    private void checkRespawn(PlayerContext player) {
+        if (player.respawns() != lastRespawns) {
+            lastRespawns = player.respawns();
+            foodConfirmed = 20;
+            foodSeq = -1;
+            blindConfirmed = false;
+            blindPending = false;
+            blindSeq = -1;
+        }
+    }
+
+    private void settleBlind(long acked) {
+        if (blindSeq >= 0 && acked > blindSeq) {
+            blindConfirmed = blindPending;
+            blindSeq = -1;
+        }
     }
 
     private void settleFood(long acked) {
@@ -356,13 +404,16 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 && moveSpeed.serverSprint() != sprint) {
             flags |= SPEED_EITHER;
         }
-        lastSprint = sprint;
-        if (player.respawns() != lastRespawns) {
-            // A new player entity starts with 20 food; the server's S06 for it follows.
-            lastRespawns = player.respawns();
-            foodConfirmed = 20;
-            foodSeq = -1;
+        if (lastSprint && !sprint) {
+            sprintStopSeq = player.latency().sentSequence();
         }
+        checkRespawn(player);
+        settleBlind(acked);
+        if (sprint && !lastSprint && blindConfirmed && (blindSeq < 0 || blindPending)
+                && (sprintStopSeq < 0 || acked > sprintStopSeq)) {
+            flags |= BLIND_START;
+        }
+        lastSprint = sprint;
         settleFood(acked);
         if (foodConfirmed <= SPRINT_FOOD && (foodSeq < 0 || foodPendingMax <= SPRINT_FOOD)) {
             flags |= HUNGRY;
@@ -428,6 +479,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         boolean ground = groundA.enabled || groundB.enabled;
         CheckSettings kb = config.get().get(CheckType.VELOCITY_D);
         CheckSettings sprintSettings = config.get().get(CheckType.SPRINT_A);
+        CheckSettings sprintB = config.get().get(CheckType.SPRINT_B);
         while (true) {
             synchronized (lock) {
                 if (written - read <= LOOKAHEAD) {
@@ -436,7 +488,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 load(world);
                 read++;
             }
-            if (!s.enabled && !jumpSettings.enabled && !ground && !kb.enabled && !sprintSettings.enabled) {
+            if (!s.enabled && !jumpSettings.enabled && !ground && !kb.enabled && !sprintSettings.enabled
+                    && !sprintB.enabled) {
                 predictor.forget();
                 continue;
             }
@@ -452,6 +505,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             }
             if (sprintSettings.enabled && !mayFly) {
                 sprintTick(sprintSettings);
+            }
+            if (sprintB.enabled && !mayFly) {
+                sprintBTick(sprintB);
             }
             if (ground && mayFly) {
                 resetFall();
@@ -568,6 +624,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     }
 
     private boolean hungry;
+    private boolean blindStart;
     private double sprintBuffer;
     private long sprintFailures;
     private int sprintViolations;
@@ -613,6 +670,58 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 amount, detail, pingNanos));
     }
 
+    private double sprintBBuffer;
+    private long sprintBFailures;
+    private int sprintBViolations;
+
+    /**
+     * SprintB: {@code EntityPlayerSP.onLivingUpdate} stops the sprint when the last move hit a wall
+     * ({@code isCollidedHorizontally}, checked after any start), and never starts it while the player has Blindness.
+     * So a tick reported sprinting right after a move a wall certainly clipped, or a sprint start while the client
+     * certainly had Blindness, is not a 1.8.9 client.
+     */
+    private void sprintBTick(CheckSettings s) {
+        MovementPredictor.Tick t = tick;
+        if (t.unknown) {
+            return;
+        }
+        String detail;
+        double amount;
+        if (blindStart) {
+            detail = "started sprinting with Blindness (1.8.9 cannot start a sprint while blind)";
+            amount = 1.0D;
+        } else if (predictor.wallSprint()) {
+            detail = String.format("still sprinting at %.4f %.4f %.4f after a wall took %.4f of the last move (1.8.9 "
+                    + "stops the sprint after any wall hit)", t.x, t.y, t.z, predictor.wallClip());
+            amount = predictor.wallClip();
+        } else {
+            if (t.sprinting && predictor.judged()) {
+                sprintBBuffer = Math.max(0.0D, sprintBBuffer - s.decay);
+            }
+            return;
+        }
+        sprintBFailures++;
+        sprintBBuffer = Math.min(2.0D * s.threshold, sprintBBuffer + 1.0D);
+        boolean confirmed = sprintBBuffer >= s.threshold;
+        if (confirmed) {
+            sprintBViolations++;
+        }
+        sink.onViolation(new Violation(CheckType.SPRINT_B, uuid, name, (int) sprintBFailures, confirmed,
+                sprintBBuffer, amount, detail, pingNanos));
+    }
+
+    public long sprintBFailures() {
+        return sprintBFailures;
+    }
+
+    public int sprintBViolations() {
+        return sprintBViolations;
+    }
+
+    public double sprintBBuffer() {
+        return sprintBBuffer;
+    }
+
     public long sprintFailures() {
         return sprintFailures;
     }
@@ -648,6 +757,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         world.at(acked, qNanos[i]);
         t.unknown = (flags & UNKNOWN) != 0 || world.flying();
         hungry = (flags & HUNGRY) != 0;
+        blindStart = (flags & BLIND_START) != 0;
         mayFly = world.mayFly();
         t.reset = (flags & RESET) != 0;
         // The teleport answer: the client stood there, its motion cleared (only absolute S08s are answers).

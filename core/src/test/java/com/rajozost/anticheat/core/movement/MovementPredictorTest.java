@@ -99,7 +99,9 @@ class MovementPredictorTest {
         /** Keeps the knockback's first ticks, then cuts the horizontal motion in the air (Vape Ticks). */
         KB_LATE,
         /** OmniSprint: sprints whatever keys are down (sideways and backwards too), reported sprinting. */
-        OMNI_SPRINT
+        OMNI_SPRINT,
+        /** Keeps sprinting into walls (1.8.9 stops the sprint after any move a wall clipped). */
+        WALL_SPRINT
     }
 
     static final class Outcome {
@@ -119,6 +121,10 @@ class MovementPredictorTest {
         long omniSprint;
         /** Strict ticks that sprinted without the forward key (what OmniSprint adds). */
         long sideSprint;
+        /** SprintB: sprinting ticks right after a wall the predictor proved. */
+        long wallSprint;
+        /** Sprinting ticks right after a move a wall clipped (what WALL_SPRINT adds). */
+        long afterWall;
         double minShare = 1.0D;
         double maxShare = -1.0D;
     }
@@ -169,8 +175,13 @@ class MovementPredictorTest {
                 item = !item;
             }
             yaw += (float) (r.nextGaussian() * 15.0);
+            // EntityPlayerSP.onLivingUpdate: the sprint stops when the last move hit a wall.
+            boolean wall = client.collidedHorizontally;
             boolean sprint = cheat == Cheat.OMNI_SPRINT ? (forward != 0 || strafe != 0) && !sneak && !item
-                    : forward > 0 && !sneak && !item && r.nextInt(20) != 0;
+                    : forward > 0 && !sneak && !item && r.nextInt(20) != 0 && (!wall || cheat == Cheat.WALL_SPRINT);
+            if (sprint && wall) {
+                out.afterWall++;
+            }
             int attacks = r.nextInt(25) == 0 ? 1 : 0;
             t.unknown = false;
             t.reset = false;
@@ -321,6 +332,12 @@ class MovementPredictorTest {
             prevItem = item;
             t.attacks = attacks;
             predictor.tick(w, t);
+            if (predictor.wallSprint()) {
+                out.wallSprint++;
+                if (cheat == Cheat.NONE) {
+                    System.out.println("legit wall sprint: seed " + seed + " tick " + i);
+                }
+            }
             if (predictor.omniSprint()) {
                 out.omniSprint++;
                 if (cheat == Cheat.NONE) {
@@ -384,6 +401,7 @@ class MovementPredictorTest {
             assertEquals(0, o.knockbackFound, "knockback seed " + seed);
             assertEquals(0, o.claimedGround + o.claimedAir, "ground seed " + seed);
             assertEquals(0, o.omniSprint, "SprintA seed " + seed);
+            assertEquals(0, o.wallSprint, "SprintB seed " + seed);
             judged += o.judged;
             strict += o.strict;
             sims += o.sims;
@@ -451,6 +469,20 @@ class MovementPredictorTest {
         System.out.println("OmniSprint: SprintA " + seen + " of " + side + " strict sideways/backwards sprint ticks, "
                 + "PredictionA " + failed);
         assertTrue(seen > side / 2, "SprintA " + seen + " of " + side);
+    }
+
+    /** SprintB: a client that keeps sprinting into walls fails; the legit client (which stops) never does. */
+    @Test
+    void wallSprintIsSeen() {
+        long seen = 0;
+        long after = 0;
+        for (long seed = 1; seed <= 10; seed++) {
+            Outcome o = run(seed, 3000, Cheat.WALL_SPRINT);
+            seen += o.wallSprint;
+            after += o.afterWall;
+        }
+        System.out.println("WallSprint: SprintB " + seen + " of " + after + " sprinting ticks after a wall hit");
+        assertTrue(seen > after / 4, "SprintB " + seen + " of " + after);
     }
 
     /**

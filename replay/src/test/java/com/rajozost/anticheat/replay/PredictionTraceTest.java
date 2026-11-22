@@ -26,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * what it fails. Traces without blocks run in a world inferred from where the player stood (see {@link TraceWorld}), so
  * their failures near walls are the world's, not the client's. PredictionA only prints. JumpA, which counts only jumps
  * the prediction proved, is asserted: no failure on a legit trace, raised on every trace that expects it. GroundSpoof
- * (on-ground against the prediction) and SprintA are asserted: no failure on a legit trace. Extra traces:
+ * (on-ground against the prediction) SprintA and SprintB are asserted: no failure on a legit trace. Extra traces:
  * the system property {@code prediction.traces} names a folder of {@code .actrace} files.
  */
 class PredictionTraceTest {
@@ -109,12 +109,15 @@ class PredictionTraceTest {
         System.out.println(String.format("JUMP %-52s %-6s jumps %4d instant %4d longest %3d failed %3d flags %3d", name,
                 label, prediction.groundJumps(), prediction.instantJumps(), prediction.longestJumpStreak(),
                 prediction.jumpFailures(), prediction.jumpViolations()));
-        System.out.println(String.format("SPRT %-52s %-6s %s failed %4d flags %3d", name, label,
-                world.recorded() ? "blocks" : "infer ", prediction.sprintFailures(), prediction.sprintViolations()));
+        System.out.println(String.format("SPRT %-52s %-6s %s failed %4d flags %3d; SprintB failed %4d flags %3d", name,
+                label, world.recorded() ? "blocks" : "infer ", prediction.sprintFailures(),
+                prediction.sprintViolations(), prediction.sprintBFailures(), prediction.sprintBViolations()));
         if (label.equals("legit")) {
             assertEquals(0, prediction.jumpFailures(), "JumpA failed legit " + name);
             // Exact: a sprinting tick no forward input explains, or sprint with food 6 or less, on any world.
             assertEquals(0, prediction.sprintFailures(), "SprintA failed legit " + name);
+            // Exact: a sprint right after a wall the prediction proved, or a sprint start while certainly blind.
+            assertEquals(0, prediction.sprintBFailures(), "SprintB failed legit " + name);
             // Exact on every world: a position the prediction reached has the prediction's on-ground.
             assertEquals(0, prediction.groundFailures(CheckType.GROUNDSPOOF_A), "GroundSpoofA failed legit " + name);
             assertEquals(0, prediction.groundFailures(CheckType.GROUNDSPOOF_B), "GroundSpoofB failed legit " + name);
