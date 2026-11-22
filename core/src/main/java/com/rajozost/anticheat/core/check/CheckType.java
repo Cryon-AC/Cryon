@@ -256,6 +256,8 @@ public enum CheckType {
     BADPACKETS_M("BadPackets", "M", "ignored a teleport (AntiSetback)"),
     /** Attack, swing, dig, click or interact sent while certainly dead (death screen open). */
     BADPACKETS_N("BadPackets", "N", "attacked or clicked while dead"),
+    /** C13 abilities sent while the server never allowed flight (Fly that sets isFlying). */
+    BADPACKETS_O("BadPackets", "O", "sent flying abilities without being allowed to fly"),
     /** Horse jump stronger than the held jump key charged, or sent without releasing it (HorseJump). */
     HORSEJUMP_A("HorseJump", "A", "jumped a horse with more power than the jump key charged"),
     /** Respawn before the death screen's buttons work (AutoRespawn). */

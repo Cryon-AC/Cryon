@@ -98,6 +98,11 @@ import java.util.function.Supplier;
  * before its respawn ({@link PlayerContext#certainlyDead()}). The 1.8.9 client opens {@code GuiGameOver} in the first
  * tick after the death, and with a screen open no click reaches the world (KillAura and other modules that keep acting
  * on the death screen). Exact; one failure per tick.
+ * <p><b>BadPacketsO</b>, abilities without flight: {@code EntityPlayerSP.sendPlayerAbilities} ({@code C13}) runs only
+ * when the client toggles flying (double jump, needs {@code allowFlying}), enters spectator flight, or lands while
+ * flying, and the client flies only when the server's {@code S39} allowed or set it. A {@code C13} while every
+ * {@code S39} the client may have processed denied both is a Fly module that set {@code isFlying} itself (it sends
+ * the packet when it lands or toggles). Exact; judged once an {@code S39} was seen.
  * <p>Each failure adds 2 (threshold 2.5: the second one within 10 judged packets is confirmed). O(1) per answer and per
  * tick (the round-trip scan only runs once the age is already over the limit); allocates only when it reports.
  */
@@ -120,6 +125,7 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     private static final int L = 11;
     private static final int M = 12;
     private static final int N = 13;
+    private static final int O = 14;
     private static final String[] DEAD_NAMES = {"", "attacked", "swung its arm", "started digging",
         "clicked a block or item", "right-clicked an entity"};
     /** BadPacketsL: {@code positionUpdateTicks >= 20} sends the position even when it did not move. */
@@ -132,7 +138,7 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         CheckType.BADPACKETS_C, CheckType.BADPACKETS_D, CheckType.BADPACKETS_E, CheckType.BADPACKETS_F,
         CheckType.BADPACKETS_G, CheckType.BADPACKETS_H, CheckType.BADPACKETS_I, CheckType.BADPACKETS_J,
         CheckType.BADPACKETS_K, CheckType.BADPACKETS_L, CheckType.BADPACKETS_M,
-        CheckType.BADPACKETS_N};
+        CheckType.BADPACKETS_N, CheckType.BADPACKETS_O};
     private static final int USE_UNKNOWN = 0;
     private static final int USE_SENT = 1;
     private static final int USE_RELEASED = 2;
@@ -284,6 +290,11 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         int dead = player.deadActionThisTick();
         if (dead > 0) {
             judge(player, N, DEAD_NAMES[dead] + " while dead (the death screen was open)");
+        }
+        int abilities = player.illegalAbilitiesThisTick();
+        if (abilities >= 0) {
+            judge(player, O, String.format("sent abilities (flying %b, may fly %b) without being allowed to fly",
+                    (abilities & 2) != 0, (abilities & 4) != 0));
         }
         long ignored = player.unansweredTeleports() - seenUnansweredTeleports;
         if (ignored > 0) {

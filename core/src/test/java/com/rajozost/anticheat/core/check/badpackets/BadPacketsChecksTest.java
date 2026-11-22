@@ -435,6 +435,29 @@ class BadPacketsChecksTest {
     }
 
     @Test
+    void abilitiesWithoutFlightFailO() {
+        player.clientAbilities(-600 * MS, 2); // no S39 seen yet: not judged
+        player.clientFlying(-590 * MS, true, 1, 70, 5, true, 0, 0, true);
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_O));
+        player.serverTransaction(-500 * MS, 0, (short) -1, false);
+        player.serverAbilities(-500 * MS, 0, 0.05F, 0.1F); // survival: no flight
+        player.serverTransaction(-450 * MS, 0, (short) -2, false);
+        answer(-1);
+        answer(-2);
+        player.clientAbilities(-440 * MS, 0); // a Fly module landing: stops flying it was never allowed
+        player.clientFlying(-430 * MS, true, 2, 70, 5, true, 0, 0, true);
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_O));
+        player.serverTransaction(-400 * MS, 0, (short) -3, false);
+        player.serverAbilities(-400 * MS, 4, 0.05F, 0.1F); // /fly: may fly
+        player.clientAbilities(-390 * MS, 6); // double jump before the S39 is certainly processed: possibly allowed
+        player.clientFlying(-380 * MS, true, 3, 70, 5, true, 0, 0, true);
+        answer(-3);
+        player.clientAbilities(-370 * MS, 4);
+        player.clientFlying(-360 * MS, true, 4, 70, 5, true, 0, 0, true);
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_O));
+    }
+
+    @Test
     void noRotateFailsJ() {
         teleport(-1, 5, 90.0F, 10.0F, 0);
         teleportAnswer(-1, 5, 12.5F, 10.0F);

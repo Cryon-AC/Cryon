@@ -272,3 +272,25 @@ KillAura and other modules that keep acting on the death screen (reported for Va
 
 Measured: 0 failures on all corpus traces. Few traces hold a death, so a `legit-death` trace (die 5 times while
 fighting, clicking fast as you die) and the Vape KillAura case are wanted.
+
+## BadPacketsO: flying abilities without flight (2026-11-22)
+
+The 1.8.9 client sends `C13 PlayerAbilities` only from `EntityPlayerSP.sendPlayerAbilities`, which runs when it:
+
+- toggles flying with a double jump, which needs `capabilities.allowFlying`;
+- enters spectator flight; or
+- lands while flying (`onGround && isFlying`).
+
+The client only flies when the server allowed it or set it flying (`S39` flags 4 or 2, also for creative and
+spectator). So a `C13` while every `S39` the client may have processed denied both (`possiblyMayFly()` false) comes
+from a Fly module that set `isFlying` itself. Such a module sends the packet when it lands, or when it toggles with
+`allowFlying` set on its own.
+
+- Judged only once an `S39` was seen. The server sends one at join, so this means from the start of a session. A
+  trace started mid-session waits for the next one.
+- An `S39` that grants flight counts from the moment it is written. One that takes flight away counts only once the
+  client has answered a transaction written after it.
+- Exact; one failure per tick, each adds 2 (threshold 2.5). Alerts only, ban-vl 0.
+
+Traces record `C13` from 2026-11-22 (record 54); older traces have none. Wanted: `cheat-fly-<client>` (Fly in vanilla
+or creative mode, take off and land 5 times) and a legit trace using `/fly` on and off.

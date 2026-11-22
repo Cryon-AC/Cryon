@@ -79,6 +79,8 @@ public final class TraceFormat {
      * (the hit point relative to the entity) (from 2026-11-22).
      */
     public static final byte CLIENT_INTERACT_ENTITY = 53;
+    /** {@code C13 PlayerAbilities}: byte flags (1 invulnerable, 2 flying, 4 may fly, 8 creative) (from 2026-11-22). */
+    public static final byte CLIENT_ABILITIES = 54;
 
     private TraceFormat() {
     }

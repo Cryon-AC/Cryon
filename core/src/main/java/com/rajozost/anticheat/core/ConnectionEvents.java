@@ -256,6 +256,13 @@ public interface ConnectionEvents {
     }
 
     /**
+     * {@code C13 PlayerAbilities}: {@code flags} as on the wire (1 invulnerable, 2 flying, 4 may fly, 8 creative). The
+     * 1.8.9 client sends it only when it starts or stops flying ({@code EntityPlayerSP.sendPlayerAbilities}).
+     */
+    default void clientAbilities(long nanos, int flags) {
+    }
+
+    /**
      * {@code C02 UseEntity} with action INTERACT ({@code at} false) or INTERACT_AT ({@code at} true, with the hit point
      * relative to the entity's position as the three floats on the wire; NaN for INTERACT). A 1.8.9 right click on an
      * entity sends INTERACT_AT and then INTERACT ({@code PlayerControllerMP.isPlayerRightClickingOnEntity},

@@ -17,6 +17,7 @@ import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientCl
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientCloseWindow;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientEntityAction;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientSteerVehicle;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerAbilities;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientHeldItemChange;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientInteractEntity;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientKeepAlive;
@@ -241,6 +242,12 @@ final class InboundBridge implements PacketListener {
                 return;
             }
             sink.clientEntityAction(now, code);
+        } else if (type == PacketType.Play.Client.PLAYER_ABILITIES) {
+            WrapperPlayClientPlayerAbilities abilities = new WrapperPlayClientPlayerAbilities(event);
+            int flags = (abilities.isInGodMode().orElse(false) ? 1 : 0) | (abilities.isFlying() ? 2 : 0)
+                    | (abilities.isFlightAllowed().orElse(false) ? 4 : 0)
+                    | (abilities.isInCreativeMode().orElse(false) ? 8 : 0);
+            sink.clientAbilities(now, flags);
         } else if (type == PacketType.Play.Client.STEER_VEHICLE) {
             WrapperPlayClientSteerVehicle steer = new WrapperPlayClientSteerVehicle(event);
             sink.clientSteerVehicle(now, steer.getSideways(), steer.getForward(), steer.isJump(), steer.isUnmount());

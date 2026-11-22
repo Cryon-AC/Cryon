@@ -148,6 +148,9 @@ public final class TraceReader {
                 sink.clientSteerVehicle(nanos, strafe, forward, (flags & 1) != 0, (flags & 2) != 0);
                 break;
             }
+            case TraceFormat.CLIENT_ABILITIES:
+                sink.clientAbilities(nanos, in.readUnsignedByte());
+                break;
             case TraceFormat.CLIENT_INTERACT_ENTITY: {
                 int entityId = in.readInt();
                 if (in.readUnsignedByte() != 0) {

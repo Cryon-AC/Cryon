@@ -544,6 +544,15 @@ public final class ReplayRecorder implements ConnectionEvents {
     }
 
     @Override
+    public void clientAbilities(long nanos, int flags) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.clientAbilities(nanos, flags);
+        end(nanos);
+    }
+
+    @Override
     public void clientInteractEntity(long nanos, int entityId, boolean at, float x, float y, float z) {
         if (!begin(nanos)) {
             return;

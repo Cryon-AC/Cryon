@@ -1191,6 +1191,18 @@ checks:
     mitigate: false
     ban-vl: 0
     ban-weight: 0
+  # BadPacketsO: a C13 abilities packet while every S39 the client may have processed denied flight. The 1.8.9 client
+  # sends C13 only when it starts or stops flying, which needs the server's permission. Fly modules that set flying
+  # themselves send it when they land. Exact. Alerts only.
+  BadPacketsO:  # sent flying abilities without being allowed to fly
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.25
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
   # WTapA: 7 of the last 10 sprint resets after a hit stopped within a tick and started again the next tick.
   WTapA:  # sprint resets after hits too fast and regular for a hand
     enabled: true

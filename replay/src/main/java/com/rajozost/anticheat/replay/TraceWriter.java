@@ -279,6 +279,16 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
     }
 
     @Override
+    public void clientAbilities(long nanos, int flags) {
+        try {
+            head(TraceFormat.CLIENT_ABILITIES, nanos);
+            out.writeByte(flags);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
     public void clientInteractEntity(long nanos, int entityId, boolean at, float x, float y, float z) {
         try {
             head(TraceFormat.CLIENT_INTERACT_ENTITY, nanos);

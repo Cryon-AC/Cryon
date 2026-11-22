@@ -213,6 +213,8 @@ public final class PlayerContext implements ConnectionEvents {
     private int postActionThisTick = -1;
     /** First world action ({@code WORLD_*}) of this span sent while the client was certainly dead, or -1. */
     private int deadActionThisTick = -1;
+    /** Flags of a {@code C13} sent this span while the client certainly could not fly, or -1. */
+    private int illegalAbilitiesThisTick = -1;
 
     public PlayerContext(UUID uuid, String name) {
         this.uuid = uuid;
@@ -597,6 +599,7 @@ public final class PlayerContext implements ConnectionEvents {
             windowClicksThisTick = 0;
             postActionThisTick = -1;
             deadActionThisTick = -1;
+            illegalAbilitiesThisTick = -1;
             windowWorldActionsThisTick = 0;
             windowProofsThisTick = 0;
         }
@@ -1558,6 +1561,24 @@ public final class PlayerContext implements ConnectionEvents {
     public boolean possiblyMayFly() {
         int flags = abilityFlags | (latency.ackedSequence() > abilitySeq ? 0 : abilityFlagsBefore);
         return (flags & 6) != 0;
+    }
+
+    @Override
+    public void clientAbilities(long nanos, int flags) {
+        clientPackets++;
+        // sendPlayerAbilities runs only when the client starts or stops flying, which needs the server's may-fly or
+        // flying flag (double jump with allowFlying, spectator, or landing while flying). Judged once an S39 was seen.
+        if (abilitySeq != -1 && !possiblyMayFly() && illegalAbilitiesThisTick < 0) {
+            illegalAbilitiesThisTick = flags;
+        }
+    }
+
+    /**
+     * Valid during {@link TickListener} callbacks: the flags of a {@code C13 PlayerAbilities} sent this span while the
+     * server had certainly not let the client fly ({@link #possiblyMayFly()} false), or -1.
+     */
+    public int illegalAbilitiesThisTick() {
+        return illegalAbilitiesThisTick;
     }
 
     @Override

@@ -135,6 +135,12 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void clientAbilities(long nanos, int flags) {
+        first.clientAbilities(nanos, flags);
+        second.clientAbilities(nanos, flags);
+    }
+
+    @Override
     public void clientInteractEntity(long nanos, int entityId, boolean at, float x, float y, float z) {
         first.clientInteractEntity(nanos, entityId, at, x, y, z);
         second.clientInteractEntity(nanos, entityId, at, x, y, z);
