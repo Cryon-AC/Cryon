@@ -19,10 +19,10 @@ en omkostning pr. klient-tick stiger mere end tolerancen over `replay/src/test/r
 | `alloc.checks` | bytes checksene allokerer pr. tick | 25 % + 16 B |
 | `alloc.prediction` | bytes PredictionA allokerer pr. tick | 25 % + 16 B |
 | `sims.prediction` | fysik-simuleringer pr. tick (eksakt tal) | 15 % |
-| `cpu.ratio` | CPU for checks + PredictionA divideret med CPU for kun at læse tracen (maskinens hastighed går ud) | 60 % |
+| `cpu.ratio` | CPU for checks + PredictionA divideret med CPU for kun at læse tracen | kun rapporteret: svingede 15-40 mellem to CI-kørsler af samme kode |
 
 Baseline gemmes pr. Java-version (`17.*` er CI's JDK 17, `21.*` lokalt JDK 21): JIT'en allokerer forskelligt (CI: 806
-B/tick, JDK 21: 447), og CPU-forholdet afhænger af maskinen. En version uden baseline bliver kun rapporteret.
+B/tick, JDK 21: 447), og CPU-forholdet afhænger af maskinen. Allokering og simuleringer var ens til sidste byte mellem CI-kørsler. En version uden baseline bliver kun rapporteret.
 Et fald er altid i orden. Efter en bevidst ændring: `PERF_GUARD_UPDATE=1 ./gradlew :replay:test --tests
 '*PerfGuardTest*' --rerun` skriver en ny baseline for den kørende JDK, som committes med ændringen. Tallene står i
 `replay/build/perf-guard.txt` og i CI-loggen. Målt 2026-11-22 (JDK 21): checks 447 B/tick, PredictionA 8 B/tick og

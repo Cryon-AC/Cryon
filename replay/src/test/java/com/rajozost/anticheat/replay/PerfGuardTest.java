@@ -33,8 +33,9 @@ import org.junit.jupiter.api.Test;
  *   <li>{@code alloc.checks}: heap bytes the checks allocate (deterministic enough to hold to 25 %);</li>
  *   <li>{@code alloc.prediction}: heap bytes PredictionA allocates;</li>
  *   <li>{@code sims.prediction}: one-tick physics simulations PredictionA runs (exact count, 15 %);</li>
- *   <li>{@code cpu.ratio}: CPU of checks + prediction over CPU of reading the trace alone. A ratio, so the build
- *       machine's speed cancels out; 60 % because shared CI runners are noisy.</li>
+ *   <li>{@code cpu.ratio}: CPU of checks + prediction over CPU of reading the trace alone. Reported only: on shared
+ *       CI runners it swung from 15 to 40 between two runs of the same code, so it cannot gate a build. The
+ *       allocation and simulation counts above are exact to the byte between runs and carry the guard.</li>
  * </ul>
  * Baselines are kept per Java version ({@code 17.alloc.checks}: the CI's JDK 17, {@code 21.*}: a local JDK 21), since
  * the JIT allocates differently and the CPU ratio depends on the machine; a version without one is only reported.
@@ -50,7 +51,6 @@ class PerfGuardTest {
         TOLERANCE.put("alloc.checks", 0.25D);
         TOLERANCE.put("alloc.prediction", 0.25D);
         TOLERANCE.put("sims.prediction", 0.15D);
-        TOLERANCE.put("cpu.ratio", 0.60D);
     }
 
     /** Bytes of slack on top of the share, so a tiny baseline (near 0 B/tick) does not fail on noise. */
@@ -141,8 +141,9 @@ class PerfGuardTest {
             String key = e.getKey();
             double value = e.getValue();
             String b = base.getProperty(jdk + "." + key);
-            if (b == null) {
-                report.append(String.format(Locale.ROOT, "%-18s %10.2f (no baseline)%n", key, value));
+            if (b == null || !TOLERANCE.containsKey(key)) {
+                report.append(String.format(Locale.ROOT, "%-18s %10.2f (%s)%n", key, value,
+                        b == null ? "no baseline" : "reported only, baseline " + b));
                 continue;
             }
             double baseline = Double.parseDouble(b);
