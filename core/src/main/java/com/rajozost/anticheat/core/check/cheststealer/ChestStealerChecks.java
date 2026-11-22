@@ -20,7 +20,11 @@ import java.util.function.Supplier;
  *       {@code runTick} afterwards (as AutoFishA). A human needs to see the window and move the mouse to a slot: 150 ms
  *       or more. One fast first click can be a click pressed just before the window appeared (LWJGL queues it), so a
  *       failure adds 1 and a slower first click removes {@code decay}: the third fast window in a row is
- *       confirmed.</li>
+ *       confirmed. Only a window the server opened within {@value #OPEN_AFTER_CLICK_MS} ms after a block click
+ *       ({@code C08} with a face: a chest, furnace, hopper ...) is judged. A plugin menu opened from an NPC
+ *       ({@code C02} interact), a command or an item in the air comes with no block click, and the server may open
+ *       it at once after the click that led to it, so a fast first click there is no proof (the owner, 2026-11-22: false
+ *       flag on an NPC menu).</li>
  *   <li><b>ChestStealerB</b> (burst): {@value #BURST_SLOTS} or more shift-clicks ({@code mode 1}) on different slots in
  *       one client tick. A hand moves the mouse between slots; butterfly clicking gives at most two presses in a tick.
  *       The one vanilla burst is shift + double-click ({@code GuiContainer.mouseReleased}: every slot holding the same
@@ -30,7 +34,7 @@ import java.util.function.Supplier;
  * O(1) per packet, no allocation unless it reports.
  */
 public final class ChestStealerChecks implements PlayerContext.WindowListener, PlayerContext.TransactionListener,
-        PlayerContext.TickListener {
+        PlayerContext.TickListener, PlayerContext.PlaceListener {
 
     static final int FAST_TICKS = 1;
     static final int FAST_MS = 110;
@@ -38,6 +42,8 @@ public final class ChestStealerChecks implements PlayerContext.WindowListener, P
     static final int BURST_SLOTS = 4;
     /** 250 ms double-click time, generously in client ticks. */
     static final int DOUBLE_CLICK_TICKS = 6;
+    /** A container block opens in the server tick that handles the click; a second covers a lagging server. */
+    static final int OPEN_AFTER_CLICK_MS = 1000;
     private static final long MS = 1_000_000L;
     private static final int MODE_SHIFT = 1;
     private static final int OUTSIDE = -999;
@@ -55,6 +61,7 @@ public final class ChestStealerChecks implements PlayerContext.WindowListener, P
     private int ticksSinceOpen = -1;
     private long openNanos;
     private long windowsJudged;
+    private long lastBlockClickNanos = Long.MIN_VALUE;
 
     // ChestStealerB
     private long tick;
@@ -72,7 +79,26 @@ public final class ChestStealerChecks implements PlayerContext.WindowListener, P
     }
 
     @Override
+    public void onBlockPlace(PlayerContext player, int face, long nanos) {
+        lastBlockClickNanos = nanos;
+    }
+
+    @Override
+    public void onPlaceTarget(PlayerContext player, int x, int y, int z, int cursorX, int cursorY, int cursorZ) {
+    }
+
+    @Override
     public void onServerOpenWindow(PlayerContext player, int windowId, long nanos) {
+        boolean fromBlock = lastBlockClickNanos != Long.MIN_VALUE
+                && nanos - lastBlockClickNanos <= OPEN_AFTER_CLICK_MS * MS;
+        lastBlockClickNanos = Long.MIN_VALUE;
+        if (!fromBlock) {
+            // NPC, command or item menu: not a container block, not judged.
+            window = -1;
+            openSeq = -1;
+            ticksSinceOpen = -1;
+            return;
+        }
         window = windowId;
         openSeq = player.latency().sentSequence();
         ticksSinceOpen = -1;

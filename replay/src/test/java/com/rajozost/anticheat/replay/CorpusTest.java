@@ -368,6 +368,7 @@ class CorpusTest {
             ctx.addWindowListener(stealer);
             ctx.addTransactionListener(stealer);
             ctx.addTickListener(stealer);
+            ctx.addPlaceListener(stealer);
             ctx.addFlagListener(autoPot);
             ctx.addPlaceListener(autoPot);
             ctx.addDigListener(autoPot);

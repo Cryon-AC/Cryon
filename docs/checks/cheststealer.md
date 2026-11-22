@@ -9,7 +9,11 @@ transaktionen i samme frame og læser musen i `runTick` bagefter (som AutoFishA)
 **Buffer.** Et hurtigt første klik lægger 1 til, et langsommere trækker 1 fra. Tærskel 2,5: tredje hurtige vindue i
 træk bekræftes. Ét enkelt hurtigt klik kan være et klik trykket lige før vinduet kom frem (LWJGL gemmer det).
 
-**Ikke dømt:** klik før klienten beviseligt håndterede vinduet (svaret kom en frame senere), egen inventory (vindue 0).
+**Kun container-blokke.** Kun et vindue, serveren åbner højst 1 s efter et blokklik (`C08` med side: kiste, ovn, hopper ...), dømmes. Plugin-menuer fra NPC'er (`C02` interact), kommandoer eller items i luften har intet blokklik og åbner straks, så et hurtigt første klik dér er intet bevis (falsk flag på en NPC-menu, the owner 2026-11-22).
+
+**Ikke dømt:** klik før klienten beviseligt håndterede vinduet (svaret kom en frame senere), egen inventory (vindue 0), vinduer uden blokklik lige før.
+
+**Kendt rest:** en plugin-menu åbnet ved højreklik på en blok (fx et skilt) dømmes stadig.
 
 ## ChestStealerB: shift-klik-burst
 

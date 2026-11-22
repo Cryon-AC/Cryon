@@ -30,6 +30,7 @@ class ChestStealerChecksTest {
         ctx.addWindowListener(checks);
         ctx.addTransactionListener(checks);
         ctx.addTickListener(checks);
+        ctx.addPlaceListener(checks);
         ctx.serverJoinGame(0, 1);
         transaction();
         answer();
@@ -55,6 +56,14 @@ class ChestStealerChecksTest {
 
     /** Opens a chest, the client handles it, then {@code ticks} ticks pass before the first shift-click. */
     private void open(int ticks) {
+        // Right-click on the chest block, then the server opens it.
+        ctx.clientBlockPlace(t, 2);
+        ctx.placeTarget(t, 0, 64, 2, 8, 8, 0);
+        openWindow(ticks);
+    }
+
+    /** A window the server opens; {@link #open} clicks a block first. */
+    private void openWindow(int ticks) {
         ctx.serverOpenWindow(t, window);
         transaction();
         tick();
@@ -97,6 +106,25 @@ class ChestStealerChecksTest {
         assertEquals(3, count(CheckType.CHESTSTEALER_A));
         assertFalse(raised.get(1).confirmed);
         assertTrue(raised.get(2).confirmed);
+    }
+
+    @Test
+    void npcAndCommandMenusAreNotJudged() {
+        // An NPC menu (C02 interact, no block click) or a command: the server opens it at once, the player clicks.
+        for (int i = 0; i < 5; i++) {
+            openWindow(0);
+            close();
+        }
+        // A block clicked long before does not count either.
+        ctx.clientBlockPlace(t, 1);
+        ctx.placeTarget(t, 0, 63, 0, 8, 16, 8);
+        for (int i = 0; i < 30; i++) {
+            tick();
+        }
+        openWindow(0);
+        close();
+        assertEquals(0, count(CheckType.CHESTSTEALER_A), raised.toString());
+        assertEquals(0, checks.windowsJudged());
     }
 
     @Test

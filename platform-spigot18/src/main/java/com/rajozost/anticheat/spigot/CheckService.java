@@ -1106,6 +1106,7 @@ public final class CheckService implements ViolationSink {
         session.context().addWindowListener(chestStealer);
         session.context().addTransactionListener(chestStealer);
         session.context().addTickListener(chestStealer);
+        session.context().addPlaceListener(chestStealer);
         // Crasher: fed by InboundBridge before the server handles a packet, which it drops on a failure (mitigate).
         session.setCrasherChecks(new CrasherChecks(this::config, sink));
         AutoPotChecks autoPot = new AutoPotChecks(this::config, sink);

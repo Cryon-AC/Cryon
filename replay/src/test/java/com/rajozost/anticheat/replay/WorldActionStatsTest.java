@@ -106,6 +106,7 @@ class WorldActionStatsTest {
             ctx.addWindowListener(stealer);
             ctx.addTransactionListener(stealer);
             ctx.addTickListener(stealer);
+            ctx.addPlaceListener(stealer);
             ctx.addWindowListener(new PlayerContext.WindowListener() {
                 @Override
                 public void onServerOpenWindow(PlayerContext player, int windowId, long nanos) {
