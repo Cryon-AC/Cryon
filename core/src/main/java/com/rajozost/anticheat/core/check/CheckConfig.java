@@ -227,6 +227,11 @@ public final class CheckConfig {
     /** KillAuraH: a failure is already 11 of 16 fitting key changes; the third in a row confirms. */
     public static final CheckSettings KILLAURA_H_SETTINGS = new CheckSettings(true, true, 2.5D, 0.1D, 0.0D);
     public static final CheckSettings KILLAURA_G_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 2.0D);
+    /**
+     * KillAuraI judges every click next to a player (fails at most every 10): margin is the fewest times the crosshair
+     * left the player within the 50 clicks for a window without a miss to fail (legit at most 2).
+     */
+    public static final CheckSettings KILLAURA_I_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 3.0D);
 
     private final Map<CheckType, CheckSettings> settings;
 
@@ -365,6 +370,8 @@ public final class CheckConfig {
                 return TICKBASE_A_SETTINGS;
             case KILLAURA_G:
                 return KILLAURA_G_SETTINGS;
+            case KILLAURA_I:
+                return KILLAURA_I_SETTINGS;
             default:
                 return DEFAULT_SETTINGS;
         }

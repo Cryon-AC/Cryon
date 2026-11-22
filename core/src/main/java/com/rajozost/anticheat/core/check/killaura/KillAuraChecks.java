@@ -68,6 +68,7 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     private final SubCheck blocking = new SubCheck(CheckType.KILLAURA_E);
     private final RotationCheck rotation = new RotationCheck();
     private final SnapCheck snap = new SnapCheck();
+    private final TriggerCheck trigger = new TriggerCheck();
     private final AimHeuristics aim = new AimHeuristics();
     private final SilentAimCheck silent = new SilentAimCheck();
     private final CameraWatch camera;
@@ -213,6 +214,7 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         tickIndex++;
         rotation.onTick(player, cfg, sink, count > 0, unknown, forced);
         snap.onTick(player, cfg, count > 0, unknown, forced, sink);
+        trigger.onTick(player, cfg, unknown || spectator, forced, sink);
         aim.onTick(player, cfg, count > 0, unknown, forced, sink);
         silent.onTick(player, cfg, count > 0 ? targets[0] : -1, unknown, forced, sink);
         count = 0;
@@ -297,6 +299,8 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
                 return snap.check();
             case KILLAURA_G:
                 return silent.check();
+            case KILLAURA_I:
+                return trigger.check();
             case AIM_A:
             case AIM_B:
             case AIM_C:
@@ -312,6 +316,7 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     public static boolean judges(CheckType type) {
         return type == CheckType.KILLAURA_A || type == CheckType.KILLAURA_B || type == CheckType.KILLAURA_D
                 || type == CheckType.KILLAURA_E || type == CheckType.KILLAURA_F || type == CheckType.KILLAURA_G
+                || type == CheckType.KILLAURA_I
                 || type.family().equals("Aim");
     }
 
@@ -351,6 +356,8 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
                 return snap.judged();
             case KILLAURA_G:
                 return silent.judged();
+            case KILLAURA_I:
+                return trigger.judged();
             case AIM_A:
             case AIM_B:
             case AIM_C:

@@ -1,4 +1,4 @@
-# KillAuraA, KillAuraB, KillAuraD, KillAuraE, KillAuraF, KillAuraH
+# KillAuraA, KillAuraB, KillAuraD, KillAuraE, KillAuraF, KillAuraH, KillAuraI
 
 Kill aura picks targets and attacks them for the player: any player in range or chosen ones, several at once, through
 walls, without looking at them. Hits through walls are WallA's job (`docs/checks/wall.md`). Each check below judges one
@@ -229,6 +229,30 @@ gradvist.
 - En legit spiller, der systematisk skifter taster præcis imod sine egne hurtige drej, ville passe. Det ses ikke i
   data, men er grunden til de 12 af 16.
 - En aura, der også drejer kameraet (ikke silent), har intet at skjule og fanges ikke her.
+
+## KillAuraI: triggerbot (2026-11-22)
+
+A triggerbot (or an aura without rotations) clicks only while the crosshair is on a player. A human keeps clicking
+while the target slips out of the crosshair and swings into the air now and then.
+
+- **Miss** is exact: the client sends `C02` with its `C0A` only when its own mouse-over is a player, so a click (as
+  counted for AutoClicker) without an attack is a click on nothing.
+- **Crosshair state** is the server's estimate at each tick end: the look ray (vanilla trig, sneak eye height) against
+  every candidate box of every tracked player (grown by the collision border and the branch radius). "Next to" = eye
+  within 3.0 of a box, "on" = ray enters a box within 3.0. A click is judged with the previous tick's state.
+- Over the last 50 clicks next to a player (within 20 s): **0 misses** while the crosshair left every player at least
+  `margin` (3) times and was off for 5+ ticks fails, at most every 10 clicks. Weight 1, threshold 2.5. Alerts only.
+- Not judged: spectator, camera on another entity, riding, ticks with a server-set rotation.
+
+Measured (all corpus + 146 project traces, `TriggerDumpTest`): humans had 50 hits in a row only on still targets
+(Charli/alfa velocity tests, `legit-highping`): the crosshair left the target at most 2 times, at most 3 ticks off.
+Every other human window of 50 clicks has a miss (miss share 15-55 %). Fails: Vape KillAura 360/wall/2 targets/
+low angle, the alfa aura batch and snap aura, KillAura AimAssist lag75, Hitbox Vape lag75, Vape AimAssist adaptive
+(pending trace, nothing else catches it), Vape KeepSprint 0.7 traces and Drip backtrack newkb (clicker set to only
+click on target). 0 legit failures.
+
+No real triggerbot trace yet: wanted is Vape/Slinky/Drip "TriggerBot" (or AutoClicker "only on entity") in a 1v1
+where the opponent strafes, plus a legit trace of fast, accurate clicking against a strafing opponent.
 
 ## Alerts, buffer and confirmation
 

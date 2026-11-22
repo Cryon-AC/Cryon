@@ -1,0 +1,185 @@
+package com.rajozost.anticheat.core.check.killaura;
+
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckSettings;
+import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.SubCheck;
+import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.tracking.TrackedPlayer;
+import com.rajozost.anticheat.geometry.Aabb;
+import com.rajozost.anticheat.geometry.Intersections;
+import com.rajozost.anticheat.geometry.LookVector;
+import com.rajozost.anticheat.geometry.Vec3;
+
+import java.util.function.Consumer;
+
+/**
+ * KillAuraI (triggerbot): the last {@link #WINDOW} left clicks made next to a player all hit (every swing carried an
+ * attack), although the crosshair left every player at least {@code margin} times in that span, for at least
+ * {@link #MIN_OFF_TICKS} ticks. A hand that keeps clicking while the target slips out of the crosshair swings into the
+ * air now and then; a triggerbot (or an aura) only clicks when the crosshair is on a player.
+ *
+ * <p>A miss is exact: the client sends an attack ({@code C02}) with its swing only when its own mouse-over is a player,
+ * so a swing without an attack is a click on nothing. The crosshair state is the server's estimate: at the end of each
+ * tick, the tick's look ray (vanilla trig) from the eye against every candidate box of every tracked player (grown by
+ * the collision border and the branch radius); a click in a tick is judged with the state of the tick before (the
+ * frame's mouse-over is computed before the tick's clicks). "Next to" is the eye within 3 blocks of a box; "on" is the
+ * ray entering a box within 3 blocks.
+ *
+ * <p>Measured on all traces (2026-11-22): humans with 50 hits in a row did so on still targets (the crosshair left the
+ * target at most 2 times, at most 3 ticks off); every other human window of 50 has a miss. Auras and Vape AimAssist
+ * with 50 hits in a row lost the target 4-18 times. Not judged: spectator, camera on another entity, riding, unknown
+ * look or position. O(players in range) per tick, no allocation.
+ */
+final class TriggerCheck implements Consumer<TrackedPlayer> {
+
+    /** Clicks next to a player judged at once. */
+    static final int WINDOW = 50;
+    /** Fewest ticks in the window with a player next to the eye but not under the crosshair. */
+    static final int MIN_OFF_TICKS = 5;
+    /** Longest span of a window in ticks (20 s); older clicks belong to another fight. */
+    static final int MAX_SPAN_TICKS = 400;
+    /** Clicks between two failures. */
+    static final int FAIL_EVERY = 10;
+    static final double NEAR = 3.0D;
+    private static final double SCAN = 6.0D;
+
+    private final SubCheck check = new SubCheck(CheckType.KILLAURA_I);
+
+    // Crosshair state at the end of the previous tick.
+    private boolean prevKnown;
+    private boolean prevNear;
+    private boolean prevOn;
+    private long tick;
+    /** Running counts over all ticks: crosshair left every player while one was near; ticks near but off. */
+    private long exits;
+    private long offTicks;
+
+    // Ring of the last WINDOW clicks next to a player: tick, miss, and the running counts when it was made.
+    private final long[] clickTick = new long[WINDOW];
+    private final boolean[] clickMiss = new boolean[WINDOW];
+    private final long[] clickExits = new long[WINDOW];
+    private final long[] clickOff = new long[WINDOW];
+    private long clicks;
+    private int misses;
+    private long nextFail;
+    private long judged;
+
+    // Scratch for accept().
+    private final Vec3 look = new Vec3();
+    private final Aabb box = new Aabb();
+    private double eyeX;
+    private double eyeY;
+    private double eyeZ;
+    private long scanAcked;
+    private double nearest;
+    private double ray;
+
+    void onTick(PlayerContext player, CheckConfig cfg, boolean unknown, boolean forced, ViolationSink sink) {
+        tick++;
+        boolean usable = player.self().hasLook() && player.self().hasPosition() && !unknown
+                && !player.selfPossiblyRiding();
+        if (usable && prevKnown && prevNear) {
+            int c = player.clicksThisTick();
+            int hits = Math.min(c, player.attacksThisTick());
+            for (int k = 0; k < c; k++) {
+                click(player, cfg, sink, k >= hits);
+            }
+        }
+        if (!usable || forced) {
+            prevKnown = false;
+            return;
+        }
+        scan(player);
+        boolean near = nearest <= NEAR;
+        boolean on = ray <= NEAR;
+        if (near && !on) {
+            offTicks++;
+            if (prevKnown && prevOn) {
+                exits++;
+            }
+        }
+        prevKnown = true;
+        prevNear = near;
+        prevOn = on;
+    }
+
+    private void click(PlayerContext player, CheckConfig cfg, ViolationSink sink, boolean miss) {
+        int slot = (int) (clicks % WINDOW);
+        if (clicks >= WINDOW && clickMiss[slot]) {
+            misses--;
+        }
+        clickTick[slot] = tick;
+        clickMiss[slot] = miss;
+        clickExits[slot] = exits;
+        clickOff[slot] = offTicks;
+        if (miss) {
+            misses++;
+        }
+        clicks++;
+        if (clicks < WINDOW) {
+            return;
+        }
+        int oldest = (int) (clicks % WINDOW);
+        if (tick - clickTick[oldest] > MAX_SPAN_TICKS) {
+            return;
+        }
+        judged++;
+        CheckSettings s = cfg.get(CheckType.KILLAURA_I);
+        if (!s.enabled) {
+            return;
+        }
+        long windowExits = exits - clickExits[oldest];
+        long windowOff = offTicks - clickOff[oldest];
+        if (misses == 0 && windowExits >= s.margin && windowOff >= MIN_OFF_TICKS) {
+            if (clicks >= nextFail) {
+                nextFail = clicks + FAIL_EVERY;
+                check.fail(player, s, sink, 1.0D, String.format(
+                        "%d clicks next to a player in %.1f s all hit, while the crosshair left it %d times (%d ticks"
+                                + " off)", WINDOW, (tick - clickTick[oldest]) / 20.0D, windowExits, windowOff));
+            }
+        } else {
+            check.pass(s);
+        }
+    }
+
+    private void scan(PlayerContext player) {
+        eyeX = player.self().x();
+        eyeY = player.self().y() + (player.self().sneaking() ? 1.54D : 1.62D);
+        eyeZ = player.self().z();
+        LookVector.vanilla(player.self().yaw(), player.self().pitch(), look);
+        scanAcked = player.latency().ackedSequence();
+        nearest = Double.POSITIVE_INFINITY;
+        ray = Double.POSITIVE_INFINITY;
+        player.entities().forEach(this);
+    }
+
+    /** Scans one tracked player during {@link #onTick}; no allocation. */
+    @Override
+    public void accept(TrackedPlayer target) {
+        if (!target.spawnedOnClient(scanAcked) || target.degraded()) {
+            return;
+        }
+        for (int b = 0; b < target.branchCount(); b++) {
+            double dx = target.branchX(b) - eyeX;
+            double dz = target.branchZ(b) - eyeZ;
+            if (dx * dx + dz * dz > SCAN * SCAN) {
+                continue;
+            }
+            box.setPlayer(target.branchX(b), target.branchY(b), target.branchZ(b));
+            box.expand(Aabb.COLLISION_BORDER + target.branchRadius(b));
+            nearest = Math.min(nearest, Intersections.pointDistance(eyeX, eyeY, eyeZ, box));
+            ray = Math.min(ray, Intersections.rayEntryDistance(eyeX, eyeY, eyeZ, look.x, look.y, look.z, box));
+        }
+    }
+
+    SubCheck check() {
+        return check;
+    }
+
+    /** Windows of {@value #WINDOW} clicks next to a player judged. */
+    long judged() {
+        return judged;
+    }
+}

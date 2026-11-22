@@ -617,6 +617,10 @@ class CorpusTest {
         // No trace released an item it was not using, aimed silently, or crashed (exact or far beyond any client).
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_I), "BadPacketsI failed a trace");
         assertEquals(0, killAura.failures(CheckType.KILLAURA_G), "KillAuraG failed a trace");
+        if (label.equals("legit")) {
+            // Pending traces hold cheats too (Vape AimAssist, which KillAuraI fails).
+            assertEquals(0, killAura.failures(CheckType.KILLAURA_I), "KillAuraI failed a legit trace");
+        }
         for (CheckType t : new CheckType[]{CheckType.CRASHER_A, CheckType.CRASHER_B, CheckType.CRASHER_C,
                 CheckType.CRASHER_D}) {
             assertEquals(0, crasher.failures(t), t.id() + " failed a trace");

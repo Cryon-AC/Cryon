@@ -128,6 +128,18 @@ checks:
     mitigate: true
     ban-vl: 0
     ban-weight: 0
+  # KillAuraI (triggerbot): the last 50 left clicks next to a player all hit (a swing without an attack is a miss)
+  # while the crosshair left every player at least `margin` times (and 5+ ticks) in that span. Humans keep clicking
+  # and miss; a triggerbot only clicks on target. Legit traces at most 2 exits in a miss-free window. Alerts only.
+  KillAuraI:  # clicked only while the crosshair was on a player (triggerbot)
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 3.0
+    mitigate: true
+    ban-vl: 0
+    ban-weight: 0
   # KillAuraH: Movement fix. A silent aura that turns the WASD input by its hidden rotation keeps the walk's world
   # direction (sent yaw + the keys PredictionA proves) within 22.5 degrees of the camera in every tick. A key change
   # "fits" when it is exactly the one that turn forces (the old keys turned 4+ degrees past the sector edge); 12

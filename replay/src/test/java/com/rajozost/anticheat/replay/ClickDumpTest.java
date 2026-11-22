@@ -46,6 +46,15 @@ class ClickDumpTest {
                     ctx.addFlagListener(bp);
                     ctx.addItemUseListener(bp);
                     ctx.addTeleportAnswerListener(bp);
+                    com.rajozost.anticheat.core.check.killaura.KillAuraChecks ka =
+                            new com.rajozost.anticheat.core.check.killaura.KillAuraChecks(
+                                    com.rajozost.anticheat.core.check.CheckConfig::defaults,
+                                    v -> { if (v.check.id().equals("KillAuraI")) post.append("I:").append(v.detail).append(" | "); });
+                    ctx.addAttackListener(ka);
+                    ctx.addTickListener(ka);
+                    ctx.addFlagListener(ka);
+                    ctx.addItemUseListener(ka);
+                    ctx.addPlaceListener(ka);
                     reader.replay(ctx);
                 } catch (Exception e) {
                     sb.append("!ERR");

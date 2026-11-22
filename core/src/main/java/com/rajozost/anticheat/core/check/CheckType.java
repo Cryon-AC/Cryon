@@ -239,6 +239,8 @@ public enum CheckType {
     /** Rotation jumped onto the attacked player only for the attack and straight back (silent aura). */
     KILLAURA_G("KillAura", "G", "turned onto its target only for the attack and straight back"),
     /** Keys turned against every turn of the sent yaw: the walk follows a hidden camera (Movement fix). */
+    /** Every click next to a player hit, though the crosshair kept leaving it: clicks only on target (triggerbot). */
+    KILLAURA_I("KillAura", "I", "clicked only while the crosshair was on a player (triggerbot)"),
     KILLAURA_H("KillAura", "H", "turned its keys against every rotation (silent aura Movement fix)"),
     /** Item use released (C07) while no item was in use (fake unblock, NoSlow release spam). */
     BADPACKETS_I("BadPackets", "I", "released an item it was not using"),
