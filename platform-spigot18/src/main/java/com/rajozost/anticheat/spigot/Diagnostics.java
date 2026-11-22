@@ -1181,6 +1181,8 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             sender.sendMessage(ChatColor.GRAY + String.format(" BadPacketsM %d teleports ignored, %d failed / %d flags",
                     session.context().unansweredTeleports(), badPackets.failures(CheckType.BADPACKETS_M),
                     badPackets.violations(CheckType.BADPACKETS_M)));
+            sender.sendMessage(ChatColor.GRAY + String.format(" BadPacketsN actions while dead: %d failed / %d flags",
+                    badPackets.failures(CheckType.BADPACKETS_N), badPackets.violations(CheckType.BADPACKETS_N)));
         }
         WTapChecks wtap = session.wTapChecks();
         if (wtap != null) {

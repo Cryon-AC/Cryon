@@ -410,6 +410,31 @@ class BadPacketsChecksTest {
     }
 
     @Test
+    void attackWhileDeadFailsN() {
+        player.serverTransaction(-500 * MS, 0, (short) -1, false);
+        player.serverSelfDeath(-500 * MS);
+        player.serverTransaction(-450 * MS, 0, (short) -2, false);
+        answer(-1);
+        player.clientAttack(-440 * MS, 7); // the death is not certainly processed yet
+        player.clientFlying(-430 * MS, true, 1, 70, 5, true, 0, 0, true);
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_N));
+        answer(-2); // processed the death: the death screen is open
+        player.clientSwing(-420 * MS);
+        player.clientAttack(-420 * MS, 7);
+        player.clientFlying(-400 * MS, true, 2, 70, 5, true, 0, 0, true);
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_N), "one failure per tick");
+        assertTrue(violations.get(violations.size() - 1).detail.startsWith("swung its arm while dead"));
+        player.serverTransaction(-350 * MS, 0, (short) -3, false);
+        player.serverRespawn(-350 * MS);
+        player.serverTransaction(-300 * MS, 0, (short) -4, false);
+        answer(-3);
+        answer(-4); // respawned
+        player.clientAttack(-280 * MS, 7);
+        player.clientFlying(-260 * MS, true, 3, 70, 5, true, 0, 0, true);
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_N));
+    }
+
+    @Test
     void noRotateFailsJ() {
         teleport(-1, 5, 90.0F, 10.0F, 0);
         teleportAnswer(-1, 5, 12.5F, 10.0F);

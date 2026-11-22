@@ -93,6 +93,11 @@ import java.util.function.Supplier;
  * answers a transaction written after an {@code S08} without having answered the {@code S08}, it dropped it
  * (AntiSetback/NoTeleport, disablers that cancel {@code S08}, Phase modes that keep moving). Setbacks rely on the
  * client taking the teleport. Exact; judged on the next tick-ending flying packet, one failure per ignored teleport.
+ * <p><b>BadPacketsN</b>, a world action while dead: an attack, arm swing, dig start, block/item click or entity right
+ * click sent after the client answered a transaction written after its death packet and before it answered the one
+ * before its respawn ({@link PlayerContext#certainlyDead()}). The 1.8.9 client opens {@code GuiGameOver} in the first
+ * tick after the death, and with a screen open no click reaches the world (KillAura and other modules that keep acting
+ * on the death screen). Exact; one failure per tick.
  * <p>Each failure adds 2 (threshold 2.5: the second one within 10 judged packets is confirmed). O(1) per answer and per
  * tick (the round-trip scan only runs once the age is already over the limit); allocates only when it reports.
  */
@@ -114,6 +119,9 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     private static final int K = 10;
     private static final int L = 11;
     private static final int M = 12;
+    private static final int N = 13;
+    private static final String[] DEAD_NAMES = {"", "attacked", "swung its arm", "started digging",
+        "clicked a block or item", "right-clicked an entity"};
     /** BadPacketsL: {@code positionUpdateTicks >= 20} sends the position even when it did not move. */
     static final int FORCED_POSITION_TICKS = 20;
     /** BadPacketsL: {@code onUpdateWalkingPlayer} sends a position that moved more than this squared distance. */
@@ -123,7 +131,8 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     private static final CheckType[] TYPES = {CheckType.BADPACKETS_A, CheckType.BADPACKETS_B,
         CheckType.BADPACKETS_C, CheckType.BADPACKETS_D, CheckType.BADPACKETS_E, CheckType.BADPACKETS_F,
         CheckType.BADPACKETS_G, CheckType.BADPACKETS_H, CheckType.BADPACKETS_I, CheckType.BADPACKETS_J,
-        CheckType.BADPACKETS_K, CheckType.BADPACKETS_L, CheckType.BADPACKETS_M};
+        CheckType.BADPACKETS_K, CheckType.BADPACKETS_L, CheckType.BADPACKETS_M,
+        CheckType.BADPACKETS_N};
     private static final int USE_UNKNOWN = 0;
     private static final int USE_SENT = 1;
     private static final int USE_RELEASED = 2;
@@ -272,6 +281,10 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
         judgePackets(player);
+        int dead = player.deadActionThisTick();
+        if (dead > 0) {
+            judge(player, N, DEAD_NAMES[dead] + " while dead (the death screen was open)");
+        }
         long ignored = player.unansweredTeleports() - seenUnansweredTeleports;
         if (ignored > 0) {
             seenUnansweredTeleports += ignored;

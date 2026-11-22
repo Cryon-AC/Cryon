@@ -211,6 +211,8 @@ public final class PlayerContext implements ConnectionEvents {
     private long orderAcked;
     private long orderAnswers;
     private int postActionThisTick = -1;
+    /** First world action ({@code WORLD_*}) of this span sent while the client was certainly dead, or -1. */
+    private int deadActionThisTick = -1;
 
     public PlayerContext(UUID uuid, String name) {
         this.uuid = uuid;
@@ -223,6 +225,8 @@ public final class PlayerContext implements ConnectionEvents {
     public static final int WORLD_SWING = 2;
     public static final int WORLD_DIG = 3;
     public static final int WORLD_USE = 4;
+    /** A right click on an entity ({@code C02} INTERACT/INTERACT_AT); only reported by {@link #deadActionThisTick()}. */
+    public static final int WORLD_INTERACT = 5;
 
     public interface TickListener {
         void onClientTick(PlayerContext player, long nanos);
@@ -457,6 +461,9 @@ public final class PlayerContext implements ConnectionEvents {
     public void clientInteractEntity(long nanos, int entityId, boolean at, float x, float y, float z) {
         clientPackets++;
         orderAction(ORDER_INTERACT);
+        if (deadActionThisTick < 0 && certainlyDead()) {
+            deadActionThisTick = WORLD_INTERACT;
+        }
         for (InteractListener listener : interactListeners) {
             listener.onInteract(this, nanos, entityId, at, x, y, z);
         }
@@ -589,6 +596,7 @@ public final class PlayerContext implements ConnectionEvents {
             }
             windowClicksThisTick = 0;
             postActionThisTick = -1;
+            deadActionThisTick = -1;
             windowWorldActionsThisTick = 0;
             windowProofsThisTick = 0;
         }
@@ -628,6 +636,9 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     private void worldAction(int kind) {
+        if (deadActionThisTick < 0 && certainlyDead()) {
+            deadActionThisTick = kind;
+        }
         if (windowCertainlyOpen()) {
             windowWorldActionsThisTick++;
             windowWorldAction = kind;
@@ -1446,6 +1457,26 @@ public final class PlayerContext implements ConnectionEvents {
      * the transaction before its death packet until one after its respawn. A dead client moves by the motion
      * {@code EntityPlayer.onDeath} set, with no input and a 0.2 box, which no movement check models; it cannot attack.
      */
+    /**
+     * True if the client is certainly dead now: it answered a transaction written after its death packet ({@code S06}
+     * health 0 or {@code S19} status 3, both set the health to 0 on the client) and has not answered the one written
+     * just before its respawn ({@code S07}), so it processed the death and not yet the respawn.
+     */
+    public boolean certainlyDead() {
+        long acked = latency.ackedSequence();
+        return deathSeq != -1 && acked > deathSeq && (deathRespawnSeq == -1 || acked < deathRespawnSeq);
+    }
+
+    /**
+     * Valid during {@link TickListener} callbacks: the first world action of this span ({@code WORLD_ATTACK},
+     * {@code WORLD_SWING}, {@code WORLD_DIG} start, {@code WORLD_USE} block/item click, or {@code WORLD_INTERACT}) sent
+     * while {@link #certainlyDead()}, or -1. A dead 1.8.9 client has {@code GuiGameOver} open from the first tick
+     * after the death, and no screen passes clicks or keys to the world.
+     */
+    public int deadActionThisTick() {
+        return deadActionThisTick;
+    }
+
     public boolean possiblyDead(long acked) {
         if (deathSeq == -1 || acked < deathSeq) {
             return false;

@@ -249,3 +249,26 @@ protects mitigation.
 Measured on all corpus traces and the 146 project traces: 52 teleports answered, 0 ignored. Wanted: `legit-teleport`
 (`/tp` and `/spawn` 10 times, also with Clumsy lag) and a trace with an AntiSetback/NoTeleport module, if a client has
 one.
+
+## BadPacketsN: actions while dead (2026-11-22)
+
+A dead 1.8.9 client cannot touch the world. `Minecraft.runTick` opens `GuiGameOver` in the first tick after the
+health reached 0 (from `S06` health 0, or `S19` status 3, which sets the health to 0). The check runs before the
+key and mouse handling, and with a screen open no click or key reaches the world: no `clickMouse`, no
+`rightClickMouse`, no digging. The screen stays (or reopens) until the respawn `S07` gives a new player.
+
+BadPacketsN fails an attack (`C02` ATTACK), arm swing (`C0A`), dig start (`C07` START), block or item click (`C08`) or
+entity right click (`C02` INTERACT) sent while the client is certainly dead
+(`PlayerContext.certainlyDead()`):
+
+- it answered a transaction written after the death packet, so it processed the death; and
+- it has not answered the transaction written just before the respawn, so it has not processed the respawn.
+
+KillAura and other modules that keep acting on the death screen (reported for Vape V4 KillAura) send exactly that.
+
+- Sprint/sneak (`C0B`), slot changes (`C09`) and item releases are not judged: releasing keys when the screen opens
+  can legitimately send them.
+- Exact; one failure per tick, each adds 2 (threshold 2.5). Alerts only, ban-vl 0.
+
+Measured: 0 failures on all corpus traces. Few traces hold a death, so a `legit-death` trace (die 5 times while
+fighting, clicking fast as you die) and the Vape KillAura case are wanted.

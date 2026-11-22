@@ -1179,6 +1179,18 @@ checks:
     mitigate: false
     ban-vl: 0
     ban-weight: 0
+  # BadPacketsN: an attack, arm swing, dig start, block/item click or entity right click sent while the client is
+  # certainly dead (it answered a transaction written after its death and not yet the one before its respawn). The
+  # 1.8.9 death screen blocks all world input. KillAura that keeps hitting while dead. Exact. Alerts only.
+  BadPacketsN:  # attacked or clicked while dead
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.25
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
   # WTapA: 7 of the last 10 sprint resets after a hit stopped within a tick and started again the next tick.
   WTapA:  # sprint resets after hits too fast and regular for a hand
     enabled: true

@@ -254,6 +254,8 @@ public enum CheckType {
     BADPACKETS_L("BadPackets", "L", "sent a position it had not moved far enough to send"),
     /** Teleport (S08) never answered although a later transaction was (AntiSetback/NoTeleport). */
     BADPACKETS_M("BadPackets", "M", "ignored a teleport (AntiSetback)"),
+    /** Attack, swing, dig, click or interact sent while certainly dead (death screen open). */
+    BADPACKETS_N("BadPackets", "N", "attacked or clicked while dead"),
     /** Horse jump stronger than the held jump key charged, or sent without releasing it (HorseJump). */
     HORSEJUMP_A("HorseJump", "A", "jumped a horse with more power than the jump key charged"),
     /** Respawn before the death screen's buttons work (AutoRespawn). */
