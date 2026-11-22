@@ -53,14 +53,18 @@ fejler, så det koster intet ellers):
 | Jesus / WaterSpeed / Liquid | i vand eller lava: højere end muligt / hurtigere / andet |
 | FastLadder | på stige, højere end muligt |
 | Spider | mod en væg, i luften, højere end muligt |
-| Step / Fly | højere end muligt, på jorden / i luften (også HighJump, Glide) |
-| FastFall | lavere end muligt |
-| Speed / Slow / Velocity | længere vandret end muligt / kortere / kortere efter knockback (AntiKB) |
+| Step / HighJump / Fly | højere end muligt: på jorden / i hoppets første tick / ellers i luften (også Glide) |
+| LowHop / FastFall | lavere end muligt: inden for 12 ticks efter et hop fra jorden (LowHop, Y-port) / ellers |
+| Bhop / Speed | længere vandret end muligt: i et hop eller inden for 12 ticks efter (Bhop, Strafe-speed) / ellers |
+| Slow / Velocity | kortere vandret end muligt / kortere efter knockback (AntiKB) |
 | Movement | positionen var ikke sendt (ingen præcis afvigelse) |
 
 Det er kun et navn til staff. Dommen, bufferen og indstillingerne er PredictionA's. Simulator
 (`missesAreNamed`): Speed-cheat mest "Speed" (3.728 af 4.451), Fly mest "Fly" (5.110 af 5.516), Step mest "Step"
-(312 af 381). Ticks lige efter et miss kan få et andet navn, fordi motoren følger klienten videre.
+(312 af 381). Fra 2026-11-22 også Bhop (hopper hele tiden og får 8 % fart i hvert luft-tick): 11.391 fejl af
+26.704 ticks, mest "Bhop" (9.515 af 11.391); LowHop (70 % af hoppets højde): 2.163 fejl, mest "LowHop" (1.430). At
+holde mellemrum nede og hoppe hele tiden er vanilla og fejler aldrig: kun fart eller højde ud over 1.8.9-hoppet gør.
+Ticks lige efter et miss kan få et andet navn, fordi motoren følger klienten videre.
 
 ## Prediction
 

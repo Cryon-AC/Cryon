@@ -82,6 +82,10 @@ class MovementPredictorTest {
 
     enum Cheat {
         NONE, SPEED, FLY, STEP, STRAFE,
+        /** Bhop: hops all the time and gains 8 % horizontal speed in every air tick. */
+        BHOP,
+        /** LowHop: hops all the time with 70 % of the jump's height. */
+        LOWHOP,
         /** NoFall spoof: on-ground in every falling tick. */
         NOFALL,
         /** NoFall that reports on-ground once per fall (resets the server's fall distance). */
@@ -291,7 +295,12 @@ class MovementPredictorTest {
             client.moveSpeed = sprint ? (float) (0.1D * 1.3D) : 0.1F;
             client.jumpTicks = 0;
             double bx = client.x;
+            double by = client.y;
             double bz = client.z;
+            boolean wasGround = client.onGround;
+            if (cheat == Cheat.BHOP || cheat == Cheat.LOWHOP) {
+                jump = forward != 0 || strafe != 0;
+            }
             client.tick(w, keyForward, keyStrafe, jump, item);
             if (client.uncertain) {
                 t.noJudge = true;
@@ -312,6 +321,20 @@ class MovementPredictorTest {
                     if (client.collidedHorizontally && client.onGround && w.state(PlayerPhysics.floor(client.x),
                             PlayerPhysics.floor(client.y) + 2, PlayerPhysics.floor(client.z)) == 0) {
                         client.y += 1.0;
+                    }
+                    break;
+                case BHOP:
+                    if (!client.onGround && !wasGround) {
+                        client.x = bx + (client.x - bx) * 1.08;
+                        client.z = bz + (client.z - bz) * 1.08;
+                        client.motionX *= 1.08;
+                        client.motionZ *= 1.08;
+                    }
+                    break;
+                case LOWHOP:
+                    if (wasGround && !client.onGround && client.motionY > 0) {
+                        client.y = by + (client.y - by) * 0.7;
+                        client.motionY *= 0.7;
                     }
                     break;
                 case STRAFE:
@@ -498,7 +521,7 @@ class MovementPredictorTest {
 
     @Test
     void cheatsAreSeen() {
-        for (Cheat c : new Cheat[] {Cheat.SPEED, Cheat.FLY, Cheat.STEP, Cheat.STRAFE}) {
+        for (Cheat c : new Cheat[] {Cheat.SPEED, Cheat.FLY, Cheat.STEP, Cheat.STRAFE, Cheat.BHOP, Cheat.LOWHOP}) {
             long failed = 0;
             long judged = 0;
             for (long seed = 1; seed <= 10; seed++) {
@@ -530,7 +553,8 @@ class MovementPredictorTest {
     /** PredictionA's alert names what the miss looks like: each movement cheat mostly gets its own name. */
     @Test
     void missesAreNamed() {
-        Object[][] expect = {{Cheat.SPEED, "Speed"}, {Cheat.FLY, "Fly"}, {Cheat.STEP, "Step"}};
+        Object[][] expect = {{Cheat.SPEED, "Speed"}, {Cheat.FLY, "Fly"}, {Cheat.STEP, "Step"}, {Cheat.BHOP, "Bhop"},
+            {Cheat.LOWHOP, "LowHop"}};
         for (Object[] e : expect) {
             java.util.Map<String, Integer> kinds = new java.util.TreeMap<>();
             for (long seed = 1; seed <= 10; seed++) {

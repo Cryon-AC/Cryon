@@ -140,6 +140,10 @@ public final class MovementPredictor {
     private double groundTie = GROUND_TIE;
     private int bestKeys;
     private boolean bestJump;
+    /** Exact ticks since the last jump from the ground, -1 once landed or before any (names Bhop misses). */
+    private int jumpArc = -1;
+    /** Ticks after a jump that a miss is named for the jump (a 1.8.9 sprint jump lands after 11-12). */
+    static final int JUMP_ARC_TICKS = 12;
     private boolean groundJump;
     private boolean bestItem;
     private int bestSlowdowns;
@@ -353,6 +357,13 @@ public final class MovementPredictor {
             groundMismatch = best.onGround != t.onGround;
             groundJump = bestJump && bestStartGround && !best.uncertain && !best.inWater && !best.inLava
                     && offset <= JUMP_LANDED;
+            if (bestJump && bestStartGround) {
+                jumpArc = 0;
+            } else if (t.onGround) {
+                jumpArc = -1;
+            } else if (jumpArc >= 0) {
+                jumpArc++;
+            }
             // Follow the client: the same tick with the difference added to the motion before the move.
             boolean exactStart = posSlack == 0.0D;
             boolean missed = false;
@@ -1074,14 +1085,17 @@ public final class MovementPredictor {
         if ((start.collidedHorizontally || best.collidedHorizontally) && up && !t.onGround) {
             return "Spider";
         }
+        boolean arc = jumpArc >= 0 && jumpArc <= JUMP_ARC_TICKS;
         if (up) {
-            return t.onGround ? "Step" : "Fly";
+            return t.onGround ? "Step" : arc && jumpArc == 0 ? "HighJump" : "Fly";
         }
         if (dy < 0.0D && -dy >= Math.abs(dh)) {
-            return "FastFall";
+            // Within a jump: a lower or shorter hop than vanilla (LowHop, Y-port speed).
+            return arc ? "LowHop" : "FastFall";
         }
         if (dh > 0.0D) {
-            return "Speed";
+            // Faster than the jump allows while hopping: Bhop/Strafe speed (holding space alone is vanilla).
+            return arc || bestJump ? "Bhop" : "Speed";
         }
         return usedVelocity ? "Velocity" : "Slow";
     }
