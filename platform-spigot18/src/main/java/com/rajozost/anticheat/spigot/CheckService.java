@@ -247,7 +247,8 @@ public final class CheckService implements ViolationSink {
      * InventoryWalkB is new and exact, not live-tested; PingSpoofC needs the proxy plugin and a live test;
      * Tower is new (no tower traces); VelocityD is new (simulated anti-knockback only, not live-tested); KillAuraG,
      * BadPacketsI and Crasher are new (no cheat traces, not live-tested); BadPacketsJ is new and exact (no NoRotate
-     * trace yet); HorseJumpA is new and exact (no horse traces yet).
+     * trace yet); BadPacketsK is new and exact (no post-event cheat trace yet); HorseJumpA is new and exact (no
+     * horse traces yet).
      */
     private static final Set<CheckType> NO_BAN = EnumSet.of(CheckType.FASTPLACE_A, CheckType.FASTPLACE_C, CheckType.SCAFFOLD_A,
             CheckType.SCAFFOLD_B, CheckType.SCAFFOLD_C, CheckType.BLINK_D, CheckType.BLINK_E, CheckType.BLINK_F, CheckType.BLINK_G, CheckType.FAKELAG_C,
@@ -261,7 +262,7 @@ public final class CheckService implements ViolationSink {
             CheckType.AUTOPOT_A, CheckType.AUTOPOT_B, CheckType.REFILL_A, CheckType.REFILL_B,
             CheckType.FASTEAT_A, CheckType.FASTBOW_A, CheckType.REGEN_A, CheckType.TOWER_A, CheckType.TICKBASE_A,
             CheckType.VELOCITY_D, CheckType.KILLAURA_G, CheckType.AIM_A, CheckType.AIM_B, CheckType.AIM_C, CheckType.AIM_D,
-            CheckType.AIM_E, CheckType.BADPACKETS_I, CheckType.BADPACKETS_J, CheckType.HORSEJUMP_A, CheckType.CRASHER_A, CheckType.CRASHER_B,
+            CheckType.AIM_E, CheckType.BADPACKETS_I, CheckType.BADPACKETS_J, CheckType.BADPACKETS_K, CheckType.HORSEJUMP_A, CheckType.CRASHER_A, CheckType.CRASHER_B,
             CheckType.CRASHER_C, CheckType.CRASHER_D);
 
     void load() {

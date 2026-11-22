@@ -25,6 +25,7 @@ class ClickDumpTest {
             for (File f : files) {
                 StringBuilder sb = new StringBuilder();
                 StringBuilder rb = new StringBuilder();
+                StringBuilder post = new StringBuilder();
                 float[] last = {Float.NaN, 0};
                 try (InputStream in = new BufferedInputStream(new FileInputStream(f))) {
                     TraceReader reader = new TraceReader(in);
@@ -36,11 +37,20 @@ class ClickDumpTest {
                         last[0] = y; last[1] = pi;
                         rb.append(!p.tickHadLook() || d == 0 ? '0' : d < 0.5 ? '1' : d < 2 ? '2' : d < 5 ? '3' : d < 15 ? '4' : '5');
                     });
+                    com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks bp =
+                            new com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks(
+                                    com.rajozost.anticheat.core.check.CheckConfig::defaults,
+                                    v -> { if (v.check.id().equals("BadPacketsK")) post.append(v.detail).append(" | "); });
+                    ctx.addTransactionListener(bp);
+                    ctx.addTickListener(bp);
+                    ctx.addFlagListener(bp);
+                    ctx.addItemUseListener(bp);
+                    ctx.addTeleportAnswerListener(bp);
                     reader.replay(ctx);
                 } catch (Exception e) {
                     sb.append("!ERR");
                 }
-                out.println(f.getPath() + "\t" + sb + "\t" + rb);
+                out.println(f.getPath() + "\t" + sb + "\t" + rb + "\t" + post);
             }
         }
     }

@@ -397,4 +397,55 @@ class BadPacketsChecksTest {
         assertEquals(2, checks.judgedTeleports());
         assertEquals(0, checks.failures(CheckType.BADPACKETS_J));
     }
+
+    private void tickAt(long ms) {
+        player.clientFlying(ms * MS, true, 0, 70, 0, false, 0, 0, true);
+    }
+
+    private long postFailures() {
+        return checks.failures(CheckType.BADPACKETS_K);
+    }
+
+    @Test
+    void actionsBeforeTheFlyingPacketPass() {
+        send(-1, -40);
+        for (int i = 1; i <= 40; i++) {
+            // Vanilla order: answers at the start of the frame, then the tick's actions, then its flying packet.
+            answer(-i);
+            player.clientSwing(i * 50 * MS + 31 * MS);
+            player.clientDigging(i * 50 * MS + 32 * MS, ConnectionEvents.DIG_START);
+            player.clientBlockPlace(i * 50 * MS + 33 * MS, 1);
+            player.clientHeldItemChange(i * 50 * MS + 34 * MS, i % 9);
+            player.clientEntityAction(i * 50 * MS + 35 * MS, i % 2 == 0 ? 3 : 4);
+            player.clientWindowClick(i * 50 * MS + 36 * MS, 0, 10, 0, 0);
+            tickAt(i * 50 + 40);
+        }
+        assertEquals(0, postFailures());
+    }
+
+    @Test
+    void actionAfterTheFlyingPacketFails() {
+        send(-1, -20);
+        for (int i = 1; i <= 20; i++) {
+            // Post-event AutoBlock / Scaffold: the C08 comes after the flying packet, before the next frame's answer.
+            player.clientBlockPlace(i * 50 * MS + 10 * MS, 255);
+            answer(-i);
+            tickAt(i * 50 + 40);
+        }
+        assertEquals(20, postFailures());
+        assertTrue(checks.violations(CheckType.BADPACKETS_K) > 0);
+    }
+
+    @Test
+    void severalTicksInOneFrameWithoutAnswersPass() {
+        send(-1, -10);
+        answer(-1);
+        for (int i = 1; i <= 10; i++) {
+            // A frame that runs several ticks: actions follow the previous flying packet with no answer in between.
+            player.clientSwing(i * 50 * MS);
+            player.clientHeldItemChange(i * 50 * MS, i % 9);
+            tickAt(i * 50 + 1);
+        }
+        assertEquals(0, postFailures());
+    }
 }

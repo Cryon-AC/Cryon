@@ -1117,6 +1117,18 @@ checks:
     mitigate: true
     ban-vl: 0
     ban-weight: 0
+  # BadPacketsK: an arm swing, dig, block/item click, sprint/sneak action, slot change or window click sent after
+  # its tick's movement packet (a transaction answer came between). The 1.8.9 client sends them all before it. Exact.
+  # Post-event Scaffold, AutoBlock, AutoPot, AutoArmor. Alerts only.
+  BadPacketsK:  # sent an action after its tick's movement packet (post)
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: true
+    ban-vl: 0
+    ban-weight: 0
   # WTapA: 7 of the last 10 sprint resets after a hit stopped within a tick and started again the next tick.
   WTapA:  # sprint resets after hits too fast and regular for a hand
     enabled: true

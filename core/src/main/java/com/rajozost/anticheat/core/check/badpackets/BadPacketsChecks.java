@@ -73,6 +73,12 @@ import java.util.function.Supplier;
  * {@code C06} carrying exactly that rotation. NoRotate keeps the client's camera and answers with it. Exact; an axis
  * the S08 sets relatively is not judged, and repeated S08s at one position before an answer accept any of their
  * rotations.
+ * <p><b>BadPacketsK</b>, packet order ("post"): an arm swing, dig, block/item click, sprint/sneak action, slot change
+ * or window click followed by a transaction or teleport answer before the flying packet that closes its span. The
+ * client sends all of them from {@code runTick} or {@code onUpdateWalkingPlayer}, before its tick's flying packet,
+ * and answers server packets only at the start of a frame; a cheat that acts in the post-motion event sends them
+ * after it (Scaffold, AutoBlock, AutoPot, AutoArmor). Attacks are KillAuraA's. Not judged in a tick where a teleport
+ * or respawn may have applied, or while the camera may be on another entity. Exact.
  * <p>Each failure adds 2 (threshold 2.5: the second one within 10 judged packets is confirmed). O(1) per answer and per
  * tick (the round-trip scan only runs once the age is already over the limit); allocates only when it reports.
  */
@@ -91,9 +97,13 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     private static final int H = 7;
     private static final int I = 8;
     private static final int J = 9;
+    private static final int K = 10;
+    private static final String[] ORDER_NAMES = {"arm swing (C0A)", "dig/release/drop (C07)", "block/item click (C08)",
+        "sprint/sneak action (C0B)", "slot change (C09)", "window click (C0E)"};
     private static final CheckType[] TYPES = {CheckType.BADPACKETS_A, CheckType.BADPACKETS_B,
         CheckType.BADPACKETS_C, CheckType.BADPACKETS_D, CheckType.BADPACKETS_E, CheckType.BADPACKETS_F,
-        CheckType.BADPACKETS_G, CheckType.BADPACKETS_H, CheckType.BADPACKETS_I, CheckType.BADPACKETS_J};
+        CheckType.BADPACKETS_G, CheckType.BADPACKETS_H, CheckType.BADPACKETS_I, CheckType.BADPACKETS_J,
+        CheckType.BADPACKETS_K};
     private static final int USE_UNKNOWN = 0;
     private static final int USE_SENT = 1;
     private static final int USE_RELEASED = 2;
@@ -147,6 +157,7 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     // I: whether a C08 item use came since the last C07 release (unknown until the first of either).
     private int useState = USE_UNKNOWN;
     private long judgedReleases;
+    private long postTicks;
     private long judgedTeleports;
 
     private long lastTick = Long.MIN_VALUE;
@@ -343,6 +354,15 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         boolean forced = player.rotationForcedThisTick();
         boolean riding = player.selfPossiblyRiding();
         boolean spectator = player.gameMode().possibly(GameModeTracker.SPECTATOR);
+        // BadPacketsK: an action packet sent after its tick's flying packet (post). A freshly teleported or respawned
+        // player can skip one flying packet, and a camera on another entity sends none.
+        int post = player.postActionThisTick();
+        if (post >= 0 && !forced && !player.cameraAwayThisTick()) {
+            postTicks++;
+            judge(player, K, ORDER_NAMES[post] + " sent after its tick's movement packet");
+        } else {
+            pass(K);
+        }
         if (selfAttacks > 0) {
             if (!player.cameraAwayThisTick() && !spectator) {
                 judge(player, C, "attacked itself (#" + player.selfEntityId() + ")");
@@ -441,6 +461,11 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     }
 
     /** I: item releases judged (a release or use seen before them). */
+    /** BadPacketsK: ticks with an action sent after the flying packet. */
+    public long postTicks() {
+        return postTicks;
+    }
+
     public long judgedReleases() {
         return judgedReleases;
     }

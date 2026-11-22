@@ -171,3 +171,26 @@ Corpus: 50 teleports in all 144 traces (all absolute), 50 answers with the serve
 yaw. No NoRotate trace yet: wanted is Vape/Drip/Slinky "NoRotate"/"No rotate set" on, then get set back (fly up or run
 into a setback) a few times.
 
+## BadPacketsK: post (2026-11-22)
+
+The 1.8.9 client answers server packets (transactions, teleports) only in the scheduled tasks at the start of a frame,
+before its ticks. Inside a tick, `runTick` handles keys, mouse and the open screen (C0A swing, C07 dig/release/drop,
+C08 block/item click, C09 slot via `syncCurrentPlayItem`, C0E window click), and `onUpdateWalkingPlayer` then sends the
+tick's sprint/sneak C0B and its flying packet. So no action packet can be followed by a transaction or teleport answer
+before the flying packet that closes its span. A cheat acting in the "post" motion event sends its action after the
+flying packet; the next frame's answer then lands between the action and the next flying packet.
+
+- `PlayerContext` stores, for the first action of each span, the acknowledged transaction and teleport answer count at
+  its arrival; when the span's flying packet arrives with either changed, the action was post (`postActionThisTick`).
+- Not judged in a tick where a teleport or respawn may have applied (`rotationForcedThisTick`: a fresh player can skip
+  a flying packet) or while the camera may be on another entity. Attacks are KillAuraA's. C0D, C16, chat, C0C and
+  abilities are not judged (sent from places that are not tick-bound, or no event in our model).
+- Exact, margin 0, each failure adds 2 (threshold 2.5). Alerts only, ban-vl 0.
+
+Same idea as GrimAC's `Post` check (see `CREDITS.md`), restricted to the 1.8.9 client.
+
+Measured: 0 failures on all corpus traces and all 146 project traces (every cheat trace too: Vape, Drip and Slinky send
+their actions in the pre event). Wanted: a post-event cheat trace (Scaffold/AutoBlock/AutoPot set to "Post", e.g.
+Raven/Rise-style clients) to confirm it on real traffic. Several ticks in one frame (low FPS catching up) pass: no
+answer falls between them.
+

@@ -588,6 +588,9 @@ class CorpusTest {
         // No trace dropped or made up transaction answers, and the order is exact.
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_A), "BadPacketsA failed a trace");
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_J), "BadPacketsJ failed a trace");
+        if (!label.equals("cheat")) {
+            assertEquals(0, badPackets.failures(CheckType.BADPACKETS_K), "BadPacketsK failed a trace without a cheat");
+        }
         assertEquals(0, horseJump.failures(), "HorseJumpA failed a trace");
         // Exact client rules no corpus trace breaks (no AutoBlock, Freecam or packet-repeating cheat recorded).
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_C), "BadPacketsC failed a trace");

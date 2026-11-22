@@ -6,3 +6,5 @@ license; the plugin is released under the GPL when it is released.
 | Check / module | Source | License | What |
 |---|---|---|---|
 | Interact (A-D) | Minecraft 1.8.9 client behaviour (`EntityRenderer.getMouseOver`, `PlayerControllerMP`) | – | Model only, own implementation; no code copied. |
+| BadPacketsK (post) | GrimAC `checks/impl/misc/Post.java` ([GrimAnticheat/Grim](https://github.com/GrimAnticheat/Grim)) | GPL-3.0 | Idea and packet list: an action packet between the tick's flying packet and the next transaction answer is "post". Ported to our packet model (`PlayerContext.postActionThisTick`, snapshot of acknowledged transaction and teleport answers at the action); 1.9+/ViaVersion branches dropped (1.8.9 only), attacks left to KillAuraA, teleport/respawn and camera exemptions added. |
+| AutoClickerE | Vulcan, Karhu, Intave (public descriptions of their AutoClicker checks: deviation, kurtosis, skewness, outliers) | – (closed source, no code) | Idea only. Measured that at 1.8.9 tick resolution only the outlier count separates; own implementation. |

@@ -199,6 +199,15 @@ public final class PlayerContext implements ConnectionEvents {
     private boolean tickHadLook;
     /** A C0A arrived since the previous flying packet. */
     private boolean swungThisTick;
+    /**
+     * Packet order (BadPacketsJ): the first in-tick action packet since the last tick-ending flying packet, with the
+     * acknowledged transaction and teleport answer count at its arrival; and, during tick listeners, the action
+     * that turned out to be sent after its tick's flying packet ({@link #postActionThisTick()}).
+     */
+    private int orderKind = -1;
+    private long orderAcked;
+    private long orderAnswers;
+    private int postActionThisTick = -1;
 
     public PlayerContext(UUID uuid, String name) {
         this.uuid = uuid;
@@ -505,6 +514,11 @@ public final class PlayerContext implements ConnectionEvents {
         swingArmed = false;
         swungThisTick = false;
         if (!teleportAnswer) {
+            // A transaction or teleport answer after an action of this span: the client handles server packets only
+            // at the start of a frame, before its ticks, so the action came after the previous tick's flying packet.
+            postActionThisTick = orderKind >= 0
+                    && (latency.ackedSequence() != orderAcked || teleportAnswers != orderAnswers) ? orderKind : -1;
+            orderKind = -1;
             self.endTick();
             entityActionThisTick = false;
             updateForcedRotation();
@@ -529,9 +543,37 @@ public final class PlayerContext implements ConnectionEvents {
                 ticksSinceDig++;
             }
             windowClicksThisTick = 0;
+            postActionThisTick = -1;
             windowWorldActionsThisTick = 0;
             windowProofsThisTick = 0;
         }
+    }
+
+    /** Kinds for {@link #postActionThisTick()}. */
+    public static final int ORDER_SWING = 0;
+    public static final int ORDER_DIG = 1;
+    public static final int ORDER_PLACE = 2;
+    public static final int ORDER_ENTITY_ACTION = 3;
+    public static final int ORDER_HELD_ITEM = 4;
+    public static final int ORDER_WINDOW_CLICK = 5;
+
+    private void orderAction(int kind) {
+        if (orderKind < 0) {
+            orderKind = kind;
+            orderAcked = latency.ackedSequence();
+            orderAnswers = teleportAnswers;
+        }
+    }
+
+    /**
+     * Valid during {@link TickListener} callbacks: the first action packet ({@code ORDER_*}: C0A, C07, C08, C0B, C09,
+     * C0E) of the span this tick closed that was followed by a transaction or teleport answer before the flying
+     * packet, i.e. sent after the previous tick's flying packet ("post"); -1 for none. The 1.8.9 client sends all of
+     * them from {@code runTick} key/screen handling or {@code onUpdateWalkingPlayer}, before the tick's flying packet,
+     * and answers server packets only at the start of a frame (client reference T3, T4, M1, M3).
+     */
+    public int postActionThisTick() {
+        return postActionThisTick;
     }
 
     /** The window is proven open on the client by a proof sent after it processed the last server close. */
@@ -602,6 +644,7 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void clientSwing(long nanos) {
+        orderAction(ORDER_SWING);
         swingArmed = true;
         swungThisTick = true;
         worldAction(WORLD_SWING);
@@ -615,6 +658,7 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void clientDigging(long nanos, int action) {
+        orderAction(ORDER_DIG);
         // Holding the button on a block swings every tick (sendClickBlockToController), also through the 5-tick
         // blockHitDelay after a break and when instant-breaking a block per tick (a new START each tick).
         ticksSinceDig = 0;
@@ -651,6 +695,7 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void clientBlockPlace(long nanos, int face) {
+        orderAction(ORDER_PLACE);
         worldAction(WORLD_USE);
         if (face != USE_ITEM_FACE) {
             placeSwingPending = true;
@@ -669,6 +714,7 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void clientEntityAction(long nanos, int action) {
+        orderAction(ORDER_ENTITY_ACTION);
         if (action == ACTION_START_SNEAKING || action == ACTION_STOP_SNEAKING
                 || action == ACTION_START_SPRINTING || action == ACTION_STOP_SPRINTING) {
             // Sent from onUpdateWalkingPlayer, after every click of the tick (client reference M3).
@@ -1126,6 +1172,7 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void clientHeldItemChange(long nanos, int slot) {
+        orderAction(ORDER_HELD_ITEM);
         // The same slot again keeps the stack in hand, and with it the server's item use.
         boolean changed = heldSlot < 0 || slot != heldSlot;
         // syncCurrentPlayItem sends C09 only when the slot differs from the last one it sent.
@@ -1144,6 +1191,7 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void clientWindowClick(long nanos, int windowId, int slot, int button, int mode) {
+        orderAction(ORDER_WINDOW_CLICK);
         if (windowId != openWindow) {
             // A click proves the window is open on the client, also when the server never opened it (own inventory
             // without C16) or the S2D was not seen.
