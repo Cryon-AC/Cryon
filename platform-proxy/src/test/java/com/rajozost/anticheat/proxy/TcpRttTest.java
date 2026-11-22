@@ -103,7 +103,10 @@ class TcpRttTest {
 
     @Test
     void askRttAnswersSignedWithBothRoundTripsOrUnknown() {
-        ProbeService service = new ProbeService("abcdefghijkmnopqrstuvwxyz234567", s -> { }, s -> { });
+        // A proxy that already saw two players online from their own addresses.
+        ProbeService service = new ProbeService("abcdefghijkmnopqrstuvwxyz234567", s -> { }, s -> { },
+                new String[]{"/proc/net/tcp", "/proc/net/tcp6"}, new com.rajozost.anticheat.proxyprobe.PeerGuard(
+                java.util.Arrays.asList("00112233445566778899aabbccddeeff", "direct")));
         List<byte[]> answers = new ArrayList<>();
         UUID id = UUID.randomUUID();
         long[] client = {15_000L};

@@ -1635,6 +1635,14 @@ anti-esp:
 blinkg-proxy:
   secret: ""
 
+# BlinkG and PingSpoofC/D read the kernel's TCP data for the player's connection (send queue, network ping). auto:
+# only for connections that are the player's own. Players behind a proxy or a host's DDoS proxy in front of this server
+# are found automatically and not judged: IP forwarding (TCPShield/HAProxy), private addresses, one IP used by two
+# accounts (remembered as salted hashes in shared-addresses.txt), under 1 ms away (proxy side). Nobody is judged until
+# two players were online together from their own public addresses (proof that sockets are the players' own; also
+# remembered). /ac net shows the result per player. off: never read (the checks stay silent; every other check is unaffected). Read at startup.
+kernel-tcp: auto
+
 history:
   # Every failed check is also kept per player (UUID) in plugins/AntiCheat189/history, so /ac lookup <player> and
   # the menu show what a player was flagged for, also when they are offline: totals per check and the 50 newest

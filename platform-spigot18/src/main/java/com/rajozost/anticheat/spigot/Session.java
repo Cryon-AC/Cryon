@@ -236,6 +236,17 @@ public final class Session {
         tcpKeys = keys;
     }
 
+    /** {@code /ac net}: why kernel TCP data is or is not read for this player (Danish), or null before the first look. */
+    private volatile String netPath;
+
+    String netPath() {
+        return netPath;
+    }
+
+    void setNetPath(String path) {
+        netPath = path;
+    }
+
     // BlinkG behind a proxy (ProxyQueueProbe): the question in flight. Network thread only.
     long proxyNonce;
     long proxySent;

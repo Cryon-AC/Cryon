@@ -147,3 +147,38 @@ chunk-load-hak). En enkelt frysning på 400 ms fejler ikke.
 - Ved 80 ms ping dømmes intet.
 
 Traces har ingen kerneldata. Der mangler en live-test med Vape/Drip FakeLag "only while fighting" ved lav ping.
+
+## Alle slags servere: hvem er spillerens egen forbindelse? (2026-11-22)
+
+**Hul den lukker.** BlinkG, PingSpoofC og PingSpoofD læser kernens TCP-data for spillerens socket. Står der en maskine
+foran serveren, som afslutter TCP (en hosts DDoS-proxy, TCPShield/HAProxy, en BungeeCord uden IP-forwarding), er
+socketens modpart den maskine: den kvitterer for klienten, og dens ping er få ms. Før blev en sådan forbindelse kun
+sorteret fra, når to spillere var online fra samme IP samtidig. En server bag en host med én spiller online (fx en
+test) blev læst som direkte, og PingSpoofC kunne så fejle på almindelig ping.
+
+**Regel (`PeerGuard`, delt af server og proxy).** En forbindelse læses kun, når alt dette holder:
+- spil-adressen er socketens adresse (ellers IP-forwarding: TCPShield/HAProxy);
+- adressen er ikke loopback, privat (10/8, 172.16/12, 192.168/16, fc00::/7), link-local eller CGNAT (100.64/10);
+- adressen er ikke set med to forskellige konti, nu eller tidligere. Det huskes på tværs af genstarter i
+  `plugins/AntiCheat189/shared-addresses.txt` som saltede SHA-256-hashes (ingen IP'er i filen, højst 4.096);
+- på proxyen: kernens ping til klienten er mindst 1 ms. Under 1 ms er en maskine i samme datacenter, ikke en spiller,
+  og adressen læses ikke igen;
+- serveren har bevist, at spillere når den direkte: to konti online samtidig (inden for 10 s) fra hver sin offentlige
+  adresse. En TCP-proxy foran uden forwarding får alle spillere til at komme fra dens adresse, så det kan den ikke
+  give. Beviset huskes (`direct` i filen). Indtil da dømmes ingen, fx én person, der tester alene bag en host.
+
+Hver regel kan kun fjerne spillere fra dømning, aldrig tilføje. En husstand med to konti på én IP mister BlinkG og
+PingSpoofC/D, alt andet virker. `kernel-tcp: off` slår al læsning fra.
+
+**Rest-risiko.** En host med flere proxy-adresser, hvor to spillere lander på hver sin, ligner direkte forbindelser,
+indtil en adresse får sin anden konto. En TCP-afsluttende "gaming accelerator" (WTFast-lignende) med én bruger på en
+node ligner en direkte spiller, indtil en anden bruger af samme node joiner. Standalone giver RTO-grænsen kun ~10 ms
+opløsning, så 1 ms-reglen virker kun på proxyen. `/ac net` viser for hver spiller, om forbindelsen læses, og hvorfor ikke. Ser en admin "direkte" for en
+spiller, der går gennem en host, sættes `kernel-tcp: off`.
+
+**Pris.** Én opslag i et `HashMap` pr. spiller hvert 5. sekund (proxy: pr. spørgsmål, højst ~1/s). En adresse hashes
+kun første gang, den ses, og når den markeres delt. Højst 8.192 adresser i hukommelsen og 4.096 hashes i filen.
+
+**Målt.** `PeerGuardTest` (adresseklasser, ingen dømning før to spillere fra hver sin IP, to konti bag én proxy
+bekræfter aldrig, delt IP og beviset huskes efter genstart, filen holder ingen IP, ødelagt fil starter forfra) og `ProbeServiceTest` (anden konto på samme IP gør begge ukendte, ping under 1 ms svares ukendt). Mangler en
+live-test bag en host.

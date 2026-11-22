@@ -78,6 +78,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
         margins = new MarginService(this, sessions, checks, new File(getDataFolder(), "margins.properties"));
         margins.start();
         diagnostics = new Diagnostics(this, sessions, checks, menu, traceDir, replays, margins);
+        diagnostics.setTcpProbe(tcpProbe);
         PluginCommand command = getCommand("ac");
         if (command != null) {
             command.setExecutor(diagnostics);

@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.proxy;
 
+import com.rajozost.anticheat.proxyprobe.PeerGuard;
 import com.rajozost.anticheat.proxyprobe.ProbeProtocol;
 
 import javax.crypto.Mac;
@@ -30,6 +31,11 @@ import java.util.function.Consumer;
  * question on the same connection has been written to the client's socket before the table is read. One table read
  * answers every waiting question. Nothing is read while nobody asks (the backend asks only while a transaction has
  * been unanswered for 400 ms). At most one question per player waits; at most {@value #MAX_PENDING} in total.
+ *
+ * <p>Only a peer that is the player's own machine is read ({@link PeerGuard}, in memory): not a private address, not
+ * one address used by two accounts (a host's TCP proxy in front without PROXY protocol), not before two players were
+ * online together from two addresses of their own, and not a peer under {@value #MIN_CLIENT_RTT_MICROS} µs away (same
+ * data centre: a proxy, not a player). Every other answer is unknown.
  */
 public final class ProbeService {
 
@@ -58,6 +64,7 @@ public final class ProbeService {
 
     static final int TICK_MS = 25;
     static final int SETTLE_MS = 20;
+    static final long MIN_CLIENT_RTT_MICROS = 1_000L;
     static final int EXPIRE_MS = 2_000;
     static final int MAX_PENDING = 4_096;
     private static final String[] PROC_TABLES = {"/proc/net/tcp", "/proc/net/tcp6"};
@@ -88,6 +95,7 @@ public final class ProbeService {
     private volatile boolean broken;
     private volatile boolean rttWarned;
     private ScheduledExecutorService worker;
+    private final PeerGuard guard;
 
     public ProbeService(String secret, Consumer<String> info, Consumer<String> warn) {
         this(secret, info, warn, PROC_TABLES);
@@ -95,6 +103,12 @@ public final class ProbeService {
 
     /** Tests: read these files instead of the kernel's tables. */
     ProbeService(String secret, Consumer<String> info, Consumer<String> warn, String[] tables) {
+        this(secret, info, warn, tables, new PeerGuard(null));
+    }
+
+    /** Tests: also this guard (e.g. one that already saw direct connections). */
+    ProbeService(String secret, Consumer<String> info, Consumer<String> warn, String[] tables, PeerGuard guard) {
+        this.guard = guard;
         this.mac = ProbeProtocol.mac(secret);
         this.info = info;
         this.warn = warn;
@@ -128,12 +142,8 @@ public final class ProbeService {
         if (pending.size() >= MAX_PENDING) {
             return;
         }
-        InetSocketAddress client = asker.client();
-        String[] keys = null;
-        if (client != null && client.getAddress() != null && !client.getAddress().isLoopbackAddress()
-                && !client.getAddress().isAnyLocalAddress()) {
-            keys = keys(client);
-        }
+        InetSocketAddress client = ownClient(asker);
+        String[] keys = client == null ? null : keys(client);
         int port = asker.localPort();
         pending.putIfAbsent(asker.player(), new Pending(asker, nonce, System.nanoTime(), keys,
                 port > 0 ? String.format(":%04X", port) : null));
@@ -144,7 +154,13 @@ public final class ProbeService {
      * answer is {@link ProbeProtocol#UNKNOWN} with zeros when either round trip cannot be read.
      */
     public void askRtt(Asker asker, long nonce) {
-        long client = asker.client() == null ? -1L : asker.clientRttMicros();
+        InetSocketAddress own = ownClient(asker);
+        long client = own == null ? -1L : asker.clientRttMicros();
+        if (client > 0 && client < MIN_CLIENT_RTT_MICROS) {
+            // Closer than any player's home: a machine in front of the proxy that terminates TCP.
+            guard.markShared(own.getAddress());
+            client = -1L;
+        }
         long backend = asker.backendRttMicros();
         boolean known = client > 0 && backend >= 0;
         byte[] reply;
@@ -162,6 +178,16 @@ public final class ProbeService {
         } catch (RuntimeException e) {
             // The player left or switched servers meanwhile.
         }
+    }
+
+    /** The client's address when the socket's peer is the player's own machine, else null. */
+    private InetSocketAddress ownClient(Asker asker) {
+        InetSocketAddress client = asker.client();
+        if (client == null || client.getAddress() == null
+                || guard.judge(client.getAddress(), asker.player(), System.nanoTime()) != PeerGuard.Verdict.OWN) {
+            return null;
+        }
+        return client;
     }
 
     private void tick() {

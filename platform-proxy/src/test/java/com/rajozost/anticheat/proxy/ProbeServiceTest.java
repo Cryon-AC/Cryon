@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.proxy;
 
+import com.rajozost.anticheat.proxyprobe.PeerGuard;
 import com.rajozost.anticheat.proxyprobe.ProbeProtocol;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -12,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
@@ -29,7 +31,7 @@ class ProbeServiceTest {
     @TempDir
     Path dir;
 
-    private static final class FakeAsker implements ProbeService.Asker {
+    private static class FakeAsker implements ProbeService.Asker {
         final UUID id = UUID.randomUUID();
         final InetSocketAddress client;
         final int port;
@@ -66,7 +68,9 @@ class ProbeServiceTest {
         Path b = dir.resolve("tcp6");
         Files.write(a, (HEADER + tcp).getBytes(StandardCharsets.US_ASCII));
         Files.write(b, (HEADER + tcp6).getBytes(StandardCharsets.US_ASCII));
-        return new ProbeService(SECRET, s -> { }, s -> { }, new String[]{a.toString(), b.toString()});
+        // A guard that already saw two players online from their own addresses.
+        PeerGuard direct = new PeerGuard(Arrays.asList("00112233445566778899aabbccddeeff", "direct"));
+        return new ProbeService(SECRET, s -> { }, s -> { }, new String[]{a.toString(), b.toString()}, direct);
     }
 
     private static int status(FakeAsker asker, long nonce) {
@@ -135,6 +139,64 @@ class ProbeServiceTest {
         assertEquals(ProbeProtocol.UNKNOWN, status(closing, 2L));
         assertEquals(ProbeProtocol.UNKNOWN, status(loopback, 3L));
         assertEquals(ProbeProtocol.UNKNOWN, status(haproxy, 4L));
+    }
+
+    @Test
+    void oneAddressForTwoAccountsIsAProxyInFront() throws IOException {
+        // A host's TCP proxy without PROXY protocol: every player comes from its address and it acknowledges for them.
+        ProbeService service = service(
+                "   0: 0A00000A:63E9 077100CB:C822 01 00000000:00000000 00:00000000 00000000 0 0 1\n", "");
+        FakeAsker first = new FakeAsker(client(), 25577);
+        FakeAsker second = new FakeAsker(new InetSocketAddress(client().getAddress(), 51235), 25577);
+        service.ask(first, 1L);
+        service.tick(System.nanoTime() + 30 * MS);
+        assertEquals(ProbeProtocol.ACKED, status(first, 1L));
+        service.ask(second, 2L);
+        service.tick(System.nanoTime() + 30 * MS);
+        assertEquals(ProbeProtocol.UNKNOWN, status(second, 2L));
+        first.answers.clear();
+        service.ask(first, 3L);
+        service.tick(System.nanoTime() + 30 * MS);
+        assertEquals(ProbeProtocol.UNKNOWN, status(first, 3L), "the first account is no longer judged either");
+    }
+
+    @Test
+    void aRoundTripUnderOneMillisecondIsNotAPlayer() throws IOException {
+        ProbeService service = service("", "");
+        FakeAsker near = new FakeAsker(client(), 25577) {
+            @Override
+            public long clientRttMicros() {
+                return 300L;
+            }
+
+            @Override
+            public long backendRttMicros() {
+                return 100L;
+            }
+        };
+        service.askRtt(near, 7L);
+        assertEquals(1, near.answers.size());
+        Mac mac = ProbeProtocol.mac(SECRET);
+        assertEquals(ProbeProtocol.UNKNOWN, ProbeProtocol.verifyRttReply(mac, near.id, 7L, near.answers.get(0)));
+    }
+
+    @Test
+    void aFreshProxyWaitsForTwoPlayersFromTheirOwnAddresses() throws IOException {
+        Path a = dir.resolve("tcp");
+        Files.write(a, (HEADER + "   0: 0A00000A:63E9 077100CB:C822 01 00000000:00000000 00:00000000 00000000 0 0 1\n"
+                + "   1: 0A00000A:63E9 096433C6:9C40 01 00000000:00000000 00:00000000 00000000 0 0 2\n")
+                .getBytes(StandardCharsets.US_ASCII));
+        Path b = dir.resolve("tcp6");
+        Files.write(b, HEADER.getBytes(StandardCharsets.US_ASCII));
+        ProbeService service = new ProbeService(SECRET, s -> { }, s -> { }, new String[]{a.toString(), b.toString()});
+        FakeAsker alone = new FakeAsker(client(), 25577);
+        service.ask(alone, 1L);
+        service.tick(System.nanoTime() + 30 * MS);
+        assertEquals(ProbeProtocol.UNKNOWN, status(alone, 1L), "one player alone could be behind a host's proxy");
+        FakeAsker other = new FakeAsker(new InetSocketAddress(InetAddress.getByName("198.51.100.9"), 40000), 25577);
+        service.ask(other, 2L);
+        service.tick(System.nanoTime() + 30 * MS);
+        assertEquals(ProbeProtocol.ACKED, status(other, 2L));
     }
 
     @Test

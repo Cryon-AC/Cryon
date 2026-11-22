@@ -111,6 +111,13 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
     private final ReplayService replays;
     private final MarginService margins;
 
+    private TcpQueueProbe tcpProbe;
+
+    /** {@code /ac net} reads how each player's connection is classified. */
+    void setTcpProbe(TcpQueueProbe probe) {
+        this.tcpProbe = probe;
+    }
+
     Diagnostics(Plugin plugin, SessionRegistry sessions, CheckService checks, CheckMenu menu, File traceDir,
                 ReplayService replays, MarginService margins) {
         this.plugin = plugin;
@@ -182,7 +189,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             + "/ac replays [player|gem <nr>], "
             + "/ac toggle <check>, /ac alerts, /ac reload, /ac version, /ac or /ac menu, /ac preset ClaudeConfig, "
             + "/ac banwave [run|cancel <spiller>|add <spiller> [grund]|clear|on|off], /ac discord [test|on|off], "
-            + "/ac perf [reset|detail [sekunder]]";
+            + "/ac perf [reset|detail [sekunder]], /ac net [spiller]";
     private static final int LOOKUP_DEFAULT = 10;
     private static final int PERF_DETAIL_DEFAULT = 30;
     private static final int PERF_DETAIL_MAX = 300;
@@ -378,6 +385,9 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             case "margin":
                 margins(sender, args);
                 return true;
+            case "net":
+                net(sender, args);
+                return true;
             default:
                 break;
         }
@@ -467,6 +477,53 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             }
         }
         return out;
+    }
+
+    /**
+     * {@code /ac net [player]}: whether BlinkG and PingSpoofC/D can read the kernel's TCP data for each player
+     * (direct connection, proxy, host in front), and the network ping against the game ping.
+     */
+    private void net(CommandSender sender, String[] args) {
+        String p = ChatColor.GRAY.toString();
+        TcpQueueProbe probe = tcpProbe;
+        String mode = probe == null ? "ikke startet" : probe.serverMode();
+        sender.sendMessage(ChatColor.GOLD + "Netværk (BlinkG, PingSpoofC/D): " + p
+                + (mode != null ? mode : "hver spiller vurderes for sig"));
+        if (probe != null && probe.sharedAddresses() > 0) {
+            sender.sendMessage(p + " " + probe.sharedAddresses() + " IP'er husket som delte (proxy/host foran eller"
+                    + " husstand), gemt som hashes i shared-addresses.txt");
+        }
+        List<Session> list = new ArrayList<>();
+        if (args.length >= 2) {
+            Player target = Bukkit.getPlayerExact(args[1]);
+            Session one = target == null ? null : sessions.get(target.getUniqueId());
+            if (one == null) {
+                sender.sendMessage(ChatColor.RED + "Ingen session for " + args[1]);
+                return;
+            }
+            list.add(one);
+        } else {
+            list.addAll(sessions.all());
+        }
+        int shown = 0;
+        for (Session session : list) {
+            if (shown++ >= 20) {
+                sender.sendMessage(p + " ... og " + (list.size() - 20) + " mere: /ac net <spiller>");
+                break;
+            }
+            String path = probe == null ? "ikke startet" : probe.describe(session);
+            PingSpoofChecks ping = session.pingSpoofChecks();
+            String rtt;
+            if (ping != null && ping.kernelSamples() > 0) {
+                rtt = String.format(Locale.ROOT, ", netværks-ping %.0f ms, spil-ping %.0f ms over den",
+                        ping.lastKernelRttNanos() / 1e6, ping.lastExcessNanos() / 1e6);
+            } else if (probe != null && probe.proxy() != null) {
+                rtt = ", proxyen har ikke målt (TCPShield/host foran proxyen, eller proxy ikke på Linux-epoll)";
+            } else {
+                rtt = "";
+            }
+            sender.sendMessage(ChatColor.WHITE + " " + session.context().name() + p + ": " + path + rtt);
+        }
     }
 
     private static List<String> startingWith(String prefix, List<String> options) {

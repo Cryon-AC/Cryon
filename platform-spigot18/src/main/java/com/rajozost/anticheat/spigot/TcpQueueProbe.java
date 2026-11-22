@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.latency.KernelRto;
+import com.rajozost.anticheat.proxyprobe.PeerGuard;
 import com.rajozost.anticheat.proxyprobe.ProbeProtocol;
 import org.bukkit.Bukkit;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -23,6 +24,7 @@ import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -34,9 +36,10 @@ import java.util.Map;
  *
  * <p>Only for players connected directly: not with {@code bungeecord: true} in spigot.yml (there
  * {@link ProxyQueueProbe} asks the proxy instead, when {@code blinkg-proxy.secret} is set), not from a loopback
- * address, not when the game address differs from the socket's (IP forwarding by a proxy), and not when two players
- * share one socket address IP (a proxy without forwarding). A proxy acknowledges for the client, which would make lag
- * behind it look like Blink In.
+ * address, not when the game address differs from the socket's (IP forwarding by a proxy), and not when
+ * {@link PeerGuard} says the peer is not the player's own (a private address, or an IP seen with two accounts now or
+ * before: a proxy without forwarding). A proxy acknowledges for the client, which would make lag behind it look like
+ * Blink In. {@code kernel-tcp: off} in config.yml turns all of it off. {@link #describe} tells {@code /ac net} why.
  *
  * <p>Async every 100 ms. Reads the table only while some player qualifies; allocation per read is the lines read.
  *
@@ -61,6 +64,10 @@ final class TcpQueueProbe {
     private volatile boolean broken;
     private volatile boolean rttBroken;
     private long rtoMinNanos = KernelRto.DEFAULT_RTO_MIN_NANOS;
+    private final File guardFile;
+    private PeerGuard guard;
+    /** Server-wide: why nobody is judged by kernel data, or null when sockets are classified per player. */
+    private volatile String serverMode;
 
     TcpQueueProbe(JavaPlugin plugin, SessionRegistry sessions, CheckService checks) {
         this.plugin = plugin;
@@ -73,24 +80,42 @@ final class TcpQueueProbe {
             b = false;
         }
         this.bungee = b;
+        this.guardFile = new File(plugin.getDataFolder(), "shared-addresses.txt");
     }
 
     void start() {
+        if ("off".equalsIgnoreCase(plugin.getConfig().getString("kernel-tcp", "auto").trim())) {
+            serverMode = "slået fra (kernel-tcp: off i config.yml)";
+            plugin.getLogger().info("BlinkG/PingSpoofC/PingSpoofD: kernel-tcp is off in config.yml, not judged");
+            return;
+        }
         if (!new File(TABLES[0]).canRead()) {
+            serverMode = "ingen " + TABLES[0] + " (ikke Linux)";
             plugin.getLogger().info("BlinkG: no " + TABLES[0] + " (not Linux), Blink In is not judged");
             return;
         }
         if (bungee) {
             String secret = plugin.getConfig().getString("blinkg-proxy.secret", "");
             if (ProbeProtocol.validSecret(secret)) {
+                serverMode = "bag BungeeCord/Velocity: AntiCheat189-Proxy måler";
                 proxy = new ProxyQueueProbe(plugin, sessions, checks, secret.trim());
                 proxy.start();
             } else {
+                serverMode = "bag BungeeCord/Velocity uden blinkg-proxy.secret: ikke målt";
                 plugin.getLogger().info("BlinkG: bungeecord is on in spigot.yml and blinkg-proxy.secret is not set:"
                         + " Blink In is not judged. Install AntiCheat189-Proxy on the proxy and copy its secret here.");
             }
             return;
         }
+        List<String> saved = null;
+        try {
+            if (guardFile.isFile()) {
+                saved = Files.readAllLines(guardFile.toPath(), StandardCharsets.US_ASCII);
+            }
+        } catch (IOException | RuntimeException e) {
+            plugin.getLogger().warning("Cannot read " + guardFile + " (" + e + "), starting without it");
+        }
+        guard = new PeerGuard(saved);
         classifier = Bukkit.getScheduler().runTaskTimer(plugin, this::classify, 20L, CLASSIFY_NANOS / 50_000_000L);
         sampler = Bukkit.getScheduler().runTaskTimerAsynchronously(plugin, this::sample, 2L, 2L);
         try {
@@ -121,6 +146,42 @@ final class TcpQueueProbe {
         }
         if (rttSampler != null) {
             rttSampler.cancel();
+        }
+        saveGuard();
+    }
+
+    /** {@code /ac net}: whether this player's kernel TCP data is read, and why not. */
+    String describe(Session session) {
+        String mode = serverMode;
+        if (mode != null) {
+            return mode;
+        }
+        String path = session.netPath();
+        return path == null ? "ikke vurderet endnu (sker hvert 5. sekund)" : path;
+    }
+
+    /** {@code /ac net}: the server-wide mode, or null when players are classified one by one. */
+    String serverMode() {
+        return serverMode;
+    }
+
+    /** Addresses remembered as shared, or -1 when not classified here. */
+    int sharedAddresses() {
+        PeerGuard g = guard;
+        return g == null ? -1 : g.sharedCount();
+    }
+
+    private void saveGuard() {
+        PeerGuard g = guard;
+        if (g == null || !g.takeDirty()) {
+            return;
+        }
+        List<String> lines = g.save();
+        try {
+            Files.createDirectories(guardFile.getParentFile().toPath());
+            Files.write(guardFile.toPath(), lines, StandardCharsets.US_ASCII);
+        } catch (IOException | RuntimeException e) {
+            plugin.getLogger().warning("Cannot write " + guardFile + " (" + e + ")");
         }
     }
 
@@ -192,25 +253,49 @@ final class TcpQueueProbe {
 
     /** Main thread: decides per session whether its socket is the client's own, and the keys of its table rows. */
     private void classify() {
-        Map<InetAddress, Integer> shared = new HashMap<>();
+        long now = System.nanoTime();
+        Map<InetAddress, Integer> sharedNow = new HashMap<>();
         for (Session session : sessions.all()) {
             InetSocketAddress raw = socketAddress(session);
             if (raw != null && raw.getAddress() != null) {
-                shared.merge(raw.getAddress(), 1, Integer::sum);
+                sharedNow.merge(raw.getAddress(), 1, Integer::sum);
             }
         }
         for (Session session : sessions.all()) {
             InetSocketAddress raw = socketAddress(session);
             String[] keys = null;
-            if (raw != null && raw.getAddress() != null && !raw.getAddress().isLoopbackAddress()
-                    && !raw.getAddress().isAnyLocalAddress() && shared.get(raw.getAddress()) == 1) {
+            String path;
+            if (raw == null || raw.getAddress() == null) {
+                path = "ukendt socket-adresse: ikke målt";
+            } else {
                 Player player = Bukkit.getPlayer(session.context().uuid());
                 InetSocketAddress game = player == null ? null : player.getAddress();
-                if (game != null && raw.getAddress().equals(game.getAddress())) {
+                if (sharedNow.get(raw.getAddress()) > 1) {
+                    guard.markShared(raw.getAddress());
+                }
+                PeerGuard.Verdict verdict = guard.judge(raw.getAddress(), session.context().uuid(), now);
+                if (game == null || !raw.getAddress().equals(game.getAddress())) {
+                    path = "IP-forwarding (TCPShield/HAProxy foran): ikke målt";
+                } else if (verdict != PeerGuard.Verdict.OWN) {
+                    path = verdict.danish + ": ikke målt";
+                } else {
                     keys = keys(raw);
+                    path = PeerGuard.Verdict.OWN.danish + ": kernen måles fra " + TABLES[0];
                 }
             }
             session.setTcpKeys(keys);
+            session.setNetPath(path);
+        }
+        if (guard.takeDirty()) {
+            List<String> lines = guard.save();
+            Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+                try {
+                    Files.createDirectories(guardFile.getParentFile().toPath());
+                    Files.write(guardFile.toPath(), lines, StandardCharsets.US_ASCII);
+                } catch (IOException | RuntimeException e) {
+                    plugin.getLogger().warning("Cannot write " + guardFile + " (" + e + ")");
+                }
+            });
         }
     }
 
