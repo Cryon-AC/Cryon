@@ -83,6 +83,7 @@ public final class Punishments {
             case INTERACT_D:
             case AUTOFISH_A:
             case JUMP_A:
+            case SPRINT_A:
             case NUKER_A:
             case CHESTSTEALER_A:
             case CHESTSTEALER_B:

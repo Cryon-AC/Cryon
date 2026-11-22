@@ -35,7 +35,7 @@ import java.util.function.Supplier;
  * had; a velocity the prediction used is dropped.
  */
 public final class PredictionChecks implements PlayerContext.TickListener, PlayerContext.MotionListener,
-        PlayerContext.ItemUseListener {
+        PlayerContext.ItemUseListener, PlayerContext.HealthListener {
 
     static final int MAX_QUEUED = 256;
     static final int LOOKAHEAD = 3;
@@ -72,6 +72,18 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private static final int EFFECT_EVENT = 1 << 7;
     private static final int EFFECT_UNSURE = 1 << 8;
     private static final int SPEED_EITHER = 1 << 9;
+    /** The client certainly has food 6 or less (SprintA): it cannot sprint. */
+    private static final int HUNGRY = 1 << 10;
+    /** 1.8.9 {@code EntityPlayerSP.onLivingUpdate}: sprinting needs food above 6 (or being allowed to fly). */
+    static final int SPRINT_FOOD = 6;
+
+    // SprintA food (network thread): the food the client certainly has, and S06 sent it may not have processed yet.
+    // The client only lowers its food itself (exhaustion), never raises it, so it has at most the confirmed level.
+    private int foodConfirmed = 20;
+    private int foodPending;
+    private int foodPendingMax;
+    private long foodSeq = -1;
+    private int lastRespawns;
 
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
@@ -170,6 +182,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
 
     public static boolean judges(CheckType type) {
         return type == CheckType.PREDICTION_A || type == CheckType.VELOCITY_D || type == CheckType.JUMP_A
+                || type == CheckType.SPRINT_A
                 || type == CheckType.GROUNDSPOOF_A
                 || type == CheckType.GROUNDSPOOF_B;
     }
@@ -234,6 +247,21 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         moveSpeed.apply(base, uuidMost, uuidLeast, amounts, operations);
         attributeSeq = player.latency().sentSequence();
         attributeSprintSettled = false;
+    }
+
+    @Override
+    public void onHealth(PlayerContext player, float health, int food, long nanos) {
+        settleFood(player.latency().ackedSequence());
+        foodPendingMax = foodSeq >= 0 ? Math.max(foodPendingMax, food) : food;
+        foodPending = food;
+        foodSeq = player.latency().sentSequence();
+    }
+
+    private void settleFood(long acked) {
+        if (foodSeq >= 0 && acked > foodSeq) {
+            foodConfirmed = foodPending;
+            foodSeq = -1;
+        }
     }
 
     @Override
@@ -329,6 +357,16 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             flags |= SPEED_EITHER;
         }
         lastSprint = sprint;
+        if (player.respawns() != lastRespawns) {
+            // A new player entity starts with 20 food; the server's S06 for it follows.
+            lastRespawns = player.respawns();
+            foodConfirmed = 20;
+            foodSeq = -1;
+        }
+        settleFood(acked);
+        if (foodConfirmed <= SPRINT_FOOD && (foodSeq < 0 || foodPendingMax <= SPRINT_FOOD)) {
+            flags |= HUNGRY;
+        }
         int item = itemPossible ? 2 : 0;
         if (itemEndSeq >= 0 && acked > itemEndSeq) {
             itemEndSeq = -1;
@@ -389,6 +427,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         CheckSettings groundB = config.get().get(CheckType.GROUNDSPOOF_B);
         boolean ground = groundA.enabled || groundB.enabled;
         CheckSettings kb = config.get().get(CheckType.VELOCITY_D);
+        CheckSettings sprintSettings = config.get().get(CheckType.SPRINT_A);
         while (true) {
             synchronized (lock) {
                 if (written - read <= LOOKAHEAD) {
@@ -397,7 +436,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 load(world);
                 read++;
             }
-            if (!s.enabled && !jumpSettings.enabled && !ground && !kb.enabled) {
+            if (!s.enabled && !jumpSettings.enabled && !ground && !kb.enabled && !sprintSettings.enabled) {
                 predictor.forget();
                 continue;
             }
@@ -410,6 +449,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             }
             if (jumpSettings.enabled) {
                 jumpTick(jumpSettings);
+            }
+            if (sprintSettings.enabled && !mayFly) {
+                sprintTick(sprintSettings);
             }
             if (ground && mayFly) {
                 resetFall();
@@ -525,6 +567,64 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 confirmed, buffer, gap < 0.0D ? 1.0D : gap, detail, pingNanos));
     }
 
+    private boolean hungry;
+    private double sprintBuffer;
+    private long sprintFailures;
+    private int sprintViolations;
+
+    /**
+     * SprintA: {@code EntityPlayerSP.onLivingUpdate} stops the sprint before the move when {@code moveForward < 0.8}
+     * or the food is 6 or less (and never starts it then), and sends the stop before the tick's flying packet. So a
+     * tick the client reported sprinting had the forward key down (the prediction proves no forward input ends there
+     * otherwise) and food above 6 (the client answered a transaction written after an S06 with 6 or less, and no
+     * S06 with more is in flight).
+     */
+    private void sprintTick(CheckSettings s) {
+        MovementPredictor.Tick t = tick;
+        if (t.unknown) {
+            return;
+        }
+        String detail;
+        double amount;
+        if (hungry && t.sprinting) {
+            detail = String.format("sprinting with food %d or less (1.8.9 stops the sprint at 6)", SPRINT_FOOD);
+            amount = 1.0D;
+        } else if (predictor.omniSprint()) {
+            detail = String.format("sprinting with keys %d/%d at %.4f %.4f %.4f; the closest move with the forward key "
+                            + "ends %.5f away (tolerance %.5f)", predictor.forward(), predictor.strafe(), t.x, t.y, t.z,
+                    predictor.sprintOffset(), predictor.tolerance());
+            amount = predictor.sprintOffset();
+        } else {
+            if (t.sprinting && predictor.judged()) {
+                sprintBuffer = Math.max(0.0D, sprintBuffer - s.decay);
+            }
+            return;
+        }
+        if (amount <= predictor.tolerance() + s.margin && !hungry) {
+            return;
+        }
+        sprintFailures++;
+        sprintBuffer = Math.min(2.0D * s.threshold, sprintBuffer + 1.0D);
+        boolean confirmed = sprintBuffer >= s.threshold;
+        if (confirmed) {
+            sprintViolations++;
+        }
+        sink.onViolation(new Violation(CheckType.SPRINT_A, uuid, name, (int) sprintFailures, confirmed, sprintBuffer,
+                amount, detail, pingNanos));
+    }
+
+    public long sprintFailures() {
+        return sprintFailures;
+    }
+
+    public int sprintViolations() {
+        return sprintViolations;
+    }
+
+    public double sprintBuffer() {
+        return sprintBuffer;
+    }
+
     private void failJump(CheckSettings s, long since) {
         jumpFailures++;
         jumpBuffer = Math.min(2.0D * s.threshold, jumpBuffer + 1.0D);
@@ -547,6 +647,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         world.clientHaste(qHaste[i] - 1);
         world.at(acked, qNanos[i]);
         t.unknown = (flags & UNKNOWN) != 0 || world.flying();
+        hungry = (flags & HUNGRY) != 0;
         mayFly = world.mayFly();
         t.reset = (flags & RESET) != 0;
         // The teleport answer: the client stood there, its motion cleared (only absolute S08s are answers).

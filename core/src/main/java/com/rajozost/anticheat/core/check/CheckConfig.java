@@ -75,6 +75,13 @@ public final class CheckConfig {
     public static final CheckSettings JUMP_SETTINGS = new CheckSettings(true, true, 3.0D, 1.0D, 0.0D);
 
     /**
+     * SprintA: exact (a sprinting tick no forward input explains, or sprinting with food 6 or less): a failure adds 1,
+     * a passed sprinting tick takes 0.02 off; confirmed at 3. margin: blocks beyond the tolerance the closest forward
+     * input may end and still pass. See {@code docs/checks/sprint.md}.
+     */
+    public static final CheckSettings SPRINT_SETTINGS = new CheckSettings(true, true, 3.0D, 0.02D, 0.0D);
+
+    /**
      * GroundSpoofA/B: exact (the position matched, the on-ground did not): a failure adds 2, a judged tick takes 0.002
      * off; confirmed at 2.5, so the second failure within about a minute of judged ticks. margin: blocks beyond the
      * tolerance a tick with the client's on-ground may end and still pass. See {@code docs/checks/groundspoof.md}.
@@ -252,6 +259,8 @@ public final class CheckConfig {
                 return PREDICTION_SETTINGS;
             case JUMP_A:
                 return JUMP_SETTINGS;
+            case SPRINT_A:
+                return SPRINT_SETTINGS;
             case GROUNDSPOOF_A:
             case GROUNDSPOOF_B:
                 return GROUNDSPOOF_SETTINGS;

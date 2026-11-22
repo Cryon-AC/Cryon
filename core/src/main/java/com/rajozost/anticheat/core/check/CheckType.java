@@ -191,6 +191,11 @@ public enum CheckType {
     CLIENT_C("Client", "C", "forbidden plugin channel"),
     /** The brand does not fit the client (spoofed, sent twice, unprintable, missing) or a malformed mod list. */
     CLIENT_D("Client", "D", "brand does not fit the client (spoofed or tampered)"),
+    /**
+     * Moved sprinting in a tick 1.8.9 stops the sprint before the move: no forward key (OmniSprint, sprinting sideways
+     * or backwards), or food 6 or less (sprint while hungry).
+     */
+    SPRINT_A("Sprint", "A", "sprinted without the forward key or while hungry (OmniSprint)"),
     /** Joined with another protocol than 1.8's through ViaVersion/ViaRewind; only Reach/Hitbox judge it. */
     CLIENT_E("Client", "E", "joined with another version than 1.8 (only Reach/Hitbox judge it)"),
     /** The Forge version in the mod list belongs to another Minecraft version than the protocol (ViaMCP spoof). */

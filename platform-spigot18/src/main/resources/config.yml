@@ -845,6 +845,15 @@ checks:
     mitigate: false
     ban-vl: 0
     ban-weight: 0
+  SprintA:  # moved sprinting where 1.8.9 stops the sprint: no forward input explains the move (OmniSprint, sideways/backwards), or food 6 or less once the client has it. Exact; margin = blocks the closest forward move may miss by. See docs/checks/sprint.md
+    enabled: true
+    alerts: true
+    threshold: 3.0
+    decay: 0.02
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
   # GroundSpoof: the on-ground flag against PredictionA's physics. 1.8.9 sets on-ground from the same move
   # (collided vertically while moving down), so on a tick the prediction reached exactly (state known, 1e-5) every
   # input that ends at the sent position has one on-ground; the client's must be it. A: on ground claimed in the air

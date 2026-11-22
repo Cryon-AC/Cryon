@@ -97,7 +97,9 @@ class MovementPredictorTest {
         /** Anti-knockback that keeps 80 % horizontal, 0 % vertical. */
         KB_FLAT,
         /** Keeps the knockback's first ticks, then cuts the horizontal motion in the air (Vape Ticks). */
-        KB_LATE
+        KB_LATE,
+        /** OmniSprint: sprints whatever keys are down (sideways and backwards too), reported sprinting. */
+        OMNI_SPRINT
     }
 
     static final class Outcome {
@@ -113,6 +115,10 @@ class MovementPredictorTest {
         long knockbacks;
         /** VelocityD: ticks the predictor traced to a share of the knockback. */
         long knockbackFound;
+        /** SprintA: sprinting ticks no forward input explains. */
+        long omniSprint;
+        /** Strict ticks that sprinted without the forward key (what OmniSprint adds). */
+        long sideSprint;
         double minShare = 1.0D;
         double maxShare = -1.0D;
     }
@@ -163,7 +169,8 @@ class MovementPredictorTest {
                 item = !item;
             }
             yaw += (float) (r.nextGaussian() * 15.0);
-            boolean sprint = forward > 0 && !sneak && !item && r.nextInt(20) != 0;
+            boolean sprint = cheat == Cheat.OMNI_SPRINT ? (forward != 0 || strafe != 0) && !sneak && !item
+                    : forward > 0 && !sneak && !item && r.nextInt(20) != 0;
             int attacks = r.nextInt(25) == 0 ? 1 : 0;
             t.unknown = false;
             t.reset = false;
@@ -314,6 +321,15 @@ class MovementPredictorTest {
             prevItem = item;
             t.attacks = attacks;
             predictor.tick(w, t);
+            if (predictor.omniSprint()) {
+                out.omniSprint++;
+                if (cheat == Cheat.NONE) {
+                    System.out.println("legit omni sprint: seed " + seed + " tick " + i);
+                }
+            }
+            if (sprint && forward <= 0 && predictor.judged() && predictor.strict()) {
+                out.sideSprint++;
+            }
             if (predictor.knockbackFound()) {
                 out.knockbackFound++;
                 double share = Math.min(predictor.knockbackH(), predictor.knockbackV());
@@ -367,6 +383,7 @@ class MovementPredictorTest {
             assertEquals(0, o.failed, "seed " + seed);
             assertEquals(0, o.knockbackFound, "knockback seed " + seed);
             assertEquals(0, o.claimedGround + o.claimedAir, "ground seed " + seed);
+            assertEquals(0, o.omniSprint, "SprintA seed " + seed);
             judged += o.judged;
             strict += o.strict;
             sims += o.sims;
@@ -419,6 +436,23 @@ class MovementPredictorTest {
             assertTrue(failed > 20, c + " failed " + failed);
         }
     }
+    /** SprintA: OmniSprint's sideways and backwards sprint ticks fail; the legit client never does. */
+    @Test
+    void omniSprintIsSeen() {
+        long seen = 0;
+        long side = 0;
+        long failed = 0;
+        for (long seed = 1; seed <= 10; seed++) {
+            Outcome o = run(seed, 3000, Cheat.OMNI_SPRINT);
+            seen += o.omniSprint;
+            side += o.sideSprint;
+            failed += o.failed;
+        }
+        System.out.println("OmniSprint: SprintA " + seen + " of " + side + " strict sideways/backwards sprint ticks, "
+                + "PredictionA " + failed);
+        assertTrue(seen > side / 2, "SprintA " + seen + " of " + side);
+    }
+
     /**
      * SafeWalk: the client stops at block edges as if sneaking, at full walking speed, while it reports (and the
      * server's C0B state says) it is not sneaking. Sneaking multiplies the input by 0.3, so the cheat is modelled as a

@@ -744,8 +744,17 @@ public final class PlayerContext implements ConnectionEvents {
         }
     }
 
+    /** Respawns and join games written so far (each gives the client a new player entity). Network thread. */
+    private int respawns;
+
+    /** Respawns and join games written so far; a change means the client gets a new player (fresh food, 20). */
+    public int respawns() {
+        return respawns;
+    }
+
     @Override
     public void serverRespawn(long nanos) {
+        respawns++;
         if (deathSeq != -1 && deathRespawnSeq == -1) {
             deathRespawnSeq = latency.sentSequence();
         }
@@ -778,6 +787,7 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void serverJoinGame(long nanos, int entityId) {
+        respawns++;
         selfEntityId = entityId;
         // handleJoinGame makes a new PlayerControllerMP (currentPlayerItem 0), but traces and late registrations see a
         // join written mid-session: the controller's slot is unknown until the next C09.

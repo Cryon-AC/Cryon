@@ -167,6 +167,9 @@ public final class MovementPredictor {
     private int sinceVelocity = Integer.MAX_VALUE;
     private boolean knockbackFound;
     private boolean knockbackIgnored;
+    // SprintA: the last tick moved at sprint speed with keys 1.8.9 stops sprinting for.
+    private boolean omniSprint;
+    private double sprintOffset;
     private double knockbackH;
     private double knockbackV;
     private int knockbackTick;
@@ -309,6 +312,17 @@ public final class MovementPredictor {
             // Only the floor stopped the fall, on flat open ground: every start within the slack lands on the same
             // floor, which only clips (a step, a wall or an edge would turn a small difference into a large one).
             judged = true;
+        }
+        omniSprint = false;
+        if (judged && strict && t.exact && t.sprinting && !t.speedEither && !t.sneaking && FORWARD[bestKeys] != 1
+                && bestScore <= tolerance) {
+            // SprintA: EntityPlayerSP.onLivingUpdate stops the sprint before the move when moveForward < 0.8, so a
+            // tick moved while sprinting had the forward key down. Only when no forward input explains it as well.
+            double forward = forwardSprint(w, t, mayJump);
+            if (forward > tolerance) {
+                omniSprint = true;
+                sprintOffset = forward;
+            }
         }
         if (t.exact) {
             double dx = t.x - best.x;
@@ -500,6 +514,41 @@ public final class MovementPredictor {
         }
         }
         return false;
+    }
+
+    /** Keys with the forward key down (forward alone, forward and a strafe key). */
+    private static final int[] FORWARD_KEYS = {1, 2, 3};
+
+    /**
+     * SprintA: the closest any input with the forward key down ends to the sent position, from {@link #start} as the
+     * chosen tick left it (its on-ground, Depth Strider and dug blocks). Every other input is tried as in
+     * {@link #search}. Runs only on a sprinting tick whose chosen keys had no forward key (never for legit play).
+     */
+    private double forwardSprint(BlockStates w, Tick t, boolean mayJump) {
+        double min = Double.MAX_VALUE;
+        for (int v = 0; v <= 1; v++) {
+            boolean vel = v == 1;
+            if (vel ? t.velocity == 0 : t.velocity == 2) {
+                continue;
+            }
+            for (int k = 0; k <= Math.min(t.attacks, MAX_SLOWDOWNS); k++) {
+                for (int m = 0; m <= 1; m++) {
+                    for (int u = 0; u <= (t.itemUse == 2 ? 1 : 0); u++) {
+                        boolean item = t.itemUse == 2 ? u == 0 : t.itemUse == 1;
+                        for (int j = 0; j <= (mayJump ? 1 : 0); j++) {
+                            for (int keys : FORWARD_KEYS) {
+                                run(w, t, trial, vel, k, m == 0, true, item, j == 1, keys);
+                                double dx = t.x - trial.x;
+                                double dy = t.y - trial.y;
+                                double dz = t.z - trial.z;
+                                min = Math.min(min, Math.sqrt(dx * dx + dy * dy + dz * dz));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return min;
     }
 
     /** A liquid in or right around the box: the next tick may start in it. */
@@ -902,6 +951,19 @@ public final class MovementPredictor {
 
     public double predictedZ() {
         return predictedZ;
+    }
+
+    /**
+     * SprintA: the last tick (strict, within the tolerance) was sprinting, and no input with the forward key down ends
+     * within the tolerance of the sent position (sprinting sideways or backwards: OmniSprint).
+     */
+    public boolean omniSprint() {
+        return omniSprint;
+    }
+
+    /** With {@link #omniSprint}: how far the closest input with the forward key down ends from the sent position. */
+    public double sprintOffset() {
+        return sprintOffset;
     }
 
     /** The chosen keys: forward (-1..1). */
