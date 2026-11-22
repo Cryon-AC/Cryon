@@ -35,6 +35,10 @@ public final class PlayerContext implements ConnectionEvents {
 
     private static final int MAX_PENDING_ATTACKS = 16;
     private static final int TELEPORT_CAPACITY = 16;
+    private static final int TELEPORT_ROTATIONS = 4;
+    /** {@code S08} relative flags of yaw and pitch (1.8: Y_ROT 0x08, X_ROT 0x10). */
+    public static final int RELATIVE_YAW = 0x08;
+    public static final int RELATIVE_PITCH = 0x10;
     private static final int ROTATION_CAPACITY = 16;
     /** X, Y and Z bits of the S08 relative-flags field. */
     private static final int RELATIVE_POSITION_FLAGS = 0x07;
@@ -76,6 +80,7 @@ public final class PlayerContext implements ConnectionEvents {
     private final CopyOnWriteArrayList<FishListener> fishListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<WindowListener> windowListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<HealthListener> healthListeners = new CopyOnWriteArrayList<>();
+    private final CopyOnWriteArrayList<TeleportAnswerListener> teleportAnswerListeners = new CopyOnWriteArrayList<>();
 
     // Attacks waiting for the end of their tick, with their packet order facts.
     private final int[] pendingTargets = new int[MAX_PENDING_ATTACKS];
@@ -126,6 +131,12 @@ public final class PlayerContext implements ConnectionEvents {
     private final double[] teleportZ = new double[TELEPORT_CAPACITY];
     // Further identical teleports (same position, no transaction between) folded into an entry; each gets an answer.
     private final int[] teleportRepeats = new int[TELEPORT_CAPACITY];
+    // The rotations an S08 (and its merged repeats) set: up to TELEPORT_ROTATIONS distinct ones, -1 when more or when
+    // the repeats' relative flags differ. Flags are the S08's relative rotation bits.
+    private final float[] teleportYaws = new float[TELEPORT_CAPACITY * TELEPORT_ROTATIONS];
+    private final float[] teleportPitches = new float[TELEPORT_CAPACITY * TELEPORT_ROTATIONS];
+    private final int[] teleportRotations = new int[TELEPORT_CAPACITY];
+    private final int[] teleportRotationFlags = new int[TELEPORT_CAPACITY];
     private int teleportCount;
 
     private long unansweredTeleports;
@@ -394,6 +405,20 @@ public final class PlayerContext implements ConnectionEvents {
         healthListeners.add(listener);
     }
 
+    /**
+     * Receives every {@code C06} that answers an {@code S08} on the network thread, before the teleport leaves the
+     * queue. {@code judged}: the S08 set at least one axis absolutely and its rotations are known; {@code matched}: the
+     * answer carries one of them (1.8.9 answers from the packet handler with exactly the rotation it just set).
+     */
+    public interface TeleportAnswerListener {
+        void onTeleportAnswer(PlayerContext player, long nanos, boolean judged, boolean matched, float yaw, float pitch,
+                              float expectedYaw, float expectedPitch, int relativeFlags);
+    }
+
+    public void addTeleportAnswerListener(TeleportAnswerListener listener) {
+        teleportAnswerListeners.add(listener);
+    }
+
     @Override
     public void serverHealth(long nanos, float health, int food) {
         for (HealthListener listener : healthListeners) {
@@ -426,6 +451,7 @@ public final class PlayerContext implements ConnectionEvents {
             if (latency.ackedSequence() >= teleportSeqs[0]
                     && x == teleportX[0] && y == teleportY[0] && z == teleportZ[0]) {
                 teleportAnswer = true;
+                answerRotation(nanos, yaw, pitch);
                 if (teleportRepeats[0] > 0) {
                     teleportRepeats[0]--;
                 } else {
@@ -726,12 +752,16 @@ public final class PlayerContext implements ConnectionEvents {
             // A plugin that keeps setting the player back can send dozens in one burst (a player stuck in a block);
             // the client answers every one, and none of those answers may count as a tick.
             teleportRepeats[last]++;
+            addTeleportRotation(last, yaw, pitch, relativeFlags);
             return;
         }
         if (teleportCount == TELEPORT_CAPACITY) {
             removeFirstTeleport();
         }
         teleportRepeats[teleportCount] = 0;
+        teleportRotations[teleportCount] = 0;
+        teleportRotationFlags[teleportCount] = relativeFlags & (RELATIVE_YAW | RELATIVE_PITCH);
+        addTeleportRotation(teleportCount, yaw, pitch, relativeFlags);
         teleportSeqs[teleportCount] = latency.sentSequence();
         teleportX[teleportCount] = x;
         teleportY[teleportCount] = y;
@@ -1006,7 +1036,63 @@ public final class PlayerContext implements ConnectionEvents {
         System.arraycopy(teleportY, 1, teleportY, 0, teleportCount - 1);
         System.arraycopy(teleportZ, 1, teleportZ, 0, teleportCount - 1);
         System.arraycopy(teleportRepeats, 1, teleportRepeats, 0, teleportCount - 1);
+        System.arraycopy(teleportRotations, 1, teleportRotations, 0, teleportCount - 1);
+        System.arraycopy(teleportRotationFlags, 1, teleportRotationFlags, 0, teleportCount - 1);
+        System.arraycopy(teleportYaws, TELEPORT_ROTATIONS, teleportYaws, 0, (teleportCount - 1) * TELEPORT_ROTATIONS);
+        System.arraycopy(teleportPitches, TELEPORT_ROTATIONS, teleportPitches, 0,
+                (teleportCount - 1) * TELEPORT_ROTATIONS);
         teleportCount--;
+    }
+
+    /**
+     * Records the rotation the client will hold after this S08: {@code Entity.setPositionAndRotation} stores
+     * {@code yaw % 360} and {@code pitch % 360} (absolute axes; a relative axis adds the client's own rotation, which
+     * the server cannot know to the bit).
+     */
+    private void addTeleportRotation(int index, float yaw, float pitch, int relativeFlags) {
+        int n = teleportRotations[index];
+        if (n < 0) {
+            return;
+        }
+        if ((relativeFlags & (RELATIVE_YAW | RELATIVE_PITCH)) != teleportRotationFlags[index]) {
+            teleportRotations[index] = -1;
+            return;
+        }
+        float y = yaw % 360.0F;
+        float p = pitch % 360.0F;
+        int base = index * TELEPORT_ROTATIONS;
+        for (int i = 0; i < n; i++) {
+            if (teleportYaws[base + i] == y && teleportPitches[base + i] == p) {
+                return;
+            }
+        }
+        if (n == TELEPORT_ROTATIONS) {
+            teleportRotations[index] = -1;
+            return;
+        }
+        teleportYaws[base + n] = y;
+        teleportPitches[base + n] = p;
+        teleportRotations[index] = n + 1;
+    }
+
+    /** The first pending teleport is answered with this rotation: tells the listeners whether it is one it set. */
+    private void answerRotation(long nanos, float yaw, float pitch) {
+        if (teleportAnswerListeners.isEmpty()) {
+            return;
+        }
+        int n = teleportRotations[0];
+        int flags = teleportRotationFlags[0];
+        boolean judged = n > 0 && flags != (RELATIVE_YAW | RELATIVE_PITCH);
+        boolean matched = !judged;
+        for (int i = 0; i < n && !matched; i++) {
+            matched = ((flags & RELATIVE_YAW) != 0 || teleportYaws[i] == yaw)
+                    && ((flags & RELATIVE_PITCH) != 0 || teleportPitches[i] == pitch);
+        }
+        float expectedYaw = n > 0 ? teleportYaws[0] : Float.NaN;
+        float expectedPitch = n > 0 ? teleportPitches[0] : Float.NaN;
+        for (TeleportAnswerListener listener : teleportAnswerListeners) {
+            listener.onTeleportAnswer(this, nanos, judged, matched, yaw, pitch, expectedYaw, expectedPitch, flags);
+        }
     }
 
     // ---- accessors ---------------------------------------------------------------------------------------------

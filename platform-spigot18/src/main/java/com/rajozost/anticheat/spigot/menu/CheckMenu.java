@@ -1468,6 +1468,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.AIM_D, "6 af de sidste 20 kamp-drej var præcis det samme tal.");
         CHECK_TEXT.put(CheckType.AIM_E, "Pitch sigtede på samme højde på målet ved skiftende afstand, 3 gange på 10 s.");
         CHECK_TEXT.put(CheckType.BADPACKETS_I, "Slap et item (C07), den ikke brugte (falsk unblock, NoSlow-spam).");
+        CHECK_TEXT.put(CheckType.BADPACKETS_J, "Svarede på en teleport med sin egen rotation i stedet for serverens (NoRotate).");
         CHECK_TEXT.put(CheckType.CRASHER_A, "Flere pakker end en klient kan sende (pakke-flood).");
         CHECK_TEXT.put(CheckType.CRASHER_B, "Vindues-klik med mode, knap eller slot, 1.8.9 aldrig sender.");
         CHECK_TEXT.put(CheckType.CRASHER_C, "Spam med bøger, skilte eller plugin-beskeder, eller en bog over grænserne.");

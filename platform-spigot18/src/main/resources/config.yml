@@ -1093,6 +1093,17 @@ checks:
     mitigate: true
     ban-vl: 0
     ban-weight: 0
+  # BadPacketsJ: a teleport (S08) answered with another rotation than the one it set. 1.8.9 answers at once with exactly
+  # the server's yaw and pitch; NoRotate keeps its own camera. Exact. Alerts only.
+  BadPacketsJ:  # answered a teleport with its own rotation (NoRotate)
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: true
+    ban-vl: 0
+    ban-weight: 0
   # WTapA: 7 of the last 10 sprint resets after a hit stopped within a tick and started again the next tick.
   WTapA:  # sprint resets after hits too fast and regular for a hand
     enabled: true

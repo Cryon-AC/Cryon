@@ -28,6 +28,18 @@ class BadPacketsChecksTest {
         player.addTickListener(checks);
         player.addFlagListener(checks);
         player.addItemUseListener(checks);
+        player.addTeleportAnswerListener(checks);
+    }
+
+    /** A teleport after transaction {@code id}, which the client then answers (so it has processed the teleport). */
+    private void teleport(int id, double x, float yaw, float pitch, int flags) {
+        player.serverTransaction(id * -50L * MS, 0, (short) id, false);
+        player.serverPlayerPosLook(id * -50L * MS, x, 70, 5, yaw, pitch, flags);
+    }
+
+    private void teleportAnswer(int id, double x, float yaw, float pitch) {
+        answer(id);
+        player.clientFlying(id * -50L * MS + 40 * MS, true, x, 70, 5, true, yaw, pitch, false);
     }
 
     private void send(int from, int to) {
@@ -341,5 +353,48 @@ class BadPacketsChecksTest {
         player.clientDigging(1, ConnectionEvents.DIG_RELEASE_USE_ITEM);
         assertEquals(0, checks.failures(CheckType.BADPACKETS_I));
         assertEquals(0, checks.judgedReleases());
+    }
+
+    @Test
+    void teleportAnsweredWithTheServerRotationPasses() {
+        teleport(-1, 5, 400.0F, -30.0F, 0);
+        teleportAnswer(-1, 5, 40.0F, -30.0F); // setPositionAndRotation stores yaw % 360
+        assertEquals(1, checks.judgedTeleports());
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_J));
+    }
+
+    @Test
+    void noRotateFailsJ() {
+        teleport(-1, 5, 90.0F, 10.0F, 0);
+        teleportAnswer(-1, 5, 12.5F, 10.0F);
+        teleport(-2, 6, 90.0F, 10.0F, 0);
+        teleportAnswer(-2, 6, 12.5F, 3.0F);
+        assertEquals(2, checks.failures(CheckType.BADPACKETS_J));
+        assertTrue(violations.get(violations.size() - 1).confirmed);
+    }
+
+    @Test
+    void relativeAxesAreNotJudged() {
+        teleport(-1, 5, 0.0F, 0.0F, PlayerContext.RELATIVE_YAW | PlayerContext.RELATIVE_PITCH);
+        teleportAnswer(-1, 5, 33.0F, 12.0F);
+        assertEquals(0, checks.judgedTeleports());
+        teleport(-2, 6, 0.0F, 20.0F, PlayerContext.RELATIVE_YAW);
+        teleportAnswer(-2, 6, 33.0F, 20.0F); // yaw relative, pitch absolute and right
+        assertEquals(1, checks.judgedTeleports());
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_J));
+    }
+
+    @Test
+    void repeatedTeleportsAcceptAnyOfTheirRotations() {
+        // Two S08 to one position before any answer (a plugin setting back twice): both answers may come in either
+        // rotation the client held when it processed each.
+        player.serverTransaction(50L * MS, 0, (short) -1, false);
+        player.serverPlayerPosLook(50L * MS, 5, 70, 5, 7.5F, 3.0F, 0);
+        player.serverPlayerPosLook(51L * MS, 5, 70, 5, 9.25F, 3.0F, 0);
+        answer(-1);
+        player.clientFlying(100L * MS, true, 5, 70, 5, true, 7.5F, 3.0F, false);
+        player.clientFlying(101L * MS, true, 5, 70, 5, true, 9.25F, 3.0F, false);
+        assertEquals(2, checks.judgedTeleports());
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_J));
     }
 }

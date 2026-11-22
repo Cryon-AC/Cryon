@@ -358,6 +358,7 @@ class CorpusTest {
             ctx.addTickListener(badPackets);
             ctx.addFlagListener(badPackets);
             ctx.addItemUseListener(badPackets);
+            ctx.addTeleportAnswerListener(badPackets);
             ctx.addFishListener(autoFish);
             ctx.addTransactionListener(autoFish);
             ctx.addTickListener(autoFish);
@@ -576,6 +577,7 @@ class CorpusTest {
         }
         // No trace dropped or made up transaction answers, and the order is exact.
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_A), "BadPacketsA failed a trace");
+        assertEquals(0, badPackets.failures(CheckType.BADPACKETS_J), "BadPacketsJ failed a trace");
         // Exact client rules no corpus trace breaks (no AutoBlock, Freecam or packet-repeating cheat recorded).
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_C), "BadPacketsC failed a trace");
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_D), "BadPacketsD failed a trace");

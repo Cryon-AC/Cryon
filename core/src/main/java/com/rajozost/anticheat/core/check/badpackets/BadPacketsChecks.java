@@ -68,11 +68,16 @@ import java.util.function.Supplier;
  * client releases only from {@code PlayerControllerMP.onStoppedUsingItem}, which runs only while {@code isUsingItem()},
  * and only {@code sendUseItem} starts a use, right after it sends the {@code C08}. Exact. Catches auras that send an
  * unblock before every hit without blocking, and NoSlow modes that spam releases.
+ * <p><b>BadPacketsJ</b>, a teleport answer with a rotation the teleport did not set: {@code handlePlayerPosLook} sets
+ * {@code yaw % 360} and {@code pitch % 360} (a relative axis adds the client's own) and answers at once with a
+ * {@code C06} carrying exactly that rotation. NoRotate keeps the client's camera and answers with it. Exact; an axis
+ * the S08 sets relatively is not judged, and repeated S08s at one position before an answer accept any of their
+ * rotations.
  * <p>Each failure adds 2 (threshold 2.5: the second one within 10 judged packets is confirmed). O(1) per answer and per
  * tick (the round-trip scan only runs once the age is already over the limit); allocates only when it reports.
  */
 public final class BadPacketsChecks implements PlayerContext.TransactionListener, PlayerContext.TickListener,
-        PlayerContext.FlagListener, PlayerContext.ItemUseListener {
+        PlayerContext.FlagListener, PlayerContext.ItemUseListener, PlayerContext.TeleportAnswerListener {
 
     /** BadPacketsE: {@code positionUpdateTicks >= 20} sends a position, so at most 20 ticks in a row omit it. */
     static final int MAX_NO_POSITION_TICKS = 21;
@@ -85,9 +90,10 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     private static final int G = 6;
     private static final int H = 7;
     private static final int I = 8;
+    private static final int J = 9;
     private static final CheckType[] TYPES = {CheckType.BADPACKETS_A, CheckType.BADPACKETS_B,
         CheckType.BADPACKETS_C, CheckType.BADPACKETS_D, CheckType.BADPACKETS_E, CheckType.BADPACKETS_F,
-        CheckType.BADPACKETS_G, CheckType.BADPACKETS_H, CheckType.BADPACKETS_I};
+        CheckType.BADPACKETS_G, CheckType.BADPACKETS_H, CheckType.BADPACKETS_I, CheckType.BADPACKETS_J};
     private static final int USE_UNKNOWN = 0;
     private static final int USE_SENT = 1;
     private static final int USE_RELEASED = 2;
@@ -141,6 +147,7 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     // I: whether a C08 item use came since the last C07 release (unknown until the first of either).
     private int useState = USE_UNKNOWN;
     private long judgedReleases;
+    private long judgedTeleports;
 
     private long lastTick = Long.MIN_VALUE;
     /** Arrival of the first tick after the last gap over {@link #SMOOTH_GAP_MS}. */
@@ -436,6 +443,26 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     /** I: item releases judged (a release or use seen before them). */
     public long judgedReleases() {
         return judgedReleases;
+    }
+
+    @Override
+    public void onTeleportAnswer(PlayerContext player, long nanos, boolean judged, boolean matched, float yaw,
+                                 float pitch, float expectedYaw, float expectedPitch, int relativeFlags) {
+        if (!judged) {
+            return;
+        }
+        judgedTeleports++;
+        if (matched) {
+            pass(J);
+        } else {
+            judge(player, J, String.format("answered a teleport to yaw %.2f pitch %.2f with yaw %.2f pitch %.2f",
+                    expectedYaw, expectedPitch, yaw, pitch));
+        }
+    }
+
+    /** J: teleport answers judged (the teleport set yaw or pitch absolutely). */
+    public long judgedTeleports() {
+        return judgedTeleports;
     }
 
     /** Transaction answers in order. */

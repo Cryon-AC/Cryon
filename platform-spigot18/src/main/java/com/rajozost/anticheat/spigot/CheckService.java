@@ -245,7 +245,8 @@ public final class CheckService implements ViolationSink {
      * live-tested); FastEat, FastBow and Regen name TimerA failures during a use or heal (TimerA itself bans);
      * InventoryWalkB is new and exact, not live-tested; PingSpoofC needs the proxy plugin and a live test;
      * Tower is new (no tower traces); VelocityD is new (simulated anti-knockback only, not live-tested); KillAuraG,
-     * BadPacketsI and Crasher are new (no cheat traces, not live-tested).
+     * BadPacketsI and Crasher are new (no cheat traces, not live-tested); BadPacketsJ is new and exact (no NoRotate
+     * trace yet).
      */
     private static final Set<CheckType> NO_BAN = EnumSet.of(CheckType.FASTPLACE_A, CheckType.FASTPLACE_C, CheckType.SCAFFOLD_A,
             CheckType.SCAFFOLD_B, CheckType.SCAFFOLD_C, CheckType.BLINK_D, CheckType.BLINK_E, CheckType.BLINK_F, CheckType.BLINK_G, CheckType.FAKELAG_C,
@@ -259,7 +260,7 @@ public final class CheckService implements ViolationSink {
             CheckType.AUTOPOT_A, CheckType.AUTOPOT_B, CheckType.REFILL_A, CheckType.REFILL_B,
             CheckType.FASTEAT_A, CheckType.FASTBOW_A, CheckType.REGEN_A, CheckType.TOWER_A, CheckType.TICKBASE_A,
             CheckType.VELOCITY_D, CheckType.KILLAURA_G, CheckType.AIM_A, CheckType.AIM_B, CheckType.AIM_C, CheckType.AIM_D,
-            CheckType.AIM_E, CheckType.BADPACKETS_I, CheckType.CRASHER_A, CheckType.CRASHER_B,
+            CheckType.AIM_E, CheckType.BADPACKETS_I, CheckType.BADPACKETS_J, CheckType.CRASHER_A, CheckType.CRASHER_B,
             CheckType.CRASHER_C, CheckType.CRASHER_D);
 
     void load() {
@@ -1087,6 +1088,7 @@ public final class CheckService implements ViolationSink {
         session.context().addTickListener(badPackets);
         session.context().addFlagListener(badPackets);
         session.context().addItemUseListener(badPackets);
+        session.context().addTeleportAnswerListener(badPackets);
         // Reaction from a heard bite on the own hook to the reel-in; O(1) per event.
         AutoFishChecks autoFish = new AutoFishChecks(this::config, sink);
         session.setAutoFishChecks(autoFish);

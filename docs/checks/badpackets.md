@@ -151,3 +151,23 @@ Measured: all uploaded traces and the corpus, 2,157 releases judged, **0 failure
 second release and the mid-session start. No cheat trace yet. A failure weighs 2, the second is confirmed. Alerts only,
 ban-vl 0.
 
+## BadPacketsJ: NoRotate (2026-11-22)
+
+`NetHandlerPlayClient.handlePlayerPosLook` sets the position and rotation from the `S08` with
+`Entity.setPositionAndRotation`, which stores `yaw % 360` and `pitch % 360` (a relative axis adds the client's own
+rotation), and answers at once with a `C06` carrying exactly that rotation. NoRotate keeps the client's camera and
+answers with its own yaw and pitch, so the answer differs from the server's to the bit.
+
+- Judged: every teleport answer (`PlayerContext` matches it to the `S08` by its exact position, after the client
+  acknowledged the transaction written before the teleport) whose `S08` set yaw or pitch absolutely. A relative axis
+  is not judged: the client's rotation at that moment is not known to the bit.
+- Repeated `S08`s to one position before an answer (a plugin setting back in a burst) are merged; their answers may
+  carry any of up to 4 distinct rotations, and more than 4 or mixed relative flags leave the teleport unjudged.
+- Exact, margin 0. Each failure adds 2 (threshold 2.5): the second within a few judged teleports is confirmed.
+  Alerts only, ban-vl 0.
+
+Corpus: 50 teleports in all 144 traces (all absolute), 50 answers with the server's rotation, 0 failures. The two
+`S08`s the Drip timer trace got 0.2 ms apart at one position, with different yaws, are answered in order with each
+yaw. No NoRotate trace yet: wanted is Vape/Drip/Slinky "NoRotate"/"No rotate set" on, then get set back (fly up or run
+into a setback) a few times.
+

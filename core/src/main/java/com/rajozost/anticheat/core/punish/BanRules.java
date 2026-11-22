@@ -156,6 +156,7 @@ public final class BanRules {
             case TICKBASE_A:
             case KILLAURA_G:
             case BADPACKETS_I:
+            case BADPACKETS_J:
             case CRASHER_A:
             case CRASHER_B:
             case CRASHER_C:
