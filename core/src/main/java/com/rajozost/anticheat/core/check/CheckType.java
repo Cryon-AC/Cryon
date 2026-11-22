@@ -252,6 +252,8 @@ public enum CheckType {
     BADPACKETS_K("BadPackets", "K", "sent an action after its tick's movement packet (post)"),
     /** Position sent without moving 0.03 before the 20-tick heartbeat (NoFall/GroundSpoof resends, packet offsets). */
     BADPACKETS_L("BadPackets", "L", "sent a position it had not moved far enough to send"),
+    /** Teleport (S08) never answered although a later transaction was (AntiSetback/NoTeleport). */
+    BADPACKETS_M("BadPackets", "M", "ignored a teleport (AntiSetback)"),
     /** Horse jump stronger than the held jump key charged, or sent without releasing it (HorseJump). */
     HORSEJUMP_A("HorseJump", "A", "jumped a horse with more power than the jump key charged"),
     /** Respawn before the death screen's buttons work (AutoRespawn). */

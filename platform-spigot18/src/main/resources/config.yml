@@ -1167,6 +1167,18 @@ checks:
     mitigate: false
     ban-vl: 0
     ban-weight: 0
+  # BadPacketsM: a teleport (S08) the client never answered, proven by its answer to a transaction written after it.
+  # The 1.8.9 client answers every S08 at once with a C06 at the new position. AntiSetback/NoTeleport and disablers
+  # that cancel S08. Exact: 0 of 52 teleports in all traces. `margin` is unused. Alerts only.
+  BadPacketsM:  # ignored a teleport (AntiSetback)
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.25
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
   # WTapA: 7 of the last 10 sprint resets after a hit stopped within a tick and started again the next tick.
   WTapA:  # sprint resets after hits too fast and regular for a hand
     enabled: true

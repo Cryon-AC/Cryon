@@ -394,6 +394,22 @@ class BadPacketsChecksTest {
     }
 
     @Test
+    void ignoredTeleportFailsM() {
+        teleport(-1, 5, 90.0F, 10.0F, 0);
+        teleportAnswer(-1, 5, 90.0F, 10.0F); // answered: passes
+        teleport(-2, 6, 90.0F, 10.0F, 0);
+        player.serverTransaction(-110 * MS, 0, (short) -3, false); // written after the second S08
+        answer(-2);
+        answer(-3); // the client processed the S08 but never sent its C06
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_M));
+        player.clientFlying(-100 * MS, true, 1, 70, 5, true, 12.0F, 10.0F, true);
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_M));
+        assertEquals(1, player.unansweredTeleports());
+        player.clientFlying(-50 * MS, true, 2, 70, 5, true, 13.0F, 10.0F, true);
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_M), "one failure per ignored teleport");
+    }
+
+    @Test
     void noRotateFailsJ() {
         teleport(-1, 5, 90.0F, 10.0F, 0);
         teleportAnswer(-1, 5, 12.5F, 10.0F);

@@ -228,3 +228,24 @@ judged positions, 0 failures. 3,496 of them were heartbeats (moved 0.03 or less,
 1,823 moved just over 0.03 (squared distance between 9.0E-4 and 1.5E-3), so both sides of the rule occur in legit
 play and hold exactly. No cheat trace has a packet NoFall or packet Criticals mode yet. Wanted: `cheat-nofall-<client>`
 (NoFall in packet/spoof mode, jump from 10 blocks 5 times) and `cheat-criticals-packet-<client>`.
+
+## BadPacketsM: ignored teleport (2026-11-22)
+
+`NetHandlerPlayClient.handlePlayerPosLook` applies every `S08` and answers it at once with a `C06` at the new
+position, from the packet handler, before it handles the next packet. So once the client answers a transaction
+written after an `S08` and has not answered the `S08`, it dropped the teleport. `PlayerContext` already removed such
+teleports from its queue and counted them (`unansweredTeleports`); BadPacketsM now judges each one on the next
+tick-ending flying packet.
+
+Cheats: AntiSetback/NoTeleport, disablers that cancel `S08`, and Phase or Fly modes that keep moving after a setback.
+Our setbacks (and every check that waits for a teleport answer) rely on the client taking the teleport, so this also
+protects mitigation.
+
+- Exact, margin unused. One failure per ignored teleport; each adds 2 (threshold 2.5). A matched answer decays the
+  buffer. Alerts only, ban-vl 0.
+- An answer is matched by position, the same way the other teleport-based checks match it. If the matching ever misses a
+  real answer, this check fails it: the corpus shows no such miss.
+
+Measured on all corpus traces and the 146 project traces: 52 teleports answered, 0 ignored. Wanted: `legit-teleport`
+(`/tp` and `/spawn` 10 times, also with Clumsy lag) and a trace with an AntiSetback/NoTeleport module, if a client has
+one.

@@ -88,6 +88,11 @@ import java.util.function.Supplier;
  * next to attacks; this one judges every tick. A teleport answer does not change the client's last sent position, but
  * the history restarts on a teleport or respawn tick (a respawn makes a new player that reports from 0, 0, 0) and while
  * riding. Exact.
+ * <p><b>BadPacketsM</b>, a teleport the client ignored: {@code handlePlayerPosLook} applies every {@code S08} and
+ * answers it at once with a {@code C06} at the new position, before it reads the next packet. So once the client
+ * answers a transaction written after an {@code S08} without having answered the {@code S08}, it dropped it
+ * (AntiSetback/NoTeleport, disablers that cancel {@code S08}, Phase modes that keep moving). Setbacks rely on the
+ * client taking the teleport. Exact; judged on the next tick-ending flying packet, one failure per ignored teleport.
  * <p>Each failure adds 2 (threshold 2.5: the second one within 10 judged packets is confirmed). O(1) per answer and per
  * tick (the round-trip scan only runs once the age is already over the limit); allocates only when it reports.
  */
@@ -108,6 +113,7 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     private static final int J = 9;
     private static final int K = 10;
     private static final int L = 11;
+    private static final int M = 12;
     /** BadPacketsL: {@code positionUpdateTicks >= 20} sends the position even when it did not move. */
     static final int FORCED_POSITION_TICKS = 20;
     /** BadPacketsL: {@code onUpdateWalkingPlayer} sends a position that moved more than this squared distance. */
@@ -117,7 +123,7 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     private static final CheckType[] TYPES = {CheckType.BADPACKETS_A, CheckType.BADPACKETS_B,
         CheckType.BADPACKETS_C, CheckType.BADPACKETS_D, CheckType.BADPACKETS_E, CheckType.BADPACKETS_F,
         CheckType.BADPACKETS_G, CheckType.BADPACKETS_H, CheckType.BADPACKETS_I, CheckType.BADPACKETS_J,
-        CheckType.BADPACKETS_K, CheckType.BADPACKETS_L};
+        CheckType.BADPACKETS_K, CheckType.BADPACKETS_L, CheckType.BADPACKETS_M};
     private static final int USE_UNKNOWN = 0;
     private static final int USE_SENT = 1;
     private static final int USE_RELEASED = 2;
@@ -156,6 +162,8 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     private double sentZ;
     private int ticksSinceSent;
     private long judgedPositions;
+    /** M: {@link PlayerContext#unansweredTeleports()} already judged. */
+    private long seenUnansweredTeleports;
     /** Own attacks of this tick, judged once the tick shows where the camera was. */
     private int selfAttacks;
     /** BadPacketsF: sprint and sneak actions since the last tick-ending flying packet. */
@@ -264,6 +272,13 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
         judgePackets(player);
+        long ignored = player.unansweredTeleports() - seenUnansweredTeleports;
+        if (ignored > 0) {
+            seenUnansweredTeleports += ignored;
+            for (long i = 0; i < ignored; i++) {
+                judge(player, M, "ignored a teleport (answered a later transaction without answering the S08)");
+            }
+        }
         if (lastTick == Long.MIN_VALUE || nanos - lastTick > SMOOTH_GAP_MS * MS) {
             smoothSince = nanos;
         }
@@ -524,6 +539,7 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     @Override
     public void onTeleportAnswer(PlayerContext player, long nanos, boolean judged, boolean matched, float yaw,
                                  float pitch, float expectedYaw, float expectedPitch, int relativeFlags) {
+        pass(M);
         if (!judged) {
             return;
         }
