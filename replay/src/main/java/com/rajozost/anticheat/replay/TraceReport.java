@@ -160,7 +160,7 @@ public final class TraceReport {
             StringBuilder line = new StringBuilder("checks (default settings) over " + checks.evaluatedAttacks()
                     + " evaluated attacks:");
             for (CheckType t : CheckType.values()) {
-                if (t.family().equals("Timer") || t.family().equals("KillAura") || AutoClickerChecks.judges(t)
+                if (t.family().equals("Timer") || KillAuraChecks.judges(t) || AutoClickerChecks.judges(t)
                         || KnockbackDelayChecks.judges(t) || KnockbackDisplaceChecks.judges(t)
                         || FastBreakChecks.judges(t) || t.family().equals("Wall")
                         || CriticalsChecks.judges(t) || InteractChecks.judges(t)) {

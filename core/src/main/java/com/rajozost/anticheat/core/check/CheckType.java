@@ -240,7 +240,17 @@ public enum CheckType {
     /** Book, sign or plugin message spam, or a book beyond the 1.8.9 editor's limits. */
     CRASHER_C("Crasher", "C", "book, sign or plugin message spam or oversized book"),
     /** Position or rotation that is not a finite number or lies outside the world. */
-    CRASHER_D("Crasher", "D", "position or rotation not a number or outside the world");
+    CRASHER_D("Crasher", "D", "position or rotation not a number or outside the world"),
+    /** Aim heuristic: combat yaw turns with a constant non-zero acceleration (linear easing), 4 ticks in a row. */
+    AIM_A("Aim", "A", "aim turned with constant acceleration"),
+    /** Aim heuristic: combat yaw turns that shrink or grow by the same factor (exponential easing), 4 in a row. */
+    AIM_B("Aim", "B", "aim eased by a constant factor"),
+    /** Aim heuristic: yaw follows the attacked player's angle within 0.05 degrees, 4 ticks in a row. */
+    AIM_C("Aim", "C", "aim tracked the target exactly"),
+    /** Aim heuristic: 6 of 20 combat yaw turns are the exact same float. */
+    AIM_D("Aim", "D", "repeated identical aim turns"),
+    /** Aim heuristic: pitch aims at the same height on the target at changing distances, 3 times in 200 ticks. */
+    AIM_E("Aim", "E", "aim locked to one height on the target");
 
     private final String family;
     private final String letter;

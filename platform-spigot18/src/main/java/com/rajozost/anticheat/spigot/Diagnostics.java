@@ -762,7 +762,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         }
         StringBuilder line = new StringBuilder(" " + combat.evaluatedAttacks() + " attacks checked:");
         for (CheckType type : CheckType.values()) {
-            if (type.family().equals("Timer") || type.family().equals("KillAura") || LagChecks.judges(type)
+            if (type.family().equals("Timer") || KillAuraChecks.judges(type) || LagChecks.judges(type)
                     || AutoClickerChecks.judges(type) || InventoryChecks.judges(type)
                     || KeepSprintChecks.judges(type) || NoSlowChecks.judges(type) || KnockbackDelayChecks.judges(type)
                     || KnockbackDisplaceChecks.judges(type) || FastBreakChecks.judges(type)

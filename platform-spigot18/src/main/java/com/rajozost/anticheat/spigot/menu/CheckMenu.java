@@ -197,6 +197,7 @@ public final class CheckMenu implements Listener {
                     new Tile("Reach", Material.DIAMOND_SWORD, 0, null),
                     new Tile("Hitbox", Material.ARROW, 0, null),
                     new Tile("KillAura", Material.BLAZE_ROD, 0, null),
+                    new Tile("Aim", Material.EYE_OF_ENDER, 0, null),
                     new Tile("Wall", Material.BRICK, 0, null),
                     new Tile("Criticals", Material.NETHER_STAR, 0, null),
                     new Tile("AutoClicker", Material.GOLD_SWORD, 0, null),
@@ -1292,6 +1293,7 @@ public final class CheckMenu implements Listener {
     static {
         FAMILY_TEXT.put("Reach", "Slag længere væk end vanilla-reach på 3 blokke.");
         FAMILY_TEXT.put("Hitbox", "Slag der kun rammer, hvis målets hitbox er gjort større.");
+        FAMILY_TEXT.put("Aim", "Sigte-mønstre fra aimbots og AimAssist: glat easing, perfekt tracking, gentagne drej.");
         FAMILY_TEXT.put("KillAura", "Angreb i en rækkefølge eller med rotationer, en rigtig klient ikke laver.");
         FAMILY_TEXT.put("Wall", "Slag gennem solide blokke eller gennem en anden spiller.");
         FAMILY_TEXT.put("Timer", "Klienten tikker hurtigere eller langsommere end 20 gange i sekundet.");
@@ -1456,6 +1458,11 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.BADPACKETS_G, "Blev ved med at sprinte, mens den blokerede med sværdet (NoSlow).");
         FAMILY_TEXT.put("Crasher", "Sender pakker, der kun findes for at lagge eller crashe serveren. Pakken droppes.");
         CHECK_TEXT.put(CheckType.KILLAURA_G, "Sigtet sprang ind på målet kun til slaget og præcist tilbage (silent aura).");
+        CHECK_TEXT.put(CheckType.AIM_A, "Sigtet drejede med konstant acceleration 4 ticks i træk (lineær easing).");
+        CHECK_TEXT.put(CheckType.AIM_B, "Hvert drej var samme brøkdel af det forrige 4 ticks i træk (eksponentiel easing).");
+        CHECK_TEXT.put(CheckType.AIM_C, "Yaw fulgte målets vinkel inden for 0,05 grader 4 ticks i træk.");
+        CHECK_TEXT.put(CheckType.AIM_D, "6 af de sidste 20 kamp-drej var præcis det samme tal.");
+        CHECK_TEXT.put(CheckType.AIM_E, "Pitch sigtede på samme højde på målet ved skiftende afstand, 3 gange på 10 s.");
         CHECK_TEXT.put(CheckType.BADPACKETS_I, "Slap et item (C07), den ikke brugte (falsk unblock, NoSlow-spam).");
         CHECK_TEXT.put(CheckType.CRASHER_A, "Flere pakker end en klient kan sende (pakke-flood).");
         CHECK_TEXT.put(CheckType.CRASHER_B, "Vindues-klik med mode, knap eller slot, 1.8.9 aldrig sender.");

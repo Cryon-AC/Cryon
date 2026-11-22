@@ -184,6 +184,8 @@ public final class CheckConfig {
      * landing window.
      */
     public static final CheckSettings KILLAURA_F_SETTINGS = new CheckSettings(true, true, 3.5D, 0.05D, 0.0D);
+    /** AimA-E: a failure weighs 2, a pass takes 0.02, so a second failure within 25 passes is confirmed. */
+    public static final CheckSettings AIM_SETTINGS = new CheckSettings(true, true, 3.5D, 0.02D, 0.0D);
     public static final CheckSettings BLOCKHIT_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.002D, 0.0D);
 
     /** NukerA: exact, a failure weighs 2 so the second Nuker tick within a few judged ticks is confirmed. */
@@ -313,6 +315,12 @@ public final class CheckConfig {
                 return BLOCKHIT_A_SETTINGS;
             case KILLAURA_F:
                 return KILLAURA_F_SETTINGS;
+            case AIM_A:
+            case AIM_B:
+            case AIM_C:
+            case AIM_D:
+            case AIM_E:
+                return AIM_SETTINGS;
             case NUKER_A:
                 return NUKER_A_SETTINGS;
             case CHESTSTEALER_A:

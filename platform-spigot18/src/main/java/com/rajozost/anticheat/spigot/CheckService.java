@@ -258,7 +258,8 @@ public final class CheckService implements ViolationSink {
             CheckType.NUKER_A, CheckType.CHESTSTEALER_A, CheckType.CHESTSTEALER_B,
             CheckType.AUTOPOT_A, CheckType.AUTOPOT_B, CheckType.REFILL_A, CheckType.REFILL_B,
             CheckType.FASTEAT_A, CheckType.FASTBOW_A, CheckType.REGEN_A, CheckType.TOWER_A, CheckType.TICKBASE_A,
-            CheckType.VELOCITY_D, CheckType.KILLAURA_G, CheckType.BADPACKETS_I, CheckType.CRASHER_A, CheckType.CRASHER_B,
+            CheckType.VELOCITY_D, CheckType.KILLAURA_G, CheckType.AIM_A, CheckType.AIM_B, CheckType.AIM_C, CheckType.AIM_D,
+            CheckType.AIM_E, CheckType.BADPACKETS_I, CheckType.CRASHER_A, CheckType.CRASHER_B,
             CheckType.CRASHER_C, CheckType.CRASHER_D);
 
     void load() {
