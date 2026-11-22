@@ -16,6 +16,7 @@ import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientCl
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientClientStatus;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientCloseWindow;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientEntityAction;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientSteerVehicle;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientHeldItemChange;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientInteractEntity;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientKeepAlive;
@@ -225,10 +226,17 @@ final class InboundBridge implements PacketListener {
                 code = ConnectionEvents.ACTION_START_SPRINTING;
             } else if (a == WrapperPlayClientEntityAction.Action.STOP_SPRINTING) {
                 code = ConnectionEvents.ACTION_STOP_SPRINTING;
+            } else if (a == WrapperPlayClientEntityAction.Action.START_JUMPING_WITH_HORSE) {
+                // 1.8 action 5, RIDING_JUMP: the jump power the client charged.
+                sink.clientRidingJump(now, action.getJumpBoost());
+                return;
             } else {
                 return;
             }
             sink.clientEntityAction(now, code);
+        } else if (type == PacketType.Play.Client.STEER_VEHICLE) {
+            WrapperPlayClientSteerVehicle steer = new WrapperPlayClientSteerVehicle(event);
+            sink.clientSteerVehicle(now, steer.getSideways(), steer.getForward(), steer.isJump(), steer.isUnmount());
         } else if (type == PacketType.Play.Client.WINDOW_CONFIRMATION) {
             WrapperPlayClientWindowConfirmation tx = new WrapperPlayClientWindowConfirmation(event);
             sink.clientTransaction(now, tx.getWindowId(), tx.getActionId(), tx.isAccepted());

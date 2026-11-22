@@ -237,6 +237,21 @@ public interface ConnectionEvents {
      * modifier (UUID halves, amount, operation 0 add / 1 multiply base / 2 multiply total). The client replaces its
      * modifiers with these (the sprint modifier included).
      */
+    /**
+     * {@code C0B EntityAction} RIDING_JUMP (1.8 action 5): {@code boost} as sent, {@code (int) (horseJumpPower * 100)}.
+     * The client sends it from {@code EntityPlayerSP.onLivingUpdate} in the tick it releases the jump key on a saddled
+     * horse.
+     */
+    default void clientRidingJump(long nanos, int boost) {
+    }
+
+    /**
+     * {@code C0C SteerVehicle}, sent every tick while riding (after the tick's {@code C05}): the strafe and forward
+     * input and this tick's jump and sneak (dismount) keys.
+     */
+    default void clientSteerVehicle(long nanos, float strafe, float forward, boolean jump, boolean unmount) {
+    }
+
     default void serverMovementSpeed(long nanos, double base, long[] uuidMost, long[] uuidLeast, double[] amounts,
                                      int[] operations) {
     }

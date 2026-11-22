@@ -526,6 +526,24 @@ public final class ReplayRecorder implements ConnectionEvents {
     }
 
     @Override
+    public void clientRidingJump(long nanos, int boost) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.clientRidingJump(nanos, boost);
+        end(nanos);
+    }
+
+    @Override
+    public void clientSteerVehicle(long nanos, float strafe, float forward, boolean jump, boolean unmount) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.clientSteerVehicle(nanos, strafe, forward, jump, unmount);
+        end(nanos);
+    }
+
+    @Override
     public void serverHealth(long nanos, float health, int food) {
         if (!begin(nanos)) {
             return;

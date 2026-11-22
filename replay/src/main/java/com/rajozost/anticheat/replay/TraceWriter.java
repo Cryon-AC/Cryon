@@ -257,6 +257,28 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
     }
 
     @Override
+    public void clientRidingJump(long nanos, int boost) {
+        try {
+            head(TraceFormat.CLIENT_RIDING_JUMP, nanos);
+            out.writeInt(boost);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void clientSteerVehicle(long nanos, float strafe, float forward, boolean jump, boolean unmount) {
+        try {
+            head(TraceFormat.CLIENT_STEER_VEHICLE, nanos);
+            out.writeFloat(strafe);
+            out.writeFloat(forward);
+            out.writeByte((jump ? 1 : 0) | (unmount ? 2 : 0));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
     public void serverHealth(long nanos, float health, int food) {
         try {
             head(TraceFormat.SERVER_HEALTH, nanos);

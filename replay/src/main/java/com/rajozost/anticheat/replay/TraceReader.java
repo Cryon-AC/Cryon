@@ -138,6 +138,16 @@ public final class TraceReader {
             case TraceFormat.SERVER_SELF_DEATH:
                 sink.serverSelfDeath(nanos);
                 break;
+            case TraceFormat.CLIENT_RIDING_JUMP:
+                sink.clientRidingJump(nanos, in.readInt());
+                break;
+            case TraceFormat.CLIENT_STEER_VEHICLE: {
+                float strafe = in.readFloat();
+                float forward = in.readFloat();
+                int flags = in.readUnsignedByte();
+                sink.clientSteerVehicle(nanos, strafe, forward, (flags & 1) != 0, (flags & 2) != 0);
+                break;
+            }
             case TraceFormat.SERVER_HEALTH:
                 sink.serverHealth(nanos, in.readFloat(), in.readUnsignedByte());
                 break;

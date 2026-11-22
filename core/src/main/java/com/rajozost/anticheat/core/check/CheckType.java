@@ -244,6 +244,8 @@ public enum CheckType {
     BADPACKETS_I("BadPackets", "I", "released an item it was not using"),
     /** Teleport (S08) answered with a rotation the teleport did not set (NoRotate). */
     BADPACKETS_J("BadPackets", "J", "answered a teleport with its own rotation (NoRotate)"),
+    /** Horse jump stronger than the held jump key charged, or sent without releasing it (HorseJump). */
+    HORSEJUMP_A("HorseJump", "A", "jumped a horse with more power than the jump key charged"),
     /** More client packets than a client can send, beyond a burst allowance (packet flood). */
     CRASHER_A("Crasher", "A", "flooded the server with packets"),
     /** Window click with a mode, button or slot the 1.8.9 client never sends. */

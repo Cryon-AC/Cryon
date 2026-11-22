@@ -81,6 +81,7 @@ public final class PlayerContext implements ConnectionEvents {
     private final CopyOnWriteArrayList<WindowListener> windowListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<HealthListener> healthListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<TeleportAnswerListener> teleportAnswerListeners = new CopyOnWriteArrayList<>();
+    private final CopyOnWriteArrayList<VehicleListener> vehicleListeners = new CopyOnWriteArrayList<>();
 
     // Attacks waiting for the end of their tick, with their packet order facts.
     private final int[] pendingTargets = new int[MAX_PENDING_ATTACKS];
@@ -417,6 +418,32 @@ public final class PlayerContext implements ConnectionEvents {
 
     public void addTeleportAnswerListener(TeleportAnswerListener listener) {
         teleportAnswerListeners.add(listener);
+    }
+
+    /** Receives the riding packets ({@code C0C} every riding tick, {@code C0B} riding jumps) on the network thread. */
+    public interface VehicleListener {
+        void onSteerVehicle(PlayerContext player, long nanos, float strafe, float forward, boolean jump,
+                            boolean unmount);
+
+        void onRidingJump(PlayerContext player, long nanos, int boost);
+    }
+
+    public void addVehicleListener(VehicleListener listener) {
+        vehicleListeners.add(listener);
+    }
+
+    @Override
+    public void clientRidingJump(long nanos, int boost) {
+        for (VehicleListener listener : vehicleListeners) {
+            listener.onRidingJump(this, nanos, boost);
+        }
+    }
+
+    @Override
+    public void clientSteerVehicle(long nanos, float strafe, float forward, boolean jump, boolean unmount) {
+        for (VehicleListener listener : vehicleListeners) {
+            listener.onSteerVehicle(this, nanos, strafe, forward, jump, unmount);
+        }
     }
 
     @Override

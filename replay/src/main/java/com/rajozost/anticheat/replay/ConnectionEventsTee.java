@@ -123,6 +123,18 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void clientRidingJump(long nanos, int boost) {
+        first.clientRidingJump(nanos, boost);
+        second.clientRidingJump(nanos, boost);
+    }
+
+    @Override
+    public void clientSteerVehicle(long nanos, float strafe, float forward, boolean jump, boolean unmount) {
+        first.clientSteerVehicle(nanos, strafe, forward, jump, unmount);
+        second.clientSteerVehicle(nanos, strafe, forward, jump, unmount);
+    }
+
+    @Override
     public void serverHealth(long nanos, float health, int food) {
         first.serverHealth(nanos, health, food);
         second.serverHealth(nanos, health, food);

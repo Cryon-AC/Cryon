@@ -1,0 +1,201 @@
+package com.rajozost.anticheat.core.check.horsejump;
+
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckSettings;
+import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.check.ViolationSink;
+
+import java.util.function.Supplier;
+
+/**
+ * HorseJumpA: a horse jump stronger than the jump key charged it. In 1.8 the server moves every vehicle itself (the
+ * riding client sends only {@code C05} and {@code C0C}, never a position), so BoatFly and vehicle speed have nothing to
+ * move; what the client decides is the jump power it sends with {@code C0B RIDING_JUMP}. See
+ * {@code docs/checks/horsejump.md}.
+ *
+ * <p>The 1.8.9 client ({@code EntityPlayerSP.onLivingUpdate}, on a saddled horse), once per tick:
+ * <pre>
+ * if (counter &lt; 0) { counter++; if (counter == 0) power = 0; }
+ * if (wasJump &amp;&amp; !jump) { counter = -10; send C0B RIDING_JUMP (int) (power * 100); }
+ * else if (!wasJump &amp;&amp; jump) { counter = 0; power = 0; }
+ * else if (wasJump) { counter++; power = counter &lt; 10 ? counter * 0.1F : 0.8F + 2.0F / (counter - 9) * 0.1F; }
+ * </pre>
+ * The {@code C0C} sent at the end of every riding tick carries that tick's jump key, so the server replays the
+ * counter exactly from the press it saw. Fails, each exact:
+ * <ul>
+ *   <li>a power no counter gives (only 0, 10-100 in tens, 90, 86, 85, 84, ... down to 80 exist);</li>
+ *   <li>a jump sent in a tick where the key was not released (it was not down the tick before, or is still down);</li>
+ *   <li>a power other than the one the key's held ticks charged (a tap that jumps at full power).</li>
+ * </ul>
+ * The counter is known only after a press seen in the same ride (a ride is a run of ticks with {@code C0C}). Each
+ * failure adds 2 (threshold 2.5): the second is confirmed. O(1) per packet, no allocation unless it reports.
+ */
+public final class HorseJumpChecks implements PlayerContext.VehicleListener, PlayerContext.TickListener {
+
+    /** Every power a held counter can send, {@code (int) (power * 100)}. */
+    private static final boolean[] VALID = new boolean[101];
+
+    static {
+        for (int c = 0; c < 10_000; c++) {
+            VALID[boost(power(c))] = true;
+        }
+    }
+
+    private final Supplier<CheckConfig> config;
+    private final ViolationSink sink;
+
+    /** A C0C arrived since the last tick-ending flying packet: the player is riding. */
+    private boolean steered;
+    private boolean wasJumpKnown;
+    private boolean wasJump;
+    /** Counter and power are known (a press was seen in this ride). */
+    private boolean known;
+    private int counter;
+    private float power;
+    /** A riding jump arrived in this tick (before its C0C); -1 when none. */
+    private int pendingBoost = -1;
+    /** The pending jump already failed on its own (one report per packet). */
+    private boolean pendingFailed;
+
+    private long judged;
+    private long failures;
+    private int violations;
+    private double buffer;
+
+    public HorseJumpChecks(Supplier<CheckConfig> config, ViolationSink sink) {
+        this.config = config;
+        this.sink = sink;
+    }
+
+    static float power(int counter) {
+        if (counter <= 0) {
+            return 0.0F;
+        }
+        return counter < 10 ? (float) counter * 0.1F : 0.8F + 2.0F / (float) (counter - 9) * 0.1F;
+    }
+
+    static int boost(float power) {
+        return (int) (power * 100.0F);
+    }
+
+    static boolean validBoost(int boost) {
+        return boost >= 0 && boost < VALID.length && VALID[boost];
+    }
+
+    @Override
+    public void onClientTick(PlayerContext player, long nanos) {
+        if (!steered) {
+            // Not riding in the last tick: the key history and the counter are unknown again.
+            wasJumpKnown = false;
+            known = false;
+            pendingBoost = -1;
+        }
+        steered = false;
+    }
+
+    @Override
+    public void onRidingJump(PlayerContext player, long nanos, int boost) {
+        CheckSettings s = config.get().get(CheckType.HORSEJUMP_A);
+        if (!s.enabled) {
+            return;
+        }
+        pendingFailed = true;
+        if (pendingBoost >= 0) {
+            fail(player, s, "sent two horse jumps in one tick");
+        } else if (!validBoost(boost)) {
+            fail(player, s, String.format("sent horse jump power %d, which no held jump key gives", boost));
+        } else {
+            pendingFailed = false;
+        }
+        pendingBoost = Math.max(0, boost);
+    }
+
+    @Override
+    public void onSteerVehicle(PlayerContext player, long nanos, float strafe, float forward, boolean jump,
+                               boolean unmount) {
+        steered = true;
+        if (pendingBoost >= 0) {
+            judgeRelease(player, jump);
+        }
+        pendingBoost = -1;
+        if (!wasJumpKnown) {
+            wasJump = jump;
+            wasJumpKnown = true;
+            return;
+        }
+        if (known && counter < 0) {
+            counter++;
+            if (counter == 0) {
+                power = 0.0F;
+            }
+        }
+        if (wasJump && !jump) {
+            counter = -10;
+        } else if (!wasJump && jump) {
+            counter = 0;
+            power = 0.0F;
+            known = true;
+        } else if (wasJump && known) {
+            counter++;
+            power = power(counter);
+        }
+        wasJump = jump;
+    }
+
+    private void judgeRelease(PlayerContext player, boolean jump) {
+        CheckSettings s = config.get().get(CheckType.HORSEJUMP_A);
+        if (!s.enabled || !wasJumpKnown) {
+            return;
+        }
+        judged++;
+        if (!wasJump || jump) {
+            fail(player, s, wasJump ? "sent a horse jump while still holding the jump key"
+                    : "sent a horse jump without holding the jump key");
+            return;
+        }
+        if (!known || pendingFailed) {
+            return;
+        }
+        float p = counter < 0 && counter + 1 == 0 ? 0.0F : power;
+        int expected = boost(p);
+        if (pendingBoost != expected) {
+            fail(player, s, String.format("sent horse jump power %d after the key charged %d", pendingBoost, expected));
+        } else {
+            buffer = Math.max(0.0D, buffer - s.decay);
+        }
+    }
+
+    private void fail(PlayerContext player, CheckSettings s, String detail) {
+        failures++;
+        buffer = Math.min(2.0D * s.threshold, buffer + 2.0D);
+        boolean confirmed = buffer >= s.threshold;
+        if (confirmed) {
+            violations++;
+        }
+        sink.onViolation(new Violation(CheckType.HORSEJUMP_A, player.uuid(), player.name(), (int) failures, confirmed,
+                buffer, 1.0D, detail, player.latency().medianRttNanos()));
+    }
+
+    public static boolean judges(CheckType type) {
+        return type == CheckType.HORSEJUMP_A;
+    }
+
+    /** Horse jumps judged (sent while the key history was known). */
+    public long judged() {
+        return judged;
+    }
+
+    public long failures() {
+        return failures;
+    }
+
+    public int violations() {
+        return violations;
+    }
+
+    public double buffer() {
+        return buffer;
+    }
+}

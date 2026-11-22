@@ -1261,6 +1261,18 @@ checks:
     mitigate: false
     ban-vl: 0
     ban-weight: 0
+  # HorseJump: in 1.8 the server moves boats and horses itself (BoatFly/vehicle speed cannot work); the client only
+  # chooses the horse jump's power. HorseJumpA replays the client's jump counter from the jump key it sends every
+  # riding tick (C0C) and fails a power the held key did not charge, or a jump sent without releasing the key. Exact.
+  HorseJumpA:  # jumped a horse with more power than the jump key charged
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.25
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
   # TickBase: no ticks while the game provably ran frames (two transaction answers after the last tick, the later
   # one to a transaction written 100+ ms after the earlier arrived), then a burst of the paused ticks and a hit in or
   # right after it. Alerts only. margin = ms added to the 100 ms proof.

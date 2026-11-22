@@ -217,7 +217,8 @@ public final class CheckMenu implements Listener {
                     new Tile("GroundSpoof", Material.GRASS, 0, null),
                     new Tile("Speed", Material.DIAMOND_BOOTS, 0, null),
                     new Tile("NoSlow", Material.COOKED_BEEF, 0, null),
-                    new Tile("InventoryWalk", Material.CHEST, 0, null)),
+                    new Tile("InventoryWalk", Material.CHEST, 0, null),
+                    new Tile("HorseJump", Material.SADDLE, 0, null)),
             new Category("Lag", Material.REDSTONE_TORCH_ON, 0, "Pakketiming: timer, tilbageholdte pakker og"
                     + " falsk ping.", 23,
                     new Tile("Timer", Material.WATCH, 0, null),
@@ -1339,6 +1340,7 @@ public final class CheckMenu implements Listener {
         FAMILY_TEXT.put("Regen", "Regenererer hurtigere ved at sende ekstra bevægelsespakker (timer mens skadet).");
         FAMILY_TEXT.put("TickBase", "Stopper sine ticks, mens spillet kører, og indhenter dem alle på én gang lige"
                 + " før et slag (TickBase).");
+        FAMILY_TEXT.put("HorseJump", "Hoppede med hesten stærkere, end mellemrumstasten ladede hoppet op.");
         FAMILY_TEXT.put("Tower", "Bygger op under sig selv hurtigere, end et hop kan løfte spilleren (Tower).");
         FAMILY_TEXT.put("AutoFish", "Hiver fiskestangen ind hurtigere, end et menneske kan reagere på et bid.");
 
@@ -1469,6 +1471,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.AIM_D, "6 af de sidste 20 kamp-drej var præcis det samme tal.");
         CHECK_TEXT.put(CheckType.AIM_E, "Pitch sigtede på samme højde på målet ved skiftende afstand, 3 gange på 10 s.");
         CHECK_TEXT.put(CheckType.BADPACKETS_I, "Slap et item (C07), den ikke brugte (falsk unblock, NoSlow-spam).");
+        CHECK_TEXT.put(CheckType.HORSEJUMP_A, "Hestehop med mere kraft end de ticks, mellemrum var holdt nede (fuld hop på et tryk).");
         CHECK_TEXT.put(CheckType.BADPACKETS_J, "Svarede på en teleport med sin egen rotation i stedet for serverens (NoRotate).");
         CHECK_TEXT.put(CheckType.CRASHER_A, "Flere pakker end en klient kan sende (pakke-flood).");
         CHECK_TEXT.put(CheckType.CRASHER_B, "Vindues-klik med mode, knap eller slot, 1.8.9 aldrig sender.");

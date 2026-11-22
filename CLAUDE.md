@@ -53,7 +53,7 @@ Nye checks: `core/src/main/java/com/rajozost/anticheat/core/check/<familie>/<Fam
   synlige spillere ved start midt i en session, blok-id og værktøj for hvert START/FINISH-brud
   (`digTarget`) og blokposition + cursor for hvert blokklik (`placeTarget`). Fra 2026-11-17 også blokkene omkring
   spilleren (`traceBlock`: serverens blok-state i ±4 vandret, -3..+4 lodret, hvert tick; kun nye/ændrede celler),
-  egne `S39`-abilities og `S20` movement speed. Fra 2026-11-19 også `S06` helbred og mad (`serverHealth`). Ældre traces har ingen blokke.
+  egne `S39`-abilities og `S20` movement speed. Fra 2026-11-19 også `S06` helbred og mad (`serverHealth`). Fra 2026-11-22 også hestehop (`C0B` RIDING_JUMP) og styring (`C0C`). Ældre traces har ingen blokke.
 - Format: binært `.actrace`, se `replay/.../TraceFormat.java` (magic `ACTR`, version 1, big-endian).
 - Placering: `plugins/AntiCheat189/traces/<nr>_<spiller>-<tidspunkt>.actrace`.
 - Tilbage til Claude: omdøb filen (`legit`/`cheat`, klient, settings), zip og upload i projekt-chatten. Se
@@ -67,5 +67,6 @@ Nye checks: `core/src/main/java/com/rajozost/anticheat/core/check/<familie>/<Fam
   (`CheckService.RETIRED_DEFAULTS`), ellers kører serveren videre med den gamle.
 - Hvert check-dokument nævner kendte falske positiver og hvilke legit-traces der er kørt (ping, jitter, packet loss).
 - Nye checks startes fra opdateret `main` på egen branch med egen PR.
-- Kode fra open source (fx Grim, GPL) må gerne kopieres, så længe pluginet ikke er udgivet. Kopieret kode skal
-  krediteres i en kommentar med kilde og licens. Pluginet skal udgives som GPL, når det udgives.
+- Kode fra GPL-kompatible anticheats (fx Grim) må kopieres som base og forbedres. Kredit og forklaring (hvad er taget,
+  hvad er inspireret af) står kun i `CREDITS.md` (linket fra README); i koden kun den oprindelige copyright-linje i
+  filer med kopieret kode, ingen andre kredit-kommentarer. Pluginet udgives som GPL-3.0.

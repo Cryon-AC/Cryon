@@ -70,6 +70,10 @@ public final class TraceFormat {
     public static final byte SERVER_FISH_BITE = 49;
     /** {@code S06 UpdateHealth}: float health, unsigned byte food (from 2026-11-19). */
     public static final byte SERVER_HEALTH = 50;
+    /** {@code C0B} RIDING_JUMP: int boost (from 2026-11-22). */
+    public static final byte CLIENT_RIDING_JUMP = 51;
+    /** {@code C0C SteerVehicle}: float strafe, float forward, byte flags (1 jump, 2 unmount) (from 2026-11-22). */
+    public static final byte CLIENT_STEER_VEHICLE = 52;
 
     private TraceFormat() {
     }
