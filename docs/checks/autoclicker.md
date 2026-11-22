@@ -1,4 +1,4 @@
-# AutoClicker: AutoClickerA, AutoClickerB, AutoClickerC, AutoClickerD
+# AutoClicker: AutoClickerA, AutoClickerB, AutoClickerC, AutoClickerD, AutoClickerE
 
 Code: `core/.../check/autoclicker/AutoClickerChecks`; clicks are counted in `PlayerContext.clicksThisTick()`.
 
@@ -116,6 +116,38 @@ Simulated hand clicks (Gaussian intervals, 20,000 clicks): the most one-tick gap
 clicks/s and 86-89 at 17 clicks/s with 5-20 ms jitter. So in practice the check fails steady clicking at about 17
 clicks/s or more without double clicks, for 100 clicks in a row (~6 s). **Known false-positive risk:** a human who
 jitter-clicks at 17+ clicks/s for 6 s. No such legit trace exists yet; raise `margin` (0.90 = ~18/s) if one shows up.
+
+## AutoClickerE (fast clicks without outlier gaps; 2026-11-22)
+
+Other anticheats (Vulcan, Karhu, Intave, per their public descriptions) judge click intervals with shape statistics:
+deviation, kurtosis, skewness, outliers, distinct values. On 1.8.9 a click is only seen per client tick, so at 10-20
+clicks/s nearly every interval is 1 or 2 ticks and all those statistics reduce to the share of 2-tick gaps plus the
+count of outliers. Measured on every trace (2026-11-22, `ClickDumpTest`): deviation, kurtosis, skewness, entropy,
+predictability of the next gap and click/rotation coupling separate nothing below the rates A-D already cover. What
+does separate is the outliers:
+
+Every 10 intervals the last 100 (within series, as for B and D) are judged. With mean `m` ticks, an interval is an
+outlier when it is neither `floor(m)` nor `floor(m) + 1` ticks (at 13 clicks/s: a double click in one tick, or a gap of
+3+ ticks). A judgement is **tight** at 12.5+ clicks/s with at most `margin` (0) outliers. 5 tight judgements in a row
+(140 intervals) fail, every further one too: weight 1, threshold 2.5 (confirmed at 7 in a row), a passed judgement
+removes 0.5. A 3 s pause clears the window. O(1) per interval (a histogram of the window). Log and alert only.
+
+Why: a hand at 12.5+ clicks/s puts a double click or a longer pause in every ~100 clicks; a clicker that randomises a
+few milliseconds around its delay never does.
+
+| Traces | Most tight judgements in a row | AutoClickerE |
+|--------|-------------------------------|--------------|
+| Human references (Charli, delta002, `legit-player-*`, `velocity/*` legit) | 0 | 0 |
+| `legit-highping-200ms-25min` / `legit-pvp-a-01` (light autoclicker) / `legit-npc-before-spawn-fix` | 4 / 1 / 1 | 0 |
+| Slinky jitter 14 / jitter 14 ren | 8 / 15 | fail (both new: A-D 0) |
+| Drip 007 / 011 | 8 / 17 | fail (new: D passes them) |
+| Drip 001-006, 008-010, Vape Normal 001/005, Vape KillAura 360 | 10-67 | fail (also caught by B or D) |
+| Vape Extra 002 (alfa's clicker), 003, 004, 006, 007; Slinky butterfly 14 | 0-3 | 0 |
+| alfa's backtrack/fakelag Vape traces (same light clicker) | up to 8 | some fail |
+
+Not caught: Vape Extra/Extra+ and Slinky butterfly add 3+ tick gaps (or several clicks per tick) on purpose; at tick
+resolution they look like a hand. **Known false-positive risk:** a human clicking 12.5+/s for 7 s without one double
+click or pause; the closest legit trace has 4 in a row. Raise `TIGHT_RUN` or `margin` (1) if one shows up.
 
 ## Next
 

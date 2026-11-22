@@ -224,4 +224,52 @@ class AutoClickerChecksTest {
         }
         assertEquals(0, checks.clicks());
     }
+
+    /** Clicks with gaps drawn uniformly from {@code minMs..maxMs} milliseconds, seen per 50 ms tick. */
+    private void randomDelayClicker(Random r, int minMs, int maxMs, int clicks) {
+        double t = 0;
+        int lastTick = 0;
+        for (int k = 0; k < clicks; k++) {
+            t += minMs + r.nextDouble() * (maxMs - minMs);
+            int tick = (int) (t / 50.0D);
+            click(new int[]{0}, tick - lastTick);
+            ctx.clientSwing(nanos);
+            lastTick = tick;
+        }
+        tick();
+    }
+
+    @Test
+    void tightRandomisedClickerFailsE() {
+        // A clicker randomising 65-80 ms (13-15 clicks per second): only 1- and 2-tick gaps. D does not see it.
+        randomDelayClicker(new Random(7), 65, 80, 400);
+        assertEquals(0, checks.failures(CheckType.AUTOCLICKER_D));
+        assertTrue(checks.maxTightRun() >= AutoClickerChecks.TIGHT_RUN);
+        assertTrue(checks.violations(CheckType.AUTOCLICKER_E) > 0);
+    }
+
+    @Test
+    void outlierGapsPassE() {
+        // The same rate, but a double click or a 3-tick gap every 25 clicks, as human hands add.
+        click(new int[]{1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 2, 0, 0, 1, 0, 1, 1, 0, 1, 0,
+                1, 1, 0, 1, 0, 1, 1, 0, 1, 0}, 2_000);
+        assertTrue(checks.maxTightRun() < AutoClickerChecks.TIGHT_RUN, "run " + checks.maxTightRun());
+        assertEquals(0, checks.failures(CheckType.AUTOCLICKER_E));
+    }
+
+    @Test
+    void slowTightClickingPassesE() {
+        // 10 clicks per second, every gap exactly 2 ticks: below the rate E judges.
+        click(new int[]{1, 0}, 2_000);
+        assertEquals(0, checks.failures(CheckType.AUTOCLICKER_E));
+    }
+
+    @Test
+    void pauseResetsTightRun() {
+        // 4 tight judgements (130 intervals), a 3 s pause, 4 more: never 5 in a row.
+        randomDelayClicker(new Random(3), 65, 80, 130);
+        click(new int[]{0}, 70);
+        randomDelayClicker(new Random(4), 65, 80, 130);
+        assertEquals(0, checks.failures(CheckType.AUTOCLICKER_E));
+    }
 }

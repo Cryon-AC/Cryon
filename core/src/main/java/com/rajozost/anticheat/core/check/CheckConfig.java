@@ -55,6 +55,12 @@ public final class CheckConfig {
     public static final CheckSettings AUTOCLICKER_D_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 0.83D);
 
     /**
+     * AutoClickerE judges every 10 click intervals (decay per judgement). Margin is the most click intervals of the last
+     * 100 that may lie outside the two whole ticks around their mean while the step still counts as tight (0: none).
+     */
+    public static final CheckSettings AUTOCLICKER_E_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 0.0D);
+
+    /**
      * PhaseA and PhaseB: the client's own movement can never enter a full cube it was not in, so a failure adds
      * {@code PhaseChecks.FAIL_WEIGHT} (2.5) and is confirmed at once (one tick inside a wall is enough to pass it).
      * margin (PhaseA) is blocks of depth that still pass. See {@code docs/checks/phase.md}.
@@ -281,6 +287,8 @@ public final class CheckConfig {
                 return AUTOCLICKER_C_SETTINGS;
             case AUTOCLICKER_D:
                 return AUTOCLICKER_D_SETTINGS;
+            case AUTOCLICKER_E:
+                return AUTOCLICKER_E_SETTINGS;
             case INVENTORY_WALK_A:
                 return INVENTORY_WALK_A_SETTINGS;
             case INVENTORY_WALK_B:

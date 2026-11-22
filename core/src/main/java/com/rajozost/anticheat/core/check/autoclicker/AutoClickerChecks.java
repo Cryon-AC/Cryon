@@ -12,7 +12,7 @@ import java.util.function.Supplier;
 
 /**
  * AutoClickerA (sustained click rate above a cap), AutoClickerB (click rhythm), AutoClickerC (short bursts) and
- * AutoClickerD (fast, even clicking) for one player.
+ * AutoClickerD (fast, even clicking) and AutoClickerE (fast clicking with no outlier gaps) for one player.
  * Counts {@link PlayerContext#clicksThisTick()} per client tick, so lag, packet bursts and frozen clients never change
  * the rate: a client tick is 50 ms of the client's own time. See {@code docs/checks/autoclicker.md}.
  *
@@ -34,6 +34,12 @@ import java.util.function.Supplier;
  * {@code margin} is exactly one tick. That is a click in every tick at 18-20 clicks per second; a hand that fast is not
  * that even (a jitter of a few milliseconds puts a click in the same or the tick after next), and a butterfly or drag
  * click lands several clicks in one tick. Judged every {@link #EVEN_STEP} intervals.
+ *
+ * <p>AutoClickerE catches randomised clickers below AutoClickerD's rate: clicks are only seen per client tick, so the
+ * shape statistics other anticheats use (deviation, kurtosis, skewness) all reduce to one question at 1.8.9's
+ * resolution: does every gap lie on the two whole ticks around the mean? At {@link #TIGHT_MIN_CPS}+ clicks per second
+ * a hand always adds a double click (0) or a long gap (3+ ticks) within 100 intervals; a clicker that randomises a
+ * few milliseconds around its delay never does. {@link #TIGHT_RUN} tight judgements in a row (140 intervals) fail.
  */
 public final class AutoClickerChecks implements PlayerContext.TickListener {
 
@@ -59,6 +65,10 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
      * so without it the intervals of an autoclicker turned off minutes ago would still be judged with the next clicks.
      */
     static final int PAUSE_RESET_TICKS = 60;
+    /** AutoClickerE: lowest mean rate (clicks per second) of a judged window. */
+    static final double TIGHT_MIN_CPS = 12.5D;
+    /** AutoClickerE: tight judgements in a row before a failure (legit traces at most 4). */
+    static final int TIGHT_RUN = 5;
 
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
@@ -90,14 +100,21 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
     private long evenIntervals;
     private int maxOneTick;
 
+    /** AutoClickerE: the last {@link #EVEN_INTERVALS} intervals (ticks, 0..20), their histogram and sum. */
+    private final byte[] tightWindow = new byte[EVEN_INTERVALS];
+    private final int[] tightHistogram = new int[MAX_INTERVAL_TICKS + 2];
+    private int tightSum;
+    private int tightRun;
+    private int maxTightRun;
+
     private final int[] burst = new int[BURST_TICKS];
     private int burstClicks;
     private int maxBurstClicks;
     private long nextBurstFail;
 
-    private final double[] buffer = new double[4];
-    private final int[] violations = new int[4];
-    private final long[] failures = new long[4];
+    private final double[] buffer = new double[5];
+    private final int[] violations = new int[5];
+    private final long[] failures = new long[5];
 
     public AutoClickerChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
@@ -176,7 +193,7 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
     /** One click interval in ticks: 0 for a second click in the same tick, -1 for a pause that ends a series. */
     private void rhythm(PlayerContext player, int interval) {
         if (interval >= 0) {
-            even(player, interval == 1);
+            even(player, interval);
         }
         int slot = (int) (rhythmIntervals % RHYTHM_INTERVALS);
         fastCount -= fast[slot] ? 1 : 0;
@@ -228,17 +245,30 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         Arrays.fill(oneTick, false);
         oneTickCount = 0;
         evenIntervals = 0;
+        Arrays.fill(tightWindow, (byte) 0);
+        Arrays.fill(tightHistogram, 0);
+        tightSum = 0;
+        tightRun = 0;
     }
 
-    /** AutoClickerD: one click interval within a series, {@code one} if it was exactly one tick. */
-    private void even(PlayerContext player, boolean one) {
+    /** AutoClickerD and AutoClickerE: one click interval within a series, in ticks (0..20). */
+    private void even(PlayerContext player, int interval) {
+        boolean one = interval == 1;
         int slot = (int) (evenIntervals % EVEN_INTERVALS);
         oneTickCount += (one ? 1 : 0) - (oneTick[slot] ? 1 : 0);
         oneTick[slot] = one;
+        if (evenIntervals >= EVEN_INTERVALS) {
+            tightHistogram[tightWindow[slot]]--;
+            tightSum -= tightWindow[slot];
+        }
+        tightWindow[slot] = (byte) interval;
+        tightHistogram[interval]++;
+        tightSum += interval;
         evenIntervals++;
         if (evenIntervals < EVEN_INTERVALS || evenIntervals % EVEN_STEP != 0) {
             return;
         }
+        tight(player);
         maxOneTick = Math.max(maxOneTick, oneTickCount);
         CheckSettings s = config.get().get(CheckType.AUTOCLICKER_D);
         if (!s.enabled) {
@@ -258,6 +288,36 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
                     "%d of the last %d click intervals exactly 1 tick", oneTickCount, EVEN_INTERVALS));
         } else {
             pass(CheckType.AUTOCLICKER_D, s);
+        }
+    }
+
+    /**
+     * AutoClickerE, every {@link #EVEN_STEP} intervals once the window is full: the mean rate is at least
+     * {@link #TIGHT_MIN_CPS} and at most {@code margin} of the 100 intervals lie outside {@code floor(mean)} and
+     * {@code floor(mean) + 1} ticks. O(1): the histogram is kept as intervals come and go.
+     */
+    private void tight(PlayerContext player) {
+        // Mean interval in ticks is tightSum / 100; a rate of c clicks per second is a mean of 20 / c ticks.
+        boolean fast = tightSum * TIGHT_MIN_CPS <= 20.0D * EVEN_INTERVALS;
+        int low = tightSum / EVEN_INTERVALS;
+        int outliers = EVEN_INTERVALS - tightHistogram[low] - tightHistogram[low + 1];
+        CheckSettings s = config.get().get(CheckType.AUTOCLICKER_E);
+        if (fast && outliers <= s.margin) {
+            tightRun++;
+        } else {
+            tightRun = 0;
+        }
+        maxTightRun = Math.max(maxTightRun, tightRun);
+        if (!s.enabled) {
+            return;
+        }
+        if (tightRun >= TIGHT_RUN) {
+            fail(player, CheckType.AUTOCLICKER_E, s, 1.0D, tightRun - TIGHT_RUN + 1, String.format(
+                    "%d click intervals in a row only %d or %d ticks (%.1f clicks/s)",
+                    EVEN_INTERVALS + (tightRun - 1) * EVEN_STEP, low, low + 1,
+                    tightSum == 0 ? 20.0D : 20.0D * EVEN_INTERVALS / tightSum));
+        } else {
+            pass(CheckType.AUTOCLICKER_E, s);
         }
     }
 
@@ -282,7 +342,7 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
     /** True for the checks this class judges. */
     public static boolean judges(CheckType type) {
         return type == CheckType.AUTOCLICKER_A || type == CheckType.AUTOCLICKER_B || type == CheckType.AUTOCLICKER_C
-                || type == CheckType.AUTOCLICKER_D;
+                || type == CheckType.AUTOCLICKER_D || type == CheckType.AUTOCLICKER_E;
     }
 
     private static void require(CheckType type) {
@@ -339,6 +399,11 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
             ended -= window[(int) ((ticks - STEP_TICKS) % WINDOW_TICKS)];
         }
         return ended + current;
+    }
+
+    /** AutoClickerE: most tight judgements in a row so far. */
+    public int maxTightRun() {
+        return maxTightRun;
     }
 
     /** Highest average rate over a judged window (clicks per second). */

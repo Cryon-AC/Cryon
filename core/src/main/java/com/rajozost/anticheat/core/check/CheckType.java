@@ -85,6 +85,11 @@ public enum CheckType {
     AUTOCLICKER_B("AutoClicker", "B", "clicks spaced by a program: slow gaps never come in pairs"),
     AUTOCLICKER_C("AutoClicker", "C", "clicks far faster than a human for half a second"),
     AUTOCLICKER_D("AutoClicker", "D", "clicks in every tick, too evenly for a hand"),
+    /**
+     * 12.5+ clicks per second where every one of 100 click intervals is one of the two whole ticks around the mean,
+     * for 5 judgements in a row (140 intervals): a hand that fast adds a double click or a longer gap.
+     */
+    AUTOCLICKER_E("AutoClicker", "E", "fast clicks with no human outlier gaps"),
     INVENTORY_WALK_A("InventoryWalk", "A", "moved as if walking while an inventory was open"),
     /** The camera turned while a window was on screen for the whole tick (no mouse look with a screen open). */
     INVENTORY_WALK_B("InventoryWalk", "B", "turned the camera while an inventory was open"),
