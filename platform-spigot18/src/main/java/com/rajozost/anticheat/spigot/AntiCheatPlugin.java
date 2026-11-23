@@ -82,8 +82,10 @@ public final class AntiCheatPlugin extends JavaPlugin {
 
         getServer().getPluginManager().registerEvents(new SwordBlockFix(checks), this);
         getServer().getPluginManager().registerEvents(new FishHooks(sessions), this);
-        getServer().getPluginManager().registerEvents(new AuraBaitService(this, sessions, checks), this);
-        getServer().getPluginManager().registerEvents(new FishBaitService(this, sessions, checks), this);
+        AuraBaitService auraBaits = new AuraBaitService(this, sessions, checks);
+        FishBaitService fishBaits = new FishBaitService(this, sessions, checks);
+        getServer().getPluginManager().registerEvents(auraBaits, this);
+        getServer().getPluginManager().registerEvents(fishBaits, this);
         getServer().getPluginManager().registerEvents(new VersionGate(this, sessions), this);
 
         File traceDir = new File(getDataFolder(), "traces");
@@ -94,6 +96,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
         margins.start();
         diagnostics = new Diagnostics(this, sessions, checks, menu, traceDir, replays, margins);
         diagnostics.setTcpProbe(tcpProbe);
+        diagnostics.setDecoys(auraBaits, fishBaits, velocityProbe);
         diagnostics.setStatusProbe(statusProbe);
         PluginCommand command = getCommand("ac");
         if (command != null) {

@@ -62,3 +62,13 @@ kan ikke måle det. Slået fra som standard (som KillAuraK), alerts og ban-vl 0.
 
 **Live-test.** `/ac menu` → AutoFish → AutoFishB til, fisk med og uden AutoFish. `/ac info <spiller>` viser
 `AutoFishB N baits sent, N judged, N taken`.
+
+**Staff-test.** `/ac probe <spiller> autofish` sender ét lokkemad med det samme (når krogen ligger stille i vand) eller
+2-5 s efter spillerens næste kast (venter 120 s), også når AutoFishB er slået fra. Resultatet kommer i chatten: TAGET
+(med reaktionen i ticks), IKKE taget eller ugyldigt (ægte bid, slot-skift o.l.). Højst én pr. spiller hvert 15. sekund.
+Et tvunget lokkemad giver kun et flag, hvis AutoFishB er slået til.
+
+**Hvilket signal bruger AutoFish?** Lukkede klienter (Vape, Drip, Slinky) kan ikke læses; derfor sender lokkemaddet
+begge signaler. De åbne 1.8-baser (Wurst-stil, LiquidBounce legacy) tjekker krogens fart: vandret præcis 0 og lodret
+ikke 0, som 1/8000-nudget rammer. Forge-AutoFish-mods lytter typisk på `random.splash`. En klient med en tærskel på
+krogens lodrette fart (fx under -0,02) bider ikke; det må en live-test med `/ac probe` vise.

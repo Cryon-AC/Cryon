@@ -1,8 +1,11 @@
 package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
 import org.bukkit.Bukkit;
+import org.bukkit.ChatColor;
 import org.bukkit.GameMode;
+import org.bukkit.command.CommandSender;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
@@ -111,6 +114,40 @@ final class VelocityProbe implements Listener {
             player.setVelocity(new Vector(0.0D, vertical, 0.0D));
             sent.incrementAndGet();
         }
+    }
+
+    /**
+     * Main thread: {@code /ac probe <player> velocity}. One probe now, also with {@code velocity-probe.enabled} off
+     * (VelocityA must be on: it judges it). Returns null when sent (the result follows in 2 s), else why not.
+     */
+    String force(Player player, CommandSender staff) {
+        if (!checks.config().get(CheckType.VELOCITY_A).enabled) {
+            return "VelocityA er slået fra, så proben kan ikke dømmes";
+        }
+        Session session = sessions.get(player.getUniqueId());
+        VelocityChecks velocity = session == null ? null : session.velocityChecks();
+        if (velocity == null) {
+            return "kun native 1.8-klienter kan testes";
+        }
+        if (!probeable(player, System.currentTimeMillis())) {
+            return "spilleren skal stå på jorden i fri luft (ingen væske, stige, loft), ikke sneake/flyve/ride og"
+                    + " ikke have været i kamp de sidste " + CALM_MS / 1000 + " s; prøv igen";
+        }
+        long failuresBefore = velocity.failures(CheckType.VELOCITY_A);
+        long judgedBefore = velocity.judged();
+        double vertical = checks.velocityProbeVertical();
+        player.setVelocity(new Vector(0.0D, vertical, 0.0D));
+        sent.incrementAndGet();
+        String name = player.getName();
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            long failed = velocity.failures(CheckType.VELOCITY_A) - failuresBefore;
+            long judged = velocity.judged() - judgedBefore;
+            String result = failed > 0 ? ChatColor.RED + "FEJLET: VelocityA (klienten tog ikke hoppet, anti-knockback)"
+                    : judged > 0 ? "bestået (klienten tog hoppet)"
+                    : "ikke dømt (fx lag eller blok i vejen); prøv igen";
+            staff.sendMessage(ChatColor.GRAY + "[AC] Velocity-probe på " + name + ": " + result);
+        }, 40L);
+        return null;
     }
 
     private static long randomised(long interval) {

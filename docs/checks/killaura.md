@@ -461,3 +461,9 @@ Hawk (GPLv3): `FightMulti` (several entities in one tick), `FightSynchronized` (
 occlusion checks. GrimAC (GPLv3): packet-order checks (`PacketOrder`, `Post`; the idea of an attack while using an item for KillAuraE), `MultiInteract` (several entities in one
 tick) and the aim processor's sensitivity estimate from the greatest common divisor of rotation changes, which KillAuraD
 replaces with a fit of the vanilla step formula over calm pitch changes only.
+
+**Staff-test af KillAuraK.** `/ac probe <spiller> killaura` viser lokkemaddet (falsk spiller bag ryggen i 3 ticks) med
+det samme, også uden for kamp og med KillAuraK slået fra. Resultatet kommer efter 2 s: RAMT bagfra/med snap (med
+vinkler), RAMT men ikke dømt, eller IKKE ramt. Højst én pr. spiller hvert 15. sekund. Uden for kamp er lokkemaddet ofte
+det eneste mål i nærheden, så en aura rammer det endnu sikrere. `/ac probe <spiller> velocity` sender ét velocity-probe
+(lille synligt hop, kræver VelocityA) og melder, om klienten tog hoppet.

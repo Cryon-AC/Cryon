@@ -121,6 +121,71 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
     }
 
     /** {@code /ac net} reads how each player's connection is classified. */
+    /** The decoy probes {@code /ac probe} can force. */
+    void setDecoys(AuraBaitService aura, FishBaitService fish, VelocityProbe velocity) {
+        this.auraBaits = aura;
+        this.fishBaits = fish;
+        this.velocityProbe = velocity;
+    }
+
+    private AuraBaitService auraBaits;
+    private FishBaitService fishBaits;
+    private VelocityProbe velocityProbe;
+    /** Per target and probe: when it may be forced again (nanos). Main thread. */
+    private final java.util.Map<String, Long> probeCooldown = new java.util.HashMap<>();
+    static final long PROBE_COOLDOWN_SECONDS = 15L;
+    static final java.util.List<String> PROBES = java.util.Arrays.asList("autofish", "killaura", "velocity");
+
+    /**
+     * {@code /ac probe <player> <probe>}: forces one decoy probe on a suspect, also with its check off, and sends the
+     * result to the staff member. At most one per player and probe every {@value #PROBE_COOLDOWN_SECONDS} s.
+     */
+    private void probe(CommandSender sender, Player target, Session session, String[] args) {
+        String kind = args.length >= 3 ? args[2].toLowerCase(Locale.ROOT) : "";
+        if (!PROBES.contains(kind)) {
+            sender.sendMessage(ChatColor.GRAY + "/ac probe <spiller> autofish|killaura|velocity: autofish = lydløst"
+                    + " falsk bid (usynligt), killaura = falsk spiller bag ryggen i 3 ticks, velocity = lille hop"
+                    + " (synligt, ~0,2 blok)");
+            return;
+        }
+        String key = target.getUniqueId() + "/" + kind;
+        long now = System.nanoTime();
+        Long next = probeCooldown.get(key);
+        if (next != null && now - next < 0) {
+            sender.sendMessage(ChatColor.RED + "Vent " + ((next - now) / 1_000_000_000L + 1) + " s før næste " + kind
+                    + "-probe på " + target.getName() + ".");
+            return;
+        }
+        String problem;
+        if (kind.equals("autofish")) {
+            problem = fishBaits == null ? "ikke klar" : null;
+            if (problem == null) {
+                String plan = fishBaits.force(target, session, sender);
+                sender.sendMessage(ChatColor.GRAY + "[AC] AutoFish-lokkemad på " + target.getName() + ": " + plan);
+            }
+        } else if (kind.equals("killaura")) {
+            problem = auraBaits == null ? "ikke klar" : auraBaits.force(target, sender);
+            if (problem == null) {
+                sender.sendMessage(ChatColor.GRAY + "[AC] KillAura-lokkemad vist for " + target.getName()
+                        + " (resultat om 2 s).");
+            }
+        } else {
+            problem = velocityProbe == null ? "ikke klar" : velocityProbe.force(target, sender);
+            if (problem == null) {
+                sender.sendMessage(ChatColor.GRAY + "[AC] Velocity-probe sendt til " + target.getName()
+                        + " (resultat om 2 s).");
+            }
+        }
+        if (problem != null) {
+            sender.sendMessage(ChatColor.RED + "[AC] " + kind + "-probe på " + target.getName() + ": " + problem);
+            return;
+        }
+        probeCooldown.put(key, now + PROBE_COOLDOWN_SECONDS * 1_000_000_000L);
+        if (probeCooldown.size() > 256) {
+            probeCooldown.values().removeIf(t -> now - t >= 0);
+        }
+    }
+
     void setTcpProbe(TcpQueueProbe probe) {
         this.tcpProbe = probe;
     }
@@ -221,7 +286,8 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                 + (stats == null ? "" : ": " + stats.summary()));
     }
 
-    private static final String USAGE = "/ac info|debug|trace <player>, /ac lookup <player> [entries], "
+    private static final String USAGE = "/ac info|debug|trace <player>, /ac probe <player> autofish|killaura|velocity, "
+            + "/ac lookup <player> [entries], "
             + "/ac profile <player>, /ac margins [reset], /ac checks, "
             + "/ac replays [player|gem <nr>], /ac test [on|off|list [spiller]|zip|ryd], "
             + "/ac toggle <check>, /ac alerts, /ac reload, /ac version, /ac or /ac menu, /ac preset ClaudeConfig, "
@@ -463,6 +529,9 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             case "trace":
                 toggleTrace(sender, session);
                 return true;
+            case "probe":
+                probe(sender, target, session, args);
+                return true;
             default:
                 sender.sendMessage(ChatColor.GRAY + USAGE);
                 return true;
@@ -497,6 +566,9 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("test")) {
             return startingWith(args[1], java.util.Arrays.asList("on", "off", "list", "zip", "ryd"));
+        }
+        if (args.length == 3 && args[0].equalsIgnoreCase("probe")) {
+            return startingWith(args[2], PROBES);
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("discord")) {
             return startingWith(args[1], java.util.Arrays.asList("test", "on", "off"));

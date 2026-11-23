@@ -297,4 +297,45 @@ class AutoFishChecksTest {
         assertEquals(0, off.baitsJudged());
         assertEquals(0, off.baitFailures());
     }
+
+    @Test
+    void forcedBaitReportsEvenWhenOff() {
+        AutoFishChecks off = new AutoFishChecks(CheckConfig::defaults, raised::add);
+        ctx.addTickListener(off);
+        ctx.addTransactionListener(off);
+        ctx.addItemUseListener(off);
+        ctx.addFishListener(off);
+        ctx.addFlagListener(off);
+        List<Integer> results = new ArrayList<>();
+        off.baitSent(ctx, results::add);   // taken after 2 ticks
+        transaction();
+        tick();
+        answer();
+        tick();
+        tick();
+        reel();
+        tick();
+        off.baitSent(ctx, results::add);   // left alone
+        transaction();
+        tick();
+        answer();
+        for (int i = 0; i < AutoFishChecks.BAIT_WINDOW_TICKS + 2; i++) {
+            tick();
+        }
+        off.baitSent(ctx, results::add);   // a real bite comes first: void
+        transaction();
+        tick();
+        answer();
+        bite();
+        tick();
+        answer();
+        for (int i = 0; i < 4; i++) {
+            tick();
+        }
+        reel();
+        tick();
+        assertEquals(java.util.Arrays.asList(2, AutoFishChecks.BAIT_LEFT_ALONE, AutoFishChecks.BAIT_VOIDED), results);
+        assertEquals(0, off.baitFailures());
+        assertTrue(raised.isEmpty(), raised.toString());
+    }
 }

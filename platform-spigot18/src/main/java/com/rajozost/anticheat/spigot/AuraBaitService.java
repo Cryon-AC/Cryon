@@ -12,7 +12,9 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSp
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.killaura.AuraBaitChecks;
 import org.bukkit.Bukkit;
+import org.bukkit.ChatColor;
 import org.bukkit.Location;
+import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -35,6 +37,9 @@ import java.util.concurrent.ThreadLocalRandom;
  * {@link AuraBaitChecks#BAIT_TICKS} ticks removal of both. The packets are written silently (no listener of this
  * plugin or others sees them), with a random name, UUID and an entity id far above any the server hands out. The
  * server never knows the bait: {@link InboundBridge} drops every interaction with it.
+ *
+ * <p>Staff can force a bait ({@code /ac probe <player> killaura}, {@link #force}): shown at once, also out of a fight
+ * and with KillAuraK off; the result goes to the staff member.
  *
  * <p>Cost: one map entry per online player who fought; four small packets per bait.
  */
@@ -77,7 +82,7 @@ final class AuraBaitService implements Listener {
         s[0] = now + random.nextLong(MIN_COOLDOWN_SECONDS * 1_000_000_000L, MAX_COOLDOWN_SECONDS * 1_000_000_000L);
         long delay = random.nextInt(2, 11);
         UUID id = attacker.getUniqueId();
-        Bukkit.getScheduler().runTaskLater(plugin, () -> show(id), delay);
+        Bukkit.getScheduler().runTaskLater(plugin, () -> show(id, null), delay);
     }
 
     /**
@@ -110,22 +115,50 @@ final class AuraBaitService implements Listener {
         state.remove(event.getPlayer().getUniqueId());
     }
 
-    /** Main thread: show the bait if the player still fights and can be judged. */
-    private void show(UUID id) {
+    /**
+     * Main thread: {@code /ac probe <player> killaura}. Shows the bait now; returns null when it was shown (the result
+     * follows), else why not.
+     */
+    String force(Player target, CommandSender staff) {
+        Session session = sessions.get(target.getUniqueId());
+        if (session == null || session.auraBaitChecks() == null || session.user() == null) {
+            return "kun native 1.8-klienter kan testes";
+        }
+        if (target.isDead() || target.isInsideVehicle() || target.isSleeping()
+                || target.getGameMode() == org.bukkit.GameMode.SPECTATOR) {
+            return "spilleren er død, rider, sover eller er i spectator; prøv igen";
+        }
+        return show(target.getUniqueId(), staff) ? null : "lokkemaddet kunne ikke vises med denne PacketEvents";
+    }
+
+    private void onMain(Runnable task) {
+        if (plugin.isEnabled()) {
+            Bukkit.getScheduler().runTask(plugin, task);
+        }
+    }
+
+    /**
+     * Main thread: show the bait if the player still fights and can be judged; a forced one ({@code staff} not null)
+     * also out of a fight and with KillAuraK off. True when it was shown.
+     */
+    private boolean show(UUID id, CommandSender staff) {
         Player player = Bukkit.getPlayer(id);
         long[] s = state.get(id);
         Session session = sessions.get(id);
-        if (player == null || s == null || session == null || System.nanoTime() - s[1] > FIGHT_NANOS
-                || player.isDead() || player.isInsideVehicle() || player.isSleeping()
-                || player.getGameMode() == org.bukkit.GameMode.SPECTATOR
-                || !checks.config().get(CheckType.KILLAURA_K).enabled) {
-            return;
+        if (player == null || session == null || player.isDead() || player.isInsideVehicle() || player.isSleeping()
+                || player.getGameMode() == org.bukkit.GameMode.SPECTATOR) {
+            return false;
+        }
+        if (staff == null && (s == null || System.nanoTime() - s[1] > FIGHT_NANOS
+                || !checks.config().get(CheckType.KILLAURA_K).enabled)) {
+            return false;
         }
         AuraBaitChecks bait = session.auraBaitChecks();
         User user = session.user();
         if (bait == null || user == null) {
-            return;
+            return false;
         }
+        String targetName = player.getName();
         Location at = player.getLocation();
         double yawRad = Math.toRadians(at.getYaw());
         // The look's horizontal direction is (-sin yaw, cos yaw): the bait goes the other way.
@@ -147,14 +180,17 @@ final class AuraBaitService implements Listener {
                 warned = true;
                 plugin.getLogger().warning("KillAuraK: cannot build a tab-list entry with this PacketEvents, no baits");
             }
-            return;
+            return false;
         }
+        java.util.function.Consumer<String> report = staff == null ? null : r -> onMain(() -> staff.sendMessage(
+                ChatColor.GRAY + "[AC] KillAura-lokkemad på " + targetName + ": "
+                        + (r.startsWith("RAMT") ? ChatColor.RED + r : r)));
         ChannelHelper.runInEventLoop(user.getChannel(), () -> {
             user.sendPacketSilently(new WrapperPlayServerPlayerInfo(WrapperPlayServerPlayerInfo.Action.ADD_PLAYER,
                     entry));
             user.sendPacketSilently(new WrapperPlayServerSpawnPlayer(entityId, uuid, new Vector3d(x, y, z), yaw, 0F,
                     Collections.<EntityData<?>>emptyList()));
-            bait.baitShown(session.context(), System.nanoTime(), entityId, x, y, z);
+            bait.baitShown(session.context(), System.nanoTime(), entityId, x, y, z, report);
         });
         Bukkit.getScheduler().runTaskLater(plugin, () -> ChannelHelper.runInEventLoop(user.getChannel(), () -> {
             user.sendPacketSilently(new WrapperPlayServerDestroyEntities(entityId));
@@ -162,5 +198,11 @@ final class AuraBaitService implements Listener {
                     entry));
             bait.baitRemoved(System.nanoTime());
         }), AuraBaitChecks.BAIT_TICKS);
+        if (staff != null) {
+            // Hits arrive up to the ping after the removal: give them two seconds.
+            Bukkit.getScheduler().runTaskLater(plugin, () -> ChannelHelper.runInEventLoop(user.getChannel(),
+                    () -> bait.expireForced(entityId)), AuraBaitChecks.BAIT_TICKS + 40L);
+        }
+        return true;
     }
 }

@@ -188,4 +188,27 @@ class AuraBaitChecksTest {
         assertEquals(0, off.failures());
         assertTrue(raised.isEmpty());
     }
+
+    @Test
+    void forcedBaitReportsEvenWhenOff() {
+        AuraBaitChecks off = new AuraBaitChecks(CheckConfig::defaults, raised::add);
+        ctx.addTickListener(off);
+        List<String> results = new ArrayList<>();
+        t += TICK;
+        off.baitShown(ctx, t, BAIT, 0.5, 64, 0.5 - AuraBaitChecks.BAIT_DISTANCE, results::add);
+        look(0F);
+        look(0F);
+        off.baitAttacked(ctx, t + 1);
+        off.expireForced(BAIT);              // already hit: nothing more
+        t += TICK;
+        off.baitShown(ctx, t, BAIT + 1, 0.5, 64, 0.5 - AuraBaitChecks.BAIT_DISTANCE, results::add);
+        look(0F);
+        off.baitRemoved(t);
+        off.expireForced(BAIT + 1);
+        assertEquals(2, results.size(), results.toString());
+        assertTrue(results.get(0).startsWith("RAMT bagfra"), results.get(0));
+        assertTrue(results.get(1).startsWith("IKKE"), results.get(1));
+        assertEquals(0, off.failures());
+        assertTrue(raised.isEmpty());
+    }
 }

@@ -10,6 +10,7 @@ import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.geometry.LookVector;
 import com.rajozost.anticheat.geometry.Vec3;
 
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
@@ -73,6 +74,8 @@ public final class AuraBaitChecks implements PlayerContext.TickListener {
     private long snapFailures;
     private long baits;
     private long hits;
+    /** Who forced the current bait (a staff probe), told its result once in Danish; null for the check's own. */
+    private Consumer<String> report;
 
     public AuraBaitChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
@@ -84,6 +87,17 @@ public final class AuraBaitChecks implements PlayerContext.TickListener {
      * the server last had counts as the tick before the first one: the bait was placed behind it.
      */
     public void baitShown(PlayerContext player, long nanos, int entityId, double x, double y, double z) {
+        baitShown(player, nanos, entityId, x, y, z, null);
+    }
+
+    /**
+     * As above, for a bait a staff member forced: {@code report} gets the result once on this event loop, whether
+     * or not KillAuraK is enabled: the hit and its angles, or (through {@link #expireForced}) that it was not hit.
+     */
+    public void baitShown(PlayerContext player, long nanos, int entityId, double x, double y, double z,
+                          Consumer<String> report) {
+        tell("erstattet af et nyt lokkemad, før det blev ramt");
+        this.report = report;
         if (baits > 0 && !judgedThisBait) {
             // The previous bait was never hit: the buffer loses decay.
             buffer = Math.max(0.0D, buffer - config.get().get(CheckType.KILLAURA_K).decay);
@@ -149,6 +163,21 @@ public final class AuraBaitChecks implements PlayerContext.TickListener {
         return Math.toDegrees(Math.acos(Math.max(-1.0D, Math.min(1.0D, cos))));
     }
 
+    /** A forced bait for {@code entityId} that is still not hit: tell who forced it. */
+    public void expireForced(int entityId) {
+        if (entityId == baitId && !judgedThisBait) {
+            tell("IKKE ramt (lokkemaddet stod 3 ticks bag ryggen)");
+        }
+    }
+
+    private void tell(String result) {
+        Consumer<String> r = report;
+        report = null;
+        if (r != null) {
+            r.accept(result);
+        }
+    }
+
     /** The player attacked the bait ({@link #isBait} was true). One judgement per bait. */
     public void baitAttacked(PlayerContext player, long nanos) {
         hits++;
@@ -156,6 +185,19 @@ public final class AuraBaitChecks implements PlayerContext.TickListener {
             return;
         }
         judgedThisBait = true;
+        if (report != null) {
+            if (unknownView || Double.isNaN(lastAngle)) {
+                tell("RAMT, men sigtet var ukendt (ikke dømt)");
+            } else if (minBefore >= HIDDEN_ANGLE && lastAngle >= LAST_ANGLE) {
+                tell(String.format("RAMT bagfra: %.0f grader fra sigtet i tikket før slaget, aldrig i syne", lastAngle));
+            } else if (minBefore >= HIDDEN_ANGLE && lastAngle < HIDDEN_ANGLE) {
+                tell(String.format("RAMT med snap: %.0f grader væk før, %.0f på den, slag i næste tick", minBefore,
+                        lastAngle));
+            } else {
+                tell(String.format("RAMT, men ikke dømt: mindste vinkel før %.0f grader, sidste %.0f (den kan have"
+                        + " været i syne)", minBefore, lastAngle));
+            }
+        }
         CheckSettings s = config.get().get(CheckType.KILLAURA_K);
         if (!s.enabled || unknownView || Double.isNaN(lastAngle) || minBefore < HIDDEN_ANGLE
                 || lastAngle >= HIDDEN_ANGLE && lastAngle < LAST_ANGLE) {

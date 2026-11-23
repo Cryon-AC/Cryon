@@ -8,6 +8,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 
+import java.util.function.IntConsumer;
 import java.util.function.Supplier;
 
 /**
@@ -52,7 +53,7 @@ public final class AutoFishChecks implements PlayerContext.FishListener, PlayerC
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
     /** AutoFishB: a reel-in this many client ticks after the bait was heard, at most, took the bait. */
-    static final int BAIT_WINDOW_TICKS = 10;
+    public static final int BAIT_WINDOW_TICKS = 10;
 
     private final SubCheck check = new SubCheck(CheckType.AUTOFISH_A);
     private final SubCheck baitCheck = new SubCheck(CheckType.AUTOFISH_B);
@@ -74,6 +75,13 @@ public final class AutoFishChecks implements PlayerContext.FishListener, PlayerC
     private int baitReelTicks = -1;
     private long baits;
     private long baitsJudged;
+    /** Who asked for the pending bait (a staff probe), told its result once; null for the check's own baits. */
+    private IntConsumer baitReport;
+
+    /** A forced bait's result when it was not taken: left alone for the whole window. */
+    public static final int BAIT_LEFT_ALONE = -1;
+    /** A forced bait's result when it said nothing (real bite, slot change, other item, reel-in before it arrived). */
+    public static final int BAIT_VOIDED = -2;
 
     public AutoFishChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
@@ -100,14 +108,36 @@ public final class AutoFishChecks implements PlayerContext.FishListener, PlayerC
      * AutoFishB: the platform wrote the bait to this client (event loop), and writes a transaction right after it.
      */
     public void baitSent(PlayerContext player) {
+        baitSent(player, null);
+    }
+
+    /**
+     * As {@link #baitSent(PlayerContext)}, for a bait a staff member forced: {@code report} gets the result once, on
+     * this event loop, whether or not AutoFishB is enabled: the reaction in client ticks (taken), {@link
+     * #BAIT_LEFT_ALONE} or {@link #BAIT_VOIDED}.
+     */
+    public void baitSent(PlayerContext player, IntConsumer report) {
         baitSeq = player.latency().sentSequence();
         baitTicks = -1;
+        baitReport = report;
         baits++;
     }
 
+    /** Ends the pending bait; one not taken in this tick said nothing. */
     private void endBait() {
+        if ((baitSeq >= 0 || baitTicks >= 0) && baitReelTicks < 0) {
+            report(BAIT_VOIDED);
+        }
         baitSeq = -1;
         baitTicks = -1;
+    }
+
+    private void report(int result) {
+        IntConsumer r = baitReport;
+        baitReport = null;
+        if (r != null) {
+            r.accept(result);
+        }
     }
 
     @Override
@@ -152,8 +182,11 @@ public final class AutoFishChecks implements PlayerContext.FishListener, PlayerC
             biteSeq = -1;
             ticksSinceHeard = -1;
             reelTicks = -1;
+            if (baitReelTicks >= 0) {
+                baitReelTicks = -1;
+                report(BAIT_VOIDED);
+            }
             endBait();
-            baitReelTicks = -1;
         }
     }
 
@@ -178,6 +211,7 @@ public final class AutoFishChecks implements PlayerContext.FishListener, PlayerC
 
     /** {@code ticks}: the reel-in's reaction to the bait, or -1 when the bait was left alone. */
     private void judgeBait(PlayerContext player, int ticks) {
+        report(ticks);
         CheckSettings s = config.get().get(CheckType.AUTOFISH_B);
         if (!s.enabled) {
             return;
