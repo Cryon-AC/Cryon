@@ -101,6 +101,16 @@ class SpeedChecksTest {
     }
 
     static Result simulate(long seed, int seconds, Client client, int downMs, int jitterMs) {
+        return simulate(seed, seconds, client, downMs, jitterMs, false);
+    }
+
+    /**
+     * {@code roof}: a ceiling {@code 1.8 + 0} (odd seeds: every jump is stopped at once) or {@code 1.8 + 0.2} above the
+     * floor, and block edges that shorten a sneaking ground move ({@code Entity.moveEntity} steps it towards zero by
+     * 0.05 or to 0) without touching the motion.
+     */
+    static Result simulate(long seed, int seconds, Client client, int downMs, int jitterMs, boolean roof) {
+        double ceiling = GROUND + (seed % 2 == 1 ? 0.0D : 0.2D);
         Random rnd = new Random(seed);
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
         Result r = new Result();
@@ -288,10 +298,21 @@ class SpeedChecksTest {
                 mx *= 1.1D;
                 mz *= 1.1D;
             }
-            x += mx;
-            z += mz;
+            double ddx = mx;
+            double ddz = mz;
+            if (roof && sneaking && onGround) {
+                ddx = edgeClip(rnd, ddx);
+                ddz = edgeClip(rnd, ddz);
+            }
+            x += ddx;
+            z += ddz;
             y += my;
-            if (y <= GROUND) {
+            if (roof && y >= ceiling && my > 0) {
+                // Collided upwards: the motion stops, and onGround stays false (collided, but not downwards).
+                y = ceiling;
+                my = 0;
+                onGround = false;
+            } else if (y <= GROUND) {
                 y = GROUND;
                 my = 0;
                 onGround = true;
@@ -355,6 +376,37 @@ class SpeedChecksTest {
                             + ": " + r.details);
                 }
             }
+        }
+    }
+
+    private static double edgeClip(Random rnd, double d) {
+        int roll = rnd.nextInt(4);
+        if (roll == 0) {
+            return 0.0D;
+        }
+        for (int i = 1; i < roll && d != 0.0D; i++) {
+            d = d < 0.05D && d >= -0.05D ? 0.0D : d - Math.signum(d) * 0.05D;
+        }
+        return d;
+    }
+
+    @Test
+    void legitimateClientsUnderARoofAndAtEdgesNeverFail() {
+        for (int[] n : new int[][]{{10, 0}, {100, 120}}) {
+            for (long seed = 1; seed <= 20; seed++) {
+                Result r = simulate(seed, 60, Client.VANILLA, n[0], n[1], true);
+                assertTrue(r.judged > 500, "too few ticks judged: " + r.judged);
+                assertEquals(0, r.failed[0] + r.failed[1] + r.failed[2], "net " + n[0] + "+" + n[1] + " seed " + seed
+                        + ": " + r.details);
+            }
+        }
+    }
+
+    @Test
+    void speedUnderARoofIsConfirmed() {
+        for (long seed = 1; seed <= 2; seed++) {
+            Result r = simulate(seed, 30, Client.SPEED, 10, 0, true);
+            assertTrue(r.confirmed[0] > 0, "seed " + seed + " not confirmed by SpeedA");
         }
     }
 

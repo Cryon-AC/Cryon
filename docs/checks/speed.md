@@ -61,6 +61,13 @@ Strafe and Bhop leave the key directions by 10-45 degrees.
 SpeedB is not judged while sneaking on the ground or within 2 ticks of a sneak change: at a block edge
 `Entity.moveEntity` stops the move by testing the space one block down (no block in the box) and leaves the motion
 unclipped.
+The same sneak clip shortens the move but keeps the motion, so the tick after a sneaking ground move does not carry
+the displacement times the friction but anything between that and a bound on the unclipped motion (per axis, same
+sign): the bound of the move before times its friction plus the largest input (0.3 x 0.98 on both keys while sneaking
+steadily, no sprint jump boost since sneaking stops sprinting; the full sprint input within 2 ticks of a sneak change).
+SpeedA and SpeedC take the carried motion in that range nearest to the move; SpeedB is not judged that tick.
+A jump under a block 1.8 above the feet is stopped at once: the position does not rise and the client reports not on
+ground (collided upwards). The sprint jump boost of 0.2 is still added, so such a tick counts as a jump.
 Strafe (turning the motion towards the keys without friction) and speeds that set the motion instead of adding to it
 leave the direction.
 
@@ -100,6 +107,10 @@ death: from the transaction before `S19` status 3 / `S06` health 0 until one aft
   on the server.
 - Before the collision rules: `vel-legit` failed 10 ticks (motion zeroed by a wall in the last tick, sprint jump at the
   start of a trace with an unknown sprint flag); both are modelled now.
+- 2026-11-23: `legit-sneak-ceiling-01/-02` (Bravo1, sneaking and sprint-jumping under a low roof, parkour-like):
+  SpeedA 12 + 8 failures and SpeedC 13 before the fix, 0 after (919 + 782 ticks judged, max excess -0.0001). Every
+  other corpus trace judged exactly as before. Simulator: 40 runs of 60 s under a roof (1.8 + 0 and 1.8 + 0.2) with
+  random sneak edge clips, 0 failures; Speed x1.3 under the roof still confirmed.
 - No Speed cheat traces yet.
 
 ## Known false positives (to verify with traces)
@@ -116,6 +127,11 @@ death: from the transaction before `S19` status 3 / `S06` health 0 until one aft
   (93%, 4 ticks after knockback)` on legit players the moment they died. `S19` status 3 runs `EntityPlayer.onDeath` on
   the client, which sets the motion and blocks input; no check knew. Now not judged from death to respawn
   (`DeathMotionTest` reproduces both flags without the exemption).
+
+- 2026-11-23 (fixed): SpeedA `moved 0.476, vanilla at most 0.148 + 0.1300 input (ground ...)` on a sprint jump
+  against a block right above the head (the jump boost was only allowed when the position rose), and SpeedA/SpeedC
+  `moved 0.030, vanilla at most 0.000 + 0.0260 input (air)` on the tick after a sneak at a block edge (the clipped
+  move was taken as the motion). Traces `legit-sneak-ceiling-01/-02`.
 
 ## Ideas, not built
 

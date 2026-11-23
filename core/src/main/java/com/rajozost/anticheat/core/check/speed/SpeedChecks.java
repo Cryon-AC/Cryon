@@ -36,6 +36,13 @@ import java.util.function.Supplier;
  * component that moved less far than its motion in the same direction (or not at all) is not counted: SpeedA judges
  * only what moved further than vanilla, which also lets it judge next to walls.
  *
+ * <h2>Sneaking on the ground</h2>
+ * {@code Entity.moveEntity} stops a sneaking player at a block edge by shortening the move itself, so the motion is not
+ * zeroed: a sneak-clipped tick moves less than its motion and the next tick carries the whole motion. After a move that
+ * may have been clipped this way the carried motion is not the displacement times the friction but anything from it
+ * up to a bound on the unclipped motion: the bound of the move before it times its friction plus the largest input
+ * (0.3 x 0.98 per key while sneaking, at most {@code SNEAK_INPUT} of the walk-or-sprint input), kept per axis.
+ *
  * <h2>SpeedB</h2>
  * The residual input points in a direction no keys give. {@code moveFlying} rotates the strafe and forward inputs by
  * the yaw of the same tick, and every vanilla modifier (0.98, sneaking x0.3, an item in use x0.2, the diagonal
@@ -101,6 +108,12 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
     static final double HALF_WIDTH = 0.3D;
     static final double PLAYER_HEIGHT = 1.8D;
     static final double INSET = 0.001D;
+    /** Longest input while sneaking, relative to the unsneaked one: 0.3 x 0.98 on both keys, diagonal, not normalised. */
+    static final double SNEAK_INPUT = (double) (0.3F * 0.98F) * Math.sqrt(2.0D);
+    /** Bound on a motion component the check cannot know (velocity, teleport): more than any vanilla knockback. */
+    static final double UNKNOWN_MOTION = 4.0D;
+    /** Largest per-tick move along an axis ending at an omitted position (both ends within 0.03 of the last sent). */
+    static final double OMITTED_MOVE = 2.0D * SelfState.OMITTED_POSITION_RADIUS;
     /** Excess (blocks) at which a failure gets the full weight of 2. */
     static final double FULL_WEIGHT_AT = 0.05D;
 
@@ -129,6 +142,11 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
     private double ppY;
     private boolean ppExact;
     private boolean ppOnGround;
+    /** The move ending at the previous tick may have been shortened by a sneak at a block edge. */
+    private boolean prevSneakClip;
+    /** Upper bound per axis on the unclipped motion of the move ending at the previous tick. */
+    private double prevBoundX;
+    private double prevBoundZ;
 
 
     // Main thread.
@@ -220,6 +238,7 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         if (usable && prevUsable && ppExact && prevExact && self.positionExact()) {
             judge(player, self, acked);
         }
+        updateBound(self, usable);
 
         if (speedSeq >= 0 && acked > speedSeq) {
             previousSpeed = 0;
@@ -241,6 +260,45 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         prevWalking = self.sprintKnown() && !self.sprinting();
     }
 
+    /**
+     * Bounds the unclipped motion of the move ending now. Exact when nothing may have shortened it (a collision zeroes
+     * the motion it clips, so the displacement still bounds what is carried); after a possible sneak clip the bound
+     * of the move before, times its friction, plus the largest input.
+     */
+    private void updateBound(SelfState self, boolean usable) {
+        boolean clip = hasPrev && prevOnGround && (self.sneaking() || self.sneakChangedWithin(2));
+        // An omitted position lies within 0.03 of the last sent one, which SelfState keeps.
+        double slack = !hasPrev || !self.positionExact() ? OMITTED_MOVE
+                : prevExact ? 0.0D : SelfState.OMITTED_POSITION_RADIUS;
+        double ax = slack == OMITTED_MOVE ? slack : Math.abs(self.x() - prevX) + slack;
+        double az = slack == OMITTED_MOVE ? slack : Math.abs(self.z() - prevZ) + slack;
+        if (!clip) {
+            prevBoundX = ax;
+            prevBoundZ = az;
+        } else if (!usable || !prevUsable) {
+            prevBoundX = UNKNOWN_MOTION;
+            prevBoundZ = UNKNOWN_MOTION;
+        } else {
+            // Steady sneaking also stops sprinting before the jump (moveForward < 0.8): no jump boost.
+            boolean steady = self.sneaking() && !self.sneakChangedWithin(2);
+            double input = SPRINT_SPEED * speedFactor() * GROUND_MULTIPLIER * (steady ? SNEAK_INPUT : 1.0D)
+                    + (steady || !jumped(self) ? 0.0D : JUMP_BOOST);
+            double friction = ppOnGround ? GROUND_FRICTION : AIR_FRICTION;
+            prevBoundX = Math.max(ax, Math.min(UNKNOWN_MOTION, prevBoundX * friction + input));
+            prevBoundZ = Math.max(az, Math.min(UNKNOWN_MOTION, prevBoundZ * friction + input));
+        }
+        prevSneakClip = clip;
+    }
+
+    /**
+     * The move may be a jump: it started on the ground and rose, or a block above the head stopped the 0.42 at once
+     * ({@code Entity.moveEntity} clips it to 0 and reports not on ground: collided upwards, not downwards; without a
+     * jump the -0.0784 of gravity either lands on the floor or falls). The jump boost is added all the same.
+     */
+    private boolean jumped(SelfState self) {
+        return prevOnGround && (self.y() > prevY || (self.y() == prevY && !self.onGround()));
+    }
+
     /** Ground speed relative to no effect, from the Speed effects the client may have applied. */
     private double speedFactor() {
         return 1.0D + 0.2D * Math.max(speedLevel, previousSpeed);
@@ -252,13 +310,26 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         double friction = ppOnGround ? GROUND_FRICTION : AIR_FRICTION;
         double fx = (prevX - ppX) * friction;
         double fz = (prevZ - ppZ) * friction;
+        // After a possible sneak clip the carried motion lies between the displacement's and the bound's, same sign.
+        double loX = fx;
+        double hiX = fx;
+        double loZ = fz;
+        double hiZ = fz;
+        if (prevSneakClip) {
+            double bx = Math.max(Math.abs(fx), prevBoundX * friction);
+            double bz = Math.max(Math.abs(fz), prevBoundZ * friction);
+            loX = fx > 0.0D ? fx : -bx;
+            hiX = fx < 0.0D ? fx : bx;
+            loZ = fz > 0.0D ? fz : -bz;
+            hiZ = fz < 0.0D ? fz : bz;
+        }
         double dx = self.x() - prevX;
         double dz = self.z() - prevZ;
         double accel = prevOnGround ? SPRINT_SPEED * speedFactor() * GROUND_MULTIPLIER : SPRINT_AIR_ACCEL;
 
         // A jump leaves the ground in this move: only then may a sprinting jump add its boost along the yaw. The
         // sprint flag is not trusted for it: unknown when a trace starts mid-session, and the server's S1C can set it.
-        boolean mayBoost = prevOnGround && self.y() > prevY;
+        boolean mayBoost = jumped(self);
         float yawRad = self.yaw() * 0.017453292F;
         double jx = -(double) (VanillaMath.sin(yawRad) * 0.2F);
         double jz = (double) (VanillaMath.cos(yawRad) * 0.2F);
@@ -276,11 +347,17 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         boolean boosted = false;
         double scale = 1.0D;
         for (int k = 0; k <= Math.min(player.attacksThisTick(), MAX_SLOWDOWNS); k++) {
-            double sx = zeroSmall(fx * scale);
-            double sz = zeroSmall(fz * scale);
+            // zeroSmall maps the range onto one holding every zeroed motion in it.
+            double sLoX = zeroSmall(loX * scale);
+            double sHiX = zeroSmall(hiX * scale);
+            double sLoZ = zeroSmall(loZ * scale);
+            double sHiZ = zeroSmall(hiZ * scale);
             for (int boost = 0; boost <= (mayBoost ? 1 : 0); boost++) {
-                double ex = sx + (boost == 1 ? jx : 0.0D);
-                double ez = sz + (boost == 1 ? jz : 0.0D);
+                double bx = boost == 1 ? jx : 0.0D;
+                double bz = boost == 1 ? jz : 0.0D;
+                // The carried motion in its range nearest to what the move needs.
+                double ex = clamp(dx - bx, sLoX, sHiX) + bx;
+                double ez = clamp(dz - bz, sLoZ, sHiZ) + bz;
                 double rx = dx - ex;
                 double rz = dz - ez;
                 // SpeedA: a collision clips a component towards zero, and zeroes its motion for the next tick.
@@ -312,7 +389,7 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         // Sneaking on the ground stops the move at a block edge without a block in the box (Entity.moveEntity tests
         // the space one block down) and leaves the motion unclipped: SpeedB cannot tell that from Strafe.
         boolean edgeSneak = prevOnGround && (self.sneaking() || self.sneakChangedWithin(2));
-        double excessB = bestR < MIN_DIRECTED || edgeSneak ? Double.NaN : bestExcessB - EPSILON;
+        double excessB = bestR < MIN_DIRECTED || edgeSneak || prevSneakClip ? Double.NaN : bestExcessB - EPSILON;
 
         double margin = HALF_WIDTH + 0.05D;
         double[] box = {
@@ -398,6 +475,10 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
             }
             queue.addLast(j);
         }
+    }
+
+    private static double clamp(double v, double lo, double hi) {
+        return v < lo ? lo : v > hi ? hi : v;
     }
 
     private static double zeroSmall(double v) {
