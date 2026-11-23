@@ -27,6 +27,12 @@ import java.util.function.Consumer;
  * frame's mouse-over is computed before the tick's clicks). "Next to" is the eye within 3 blocks of a box; "on" is the
  * ray entering a box within 3 blocks.
  *
+ * <p>A time off the crosshair counts as an exit only while the player was clicking: a click came while it was off
+ * (a hit there is the aura's own evidence; a miss ends the streak anyway), or the last click came at most {@link #GAP}
+ * ticks before it left and the next at most {@link #GAP} ticks after it came back. A player who stops clicking, looks
+ * around (jumps, turns) and starts again on the target paused; that is no evidence (2026-11-23: an autoclicker on an
+ * NPC with pauses had 4 exits counted).
+ *
  * <p>Measured on all traces (2026-11-22): humans with 50 hits in a row did so on still targets (the crosshair left the
  * target at most 2 times, at most 3 ticks off); every other human window of 50 has a miss. Auras and Vape AimAssist
  * with 50 hits in a row lost the target 4-18 times. Not judged: spectator, camera on another entity, riding, unknown
@@ -44,6 +50,12 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
     static final int FAIL_EVERY = 10;
     static final double NEAR = 3.0D;
     private static final double SCAN = 6.0D;
+    /**
+     * Longest pause in ticks between the last click and the crosshair leaving, and between its return and the next
+     * click, for a span off the crosshair without clicks to count: a player who stopped clicking before looking away
+     * (or started again only after looking back) paused; a triggerbot's clicking stops and starts with the crosshair.
+     */
+    static final int GAP = 3;
 
     private final SubCheck check = new SubCheck(CheckType.KILLAURA_I);
 
@@ -52,9 +64,20 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
     private boolean prevNear;
     private boolean prevOn;
     private long tick;
-    /** Running counts over all ticks: crosshair left every player while one was near; ticks near but off. */
+    /** Running counts of exits that count (see {@link #settle}) and their ticks near a player but off every one. */
     private long exits;
     private long offTicks;
+    /** Tick of the last click next to a player (clicks are judged with the previous tick's state). */
+    private long lastClick = Long.MIN_VALUE / 2;
+    /** The span off the crosshair since it last left a player: none, off, counted and off, back but no click yet. */
+    private int span;
+    private long spanOff;
+    private long spanBack;
+    private boolean spanClicking;
+    private static final int NONE = 0;
+    private static final int OFF = 1;
+    private static final int COUNTED = 2;
+    private static final int BACK = 3;
 
     // Ring of the last WINDOW clicks next to a player: tick, miss, and the running counts when it was made.
     private final long[] clickTick = new long[WINDOW];
@@ -82,27 +105,66 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
                 && !player.selfPossiblyRiding();
         if (usable && prevKnown && prevNear) {
             int c = player.clicksThisTick();
+            if (c > 0) {
+                settle();
+            }
             int hits = Math.min(c, player.attacksThisTick());
             for (int k = 0; k < c; k++) {
                 click(player, cfg, sink, k >= hits);
             }
+        } else {
+            span = NONE;
         }
         if (!usable || forced) {
             prevKnown = false;
+            span = NONE;
             return;
         }
         scan(player);
         boolean near = nearest <= NEAR;
         boolean on = ray <= NEAR;
         if (near && !on) {
-            offTicks++;
             if (prevKnown && prevOn) {
-                exits++;
+                // Left the crosshair: evidence only while the player was clicking.
+                span = OFF;
+                spanClicking = tick - lastClick <= GAP;
+                spanOff = 0;
             }
+            if (span == OFF) {
+                spanOff++;
+            } else if (span == COUNTED) {
+                offTicks++;
+            } else {
+                span = NONE;
+            }
+        } else if (on && span == OFF) {
+            span = BACK;
+            spanBack = tick;
+        } else if (span != BACK || !on) {
+            span = NONE;
         }
         prevKnown = true;
         prevNear = near;
         prevOn = on;
+    }
+
+    /**
+     * A click next to a player decides the open span: a click while the crosshair is off (the player kept clicking),
+     * or within {@link #GAP} ticks after it came back, makes it an exit; a later click is a pause, not evidence.
+     */
+    private void settle() {
+        if (span == OFF) {
+            exits++;
+            offTicks += spanOff;
+            span = COUNTED;
+        } else if (span == BACK) {
+            if (spanClicking && tick - 1 - spanBack <= GAP) {
+                exits++;
+                offTicks += spanOff;
+            }
+            span = NONE;
+        }
+        lastClick = tick;
     }
 
     private void click(PlayerContext player, CheckConfig cfg, ViolationSink sink, boolean miss) {

@@ -87,4 +87,33 @@ class TriggerTest {
         }
         assertEquals(0, checks.failures(CheckType.KILLAURA_I), raised.toString());
     }
+
+    @Test
+    void pausesBetweenBurstsPass() {
+        // Clicks only on target, but stops 5 ticks before looking away and starts again 5 ticks after looking back:
+        // a player pausing (an autoclicker released), not a bot whose clicking follows the crosshair.
+        for (int i = 0; i < 400; i++) {
+            int p = i % 28;
+            float yaw = p >= 17 && p < 23 ? OFF : ON;
+            tick(yaw, p < 12, true);
+        }
+        assertEquals(0, checks.failures(CheckType.KILLAURA_I), raised.toString());
+    }
+
+    @Test
+    void triggerbotWithSlowerClicksFails() {
+        // The bot clicks every third tick while on target; the crosshair leaves for 6 ticks and the next click comes
+        // as soon as it is back.
+        int sinceClick = 0;
+        float last = 0.0F;
+        for (int i = 0; i < 600; i++) {
+            int p = i % 18;
+            float yaw = p >= 12 ? OFF : ON;
+            boolean click = last == ON && sinceClick >= 2;
+            tick(yaw, click, true);
+            sinceClick = click ? 0 : sinceClick + 1;
+            last = yaw;
+        }
+        assertTrue(checks.failures(CheckType.KILLAURA_I) > 0, raised.toString());
+    }
 }
