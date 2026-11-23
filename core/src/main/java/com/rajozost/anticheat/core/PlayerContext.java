@@ -1074,8 +1074,21 @@ public final class PlayerContext implements ConnectionEvents {
 
     /** Respawns and join games written so far (each gives the client a new player entity). Network thread. */
     private int respawns;
+    /** {@code S07} respawns only (not joins), and the own transaction written before the last one. */
+    private int respawnsOnly;
+    private long lastRespawnSeq = -1;
 
     /** Respawns and join games written so far; a change means the client gets a new player (fresh food, 20). */
+    /** {@code S07} respawns (a new player entity), not counting joins. */
+    public int respawnsOnly() {
+        return respawnsOnly;
+    }
+
+    /** The own transaction written right before the last {@code S07}: answered after it once acknowledged past it. */
+    public long lastRespawnSeq() {
+        return lastRespawnSeq;
+    }
+
     public int respawns() {
         return respawns;
     }
@@ -1083,6 +1096,8 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void serverRespawn(long nanos) {
         respawns++;
+        respawnsOnly++;
+        lastRespawnSeq = latency.sentSequence();
         if (deathSeq != -1 && deathRespawnSeq == -1) {
             deathRespawnSeq = latency.sentSequence();
         }
@@ -1422,6 +1437,23 @@ public final class PlayerContext implements ConnectionEvents {
         clickedItem = itemId;
     }
 
+    /** {@link #clickAction()} when the click carried no action record (traces before 2026-11-23). */
+    public static final int NO_ACTION = Integer.MIN_VALUE;
+    private int clickAction = NO_ACTION;
+
+    @Override
+    public void clientClickAction(long nanos, int actionNumber) {
+        clickAction = (short) actionNumber;
+    }
+
+    /**
+     * The action number of the {@code C0E} being dispatched, or {@link #NO_ACTION}; only valid inside
+     * {@link WindowListener#onWindowClick}.
+     */
+    public int clickAction() {
+        return clickAction;
+    }
+
     /**
      * The 1.8 item id the {@code C0E} being dispatched carries (-1 for an empty slot), or {@link #NO_ITEM}; only valid
      * inside {@link WindowListener#onWindowClick}.
@@ -1447,6 +1479,7 @@ public final class PlayerContext implements ConnectionEvents {
             listener.onWindowClick(this, windowId, slot, button, mode, nanos);
         }
         clickedItem = NO_ITEM;
+        clickAction = NO_ACTION;
     }
 
     @Override

@@ -297,6 +297,14 @@ public interface ConnectionEvents {
     default void clientClickedItem(long nanos, int itemId) {
     }
 
+    /**
+     * The action number a {@code C0E ClickWindow} carries ({@code Container.getNextTransactionID}: +1 per click on the
+     * open container, from 1 in a new one). Sent right before {@link #clientClickedItem} for the same packet (from
+     * 2026-11-23).
+     */
+    default void clientClickAction(long nanos, int actionNumber) {
+    }
+
     default void serverMovementSpeed(long nanos, double base, long[] uuidMost, long[] uuidLeast, double[] amounts,
                                      int[] operations) {
     }

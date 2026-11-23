@@ -30,6 +30,12 @@ class BadPacketsChecksTest {
         player.addItemUseListener(checks);
         player.addTeleportAnswerListener(checks);
         player.addVehicleListener(checks);
+        player.addWindowListener(checks);
+    }
+
+    private void click(long ms, int window, int action) {
+        player.clientClickAction(ms * MS, action);
+        player.clientWindowClick(ms * MS, window, 10, 0, 0);
     }
 
     /** A teleport after transaction {@code id}, which the client then answers (so it has processed the teleport). */
@@ -658,5 +664,63 @@ class BadPacketsChecksTest {
         answer(-3);
         player.clientSteerVehicle(-560 * MS, 0, 0, false, false);
         assertEquals(1, checks.failures(CheckType.BADPACKETS_R));
+    }
+
+    @Test
+    void vanillaCountersPassS() {
+        player.serverJoinGame(-900 * MS, 42);
+        click(-890, 0, 17); // after a join the counter is learned
+        click(-880, 0, 18);
+        click(-870, 0, 19);
+        send(-1, -1);
+        player.serverOpenWindow(-860 * MS, 5); // chest: new container
+        send(-2, -2);
+        answer(-1);
+        answer(-2);
+        click(-850, 5, 1);
+        click(-849, 5, 2);
+        click(-848, 5, 3);
+        click(-840, 0, 20); // the own inventory kept counting
+        player.serverRespawn(-830 * MS);
+        send(-3, -3);
+        click(-829, 0, 21); // sent before the respawn was read: old container
+        answer(-3);
+        click(-820, 0, 1); // new player entity, new container
+        click(-819, 0, 2);
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_S));
+        assertEquals(9, checks.judgedClicks());
+    }
+
+    @Test
+    void handBuiltClicksFailS() {
+        player.serverJoinGame(-900 * MS, 42);
+        send(-1, -1);
+        player.serverOpenWindow(-890 * MS, 7);
+        send(-2, -2);
+        answer(-1);
+        answer(-2);
+        click(-880, 7, 0); // a stealer sending 0
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_S));
+        click(-879, 7, 0);
+        assertEquals(2, checks.failures(CheckType.BADPACKETS_S));
+        assertTrue(checks.violations(CheckType.BADPACKETS_S) > 0);
+    }
+
+    @Test
+    void wrapsAtShortS() {
+        player.serverJoinGame(-900 * MS, 42);
+        click(-890, 0, Short.MAX_VALUE);
+        click(-889, 0, Short.MIN_VALUE);
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_S));
+        assertEquals(1, checks.judgedClicks());
+    }
+
+    @Test
+    void creativeIsNotJudgedS() {
+        player.serverJoinGame(-900 * MS, 42);
+        player.serverGameMode(-899 * MS, 1);
+        click(-890, 0, 1);
+        click(-889, 0, 9);
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_S));
     }
 }

@@ -367,3 +367,31 @@ ser. Ved respawn er tilstanden usikker, til respawnen er behandlet.
 **Målt.** Unit-tests (pakker før en attach/dismount er behandlet, respawn mens den rider). Ingen traces har `C0C` endnu
 (optages fra 2026-11-22). `C0B OPEN_INVENTORY` optages fra nu af (entity action 6). Mangler en legit ride-trace og en
 disabler-trace.
+
+## BadPacketsS: klik-nummer, klientens tæller ikke kan give (2026-11-23)
+
+**Hul den lukker.** InvManager, ChestStealer og AutoArmor, der bygger deres egne `C0E`-pakker i stedet for at klikke
+gennem `PlayerControllerMP`, var kun dømt på timing (ChestStealerA/B, RefillA/B).
+
+**Beviset.** `PlayerControllerMP.windowClick` tager klik-nummeret fra `openContainer.getNextTransactionID()`, som er
+`++transactionID` på en `short` i containeren. En ny container starter på 0. Vindue 0 (spillerens egen container) lever
+lige så længe som spiller-entityen, altså til næste respawn (`S07`). Hvert `S2D` laver en ny container til sit vindue.
+Hvert klik har derfor nummeret fra det forrige klik i samme container + 1, og det første har nummer 1. Indtil klienten
+har læst en respawn eller et `S2D` (en transaktion skrevet efter er besvaret), er den gamle containers næste nummer
+også tilladt. Tælleren går rundt ved 32767 som i klienten.
+
+**Ikke dømt.**
+- Første klik efter et join eller en trace-start. Det lærer bare tælleren.
+- Et vindue, hvis `S2D` ikke blev set.
+- Når creative er mulig: `GuiContainerCreative` klikker vindue 0 med sin egen containers tæller.
+
+**Buffer.** Som P. Et indskudt klik giver to fejl (sit eget nummer og det næste rigtige), så det bekræftes med det samme.
+Kun alerts, ban-vl 0.
+
+**Kendte falske positiver.** Ingen i vanilla, Forge, Lunar eller Badlion. Mods som Inventory Tweaks og Mouse Tweaks
+klikker gennem `windowClick`. En mod, der sender `C0E` direkte, fejler, men det er automatisering.
+
+**Målt.** Unit-tests (`BadPacketsChecksTest`: kiste, eget inventory, respawn med klik før og efter den er læst,
+overløb, creative og håndbyggede klik). Traces gemte ikke klik-nummeret før nu (ny record 58), så checket er ikke målt
+på traces. Mangler en legit inventory-trace (kister, crafting, respawn, Inventory Tweaks) og en trace med InvManager
+eller ChestStealer.

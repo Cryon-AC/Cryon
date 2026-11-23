@@ -289,6 +289,16 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
     }
 
     @Override
+    public void clientClickAction(long nanos, int actionNumber) {
+        try {
+            head(TraceFormat.CLIENT_CLICK_ACTION, nanos);
+            out.writeShort(actionNumber);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
     public void clientClickedItem(long nanos, int itemId) {
         try {
             head(TraceFormat.CLIENT_CLICKED_ITEM, nanos);

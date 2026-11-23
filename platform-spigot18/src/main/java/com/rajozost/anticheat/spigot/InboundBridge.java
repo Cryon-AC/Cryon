@@ -317,6 +317,8 @@ final class InboundBridge implements PacketListener {
             sink.clientHeldItemChange(now, slot);
         } else if (type == PacketType.Play.Client.CLICK_WINDOW) {
             WrapperPlayClientClickWindow click = new WrapperPlayClientClickWindow(event);
+            // Before CrasherB may drop it: the client counted it either way (BadPacketsS).
+            sink.clientClickAction(now, click.getActionNumber().orElse(0));
             if (crasher != null && crasher.onWindowClick(session.context(), click.getSlot(), click.getButton(),
                     click.getWindowClickType().ordinal(),
                     session.context().gameMode().possibly(GameModeTracker.CREATIVE))) {

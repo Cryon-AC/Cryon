@@ -122,12 +122,21 @@ import java.util.function.Supplier;
  * client mounts only when an {@code S1B} names it, so a riding packet once every attach, dismount and respawn
  * written for it has been processed and none left it riding is a disabler or vehicle module sending them itself.
  * Exact.
+ * <p><b>BadPacketsS</b>, a window click with an action number the client's counter cannot give:
+ * {@code PlayerControllerMP.windowClick} takes it from {@code openContainer.getNextTransactionID} ({@code ++} on a
+ * short), and a new container starts at 0. Window 0 is the player's own container, new with every player entity
+ * (respawn); every {@code S2D} makes a new one for its window. So each click is the last one in its container + 1,
+ * the first one 1. Modules that build their own {@code C0E} (InvManager, ChestStealer, AutoArmor sending packets
+ * instead of clicking) do not keep the counter. Until the client has read a respawn or {@code S2D} (a transaction
+ * written after it is answered), the old container's next number is allowed too. Not judged while creative is
+ * possible ({@code GuiContainerCreative} clicks window 0 with its own container's counter), and the first click
+ * after a join or trace start only learns the counter. Exact.
  * <p>Each failure adds 2 (threshold 2.5: the second one within 10 judged packets is confirmed). O(1) per answer and per
  * tick (the round-trip scan only runs once the age is already over the limit); allocates only when it reports.
  */
 public final class BadPacketsChecks implements PlayerContext.TransactionListener, PlayerContext.TickListener,
         PlayerContext.FlagListener, PlayerContext.ItemUseListener, PlayerContext.TeleportAnswerListener,
-        PlayerContext.VehicleListener {
+        PlayerContext.VehicleListener, PlayerContext.WindowListener {
 
     /** BadPacketsE: {@code positionUpdateTicks >= 20} sends a position, so at most 20 ticks in a row omit it. */
     static final int MAX_NO_POSITION_TICKS = 21;
@@ -149,6 +158,9 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     private static final int P = 15;
     private static final int Q = 16;
     private static final int R = 17;
+    private static final int S = 18;
+    /** BadPacketsS: a counter not known yet (first click after a join or trace start, or in a window opened unseen). */
+    private static final int UNKNOWN = Integer.MIN_VALUE;
     /** BadPacketsP: every steering value a 1.8.9 keyboard produces while riding, in the client's float math. */
     private static final float[] STEER_VALUES = steerValues();
     private static final String[] DEAD_NAMES = {"", "attacked", "swung its arm", "started digging",
@@ -164,7 +176,7 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         CheckType.BADPACKETS_G, CheckType.BADPACKETS_H, CheckType.BADPACKETS_I, CheckType.BADPACKETS_J,
         CheckType.BADPACKETS_K, CheckType.BADPACKETS_L, CheckType.BADPACKETS_M,
         CheckType.BADPACKETS_N, CheckType.BADPACKETS_O, CheckType.BADPACKETS_P, CheckType.BADPACKETS_Q,
-        CheckType.BADPACKETS_R};
+        CheckType.BADPACKETS_R, CheckType.BADPACKETS_S};
     private static final int USE_UNKNOWN = 0;
     private static final int USE_SENT = 1;
     private static final int USE_RELEASED = 2;
@@ -231,6 +243,15 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     private long judgedTeleports;
     private long judgedSteers;
     private long judgedRidingPackets;
+    // S: the client's container counters. Window 0 (the player's own container) lives as long as the player entity;
+    // another window gets a new container at every S2D. A reset (respawn, S2D) is certain once a transaction written
+    // after it is answered; until then the old container may still be clicked.
+    private final ClickCounter inventoryCounter = new ClickCounter();
+    private final ClickCounter windowCounter = new ClickCounter();
+    private int winId = -1;
+    private int seenRespawns;
+    private int seenRespawnsOnly;
+    private long judgedClicks;
 
     private long lastTick = Long.MIN_VALUE;
     /** Arrival of the first tick after the last gap over {@link #SMOOTH_GAP_MS}. */
@@ -632,6 +653,123 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         }
     }
 
+    /** One client container's action counter, and the one it replaces until the client has read the reset. */
+    private static final class ClickCounter {
+        int last = UNKNOWN;
+        int old = UNKNOWN;
+        long resetSeq = Long.MIN_VALUE;
+
+        void forget() {
+            last = UNKNOWN;
+            old = UNKNOWN;
+            resetSeq = Long.MIN_VALUE;
+        }
+
+        /** A new container from 0, written after own transaction {@code seq}. */
+        void reset(long seq) {
+            old = resetSeq == Long.MIN_VALUE ? last : UNKNOWN;
+            last = 0;
+            resetSeq = seq;
+        }
+    }
+
+    @Override
+    public void onServerOpenWindow(PlayerContext player, int windowId, long nanos) {
+        syncRespawns(player);
+        if (windowId != winId) {
+            windowCounter.forget();
+            winId = windowId;
+        }
+        windowCounter.reset(player.latency().sentSequence());
+    }
+
+    @Override
+    public void onWindowClose(PlayerContext player, boolean fromServer) {
+    }
+
+    @Override
+    public void onWindowClick(PlayerContext player, int windowId, int slot, int button, int mode, long nanos) {
+        int action = player.clickAction();
+        if (action == PlayerContext.NO_ACTION) {
+            return;
+        }
+        syncRespawns(player);
+        if (player.gameMode().possibly(GameModeTracker.CREATIVE)) {
+            // GuiContainerCreative clicks window 0 with the counter of its own ContainerCreative.
+            inventoryCounter.forget();
+            windowCounter.forget();
+            return;
+        }
+        ClickCounter c;
+        if (windowId == 0) {
+            c = inventoryCounter;
+        } else {
+            if (windowId != winId) {
+                // A window whose S2D was not seen (trace start), or the previous one before the client read the new
+                // S2D: learn its counter.
+                winId = windowId;
+                windowCounter.forget();
+            }
+            c = windowCounter;
+        }
+        if (c.resetSeq != Long.MIN_VALUE && player.latency().ackedSequence() > c.resetSeq) {
+            c.resetSeq = Long.MIN_VALUE;
+            c.old = UNKNOWN;
+        }
+        if (c.last == UNKNOWN) {
+            c.last = action;
+            return;
+        }
+        int expected = (short) (c.last + 1);
+        if (action == expected) {
+            c.last = action;
+            c.resetSeq = Long.MIN_VALUE;
+            c.old = UNKNOWN;
+            judgedClicks++;
+            pass(S);
+            return;
+        }
+        if (c.resetSeq != Long.MIN_VALUE) {
+            // The client may not have read the reset yet: a click on the container it replaces.
+            if (c.old == UNKNOWN) {
+                c.old = action;
+                return;
+            }
+            if (action == (short) (c.old + 1)) {
+                c.old = action;
+                judgedClicks++;
+                pass(S);
+                return;
+            }
+        }
+        judgedClicks++;
+        String detail = "clicked window " + windowId + " with action number " + action
+                + ", but the client's counter gives " + expected
+                + (c.resetSeq != Long.MIN_VALUE ? " or " + (short) (c.old + 1) : "");
+        c.last = action;
+        c.resetSeq = Long.MIN_VALUE;
+        c.old = UNKNOWN;
+        judge(player, S, detail);
+    }
+
+    /** A respawn gives the client a new player entity with a new window-0 container; a join, an unknown one. */
+    private void syncRespawns(PlayerContext player) {
+        if (player.respawns() == seenRespawns) {
+            return;
+        }
+        int respawnsOnly = player.respawnsOnly() - seenRespawnsOnly;
+        int joins = player.respawns() - seenRespawns - respawnsOnly;
+        seenRespawns = player.respawns();
+        seenRespawnsOnly = player.respawnsOnly();
+        winId = -1;
+        windowCounter.forget();
+        if (joins > 0 || respawnsOnly > 1) {
+            inventoryCounter.forget();
+        } else {
+            inventoryCounter.reset(player.lastRespawnSeq());
+        }
+    }
+
     @Override
     public void onHorseInventory(PlayerContext player, long nanos) {
         judgeRiding(player, "opened a horse inventory (C0B)");
@@ -685,6 +823,11 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     @Override
     public void onRidingJump(PlayerContext player, long nanos, int boost) {
         judgeRiding(player, "jumped a horse (C0B)");
+    }
+
+    /** S: window clicks judged (the container's counter was known). */
+    public long judgedClicks() {
+        return judgedClicks;
     }
 
     /** R: riding packets ({@code C0C}, horse jump, horse inventory) judged with the own entity known. */

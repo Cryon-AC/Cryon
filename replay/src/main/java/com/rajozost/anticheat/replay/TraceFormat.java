@@ -87,6 +87,8 @@ public final class TraceFormat {
     public static final byte CLIENT_CLICKED_ITEM = 56;
     /** {@code long rttNanos}: the keep-alive round trip before JoinGame (PingSpoofF, from 2026-11-23). */
     public static final byte JOIN_PING = 57;
+    /** {@code short actionNumber}: the action number a {@code C0E} carries; precedes its click (from 2026-11-23). */
+    public static final byte CLIENT_CLICK_ACTION = 58;
 
     private TraceFormat() {
     }

@@ -157,6 +157,9 @@ public final class TraceReader {
             case TraceFormat.JOIN_PING:
                 sink.joinPing(nanos, in.readLong());
                 break;
+            case TraceFormat.CLIENT_CLICK_ACTION:
+                sink.clientClickAction(nanos, in.readShort());
+                break;
             case TraceFormat.CLIENT_CLICKED_ITEM:
                 sink.clientClickedItem(nanos, in.readShort());
                 break;

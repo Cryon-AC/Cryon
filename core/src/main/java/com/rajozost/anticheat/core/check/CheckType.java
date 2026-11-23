@@ -275,6 +275,8 @@ public enum CheckType {
     BADPACKETS_Q("BadPackets", "Q", "answered a transaction a 1.8.9 client never answers (own answers)"),
     /** C0C steering, horse jump or horse inventory while the client certainly rides nothing (disablers). */
     BADPACKETS_R("BadPackets", "R", "sent riding packets without riding anything"),
+    /** A C0E action number the client's per-container counter cannot give (hand-built window clicks). */
+    BADPACKETS_S("BadPackets", "S", "clicked a window with an action number its counter cannot give"),
     /** Horse jump stronger than the held jump key charged, or sent without releasing it (HorseJump). */
     HORSEJUMP_A("HorseJump", "A", "jumped a horse with more power than the jump key charged"),
     /** Respawn before the death screen's buttons work (AutoRespawn). */

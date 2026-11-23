@@ -1295,6 +1295,18 @@ checks:
     mitigate: false
     ban-vl: 0
     ban-weight: 0
+  # BadPacketsS: a window click (C0E) whose action number is not the client's counter + 1. 1.8.9 counts every click
+  # per container from 1 (new container at every opened window and respawn). Hand-built clicks (InvManager,
+  # ChestStealer, AutoArmor) miss it. Exact; not judged in creative. Alerts only.
+  BadPacketsS:  # clicked a window with an action number its counter cannot give
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
   # WTapA: 7 of the last 10 sprint resets after a hit stopped within a tick and started again the next tick.
   WTapA:  # sprint resets after hits too fast and regular for a hand
     enabled: true
