@@ -134,6 +134,26 @@ class ProfileStoreTest {
     }
 
     @Test
+    void versionThreeKeepsTheNormalPing(@TempDir File dir) throws Exception {
+        File f = new File(dir, "profiles.dat");
+        ProfileStore store = new ProfileStore(f);
+        UUID id = UUID.randomUUID();
+        ProfileTotals a = session(0, 0, 0, 0);
+        a.pingSessions = 1;
+        a.pingMillisSum = 40;
+        store.add(id, "Ping", 1000L, a);
+        ProfileTotals b = session(0, 0, 0, 0);
+        b.pingSessions = 1;
+        b.pingMillisSum = 61;
+        store.add(id, "Ping", 2000L, b);
+        store.save();
+        ProfileStore again = new ProfileStore(f);
+        again.load();
+        assertEquals(51, again.find("ping").normalPingMillis());
+        assertEquals(-1, new ProfileTotals().normalPingMillis());
+    }
+
+    @Test
     void readsVersionOneFiles(@TempDir File dir) throws Exception {
         File f = new File(dir, "profiles.dat");
         UUID id = UUID.randomUUID();

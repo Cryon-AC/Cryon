@@ -23,12 +23,13 @@ import java.util.UUID;
  * player can be compared with the whole server. Not thread-safe: one thread (the history thread) owns it.
  *
  * <p>Format (big-endian): magic {@code ACPR}, version, count, then per player UUID, name, last millis, sessions, hits,
- * the reach buckets, combat clicks and combat attacks.
+ * the reach buckets, combat clicks and combat attacks; from version 2 combat ticks, aim buckets and knockbacks; from
+ * version 3 the sessions with a ping and their summed median ping in ms.
  */
 public final class ProfileStore {
 
     static final int MAGIC = 0x41435052; // "ACPR"
-    static final int VERSION = 2;
+    static final int VERSION = 3;
     /** Fewest hits before a player's shares are compared with others. */
     public static final long MIN_HITS = 300L;
     /** Knockbacks a player needs before its knockback share is compared. */
@@ -55,7 +56,7 @@ public final class ProfileStore {
                 throw new IOException("not a profile file");
             }
             int version = in.readUnsignedByte();
-            if (version != 1 && version != VERSION) {
+            if (version < 1 || version > VERSION) {
                 throw new IOException("unknown profile version " + version);
             }
             int count = in.readInt();
@@ -86,6 +87,10 @@ public final class ProfileStore {
                     }
                     t.knockbacks = in.readLong();
                     t.knockbackTaken = in.readDouble();
+                }
+                if (version >= 3) {
+                    t.pingSessions = in.readLong();
+                    t.pingMillisSum = in.readLong();
                 }
                 put(id, t);
             }
@@ -273,6 +278,8 @@ public final class ProfileStore {
                 }
                 out.writeLong(t.knockbacks);
                 out.writeDouble(t.knockbackTaken);
+                out.writeLong(t.pingSessions);
+                out.writeLong(t.pingMillisSum);
             }
         }
         try {

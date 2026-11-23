@@ -253,6 +253,10 @@ public final class CheckService implements ViolationSink {
      * exact (no traces of them yet); KillAuraJ is new and exact (no trace holds entity right clicks yet); KillAuraK
      * (the bait) is new and off by default (no bait has been tested live).
      */
+    /** Families whose alerts also show the player's usual ping from earlier sessions. */
+    private static final Set<String> LAG_FAMILIES = new java.util.HashSet<>(java.util.Arrays.asList("Backtrack",
+            "FakeLag", "Blink", "PingSpoof", "KnockbackDelay"));
+
     private static final Set<CheckType> NO_BAN = EnumSet.of(CheckType.FASTPLACE_A, CheckType.FASTPLACE_C, CheckType.SCAFFOLD_A,
             CheckType.SCAFFOLD_B, CheckType.SCAFFOLD_C, CheckType.BLINK_D, CheckType.BLINK_E, CheckType.BLINK_F, CheckType.BLINK_G, CheckType.FAKELAG_C,
             CheckType.KNOCKBACK_DISPLACE_C, CheckType.KILLAURA_E, CheckType.KILLAURA_F, CheckType.BADPACKETS_C, CheckType.BADPACKETS_D,
@@ -1260,6 +1264,10 @@ public final class CheckService implements ViolationSink {
                 .append(v.pingNanos < 0 ? "-" : Math.round(v.pingNanos / 1e6) + "ms");
         if (lat != null && lat.smoothedRttNanos() >= 0) {
             m.append(" \u00b1").append(Math.round(lat.jitterNanos() / 1e6));
+        }
+        long normal = session == null || !LAG_FAMILIES.contains(v.check.family()) ? -1L : session.normalPingMillis();
+        if (normal >= 0) {
+            m.append(" (normalt ").append(normal).append("ms)");
         }
         if (link != null && link != LinkQuality.State.STABLE) {
             m.append(link == LinkQuality.State.LAGGING ? ChatColor.RED : ChatColor.YELLOW).append(' ')

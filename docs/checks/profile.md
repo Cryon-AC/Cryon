@@ -18,7 +18,12 @@ session, flytter stadig sine andele væk fra resten af serveren over tid.
   langs den i det bedst passende tick (0-150 %). Gennemsnittet over alle knockbacks.
 
 Når sessionen slutter, lægges tallene til spillerens totaler i `plugins/AntiCheat189/profiles.dat` (én fil, ca. 160 bytes
-pr. spiller, version 2 siden 2026-11-22; version 1-filer læses stadig, skrevet af historik-tråden hver 30. s og ved stop). Spillere ældre end `history.retention-days` slettes.
+pr. spiller, version 3 siden 2026-11-23; version 1- og 2-filer læses stadig, skrevet af historik-tråden hver 30. s og ved stop). Spillere ældre end `history.retention-days` slettes.
+
+**Normal ping (fra 2026-11-23):** hver session med mindst 600 transaction-svar (ca. et minut) gemmer sin median-ping.
+Gennemsnittet over spillerens sessioner hentes ved join og står i alerts fra Backtrack, FakeLag, Blink, PingSpoof og
+KnockbackDelay som `ping 240ms ±12 (normalt 45ms)`: en spiller, der pludselig ligger langt over sin egen normal, er
+mistænkelig; en, der altid har høj ping, er det ikke. Sessioner uden kamp gemmes nu også (kun pingen).
 
 ## Sammenligning
 

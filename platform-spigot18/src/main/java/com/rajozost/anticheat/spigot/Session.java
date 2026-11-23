@@ -106,6 +106,8 @@ public final class Session {
     private volatile TimerChecks timerChecks;
     private volatile KillAuraChecks killAuraChecks;
     private volatile AuraBaitChecks auraBaitChecks;
+    /** The player's usual ping in ms from earlier sessions (lag alerts), -1 until known. */
+    private volatile long normalPingMillis = -1L;
     private volatile WallChecks wallChecks;
     private volatile EntityWallChecks entityWallChecks;
     /** Until when the server last saw no non-player entity near the eye ({@link PlayerObstacles}). */
@@ -469,6 +471,14 @@ public final class Session {
 
     void setAuraBaitChecks(AuraBaitChecks checks) {
         this.auraBaitChecks = checks;
+    }
+
+    long normalPingMillis() {
+        return normalPingMillis;
+    }
+
+    void setNormalPingMillis(long millis) {
+        this.normalPingMillis = millis;
     }
 
     /** WallA on this connection (judged on the main thread), or null when the client is not a native 1.8 client. */

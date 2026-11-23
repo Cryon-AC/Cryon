@@ -125,6 +125,9 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         this.tcpProbe = probe;
     }
 
+    /** Transaction answers a session needs before its median ping goes into the profile (about a minute). */
+    private static final long MIN_PING_ANSWERS = 600L;
+
     Diagnostics(Plugin plugin, SessionRegistry sessions, CheckService checks, CheckMenu menu, File traceDir,
                 ReplayService replays, MarginService margins) {
         this.plugin = plugin;
@@ -137,6 +140,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         sessions.onRemove(this::closeTrace);
         sessions.onRemove(this::keepProfile);
         sessions.onCreate(this::startArmedTrace);
+        sessions.onCreate(this::loadNormalPing);
     }
 
     /** A session that ends adds its combat counters to the player's long-term profile ({@code /ac profile}). */
@@ -144,6 +148,14 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         ProfileTotals totals = profileSnapshot(session);
         if (totals != null && session.context().uuid() != null) {
             checks.history().recordProfile(session.context().uuid(), session.context().name(), totals);
+        }
+    }
+
+    /** The player's usual ping from earlier sessions, for lag alerts; read off the network thread. */
+    private void loadNormalPing(Session session) {
+        UUID id = session.context().uuid();
+        if (id != null) {
+            checks.history().normalPing(id, session::setNormalPingMillis);
         }
     }
 
@@ -158,6 +170,11 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         if (velocity != null) {
             t.knockbacks = velocity.knockbacks();
             t.knockbackTaken = velocity.knockbackTaken();
+        }
+        long rtt = session.context().latency().medianRttNanos();
+        if (rtt >= 0 && session.context().latency().ackedSequence() >= MIN_PING_ANSWERS) {
+            t.pingSessions = 1;
+            t.pingMillisSum = Math.round(rtt / 1e6);
         }
         return t;
     }

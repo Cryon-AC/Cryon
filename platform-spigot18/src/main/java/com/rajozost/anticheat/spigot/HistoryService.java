@@ -151,11 +151,19 @@ public final class HistoryService {
 
     /** Any thread: one session's combat counters, added to the player's long-term profile (kept even if disabled). */
     void recordProfile(UUID player, String name, ProfileTotals session) {
-        if (session.hits == 0 && session.combatClicks == 0) {
+        if (session.hits == 0 && session.combatClicks == 0 && session.pingSessions == 0) {
             return;
         }
         long now = System.currentTimeMillis();
         run(() -> profiles.add(player, name, now, session));
+    }
+
+    /** Any thread: the player's usual ping in ms from its stored profile, -1 if unknown; {@code done} runs on the history thread. */
+    void normalPing(UUID player, java.util.function.LongConsumer done) {
+        run(() -> {
+            ProfileTotals t = profiles.find(player.toString());
+            done.accept(t == null ? -1L : t.normalPingMillis());
+        });
     }
 
     /** A stored profile with how it compares with the server's other players. */

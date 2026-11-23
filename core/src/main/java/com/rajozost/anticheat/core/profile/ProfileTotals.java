@@ -16,6 +16,9 @@ public final class ProfileTotals {
     /** Settled horizontal knockbacks and the summed share of each the client moved (VelocityChecks). */
     public long knockbacks;
     public double knockbackTaken;
+    /** Sessions with a measured ping and the sum of their median transaction round trips in ms (LagChecks' alerts). */
+    public long pingSessions;
+    public long pingMillisSum;
 
     public void add(ProfileTotals o) {
         sessions += o.sessions;
@@ -31,6 +34,13 @@ public final class ProfileTotals {
         }
         knockbacks += o.knockbacks;
         knockbackTaken += o.knockbackTaken;
+        pingSessions += o.pingSessions;
+        pingMillisSum += o.pingMillisSum;
+    }
+
+    /** The player's usual ping: the mean of its sessions' median round trips in ms, or -1 without any. */
+    public long normalPingMillis() {
+        return pingSessions == 0 ? -1L : Math.round((double) pingMillisSum / pingSessions);
     }
 
     /** Hits whose aim was measured. */
