@@ -26,6 +26,21 @@ musen starter i midten, og et menneske skal bruge 150 ms+ på at se og ramme et 
 **Buffer.** En fejl lægger 1 til, et langsommere første klik trækker 1 fra. Tærskel 2,5: tredje hurtige åbning i træk
 bekræftes. Ét klik trykket lige før skærmen kom frem lander én gang.
 
+## Navn i alerten (AutoArmor, Refill, InvManager)
+
+Fra 2026-11-23 sender broen det item, `C0E` bærer (i 1.8 stakken i det klikkede felt), som 1.8-item-id før klikket
+(`clientClickedItem`, trace-record 56). Alerten for RefillA og RefillB starter med modulet:
+
+| Klik | Navn |
+|---|---|
+| Rustning (id 298-317) eller et rustningsfelt (5-8) | `AutoArmor` (fx `AutoArmor: shift-click on iron chestplate in slot 15`) |
+| Potion (373) eller suppe (282) | `Refill` |
+| Andet item | `InvManager` |
+| Intet item kendt (traces før 2026-11-23) | `Refill/AutoArmor` |
+
+Dømningen er uændret; kun teksten er ny. AutoArmor-moduler (Vape, Drip, Slinky) shift-klikker rustningen fra inventory
+uden at åbne det eller lynhurtigt efter `C16`, præcis som Refill.
+
 ## Falske positiver og traces
 
 Ingen kendte. Kørt mod alle corpus-traces (`CorpusTest`): RefillA 0 fejl på 27 klik i vindue 0. RefillB 0 fejl på

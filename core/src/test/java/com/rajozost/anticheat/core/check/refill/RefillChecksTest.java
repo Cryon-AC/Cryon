@@ -139,4 +139,27 @@ class RefillChecksTest {
         click(9);
         assertTrue(raised.isEmpty(), raised.toString());
     }
+
+    @Test
+    void autoArmorIsNamedFromTheClickedItem() {
+        close();
+        ctx.clientClickedItem(t, 307);
+        click(15);
+        assertEquals(1, raised.size());
+        assertEquals("AutoArmor: shift-click on iron chestplate in slot 15 in the inventory without opening it",
+                raised.get(0).detail);
+        assertEquals(PlayerContext.NO_ITEM, ctx.clickedItem());
+    }
+
+    @Test
+    void moduleNames() {
+        assertEquals("AutoArmor", RefillChecks.module(-1, 6));
+        assertEquals("AutoArmor", RefillChecks.module(317, 40));
+        assertEquals("Refill", RefillChecks.module(373, 12));
+        assertEquals("Refill", RefillChecks.module(282, 12));
+        assertEquals("InvManager", RefillChecks.module(1, 12));
+        assertEquals("Refill/AutoArmor", RefillChecks.module(PlayerContext.NO_ITEM, 12));
+        assertEquals("Refill: number key on potion in slot 20", RefillChecks.describe(373, 20, 2));
+        assertEquals("AutoArmor: drop on empty slot in slot 8", RefillChecks.describe(-1, 8, 4));
+    }
 }

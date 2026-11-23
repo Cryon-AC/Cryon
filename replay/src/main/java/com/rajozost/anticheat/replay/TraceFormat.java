@@ -83,6 +83,8 @@ public final class TraceFormat {
     public static final byte CLIENT_ABILITIES = 54;
     /** {@code long rttNanos, long ageNanos}: the server-list ping before the join (PingSpoofE). */
     public static final byte STATUS_PING = 55;
+    /** {@code short itemId}: the 1.8 item id a {@code C0E} carries, -1 for empty; precedes its click (from 2026-11-23). */
+    public static final byte CLIENT_CLICKED_ITEM = 56;
 
     private TraceFormat() {
     }

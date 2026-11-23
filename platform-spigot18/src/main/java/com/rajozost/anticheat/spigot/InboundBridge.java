@@ -7,8 +7,10 @@ import com.github.retrooper.packetevents.event.UserDisconnectEvent;
 import com.github.retrooper.packetevents.event.UserLoginEvent;
 import com.github.retrooper.packetevents.manager.server.ServerVersion;
 import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
+import com.github.retrooper.packetevents.protocol.item.ItemStack;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
+import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.player.DiggingAction;
 import com.github.retrooper.packetevents.protocol.world.Location;
 import com.github.retrooper.packetevents.util.Vector3i;
@@ -308,6 +310,8 @@ final class InboundBridge implements PacketListener {
                 }
                 return;
             }
+            ItemStack item = click.getCarriedItemStack();
+            sink.clientClickedItem(now, item == null || item.isEmpty() ? -1 : item.getType().getId(ClientVersion.V_1_8));
             // WindowClickType is declared in the 1.8 mode order (PICKUP = 0, QUICK_MOVE = 1, ...).
             sink.clientWindowClick(now, click.getWindowId(), click.getSlot(), click.getButton(),
                     click.getWindowClickType().ordinal());

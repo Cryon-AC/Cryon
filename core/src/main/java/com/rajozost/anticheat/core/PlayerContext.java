@@ -157,6 +157,8 @@ public final class PlayerContext implements ConnectionEvents {
     /** The open window is proven open on the client: it sent C16 for it or clicked in it. */
     private boolean windowProven;
     private int windowClicksThisTick;
+    /** The 1.8 item id the current {@code C0E} carries (-1 empty), {@link #NO_ITEM} when the platform sent none. */
+    private int clickedItem = NO_ITEM;
     /**
      * Acked sequence when the open window was last proven (C16 or a click), and the sequence written before the last
      * server close ({@code S2E}) or respawn. A proof sent before the client processed that close (a click already in
@@ -1259,6 +1261,22 @@ public final class PlayerContext implements ConnectionEvents {
         }
     }
 
+    /** {@link #clickedItem()} when the click carried no item record (traces before 2026-11-23). */
+    public static final int NO_ITEM = Integer.MIN_VALUE;
+
+    @Override
+    public void clientClickedItem(long nanos, int itemId) {
+        clickedItem = itemId;
+    }
+
+    /**
+     * The 1.8 item id the {@code C0E} being dispatched carries (-1 for an empty slot), or {@link #NO_ITEM}; only valid
+     * inside {@link WindowListener#onWindowClick}.
+     */
+    public int clickedItem() {
+        return clickedItem;
+    }
+
     @Override
     public void clientWindowClick(long nanos, int windowId, int slot, int button, int mode) {
         clientPackets++;
@@ -1275,6 +1293,7 @@ public final class PlayerContext implements ConnectionEvents {
         for (WindowListener listener : windowListeners) {
             listener.onWindowClick(this, windowId, slot, button, mode, nanos);
         }
+        clickedItem = NO_ITEM;
     }
 
     @Override

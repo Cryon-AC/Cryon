@@ -280,6 +280,13 @@ public interface ConnectionEvents {
     default void clientInteractEntity(long nanos, int entityId, boolean at, float x, float y, float z) {
     }
 
+    /**
+     * The item a {@code C0E ClickWindow} carries (1.8: the stack the client saw in the clicked slot), as its 1.8 item
+     * id, or -1 for an empty slot. Sent right before {@link #clientWindowClick} for the same packet (from 2026-11-23).
+     */
+    default void clientClickedItem(long nanos, int itemId) {
+    }
+
     default void serverMovementSpeed(long nanos, double base, long[] uuidMost, long[] uuidLeast, double[] amounts,
                                      int[] operations) {
     }

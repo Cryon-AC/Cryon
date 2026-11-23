@@ -29,6 +29,8 @@ import java.util.function.Supplier;
  *       appeared lands once, so a failure adds 1 and a slower first click removes {@code decay}: the third fast
  *       inventory in a row is confirmed.</li>
  * </ul>
+ * The alert names the module from the item the click carries ({@link PlayerContext#clickedItem()}) and the slot:
+ * armour or an armour slot (5-8) is AutoArmor, a potion or soup is Refill, anything else InvManager.
  * O(1) per packet, no allocation unless it reports.
  */
 public final class RefillChecks implements PlayerContext.WindowListener, PlayerContext.TickListener {
@@ -101,8 +103,8 @@ public final class RefillChecks implements PlayerContext.WindowListener, PlayerC
             CheckSettings s = config.get().get(CheckType.REFILL_A);
             if (s.enabled && !failedThisSpan) {
                 failedThisSpan = true;
-                unopened.fail(player, s, sink, SubCheck.FULL_WEIGHT_AT, "clicked slot " + slot + " (mode " + mode
-                        + ") in the inventory without opening it");
+                unopened.fail(player, s, sink, SubCheck.FULL_WEIGHT_AT, describe(player.clickedItem(), slot, mode)
+                        + " in the inventory without opening it");
             }
             return;
         }
@@ -116,8 +118,9 @@ public final class RefillChecks implements PlayerContext.WindowListener, PlayerC
             opensJudged++;
             long elapsed = nanos - openNanos;
             if (ticks <= FAST_TICKS && elapsed <= FAST_MS * MS) {
-                reaction.fail(player, s, sink, 0.0D, String.format("first click %d tick%s (%.0f ms) after opening the"
-                        + " inventory", ticks, ticks == 1 ? "" : "s", elapsed / 1e6));
+                reaction.fail(player, s, sink, 0.0D, String.format("%s %d tick%s (%.0f ms) after opening the"
+                        + " inventory", describe(player.clickedItem(), slot, mode), ticks, ticks == 1 ? "" : "s",
+                        elapsed / 1e6));
             } else {
                 reaction.pass(s);
             }
@@ -129,6 +132,57 @@ public final class RefillChecks implements PlayerContext.WindowListener, PlayerC
         if (ticksSinceOpen >= 0 && ++ticksSinceOpen > 200) {
             ticksSinceOpen = -1;
         }
+    }
+
+    // ---- module names ----------------------------------------------------------------------------------------------
+
+    /** First and last 1.8 armour item id: leather, chainmail, iron, diamond, gold; helmet, chestplate, leggings, boots. */
+    static final int FIRST_ARMOR = 298;
+    static final int LAST_ARMOR = 317;
+    static final int POTION = 373;
+    static final int MUSHROOM_STEW = 282;
+    /** Window 0's armour slots (helmet 5 to boots 8). */
+    static final int FIRST_ARMOR_SLOT = 5;
+    static final int LAST_ARMOR_SLOT = 8;
+    private static final String[] MATERIALS = {"leather", "chainmail", "iron", "diamond", "gold"};
+    private static final String[] PIECES = {"helmet", "chestplate", "leggings", "boots"};
+    private static final String[] MODES = {"click", "shift-click", "number key", "middle click", "drop", "drag",
+            "double click"};
+
+    /** The module a click in window 0 belongs to: AutoArmor, Refill, InvManager, or Refill/AutoArmor without an item. */
+    static String module(int item, int slot) {
+        if (isArmor(item) || slot >= FIRST_ARMOR_SLOT && slot <= LAST_ARMOR_SLOT) {
+            return "AutoArmor";
+        }
+        if (item == POTION || item == MUSHROOM_STEW) {
+            return "Refill";
+        }
+        return item == PlayerContext.NO_ITEM ? "Refill/AutoArmor" : "InvManager";
+    }
+
+    static boolean isArmor(int item) {
+        return item >= FIRST_ARMOR && item <= LAST_ARMOR;
+    }
+
+    /** "AutoArmor: shift-click on iron chestplate in slot 15", for the alert. */
+    static String describe(int item, int slot, int mode) {
+        StringBuilder b = new StringBuilder(64).append(module(item, slot)).append(": ")
+                .append(mode >= 0 && mode < MODES.length ? MODES[mode] : "mode " + mode).append(" on ");
+        if (isArmor(item)) {
+            int i = item - FIRST_ARMOR;
+            b.append(MATERIALS[i / 4]).append(' ').append(PIECES[i % 4]);
+        } else if (item == POTION) {
+            b.append("potion");
+        } else if (item == MUSHROOM_STEW) {
+            b.append("soup");
+        } else if (item == -1) {
+            b.append("empty slot");
+        } else if (item == PlayerContext.NO_ITEM) {
+            b.append("an item");
+        } else {
+            b.append("item ").append(item);
+        }
+        return b.append(" in slot ").append(slot).toString();
     }
 
     // ---- results ---------------------------------------------------------------------------------------------------

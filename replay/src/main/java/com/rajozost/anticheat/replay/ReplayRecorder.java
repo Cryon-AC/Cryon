@@ -668,6 +668,15 @@ public final class ReplayRecorder implements ConnectionEvents {
     }
 
     @Override
+    public void clientClickedItem(long nanos, int itemId) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.clientClickedItem(nanos, itemId);
+        end(nanos);
+    }
+
+    @Override
     public void clientWindowClick(long nanos, int windowId, int slot, int button, int mode) {
         if (!begin(nanos)) {
             return;
