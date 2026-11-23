@@ -1041,6 +1041,19 @@ checks:
     mitigate: false
     ban-vl: 0
     ban-weight: 0
+  # PingSpoofE: the server-list ping (multiplayer menu, measured by this server just before the join, outside the game
+  # connection that lag modules hold) against the fastest transaction answer in the first 60-180 s. No kernel data,
+  # works behind TCPShield and host proxies; not behind BungeeCord (the proxy answers the server list), and only for
+  # players who joined from the server list. Fails when the fastest answer is more than `margin` ms above it.
+  PingSpoofE:  # game ping far above its server-list ping before the join
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.5
+    margin: 60.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
   # BadPacketsA: the 1.8.9 client answers every own transaction, oldest first. An answer that skips pending ones or
   # answers one that is not pending (never sent, answered twice) fails and adds 2; each answer in order removes
   # `decay` (20 per second). `margin` is unused. See docs/checks/badpackets.md.

@@ -182,3 +182,39 @@ kun første gang, den ses, og når den markeres delt. Højst 8.192 adresser i hu
 **Målt.** `PeerGuardTest` (adresseklasser, ingen dømning før to spillere fra hver sin IP, to konti bag én proxy
 bekræfter aldrig, delt IP og beviset huskes efter genstart, filen holder ingen IP, ødelagt fil starter forfra) og `ProbeServiceTest` (anden konto på samme IP gør begge ukendte, ping under 1 ms svares ukendt). Mangler en
 live-test bag en host.
+
+## PingSpoofE: serverliste-ping mod spil-ping, uden kernedata (2026-11-23)
+
+**Hul den lukker.** Konstant FakeLag/Backtrack fra login ligner høj ping. PingSpoofC kan kun se det, når serveren kan
+læse kernens TCP-data, og det kan den ikke bag TCPShield eller en host-proxy foran.
+
+**Beviset.** Multiplayer-menuen pinger serveren på sin egen forbindelse: serveren skriver `S00`-svaret, og 1.8.9
+(`ServerPinger.handleServerInfo`) sender `C01` ping på netværkstråden, så snart svaret er læst. Det sker, før spilleren
+er i en verden, og lag-moduler holder kun spilforbindelsens pakker. Turen går hele vejen til spillerens pc, også
+gennem TCPShield eller en host-proxy, for en proxy kan ikke svare `C01` for klienten. Serveren måler den fra `S00`
+skrevet til `C01` læst. Kæmpe-favicon, TCP slow start og køer kan kun gøre den større, og det skjuler kun en cheat.
+
+**Kobling til spilleren.** Målingen gemmes pr. adresse, som serveren ser den. Det er `NetworkManager`s adresse, som
+TCPShield-pluginet sætter. Den største måling i 2 minutter gemmes. Ved join gives den til spilleren, men kun hvis
+`PeerGuard` siger, at spillerens adresse er spillerens egen. Den må ikke være privat, ikke brugt af to konti, og to
+spillere skal én gang have været online fra hver sin IP. Bag en host-proxy uden forwarding kommer alle fra samme IP,
+og så bruges intet. Tilstanden gemmes i `shared-game-addresses.txt` (saltede hashes).
+
+**Regel.** Fra første svar efter join gemmes det hurtigste transaktionssvar. Efter 60 s og mindst 600 svar, og igen
+hvert 30. s til 180 s, fejler et hurtigste svar mere end `margin` (60 ms) over serverliste-pingen. Vægten er 1-2
+(2 ved 160 ms over), threshold 2,5, så en konstant FakeLag 200 bekræftes ved anden dom (90 s). Det hurtigste af over
+tusind svar har hverken frame-ventetid eller kø i sig. Et download eller chunk-loading kommer og går, og det hurtigste
+svar finder hullerne.
+
+**Hvor den ikke dømmer.** Spillere, der joiner med "Direct Connect" eller fra Lunars launcher (ingen ping fra
+Minecraft). Bag BungeeCord/Velocity (proxyen svarer på serverlisten). Efter 180 s (målingen bliver gammel), så en
+cheat, der først tændes senere, er BacktrackD/PingSpoofC's sag.
+
+**Kendte falske-positiv-risici.** Spilleren skifter netværk mellem serverlisten og join (fx wifi til mobil-hotspot
+inden for 2 minutter). Eller en linje, der er belastet *hele* første minut efter join uden et eneste roligt sekund
+(fx en stor download startet lige efter serverlisten). Kun alerts, ban-vl 0, indtil live-test.
+
+**Målt.** Unit-tests (`PingSpoofChecksTest`): legit 30 ms med 30 fps og 40 s download-kø på 50-300 ms passerer.
+Konstant FakeLag 200 fejler 5 gange og bekræftes. Uden serverliste-ping dømmes intet. Traces før 2026-11-23 har ingen
+serverliste-ping (record 55). Mangler: live-test med legit join fra serverlisten (også bag TCPShield) og
+Drip FakeLag Static 200 / Vape FakeLag Latency 300 tændt i menuen før join.

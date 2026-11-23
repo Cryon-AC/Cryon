@@ -27,6 +27,8 @@ public final class AntiCheatPlugin extends JavaPlugin {
     private CheckMenu menu;
     private ReplayService replays;
     private TcpQueueProbe tcpProbe;
+    private StatusPingProbe statusProbe;
+    private PacketListenerCommon statusListener;
     private VelocityProbe velocityProbe;
     private MarginService margins;
 
@@ -66,6 +68,12 @@ public final class AntiCheatPlugin extends JavaPlugin {
         tcpProbe = new TcpQueueProbe(this, sessions, checks);
         tcpProbe.start();
         inboundBridge.setProxyProbe(tcpProbe.proxy());
+        statusProbe = new StatusPingProbe(this, sessions, checks);
+        statusProbe.start();
+        if (statusProbe.active()) {
+            statusListener = PacketEvents.getAPI().getEventManager()
+                    .registerListener(statusProbe, PacketListenerPriority.MONITOR);
+        }
 
         getServer().getPluginManager().registerEvents(new SwordBlockFix(checks), this);
         getServer().getPluginManager().registerEvents(new FishHooks(sessions), this);
@@ -79,13 +87,14 @@ public final class AntiCheatPlugin extends JavaPlugin {
         margins.start();
         diagnostics = new Diagnostics(this, sessions, checks, menu, traceDir, replays, margins);
         diagnostics.setTcpProbe(tcpProbe);
+        diagnostics.setStatusProbe(statusProbe);
         PluginCommand command = getCommand("ac");
         if (command != null) {
             command.setExecutor(diagnostics);
             command.setTabCompleter(diagnostics);
         }
         getLogger().info("Checks active: ReachA, ReachB, HitboxA, HitboxB, KillAuraA, KillAuraB, KillAuraD, KillAuraE, KillAuraF, KillAuraG, KillAuraI, KillAuraJ, AimA, AimB, AimC, AimD, AimE, WallA, WallB, WallC, TimerA, "
-                + "TimerB, BacktrackA, BacktrackB, BacktrackC, BacktrackD, FakeLagA, FakeLagB, FakeLagC, BlinkA, BlinkB, BlinkC, BlinkD, BlinkE, BlinkF, BlinkG, PingSpoofC, VelocityA, VelocityB, VelocityC, AutoClickerA, AutoClickerB, AutoClickerC, AutoClickerD, AutoClickerE, InventoryWalkA, InventoryWalkB, KeepSprintA, KeepSprintB, NoSlowA, KnockbackDelayA, KnockbackDelayB, KnockbackDisplaceA, KnockbackDisplaceB, KnockbackDisplaceC, FastBreakA, CriticalsA, CriticalsB, CriticalsC, CriticalsD, SpeedA, SpeedB, SpeedC, FlyA, FlyB, BadPacketsC, BadPacketsD, BadPacketsE, BadPacketsF, BadPacketsG, BadPacketsH, BadPacketsI, BadPacketsJ, BadPacketsK, BadPacketsL, BadPacketsM, BadPacketsN, BadPacketsO, BadPacketsP, HorseJumpA, AutoRespawnA, CrasherA, CrasherB, CrasherC, CrasherD, WTapA, BlockHitA, AutoFishA, ClientA, ClientB, ClientC, ClientD, ClientE, ClientF, NukerA, ChestStealerA, ChestStealerB, AutoPotA, AutoPotB, RefillA, RefillB, FastEatA, FastBowA, RegenA, TowerA. "
+                + "TimerB, BacktrackA, BacktrackB, BacktrackC, BacktrackD, FakeLagA, FakeLagB, FakeLagC, BlinkA, BlinkB, BlinkC, BlinkD, BlinkE, BlinkF, BlinkG, PingSpoofC, PingSpoofE, VelocityA, VelocityB, VelocityC, AutoClickerA, AutoClickerB, AutoClickerC, AutoClickerD, AutoClickerE, InventoryWalkA, InventoryWalkB, KeepSprintA, KeepSprintB, NoSlowA, KnockbackDelayA, KnockbackDelayB, KnockbackDisplaceA, KnockbackDisplaceB, KnockbackDisplaceC, FastBreakA, CriticalsA, CriticalsB, CriticalsC, CriticalsD, SpeedA, SpeedB, SpeedC, FlyA, FlyB, BadPacketsC, BadPacketsD, BadPacketsE, BadPacketsF, BadPacketsG, BadPacketsH, BadPacketsI, BadPacketsJ, BadPacketsK, BadPacketsL, BadPacketsM, BadPacketsN, BadPacketsO, BadPacketsP, HorseJumpA, AutoRespawnA, CrasherA, CrasherB, CrasherC, CrasherD, WTapA, BlockHitA, AutoFishA, ClientA, ClientB, ClientC, ClientD, ClientE, ClientF, NukerA, ChestStealerA, ChestStealerB, AutoPotA, AutoPotB, RefillA, RefillB, FastEatA, FastBowA, RegenA, TowerA. "
                 + "Auto-ban: " + checks.autoBan() + ", cancel hits: " + checks.cancelHits() + ", setback: "
                 + checks.setback() + ", timer drop: " + checks.timerDrop() + ", velocity probe: " + checks.velocityProbe() + ", auto-replay: " + checks.replayEnabled()
                 + ". Anti-ESP: " + checks.shield() + ". Sword block fix: " + checks.swordBlockFix() + ".");
@@ -101,6 +110,12 @@ public final class AntiCheatPlugin extends JavaPlugin {
         }
         if (tcpProbe != null) {
             tcpProbe.stop();
+        }
+        if (statusListener != null) {
+            PacketEvents.getAPI().getEventManager().unregisterListener(statusListener);
+        }
+        if (statusProbe != null) {
+            statusProbe.stop();
         }
         if (velocityProbe != null) {
             velocityProbe.stop();

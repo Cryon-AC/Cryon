@@ -112,6 +112,12 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
     private final MarginService margins;
 
     private TcpQueueProbe tcpProbe;
+    private StatusPingProbe statusProbe;
+
+    /** {@code /ac net} also shows PingSpoofE's server-list ping. */
+    void setStatusProbe(StatusPingProbe probe) {
+        this.statusProbe = probe;
+    }
 
     /** {@code /ac net} reads how each player's connection is classified. */
     void setTcpProbe(TcpQueueProbe probe) {
@@ -489,6 +495,9 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         String mode = probe == null ? "ikke startet" : probe.serverMode();
         sender.sendMessage(ChatColor.GOLD + "Netværk (BlinkG, PingSpoofC/D): " + p
                 + (mode != null ? mode : "hver spiller vurderes for sig"));
+        StatusPingProbe status = statusProbe;
+        sender.sendMessage(ChatColor.GOLD + "Serverliste-ping (PingSpoofE): " + p
+                + (status == null ? "ikke startet" : status.describe()));
         if (probe != null && probe.sharedAddresses() > 0) {
             sender.sendMessage(p + " " + probe.sharedAddresses() + " IP'er husket som delte (proxy/host foran eller"
                     + " husstand), gemt som hashes i shared-addresses.txt");
@@ -522,7 +531,12 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             } else {
                 rtt = "";
             }
-            sender.sendMessage(ChatColor.WHITE + " " + session.context().name() + p + ": " + path + rtt);
+            long statusRtt = session.context().statusRttNanos();
+            String listPing = statusRtt > 0 ? String.format(Locale.ROOT, "; serverliste-ping %.0f ms", statusRtt / 1e6)
+                    : session.statusPath() != null && session.statusPath() != com.rajozost.anticheat.proxyprobe.PeerGuard
+                    .Verdict.OWN ? "; serverliste-ping ikke brugt: " + session.statusPath().danish
+                    : "; ingen serverliste-ping før join";
+            sender.sendMessage(ChatColor.WHITE + " " + session.context().name() + p + ": " + path + rtt + listPing);
         }
     }
 
@@ -1202,6 +1216,17 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     pingSpoof.holdJudged() > 0 ? pingSpoof.maxHoldNanos() / 1e6 : 0.0D,
                     pingSpoof.failures(CheckType.PINGSPOOF_D), pingSpoof.violations(CheckType.PINGSPOOF_D),
                     pingSpoof.buffer(CheckType.PINGSPOOF_D)));
+            if (session.context().statusRttNanos() > 0) {
+                sender.sendMessage(ChatColor.GRAY + String.format(" PingSpoofE server-list ping %.0f ms, fastest game"
+                                + " answer over it %s after %d s, %d failed / %d flags (buffer %.2f)",
+                        session.context().statusRttNanos() / 1e6, pingSpoof.statusJudgedSeconds() > 0
+                                ? String.format(Locale.ROOT, "%.0f ms", pingSpoof.statusExcessNanos() / 1e6) : "-",
+                        pingSpoof.statusJudgedSeconds(), pingSpoof.failures(CheckType.PINGSPOOF_E),
+                        pingSpoof.violations(CheckType.PINGSPOOF_E), pingSpoof.buffer(CheckType.PINGSPOOF_E)));
+            } else {
+                sender.sendMessage(ChatColor.GRAY + " PingSpoofE no server-list ping before the join (direct connect,"
+                        + " or behind BungeeCord)");
+            }
         }
         BadPacketsChecks badPackets = session.badPacketsChecks();
         if (badPackets != null) {

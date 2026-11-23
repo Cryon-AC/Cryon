@@ -263,6 +263,15 @@ public interface ConnectionEvents {
     }
 
     /**
+     * The server-list ping (status {@code S00} response written to {@code C01} ping read) from this player's own
+     * address, measured {@code ageNanos} before {@code nanos}, before the player joined. The 1.8.9 client sends
+     * {@code C01} on its network thread the moment it has read the response ({@code ServerPinger}), outside the game
+     * connection a lag cheat holds. The largest such round trip in the two minutes before the join.
+     */
+    default void statusPing(long nanos, long rttNanos, long ageNanos) {
+    }
+
+    /**
      * {@code C02 UseEntity} with action INTERACT ({@code at} false) or INTERACT_AT ({@code at} true, with the hit point
      * relative to the entity's position as the three floats on the wire; NaN for INTERACT). A 1.8.9 right click on an
      * entity sends INTERACT_AT and then INTERACT ({@code PlayerControllerMP.isPlayerRightClickingOnEntity},

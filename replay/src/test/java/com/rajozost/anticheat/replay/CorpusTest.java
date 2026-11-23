@@ -587,6 +587,7 @@ class CorpusTest {
         // No trace used ping spoof, and the keep-alive order is exact (TCP order, no timing).
         assertEquals(0, pingSpoof.failures(CheckType.PINGSPOOF_A), "PingSpoofA failed a trace without ping spoof");
         assertEquals(0, pingSpoof.failures(CheckType.PINGSPOOF_B), "PingSpoofB failed a trace without ping spoof");
+        assertEquals(0, pingSpoof.failures(CheckType.PINGSPOOF_E), "PingSpoofE failed a trace");
         // No trace used FastPlace or Scaffold; FastPlaceB is exact (one pick per tick).
         assertEquals(0, fastPlace.failures(CheckType.FASTPLACE_A), "FastPlaceA failed a trace without FastPlace");
         assertEquals(0, fastPlace.failures(CheckType.FASTPLACE_B), "FastPlaceB failed a trace without Scaffold");

@@ -1,0 +1,294 @@
+package com.rajozost.anticheat.spigot;
+
+import com.github.retrooper.packetevents.event.PacketListener;
+import com.github.retrooper.packetevents.event.PacketReceiveEvent;
+import com.github.retrooper.packetevents.event.PacketSendEvent;
+import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
+import com.github.retrooper.packetevents.protocol.packettype.PacketType;
+import com.github.retrooper.packetevents.protocol.player.User;
+import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.proxyprobe.PeerGuard;
+import org.bukkit.Bukkit;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitTask;
+
+import java.io.File;
+import java.io.IOException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.SocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * PingSpoofE's baseline: the server-list ping. The multiplayer menu opens a status connection, the server writes its
+ * {@code S00} response and the 1.8.9 client answers with {@code C01} ping on its network thread the moment it has read
+ * it ({@code ServerPinger}), outside the game connection that lag modules hold. Response written to ping read is one
+ * round trip on the player's whole path, through any TCP proxy in front (TCPShield, a host's DDoS proxy): the proxy
+ * cannot answer it for the client.
+ *
+ * <p>Samples are kept per address (the address the server sees, after TCPShield's forwarding: the connection's
+ * {@code NetworkManager}), the largest one in {@value #WINDOW_SECONDS} s. When a player joins from that address and
+ * {@link PeerGuard} (on game addresses) says the address is the player's own (not private, not used by two accounts,
+ * and two players were once online from their own addresses, so it is not a proxy without forwarding), the sample is
+ * handed to the session ({@code statusPing}) and removed. Behind BungeeCord/Velocity the proxy answers status pings,
+ * so nothing is measured here.
+ *
+ * <p>Cost: one map entry per open status connection (at most {@value #MAX_OPEN}, gone after its ping) and per pinging
+ * address (at most {@value #MAX_SAMPLES}); a 5-second task judges the online players' addresses.
+ */
+final class StatusPingProbe implements PacketListener, Listener {
+
+    static final int WINDOW_SECONDS = 120;
+    private static final long WINDOW_NANOS = WINDOW_SECONDS * 1_000_000_000L;
+    private static final long OPEN_NANOS = 30_000_000_000L;
+    static final int MAX_OPEN = 1_024;
+    static final int MAX_SAMPLES = 4_096;
+
+    private final JavaPlugin plugin;
+    private final SessionRegistry sessions;
+    private final CheckService checks;
+    private final boolean bungee;
+    private final File guardFile;
+    private PeerGuard guard;
+    private BukkitTask classifier;
+    private volatile boolean addressBroken;
+    private volatile Method socketAddress;
+
+    /** Status connections whose response was written, waiting for their ping: when it was written. */
+    private final Map<User, Long> open = new ConcurrentHashMap<>();
+    /** Per address: {largest round trip, last measured}, within the window. Guarded by itself. */
+    private final LinkedHashMap<InetAddress, long[]> samples = new LinkedHashMap<InetAddress, long[]>(64, 0.75f, false) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<InetAddress, long[]> eldest) {
+            return size() > MAX_SAMPLES;
+        }
+    };
+
+    StatusPingProbe(JavaPlugin plugin, SessionRegistry sessions, CheckService checks) {
+        this.plugin = plugin;
+        this.sessions = sessions;
+        this.checks = checks;
+        boolean b;
+        try {
+            b = YamlConfiguration.loadConfiguration(new File("spigot.yml")).getBoolean("settings.bungeecord", false);
+        } catch (RuntimeException e) {
+            b = false;
+        }
+        this.bungee = b;
+        this.guardFile = new File(plugin.getDataFolder(), "shared-game-addresses.txt");
+    }
+
+    /** False behind BungeeCord/Velocity: the proxy answers the server list, not this server. */
+    boolean active() {
+        return guard != null;
+    }
+
+    void start() {
+        if (bungee) {
+            plugin.getLogger().info("PingSpoofE: bungeecord is on in spigot.yml, the proxy answers the server list:"
+                    + " not judged");
+            return;
+        }
+        List<String> saved = null;
+        try {
+            if (guardFile.isFile()) {
+                saved = Files.readAllLines(guardFile.toPath(), StandardCharsets.US_ASCII);
+            }
+        } catch (IOException | RuntimeException e) {
+            plugin.getLogger().warning("Cannot read " + guardFile + " (" + e + "), starting without it");
+        }
+        guard = new PeerGuard(saved);
+        Bukkit.getPluginManager().registerEvents(this, plugin);
+        classifier = Bukkit.getScheduler().runTaskTimer(plugin, this::classify, 100L, 100L);
+    }
+
+    void stop() {
+        if (classifier != null) {
+            classifier.cancel();
+        }
+        save(false);
+    }
+
+    @Override
+    public void onPacketSend(PacketSendEvent event) {
+        if (guard == null || event.getPacketType() != PacketType.Status.Server.RESPONSE) {
+            return;
+        }
+        long now = System.nanoTime();
+        if (open.size() >= MAX_OPEN) {
+            open.values().removeIf(at -> now - at > OPEN_NANOS);
+            if (open.size() >= MAX_OPEN) {
+                return;
+            }
+        }
+        open.put(event.getUser(), now);
+    }
+
+    @Override
+    public void onPacketReceive(PacketReceiveEvent event) {
+        if (guard == null || event.getPacketType() != PacketType.Status.Client.PING) {
+            return;
+        }
+        Long written = open.remove(event.getUser());
+        if (written == null) {
+            return;
+        }
+        long now = System.nanoTime();
+        long rtt = now - written;
+        InetAddress address = address(event.getUser());
+        if (address == null || rtt <= 0 || PeerGuard.reserved(address)) {
+            return;
+        }
+        synchronized (samples) {
+            long[] s = samples.get(address);
+            if (s == null || now - s[1] > WINDOW_NANOS) {
+                samples.put(address, new long[]{rtt, now});
+            } else {
+                s[0] = Math.max(s[0], rtt);
+                s[1] = now;
+            }
+        }
+    }
+
+    /** Main thread: hand the sample from the player's address, if it is the player's own, to the session. */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onJoin(PlayerJoinEvent event) {
+        Player player = event.getPlayer();
+        InetSocketAddress game = player.getAddress();
+        Session session = sessions.get(player.getUniqueId());
+        if (game == null || game.getAddress() == null || session == null
+                || !checks.config().get(CheckType.PINGSPOOF_E).enabled) {
+            return;
+        }
+        long now = System.nanoTime();
+        long[] sample;
+        synchronized (samples) {
+            sample = samples.remove(game.getAddress());
+        }
+        PeerGuard.Verdict verdict = guard.judge(game.getAddress(), player.getUniqueId(), now);
+        session.setStatusPath(verdict);
+        if (sample == null || now - sample[1] > WINDOW_NANOS || verdict != PeerGuard.Verdict.OWN) {
+            return;
+        }
+        long rtt = sample[0];
+        long age = now - sample[1];
+        ChannelHelper.runInEventLoop(session.user().getChannel(), () -> session.sink().statusPing(now, rtt, age));
+    }
+
+    /** Main thread, every 5 s: the guard sees every online player, so two players online together confirm it. */
+    private void classify() {
+        long now = System.nanoTime();
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            InetSocketAddress game = player.getAddress();
+            if (game != null && game.getAddress() != null) {
+                guard.judge(game.getAddress(), player.getUniqueId(), now);
+            }
+        }
+        synchronized (samples) {
+            for (Iterator<long[]> it = samples.values().iterator(); it.hasNext(); ) {
+                if (now - it.next()[1] > WINDOW_NANOS) {
+                    it.remove();
+                }
+            }
+        }
+        save(true);
+    }
+
+    private void save(boolean async) {
+        PeerGuard g = guard;
+        if (g == null || !g.takeDirty()) {
+            return;
+        }
+        List<String> lines = g.save();
+        Runnable write = () -> {
+            try {
+                Files.createDirectories(guardFile.getParentFile().toPath());
+                Files.write(guardFile.toPath(), lines, StandardCharsets.US_ASCII);
+            } catch (IOException | RuntimeException e) {
+                plugin.getLogger().warning("Cannot write " + guardFile + " (" + e + ")");
+            }
+        };
+        if (async) {
+            Bukkit.getScheduler().runTaskAsynchronously(plugin, write);
+        } else {
+            write.run();
+        }
+    }
+
+    /**
+     * The address the server sees for this connection: the vanilla {@code NetworkManager}'s, which TCPShield's plugin
+     * and BungeeCord forwarding rewrite, else the socket's.
+     */
+    private InetAddress address(User user) {
+        Object channel = user.getChannel();
+        SocketAddress address = null;
+        if (!addressBroken) {
+            try {
+                Object manager = ChannelHelper.getPipelineHandler(channel, "packet_handler");
+                if (manager != null) {
+                    Method m = socketAddress;
+                    if (m == null) {
+                        m = find(manager.getClass());
+                        socketAddress = m;
+                    }
+                    if (m != null) {
+                        address = (SocketAddress) m.invoke(manager);
+                    }
+                }
+            } catch (Throwable t) {
+                addressBroken = true;
+                plugin.getLogger().warning("PingSpoofE: cannot read the connection's address (" + t
+                        + "), using the socket's");
+            }
+        }
+        if (address == null) {
+            address = ChannelHelper.remoteAddress(channel);
+        }
+        return address instanceof InetSocketAddress ? ((InetSocketAddress) address).getAddress() : null;
+    }
+
+    /** {@code getSocketAddress()}, else another getter of a SocketAddress that is not Paper's raw (socket) one. */
+    private static Method find(Class<?> type) {
+        Method other = null;
+        for (Method m : type.getMethods()) {
+            if (m.getParameterCount() != 0 || m.getReturnType() != SocketAddress.class
+                    || Modifier.isStatic(m.getModifiers())) {
+                continue;
+            }
+            if (m.getName().equals("getSocketAddress")) {
+                return m;
+            }
+            if (other == null && !m.getName().toLowerCase(java.util.Locale.ROOT).contains("raw")) {
+                other = m;
+            }
+        }
+        return other;
+    }
+
+    /** {@code /ac net}: whether this server measures the server-list ping, and the addresses remembered as shared. */
+    String describe() {
+        if (bungee) {
+            return "bag BungeeCord/Velocity: proxyen svarer på serverlisten, ikke målt";
+        }
+        PeerGuard g = guard;
+        if (g == null) {
+            return "ikke startet";
+        }
+        return g.confirmed() ? "måles (direkte forbindelser er bevist)"
+                : "venter på bevis (to spillere online fra hver sin IP)";
+    }
+}

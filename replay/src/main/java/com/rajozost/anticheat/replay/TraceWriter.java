@@ -279,6 +279,17 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
     }
 
     @Override
+    public void statusPing(long nanos, long rttNanos, long ageNanos) {
+        try {
+            head(TraceFormat.STATUS_PING, nanos);
+            out.writeLong(rttNanos);
+            out.writeLong(ageNanos);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
     public void clientAbilities(long nanos, int flags) {
         try {
             head(TraceFormat.CLIENT_ABILITIES, nanos);

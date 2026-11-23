@@ -212,4 +212,41 @@ class PingSpoofChecksTest {
         playHolds(0, 20, 80, 0, ms -> 350);
         assertEquals(0, checks.holdJudged());
     }
+
+    /** One transaction every 50 ms for {@code seconds}, answered {@code rtt(i)} ms later. */
+    private void play(int seconds, java.util.function.IntToLongFunction rttMs) {
+        long t = 10_000 * MS;
+        for (int i = 0; i < seconds * 20; i++) {
+            transaction(t);
+            answerTransaction(t + rttMs.applyAsLong(i) * MS);
+            t += 50 * MS;
+        }
+    }
+
+    @Test
+    void legitPingAtTheServerListPingPassesE() {
+        player.statusPing(0, 32 * MS, 20_000 * MS);
+        java.util.Random random = new java.util.Random(7);
+        // 30 ms line, frame wait up to 33 ms (30 fps), and 40 s of a download queueing 50-300 ms.
+        play(200, i -> 30 + random.nextInt(34) + (i < 800 ? 50 + random.nextInt(250) : 0));
+        assertEquals(0, checks.failures(CheckType.PINGSPOOF_E), violations.toString());
+        assertEquals(PingSpoofChecks.E_LAST_SECONDS, checks.statusJudgedSeconds());
+    }
+
+    @Test
+    void constantFakeLagFromTheJoinFailsE() {
+        player.statusPing(0, 32 * MS, 20_000 * MS);
+        java.util.Random random = new java.util.Random(7);
+        play(200, i -> 30 + 200 + random.nextInt(34));
+        assertEquals(5, checks.failures(CheckType.PINGSPOOF_E));
+        assertTrue(checks.violations(CheckType.PINGSPOOF_E) > 0);
+        assertTrue(checks.statusExcessNanos() > 190 * MS);
+    }
+
+    @Test
+    void withoutAServerListPingNothingIsJudgedE() {
+        play(200, i -> 230);
+        assertEquals(0, checks.failures(CheckType.PINGSPOOF_E));
+        assertEquals(0, checks.statusJudgedSeconds());
+    }
 }

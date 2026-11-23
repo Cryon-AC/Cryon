@@ -151,6 +151,9 @@ public final class TraceReader {
             case TraceFormat.CLIENT_ABILITIES:
                 sink.clientAbilities(nanos, in.readUnsignedByte());
                 break;
+            case TraceFormat.STATUS_PING:
+                sink.statusPing(nanos, in.readLong(), in.readLong());
+                break;
             case TraceFormat.CLIENT_INTERACT_ENTITY: {
                 int entityId = in.readInt();
                 if (in.readUnsignedByte() != 0) {

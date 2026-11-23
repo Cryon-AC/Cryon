@@ -125,6 +125,9 @@ public final class PlayerContext implements ConnectionEvents {
     private int abilityFlags;
     private int abilityFlagsBefore;
     private long abilitySeq = -1;
+    /** PingSpoofE: the server-list ping before the join, and when it was measured; -1 when unknown. */
+    private long statusRttNanos = -1L;
+    private long statusAtNanos;
     private int cameraEntityId = -1;
     private boolean cameraAwayThisTick;
 
@@ -1561,6 +1564,24 @@ public final class PlayerContext implements ConnectionEvents {
     public boolean possiblyMayFly() {
         int flags = abilityFlags | (latency.ackedSequence() > abilitySeq ? 0 : abilityFlagsBefore);
         return (flags & 6) != 0;
+    }
+
+    @Override
+    public void statusPing(long nanos, long rttNanos, long ageNanos) {
+        if (rttNanos > 0) {
+            statusRttNanos = rttNanos;
+            statusAtNanos = nanos - Math.max(0L, ageNanos);
+        }
+    }
+
+    /** PingSpoofE: the server-list round trip measured before the join, or -1. */
+    public long statusRttNanos() {
+        return statusRttNanos;
+    }
+
+    /** PingSpoofE: when {@link #statusRttNanos()} was measured. */
+    public long statusAtNanos() {
+        return statusAtNanos;
     }
 
     @Override

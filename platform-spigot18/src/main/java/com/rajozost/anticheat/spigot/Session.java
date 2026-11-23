@@ -236,6 +236,17 @@ public final class Session {
         tcpKeys = keys;
     }
 
+    /** {@code /ac net}: PingSpoofE's verdict on the player's game address at the join, or null. */
+    private volatile com.rajozost.anticheat.proxyprobe.PeerGuard.Verdict statusPath;
+
+    com.rajozost.anticheat.proxyprobe.PeerGuard.Verdict statusPath() {
+        return statusPath;
+    }
+
+    void setStatusPath(com.rajozost.anticheat.proxyprobe.PeerGuard.Verdict verdict) {
+        statusPath = verdict;
+    }
+
     /** {@code /ac net}: why kernel TCP data is or is not read for this player (Danish), or null before the first look. */
     private volatile String netPath;
 

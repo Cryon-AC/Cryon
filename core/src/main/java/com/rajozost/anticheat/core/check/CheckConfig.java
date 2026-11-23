@@ -111,6 +111,8 @@ public final class CheckConfig {
     /** PingSpoofD: margin = ms a transaction may wait after the kernel ACK (a 10 fps frame plus uplink jitter). */
     public static final CheckSettings PINGSPOOF_D_SETTINGS = new CheckSettings(true, true, 2.5D, 0.1D, 100.0D);
     public static final CheckSettings PINGSPOOF_C_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 40.0D);
+    /** PingSpoofE: margin = ms the fastest game answer may exceed the server-list ping before the join. */
+    public static final CheckSettings PINGSPOOF_E_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 60.0D);
 
     public static final CheckSettings INVENTORY_WALK_B_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 0.0D);
 
@@ -308,6 +310,8 @@ public final class CheckConfig {
                 return PINGSPOOF_C_SETTINGS;
             case PINGSPOOF_D:
                 return PINGSPOOF_D_SETTINGS;
+            case PINGSPOOF_E:
+                return PINGSPOOF_E_SETTINGS;
             case CRITICALS_C:
                 return CRITICALS_C_SETTINGS;
             case KEEPSPRINT_A:
