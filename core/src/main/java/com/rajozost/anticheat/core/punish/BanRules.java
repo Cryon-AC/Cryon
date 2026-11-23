@@ -167,6 +167,8 @@ public final class BanRules {
             case BADPACKETS_N:
             case BADPACKETS_O:
             case BADPACKETS_P:
+            case BADPACKETS_Q:
+            case BADPACKETS_R:
             case PINGSPOOF_E:
             case PINGSPOOF_F:
             case KILLAURA_K:

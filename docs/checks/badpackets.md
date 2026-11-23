@@ -316,3 +316,54 @@ controller-input ville fejle. Det er ikke 1.8.9-vanilla.
 **Målt.** Unit-tests (`BadPacketsChecksTest`: alle tastekombinationer passerer; ×2, NaN og 0,5 fejler). Corpus: traces
 før 2026-11-22 har ingen `C0C`, så intet dømt. Mangler en legit ride-trace (hest, gris med gulerod, båd) og en med
 vehicle speed / boat fly.
+
+## BadPacketsQ: lokke-transaktion, klienten laver selv sine svar (2026-11-23)
+
+**Hul den lukker.** Hele lag-kompensationen (Reach, Velocity, KnockbackDelay, lag-checks) stoler på, at klienten
+svarer på transaktioner, når den har læst dem. En klient, der selv laver svarene (disabler, ping spoof, backtrack/blink,
+der svarer straks og holder resten tilbage), gør transaktionerne blinde. Det svar, den laver, ser ud som et rigtigt svar.
+
+**Beviset.** `NetHandlerPlayClient.handleConfirmTransaction` svarer kun på en `S32` med `accepted = false` for vindue 0
+eller det åbne vindue, og svaret har altid `accepted = true`. Pluginnet skriver hvert 2.-6. sekund (tilfældigt) en
+*lokke-transaktion*: vindue 0 og det næste id i pluginnets egen id-række (umulig at skelne fra en ping), men med
+`accepted = true`. En 1.8.9-klient læser og ignorerer den. En klient, der svarer på alt, svarer også på den. Det samme
+gælder serverens egne bekræftelser af vindues-klik (`accepted = true`). Fejler også:
+- et svar med `accepted = false` (1.8.9 sender altid `true`),
+- et svar på en server-transaktion, der var accepteret eller aldrig skrevet.
+
+En lokke-transaktion dømmes kun, så længe klienten ikke har læst forbi den (en senere egen transaktion er ikke
+besvaret endnu), så et svar på den kan aldrig være et sent svar på noget andet. Svar på serverens afviste klik
+(`accepted = false`) matches på vindue og id. Et ukendt svar før det første svar på en egen transaktion dømmes ikke
+(trace startet midt i en session). Lokke-transaktioner sendes kun til 1.8-klienter (ViaVersion laver `S32` om til ping
+for 1.17+), og kun når `BadPacketsQ` er slået til. Svaret droppes, før serveren ser det.
+
+**Buffer.** Hver fejl lægger 2 til (threshold 2,5: anden fejl bekræftes). En auto-svarer svarer på hver lokke-transaktion,
+så den bekræftes efter 4-12 s. Kun alerts, ban-vl 0.
+
+**Kendte falske positiver.** Ingen i vanilla, Lunar, Badlion eller Forge (samme handler). En anden plugin, der selv
+sender `S32` med vindue 0 og negativt id og `accepted = true`, ville blive talt som lokkemad. Det gør ingen kendte.
+
+**Målt.** 258 traces (corpus og alle project-traces, inkl. Clumsy, backtrack, fakelag og blink): 0 fejl. De legit
+klienter ignorerede alle 671 af serverens accepterede klik-bekræftelser og svarede korrekt på alle 4 afviste klik. Unit
+tests i `BadPacketsChecksTest`. Lokke-transaktionerne findes ikke i ældre traces, så de mangler en live-test (fx Vape
+Disabler eller en ping spoof, der svarer selv).
+
+## BadPacketsR: ride-pakker uden at ride (2026-11-23)
+
+**Hul den lukker.** Disablers sender `C0C` (styring), hestehop eller hesteinventory for at forvirre andre anticheats,
+uden at spilleren sidder på noget.
+
+**Beviset.** `EntityPlayerSP.onUpdate` sender `C0C` kun mens `isRiding()`, og `C0B RIDING_JUMP`/`OPEN_INVENTORY` kun
+mens `isRidingHorse()`. Klienten sætter sig kun op, når serveren sender `S1B` med dens entity (en klient-side
+`interactFirst` sætter sig aldrig op i `isRemote`). Så klientens ridning er en delmængde af serverens. En ride-pakke,
+mens alle `S1B` og respawns skrevet til spilleren er behandlet (en senere transaktion er besvaret) og ingen af dem
+efterlod den på et dyr/køretøj, fejler. Eksakt; dømmes først, når spillerens egen entity er kendt.
+
+**Buffer.** Som P. Kun alerts, ban-vl 0.
+
+**Kendte falske positiver.** Ingen kendte. Spillere, der rider ved joinet, får deres `S1B` efter loginnet, som pluginnet
+ser. Ved respawn er tilstanden usikker, til respawnen er behandlet.
+
+**Målt.** Unit-tests (pakker før en attach/dismount er behandlet, respawn mens den rider). Ingen traces har `C0C` endnu
+(optages fra 2026-11-22). `C0B OPEN_INVENTORY` optages fra nu af (entity action 6). Mangler en legit ride-trace og en
+disabler-trace.

@@ -53,8 +53,12 @@ public final class AntiCheatPlugin extends JavaPlugin {
             long now = System.nanoTime();
             boolean silent = checks.config().get(CheckType.BLINK_B).enabled;
             boolean steady = checks.config().get(CheckType.FAKELAG_C).enabled;
+            boolean canary = checks.config().get(CheckType.BADPACKETS_Q).enabled;
             for (Session session : sessions.all()) {
                 session.sendTransaction();
+                if (canary) {
+                    session.sendCanary();
+                }
                 if ((silent || steady) && session.lagChecks() != null) {
                     session.probe(now, silent, steady);
                 }
@@ -96,7 +100,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
             command.setTabCompleter(diagnostics);
         }
         getLogger().info("Checks active: ReachA, ReachB, HitboxA, HitboxB, KillAuraA, KillAuraB, KillAuraD, KillAuraE, KillAuraF, KillAuraG, KillAuraI, KillAuraJ, KillAuraK (" + (checks.config().get(CheckType.KILLAURA_K).enabled ? "on" : "off") + "), AimA, AimB, AimC, AimD, AimE, WallA, WallB, WallC, TimerA, "
-                + "TimerB, BacktrackA, BacktrackB, BacktrackC, BacktrackD, FakeLagA, FakeLagB, FakeLagC, BlinkA, BlinkB, BlinkC, BlinkD, BlinkE, BlinkF, BlinkG, PingSpoofC, PingSpoofE, PingSpoofF, VelocityA, VelocityB, VelocityC, AutoClickerA, AutoClickerB, AutoClickerC, AutoClickerD, AutoClickerE, AutoClickerF, InventoryWalkA, InventoryWalkB, KeepSprintA, KeepSprintB, NoSlowA, KnockbackDelayA, KnockbackDelayB, KnockbackDisplaceA, KnockbackDisplaceB, KnockbackDisplaceC, FastBreakA, CriticalsA, CriticalsB, CriticalsC, CriticalsD, SpeedA, SpeedB, SpeedC, FlyA, FlyB, BadPacketsC, BadPacketsD, BadPacketsE, BadPacketsF, BadPacketsG, BadPacketsH, BadPacketsI, BadPacketsJ, BadPacketsK, BadPacketsL, BadPacketsM, BadPacketsN, BadPacketsO, BadPacketsP, HorseJumpA, AutoRespawnA, CrasherA, CrasherB, CrasherC, CrasherD, WTapA, BlockHitA, AutoFishA, ClientA, ClientB, ClientC, ClientD, ClientE, ClientF, NukerA, ChestStealerA, ChestStealerB, AutoPotA, AutoPotB, RefillA, RefillB, FastEatA, FastBowA, RegenA, TowerA. "
+                + "TimerB, BacktrackA, BacktrackB, BacktrackC, BacktrackD, FakeLagA, FakeLagB, FakeLagC, BlinkA, BlinkB, BlinkC, BlinkD, BlinkE, BlinkF, BlinkG, PingSpoofC, PingSpoofE, PingSpoofF, VelocityA, VelocityB, VelocityC, AutoClickerA, AutoClickerB, AutoClickerC, AutoClickerD, AutoClickerE, AutoClickerF, InventoryWalkA, InventoryWalkB, KeepSprintA, KeepSprintB, NoSlowA, KnockbackDelayA, KnockbackDelayB, KnockbackDisplaceA, KnockbackDisplaceB, KnockbackDisplaceC, FastBreakA, CriticalsA, CriticalsB, CriticalsC, CriticalsD, SpeedA, SpeedB, SpeedC, FlyA, FlyB, BadPacketsC, BadPacketsD, BadPacketsE, BadPacketsF, BadPacketsG, BadPacketsH, BadPacketsI, BadPacketsJ, BadPacketsK, BadPacketsL, BadPacketsM, BadPacketsN, BadPacketsO, BadPacketsP, BadPacketsQ, BadPacketsR, HorseJumpA, AutoRespawnA, CrasherA, CrasherB, CrasherC, CrasherD, WTapA, BlockHitA, AutoFishA, ClientA, ClientB, ClientC, ClientD, ClientE, ClientF, NukerA, ChestStealerA, ChestStealerB, AutoPotA, AutoPotB, RefillA, RefillB, FastEatA, FastBowA, RegenA, TowerA. "
                 + "Auto-ban: " + checks.autoBan() + ", cancel hits: " + checks.cancelHits() + ", setback: "
                 + checks.setback() + ", timer drop: " + checks.timerDrop() + ", velocity probe: " + checks.velocityProbe() + ", auto-replay: " + checks.replayEnabled()
                 + ". Anti-ESP: " + checks.shield() + ". Sword block fix: " + checks.swordBlockFix() + ".");

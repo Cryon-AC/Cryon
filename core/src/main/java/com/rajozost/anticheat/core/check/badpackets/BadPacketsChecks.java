@@ -109,6 +109,19 @@ import java.util.function.Supplier;
  * by {@code 0.98F} before the packet. Any other value (a speed or vehicle module scaling the input, NaN, ±∞) cannot
  * come from a keyboard. The item-use slowdown ({@code ×0.2F}) is not applied while riding but is allowed too. Exact
  * float comparison; one failure per packet.
+ * <p><b>BadPacketsQ</b>, a transaction answer the client never gives: {@code handleConfirmTransaction} answers only an
+ * {@code S32} that was not accepted, for window 0 or the open window, and always with {@code accepted = true}. The
+ * anti-cheat writes canaries that look like its own pings (window 0, the next id of the same sequence) but are
+ * accepted, so a vanilla client reads and ignores them. A client that makes its own answers (disablers, ping spoof,
+ * backtrack and blink modes that answer at once to keep lag compensation blind) answers the canary too. Also an
+ * answer with {@code accepted = false}, and an answer to a server transaction that was accepted (the server's
+ * confirmation of a window click) or never written. Exact: a canary is only judged while the client has not read past
+ * it, so an answer to it cannot be a late answer to something else.
+ * <p><b>BadPacketsR</b>, riding packets without riding: {@code EntityPlayerSP.onUpdate} sends {@code C0C} only while
+ * {@code isRiding()}, and {@code C0B RIDING_JUMP}/{@code OPEN_INVENTORY} only while {@code isRidingHorse()}. The
+ * client mounts only when an {@code S1B} names it, so a riding packet once every attach, dismount and respawn
+ * written for it has been processed and none left it riding is a disabler or vehicle module sending them itself.
+ * Exact.
  * <p>Each failure adds 2 (threshold 2.5: the second one within 10 judged packets is confirmed). O(1) per answer and per
  * tick (the round-trip scan only runs once the age is already over the limit); allocates only when it reports.
  */
@@ -134,6 +147,8 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     private static final int N = 13;
     private static final int O = 14;
     private static final int P = 15;
+    private static final int Q = 16;
+    private static final int R = 17;
     /** BadPacketsP: every steering value a 1.8.9 keyboard produces while riding, in the client's float math. */
     private static final float[] STEER_VALUES = steerValues();
     private static final String[] DEAD_NAMES = {"", "attacked", "swung its arm", "started digging",
@@ -148,7 +163,8 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         CheckType.BADPACKETS_C, CheckType.BADPACKETS_D, CheckType.BADPACKETS_E, CheckType.BADPACKETS_F,
         CheckType.BADPACKETS_G, CheckType.BADPACKETS_H, CheckType.BADPACKETS_I, CheckType.BADPACKETS_J,
         CheckType.BADPACKETS_K, CheckType.BADPACKETS_L, CheckType.BADPACKETS_M,
-        CheckType.BADPACKETS_N, CheckType.BADPACKETS_O, CheckType.BADPACKETS_P};
+        CheckType.BADPACKETS_N, CheckType.BADPACKETS_O, CheckType.BADPACKETS_P, CheckType.BADPACKETS_Q,
+        CheckType.BADPACKETS_R};
     private static final int USE_UNKNOWN = 0;
     private static final int USE_SENT = 1;
     private static final int USE_RELEASED = 2;
@@ -214,6 +230,7 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     private long postTicks;
     private long judgedTeleports;
     private long judgedSteers;
+    private long judgedRidingPackets;
 
     private long lastTick = Long.MIN_VALUE;
     /** Arrival of the first tick after the last gap over {@link #SMOOTH_GAP_MS}. */
@@ -587,6 +604,39 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         }
     }
 
+    @Override
+    public void onImpossibleAnswer(PlayerContext player, int kind, int windowId, short actionId, long nanos) {
+        String what;
+        if (kind == PlayerContext.ANSWER_CANARY) {
+            what = "answered canary transaction " + actionId + ", which the server wrote as accepted (a 1.8.9 client"
+                    + " never answers it): the client makes its own transaction answers";
+        } else if (kind == PlayerContext.ANSWER_NOT_ACCEPTED) {
+            what = "answered transaction " + actionId + " in window " + windowId + " with accepted=false"
+                    + " (1.8.9 always answers true)";
+        } else {
+            what = "answered transaction " + actionId + " in window " + windowId
+                    + ", which the server never asked it to answer (accepted or never written)";
+        }
+        judge(player, Q, what);
+    }
+
+    private void judgeRiding(PlayerContext player, String what) {
+        if (player.selfEntityId() == -1) {
+            return;
+        }
+        judgedRidingPackets++;
+        if (player.selfCertainlyNotRiding()) {
+            judge(player, R, what + " while certainly riding nothing");
+        } else {
+            pass(R);
+        }
+    }
+
+    @Override
+    public void onHorseInventory(PlayerContext player, long nanos) {
+        judgeRiding(player, "opened a horse inventory (C0B)");
+    }
+
     private static float[] steerValues() {
         float[] out = new float[9];
         int n = 0;
@@ -621,6 +671,7 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     @Override
     public void onSteerVehicle(PlayerContext player, long nanos, float strafe, float forward, boolean jump,
                                boolean unmount) {
+        judgeRiding(player, "steered a vehicle (C0C)");
         judgedSteers++;
         boolean strafeOk = validSteer(strafe);
         if (strafeOk && validSteer(forward)) {
@@ -633,6 +684,12 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
 
     @Override
     public void onRidingJump(PlayerContext player, long nanos, int boost) {
+        judgeRiding(player, "jumped a horse (C0B)");
+    }
+
+    /** R: riding packets ({@code C0C}, horse jump, horse inventory) judged with the own entity known. */
+    public long judgedRidingPackets() {
+        return judgedRidingPackets;
     }
 
     /** P: {@code C0C} steering packets judged. */

@@ -567,4 +567,96 @@ class BadPacketsChecksTest {
         }
         assertEquals(0, postFailures());
     }
+
+    @Test
+    void vanillaIgnoresCanariesAndAnswersRejectedClicksPassQ() {
+        send(-1, -3);
+        player.serverTransaction(-150 * MS, 0, (short) -4, true); // canary
+        player.serverTransaction(-150 * MS, 0, (short) 7, true); // server confirms click 7
+        player.serverTransaction(-150 * MS, 3, (short) 8, false); // server rejects click 8 in window 3
+        send(-5, -6);
+        answer(-1);
+        answer(-2);
+        answer(-3);
+        player.clientTransaction(-100 * MS, 3, (short) 8, true); // vanilla answers the rejection
+        answer(-5);
+        answer(-6);
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_Q));
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_A), "a canary is not a pending ping");
+        assertEquals(1, player.canariesSent());
+    }
+
+    @Test
+    void ownAnswersFailQ() {
+        send(-1, -2);
+        answer(-1);
+        player.serverTransaction(-90 * MS, 0, (short) -3, true); // canary
+        player.serverTransaction(-90 * MS, 0, (short) 7, true); // server confirms click 7
+        answer(-2);
+        player.clientTransaction(-80 * MS, 0, (short) -3, true); // answered the canary
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_Q));
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_A), "the canary answer is Q's, not A's");
+        player.clientTransaction(-79 * MS, 0, (short) 7, true); // answered the confirmation
+        assertEquals(2, checks.failures(CheckType.BADPACKETS_Q));
+        assertTrue(checks.violations(CheckType.BADPACKETS_Q) > 0);
+        send(-4, -4);
+        player.clientTransaction(-78 * MS, 0, (short) -4, false); // accepted=false
+        assertEquals(3, checks.failures(CheckType.BADPACKETS_Q));
+    }
+
+    @Test
+    void unknownForeignAnswerBeforeFirstOwnAnswerIsNotJudged() {
+        player.clientTransaction(-100 * MS, 2, (short) 5, true); // rejection written before tracking began
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_Q));
+    }
+
+    @Test
+    void ridingPacketsOnlyWhileRidingPassR() {
+        player.serverJoinGame(-600 * MS, 42);
+        send(-1, -1);
+        player.serverAttachEntity(-590 * MS, 42, 99);
+        send(-2, -2);
+        player.clientSteerVehicle(-580 * MS, 0, 0.98F, false, false); // attach not yet processed: may ride
+        answer(-1);
+        answer(-2);
+        player.clientSteerVehicle(-570 * MS, 0, 0.98F, false, false);
+        player.clientRidingJump(-569 * MS, 50);
+        player.clientEntityAction(-568 * MS, ConnectionEvents.ACTION_OPEN_HORSE_INVENTORY);
+        player.serverAttachEntity(-560 * MS, 42, -1); // dismount
+        send(-3, -3);
+        player.clientSteerVehicle(-550 * MS, 0, 0, false, false); // sent before the dismount was read
+        answer(-3);
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_R));
+        assertEquals(5, checks.judgedRidingPackets());
+        player.clientSteerVehicle(-540 * MS, 0, 0, false, false);
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_R));
+    }
+
+    @Test
+    void ridingPacketsWithoutVehicleFailR() {
+        player.clientSteerVehicle(-600 * MS, 0, 0, false, false); // own entity unknown: not judged
+        assertEquals(0, checks.judgedRidingPackets());
+        player.serverJoinGame(-590 * MS, 42);
+        player.clientSteerVehicle(-580 * MS, 0, 0, false, true);
+        player.clientRidingJump(-579 * MS, 100);
+        assertEquals(2, checks.failures(CheckType.BADPACKETS_R));
+        assertTrue(checks.violations(CheckType.BADPACKETS_R) > 0);
+    }
+
+    @Test
+    void respawnWhileRidingIsUncertainUntilProcessedR() {
+        player.serverJoinGame(-600 * MS, 42);
+        send(-1, -1);
+        player.serverAttachEntity(-590 * MS, 42, 99);
+        send(-2, -2);
+        answer(-1);
+        answer(-2);
+        player.serverRespawn(-580 * MS);
+        send(-3, -3);
+        player.clientSteerVehicle(-570 * MS, 0, 0, false, false); // still the old, riding player
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_R));
+        answer(-3);
+        player.clientSteerVehicle(-560 * MS, 0, 0, false, false);
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_R));
+    }
 }

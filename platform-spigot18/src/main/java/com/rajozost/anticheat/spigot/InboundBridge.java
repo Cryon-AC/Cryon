@@ -260,6 +260,8 @@ final class InboundBridge implements PacketListener {
                 code = ConnectionEvents.ACTION_START_SPRINTING;
             } else if (a == WrapperPlayClientEntityAction.Action.STOP_SPRINTING) {
                 code = ConnectionEvents.ACTION_STOP_SPRINTING;
+            } else if (a == WrapperPlayClientEntityAction.Action.OPEN_HORSE_INVENTORY) {
+                code = ConnectionEvents.ACTION_OPEN_HORSE_INVENTORY;
             } else if (a == WrapperPlayClientEntityAction.Action.START_JUMPING_WITH_HORSE) {
                 // 1.8 action 5, RIDING_JUMP: the jump power the client charged.
                 sink.clientRidingJump(now, action.getJumpBoost());

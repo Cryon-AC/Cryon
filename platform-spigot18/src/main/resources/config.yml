@@ -1271,6 +1271,30 @@ checks:
     mitigate: false
     ban-vl: 0
     ban-weight: 0
+  # BadPacketsQ: a transaction answer 1.8.9 never gives. The plugin writes canaries (accepted S32 that look like its
+  # own pings, every 2-6 s); a vanilla client ignores them, a client that makes its own answers (disablers, ping
+  # spoof, backtrack) answers them. Also answers with accepted=false or to the server's click confirmations. Exact.
+  # Turning it off also stops the canaries. Alerts only.
+  BadPacketsQ:  # answered a transaction a 1.8.9 client never answers
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
+  # BadPacketsR: C0C steering, horse jump or horse inventory while the client certainly rides nothing (the server
+  # never mounted it, or the dismount was processed). Disablers spam C0C. Exact. Alerts only.
+  BadPacketsR:  # sent riding packets without riding anything
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
   # WTapA: 7 of the last 10 sprint resets after a hit stopped within a tick and started again the next tick.
   WTapA:  # sprint resets after hits too fast and regular for a hand
     enabled: true

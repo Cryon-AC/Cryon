@@ -85,6 +85,24 @@ public final class PlayerContext implements ConnectionEvents {
     private final CopyOnWriteArrayList<StatusListener> statusListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<InteractListener> interactListeners = new CopyOnWriteArrayList<>();
     private long clientPackets;
+    // Own canaries (S32 window 0, own id, accepted = true) the client may still be processing: id and the sequence
+    // written before each. The client processes them in order, so once a later own transaction is acknowledged a
+    // canary can no longer be answered by a client that read it.
+    private static final int CANARY_CAPACITY = 8;
+    private final short[] canaryIds = new short[CANARY_CAPACITY];
+    private final long[] canarySeqs = new long[CANARY_CAPACITY];
+    private int canaryCount;
+    private long canariesSent;
+    // The server's own S32 with accepted = false (a rejected window click) the client may still answer.
+    private static final int ASKED_CAPACITY = 16;
+    private final int[] askedWindows = new int[ASKED_CAPACITY];
+    private final short[] askedIds = new short[ASKED_CAPACITY];
+    private final long[] askedSeqs = new long[ASKED_CAPACITY];
+    private int askedCount;
+    private boolean askedOverflowed;
+    private long foreignAnswers;
+    /** Own transaction written before the last respawn: until a later one is answered, the client may still ride. */
+    private long ridingResetSeq = -1;
 
     // Attacks waiting for the end of their tick, with their packet order facts.
     private final int[] pendingTargets = new int[MAX_PENDING_ATTACKS];
@@ -255,7 +273,22 @@ public final class PlayerContext implements ConnectionEvents {
          */
         default void onTransactionAnomaly(PlayerContext player, int skipped, short actionId, long nanos) {
         }
+
+        /**
+         * A {@code C0F} the 1.8.9 client never sends, whatever its timing: one of the {@code ANSWER_*} kinds. The
+         * client answers only an {@code S32} that was not accepted, for window 0 or its open window, and always
+         * with {@code accepted = true} ({@code NetHandlerPlayClient.handleConfirmTransaction}).
+         */
+        default void onImpossibleAnswer(PlayerContext player, int kind, int windowId, short actionId, long nanos) {
+        }
     }
+
+    /** {@link TransactionListener#onImpossibleAnswer}: answered an own canary ({@code S32} with accepted = true). */
+    public static final int ANSWER_CANARY = 1;
+    /** {@link TransactionListener#onImpossibleAnswer}: an answer with {@code accepted = false}. */
+    public static final int ANSWER_NOT_ACCEPTED = 2;
+    /** {@link TransactionListener#onImpossibleAnswer}: answered a server transaction it was never asked to answer. */
+    public static final int ANSWER_UNASKED = 3;
 
     public void addTransactionListener(TransactionListener listener) {
         transactionListeners.add(listener);
@@ -493,6 +526,10 @@ public final class PlayerContext implements ConnectionEvents {
                             boolean unmount);
 
         void onRidingJump(PlayerContext player, long nanos, int boost);
+
+        /** {@code C0B OPEN_INVENTORY}: the inventory key while riding a horse. */
+        default void onHorseInventory(PlayerContext player, long nanos) {
+        }
     }
 
     public void addVehicleListener(VehicleListener listener) {
@@ -795,6 +832,11 @@ public final class PlayerContext implements ConnectionEvents {
         }
         self.onEntityAction(action, ACTION_START_SNEAKING, ACTION_STOP_SNEAKING,
                 ACTION_START_SPRINTING, ACTION_STOP_SPRINTING);
+        if (action == ACTION_OPEN_HORSE_INVENTORY) {
+            for (VehicleListener listener : vehicleListeners) {
+                listener.onHorseInventory(this, nanos);
+            }
+        }
         if (action == ACTION_START_SPRINTING) {
             flagPacket(FlagCause.START_SPRINTING, -1);
         } else if (action == ACTION_STOP_SPRINTING) {
@@ -807,7 +849,14 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void clientTransaction(long nanos, int windowId, short actionId, boolean accepted) {
         clientPackets++;
+        if (!accepted) {
+            impossibleAnswer(ANSWER_NOT_ACCEPTED, windowId, actionId, nanos);
+        }
         if (LatencyTracker.isOwnTransaction(windowId, actionId, accepted)) {
+            if (takeCanary(actionId)) {
+                impossibleAnswer(ANSWER_CANARY, windowId, actionId, nanos);
+                return;
+            }
             long ackedBefore = latency.ackedSequence();
             int anomaly = latency.onTransactionAck(actionId, nanos);
             if (anomaly != 0) {
@@ -827,7 +876,62 @@ public final class PlayerContext implements ConnectionEvents {
                 unansweredTeleports += 1 + teleportRepeats[0];
                 removeFirstTeleport();
             }
+        } else {
+            foreignAnswers++;
+            if (!takeAsked(windowId, actionId) && accepted && !askedOverflowed && latency.ackedSequence() > 0) {
+                // Before the first own answer, the S32 it answers may predate tracking (a trace started mid-session).
+                impossibleAnswer(ANSWER_UNASKED, windowId, actionId, nanos);
+            }
         }
+    }
+
+    private void impossibleAnswer(int kind, int windowId, short actionId, long nanos) {
+        for (TransactionListener listener : transactionListeners) {
+            listener.onImpossibleAnswer(this, kind, windowId, actionId, nanos);
+        }
+    }
+
+    /** Removes canaries the client has certainly read past; returns true (and removes it) if {@code id} is one. */
+    private boolean takeCanary(short id) {
+        long acked = latency.ackedSequence();
+        int n = 0;
+        boolean found = false;
+        for (int i = 0; i < canaryCount; i++) {
+            if (!found && canaryIds[i] == id) {
+                found = true;
+                continue;
+            }
+            if (canarySeqs[i] < acked) {
+                continue;
+            }
+            canaryIds[n] = canaryIds[i];
+            canarySeqs[n] = canarySeqs[i];
+            n++;
+        }
+        canaryCount = n;
+        return found;
+    }
+
+    /** Matches an answer to a pending rejected-click {@code S32}; drops the ones the client has read past. */
+    private boolean takeAsked(int windowId, short id) {
+        long acked = latency.ackedSequence();
+        int n = 0;
+        boolean found = false;
+        for (int i = 0; i < askedCount; i++) {
+            if (!found && askedWindows[i] == windowId && askedIds[i] == id) {
+                found = true;
+                continue;
+            }
+            if (askedSeqs[i] < acked) {
+                continue;
+            }
+            askedWindows[n] = askedWindows[i];
+            askedIds[n] = askedIds[i];
+            askedSeqs[n] = askedSeqs[i];
+            n++;
+        }
+        askedCount = n;
+        return found;
     }
 
     @Override
@@ -849,8 +953,44 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void serverTransaction(long nanos, int windowId, short actionId, boolean accepted) {
         if (LatencyTracker.isOwnTransaction(windowId, actionId, accepted)) {
+            if (accepted) {
+                // An own canary: the client never answers an accepted S32, so it is not a pending ping.
+                if (canaryCount == CANARY_CAPACITY) {
+                    System.arraycopy(canaryIds, 1, canaryIds, 0, CANARY_CAPACITY - 1);
+                    System.arraycopy(canarySeqs, 1, canarySeqs, 0, CANARY_CAPACITY - 1);
+                    canaryCount--;
+                }
+                canaryIds[canaryCount] = actionId;
+                canarySeqs[canaryCount] = latency.sentSequence();
+                canaryCount++;
+                canariesSent++;
+                return;
+            }
             latency.onTransactionSent(actionId, nanos);
+        } else if (!accepted) {
+            if (askedCount == ASKED_CAPACITY) {
+                takeAsked(Integer.MIN_VALUE, (short) 0);
+                if (askedCount == ASKED_CAPACITY) {
+                    // Sixteen rejected clicks unanswered within one round trip: stop judging unasked answers.
+                    askedOverflowed = true;
+                    return;
+                }
+            }
+            askedWindows[askedCount] = windowId;
+            askedIds[askedCount] = actionId;
+            askedSeqs[askedCount] = latency.sentSequence();
+            askedCount++;
         }
+    }
+
+    /** Own canary transactions written to the client ({@code S32} with accepted = true). */
+    public long canariesSent() {
+        return canariesSent;
+    }
+
+    /** Answers to transactions that are not the anti-cheat's own (rejected window clicks, or impossible ones). */
+    public long foreignAnswers() {
+        return foreignAnswers;
     }
 
     @Override
@@ -952,6 +1092,7 @@ public final class PlayerContext implements ConnectionEvents {
         serverMotionSeq = latency.sentSequence();
         entities.clear();
         riding.clear();
+        ridingResetSeq = latency.sentSequence();
         self.reset();
         pendingCount = 0;
         recordServerRotation();
@@ -1107,6 +1248,16 @@ public final class PlayerContext implements ConnectionEvents {
             }
         }
         pendingCount = 0;
+    }
+
+    /**
+     * True if the client certainly rides nothing now: its own entity is known, every respawn and every attach or
+     * dismount written for it has been processed (a transaction written after it was answered), and none left it
+     * riding. The client only mounts when an {@code S1B} names it, so its riding is a subset of the server's.
+     */
+    public boolean selfCertainlyNotRiding() {
+        long acked = latency.ackedSequence();
+        return selfEntityId != -1 && acked > ridingResetSeq && !riding.possiblyRiding(selfEntityId, acked);
     }
 
     /** True if the player may ride an entity on the client now (its eye is then not at its reported position). */

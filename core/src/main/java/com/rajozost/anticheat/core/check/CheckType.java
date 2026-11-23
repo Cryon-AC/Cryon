@@ -271,6 +271,10 @@ public enum CheckType {
     BADPACKETS_O("BadPackets", "O", "sent flying abilities without being allowed to fly"),
     /** Riding: a {@code C0C} strafe/forward value no 1.8.9 key combination produces (vehicle speed, NaN). */
     BADPACKETS_P("BadPackets", "P", "steered a vehicle with a value no key gives"),
+    /** A transaction answer 1.8.9 never gives: to an accepted canary or confirmation, or with accepted = false. */
+    BADPACKETS_Q("BadPackets", "Q", "answered a transaction a 1.8.9 client never answers (own answers)"),
+    /** C0C steering, horse jump or horse inventory while the client certainly rides nothing (disablers). */
+    BADPACKETS_R("BadPackets", "R", "sent riding packets without riding anything"),
     /** Horse jump stronger than the held jump key charged, or sent without releasing it (HorseJump). */
     HORSEJUMP_A("HorseJump", "A", "jumped a horse with more power than the jump key charged"),
     /** Respawn before the death screen's buttons work (AutoRespawn). */

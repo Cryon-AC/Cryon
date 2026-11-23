@@ -1484,6 +1484,8 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.AUTORESPAWN_A, "Respawn under 20 ticks efter døden: knapperne på dødsskærmen virker først efter 20 ticks (AutoRespawn).");
         CHECK_TEXT.put(CheckType.HORSEJUMP_A, "Hestehop med mere kraft end de ticks, mellemrum var holdt nede (fuld hop på et tryk).");
         CHECK_TEXT.put(CheckType.BADPACKETS_J, "Svarede på en teleport med sin egen rotation i stedet for serverens (NoRotate).");
+        CHECK_TEXT.put(CheckType.BADPACKETS_Q, "Svarede på en lokke-transaktion, som 1.8.9 aldrig svarer på: klienten laver selv sine svar (disabler, ping spoof, backtrack).");
+        CHECK_TEXT.put(CheckType.BADPACKETS_R, "Sendte ride-pakker (C0C, hestehop, hesteinventory) uden at sidde på noget (disabler).");
         CHECK_TEXT.put(CheckType.BADPACKETS_P, "Styrede hest/båd (C0C) med en værdi, ingen taster kan give (vehicle speed).");
         CHECK_TEXT.put(CheckType.BADPACKETS_O, "Sendte flyve-abilities (C13), selvom serveren ikke tillod flyvning (Fly).");
         CHECK_TEXT.put(CheckType.BADPACKETS_N, "Slog, svingede eller klikkede, mens spilleren var død (dødsskærmen var åben).");

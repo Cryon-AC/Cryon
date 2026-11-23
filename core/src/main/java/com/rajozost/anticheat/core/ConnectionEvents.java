@@ -17,6 +17,8 @@ public interface ConnectionEvents {
     int ACTION_STOP_SNEAKING = 1;
     int ACTION_START_SPRINTING = 3;
     int ACTION_STOP_SPRINTING = 4;
+    /** {@code C0B OPEN_INVENTORY}: the 1.8.9 client sends it only for the inventory key while riding a horse. */
+    int ACTION_OPEN_HORSE_INVENTORY = 6;
 
     int GAME_MODE_SURVIVAL = 0;
     int GAME_MODE_CREATIVE = 1;

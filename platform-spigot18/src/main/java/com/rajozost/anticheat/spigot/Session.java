@@ -85,6 +85,10 @@ public final class Session {
     private final PlayerContext context;
     private final boolean nativeClient;
     private final AtomicInteger transactionCounter = new AtomicInteger();
+    static final int CANARY_MIN_TICKS = 40;
+    static final int CANARY_MAX_TICKS = 120;
+    /** Main thread only: ticks until the next canary. */
+    private int canaryCountdown = CANARY_MIN_TICKS;
     private final AtomicBoolean postTransactionScheduled = new AtomicBoolean();
     private volatile ConnectionEvents sink;
     /** {@code /ac trace} recording in front of everything, or null (network thread). */
@@ -1008,6 +1012,23 @@ public final class Session {
         int n = transactionCounter.getAndIncrement() & 0x7FFFFFFF;
         short id = (short) -(1 + n % 32767);
         user.sendPacket(new WrapperPlayServerWindowConfirmation(0, id, false));
+    }
+
+    /**
+     * Main thread, every tick: now and then (every {@value #CANARY_MIN_TICKS}-{@value #CANARY_MAX_TICKS} ticks, at
+     * random) writes a canary for BadPacketsQ: an {@code S32} with the next own id, but accepted. The 1.8.9 client
+     * reads and ignores it; a client that makes its own transaction answers answers it. 1.8 clients only (ViaVersion
+     * turns {@code S32} into pings for 1.17+).
+     */
+    void sendCanary() {
+        if (!inWorld || !nativeClient || --canaryCountdown > 0) {
+            return;
+        }
+        canaryCountdown = CANARY_MIN_TICKS
+                + java.util.concurrent.ThreadLocalRandom.current().nextInt(CANARY_MAX_TICKS - CANARY_MIN_TICKS + 1);
+        int n = transactionCounter.getAndIncrement() & 0x7FFFFFFF;
+        short id = (short) -(1 + n % 32767);
+        user.sendPacket(new WrapperPlayServerWindowConfirmation(0, id, true));
     }
 
     /** Network thread: a flying packet arrived. */
