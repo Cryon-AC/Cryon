@@ -224,6 +224,9 @@ public final class CheckConfig {
     public static final CheckSettings AUTOPOT_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 0.0D);
     /** AutoPotB: margin = degrees allowed between the return and the old rotation; a failure weighs 2, the second is confirmed. */
     public static final CheckSettings AUTOPOT_B_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 2.0D);
+
+    /** FastBowB: margin = degrees allowed between the return and the old rotation; a failure weighs 2, the second is confirmed. */
+    public static final CheckSettings FASTBOW_B_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 2.0D);
     /** RefillA: a click in the own inventory without opening it; a failure weighs 2, the second span is confirmed. */
     public static final CheckSettings REFILL_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 0.0D);
     /** RefillB: as ChestStealerA, the third fast first click in a row is confirmed. */
@@ -397,6 +400,8 @@ public final class CheckConfig {
             case FASTBOW_A:
             case REGEN_A:
                 return TIMER_EXPLOIT_SETTINGS;
+            case FASTBOW_B:
+                return FASTBOW_B_SETTINGS;
             case TOWER_A:
                 return TOWER_A_SETTINGS;
             case HORSEJUMP_A:

@@ -1426,6 +1426,9 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     + " shots, %d failed / %d flags; RegenA %d heals, %d failed / %d flags", fastEat.judged(),
                     fastEat.failures(), fastEat.violations(), fastBow.judged(), fastBow.failures(),
                     fastBow.violations(), regen.judged(), regen.failures(), regen.violations()));
+            sender.sendMessage(ChatColor.GRAY + String.format(" FastBowB %d releases, %d failed / %d flags (buffer %.2f)",
+                    fastBow.releasesJudged(), fastBow.failures(CheckType.FASTBOW_B),
+                    fastBow.violations(CheckType.FASTBOW_B), fastBow.buffer(CheckType.FASTBOW_B)));
         }
         TowerChecks tower = session.towerChecks();
         if (tower != null) {

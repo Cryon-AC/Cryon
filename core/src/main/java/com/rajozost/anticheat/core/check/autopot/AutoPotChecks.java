@@ -176,7 +176,7 @@ public final class AutoPotChecks implements PlayerContext.FlagListener, PlayerCo
     }
 
     /** Largest of the pitch change and the yaw change (wrapped to -180..180), degrees. */
-    static float distance(float yawA, float pitchA, float yawB, float pitchB) {
+    public static float distance(float yawA, float pitchA, float yawB, float pitchB) {
         float dYaw = (yawA - yawB) % 360.0F;
         if (dYaw > 180.0F) {
             dYaw -= 360.0F;

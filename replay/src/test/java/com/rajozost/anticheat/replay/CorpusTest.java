@@ -540,8 +540,8 @@ class CorpusTest {
                 summary.append(String.format(" %s %d/%d (%d eats)", t.id(), fastEat.failures(), fastEat.violations(),
                         fastEat.judged()));
             } else if (FastBowChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d shots)", t.id(), fastBow.failures(), fastBow.violations(),
-                        fastBow.judged()));
+                summary.append(String.format(" %s %d/%d (%d shots, %d judged releases)", t.id(), fastBow.failures(t),
+                        fastBow.violations(t), fastBow.judged(), fastBow.releasesJudged()));
             } else if (CrasherChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d packets, %d clicks)", t.id(), crasher.failures(t),
                         crasher.violations(t), crasher.packets(), crasher.clicksJudged()));
@@ -633,6 +633,7 @@ class CorpusTest {
         assertEquals(0, stealer.failures(CheckType.CHESTSTEALER_B), "ChestStealerB failed a trace");
         assertEquals(0, autoPot.failures(CheckType.AUTOPOT_A), "AutoPotA failed a trace");
         assertEquals(0, autoPot.failures(CheckType.AUTOPOT_B), "AutoPotB failed a trace");
+        assertEquals(0, fastBow.failures(CheckType.FASTBOW_B), "FastBowB failed a trace");
         assertEquals(0, refill.failures(CheckType.REFILL_A), "RefillA failed a trace");
         if (!label.equals("cheat")) {
             // The live PeterPleb cheater shift-clicks consecutive slots 50 ms after opening (refill-like), unconfirmed.
@@ -712,7 +713,7 @@ class CorpusTest {
                         : AutoPotChecks.judges(t) ? autoPot.failures(t)
                         : RefillChecks.judges(t) ? refill.failures(t)
                         : FastEatChecks.judges(t) ? fastEat.failures()
-                        : FastBowChecks.judges(t) ? fastBow.failures()
+                        : FastBowChecks.judges(t) ? fastBow.failures(t)
                         : RegenChecks.judges(t) ? regen.failures()
                         : TowerChecks.judges(t) ? tower.failures()
                         : TickBaseChecks.judges(t) ? tickBase.failures()
@@ -762,7 +763,7 @@ class CorpusTest {
                         : AutoPotChecks.judges(t) ? autoPot.violations(t)
                         : RefillChecks.judges(t) ? refill.violations(t)
                         : FastEatChecks.judges(t) ? fastEat.violations()
-                        : FastBowChecks.judges(t) ? fastBow.violations()
+                        : FastBowChecks.judges(t) ? fastBow.violations(t)
                         : RegenChecks.judges(t) ? regen.violations()
                         : TowerChecks.judges(t) ? tower.violations()
                         : TickBaseChecks.judges(t) ? tickBase.violations()

@@ -1465,6 +1465,15 @@ checks:
     mitigate: false
     ban-vl: 0
     ban-weight: 0
+  FastBowB:  # rotation jumped away for a bow release and straight back (silent bow aim)
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.5
+    margin: 2.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
   RegenA:  # healed with ticks beyond real time in the last 80 ticks
     enabled: true
     alerts: true

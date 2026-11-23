@@ -7,7 +7,9 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
+import com.rajozost.anticheat.core.self.GameModeTracker;
 
 import java.util.function.Supplier;
 
@@ -20,6 +22,13 @@ import java.util.function.Supplier;
  * 1.8 sends extra flying packets between {@code C08} and the release to fire a full-power arrow at once: a timer
  * burst. TimerA proves each extra tick and timer mitigation drops it; this check names the module. A release fails
  * when at least one tick of the draw failed TimerA (plus {@code margin}). Needs TimerA enabled. O(1).
+ *
+ * <p>FastBowB (silent bow aimbot): a bow release after a tick whose rotation jumped {@value #MIN_JUMP_DEGREES} degrees
+ * or more from the tick before, and the release tick's rotation is back within {@code margin} degrees of that earlier
+ * one (raw yaw, not wrapped). {@code runTick} sends the {@code C07} before the tick's flying packet, so the server shoots the arrow with the
+ * previous flying packet's rotation: the jumped one, where the camera never was. Same rule as AutoPotB, for the
+ * release. Not judged while the camera may be on another entity, after a server rotation, or in creative/spectator.
+ * O(1), no allocation unless it reports.
  */
 public final class FastBowChecks implements PlayerContext.ItemUseListener, PlayerContext.TickListener,
         PlayerContext.FlagListener {
@@ -27,12 +36,26 @@ public final class FastBowChecks implements PlayerContext.ItemUseListener, Playe
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
     private final TimerChecks timer;
+    static final float MIN_JUMP_DEGREES = 20.0F;
+
     private final SubCheck check = new SubCheck(CheckType.FASTBOW_A);
+    private final SubCheck aim = new SubCheck(CheckType.FASTBOW_B);
 
     private boolean drawing;
     private int ticks;
     private int excess;
     private long judged;
+
+    // FastBowB: rotations of the last two ticks and whether a bow release followed the last one.
+    private boolean have0;
+    private boolean have1;
+    private float yaw0;
+    private float pitch0;
+    private float yaw1;
+    private float pitch1;
+    private boolean releaseAfterLast;
+    private boolean forcedLast;
+    private long releasesJudged;
 
     public FastBowChecks(Supplier<CheckConfig> config, ViolationSink sink, TimerChecks timer) {
         this.config = config;
@@ -55,6 +78,42 @@ public final class FastBowChecks implements PlayerContext.ItemUseListener, Playe
                 excess++;
             }
         }
+        judgeAim(player);
+    }
+
+    private void judgeAim(PlayerContext player) {
+        float yaw = player.self().yaw();
+        float pitch = player.self().pitch();
+        boolean forced = player.rotationForcedThisTick();
+        if (releaseAfterLast && have0 && have1 && !forced && !forcedLast && !player.cameraAwayThisTick()
+                && !player.gameMode().possibly(GameModeTracker.CREATIVE)
+                && !player.gameMode().possibly(GameModeTracker.SPECTATOR)) {
+            CheckSettings s = config.get().get(CheckType.FASTBOW_B);
+            if (s.enabled) {
+                releasesJudged++;
+                float jump = AutoPotChecks.distance(yaw1, pitch1, yaw0, pitch0);
+                if (jump >= MIN_JUMP_DEGREES) {
+                    // The return is measured on the raw yaw: the client's yaw is never wrapped, so a camera that
+                    // spins 180 degrees per tick lands 360 away, not back.
+                    float back = Math.max(Math.abs(yaw - yaw0), Math.abs(pitch - pitch0));
+                    if (back <= s.margin) {
+                        aim.fail(player, s, sink, SubCheck.FULL_WEIGHT_AT, String.format("turned %.1f degrees for a"
+                                + " bow release (yaw %.1f -> %.1f, pitch %.1f -> %.1f) and %.2f degrees from where it"
+                                + " was the tick after", jump, yaw0, yaw1, pitch0, pitch1, back));
+                    } else {
+                        aim.pass(s);
+                    }
+                }
+            }
+        }
+        releaseAfterLast = false;
+        have0 = have1 && !forced;
+        yaw0 = yaw1;
+        pitch0 = pitch1;
+        have1 = true;
+        yaw1 = yaw;
+        pitch1 = pitch;
+        forcedLast = forced;
     }
 
     @Override
@@ -63,6 +122,7 @@ public final class FastBowChecks implements PlayerContext.ItemUseListener, Playe
             return;
         }
         drawing = false;
+        releaseAfterLast = true;
         CheckSettings s = config.get().get(CheckType.FASTBOW_A);
         if (!s.enabled) {
             return;
@@ -84,12 +144,17 @@ public final class FastBowChecks implements PlayerContext.ItemUseListener, Playe
     }
 
     public static boolean judges(CheckType type) {
-        return type == CheckType.FASTBOW_A;
+        return type == CheckType.FASTBOW_A || type == CheckType.FASTBOW_B;
     }
 
     /** Bow releases that were judged. */
     public long judged() {
         return judged;
+    }
+
+    /** Bow releases judged by FastBowB. */
+    public long releasesJudged() {
+        return releasesJudged;
     }
 
     public long failures() {
@@ -102,5 +167,21 @@ public final class FastBowChecks implements PlayerContext.ItemUseListener, Playe
 
     public double buffer() {
         return check.buffer();
+    }
+
+    public long failures(CheckType type) {
+        return sub(type).failures();
+    }
+
+    public int violations(CheckType type) {
+        return sub(type).violations();
+    }
+
+    public double buffer(CheckType type) {
+        return sub(type).buffer();
+    }
+
+    private SubCheck sub(CheckType type) {
+        return type == CheckType.FASTBOW_A ? check : aim;
     }
 }

@@ -155,6 +155,7 @@ public final class BanRules {
             case REFILL_B:
             case FASTEAT_A:
             case FASTBOW_A:
+            case FASTBOW_B:
             case REGEN_A:
             case TOWER_A:
             case TICKBASE_A:

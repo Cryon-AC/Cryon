@@ -244,6 +244,8 @@ public enum CheckType {
     FASTEAT_A("FastEat", "A", "ate with more ticks than real time allows"),
     /** Drew a bow with ticks beyond real time; the 1.8 server counts the draw per flying packet (FastBow). */
     FASTBOW_A("FastBow", "A", "drew a bow with more ticks than real time allows"),
+    /** Bow released aimed by a rotation the camera never had: jumped for one tick and straight back (silent aim). */
+    FASTBOW_B("FastBow", "B", "rotation jumped away for a bow release and straight back"),
     /** Regenerated with ticks beyond real time; the 1.8 server regenerates per flying packet (Regen). */
     REGEN_A("Regen", "A", "regenerated with more ticks than real time allows"),
     /** Placed blocks under itself, one level higher each, faster than a jump can rise (Tower). */

@@ -1347,7 +1347,8 @@ public final class CheckMenu implements Listener {
         FAMILY_TEXT.put("AutoPot", "Smider potions eller spiser suppe automatisk midt i en kamp (AutoPot/AutoSoup).");
         FAMILY_TEXT.put("Refill", "Fylder hotbaren fra inventory uden at åbne det eller hurtigere end en hånd kan (Refill).");
         FAMILY_TEXT.put("FastEat", "Spiser hurtigere ved at sende ekstra bevægelsespakker (timer under spisning).");
-        FAMILY_TEXT.put("FastBow", "Spænder buen hurtigere ved at sende ekstra bevægelsespakker (timer under buen).");
+        FAMILY_TEXT.put("FastBow", "Spænder buen hurtigere ved at sende ekstra bevægelsespakker (timer under buen), eller sigter"
+                + " buen usynligt mod et mål (silent aim).");
         FAMILY_TEXT.put("Regen", "Regenererer hurtigere ved at sende ekstra bevægelsespakker (timer mens skadet).");
         FAMILY_TEXT.put("TickBase", "Stopper sine ticks, mens spillet kører, og indhenter dem alle på én gang lige"
                 + " før et slag (TickBase).");
@@ -1447,6 +1448,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.REFILL_B, "Klikkede i inventory højst et tick efter det åbnede, tre gange i træk.");
         CHECK_TEXT.put(CheckType.FASTEAT_A, "Spiste med flere ticks, end realtiden tillader (TimerA under spisning).");
         CHECK_TEXT.put(CheckType.FASTBOW_A, "Spændte buen med flere ticks, end realtiden tillader (TimerA under buen).");
+        CHECK_TEXT.put(CheckType.FASTBOW_B, "Sigtet sprang væk, da buen blev sluppet, og præcist tilbage (silent bue-aimbot), to gange.");
         CHECK_TEXT.put(CheckType.REGEN_A, "Fik et hjerte tilbage med ticks ud over realtid de sidste 80 ticks.");
         CHECK_TEXT.put(CheckType.TICKBASE_A, "Ingen ticks, mens frames beviseligt kørte (svar på transaktioner), så"
                 + " alle ticks på én gang og et slag.");

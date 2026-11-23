@@ -23,6 +23,7 @@ import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.speed.SpeedChecks;
+import com.rajozost.anticheat.core.check.fastbow.FastBowChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
@@ -161,6 +162,7 @@ class ScoreboardTest {
         AutoFishChecks autoFish = new AutoFishChecks(cfg, sink);
         WTapChecks wtap = new WTapChecks(cfg, sink);
         BlockHitChecks blockHit = new BlockHitChecks(cfg, sink);
+        FastBowChecks fastBow = new FastBowChecks(cfg, sink, timer);
         try (InputStream in = new BufferedInputStream(new FileInputStream(file))) {
             TraceReader reader = new TraceReader(in);
             PlayerContext ctx = new PlayerContext(reader.uuid(), reader.playerName());
@@ -228,6 +230,9 @@ class ScoreboardTest {
             ctx.addTickListener(blockHit);
             ctx.addMotionListener(fly);
             ctx.addTickListener((p, nanos) -> fly.drain(plainOpenAir));
+            ctx.addItemUseListener(fastBow);
+            ctx.addTickListener(fastBow);
+            ctx.addFlagListener(fastBow);
             ConnectionEvents clock = (ConnectionEvents) Proxy.newProxyInstance(ConnectionEvents.class.getClassLoader(),
                     new Class<?>[]{ConnectionEvents.class}, (proxy, m, args) -> {
                         if (args != null && args.length > 0 && args[0] instanceof Long) {
