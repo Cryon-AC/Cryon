@@ -154,6 +154,25 @@ checks:
     mitigate: true
     ban-vl: 0
     ban-weight: 0
+  # KillAuraK (the bait): when a player hits another player, at most every 15-30 s (random) the server shows only that
+  # player a fake player 2.2 blocks straight behind them for 3 ticks (random name, briefly in the tab list). A 1.8.9
+  # client only hits what its crosshair is on, so a hand must turn to it first; a 360-degree aura hits it from behind.
+  # Fails a hit on the bait when it was at least 90 degrees off the look on every tick since it was shown and at least
+  # 120 degrees on the last tick before the hit (+1), or when the view turned onto it in one tick and hit it in the
+  # next without ever having it in view before (+0.5). Decay per bait not hit; three hits from behind (or five snaps)
+  # confirm.
+  # Hits on the bait never reach the server or the other checks. OFF by default because it sends a fake player to the
+  # client (an aura's AntiBot can also ignore it). New check: log and alert only (ban-vl 0).
+  # See docs/checks/killaura.md.
+  KillAuraK:  # attacked a bait shown only to it, behind its view
+    enabled: false
+    alerts: true
+    threshold: 2.5
+    decay: 0.25
+    margin: 0.0
+    mitigate: true
+    ban-vl: 0
+    ban-weight: 0
   # KillAuraH: Movement fix. A silent aura that turns the WASD input by its hidden rotation keeps the walk's world
   # direction (sent yaw + the keys PredictionA proves) within 22.5 degrees of the camera in every tick. A key change
   # "fits" when it is exactly the one that turn forces (the old keys turned 4+ degrees past the sector edge); 12

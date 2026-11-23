@@ -10,6 +10,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CameraWatch;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
+import com.rajozost.anticheat.core.check.killaura.AuraBaitChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.criticals.CriticalsChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
@@ -104,6 +105,7 @@ public final class Session {
     private final AtomicInteger cancelledAttacks = new AtomicInteger();
     private volatile TimerChecks timerChecks;
     private volatile KillAuraChecks killAuraChecks;
+    private volatile AuraBaitChecks auraBaitChecks;
     private volatile WallChecks wallChecks;
     private volatile EntityWallChecks entityWallChecks;
     /** Until when the server last saw no non-player entity near the eye ({@link PlayerObstacles}). */
@@ -458,6 +460,15 @@ public final class Session {
 
     void setKillAuraChecks(KillAuraChecks checks) {
         this.killAuraChecks = checks;
+    }
+
+    /** KillAuraK (the bait) on this connection, or null when the client is not a native 1.8 client. */
+    public AuraBaitChecks auraBaitChecks() {
+        return auraBaitChecks;
+    }
+
+    void setAuraBaitChecks(AuraBaitChecks checks) {
+        this.auraBaitChecks = checks;
     }
 
     /** WallA on this connection (judged on the main thread), or null when the client is not a native 1.8 client. */

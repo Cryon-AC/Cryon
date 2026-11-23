@@ -33,6 +33,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.check.killaura.AuraBaitChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.proxyprobe.ProbeProtocol;
 
@@ -171,6 +172,15 @@ final class InboundBridge implements PacketListener {
             }
         } else if (type == PacketType.Play.Client.INTERACT_ENTITY) {
             WrapperPlayClientInteractEntity interact = new WrapperPlayClientInteractEntity(event);
+            AuraBaitChecks bait = session.auraBaitChecks();
+            if (bait != null && bait.isBait(interact.getEntityId(), now)) {
+                // The bait exists only on this client: judged here, never seen by the other checks or the server.
+                if (interact.getAction() == WrapperPlayClientInteractEntity.InteractAction.ATTACK) {
+                    bait.baitAttacked(session.context(), now);
+                }
+                event.setCancelled(true);
+                return;
+            }
             if (interact.getAction() == WrapperPlayClientInteractEntity.InteractAction.ATTACK) {
                 sink.clientAttack(now, interact.getEntityId());
                 if (checks.shouldCancelAttack(session, now)) {

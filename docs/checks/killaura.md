@@ -294,6 +294,58 @@ trace (nothing to judge). Traces now record `C02` INTERACT/INTERACT_AT, so the n
 real traffic. Wanted: a legit trace with lots of block-hitting while the crosshair is on the opponent, and AutoBlock
 traces (Vape, Slinky, Drip, Raven/LiquidBounce-style clients) with the "interact" or "packet" modes.
 
+## KillAuraK: the bait (2026-11-23)
+
+A different kind of check: instead of reading what the client sends, the server asks it a question only an aura
+answers. A 1.8.9 client attacks only what its crosshair is on (`objectMouseOver`, the ray from the eye along the
+look), so a player must first turn the view onto an entity before it can hit it. A 360-degree aura picks targets from
+the world's entity list, turns its packets onto the closest one and hits it, wherever it is.
+
+**The bait.** When a player hits another player and KillAuraK is enabled, at most every 15-30 s (random) and 2-10
+ticks after the hit, the server shows only that player a fake player 2.2 blocks straight behind them
+(`AuraBaitService`): a tab-list entry and a spawn, both removed again after 3 ticks. Random name (8-12 characters),
+random UUID, a random entity id far above any the server hands out, a random tab ping; the packets are written
+silently, so neither this plugin's checks, the trace nor other plugins see them. The server does not know the bait:
+`InboundBridge` drops every attack and right click on it before the checks and the server.
+
+**The rule** (`AuraBaitChecks`). Every client tick from the spawn until the attack (or until 2 s after the removal,
+which travels with the ping) records the angle between the look (vanilla look vector) and the direction from the eye
+to the middle of the bait's box; the look the server had when it wrote the spawn counts as the tick before the first.
+An attack on the bait fails
+
+- **behind** (+1): the angle was at least **90 degrees** on every tick and at least **120 degrees** on the last tick
+  before the attack. The click comes from a frame at most one tick after that tick, so a hand would have to flick
+  100+ degrees in under 50 ms onto a player it never saw. Catches auras without rotations and auras that hit before
+  they send the turn.
+- **snap** (+0.5): at least 90 degrees on every tick but the last and under 90 on the last: the view found the bait in
+  its first tick in view and the hit came in the next tick, under about 100 ms after a player it never saw appeared.
+  Catches auras that send the turn first (most silent auras). Half weight, because a hand that flicks around while
+  clicking can land on it by chance.
+
+A player who has the bait in view on any tick before the last is never judged (turning around, seeing it and hitting
+it is legit). One judgement per bait; each bait shown and not hit takes 0.25 off; threshold 2.5: the third bait hit
+from behind, or the fifth snap, is confirmed. At the fastest cooldown that is 45 s to 75 s of fighting. Alerts only,
+ban-vl 0.
+
+**Off by default** (`KillAuraK.enabled: false`): it sends the client a fake player, which shows for 3 ticks in the
+tab list and may be noticed. Turn it on in `config.yml` or the menu.
+
+**Limits.** An aura with a field-of-view limit (under about 240 degrees), or an "AntiBot" that ignores players that
+just spawned, are not in the tab list or have no armor, never hits the bait: no failure, only no detection. An aura
+that turns onto the bait and waits a tick before hitting it is not caught here (KillAuraF/G judge that snap). A player
+looking almost straight down has the bait under 90 degrees from the start and is never judged.
+
+**Known false positives:** the hit needs the bait under the crosshair, so none come from rendering. A hand that spins
+120+ degrees in one tick and clicks exactly on the bait fails behind once; one that flicks around (to an opponent
+behind it) while spam-clicking and lands on the bait fails snap at half weight. Three behind or five snaps without
+decay are not plausible for a hand.
+
+**Measured:** unit tests only (`AuraBaitChecksTest`): three hits from behind confirm, five snaps confirm (also a snap in
+the first tick, against the look at the spawn), turning to the bait first, a snap with a tick in view before the hit,
+a last tick only 100 degrees off, no tick since the spawn and a disabled check never fail, one judgement per bait, the
+late window and decay. No trace holds a bait (the packets are silent). Wanted: a live test with Vape/Drip/Raven
+KillAura (360 FOV) and a legit fight with the bait on.
+
 ## Alerts, buffer and confirmation
 
 As for the other checks: every failed event is reported (staff alert with `anticheat.alerts`, a line in

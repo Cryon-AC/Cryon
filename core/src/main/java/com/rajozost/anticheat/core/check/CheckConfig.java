@@ -238,6 +238,11 @@ public final class CheckConfig {
     public static final CheckSettings KILLAURA_I_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 3.0D);
     /** KillAuraJ: exact packet rules, no margin; the second failure is confirmed. */
     public static final CheckSettings KILLAURA_J_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 0.0D);
+    /**
+     * KillAuraK: +1 per bait hit from behind, decay per bait shown and not hit; the third hit is confirmed. No margin
+     * (the angles are fixed). Off by default: it shows the player a fake player.
+     */
+    public static final CheckSettings KILLAURA_K_SETTINGS = new CheckSettings(false, true, 2.5D, 0.25D, 0.0D);
 
     private final Map<CheckType, CheckSettings> settings;
 
@@ -384,6 +389,8 @@ public final class CheckConfig {
                 return KILLAURA_I_SETTINGS;
             case KILLAURA_J:
                 return KILLAURA_J_SETTINGS;
+            case KILLAURA_K:
+                return KILLAURA_K_SETTINGS;
             default:
                 return DEFAULT_SETTINGS;
         }

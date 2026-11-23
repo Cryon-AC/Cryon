@@ -11,6 +11,7 @@ import com.rajozost.anticheat.core.punish.BanRules;
 import com.rajozost.anticheat.core.punish.BanTracker;
 import com.rajozost.anticheat.core.punish.BanWave;
 import com.rajozost.anticheat.core.check.CombatChecks;
+import com.rajozost.anticheat.core.check.killaura.AuraBaitChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.criticals.CriticalsChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
@@ -932,6 +933,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         StringBuilder line = new StringBuilder(" " + combat.evaluatedAttacks() + " attacks checked:");
         for (CheckType type : CheckType.values()) {
             if (type.family().equals("Timer") || KillAuraChecks.judges(type) || LagChecks.judges(type)
+                    || AuraBaitChecks.judges(type)
                     || AutoClickerChecks.judges(type) || InventoryChecks.judges(type)
                     || KeepSprintChecks.judges(type) || NoSlowChecks.judges(type) || KnockbackDelayChecks.judges(type)
                     || KnockbackDisplaceChecks.judges(type) || FastBreakChecks.judges(type)
@@ -975,6 +977,12 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             }
             double step = aura.mouseStep();
             b.append(step > 0 ? String.format(" mouse step %.5f deg", step) : " mouse step not learned yet");
+            AuraBaitChecks bait = session.auraBaitChecks();
+            if (bait != null) {
+                b.append(String.format("; KillAuraK %d baits shown, %d hits, %d failed (%d behind, %d snap) / %d flags"
+                        + " (buffer %.2f)", bait.baits(), bait.hits(), bait.failures(), bait.behindFailures(),
+                        bait.snapFailures(), bait.violations(), bait.buffer()));
+            }
             sender.sendMessage(ChatColor.GRAY + b.toString());
         }
         LagChecks lag = session.lagChecks();
