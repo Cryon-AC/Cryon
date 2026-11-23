@@ -125,6 +125,11 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
     private double beforeX;
     private double beforeY;
     private double beforeZ;
+    /** Where the current flight left the ground (FlyA failures in it need that floor to be plain). */
+    private boolean takeoffSet;
+    private double takeoffX;
+    private double takeoffY;
+    private double takeoffZ;
     /** Displacement of the previous tick, from two exact positions with nothing in between. */
     private boolean lastDyValid;
     private double lastDy;
@@ -249,6 +254,7 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
         }
         if (!continuous || (prevOnGround && onGround)) {
             count = 0;
+            takeoffSet = false;
         } else if (prevOnGround) {
             takeoff(player, self, exact, onGround, acked);
         } else {
@@ -388,6 +394,10 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
 
     /** A move that started on the ground: walk-off or a jump, from the start the client was last known at. */
     private void takeoff(PlayerContext player, SelfState self, boolean exact, boolean onGround, long acked) {
+        takeoffSet = true;
+        takeoffX = prevX;
+        takeoffY = prevY;
+        takeoffZ = prevZ;
         double lo = prevExact ? prevY : prevY - OMITTED;
         double hi = prevExact ? prevY : prevY + OMITTED;
         count = 0;
@@ -543,8 +553,9 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
         double[] box = {Math.min(Math.min(prevX, self.x()), beforeX) - side, lowY,
                 Math.min(Math.min(prevZ, self.z()), beforeZ) - side, Math.max(Math.max(prevX, self.x()), beforeX) + side,
                 highY, Math.max(Math.max(prevZ, self.z()), beforeZ) + side};
-        enqueue(player, CheckType.FLY_A, false, miss, detail, box,
-                acked, floor ? new double[]{prevX, prevY, prevZ} : null);
+        // The whole flight from a takeoff: slime bounces by the landing's motion, which the model does not know.
+        enqueue(player, CheckType.FLY_A, false, miss, detail, box, acked, floor ? new double[]{prevX, prevY, prevZ}
+                : takeoffSet ? new double[]{takeoffX, takeoffY, takeoffZ} : null);
     }
 
     private void enqueue(PlayerContext player, CheckType type, boolean passed, double magnitude, String detail,

@@ -45,6 +45,11 @@ ticks later (Vape `Ticks`, Drip `Delay Ticks`). Judged only when the space aroun
 
 ## When it does not judge
 
+VelocityB keeps every tick the velocity may have arrived in (up to 8) and judges, per tick, the axes whose sweep was
+clear; the closest tick counts, and a tick with both axes blocked explains anything. Before 2026-11-23 it judged only
+the tick closest on both axes, which with ping and a wall on one axis could be the wrong tick (found by
+`VanillaMovementTest` (core): knockback into a wall at 100 ms, `moved 0.250 along 0.400 velocity (63%)`).
+
 - Blocks, per axis (`moveEntity` moves y, then x, then z, each clipped on its own):
   - VelocityA: the column above the player in the air; on the ground also every horizontal sweep (stepping up
     changes y).

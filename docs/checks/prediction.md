@@ -173,6 +173,11 @@ adds `S27`'s motion exactly and only removes the blocks (`doExplosionB`), which 
 
 ## Velocity
 
+Two velocities in a row (with ping): the older one is certain, the newer maybe. The client then applied the older one,
+or both (the newer set the motion after it); the predictor tries both (`Tick.velAlt`) and drops only what it used.
+Before 2026-11-23 it tried the newer one or none and followed the wrong motion (found by `VanillaMovementTest` (core), knockback
+at 50 ms ping: PredictionA `off 0.73617`).
+
 `S12` and `S27` carry the transaction written before them. The velocity may have been applied in a tick whose flying
 packet came after the client answered that transaction, and certainly was once it answered the next one: the predictor
 tries it while it may have arrived and must use it in the first tick it certainly had. A velocity the chosen input used

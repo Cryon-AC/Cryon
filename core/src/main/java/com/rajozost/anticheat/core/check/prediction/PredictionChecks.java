@@ -866,6 +866,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             vSize--;
         }
         t.velocity = 0;
+        t.velAlt = false;
+        velocityAlt = -1;
         int eligible = -1;
         boolean forced = false;
         for (int k = 0; k < pSize; k++) {
@@ -889,15 +891,28 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             // An explosion alone is judged: the client adds S27's motion exactly (NetHandlerPlayClient
             // .handleExplosion; doExplosionB only removes the blocks, which BlockSync marks unsettled).
             if (forced && pSeq[eligible] == acked) {
-                // An older one was certainly applied, this newest one maybe: not judged.
+                // An older one was certainly applied, this newest one maybe (then it set the motion after the older
+                // one): one of the two, not judged.
                 t.noJudge = true;
-                t.velocity = 1;
+                t.velocity = 2;
+                int older = eligible - 1;
+                while (older > 0 && pSeq[older] >= acked) {
+                    older--;
+                }
+                velocityAlt = older;
+                t.velAlt = true;
+                t.altX = pX[older];
+                t.altY = pY[older];
+                t.altZ = pZ[older];
+                t.altAdds = pAdds[older];
             }
         }
         velocityEligible = eligible;
     }
 
     private int velocityEligible = -1;
+    /** The older velocity offered with the newest ({@code Tick.velAlt}), or -1. */
+    private int velocityAlt = -1;
 
     // ---- GroundSpoof (main thread) ----------------------------------------------------------------------------------
     /** Buffer added per GroundSpoof failure: the second one within the decay confirms. */
@@ -1009,7 +1024,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
 
     /** Drops the velocity the prediction applied and every older one. */
     private void consumeVelocity() {
-        int n = velocityEligible + 1;
+        int n = (predictor.usedAltVelocity() && velocityAlt >= 0 ? velocityAlt : velocityEligible) + 1;
         if (n <= 0) {
             return;
         }

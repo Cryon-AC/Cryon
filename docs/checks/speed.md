@@ -115,6 +115,9 @@ death: from the transaction before `S19` status 3 / `S06` health 0 until one aft
 
 ## Known false positives (to verify with traces)
 
+- 2026-11-23 (fixed, found by `VanillaMovementTest` (core)): SpeedB `input ... off every key direction (ground)` walking on slime: a move
+  that ends on slime has its motion scaled (`BlockSlime.onEntityCollidedWithBlock`), and only the floor the friction
+  came from was tested. The floor where the judged move starts must now be plain too.
 - A plugin that raises the walk speed (`setWalkSpeed`, attributes): the server's `S20` is not tracked. Disable SpeedA
   there or raise `margin`.
 - 2026-10-31, live: SpeedA flagged an ender pearl thrown up the side of a wall (`moved 0.064, vanilla at most 0.000 +

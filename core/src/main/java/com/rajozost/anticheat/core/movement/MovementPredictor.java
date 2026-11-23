@@ -109,6 +109,15 @@ public final class MovementPredictor {
         public double velX;
         public double velY;
         public double velZ;
+        /**
+         * An older velocity the client certainly applied by now if it did not apply {@code vel*} too (two in a row:
+         * the newer one set the motion after it). With {@link #velocity} 2 one of the two must be applied.
+         */
+        public boolean velAlt;
+        public boolean altAdds;
+        public double altX;
+        public double altY;
+        public double altZ;
     }
 
     private final PlayerPhysics state = new PlayerPhysics();
@@ -134,6 +143,10 @@ public final class MovementPredictor {
     private double offset;
     private double tolerance;
     private boolean usedVelocity;
+    /** The chosen tick applied {@link Tick#velAlt}'s velocity, not the newest. */
+    private boolean usedAlt;
+    /** The trial being run applies {@link Tick#velAlt}'s velocity. */
+    private boolean alt;
     private boolean groundMismatch;
     /** Distance to the sent position of the closest tried tick that ends with the client's on-ground (exact ticks). */
     private double groundOffset;
@@ -209,6 +222,8 @@ public final class MovementPredictor {
         BlockStates w = dig;
         judged = false;
         usedVelocity = false;
+        usedAlt = false;
+        alt = false;
         groundJump = false;
         boolean wallBefore = wallCertain;
         double clipBefore = wallCertainClip;
@@ -513,11 +528,12 @@ public final class MovementPredictor {
         start.depthStrider = ds;
         for (int g = 0; g <= (otherGround ? 1 : 0); g++) {
         start.onGround = g == 0 ? stateGround : lastReportedGround;
-        for (int v = 0; v <= 1; v++) {
-            boolean vel = v == 1;
+        for (int v = 0; v <= (t.velAlt ? 2 : 1); v++) {
+            boolean vel = v >= 1;
             if (vel ? t.velocity == 0 : t.velocity == 2) {
                 continue;
             }
+            alt = v == 2;
             for (int k = 0; k <= Math.min(t.attacks, MAX_SLOWDOWNS); k++) {
                 for (int m = 0; m <= 1; m++) {
                     boolean fast = m == 0 ? preferFastMath : !preferFastMath;
@@ -549,6 +565,7 @@ public final class MovementPredictor {
                                         best.copyFrom(trial);
                                         found = true;
                                         usedVelocity = vel;
+                                        usedAlt = alt;
                                         bestKeys = keys;
                                         bestJump = jump;
                                         bestItem = item;
@@ -561,6 +578,7 @@ public final class MovementPredictor {
                                         // after the move: the rest of the inputs are tried for a tie.
                                         if (t.exact ? score <= LANDED && !trial.bumped && !trial.inWater
                                                 && !trial.inLava && !trial.onLadder : score == 0.0D) {
+                                            alt = false;
                                             return true;
                                         }
                                     }
@@ -573,6 +591,7 @@ public final class MovementPredictor {
         }
         }
         }
+        alt = false;
         return false;
     }
 
@@ -586,11 +605,12 @@ public final class MovementPredictor {
      */
     private double forwardSprint(BlockStates w, Tick t, boolean mayJump) {
         double min = Double.MAX_VALUE;
-        for (int v = 0; v <= 1; v++) {
-            boolean vel = v == 1;
+        for (int v = 0; v <= (t.velAlt ? 2 : 1); v++) {
+            boolean vel = v >= 1;
             if (vel ? t.velocity == 0 : t.velocity == 2) {
                 continue;
             }
+            alt = v == 2;
             for (int k = 0; k <= Math.min(t.attacks, MAX_SLOWDOWNS); k++) {
                 for (int m = 0; m <= 1; m++) {
                     for (int u = 0; u <= (t.itemUse == 2 ? 1 : 0); u++) {
@@ -608,6 +628,7 @@ public final class MovementPredictor {
                 }
             }
         }
+        alt = false;
         return min;
     }
 
@@ -882,8 +903,10 @@ public final class MovementPredictor {
     }
 
     private void runChosen(BlockStates w, Tick t, PlayerPhysics p) {
+        alt = usedAlt;
         run(w, t, p, usedVelocity, bestSlowdowns, best.fastMath, bestSprintSpeed, bestItem, bestJump, bestKeys,
                 p.corrX, p.corrY, p.corrZ);
+        alt = false;
     }
 
     private void run(BlockStates w, Tick t, PlayerPhysics p, boolean vel, int slowdowns, boolean fast,
@@ -901,14 +924,14 @@ public final class MovementPredictor {
         p.corrZ = cz;
         if (vel) {
             // NetHandlerPlayClient runs before the tick: S12 sets the motion, S27 adds to it.
-            if (t.velocityAdds) {
-                p.motionX += t.velX;
-                p.motionY += t.velY;
-                p.motionZ += t.velZ;
+            if (alt ? t.altAdds : t.velocityAdds) {
+                p.motionX += alt ? t.altX : t.velX;
+                p.motionY += alt ? t.altY : t.velY;
+                p.motionZ += alt ? t.altZ : t.velZ;
             } else {
-                p.motionX = scaleH * t.velX;
-                p.motionY = scaleV * t.velY;
-                p.motionZ = scaleH * t.velZ;
+                p.motionX = scaleH * (alt ? t.altX : t.velX);
+                p.motionY = scaleV * (alt ? t.altY : t.velY);
+                p.motionZ = scaleH * (alt ? t.altZ : t.velZ);
             }
         } else if (scaleStart) {
             p.motionX *= scaleH;
@@ -942,6 +965,11 @@ public final class MovementPredictor {
     /** True if the chosen prediction applied the tick's velocity (the caller drops it from its queue). */
     public boolean usedVelocity() {
         return usedVelocity;
+    }
+
+    /** True if the chosen prediction applied {@link Tick#velAlt}'s older velocity instead of the newest. */
+    public boolean usedAltVelocity() {
+        return usedVelocity && usedAlt;
     }
 
     /**

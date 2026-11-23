@@ -103,6 +103,9 @@ The simulator is written from the same facts, so it proves consistency, not real
 
 ## Known false positives / limits
 
+- 2026-11-23 (fixed, found by `VanillaMovementTest` (core)): FlyA `moved +0.2745 in the air where gravity gives -0.0784` the tick after a
+  slime bounce: the takeoff was explained as a jump stopped by a ceiling, the next air tick then failed. Every FlyA
+  failure of a flight now needs the floor it took off from to be plain (not slime or ice), not only the takeoff tick.
 - Fixed 2026-11-22 (alfa, `legit-water-fall-alfa-01`, 5 FlyA failures of +0.06 to +0.33 from the ground): climbing out
   of water onto a block. The swim up or the 0.3 climb against a wall comes from the previous tick's water test, which
   ran where that tick started, outside the judged box. The box of a failure now also holds that position. The corpus

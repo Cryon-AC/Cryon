@@ -413,8 +413,8 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
                 accel, prevOnGround ? "ground" : "air", boosted ? ", sprint jump" : "", bestA, bestA / accel);
         String detailB = !(excessB > 0.0D) ? null : String.format("input %.4f points %.4f off every key direction "
                 + "(%s)", bestR, bestB, prevOnGround ? "ground" : "air");
-        enqueue(new Judgement(excessA, excessB, excessC, detailA, detailB, detailC, box, ppOnGround, ppX, ppY, ppZ, prevX, prevY, prevZ,
-                acked, player.uuid(), player.name(), player.latency().medianRttNanos()));
+        enqueue(new Judgement(excessA, excessB, excessC, detailA, detailB, detailC, box, ppOnGround, prevOnGround, ppX, ppY, ppZ, prevX,
+                prevY, prevZ, acked, player.uuid(), player.name(), player.latency().medianRttNanos()));
     }
 
     /**
@@ -508,6 +508,8 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
             if (!view.calm(j.box[0], j.box[1], j.box[2], j.box[3], j.box[4], j.box[5], j.acked)
                     || !view.alone(j.box[0], j.box[1], j.box[2], j.box[3], j.box[4], j.box[5])
                     || (j.groundFriction && !view.plainFloor(j.floorX, j.floorY, j.floorZ, j.acked))
+                    // Slime scales the motion of a move that ends on it (BlockSlime.onEntityCollidedWithBlock).
+                    || (j.onGroundAtStart && !view.plainFloor(j.startX, j.startY, j.startZ, j.acked))
                     || view.stuck(j.startX, j.startY, j.startZ, j.acked)) {
                 // Liquid, flight, a slippery floor or a push out of a block may explain it: neither pass nor fail.
                 continue;
@@ -630,6 +632,8 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         final String detailC;
         final double[] box;
         final boolean groundFriction;
+        /** On the ground where the judged move started: the previous move ended on that floor. */
+        final boolean onGroundAtStart;
         final double floorX;
         final double floorY;
         final double floorZ;
@@ -644,7 +648,7 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
 
         Judgement(double excessA, double excessB, double excessC, String detailA, String detailB, String detailC,
                   double[] box,
-                  boolean groundFriction, double floorX, double floorY, double floorZ, double startX, double startY,
+                  boolean groundFriction, boolean onGroundAtStart, double floorX, double floorY, double floorZ, double startX, double startY,
                   double startZ, long acked, UUID player, String name, long pingNanos) {
             this.excessA = excessA;
             this.excessB = excessB;
@@ -654,6 +658,7 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
             this.detailC = detailC;
             this.box = box;
             this.groundFriction = groundFriction;
+            this.onGroundAtStart = onGroundAtStart;
             this.floorX = floorX;
             this.floorY = floorY;
             this.floorZ = floorZ;
