@@ -127,6 +127,8 @@ public final class PlayerContext implements ConnectionEvents {
     private long abilitySeq = -1;
     /** PingSpoofE: the server-list ping before the join, and when it was measured; -1 when unknown. */
     private long statusRttNanos = -1L;
+    /** PingSpoofF: the keep-alive round trip before JoinGame; -1 when unknown. */
+    private long joinRttNanos = -1L;
     private long statusAtNanos;
     private int cameraEntityId = -1;
     private boolean cameraAwayThisTick;
@@ -1591,6 +1593,18 @@ public final class PlayerContext implements ConnectionEvents {
             statusRttNanos = rttNanos;
             statusAtNanos = nanos - Math.max(0L, ageNanos);
         }
+    }
+
+    @Override
+    public void joinPing(long nanos, long rttNanos) {
+        if (rttNanos > 0) {
+            joinRttNanos = rttNanos;
+        }
+    }
+
+    /** PingSpoofF: the keep-alive round trip before JoinGame, or -1. */
+    public long joinRttNanos() {
+        return joinRttNanos;
     }
 
     /** PingSpoofE: the server-list round trip measured before the join, or -1. */

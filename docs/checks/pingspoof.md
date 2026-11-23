@@ -218,3 +218,40 @@ inden for 2 minutter). Eller en linje, der er belastet *hele* første minut efte
 Konstant FakeLag 200 fejler 5 gange og bekræftes. Uden serverliste-ping dømmes intet. Traces før 2026-11-23 har ingen
 serverliste-ping (record 55). Mangler: live-test med legit join fra serverlisten (også bag TCPShield) og
 Drip FakeLag Static 200 / Vape FakeLag Latency 300 tændt i menuen før join.
+
+## PingSpoofF: login-ping mod spil-ping, uden kernedata og uden serverliste (2026-11-23)
+
+**Hul den lukker.** PingSpoofE kræver en serverliste-ping lige før join. En spiller, der joiner med Direct Connect
+eller fra en launcher (Lunar), og som har konstant FakeLag/Backtrack fra login, blev ikke dømt bag TCPShield eller en
+host-proxy, for der er heller ingen kernedata (PingSpoofC/D).
+
+**Beviset.** Lige efter at `JoinGame` er skrevet, skriver serveren én keep-alive med eget id. 1.8.9 sender
+`handleKeepAlive` ikke videre til main-tråden: svaret skrives på netværkstråden, så snart pakken er læst. `JoinGame`
+er på det tidspunkt kun lagt i main-trådens kø, så klienten har hverken verden eller spiller endnu. Lag-moduler, der
+kun virker i en verden (`thePlayer != null`), holder derfor intet. Skrevet til svaret er én tur på spilforbindelsens
+egen vej, også gennem TCPShield. Køer og TCP slow start kan kun gøre den større, og det skjuler kun en cheat. Svaret
+fjernes, før serveren eller PingSpoofB ser det.
+
+**Regel.** Samme som PingSpoofE med login-pingen som reference: hurtigste transaktionssvar efter 60 s og 600 svar, og
+igen hvert 30. s til 180 s. Den fejler, hvis svaret ligger mere end `margin` (60 ms) over login-pingen. Vægten er 1-2,
+threshold 2,5, og kun alerts.
+
+**Hvor den ikke dømmer.**
+- Bag BungeeCord/Velocity (`bungeecord: true`), hvor proben er slået fra. Der svarer proxyen, ikke klienten.
+- Ved Via-klienter (kun protokol 47).
+- Når `PeerGuard` ikke kalder adressen spillerens egen (som E).
+- Når en cheat også holder pakker uden verden. Så bærer referencen selv holdet, og der er intet at se. Den er tavs,
+  ikke falsk.
+
+**Kendte falske-positiv-risici.** Som E: netværket bliver varigt værre lige efter join (fx skift til mobil-hotspot)
+eller en linje, der er belastet hele første minut uden et eneste roligt sekund.
+
+**Målt.** Unit-tests (`PingSpoofChecksTest`):
+- Legit 30 ms med 20 fps og 40 s download-kø på 50-300 ms passerer.
+- Konstant FakeLag 200 fejler 5 gange og bekræftes.
+- En login-ping, der selv er holdt, giver 0.
+
+Traces fra før 2026-11-23 har ingen login-ping (record 57), så corpus giver 0. Mangler en live-test:
+1. Legit join med Direct Connect, gerne bag TCPShield.
+2. Drip FakeLag Static 200 / Vape FakeLag Latency 300, tændt før Direct Connect. Afgør om modulet holder keep-alive'en
+   før verdenen.

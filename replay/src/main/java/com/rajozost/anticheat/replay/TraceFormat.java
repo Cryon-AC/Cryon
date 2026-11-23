@@ -85,6 +85,8 @@ public final class TraceFormat {
     public static final byte STATUS_PING = 55;
     /** {@code short itemId}: the 1.8 item id a {@code C0E} carries, -1 for empty; precedes its click (from 2026-11-23). */
     public static final byte CLIENT_CLICKED_ITEM = 56;
+    /** {@code long rttNanos}: the keep-alive round trip before JoinGame (PingSpoofF, from 2026-11-23). */
+    public static final byte JOIN_PING = 57;
 
     private TraceFormat() {
     }

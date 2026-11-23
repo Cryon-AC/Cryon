@@ -162,6 +162,8 @@ public enum CheckType {
     PINGSPOOF_D("PingSpoof", "D", "answers held after the client's machine had acknowledged them"),
     /** Game ping far above the server-list ping measured just before the join (constant FakeLag/Backtrack). */
     PINGSPOOF_E("PingSpoof", "E", "game ping far above its server-list ping before the join"),
+    /** Game ping far above a keep-alive answered before JoinGame, outside any world (constant FakeLag/Backtrack). */
+    PINGSPOOF_F("PingSpoof", "F", "game ping far above its ping at login, before the world"),
     /** An own transaction answer a vanilla client never gives: pending ones skipped, or one never sent or answered. */
     BADPACKETS_A("BadPackets", "A", "transaction answered out of order or never sent"),
     /** An own transaction left unanswered for over a second beyond the fastest round trip while ticks kept coming. */

@@ -113,6 +113,8 @@ public final class CheckConfig {
     public static final CheckSettings PINGSPOOF_C_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 40.0D);
     /** PingSpoofE: margin = ms the fastest game answer may exceed the server-list ping before the join. */
     public static final CheckSettings PINGSPOOF_E_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 60.0D);
+    /** PingSpoofF: margin = ms the fastest game answer may exceed the keep-alive answered before JoinGame. */
+    public static final CheckSettings PINGSPOOF_F_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 60.0D);
 
     public static final CheckSettings INVENTORY_WALK_B_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 0.0D);
 
@@ -317,6 +319,8 @@ public final class CheckConfig {
                 return PINGSPOOF_D_SETTINGS;
             case PINGSPOOF_E:
                 return PINGSPOOF_E_SETTINGS;
+            case PINGSPOOF_F:
+                return PINGSPOOF_F_SETTINGS;
             case CRITICALS_C:
                 return CRITICALS_C_SETTINGS;
             case KEEPSPRINT_A:

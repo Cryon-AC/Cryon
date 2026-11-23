@@ -55,6 +55,12 @@ import java.util.function.Supplier;
  * {@value #E_STEP_SECONDS} s until {@value #E_LAST_SECONDS} s, a fastest answer more than {@code margin} ms above the
  * status ping fails. The fastest of over a thousand answers has no frame wait and no queue left in it (chunk loading
  * and downloads come and go), and the status ping is a single sample that only queues can make larger.
+ *
+ * <p><b>PingSpoofF</b> (game ping above the join ping, no kernel data, no server list): the same rule with another
+ * reference. Right after login success, before {@code JoinGame}, the server writes one keep-alive. The 1.8.9 client
+ * answers keep-alives on its network thread ({@code handleKeepAlive} does not wait for the main thread) and has no
+ * world or player yet, so lag modules that act only in a world pass it. It is one round trip on the game connection's
+ * own path (Direct Connect, launchers, TCPShield) that only queues and slow start can make larger.
  */
 public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, PlayerContext.TransactionListener {
 
@@ -70,7 +76,7 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
     /** PingSpoofC: excess (ms) over the margin at which a failure gets the full weight of 2. */
     private static final double C_FULL_WEIGHT_MS = 100.0D;
     private static final CheckType[] TYPES = {CheckType.PINGSPOOF_A, CheckType.PINGSPOOF_B, CheckType.PINGSPOOF_C,
-            CheckType.PINGSPOOF_D, CheckType.PINGSPOOF_E};
+            CheckType.PINGSPOOF_D, CheckType.PINGSPOOF_E, CheckType.PINGSPOOF_F};
     /** PingSpoofE: first judgement this long after the first answer with the status ping known, then every step. */
     static final int E_FIRST_SECONDS = 60;
     static final int E_STEP_SECONDS = 30;
@@ -91,15 +97,15 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
     private static final int D_PROOFS = 16;
     private static final long SECOND = 1_000_000_000L;
 
-    private final double[] buffers = new double[5];
-    private final int[] violations = new int[5];
-    private final long[] failures = new long[5];
-    // PingSpoofE: fastest answer since the status ping was known, and when judging started.
-    private long eStart = Long.MIN_VALUE;
-    private long eFastest = Long.MAX_VALUE;
-    private int eAnswers;
-    private int eJudgedAt;
-    private long eLastExcessNanos = Long.MIN_VALUE;
+    private final double[] buffers = new double[6];
+    private final int[] violations = new int[6];
+    private final long[] failures = new long[6];
+    // PingSpoofE [0] and F [1]: fastest answer since the reference ping was known, and when judging started.
+    private final long[] eStart = {Long.MIN_VALUE, Long.MIN_VALUE};
+    private final long[] eFastest = {Long.MAX_VALUE, Long.MAX_VALUE};
+    private final int[] eAnswers = new int[2];
+    private final int[] eJudgedAt = new int[2];
+    private final long[] eLastExcessNanos = {Long.MIN_VALUE, Long.MIN_VALUE};
     // PingSpoofD: proofs (sequence covered, time), oldest first; ring.
     private final long[] proofSeqs = new long[D_PROOFS];
     private final long[] proofNanos = new long[D_PROOFS];
@@ -212,7 +218,8 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
 
     @Override
     public void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos) {
-        statusAck(player, rttNanos, nanos);
+        referenceAck(player, 0, player.statusRttNanos(), rttNanos, nanos);
+        referenceAck(player, 1, player.joinRttNanos(), rttNanos, nanos);
         while (proofSize > 0 && proofSeqs[proofHead] < sequence) {
             proofHead = (proofHead + 1) % D_PROOFS;
             proofSize--;
@@ -237,37 +244,41 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
         }
     }
 
-    /** PingSpoofE: one transaction answer. O(1), no allocation unless it reports. */
-    private void statusAck(PlayerContext player, long rttNanos, long nanos) {
-        long status = player.statusRttNanos();
-        if (status <= 0 || eJudgedAt >= E_LAST_SECONDS || rttNanos <= 0 || player.latency().hasOverflowed()) {
+    /**
+     * PingSpoofE ({@code r} 0, reference = server-list ping) and PingSpoofF ({@code r} 1, reference = join ping): one
+     * transaction answer. O(1), no allocation unless it reports.
+     */
+    private void referenceAck(PlayerContext player, int r, long reference, long rttNanos, long nanos) {
+        if (reference <= 0 || eJudgedAt[r] >= E_LAST_SECONDS || rttNanos <= 0 || player.latency().hasOverflowed()) {
             return;
         }
-        if (eStart == Long.MIN_VALUE) {
-            eStart = nanos;
+        if (eStart[r] == Long.MIN_VALUE) {
+            eStart[r] = nanos;
         }
-        eAnswers++;
-        eFastest = Math.min(eFastest, rttNanos);
-        long elapsed = (nanos - eStart) / SECOND;
-        int due = eJudgedAt == 0 ? E_FIRST_SECONDS : eJudgedAt + E_STEP_SECONDS;
-        if (elapsed < due || eAnswers < E_MIN_ANSWERS) {
+        eAnswers[r]++;
+        eFastest[r] = Math.min(eFastest[r], rttNanos);
+        long elapsed = (nanos - eStart[r]) / SECOND;
+        int due = eJudgedAt[r] == 0 ? E_FIRST_SECONDS : eJudgedAt[r] + E_STEP_SECONDS;
+        if (elapsed < due || eAnswers[r] < E_MIN_ANSWERS) {
             return;
         }
-        eJudgedAt = due;
-        long excess = eFastest - status;
-        eLastExcessNanos = excess;
-        CheckSettings s = config.get().get(CheckType.PINGSPOOF_E);
+        eJudgedAt[r] = due;
+        long excess = eFastest[r] - reference;
+        eLastExcessNanos[r] = excess;
+        int i = 4 + r;
+        CheckSettings s = config.get().get(TYPES[i]);
         if (!s.enabled) {
             return;
         }
         double excessMs = excess / 1e6;
         if (excessMs <= s.margin) {
-            pass(4, s);
+            pass(i, s);
             return;
         }
-        fail(player, 4, s, 1.0D + Math.min(1.0D, (excessMs - s.margin) / E_FULL_WEIGHT_MS), excessMs,
-                String.format("fastest of %d answers in %d s %.0f ms, server-list ping before the join %.0f ms (+%.0f ms"
-                        + " held in the client)", eAnswers, elapsed, eFastest / 1e6, status / 1e6, excessMs));
+        fail(player, i, s, 1.0D + Math.min(1.0D, (excessMs - s.margin) / E_FULL_WEIGHT_MS), excessMs,
+                String.format("fastest of %d answers in %d s %.0f ms, %s %.0f ms (+%.0f ms held in the client)",
+                        eAnswers[r], elapsed, eFastest[r] / 1e6, r == 0 ? "server-list ping before the join"
+                                : "keep-alive before JoinGame", reference / 1e6, excessMs));
     }
 
     private void closeSecond(PlayerContext player) {
@@ -338,13 +349,17 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
         if (type == CheckType.PINGSPOOF_E) {
             return 4;
         }
+        if (type == CheckType.PINGSPOOF_F) {
+            return 5;
+        }
         throw new IllegalArgumentException(type.id() + " is not a PingSpoof check");
     }
 
     /** True for the checks this class judges. */
     public static boolean judges(CheckType type) {
         return type == CheckType.PINGSPOOF_A || type == CheckType.PINGSPOOF_B || type == CheckType.PINGSPOOF_C
-                || type == CheckType.PINGSPOOF_D || type == CheckType.PINGSPOOF_E;
+                || type == CheckType.PINGSPOOF_D || type == CheckType.PINGSPOOF_E
+                || type == CheckType.PINGSPOOF_F;
     }
 
     /** PingSpoofC: kernel round-trip samples judged. */
@@ -377,12 +392,22 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
 
     /** PingSpoofE: seconds judged so far (0 before the first judgement). */
     public int statusJudgedSeconds() {
-        return eJudgedAt;
+        return eJudgedAt[0];
     }
 
     /** PingSpoofE: the last fastest-answer-minus-status-ping, or Long.MIN_VALUE before the first judgement. */
     public long statusExcessNanos() {
-        return eLastExcessNanos;
+        return eLastExcessNanos[0];
+    }
+
+    /** PingSpoofF: seconds judged so far (0 before the first judgement). */
+    public int joinJudgedSeconds() {
+        return eJudgedAt[1];
+    }
+
+    /** PingSpoofF: the last fastest-answer-minus-join-ping, or Long.MIN_VALUE before the first judgement. */
+    public long joinExcessNanos() {
+        return eLastExcessNanos[1];
     }
 
     /** Keep-alive answers judged by PingSpoofA. */

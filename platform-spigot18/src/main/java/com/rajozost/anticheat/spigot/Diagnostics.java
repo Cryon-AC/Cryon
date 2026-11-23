@@ -1252,6 +1252,17 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                 sender.sendMessage(ChatColor.GRAY + " PingSpoofE no server-list ping before the join (direct connect,"
                         + " or behind BungeeCord)");
             }
+            if (session.context().joinRttNanos() > 0) {
+                sender.sendMessage(ChatColor.GRAY + String.format(" PingSpoofF ping at login %.0f ms, fastest game"
+                                + " answer over it %s after %d s, %d failed / %d flags (buffer %.2f)",
+                        session.context().joinRttNanos() / 1e6, pingSpoof.joinJudgedSeconds() > 0
+                                ? String.format(Locale.ROOT, "%.0f ms", pingSpoof.joinExcessNanos() / 1e6) : "-",
+                        pingSpoof.joinJudgedSeconds(), pingSpoof.failures(CheckType.PINGSPOOF_F),
+                        pingSpoof.violations(CheckType.PINGSPOOF_F), pingSpoof.buffer(CheckType.PINGSPOOF_F)));
+            } else {
+                sender.sendMessage(ChatColor.GRAY + " PingSpoofF no ping at login (behind BungeeCord, not a 1.8.9"
+                        + " client, or its address is not its own)");
+            }
         }
         BadPacketsChecks badPackets = session.badPacketsChecks();
         if (badPackets != null) {

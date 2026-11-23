@@ -249,4 +249,35 @@ class PingSpoofChecksTest {
         assertEquals(0, checks.failures(CheckType.PINGSPOOF_E));
         assertEquals(0, checks.statusJudgedSeconds());
     }
+
+    @Test
+    void legitPingAtTheJoinPingPassesF() {
+        player.joinPing(0, 31 * MS);
+        java.util.Random random = new java.util.Random(11);
+        // 30 ms line, frame wait up to 50 ms (20 fps), and 40 s of a download queueing 50-300 ms.
+        play(200, i -> 30 + random.nextInt(51) + (i < 800 ? 50 + random.nextInt(250) : 0));
+        assertEquals(0, checks.failures(CheckType.PINGSPOOF_F), violations.toString());
+        assertEquals(0, checks.failures(CheckType.PINGSPOOF_E));
+        assertEquals(PingSpoofChecks.E_LAST_SECONDS, checks.joinJudgedSeconds());
+    }
+
+    @Test
+    void constantFakeLagFromTheJoinFailsF() {
+        player.joinPing(0, 31 * MS);
+        java.util.Random random = new java.util.Random(11);
+        play(200, i -> 30 + 200 + random.nextInt(34));
+        assertEquals(5, checks.failures(CheckType.PINGSPOOF_F));
+        assertTrue(checks.violations(CheckType.PINGSPOOF_F) > 0);
+        assertTrue(checks.joinExcessNanos() > 190 * MS);
+        assertEquals(0, checks.failures(CheckType.PINGSPOOF_E), "E has no server-list ping");
+    }
+
+    @Test
+    void aJoinPingHeldWithTheGameIsNotJudgedAsHeldF() {
+        // A lag module that also holds the keep-alive before JoinGame: the reference carries the hold, nothing fails.
+        player.joinPing(0, 232 * MS);
+        java.util.Random random = new java.util.Random(11);
+        play(200, i -> 30 + 200 + random.nextInt(34));
+        assertEquals(0, checks.failures(CheckType.PINGSPOOF_F));
+    }
 }

@@ -68,6 +68,13 @@ final class InboundBridge implements PacketListener {
     private final ConcurrentHashMap<User, List<Object[]>> pending = new ConcurrentHashMap<>();
     private static final int MAX_PENDING = 16;
 
+    /** PingSpoofF's join keep-alives; null behind BungeeCord or before the plugin has started it. */
+    private volatile StatusPingProbe statusProbe;
+
+    void setStatusProbe(StatusPingProbe probe) {
+        this.statusProbe = probe;
+    }
+
     InboundBridge(SessionRegistry sessions, CheckService checks) {
         this.sessions = sessions;
         this.checks = checks;
@@ -108,6 +115,13 @@ final class InboundBridge implements PacketListener {
     private void handleReceive(PacketReceiveEvent event) {
         Session session = sessions.get(event.getUser());
         PacketTypeCommon type = event.getPacketType();
+        StatusPingProbe joinProbe = statusProbe;
+        if (type == PacketType.Play.Client.KEEP_ALIVE && joinProbe != null
+                && joinProbe.takeJoinPing(event.getUser(), new WrapperPlayClientKeepAlive(event).getId(), System.nanoTime())) {
+            // The keep-alive written after JoinGame (PingSpoofF); the server never sent it.
+            event.setCancelled(true);
+            return;
+        }
         if (session == null) {
             if (type == PacketType.Play.Client.PLUGIN_MESSAGE) {
                 WrapperPlayClientPluginMessage msg = new WrapperPlayClientPluginMessage(event);

@@ -544,6 +544,15 @@ public final class ReplayRecorder implements ConnectionEvents {
     }
 
     @Override
+    public void joinPing(long nanos, long rttNanos) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.joinPing(nanos, rttNanos);
+        end(nanos);
+    }
+
+    @Override
     public void statusPing(long nanos, long rttNanos, long ageNanos) {
         if (!begin(nanos)) {
             return;

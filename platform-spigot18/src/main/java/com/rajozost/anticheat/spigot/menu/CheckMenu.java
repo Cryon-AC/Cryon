@@ -1454,6 +1454,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.PINGSPOOF_A, "Svarede på en keep-alive efter en transaktion sendt senere.");
         CHECK_TEXT.put(CheckType.PINGSPOOF_B, "Svarede på en keep-alive, serveren aldrig sendte.");
         CHECK_TEXT.put(CheckType.PINGSPOOF_E, "Pingen i spillet ligger langt over pingen fra serverlisten lige før join (konstant FakeLag/Backtrack, også bag TCPShield).");
+        CHECK_TEXT.put(CheckType.PINGSPOOF_F, "Pingen i spillet ligger langt over pingen målt ved login, før klienten havde en verden (konstant FakeLag/Backtrack, også ved Direct Connect og bag TCPShield).");
         CHECK_TEXT.put(CheckType.PINGSPOOF_D, "Svar på transaktioner holdt tilbage længe efter, at klientens maskine havde"
                 + " modtaget dem, igen og igen (FakeLag kun i kampe). Kun ved lav ping.");
         CHECK_TEXT.put(CheckType.PINGSPOOF_C, "Spillets ping langt over netværkets egen ping (proxyens TCP-måling): pakker holdt tilbage i klienten (FakeLag/Backtrack). Kræver AntiCheat189-Proxy.");

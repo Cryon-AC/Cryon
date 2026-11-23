@@ -272,6 +272,14 @@ public interface ConnectionEvents {
     }
 
     /**
+     * The join ping: a keep-alive the server wrote right after login success, before {@code JoinGame}, to its answer.
+     * The 1.8.9 client answers keep-alives on its network thread and has no world yet, so lag modules that act only in a
+     * world do not hold it (PingSpoofF).
+     */
+    default void joinPing(long nanos, long rttNanos) {
+    }
+
+    /**
      * {@code C02 UseEntity} with action INTERACT ({@code at} false) or INTERACT_AT ({@code at} true, with the hit point
      * relative to the entity's position as the three floats on the wire; NaN for INTERACT). A 1.8.9 right click on an
      * entity sends INTERACT_AT and then INTERACT ({@code PlayerControllerMP.isPlayerRightClickingOnEntity},

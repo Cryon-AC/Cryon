@@ -135,6 +135,12 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void joinPing(long nanos, long rttNanos) {
+        first.joinPing(nanos, rttNanos);
+        second.joinPing(nanos, rttNanos);
+    }
+
+    @Override
     public void clientClickedItem(long nanos, int itemId) {
         first.clientClickedItem(nanos, itemId);
         second.clientClickedItem(nanos, itemId);

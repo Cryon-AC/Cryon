@@ -5,7 +5,9 @@ import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.event.PacketSendEvent;
 import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
+import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.player.User;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerKeepAlive;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.proxyprobe.PeerGuard;
 import org.bukkit.Bukkit;
@@ -32,6 +34,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * PingSpoofE's baseline: the server-list ping. The multiplayer menu opens a status connection, the server writes its
@@ -46,6 +49,14 @@ import java.util.concurrent.ConcurrentHashMap;
  * and two players were once online from their own addresses, so it is not a proxy without forwarding), the sample is
  * handed to the session ({@code statusPing}) and removed. Behind BungeeCord/Velocity the proxy answers status pings,
  * so nothing is measured here.
+ *
+ * <p>PingSpoofF's baseline, the join ping, is measured here too: right after {@code JoinGame} is written, one keep-alive
+ * with an own id. The 1.8.9 client answers keep-alives on its network thread ({@code handleKeepAlive} is not passed to
+ * the main thread) and has not handled {@code JoinGame} yet, so it has no world or player, and lag modules that act
+ * only in a world pass it. Written to answered is one round trip on the game connection's own path, which only queues
+ * can make larger. The answer is taken (and dropped) by {@link InboundBridge} before anything else sees it, and handed
+ * to the session once {@link PeerGuard} has called the address the player's own. Only native 1.8.9 clients; not behind
+ * BungeeCord/Velocity (this probe is off there, and the proxy, not the client, could answer).
  *
  * <p>Cost: one map entry per open status connection (at most {@value #MAX_OPEN}, gone after its ping) and per pinging
  * address (at most {@value #MAX_SAMPLES}); a 5-second task judges the online players' addresses.
@@ -67,6 +78,17 @@ final class StatusPingProbe implements PacketListener, Listener {
     private BukkitTask classifier;
     private volatile boolean addressBroken;
     private volatile Method socketAddress;
+
+    /** PingSpoofF: join keep-alive ids, kept apart from the server's (positive) and the sessions' probes. */
+    static final long JOIN_ID_BASE = -2_000_000_000L;
+    private static final long JOIN_KEEP_NANOS = 30_000_000_000L;
+    private final AtomicInteger joinCounter = new AtomicInteger();
+    /** PingSpoofF: join keep-alives written, waiting for their answer: {id, written}. */
+    private final Map<User, long[]> joinOpen = new ConcurrentHashMap<>();
+    /** PingSpoofF: answered join pings not handed to a session yet: {round trip, answered}. */
+    private final Map<User, long[]> joinDone = new ConcurrentHashMap<>();
+    /** PingSpoofF: players whose address was judged their own at the join, waiting for the answer: when. */
+    private final Map<User, Long> joinOwn = new ConcurrentHashMap<>();
 
     /** Status connections whose response was written, waiting for their ping: when it was written. */
     private final Map<User, Long> open = new ConcurrentHashMap<>();
@@ -125,6 +147,15 @@ final class StatusPingProbe implements PacketListener, Listener {
 
     @Override
     public void onPacketSend(PacketSendEvent event) {
+        if (guard != null && event.getPacketType() == PacketType.Play.Server.JOIN_GAME) {
+            User user = event.getUser();
+            ClientVersion version = user.getClientVersion();
+            if (version != null && version.getProtocolVersion() == ClientVersion.V_1_8.getProtocolVersion()
+                    && checks.config().get(CheckType.PINGSPOOF_F).enabled && joinOpen.size() < MAX_OPEN) {
+                event.getTasksAfterSend().add(() -> writeJoinPing(user));
+            }
+            return;
+        }
         if (guard == null || event.getPacketType() != PacketType.Status.Server.RESPONSE) {
             return;
         }
@@ -164,14 +195,53 @@ final class StatusPingProbe implements PacketListener, Listener {
         }
     }
 
-    /** Main thread: hand the sample from the player's address, if it is the player's own, to the session. */
+    /** Network thread, right after {@code JoinGame} was written: the join keep-alive. */
+    private void writeJoinPing(User user) {
+        long id = JOIN_ID_BASE - (joinCounter.getAndIncrement() & 0xFFFFF);
+        joinOpen.put(user, new long[]{id, System.nanoTime()});
+        user.sendPacketSilently(new WrapperPlayServerKeepAlive(id));
+    }
+
+    /**
+     * Network thread, every keep-alive answer: true (and the answer is ours, to drop) if it answers this connection's
+     * join keep-alive. Then the round trip goes to the session if the join already judged the address its own.
+     */
+    boolean takeJoinPing(User user, long id, long now) {
+        long[] open = joinOpen.get(user);
+        if (open == null || open[0] != id) {
+            return false;
+        }
+        joinOpen.remove(user);
+        long rtt = now - open[1];
+        if (rtt > 0) {
+            joinDone.put(user, new long[]{rtt, now});
+            if (joinOwn.remove(user) != null) {
+                handJoinPing(user);
+            }
+        }
+        return true;
+    }
+
+    /** Either thread: whoever comes second (answer or join verdict) hands the join ping over, once. */
+    private void handJoinPing(User user) {
+        long[] done = joinDone.remove(user);
+        Session session = sessions.get(user);
+        if (done == null || session == null) {
+            return;
+        }
+        long rtt = done[0];
+        ChannelHelper.runInEventLoop(user.getChannel(), () -> session.sink().joinPing(System.nanoTime(), rtt));
+    }
+
+    /** Main thread: hand the samples, if the player's address is the player's own, to the session. */
     @EventHandler(priority = EventPriority.MONITOR)
     public void onJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
         InetSocketAddress game = player.getAddress();
         Session session = sessions.get(player.getUniqueId());
-        if (game == null || game.getAddress() == null || session == null
-                || !checks.config().get(CheckType.PINGSPOOF_E).enabled) {
+        boolean statusOn = checks.config().get(CheckType.PINGSPOOF_E).enabled;
+        boolean joinOn = checks.config().get(CheckType.PINGSPOOF_F).enabled;
+        if (game == null || game.getAddress() == null || session == null || !statusOn && !joinOn) {
             return;
         }
         long now = System.nanoTime();
@@ -181,7 +251,14 @@ final class StatusPingProbe implements PacketListener, Listener {
         }
         PeerGuard.Verdict verdict = guard.judge(game.getAddress(), player.getUniqueId(), now);
         session.setStatusPath(verdict);
-        if (sample == null || now - sample[1] > WINDOW_NANOS || verdict != PeerGuard.Verdict.OWN) {
+        if (joinOn && verdict == PeerGuard.Verdict.OWN) {
+            User user = session.user();
+            joinOwn.put(user, now);
+            if (joinDone.containsKey(user) && joinOwn.remove(user) != null) {
+                handJoinPing(user);
+            }
+        }
+        if (!statusOn || sample == null || now - sample[1] > WINDOW_NANOS || verdict != PeerGuard.Verdict.OWN) {
             return;
         }
         long rtt = sample[0];
@@ -198,6 +275,9 @@ final class StatusPingProbe implements PacketListener, Listener {
                 guard.judge(game.getAddress(), player.getUniqueId(), now);
             }
         }
+        joinOpen.values().removeIf(o -> now - o[1] > JOIN_KEEP_NANOS);
+        joinDone.values().removeIf(d -> now - d[1] > JOIN_KEEP_NANOS);
+        joinOwn.values().removeIf(at -> now - at > JOIN_KEEP_NANOS);
         synchronized (samples) {
             for (Iterator<long[]> it = samples.values().iterator(); it.hasNext(); ) {
                 if (now - it.next()[1] > WINDOW_NANOS) {
