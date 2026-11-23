@@ -31,6 +31,7 @@ class BadPacketsChecksTest {
         player.addTeleportAnswerListener(checks);
         player.addVehicleListener(checks);
         player.addWindowListener(checks);
+        player.addPacketFieldListener(checks);
     }
 
     private void click(long ms, int window, int action) {
@@ -722,5 +723,50 @@ class BadPacketsChecksTest {
         click(-890, 0, 1);
         click(-889, 0, 9);
         assertEquals(0, checks.failures(CheckType.BADPACKETS_S));
+    }
+
+    @Test
+    void vanillaFieldsPassT() {
+        player.serverJoinGame(-900 * MS, 42);
+        player.clientRawFields(-890 * MS, ConnectionEvents.RAW_DIG, 5, 0, 0, 0, 0); // release
+        player.clientRawFields(-889 * MS, ConnectionEvents.RAW_DIG, 4, 0, 0, 0, 0); // drop
+        player.clientRawFields(-888 * MS, ConnectionEvents.RAW_DIG, 0, 10, 64, -3, 1); // start digging
+        player.clientRawFields(-887 * MS, ConnectionEvents.RAW_PLACE, 255, -1, -1, -1, 0); // use item
+        player.clientRawFields(-886 * MS, ConnectionEvents.RAW_PLACE, 1, 10, 64, -3, 8 << 16 | 16 << 8 | 0);
+        player.clientRawFields(-885 * MS, ConnectionEvents.RAW_ENTITY_ACTION, 3, 42, 0, 0, 0); // sprint
+        player.clientRawFields(-884 * MS, ConnectionEvents.RAW_ENTITY_ACTION, 5, 42, 87, 0, 0); // horse jump
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_T));
+        assertEquals(7, checks.judgedFields());
+    }
+
+    @Test
+    void handBuiltFieldsFailT() {
+        player.serverJoinGame(-900 * MS, 42);
+        player.clientRawFields(-890 * MS, ConnectionEvents.RAW_DIG, 5, -1, -1, -1, 0); // release at -1,-1,-1
+        player.clientRawFields(-889 * MS, ConnectionEvents.RAW_PLACE, 255, 0, 0, 0, 0); // use item at origin
+        player.clientRawFields(-888 * MS, ConnectionEvents.RAW_PLACE, 1, 0, 64, 0, 17 << 16); // cursor 17
+        player.clientRawFields(-887 * MS, ConnectionEvents.RAW_ENTITY_ACTION, 3, 43, 0, 0, 0); // other entity
+        player.clientRawFields(-886 * MS, ConnectionEvents.RAW_ENTITY_ACTION, 3, 42, 1, 0, 0); // aux on sprint
+        assertEquals(5, checks.failures(CheckType.BADPACKETS_T));
+        assertTrue(checks.violations(CheckType.BADPACKETS_T) > 0);
+    }
+
+    @Test
+    void hitOnRemovedPlayerFailsU() {
+        player.serverSpawnPlayer(-900 * MS, 7, 0, 0, 0);
+        send(-1, -1);
+        player.serverDestroyEntities(-890 * MS, new int[]{7, 99}); // 99: never a tracked player
+        send(-2, -2);
+        player.clientAttack(-880 * MS, 7); // sent before the destroy was read
+        answer(-1);
+        answer(-2);
+        player.clientAttack(-870 * MS, 99);
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_U));
+        player.clientAttack(-860 * MS, 7);
+        player.clientInteractEntity(-859 * MS, 7, false, Float.NaN, Float.NaN, Float.NaN);
+        assertEquals(2, checks.failures(CheckType.BADPACKETS_U));
+        player.serverSpawnPlayer(-850 * MS, 7, 0, 0, 0); // back in view
+        player.clientAttack(-840 * MS, 7);
+        assertEquals(2, checks.failures(CheckType.BADPACKETS_U));
     }
 }

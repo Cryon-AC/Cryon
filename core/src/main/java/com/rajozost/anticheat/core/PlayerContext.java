@@ -499,6 +499,76 @@ public final class PlayerContext implements ConnectionEvents {
         interactListeners.add(listener);
     }
 
+    /** Raw packet fields ({@link ConnectionEvents#clientRawFields}) and attacks on players the client has removed. */
+    public interface PacketFieldListener {
+        void onRawFields(PlayerContext player, int kind, int a, int b, int c, int d, int e, long nanos);
+
+        /** An attack ({@code attack}) or right click on a player whose destroy ({@code S13}) the client processed. */
+        void onRemovedTarget(PlayerContext player, int entityId, boolean attack, long nanos);
+    }
+
+    private final CopyOnWriteArrayList<PacketFieldListener> packetFieldListeners = new CopyOnWriteArrayList<>();
+
+    public void addPacketFieldListener(PacketFieldListener listener) {
+        packetFieldListeners.add(listener);
+    }
+
+    @Override
+    public void clientRawFields(long nanos, int kind, int a, int b, int c, int d, int e) {
+        for (PacketFieldListener listener : packetFieldListeners) {
+            listener.onRawFields(this, kind, a, b, c, d, e, nanos);
+        }
+    }
+
+    // Players the server removed from this client (S13), with the own transaction written before: once a later one
+    // is answered, the client's world has no such entity (entity ids are never reused; a new spawn removes it here).
+    private static final int GONE_CAPACITY = 64;
+    private final int[] goneIds = new int[GONE_CAPACITY];
+    private final long[] goneSeqs = new long[GONE_CAPACITY];
+    private int goneCount;
+
+    private void addGone(int id, long seq) {
+        removeGone(id);
+        if (goneCount == GONE_CAPACITY) {
+            System.arraycopy(goneIds, 1, goneIds, 0, GONE_CAPACITY - 1);
+            System.arraycopy(goneSeqs, 1, goneSeqs, 0, GONE_CAPACITY - 1);
+            goneCount--;
+        }
+        goneIds[goneCount] = id;
+        goneSeqs[goneCount] = seq;
+        goneCount++;
+    }
+
+    private void removeGone(int id) {
+        for (int i = 0; i < goneCount; i++) {
+            if (goneIds[i] == id) {
+                System.arraycopy(goneIds, i + 1, goneIds, i, goneCount - i - 1);
+                System.arraycopy(goneSeqs, i + 1, goneSeqs, i, goneCount - i - 1);
+                goneCount--;
+                return;
+            }
+        }
+    }
+
+    /** True if the client has certainly removed player {@code id} from its world. */
+    public boolean certainlyRemoved(int id) {
+        long acked = latency.ackedSequence();
+        for (int i = 0; i < goneCount; i++) {
+            if (goneIds[i] == id) {
+                return acked > goneSeqs[i];
+            }
+        }
+        return false;
+    }
+
+    private void removedTarget(int id, boolean attack, long nanos) {
+        if (goneCount > 0 && certainlyRemoved(id)) {
+            for (PacketFieldListener listener : packetFieldListeners) {
+                listener.onRemovedTarget(this, id, attack, nanos);
+            }
+        }
+    }
+
     @Override
     public void clientInteractEntity(long nanos, int entityId, boolean at, float x, float y, float z) {
         clientPackets++;
@@ -509,6 +579,7 @@ public final class PlayerContext implements ConnectionEvents {
         for (InteractListener listener : interactListeners) {
             listener.onInteract(this, nanos, entityId, at, x, y, z);
         }
+        removedTarget(entityId, false, nanos);
     }
 
     /**
@@ -695,6 +766,7 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void clientAttack(long nanos, int entityId) {
         clientPackets++;
+        removedTarget(entityId, true, nanos);
         lastAttackPointExcess = pointExcessNow(entityId);
         worldAction(WORLD_ATTACK);
         boolean swung = swingArmed;
@@ -1000,6 +1072,9 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void serverSpawnPlayer(long nanos, int entityId, int fixedX, int fixedY, int fixedZ) {
+        if (goneCount > 0) {
+            removeGone(entityId);
+        }
         entities.onSpawn(entityId, fixedX, fixedY, fixedZ, latency.sentSequence());
     }
 
@@ -1017,6 +1092,9 @@ public final class PlayerContext implements ConnectionEvents {
     public void serverDestroyEntities(long nanos, int[] entityIds) {
         long seq = latency.sentSequence();
         for (int id : entityIds) {
+            if (entities.get(id) != null) {
+                addGone(id, seq);
+            }
             entities.onDestroy(id, seq);
         }
     }

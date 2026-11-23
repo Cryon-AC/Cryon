@@ -89,6 +89,8 @@ public final class TraceFormat {
     public static final byte JOIN_PING = 57;
     /** {@code short actionNumber}: the action number a {@code C0E} carries; precedes its click (from 2026-11-23). */
     public static final byte CLIENT_CLICK_ACTION = 58;
+    /** {@code byte kind, int a, b, c, d, e}: raw C07/C08/C0B fields; precedes the packet's record (from 2026-11-23). */
+    public static final byte CLIENT_RAW_FIELDS = 59;
 
     private TraceFormat() {
     }

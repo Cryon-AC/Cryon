@@ -395,3 +395,42 @@ klikker gennem `windowClick`. En mod, der sender `C0E` direkte, fejler, men det 
 overløb, creative og håndbyggede klik). Traces gemte ikke klik-nummeret før nu (ny record 58), så checket er ikke målt
 på traces. Mangler en legit inventory-trace (kister, crafting, respawn, Inventory Tweaks) og en trace med InvManager
 eller ChestStealer.
+
+## BadPacketsT: felter 1.8.9 altid udfylder ens (2026-11-23)
+
+**Hul den lukker.** Moduler, der bygger `C07`, `C08` og `C0B` selv (NoSlow, AutoBlock, AutoPot, disablers), udfylder
+ofte felter, som vanilla-klienten sætter til faste værdier, anderledes. Typisk sender de `RELEASE_USE_ITEM` ved
+-1, -1, -1.
+
+**Beviset (1.8.9-kilden).**
+- `C07` drop og drop-alle (`EntityPlayerSP.dropOneItem`) og release (`PlayerControllerMP.onStoppedUsingItem`) sendes
+  altid med `BlockPos.ORIGIN` (0, 0, 0) og `EnumFacing.DOWN`. Start, abort og stop har en side 0-5.
+- `C08` brug af item (`new C08PacketPlayerBlockPlacement(stack)`) sendes altid ved -1, -1, -1 med cursor 0. Et
+  blokklik har side 0-5 og cursor `(int) (f * 16)` for et punkt inde i blokkens kasse, altså højst 16.
+- `C0B` sendes altid for spillerens egen entity. Kun hestehop har en værdi (`aux`), alle andre har 0.
+
+Eksakt, ingen margin.
+
+**Buffer.** Som P. Kun alerts, ban-vl 0.
+
+**Kendte falske positiver.** Ingen kendte (Forge, Lunar og Badlion bruger samme pakke-konstruktører).
+
+**Målt.** Unit-tests. Rå felter gemmes i traces fra nu (record 59), så checket er ikke målt på traces endnu. Mangler
+legit-traces (spis, bue, sværd-block, drop, byg) og NoSlow/AutoBlock-traces.
+
+## BadPacketsU: slag på en spiller, klienten har fjernet (2026-11-23)
+
+**Hul den lukker.** En aura, der gemmer sit mål-id, eller en backtrack, der holder fjernede entities i live, kan slå
+en spiller, som klienten ikke længere har.
+
+**Beviset.** `handleDestroyEntities` fjerner entityen fra verdenen. Pakker behandles før tick'ets `getMouseOver`, og
+entity-id'er genbruges aldrig i 1.8. Når en transaktion skrevet efter `S13` er besvaret, og der ikke er kommet en ny
+spawn (`S0C`), kan intet klik ramme spilleren. Kun spillere, pluginnet har set spawne, tælles. Op til 64 fjernede
+spillere huskes ad gangen. Eksakt.
+
+**Buffer.** Som P. Kun alerts, ban-vl 0.
+
+**Kendte falske positiver.** Ingen.
+
+**Målt.** 263 traces (corpus og project-traces) med 46.342 slag og 64.494 fjernede entities gav 0 fejl. Unit-tests.
+Mangler en cheat-trace.

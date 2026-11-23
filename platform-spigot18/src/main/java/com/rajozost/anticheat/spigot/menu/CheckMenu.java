@@ -1497,6 +1497,8 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.HORSEJUMP_A, "Hestehop med mere kraft end de ticks, mellemrum var holdt nede (fuld hop på et tryk).");
         CHECK_TEXT.put(CheckType.BADPACKETS_J, "Svarede på en teleport med sin egen rotation i stedet for serverens (NoRotate).");
         CHECK_TEXT.put(CheckType.BADPACKETS_Q, "Svarede på en lokke-transaktion, som 1.8.9 aldrig svarer på: klienten laver selv sine svar (disabler, ping spoof, backtrack).");
+        CHECK_TEXT.put(CheckType.BADPACKETS_T, "Sendte C07/C08/C0B med felter, 1.8.9 altid udfylder ens (fx release ved -1,-1,-1): pakken er bygget i hånden (NoSlow, AutoBlock, AutoPot).");
+        CHECK_TEXT.put(CheckType.BADPACKETS_U, "Slog en spiller, som klienten allerede havde fjernet fra sin verden (aura med gemt mål, backtrack).");
         CHECK_TEXT.put(CheckType.BADPACKETS_S, "Klik i et vindue med et klik-nummer, klientens tæller ikke kan give: klikket er bygget i hånden (InvManager, ChestStealer, AutoArmor).");
         CHECK_TEXT.put(CheckType.BADPACKETS_R, "Sendte ride-pakker (C0C, hestehop, hesteinventory) uden at sidde på noget (disabler).");
         CHECK_TEXT.put(CheckType.BADPACKETS_P, "Styrede hest/båd (C0C) med en værdi, ingen taster kan give (vehicle speed).");

@@ -688,6 +688,15 @@ public final class ReplayRecorder implements ConnectionEvents {
     }
 
     @Override
+    public void clientRawFields(long nanos, int kind, int a, int b, int c, int d, int e) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.clientRawFields(nanos, kind, a, b, c, d, e);
+        end(nanos);
+    }
+
+    @Override
     public void clientClickAction(long nanos, int actionNumber) {
         if (!begin(nanos)) {
             return;

@@ -1321,6 +1321,27 @@ checks:
     mitigate: false
     ban-vl: 0
     ban-weight: 0
+  # BadPacketsT: a C07/C08/C0B field 1.8.9 fills with a constant (release/drop at 0,0,0 face DOWN, item use at
+  # -1,-1,-1 cursor 0, cursor at most 16/16, entity action for the own entity with aux 0). Hand-built packets. Exact.
+  BadPacketsT:  # sent a packet field a 1.8.9 client never fills that way
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
+  # BadPacketsU: attack or right click on a player the client had already removed (S13 processed). Exact.
+  BadPacketsU:  # attacked a player its client had already removed
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
   # WTapA: 7 of the last 10 sprint resets after a hit stopped within a tick and started again the next tick.
   WTapA:  # sprint resets after hits too fast and regular for a hand
     enabled: true

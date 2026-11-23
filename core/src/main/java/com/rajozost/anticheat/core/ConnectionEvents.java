@@ -305,6 +305,20 @@ public interface ConnectionEvents {
     default void clientClickAction(long nanos, int actionNumber) {
     }
 
+    /** {@link #clientRawFields}: {@code C07} digging; a = 1.8 action id, b/c/d = block position, e = face id. */
+    int RAW_DIG = 1;
+    /** {@link #clientRawFields}: {@code C08}; a = face id (255 = use item), b/c/d = position, e = cursor bytes x<<16|y<<8|z. */
+    int RAW_PLACE = 2;
+    /** {@link #clientRawFields}: {@code C0B}; a = 1.8 action id, b = entity id, c = aux (jump boost). */
+    int RAW_ENTITY_ACTION = 3;
+
+    /**
+     * Raw fields of a {@code C07}, {@code C08} or {@code C0B} (the {@code RAW_*} kinds), sent right before the packet's
+     * own event (from 2026-11-23). Fields the 1.8.9 client fills with constants (BadPacketsT).
+     */
+    default void clientRawFields(long nanos, int kind, int a, int b, int c, int d, int e) {
+    }
+
     default void serverMovementSpeed(long nanos, double base, long[] uuidMost, long[] uuidLeast, double[] amounts,
                                      int[] operations) {
     }

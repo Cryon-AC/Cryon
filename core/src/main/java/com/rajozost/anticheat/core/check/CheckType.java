@@ -282,6 +282,10 @@ public enum CheckType {
     BADPACKETS_R("BadPackets", "R", "sent riding packets without riding anything"),
     /** A C0E action number the client's per-container counter cannot give (hand-built window clicks). */
     BADPACKETS_S("BadPackets", "S", "clicked a window with an action number its counter cannot give"),
+    /** C07/C08/C0B with a field 1.8.9 fills with a constant (hand-built NoSlow/AutoBlock/AutoPot packets). */
+    BADPACKETS_T("BadPackets", "T", "sent a packet field a 1.8.9 client never fills that way"),
+    /** Attack or right click on a player the client has removed from its world. */
+    BADPACKETS_U("BadPackets", "U", "attacked a player its client had already removed"),
     /** Horse jump stronger than the held jump key charged, or sent without releasing it (HorseJump). */
     HORSEJUMP_A("HorseJump", "A", "jumped a horse with more power than the jump key charged"),
     /** Respawn before the death screen's buttons work (AutoRespawn). */

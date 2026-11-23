@@ -141,6 +141,12 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void clientRawFields(long nanos, int kind, int a, int b, int c, int d, int e) {
+        first.clientRawFields(nanos, kind, a, b, c, d, e);
+        second.clientRawFields(nanos, kind, a, b, c, d, e);
+    }
+
+    @Override
     public void clientClickAction(long nanos, int actionNumber) {
         first.clientClickAction(nanos, actionNumber);
         second.clientClickAction(nanos, actionNumber);

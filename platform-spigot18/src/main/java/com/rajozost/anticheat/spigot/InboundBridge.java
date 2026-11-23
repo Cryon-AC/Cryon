@@ -251,6 +251,8 @@ final class InboundBridge implements PacketListener {
         } else if (type == PacketType.Play.Client.ENTITY_ACTION) {
             WrapperPlayClientEntityAction action = new WrapperPlayClientEntityAction(event);
             WrapperPlayClientEntityAction.Action a = action.getAction();
+            sink.clientRawFields(now, ConnectionEvents.RAW_ENTITY_ACTION, legacyActionId(a), action.getEntityId(),
+                    action.getJumpBoost(), 0, 0);
             int code;
             if (a == WrapperPlayClientEntityAction.Action.START_SNEAKING) {
                 code = ConnectionEvents.ACTION_START_SNEAKING;
@@ -296,6 +298,11 @@ final class InboundBridge implements PacketListener {
         } else if (type == PacketType.Play.Client.PLAYER_BLOCK_PLACEMENT) {
             WrapperPlayClientPlayerBlockPlacement place = new WrapperPlayClientPlayerBlockPlacement(event);
             int face = place.getFaceId();
+            Vector3i rawPos = place.getBlockPosition();
+            Vector3f rawCursor = place.getCursorPosition();
+            sink.clientRawFields(now, ConnectionEvents.RAW_PLACE, face, rawPos.getX(), rawPos.getY(), rawPos.getZ(),
+                    (Math.round(rawCursor.getX() * 16.0F) & 0xFF) << 16 | (Math.round(rawCursor.getY() * 16.0F) & 0xFF) << 8
+                            | (Math.round(rawCursor.getZ() * 16.0F) & 0xFF));
             if (face == ConnectionEvents.PLACE_FACE_USE_ITEM) {
                 // Before the server handles it: what the held item does when used (NoSlowA).
                 sink.traceItemUse(now, ItemUseKinds.of(event.getPlayer(), session.heldSlot()));
@@ -345,6 +352,9 @@ final class InboundBridge implements PacketListener {
         } else if (type == PacketType.Play.Client.PLAYER_DIGGING) {
             WrapperPlayClientPlayerDigging dig = new WrapperPlayClientPlayerDigging(event);
             DiggingAction action = dig.getAction();
+            Vector3i digPos = dig.getBlockPosition();
+            sink.clientRawFields(now, ConnectionEvents.RAW_DIG, action.getId(ServerVersion.V_1_8_8), digPos.getX(),
+                    digPos.getY(), digPos.getZ(), dig.getBlockFaceId());
             sink.clientDigging(now, action.getId(ServerVersion.V_1_8_8));
             if (action == DiggingAction.START_DIGGING || action == DiggingAction.FINISHED_DIGGING) {
                 Object player = event.getPlayer();
@@ -364,6 +374,28 @@ final class InboundBridge implements PacketListener {
                         action == DiggingAction.FINISHED_DIGGING,
                         session.context().latency().sentSequence(), now, session.context().latency().ackedSequence());
             }
+        }
+    }
+
+    /** The 1.8 {@code C0B} action id (0 sneak, 1 unsneak, 2 leave bed, 3/4 sprint, 5 riding jump, 6 horse inventory). */
+    private static int legacyActionId(WrapperPlayClientEntityAction.Action a) {
+        switch (a) {
+            case START_SNEAKING:
+                return 0;
+            case STOP_SNEAKING:
+                return 1;
+            case LEAVE_BED:
+                return 2;
+            case START_SPRINTING:
+                return 3;
+            case STOP_SPRINTING:
+                return 4;
+            case START_JUMPING_WITH_HORSE:
+                return 5;
+            case OPEN_HORSE_INVENTORY:
+                return 6;
+            default:
+                return 7;
         }
     }
 }

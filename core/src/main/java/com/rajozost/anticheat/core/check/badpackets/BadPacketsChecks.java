@@ -131,12 +131,21 @@ import java.util.function.Supplier;
  * written after it is answered), the old container's next number is allowed too. Not judged while creative is
  * possible ({@code GuiContainerCreative} clicks window 0 with its own container's counter), and the first click
  * after a join or trace start only learns the counter. Exact.
+ * <p><b>BadPacketsT</b>, a field the 1.8.9 client fills with a constant: a {@code C07} drop or release at
+ * {@code BlockPos.ORIGIN} with {@code DOWN}, a {@code C08} item use at -1, -1, -1 with cursor 0, a block click face
+ * 0-5 with a cursor of at most 16 sixteenths ({@code (int) (f * 16)} of a hit inside the block), and a {@code C0B}
+ * for its own entity with aux 0 (only a riding jump carries a value). Modules that build these packets themselves
+ * (NoSlow, AutoBlock, AutoPot, disablers) often fill them differently. Exact.
+ * <p><b>BadPacketsU</b>, an attack or right click on a player the client has removed: {@code handleDestroyEntities}
+ * removes it from the world before the next tick's mouse-over, and entity ids are never reused, so once a transaction
+ * written after the {@code S13} is answered (and no new spawn came) no click can reach it. KillAura with a kept target
+ * id, backtrack modes that keep removed entities. Exact.
  * <p>Each failure adds 2 (threshold 2.5: the second one within 10 judged packets is confirmed). O(1) per answer and per
  * tick (the round-trip scan only runs once the age is already over the limit); allocates only when it reports.
  */
 public final class BadPacketsChecks implements PlayerContext.TransactionListener, PlayerContext.TickListener,
         PlayerContext.FlagListener, PlayerContext.ItemUseListener, PlayerContext.TeleportAnswerListener,
-        PlayerContext.VehicleListener, PlayerContext.WindowListener {
+        PlayerContext.VehicleListener, PlayerContext.WindowListener, PlayerContext.PacketFieldListener {
 
     /** BadPacketsE: {@code positionUpdateTicks >= 20} sends a position, so at most 20 ticks in a row omit it. */
     static final int MAX_NO_POSITION_TICKS = 21;
@@ -159,6 +168,8 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     private static final int Q = 16;
     private static final int R = 17;
     private static final int S = 18;
+    private static final int T = 19;
+    private static final int U = 20;
     /** BadPacketsS: a counter not known yet (first click after a join or trace start, or in a window opened unseen). */
     private static final int UNKNOWN = Integer.MIN_VALUE;
     /** BadPacketsP: every steering value a 1.8.9 keyboard produces while riding, in the client's float math. */
@@ -176,7 +187,7 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         CheckType.BADPACKETS_G, CheckType.BADPACKETS_H, CheckType.BADPACKETS_I, CheckType.BADPACKETS_J,
         CheckType.BADPACKETS_K, CheckType.BADPACKETS_L, CheckType.BADPACKETS_M,
         CheckType.BADPACKETS_N, CheckType.BADPACKETS_O, CheckType.BADPACKETS_P, CheckType.BADPACKETS_Q,
-        CheckType.BADPACKETS_R, CheckType.BADPACKETS_S};
+        CheckType.BADPACKETS_R, CheckType.BADPACKETS_S, CheckType.BADPACKETS_T, CheckType.BADPACKETS_U};
     private static final int USE_UNKNOWN = 0;
     private static final int USE_SENT = 1;
     private static final int USE_RELEASED = 2;
@@ -252,6 +263,7 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     private int seenRespawns;
     private int seenRespawnsOnly;
     private long judgedClicks;
+    private long judgedFields;
 
     private long lastTick = Long.MIN_VALUE;
     /** Arrival of the first tick after the last gap over {@link #SMOOTH_GAP_MS}. */
@@ -771,6 +783,55 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     }
 
     @Override
+    public void onRawFields(PlayerContext player, int kind, int a, int b, int c, int d, int e, long nanos) {
+        String bad = null;
+        if (kind == ConnectionEvents.RAW_DIG) {
+            if (a >= 3 && a <= 5) {
+                // Drop, drop all and release: EntityPlayerSP.dropOneItem / PlayerControllerMP.onStoppedUsingItem.
+                if (b != 0 || c != 0 || d != 0 || e != 0) {
+                    bad = String.format("sent %s at %d, %d, %d face %d (1.8.9: 0, 0, 0 face DOWN)",
+                            a == 5 ? "release use item (C07)" : "item drop (C07)", b, c, d, e);
+                }
+            } else if (a <= 2 && (e < 0 || e > 5)) {
+                bad = "dug with face " + e + " (C07; 1.8.9 sends 0-5)";
+            }
+        } else if (kind == ConnectionEvents.RAW_PLACE) {
+            if (a == ConnectionEvents.PLACE_FACE_USE_ITEM) {
+                if (b != -1 || c != -1 || d != -1 || e != 0) {
+                    bad = String.format("used an item (C08) at %d, %d, %d cursor %06x (1.8.9: -1, -1, -1 cursor 0)",
+                            b, c, d, e);
+                }
+            } else if (a < 0 || a > 5) {
+                bad = "clicked a block with face " + a + " (C08; 1.8.9 sends 0-5 or 255)";
+            } else if ((e >> 16 & 0xFF) > 16 || (e >> 8 & 0xFF) > 16 || (e & 0xFF) > 16) {
+                bad = String.format("clicked a block with cursor %d, %d, %d sixteenths (C08; at most 16)",
+                        e >> 16 & 0xFF, e >> 8 & 0xFF, e & 0xFF);
+            }
+        } else if (kind == ConnectionEvents.RAW_ENTITY_ACTION) {
+            int self = player.selfEntityId();
+            if (self != -1 && b != self) {
+                bad = "sent entity action " + a + " (C0B) for entity " + b + ", not its own " + self;
+            } else if (a != 5 && c != 0) {
+                bad = "sent entity action " + a + " (C0B) with jump boost " + c + " (1.8.9 sends 0)";
+            }
+        } else {
+            return;
+        }
+        judgedFields++;
+        if (bad == null) {
+            pass(T);
+        } else {
+            judge(player, T, bad);
+        }
+    }
+
+    @Override
+    public void onRemovedTarget(PlayerContext player, int entityId, boolean attack, long nanos) {
+        judge(player, U, (attack ? "attacked" : "right-clicked") + " player " + entityId
+                + ", which its client had already removed from the world (S13 processed)");
+    }
+
+    @Override
     public void onHorseInventory(PlayerContext player, long nanos) {
         judgeRiding(player, "opened a horse inventory (C0B)");
     }
@@ -823,6 +884,11 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     @Override
     public void onRidingJump(PlayerContext player, long nanos, int boost) {
         judgeRiding(player, "jumped a horse (C0B)");
+    }
+
+    /** T: C07/C08/C0B packets whose raw fields were judged. */
+    public long judgedFields() {
+        return judgedFields;
     }
 
     /** S: window clicks judged (the container's counter was known). */
