@@ -521,6 +521,18 @@ checks:
     mitigate: true
     ban-vl: 0
     ban-weight: 0
+  # AutoClickerF is AutoClickerE over all the player's sessions (profiles.dat): of every 100-interval window at 12.5+
+  # clicks/s, the share with at most 2 outlier gaps. Above `margin` once 600 windows are known (all sessions) fails,
+  # judged every 50 new windows. True hands 0.02-0.03; Vape Extra at ~15 clicks/s 0.16-0.41. New check: alerts only.
+  AutoClickerF:  # fast clicks too regular over many sessions
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.5
+    margin: 0.12
+    mitigate: true
+    ban-vl: 0
+    ban-weight: 0
   # InventoryWalkA: while a window is open the 1.8.9 client reads no movement keys, so the player only coasts and
   # loses at least 9 % of the speed each tick. A tick at walking speed (0.15+ blocks) that keeps more than that is a
   # walking tick; `margin` walking ticks in one window fail it, then every 10 more. A window closed without failing

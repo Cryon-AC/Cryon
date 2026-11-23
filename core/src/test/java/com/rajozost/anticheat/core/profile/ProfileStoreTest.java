@@ -154,6 +154,28 @@ class ProfileStoreTest {
     }
 
     @Test
+    void versionFourKeepsClickWindows(@TempDir File dir) throws Exception {
+        File f = new File(dir, "profiles.dat");
+        ProfileStore store = new ProfileStore(f);
+        UUID id = UUID.randomUUID();
+        ProfileTotals a = session(0, 0, 0, 0);
+        a.fastClickWindows = 300;
+        a.nearTightClickWindows = 30;
+        store.add(id, "Clicks", 1000L, a);
+        ProfileTotals b = session(0, 0, 0, 0);
+        b.fastClickWindows = 100;
+        b.nearTightClickWindows = 50;
+        store.add(id, "Clicks", 2000L, b);
+        store.save();
+        ProfileStore again = new ProfileStore(f);
+        again.load();
+        ProfileTotals t = again.find("clicks");
+        assertEquals(400, t.fastClickWindows);
+        assertEquals(80, t.nearTightClickWindows);
+        assertEquals(0.2D, t.nearTightShare(), 1e-9);
+    }
+
+    @Test
     void readsVersionOneFiles(@TempDir File dir) throws Exception {
         File f = new File(dir, "profiles.dat");
         UUID id = UUID.randomUUID();

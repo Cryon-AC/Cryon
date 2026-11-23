@@ -151,7 +151,8 @@ public final class HistoryService {
 
     /** Any thread: one session's combat counters, added to the player's long-term profile (kept even if disabled). */
     void recordProfile(UUID player, String name, ProfileTotals session) {
-        if (session.hits == 0 && session.combatClicks == 0 && session.pingSessions == 0) {
+        if (session.hits == 0 && session.combatClicks == 0 && session.pingSessions == 0
+                && session.fastClickWindows == 0) {
             return;
         }
         long now = System.currentTimeMillis();
@@ -163,6 +164,14 @@ public final class HistoryService {
         run(() -> {
             ProfileTotals t = profiles.find(player.toString());
             done.accept(t == null ? -1L : t.normalPingMillis());
+        });
+    }
+
+    /** Any thread: a copy of the player's stored profile, or null; {@code done} runs on the history thread. */
+    void profile(UUID player, java.util.function.Consumer<ProfileTotals> done) {
+        run(() -> {
+            ProfileTotals t = profiles.find(player.toString());
+            done.accept(t == null ? null : t.copy());
         });
     }
 

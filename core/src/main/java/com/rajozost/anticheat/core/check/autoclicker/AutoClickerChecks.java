@@ -40,6 +40,13 @@ import java.util.function.Supplier;
  * resolution: does every gap lie on the two whole ticks around the mean? At {@link #TIGHT_MIN_CPS}+ clicks per second
  * a hand always adds a double click (0) or a long gap (3+ ticks) within 100 intervals; a clicker that randomises a
  * few milliseconds around its delay never does. {@link #TIGHT_RUN} tight judgements in a row (140 intervals) fail.
+ *
+ * <p>AutoClickerF is AutoClickerE over the player's whole history: every E window at {@link #TIGHT_MIN_CPS}+ clicks/s
+ * counts, and one with at most {@link #NEAR_TIGHT_OUTLIERS} outliers is near-tight. Clickers that add a rare long gap
+ * (Vape Extra) are never tight five times in a row, but are near-tight in 16-41 % of their windows; a hand in 2-3 %.
+ * The counts of earlier sessions come from the long-term profile ({@link #setLongTermClicks}); once
+ * {@link #LONG_TERM_MIN_WINDOWS} windows are known, every {@link #LONG_TERM_STEP} new fast windows of this session judge
+ * the share against {@code margin}.
  */
 public final class AutoClickerChecks implements PlayerContext.TickListener {
 
@@ -69,6 +76,12 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
     static final double TIGHT_MIN_CPS = 12.5D;
     /** AutoClickerE: tight judgements in a row before a failure (legit traces at most 4). */
     static final int TIGHT_RUN = 5;
+    /** AutoClickerF: most outliers of 100 in a near-tight window. */
+    static final int NEAR_TIGHT_OUTLIERS = 2;
+    /** AutoClickerF: fast windows (all sessions) before a judgement; 60 independent windows of 100 intervals. */
+    public static final long LONG_TERM_MIN_WINDOWS = 600L;
+    /** AutoClickerF: new fast windows of this session between two judgements. */
+    static final int LONG_TERM_STEP = 50;
 
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
@@ -112,9 +125,15 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
     private int maxBurstClicks;
     private long nextBurstFail;
 
-    private final double[] buffer = new double[5];
-    private final int[] violations = new int[5];
-    private final long[] failures = new long[5];
+    /** AutoClickerF: fast and near-tight windows of earlier sessions (set from the profile, any thread) and this one. */
+    private volatile long priorFastWindows;
+    private volatile long priorNearTightWindows;
+    private long fastWindows;
+    private long nearTightWindows;
+
+    private final double[] buffer = new double[6];
+    private final int[] violations = new int[6];
+    private final long[] failures = new long[6];
 
     public AutoClickerChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
@@ -308,6 +327,9 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
             tightRun = 0;
         }
         maxTightRun = Math.max(maxTightRun, tightRun);
+        if (fast) {
+            longTerm(player, outliers <= NEAR_TIGHT_OUTLIERS);
+        }
         if (!s.enabled) {
             return;
         }
@@ -319,6 +341,48 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         } else {
             pass(CheckType.AUTOCLICKER_E, s);
         }
+    }
+
+    /** AutoClickerF: one fast window of this session, judged with all earlier ones every {@link #LONG_TERM_STEP}. */
+    private void longTerm(PlayerContext player, boolean nearTight) {
+        fastWindows++;
+        if (nearTight) {
+            nearTightWindows++;
+        }
+        long total = priorFastWindows + fastWindows;
+        if (fastWindows % LONG_TERM_STEP != 0 || total < LONG_TERM_MIN_WINDOWS) {
+            return;
+        }
+        CheckSettings s = config.get().get(CheckType.AUTOCLICKER_F);
+        if (!s.enabled) {
+            return;
+        }
+        long near = priorNearTightWindows + nearTightWindows;
+        double share = (double) near / total;
+        if (share > s.margin) {
+            double weight = 1.0D + Math.min(1.0D, (share - s.margin) / Math.max(1e-9, s.margin));
+            fail(player, CheckType.AUTOCLICKER_F, s, weight, share - s.margin, String.format(
+                    "%.0f%% of %d fast click windows (all sessions) have at most %d outlier gaps; this session %d of %d",
+                    share * 100.0D, total, NEAR_TIGHT_OUTLIERS, nearTightWindows, fastWindows));
+        } else {
+            pass(CheckType.AUTOCLICKER_F, s);
+        }
+    }
+
+    /** AutoClickerF: the fast and near-tight windows of the player's earlier sessions (long-term profile). */
+    public void setLongTermClicks(long fast, long nearTight) {
+        priorFastWindows = Math.max(0L, fast);
+        priorNearTightWindows = Math.max(0L, Math.min(nearTight, fast));
+    }
+
+    /** AutoClickerF: windows of 100 intervals at 12.5+ clicks/s judged in this session. */
+    public long fastWindows() {
+        return fastWindows;
+    }
+
+    /** AutoClickerF: of {@link #fastWindows()}, those with at most {@link #NEAR_TIGHT_OUTLIERS} outliers. */
+    public long nearTightWindows() {
+        return nearTightWindows;
     }
 
     private void fail(PlayerContext player, CheckType type, CheckSettings s, double weight, double excess,
@@ -342,7 +406,8 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
     /** True for the checks this class judges. */
     public static boolean judges(CheckType type) {
         return type == CheckType.AUTOCLICKER_A || type == CheckType.AUTOCLICKER_B || type == CheckType.AUTOCLICKER_C
-                || type == CheckType.AUTOCLICKER_D || type == CheckType.AUTOCLICKER_E;
+                || type == CheckType.AUTOCLICKER_D || type == CheckType.AUTOCLICKER_E
+                || type == CheckType.AUTOCLICKER_F;
     }
 
     private static void require(CheckType type) {

@@ -61,6 +61,12 @@ public final class CheckConfig {
     public static final CheckSettings AUTOCLICKER_E_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 0.0D);
 
     /**
+     * AutoClickerF judges the long-term profile every 50 fast windows (decay per judgement). Margin is the highest share
+     * of near-tight windows (at most 2 outliers of 100) that passes once 600 are known (true hands 0.02-0.03).
+     */
+    public static final CheckSettings AUTOCLICKER_F_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 0.12D);
+
+    /**
      * PhaseA and PhaseB: the client's own movement can never enter a full cube it was not in, so a failure adds
      * {@code PhaseChecks.FAIL_WEIGHT} (2.5) and is confirmed at once (one tick inside a wall is enough to pass it).
      * margin (PhaseA) is blocks of depth that still pass. See {@code docs/checks/phase.md}.
@@ -309,6 +315,8 @@ public final class CheckConfig {
                 return AUTOCLICKER_D_SETTINGS;
             case AUTOCLICKER_E:
                 return AUTOCLICKER_E_SETTINGS;
+            case AUTOCLICKER_F:
+                return AUTOCLICKER_F_SETTINGS;
             case INVENTORY_WALK_A:
                 return INVENTORY_WALK_A_SETTINGS;
             case INVENTORY_WALK_B:

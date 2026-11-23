@@ -140,7 +140,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         sessions.onRemove(this::closeTrace);
         sessions.onRemove(this::keepProfile);
         sessions.onCreate(this::startArmedTrace);
-        sessions.onCreate(this::loadNormalPing);
+        sessions.onCreate(this::loadProfile);
     }
 
     /** A session that ends adds its combat counters to the player's long-term profile ({@code /ac profile}). */
@@ -151,11 +151,19 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         }
     }
 
-    /** The player's usual ping from earlier sessions, for lag alerts; read off the network thread. */
-    private void loadNormalPing(Session session) {
+    /**
+     * The player's usual ping (lag alerts) and fast click windows (AutoClickerF) from earlier sessions; read off the
+     * network thread.
+     */
+    private void loadProfile(Session session) {
         UUID id = session.context().uuid();
         if (id != null) {
-            checks.history().normalPing(id, session::setNormalPingMillis);
+            checks.history().profile(id, t -> {
+                if (t != null) {
+                    session.setNormalPingMillis(t.normalPingMillis());
+                    session.setLongTermClicks(t.fastClickWindows, t.nearTightClickWindows);
+                }
+            });
         }
     }
 
@@ -175,6 +183,11 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         if (rtt >= 0 && session.context().latency().ackedSequence() >= MIN_PING_ANSWERS) {
             t.pingSessions = 1;
             t.pingMillisSum = Math.round(rtt / 1e6);
+        }
+        AutoClickerChecks clicker = session.autoClickerChecks();
+        if (clicker != null) {
+            t.fastClickWindows = clicker.fastWindows();
+            t.nearTightClickWindows = clicker.nearTightWindows();
         }
         return t;
     }
@@ -708,7 +721,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                         + ".");
                 return;
             }
-            for (String line : profileLines(view)) {
+            for (String line : profileLines(view, checks.config().get(CheckType.AUTOCLICKER_F).margin)) {
                 to.sendMessage(line);
             }
         });
@@ -719,7 +732,8 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             + " giver op til 99 %)";
     static final String PROFILE_KNOCKBACK_NOTE = "(legit i vores traces 60-73 %, stående stille ~100 %; velocity-cheats 1-28 %)";
 
-    static List<String> profileLines(HistoryService.ProfileView view) {
+    /** {@code clickMargin}: AutoClickerF's configured margin, to colour the click share. */
+    static List<String> profileLines(HistoryService.ProfileView view, double clickMargin) {
         ProfileTotals t = view.totals;
         List<String> lines = new ArrayList<>();
         lines.add(ChatColor.GOLD + "Kampprofil " + ChatColor.WHITE + t.name + ChatColor.GRAY + " (" + t.sessions
@@ -769,6 +783,15 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             lines.add(ChatColor.GRAY + String.format(" Klik i kamp: %s%.1f CPS%s%s", shareColor(view.cps), t.combatCps(),
                     ChatColor.GRAY, rankText(view.cps, "CPS")));
             lines.add(ChatColor.DARK_GRAY + " (legit i vores traces 9-12,5 CPS; autoclickere 14-24)");
+        }
+        if (t.fastClickWindows > 0) {
+            double share = t.nearTightShare();
+            ChatColor c = t.fastClickWindows < AutoClickerChecks.LONG_TERM_MIN_WINDOWS ? ChatColor.WHITE
+                    : share > clickMargin ? ChatColor.RED : share > clickMargin / 2.0D ? ChatColor.GOLD : ChatColor.WHITE;
+            lines.add(ChatColor.GRAY + String.format(" Jævne hurtige klik: %s%.0f%%%s af %d klikvinduer på 12,5+ CPS"
+                    + " (AutoClickerF dømmer fra %d, grænse %.0f%%)", c, 100.0D * share, ChatColor.GRAY,
+                    t.fastClickWindows, AutoClickerChecks.LONG_TERM_MIN_WINDOWS, 100.0D * clickMargin));
+            lines.add(ChatColor.DARK_GRAY + " (hænder i vores traces 2-3 %; Vape Extra ved ~15 CPS 16-41 %)");
         }
         if (t.knockbacks > 0) {
             int p = view.knockback.percentile();
@@ -1020,7 +1043,9 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                             + " AutoClickerB lowest ratio %.2f, %d failed / %d flags (buffer %.2f);"
                             + " AutoClickerC max %d in 0.5 s, %d failed / %d flags;"
                             + " AutoClickerD most 1-tick gaps %d of 100, %d failed / %d flags (buffer %.2f);"
-                            + " AutoClickerE most tight in a row %d, %d failed / %d flags (buffer %.2f)",
+                            + " AutoClickerE most tight in a row %d, %d failed / %d flags (buffer %.2f);"
+                            + " AutoClickerF %d of %d fast windows near-tight (+%d of %d earlier), %d failed / %d flags"
+                            + " (buffer %.2f)",
                     clicker.clicks(), clicker.maxSecondClicks(), clicker.maxWindowCps(),
                     clicker.failures(CheckType.AUTOCLICKER_A), clicker.violations(CheckType.AUTOCLICKER_A),
                     clicker.buffer(CheckType.AUTOCLICKER_A), clicker.minRhythmRatio(),
@@ -1030,7 +1055,10 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     clicker.maxOneTickIntervals(), clicker.failures(CheckType.AUTOCLICKER_D),
                     clicker.violations(CheckType.AUTOCLICKER_D), clicker.buffer(CheckType.AUTOCLICKER_D),
                     clicker.maxTightRun(), clicker.failures(CheckType.AUTOCLICKER_E),
-                    clicker.violations(CheckType.AUTOCLICKER_E), clicker.buffer(CheckType.AUTOCLICKER_E)));
+                    clicker.violations(CheckType.AUTOCLICKER_E), clicker.buffer(CheckType.AUTOCLICKER_E),
+                    clicker.nearTightWindows(), clicker.fastWindows(), session.priorNearTightClickWindows(),
+                    session.priorFastClickWindows(), clicker.failures(CheckType.AUTOCLICKER_F),
+                    clicker.violations(CheckType.AUTOCLICKER_F), clicker.buffer(CheckType.AUTOCLICKER_F)));
         }
         InventoryChecks inventory = session.inventoryChecks();
         if (inventory != null) {

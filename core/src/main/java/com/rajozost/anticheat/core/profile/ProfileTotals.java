@@ -19,6 +19,9 @@ public final class ProfileTotals {
     /** Sessions with a measured ping and the sum of their median transaction round trips in ms (LagChecks' alerts). */
     public long pingSessions;
     public long pingMillisSum;
+    /** AutoClickerF: windows of 100 click intervals at 12.5+ clicks/s, and those with at most 2 outlier gaps. */
+    public long fastClickWindows;
+    public long nearTightClickWindows;
 
     public void add(ProfileTotals o) {
         sessions += o.sessions;
@@ -36,6 +39,13 @@ public final class ProfileTotals {
         knockbackTaken += o.knockbackTaken;
         pingSessions += o.pingSessions;
         pingMillisSum += o.pingMillisSum;
+        fastClickWindows += o.fastClickWindows;
+        nearTightClickWindows += o.nearTightClickWindows;
+    }
+
+    /** Share of fast click windows that were near-tight, 0-1 (NaN without any); AutoClickerF judges it. */
+    public double nearTightShare() {
+        return fastClickWindows == 0 ? Double.NaN : (double) nearTightClickWindows / fastClickWindows;
     }
 
     /** The player's usual ping: the mean of its sessions' median round trips in ms, or -1 without any. */

@@ -108,6 +108,9 @@ public final class Session {
     private volatile AuraBaitChecks auraBaitChecks;
     /** The player's usual ping in ms from earlier sessions (lag alerts), -1 until known. */
     private volatile long normalPingMillis = -1L;
+    /** AutoClickerF: fast and near-tight click windows of earlier sessions, from the long-term profile. */
+    private volatile long priorFastClickWindows;
+    private volatile long priorNearTightClickWindows;
     private volatile WallChecks wallChecks;
     private volatile EntityWallChecks entityWallChecks;
     /** Until when the server last saw no non-player entity near the eye ({@link PlayerObstacles}). */
@@ -479,6 +482,24 @@ public final class Session {
 
     void setNormalPingMillis(long millis) {
         this.normalPingMillis = millis;
+    }
+
+    long priorFastClickWindows() {
+        return priorFastClickWindows;
+    }
+
+    long priorNearTightClickWindows() {
+        return priorNearTightClickWindows;
+    }
+
+    /** Any thread: earlier sessions' click windows; handed to AutoClickerF now or when it is attached. */
+    void setLongTermClicks(long fast, long nearTight) {
+        priorFastClickWindows = fast;
+        priorNearTightClickWindows = nearTight;
+        AutoClickerChecks clicker = autoClickerChecks;
+        if (clicker != null) {
+            clicker.setLongTermClicks(fast, nearTight);
+        }
     }
 
     /** WallA on this connection (judged on the main thread), or null when the client is not a native 1.8 client. */
@@ -871,6 +892,7 @@ public final class Session {
 
     void setAutoClickerChecks(AutoClickerChecks checks) {
         this.autoClickerChecks = checks;
+        checks.setLongTermClicks(priorFastClickWindows, priorNearTightClickWindows);
     }
 
     /** What this client was sent about blocks; written on the network thread, read by WallA on the main thread. */

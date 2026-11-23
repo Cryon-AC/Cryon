@@ -90,6 +90,11 @@ public enum CheckType {
      * for 5 judgements in a row (140 intervals): a hand that fast adds a double click or a longer gap.
      */
     AUTOCLICKER_E("AutoClicker", "E", "fast clicks with no human outlier gaps"),
+    /**
+     * Over all the player's sessions (the long-term profile), too large a share of AutoClickerE's 12.5+ clicks/s
+     * windows have at most 2 outlier intervals: a randomised clicker that never stays tight long enough for E.
+     */
+    AUTOCLICKER_F("AutoClicker", "F", "fast clicks too regular over many sessions"),
     INVENTORY_WALK_A("InventoryWalk", "A", "moved as if walking while an inventory was open"),
     /** The camera turned while a window was on screen for the whole tick (no mouse look with a screen open). */
     INVENTORY_WALK_B("InventoryWalk", "B", "turned the camera while an inventory was open"),

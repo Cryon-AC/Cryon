@@ -272,4 +272,56 @@ class AutoClickerChecksTest {
         randomDelayClicker(new Random(4), 65, 80, 130);
         assertEquals(0, checks.failures(CheckType.AUTOCLICKER_E));
     }
+
+    /** One click, then {@code gap - 1} ticks without a click, for each gap. */
+    private static void gaps(PlayerContext ctx, AutoClickerChecksTest t, int[] gaps, int intervals) {
+        for (int i = 0; i < intervals; i++) {
+            int gap = gaps[i % gaps.length];
+            t.click(new int[]{1}, 1);
+            t.click(new int[]{0}, gap - 1);
+        }
+    }
+
+    /** 1- and 2-tick gaps (about 14 clicks/s) with one 4-tick gap every 50: never tight, always near-tight. */
+    private static int[] randomisedClicker() {
+        int[] g = new int[50];
+        for (int i = 0; i < g.length; i++) {
+            g[i] = i % 7 == 3 || i % 7 == 5 ? 2 : 1;
+        }
+        g[25] = 4;
+        return g;
+    }
+
+    @Test
+    void longTermCatchesAClickerThatNeverStaysTight() {
+        java.util.List<com.rajozost.anticheat.core.check.Violation> raised = new java.util.ArrayList<>();
+        AutoClickerChecks c = new AutoClickerChecks(CheckConfig::defaults, raised::add);
+        ctx.addTickListener(c);
+        gaps(ctx, this, randomisedClicker(), 3000);
+        assertEquals(0, c.failures(CheckType.AUTOCLICKER_E));
+        assertTrue(c.fastWindows() > 250 && c.fastWindows() == c.nearTightWindows(), c.fastWindows() + " windows");
+        assertEquals(0, c.failures(CheckType.AUTOCLICKER_F), "fewer than 600 windows are never judged");
+        // Earlier sessions bring it past 600 windows.
+        c.setLongTermClicks(600, 120);
+        gaps(ctx, this, randomisedClicker(), 1000);
+        assertTrue(c.violations(CheckType.AUTOCLICKER_F) > 0, raised.toString());
+        assertTrue(raised.stream().anyMatch(v -> v.check == CheckType.AUTOCLICKER_F && v.detail.contains("all sessions")));
+    }
+
+    @Test
+    void longTermPassesAHandWithOutlierGaps() {
+        AutoClickerChecks c = new AutoClickerChecks(CheckConfig::defaults, v -> { });
+        ctx.addTickListener(c);
+        c.setLongTermClicks(1000, 50);
+        // A 3-tick gap every 12 intervals: 8 outliers per 100.
+        int[] g = new int[12];
+        for (int i = 0; i < g.length; i++) {
+            g[i] = i % 3 == 1 ? 2 : 1;
+        }
+        g[7] = 3;
+        gaps(ctx, this, g, 6000);
+        assertTrue(c.fastWindows() > 500, c.fastWindows() + " windows");
+        assertEquals(0, c.nearTightWindows());
+        assertEquals(0, c.failures(CheckType.AUTOCLICKER_F));
+    }
 }

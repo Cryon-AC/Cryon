@@ -24,12 +24,13 @@ import java.util.UUID;
  *
  * <p>Format (big-endian): magic {@code ACPR}, version, count, then per player UUID, name, last millis, sessions, hits,
  * the reach buckets, combat clicks and combat attacks; from version 2 combat ticks, aim buckets and knockbacks; from
- * version 3 the sessions with a ping and their summed median ping in ms.
+ * version 3 the sessions with a ping and their summed median ping in ms; from version 4 the fast and near-tight click
+ * windows (AutoClickerF).
  */
 public final class ProfileStore {
 
     static final int MAGIC = 0x41435052; // "ACPR"
-    static final int VERSION = 3;
+    static final int VERSION = 4;
     /** Fewest hits before a player's shares are compared with others. */
     public static final long MIN_HITS = 300L;
     /** Knockbacks a player needs before its knockback share is compared. */
@@ -91,6 +92,10 @@ public final class ProfileStore {
                 if (version >= 3) {
                     t.pingSessions = in.readLong();
                     t.pingMillisSum = in.readLong();
+                }
+                if (version >= 4) {
+                    t.fastClickWindows = in.readLong();
+                    t.nearTightClickWindows = in.readLong();
                 }
                 put(id, t);
             }
@@ -280,6 +285,8 @@ public final class ProfileStore {
                 out.writeDouble(t.knockbackTaken);
                 out.writeLong(t.pingSessions);
                 out.writeLong(t.pingMillisSum);
+                out.writeLong(t.fastClickWindows);
+                out.writeLong(t.nearTightClickWindows);
             }
         }
         try {

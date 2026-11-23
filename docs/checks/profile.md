@@ -25,6 +25,10 @@ Gennemsnittet over spillerens sessioner hentes ved join og står i alerts fra Ba
 KnockbackDelay som `ping 240ms ±12 (normalt 45ms)`: en spiller, der pludselig ligger langt over sin egen normal, er
 mistænkelig; en, der altid har høj ping, er det ikke. Sessioner uden kamp gemmes nu også (kun pingen).
 
+**Jævne hurtige klik (fra 2026-11-23, version 4):** antal klikvinduer (100 intervaller) på 12,5+ CPS og hvor mange
+af dem der højst har 2 afvigende huller. AutoClickerF dømmer andelen over alle sessioner (se `autoclicker.md`);
+`/ac profile` viser den rød over grænsen (fra 600 vinduer).
+
 ## Sammenligning
 
 `/ac profile` viser fordelingen, andelen på 2,8+ og træfsikkerheden og hvor mange procent af serverens andre spillere

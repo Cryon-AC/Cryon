@@ -1387,6 +1387,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.AUTOCLICKER_C, "Klikker langt hurtigere end et menneske i et halvt sekund.");
         CHECK_TEXT.put(CheckType.AUTOCLICKER_D, "Klikker i næsten hvert tick: for jævnt til en hånd.");
         CHECK_TEXT.put(CheckType.AUTOCLICKER_E, "Hurtige klik uden et eneste dobbeltklik eller langt hul: ingen hånd.");
+        CHECK_TEXT.put(CheckType.AUTOCLICKER_F, "Hurtige klik for jævne over alle spillerens sessioner (langtidsprofil).");
         CHECK_TEXT.put(CheckType.INVENTORY_WALK_A, "Bevægede sig som gående med et inventory åbent.");
         CHECK_TEXT.put(CheckType.INVENTORY_WALK_B, "Drejede kameraet med et inventory åbent (musen styrer ikke kameraet i en GUI).");
         CHECK_TEXT.put(CheckType.KEEPSPRINT_A, "Beholdt farten efter et sprint-slag.");

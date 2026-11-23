@@ -1,4 +1,4 @@
-# AutoClicker: AutoClickerA, AutoClickerB, AutoClickerC, AutoClickerD, AutoClickerE
+# AutoClicker: AutoClickerA, AutoClickerB, AutoClickerC, AutoClickerD, AutoClickerE, AutoClickerF
 
 Code: `core/.../check/autoclicker/AutoClickerChecks`; clicks are counted in `PlayerContext.clicksThisTick()`.
 
@@ -153,3 +153,34 @@ click or pause; the closest legit trace has 4 in a row. Raise `TIGHT_RUN` or `ma
 
 More human references from different people and click styles (especially fast jitter clicking at 15-18 clicks/s for AutoClickerD), and clicker traces from more clients.
 `TraceReport` prints the click-interval histogram (0 = several clicks in one tick).
+
+## AutoClickerF (long-term: near-tight windows over all sessions; 2026-11-23)
+
+AutoClickerE needs 5 tight windows in a row. Clickers that randomise with a rare long gap (Vape Extra at ~15 clicks/s,
+alfa's "light" clicker) break every run, but per session too little data separates them from a hand. Over many sessions
+it does: every E window (100 intervals) at 12.5+ clicks/s counts as **fast**, and a fast window with at most 2 outliers
+(intervals outside `floor(mean)` and `floor(mean) + 1`) is **near-tight**. Both counts go into the long-term profile
+(`profiles.dat` version 4, 16 bytes more per player) at the end of each session and are loaded at join.
+
+Once 600 fast windows are known (all sessions together; 60 non-overlapping windows, ~6,000 fast clicks, about 8 minutes
+of fast clicking), every 50 new fast windows in a session judge the share: above `margin` (0.12) fails, weight 1-2
+(2 at twice the margin), threshold 2.5, a passed judgement removes 0.5. It only judges in a session with fast clicking,
+so a stored share never alerts on its own. O(1) per window, no allocation; the stored counts are two longs.
+
+| Traces (Java replay, `AutoClickerChecks`) | Fast windows | Near-tight share |
+|---|---|---|
+| True hands at 12.5+ CPS (Charli `velocity/*`) | 51 | 2 % (0-3 % per trace) |
+| delta002, hotel | 0 (never 12.5+ CPS) | - |
+| alfa's "legit" traces with his light clicker (`legit-highping-200ms-25min`, `legit-pvp-a-01`, `legit-player-*`, ...) | 198 | 16 % (0-42 % per trace) |
+| alfa's Vape clicker in fakelag/backtrack traces | 72-168 each | 8-32 % (pooled 27 %) |
+| Vape Extra 002 / Slinky jitter 14 / Vape KillAura 360 | 50-59 | 41 % / 42 % / 61 % |
+| Drip clickers (11), Vape Normal 001/005, Slinky jitter ren | 18-67 | 48-100 % (also caught by B/D/E) |
+| Vape Extra 003, 004, 006 (more 3-4 tick gaps), reach/hitbox Vape traces | 1-41 | 0-16 % |
+
+No single trace reaches 600 fast windows, so the corpus never judges it (0 legit failures); it fires only across
+sessions on a live server. Not caught: Vape Extra settings with frequent 3-4 tick gaps (003/004/006), Slinky butterfly.
+
+**Known false-positive risk.** Only Charli has hand traces at 12.5+ CPS (51 windows). A human jitter clicker who clicks
+13+ CPS with almost no double clicks or pauses for many sessions is untested; raise `margin` if one shows up. alfa's
+"legit" traces use a light autoclicker, so on a live server AutoClickerF would flag him after enough sessions: that is the
+clicker it is meant to catch. Log and alert only (ban-vl 0).
