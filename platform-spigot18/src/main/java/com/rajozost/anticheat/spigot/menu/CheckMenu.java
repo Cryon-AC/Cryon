@@ -1516,6 +1516,8 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.BADPACKETS_H, "Slog, svingede, gravede eller klikkede med et vindue åbent (inventory-aura).");
         CHECK_TEXT.put(CheckType.SPEED_C, "Bevægede sig med sprintfart, mens klienten sagde, den ikke sprintede (NoStop).");
         CHECK_TEXT.put(CheckType.AUTOFISH_A, "Hev stangen ind højst et tick efter biddet, tre gange i træk.");
+        CHECK_TEXT.put(CheckType.AUTOFISH_B, "Hev stangen ind på et lydløst falsk bid, som kun den selv fik sendt (lokkemad),"
+                + " tre gange i træk. Slået fra som standard.");
         CHECK_TEXT.put(CheckType.BADPACKETS_E, "Over 20 bevægelsespakker i træk uden position (Freecam).");
         CHECK_TEXT.put(CheckType.BADPACKETS_B, "Lod en transaktion stå ubesvaret over et sekund, mens den blev ved med at ticke.");
     }

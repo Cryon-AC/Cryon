@@ -196,6 +196,8 @@ public enum CheckType {
     BLOCKHIT_A("BlockHit", "A", "held its packets while blocking through hits, then released and attacked"),
     /** A fishing rod reeled in within a tick of the client hearing the bite, again and again (AutoFish). */
     AUTOFISH_A("AutoFish", "A", "reeled in faster than a human reacts to a bite"),
+    /** Reeled in on a silent bite (volume-0 splash, 1/8000 hook nudge) sent only to it, which no human perceives. */
+    AUTOFISH_B("AutoFish", "B", "reeled in on a silent bait bite only it was sent"),
     /** The position is not one the 1.8.9 movement code can reach with any input (wrong movement). */
     PREDICTION_A("Prediction", "A", "moved where no 1.8.9 input leads"),
     /** Still sprinting a tick after it started blocking with a sword; 1.8.9 stops sprint while using an item. */

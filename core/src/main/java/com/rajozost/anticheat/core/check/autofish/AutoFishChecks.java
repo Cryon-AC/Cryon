@@ -28,6 +28,15 @@ import java.util.function.Supplier;
  * in a row is confirmed. A reel-in before the answer (the player clicked before hearing it), a slot change, another
  * held item in use and a bite left alone for {@value #BITE_WINDOW_TICKS} ticks are not judged. O(1) per event, no
  * allocation unless it reports.
+ *
+ * <p>AutoFishB, the bait: the platform writes, only to this client, a bite no human can perceive at the settled hook:
+ * {@code random.splash} at volume 0 (the 1.8.9 {@code SoundManager} skips a sound whose volume is zero) and a hook
+ * velocity of (0, -1/8000, 0) (the smallest the {@code S12} encodes; a resting hook moves less than that is visible).
+ * An AutoFish that keys on the splash packet or on the hook's motion reels in. A reel-in at most
+ * {@value #BAIT_WINDOW_TICKS} client ticks after the client answered the transaction written after the bait fails
+ * (+1); a bait left alone that long passes ({@code decay}). A real bite before the reel-in, a slot change, another
+ * item in use and a reel-in before the bait was heard void the bait. Baits are only sent while no real bite is
+ * pending ({@link #baitAllowed()}).
  */
 public final class AutoFishChecks implements PlayerContext.FishListener, PlayerContext.TransactionListener,
         PlayerContext.TickListener, PlayerContext.ItemUseListener, PlayerContext.FlagListener {
@@ -42,7 +51,11 @@ public final class AutoFishChecks implements PlayerContext.FishListener, PlayerC
 
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
+    /** AutoFishB: a reel-in this many client ticks after the bait was heard, at most, took the bait. */
+    static final int BAIT_WINDOW_TICKS = 10;
+
     private final SubCheck check = new SubCheck(CheckType.AUTOFISH_A);
+    private final SubCheck baitCheck = new SubCheck(CheckType.AUTOFISH_B);
 
     /** Transaction written before the last bite the client has not answered past yet, or -1. */
     private long biteSeq = -1;
@@ -53,6 +66,15 @@ public final class AutoFishChecks implements PlayerContext.FishListener, PlayerC
     private int reelTicks = -1;
     private long judged;
 
+    /** Transaction written before the bait the client has not answered past yet, or -1. */
+    private long baitSeq = -1;
+    /** Client ticks since the client handled the bait, or -1. */
+    private int baitTicks = -1;
+    /** Reaction of a reel-in on the bait in this tick, judged when the tick ends; -1 for none. */
+    private int baitReelTicks = -1;
+    private long baits;
+    private long baitsJudged;
+
     public AutoFishChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
         this.sink = sink;
@@ -62,6 +84,30 @@ public final class AutoFishChecks implements PlayerContext.FishListener, PlayerC
     public void onFishBite(PlayerContext player, long nanos) {
         biteSeq = player.latency().sentSequence();
         ticksSinceHeard = -1;
+        // A real bite: a reel-in may answer it, so the bait says nothing.
+        endBait();
+    }
+
+    /**
+     * AutoFishB: true when no real bite and no bait is pending, so a bait now cannot be confused with a bite. Call
+     * on the player's event loop, right before writing the bait.
+     */
+    public boolean baitAllowed() {
+        return biteSeq < 0 && ticksSinceHeard < 0 && baitSeq < 0 && baitTicks < 0 && baitReelTicks < 0;
+    }
+
+    /**
+     * AutoFishB: the platform wrote the bait to this client (event loop), and writes a transaction right after it.
+     */
+    public void baitSent(PlayerContext player) {
+        baitSeq = player.latency().sentSequence();
+        baitTicks = -1;
+        baits++;
+    }
+
+    private void endBait() {
+        baitSeq = -1;
+        baitTicks = -1;
     }
 
     @Override
@@ -70,6 +116,10 @@ public final class AutoFishChecks implements PlayerContext.FishListener, PlayerC
             biteSeq = -1;
             ticksSinceHeard = 0;
             heardNanos = nanos;
+        }
+        if (baitSeq >= 0 && sequence > baitSeq) {
+            baitSeq = -1;
+            baitTicks = 0;
         }
     }
 
@@ -82,9 +132,13 @@ public final class AutoFishChecks implements PlayerContext.FishListener, PlayerC
         if (ticksSinceHeard >= 0 && (kind == ConnectionEvents.USE_NONE || kind == ConnectionEvents.USE_UNKNOWN)) {
             reelTicks = ticksSinceHeard;
         }
+        if (baitTicks >= 0 && (kind == ConnectionEvents.USE_NONE || kind == ConnectionEvents.USE_UNKNOWN)) {
+            baitReelTicks = baitTicks;
+        }
         // Any use ends the bite: a rod reels in (or the click came before the bite was heard), another item is no rod.
         biteSeq = -1;
         ticksSinceHeard = -1;
+        endBait();
     }
 
     @Override
@@ -98,6 +152,8 @@ public final class AutoFishChecks implements PlayerContext.FishListener, PlayerC
             biteSeq = -1;
             ticksSinceHeard = -1;
             reelTicks = -1;
+            endBait();
+            baitReelTicks = -1;
         }
     }
 
@@ -109,6 +165,30 @@ public final class AutoFishChecks implements PlayerContext.FishListener, PlayerC
         }
         if (ticksSinceHeard >= 0 && ++ticksSinceHeard > BITE_WINDOW_TICKS) {
             ticksSinceHeard = -1;
+        }
+        if (baitReelTicks >= 0) {
+            judgeBait(player, baitReelTicks);
+            baitReelTicks = -1;
+        }
+        if (baitTicks >= 0 && ++baitTicks > BAIT_WINDOW_TICKS) {
+            baitTicks = -1;
+            judgeBait(player, -1);
+        }
+    }
+
+    /** {@code ticks}: the reel-in's reaction to the bait, or -1 when the bait was left alone. */
+    private void judgeBait(PlayerContext player, int ticks) {
+        CheckSettings s = config.get().get(CheckType.AUTOFISH_B);
+        if (!s.enabled) {
+            return;
+        }
+        baitsJudged++;
+        if (ticks >= 0) {
+            baitCheck.fail(player, s, sink, 0.0D, String.format("reeled in %d tick%s after a silent bite only it"
+                    + " was sent, %d of %d baits taken", ticks, ticks == 1 ? "" : "s", baitCheck.failures() + 1,
+                    baitsJudged));
+        } else {
+            baitCheck.pass(s);
         }
     }
 
@@ -130,7 +210,29 @@ public final class AutoFishChecks implements PlayerContext.FishListener, PlayerC
 
     /** True for the checks this class judges. */
     public static boolean judges(CheckType type) {
-        return type == CheckType.AUTOFISH_A;
+        return type == CheckType.AUTOFISH_A || type == CheckType.AUTOFISH_B;
+    }
+
+    /** AutoFishB: baits written to this client. */
+    public long baits() {
+        return baits;
+    }
+
+    /** AutoFishB: baits judged (taken or left alone; not voided). */
+    public long baitsJudged() {
+        return baitsJudged;
+    }
+
+    public long baitFailures() {
+        return baitCheck.failures();
+    }
+
+    public int baitViolations() {
+        return baitCheck.violations();
+    }
+
+    public double baitBuffer() {
+        return baitCheck.buffer();
     }
 
     /** Reel-ins after a heard bite that were judged. */

@@ -1378,6 +1378,9 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         if (autoFish != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" AutoFishA %d reel-ins after a bite, %d failed / %d flags"
                     + " (buffer %.2f)", autoFish.judged(), autoFish.failures(), autoFish.violations(), autoFish.buffer()));
+            sender.sendMessage(ChatColor.GRAY + String.format(" AutoFishB %d baits sent, %d judged, %d taken / %d flags"
+                    + " (buffer %.2f)", autoFish.baits(), autoFish.baitsJudged(), autoFish.baitFailures(),
+                    autoFish.baitViolations(), autoFish.baitBuffer()));
         }
         NukerChecks nuker = session.nukerChecks();
         if (nuker != null) {

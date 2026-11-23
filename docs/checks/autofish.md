@@ -28,3 +28,37 @@ cheat-traces med fiskeri.
 
 **Trace-tip.** `/ac trace <spiller>` under fiskeri med og uden AutoFish giver de traces, der kan stramme eller
 validere grænsen.
+
+## AutoFishB: lokkemad (et lydløst falsk bid)
+
+**Regel.** 2-5 s efter et kast (højst hvert 20-40 s, tilfældigt), når krogen ligger stille i vand og spilleren holder
+stangen, skriver serveren kun til den spiller et bid, som intet menneske kan opfatte:
+
+- `S29 random.splash` ved krogen med **volumen 0**. 1.8.9's `SoundManager.playSound` springer en lyd med normaliseret
+  volumen 0 over ("Skipped playing sound ..., volume was zero"), så intet høres. En AutoFish, der lytter på
+  splash-pakken, ser den som et bid.
+- `S12` for krogen med fart **(0; -1/8000; 0)**, det mindste trin pakken kan bære. Det flytter krogen under en tiendedel
+  af en pixel. En AutoFish, der kigger på krogens bevægelse (fx "vandret fart 0 og lodret fart ikke 0"), ser et bid.
+
+Bagefter en transaktion: når klienten svarer på den, har den behandlet lokkemaddet. Hives stangen ind (`C08` med
+stangen) højst 10 klient-ticks efter, fejler det (+1). Lader den det ligge i 10 ticks, trækkes `decay` (1,0) fra.
+Tærskel 2,5: tre taget i træk bekræftes.
+
+**Hvorfor det er sikkert for legit.** Et menneske hiver ind på grund af noget, det ser eller hører. Lokkemaddet ses og
+høres ikke, så et menneske kan kun ramme vinduet ved et tilfælde (fx et utålmodigt genkast). Med et genkast hvert
+~30 s er chancen ~1-2 % pr. lokkemad, og tre i træk uden et ubesvaret imellem er ~1 ud af 100.000+. Ingen lokkemad
+sendes, mens et ægte bid venter, og et ægte bid efter lokkemaddet annullerer det (indhivningen kan svare på det ægte).
+Spilleren mister intet: en indhivning uden bid giver bare ingen fisk.
+
+**Ikke dømt:** indhivning før klienten svarede på transaktionen, slot-skift, et andet item i brug og et ægte bid inden
+indhivningen. Kun native 1.8-klienter (som AutoFishA).
+
+**Kendte huller.** En AutoFish, der kræver lydstyrke over 0 eller en tydelig dyk-bevægelse (fx lodret fart under
+-0,02), bider ikke på maddet; AutoFishA kan stadig tage den på reaktionstiden. En fiske-"notifier"-mod, der reagerer på
+splash-pakken og selv viser et bid, bider også, og spilleren klikker på det: det er en hjælpe-mod, ikke vanilla.
+
+**Falske positiver.** Ingen kendte; kun simuleret (`AutoFishChecksTest`). Ingen trace indeholder et lokkemad, så corpus
+kan ikke måle det. Slået fra som standard (som KillAuraK), alerts og ban-vl 0.
+
+**Live-test.** `/ac menu` → AutoFish → AutoFishB til, fisk med og uden AutoFish. `/ac info <spiller>` viser
+`AutoFishB N baits sent, N judged, N taken`.

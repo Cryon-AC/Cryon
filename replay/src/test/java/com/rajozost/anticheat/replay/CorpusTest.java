@@ -521,6 +521,8 @@ class CorpusTest {
             } else if (WTapChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d resets)", t.id(), wtap.failures(), wtap.violations(),
                         wtap.judged()));
+            } else if (t == CheckType.AUTOFISH_B) {
+                // No trace holds a bait.
             } else if (AutoFishChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d reel-ins)", t.id(), autoFish.failures(),
                         autoFish.violations(), autoFish.judged()));
@@ -628,6 +630,7 @@ class CorpusTest {
             assertEquals(0, killAura.failures(CheckType.KILLAURA_F), "KillAuraF failed a trace without a snapping aura");
         }
         assertEquals(0, autoFish.failures(), "AutoFishA failed a trace");
+        assertEquals(0, autoFish.baitFailures(), "AutoFishB failed a trace");
         assertEquals(0, nuker.failures(), "NukerA failed a trace");
         assertEquals(0, stealer.failures(CheckType.CHESTSTEALER_A), "ChestStealerA failed a trace");
         assertEquals(0, stealer.failures(CheckType.CHESTSTEALER_B), "ChestStealerB failed a trace");
@@ -707,6 +710,7 @@ class CorpusTest {
                         : BadPacketsChecks.judges(t) ? badPackets.failures(t)
                         : HorseJumpChecks.judges(t) ? horseJump.failures()
                         : AutoRespawnChecks.judges(t) ? autoRespawn.failures()
+                        : t == CheckType.AUTOFISH_B ? autoFish.baitFailures()
                         : AutoFishChecks.judges(t) ? autoFish.failures()
                         : NukerChecks.judges(t) ? nuker.failures()
                         : ChestStealerChecks.judges(t) ? stealer.failures(t)
@@ -757,6 +761,7 @@ class CorpusTest {
                         : BadPacketsChecks.judges(t) ? badPackets.violations(t)
                         : HorseJumpChecks.judges(t) ? horseJump.violations()
                         : AutoRespawnChecks.judges(t) ? autoRespawn.violations()
+                        : t == CheckType.AUTOFISH_B ? autoFish.baitViolations()
                         : AutoFishChecks.judges(t) ? autoFish.violations()
                         : NukerChecks.judges(t) ? nuker.violations()
                         : ChestStealerChecks.judges(t) ? stealer.violations(t)

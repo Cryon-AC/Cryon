@@ -1372,6 +1372,19 @@ checks:
     mitigate: true
     ban-vl: 0
     ban-weight: 0
+  # AutoFishB, the bait: now and then (20-40 s) after a cast, once the hook rests in water, the angler alone gets a bite
+  # no human can perceive (splash sound at volume 0, hook velocity -1/8000). A reel-in within 10 ticks of the client
+  # handling it adds 1, a bait left alone removes decay: three in a row is confirmed. OFF by default because it sends
+  # fake packets to the client. New check: log and alert only (ban-vl 0). See docs/checks/autofish.md.
+  AutoFishB:  # reeled in on a silent bait bite only it was sent
+    enabled: false
+    alerts: true
+    threshold: 2.5
+    decay: 1.0
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
   # Nuker: START/FINISH digs at 2+ different blocks in one client tick (vanilla digs only the picked block). Exact.
   NukerA:  # dug several blocks in one tick; margin = extra blocks allowed per tick
     enabled: true
