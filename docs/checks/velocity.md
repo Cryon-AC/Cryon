@@ -1,4 +1,4 @@
-# Velocity (anti-knockback): VelocityA, VelocityB, VelocityC, VelocityD
+# Velocity (anti-knockback): VelocityA, VelocityB, VelocityC, VelocityD, VelocityE
 
 Code: `core/.../check/velocity/VelocityChecks`, platform half in `platform-spigot18/.../BukkitMotionView` (judged on the
 main thread from `WallService`). Client facts: `docs/reference/client-1.8.9.md` V1-V8.
@@ -113,6 +113,48 @@ hit back blurs it. A cheat that only cancels velocity while hurt (hurt time > 0)
 `/ac menu` > Indstillinger. Native 1.8 clients only, never players with `anticheat.bypass`. Needs a live test with
 an AntiKB at vertical 0 and with legit players.
 
+## VelocityE: jump reset modules (2026-11-23)
+
+"Legit" velocity modes (Drip Velocity Legit, Raven/LiquidBounce JumpReset) do not cut the knockback: they jump in the
+tick the client applies it. `EntityLivingBase.jump` sets `motionY` to 0.42 and, sprinting, adds 0.2 along the yaw, so
+the knockback's lift is replaced and the player lands sooner. Every coordinate is vanilla, so A-D accept it.
+
+What separates the module from a hand is the timing. The client applies `S12` at the start of a frame and runs the
+tick right after; a module reads the packet and presses jump for that tick. A human cannot react inside 50 ms
+(the hurt animation comes in the same frame as the knockback), so a hand hits the tick only by anticipating the
+opponent's hit, and anticipation misses on both sides: some jumps come 1-3 ticks early (the knockback then lands in
+the air), others too late (no jump at all).
+
+- **Placing the knockback**: the plugin writes a transaction right after every `S12`, so a knockback is placed in a
+  tick only when the transaction before it was not answered before that tick and the one after it was answered by the
+  end of it. Knockbacks whose window spans more than one tick, ticks that are not usable (teleport, riding, creative,
+  death) and knockbacks whose vertical motion equals a jump's (0.42 + 0.1 per jump boost level) are left out.
+- **Outcome** per knockback: *reset* when the player was on the ground before the tick and the tick's move rose by
+  exactly a jump (both positions sent, not omitted); *early* when it jumped 1-3 ticks before; *none* when it stood on
+  the ground and did not jump. Knockbacks in the air without an early jump say nothing and are not recorded.
+- **Judged** at each reset over the last 50 recorded knockbacks: 18+ resets with at most `margin` (0) early jumps per
+  reset fail. Weight 1, threshold 2.5, every other recorded knockback takes `decay` (0.1). Alerts only, ban-vl 0.
+  O(1) per tick, fixed arrays; the 50-entry count runs once per knockback.
+
+**Measured** (all 169 traces in `/mnt/project-files/traces`, `ScoreboardTest`):
+
+| Trace | Ground knockbacks | Resets | Early | VelocityE |
+|---|---|---|---|---|
+| `velocity-drip-legit-alfa` (requested Drip Legit, Chance 100) | 83 | 44-46 | 1 | 21 failed / 19 confirmed, first at 86 s, confirmed at 90 s |
+| Charli's Vape tests 6 and 7 (some hand jumps) | 48 / 67 | 7 / 4 | 7 / 2 | 0 |
+| every other trace (legit, Backtrack, KB delay, ...) | up to 180 | 0-3 | 0-3 | 0 |
+
+Simulation (`JumpResetTest`, 100 knockbacks per run on flat ground): a module jumping in half of the knockback ticks
+fails; a human aiming at the tick with an error of -3..+3 ticks (300 seeds), and a near-perfect one hitting 60 % of
+the ticks with 20 % one tick early and 20 % late (300 seeds), are never confirmed. With `margin` 0.05 the near-perfect
+human was confirmed once in 300 runs, so the default is 0.
+
+**Known risks:** a human who jump-resets at 40+ % and never jumps early in 50 knockbacks; nothing in the traces comes
+close (most resets by hand: 7 of 48, with 7 early). No legit trace from a player who practices jump resetting exists
+yet. A module that sometimes jumps 1-3 ticks early on purpose, or resets fewer than 18 of 50, passes. Wanted:
+`velocity-legit-jumpreset` (a good PvP player jump-resetting on purpose for 2 minutes) and Raven/Slinky/Vape
+JumpReset modules.
+
 ## Buffer
 
 Per judged velocity: a failure adds `1 + min(1, missing blocks / 0.2)`, a pass removes `decay`. Defaults: threshold
@@ -134,6 +176,17 @@ each: **0 failures**. Clients keeping part of the knockback (60 s, 100 hits, 40 
 
 The simulator is written from the same facts, so this proves consistency, not real-world accuracy. Traces carry no
 blocks, so `CorpusTest` replays velocity as if in open air (stricter than the plugin).
+
+## Real traces (2026-11-23)
+
+The velocity tests of 2026-10-22 (settings requested, not confirmed afterwards) are now in the corpus as cheat traces,
+replayed as open air (they hold no blocks): Drip Horizontal 0 (`velocity-drip-h0-alfa`, VelocityB 166 / 165, confirmed
+after 1.8 s), Drip Horizontal 0 Delay 3 (`velocity-drip-h0-delay3-alfa`, VelocityC 82 / 81 after 1.8 s), Vape Kite
+(`velocity-vape-kite-charli`, A 8 / 7, B 88 / 87, C 14 / 9), Vape H 0 V 100 Ticks 3 (`velocity-vape-h0-ticks3-charli`,
+VelocityC 8 / 7 after 7 s) and Drip Legit (`velocity-drip-legit-alfa`, VelocityE). Vape H 0 V 0 (`(test3)022_Charli`,
+VelocityB 170 / 169 after 8.5 s) and Vape Chance 50 H 60 (`(Test6)033_Charli`, B 83 / 82) are caught as well and
+stay in `/mnt/project-files/traces/velocity/`. The legit velocity traces of the same day (`vel-legit*`, `LEGITCPS`)
+flag VelocityB/C a few times offline because their walls and slopes are not recorded, so they are not in the corpus.
 
 ## Still needed
 

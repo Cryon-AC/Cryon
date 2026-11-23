@@ -1122,6 +1122,13 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     + "flags (buffer %.2f)", speed.walked(), speed.failures(CheckType.SPEED_C),
                     speed.violations(CheckType.SPEED_C), speed.buffer(CheckType.SPEED_C)));
         }
+        VelocityChecks velocity = session.velocityChecks();
+        if (velocity != null) {
+            sender.sendMessage(ChatColor.GRAY + String.format(" VelocityE %d exact jump resets, %d jumps 1-3 ticks early;"
+                            + " %d failed / %d flags (buffer %.2f)", velocity.jumpResets(), velocity.earlyJumps(),
+                    velocity.failures(CheckType.VELOCITY_E), velocity.violations(CheckType.VELOCITY_E),
+                    velocity.buffer(CheckType.VELOCITY_E)));
+        }
         KnockbackDelayChecks knockbackDelay = session.knockbackDelayChecks();
         if (knockbackDelay != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" KnockbackDelayA %d knockbacks judged, %d held (longest "

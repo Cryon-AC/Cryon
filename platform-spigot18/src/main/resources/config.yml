@@ -460,6 +460,20 @@ checks:
     mitigate: false
     ban-vl: 0
     ban-weight: 0
+  # VelocityE: jump reset modules (Drip Legit, JumpReset). A jump in the exact tick the client applies a knockback is
+  # vanilla, but a human only hits that tick by anticipating the hit, so it also jumps 1-3 ticks early now and then; a
+  # module that answers the S12 never does. Among the last 50 knockbacks on the ground, 18+ exact jump resets with at
+  # most `margin` early jumps per reset fail (weight 1); every other knockback takes `decay` off. `margin` 0: not one
+  # early jump. Raising it catches faster but may flag a near-perfect human jump-resetter. New: alerts only.
+  VelocityE:  # jump reset exactly on every knockback, never early
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.1
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
   # AutoClicker checks count left clicks per client tick (digging and placing swings excluded), so lag never changes
   # the rate. AutoClickerA averages the last 5 s once per second: `margin` is the allowed clicks per second, a failed
   # second adds 1-2 to the buffer, a passed second removes `decay`. See docs/checks/autoclicker.md.

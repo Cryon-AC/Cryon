@@ -80,6 +80,11 @@ public enum CheckType {
      * the knockback: at walls, in water, on the ground, or cut up to 10 ticks after it.
      */
     VELOCITY_D("Velocity", "D", "took only part of the knockback (movement engine)"),
+    /**
+     * Jump resets in the exact knockback tick, again and again, without the early jumps a human's anticipation gives
+     * (a jump-reset module answering the packet).
+     */
+    VELOCITY_E("Velocity", "E", "jump reset exactly on every knockback (jump-reset module)"),
     /** Left clicks averaged over 5 s of client ticks above the configured rate. */
     AUTOCLICKER_A("AutoClicker", "A", "clicks faster than the allowed rate"),
     AUTOCLICKER_B("AutoClicker", "B", "clicks spaced by a program: slow gaps never come in pairs"),

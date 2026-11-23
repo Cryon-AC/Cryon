@@ -178,6 +178,14 @@ public final class CheckConfig {
     public static final CheckSettings KNOCKBACK_DISPLACE_C_SETTINGS = new CheckSettings(false, true, 2.5D, 0.05D, 15.0D);
 
     /**
+     * VelocityE judges every knockback on the ground (decay per knockback without a failure). Margin is the most early
+     * jumps per exact jump reset among the last 50 that still fails: 0, since 0.05 flagged a simulated human who
+     * jump-resets 60 % exactly once in 300 sessions (Drip Legit: 1 early jump in 46 resets). See
+     * {@code docs/checks/velocity.md}.
+     */
+    public static final CheckSettings VELOCITY_E_SETTINGS = new CheckSettings(true, true, 2.5D, 0.1D, 0.0D);
+
+    /**
      * SpeedA and SpeedB judge every calm client tick: decay is per passed tick, margin is the blocks beyond the vanilla
      * input (A) or off the key directions (B) that still pass. See {@code docs/checks/speed.md}.
      */
@@ -347,6 +355,8 @@ public final class CheckConfig {
                 return KNOCKBACK_DISPLACE_B_SETTINGS;
             case KNOCKBACK_DISPLACE_C:
                 return KNOCKBACK_DISPLACE_C_SETTINGS;
+            case VELOCITY_E:
+                return VELOCITY_E_SETTINGS;
             case FASTBREAK_A:
                 return FASTBREAK_A_SETTINGS;
             case SPEED_A:

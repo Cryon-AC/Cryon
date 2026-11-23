@@ -101,6 +101,7 @@ public final class Punishments {
             case AUTORESPAWN_A:
             case TICKBASE_A:
             case VELOCITY_D:
+            case VELOCITY_E:
             case CRASHER_A:
             case CRASHER_B:
             case CRASHER_C:

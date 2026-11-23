@@ -173,6 +173,7 @@ public final class BanRules {
             case PINGSPOOF_E:
             case PINGSPOOF_F:
             case KILLAURA_K:
+            case VELOCITY_E:
             case HORSEJUMP_A:
             case AUTORESPAWN_A:
             case CRASHER_A:

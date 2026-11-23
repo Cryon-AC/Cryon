@@ -50,6 +50,14 @@ import java.util.function.Supplier;
  * and drops the knockback a few ticks later (a velocity "delay") is caught there. Judged only when no block could
  * have touched the player in the two ticks and no other velocity may have arrived.
  *
+ * <h2>VelocityE: jump resets that only the packet explains</h2>
+ * A jump in the tick the client applies a knockback replaces its vertical motion ({@code EntityLivingBase.jump}), a
+ * vanilla move ("jump reset") that A-D accept. A human can only hit that tick by anticipating the hit, so the
+ * misses fall on both sides: some jumps come 1-3 ticks early (the knockback then lands in the air), others too late
+ * (no jump). A module that jumps in response to the {@code S12} hits the tick and never jumps early. Over the last
+ * {@link #RESET_HISTORY} knockbacks on the ground, {@link #MIN_RESETS}+ exact jump resets with at most
+ * {@code margin} early jumps per reset fail.
+ *
  * <h2>Threads</h2>
  * Judgements are made on the network thread and queued; {@link #drain} runs them through the {@link MotionView} and
  * the buffers on the main thread, in order.
@@ -74,6 +82,8 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
     static final int MAX_ATTACK_SLOWDOWNS = 4;
     static final int SPEED = 1;
     static final int JUMP_BOOST = 8;
+    /** Jump boost levels a knockback's vertical motion is compared with (VelocityE skips one that equals a jump). */
+    static final int JUMP_BOOST_LEVELS = 2;
     static final double HALF_WIDTH = 0.3D;
     static final double PLAYER_HEIGHT = 1.8D;
     static final double STEP_HEIGHT = 0.5D;
@@ -85,6 +95,14 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
     static final double AIR_FRICTION = (double) 0.91F;
     /** Magnitude (blocks) at which a failure gets the full weight of 2. */
     static final double FULL_WEIGHT_AT = 0.2D;
+    /** VelocityE: knockbacks on the ground remembered, and the exact jump resets among them that are judged. */
+    static final int RESET_HISTORY = 50;
+    static final int MIN_RESETS = 18;
+    /** VelocityE: a jump this many ticks before the knockback tick counts as an early (anticipated) jump. */
+    static final int EARLY_TICKS = 3;
+    static final byte OUTCOME_NONE = 0;
+    static final byte OUTCOME_RESET = 1;
+    static final byte OUTCOME_EARLY = 2;
 
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
@@ -112,10 +130,23 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
     private boolean ppExact;
     private boolean ppOnGround = true;
     private int afterKnockback;
+    // VelocityE (network thread): knockbacks waiting for their tick, the outcomes of the last ones, jump ticks.
+    private final long[] resetSeq = new long[MAX_PENDING];
+    private final long[] resetTick = new long[MAX_PENDING];
+    private final boolean[] resetUnclear = new boolean[MAX_PENDING];
+    private final byte[] resetOutcome = new byte[MAX_PENDING];
+    private int resetPending;
+    private final byte[] outcomes = new byte[RESET_HISTORY];
+    private int outcomeCount;
+    private int outcomeNext;
+    private long tickNo;
+    private long lastJumpTick = Long.MIN_VALUE / 2;
+    private long jumpResets;
+    private long earlyJumps;
 
     // Main thread.
     private final Buffer[] buffers = {new Buffer(CheckType.VELOCITY_A), new Buffer(CheckType.VELOCITY_B),
-            new Buffer(CheckType.VELOCITY_C)};
+            new Buffer(CheckType.VELOCITY_C), new Buffer(CheckType.VELOCITY_E)};
     private long judged;
     // /ac profile: settled horizontal knockbacks and the summed share of each the client moved.
     private long knockbacks;
@@ -135,6 +166,16 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
             pending.removeFirst();
         }
         pending.addLast(new Pending(player.latency().sentSequence(), x, zeroSmall(y), z));
+        // VelocityE: knockbacks only, and none a jump could be mistaken for.
+        if (x * x + z * z >= MIN_HORIZONTAL * MIN_HORIZONTAL && !jumpReplaced(y, 0.01D, JUMP_BOOST_LEVELS)) {
+            if (resetPending == MAX_PENDING) {
+                removeReset(0);
+            }
+            resetSeq[resetPending] = player.latency().sentSequence();
+            resetTick[resetPending] = -1;
+            resetUnclear[resetPending] = false;
+            resetPending++;
+        }
     }
 
     @Override
@@ -197,6 +238,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
             // Another velocity may have set the motion: the next tick cannot follow from this one.
             afterKnockback = applicable && usable ? AFTER_TICKS : 0;
         }
+        jumpResets(player, self, acked, usable);
         prevUsable = usable;
         ppX = prevX;
         ppY = prevY;
@@ -247,6 +289,94 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         enqueue(player, CheckType.VELOCITY_C, miss, String.format(
                 "moved %.3f in the air where %.3f follows (%.0f%%, %d ticks after knockback, %d attacks)", kept,
                 expected, 100.0D * kept / expected, AFTER_TICKS - afterKnockback + 1, attacks), box, acked, null);
+    }
+
+    /**
+     * VelocityE: places each knockback in the tick the client applied it (only when that is one certain tick) and
+     * records whether the client jumped in it from the ground, jumped up to {@link #EARLY_TICKS} ticks before it, or
+     * neither while on the ground.
+     */
+    private void jumpResets(PlayerContext player, SelfState self, long acked, boolean usable) {
+        tickNo++;
+        boolean jumped = false;
+        boolean exactJump = false;
+        if (usable && prevOnGround) {
+            double slack = (prevExact ? 0.0D : SelfState.OMITTED_POSITION_RADIUS)
+                    + (self.positionExact() ? 0.0D : SelfState.OMITTED_POSITION_RADIUS) + EPSILON;
+            double dy = self.y() - prevY;
+            jumped = jumpReplaced(dy, slack, jump.max());
+            exactJump = jumped && prevExact && self.positionExact();
+        }
+        for (int i = 0; i < resetPending; ) {
+            if (!usable) {
+                resetUnclear[i] = true;
+            }
+            if (resetTick[i] < 0 && acked >= resetSeq[i]) {
+                // The first tick that may hold the knockback.
+                resetTick[i] = tickNo;
+                boolean early = tickNo - lastJumpTick <= EARLY_TICKS;
+                resetOutcome[i] = prevOnGround && exactJump ? OUTCOME_RESET
+                        : early ? OUTCOME_EARLY : prevOnGround && !jumped ? OUTCOME_NONE : -1;
+            }
+            if (resetTick[i] >= 0 && acked > resetSeq[i]) {
+                // Certainly applied by now: only a knockback that may have come in this tick alone is placed.
+                if (resetTick[i] == tickNo && !resetUnclear[i] && resetOutcome[i] >= 0) {
+                    settleReset(player, resetOutcome[i]);
+                }
+                removeReset(i);
+                continue;
+            }
+            i++;
+        }
+        if (jumped) {
+            lastJumpTick = tickNo;
+        }
+    }
+
+    private void settleReset(PlayerContext player, byte outcome) {
+        if (outcomeCount == RESET_HISTORY) {
+            outcomeCount--;
+        }
+        outcomes[outcomeNext] = outcome;
+        outcomeNext = (outcomeNext + 1) % RESET_HISTORY;
+        outcomeCount++;
+        if (outcome == OUTCOME_RESET) {
+            jumpResets++;
+        } else if (outcome == OUTCOME_EARLY) {
+            earlyJumps++;
+        }
+        int resets = 0;
+        int early = 0;
+        for (int k = 0; k < outcomeCount; k++) {
+            byte o = outcomes[(outcomeNext - 1 - k + RESET_HISTORY) % RESET_HISTORY];
+            if (o == OUTCOME_RESET) {
+                resets++;
+            } else if (o == OUTCOME_EARLY) {
+                early++;
+            }
+        }
+        double allowed = config.get().get(CheckType.VELOCITY_E).margin * resets;
+        boolean failed = outcome == OUTCOME_RESET && resets >= MIN_RESETS && early <= allowed;
+        String detail = failed ? String.format("jump reset in %d of the last %d knockbacks on the ground, %d jumps "
+                + "early", resets, outcomeCount, early) : null;
+        Judgement j = new Judgement(CheckType.VELOCITY_E, !failed, (double) resets / outcomeCount, detail, null, 0L,
+                player.uuid(), player.name(), player.latency().medianRttNanos());
+        synchronized (queue) {
+            if (queue.size() == MAX_QUEUED) {
+                queue.removeFirst();
+            }
+            queue.addLast(j);
+        }
+    }
+
+    private void removeReset(int i) {
+        resetPending--;
+        for (int k = i; k < resetPending; k++) {
+            resetSeq[k] = resetSeq[k + 1];
+            resetTick[k] = resetTick[k + 1];
+            resetUnclear[k] = resetUnclear[k + 1];
+            resetOutcome[k] = resetOutcome[k + 1];
+        }
     }
 
     private void judge(PlayerContext player, SelfState self, long acked, int attacks) {
@@ -483,6 +613,15 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
                 continue;
             }
             judged++;
+            if (j.type == CheckType.VELOCITY_E) {
+                // Decided on the network thread; needs no blocks.
+                if (j.passed) {
+                    b.pass(s);
+                } else {
+                    b.fail(j, 0.0D, s, sink);
+                }
+                continue;
+            }
             if (j.passed || j.magnitude <= s.margin) {
                 b.pass(s);
                 continue;
@@ -545,9 +684,19 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         return judged;
     }
 
-    /** VelocityA, B and C (VelocityD is the movement engine's: PredictionChecks). */
+    /** VelocityA, B, C and E (VelocityD is the movement engine's: PredictionChecks). */
     public static boolean judges(CheckType type) {
-        return type == CheckType.VELOCITY_A || type == CheckType.VELOCITY_B || type == CheckType.VELOCITY_C;
+        return type == CheckType.VELOCITY_A || type == CheckType.VELOCITY_B || type == CheckType.VELOCITY_C
+                || type == CheckType.VELOCITY_E;
+    }
+
+    /** VelocityE: knockbacks on the ground met with an exact jump reset, and with a jump 1-3 ticks early. */
+    public long jumpResets() {
+        return jumpResets;
+    }
+
+    public long earlyJumps() {
+        return earlyJumps;
     }
 
     private static int index(CheckType type) {
@@ -559,6 +708,9 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         }
         if (type == CheckType.VELOCITY_C) {
             return 2;
+        }
+        if (type == CheckType.VELOCITY_E) {
+            return 3;
         }
         throw new IllegalArgumentException(type.id() + " is not a velocity check");
     }
