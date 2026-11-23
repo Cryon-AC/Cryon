@@ -500,6 +500,38 @@ class BadPacketsChecksTest {
     }
 
     @Test
+    void tickBeforeTheTeleportAtTheSamePositionPassesJ() {
+        // Join: the login S08 is answered, then the server teleports the player to where it already stands. The
+        // client's first tick after its chunk loads (no move, no ground) sends a C06 there in its own rotation before
+        // the frame that processes the S08; the real answer follows.
+        teleport(-1, 5, 152.12F, 15.73F, 0);
+        teleportAnswer(-1, 5, 152.12F, 15.73F);
+        teleport(-2, 5, 152.12F, 15.73F, 0);
+        answer(-2);
+        player.clientFlying(-55 * MS, true, 5, 70, 5, true, 152.12F, 15.69F, false);
+        player.clientFlying(-54 * MS, true, 5, 70, 5, true, 152.12F, 15.73F, false);
+        player.serverTransaction(-50 * MS, 0, (short) -3, false);
+        answer(-3);
+        assertEquals(2, checks.judgedTeleports());
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_J));
+        assertEquals(0, player.unansweredTeleports());
+    }
+
+    @Test
+    void noRotateAtTheSamePositionStillFailsJ() {
+        // Same position, but no answer in the teleport's rotation comes before the next transaction's answer.
+        teleport(-1, 5, 152.12F, 15.73F, 0);
+        teleportAnswer(-1, 5, 152.12F, 15.73F);
+        teleport(-2, 5, 90.0F, 15.73F, 0);
+        answer(-2);
+        player.clientFlying(-55 * MS, true, 5, 70, 5, true, 152.12F, 15.69F, false);
+        player.serverTransaction(-50 * MS, 0, (short) -3, false);
+        answer(-3);
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_J));
+        assertEquals(0, player.unansweredTeleports());
+    }
+
+    @Test
     void relativeAxesAreNotJudged() {
         teleport(-1, 5, 0.0F, 0.0F, PlayerContext.RELATIVE_YAW | PlayerContext.RELATIVE_PITCH);
         teleportAnswer(-1, 5, 33.0F, 12.0F);

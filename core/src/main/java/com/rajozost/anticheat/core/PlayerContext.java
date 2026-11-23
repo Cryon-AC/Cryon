@@ -167,6 +167,11 @@ public final class PlayerContext implements ConnectionEvents {
     private int teleportCount;
 
     private long unansweredTeleports;
+    /** A C06 at the first pending teleport's position, in another rotation, from where the client already stood. */
+    private boolean teleportAnswerDeferred;
+    private long deferredAnswerNanos;
+    private float deferredAnswerYaw;
+    private float deferredAnswerPitch;
     /** Position of the last teleport answer (the server's own position, where the client stood after it). */
     private double teleportAnswerX;
     private double teleportAnswerY;
@@ -655,7 +660,24 @@ public final class PlayerContext implements ConnectionEvents {
             // processing the transaction written before the teleport; the one written after it is answered later.
             if (latency.ackedSequence() >= teleportSeqs[0]
                     && x == teleportX[0] && y == teleportY[0] && z == teleportZ[0]) {
-                teleportAnswer = true;
+                if (self.hasPosition() && self.x() == x && self.y() == y && self.z() == z
+                        && !teleportRotationMatches(yaw, pitch)) {
+                    // The client already stood at the teleport position: a tick with no movement and no ground
+                    // (the first tick after its chunk loads at join) sends this same C06 in its current rotation,
+                    // between the frame that processed the transaction before the S08 and the frame that processes
+                    // the S08. The answer follows; judge this one only if none does before the next transaction.
+                    if (!teleportAnswerDeferred) {
+                        teleportAnswerDeferred = true;
+                        deferredAnswerNanos = nanos;
+                        deferredAnswerYaw = yaw;
+                        deferredAnswerPitch = pitch;
+                    }
+                } else {
+                    teleportAnswer = true;
+                }
+            }
+            if (teleportAnswer) {
+                teleportAnswerDeferred = false;
                 answerRotation(nanos, yaw, pitch);
                 if (teleportRepeats[0] > 0) {
                     teleportRepeats[0]--;
@@ -945,7 +967,13 @@ public final class PlayerContext implements ConnectionEvents {
             // A transaction written after a teleport is answered after the teleport answer (TCP keeps the order).
             // If that answer never matched, the client did not answer as vanilla does; stop waiting for it.
             while (teleportCount > 0 && latency.ackedSequence() > teleportSeqs[0]) {
-                unansweredTeleports += 1 + teleportRepeats[0];
+                if (teleportAnswerDeferred) {
+                    // No answer in the teleport's rotation followed: that C06 was the answer, in the client's own.
+                    answerRotation(deferredAnswerNanos, deferredAnswerYaw, deferredAnswerPitch);
+                    unansweredTeleports += teleportRepeats[0];
+                } else {
+                    unansweredTeleports += 1 + teleportRepeats[0];
+                }
                 removeFirstTeleport();
             }
         } else {
@@ -1421,6 +1449,7 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     private void removeFirstTeleport() {
+        teleportAnswerDeferred = false;
         System.arraycopy(teleportSeqs, 1, teleportSeqs, 0, teleportCount - 1);
         System.arraycopy(teleportX, 1, teleportX, 0, teleportCount - 1);
         System.arraycopy(teleportY, 1, teleportY, 0, teleportCount - 1);
@@ -1465,6 +1494,18 @@ public final class PlayerContext implements ConnectionEvents {
         teleportRotations[index] = n + 1;
     }
 
+    /** True if the first pending teleport cannot be judged by rotation, or this rotation is one it set. */
+    private boolean teleportRotationMatches(float yaw, float pitch) {
+        int n = teleportRotations[0];
+        int flags = teleportRotationFlags[0];
+        boolean matched = n <= 0 || flags == (RELATIVE_YAW | RELATIVE_PITCH);
+        for (int i = 0; i < n && !matched; i++) {
+            matched = ((flags & RELATIVE_YAW) != 0 || teleportYaws[i] == yaw)
+                    && ((flags & RELATIVE_PITCH) != 0 || teleportPitches[i] == pitch);
+        }
+        return matched;
+    }
+
     /** The first pending teleport is answered with this rotation: tells the listeners whether it is one it set. */
     private void answerRotation(long nanos, float yaw, float pitch) {
         if (teleportAnswerListeners.isEmpty()) {
@@ -1473,11 +1514,7 @@ public final class PlayerContext implements ConnectionEvents {
         int n = teleportRotations[0];
         int flags = teleportRotationFlags[0];
         boolean judged = n > 0 && flags != (RELATIVE_YAW | RELATIVE_PITCH);
-        boolean matched = !judged;
-        for (int i = 0; i < n && !matched; i++) {
-            matched = ((flags & RELATIVE_YAW) != 0 || teleportYaws[i] == yaw)
-                    && ((flags & RELATIVE_PITCH) != 0 || teleportPitches[i] == pitch);
-        }
+        boolean matched = teleportRotationMatches(yaw, pitch);
         float expectedYaw = n > 0 ? teleportYaws[0] : Float.NaN;
         float expectedPitch = n > 0 ? teleportPitches[0] : Float.NaN;
         for (TeleportAnswerListener listener : teleportAnswerListeners) {

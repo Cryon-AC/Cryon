@@ -163,6 +163,13 @@ answers with its own yaw and pitch, so the answer differs from the server's to t
   is not judged: the client's rotation at that moment is not known to the bit.
 - Repeated `S08`s to one position before an answer (a plugin setting back in a burst) are merged; their answers may
   carry any of up to 4 distinct rotations, and more than 4 or mixed relative flags leave the teleport unjudged.
+- Teleport to where the client already stands (2026-11-23): a `C06` at the teleport position with another rotation,
+  sent from the client's last reported position, is held back. With no movement and no ground (the first tick after
+  the chunk loads at join, or hovering) a tick's `C06` is identical in position and flag to an answer, and the client
+  can send it in the frame that processed the transaction before the `S08` but not yet the `S08` itself. The real
+  answer then follows; only if no answer with the server's rotation comes before the next transaction's answer is the
+  held-back `C06` judged as the answer (the client answers at once, TCP keeps the order). Found live: the owner at join
+  after a server start, "answered a teleport to yaw 152.12 pitch 15.73 with yaw 152.12 pitch 15.69" at 98 ms.
 - Exact, margin 0. Each failure adds 2 (threshold 2.5): the second within a few judged teleports is confirmed.
   Alerts only, ban-vl 0.
 
