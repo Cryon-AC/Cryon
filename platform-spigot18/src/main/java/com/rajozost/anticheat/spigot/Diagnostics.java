@@ -223,7 +223,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
 
     private static final String USAGE = "/ac info|debug|trace <player>, /ac lookup <player> [entries], "
             + "/ac profile <player>, /ac margins [reset], /ac checks, "
-            + "/ac replays [player|gem <nr>], "
+            + "/ac replays [player|gem <nr>], /ac test [on|off|list [spiller]|zip|ryd], "
             + "/ac toggle <check>, /ac alerts, /ac reload, /ac version, /ac or /ac menu, /ac preset ClaudeConfig, "
             + "/ac banwave [run|cancel <spiller>|add <spiller> [grund]|clear|on|off], /ac discord [test|on|off], "
             + "/ac perf [reset|detail [sekunder]], /ac net [spiller]";
@@ -399,6 +399,9 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             case "replay":
                 replays(sender, args);
                 return true;
+            case "test":
+                test(sender, args);
+                return true;
             case "preset":
                 if (args.length < 2 || !args[1].equalsIgnoreCase(ClaudeConfig.NAME)) {
                     sender.sendMessage(ChatColor.GRAY + "/ac preset " + ClaudeConfig.NAME);
@@ -491,6 +494,9 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("perf")) {
             return startingWith(args[1], java.util.Arrays.asList("reset", "detail"));
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("test")) {
+            return startingWith(args[1], java.util.Arrays.asList("on", "off", "list", "zip", "ryd"));
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("discord")) {
             return startingWith(args[1], java.util.Arrays.asList("test", "on", "off"));
@@ -1516,9 +1522,15 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         }
         String player = args.length >= 2 ? args[1] : null;
         java.util.List<File> files = replays.list(player);
-        sender.sendMessage(ChatColor.GRAY + "Auto-replay " + (checks.replayEnabled() ? "til" : "fra") + ", "
+        listReplays(sender, files, "Auto-replay " + (checks.replayEnabled() ? "til" : "fra") + ", "
                 + files.size() + " gemt" + (player == null ? "" : " for " + player) + " i plugins/"
                 + plugin.getName() + "/replays (nyeste først):");
+        sender.sendMessage(ChatColor.DARK_GRAY + " /ac replays gem <nr> flytter en til replays/" + ReplayService.SAVED
+                + " (slettes aldrig automatisk). Filerne er almindelige traces.");
+    }
+
+    private static void listReplays(CommandSender sender, java.util.List<File> files, String title) {
+        sender.sendMessage(ChatColor.GRAY + title);
         SimpleDateFormat time = new SimpleDateFormat("dd-MM HH:mm");
         for (int i = 0; i < files.size() && i < LOOKUP_DEFAULT; i++) {
             File f = files.get(i);
@@ -1536,8 +1548,53 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         if (files.size() > LOOKUP_DEFAULT) {
             sender.sendMessage(ChatColor.DARK_GRAY + " ... og " + (files.size() - LOOKUP_DEFAULT) + " ældre");
         }
-        sender.sendMessage(ChatColor.DARK_GRAY + " /ac replays gem <nr> flytter en til replays/" + ReplayService.SAVED
-                + " (slettes aldrig automatisk). Filerne er almindelige traces.");
+    }
+
+    /**
+     * {@code /ac test [on|off]}: test mode (every flag of every player saves a replay to {@code replays/test/});
+     * {@code list [player]} the newest, {@code zip} packs them into one file, {@code ryd} deletes them.
+     */
+    private void test(CommandSender sender, String[] args) {
+        String sub = args.length >= 2 ? args[1].toLowerCase(Locale.ROOT) : "";
+        String folder = "plugins/" + plugin.getName() + "/replays/" + ReplayService.TEST;
+        switch (sub) {
+            case "on":
+            case "til":
+            case "off":
+            case "fra":
+                boolean on = sub.equals("on") || sub.equals("til");
+                checks.setTestMode(on, sender.getName());
+                sender.sendMessage(ChatColor.GRAY + "Testtilstand " + (on ? ChatColor.GREEN + "til" : ChatColor.RED
+                        + "fra") + ChatColor.GRAY + (on ? ": hvert flag fra hver spiller (også ubekræftede) gemmer "
+                        + checks.replaySettings().beforeSeconds + " s før og " + checks.replaySettings().afterSeconds
+                        + " s efter i " + folder + "." : "."));
+                return;
+            case "list":
+            case "liste":
+                listReplays(sender, replays.listTests(args.length >= 3 ? args[2] : null),
+                        "Test-replays i " + folder + " (nyeste først):");
+                return;
+            case "zip":
+                sender.sendMessage(ChatColor.GRAY + "Pakker test-replays ...");
+                replays.zipTests(zip -> sender.sendMessage(zip == null
+                        ? ChatColor.RED + "Ingen test-replays at pakke (eller zip fejlede, se konsollen)."
+                        : ChatColor.GRAY + "Klar: " + ChatColor.WHITE + "plugins/" + plugin.getName() + "/replays/"
+                        + zip.getName() + ChatColor.GRAY + " (" + (zip.length() + 1023) / 1024 + " KB). Send den til"
+                        + " Claude."));
+                return;
+            case "ryd":
+            case "clear":
+                replays.clearTests(n -> sender.sendMessage(ChatColor.GRAY + "Slettede " + n + " test-replays."));
+                return;
+            default:
+                ReplaySettings s = checks.replaySettings();
+                int count = replays.listTests(null).size();
+                sender.sendMessage(ChatColor.GRAY + "Testtilstand " + (s.testMode ? ChatColor.GREEN + "til"
+                        : ChatColor.RED + "fra") + ChatColor.GRAY + ", " + count + " test-replays i " + folder
+                        + " (cooldown " + s.testCooldownSeconds + " s pr. spiller, højst " + s.testMaxFiles + ").");
+                sender.sendMessage(ChatColor.DARK_GRAY + " /ac test on|off, /ac test list [spiller], /ac test zip,"
+                        + " /ac test ryd");
+        }
     }
 
     private void toggleTrace(CommandSender sender, Session session) {

@@ -1724,6 +1724,11 @@ replay:
   max-age-days: 14
   # Memory bound of one player's rolling buffer; when full, the window before a flag gets shorter instead.
   max-kb-per-player: 512
+  # Test mode (/ac test on): every flag of every player, also unconfirmed and at any rating, saves a replay to
+  # replays/test/, for false-positive hunts with many legit players. Blocks are sampled for every player (max 32).
+  test-mode: false
+  test-cooldown-seconds: 5
+  test-max-files: 1000
 
 anti-esp:
   # Rewrites what each client is told about OTHER players (never mobs, never the player itself), so ESP, Nametags

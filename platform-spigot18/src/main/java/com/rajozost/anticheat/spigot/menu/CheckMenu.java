@@ -699,10 +699,14 @@ public final class CheckMenu implements Listener {
                         + " Spillere kan mærke et lille hop.",
                 "Klik for at slå " + (probe ? "fra" : "til"), stat("Status", onOff(probe))), probe));
         boolean replay = checks.replayEnabled();
+        boolean testMode = checks.testMode();
         inv.setItem(SETTINGS_REPLAY, glow(button(Material.PAINTING, 0, "Auto-replay ved flag",
                 "Når nogen bekræftet flagger, gemmes tiden før og efter som en trace i replays/. Se dem med"
-                        + " /ac replays.",
-                "Klik for at slå " + (replay ? "fra" : "til"), stat("Status", onOff(replay))), replay));
+                        + " /ac replays. Testtilstand: hvert flag fra hver spiller (også ubekræftede) gemmes i"
+                        + " replays/test/ (/ac test).",
+                null, stat("Status", onOff(replay)), stat("Testtilstand", onOff(testMode)), "",
+                bullet("Klik: slå " + (replay ? "fra" : "til")),
+                bullet("Højreklik: testtilstand " + (testMode ? "fra" : "til"))), replay || testMode));
         boolean cpsCap = checks.cpsCap();
         int cps = checks.cpsCapLimit();
         inv.setItem(SETTINGS_CPS_CAP, glow(button(Material.FEATHER, 0, "CPS-grænse", "Slag over " + cps
@@ -1130,9 +1134,15 @@ public final class CheckMenu implements Listener {
                 player.sendMessage(prefix() + "Velocity-probe " + onOff(probe));
                 break;
             case SETTINGS_REPLAY:
-                boolean rec = !checks.replayEnabled();
-                checks.setReplayEnabled(rec, player.getName());
-                player.sendMessage(prefix() + "Auto-replay ved flag " + onOff(rec));
+                if (click.isRightClick()) {
+                    boolean test = !checks.testMode();
+                    checks.setTestMode(test, player.getName());
+                    player.sendMessage(prefix() + "Testtilstand (replay af hvert flag) " + onOff(test));
+                } else {
+                    boolean rec = !checks.replayEnabled();
+                    checks.setReplayEnabled(rec, player.getName());
+                    player.sendMessage(prefix() + "Auto-replay ved flag " + onOff(rec));
+                }
                 break;
             case SETTINGS_CANCEL_LAGGED_HITS:
                 boolean lagged = !checks.cancelLaggedHits();

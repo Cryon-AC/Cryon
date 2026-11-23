@@ -37,9 +37,13 @@ import java.util.concurrent.TimeUnit;
 final class ReplayService {
 
     static final String SAVED = "gemt";
+    /** Test mode replays (every flag, see {@link ReplaySettings#testMode}). */
+    static final String TEST = "test";
     /** Blocks are sampled for a player this long after any flag (most confirmed flags follow unconfirmed ones). */
     private static final long WARM_NANOS = TimeUnit.SECONDS.toNanos(30L);
     private static final int MAX_BLOCK_PLAYERS = 16;
+    /** Test mode samples blocks for every player (any flag may come without a warning), at most this many. */
+    private static final int MAX_TEST_BLOCK_PLAYERS = 32;
     private static final int SEGMENTS = ReplayRecorder.SEGMENTS;
 
     private final Plugin plugin;
@@ -103,11 +107,14 @@ final class ReplayService {
 
     private void attachLater(Session session) {
         ChannelHelper.runInEventLoop(session.user().getChannel(), () -> {
-            boolean on = checks.replaySettings().enabled;
+            ReplaySettings s = checks.replaySettings();
+            boolean on = s.recording();
             ReplayRecorder current = session.replay();
             if (on && current == null) {
                 session.setReplay(recorder(session));
-            } else if (!on && current != null) {
+            } else if (on) {
+                current.setCooldown(TimeUnit.SECONDS.toNanos(s.activeCooldownSeconds()), System.nanoTime());
+            } else if (current != null) {
                 current.close(System.nanoTime());
                 session.setReplay(null);
             }
@@ -116,7 +123,7 @@ final class ReplayService {
 
     /** New session, before its first play packet (same network thread). */
     private void attach(Session session) {
-        if (checks.replaySettings().enabled) {
+        if (checks.replaySettings().recording()) {
             session.setReplay(recorder(session));
         }
     }
@@ -134,15 +141,18 @@ final class ReplayService {
         long segment = TimeUnit.SECONDS.toNanos(s.beforeSeconds) / (SEGMENTS - 1);
         String name = session.context().name();
         return new ReplayRecorder(session.context(), c -> save(name, c), segment,
-                TimeUnit.SECONDS.toNanos(s.afterSeconds), TimeUnit.SECONDS.toNanos(s.cooldownSeconds),
+                TimeUnit.SECONDS.toNanos(s.afterSeconds), TimeUnit.SECONDS.toNanos(s.activeCooldownSeconds()),
                 s.maxKbPerPlayer * 1024 / SEGMENTS);
     }
 
-    /** Any thread, after the violation was rated. Allocates only when it starts or extends a capture. */
+    /**
+     * Any thread, after the violation was rated. Allocates only when it starts or extends a capture. In test mode every
+     * flag counts; otherwise only confirmed flags of players rated at least {@code min-rating}.
+     */
     void onViolation(Session session, Violation v, int percent, long now) {
         ReplaySettings s = checks.replaySettings();
         ReplayRecorder r = session.replay();
-        if (!s.enabled || r == null || !v.confirmed || percent < s.minRating) {
+        if (r == null || !s.testMode && (!s.enabled || !v.confirmed || percent < s.minRating)) {
             return;
         }
         String what = v.check.id();
@@ -163,25 +173,28 @@ final class ReplayService {
                 }
             }
         }
-        if (!checks.replaySettings().enabled) {
+        ReplaySettings settings = checks.replaySettings();
+        if (!settings.recording()) {
             blocks.clear();
             return;
         }
+        boolean test = settings.testMode;
+        int maxPlayers = test ? MAX_TEST_BLOCK_PLAYERS : MAX_BLOCK_PLAYERS;
         long now = System.nanoTime();
         int sampled = 0;
         Iterator<Map.Entry<UUID, TraceBlocks>> it = blocks.entrySet().iterator();
         while (it.hasNext()) {
             Session s = sessions.get(it.next().getKey());
-            if (s == null || s.replay() == null || !warm(s, now)) {
+            if (s == null || s.replay() == null || !warm(s, now, test)) {
                 it.remove();
             }
         }
         for (Session s : sessions.all()) {
             ReplayRecorder r = s.replay();
-            if (r == null || !warm(s, now)) {
+            if (r == null || !warm(s, now, test)) {
                 continue;
             }
-            if (sampled++ >= MAX_BLOCK_PLAYERS) {
+            if (sampled++ >= maxPlayers) {
                 break;
             }
             UUID id = s.context().uuid();
@@ -216,17 +229,20 @@ final class ReplayService {
         }
     }
 
-    private static boolean warm(Session s, long now) {
+    private static boolean warm(Session s, long now, boolean test) {
         ReplayRecorder r = s.replay();
-        return r != null && (r.capturing() || now - s.lastFlagNanos() < WARM_NANOS);
+        return r != null && (test || r.capturing() || now - s.lastFlagNanos() < WARM_NANOS);
     }
 
     /** Network thread: a capture is done; the file is written on the background thread. */
     private void save(String player, ReplayRecorder.Capture c) {
-        writer.execute(() -> write(player, c));
+        // The mode when the capture ends decides the folder (a flag in test mode never lands among real replays).
+        boolean test = checks.replaySettings().testMode;
+        writer.execute(() -> write(player, c, test));
     }
 
-    private void write(String player, ReplayRecorder.Capture c) {
+    private void write(String player, ReplayRecorder.Capture c, boolean test) {
+        File dir = test ? testDir() : this.dir;
         if (!dir.isDirectory() && !dir.mkdirs()) {
             plugin.getLogger().warning("Auto-replay: cannot create " + dir);
             return;
@@ -248,9 +264,10 @@ final class ReplayService {
         }
         prune();
         String line = ChatColor.DARK_GRAY + "[" + ChatColor.RED + "AC" + ChatColor.DARK_GRAY + "] " + ChatColor.GRAY
-                + "Replay #" + number + " gemt: " + ChatColor.WHITE + player + ChatColor.GRAY + " (" + c.label + ", "
+                + (test ? ChatColor.AQUA + "Test-replay #" : "Replay #") + number + ChatColor.GRAY + " gemt: "
+                + ChatColor.WHITE + player + ChatColor.GRAY + " (" + c.label + ", "
                 + Math.round(c.beforeNanos / 1e9) + " s før + " + Math.round(c.afterNanos / 1e9) + " s efter, "
-                + (c.trace.length + 1023) / 1024 + " KB) " + ChatColor.DARK_GRAY + "/ac replays";
+                + (c.trace.length + 1023) / 1024 + " KB) " + ChatColor.DARK_GRAY + (test ? "/ac test" : "/ac replays");
         plugin.getLogger().info("Auto-replay saved: " + file.getName());
         if (plugin.isEnabled()) {
             Bukkit.getScheduler().runTask(plugin, () -> {
@@ -263,18 +280,23 @@ final class ReplayService {
         }
     }
 
-    /** Background thread: deletes replays beyond {@code max-files} or older than {@code max-age-days}. */
+    /** Background thread: deletes replays beyond {@code max-files} (test: {@code test-max-files}) or too old. */
     private void prune() {
         ReplaySettings s = checks.replaySettings();
+        prune(dir, s.maxFiles, s.maxAgeDays);
+        prune(testDir(), s.testMaxFiles, s.maxAgeDays);
+    }
+
+    private void prune(File dir, int maxFiles, int maxAgeDays) {
         File[] files = dir.listFiles((d, n) -> n.endsWith(".actrace"));
         if (files == null) {
             return;
         }
-        long cutoff = s.maxAgeDays <= 0 ? Long.MIN_VALUE
-                : System.currentTimeMillis() - TimeUnit.DAYS.toMillis(s.maxAgeDays);
+        long cutoff = maxAgeDays <= 0 ? Long.MIN_VALUE
+                : System.currentTimeMillis() - TimeUnit.DAYS.toMillis(maxAgeDays);
         Arrays.sort(files, Comparator.comparingLong(File::lastModified).reversed());
         for (int i = 0; i < files.length; i++) {
-            if ((i >= s.maxFiles || files[i].lastModified() < cutoff) && !files[i].delete()) {
+            if ((i >= maxFiles || files[i].lastModified() < cutoff) && !files[i].delete()) {
                 plugin.getLogger().warning("Auto-replay: cannot delete " + files[i].getName());
             }
         }
@@ -282,7 +304,7 @@ final class ReplayService {
 
     private int highestNumber() {
         int max = 0;
-        for (File d : new File[]{dir, new File(dir, SAVED)}) {
+        for (File d : new File[]{dir, new File(dir, SAVED), testDir()}) {
             String[] names = d.list();
             if (names == null) {
                 continue;
@@ -310,10 +332,23 @@ final class ReplayService {
         return dir;
     }
 
+    File testDir() {
+        return new File(dir, TEST);
+    }
+
     /** Saved replays, newest first; {@code player} filters by name (null = all). Command thread (small folder). */
     List<File> list(String player) {
+        return list(player, new File[]{dir, new File(dir, SAVED)});
+    }
+
+    /** Test mode replays, newest first. */
+    List<File> listTests(String player) {
+        return list(player, new File[]{testDir()});
+    }
+
+    private static List<File> list(String player, File[] dirs) {
         List<File> out = new ArrayList<>();
-        for (File d : new File[]{dir, new File(dir, SAVED)}) {
+        for (File d : dirs) {
             File[] files = d.listFiles((x, n) -> n.endsWith(".actrace") && number(n) >= 0);
             if (files == null) {
                 continue;
@@ -330,9 +365,12 @@ final class ReplayService {
         return out;
     }
 
-    /** Moves replay {@code number} to {@code replays/gemt/}, where retention never deletes it. */
+    /** Moves replay {@code number} (also a test replay) to {@code replays/gemt/}, where retention never deletes it. */
     File keep(int number) throws IOException {
         File[] files = dir.listFiles((x, n) -> n.endsWith(".actrace") && number(n) == number);
+        if (files == null || files.length == 0) {
+            files = testDir().listFiles((x, n) -> n.endsWith(".actrace") && number(n) == number);
+        }
         if (files == null || files.length == 0) {
             return null;
         }
@@ -343,5 +381,65 @@ final class ReplayService {
         File to = new File(target, files[0].getName());
         Files.move(files[0].toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING);
         return to;
+    }
+
+    /**
+     * Background thread: packs every test replay into {@code replays/test-<time>.zip} (one file to send), then
+     * {@code done} gets the zip or null (nothing to pack / failed) on the main thread.
+     */
+    void zipTests(java.util.function.Consumer<File> done) {
+        writer.execute(() -> {
+            File[] files = testDir().listFiles((x, n) -> n.endsWith(".actrace"));
+            File zip = null;
+            if (files != null && files.length > 0) {
+                Arrays.sort(files, Comparator.comparingInt((File f) -> number(f.getName())));
+                String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss").format(new Date());
+                File out = new File(dir, "test-" + stamp + ".zip");
+                File tmp = new File(dir, out.getName() + ".tmp");
+                try (java.util.zip.ZipOutputStream z = new java.util.zip.ZipOutputStream(
+                        new java.io.BufferedOutputStream(new java.io.FileOutputStream(tmp)))) {
+                    for (File f : files) {
+                        z.putNextEntry(new java.util.zip.ZipEntry(f.getName()));
+                        Files.copy(f.toPath(), z);
+                        z.closeEntry();
+                    }
+                } catch (IOException e) {
+                    plugin.getLogger().warning("Test mode: zip failed: " + e);
+                    tmp.delete();
+                    out = null;
+                }
+                if (out != null) {
+                    try {
+                        Files.move(tmp.toPath(), out.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                        zip = out;
+                    } catch (IOException e) {
+                        plugin.getLogger().warning("Test mode: zip failed: " + e);
+                    }
+                }
+            }
+            File result = zip;
+            if (plugin.isEnabled()) {
+                Bukkit.getScheduler().runTask(plugin, () -> done.accept(result));
+            }
+        });
+    }
+
+    /** Background thread: deletes every test replay; {@code done} gets the count on the main thread. */
+    void clearTests(java.util.function.IntConsumer done) {
+        writer.execute(() -> {
+            File[] files = testDir().listFiles((x, n) -> n.endsWith(".actrace"));
+            int deleted = 0;
+            if (files != null) {
+                for (File f : files) {
+                    if (f.delete()) {
+                        deleted++;
+                    }
+                }
+            }
+            int n = deleted;
+            if (plugin.isEnabled()) {
+                Bukkit.getScheduler().runTask(plugin, () -> done.accept(n));
+            }
+        });
     }
 }

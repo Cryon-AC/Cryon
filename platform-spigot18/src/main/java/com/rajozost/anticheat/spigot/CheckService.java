@@ -694,6 +694,22 @@ public final class CheckService implements ViolationSink {
         }
     }
 
+    public boolean testMode() {
+        return replaySettings.testMode;
+    }
+
+    /** Test mode: every flag of every player saves a replay to {@code replays/test/}. Stored in config.yml. */
+    public void setTestMode(boolean value, String actor) {
+        plugin.getConfig().set("replay.test-mode", value);
+        save();
+        replaySettings = replaySettings.withTestMode(value);
+        plugin.getLogger().info(actor + " set test mode " + (value ? "on" : "off"));
+        ReplayService r = replays;
+        if (r != null) {
+            r.settingsChanged();
+        }
+    }
+
     void setReplays(ReplayService replays) {
         this.replays = replays;
     }

@@ -79,7 +79,7 @@ public final class ReplayRecorder implements ConnectionEvents {
     private final Output output;
     private final long segmentNanos;
     private final long afterNanos;
-    private final long cooldownNanos;
+    private volatile long cooldownNanos;
     private final int maxSegmentBytes;
     private final Segment[] ring = new Segment[SEGMENTS];
     private int current = -1;
@@ -122,6 +122,17 @@ public final class ReplayRecorder implements ConnectionEvents {
         this.maxSegmentBytes = Math.max(4096, maxSegmentBytes);
         for (int i = 0; i < SEGMENTS; i++) {
             ring[i] = new Segment();
+        }
+    }
+
+    /**
+     * Network thread: the cooldown after a capture (test mode switches it without a new buffer); a running cooldown
+     * longer than the new one ends now.
+     */
+    public void setCooldown(long cooldown, long nanos) {
+        cooldownNanos = Math.max(0L, cooldown);
+        if (cooldownSet && cooldownUntil - nanos > cooldownNanos) {
+            cooldownSet = false;
         }
     }
 

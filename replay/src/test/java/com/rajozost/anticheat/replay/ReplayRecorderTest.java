@@ -105,4 +105,36 @@ class ReplayRecorderTest {
         // Still parses.
         new TraceReader(new ByteArrayInputStream(out.get(0).trace)).replay(new PlayerContext(uuid, "r"));
     }
+
+    @Test
+    void shorterCooldownEndsTheRunningOne() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        PlayerContext live = new PlayerContext(uuid, "live");
+        List<ReplayRecorder.Capture> out = new ArrayList<>();
+        ReplayRecorder recorder = new ReplayRecorder(live, out::add, 2 * SECOND, SECOND, 3600 * SECOND, 1 << 16);
+        long[] first = {0};
+        boolean[] switched = {false};
+        live.addTickListener((p, nanos) -> {
+            if (first[0] == 0) {
+                first[0] = nanos;
+            }
+            if (out.size() == 1 && !switched[0]) {
+                // Test mode turned on: the hour-long cooldown gives way to 2 s.
+                assertTrue(recorder.busy(nanos));
+                recorder.setCooldown(2 * SECOND, nanos);
+                switched[0] = true;
+            }
+            if (nanos - first[0] > 6 * SECOND) {
+                recorder.trigger(nanos, "TimerA");
+            }
+        });
+        try (InputStream in = getClass().getResourceAsStream("/corpus/reach-vape-4.0.actrace")) {
+            new TraceReader(in).replay(new ConnectionEventsTee(recorder, live));
+        }
+        assertTrue(switched[0]);
+        assertTrue(out.size() >= 3, "captures " + out.size());
+        for (ReplayRecorder.Capture c : out) {
+            new TraceReader(new ByteArrayInputStream(c.trace)).replay(new PlayerContext(uuid, "r"));
+        }
+    }
 }
