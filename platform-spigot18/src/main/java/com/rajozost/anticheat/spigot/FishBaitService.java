@@ -196,7 +196,6 @@ final class FishBaitService implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onQuit(PlayerQuitEvent event) {
         nextBait.remove(event.getPlayer().getUniqueId());
-        visibility.remove(event.getPlayer().getUniqueId());
         Armed forced = armed.remove(event.getPlayer().getUniqueId());
         if (forced != null) {
             tell(forced.staff, event.getPlayer().getName(), "logget ud, før lokkemaddet blev sendt");
@@ -214,7 +213,6 @@ final class FishBaitService implements Listener {
     /** As {@link #force}, a pulse held for {@code ticks} server ticks (1 to {@value #MAX_PULSE_TICKS}). */
     String force(Player target, Session session, CommandSender staff, Variant variant, double pulse, int ticks) {
         levels.remove(target.getUniqueId());
-        visibility.remove(target.getUniqueId());
         if (ticks > 1) {
             pulseTicks.put(target.getUniqueId(), ticks);
         } else {
@@ -274,7 +272,6 @@ final class FishBaitService implements Listener {
      * client's AutoFish reels in on.
      */
     String forceLevels(Player target, Session session, CommandSender staff) {
-        visibility.remove(target.getUniqueId());
         pulseTicks.remove(target.getUniqueId());
         Levels l = new Levels(staff, LEVELS, LEVEL_PULSES, LEVEL_TICKS);
         levels.put(target.getUniqueId(), l);
@@ -287,7 +284,6 @@ final class FishBaitService implements Listener {
      * and stops at the first one taken: the smallest one-tick dip the client's AutoFish reels in on.
      */
     String forcePulses(Player target, Session session, CommandSender staff) {
-        visibility.remove(target.getUniqueId());
         pulseTicks.remove(target.getUniqueId());
         Variant[] steps = new Variant[PULSE_STEPS.length];
         java.util.Arrays.fill(steps, Variant.PULSE);
@@ -295,163 +291,6 @@ final class FishBaitService implements Listener {
         levels.put(target.getUniqueId(), l);
         String plan = send(target, session, staff, Variant.PULSE, PULSE_STEPS[0]);
         return "pulse-trappe startet (" + PULSE_STEPS.length + " størrelser, mindst først): " + plan;
-    }
-
-    /**
-     * The steps of the visibility test ({@code /ac probe <player> autofish synlig}): {size, server ticks held}, ever
-     * stronger. The weakest Vape V4 takes is 0.05 for one tick.
-     */
-    static final double[][] VISIBILITY_STEPS = {{0.03D, 1}, {0.04D, 1}, {0.05D, 1}, {0.06D, 1}, {0.08D, 1}, {0.10D, 1},
-            {0.06D, 2}, {0.08D, 2}, {0.12D, 1}, {0.08D, 3}};
-    /** Ticks between two visibility steps; the step is announced {@value #VISIBILITY_WARN_TICKS} ticks before. */
-    private static final long VISIBILITY_EVERY_TICKS = 80L;
-    private static final long VISIBILITY_WARN_TICKS = 30L;
-    /** A visibility step waits at most this often for the hook to rest in water before the test stops. */
-    private static final int VISIBILITY_WAITS = 15;
-
-    /** A running visibility test: the staff member and the step reached. Main thread. */
-    private static final class Visibility {
-        final CommandSender staff;
-        int step;
-        int waits;
-
-        Visibility(CommandSender staff) {
-            this.staff = staff;
-        }
-    }
-
-    private final Map<UUID, Visibility> visibility = new ConcurrentHashMap<>();
-
-    /**
-     * Main thread: {@code /ac probe <player> autofish synlig}. Dips the player's resting hook ever more (no bait, nothing
-     * judged), one step every 4 s, until the staff member clicks "[Jeg så det]" ({@code ... autofish saw}): the last step
-     * before it is the strongest dip nobody notices. Meant for a staff member watching their own hook, legit.
-     */
-    String forceVisibility(Player target, Session session, CommandSender staff) {
-        if (session.user() == null) {
-            return "kun native 1.8-klienter kan testes";
-        }
-        Visibility v = new Visibility(staff);
-        visibility.put(target.getUniqueId(), v);
-        Bukkit.getScheduler().runTaskLater(plugin, () -> visibilityStep(target.getUniqueId(), v), 20L);
-        return "synlighedstest startet: " + VISIBILITY_STEPS.length + " dyk, svagest først, ét hvert "
-                + VISIBILITY_EVERY_TICKS / 20 + ". s. Kast, lad krogen ligge stille, se på proppen og klik [Jeg så det], "
-                + "så snart du ser den bevæge sig.";
-    }
-
-    /** Main thread: {@code ... autofish saw}. Ends the visibility test and names the last invisible step. */
-    String sawVisibility(Player target) {
-        Visibility v = visibility.remove(target.getUniqueId());
-        if (v == null) {
-            return "ingen synlighedstest kører på " + target.getName();
-        }
-        int seen = v.step - 1; // the step last sent
-        if (seen < 0) {
-            return "stoppet, før første dyk blev sendt";
-        }
-        String out = "set på trin " + (seen + 1) + " (" + step(seen) + ")";
-        return seen == 0 ? out + "; selv det svageste dyk kunne ses"
-                : out + "; usynligt op til trin " + seen + " (" + step(seen - 1) + ")";
-    }
-
-    private static String step(int i) {
-        int ticks = (int) VISIBILITY_STEPS[i][1];
-        return pulse(VISIBILITY_STEPS[i][0]) + " i " + ticks + " tick" + (ticks == 1 ? "" : "s");
-    }
-
-    /** Main thread: announces and sends the next visibility step once the hook rests. */
-    private void visibilityStep(UUID id, Visibility v) {
-        if (visibility.get(id) != v) {
-            return;
-        }
-        Player player = Bukkit.getPlayer(id);
-        Session session = sessions.get(id);
-        if (player == null || session == null || session.user() == null) {
-            visibility.remove(id);
-            return;
-        }
-        if (v.step >= VISIBILITY_STEPS.length) {
-            visibility.remove(id);
-            tell(v.staff, player.getName(), "synlighedstest færdig: intet af de " + VISIBILITY_STEPS.length
-                    + " dyk blev meldt synligt (op til " + step(VISIBILITY_STEPS.length - 1) + ")");
-            return;
-        }
-        Entity hook = session.fishHook();
-        if (!resting(player, hook)) {
-            if (++v.waits > VISIBILITY_WAITS) {
-                visibility.remove(id);
-                tell(v.staff, player.getName(), "synlighedstest stoppet: krogen lå ikke stille i vand med stangen i hånden");
-                return;
-            }
-            Bukkit.getScheduler().runTaskLater(plugin, () -> visibilityStep(id, v), 20L);
-            return;
-        }
-        v.waits = 0;
-        int i = v.step;
-        announce(v.staff, player.getName(), "trin " + (i + 1) + "/" + VISIBILITY_STEPS.length + ": dyk " + step(i)
-                + " om " + VISIBILITY_WARN_TICKS / 20.0 + " s", player.getName());
-        Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            if (visibility.get(id) != v) {
-                return;
-            }
-            Entity now = session.fishHook();
-            User user = session.user();
-            if (now != null && sameHook(now, hook) && now.isValid() && user != null) {
-                hold(user, now.getEntityId(), VISIBILITY_STEPS[i][0], (int) VISIBILITY_STEPS[i][1]);
-            }
-            v.step = i + 1;
-            Bukkit.getScheduler().runTaskLater(plugin, () -> visibilityStep(id, v),
-                    VISIBILITY_EVERY_TICKS - VISIBILITY_WARN_TICKS);
-        }, VISIBILITY_WARN_TICKS);
-    }
-
-    /** Main thread: the hook is the player's, rests in water and the rod is held. */
-    private static boolean resting(Player player, Entity hook) {
-        if (hook == null || !hook.isValid()) {
-            return false;
-        }
-        ItemStack held = player.getItemInHand();
-        if (held == null || held.getType() != Material.FISHING_ROD) {
-            return false;
-        }
-        Material in = hook.getLocation().getBlock().getType();
-        Vector v = hook.getVelocity();
-        return (in == Material.WATER || in == Material.STATIONARY_WATER) && v.getX() * v.getX() + v.getZ() * v.getZ()
-                <= RESTING_SQ;
-    }
-
-    /** Any thread: the hook's velocity -size now and each of the next ticks - 1 server ticks, then the nudge. */
-    private void hold(User user, int hookId, double size, int ticks) {
-        for (int t = 0; t <= ticks; t++) {
-            double y = t < ticks ? -size : NUDGE_Y;
-            Runnable send = () -> ChannelHelper.runInEventLoop(user.getChannel(), () -> {
-                user.writePacketSilently(new WrapperPlayServerEntityVelocity(hookId, new Vector3d(0.0D, y, 0.0D)));
-                user.flushPackets();
-            });
-            if (t == 0) {
-                send.run();
-            } else if (plugin.isEnabled()) {
-                Bukkit.getScheduler().runTaskLater(plugin, send, t);
-            }
-        }
-    }
-
-    /** Main thread: a step's line, with a clickable [Jeg så det] for a player staff member. */
-    private static void announce(CommandSender staff, String name, String text, String target) {
-        String line = org.bukkit.ChatColor.GRAY + "[AC] Synlighedstest på " + name + ": " + text + " ";
-        String command = "/ac probe " + target + " autofish saw";
-        if (staff instanceof Player) {
-            // Vanilla tellraw: the Bungee chat API is not on this compile classpath.
-            String json = "[\"\",{\"text\":\"" + json(line) + "\"},{\"text\":\"[Jeg så det]\",\"color\":\"green\","
-                    + "\"bold\":true,\"clickEvent\":{\"action\":\"run_command\",\"value\":\"" + json(command) + "\"}}]";
-            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "tellraw " + staff.getName() + " " + json);
-        } else {
-            staff.sendMessage(line + "(" + command + ")");
-        }
-    }
-
-    private static String json(String text) {
-        return text.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
     /** A pulse size as staff reads it: 0,04. */

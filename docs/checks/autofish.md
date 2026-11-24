@@ -134,9 +134,8 @@ bliver fanget hver gang; dykkets `S12` og rykket har begge x = z = 0, så Liquid
 før en spiller kan se det, så det automatiske lokkemad kan gå op i styrke inden for den grænse og fange klienter med en
 højere grænse end Vape.
 
-**Staff-test uden værdier (fra 2026-11-24).** To kommandoer dækker det hele:
+**Staff-test uden værdier (fra 2026-11-24).** Én kommando dækker det hele:
 - `/ac probe <spiller> autofish` (niveau-test): ni niveauer fra usynligt (`silent`, `move`), over stærkere ét- og
   to-ticks dyk, til et helt ægte bid. Svaret er det første niveau, klientens AutoFish bider på.
-- `/ac probe <dig> autofish synlig` (synlighedstest, legit på egen krog): dykker krogen stadig mere hvert 4. s (0,03 i ét
-  tick op til 0,08 i 3 ticks), hvert trin meldt 1,5 s før. Staff klikker **[Jeg så det]** (`... autofish saw`), så
-  svarer testen "usynligt op til trin N". Intet bliver dømt.
+Synlighedstesten (`... autofish synlig`) blev fjernet igen samme dag: the owner kunne ikke se nogen af dens dyk (op til 0,08
+i 3 ticks).

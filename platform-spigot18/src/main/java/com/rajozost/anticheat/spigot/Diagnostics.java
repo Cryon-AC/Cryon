@@ -143,15 +143,9 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
     private void probe(CommandSender sender, Player target, Session session, String[] args) {
         String kind = args.length >= 3 ? args[2].toLowerCase(Locale.ROOT) : "";
         if (!PROBES.contains(kind)) {
-            sender.sendMessage(ChatColor.GRAY + "/ac probe <spiller> autofish|killaura|velocity: autofish [levels|synlig|silent|move|"
+            sender.sendMessage(ChatColor.GRAY + "/ac probe <spiller> autofish|killaura|velocity: autofish [levels|silent|move|"
                     + "dip|splash|particles|real|pulse [størrelse [ticks]]] = falsk bid (silent og move er usynlige, de andre er test; pulse uden størrelse prøver 0,01-0,12; silent = pulse 0,06 + lydløs splash), killaura = falsk spiller bag ryggen i 3 ticks, velocity = lille hop"
                     + " (synligt, ~0,2 blok)");
-            return;
-        }
-        if (kind.equals("autofish") && args.length >= 4 && args[3].equalsIgnoreCase("saw")) {
-            // The [Jeg så det] button of the visibility test: no cooldown, it only ends the test.
-            sender.sendMessage(ChatColor.GRAY + "[AC] Synlighedstest på " + target.getName() + ": "
-                    + (fishBaits == null ? "ikke klar" : fishBaits.sawVisibility(target)));
             return;
         }
         String key = target.getUniqueId() + "/" + kind;
@@ -166,9 +160,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         if (kind.equals("autofish")) {
             // No variant: the level test (stops at the first level taken, the invisible ones come first).
             boolean levels = args.length < 4 || args[3].equalsIgnoreCase("levels");
-            boolean visible = args.length >= 4 && (args[3].equalsIgnoreCase("synlig")
-                    || args[3].equalsIgnoreCase("visibility"));
-            FishBaitService.Variant variant = levels || visible ? FishBaitService.Variant.SILENT : args.length >= 4
+            FishBaitService.Variant variant = levels ? FishBaitService.Variant.SILENT : args.length >= 4
                     ? FishBaitService.Variant.of(args[3]) : FishBaitService.Variant.SILENT;
             double pulse = -1.0D;
             if (variant == FishBaitService.Variant.PULSE && args.length >= 5) {
@@ -193,8 +185,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     + " (fx 0,03)" : ticks < 1 || ticks > FishBaitService.MAX_PULSE_TICKS
                     ? "pulse-ticks skal være 1-" + FishBaitService.MAX_PULSE_TICKS + " (fx pulse 0,06 2)" : null;
             if (problem == null) {
-                String plan = visible ? fishBaits.forceVisibility(target, session, sender)
-                        : levels ? fishBaits.forceLevels(target, session, sender)
+                String plan = levels ? fishBaits.forceLevels(target, session, sender)
                         : variant == FishBaitService.Variant.PULSE && pulse < 0.0D
                         ? fishBaits.forcePulses(target, session, sender)
                         : fishBaits.force(target, session, sender, variant, Math.max(pulse, 0.0D), ticks);
@@ -610,7 +601,6 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         if (args.length == 4 && args[0].equalsIgnoreCase("probe") && args[2].equalsIgnoreCase("autofish")) {
             List<String> variants = new ArrayList<>(FishBaitService.Variant.ids());
             variants.add(0, "levels");
-            variants.add(1, "synlig");
             return startingWith(args[3], variants);
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("discord")) {
