@@ -99,7 +99,8 @@ der rettes i samme flush (`silent`), ses ikke af et menneske, men Vape læser pa
 er `silent`, så AutoFishB fanger Vape V4.
 
 **Niveau-test (standard).** `/ac probe <spiller> autofish` (eller `... autofish levels`) prøver varianterne i rækkefølgen
-`silent`, `move`, `splash`, `particles`, `dip`, `real` med 2 s pause og stopper ved den første, der bliver taget.
+`silent`, `move`, `pulse 0,08`, `pulse 0,06 i 2 ticks`, `pulse 0,10`, `splash`, `particles`, `dip`, `real` (fra 2026-11-24
+aften; før kun seks niveauer uden pulse) med 2 s pause og stopper ved den første, der bliver taget.
 Svaret er "fanget på niveau N (variant, synligt/usynligt)", altså det svageste signal klientens AutoFish bider på. Et
 ugyldigt lokkemad (ægte bid, slot-skift) prøves igen op til 2 gange. En legit spiller kommer igennem alle seks niveauer;
 de fire sidste kan ses eller høres. Kun de usynlige niveauer (`silent`, `move`) tæller i AutoFishB. `/ac probe <spiller>
@@ -127,3 +128,15 @@ TAGET (0,08 to gange, 0 ticks). Vape hiver altså ind, når krogens lodrette far
 0,05 i ét tick var "næsten umuligt at spotte" (the owner, live). `silent` sender derfor nu splash med volumen 0 og et dyk på
 0,06 (lidt over grænsen), holdt i ét server-tick, og så 1/8000-rykket. Uden kapløb ser hvert klient-tick dykket, så Vape
 bliver fanget hver gang; dykkets `S12` og rykket har begge x = z = 0, så LiquidBounce legacy og FDPClient bider stadig.
+
+**Pulse over flere ticks (fra 2026-11-24).** `/ac probe <spiller> autofish pulse 0,08 2` holder dykket i 2 server-ticks
+(1-5): dykket sendes igen hvert tick, så kommer 1/8000-rykket. Bruges til at finde, hvor stort og langt et dyk kan være,
+før en spiller kan se det, så det automatiske lokkemad kan gå op i styrke inden for den grænse og fange klienter med en
+højere grænse end Vape.
+
+**Staff-test uden værdier (fra 2026-11-24).** To kommandoer dækker det hele:
+- `/ac probe <spiller> autofish` (niveau-test): ni niveauer fra usynligt (`silent`, `move`), over stærkere ét- og
+  to-ticks dyk, til et helt ægte bid. Svaret er det første niveau, klientens AutoFish bider på.
+- `/ac probe <dig> autofish synlig` (synlighedstest, legit på egen krog): dykker krogen stadig mere hvert 4. s (0,03 i ét
+  tick op til 0,08 i 3 ticks), hvert trin meldt 1,5 s før. Staff klikker **[Jeg så det]** (`... autofish saw`), så
+  svarer testen "usynligt op til trin N". Intet bliver dømt.
