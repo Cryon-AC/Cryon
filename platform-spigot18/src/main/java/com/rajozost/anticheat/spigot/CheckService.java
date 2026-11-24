@@ -253,7 +253,7 @@ public final class CheckService implements ViolationSink {
      * trace yet); KillAuraI is new (no triggerbot trace yet); BadPacketsK is new and exact (no post-event cheat trace yet); HorseJumpA and AutoRespawnA are new and
      * exact (no traces of them yet); KillAuraJ is new and exact (no trace holds entity right clicks yet); KillAuraK
      * (the bait) is new and off by default (no bait has been tested live); VelocityE is new (one jump-reset trace, no
-     * legit jump-reset trace yet); FastBowB is new and exact (no silent bow aimbot trace yet); HitSelectA is new (no HitSelect trace yet).
+     * legit jump-reset trace yet); FastBowB is new and exact (no silent bow aimbot trace yet); HitSelectA/B are new (no HitSelect trace yet).
      */
     /** Families whose alerts also show the player's usual ping from earlier sessions. */
     private static final Set<String> LAG_FAMILIES = new java.util.HashSet<>(java.util.Arrays.asList("Backtrack",
@@ -263,7 +263,7 @@ public final class CheckService implements ViolationSink {
             CheckType.SCAFFOLD_B, CheckType.SCAFFOLD_C, CheckType.BLINK_D, CheckType.BLINK_E, CheckType.BLINK_F, CheckType.BLINK_G, CheckType.FAKELAG_C,
             CheckType.KNOCKBACK_DISPLACE_C, CheckType.KILLAURA_E, CheckType.KILLAURA_F, CheckType.BADPACKETS_C, CheckType.BADPACKETS_D,
             CheckType.BADPACKETS_E, CheckType.PHASE_A, CheckType.PHASE_B, CheckType.AUTOFISH_A, CheckType.AUTOFISH_B, CheckType.BADPACKETS_F,
-            CheckType.SPEED_C, CheckType.WTAP_A, CheckType.BLOCKHIT_A, CheckType.HITSELECT_A, CheckType.PREDICTION_A,
+            CheckType.SPEED_C, CheckType.WTAP_A, CheckType.BLOCKHIT_A, CheckType.HITSELECT_A, CheckType.HITSELECT_B, CheckType.PREDICTION_A,
             CheckType.BADPACKETS_G, CheckType.BADPACKETS_H, CheckType.JUMP_A, CheckType.SPRINT_A, CheckType.SPRINT_B, CheckType.KILLAURA_H, CheckType.KILLAURA_I, CheckType.KILLAURA_J, CheckType.GROUNDSPOOF_A, CheckType.GROUNDSPOOF_B, CheckType.INVENTORY_WALK_B, CheckType.PINGSPOOF_C, CheckType.PINGSPOOF_D, CheckType.PINGSPOOF_E, CheckType.PINGSPOOF_F, CheckType.KILLAURA_K, CheckType.VELOCITY_E,
             CheckType.INTERACT_A, CheckType.INTERACT_B, CheckType.INTERACT_C, CheckType.INTERACT_D,
             CheckType.CLIENT_A, CheckType.CLIENT_B, CheckType.CLIENT_C, CheckType.CLIENT_D, CheckType.CLIENT_E, CheckType.CLIENT_F,
@@ -1206,6 +1206,8 @@ public final class CheckService implements ViolationSink {
         session.setHitSelectChecks(hitSelect);
         session.context().addFlagListener(hitSelect);
         session.context().addTickListener(hitSelect);
+        session.context().addMotionListener(hitSelect);
+        session.context().addItemUseListener(hitSelect);
     }
 
     // ---- violations (network threads) ------------------------------------------------------------------------------

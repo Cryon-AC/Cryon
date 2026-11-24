@@ -215,6 +215,9 @@ public final class CheckConfig {
      */
     public static final CheckSettings HITSELECT_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 18.0D);
 
+    /** HitSelectB: a fast reaction while 3 of the last 4 were fast adds 1, a slow one removes {@code decay}. */
+    public static final CheckSettings HITSELECT_B_SETTINGS = new CheckSettings(true, true, 2.5D, 1.0D, 0.0D);
+
     /** BlockHitA: one per episode, decay per tick (0.04 a second), the third within about 25 s confirmed. */
     /**
      * KillAuraF: a failure weighs 2, so a second snap within 10 judged turns is confirmed; margin narrows the 0.15 degree
@@ -387,6 +390,8 @@ public final class CheckConfig {
                 return WTAP_A_SETTINGS;
             case HITSELECT_A:
                 return HITSELECT_A_SETTINGS;
+            case HITSELECT_B:
+                return HITSELECT_B_SETTINGS;
             case BLOCKHIT_A:
                 return BLOCKHIT_A_SETTINGS;
             case KILLAURA_F:

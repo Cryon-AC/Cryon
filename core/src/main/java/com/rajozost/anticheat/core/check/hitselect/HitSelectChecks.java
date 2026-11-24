@@ -10,6 +10,7 @@ import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.geometry.Aabb;
 import com.rajozost.anticheat.geometry.Intersections;
 
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
@@ -32,8 +33,16 @@ import java.util.function.Supplier;
  * row without an early click had at most 16 on time (a deliberate one-hit-per-knockback test); 0 legit failures.
  * Client ticks are counted from tick-ending flying packets, so ping and jitter do not move them. O(lag branches) per
  * tick while a sample is open, no allocation unless it reports.
+ *
+ * <p>HitSelectB ("wait for first hit"): the player stood next to another player for {@value #FIRST_SILENT} ticks or
+ * more without a click and without using an item, was hit (own {@code S12}, processed by the client when it answered
+ * the transaction after it), and clicked within {@value #FIRST_REACT} ticks of that. A hand that waits reacts to the
+ * hit in 3+ ticks (seeing it takes 150 ms+); the module only lifts its block on the hurt, under a clicker or a hand that
+ * was clicking all along. {@value #FIRST_MIN} of the last {@value #FIRST_WINDOW} such engagements fast fails each fast
+ * one. Measured on all traces (2026-11-24): 0 of 85 legit engagements fast. O(players near) per tick.
  */
-public final class HitSelectChecks implements PlayerContext.TickListener, PlayerContext.FlagListener {
+public final class HitSelectChecks implements PlayerContext.TickListener, PlayerContext.FlagListener,
+        PlayerContext.MotionListener, PlayerContext.ItemUseListener, Consumer<TrackedPlayer> {
 
     /** Ticks of hurt resistance after a landed hit in which another hit does nothing. */
     static final int RESIST_TICKS = 10;
@@ -46,12 +55,39 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
     /** Ticks after a landed hit after which an open sample is dropped (the fight paused). */
     static final int MAX_AGE = 30;
     static final double REACH = 3.0D;
+    /** HitSelectB: silent ticks next to a player before the hit. */
+    static final int FIRST_SILENT = 10;
+    /** HitSelectB: most ticks from the processed hit to the first click that count as fast. */
+    static final int FIRST_REACT = 1;
+    static final int FIRST_WINDOW = 4;
+    static final int FIRST_MIN = 3;
+    /** HitSelectB: ticks after the hit after which the engagement is dropped. */
+    private static final int FIRST_MAX = 20;
     /** Targets remembered for their last landed hit. */
     private static final int TARGETS = 8;
 
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
     private final SubCheck check = new SubCheck(CheckType.HITSELECT_A);
+    private final SubCheck first = new SubCheck(CheckType.HITSELECT_B);
+
+    // HitSelectB state.
+    private boolean usingItem;
+    private int silent;
+    private boolean kbPending;
+    private long kbSeq;
+    private int silentAtKb;
+    private long kbTick = -1;
+    private final boolean[] fast = new boolean[FIRST_WINDOW];
+    private int firstCount;
+    private int firstNext;
+    private int fastInWindow;
+    private long engagements;
+    private boolean anyNear;
+    private double scanX;
+    private double scanY;
+    private double scanZ;
+    private long scanAcked;
 
     private long tick;
     private final int[] targetIds = new int[TARGETS];
@@ -128,6 +164,117 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
             }
         }
         attackedCount = 0;
+        firstHit(player, usable, clicked);
+    }
+
+    private void firstHit(PlayerContext player, boolean usable, boolean clicked) {
+        if (!usable) {
+            silent = 0;
+            kbPending = false;
+            kbTick = -1;
+            return;
+        }
+        if (kbPending && player.latency().ackedSequence() > kbSeq) {
+            kbPending = false;
+            if (silentAtKb >= FIRST_SILENT && kbTick < 0) {
+                kbTick = tick;
+            }
+        }
+        if (kbTick >= 0) {
+            long react = tick - kbTick;
+            if (clicked) {
+                judgeFirst(player, react);
+                kbTick = -1;
+            } else if (react > FIRST_MAX) {
+                kbTick = -1;
+            }
+        }
+        if (clicked || usingItem) {
+            silent = 0;
+            return;
+        }
+        scanX = player.self().x();
+        scanY = player.self().y() + (player.self().sneaking() ? 1.54D : 1.62D);
+        scanZ = player.self().z();
+        scanAcked = player.latency().ackedSequence();
+        anyNear = false;
+        player.entities().forEach(this);
+        silent = anyNear ? silent + 1 : 0;
+    }
+
+    /** Scans one tracked player for HitSelectB: certainly within reach on every branch. No allocation. */
+    @Override
+    public void accept(TrackedPlayer target) {
+        if (anyNear || target.degraded() || target.branchCount() == 0 || !target.spawnedOnClient(scanAcked)) {
+            return;
+        }
+        for (int b = 0; b < target.branchCount(); b++) {
+            double dx = target.branchX(b) - scanX;
+            double dz = target.branchZ(b) - scanZ;
+            if (dx * dx + dz * dz > 16.0D) {
+                return;
+            }
+            box.setPlayer(target.branchX(b), target.branchY(b), target.branchZ(b));
+            box.expand(Aabb.COLLISION_BORDER);
+            if (Intersections.pointDistance(scanX, scanY, scanZ, box) + target.branchRadius(b) > REACH) {
+                return;
+            }
+        }
+        anyNear = true;
+    }
+
+    private void judgeFirst(PlayerContext player, long react) {
+        boolean isFast = react <= FIRST_REACT;
+        if (firstCount == FIRST_WINDOW && fast[firstNext]) {
+            fastInWindow--;
+        }
+        fast[firstNext] = isFast;
+        firstNext = (firstNext + 1) % FIRST_WINDOW;
+        firstCount = Math.min(FIRST_WINDOW, firstCount + 1);
+        if (isFast) {
+            fastInWindow++;
+        }
+        engagements++;
+        CheckSettings s = config.get().get(CheckType.HITSELECT_B);
+        if (!s.enabled) {
+            return;
+        }
+        if (isFast && fastInWindow >= FIRST_MIN) {
+            first.fail(player, s, sink, 0.0D, String.format("stood next to a player %d+ ticks without clicking, was hit"
+                    + " and clicked %d tick%s later; %d of the last %d engagements like that", FIRST_SILENT, react,
+                    react == 1 ? "" : "s", fastInWindow, firstCount));
+        } else if (!isFast) {
+            first.pass(s);
+        }
+    }
+
+    @Override
+    public void onServerVelocity(PlayerContext player, double x, double y, double z) {
+        if (!kbPending) {
+            kbPending = true;
+            kbSeq = player.latency().sentSequence();
+            silentAtKb = silent;
+        }
+    }
+
+    @Override
+    public void onServerExplosion(PlayerContext player, double x, double y, double z) {
+    }
+
+    @Override
+    public void onServerEffect(PlayerContext player, int effectId, int amplifier) {
+    }
+
+    @Override
+    public void onItemUse(PlayerContext player, int kind) {
+        usingItem = true;
+    }
+
+    @Override
+    public void onItemUseEnd(PlayerContext player, boolean fromServer) {
+        if (!fromServer) {
+            usingItem = false;
+        }
     }
 
     private int slotOf(int id) {
@@ -207,7 +354,20 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
     // ---- results ---------------------------------------------------------------------------------------------------
 
     public static boolean judges(CheckType type) {
-        return type == CheckType.HITSELECT_A;
+        return type == CheckType.HITSELECT_A || type == CheckType.HITSELECT_B;
+    }
+
+    /** HitSelectB: engagements judged (silent next to a player, hit, then a click). */
+    public long engagements() {
+        return engagements;
+    }
+
+    public long failures(CheckType type) {
+        return type == CheckType.HITSELECT_B ? first.failures() : check.failures();
+    }
+
+    public int violations(CheckType type) {
+        return type == CheckType.HITSELECT_B ? first.violations() : check.violations();
     }
 
     /** Landed hits judged (a click after them with the target in reach). */

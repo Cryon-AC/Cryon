@@ -1479,6 +1479,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.BADPACKETS_C, "Pitch over 90, hotbar-slot uden for 0-8 eller slag på sig selv.");
         CHECK_TEXT.put(CheckType.BADPACKETS_D, "Sendte samme rotation eller samme hotbar-slot igen uændret.");
         CHECK_TEXT.put(CheckType.HITSELECT_A, "Intet klik i de 9 ticks efter 20 slag i træk (målet inden for rækkevidde), næste slag i tick 10-12 mindst 18 gange.");
+        CHECK_TEXT.put(CheckType.HITSELECT_B, "Stod ved en spiller uden at klikke, blev ramt og klikkede inden for 1 tick, 3 af 4 gange (venter på første slag).");
         CHECK_TEXT.put(CheckType.BLOCKHIT_A, "Holdt pakker tilbage mens den blokerede og blev slået, slap og slog i burstet.");
         CHECK_TEXT.put(CheckType.WTAP_A, "Stoppede sprint højst et tick efter slaget og startede igen næste tick, 7 af 10 gange.");
         CHECK_TEXT.put(CheckType.BADPACKETS_F, "To sprint- eller to sneak-pakker i samme tick (NoStop).");

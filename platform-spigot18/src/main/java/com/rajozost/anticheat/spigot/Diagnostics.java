@@ -1485,6 +1485,9 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             sender.sendMessage(ChatColor.GRAY + String.format(" HitSelectA %d landed hits judged, best %d on time of 20 without"
                     + " an early click, %d failed / %d flags (buffer %.2f)", hitSelect.samples(), hitSelect.bestOnTime(),
                     hitSelect.failures(), hitSelect.violations(), hitSelect.buffer()));
+            sender.sendMessage(ChatColor.GRAY + String.format(" HitSelectB %d waits for the first hit, %d failed / %d flags",
+                    hitSelect.engagements(), hitSelect.failures(CheckType.HITSELECT_B),
+                    hitSelect.violations(CheckType.HITSELECT_B)));
         }
         AutoFishChecks autoFish = session.autoFishChecks();
         if (autoFish != null) {

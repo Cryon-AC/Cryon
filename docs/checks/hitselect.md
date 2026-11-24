@@ -29,3 +29,22 @@ i legit-traces.
 
 **Kendte falske positiver (teoretisk).** En hånd, der bevidst slår præcis én gang pr. knockback og aldrig er for
 tidlig i 20 slag i træk. Kun alerts (ban-vl 0).
+
+## HitSelectB: venter på første slag, klikker hurtigere end en reaktion
+
+**Snydet.** HitSelect "Wait for first hit": ingen slag, før man selv er blevet ramt; så slipper modulet klikkene løs.
+Under en clicker (eller en hånd, der har klikket hele tiden) kommer første klik 0-1 tick efter, at klienten har
+behandlet knockbacken. En hånd, der venter, skal se slaget først: 150 ms+ = 3+ ticks.
+
+**Engagement.** Spilleren stod 10+ ticks med en anden spiller med sikkerhed inden for 3 blokke (alle lag-grene) uden
+at klikke og uden at bruge et item; egen `S12` kom, og klienten behandlede den (svarede på transaktionen efter den);
+første klik inden for 20 ticks afgør det: *hurtigt* ved højst 1 tick.
+
+**Dom.** 3 af de seneste 4 engagements hurtige: hver hurtig fejler (vægt 1, threshold 2,5, decay 1 pr. langsomt):
+bekræftet ved 3. hurtige fejl.
+
+**Målt (2026-11-24).** 0 fejl; kun 10 engagements i alle traces opfylder kravet (de fleste spillere klikker allerede,
+før de er inden for rækkevidde). Simuleret: venter + klik 0-1 tick bekræftes, reaktion 3-6 ticks passerer.
+
+**Kendte falske positiver (teoretisk).** En hånd, der bevidst venter med fingeren klar og tilfældigvis klikker i
+tikket efter slaget 3 af 4 gange. Kun alerts (ban-vl 0).

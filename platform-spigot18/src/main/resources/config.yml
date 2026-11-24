@@ -1374,6 +1374,17 @@ checks:
     mitigate: false
     ban-vl: 0
     ban-weight: 0
+  # HitSelectB: 10+ silent ticks next to a player, hit, first click within 1 tick of the hit; 3 of the last 4 such
+  # engagements fails each fast one. Decay per slow engagement.
+  HitSelectB:  # waited for the first hit, then clicked faster than a reaction
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 1.0
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
   AutoFishA:  # reeled in within 1 tick (<= 110 ms) of hearing the bite; decay = removed per slower reel-in
     enabled: true
     alerts: true

@@ -408,6 +408,8 @@ class CorpusTest {
             ctx.addTickListener(wtap);
             ctx.addFlagListener(hitSelect);
             ctx.addTickListener(hitSelect);
+            ctx.addMotionListener(hitSelect);
+            ctx.addItemUseListener(hitSelect);
             ctx.addItemUseListener(blockHit);
             ctx.addFlagListener(blockHit);
             ctx.addMotionListener(blockHit);
@@ -523,8 +525,9 @@ class CorpusTest {
                 summary.append(String.format(" %s %d/%d (%d episodes)", t.id(), blockHit.failures(),
                         blockHit.violations(), blockHit.episodes()));
             } else if (HitSelectChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d landed hits, best %d)", t.id(), hitSelect.failures(),
-                        hitSelect.violations(), hitSelect.samples(), hitSelect.bestOnTime()));
+                summary.append(String.format(" %s %d/%d (%d landed hits, best %d, %d first hits)", t.id(),
+                        hitSelect.failures(t), hitSelect.violations(t), hitSelect.samples(), hitSelect.bestOnTime(),
+                        hitSelect.engagements()));
             } else if (WTapChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d resets)", t.id(), wtap.failures(), wtap.violations(),
                         wtap.judged()));
@@ -730,7 +733,7 @@ class CorpusTest {
                         : TickBaseChecks.judges(t) ? tickBase.failures()
                         : CrasherChecks.judges(t) ? crasher.failures(t)
                         : WTapChecks.judges(t) ? wtap.failures()
-                        : HitSelectChecks.judges(t) ? hitSelect.failures()
+                        : HitSelectChecks.judges(t) ? hitSelect.failures(t)
                         : BlockHitChecks.judges(t) ? blockHit.failures()
                         : t == CheckType.WALL_B ? entityWalls.failures()
                         : AutoClickerChecks.judges(t) ? clicker.failures(t) : checks.failedAttacks(t);
@@ -782,7 +785,7 @@ class CorpusTest {
                         : TickBaseChecks.judges(t) ? tickBase.violations()
                         : CrasherChecks.judges(t) ? crasher.violations(t)
                         : WTapChecks.judges(t) ? wtap.violations()
-                        : HitSelectChecks.judges(t) ? hitSelect.violations()
+                        : HitSelectChecks.judges(t) ? hitSelect.violations(t)
                         : BlockHitChecks.judges(t) ? blockHit.violations()
                         : t == CheckType.WALL_B ? entityWalls.violations()
                         : AutoClickerChecks.judges(t) ? clicker.violations(t) : checks.violations(t);

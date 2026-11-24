@@ -45,6 +45,8 @@ class HitSelectDumpTest {
                                     com.rajozost.anticheat.core.check.CheckConfig::defaults, v -> { });
                     ctx.addFlagListener(hs);
                     ctx.addTickListener(hs);
+                    ctx.addMotionListener(hs);
+                    ctx.addItemUseListener(hs);
                     ctx.addFlagListener((p, cause, target) -> {
                         if (cause == PlayerContext.FlagCause.ATTACK) st[0] = target;
                     });
@@ -91,7 +93,7 @@ class HitSelectDumpTest {
                     });
                     reader.replay(new ConnectionEventsTee(spy, ctx));
                     out.println("HS\t" + f.getPath() + "\t" + hs.samples() + "\t" + hs.bestOnTime() + "\t"
-                            + hs.failures());
+                            + hs.failures() + "\t" + hs.engagements() + "\t" + hs.failures(com.rajozost.anticheat.core.check.CheckType.HITSELECT_B));
                 } catch (Exception e) {
                     sb.append("!ERR").append(e);
                 }

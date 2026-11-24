@@ -227,6 +227,8 @@ class ScoreboardTest {
             ctx.addTickListener(wtap);
             ctx.addFlagListener(hitSelect);
             ctx.addTickListener(hitSelect);
+            ctx.addMotionListener(hitSelect);
+            ctx.addItemUseListener(hitSelect);
             ctx.addItemUseListener(blockHit);
             ctx.addFlagListener(blockHit);
             ctx.addMotionListener(blockHit);

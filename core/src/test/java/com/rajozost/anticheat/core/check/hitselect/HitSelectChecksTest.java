@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.check.hitselect;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
 import org.junit.jupiter.api.Test;
 
@@ -26,6 +27,8 @@ class HitSelectChecksTest {
     HitSelectChecksTest() {
         ctx.addFlagListener(checks);
         ctx.addTickListener(checks);
+        ctx.addMotionListener(checks);
+        ctx.addItemUseListener(checks);
         ctx.serverJoinGame(0, 1);
         ctx.serverSpawnPlayer(2, TARGET, 80, 64 * 32, 16);
         ctx.serverTransaction(2, 0, (short) -1, false);
@@ -119,5 +122,54 @@ class HitSelectChecksTest {
         }
         cheat(new Random(5), 12.0D, 1200);
         assertEquals(0, checks.samples());
+    }
+
+    private short tx = -10;
+
+    /** Silent for {@code wait} ticks next to the target, hit (S12 + transaction answered), click after {@code react}. */
+    private void engagement(int wait, int react) {
+        for (int i = 0; i < wait; i++) {
+            tick(false);
+        }
+        ctx.serverTransaction(t++, 0, tx, false);
+        ctx.serverEntityVelocity(t++, 1, 0, 3000, 2000);
+        ctx.serverTransaction(t++, 0, (short) (tx - 1), false);
+        ctx.clientTransaction(t++, 0, tx, true);
+        ctx.clientTransaction(t++, 0, (short) (tx - 1), true);
+        tx -= 2;
+        for (int i = 0; i < react; i++) {
+            tick(false);
+        }
+        // Fight: 30 ticks of clicking, then the players part (no clicks counted as silence: out of reach is modelled by
+        // clicking, which resets the silence).
+        for (int i = 0; i < 30; i++) {
+            tick(i % 2 == 0);
+        }
+    }
+
+    @Test
+    void waitForFirstHitFails() {
+        for (int i = 0; i < 5; i++) {
+            engagement(20, i % 2);
+        }
+        assertEquals(5, checks.engagements());
+        assertTrue(checks.violations(CheckType.HITSELECT_B) > 0, raised.toString());
+    }
+
+    @Test
+    void humanReactionPasses() {
+        for (int i = 0; i < 12; i++) {
+            engagement(20, 3 + i % 4);
+        }
+        assertEquals(12, checks.engagements());
+        assertEquals(0, checks.failures(CheckType.HITSELECT_B), raised.toString());
+    }
+
+    @Test
+    void clickingPlayerIsNotJudged() {
+        for (int i = 0; i < 4; i++) {
+            engagement(5, 0);
+        }
+        assertEquals(0, checks.engagements());
     }
 }
