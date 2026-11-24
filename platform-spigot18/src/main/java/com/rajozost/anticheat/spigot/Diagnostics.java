@@ -143,8 +143,8 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
     private void probe(CommandSender sender, Player target, Session session, String[] args) {
         String kind = args.length >= 3 ? args[2].toLowerCase(Locale.ROOT) : "";
         if (!PROBES.contains(kind)) {
-            sender.sendMessage(ChatColor.GRAY + "/ac probe <spiller> autofish|killaura|velocity: autofish [silent|move|dip|"
-                    + "splash|particles|real] = falsk bid (silent og move er usynlige, de andre er test), killaura = falsk spiller bag ryggen i 3 ticks, velocity = lille hop"
+            sender.sendMessage(ChatColor.GRAY + "/ac probe <spiller> autofish|killaura|velocity: autofish [levels|silent|move|"
+                    + "dip|splash|particles|real] = falsk bid (silent og move er usynlige, de andre er test), killaura = falsk spiller bag ryggen i 3 ticks, velocity = lille hop"
                     + " (synligt, ~0,2 blok)");
             return;
         }
@@ -158,12 +158,15 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         }
         String problem;
         if (kind.equals("autofish")) {
-            FishBaitService.Variant variant = args.length >= 4 ? FishBaitService.Variant.of(args[3])
-                    : FishBaitService.Variant.SILENT;
+            // No variant: the level test (stops at the first level taken, the invisible ones come first).
+            boolean levels = args.length < 4 || args[3].equalsIgnoreCase("levels");
+            FishBaitService.Variant variant = levels ? FishBaitService.Variant.SILENT : args.length >= 4
+                    ? FishBaitService.Variant.of(args[3]) : FishBaitService.Variant.SILENT;
             problem = fishBaits == null ? "ikke klar" : variant == null
-                    ? "ukendt variant; vælg " + String.join("|", FishBaitService.Variant.ids()) : null;
+                    ? "ukendt variant; vælg levels|" + String.join("|", FishBaitService.Variant.ids()) : null;
             if (problem == null) {
-                String plan = fishBaits.force(target, session, sender, variant);
+                String plan = levels ? fishBaits.forceLevels(target, session, sender)
+                        : fishBaits.force(target, session, sender, variant);
                 sender.sendMessage(ChatColor.GRAY + "[AC] AutoFish-lokkemad på " + target.getName() + ": " + plan);
             }
         } else if (kind.equals("killaura")) {
@@ -574,7 +577,9 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             return startingWith(args[2], PROBES);
         }
         if (args.length == 4 && args[0].equalsIgnoreCase("probe") && args[2].equalsIgnoreCase("autofish")) {
-            return startingWith(args[3], FishBaitService.Variant.ids());
+            List<String> variants = new ArrayList<>(FishBaitService.Variant.ids());
+            variants.add(0, "levels");
+            return startingWith(args[3], variants);
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("discord")) {
             return startingWith(args[1], java.util.Arrays.asList("test", "on", "off"));

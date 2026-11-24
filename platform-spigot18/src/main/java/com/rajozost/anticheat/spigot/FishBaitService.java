@@ -190,6 +190,78 @@ final class FishBaitService implements Listener {
      * after the next cast within {@value #ARM_SECONDS} s. Returns what happens, for the staff member.
      */
     String force(Player target, Session session, CommandSender staff, Variant variant) {
+        levels.remove(target.getUniqueId());
+        return send(target, session, staff, variant);
+    }
+
+    /** The order {@code /ac probe <player> autofish levels} tries: invisible first, then ever more of a real bite. */
+    static final Variant[] LEVELS = {Variant.SILENT, Variant.MOVE, Variant.SPLASH, Variant.PARTICLES, Variant.DIP,
+            Variant.REAL};
+    /** Pause between two levels, so the client has settled after the last one. */
+    private static final long LEVEL_PAUSE_TICKS = 40L;
+    /** A level that said nothing (real bite, slot change) is tried again at most this often. */
+    private static final int LEVEL_RETRIES = 2;
+
+    /** A running level test: the staff member, the level being tried and its retries. Main thread. */
+    private static final class Levels {
+        final CommandSender staff;
+        int level;
+        int retries;
+
+        Levels(CommandSender staff) {
+            this.staff = staff;
+        }
+    }
+
+    private final Map<UUID, Levels> levels = new ConcurrentHashMap<>();
+
+    /**
+     * Main thread: {@code /ac probe <player> autofish levels}. Tries the variants of {@link #LEVELS} in order, the next
+     * one after each bait left alone, and stops at the first one taken: that level names the weakest signal the
+     * client's AutoFish reels in on.
+     */
+    String forceLevels(Player target, Session session, CommandSender staff) {
+        Levels l = new Levels(staff);
+        levels.put(target.getUniqueId(), l);
+        String plan = send(target, session, staff, LEVELS[0]);
+        return "niveau-test startet (" + LEVELS.length + " niveauer, invisible først): " + plan;
+    }
+
+    /** Main thread: a forced bait's result went to the staff member; a level test goes on or ends. */
+    private void levelResult(UUID id, String name, int r) {
+        Levels l = levels.get(id);
+        if (l == null) {
+            return;
+        }
+        if (r >= 0) {
+            levels.remove(id);
+            Variant v = LEVELS[l.level];
+            tell(l.staff, name, org.bukkit.ChatColor.RED + "niveau-test: fanget på niveau " + (l.level + 1) + " ("
+                    + v.id + ", " + (v.visible ? "synligt" : "usynligt") + ")");
+            return;
+        }
+        if (r == AutoFishChecks.BAIT_VOIDED && l.retries < LEVEL_RETRIES) {
+            l.retries++;
+        } else if (++l.level >= LEVELS.length) {
+            levels.remove(id);
+            tell(l.staff, name, "niveau-test: intet niveau taget (ingen AutoFish, eller en der kun ser krogen falde"
+                    + " over flere ticks)");
+            return;
+        } else {
+            l.retries = 0;
+        }
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            Player p = Bukkit.getPlayer(id);
+            Session s = sessions.get(id);
+            if (p == null || s == null || levels.get(id) != l) {
+                return;
+            }
+            String plan = send(p, s, l.staff, LEVELS[l.level]);
+            tell(l.staff, name, "niveau " + (l.level + 1) + ": " + plan);
+        }, LEVEL_PAUSE_TICKS);
+    }
+
+    private String send(Player target, Session session, CommandSender staff, Variant variant) {
         if (session.autoFishChecks() == null) {
             return "kun native 1.8-klienter kan testes";
         }
@@ -363,7 +435,10 @@ final class FishBaitService implements Listener {
             session.sink().serverFishSignal(System.nanoTime(), ConnectionEvents.FISH_BAIT, hookId, variant.ordinal(),
                     staff == null ? 0 : 1, 0);
             fish.baitSent(session.context(), staff == null ? null
-                    : r -> onMain(() -> tell(staff, name, "[" + variant.id + "] " + result(r))), !variant.visible);
+                    : r -> onMain(() -> {
+                        tell(staff, name, "[" + variant.id + "] " + result(r));
+                        levelResult(id, name, r);
+                    }), !variant.visible);
             session.sendTransaction();
         });
     }

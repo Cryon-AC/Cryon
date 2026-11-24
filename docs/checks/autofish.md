@@ -97,3 +97,10 @@ taget. Vape V4 reagerer altså på selve `S12`-dykket på krogen, ikke på lyd, 
 der rettes i samme flush (`silent`), ses ikke af et menneske, men Vape læser pakken og bider. Det automatiske lokkemad
 er `silent`, så AutoFishB fanger Vape V4.
 
+**Niveau-test (standard).** `/ac probe <spiller> autofish` (eller `... autofish levels`) prøver varianterne i rækkefølgen
+`silent`, `move`, `splash`, `particles`, `dip`, `real` med 2 s pause og stopper ved den første, der bliver taget.
+Svaret er "fanget på niveau N (variant, synligt/usynligt)", altså det svageste signal klientens AutoFish bider på. Et
+ugyldigt lokkemad (ægte bid, slot-skift) prøves igen op til 2 gange. En legit spiller kommer igennem alle seks niveauer;
+de fire sidste kan ses eller høres. Kun de usynlige niveauer (`silent`, `move`) tæller i AutoFishB. `/ac probe <spiller>
+autofish silent` sender kun det usynlige lokkemad.
+
