@@ -233,6 +233,12 @@ also explained a 1.8.9 detail live data showed at once: the air acceleration use
   set without `S20`) would fail every tick it acts.
 - Fixed 2026-11-18: a `C07` drop ended the item use at once, but the client keeps eating (slowed) until the server's
   `S2F` replaces the stack. The two eat-jump-drop traces failed 5 and 9 ticks (0.0039-0.028 blocks), now 0.
+- Fixed 2026-11-24 (live flag while sprinting, eating and dropping the food, off 0.02772, keys 0/0): after a drop the
+  server eats its first use on (same stack object) and finishes it while the client already eats again. A `C08` that
+  reaches the server after that finish reads `traceItemUse` NONE (20 food there), but the client eats at its old food
+  level until it processed the `S19`/`S2F` (and the `S06` sent from the next flying packet). A NONE use now counts as
+  possible while a server end or an `S06` is in flight. `EatDropRunTest`: simulated client, 40 seeds x 1500 ticks,
+  sprint, jumps, drops, downlink 0-2 ticks with spikes: 0 failures (1 per seed or so before the fix).
 - Blocks the client predicts itself by clicking (placing under its feet, doors, buckets) are unknown until settled:
   not judged, not a false flag. A cheat could keep sending clicks at the blocks around it to keep them unsettled.
   Digs no longer hide anything but air, and a `C07` start only counts as a break if the block can break at once
