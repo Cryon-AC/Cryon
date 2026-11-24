@@ -82,8 +82,11 @@ final class FishBaitService implements Listener {
      * a client's AutoFish reels in on: their result is only reported.
      */
     enum Variant {
-        /** Splash at volume 0, a dip of the hook's velocity overwritten in the same flush, then the 1/8000 nudge. */
-        SILENT("silent", false, "lydløs splash + dyk, der rettes i samme pakke, + 1/8000-ryk (usynligt)"),
+        /**
+         * Splash at volume 0 and a dip of {@link #SILENT_PULSE} held for one server tick, then the 1/8000 nudge: the
+         * one-tick dip is too small to see, but a client tick sees it, and the nudge keeps x = z = 0, y != 0.
+         */
+        SILENT("silent", false, "lydløs splash + dyk på 0,06 i ét tick + 1/8000-ryk (usynligt)"),
         /** The hook moved 1/32 block down and back up in the same flush. */
         MOVE("move", false, "krogen flyttet 1/32 blok ned og op igen i samme pakke (usynligt)"),
         /** A dip that stays: the hook's velocity -0.12, like a real bite. */
@@ -130,6 +133,11 @@ final class FishBaitService implements Listener {
 
     /** The real bite's dip, -0.2 * r * r on average -0.05; a clear one. */
     private static final double DIP_Y = -0.12D;
+    /**
+     * The silent bait's one-tick dip (block/tick). Vape V4 reeled in on 0.05 and not on 0.045 (live, 2026-11-24); 0.05
+     * held for one tick was "almost impossible to spot".
+     */
+    static final double SILENT_PULSE = 0.06D;
     /** {@link #DIP_Y} as a pulse size. */
     private static final double DIP_Y_SIZE = -DIP_Y;
     /** One step of an entity move (1/32 block). */
@@ -212,7 +220,7 @@ final class FishBaitService implements Listener {
     private static final int LEVEL_RETRIES = 2;
 
     /** The pulse sizes {@code /ac probe <player> autofish pulse} tries, smallest first (block/tick). */
-    static final double[] PULSE_STEPS = {0.01D, 0.02D, 0.04D, 0.08D, DIP_Y_SIZE};
+    static final double[] PULSE_STEPS = {0.01D, 0.02D, 0.04D, 0.05D, 0.06D, 0.08D, DIP_Y_SIZE};
     /** The largest pulse a staff member may send by hand. */
     static final double MAX_PULSE = 0.5D;
 
@@ -350,8 +358,8 @@ final class FishBaitService implements Listener {
                 break;
             case SILENT:
                 user.writePacketSilently(new WrapperPlayServerSoundEffect(sound, SoundCategory.NEUTRAL, at, 0.0F, pitch));
-                user.writePacketSilently(new WrapperPlayServerEntityVelocity(hookId, new Vector3d(0.0D, DIP_Y, 0.0D)));
-                user.writePacketSilently(new WrapperPlayServerEntityVelocity(hookId, new Vector3d(0.0D, NUDGE_Y, 0.0D)));
+                user.writePacketSilently(new WrapperPlayServerEntityVelocity(hookId,
+                        new Vector3d(0.0D, -SILENT_PULSE, 0.0D)));
                 break;
             case MOVE:
                 user.writePacketSilently(new WrapperPlayServerEntityRelativeMove(hookId, 0.0D, -MOVE_STEP, 0.0D, false));
@@ -482,14 +490,14 @@ final class FishBaitService implements Listener {
             }
             write(user, variant, sound, hookId, x, y, z, pitch, pulse);
             session.sink().serverFishSignal(System.nanoTime(), ConnectionEvents.FISH_BAIT, hookId, variant.ordinal(),
-                    staff == null ? 0 : 1, (int) Math.round(pulse * 8000.0D));
+                    staff == null ? 0 : 1, (int) Math.round((variant == Variant.SILENT ? SILENT_PULSE : pulse) * 8000.0D));
             fish.baitSent(session.context(), staff == null ? null
                     : r -> onMain(() -> {
                         tell(staff, name, label(variant, pulse) + " " + result(r));
                         levelResult(id, name, r);
                     }), !variant.visible && variant != Variant.PULSE);
             session.sendTransaction();
-            if (variant == Variant.PULSE) {
+            if (variant == Variant.PULSE || variant == Variant.SILENT) {
                 // One server tick later: the dip is undone, so about one client tick saw it.
                 onMain(() -> ChannelHelper.runInEventLoop(user.getChannel(), () -> {
                     user.writePacketSilently(new WrapperPlayServerEntityVelocity(hookId,

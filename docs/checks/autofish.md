@@ -80,7 +80,7 @@ Staff kan teste, hvilket signal en klient reagerer på, med `/ac probe <spiller>
 
 | Variant | Sender | Synlig | Tæller i AutoFishB |
 |---|---|---|---|
-| `silent` | splash vol. 0 + dyk rettet i samme flush + 1/8000-ryk | nej | ja |
+| `silent` | splash vol. 0 + dyk på 0,06 holdt i ét tick + 1/8000-ryk (før 2026-11-24 aften: dyk -0,12 rettet i samme flush) | nej | ja |
 | `move` | krogen 1/32 blok ned og op igen i samme flush (`S15`) | nej | ja |
 | `dip` | krogens fart -0,12 (bliver stående) | ja | nej, kun svar |
 | `splash` | splash med volumen 0,25 | ja (lyd) | nej, kun svar |
@@ -113,7 +113,7 @@ og `silent` bliver kun set, når kapløbet falder ud til dykket.
 
 **Pulse (fra 2026-11-24).** `/ac probe <spiller> autofish pulse 0,03` sætter krogens lodrette fart til -0,03, og ét
 server-tick senere 1/8000-rykket: omtrent ét klient-tick ser dykket, uden kapløb. `... autofish pulse` uden størrelse
-prøver 0,01, 0,02, 0,04, 0,08 og 0,12 (mindst først) og stopper ved den første, der bliver taget. Den mindste størrelse,
+prøver 0,01, 0,02, 0,04, 0,05, 0,06, 0,08 og 0,12 (mindst først) og stopper ved den første, der bliver taget. Den mindste størrelse,
 Vape bider på, afgør, om et ét-ticks dyk kan lægges i det automatiske lokkemad uden at kunne ses. Pulse tæller ikke i
 AutoFishB.
 
@@ -121,3 +121,9 @@ AutoFishB.
 præcis 0 og lodret ikke 0, tjekket hvert tick (`UpdateEvent`). Både `silent` og `pulse` slutter med 1/8000-rykket
 (`S12` med x = z = 0), som opfylder det i alle følgende ticks. Et kommende `silent` med pulse beholder rykket, så de
 åbne klienter fortsat bider.
+
+**Vapes grænse og det nye `silent` (målt 2026-11-24).** Med Vape V4 og `pulse`: 0,04 og 0,045 IKKE taget; 0,05 og 0,08
+TAGET (0,08 to gange, 0 ticks). Vape hiver altså ind, når krogens lodrette fart i et tick er under ca. -0,05. Et dyk på
+0,05 i ét tick var "næsten umuligt at spotte" (the owner, live). `silent` sender derfor nu splash med volumen 0 og et dyk på
+0,06 (lidt over grænsen), holdt i ét server-tick, og så 1/8000-rykket. Uden kapløb ser hvert klient-tick dykket, så Vape
+bliver fanget hver gang; dykkets `S12` og rykket har begge x = z = 0, så LiquidBounce legacy og FDPClient bider stadig.

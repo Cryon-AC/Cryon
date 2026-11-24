@@ -144,7 +144,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         String kind = args.length >= 3 ? args[2].toLowerCase(Locale.ROOT) : "";
         if (!PROBES.contains(kind)) {
             sender.sendMessage(ChatColor.GRAY + "/ac probe <spiller> autofish|killaura|velocity: autofish [levels|silent|move|"
-                    + "dip|splash|particles|real|pulse [størrelse]] = falsk bid (silent og move er usynlige, de andre er test; pulse uden størrelse prøver 0,01-0,12), killaura = falsk spiller bag ryggen i 3 ticks, velocity = lille hop"
+                    + "dip|splash|particles|real|pulse [størrelse]] = falsk bid (silent og move er usynlige, de andre er test; pulse uden størrelse prøver 0,01-0,12; silent = pulse 0,06 + lydløs splash), killaura = falsk spiller bag ryggen i 3 ticks, velocity = lille hop"
                     + " (synligt, ~0,2 blok)");
             return;
         }
