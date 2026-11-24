@@ -1,13 +1,19 @@
 package com.rajozost.anticheat.spigot;
 
 import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
+import com.github.retrooper.packetevents.protocol.particle.Particle;
+import com.github.retrooper.packetevents.protocol.particle.type.ParticleTypes;
 import com.github.retrooper.packetevents.protocol.player.User;
 import com.github.retrooper.packetevents.protocol.sound.SoundCategory;
 import com.github.retrooper.packetevents.protocol.sound.Sound;
 import com.github.retrooper.packetevents.protocol.sound.Sounds;
 import com.github.retrooper.packetevents.util.Vector3d;
+import com.github.retrooper.packetevents.util.Vector3f;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRelativeMove;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityVelocity;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerParticle;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSoundEffect;
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
 import org.bukkit.Bukkit;
@@ -70,16 +76,70 @@ final class FishBaitService implements Listener {
     private final Map<UUID, Armed> armed = new ConcurrentHashMap<>();
     private boolean warned;
 
+    /**
+     * What a bait writes. Only the invisible ones ({@link #visible} false) run on their own and count towards
+     * AutoFishB; the others are staff tests ({@code /ac probe <player> autofish <variant>}) that find out which signal
+     * a client's AutoFish reels in on: their result is only reported.
+     */
+    enum Variant {
+        /** Splash at volume 0, a dip of the hook's velocity overwritten in the same flush, then the 1/8000 nudge. */
+        SILENT("silent", false, "lydløs splash + dyk, der rettes i samme pakke, + 1/8000-ryk (usynligt)"),
+        /** The hook moved 1/32 block down and back up in the same flush. */
+        MOVE("move", false, "krogen flyttet 1/32 blok ned og op igen i samme pakke (usynligt)"),
+        /** A dip that stays: the hook's velocity -0.12, like a real bite. */
+        DIP("dip", true, "synligt dyk af krogen (fart -0,12) som et ægte bid"),
+        /** The bite's splash at its real volume. */
+        SPLASH("splash", true, "hørbar splash (volumen 0,25) som et ægte bid"),
+        /** The bite's bubble and wake particles. */
+        PARTICLES("particles", true, "bobler og kølvand ved krogen som et ægte bid"),
+        /** Everything a real bite writes: splash, particles and the dip. */
+        REAL("real", true, "alt et ægte bid sender: splash, bobler, kølvand og dyk");
+
+        final String id;
+        final boolean visible;
+        final String text;
+
+        Variant(String id, boolean visible, String text) {
+            this.id = id;
+            this.visible = visible;
+            this.text = text;
+        }
+
+        static Variant of(String id) {
+            for (Variant v : values()) {
+                if (v.id.equalsIgnoreCase(id)) {
+                    return v;
+                }
+            }
+            return null;
+        }
+
+        static java.util.List<String> ids() {
+            java.util.List<String> out = new java.util.ArrayList<>();
+            for (Variant v : values()) {
+                out.add(v.id);
+            }
+            return out;
+        }
+    }
+
+    /** The real bite's dip, -0.2 * r * r on average -0.05; a clear one. */
+    private static final double DIP_Y = -0.12D;
+    /** One step of an entity move (1/32 block). */
+    private static final double MOVE_STEP = 1.0D / 32.0D;
+
     /** A forced bait waits this long for the player to cast. */
     static final int ARM_SECONDS = 120;
 
     private static final class Armed {
         final CommandSender staff;
         final long until;
+        final Variant variant;
 
-        Armed(CommandSender staff, long until) {
+        Armed(CommandSender staff, long until, Variant variant) {
             this.staff = staff;
             this.until = until;
+            this.variant = variant;
         }
     }
 
@@ -99,7 +159,7 @@ final class FishBaitService implements Listener {
         Armed forced = armed.remove(id);
         if (forced != null && now - forced.until < 0) {
             int delay = ThreadLocalRandom.current().nextInt(MIN_DELAY_TICKS, MAX_DELAY_TICKS + 1);
-            schedule(id, event.getHook(), delay, TRIES, forced.staff);
+            schedule(id, event.getHook(), delay, TRIES, forced.staff, forced.variant);
             return;
         }
         if (!checks.config().get(CheckType.AUTOFISH_B).enabled) {
@@ -113,7 +173,7 @@ final class FishBaitService implements Listener {
         nextBait.put(id, now + random.nextLong(MIN_COOLDOWN_SECONDS * 1_000_000_000L,
                 MAX_COOLDOWN_SECONDS * 1_000_000_000L));
         Entity hook = event.getHook();
-        schedule(id, hook, random.nextInt(MIN_DELAY_TICKS, MAX_DELAY_TICKS + 1), TRIES, null);
+        schedule(id, hook, random.nextInt(MIN_DELAY_TICKS, MAX_DELAY_TICKS + 1), TRIES, null, Variant.SILENT);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -129,21 +189,23 @@ final class FishBaitService implements Listener {
      * Main thread: {@code /ac probe <player> autofish}. Baits the player's hook now (as soon as it rests in water), or
      * after the next cast within {@value #ARM_SECONDS} s. Returns what happens, for the staff member.
      */
-    String force(Player target, Session session, CommandSender staff) {
+    String force(Player target, Session session, CommandSender staff, Variant variant) {
         if (session.autoFishChecks() == null) {
             return "kun native 1.8-klienter kan testes";
         }
         Entity hook = session.fishHook();
         if (hook != null && hook.isValid()) {
-            tryBait(target.getUniqueId(), hook, TRIES, staff);
-            return "lokkemad sendes, når krogen ligger stille i vand (svar inden for få sekunder)";
+            tryBait(target.getUniqueId(), hook, TRIES, staff, variant);
+            return "[" + variant.id + "] " + variant.text + " sendes, når krogen ligger stille i vand (svar inden for få"
+                    + " sekunder)";
         }
-        armed.put(target.getUniqueId(), new Armed(staff, System.nanoTime() + ARM_SECONDS * 1_000_000_000L));
-        return "lokkemad sendes 2-5 s efter spillerens næste kast (venter op til " + ARM_SECONDS + " s)";
+        armed.put(target.getUniqueId(), new Armed(staff, System.nanoTime() + ARM_SECONDS * 1_000_000_000L, variant));
+        return "[" + variant.id + "] " + variant.text + " sendes 2-5 s efter spillerens næste kast (venter op til "
+                + ARM_SECONDS + " s)";
     }
 
-    private void schedule(UUID id, Entity hook, long delay, int tries, CommandSender staff) {
-        Bukkit.getScheduler().runTaskLater(plugin, () -> tryBait(id, hook, tries, staff), delay);
+    private void schedule(UUID id, Entity hook, long delay, int tries, CommandSender staff, Variant variant) {
+        Bukkit.getScheduler().runTaskLater(plugin, () -> tryBait(id, hook, tries, staff, variant), delay);
     }
 
     private void onMain(Runnable task) {
@@ -157,6 +219,50 @@ final class FishBaitService implements Listener {
         staff.sendMessage(org.bukkit.ChatColor.GRAY + "[AC] AutoFish-lokkemad på " + name + ": " + result);
     }
 
+    /**
+     * Event loop: writes the variant's packets and flushes them at once, so the client handles them in one frame (a
+     * dip overwritten in the same flush never reaches a client tick, only a listener on the packets).
+     */
+    private static void write(User user, Variant variant, Sound sound, int hookId, double x, double y, double z,
+                              float pitch) {
+        Vector3d at = new Vector3d(x, y, z);
+        switch (variant) {
+            case SILENT:
+                user.writePacketSilently(new WrapperPlayServerSoundEffect(sound, SoundCategory.NEUTRAL, at, 0.0F, pitch));
+                user.writePacketSilently(new WrapperPlayServerEntityVelocity(hookId, new Vector3d(0.0D, DIP_Y, 0.0D)));
+                user.writePacketSilently(new WrapperPlayServerEntityVelocity(hookId, new Vector3d(0.0D, NUDGE_Y, 0.0D)));
+                break;
+            case MOVE:
+                user.writePacketSilently(new WrapperPlayServerEntityRelativeMove(hookId, 0.0D, -MOVE_STEP, 0.0D, false));
+                user.writePacketSilently(new WrapperPlayServerEntityRelativeMove(hookId, 0.0D, MOVE_STEP, 0.0D, false));
+                break;
+            case DIP:
+                user.writePacketSilently(new WrapperPlayServerEntityVelocity(hookId, new Vector3d(0.0D, DIP_Y, 0.0D)));
+                break;
+            case SPLASH:
+                user.writePacketSilently(new WrapperPlayServerSoundEffect(sound, SoundCategory.NEUTRAL, at, 0.25F, pitch));
+                break;
+            case PARTICLES:
+                particles(user, at);
+                break;
+            default: // REAL
+                user.writePacketSilently(new WrapperPlayServerSoundEffect(sound, SoundCategory.NEUTRAL, at, 0.25F, pitch));
+                particles(user, at);
+                user.writePacketSilently(new WrapperPlayServerEntityVelocity(hookId, new Vector3d(0.0D, DIP_Y, 0.0D)));
+                break;
+        }
+        user.flushPackets();
+    }
+
+    /** The bite's particles (EntityFishHook: count 1 + width * 20 = 6, spread width 0.25, speed 0.2). */
+    private static void particles(User user, Vector3d at) {
+        Vector3f spread = new Vector3f(0.25F, 0.0F, 0.25F);
+        user.writePacketSilently(new WrapperPlayServerParticle(new Particle<>(ParticleTypes.BUBBLE), false, at, spread,
+                0.2F, 6));
+        user.writePacketSilently(new WrapperPlayServerParticle(new Particle<>(ParticleTypes.FISHING), false, at, spread,
+                0.2F, 6));
+    }
+
     /** Event loop: a forced bait's result, as text. */
     private static String result(int r) {
         if (r == AutoFishChecks.BAIT_LEFT_ALONE) {
@@ -166,7 +272,7 @@ final class FishBaitService implements Listener {
             return "ugyldigt (ægte bid, slot-skift, andet item eller hevet ind før lokkemaddet nåede frem); prøv igen";
         }
         return org.bukkit.ChatColor.RED + "TAGET: stangen hevet ind " + r + " tick" + (r == 1 ? "" : "s")
-                + " efter et lydløst bid, som intet menneske kan høre eller se";
+                + " efter lokkemaddet";
     }
 
     /** {@code random.splash} as PacketEvents writes it to a 1.8 client (the key, without namespace), or null. */
@@ -193,7 +299,7 @@ final class FishBaitService implements Listener {
     }
 
     /** Main thread: bait the hook if it is still the player's, rests in water and the rod is held. */
-    private void tryBait(UUID id, Entity hook, int tries, CommandSender staff) {
+    private void tryBait(UUID id, Entity hook, int tries, CommandSender staff, Variant variant) {
         Player player = Bukkit.getPlayer(id);
         Session session = sessions.get(id);
         if (player == null || session == null) {
@@ -224,7 +330,7 @@ final class FishBaitService implements Listener {
         if (in != Material.WATER && in != Material.STATIONARY_WATER || v.getX() * v.getX() + v.getZ() * v.getZ()
                 > RESTING_SQ) {
             if (tries > 1) {
-                schedule(id, hook, RETRY_TICKS, tries - 1, staff);
+                schedule(id, hook, RETRY_TICKS, tries - 1, staff, variant);
             } else if (staff != null) {
                 tell(staff, name, "krogen ligger ikke stille i vand; prøv igen, når spilleren fisker i vand");
             }
@@ -253,11 +359,11 @@ final class FishBaitService implements Listener {
                 }
                 return;
             }
-            user.sendPacketSilently(new WrapperPlayServerSoundEffect(sound, SoundCategory.NEUTRAL,
-                    new Vector3d(x, y, z), 0.0F, pitch));
-            user.sendPacketSilently(new WrapperPlayServerEntityVelocity(hookId, new Vector3d(0.0D, NUDGE_Y, 0.0D)));
+            write(user, variant, sound, hookId, x, y, z, pitch);
+            session.sink().serverFishSignal(System.nanoTime(), ConnectionEvents.FISH_BAIT, hookId, variant.ordinal(),
+                    staff == null ? 0 : 1, 0);
             fish.baitSent(session.context(), staff == null ? null
-                    : r -> onMain(() -> tell(staff, name, result(r))));
+                    : r -> onMain(() -> tell(staff, name, "[" + variant.id + "] " + result(r))), !variant.visible);
             session.sendTransaction();
         });
     }

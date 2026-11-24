@@ -688,6 +688,15 @@ public final class ReplayRecorder implements ConnectionEvents {
     }
 
     @Override
+    public void serverFishSignal(long nanos, int kind, int hookId, int b, int c, int d) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverFishSignal(nanos, kind, hookId, b, c, d);
+        end(nanos);
+    }
+
+    @Override
     public void clientRawFields(long nanos, int kind, int a, int b, int c, int d, int e) {
         if (!begin(nanos)) {
             return;

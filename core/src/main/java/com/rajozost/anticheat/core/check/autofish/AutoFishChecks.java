@@ -77,6 +77,8 @@ public final class AutoFishChecks implements PlayerContext.FishListener, PlayerC
     private long baitsJudged;
     /** Who asked for the pending bait (a staff probe), told its result once; null for the check's own baits. */
     private IntConsumer baitReport;
+    /** False for a pending test bait a human can perceive: reported only. */
+    private boolean baitCounts = true;
 
     /** A forced bait's result when it was not taken: left alone for the whole window. */
     public static final int BAIT_LEFT_ALONE = -1;
@@ -117,9 +119,18 @@ public final class AutoFishChecks implements PlayerContext.FishListener, PlayerC
      * #BAIT_LEFT_ALONE} or {@link #BAIT_VOIDED}.
      */
     public void baitSent(PlayerContext player, IntConsumer report) {
+        baitSent(player, report, true);
+    }
+
+    /**
+     * As above; {@code judged} false for a test bait a human can see or hear ({@code /ac probe} variants): its result
+     * is only reported, never counted.
+     */
+    public void baitSent(PlayerContext player, IntConsumer report, boolean judged) {
         baitSeq = player.latency().sentSequence();
         baitTicks = -1;
         baitReport = report;
+        baitCounts = judged;
         baits++;
     }
 
@@ -213,7 +224,7 @@ public final class AutoFishChecks implements PlayerContext.FishListener, PlayerC
     private void judgeBait(PlayerContext player, int ticks) {
         report(ticks);
         CheckSettings s = config.get().get(CheckType.AUTOFISH_B);
-        if (!s.enabled) {
+        if (!s.enabled || !baitCounts) {
             return;
         }
         baitsJudged++;

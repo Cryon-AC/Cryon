@@ -91,6 +91,8 @@ public final class TraceFormat {
     public static final byte CLIENT_CLICK_ACTION = 58;
     /** {@code byte kind, int a, b, c, d, e}: raw C07/C08/C0B fields; precedes the packet's record (from 2026-11-23). */
     public static final byte CLIENT_RAW_FIELDS = 59;
+    /** {@code byte kind, int hookId, b, c, d}: a signal about the own fishing hook (from 2026-11-24). */
+    public static final byte SERVER_FISH_SIGNAL = 60;
 
     private TraceFormat() {
     }

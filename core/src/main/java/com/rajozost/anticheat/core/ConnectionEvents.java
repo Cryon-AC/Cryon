@@ -319,6 +319,23 @@ public interface ConnectionEvents {
     default void clientRawFields(long nanos, int kind, int a, int b, int c, int d, int e) {
     }
 
+    /** {@link #serverFishSignal}: {@code S29} near the own hook; b = volume * 1000, c = sound name hash, d = distance * 100. */
+    int FISH_SOUND = 1;
+    /** {@link #serverFishSignal}: {@code S12} on the own hook; b/c/d = velocity x/y/z in 1/8000 block per tick. */
+    int FISH_VELOCITY = 2;
+    /** {@link #serverFishSignal}: {@code S2A} near the own hook; b = count, c = particle name hash, d = distance * 100. */
+    int FISH_PARTICLE = 3;
+    /** {@link #serverFishSignal}: a bait (AutoFishB or {@code /ac probe}) was written; b = variant, c = 1 if forced. */
+    int FISH_BAIT = 4;
+
+    /**
+     * Not a packet the client sends: what the server wrote about the player's own fishing hook {@code hookId} (the
+     * {@code FISH_*} kinds), so a trace shows which signal an AutoFish reels in on (from 2026-11-24). The hook's
+     * moves are the ordinary entity move records.
+     */
+    default void serverFishSignal(long nanos, int kind, int hookId, int b, int c, int d) {
+    }
+
     default void serverMovementSpeed(long nanos, double base, long[] uuidMost, long[] uuidLeast, double[] amounts,
                                      int[] operations) {
     }

@@ -34,6 +34,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPl
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateAttributes;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerRemoveEntityEffect;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerRespawn;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerParticle;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSoundEffect;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnPlayer;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateHealth;
@@ -160,6 +161,12 @@ final class OutboundBridge implements PacketListener {
             schedulePostTransaction(event, session);
         } else if (type == PacketType.Play.Server.ENTITY_VELOCITY) {
             WrapperPlayServerEntityVelocity velocity = new WrapperPlayServerEntityVelocity(event);
+            org.bukkit.entity.Entity hook = session.fishHook();
+            if (hook != null && velocity.getEntityId() == hook.getEntityId()) {
+                Vector3d v = velocity.getVelocity();
+                sink.serverFishSignal(now, ConnectionEvents.FISH_VELOCITY, hook.getEntityId(), velocityShort(v.getX()),
+                        velocityShort(v.getY()), velocityShort(v.getZ()));
+            }
             if (velocity.getEntityId() == session.context().selfEntityId()) {
                 // Only the player's own velocity matters (others' motion does not move them, client reference P7).
                 Vector3d v = velocity.getVelocity();
@@ -253,14 +260,65 @@ final class OutboundBridge implements PacketListener {
                 sink.serverGameMode(now, (int) state.getValue());
             }
         } else if (type == PacketType.Play.Server.SOUND_EFFECT) {
-            if (session.fishHook() != null && isOwnBite(new WrapperPlayServerSoundEffect(event), session)) {
-                sink.serverFishBite(now);
-                schedulePostTransaction(event, session);
+            if (session.fishHook() != null) {
+                WrapperPlayServerSoundEffect sound = new WrapperPlayServerSoundEffect(event);
+                fishSound(sink, now, sound, session);
+                if (isOwnBite(sound, session)) {
+                    sink.serverFishBite(now);
+                    schedulePostTransaction(event, session);
+                }
+            }
+        } else if (type == PacketType.Play.Server.PARTICLE) {
+            if (session.fishHook() != null) {
+                fishParticle(sink, now, new WrapperPlayServerParticle(event), session);
             }
         } else if (type == PacketType.Play.Server.KEEP_ALIVE) {
             sink.serverKeepAlive(now, new WrapperPlayServerKeepAlive(event).getId());
         }
         shield.onPacketSend(event, session, type);
+    }
+
+    /** Sounds and particles this far (blocks) from the own hook go into the trace as fish signals. */
+    private static final double SIGNAL_RANGE_SQ = 3.0D * 3.0D;
+
+    /** Squared distance from the own hook, or NaN without a live hook. Reads its position off the main thread. */
+    private static double hookDistanceSq(Session session, double x, double y, double z) {
+        org.bukkit.entity.Entity hook = session.fishHook();
+        if (hook == null || !hook.isValid()) {
+            return Double.NaN;
+        }
+        org.bukkit.Location at = hook.getLocation();
+        double dx = x - at.getX();
+        double dy = y - at.getY();
+        double dz = z - at.getZ();
+        return dx * dx + dy * dy + dz * dz;
+    }
+
+    private static void fishSound(ConnectionEvents sink, long now, WrapperPlayServerSoundEffect sound, Session session) {
+        Vector3d p = sound.getPosition();
+        double d = hookDistanceSq(session, p.getX(), p.getY(), p.getZ());
+        org.bukkit.entity.Entity hook = session.fishHook();
+        if (hook == null || !(d <= SIGNAL_RANGE_SQ) || sound.getSound() == null) {
+            return;
+        }
+        // As Object: ResourceLocation implements an Adventure interface that is not on the compile classpath.
+        Object id = sound.getSound().getSoundId();
+        sink.serverFishSignal(now, ConnectionEvents.FISH_SOUND, hook.getEntityId(),
+                Math.round(sound.getVolume() * 1000.0F), String.valueOf(id).hashCode(), (int) (Math.sqrt(d) * 100.0D));
+    }
+
+    private static void fishParticle(ConnectionEvents sink, long now, WrapperPlayServerParticle particle,
+                                     Session session) {
+        Vector3d p = particle.getPosition();
+        double d = hookDistanceSq(session, p.getX(), p.getY(), p.getZ());
+        org.bukkit.entity.Entity hook = session.fishHook();
+        if (hook == null || !(d <= SIGNAL_RANGE_SQ) || particle.getParticle() == null) {
+            return;
+        }
+        // As Object: the type's name is a ResourceLocation (see fishSound).
+        Object name = particle.getParticle().getType().getName();
+        sink.serverFishSignal(now, ConnectionEvents.FISH_PARTICLE, hook.getEntityId(), particle.getParticleCount(),
+                String.valueOf(name).hashCode(), (int) (Math.sqrt(d) * 100.0D));
     }
 
     /** Bite splashes this far (blocks) from the own hook count; the hook may have moved since it played the sound. */

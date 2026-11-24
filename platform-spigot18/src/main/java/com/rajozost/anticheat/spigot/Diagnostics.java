@@ -143,8 +143,8 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
     private void probe(CommandSender sender, Player target, Session session, String[] args) {
         String kind = args.length >= 3 ? args[2].toLowerCase(Locale.ROOT) : "";
         if (!PROBES.contains(kind)) {
-            sender.sendMessage(ChatColor.GRAY + "/ac probe <spiller> autofish|killaura|velocity: autofish = lydløst"
-                    + " falsk bid (usynligt), killaura = falsk spiller bag ryggen i 3 ticks, velocity = lille hop"
+            sender.sendMessage(ChatColor.GRAY + "/ac probe <spiller> autofish|killaura|velocity: autofish [silent|move|dip|"
+                    + "splash|particles|real] = falsk bid (silent og move er usynlige, de andre er test), killaura = falsk spiller bag ryggen i 3 ticks, velocity = lille hop"
                     + " (synligt, ~0,2 blok)");
             return;
         }
@@ -158,9 +158,12 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         }
         String problem;
         if (kind.equals("autofish")) {
-            problem = fishBaits == null ? "ikke klar" : null;
+            FishBaitService.Variant variant = args.length >= 4 ? FishBaitService.Variant.of(args[3])
+                    : FishBaitService.Variant.SILENT;
+            problem = fishBaits == null ? "ikke klar" : variant == null
+                    ? "ukendt variant; vælg " + String.join("|", FishBaitService.Variant.ids()) : null;
             if (problem == null) {
-                String plan = fishBaits.force(target, session, sender);
+                String plan = fishBaits.force(target, session, sender, variant);
                 sender.sendMessage(ChatColor.GRAY + "[AC] AutoFish-lokkemad på " + target.getName() + ": " + plan);
             }
         } else if (kind.equals("killaura")) {
@@ -286,7 +289,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                 + (stats == null ? "" : ": " + stats.summary()));
     }
 
-    private static final String USAGE = "/ac info|debug|trace <player>, /ac probe <player> autofish|killaura|velocity, "
+    private static final String USAGE = "/ac info|debug|trace <player>, /ac probe <player> autofish [variant]|killaura|velocity, "
             + "/ac lookup <player> [entries], "
             + "/ac profile <player>, /ac margins [reset], /ac checks, "
             + "/ac replays [player|gem <nr>], /ac test [on|off|list [spiller]|zip|ryd], "
@@ -569,6 +572,9 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         }
         if (args.length == 3 && args[0].equalsIgnoreCase("probe")) {
             return startingWith(args[2], PROBES);
+        }
+        if (args.length == 4 && args[0].equalsIgnoreCase("probe") && args[2].equalsIgnoreCase("autofish")) {
+            return startingWith(args[3], FishBaitService.Variant.ids());
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("discord")) {
             return startingWith(args[1], java.util.Arrays.asList("test", "on", "off"));

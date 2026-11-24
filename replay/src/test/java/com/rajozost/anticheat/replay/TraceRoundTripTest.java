@@ -64,6 +64,25 @@ class TraceRoundTripTest {
     }
 
     @Test
+    void fishSignalRecordsRoundTrip() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (TraceWriter writer = new TraceWriter(bytes, "fish", uuid, "")) {
+            writer.serverFishSignal(1L, ConnectionEvents.FISH_VELOCITY, 77, 0, -1600, 0);
+            writer.serverFishSignal(2L, ConnectionEvents.FISH_SOUND, 77, 250, "random.splash".hashCode(), 12);
+        }
+        List<String> seen = new ArrayList<>();
+        new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
+            @Override
+            public void serverFishSignal(long nanos, int kind, int hookId, int b, int c, int d) {
+                seen.add(nanos + " " + kind + " " + hookId + " " + b + " " + c + " " + d);
+            }
+        });
+        assertEquals(java.util.Arrays.asList("1 2 77 0 -1600 0",
+                "2 1 77 250 " + "random.splash".hashCode() + " 12"), seen);
+    }
+
+    @Test
     void interactRecordsRoundTrip() throws Exception {
         UUID uuid = UUID.randomUUID();
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();

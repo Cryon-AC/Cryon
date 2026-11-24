@@ -72,3 +72,22 @@ Et tvunget lokkemad giver kun et flag, hvis AutoFishB er slået til.
 begge signaler. De åbne 1.8-baser (Wurst-stil, LiquidBounce legacy) tjekker krogens fart: vandret præcis 0 og lodret
 ikke 0, som 1/8000-nudget rammer. Forge-AutoFish-mods lytter typisk på `random.splash`. En klient med en tærskel på
 krogens lodrette fart (fx under -0,02) bider ikke; det må en live-test med `/ac probe` vise.
+
+**Varianter (fra 2026-11-24).** Vape V4's AutoFish bed ikke på det første lokkemad (lyd med volumen 0 + 1/8000-ryk).
+Det automatiske lokkemad (`silent`) sender nu også et dyk (fart -0,12), som overskrives af rykket i samme flush: klienten
+behandler begge pakker i samme frame, så intet tick ser dykket, men en AutoFish, der læser `S12`-pakken direkte, ser det.
+Staff kan teste, hvilket signal en klient reagerer på, med `/ac probe <spiller> autofish <variant>`:
+
+| Variant | Sender | Synlig | Tæller i AutoFishB |
+|---|---|---|---|
+| `silent` | splash vol. 0 + dyk rettet i samme flush + 1/8000-ryk | nej | ja |
+| `move` | krogen 1/32 blok ned og op igen i samme flush (`S15`) | nej | ja |
+| `dip` | krogens fart -0,12 (bliver stående) | ja | nej, kun svar |
+| `splash` | splash med volumen 0,25 | ja (lyd) | nej, kun svar |
+| `particles` | bobler og kølvand (6 + 6) | ja | nej, kun svar |
+| `real` | splash + partikler + dyk | ja | nej, kun svar |
+
+**Trace.** Traces fra 2026-11-24 indeholder record 60 (`serverFishSignal`): alle lyde og partikler inden for 3 blokke af
+egen krog, krogens `S12` og hvert lokkemad. Med krogens bevægelser (entity-moves) og `C08` viser en trace, hvilken pakke
+der kom lige før en AutoFish hev ind.
+
