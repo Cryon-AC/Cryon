@@ -91,3 +91,9 @@ Staff kan teste, hvilket signal en klient reagerer på, med `/ac probe <spiller>
 egen krog, krogens `S12` og hvert lokkemad. Med krogens bevægelser (entity-moves) og `C08` viser en trace, hvilken pakke
 der kom lige før en AutoFish hev ind.
 
+**Målt 2026-11-24 med Vape V4 AutoFish** (`/ac probe`, live): `silent` TAGET (0 ticks), `dip` TAGET (0 ticks), `real`
+TAGET (0 ticks), `move` og `particles` IKKE taget. Det første lokkemad (kun lyd med volumen 0 + 1/8000-ryk) blev ikke
+taget. Vape V4 reagerer altså på selve `S12`-dykket på krogen, ikke på lyd, partikler eller krogens position. Det dyk,
+der rettes i samme flush (`silent`), ses ikke af et menneske, men Vape læser pakken og bider. Det automatiske lokkemad
+er `silent`, så AutoFishB fanger Vape V4.
+
