@@ -1363,6 +1363,17 @@ checks:
     mitigate: false
     ban-vl: 0
     ban-weight: 0
+  # HitSelectA: 20 landed hits in a row with no click in the 9 ticks after (target in reach) and at least <margin> of
+  # them followed by a click 10-12 ticks after the hit. Legit maximum 16. Fails every 5th sample; decay per sample.
+  HitSelectA:  # clicked only when the target could take damage (HitSelect)
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.5
+    margin: 18.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
   AutoFishA:  # reeled in within 1 tick (<= 110 ms) of hearing the bite; decay = removed per slower reel-in
     enabled: true
     alerts: true

@@ -205,6 +205,7 @@ public final class CheckMenu implements Listener {
                     new Tile("KeepSprint", Material.SUGAR, 0, null),
                     new Tile("WTap", Material.LEATHER_BOOTS, 0, null),
                     new Tile("BlockHit", Material.IRON_SWORD, 0, null),
+                    new Tile("HitSelect", Material.WATCH, 0, null),
                     new Tile("KnockbackDelay", Material.STICK, 0, null),
                     new Tile("KnockbackDisplace", Material.FISHING_ROD, 0, null)),
             new Category("Movement", Material.LEATHER_BOOTS, 0, "Bevægelse mod vanilla-fysikken.", 21,
@@ -1340,6 +1341,7 @@ public final class CheckMenu implements Listener {
         FAMILY_TEXT.put("Fly", "Flyver, svæver eller hopper i luften mod vanilla-tyngdekraften.");
         FAMILY_TEXT.put("PingSpoof", "Holder keep-alive-svar tilbage eller finder på dem for at vise en falsk ping.");
         FAMILY_TEXT.put("BadPackets", "Sender pakker, en vanilla 1.8.9-klient aldrig sender.");
+        FAMILY_TEXT.put("HitSelect", "Klikker kun, når målet kan tage skade: stille i hele skade-pausen efter hvert slag og slår præcis, når den slutter.");
         FAMILY_TEXT.put("BlockHit", "Blokerer gennem slag, mens egne pakker holdes tilbage, og slår så i samme burst.");
         FAMILY_TEXT.put("WTap", "Sprint-reset efter slag, der er for hurtige og ens til en hånd (WTap/SprintReset-moduler).");
         FAMILY_TEXT.put("Nuker", "Graver mange blokke på én gang (Nuker).");
@@ -1476,6 +1478,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.BADPACKETS_A, "Sprang transaktioner over eller svarede på en, der aldrig blev sendt.");
         CHECK_TEXT.put(CheckType.BADPACKETS_C, "Pitch over 90, hotbar-slot uden for 0-8 eller slag på sig selv.");
         CHECK_TEXT.put(CheckType.BADPACKETS_D, "Sendte samme rotation eller samme hotbar-slot igen uændret.");
+        CHECK_TEXT.put(CheckType.HITSELECT_A, "Intet klik i de 9 ticks efter 20 slag i træk (målet inden for rækkevidde), næste slag i tick 10-12 mindst 18 gange.");
         CHECK_TEXT.put(CheckType.BLOCKHIT_A, "Holdt pakker tilbage mens den blokerede og blev slået, slap og slog i burstet.");
         CHECK_TEXT.put(CheckType.WTAP_A, "Stoppede sprint højst et tick efter slaget og startede igen næste tick, 7 af 10 gange.");
         CHECK_TEXT.put(CheckType.BADPACKETS_F, "To sprint- eller to sneak-pakker i samme tick (NoStop).");

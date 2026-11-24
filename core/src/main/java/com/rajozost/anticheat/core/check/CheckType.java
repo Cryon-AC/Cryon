@@ -194,6 +194,8 @@ public enum CheckType {
     WTAP_A("WTap", "A", "sprint reset after hits too fast and regular for a hand"),
     /** Blocked through incoming hits while holding its own packets, then released and attacked in the burst. */
     BLOCKHIT_A("BlockHit", "A", "held its packets while blocking through hits, then released and attacked"),
+    /** Silent through every hurt-resistance span after its hits, then clicked exactly when the target could be hurt again. */
+    HITSELECT_A("HitSelect", "A", "clicked only when the target could take damage (HitSelect)"),
     /** A fishing rod reeled in within a tick of the client hearing the bite, again and again (AutoFish). */
     AUTOFISH_A("AutoFish", "A", "reeled in faster than a human reacts to a bite"),
     /** Reeled in on a silent bite (volume-0 splash, 1/8000 hook nudge) sent only to it, which no human perceives. */

@@ -9,6 +9,7 @@ import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
 import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
 import com.rajozost.anticheat.core.check.wtap.WTapChecks;
+import com.rajozost.anticheat.core.check.hitselect.HitSelectChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.criticals.CriticalsChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
@@ -253,6 +254,7 @@ class CorpusBench {
         BadPacketsChecks badPackets = new BadPacketsChecks(cfg, sink);
         AutoFishChecks autoFish = new AutoFishChecks(cfg, sink);
         WTapChecks wtap = new WTapChecks(cfg, sink);
+        HitSelectChecks hitSelect = new HitSelectChecks(cfg, sink);
         BlockHitChecks blockHit = new BlockHitChecks(cfg, sink);
         EntityWallChecks entityWalls = new EntityWallChecks(cfg, sink);
         InventoryChecks inventory = new InventoryChecks(cfg, sink);
@@ -320,6 +322,8 @@ class CorpusBench {
         ctx.addFlagListener(autoFish);
         ctx.addFlagListener(wtap);
         ctx.addTickListener(wtap);
+        ctx.addFlagListener(hitSelect);
+        ctx.addTickListener(hitSelect);
         ctx.addItemUseListener(blockHit);
         ctx.addFlagListener(blockHit);
         ctx.addMotionListener(blockHit);

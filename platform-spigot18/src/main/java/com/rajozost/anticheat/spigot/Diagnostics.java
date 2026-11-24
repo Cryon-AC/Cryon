@@ -39,6 +39,7 @@ import com.rajozost.anticheat.core.check.autorespawn.AutoRespawnChecks;
 import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
 import com.rajozost.anticheat.core.check.wtap.WTapChecks;
 import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
+import com.rajozost.anticheat.core.check.hitselect.HitSelectChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
@@ -1092,7 +1093,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     || FlyChecks.judges(type) || FlyChecks.judgesStep(type) || PingSpoofChecks.judges(type)
                     || BadPacketsChecks.judges(type) || FastPlaceChecks.judges(type)
                     || ScaffoldChecks.judges(type) || PhaseChecks.judges(type) || AutoFishChecks.judges(type)
-                    || WTapChecks.judges(type) || BlockHitChecks.judges(type) || PredictionChecks.judges(type)
+                    || WTapChecks.judges(type) || BlockHitChecks.judges(type) || HitSelectChecks.judges(type) || PredictionChecks.judges(type)
                     || InteractChecks.judges(type) || ClientChecks.judges(type) || NukerChecks.judges(type)
                     || ChestStealerChecks.judges(type) || AutoPotChecks.judges(type) || RefillChecks.judges(type)
                     || FastEatChecks.judges(type) || FastBowChecks.judges(type)
@@ -1478,6 +1479,12 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             sender.sendMessage(ChatColor.GRAY + String.format(" BlockHitA %d held blocks through hits, %d failed / %d flags"
                     + " (buffer %.2f)", blockHit.episodes(), blockHit.failures(), blockHit.violations(),
                     blockHit.buffer()));
+        }
+        HitSelectChecks hitSelect = session.hitSelectChecks();
+        if (hitSelect != null) {
+            sender.sendMessage(ChatColor.GRAY + String.format(" HitSelectA %d landed hits judged, best %d on time of 20 without"
+                    + " an early click, %d failed / %d flags (buffer %.2f)", hitSelect.samples(), hitSelect.bestOnTime(),
+                    hitSelect.failures(), hitSelect.violations(), hitSelect.buffer()));
         }
         AutoFishChecks autoFish = session.autoFishChecks();
         if (autoFish != null) {

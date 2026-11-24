@@ -209,6 +209,12 @@ public final class CheckConfig {
      */
     public static final CheckSettings WTAP_A_SETTINGS = new CheckSettings(true, true, 2.5D, 1.0D, 0.0D);
 
+    /**
+     * HitSelectA: margin is the on-time samples (of 20, none early) from which a sample fails; legit maximum 16. A failure
+     * adds 1 every 5th sample, a sample that does not hold removes {@code decay}. See {@code docs/checks/hitselect.md}.
+     */
+    public static final CheckSettings HITSELECT_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 18.0D);
+
     /** BlockHitA: one per episode, decay per tick (0.04 a second), the third within about 25 s confirmed. */
     /**
      * KillAuraF: a failure weighs 2, so a second snap within 10 judged turns is confirmed; margin narrows the 0.15 degree
@@ -379,6 +385,8 @@ public final class CheckConfig {
                 return AUTOFISH_B_SETTINGS;
             case WTAP_A:
                 return WTAP_A_SETTINGS;
+            case HITSELECT_A:
+                return HITSELECT_A_SETTINGS;
             case BLOCKHIT_A:
                 return BLOCKHIT_A_SETTINGS;
             case KILLAURA_F:

@@ -1,0 +1,123 @@
+package com.rajozost.anticheat.core.check.hitselect;
+
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.Violation;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** HitSelectA: the target stands 2 blocks east of the player for the whole fight; clicks come from a model clicker. */
+class HitSelectChecksTest {
+
+    private static final int TARGET = 7;
+
+    private final PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
+    private final List<Violation> raised = new ArrayList<>();
+    private final HitSelectChecks checks = new HitSelectChecks(CheckConfig::defaults, raised::add);
+    private long t = 10;
+
+    HitSelectChecksTest() {
+        ctx.addFlagListener(checks);
+        ctx.addTickListener(checks);
+        ctx.serverJoinGame(0, 1);
+        ctx.serverSpawnPlayer(2, TARGET, 80, 64 * 32, 16);
+        ctx.serverTransaction(2, 0, (short) -1, false);
+        ctx.clientTransaction(3, 0, (short) -1, true);
+        tick(false);
+        tick(false);
+    }
+
+    private void tick(boolean click) {
+        if (click) {
+            ctx.clientSwing(t++);
+            ctx.clientAttack(t++, TARGET);
+        }
+        ctx.clientFlying(t++, true, 0.5, 64, 0.5, true, -90.0F, 0F, true);
+    }
+
+    /** Next click interval of a clicker at about {@code cps}, 1-tick granularity. */
+    private static int interval(Random r, double cps) {
+        return Math.max(1, (int) Math.round(20.0D / cps + r.nextGaussian() * 0.8D));
+    }
+
+    /** HitSelect over a clicker: clicks inside the 9 ticks after a landed hit are cancelled whole (no swing). */
+    private void cheat(Random r, double cps, int ticks) {
+        int nextClick = 0;
+        int sinceLanded = 100;
+        for (int i = 0; i < ticks; i++) {
+            sinceLanded++;
+            boolean click = false;
+            if (--nextClick <= 0) {
+                nextClick = interval(r, cps);
+                click = sinceLanded >= 10;
+            }
+            if (click) {
+                sinceLanded = 0;
+            }
+            tick(click);
+        }
+    }
+
+    @Test
+    void hitSelectOverFastClickerFails() {
+        cheat(new Random(1), 12.0D, 1200);
+        assertTrue(checks.failures() >= 3, raised.toString());
+        assertTrue(raised.get(raised.size() - 1).confirmed);
+    }
+
+    @Test
+    void hitSelectOverHandClickingFails() {
+        // A hand at 8 CPS under the module: the first click after the span comes in tick 10-12 nearly always.
+        cheat(new Random(2), 8.0D, 1600);
+        assertTrue(checks.violations() > 0, raised.toString());
+    }
+
+    @Test
+    void spamClickerPasses() {
+        Random r = new Random(3);
+        int next = 0;
+        for (int i = 0; i < 2000; i++) {
+            boolean click = --next <= 0;
+            if (click) {
+                next = interval(r, 9.0D);
+            }
+            tick(click);
+        }
+        assertTrue(checks.samples() > 50);
+        assertEquals(0, checks.failures(), raised.toString());
+    }
+
+    @Test
+    void deliberateHumanTimingPasses() {
+        // A human waiting for each knockback on purpose: next hit 10 +- 1.5 ticks after the last, sometimes early.
+        Random r = new Random(4);
+        for (int s = 0; s < 400; s++) {
+            int gap = Math.max(7, (int) Math.round(10.8D + r.nextGaussian() * 1.5D));
+            tick(true);
+            for (int i = 1; i < gap; i++) {
+                tick(false);
+            }
+        }
+        assertTrue(checks.samples() > 200);
+        assertEquals(0, checks.failures(), raised.toString());
+    }
+
+    @Test
+    void targetOutOfReachIsNotJudged() {
+        ctx.serverEntityTeleport(t++, TARGET, 8 * 32, 64 * 32, 16, true);
+        ctx.serverTransaction(t++, 0, (short) -2, false);
+        ctx.clientTransaction(t++, 0, (short) -2, true);
+        for (int i = 0; i < 20; i++) {
+            tick(false);
+        }
+        cheat(new Random(5), 12.0D, 1200);
+        assertEquals(0, checks.samples());
+    }
+}
