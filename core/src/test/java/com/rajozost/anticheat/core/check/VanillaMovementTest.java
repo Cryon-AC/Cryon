@@ -371,6 +371,7 @@ class VanillaMovementTest {
                 lastZ = p.z;
                 sinceSent = 0;
             }
+            if (System.getProperty("sim.debug") != null && seed == 5 && t >= 465 && t <= 480) System.out.printf("DBG t=%d kb=%s y=%.4f my=%.4f water=%b ground=%b coll=%b moved=%b x=%.3f z=%.3f jump=%b%n", t, java.util.Arrays.toString(kb), p.y, p.motionY, p.inWater, p.onGround, p.collidedHorizontally, moved, p.x, p.z, k.jump);
             ctx.clientFlying(client, moved, p.x, p.y, p.z, true, k.yaw, k.pitch, p.onGround);
             r.ticks++;
         }
@@ -516,6 +517,21 @@ class VanillaMovementTest {
                 3.5, FLOOR, 0.5, s -> wander(0.0, 0.0, 3.0, 0.15, 0.01, 0.0)));
         tests.add(scenario("knockback in the open", w -> {
         }, 0.5, FLOOR, 0.5, s -> wander(0.0, 0.0, 5.0, 0.15, 0.01, 0.03)));
+        // Punch bow shot at oneself in a pool: knockback up to 0.5 up and 1.6 sideways, in and out of the water.
+        tests.add(scenario("punch bow knockback in water", w -> w.fill(-3, FLOOR - 2, -3, 3, FLOOR - 1, 3, WATER, 0),
+                0.5, FLOOR - 1, 0.5, s -> {
+                    Script base = wander(0.0, 0.0, 2.5, 0.5, 0.01, 0.0);
+                    return (t, rnd, p, k) -> {
+                        int[] kb = base.tick(t, rnd, p, k);
+                        if (rnd.nextDouble() < 0.04D) {
+                            double a = rnd.nextDouble() * Math.PI * 2.0D;
+                            double h = rnd.nextDouble() * 1.6D;
+                            return new int[]{(int) (Math.cos(a) * h * 8000), (int) ((0.3D + rnd.nextDouble() * 0.2D) * 8000),
+                                    (int) (Math.sin(a) * h * 8000)};
+                        }
+                        return kb;
+                    };
+                }));
         tests.add(scenario("knockback into walls", w -> {
             w.fill(-4, FLOOR, -4, 4, FLOOR + 3, -4, STONE, 0);
             w.fill(-4, FLOOR, 4, 4, FLOOR + 3, 4, STONE, 0);

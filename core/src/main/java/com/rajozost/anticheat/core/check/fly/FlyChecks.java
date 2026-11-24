@@ -434,6 +434,7 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
         double target = self.y();
         double reach = exact ? EPSILON : OMITTED + EPSILON;
         boolean landed = false;
+        boolean free = false;
         for (int i = 0; i < n; i++) {
             double d = zeroSmall(m[i]);
             fromLo = Math.min(fromLo, l[i]);
@@ -450,9 +451,9 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
                 }
                 continue;
             }
-            keep(l[i] + d, h[i] + d, (d - GRAVITY) * DRAG, target, reach);
+            free |= keep(l[i] + d, h[i] + d, (d - GRAVITY) * DRAG, target, reach);
             if (unloaded) {
-                keep(l[i] + d, h[i] + d, UNLOADED_MOTION, target, reach);
+                free |= keep(l[i] + d, h[i] + d, UNLOADED_MOTION, target, reach);
             }
             if (d > 0.0D) {
                 double top = fromGround ? Math.max(d, STEP_HEIGHT) : d;
@@ -483,6 +484,17 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
                     lo[i] = target;
                     hi[i] = target;
                 }
+                if (!free) {
+                    // Only a stop explains this move up: a ceiling, or the drag of a liquid at the previous tick's
+                    // start (0.8 per tick, not 0.98: knockback in water). After a liquid the next motion follows
+                    // from this move.
+                    double dy = target - (fromLo + fromHi) / 2.0D;
+                    add(target, target, (dy - GRAVITY) * DRAG);
+                    if (overflow) {
+                        count = 0;
+                        return;
+                    }
+                }
             }
             pass(player, acked);
             return;
@@ -506,12 +518,14 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
     }
 
     /** Adds the hypothesis clipped to what the packet allows: the exact height, or the 0.03 around the last one. */
-    private void keep(double l, double h, double motion, double target, double reach) {
+    private boolean keep(double l, double h, double motion, double target, double reach) {
         double cl = Math.max(l, target - reach);
         double ch = Math.min(h, target + reach);
         if (cl <= ch) {
             add(cl, ch, motion);
+            return true;
         }
+        return false;
     }
 
     /** Adds a hypothesis, merging it into one with the same motion; too many and the model gives up. */

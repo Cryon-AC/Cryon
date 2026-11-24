@@ -103,6 +103,11 @@ The simulator is written from the same facts, so it proves consistency, not real
 
 ## Known false positives / limits
 
+- 2026-11-24 (fixed, the owner live, now a `VanillaMovementTest` scenario): FlyA `moved +0.3254 in the air where gravity
+  gives -0.0784` after a Punch bow shot at oneself in water. The knockback tick is skipped; the next move started from
+  water (drag 0.8, not 0.98), rose less than air physics gives and was explained only as a ceiling stop, whose reset
+  motion -0.0784 then failed the first air tick. A move up that only a stop explains now also keeps the motion that
+  follows from the move itself (a liquid's drag). No new failures in the corpus or the simulators.
 - 2026-11-23 (fixed, found by `VanillaMovementTest` (core)): FlyA `moved +0.2745 in the air where gravity gives -0.0784` the tick after a
   slime bounce: the takeoff was explained as a jump stopped by a ceiling, the next air tick then failed. Every FlyA
   failure of a flight now needs the floor it took off from to be plain (not slime or ice), not only the takeoff tick.
