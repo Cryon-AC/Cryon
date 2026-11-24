@@ -86,6 +86,7 @@ Staff kan teste, hvilket signal en klient reagerer på, med `/ac probe <spiller>
 | `splash` | splash med volumen 0,25 | ja (lyd) | nej, kun svar |
 | `particles` | bobler og kølvand (6 + 6) | ja | nej, kun svar |
 | `real` | splash + partikler + dyk | ja | nej, kun svar |
+| `pulse [størrelse]` | krogens fart -størrelse i ét server-tick, så 1/8000-rykket | næsten ikke (afhænger af størrelsen) | nej, kun svar |
 
 **Trace.** Traces fra 2026-11-24 indeholder record 60 (`serverFishSignal`): alle lyde og partikler inden for 3 blokke af
 egen krog, krogens `S12` og hvert lokkemad. Med krogens bevægelser (entity-moves) og `C08` viser en trace, hvilken pakke
@@ -104,3 +105,19 @@ ugyldigt lokkemad (ægte bid, slot-skift) prøves igen op til 2 gange. En legit 
 de fire sidste kan ses eller høres. Kun de usynlige niveauer (`silent`, `move`) tæller i AutoFishB. `/ac probe <spiller>
 autofish silent` sender kun det usynlige lokkemad.
 
+**Silent er et kapløb (målt 2026-11-24).** Med Vape V4 blev `silent` taget i nogle forsøg og ikke i andre: i én
+niveau-test gik den igennem `silent` og blev først fanget på `dip`, i den næste blev den fanget på `silent`, og AutoFishB
+viste "1 of 7 baits taken". Dyk og ryk sendes i samme flush, men klientens netty-tråd lægger pakkerne i kø én ad gangen;
+tømmer render-tråden køen mellem de to, kører et tick med dykket. Vape tjekker altså krogens fart pr. tick (ikke pakken),
+og `silent` bliver kun set, når kapløbet falder ud til dykket.
+
+**Pulse (fra 2026-11-24).** `/ac probe <spiller> autofish pulse 0,03` sætter krogens lodrette fart til -0,03, og ét
+server-tick senere 1/8000-rykket: omtrent ét klient-tick ser dykket, uden kapløb. `... autofish pulse` uden størrelse
+prøver 0,01, 0,02, 0,04, 0,08 og 0,12 (mindst først) og stopper ved den første, der bliver taget. Den mindste størrelse,
+Vape bider på, afgør, om et ét-ticks dyk kan lægges i det automatiske lokkemad uden at kunne ses. Pulse tæller ikke i
+AutoFishB.
+
+**Andre klienter.** LiquidBounce legacy og FDPClient (læst i kilden 2026-11-24) hever ind, når krogens fart vandret er
+præcis 0 og lodret ikke 0, tjekket hvert tick (`UpdateEvent`). Både `silent` og `pulse` slutter med 1/8000-rykket
+(`S12` med x = z = 0), som opfylder det i alle følgende ticks. Et kommende `silent` med pulse beholder rykket, så de
+åbne klienter fortsat bider.

@@ -93,7 +93,12 @@ final class FishBaitService implements Listener {
         /** The bite's bubble and wake particles. */
         PARTICLES("particles", true, "bobler og kølvand ved krogen som et ægte bid"),
         /** Everything a real bite writes: splash, particles and the dip. */
-        REAL("real", true, "alt et ægte bid sender: splash, bobler, kølvand og dyk");
+        REAL("real", true, "alt et ægte bid sender: splash, bobler, kølvand og dyk"),
+        /**
+         * A dip held for one client tick: the velocity set to the pulse's size, then the nudge one server tick later.
+         * Not judged: finds the smallest dip a client reels in on.
+         */
+        PULSE("pulse", false, "dyk holdt i ét tick og rettet igen");
 
         final String id;
         final boolean visible;
@@ -125,6 +130,8 @@ final class FishBaitService implements Listener {
 
     /** The real bite's dip, -0.2 * r * r on average -0.05; a clear one. */
     private static final double DIP_Y = -0.12D;
+    /** {@link #DIP_Y} as a pulse size. */
+    private static final double DIP_Y_SIZE = -DIP_Y;
     /** One step of an entity move (1/32 block). */
     private static final double MOVE_STEP = 1.0D / 32.0D;
 
@@ -135,11 +142,13 @@ final class FishBaitService implements Listener {
         final CommandSender staff;
         final long until;
         final Variant variant;
+        final double pulse;
 
-        Armed(CommandSender staff, long until, Variant variant) {
+        Armed(CommandSender staff, long until, Variant variant, double pulse) {
             this.staff = staff;
             this.until = until;
             this.variant = variant;
+            this.pulse = pulse;
         }
     }
 
@@ -159,7 +168,7 @@ final class FishBaitService implements Listener {
         Armed forced = armed.remove(id);
         if (forced != null && now - forced.until < 0) {
             int delay = ThreadLocalRandom.current().nextInt(MIN_DELAY_TICKS, MAX_DELAY_TICKS + 1);
-            schedule(id, event.getHook(), delay, TRIES, forced.staff, forced.variant);
+            schedule(id, event.getHook(), delay, TRIES, forced.staff, forced.variant, forced.pulse);
             return;
         }
         if (!checks.config().get(CheckType.AUTOFISH_B).enabled) {
@@ -173,7 +182,7 @@ final class FishBaitService implements Listener {
         nextBait.put(id, now + random.nextLong(MIN_COOLDOWN_SECONDS * 1_000_000_000L,
                 MAX_COOLDOWN_SECONDS * 1_000_000_000L));
         Entity hook = event.getHook();
-        schedule(id, hook, random.nextInt(MIN_DELAY_TICKS, MAX_DELAY_TICKS + 1), TRIES, null, Variant.SILENT);
+        schedule(id, hook, random.nextInt(MIN_DELAY_TICKS, MAX_DELAY_TICKS + 1), TRIES, null, Variant.SILENT, 0.0D);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -189,9 +198,9 @@ final class FishBaitService implements Listener {
      * Main thread: {@code /ac probe <player> autofish}. Baits the player's hook now (as soon as it rests in water), or
      * after the next cast within {@value #ARM_SECONDS} s. Returns what happens, for the staff member.
      */
-    String force(Player target, Session session, CommandSender staff, Variant variant) {
+    String force(Player target, Session session, CommandSender staff, Variant variant, double pulse) {
         levels.remove(target.getUniqueId());
-        return send(target, session, staff, variant);
+        return send(target, session, staff, variant, pulse);
     }
 
     /** The order {@code /ac probe <player> autofish levels} tries: invisible first, then ever more of a real bite. */
@@ -202,14 +211,28 @@ final class FishBaitService implements Listener {
     /** A level that said nothing (real bite, slot change) is tried again at most this often. */
     private static final int LEVEL_RETRIES = 2;
 
-    /** A running level test: the staff member, the level being tried and its retries. Main thread. */
+    /** The pulse sizes {@code /ac probe <player> autofish pulse} tries, smallest first (block/tick). */
+    static final double[] PULSE_STEPS = {0.01D, 0.02D, 0.04D, 0.08D, DIP_Y_SIZE};
+    /** The largest pulse a staff member may send by hand. */
+    static final double MAX_PULSE = 0.5D;
+
+    /** A running level test: the staff member, its steps, the level being tried and its retries. Main thread. */
     private static final class Levels {
         final CommandSender staff;
+        final Variant[] variants;
+        final double[] pulses;
         int level;
         int retries;
 
-        Levels(CommandSender staff) {
+        Levels(CommandSender staff, Variant[] variants, double[] pulses) {
             this.staff = staff;
+            this.variants = variants;
+            this.pulses = pulses;
+        }
+
+        String name(int l) {
+            Variant v = variants[l];
+            return v == Variant.PULSE ? "pulse " + pulse(pulses[l]) : v.id + ", " + (v.visible ? "synligt" : "usynligt");
         }
     }
 
@@ -221,10 +244,28 @@ final class FishBaitService implements Listener {
      * client's AutoFish reels in on.
      */
     String forceLevels(Player target, Session session, CommandSender staff) {
-        Levels l = new Levels(staff);
+        Levels l = new Levels(staff, LEVELS, new double[LEVELS.length]);
         levels.put(target.getUniqueId(), l);
-        String plan = send(target, session, staff, LEVELS[0]);
+        String plan = send(target, session, staff, LEVELS[0], 0.0D);
         return "niveau-test startet (" + LEVELS.length + " niveauer, invisible først): " + plan;
+    }
+
+    /**
+     * Main thread: {@code /ac probe <player> autofish pulse}. Tries the pulse sizes of {@link #PULSE_STEPS} in order
+     * and stops at the first one taken: the smallest one-tick dip the client's AutoFish reels in on.
+     */
+    String forcePulses(Player target, Session session, CommandSender staff) {
+        Variant[] steps = new Variant[PULSE_STEPS.length];
+        java.util.Arrays.fill(steps, Variant.PULSE);
+        Levels l = new Levels(staff, steps, PULSE_STEPS);
+        levels.put(target.getUniqueId(), l);
+        String plan = send(target, session, staff, Variant.PULSE, PULSE_STEPS[0]);
+        return "pulse-trappe startet (" + PULSE_STEPS.length + " størrelser, mindst først): " + plan;
+    }
+
+    /** A pulse size as staff reads it: 0,04. */
+    static String pulse(double size) {
+        return String.format(java.util.Locale.ROOT, "%.3f", size).replaceAll("0+$", "").replace('.', ',');
     }
 
     /** Main thread: a forced bait's result went to the staff member; a level test goes on or ends. */
@@ -235,14 +276,13 @@ final class FishBaitService implements Listener {
         }
         if (r >= 0) {
             levels.remove(id);
-            Variant v = LEVELS[l.level];
             tell(l.staff, name, org.bukkit.ChatColor.RED + "niveau-test: fanget på niveau " + (l.level + 1) + " ("
-                    + v.id + ", " + (v.visible ? "synligt" : "usynligt") + ")");
+                    + l.name(l.level) + ")");
             return;
         }
         if (r == AutoFishChecks.BAIT_VOIDED && l.retries < LEVEL_RETRIES) {
             l.retries++;
-        } else if (++l.level >= LEVELS.length) {
+        } else if (++l.level >= l.variants.length) {
             levels.remove(id);
             tell(l.staff, name, "niveau-test: intet niveau taget (ingen AutoFish, eller en der kun ser krogen falde"
                     + " over flere ticks)");
@@ -256,28 +296,34 @@ final class FishBaitService implements Listener {
             if (p == null || s == null || levels.get(id) != l) {
                 return;
             }
-            String plan = send(p, s, l.staff, LEVELS[l.level]);
+            String plan = send(p, s, l.staff, l.variants[l.level], l.pulses[l.level]);
             tell(l.staff, name, "niveau " + (l.level + 1) + ": " + plan);
         }, LEVEL_PAUSE_TICKS);
     }
 
-    private String send(Player target, Session session, CommandSender staff, Variant variant) {
+    private String send(Player target, Session session, CommandSender staff, Variant variant, double pulse) {
         if (session.autoFishChecks() == null) {
             return "kun native 1.8-klienter kan testes";
         }
         Entity hook = session.fishHook();
         if (hook != null && hook.isValid()) {
-            tryBait(target.getUniqueId(), hook, TRIES, staff, variant);
-            return "[" + variant.id + "] " + variant.text + " sendes, når krogen ligger stille i vand (svar inden for få"
+            tryBait(target.getUniqueId(), hook, TRIES, staff, variant, pulse);
+            return label(variant, pulse) + " " + variant.text + " sendes, når krogen ligger stille i vand (svar inden for få"
                     + " sekunder)";
         }
-        armed.put(target.getUniqueId(), new Armed(staff, System.nanoTime() + ARM_SECONDS * 1_000_000_000L, variant));
-        return "[" + variant.id + "] " + variant.text + " sendes 2-5 s efter spillerens næste kast (venter op til "
+        armed.put(target.getUniqueId(), new Armed(staff, System.nanoTime() + ARM_SECONDS * 1_000_000_000L, variant,
+                pulse));
+        return label(variant, pulse) + " " + variant.text + " sendes 2-5 s efter spillerens næste kast (venter op til "
                 + ARM_SECONDS + " s)";
     }
 
-    private void schedule(UUID id, Entity hook, long delay, int tries, CommandSender staff, Variant variant) {
-        Bukkit.getScheduler().runTaskLater(plugin, () -> tryBait(id, hook, tries, staff, variant), delay);
+    private static String label(Variant variant, double pulse) {
+        return "[" + variant.id + (variant == Variant.PULSE ? " " + pulse(pulse) : "") + "]";
+    }
+
+    private void schedule(UUID id, Entity hook, long delay, int tries, CommandSender staff, Variant variant,
+                          double pulse) {
+        Bukkit.getScheduler().runTaskLater(plugin, () -> tryBait(id, hook, tries, staff, variant, pulse), delay);
     }
 
     private void onMain(Runnable task) {
@@ -296,9 +342,12 @@ final class FishBaitService implements Listener {
      * dip overwritten in the same flush never reaches a client tick, only a listener on the packets).
      */
     private static void write(User user, Variant variant, Sound sound, int hookId, double x, double y, double z,
-                              float pitch) {
+                              float pitch, double pulse) {
         Vector3d at = new Vector3d(x, y, z);
         switch (variant) {
+            case PULSE:
+                user.writePacketSilently(new WrapperPlayServerEntityVelocity(hookId, new Vector3d(0.0D, -pulse, 0.0D)));
+                break;
             case SILENT:
                 user.writePacketSilently(new WrapperPlayServerSoundEffect(sound, SoundCategory.NEUTRAL, at, 0.0F, pitch));
                 user.writePacketSilently(new WrapperPlayServerEntityVelocity(hookId, new Vector3d(0.0D, DIP_Y, 0.0D)));
@@ -371,7 +420,7 @@ final class FishBaitService implements Listener {
     }
 
     /** Main thread: bait the hook if it is still the player's, rests in water and the rod is held. */
-    private void tryBait(UUID id, Entity hook, int tries, CommandSender staff, Variant variant) {
+    private void tryBait(UUID id, Entity hook, int tries, CommandSender staff, Variant variant, double pulse) {
         Player player = Bukkit.getPlayer(id);
         Session session = sessions.get(id);
         if (player == null || session == null) {
@@ -402,7 +451,7 @@ final class FishBaitService implements Listener {
         if (in != Material.WATER && in != Material.STATIONARY_WATER || v.getX() * v.getX() + v.getZ() * v.getZ()
                 > RESTING_SQ) {
             if (tries > 1) {
-                schedule(id, hook, RETRY_TICKS, tries - 1, staff, variant);
+                schedule(id, hook, RETRY_TICKS, tries - 1, staff, variant, pulse);
             } else if (staff != null) {
                 tell(staff, name, "krogen ligger ikke stille i vand; prøv igen, når spilleren fisker i vand");
             }
@@ -431,15 +480,23 @@ final class FishBaitService implements Listener {
                 }
                 return;
             }
-            write(user, variant, sound, hookId, x, y, z, pitch);
+            write(user, variant, sound, hookId, x, y, z, pitch, pulse);
             session.sink().serverFishSignal(System.nanoTime(), ConnectionEvents.FISH_BAIT, hookId, variant.ordinal(),
-                    staff == null ? 0 : 1, 0);
+                    staff == null ? 0 : 1, (int) Math.round(pulse * 8000.0D));
             fish.baitSent(session.context(), staff == null ? null
                     : r -> onMain(() -> {
-                        tell(staff, name, "[" + variant.id + "] " + result(r));
+                        tell(staff, name, label(variant, pulse) + " " + result(r));
                         levelResult(id, name, r);
-                    }), !variant.visible);
+                    }), !variant.visible && variant != Variant.PULSE);
             session.sendTransaction();
+            if (variant == Variant.PULSE) {
+                // One server tick later: the dip is undone, so about one client tick saw it.
+                onMain(() -> ChannelHelper.runInEventLoop(user.getChannel(), () -> {
+                    user.writePacketSilently(new WrapperPlayServerEntityVelocity(hookId,
+                            new Vector3d(0.0D, NUDGE_Y, 0.0D)));
+                    user.flushPackets();
+                }));
+            }
         });
     }
 }

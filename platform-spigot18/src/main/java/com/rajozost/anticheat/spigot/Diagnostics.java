@@ -144,7 +144,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         String kind = args.length >= 3 ? args[2].toLowerCase(Locale.ROOT) : "";
         if (!PROBES.contains(kind)) {
             sender.sendMessage(ChatColor.GRAY + "/ac probe <spiller> autofish|killaura|velocity: autofish [levels|silent|move|"
-                    + "dip|splash|particles|real] = falsk bid (silent og move er usynlige, de andre er test), killaura = falsk spiller bag ryggen i 3 ticks, velocity = lille hop"
+                    + "dip|splash|particles|real|pulse [størrelse]] = falsk bid (silent og move er usynlige, de andre er test; pulse uden størrelse prøver 0,01-0,12), killaura = falsk spiller bag ryggen i 3 ticks, velocity = lille hop"
                     + " (synligt, ~0,2 blok)");
             return;
         }
@@ -162,11 +162,24 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             boolean levels = args.length < 4 || args[3].equalsIgnoreCase("levels");
             FishBaitService.Variant variant = levels ? FishBaitService.Variant.SILENT : args.length >= 4
                     ? FishBaitService.Variant.of(args[3]) : FishBaitService.Variant.SILENT;
+            double pulse = -1.0D;
+            if (variant == FishBaitService.Variant.PULSE && args.length >= 5) {
+                try {
+                    pulse = Double.parseDouble(args[4].replace(',', '.'));
+                } catch (NumberFormatException e) {
+                    pulse = 0.0D;
+                }
+            }
             problem = fishBaits == null ? "ikke klar" : variant == null
-                    ? "ukendt variant; vælg levels|" + String.join("|", FishBaitService.Variant.ids()) : null;
+                    ? "ukendt variant; vælg levels|" + String.join("|", FishBaitService.Variant.ids())
+                    : variant == FishBaitService.Variant.PULSE && args.length >= 5 && !(pulse > 0.0D && pulse <= FishBaitService.MAX_PULSE)
+                    ? "pulse-størrelse skal være mellem 0 og " + FishBaitService.pulse(FishBaitService.MAX_PULSE)
+                    + " (fx 0,03)" : null;
             if (problem == null) {
                 String plan = levels ? fishBaits.forceLevels(target, session, sender)
-                        : fishBaits.force(target, session, sender, variant);
+                        : variant == FishBaitService.Variant.PULSE && pulse < 0.0D
+                        ? fishBaits.forcePulses(target, session, sender)
+                        : fishBaits.force(target, session, sender, variant, Math.max(pulse, 0.0D));
                 sender.sendMessage(ChatColor.GRAY + "[AC] AutoFish-lokkemad på " + target.getName() + ": " + plan);
             }
         } else if (kind.equals("killaura")) {
