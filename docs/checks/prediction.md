@@ -35,8 +35,8 @@ of 1.8.9 with the client's float and double arithmetic:
 | E6b | What fences and walls join: `Material.isOpaque() && isFullCube()`, not gourd or barrier (so soul sand, slime, packed ice, spawners and end portal frames, but not glass, ice, glowstone or pistons). Panes join `isFullBlock()` (`isOpaqueCube` when the block was constructed: leaves, glowstone, TNT, pumpkins, soul sand, but not ice, slime, spawners or barriers), glass and panes | `BlockFence/BlockWall.canConnectTo`, `BlockPane.canPaneConnectToBlock` |
 | E10 | Pushed out of blocks: at four points 0.21 from the centre, feet + 0.5, a normal cube there or above sets the motion towards the nearest open side to 0.1 (modelled; before 2026-11-19 such ticks were not judged) | `EntityPlayerSP.pushOutOfBlocks` |
 | E11 | In a chunk the client has not loaded at `((int) posX, (int) posZ)` it falls at 0.1: a column the moves read nowhere else that is not known makes the tick uncertain | `moveEntityWithHeading` |
-| E7 | Jump 0.42 + 0.1 per Jump Boost level; sprinting adds 0.2 along the yaw | `EntityLivingBase.jump` |
-| E8 | Movement speed attribute: base and modifiers from `S20`, potion modifiers from the effects, sprint modifier 0.30000001192092896 | `ModifiableAttributeInstance.computeValue` |
+| E7 | Jump 0.42 + 0.1 x (amplifier + 1) of Jump Boost; the `S1D` amplifier is a signed byte, so 128-255 jump lower or not at all (the sprint boost still applies); sprinting adds 0.2 along the yaw | `EntityLivingBase.jump` |
+| E8 | Movement speed attribute exactly as the client holds it (`ClientSpeed`): base and every modifier from the last `S20` it processed (Speed and Slowness included: the client never applies potion modifiers itself), its own sprint modifier after it changed sprint, the default 0.1 without modifiers after `S07`/`S01` (new entity, sprint flag copied without the modifier); clamped to 0 (Slowness VII+) | `ModifiableAttributeInstance.computeValue`, `onNewPotionEffect`, `handleEntityProperties`, `setDimensionAndSpawnPlayer` |
 | E9 | Sine table: vanilla (65536) or OptiFine Fast Math (4096, Lunar/Badlion) | `MathHelper` |
 
 `PlayerPhysicsTest` checks known values: sprint 0.2806 and walk 0.21585 per tick, the jump arc (0.42, 0.3332, ... and
@@ -108,6 +108,24 @@ liquid queries, and every block class with a collision box). Differences found a
 | Push out of blocks not judged | modelled exactly | judged |
 | `floor(minY - 1)` as the lowest collision layer | `floor(minY) - 1` | exact at every height |
 | Water/lava test after a climb out of water: `floor(max + 1)` exclusive | `World.isAnyLiquid`'s inclusive `floor(max)` | exact |
+
+## Audit 2 against the client source (2026-11-24)
+
+The whole movement path compared again with the MCP 1.8.9 source, this time including what reaches the client from the
+server (attributes, effects, respawn). Every case has a simulated legit client with 0-250 ms ping
+(`ClientAttributeLagTest`); the first four failed on the old code.
+
+| Was | Now | Effect |
+|---|---|---|
+| Speed/Slowness from `S1D`, potion modifiers stripped from `S20` | the `S20` decides (client: `onNewPotionEffect` is server-only) | no flag when `S20` and `S1D` reach the client in different ticks, or after a fake effect packet |
+| An `S20` (walk speed, base) counted from the moment the server sent it | from when the client processed it (`acked > seq`; `acked == seq` not judged if the value differs) | no "Slow" flags after `setWalkSpeed` at any ping |
+| Attribute and Jump Boost kept over `S07` | new entity: default attribute, no effects, the copied sprint flag without its modifier | no flags after a world change, a BungeeCord switch or death with Speed/Jump Boost |
+| Slowness VII+ gave a negative speed | clamped to 0 | freeze plugins (Slowness 7-255) |
+| Jump Boost amplifier `max(0, a + 1)` | signed (128-255 negative) | "no jump" plugins (Jump Boost 128/250) with sprint jumps |
+| Depth Strider from the boots, the server's armor at once | the highest on any armor piece; every level tried for 40 ticks after a change | enchanted helmets; armor swaps in water |
+| At most 2 hit slowdowns per tick | 8 | a Knockback sword clicked 3+ times in one tick |
+| Ladder meta 6-15 read as north | `EnumFacing.getFront(meta % 6)` | invalid metas from world editors |
+| SpeedA/SpeedC/VelocityB: Speed from `S1D`, walk speed unknown | the same `ClientSpeed` bound | plugin walk speeds no longer flag |
 
 ## Blocks the client changes itself
 
@@ -229,8 +247,11 @@ also explained a 1.8.9 detail live data showed at once: the air acceleration use
   (`docs/checks/fly.md`).
 - Traces with blocks (recorded from 2026-11-17) have not been replayed yet: the first ones decide the real-world
   numbers. Water, lava, ladders, soul sand and ice are modelled but measured only in the simulator.
-- A plugin that changes the player's movement without a packet the core sees (custom velocity through NMS, a walk speed
-  set without `S20`) would fail every tick it acts.
+- A plugin that changes the player's movement without a packet the core sees (custom velocity through NMS) would fail
+  every tick it acts. Walk speeds and attribute modifiers arrive with `S20` and are modelled (2026-11-24).
+- Chunks the client has not received yet: the server's blocks are used; the client collides with nothing there. Only
+  a column next to the player's own (which must be loaded for the client to tick at all) can differ, right after a
+  teleport into new terrain.
 - Fixed 2026-11-18: a `C07` drop ended the item use at once, but the client keeps eating (slowed) until the server's
   `S2F` replaces the stack. The two eat-jump-drop traces failed 5 and 9 ticks (0.0039-0.028 blocks), now 0.
 - Fixed 2026-11-24 (live flag while sprinting, eating and dropping the food, off 0.02772, keys 0/0): after a drop the

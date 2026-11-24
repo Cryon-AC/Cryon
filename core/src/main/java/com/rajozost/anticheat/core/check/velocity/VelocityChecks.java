@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core.check.velocity;
 
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.movement.ClientSpeed;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
@@ -75,6 +76,8 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
     static final double SPRINT_JUMP_BOOST = (double) 0.2F;
     /** Ground acceleration while sprinting at friction 0.6: 0.1 * 1.3 * 0.16277136 / (0.6 * 0.91)^3. */
     static final double GROUND_ACCEL = 0.13D * 1.0001D;
+    /** The movement speed attribute GROUND_ACCEL is for: 0.1 with the sprint modifier, as the client's float. */
+    static final double SPRINT_ATTRIBUTE = (double) (float) (ClientSpeed.DEFAULT_BASE * (1.0D + 0.30000001192092896D));
     /** {@code EntityPlayer.speedInAir} * 1.3 for sprinting. */
     static final double AIR_ACCEL = (double) 0.026F;
     static final int MAX_PENDING = 8;
@@ -111,7 +114,8 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
 
     private final ArrayDeque<Pending> pending = new ArrayDeque<>();
     private final ArrayDeque<Judgement> queue = new ArrayDeque<>();
-    private final Effect speed = new Effect();
+    /** The client's movement speed attribute: Speed, Slowness and plugin walk speeds arrive with the S20. */
+    private final ClientSpeed clientSpeed = new ClientSpeed();
     private final Effect jump = new Effect();
     private long explosionSeq = -1;
 
@@ -189,11 +193,23 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
     @Override
     public void onServerEffect(PlayerContext player, int effectId, int amplifier) {
         long seq = player.latency().sentSequence();
-        if (effectId == SPEED) {
-            speed.set(amplifier + 1, seq);
-        } else if (effectId == JUMP_BOOST) {
+        if (effectId == JUMP_BOOST) {
             jump.set(amplifier + 1, seq);
+        } else if (effectId == SPEED) {
+            clientSpeed.speedEffect(seq, amplifier + 1);
         }
+    }
+
+    @Override
+    public void onServerMovementSpeed(PlayerContext player, double base, long[] uuidMost, long[] uuidLeast,
+                                      double[] amounts, int[] operations) {
+        respawned(player);
+        clientSpeed.attributes(player.latency().sentSequence(), base, uuidMost, uuidLeast, amounts, operations);
+    }
+
+    private void respawned(PlayerContext player) {
+        clientSpeed.respawns(player.respawns(), player.respawnsOnly(), player.lastRespawnSeq(),
+                player.latency().sentSequence());
     }
 
     @Override
@@ -205,6 +221,8 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
     public void onClientTick(PlayerContext player, long nanos) {
         SelfState self = player.self();
         long acked = player.latency().ackedSequence();
+        respawned(player);
+        clientSpeed.tick(acked, self.sprinting());
         int attacks = attacksThisTick;
         attacksThisTick = 0;
         boolean usable = hasPrev && self.hasPosition() && self.hasLook()
@@ -247,7 +265,6 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         ppZ = prevZ;
         ppExact = prevExact;
         ppOnGround = prevOnGround;
-        speed.settle(acked);
         jump.settle(acked);
         hasPrev = self.hasPosition();
         prevX = self.x();
@@ -389,7 +406,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         double dy = self.y() - prevY;
         double dz = self.z() - prevZ;
         boolean jumped = prevOnGround && dy >= JUMP_MOTION - slack;
-        double accel = prevOnGround ? GROUND_ACCEL * (1.0D + 0.2D * speed.max()) : AIR_ACCEL;
+        double accel = prevOnGround ? GROUND_ACCEL * ((double) clientSpeed.maxSprint() / SPRINT_ATTRIBUTE) : AIR_ACCEL;
         double jumpTop = JUMP_MOTION + 0.1D * jump.max();
         float yawRad = self.yaw() * (float) Math.PI / 180.0F;
         float sin = VanillaMath.sin(yawRad);

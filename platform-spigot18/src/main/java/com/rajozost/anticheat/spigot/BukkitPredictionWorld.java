@@ -57,6 +57,8 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
     /** When each player was last outside the world border: its client may count it outside for a while after. */
     private final java.util.Map<java.util.UUID, Long> outsideBorder = new java.util.HashMap<>();
     private static final long OUTSIDE_NANOS = 10_000_000_000L;
+    /** Depth Strider of the armor, read once per drain ({@code -1} unread). */
+    private int strider = -1;
     private boolean aloneKnown;
     private boolean alone;
     /** Boats and minecarts this far from the player (a tick's move plus their size) may block its move. */
@@ -93,6 +95,7 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
         timeDependent = false;
         haste = Integer.MIN_VALUE;
         aloneKnown = false;
+        strider = -1;
     }
 
     @Override
@@ -155,8 +158,19 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
 
     @Override
     public int depthStrider() {
-        ItemStack boots = player.getInventory().getBoots();
-        return boots == null ? 0 : Math.min(3, boots.getEnchantmentLevel(Enchantment.DEPTH_STRIDER));
+        if (strider >= 0) {
+            return strider;
+        }
+        // EnchantmentHelper.getDepthStriderModifier: the highest level on any armor piece (EntityPlayer.getInventory
+        // is the armor), capped at 3 by moveEntityWithHeading.
+        int level = 0;
+        for (ItemStack piece : player.getInventory().getArmorContents()) {
+            if (piece != null) {
+                level = Math.max(level, piece.getEnchantmentLevel(Enchantment.DEPTH_STRIDER));
+            }
+        }
+        strider = Math.min(3, level);
+        return strider;
     }
 
     @Override

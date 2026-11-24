@@ -118,8 +118,8 @@ death: from the transaction before `S19` status 3 / `S06` health 0 until one aft
 - 2026-11-23 (fixed, found by `VanillaMovementTest` (core)): SpeedB `input ... off every key direction (ground)` walking on slime: a move
   that ends on slime has its motion scaled (`BlockSlime.onEntityCollidedWithBlock`), and only the floor the friction
   came from was tested. The floor where the judged move starts must now be plain too.
-- A plugin that raises the walk speed (`setWalkSpeed`, attributes): the server's `S20` is not tracked. Disable SpeedA
-  there or raise `margin`.
+- Fixed 2026-11-24: a plugin that raises the walk speed (`setWalkSpeed`, attributes) was not known. The bound is now
+  the client's attribute from `S20` (`ClientSpeed`, see prediction.md audit 2), from when the client processed it.
 - 2026-10-31, live: SpeedA flagged an ender pearl thrown up the side of a wall (`moved 0.064, vanilla at most 0.000 +
   0.0260 input (air)`) on the tick after the teleport answer: the client kept motion from before the teleport, or was
   pushed out of the wall. Fixed by the 3-tick teleport hold and the wider `stuck` test.
@@ -140,4 +140,3 @@ death: from the transaction before `S19` status 3 / `S06` health 0 until one aft
 
 - Exact magnitude: the input length is one of a few values (walk, sprint, sneak, item use, x Speed); SpeedA only bounds
   it by the sprint value, so walking 1.3x faster without sprinting passes.
-- Track `S20 UpdateAttributes` for the own movement speed (needs a new trace record).

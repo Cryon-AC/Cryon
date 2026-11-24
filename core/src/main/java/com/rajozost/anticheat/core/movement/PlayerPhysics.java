@@ -46,7 +46,7 @@ public final class PlayerPhysics {
     public boolean sneaking;
     /** {@code getAIMoveSpeed()}: the movement speed attribute value as a float (sprint modifier included). */
     public float moveSpeed = 0.1F;
-    /** Jump Boost amplifier + 1, 0 without. */
+    /** Jump Boost amplifier + 1, 0 without; negative for 128-255 (the S1D amplifier is a signed byte). */
     public int jumpBoost;
     /** Depth Strider level of the boots (0-3). */
     public int depthStrider;
@@ -169,7 +169,7 @@ public final class PlayerPhysics {
 
     private void jump() {
         motionY = (double) JUMP_MOTION;
-        if (jumpBoost > 0) {
+        if (jumpBoost != 0) {
             motionY += (double) ((float) jumpBoost * 0.1F);
         }
         if (sprinting) {

@@ -56,7 +56,11 @@ public final class MovementPredictor {
     private static final double SLACK_DECAY = 0.98D;
     /** A sprinting hit multiplies the motion by 0.6 (EntityPlayer.attackTargetEntityWithCurrentItem). */
     private static final double HIT_SLOWDOWN = 0.6D;
-    private static final int MAX_SLOWDOWNS = 2;
+    /**
+     * Hits in one tick that may each have cut the motion: every hit with knockback (sprint or a Knockback sword) runs
+     * {@code motion *= 0.6}, and the client handles all clicks counted since the last tick before it moves.
+     */
+    private static final int MAX_SLOWDOWNS = 8;
 
     /** Ticks after an applied velocity in which a cut motion is still traced back to the knockback (VelocityD). */
     public static final int KNOCKBACK_TICKS = 10;

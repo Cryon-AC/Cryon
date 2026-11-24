@@ -695,7 +695,8 @@ public final class BlockShapes {
 
     private static void ladder(int meta, Adder a) {
         double f = 0.125;
-        switch (meta) {
+        // getStateFromMeta: EnumFacing.getFront(meta) (meta % 6), up and down become north.
+        switch (meta % 6) {
             case 5: // east
                 a.box(0, 0, 0, f, 1, 1);
                 return;

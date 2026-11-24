@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
+import com.rajozost.anticheat.core.movement.ClientSpeed;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.geometry.VanillaMath;
@@ -125,9 +126,8 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
     private long explosionSeq = -1;
     private int motionHold;
     private int teleportHold;
-    private int speedLevel;
-    private int previousSpeed;
-    private long speedSeq = -1;
+    /** The client's movement speed attribute: Speed, Slowness and plugin walk speeds arrive with the S20. */
+    private final ClientSpeed clientSpeed = new ClientSpeed();
 
     private boolean hasPrev;
     private double prevX;
@@ -186,17 +186,30 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
 
     @Override
     public void onServerEffect(PlayerContext player, int effectId, int amplifier) {
-        if (effectId == SPEED) {
-            previousSpeed = Math.max(previousSpeed, speedLevel);
-            speedLevel = Math.max(0, amplifier + 1);
-            speedSeq = player.latency().sentSequence();
+        // Speed and Slowness move the 1.8.9 client only through the S20 that follows (ClientSpeed).
+        if (effectId == 1) {
+            clientSpeed.speedEffect(player.latency().sentSequence(), amplifier + 1);
         }
+    }
+
+    @Override
+    public void onServerMovementSpeed(PlayerContext player, double base, long[] uuidMost, long[] uuidLeast,
+                                      double[] amounts, int[] operations) {
+        respawned(player);
+        clientSpeed.attributes(player.latency().sentSequence(), base, uuidMost, uuidLeast, amounts, operations);
+    }
+
+    private void respawned(PlayerContext player) {
+        clientSpeed.respawns(player.respawns(), player.respawnsOnly(), player.lastRespawnSeq(),
+                player.latency().sentSequence());
     }
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
         SelfState self = player.self();
         long acked = player.latency().ackedSequence();
+        respawned(player);
+        clientSpeed.tick(acked, self.sprinting());
 
         // A velocity or explosion the client may have applied sets the motion of this tick and the next.
         boolean motion = false;
@@ -240,10 +253,6 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         }
         updateBound(self, usable);
 
-        if (speedSeq >= 0 && acked > speedSeq) {
-            previousSpeed = 0;
-            speedSeq = -1;
-        }
         prevUsable = usable;
         ppX = prevX;
         ppY = prevY;
@@ -281,7 +290,7 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         } else {
             // Steady sneaking also stops sprinting before the jump (moveForward < 0.8): no jump boost.
             boolean steady = self.sneaking() && !self.sneakChangedWithin(2);
-            double input = SPRINT_SPEED * speedFactor() * GROUND_MULTIPLIER * (steady ? SNEAK_INPUT : 1.0D)
+            double input = (double) clientSpeed.maxSprint() * GROUND_MULTIPLIER * (steady ? SNEAK_INPUT : 1.0D)
                     + (steady || !jumped(self) ? 0.0D : JUMP_BOOST);
             double friction = ppOnGround ? GROUND_FRICTION : AIR_FRICTION;
             prevBoundX = Math.max(ax, Math.min(UNKNOWN_MOTION, prevBoundX * friction + input));
@@ -299,10 +308,6 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         return prevOnGround && (self.y() > prevY || (self.y() == prevY && !self.onGround()));
     }
 
-    /** Ground speed relative to no effect, from the Speed effects the client may have applied. */
-    private double speedFactor() {
-        return 1.0D + 0.2D * Math.max(speedLevel, previousSpeed);
-    }
 
     private void judge(PlayerContext player, SelfState self, long acked) {
         // moveEntityWithHeading picks friction and input from onGround before the move: the previous move's
@@ -325,7 +330,7 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         }
         double dx = self.x() - prevX;
         double dz = self.z() - prevZ;
-        double accel = prevOnGround ? SPRINT_SPEED * speedFactor() * GROUND_MULTIPLIER : SPRINT_AIR_ACCEL;
+        double accel = prevOnGround ? (double) clientSpeed.maxSprint() * GROUND_MULTIPLIER : SPRINT_AIR_ACCEL;
 
         // A jump leaves the ground in this move: only then may a sprinting jump add its boost along the yaw. The
         // sprint flag is not trusted for it: unknown when a trace starts mid-session, and the server's S1C can set it.
@@ -404,7 +409,9 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         // tick's actions show the state the move used. In the air the input is jumpMovementFactor, which
         // EntityPlayer.onLivingUpdate sets after the move: the state the previous tick reported.
         boolean walking = prevOnGround ? self.sprintKnown() && !self.sprinting() : prevWalking;
-        double walkAccel = prevOnGround ? WALK_SPEED * speedFactor() * GROUND_MULTIPLIER : WALK_AIR_ACCEL;
+        // The client may still hold the server's sprint modifier (an S20 or a new entity replaced its own).
+        double walkSpeed = clientSpeed.sprintEither(false) ? clientSpeed.maxSprint() : clientSpeed.maxWalk();
+        double walkAccel = prevOnGround ? walkSpeed * GROUND_MULTIPLIER : WALK_AIR_ACCEL;
         double excessC = walking ? bestWalk - walkAccel - EPSILON : Double.NaN;
         String detailC = !(excessC > 0.0D) ? null : String.format("moved with input %.4f = x%.2f of walking (%s) "
                 + "while not sprinting", bestWalk, bestWalk / walkAccel, prevOnGround ? "ground" : "air");

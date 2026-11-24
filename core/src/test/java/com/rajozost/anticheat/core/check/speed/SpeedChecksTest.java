@@ -162,6 +162,13 @@ class SpeedChecksTest {
                 wire.add(new Event(sent, order[0]++, amp < 0
                         ? () -> ctx.serverRemoveEntityEffect(sent, SELF, 1)
                         : () -> ctx.serverEntityEffect(sent, SELF, 1, amp)));
+                // The server applies the potion modifier and its tracker sends the S20 the client moves with.
+                long[] most = amp < 0 ? new long[0] : new long[]{0x91AEAA56376B4498L};
+                long[] least = amp < 0 ? new long[0] : new long[]{0x935B2F7F68070635L};
+                double[] amounts = amp < 0 ? new double[0] : new double[]{0.2D * (amp + 1)};
+                int[] ops = amp < 0 ? new int[0] : new int[]{2};
+                wire.add(new Event(sent, order[0]++, () -> ctx.serverMovementSpeed(sent, 0.10000000149011612D, most,
+                        least, amounts, ops)));
             }
             downlink.add(new long[]{arrive, id});
             knockback.add(kb);

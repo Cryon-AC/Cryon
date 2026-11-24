@@ -7,7 +7,7 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.ViolationSink;
-import com.rajozost.anticheat.core.movement.MoveSpeed;
+import com.rajozost.anticheat.core.movement.ClientSpeed;
 import com.rajozost.anticheat.core.movement.MoveFixTracker;
 import com.rajozost.anticheat.core.movement.MovementPredictor;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
@@ -58,8 +58,6 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     public static final int AIR_CLAIMED = 2;
     private static final long NO_JUMP = Long.MIN_VALUE / 2;
 
-    private static final int SPEED = 1;
-    private static final int SLOWNESS = 2;
     private static final int JUMP_BOOST = 8;
     private static final int HASTE = 3;
     private static final int BLINDNESS = 15;
@@ -71,7 +69,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private static final int GROUND = 1 << 3;
     private static final int SPRINT = 1 << 4;
     private static final int SNEAK = 1 << 5;
-    private static final int EFFECT_EVENT = 1 << 7;
+    /** The client may or may not have processed a change of its movement speed attribute or Jump Boost. */
     private static final int EFFECT_UNSURE = 1 << 8;
     private static final int SPEED_EITHER = 1 << 9;
     /** The client certainly has food 6 or less (SprintA): it cannot sprint. */
@@ -87,7 +85,6 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private int foodPending;
     private int foodPendingMax;
     private long foodSeq = -1;
-    private int lastRespawns;
     // SprintB Blindness (network thread): certainly blind, and a change sent the client may not have processed yet.
     private boolean blindConfirmed;
     private boolean blindPending;
@@ -104,14 +101,15 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
 
     // ---- network thread ---------------------------------------------------------------------------------------------
     private long lastTeleportAnswers;
-    private final MoveSpeed moveSpeed = new MoveSpeed();
-    private final int[] level = new int[3];
-    private final int[] pendingLevel = new int[3];
-    private final long[] pendingSeq = {-1, -1, -1};
-    private boolean effectEvent;
-    /** Sequence of the last S20; the client's sprint modifier follows the server's until it changes sprint itself. */
-    private long attributeSeq = -1;
-    private boolean attributeSprintSettled = true;
+    /** The client's movement speed attribute (S20 snapshots, new entities, its own sprint modifier). */
+    private final ClientSpeed speed = new ClientSpeed();
+    /**
+     * Jump Boost amplifier + 1 as the client holds it: the S1D amplifier is a signed byte, so 128-255 jump lower
+     * ({@code EntityLivingBase.jump} adds {@code (amplifier + 1) * 0.1}). {@code S1E} and a new entity clear it.
+     */
+    private int jumpLevel;
+    private int jumpPending;
+    private long jumpSeq = -1;
     private boolean lastSprint;
     private boolean itemPossible;
 
@@ -234,8 +232,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
 
     @Override
     public void onServerEffect(PlayerContext player, int effectId, int amplifier) {
+        checkRespawn(player);
         if (effectId == BLINDNESS) {
-            checkRespawn(player);
             settleBlind(player.latency().ackedSequence());
             if (blindSeq >= 0) {
                 // A change still in flight: the client may hold either, so only a run of the same keeps "certain".
@@ -255,25 +253,26 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             hasteSeq = player.latency().sentSequence();
             return;
         }
-        int slot = effectId == SPEED ? 0 : effectId == SLOWNESS ? 1 : effectId == JUMP_BOOST ? 2 : -1;
-        if (slot < 0) {
-            return;
+        // Speed and Slowness reach the client's movement only through the S20 that follows ({@link ClientSpeed}).
+        if (effectId == JUMP_BOOST) {
+            // -1 is also the removal (S1E): level 0 either way.
+            setJump(player.latency().ackedSequence(), amplifier + 1, player.latency().sentSequence());
         }
-        long acked = player.latency().ackedSequence();
-        if (pendingSeq[slot] >= 0 && acked > pendingSeq[slot]) {
-            level[slot] = pendingLevel[slot];
+    }
+
+    private void setJump(long acked, int level, long seq) {
+        if (jumpSeq >= 0 && acked > jumpSeq) {
+            jumpLevel = jumpPending;
         }
-        pendingLevel[slot] = Math.max(0, amplifier + 1);
-        pendingSeq[slot] = player.latency().sentSequence();
-        effectEvent = true;
+        jumpPending = level;
+        jumpSeq = seq;
     }
 
     @Override
     public void onServerMovementSpeed(PlayerContext player, double base, long[] uuidMost, long[] uuidLeast,
                                       double[] amounts, int[] operations) {
-        moveSpeed.apply(base, uuidMost, uuidLeast, amounts, operations);
-        attributeSeq = player.latency().sentSequence();
-        attributeSprintSettled = false;
+        checkRespawn(player);
+        speed.attributes(player.latency().sentSequence(), base, uuidMost, uuidLeast, amounts, operations);
     }
 
     @Override
@@ -290,8 +289,10 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
      * the next of them or a tick comes, so an S06/S1D sent right after the respawn counts for the new entity).
      */
     private void checkRespawn(PlayerContext player) {
-        if (player.respawns() != lastRespawns) {
-            lastRespawns = player.respawns();
+        if (speed.respawns(player.respawns(), player.respawnsOnly(), player.lastRespawnSeq(),
+                player.latency().sentSequence())) {
+            // The new entity has no effects: Jump Boost comes back only with a new S1D.
+            setJump(player.latency().ackedSequence(), 0, speed.newEntitySeq());
             foodConfirmed = 20;
             foodSeq = -1;
             blindConfirmed = false;
@@ -386,37 +387,28 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         // No crowding test: the 1.8.9 client never pushes its own player away from other players or mobs
         // (EntityLivingBase.collideWithNearbyEntities runs only on the server, which sends no velocity for it), so a
         // fight at close range moves the client exactly as alone. Ticks there are judged.
-        // Effects the client has certainly processed are the level; one it may be processing is either.
+        checkRespawn(player);
+        // Jump Boost the client has certainly processed is the level; one it may be processing is either.
         boolean effectUnsure = false;
-        for (int i = 0; i < 3; i++) {
-            if (pendingSeq[i] >= 0) {
-                if (acked > pendingSeq[i]) {
-                    level[i] = pendingLevel[i];
-                    pendingSeq[i] = -1;
-                } else if (acked == pendingSeq[i]) {
-                    effectUnsure = true;
-                }
+        if (jumpSeq >= 0) {
+            if (acked > jumpSeq) {
+                jumpLevel = jumpPending;
+                jumpSeq = -1;
+            } else if (acked == jumpSeq && jumpPending != jumpLevel) {
+                effectUnsure = true;
             }
         }
-        if (effectUnsure) {
+        speed.tick(acked, sprint);
+        if (effectUnsure || speed.unsure()) {
             flags |= EFFECT_UNSURE;
         }
-        if (effectEvent) {
-            flags |= EFFECT_EVENT;
-            effectEvent = false;
-        }
-        // After an S20 the client holds the server's sprint modifier until it sets its own sprint state again.
-        if (!attributeSprintSettled && attributeSeq >= 0 && acked > attributeSeq && sprint != lastSprint) {
-            attributeSprintSettled = true;
-        }
-        if (!attributeSprintSettled && attributeSeq >= 0 && acked >= attributeSeq
-                && moveSpeed.serverSprint() != sprint) {
+        // After an S20 or a new entity the client holds that sprint modifier until it sets its own sprint state.
+        if (speed.sprintEither(sprint)) {
             flags |= SPEED_EITHER;
         }
         if (lastSprint && !sprint) {
             sprintStopSeq = player.latency().sentSequence();
         }
-        checkRespawn(player);
         settleBlind(acked);
         if (sprint && !lastSprint && blindConfirmed && (blindSeq < 0 || blindPending)
                 && (sprintStopSeq < 0 || acked > sprintStopSeq)) {
@@ -458,9 +450,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             qNanos[i] = nanos;
             qItem[i] = item;
             qAttacks[i] = player.attacksThisTick();
-            qWalk[i] = moveSpeed.value(false, level[0], level[1]);
-            qSprint[i] = moveSpeed.value(true, level[0], level[1]);
-            qJump[i] = level[2];
+            qWalk[i] = speed.walk();
+            qSprint[i] = speed.sprint();
+            qJump[i] = jumpLevel;
             if (hasteSeq >= 0 && acked > hasteSeq) {
                 hasteLevel = hastePending;
                 hasteSeq = -1;
@@ -841,12 +833,15 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         t.sprintSpeed = qSprint[i];
         t.speedEither = (flags & SPEED_EITHER) != 0;
         t.jumpBoost = qJump[i];
-        t.depthStrider = world.depthStrider();
-        boolean effectNear = (flags & EFFECT_UNSURE) != 0;
-        for (long k = read; k <= read + LOOKAHEAD && k < written && !effectNear; k++) {
-            effectNear = (qFlags[(int) (k % MAX_QUEUED)] & EFFECT_EVENT) != 0;
+        // The server's armor now; the client's changes at its own time (an equip it did itself, an S2F it processes):
+        // every level is tried for a while after a change.
+        int strider = world.depthStrider();
+        if (strider != lastStrider) {
+            striderChanged = lastStrider >= 0 ? read : Long.MIN_VALUE / 2;
+            lastStrider = strider;
         }
-        t.noJudge = effectNear || t.reset;
+        t.depthStrider = read - striderChanged < STRIDER_SETTLE ? -1 : strider;
+        t.noJudge = (flags & EFFECT_UNSURE) != 0 || t.reset;
         if (!t.unknown && t.exact) {
             double h = PlayerPhysics.HALF_WIDTH + 1.0D;
             if (!world.alone(t.x - h, t.y - 1.0D, t.z - h, t.x + h, t.y + PlayerPhysics.HEIGHT + 1.0D, t.z + h)) {
@@ -917,6 +912,10 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         velocityEligible = eligible;
     }
 
+    /** Ticks after a Depth Strider change on the server in which the client may still have the other armor. */
+    static final int STRIDER_SETTLE = 40;
+    private int lastStrider = -1;
+    private long striderChanged = Long.MIN_VALUE / 2;
     private int velocityEligible = -1;
     /** The older velocity offered with the newest ({@code Tick.velAlt}), or -1. */
     private int velocityAlt = -1;
