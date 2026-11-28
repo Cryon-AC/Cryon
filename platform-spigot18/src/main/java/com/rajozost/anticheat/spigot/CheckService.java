@@ -1182,10 +1182,11 @@ public final class CheckService implements ViolationSink {
         session.setHorseJumpChecks(horseJump);
         session.context().addVehicleListener(horseJump);
         session.context().addTickListener(horseJump);
-        // AutoRespawn: flying packets from the death S06 to the respawn C16; O(1) per packet.
+        // AutoRespawn: flying packets from the first death packet (S19/S06) to the respawn C16; O(1) per packet.
         AutoRespawnChecks autoRespawn = new AutoRespawnChecks(this::config, sink);
         session.setAutoRespawnChecks(autoRespawn);
         session.context().addHealthListener(autoRespawn);
+        session.context().addDeathListener(autoRespawn);
         session.context().addTickListener(autoRespawn);
         session.context().addStatusListener(autoRespawn);
         // Sprint resets after hits: delay and length in client ticks; O(1) per packet.

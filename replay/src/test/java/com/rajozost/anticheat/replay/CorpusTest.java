@@ -372,6 +372,7 @@ class CorpusTest {
             ctx.addVehicleListener(horseJump);
             ctx.addTickListener(horseJump);
             ctx.addHealthListener(autoRespawn);
+            ctx.addDeathListener(autoRespawn);
             ctx.addTickListener(autoRespawn);
             ctx.addStatusListener(autoRespawn);
             ctx.addFishListener(autoFish);

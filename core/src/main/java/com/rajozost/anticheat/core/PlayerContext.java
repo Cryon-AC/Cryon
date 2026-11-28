@@ -80,6 +80,7 @@ public final class PlayerContext implements ConnectionEvents {
     private final CopyOnWriteArrayList<FishListener> fishListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<WindowListener> windowListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<HealthListener> healthListeners = new CopyOnWriteArrayList<>();
+    private final CopyOnWriteArrayList<DeathListener> deathListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<TeleportAnswerListener> teleportAnswerListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<VehicleListener> vehicleListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<StatusListener> statusListeners = new CopyOnWriteArrayList<>();
@@ -467,6 +468,19 @@ public final class PlayerContext implements ConnectionEvents {
 
     public void addHealthListener(HealthListener listener) {
         healthListeners.add(listener);
+    }
+
+    /**
+     * Receives {@link ConnectionEvents#serverSelfDeath} on the network thread: {@code S19} status 3 or {@code S06}
+     * health 0 for this player, each when written. The server writes the {@code S19} first (from {@code onDeath}) and
+     * the {@code S06} at the player's next health sync, up to a server tick later.
+     */
+    public interface DeathListener {
+        void onSelfDeath(PlayerContext player, long nanos);
+    }
+
+    public void addDeathListener(DeathListener listener) {
+        deathListeners.add(listener);
     }
 
     /**
@@ -1168,6 +1182,9 @@ public final class PlayerContext implements ConnectionEvents {
         if (deathSeq == -1 || deathRespawnSeq != -1) {
             deathSeq = latency.sentSequence();
             deathRespawnSeq = -1;
+        }
+        for (DeathListener listener : deathListeners) {
+            listener.onSelfDeath(this, nanos);
         }
     }
 

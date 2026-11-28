@@ -26,6 +26,7 @@ class AutoRespawnChecksTest {
 
     AutoRespawnChecksTest() {
         player.addHealthListener(checks);
+        player.addDeathListener(checks);
         player.addTickListener(checks);
         player.addStatusListener(checks);
     }
@@ -55,10 +56,16 @@ class AutoRespawnChecksTest {
     /** The server kills the player; the client answers the transaction before the S06 in the next frame. */
     private void die() {
         transaction();
-        player.serverHealth(now, 0.0F, 20);
+        healthZero();
         transaction();
         now += TICK / 2;
         answer();
+    }
+
+    /** {@code S06} health 0, as the bridge reports it. */
+    private void healthZero() {
+        player.serverHealth(now, 0.0F, 20);
+        player.serverSelfDeath(now);
     }
 
     private void respawn() {
@@ -96,6 +103,30 @@ class AutoRespawnChecksTest {
     }
 
     @Test
+    void ticksCountFromTheStatusPacketBeforeTheHealthSync() {
+        // A low-TPS server writes S19 status 3 from onDeath and the S06 health 0 a server tick later: the client's
+        // death screen opened at the S19, so the 2 flying packets between them count.
+        for (int i = 0; i < 2; i++) {
+            ticks(5);
+            transaction();
+            player.serverSelfDeath(now);
+            transaction();
+            now += TICK / 2;
+            answer();
+            ticks(2);
+            transaction();
+            healthZero();
+            transaction();
+            answer();
+            ticks(AutoRespawnChecks.BUTTON_TICKS - 2);
+            respawn();
+        }
+        assertEquals(2, checks.judged());
+        assertEquals(AutoRespawnChecks.BUTTON_TICKS, checks.fewestTicks());
+        assertTrue(violations.isEmpty());
+    }
+
+    @Test
     void oneTickEarlyFails() {
         die();
         ticks(AutoRespawnChecks.BUTTON_TICKS - 1);
@@ -106,7 +137,7 @@ class AutoRespawnChecksTest {
     @Test
     void respawnBeforeTheDeathWasProcessedIsNotJudged() {
         transaction();
-        player.serverHealth(now, 0.0F, 20);
+        healthZero();
         ticks(2);
         respawn(); // the client has not answered the transaction before the S06 (a server-forced respawn, or lag)
         assertEquals(0, checks.judged());

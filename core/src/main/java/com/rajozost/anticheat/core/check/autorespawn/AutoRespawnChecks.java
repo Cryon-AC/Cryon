@@ -15,20 +15,22 @@ import java.util.function.Supplier;
  * {@code docs/checks/autorespawn.md}.
  *
  * <p>The 1.8.9 client respawns only from {@code GuiGameOver}'s respawn button ({@code respawnPlayer()}). The screen
- * opens in the first {@code runTick} after the {@code S06} that set the health to 0 ({@code Minecraft.runTick}: no
+ * opens in the first {@code runTick} after the first death packet that set the health to 0 ({@code S19} status 3, which
+ * runs {@code handleStatusUpdate}: {@code setHealth(0)}, or the {@code S06} health 0 the server writes up to a server tick
+ * later) ({@code Minecraft.runTick}: no
  * screen and health &lt;= 0 opens it); {@code initGui} disables every button and {@code updateScreen} enables them when
  * its counter reaches {@value #BUTTON_TICKS}. {@code runTick} handles the screen (input, then {@code updateScreen})
  * before the world tick that sends the flying packet, so the earliest click comes in the {@value #BUTTON_TICKS}st tick
  * after the screen opened, after {@value #BUTTON_TICKS} flying packets (the dead player keeps ticking until
  * {@code onDeathUpdate} removes it at {@code deathTime == 20}, the same tick).
  *
- * <p>Flying packets are counted from the client's answer to the transaction written before the {@code S06}: it
- * processed the {@code S06} after that answer, so the count can only be too high. A respawn with fewer than
+ * <p>Flying packets are counted from the client's answer to the transaction written before the first death packet: it
+ * processed that packet after the answer, so the count can only be too high. A respawn with fewer than
  * {@value #BUTTON_TICKS} (minus {@code margin}) fails: AutoRespawn modules respawn in the first tick. Exact. One failure
  * per death; each adds 2 (threshold 2.5), so the second death respawned early is confirmed. O(1) per packet.
  */
-public final class AutoRespawnChecks implements PlayerContext.HealthListener, PlayerContext.TickListener,
-        PlayerContext.StatusListener {
+public final class AutoRespawnChecks implements PlayerContext.HealthListener, PlayerContext.DeathListener,
+        PlayerContext.TickListener, PlayerContext.StatusListener {
 
     /** {@code GuiGameOver.updateScreen} enables the buttons when its counter reaches 20. */
     public static final int BUTTON_TICKS = 20;
@@ -36,7 +38,7 @@ public final class AutoRespawnChecks implements PlayerContext.HealthListener, Pl
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
 
-    /** Transaction sequence written before the death {@code S06}, or -1 while alive or unknown. */
+    /** Transaction sequence written before the first death packet ({@code S19} or {@code S06}), or -1 while alive. */
     private long deathSeq = -1;
     /** Flying packets since the client answered {@link #deathSeq}. */
     private int ticksDead;
@@ -56,7 +58,12 @@ public final class AutoRespawnChecks implements PlayerContext.HealthListener, Pl
     public void onHealth(PlayerContext player, float health, int food, long nanos) {
         if (health > 0.0F) {
             deathSeq = -1;
-        } else if (deathSeq == -1) {
+        }
+    }
+
+    @Override
+    public void onSelfDeath(PlayerContext player, long nanos) {
+        if (deathSeq == -1) {
             deathSeq = player.latency().sentSequence();
             ticksDead = 0;
         }
