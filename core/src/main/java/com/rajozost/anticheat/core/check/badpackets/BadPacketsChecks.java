@@ -50,6 +50,12 @@ import java.util.function.Supplier;
  *       {@code positionUpdateTicks >= 20} forces one (Freecam and packet modes that send only {@code C03}). Not
  *       judged while riding; a teleport or respawn restarts the count.</li>
  * </ul>
+ * <p><b>BadPacketsV</b>, a yaw wrapped by whole turns: {@code EntityPlayerSP.setAngles} adds mouse turns to
+ * {@code rotationYaw} without bound, and only a teleport sets it to {@code yaw % 360}. A turn of more than
+ * {@value #WRAP_MIN_TURN} degrees within {@value #WRAP_RESIDUE} of a whole multiple of 360, from a tick that turned less
+ * than {@value #WRAP_RESIDUE} and to a yaw within one turn of 0, is a rotation computed in +-180 ({@code atan2}) and
+ * sent without adding it to the client's yaw (auras, silent rotations). The most a hand turned in one tick in 266
+ * traces is 178 degrees. Not judged while riding, in a teleport or respawn tick, or while the camera may be elsewhere.
  * <p>G and H are exact rules from {@code EntityPlayerSP.onLivingUpdate} and {@code Minecraft.displayGuiScreen}:
  * <ul>
  *   <li><b>BadPacketsG</b>, sprinting while blocking with a sword: a used item scales {@code moveForward} by 0.2, below
@@ -170,6 +176,13 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     private static final int S = 18;
     private static final int T = 19;
     private static final int U = 20;
+    private static final int V = 21;
+    /** BadPacketsV: a turn this big in one tick that lands within {@link #WRAP_RESIDUE} of a whole turn. */
+    static final double WRAP_MIN_TURN = 320.0D;
+    /** BadPacketsV: the turn minus the nearest whole multiple of 360 degrees, and the quiet tick before it. */
+    static final double WRAP_RESIDUE = 30.0D;
+    /** BadPacketsV: a wrapped yaw lies within one turn of 0. */
+    static final double WRAP_MAX_YAW = 360.0D;
     /** BadPacketsS: a counter not known yet (first click after a join or trace start, or in a window opened unseen). */
     private static final int UNKNOWN = Integer.MIN_VALUE;
     /** BadPacketsP: every steering value a 1.8.9 keyboard produces while riding, in the client's float math. */
@@ -187,7 +200,8 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         CheckType.BADPACKETS_G, CheckType.BADPACKETS_H, CheckType.BADPACKETS_I, CheckType.BADPACKETS_J,
         CheckType.BADPACKETS_K, CheckType.BADPACKETS_L, CheckType.BADPACKETS_M,
         CheckType.BADPACKETS_N, CheckType.BADPACKETS_O, CheckType.BADPACKETS_P, CheckType.BADPACKETS_Q,
-        CheckType.BADPACKETS_R, CheckType.BADPACKETS_S, CheckType.BADPACKETS_T, CheckType.BADPACKETS_U};
+        CheckType.BADPACKETS_R, CheckType.BADPACKETS_S, CheckType.BADPACKETS_T, CheckType.BADPACKETS_U,
+        CheckType.BADPACKETS_V};
     private static final int USE_UNKNOWN = 0;
     private static final int USE_SENT = 1;
     private static final int USE_RELEASED = 2;
@@ -219,6 +233,10 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     private float lastYaw;
     private float lastPitch;
     private int noPositionRun;
+    /** V: the yaw turn of the previous tick-ending flying packet (0 for a tick without a look), if known. */
+    private boolean turnKnown;
+    private double lastTurn;
+    private long judgedTurns;
     // L: the last position a tick-ending flying packet sent, and the ticks since (the client's positionUpdateTicks).
     private boolean sentKnown;
     private double sentX;
@@ -532,6 +550,8 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
                 // A respawned player reports from 0/0; the teleport rotation was not reported by a tick.
                 rotationKnown = false;
             }
+            turnKnown = !forced && !riding;
+            lastTurn = 0.0D;
             return;
         }
         float yaw = player.self().yaw();
@@ -545,6 +565,27 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
             } else {
                 pass(D);
             }
+        }
+        // BadPacketsV: the mouse adds to rotationYaw without bound and nothing in 1.8.9 wraps it outside a teleport,
+        // so a whole-turn jump from a quiet tick is a rotation computed in [-180, 180] (atan2) and sent as is.
+        double turn = (double) yaw - lastYaw;
+        if (rotationKnown && !forced && !riding && !player.cameraAwayThisTick()) {
+            if (turnKnown) {
+                judgedTurns++;
+                double turns = Math.rint(turn / 360.0D);
+                double residue = turn - turns * 360.0D;
+                if (Math.abs(turn) > WRAP_MIN_TURN && Math.abs(residue) < WRAP_RESIDUE
+                        && Math.abs(lastTurn) < WRAP_RESIDUE && Math.abs(yaw) < WRAP_MAX_YAW) {
+                    judge(player, V, String.format("yaw jumped %.3f to %.3f (%.0f whole turns, %.3f left), the"
+                            + " client never wraps its yaw", turn, yaw, turns, residue));
+                } else {
+                    pass(V);
+                }
+            }
+            turnKnown = true;
+            lastTurn = turn;
+        } else {
+            turnKnown = false;
         }
         rotationKnown = true;
         lastYaw = yaw;
@@ -612,6 +653,11 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     }
 
     /** I: item releases judged (a release or use seen before them). */
+    /** BadPacketsV: yaw turns judged (tick-ending flying packets after a known turn). */
+    public long judgedTurns() {
+        return judgedTurns;
+    }
+
     /** BadPacketsK: ticks with an action sent after the flying packet. */
     public long postTicks() {
         return postTicks;

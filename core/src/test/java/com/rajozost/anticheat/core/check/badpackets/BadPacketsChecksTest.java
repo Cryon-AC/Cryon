@@ -227,6 +227,56 @@ class BadPacketsChecksTest {
     }
 
     @Test
+    void wrappedYawFailsV() {
+        tick(false, true, 178.0F, 5.0F);
+        tick(false, true, 179.5F, 5.0F);
+        tick(false, true, -179.0F, 5.0F); // 181.5 sent as -178.5: a turn of -358.5
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_V));
+        // Two whole turns: an accumulated yaw of 731 sent as 12 after a quiet tick.
+        tick(false, true, 730.0F, 5.0F); // a 909 degree turn is no whole turn
+        tick(false, true, 731.0F, 5.0F);
+        tick(false, true, 12.0F, 5.0F);
+        assertEquals(2, checks.failures(CheckType.BADPACKETS_V));
+    }
+
+    @Test
+    void wrapFromAccumulatedYawFailsV() {
+        tick(false, true, 500.0F, 5.0F);
+        tick(false, true, 501.0F, 5.0F);
+        tick(false, true, 142.0F, 5.0F); // 502 sent as 142
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_V));
+    }
+
+    @Test
+    void humanTurnsPassV() {
+        // A fast flick: big turns in a row, and a 340 degree spin out of a fast tick.
+        tick(false, true, 0.0F, 5.0F);
+        tick(false, true, 60.0F, 5.0F);
+        tick(false, true, 400.0F, 5.0F);
+        // A 200 degree turn from a quiet tick is no whole turn.
+        tick(false, true, 401.0F, 5.0F);
+        tick(false, true, 601.0F, 5.0F);
+        // A tick without a look in between keeps the quiet baseline.
+        tick(false, false, 0, 0);
+        tick(false, true, 602.0F, 5.0F);
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_V));
+        assertEquals(4, checks.judgedTurns());
+    }
+
+    @Test
+    void teleportRotationPassesV() {
+        tick(true, true, 900.0F, 5.0F);
+        tick(true, true, 901.0F, 5.0F);
+        player.serverTransaction(0, 0, (short) -1, false);
+        player.serverPlayerPosLook(0, 5, 70, 5, 181.0F, 5.0F, 0);
+        answer(-1);
+        player.clientFlying(40 * MS, true, 5, 70, 5, true, 181.0F, 5.0F, false); // yaw % 360 set by the teleport
+        tick(true, true, 182.0F, 5.0F);
+        tick(true, true, 183.0F, 5.0F);
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_V));
+    }
+
+    @Test
     void teleportResetsRotationBaseline() {
         tick(true, true, 10.0F, 5.0F);
         player.serverPlayerPosLook(0, 5, 70, 5, 10.0F, 5.0F, 0);

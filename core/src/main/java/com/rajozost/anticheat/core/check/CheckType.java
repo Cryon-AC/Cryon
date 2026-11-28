@@ -294,6 +294,8 @@ public enum CheckType {
     BADPACKETS_T("BadPackets", "T", "sent a packet field a 1.8.9 client never fills that way"),
     /** Attack or right click on a player the client has removed from its world. */
     BADPACKETS_U("BadPackets", "U", "attacked a player its client had already removed"),
+    /** A yaw jump of whole turns from a quiet tick: a rotation wrapped to +-180 (1.8.9 never wraps its yaw). */
+    BADPACKETS_V("BadPackets", "V", "sent a yaw wrapped by whole turns (rotation computed in +-180)"),
     /** Horse jump stronger than the held jump key charged, or sent without releasing it (HorseJump). */
     HORSEJUMP_A("HorseJump", "A", "jumped a horse with more power than the jump key charged"),
     /** Respawn before the death screen's buttons work (AutoRespawn). */

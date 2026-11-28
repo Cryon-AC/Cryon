@@ -1342,6 +1342,17 @@ checks:
     mitigate: false
     ban-vl: 0
     ban-weight: 0
+  # BadPacketsV: yaw jumped by whole turns (320+ degrees, within 30 of a multiple of 360) from a quiet tick. 1.8.9 adds
+  # mouse turns to its yaw without bound; only a rotation wrapped to +-180 (aura, atan2) does this. Exact.
+  BadPacketsV:  # sent a yaw wrapped by whole turns
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
   # WTapA: 7 of the last 10 sprint resets after a hit stopped within a tick and started again the next tick.
   WTapA:  # sprint resets after hits too fast and regular for a hand
     enabled: true

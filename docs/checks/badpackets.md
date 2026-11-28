@@ -441,3 +441,25 @@ spillere huskes ad gangen. Eksakt.
 
 **Målt.** 263 traces (corpus og project-traces) med 46.342 slag og 64.494 fjernede entities gav 0 fejl. Unit-tests.
 Mangler en cheat-trace.
+
+## BadPacketsV: yaw rundet til ±180 (2026-11-28)
+
+**Hul den lukker.** En aura eller silent rotation, der regner sin yaw med `atan2` (-180 til 180) og sender den uden at
+lægge den oven på klientens egen yaw. Klientens yaw er typisk 3.000+ efter lidt spil, så den sendte yaw springer hele
+omgange. Samme idé som Grims AimModulo360 (kun idé, egen kode), her med kravet om, at springet lander inden for 30° af
+en hel omgang.
+
+**Beviset.** `EntityPlayerSP.setAngles` lægger musens drej til `rotationYaw` uden grænse, og kun en teleport (`S08`)
+sætter den til `yaw % 360`. Checket fejler, når én tick-afsluttende rotation drejer mere end 320° og højst 30° fra et
+helt antal omgange (fx 179 til -179, eller 3.000 til 120), tikket før drejede under 30°, og den nye yaw ligger inden for
+±360. Ikke dømt under ridning, i et teleport- eller respawn-tick eller mens kameraet kan være et andet sted.
+
+**Buffer.** Vægt 2, threshold 2,5, decay 0,05: anden fejl bekræfter. Kun alerts, ban-vl 0.
+
+**Kendte falske positiver.** Ingen. En hånd kan dreje 320°+ på ét tick med meget høj sensitivity, men ikke fra et roligt
+tick og præcis til en hel omgang.
+
+**Målt (2026-11-28).** 266 traces (121 corpus, 145 project-traces, legit og cheat): 0 fejl. Største drej på ét tick
+nogensinde: 178° (180°-flicks, 182 drej over 150°, ingen over 210°). Ingen af vores aura-traces (Vape, Drip, alfa)
+runder yaw, så ingen cheat-trace fanges endnu: checket tager klienter, der gør (typisk hjemmelavede/billige auras og
+rotations-moduler uden "yaw fix"). Unit-tests i `BadPacketsChecksTest`.
