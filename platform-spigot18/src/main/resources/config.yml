@@ -1854,6 +1854,13 @@ blinkg-proxy:
 # remembered). /ac net shows the result per player. off: never read (the checks stay silent; every other check is unaffected). Read at startup.
 kernel-tcp: auto
 
+# Test servers only (e.g. one person on a local/WSL server): true judges every connection as the player's own, so
+# BlinkG, PingSpoofC/D (kernel data) and PingSpoofE/F (server-list and login ping) also measure private addresses
+# (10/8, 172.16/12, 192.168/16, localhost) and do not wait for two players online from different IPs. Never on a
+# public server: behind a proxy or host DDoS protection every player then looks like lag. Nothing is remembered from
+# the test. /ac net shows it. Read at startup.
+local-network-test: false
+
 history:
   # Every failed check is also kept per player (UUID) in plugins/AntiCheat189/history, so /ac lookup <player> and
   # the menu show what a player was flagged for, also when they are offline: totals per check and the 50 newest

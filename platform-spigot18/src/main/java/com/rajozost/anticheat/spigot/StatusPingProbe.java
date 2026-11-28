@@ -134,6 +134,11 @@ final class StatusPingProbe implements PacketListener, Listener {
             plugin.getLogger().warning("Cannot read " + guardFile + " (" + e + "), starting without it");
         }
         guard = new PeerGuard(saved);
+        if (plugin.getConfig().getBoolean("local-network-test", false)) {
+            guard.setTestLocal(true);
+            plugin.getLogger().warning("PingSpoofE/PingSpoofF: local-network-test is on: private addresses are"
+                    + " judged and no proof of direct connections is needed. Test servers only.");
+        }
         Bukkit.getPluginManager().registerEvents(this, plugin);
         classifier = Bukkit.getScheduler().runTaskTimer(plugin, this::classify, 100L, 100L);
     }
@@ -181,7 +186,7 @@ final class StatusPingProbe implements PacketListener, Listener {
         long now = System.nanoTime();
         long rtt = now - written;
         InetAddress address = address(event.getUser());
-        if (address == null || rtt <= 0 || PeerGuard.reserved(address)) {
+        if (address == null || rtt <= 0 || !guard.testLocal() && PeerGuard.reserved(address)) {
             return;
         }
         synchronized (samples) {
@@ -367,6 +372,9 @@ final class StatusPingProbe implements PacketListener, Listener {
         PeerGuard g = guard;
         if (g == null) {
             return "ikke startet";
+        }
+        if (g.testLocal()) {
+            return "måles (local-network-test: true, kun til testserver)";
         }
         return g.confirmed() ? "måles (direkte forbindelser er bevist)"
                 : "venter på bevis (to spillere online fra hver sin IP)";

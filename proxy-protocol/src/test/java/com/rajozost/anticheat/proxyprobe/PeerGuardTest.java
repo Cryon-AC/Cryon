@@ -94,4 +94,24 @@ class PeerGuardTest {
         assertEquals(0, guard.sharedCount());
         assertEquals(PeerGuard.Verdict.UNCONFIRMED, guard.judge(ip("203.0.113.7"), UUID.randomUUID(), 0L));
     }
+
+    @Test
+    void localTestJudgesPrivateAddressesWithoutProofAndRemembersNothing() throws UnknownHostException {
+        PeerGuard guard = new PeerGuard(null);
+        List<String> before = guard.save();
+        guard.takeDirty();
+        guard.setTestLocal(true);
+        UUID a = UUID.randomUUID();
+        UUID b = UUID.randomUUID();
+        assertEquals(PeerGuard.Verdict.OWN, guard.judge(ip("172.20.0.5"), a, 0L));
+        assertEquals(PeerGuard.Verdict.OWN, guard.judge(ip("127.0.0.1"), b, 0L));
+        assertEquals(PeerGuard.Verdict.OWN, guard.judge(ip("172.20.0.5"), b, 0L), "two accounts on one test IP");
+        guard.markShared(ip("203.0.113.7"));
+        assertEquals(PeerGuard.Verdict.OWN, guard.judge(ip("203.0.113.7"), a, 0L));
+        assertFalse(guard.takeDirty());
+        assertEquals(before, guard.save());
+        guard.setTestLocal(false);
+        assertEquals(PeerGuard.Verdict.RESERVED, guard.judge(ip("172.20.0.5"), a, 0L));
+        assertEquals(PeerGuard.Verdict.UNCONFIRMED, guard.judge(ip("203.0.113.7"), a, 0L));
+    }
 }

@@ -116,6 +116,11 @@ final class TcpQueueProbe {
             plugin.getLogger().warning("Cannot read " + guardFile + " (" + e + "), starting without it");
         }
         guard = new PeerGuard(saved);
+        if (plugin.getConfig().getBoolean("local-network-test", false)) {
+            guard.setTestLocal(true);
+            plugin.getLogger().warning("BlinkG/PingSpoofC/PingSpoofD: local-network-test is on: private addresses and"
+                    + " proxies are judged as direct connections. Test servers only.");
+        }
         classifier = Bukkit.getScheduler().runTaskTimer(plugin, this::classify, 20L, CLASSIFY_NANOS / 50_000_000L);
         sampler = Bukkit.getScheduler().runTaskTimerAsynchronously(plugin, this::sample, 2L, 2L);
         try {

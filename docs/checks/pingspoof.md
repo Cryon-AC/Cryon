@@ -169,6 +169,8 @@ test) blev læst som direkte, og PingSpoofC kunne så fejle på almindelig ping.
 
 Hver regel kan kun fjerne spillere fra dømning, aldrig tilføje. En husstand med to konti på én IP mister BlinkG og
 PingSpoofC/D, alt andet virker. `kernel-tcp: off` slår al læsning fra.
+`local-network-test: true` (kun testserver, fx lokalt i WSL) springer alle disse værn over for BlinkG og PingSpoofC-F:
+private adresser måles, og beviset med to IP'er kræves ikke. Intet gemmes i filerne under testen.
 
 **Rest-risiko.** En host med flere proxy-adresser, hvor to spillere lander på hver sin, ligner direkte forbindelser,
 indtil en adresse får sin anden konto. En TCP-afsluttende "gaming accelerator" (WTFast-lignende) med én bruger på en

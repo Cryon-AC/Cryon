@@ -36,6 +36,9 @@ import java.util.UUID;
  * </ul>
  * A household with two accounts on one IP is no longer judged by these checks; that only loses coverage.
  *
+ * <p>{@link #setTestLocal} (a local test server, never production) judges every address as {@link Verdict#OWN} and
+ * records nothing, so the saved file is the same after the test.
+ *
  * <p>Thread-safe (synchronized). Called once per player per second or less, never per packet; an address is hashed
  * only the first time it is seen and when it is marked shared.
  */
@@ -85,6 +88,7 @@ public final class PeerGuard {
     private UUID lastAccount;
     private long lastNanos;
     private boolean dirty;
+    private volatile boolean testLocal;
 
     /**
      * @param saved lines from {@link #save()}: the salt, then {@code direct} once confirmed, then one hash per line;
@@ -128,8 +132,20 @@ public final class PeerGuard {
         return a instanceof Inet6Address && (b[0] & 0xFE) == 0xFC; // fc00::/7
     }
 
+    /** Test servers only: every address is the player's own (private too, no proof needed), nothing is recorded. */
+    public void setTestLocal(boolean on) {
+        testLocal = on;
+    }
+
+    public boolean testLocal() {
+        return testLocal;
+    }
+
     /** The verdict for {@code player} connected from {@code address}, judged at {@code nanos}. */
     public synchronized Verdict judge(InetAddress address, UUID player, long nanos) {
+        if (testLocal && address != null) {
+            return Verdict.OWN;
+        }
         if (reserved(address)) {
             return Verdict.RESERVED;
         }
@@ -165,7 +181,7 @@ public final class PeerGuard {
 
     /** Never judge this address again (e.g. a peer too close to be a player). */
     public synchronized void markShared(InetAddress address) {
-        if (reserved(address)) {
+        if (testLocal || reserved(address)) {
             return;
         }
         Seen s = seen.get(address);
