@@ -24,6 +24,14 @@ import java.util.function.Supplier;
  * Legit worst on every trace: 5 of 10 (a fast human W-tapper); Vape's sprint reset: 7-10 of 10. Exact client ticks are
  * counted from tick-ending flying packets, so ping and jitter do not move them. O(1) per packet, no allocation unless
  * it reports.
+ *
+ * <p>WTapB (NoStop): the same sprint action twice in a row. {@code EntityPlayerSP.onUpdateWalkingPlayer} sends
+ * {@code START_SPRINTING} only when {@code isSprinting() != serverSprintState} and then sets {@code serverSprintState},
+ * so one player entity alternates START and STOP. A NoStop module keeps the sprint on and sends {@code START_SPRINTING}
+ * again after hits, so the server (whose sprint the hit stopped) gives every hit the sprint knockback without a
+ * {@code STOP_SPRINTING} that WTapA, BadPacketsF or SpeedC could see. A new entity (join, {@code S07}) starts with
+ * {@code serverSprintState} false, so the state is forgotten until the client answers a transaction written after it.
+ * Exact.
  */
 public final class WTapChecks implements PlayerContext.FlagListener, PlayerContext.TickListener {
 
@@ -37,6 +45,10 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
     private final SubCheck check = new SubCheck(CheckType.WTAP_A);
+    private final SubCheck noStop = new SubCheck(CheckType.WTAP_B);
+    /** WTapB: the last sprint action of this player entity, as a {@link PlayerContext.FlagCause}, or null. */
+    private PlayerContext.FlagCause lastSprintAction;
+    private long judgedActions;
 
     private long tick;
     /** 1 sprinting, 0 not, -1 unknown (no sprint action seen yet). */
@@ -65,10 +77,12 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
                 }
                 break;
             case STOP_SPRINTING:
+                judgeRepeat(player, cause);
                 sprinting = 0;
                 stopTick = sprintHitTick >= 0 ? tick : -1;
                 break;
             case START_SPRINTING:
+                judgeRepeat(player, cause);
                 if (stopTick >= 0) {
                     judge(player, stopTick - sprintHitTick, tick - stopTick);
                 }
@@ -84,6 +98,30 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
         tick++;
+    }
+
+    private void judgeRepeat(PlayerContext player, PlayerContext.FlagCause cause) {
+        PlayerContext.FlagCause last = lastSprintAction;
+        if (player.latency().ackedSequence() <= player.newEntitySeq()) {
+            // Maybe still the player entity before the join or respawn.
+            lastSprintAction = null;
+            return;
+        }
+        lastSprintAction = cause;
+        if (last == null) {
+            return;
+        }
+        CheckSettings s = config.get().get(CheckType.WTAP_B);
+        if (!s.enabled) {
+            return;
+        }
+        judgedActions++;
+        if (cause == last) {
+            noStop.fail(player, s, sink, 0.0D, cause == PlayerContext.FlagCause.START_SPRINTING
+                    ? "NoStop: started sprinting again without stopping" : "stopped sprinting again without starting");
+        } else {
+            noStop.pass(s);
+        }
     }
 
     private void judge(PlayerContext player, long delay, long gap) {
@@ -114,7 +152,20 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
     // ---- results ---------------------------------------------------------------------------------------------------
 
     public static boolean judges(CheckType type) {
-        return type == CheckType.WTAP_A;
+        return type == CheckType.WTAP_A || type == CheckType.WTAP_B;
+    }
+
+    /** WTapB: sprint actions judged against the one before. */
+    public long judgedActions() {
+        return judgedActions;
+    }
+
+    public long noStopFailures() {
+        return noStop.failures();
+    }
+
+    public int noStopViolations() {
+        return noStop.violations();
     }
 
     /** Sprint resets after a sprinting hit. */

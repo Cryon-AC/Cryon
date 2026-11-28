@@ -1476,6 +1476,8 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             sender.sendMessage(ChatColor.GRAY + String.format(" WTapA %d sprint resets after hits, %d fast of the last 10,"
                     + " %d failed / %d flags (buffer %.2f)", wtap.judged(), wtap.fastInWindow(), wtap.failures(),
                     wtap.violations(), wtap.buffer()));
+            sender.sendMessage(ChatColor.GRAY + String.format(" WTapB %d sprint actions judged, %d repeated / %d flags"
+                    + " (NoStop)", wtap.judgedActions(), wtap.noStopFailures(), wtap.noStopViolations()));
         }
         BlockHitChecks blockHit = session.blockHitChecks();
         if (blockHit != null) {

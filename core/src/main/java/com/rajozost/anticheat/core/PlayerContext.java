@@ -1199,11 +1199,23 @@ public final class PlayerContext implements ConnectionEvents {
         return respawns;
     }
 
+    /** The own transaction written right before the last {@code S01} or {@code S07}; -1 before the first. */
+    private long newEntitySeq = -1;
+
+    /**
+     * The own transaction written right before the last join or respawn. Until the client answers a later one, its
+     * packets may still come from the player entity before it (a proxy server switch, a respawn in flight).
+     */
+    public long newEntitySeq() {
+        return newEntitySeq;
+    }
+
     @Override
     public void serverRespawn(long nanos) {
         respawns++;
         respawnsOnly++;
         lastRespawnSeq = latency.sentSequence();
+        newEntitySeq = lastRespawnSeq;
         if (deathSeq != -1 && deathRespawnSeq == -1) {
             deathRespawnSeq = latency.sentSequence();
         }
@@ -1238,6 +1250,7 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void serverJoinGame(long nanos, int entityId) {
         respawns++;
+        newEntitySeq = latency.sentSequence();
         selfEntityId = entityId;
         // handleJoinGame makes a new PlayerControllerMP (currentPlayerItem 0), but traces and late registrations see a
         // join written mid-session: the controller's slot is unknown until the next C09.

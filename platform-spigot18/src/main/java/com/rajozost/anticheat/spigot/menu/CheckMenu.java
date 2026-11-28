@@ -1343,7 +1343,7 @@ public final class CheckMenu implements Listener {
         FAMILY_TEXT.put("BadPackets", "Sender pakker, en vanilla 1.8.9-klient aldrig sender.");
         FAMILY_TEXT.put("HitSelect", "Klikker kun, når målet kan tage skade: stille i hele skade-pausen efter hvert slag og slår præcis, når den slutter.");
         FAMILY_TEXT.put("BlockHit", "Blokerer gennem slag, mens egne pakker holdes tilbage, og slår så i samme burst.");
-        FAMILY_TEXT.put("WTap", "Sprint-reset efter slag, der er for hurtige og ens til en hånd (WTap/SprintReset-moduler).");
+        FAMILY_TEXT.put("WTap", "Sprint-reset efter slag, der er for hurtige og ens til en hånd (WTap/SprintReset-moduler) og NoStop.");
         FAMILY_TEXT.put("Nuker", "Graver mange blokke på én gang (Nuker).");
         FAMILY_TEXT.put("ChestStealer", "Tømmer kister hurtigere, end en hånd kan (ChestStealer).");
         FAMILY_TEXT.put("AutoPot", "Smider potions eller spiser suppe automatisk midt i en kamp (AutoPot/AutoSoup).");
@@ -1481,6 +1481,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.HITSELECT_A, "Intet klik i de 9 ticks efter 20 slag i træk (målet inden for rækkevidde), næste slag i tick 10-12 mindst 18 gange.");
         CHECK_TEXT.put(CheckType.HITSELECT_B, "Stod ved en spiller uden at klikke, blev ramt og klikkede inden for 1 tick, 3 af 4 gange (venter på første slag).");
         CHECK_TEXT.put(CheckType.BLOCKHIT_A, "Holdt pakker tilbage mens den blokerede og blev slået, slap og slog i burstet.");
+        CHECK_TEXT.put(CheckType.WTAP_B, "NoStop: sendte START_SPRINTING igen uden STOP imellem, så hvert slag får sprint-knockback. 1.8.9 skifter altid mellem START og STOP.");
         CHECK_TEXT.put(CheckType.WTAP_A, "Stoppede sprint højst et tick efter slaget og startede igen næste tick, 7 af 10 gange.");
         CHECK_TEXT.put(CheckType.BADPACKETS_F, "To sprint- eller to sneak-pakker i samme tick (NoStop).");
         CHECK_TEXT.put(CheckType.BADPACKETS_G, "Blev ved med at sprinte, mens den blokerede med sværdet (NoSlow).");

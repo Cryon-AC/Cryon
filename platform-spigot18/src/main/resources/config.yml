@@ -1363,6 +1363,18 @@ checks:
     mitigate: false
     ban-vl: 0
     ban-weight: 0
+  # WTapB (NoStop): the same sprint action twice in a row (START after START). 1.8.9 sends START only when its last
+  # sent state was STOP, so it always alternates; NoStop resends START after hits to get sprint knockback every hit.
+  # Exact: 0 of 23,963 sprint actions on 266 traces.
+  WTapB:  # started sprinting again without stopping (NoStop)
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
   # BlockHitA: blocking (server view) when its own packets stopped 150 ms-2 s, hit in that hold, burst answers 150 ms
   # above a steady (<= 80 ms) floor, release and attack within 3 ticks after. Decay is per tick.
   BlockHitA:  # held its packets while blocking through hits, then released and attacked

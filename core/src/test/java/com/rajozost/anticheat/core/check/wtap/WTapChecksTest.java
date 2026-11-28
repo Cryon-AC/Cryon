@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.wtap;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
 import org.junit.jupiter.api.Test;
 
@@ -27,8 +28,18 @@ class WTapChecksTest {
         ctx.addFlagListener(checks);
         ctx.addTickListener(checks);
         ctx.serverJoinGame(0, 1);
+        transaction();
         ctx.clientEntityAction(t++, ConnectionEvents.ACTION_START_SPRINTING);
         tick();
+    }
+
+    private short nextId = -1;
+
+    /** An own transaction written and answered at once. */
+    private void transaction() {
+        short id = nextId--;
+        ctx.serverTransaction(t, 0, id, false);
+        ctx.clientTransaction(t++, 0, id, true);
     }
 
     private void tick() {
@@ -85,5 +96,43 @@ class WTapChecksTest {
             tick();
         }
         assertEquals(0, checks.judged());
+    }
+
+    @Test
+    void alternatingSprintPasses() {
+        for (int i = 0; i < 100; i++) {
+            ctx.clientEntityAction(t++, i % 2 == 0 ? ConnectionEvents.ACTION_STOP_SPRINTING
+                    : ConnectionEvents.ACTION_START_SPRINTING);
+            ticks(1 + i % 3);
+        }
+        assertEquals(100, checks.judgedActions());
+        assertEquals(0, checks.noStopFailures(), raised.toString());
+    }
+
+    @Test
+    void noStopRestartAfterEveryHitFails() {
+        for (int i = 0; i < 5; i++) {
+            ctx.clientSwing(t++);
+            ctx.clientAttack(t++, TARGET);
+            ctx.clientEntityAction(t++, ConnectionEvents.ACTION_START_SPRINTING);
+            ticks(3);
+        }
+        assertEquals(5, checks.noStopFailures());
+        assertTrue(raised.stream().anyMatch(v -> v.confirmed && v.check == CheckType.WTAP_B), raised.toString());
+    }
+
+    @Test
+    void newEntityForgetsTheLastActionUntilTheClientAnswers() {
+        // START was the last action; the respawn gives a new entity whose first sprint is a START again.
+        ctx.serverRespawn(t++);
+        ctx.clientEntityAction(t++, ConnectionEvents.ACTION_START_SPRINTING); // old or new entity: unclear
+        tick();
+        transaction();
+        ctx.clientEntityAction(t++, ConnectionEvents.ACTION_START_SPRINTING); // first one known: not judged
+        tick();
+        assertEquals(0, checks.noStopFailures(), raised.toString());
+        ctx.clientEntityAction(t++, ConnectionEvents.ACTION_START_SPRINTING);
+        tick();
+        assertEquals(1, checks.noStopFailures());
     }
 }
