@@ -110,6 +110,16 @@ class ClientChecksTest {
     }
 
     @Test
+    void identicalBrandResendIsClean() {
+        brand("lunarclient:72ec502/canary");
+        brand("lunarclient:72ec502/canary");
+        brand("lunarclient:72ec502/canary");
+        assertEquals(0, count(CheckType.CLIENT_D), raised.toString());
+        brand("lunarclient:72ec502/Canary");
+        assertEquals(1, count(CheckType.CLIENT_D), "a changed brand still flags");
+    }
+
+    @Test
     void cheatBrand() {
         brand("LiquidBounce b73");
         assertEquals(1, count(CheckType.CLIENT_A));

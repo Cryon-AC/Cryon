@@ -18,7 +18,8 @@ ClientD-grunde (hver højst én gang pr. session):
 - `fml,...` som brand, men `FML|HS` aldrig registreret 100 ticks efter brandet (falsk Forge-brand, fx ClientSpoofer).
   Forge 1.8.9 registrerer kanalen ved login success, altså før brandet.
 - Vanilla stavet anderledes (`Vanilla`, `vanilla `): vanilla sender præcis `vanilla`.
-- To brands i samme forbindelse (vanilla sender ét pr. join game).
+- To forskellige brands i samme forbindelse. Klienten sender brandet ved hver JoinGame; en proxy (Velocity) sender
+  JoinGame igen ved serverskift, så samme brand gentaget er legit og dømmes ikke (rettet 2026-11-28, Lunar bag proxy).
 - Tomt, over 128 tegn, kontrol- eller farvetegn (`§`), eller ikke en gyldig 1.8-streng.
 - Ingen brand 100 ticks efter første tick, kun for native 1.8-klienter (Via-klienter dømmes ikke).
 - Ødelagt Forge-modliste (VarInt/strenge passer ikke, over 512 mods).

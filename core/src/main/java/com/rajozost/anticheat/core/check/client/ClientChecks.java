@@ -78,6 +78,8 @@ public final class ClientChecks implements PlayerContext.TickListener {
     private boolean versionReported;
 
     private String brand;
+    /** The first brand exactly as sent (null when it was not a string), to tell a resend from a new brand. */
+    private String firstBrand;
     private int brands;
     private final Set<String> channels = new LinkedHashSet<>();
     private final Set<String> flaggedChannels = new LinkedHashSet<>();
@@ -182,10 +184,16 @@ public final class ClientChecks implements PlayerContext.TickListener {
         String b = readString(data, 0, MAX_BRAND_LENGTH * 4);
         brands++;
         if (brands > 1) {
+            // The client sends its brand on every JoinGame (handleJoinGame); a proxy that sends JoinGame again on a
+            // server switch (Velocity) makes it repeat the same bytes. Only a changed brand is a second identity.
+            if (b != null && b.equals(firstBrand)) {
+                return;
+            }
             spoof(player, D_TWICE, "sent a second brand '" + cut(clean(b)) + "' (first '" + brand + "')");
             return;
         }
         brandTick = ticks;
+        firstBrand = b;
         if (b == null) {
             brand = "?";
             updateSummary();
