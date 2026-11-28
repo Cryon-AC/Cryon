@@ -160,11 +160,32 @@ class PingSpoofChecksTest {
      * and passes a proof when nothing written is unacknowledged.
      */
     private long playHolds(long start, int seconds, long rtt, long delayedAck, java.util.function.LongUnaryOperator held) {
+        return playHolds(start, seconds, rtt, delayedAck, held, ms -> false, ms -> false);
+    }
+
+    /**
+     * As above; no tick arrives while {@code silent(ms)} (a frozen game, or ticks queued unread), and while
+     * {@code paused(ms)} the server stands still: it writes nothing and reads nothing, so what arrives meanwhile is
+     * read when it resumes (ticks first, as they were sent).
+     */
+    private long playHolds(long start, int seconds, long rtt, long delayedAck, java.util.function.LongUnaryOperator held,
+                           java.util.function.LongPredicate silent, java.util.function.LongPredicate paused) {
         java.util.Random random = new java.util.Random(11);
+        boolean queuedTick = false;
         java.util.ArrayDeque<long[]> pending = new java.util.ArrayDeque<>(); // {written, ackBack, answer}
         java.util.ArrayDeque<long[]> unacked = new java.util.ArrayDeque<>();
         long end = start + seconds * 1000L;
         for (long ms = start; ms < end; ms++) {
+            if (ms % 50 == 25 && !silent.test(ms)) {
+                queuedTick = true;
+            }
+            if (paused.test(ms)) {
+                continue;
+            }
+            if (queuedTick) {
+                queuedTick = false;
+                checks.onClientTick(player, ms * MS);
+            }
             if (ms % 50 == 0) {
                 transaction(ms * MS);
                 long[] tx = {ms, ms + rtt + delayedAck, ms + rtt + random.nextInt(17) + held.applyAsLong(ms)};
@@ -194,6 +215,32 @@ class PingSpoofChecksTest {
         // Windows delayed ACKs (up to 200 ms): the proof comes later, never earlier.
         playHolds(t, 30, 20, 200, ms -> 0);
         assertEquals(0, checks.failures(CheckType.PINGSPOOF_D));
+    }
+
+    @Test
+    void repeatedClientFreezesPassPingSpoofD() {
+        // The owner on mc-test 2026-11-28 (legit): the game froze ~300 ms every 1.3 s. The kernel ACKs every transaction
+        // at once, the game answers them at the start of its next frame, before that frame's ticks.
+        // (The harness adds the frame wait of 0-16 ms to every answer; ticks resume after the last of them.)
+        long t = playHolds(0, 10, 20, 0, ms -> 0);
+        playHolds(t, 20, 20, 0, ms -> ms % 1300 < 300 ? 300 - ms % 1300 : 0, ms -> ms % 1300 < 340, ms -> false);
+        assertEquals(0, checks.failures(CheckType.PINGSPOOF_D));
+        assertTrue(checks.frozenSkipped() > 0);
+    }
+
+    @Test
+    void serverPausesPassPingSpoofD() {
+        // The server stands still 250 ms every second (GC, swap, CPU steal on a small VM): answers wait unread.
+        long t = playHolds(0, 10, 20, 0, ms -> 0);
+        playHolds(t, 20, 20, 0, ms -> 0, ms -> false, ms -> ms % 1000 >= 700 && ms % 1000 < 950);
+        assertEquals(0, checks.failures(CheckType.PINGSPOOF_D));
+    }
+
+    @Test
+    void fakeLagDuringServerPausesStillFailsPingSpoofD() {
+        long t = playHolds(0, 10, 20, 0, ms -> 0);
+        playHolds(t, 15, 20, 0, ms -> 350, ms -> false, ms -> ms % 1000 >= 700 && ms % 1000 < 800);
+        assertTrue(checks.failures(CheckType.PINGSPOOF_D) >= 3, "failures " + checks.failures(CheckType.PINGSPOOF_D));
     }
 
     @Test

@@ -929,11 +929,17 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         boolean onTime = blinkAnswers > 0 && blinkOnTime >= BLINK_ON_TIME * blinkAnswers;
         boolean onTimeB = blinkAnswers > 0 && blinkOnTimeB >= BLINK_ON_TIME * blinkAnswers;
         boolean fullBurst = blinkTicks >= BLINKB_BURST_SHARE * (stalled / TICK_NANOS);
-        repeatedStall(player, stalled);
-        repeatedShortStall(player, stalled);
+        // The server's own standstill (its transactions stopped too): the client's ticks waited unread on the server,
+        // then came in at once. Only the rest of the silence can be the client's (BlinkA, E, F); C and D skip it.
+        long paused = player.latency().serverPausedNanos(blinkStart, blinkEnd);
+        long own = stalled - paused;
+        if (paused < TICK_NANOS) {
+            repeatedStall(player, stalled);
+            repeatedShortStall(player, stalled);
+        }
         // BlinkF: judged after B and E, so one stall gives one Blink failure.
         boolean repeatedLong = false;
-        if (stalled >= BLINKF_MIN_STALL_MS * MS && blinkFloorLow
+        if (own >= BLINKF_MIN_STALL_MS * MS && blinkFloorLow
                 && blinkTicks >= BLINKC_BURST_SHARE * (stalled / TICK_NANOS)) {
             prevLongStall = longStallStart;
             repeatedLong = longStallStart >= 0
@@ -948,7 +954,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
             blinkFailure(player, CheckType.BLINK_B, 4, stalled, detail);
             return;
         }
-        if (stalled >= BLINKE_MIN_STALL_MS * MS && blinkTicks >= BLINKC_BURST_SHARE * (stalled / TICK_NANOS)
+        if (own >= BLINKE_MIN_STALL_MS * MS && blinkTicks >= BLINKC_BURST_SHARE * (stalled / TICK_NANOS)
                 && blinkAnswers >= BLINK_MIN_ANSWERS && onTimeB) {
             blinkFailure(player, CheckType.BLINK_E, 11, stalled, String.format(
                     "%.0fms without ticks, then %d ticks at once; %d of %d transactions sent meanwhile were handled on"
@@ -958,11 +964,11 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         if (repeatedLong) {
             blinkFailure(player, CheckType.BLINK_F, 12, stalled, String.format(
                     "%.0fms without ticks, then %d ticks at once, %.1fs after another such stall (%d of %d"
-                            + " transactions on time)", stalled / 1e6, blinkTicks,
-                    (blinkStart - prevLongStall) / 1e9, blinkOnTimeB, blinkAnswers));
+                            + " transactions on time)%s", stalled / 1e6, blinkTicks,
+                    (blinkStart - prevLongStall) / 1e9, blinkOnTimeB, blinkAnswers, pausedNote(paused)));
             return;
         }
-        if (stalled < BLINK_MIN_STALL_MS * MS || blinkAnswers < BLINK_MIN_ANSWERS || !onTime) {
+        if (own < BLINK_MIN_STALL_MS * MS || blinkAnswers < BLINK_MIN_ANSWERS || !onTime) {
             return;
         }
         blinkFailure(player, CheckType.BLINK_A, 2, stalled, String.format(
@@ -1052,6 +1058,10 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         blinkFailure(player, CheckType.BLINK_D, 8, stalled, String.format(
                 "%.0fms without ticks, then %d ticks at once; %d earlier stalls in a row lasted the same (%.0f-%.0fms)",
                 stalled / 1e6, blinkTicks, matches, shortest / 1e6, longest / 1e6));
+    }
+
+    private static String pausedNote(long paused) {
+        return paused > 0 ? String.format(", server paused %.0fms of it", paused / 1e6) : "";
     }
 
     private void blinkFailure(PlayerContext player, CheckType type, int i, long stalled, String detail) {

@@ -138,8 +138,8 @@ hvert rent sekund trækker 0,1 fra. Det bekræftes ved 2,5. Kun alerts.
 noget undervejs, så PingSpoofD dømmer ikke de spillere (den er tavs, ikke falsk). Holdninger under ~250 ms ses
 dårligt, fordi beviset tidligst kommer 100 ms efter skrivningen.
 
-**Kendte falske-positiv-risici.** En klient, der fryser mange gange inden for 10 sekunder (stuttering under 10 fps,
-chunk-load-hak). En enkelt frysning på 400 ms fejler ikke.
+**Kendte falske-positiv-risici.** En klient, der svarer transaktioner sent, mens dens ticks flyder (kun mulig uden
+for vanilla, fx en client, der svarer fra en anden tråd og hakker). Frysninger fejler ikke længere (se 2026-11-28).
 
 **Målt.** Kun unit-tests: `PingSpoofChecksTest`.
 - Legit ved 20 ms med frame-ventetid, én frysning på 400 ms og Windows delayed ACK (200 ms): 0 fejl.
@@ -147,6 +147,22 @@ chunk-load-hak). En enkelt frysning på 400 ms fejler ikke.
 - Ved 80 ms ping dømmes intet.
 
 Traces har ingen kerneldata. Der mangler en live-test med Vape/Drip FakeLag "only while fighting" ved lav ping.
+
+**Frysninger og serverpauser (2026-11-28).** the owner fik PingSpoofD x5 legit på mc-test (Oracle E2.1.Micro, 1 GB med
+swap). Tracen `traces/oracle-lag/001_alfa-20261128-162056_legit_oracle-micro.actrace` viser, at spillet frøs ~300 ms
+flere gange: keep-alives blev besvaret under frysningen (klientens netværkstråd), men transaktioner og ticks kom først
+bagefter, svarene før frame'ets ticks. Kernen har kvitteret for transaktionen, spillet har ikke håndteret den, og det
+er netop det, PingSpoofD måler. Serveren kørte samtidig kun ~10 TPS (én transaktion pr. 100 ms).
+
+- En transaktion dømmes nu kun, når der er kommet en tick efter beviset og før svaret. Står hele uplinken stille
+  (frysning, tabbet ud med få fps, eller udgående FakeLag/Blink), er det BlinkA-F og FakeLagA, der dømmer. PingSpoofD
+  dømmer det, den er til: svar holdt, mens bevægelsen flyder (ping spoof, FakeLag på indgående).
+- Holdetiden trækker serverens egen stilstand fra: huller på 150 ms+ mellem serverens egne transaktioner (tidsstemplet
+  på netty-tråden, når de kodes) minus én tick (`LatencyTracker.serverPausedNanos`). Imens har svaret ligget ulæst på
+  serveren.
+- `repeatedClientFreezesPassPingSpoofD` (frys 300 ms hver 1,3 s i 20 s) gav 10 fejl før, nu 0.
+  `serverPausesPassPingSpoofD` 0, `fakeLagDuringServerPausesStillFailsPingSpoofD` fejler stadig. FakeLag 350 ms i 15 s
+  fejler stadig.
 
 ## Alle slags servere: hvem er spillerens egen forbindelse? (2026-11-22)
 

@@ -1112,6 +1112,7 @@ public final class CheckService implements ViolationSink {
         session.setPingSpoofChecks(pingSpoof);
         session.context().addKeepAliveListener(pingSpoof);
         session.context().addTransactionListener(pingSpoof);
+        session.context().addTickListener(pingSpoof);
         // Order and age of the answers to our own transactions; O(1) per answer and per tick.
         BadPacketsChecks badPackets = new BadPacketsChecks(this::config, sink);
         session.setBadPacketsChecks(badPackets);

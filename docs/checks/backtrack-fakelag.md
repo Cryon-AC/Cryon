@@ -599,6 +599,27 @@ where the stall began.
 Not caught: Blink In (the client's own ticks keep flowing; BacktrackB judges it while fighting), blinks under 700 ms
 of changing length, the first blink of a series under 2 s, and anything above an 80 ms floor.
 
+**Server pauses (2026-11-28).** the owner failed BlinkF legit on mc-test (Oracle E2.1.Micro, 1 GB with swap): "807ms
+without ticks, then 17 ticks at once, 0.8s after another such stall (3 of 4 transactions on time)". A frozen game
+cannot bring 17 ticks, but only 4 transactions were written in those 0.8 s: one server tick (that server writes ~4 a
+tick at ~10 TPS, as its trace from the same session shows). The server itself stood still (GC, swap, CPU steal) and
+then read the ticks that had waited in its socket all at once. An uplink loss would have let the server write ~32
+transactions meanwhile, all answered in the burst.
+
+The server's own transactions are timestamped on the network thread as they are encoded, one every tick. A gap of
+150 ms+ between two of them, minus one tick, is a server pause (`LatencyTracker.serverPausedNanos`, also one still
+running). BlinkA, E and F now judge the stall minus the pauses in it; BlinkC and D skip a stall with a pause of a tick
+or more (GC pauses can repeat their length); BlinkB is unchanged (its proof is an answer read during the silence, which
+a paused server cannot read). Only the server's own standstill is taken off: a 1.5 s blink over a 300 ms pause is
+still 1.2 s. The detail says "server paused Xms of it" when a pause was taken off.
+
+- `serverPausesAreNotBlinkF` (pauses of 0.7-1.3 s every 1.7 s at 8 / 35 ms): BlinkF 11 before, now 0 on BlinkA-F.
+- `blinksDuringServerPausesStillFailBlinkF`: 4 of 5 (as without the pauses).
+- Corpus unchanged.
+
+Known gap: a cheat that blinks while the server's main thread lags (a lag machine) gets the lag taken off. The tick
+loop lagging alone does not stop the network thread reading, so it only matters when both happen at once.
+
 ## BlinkG (Blink In)
 
 Added 2026-11-18 from the owner's trace `BlinkSlinky22IN22` (Slinky Blink In, build with BlinkF, 8 ms floor, 95 s): 18

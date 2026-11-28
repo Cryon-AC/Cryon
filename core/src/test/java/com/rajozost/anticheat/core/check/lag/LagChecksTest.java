@@ -34,6 +34,8 @@ class LagChecksTest {
         final List<long[]> blinks = new ArrayList<>();
         final List<long[]> tickBlinks = new ArrayList<>();
         final List<long[]> noTicks = new ArrayList<>();
+        /** The server stands still: it writes nothing, and what arrives meanwhile is read when it resumes. */
+        final List<long[]> serverPauses = new ArrayList<>();
         final List<Long> attacks = new ArrayList<>();
         long keepAliveMs;
         /** The real client order: a frame answers what it received before it runs its ticks. */
@@ -102,15 +104,24 @@ class LagChecksTest {
             }
             short id = -1;
             for (long s = 0; s < durationMs; s += 25) {
+                if (release(serverPauses, s) != s) {
+                    continue;
+                }
                 events.add(new long[]{s, order++, 3, id});
                 long processed = release(hitches, release(inboundHolds, s + downMs));
                 events.add(new long[]{up(processed) + upMs, processed * 4 + (answersFirst ? 0 : 3), 1, id});
                 id = (short) (id == Short.MIN_VALUE ? -1 : id - 1);
             }
             for (long s = keepAliveMs; keepAliveMs > 0 && s < durationMs; s += keepAliveMs) {
+                if (release(serverPauses, s) != s) {
+                    continue;
+                }
                 events.add(new long[]{s, order++, 4, s});
                 long answered = release(inboundHolds, s + downMs);
                 events.add(new long[]{release(outboundHolds, answered) + upMs, answered * 4, 5, s});
+            }
+            for (long[] e : events) {
+                e[0] = release(serverPauses, e[0]);
             }
             events.sort(Comparator.<long[]>comparingLong(e -> e[0])
                     .thenComparingLong(e -> e[2] == 3 || e[2] == 4 ? -1 : e[1]));
@@ -376,6 +387,33 @@ class LagChecksTest {
         o.holds(o.outboundHolds, 2_000, 32_000, 2_500, 2, false);
         o.holds(o.inboundHolds, 2_000, 32_000, 2_500, 2, false);
         assertEquals(0, o.run(40_000).failures(CheckType.BLINK_F));
+    }
+
+    @Test
+    void serverPausesAreNotBlinkF() {
+        // The owner on mc-test 2026-11-28 (Oracle micro VM, 1 GB with swap, legit): 807 ms without ticks, then 17 at once,
+        // 0.8 s after another such stall, with only 4 transactions written meanwhile (one server tick in 0.8 s). The
+        // server stood still and read the ticks that waited in its socket all at once.
+        for (long ping : new long[]{8, 35}) {
+            Wire w = probed(ping, ping);
+            w.varying(w.serverPauses, 2_000, 1_700, new long[]{800, 700, 950, 1_300}, 12);
+            LagChecks checks = w.run(25_000);
+            for (CheckType type : new CheckType[]{CheckType.BLINK_A, CheckType.BLINK_B, CheckType.BLINK_C,
+                    CheckType.BLINK_D, CheckType.BLINK_E, CheckType.BLINK_F}) {
+                assertEquals(0, checks.failures(type), type + " ping " + ping);
+            }
+        }
+    }
+
+    @Test
+    void blinksDuringServerPausesStillFailBlinkF() {
+        // Only the server's own standstill is taken off: a 1.5-2 s blink that overlaps a 300 ms pause is still 1.2 s+.
+        Wire w = probed(8, 8);
+        long[] lengths = {1_510, 1_850, 1_500, 2_090, 1_560};
+        w.varying(w.outboundHolds, 2_000, 6_000, lengths, lengths.length);
+        w.varying(w.inboundHolds, 2_000, 6_000, lengths, lengths.length);
+        w.varying(w.serverPauses, 2_400, 6_000, new long[]{300}, lengths.length);
+        assertEquals(lengths.length - 1, w.run(34_000).failures(CheckType.BLINK_F));
     }
 
     // ---- BlinkG ----------------------------------------------------------------------------------------------------

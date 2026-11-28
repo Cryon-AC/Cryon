@@ -43,6 +43,22 @@ public final class LatencyTracker {
     private long anomalyCount;
     private boolean overflowed;
 
+    /**
+     * The server writes one own transaction every tick (main thread), and the send time is taken on the connection's
+     * network thread as it encodes it. A gap of {@value #PAUSE_MIN_MS} ms or more between two of them means the
+     * server itself stood still: the tick loop, the network thread, the whole JVM (GC) or the machine (swap, CPU
+     * steal). Everything the client sent meanwhile is read late, all at once. The gap minus one tick is a pause.
+     */
+    public static final long PAUSE_MIN_MS = 150L;
+    private static final long PAUSE_MIN_NANOS = PAUSE_MIN_MS * 1_000_000L;
+    private static final long TICK_NANOS = 50_000_000L;
+    private static final int PAUSE_CAPACITY = 16;
+    private final long[] pauseStart = new long[PAUSE_CAPACITY];
+    private final long[] pauseEnd = new long[PAUSE_CAPACITY];
+    private int pauseNext;
+    private int pauseCount;
+    private long lastSentNanos = Long.MIN_VALUE;
+
     // Connection quality for the cheat rating (display and weighting only, never a verdict). O(1) per answer.
     /** A round trip this far above the smoothed one (at least) is a lag spike: a stall, a retransmit or a burst. */
     static final long SPIKE_MIN_NANOS = 75_000_000L;
@@ -78,6 +94,13 @@ public final class LatencyTracker {
     /** Records an own transaction written to the client. Returns its sequence number. */
     public long onTransactionSent(short actionId, long nanos) {
         long seq = ++sentSequence;
+        if (lastSentNanos != Long.MIN_VALUE && nanos - lastSentNanos >= PAUSE_MIN_NANOS) {
+            pauseStart[pauseNext] = lastSentNanos + TICK_NANOS;
+            pauseEnd[pauseNext] = nanos;
+            pauseNext = (pauseNext + 1) % PAUSE_CAPACITY;
+            pauseCount = Math.min(PAUSE_CAPACITY, pauseCount + 1);
+        }
+        lastSentNanos = nanos;
         if (pendingSize == PENDING_CAPACITY) {
             // The client has not answered ~50 s of transactions. Treat the oldest as lost; timing is unreliable.
             overflowed = true;
@@ -90,6 +113,21 @@ public final class LatencyTracker {
         pendingNanos[slot] = nanos;
         pendingSize++;
         return seq;
+    }
+
+    /**
+     * How long the server itself stood still between {@code from} and {@code to} (see {@link #PAUSE_MIN_MS}), including
+     * a pause still running at {@code to}. O({@value #PAUSE_CAPACITY}), no allocation.
+     */
+    public long serverPausedNanos(long from, long to) {
+        long total = 0L;
+        for (int k = 0; k < pauseCount; k++) {
+            total += Math.max(0L, Math.min(to, pauseEnd[k]) - Math.max(from, pauseStart[k]));
+        }
+        if (lastSentNanos != Long.MIN_VALUE && to - lastSentNanos >= PAUSE_MIN_NANOS) {
+            total += Math.max(0L, to - Math.max(from, lastSentNanos + TICK_NANOS));
+        }
+        return total;
     }
 
     /**

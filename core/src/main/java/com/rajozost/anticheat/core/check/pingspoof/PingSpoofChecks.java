@@ -62,7 +62,8 @@ import java.util.function.Supplier;
  * world or player yet, so lag modules that act only in a world pass it. It is one round trip on the game connection's
  * own path (Direct Connect, launchers, TCPShield) that only queues and slow start can make larger.
  */
-public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, PlayerContext.TransactionListener {
+public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, PlayerContext.TransactionListener,
+        PlayerContext.TickListener {
 
     /** Transactions answered ahead of the keep-alive at which a failure gets the full weight of 2. */
     private static final double FULL_WEIGHT_AT = 20.0D;
@@ -126,6 +127,10 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
     private long lastExcessNanos = Long.MIN_VALUE;
     private long maxExcessNanos = Long.MIN_VALUE;
     private long lastKernelRttNanos = -1L;
+    /** Arrival of the last flying packet (PingSpoofD). */
+    private long lastTickNanos = Long.MIN_VALUE;
+    /** PingSpoofD: answers not judged because the client sent no tick between the proof and the answer. */
+    private long frozenSkipped;
 
     public PingSpoofChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
@@ -196,6 +201,16 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
                         game / 1e6, (clientRttNanos + Math.max(0L, backendRttNanos)) / 1e6, excessMs, overRun));
     }
 
+    @Override
+    public void onClientTick(PlayerContext player, long nanos) {
+        lastTickNanos = nanos;
+    }
+
+    /** PingSpoofD: answers skipped because no tick came between the kernel's proof and the answer (diagnostics). */
+    public long frozenSkipped() {
+        return frozenSkipped;
+    }
+
     /**
      * PingSpoofD: at {@code nanos} or before, the client's kernel had acknowledged everything written to the socket
      * before {@code writtenBy} (its send queue was seen empty). Network thread. O(log pending), no allocation.
@@ -233,7 +248,16 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
             return;
         }
         // The earliest proof that covers this transaction (proofs are kept in order of sequence and time).
-        long hold = nanos - proofNanos[proofHead];
+        long proof = proofNanos[proofHead];
+        if (lastTickNanos == Long.MIN_VALUE || lastTickNanos - proof <= 0) {
+            // No tick between the proof and the answer: the whole uplink was silent, not only the answers. A game
+            // that froze (a hitch, a GC pause, tabbed out at a few frames per second) handles what it received at the
+            // start of its next frame, before that frame's ticks; an outbound hold is BlinkA-F's and FakeLagA's.
+            frozenSkipped++;
+            return;
+        }
+        // Minus the server's own standstill: the answer may have waited unread on the server.
+        long hold = nanos - proof - player.latency().serverPausedNanos(proof, nanos);
         holdJudged++;
         maxHoldNanos = Math.max(maxHoldNanos, hold);
         bucketJudged++;
