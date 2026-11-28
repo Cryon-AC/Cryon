@@ -25,7 +25,7 @@ legit-traces i corpus. *Mangler traces* = kun unit tests/simulator, eller cheat-
 | WallA | #9 | Merged | Ikke testet | Traces har ingen blokke; kræver live-test. |
 | WallC | #87 | Merged | Testet | Sigtet gennem væg (oven på muren/nedefra): the owner's trace 272/272 med væggen genskabt (WallA tog de 69 andre af 341). Traces har ingen blokke, så corpus kan ikke afspille den. |
 | WallB | – | PR | Ikke testet | Slag gennem en anden spiller; corpus 0 fejl, ingen cheat-trace endnu. |
-| TimerA | #4, #6, #8, #13, #16 | Merged | Testet | Vape/Drip timer-traces. |
+| TimerA | #4, #6, #8, #13, #16 | Merged | Testet | Vape/Drip timer-traces. Join-lag fix (RTT-kredit starter på 0) 2026-11-28. |
 | TimerB | #4, #6, #8 | Merged | Testet | |
 | BacktrackA | #11, #15, (denne PR) | Merged / PR | Testet | Konstant forsinkelse kan ikke skelnes fra ping. Ens hold dømmes nu uden 5 s rolig tid: Drip Backtrack 100 (newkb) fanges efter 12 s (før 30 s). 0 legit. Fra 2026-11-18: lav-FPS-fix (åbent tick-hul), 10 s rolig tid, 3 standardafvigelser; alerts viser held-view-fordel. |
 | BacktrackB | #87 | Merged | Testet | Indgående hold ≥1250 ms pr. 10 s, kun i kamp (slag eller knockback inden for 10 s, fra 2026-11-17 efter falske flag på dårlig wifi): Slinky Blink In 2 s fanget, 0,5 s uden kamp ikke længere, Vape Backtrack efter 56 s (før 165 s). 0 på legit (max 1036 ms). Fra 2026-11-18 med rolig baseline (20 s rolig tid, 3x den rolige andel): 0 på dårlig wifi i simulatoren. |

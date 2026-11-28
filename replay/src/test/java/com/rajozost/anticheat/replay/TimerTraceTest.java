@@ -11,6 +11,7 @@ import java.io.BufferedInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -46,6 +47,25 @@ class TimerTraceTest {
             out.append('\n');
         }
         System.out.print(out);
+    }
+
+    /**
+     * Join on a 10 TPS server (mc-test, 2026-11-28): the first transaction round trips are 2-4 s for seconds while the
+     * ticks arrive in bursts. Half of that first round trip is no proof of uplink delay.
+     */
+    @Test
+    void joinWithSecondsLongFirstRoundTripsDoesNotFail() throws IOException {
+        try (InputStream in = new BufferedInputStream(TimerTraceTest.class.getResourceAsStream(
+                "/traces/legit-join-lag-10tps.actrace"))) {
+            TraceReader reader = new TraceReader(in);
+            PlayerContext ctx = new PlayerContext(reader.uuid(), reader.playerName());
+            TimerChecks timer = new TimerChecks(CheckConfig::defaults, v -> { });
+            ctx.addTickListener(timer);
+            reader.replay(ctx);
+            assertTrue(timer.evaluatedTicks() > 200);
+            assertEquals(0, timer.failedTicks(CheckType.TIMER_A), "TimerA");
+            assertEquals(0, timer.failedTicks(CheckType.TIMER_B), "TimerB");
+        }
     }
 
     /** Returns {seconds to first alert, seconds to first confirmed, TimerB failures}. */

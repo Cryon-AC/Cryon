@@ -63,7 +63,9 @@ public final class TimerChecks implements PlayerContext.TickListener {
     /**
      * Share of the lowest recent transaction round trip subtracted from the TimerA margin. A legitimate tick arrives at
      * least one uplink delay after it ran, and the clock bound lags it by at least one downlink delay, so a
-     * legitimate client stays a round trip behind; half of the lowest one is taken as certain.
+     * legitimate client stays a round trip behind; half of the lowest one is taken as certain. The lowest round trip
+     * starts at 0 and only rises by {@link #MIN_RTT_RISE_NANOS}: right after join the downlink is full of chunks and
+     * the first round trips are seconds long while the uplink is fast, so they say nothing about the uplink.
      */
     static final double RTT_SHARE = 0.5D;
     /** How fast the lowest round trip is allowed to rise again per tick (2 ms per second). */
@@ -115,7 +117,7 @@ public final class TimerChecks implements PlayerContext.TickListener {
     private long tickTime;
     private long catchUpNanos;
     private long catchUpGrantedAt;
-    private long minRttNanos = Long.MAX_VALUE;
+    private long minRttNanos;
     private long lastClock;
     private long slowBalance;
     /** Sliding minimum of {@code slowBalance} over {@link #SLOW_WINDOW_NANOS} (monotonic queue, ring buffer). */

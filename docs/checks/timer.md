@@ -29,7 +29,9 @@ tick fails exactly once (a 2x timer fails 20 times per second, a 1% timer once e
 A tick reaches the server at least one uplink delay after the client ran it, so a client that keeps its clock
 has that much headroom before it fails. Half of the lowest recent transaction RTT is taken off `margin` to remove
 most of it (the lowest RTT may rise by 2 ms per second, so a ping that goes up is followed slowly). This is what makes
-a 1% timer or a 1-second burst at high ping visible sooner.
+a 1% timer or a 1-second burst at high ping visible sooner. The lowest RTT starts at 0 at join and rises the same
+2 ms per second: right after join the downlink is full of chunks, so the first round trips can be seconds long while
+the uplink is fast, and taking half of them off the margin flagged legit ticks (fixed 2026-11-28, see "Measured").
 
 The vanilla timer (`Minecraft.Timer.updateTimer`) never runs more than one tick per 50 ms of its own clock, except that
 after a stall it runs up to 10 missed ticks in one frame. That frame first processes the queued packets (and answers
@@ -153,6 +155,14 @@ the corpus and all simulator profiles. Vape at a constant 1.01 and ~190 ms ping 
 first alert after 18 s (before: 6 / 4, first after 32 s). 1.1x for 1 s every 15 s injected into real traces: legit PvP
 A at 15 ms 5 of 7 bursts alerted and confirmed (before 3, none confirmed); 25 minutes at ~200 ms 99 of 101 bursts
 (before 94). The tables above were measured before this change.
+
+**Fixed 2026-11-28 (join on a slow server).** On mc-test (10 TPS) the first transaction RTTs after join were 2-3.7 s
+for several seconds (downlink backlog, the uplink was fast): the lowest RTT was taken from the first sample, the
+margin became 50 - 1006 ms, and 8 legit ticks about 920 ms behind real time failed TimerA. The lowest RTT now starts
+at 0. Only the RTT credit changed: catch-up allowance and the clock floor are untouched, so held-then-burst ticks
+(Blink/FakeLag) still fail exactly as before; at join the margin is at most the plain 50 ms until the credit has built
+up. Regression: `TimerTraceTest` replays `traces/legit-join-lag-10tps.actrace` (0 failed ticks, was 8); all corpus cheat
+traces and sped-up traces are still detected.
 
 ## Mitigation: dropping extra ticks (`mitigation.timer-drop`, default on)
 
