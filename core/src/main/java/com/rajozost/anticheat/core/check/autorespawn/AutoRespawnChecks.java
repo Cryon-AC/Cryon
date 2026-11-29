@@ -15,9 +15,9 @@ import java.util.function.Supplier;
  * {@code docs/checks/autorespawn.md}.
  *
  * <p>The 1.8.9 client respawns only from {@code GuiGameOver}'s respawn button ({@code respawnPlayer()}). The screen
- * opens in the first {@code runTick} after the first death packet that set the health to 0 ({@code S19} status 3, which
- * runs {@code handleStatusUpdate}: {@code setHealth(0)}, or the {@code S06} health 0 the server writes up to a server tick
- * later) ({@code Minecraft.runTick}: no
+ * opens in the first {@code runTick} after the first death packet that set the health to 0 (the tracker's own {@code S1C}
+ * with health 0, since {@code getHealth()} reads the data watcher, or {@code S19} status 3; the {@code S06} health 0
+ * comes at the next health sync, up to a server tick later) ({@code Minecraft.runTick}: no
  * screen and health &lt;= 0 opens it); {@code initGui} disables every button and {@code updateScreen} enables them when
  * its counter reaches {@value #BUTTON_TICKS}. {@code runTick} handles the screen (input, then {@code updateScreen})
  * before the world tick that sends the flying packet, so the earliest click comes in the {@value #BUTTON_TICKS}st tick
@@ -38,7 +38,7 @@ public final class AutoRespawnChecks implements PlayerContext.HealthListener, Pl
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
 
-    /** Transaction sequence written before the first death packet ({@code S19} or {@code S06}), or -1 while alive. */
+    /** Transaction sequence written before the first death packet ({@code S1C}, {@code S19} or {@code S06}), or -1 while alive. */
     private long deathSeq = -1;
     /** Flying packets since the client answered {@link #deathSeq}. */
     private int ticksDead;

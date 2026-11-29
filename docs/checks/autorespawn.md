@@ -5,7 +5,7 @@ Code: `core/.../check/autorespawn/AutoRespawnChecks` (`PlayerContext.HealthListe
 
 | Check | Fails | Targets |
 |---|---|---|
-| AutoRespawnA | a respawn (`C16 PERFORM_RESPAWN`) after fewer than 20 flying packets since the first death packet (`S19` status 3 or `S06` health 0, minus `margin`) | AutoRespawn modules (LiquidBounce, Wurst, Rise, Sigma and others respawn in the first tick); a clean sign of a cheat client |
+| AutoRespawnA | a respawn (`C16 PERFORM_RESPAWN`) after fewer than 20 flying packets since the first death packet (own `S1C` health 0, `S19` status 3 or `S06` health 0, minus `margin`) | AutoRespawn modules (LiquidBounce, Wurst, Rise, Sigma and others respawn in the first tick); a clean sign of a cheat client |
 
 ## Model
 
@@ -13,9 +13,11 @@ The 1.8.9 client can respawn in one way only: `GuiGameOver`'s respawn button, wh
 sends `C16 PERFORM_RESPAWN`.
 
 - `Minecraft.runTick` opens `GuiGameOver` in the first tick after the first packet that set the health to 0 (no screen
-  open and health <= 0). That is usually `S19` status 3: the server writes it from `onDeath`
-  (`EntityLivingBase.handleStatusUpdate(3)` runs `setHealth(0)` on the client), and the `S06` health 0 only at the
-  player's next health sync, up to a server tick later (2 client ticks at 10 TPS). If another screen is open (chat, inventory), it opens later, never earlier.
+  open and health <= 0). `getHealth()` reads the data watcher, so that is usually the tracker's `S1C` metadata for
+  the own entity with health (index 6) 0, written with the world tick right after the killing hit. `S19` status 3
+  does the same (`handleStatusUpdate(3)` runs `setHealth(0)`), though vanilla 1.8.8 `EntityPlayerMP.onDeath` does not
+  send it. The `S06` health 0 only comes at the player's next health sync, up to a server tick later (2 client ticks
+  at 10 TPS).
 - `GuiGameOver.initGui` disables every button. `updateScreen` counts the ticks and enables the buttons when the
   count reaches 20. A disabled button ignores clicks.
 - `runTick` handles the screen (input first, then `updateScreen`) before the world tick that sends the flying packet.
@@ -33,15 +35,18 @@ respawn is confirmed. O(1) per packet.
 Grim, Vulcan and Karhu have no check for this as far as I know. It is specific to the 1.8 death screen.
 
 Because the dead player stops ticking at `deathTime == 20`, a legit respawn shows exactly 20 however long the player
-waits. Counting from the `S06` instead of the `S19` (builds up to 479) therefore failed every legit respawn on a slow
-server with 20 minus the gap, for example 18 at 10 TPS.
+waits. Counting from the `S06` (builds up to 479) and then from `S19`/`S06` (build 480 until this fix) therefore failed every legit respawn on a
+slow server with 20 minus the gap, 17 to 19 at 10 TPS. Replay `0008_alfa-20261129-102602` (mc-test) shows it: 2
+flying packets with the death screen open before the `S06` was written, then 18 more and nothing after.
 
 ## Results
 
 - Unit test (`AutoRespawnChecksTest`): a respawn after exactly 20 ticks passes. Respawns after 0, 1 and 19 ticks fail.
-  Respawns without a seen death, or before the death was processed, are not judged. An `S19` written 2 ticks before the
-  `S06` (10 TPS) still counts 20.
-- Live: the owner (legit, mc-test at ~10 TPS, ping 22 ms) failed with 18 on every respawn before the fix.
+  Respawns without a seen death, or before the death was processed, are not judged. A first death packet (`S1C`/`S19`) 2 ticks
+  before the `S06` (10 TPS) still counts 20.
+- Live: the owner (legit, mc-test at ~10 TPS, ping 22 ms) failed with 17-19 on every respawn before the `S1C` fix.
+  Replays `0007`/`0008` lie in `/mnt/project-files/traces/autorespawn/`; they have no `S1C` record (older build), so
+  they stay out of the corpus.
 - Corpus: earlier builds did not record `C16 PERFORM_RESPAWN`, so no trace has a respawn yet. From this build, traces
   record it. Needed traces: a legit one with 5 deaths and respawning as fast as possible, and one with an AutoRespawn
   module.

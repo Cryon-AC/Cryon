@@ -104,8 +104,8 @@ class AutoRespawnChecksTest {
 
     @Test
     void ticksCountFromTheStatusPacketBeforeTheHealthSync() {
-        // A low-TPS server writes S19 status 3 from onDeath and the S06 health 0 a server tick later: the client's
-        // death screen opened at the S19, so the 2 flying packets between them count.
+        // A low-TPS server writes the own S1C health 0 with the world tick and the S06 health 0 a server tick later
+        // (replay 0008 from mc-test): the client's death screen opened at the S1C, so the 2 flying packets count.
         for (int i = 0; i < 2; i++) {
             ticks(5);
             transaction();

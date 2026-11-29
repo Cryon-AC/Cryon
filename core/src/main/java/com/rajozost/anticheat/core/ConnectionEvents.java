@@ -114,8 +114,9 @@ public interface ConnectionEvents {
     void serverRespawn(long nanos);
 
     /**
-     * This player died: {@code S19 EntityStatus} 3 for its own entity, or {@code S06 UpdateHealth} with health at or
-     * below 0. The client's {@code EntityPlayer.onDeath} sets its motion (0.1 up, 0.1 along {@code attackedAtYaw}) and
+     * This player died: {@code S19 EntityStatus} 3 for its own entity, {@code S1C EntityMetadata} for its own entity
+     * with health (index 6) at or below 0, or {@code S06 UpdateHealth} with health at or below 0. Each sets the client's
+     * health to 0; the first one is the death. The client's {@code EntityPlayer.onDeath} sets its motion (0.1 up, 0.1 along {@code attackedAtYaw}) and
      * shrinks its box to 0.2, and {@code isMovementBlocked} zeroes its input until {@link #serverRespawn}.
      */
     void serverSelfDeath(long nanos);

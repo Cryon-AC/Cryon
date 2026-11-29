@@ -5,6 +5,7 @@ import com.github.retrooper.packetevents.event.PacketListener;
 import com.github.retrooper.packetevents.event.PacketSendEvent;
 import com.github.retrooper.packetevents.netty.buffer.ByteBufHelper;
 import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
+import com.github.retrooper.packetevents.protocol.entity.data.EntityData;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
@@ -19,6 +20,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerDe
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRelativeMove;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRelativeMoveAndRotation;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityEffect;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityMetadata;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRotation;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityStatus;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityTeleport;
@@ -228,6 +230,20 @@ final class OutboundBridge implements PacketListener {
             if (status.getStatus() == 3 && status.getEntityId() == session.context().selfEntityId()) {
                 sink.serverSelfDeath(now);
                 schedulePostTransaction(event, session);
+            }
+        } else if (type == PacketType.Play.Server.ENTITY_METADATA) {
+            // The tracker's S1C carries the own health (watcher index 6, which getHealth() reads) up to a server tick
+            // before the S06 health sync: health 0 there is the client's death. Only own packets are decoded.
+            int self = session.context().selfEntityId();
+            if (self != -1 && EspShield.peekEntityId(event) == self) {
+                for (EntityData<?> data : new WrapperPlayServerEntityMetadata(event).getEntityMetadata()) {
+                    Object value = data.getValue();
+                    if (data.getIndex() == 6 && value instanceof Float && (Float) value <= 0.0F) {
+                        sink.serverSelfDeath(now);
+                        schedulePostTransaction(event, session);
+                        break;
+                    }
+                }
             }
         } else if (type == PacketType.Play.Server.UPDATE_HEALTH) {
             WrapperPlayServerUpdateHealth health = new WrapperPlayServerUpdateHealth(event);

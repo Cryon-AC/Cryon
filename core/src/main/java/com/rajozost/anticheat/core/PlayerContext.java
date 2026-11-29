@@ -471,9 +471,9 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     /**
-     * Receives {@link ConnectionEvents#serverSelfDeath} on the network thread: {@code S19} status 3 or {@code S06}
-     * health 0 for this player, each when written. The server writes the {@code S19} first (from {@code onDeath}) and
-     * the {@code S06} at the player's next health sync, up to a server tick later.
+     * Receives {@link ConnectionEvents#serverSelfDeath} on the network thread: {@code S19} status 3, own {@code S1C}
+     * health 0 or {@code S06} health 0 for this player, each when written. The tracker's {@code S1C} goes out with the
+     * world tick, the {@code S06} at the player's next health sync, up to a server tick later.
      */
     public interface DeathListener {
         void onSelfDeath(PlayerContext player, long nanos);
@@ -1177,7 +1177,7 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void serverSelfDeath(long nanos) {
-        // The first death packet counts (S19 then S06); onDeath sets the motion.
+        // The first death packet counts (S19 or S1C, then S06); onDeath sets the motion.
         serverMotionSeq = latency.sentSequence();
         if (deathSeq == -1 || deathRespawnSeq != -1) {
             deathSeq = latency.sentSequence();

@@ -159,7 +159,7 @@ final class EspShield {
      * these packets are about mobs and are left alone. The reader index is restored. Only valid while no wrapper has
      * read the buffer yet (a wrapper leaves the reader index at the end); -1 otherwise.
      */
-    private static int peekEntityId(PacketSendEvent event) {
+    static int peekEntityId(PacketSendEvent event) {
         if (event.getLastUsedWrapper() != null) {
             return -1;
         }
