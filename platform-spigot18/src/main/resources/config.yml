@@ -173,6 +173,24 @@ checks:
     mitigate: true
     ban-vl: 0
     ban-weight: 0
+  # KillAuraL (the guard clone, for Prison): when a player hits a guard (guard-clone.guard-permissions below), the
+  # server shows only that player a copy of the guard 0.5 blocks straight behind it on the line from the player's eye,
+  # with the guard's armor and a little less health. Every line of sight to the copy enters the guard first, so a
+  # vanilla client always hits the guard; an aura that skips friends and targets the lowest-health guard hits the copy.
+  # A hit fails (+2) only when it is proven that another player covered the copy on every line from every possible
+  # eye point to every position the client may have shown it at (the WallB proof); the second confirms. Hits on the
+  # copy never reach the server (the guard takes no damage from them). OFF by default: it sends a fake player to the
+  # client. New check: log and alert only (ban-vl 0). Settings for the copy: guard-clone below.
+  # See docs/checks/killaura.md.
+  KillAuraL:  # attacked a guard clone hidden behind the guard
+    enabled: false
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: true
+    ban-vl: 0
+    ban-weight: 0
   # KillAuraH: Movement fix. A silent aura that turns the WASD input by its hidden rotation keeps the walk's world
   # direction (sent yaw + the keys PredictionA proves) within 22.5 degrees of the camera in every tick. A key change
   # "fits" when it is exactly the one that turn forces (the old keys turned 4+ degrees past the sector edge); 12
@@ -1837,6 +1855,40 @@ anti-esp:
   # With names: the tab list shows the real name. This makes the name spoof pointless (a cheat can read the tab
   # list, or look up the UUID), so leave it off unless the pseudonyms confuse your players.
   show-real-name-in-tab: false
+
+guard-clone:
+  # KillAuraL's copy of a guard (checks.KillAuraL.enabled turns it on). Prison: prisoners gang up on guards and set
+  # their aura's friends to everyone but the guards. Guards are players with any of these permissions (LuckPerms,
+  # PEX, ...). Registered as default false, so ops are not guards unless given one. Guards never get a copy.
+  guard-permissions:
+    - anticheat.lasthit
+  # Copies shown at once; when full, an attacker with more confirmed combat flags takes the slot of the least
+  # suspected one, and a copy older than rotate-seconds that was never hit gives way to the next attacker.
+  max-clones: 5
+  rotate-seconds: 15
+  # The copy ends this long after the attacker's last hit on the guard, or when they are more than max-distance apart.
+  keep-seconds: 6
+  max-distance: 8.0
+  # behind-guard: depth blocks behind the guard on the line from the attacker's eye, hidden by the guard's box (an
+  # aura with range 3.0 needs the guard within 3.0 - depth). behind-attacker: 2.2 blocks behind the attacker's back
+  # (catches 360-degree auras that prefer distance; judged like KillAuraK).
+  mode: behind-guard
+  depth: 0.5
+  # The copy's health is the guard's (as this client is shown it) minus this, so lowest-health targeting picks it.
+  health-offset: 1.0
+  # Who the copy is, first that works: borrow (a guard online far away: its real tab line, UUID, skin and ping, no
+  # new tab line, no duplicate name), fake (a realistic random name added to the tab list only for the attacker,
+  # with a real guard's skin and ping), own (the guard's own UUID and name: no new tab line, but two entities with
+  # one name, which AntiBot "duplicate" filters catch).
+  identities:
+    - borrow
+    - fake
+    - own
+  # borrow only uses guards at least this far away (or in another world), beyond your entity-tracking-range.
+  borrow-min-distance: 128.0
+  # Hide the copy's name tag (a team only the attacker knows, with the source guard's prefix and suffix), so nobody
+  # sees two names over the guard. Not used for own (it would hide the real guard's name too).
+  hide-nametag: true
 
 # BlinkG behind BungeeCord/Velocity (bungeecord: true in spigot.yml): the proxy owns the client's TCP connection, so
 # this server asks the proxy plugin AntiCheat189-Proxy whether the client's machine has acknowledged the held

@@ -1493,6 +1493,8 @@ public final class CheckMenu implements Listener {
                 + "med interact).");
         CHECK_TEXT.put(CheckType.KILLAURA_K, "Slog en falsk spiller, som kun den selv fik vist bag ryggen i kamp, uden at "
                 + "dreje om til den (360-graders aura). Standard fra: sender en falsk spiller til klienten.");
+        CHECK_TEXT.put(CheckType.KILLAURA_L, "Slog en kopi af en vagt, som kun den selv fik vist, gemt bag den rigtige vagt: en "
+                + "vanilla-klient rammer altid vagten foran (Prison-aura med friends og laveste liv). Standard fra.");
         CHECK_TEXT.put(CheckType.KILLAURA_G, "Sigtet sprang ind på målet kun til slaget og præcist tilbage (silent aura).");
         CHECK_TEXT.put(CheckType.AIM_A, "Sigtet drejede med konstant acceleration 4 ticks i træk (lineær easing).");
         CHECK_TEXT.put(CheckType.AIM_B, "Hvert drej var samme brøkdel af det forrige 4 ticks i træk (eksponentiel easing).");

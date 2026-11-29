@@ -89,7 +89,7 @@ final class AuraBaitService implements Listener {
      * A tab-list entry without a display name. Its constructors name Adventure's {@code Component}, which is not on
      * this plugin's compile path (PacketEvents brings it at runtime), so the 4-argument one is found by reflection.
      */
-    private static WrapperPlayServerPlayerInfo.PlayerData entry(UserProfile profile, int ping) {
+    static WrapperPlayServerPlayerInfo.PlayerData entry(UserProfile profile, int ping) {
         Constructor<?> c = entryConstructor;
         try {
             if (c == null) {

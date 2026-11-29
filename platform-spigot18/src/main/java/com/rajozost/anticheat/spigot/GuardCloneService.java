@@ -1,0 +1,895 @@
+package com.rajozost.anticheat.spigot;
+
+import com.github.retrooper.packetevents.event.PacketSendEvent;
+import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
+import com.github.retrooper.packetevents.protocol.entity.data.EntityData;
+import com.github.retrooper.packetevents.protocol.entity.data.EntityDataTypes;
+import com.github.retrooper.packetevents.protocol.item.ItemStack;
+import com.github.retrooper.packetevents.protocol.packettype.PacketType;
+import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
+import com.github.retrooper.packetevents.protocol.player.Equipment;
+import com.github.retrooper.packetevents.protocol.player.EquipmentSlot;
+import com.github.retrooper.packetevents.protocol.player.TextureProperty;
+import com.github.retrooper.packetevents.protocol.player.User;
+import com.github.retrooper.packetevents.protocol.player.UserProfile;
+import com.github.retrooper.packetevents.protocol.util.LegacyComponent;
+import com.github.retrooper.packetevents.util.Vector3d;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerDestroyEntities;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityAnimation;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityEquipment;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityHeadLook;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityMetadata;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRelativeMove;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRelativeMoveAndRotation;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRotation;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityStatus;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityTeleport;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerInfo;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnPlayer;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerTeams;
+import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.killaura.GuardCloneChecks;
+import com.rajozost.anticheat.core.shield.MetadataSpoof;
+import com.rajozost.anticheat.core.shield.ShieldSettings;
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.permissions.Permission;
+import org.bukkit.permissions.PermissionDefault;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitTask;
+import org.bukkit.scoreboard.Team;
+
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/**
+ * KillAuraL's guard clone. When a player hits a guard (a player with one of {@code guard-clone.guard-permissions}),
+ * this shows only that player a packet-only copy of the guard: same armor and held item, a little less health, placed
+ * by {@link GuardCloneChecks} {@code depth} blocks behind the guard on the line from the player's eye, moved every
+ * client tick. A vanilla client always picks the guard in front of it; an aura that filters friends and targets the
+ * lowest-health guard in its FOV picks the clone. Hits on the clone never reach the server ({@link InboundBridge}).
+ *
+ * <p>The clone is built to pass client AntiBots: spawned when the fight starts (it ages while the guard still has
+ * health), an entity id taken from the server's own counter, a tab-list entry with a real ping and a signed skin,
+ * the guard's armor, ground flag, swings, hurt animations and metadata mirrored from the server's packets about the
+ * guard. Identity in {@code guard-clone.identities} order: {@code borrow} (a guard far away, beyond tracking range:
+ * its real tab entry, UUID and skin, no new tab line, no duplicate), {@code fake} (a realistic random name in the
+ * tab list only for this player, with a real guard's signed skin) or {@code own} (the guard's own UUID: same name
+ * tag, but two entities with one name). With {@code hide-nametag} the clone's name sits in a team only this player
+ * knows, with the source guard's prefix and suffix and the name tag hidden.
+ *
+ * <p>At most {@code max-clones} at once; a newcomer with more confirmed combat flags takes the slot of the least
+ * suspected clone, and one older than {@code rotate-seconds} without hits gives way to any waiting attacker.
+ *
+ * <p>Cost: main thread, one pass over at most {@code max-clones} clones every {@link #TICK_PERIOD} ticks; network
+ * thread, one move packet per clone and client tick, plus one mirrored packet per server packet about the guard.
+ */
+final class GuardCloneService implements Listener {
+
+    static final long TICK_PERIOD = 5L;
+    private static final String NAME_CHARS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_";
+    private static final String[] FIRST = {"Mads", "Noah", "Oliver", "Emil", "Lucas", "Victor", "Magnus", "Frederik",
+            "William", "Oscar", "Alfred", "Malthe", "Elias", "Aksel", "Viggo", "Anton", "Johan", "Storm", "Lasse",
+            "Mikkel", "the owner", "Jonas", "Sebastian", "Kasper", "Tobias", "Nikolaj", "Mathias", "Simon", "Felix",
+            "Silas", "Benjamin", "Marcus", "Theo", "Albert", "August", "Carl", "Liam", "Adam", "Hugo", "Arthur"};
+    private static final String[] WORDS = {"Pvp", "Dk", "Gamer", "YT", "HD", "Pro", "Kid", "Boy", "Mc", "Craft",
+            "Legend", "King", "Ninja", "Wolf", "Fox", "Bear", "Shadow", "Storm", "Ice", "Fire"};
+
+    enum Identity { BORROW, FAKE, OWN }
+
+    private final JavaPlugin plugin;
+    private final SessionRegistry sessions;
+    private final CheckService checks;
+    /** Main thread: the clone shown to each attacker. */
+    private final Map<UUID, Clone> clones = new HashMap<>();
+    /** Main thread: attackers that hit a guard recently but have no clone: {last hit nanos}, with the guard. */
+    private final Map<UUID, Waiting> waiting = new HashMap<>();
+    private BukkitTask task;
+    private static Field entityCount;
+    private static boolean entityCountFailed;
+    private static Constructor<?> teamInfoConstructor;
+    private static Method fromBukkitItem;
+    private static boolean fromBukkitItemFailed;
+    private boolean warnedTeam;
+    private static final long PERMS_REFRESH_NANOS = 5_000_000_000L;
+    private List<String> perms;
+    private long permsReadAt;
+    private long shown;
+
+    private static final class Waiting {
+        UUID guard;
+        long lastHit;
+    }
+
+    GuardCloneService(JavaPlugin plugin, SessionRegistry sessions, CheckService checks) {
+        this.plugin = plugin;
+        this.sessions = sessions;
+        this.checks = checks;
+    }
+
+    void start() {
+        task = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, TICK_PERIOD, TICK_PERIOD);
+    }
+
+    void stop() {
+        if (task != null) {
+            task.cancel();
+        }
+        for (Clone c : new ArrayList<>(clones.values())) {
+            remove(c);
+        }
+    }
+
+    // ---- settings ---------------------------------------------------------------------------------------------------
+
+    private ConfigurationSection section() {
+        ConfigurationSection s = plugin.getConfig().getConfigurationSection("guard-clone");
+        return s != null ? s : plugin.getConfig().createSection("guard-clone");
+    }
+
+    /** Main thread: the guard permissions, re-read every 5 s (config reloads). */
+    private List<String> guardPermissions() {
+        long now = System.nanoTime();
+        if (perms == null || now - permsReadAt >= PERMS_REFRESH_NANOS) {
+            perms = readGuardPermissions();
+            permsReadAt = now;
+        }
+        return perms;
+    }
+
+    private List<String> readGuardPermissions() {
+        List<String> perms = section().getStringList("guard-permissions");
+        if (perms.isEmpty()) {
+            perms = Collections.singletonList("anticheat.lasthit");
+        }
+        for (String p : perms) {
+            if (Bukkit.getPluginManager().getPermission(p) == null) {
+                // Unregistered permissions default to op: every op would count as a guard.
+                Bukkit.getPluginManager().addPermission(new Permission(p, "Guard for KillAuraL's clone",
+                        PermissionDefault.FALSE));
+            }
+        }
+        return perms;
+    }
+
+    boolean isGuard(Player p) {
+        for (String perm : guardPermissions()) {
+            if (p.hasPermission(perm)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean enabled() {
+        return checks.config().get(CheckType.KILLAURA_L).enabled;
+    }
+
+    // ---- fights -----------------------------------------------------------------------------------------------------
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onDamage(EntityDamageByEntityEvent event) {
+        if (!(event.getDamager() instanceof Player) || !(event.getEntity() instanceof Player) || !enabled()) {
+            return;
+        }
+        Player attacker = (Player) event.getDamager();
+        Player guard = (Player) event.getEntity();
+        if (!isGuard(guard) || isGuard(attacker)) {
+            return;
+        }
+        long now = System.nanoTime();
+        Clone c = clones.get(attacker.getUniqueId());
+        if (c != null) {
+            if (c.guard.equals(guard.getUniqueId()) && !c.removed.get()) {
+                c.lastHitOnGuard = now;
+                return;
+            }
+            remove(c);
+        }
+        Waiting w = waiting.computeIfAbsent(attacker.getUniqueId(), u -> new Waiting());
+        w.guard = guard.getUniqueId();
+        w.lastHit = now;
+        tryShow(attacker, guard, now);
+    }
+
+    private void tryShow(Player attacker, Player guard, long now) {
+        ConfigurationSection cfg = section();
+        int max = Math.max(0, cfg.getInt("max-clones", 5));
+        if (clones.size() >= max) {
+            Clone victim = null;
+            int mySuspicion = suspicion(attacker.getUniqueId());
+            long rotate = (long) (cfg.getDouble("rotate-seconds", 15.0D) * 1.0e9D);
+            for (Clone c : clones.values()) {
+                boolean stale = now - c.created >= rotate && c.checks.hits() == c.hitsAtSpawn;
+                if (suspicion(c.attacker) < mySuspicion || stale) {
+                    if (victim == null || suspicion(c.attacker) < suspicion(victim.attacker)) {
+                        victim = c;
+                    }
+                }
+            }
+            if (victim == null) {
+                return;
+            }
+            remove(victim);
+        }
+        show(attacker, guard, now);
+    }
+
+    /** Confirmed combat violations this session: who gets a clone first when the slots are full. */
+    private int suspicion(UUID player) {
+        Session s = sessions.get(player);
+        if (s == null) {
+            return 0;
+        }
+        int sum = 0;
+        for (CheckType t : CheckType.values()) {
+            String f = t.family();
+            if (f.equals("KillAura") || f.equals("Wall") || f.equals("Reach") || f.equals("Hitbox") || f.equals("Aim")) {
+                sum += s.confirmed(t);
+            }
+        }
+        return sum;
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onQuit(PlayerQuitEvent event) {
+        UUID id = event.getPlayer().getUniqueId();
+        waiting.remove(id);
+        for (Clone c : new ArrayList<>(clones.values())) {
+            if (c.attacker.equals(id) || c.guard.equals(id) || id.equals(c.borrowed)) {
+                remove(c);
+            }
+        }
+    }
+
+    /** Main thread, every {@link #TICK_PERIOD} ticks: end clones whose fight is over or whose identity got unsafe. */
+    private void tick() {
+        long now = System.nanoTime();
+        ConfigurationSection cfg = section();
+        long keep = (long) (cfg.getDouble("keep-seconds", 6.0D) * 1.0e9D);
+        double maxDistance = cfg.getDouble("max-distance", 8.0D);
+        boolean on = enabled();
+        for (Iterator<Map.Entry<UUID, Waiting>> it = waiting.entrySet().iterator(); it.hasNext(); ) {
+            if (now - it.next().getValue().lastHit > keep) {
+                it.remove();
+            }
+        }
+        for (Clone c : new ArrayList<>(clones.values())) {
+            Player attacker = Bukkit.getPlayer(c.attacker);
+            Player guard = Bukkit.getPlayer(c.guard);
+            boolean end = !on || c.removed.get() || attacker == null || guard == null || attacker.isDead()
+                    || guard.isDead() || attacker.getWorld() != guard.getWorld() || now - c.lastHitOnGuard > keep
+                    || attacker.getLocation().distanceSquared(guard.getLocation()) > maxDistance * maxDistance;
+            if (!end && c.identity == Identity.BORROW) {
+                Player b = Bukkit.getPlayer(c.borrowed);
+                end = b == null || !attacker.canSee(b) || !farEnough(attacker, b, cfg);
+            }
+            if (end) {
+                remove(c);
+            }
+        }
+        if (!on) {
+            return;
+        }
+        // Waiting attackers take free slots.
+        int max = Math.max(0, cfg.getInt("max-clones", 5));
+        for (Map.Entry<UUID, Waiting> e : new ArrayList<>(waiting.entrySet())) {
+            if (clones.size() >= max) {
+                break;
+            }
+            if (clones.containsKey(e.getKey())) {
+                continue;
+            }
+            Player attacker = Bukkit.getPlayer(e.getKey());
+            Player guard = Bukkit.getPlayer(e.getValue().guard);
+            if (attacker != null && guard != null && !guard.isDead()) {
+                tryShow(attacker, guard, now);
+            }
+        }
+    }
+
+    private static boolean farEnough(Player attacker, Player other, ConfigurationSection cfg) {
+        if (attacker.getWorld() != other.getWorld()) {
+            return true;
+        }
+        double min = cfg.getDouble("borrow-min-distance", 128.0D);
+        return attacker.getLocation().distanceSquared(other.getLocation()) > min * min;
+    }
+
+    // ---- show and remove --------------------------------------------------------------------------------------------
+
+    /** Main thread. */
+    private void show(Player attacker, Player guard, long now) {
+        Session session = sessions.get(attacker.getUniqueId());
+        if (session == null || session.user() == null || session.guardCloneChecks() == null
+                || attacker.isDead() || guard.isDead() || attacker.isInsideVehicle()
+                || attacker.getGameMode() == org.bukkit.GameMode.SPECTATOR || attacker.getWorld() != guard.getWorld()) {
+            return;
+        }
+        ConfigurationSection cfg = section();
+        Clone c = null;
+        for (String kind : cfg.getStringList("identities").isEmpty()
+                ? java.util.Arrays.asList("borrow", "fake", "own") : cfg.getStringList("identities")) {
+            c = identity(kind.toLowerCase(Locale.ROOT), attacker, guard, session, cfg);
+            if (c != null) {
+                break;
+            }
+        }
+        if (c == null) {
+            return;
+        }
+        GuardCloneChecks.Mode mode = "behind-attacker".equalsIgnoreCase(cfg.getString("mode", "behind-guard"))
+                ? GuardCloneChecks.Mode.BEHIND_ATTACKER : GuardCloneChecks.Mode.BEHIND_GUARD;
+        double depth = Math.max(0.05D, Math.min(2.0D, cfg.getDouble("depth", 0.5D)));
+        float offset = (float) Math.max(0.5D, cfg.getDouble("health-offset", 1.0D));
+        c.healthOffset = offset;
+        c.lastHitOnGuard = now;
+        c.created = now;
+        c.hitsAtSpawn = session.guardCloneChecks().hits();
+        // What this client is shown of the guard (Anti-ESP may show every player at 20), minus the offset.
+        ShieldSettings shield = checks.shield();
+        Object shownHealth = MetadataSpoof.replacement(6, (float) guard.getHealth(), shield);
+        float health = cloneHealth(shownHealth instanceof Float ? (Float) shownHealth : (float) guard.getHealth(),
+                offset);
+        List<EntityData<?>> meta = new ArrayList<>(4);
+        byte flags = 0;
+        if (guard.isSneaking()) {
+            flags |= 0x02;
+        }
+        if (guard.isSprinting()) {
+            flags |= 0x08;
+        }
+        if (guard.isBlocking()) {
+            flags |= 0x10;
+        }
+        meta.add(new EntityData<>(0, EntityDataTypes.BYTE, flags));
+        meta.add(new EntityData<>(6, EntityDataTypes.FLOAT, health));
+        meta.add(new EntityData<>(10, EntityDataTypes.BYTE, (byte) 0x7F));
+        List<Equipment> gear = new ArrayList<>(5);
+        org.bukkit.inventory.ItemStack[] armor = guard.getInventory().getArmorContents();
+        boolean strip = shield.equipment();
+        gear.add(new Equipment(EquipmentSlot.MAIN_HAND, item(guard.getItemInHand(), strip)));
+        gear.add(new Equipment(EquipmentSlot.BOOTS, item(armor.length > 0 ? armor[0] : null, strip)));
+        gear.add(new Equipment(EquipmentSlot.LEGGINGS, item(armor.length > 1 ? armor[1] : null, strip)));
+        gear.add(new Equipment(EquipmentSlot.CHEST_PLATE, item(armor.length > 2 ? armor[2] : null, strip)));
+        gear.add(new Equipment(EquipmentSlot.HELMET, item(armor.length > 3 ? armor[3] : null, strip)));
+        Location gl = guard.getLocation();
+        final Clone clone = c;
+        clones.put(attacker.getUniqueId(), clone);
+        waiting.remove(attacker.getUniqueId());
+        session.setGuardClone(clone);
+        shown++;
+        ChannelHelper.runInEventLoop(session.user().getChannel(),
+                () -> clone.spawn(mode, depth, gl.getYaw(), gl.getPitch(), meta, gear, health));
+    }
+
+    static float cloneHealth(float guardHealth, float offset) {
+        return guardHealth > offset ? guardHealth - offset : Math.max(0.1F, guardHealth * 0.5F);
+    }
+
+    private Clone identity(String kind, Player attacker, Player guard, Session session, ConfigurationSection cfg) {
+        int entityId = nextEntityId();
+        boolean hide = cfg.getBoolean("hide-nametag", true);
+        switch (kind) {
+            case "borrow": {
+                List<Player> far = new ArrayList<>();
+                for (Player p : Bukkit.getOnlinePlayers()) {
+                    if (p != guard && p != attacker && !p.isDead() && isGuard(p) && attacker.canSee(p)
+                            && farEnough(attacker, p, cfg) && !borrowedBy(attacker.getUniqueId(), p.getUniqueId())) {
+                        far.add(p);
+                    }
+                }
+                if (far.isEmpty()) {
+                    return null;
+                }
+                Player b = far.get(ThreadLocalRandom.current().nextInt(far.size()));
+                Clone c = new Clone(this, session, attacker.getUniqueId(), guard.getUniqueId(), guard.getEntityId(),
+                        entityId, b.getUniqueId(), b.getName(), Identity.BORROW, null);
+                c.borrowed = b.getUniqueId();
+                if (hide) {
+                    team(c, attacker, b.getName());
+                }
+                return c;
+            }
+            case "fake": {
+                String name = fakeName();
+                UserProfile profile = new UserProfile(UUID.randomUUID(), name, textures(guard));
+                int ping = ping(guard);
+                WrapperPlayServerPlayerInfo.PlayerData entry = AuraBaitService.entry(profile,
+                        ping > 0 ? ping : ThreadLocalRandom.current().nextInt(25, 90));
+                if (entry == null) {
+                    return null;
+                }
+                Clone c = new Clone(this, session, attacker.getUniqueId(), guard.getUniqueId(), guard.getEntityId(),
+                        entityId, profile.getUUID(), name, Identity.FAKE, entry);
+                if (hide) {
+                    team(c, attacker, guard.getName());
+                }
+                return c;
+            }
+            case "own":
+                // Same UUID and name as the guard: one tab line, the name tags coincide (no team: that would hide
+                // the real guard's tag too).
+                return new Clone(this, session, attacker.getUniqueId(), guard.getUniqueId(), guard.getEntityId(),
+                        entityId, guard.getUniqueId(), guard.getName(), Identity.OWN, null);
+            default:
+                return null;
+        }
+    }
+
+    private boolean borrowedBy(UUID attacker, UUID player) {
+        Clone c = clones.get(attacker);
+        return c != null && player.equals(c.borrowed);
+    }
+
+    /** A team only this attacker knows: the source guard's prefix and suffix, the name tag hidden. */
+    private void team(Clone c, Player attacker, String sourceName) {
+        Team original = attacker.getScoreboard() == null ? null : attacker.getScoreboard().getEntryTeam(sourceName);
+        String prefix = original == null ? "" : original.getPrefix();
+        String suffix = original == null ? "" : original.getSuffix();
+        WrapperPlayServerTeams.ScoreBoardTeamInfo info = teamInfo(prefix, suffix);
+        if (info == null) {
+            if (!warnedTeam) {
+                warnedTeam = true;
+                plugin.getLogger().warning("KillAuraL: cannot build a team with this PacketEvents; clone name tags show");
+            }
+            return;
+        }
+        StringBuilder name = new StringBuilder(16);
+        ThreadLocalRandom r = ThreadLocalRandom.current();
+        for (int i = 0; i < 12; i++) {
+            name.append(NAME_CHARS.charAt(r.nextInt(NAME_CHARS.length())));
+        }
+        c.team = name.toString();
+        c.teamInfo = info;
+        c.restoreTeam = c.identity == Identity.BORROW && original != null ? original.getName() : null;
+    }
+
+    private static WrapperPlayServerTeams.ScoreBoardTeamInfo teamInfo(String prefix, String suffix) {
+        try {
+            Constructor<?> k = teamInfoConstructor;
+            if (k == null) {
+                for (Constructor<?> x : WrapperPlayServerTeams.ScoreBoardTeamInfo.class.getConstructors()) {
+                    if (x.getParameterTypes().length == 7 && x.getParameterTypes()[0] == LegacyComponent.class) {
+                        k = x;
+                    }
+                }
+                if (k == null) {
+                    return null;
+                }
+                teamInfoConstructor = k;
+            }
+            // LegacyComponent's other constructor names Adventure's Component, which is not on the compile path.
+            Constructor<LegacyComponent> text = LegacyComponent.class.getConstructor(String.class);
+            return (WrapperPlayServerTeams.ScoreBoardTeamInfo) k.newInstance(text.newInstance(""),
+                    text.newInstance(prefix == null ? "" : prefix), text.newInstance(suffix == null ? "" : suffix),
+                    WrapperPlayServerTeams.NameTagVisibility.NEVER, WrapperPlayServerTeams.CollisionRule.ALWAYS, null,
+                    WrapperPlayServerTeams.OptionData.NONE);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** A realistic random name nobody online has: letters, digits and underscores, 3-16 characters. */
+    private static String fakeName() {
+        ThreadLocalRandom r = ThreadLocalRandom.current();
+        for (int attempt = 0; attempt < 20; attempt++) {
+            StringBuilder b = new StringBuilder(16);
+            String first = FIRST[r.nextInt(FIRST.length)];
+            switch (r.nextInt(5)) {
+                case 0:
+                    b.append(first).append(r.nextInt(1, 100));
+                    break;
+                case 1:
+                    b.append(first).append('_').append(WORDS[r.nextInt(WORDS.length)]);
+                    break;
+                case 2:
+                    b.append(first.toLowerCase(Locale.ROOT)).append(r.nextInt(2000, 2016));
+                    break;
+                case 3:
+                    b.append(WORDS[r.nextInt(WORDS.length)]).append(first).append(r.nextInt(10));
+                    break;
+                default:
+                    b.append(first).append(WORDS[r.nextInt(WORDS.length)]).append(r.nextInt(1, 10));
+                    break;
+            }
+            if (b.length() > 16) {
+                b.setLength(16);
+            }
+            String name = b.toString();
+            if (Bukkit.getPlayerExact(name) == null) {
+                return name;
+            }
+        }
+        return "Mads" + r.nextInt(100, 999);
+    }
+
+    /** The guard's signed skin, from its game profile (reflection: authlib is not on the compile path). */
+    private static List<TextureProperty> textures(Player player) {
+        List<TextureProperty> out = new ArrayList<>(1);
+        try {
+            Object profile = player.getClass().getMethod("getProfile").invoke(player);
+            Object props = profile.getClass().getMethod("getProperties").invoke(profile);
+            Object list = props.getClass().getMethod("get", Object.class).invoke(props, "textures");
+            for (Object p : (Collection<?>) list) {
+                Class<?> k = p.getClass();
+                out.add(new TextureProperty((String) k.getMethod("getName").invoke(p),
+                        (String) k.getMethod("getValue").invoke(p), (String) k.getMethod("getSignature").invoke(p)));
+            }
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            // No skin: the client shows Steve/Alex.
+        }
+        return out;
+    }
+
+    private static int ping(Player player) {
+        try {
+            Object handle = player.getClass().getMethod("getHandle").invoke(player);
+            return handle.getClass().getField("ping").getInt(handle);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return -1;
+        }
+    }
+
+    /**
+     * Main thread: the next id of the server's own entity counter ({@code Entity.entityCount}), so the clone's id
+     * looks like any other entity's and is never handed to a real one. Falls back to a random id above every
+     * online player's.
+     */
+    static int nextEntityId() {
+        if (!entityCountFailed) {
+            try {
+                Field f = entityCount;
+                if (f == null) {
+                    String pkg = Bukkit.getServer().getClass().getPackage().getName();
+                    String version = pkg.substring(pkg.lastIndexOf('.') + 1);
+                    f = Class.forName("net.minecraft.server." + version + ".Entity").getDeclaredField("entityCount");
+                    f.setAccessible(true);
+                    entityCount = f;
+                }
+                int id = f.getInt(null);
+                f.setInt(null, id + 1);
+                return id;
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                entityCountFailed = true;
+            }
+        }
+        int max = 0;
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            max = Math.max(max, p.getEntityId());
+        }
+        return max + ThreadLocalRandom.current().nextInt(200, 2000);
+    }
+
+    /** As the client is shown it: stripped like Anti-ESP strips other players' gear when {@code strip}. */
+    private static ItemStack item(org.bukkit.inventory.ItemStack stack, boolean strip) {
+        ItemStack item = item(stack);
+        return strip && !item.isEmpty() ? EspShield.strip(item) : item;
+    }
+
+    private static ItemStack item(org.bukkit.inventory.ItemStack stack) {
+        if (stack == null || stack.getType() == org.bukkit.Material.AIR) {
+            return ItemStack.EMPTY;
+        }
+        if (!fromBukkitItemFailed) {
+            try {
+                Method m = fromBukkitItem;
+                if (m == null) {
+                    m = Class.forName("io.github.retrooper.packetevents.util.SpigotConversionUtil")
+                            .getMethod("fromBukkitItemStack", org.bukkit.inventory.ItemStack.class);
+                    fromBukkitItem = m;
+                }
+                return (ItemStack) m.invoke(null, stack);
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+                fromBukkitItemFailed = true;
+            }
+        }
+        return ItemStack.EMPTY;
+    }
+
+    /** Main thread: ends the clone (its packets go out on the attacker's network thread). */
+    private void remove(Clone c) {
+        clones.remove(c.attacker, c);
+        if (c.session.guardClone() == c) {
+            c.session.setGuardClone(null);
+        }
+        ChannelHelper.runInEventLoop(c.session.user().getChannel(), () -> c.despawn(System.nanoTime()));
+    }
+
+    // ---- counters ---------------------------------------------------------------------------------------------------
+
+    long shown() {
+        return shown;
+    }
+
+    int active() {
+        return clones.size();
+    }
+
+    /**
+     * One clone for one attacker. Its fields are set on the main thread before {@link #spawn} is queued on the
+     * network thread; after that only the network thread writes packets, the main thread only sets
+     * {@link #lastHitOnGuard} and asks for {@link #despawn}.
+     */
+    static final class Clone implements GuardCloneChecks.Writer {
+        final GuardCloneService service;
+        final Session session;
+        final GuardCloneChecks checks;
+        final UUID attacker;
+        final UUID guard;
+        final int guardEntityId;
+        final int entityId;
+        final UUID uuid;
+        final String name;
+        final Identity identity;
+        final WrapperPlayServerPlayerInfo.PlayerData tabEntry;
+        final AtomicBoolean removed = new AtomicBoolean();
+        UUID borrowed;
+        String team;
+        WrapperPlayServerTeams.ScoreBoardTeamInfo teamInfo;
+        String restoreTeam;
+        volatile float healthOffset;
+        volatile long lastHitOnGuard;
+        long created;
+        long hitsAtSpawn;
+        // Network thread only.
+        private boolean spawned;
+        private long lastHurtNanos = Long.MIN_VALUE;
+
+        Clone(GuardCloneService service, Session session, UUID attacker, UUID guard, int guardEntityId, int entityId,
+              UUID uuid, String name, Identity identity, WrapperPlayServerPlayerInfo.PlayerData tabEntry) {
+            this.service = service;
+            this.session = session;
+            this.checks = session.guardCloneChecks();
+            this.attacker = attacker;
+            this.guard = guard;
+            this.guardEntityId = guardEntityId;
+            this.entityId = entityId;
+            this.uuid = uuid;
+            this.name = name;
+            this.identity = identity;
+            this.tabEntry = tabEntry;
+        }
+
+        private User user() {
+            return session.user();
+        }
+
+        /** Network thread. */
+        void spawn(GuardCloneChecks.Mode mode, double depth, float yaw, float pitch, List<EntityData<?>> meta,
+                   List<Equipment> gear, float health) {
+            if (removed.get()) {
+                return;
+            }
+            double[] at = new double[3];
+            if (!checks.place(session.context(), mode, depth, guardEntityId, at)) {
+                // The guard is not in this client's world (or the eye sits on it): try again on the next hit.
+                removed.set(true);
+                onMain(() -> service.dropUnshown(this));
+                return;
+            }
+            int fx = GuardCloneChecks.fixed(at[0]);
+            int fy = GuardCloneChecks.fixed(at[1]);
+            int fz = GuardCloneChecks.fixed(at[2]);
+            User user = user();
+            if (tabEntry != null) {
+                user.sendPacketSilently(new WrapperPlayServerPlayerInfo(
+                        WrapperPlayServerPlayerInfo.Action.ADD_PLAYER, tabEntry));
+            }
+            if (team != null) {
+                user.sendPacketSilently(new WrapperPlayServerTeams(team, WrapperPlayServerTeams.TeamMode.CREATE,
+                        teamInfo, Collections.singletonList(name)));
+            }
+            user.sendPacketSilently(new WrapperPlayServerSpawnPlayer(entityId, uuid,
+                    new Vector3d(fx / 32.0D, fy / 32.0D, fz / 32.0D), yaw, pitch, meta));
+            for (Equipment e : gear) {
+                user.sendPacketSilently(new WrapperPlayServerEntityEquipment(entityId,
+                        Collections.singletonList(e)));
+            }
+            user.sendPacketSilently(new WrapperPlayServerEntityHeadLook(entityId, yaw));
+            checks.spawned(session.context(), entityId, guardEntityId, mode, depth, fx, fy, fz, yaw, pitch,
+                    this);
+            spawned = true;
+        }
+
+        private void onMain(Runnable r) {
+            if (service.plugin.isEnabled()) {
+                Bukkit.getScheduler().runTask(service.plugin, r);
+            }
+        }
+
+        /** Network thread: destroy, team and tab entry; once. */
+        void despawn(long now) {
+            removed.set(true);
+            if (!spawned) {
+                return;
+            }
+            spawned = false;
+            User user = user();
+            user.sendPacketSilently(new WrapperPlayServerDestroyEntities(entityId));
+            if (team != null) {
+                user.sendPacketSilently(new WrapperPlayServerTeams(team, WrapperPlayServerTeams.TeamMode.REMOVE,
+                        (WrapperPlayServerTeams.ScoreBoardTeamInfo) null, Collections.<String>emptyList()));
+                if (restoreTeam != null) {
+                    user.sendPacketSilently(new WrapperPlayServerTeams(restoreTeam,
+                            WrapperPlayServerTeams.TeamMode.ADD_ENTITIES,
+                            (WrapperPlayServerTeams.ScoreBoardTeamInfo) null, Collections.singletonList(name)));
+                }
+            }
+            if (tabEntry != null) {
+                user.sendPacketSilently(new WrapperPlayServerPlayerInfo(
+                        WrapperPlayServerPlayerInfo.Action.REMOVE_PLAYER, tabEntry));
+            }
+            checks.removed(now, entityId);
+        }
+
+        /** Network thread: the clone's end came from a packet (guard died or left, borrowed guard came close). */
+        private void endFromPacket(long now) {
+            despawn(now);
+            onMain(() -> service.remove(this));
+        }
+
+        @Override
+        public void move(int id, int dx, int dy, int dz, float yaw, float pitch, boolean onGround) {
+            user().sendPacketSilently(new WrapperPlayServerEntityRelativeMoveAndRotation(id, dx / 32.0D, dy / 32.0D,
+                    dz / 32.0D, yaw, pitch, onGround));
+        }
+
+        @Override
+        public void teleport(int id, int fx, int fy, int fz, float yaw, float pitch, boolean onGround) {
+            user().sendPacketSilently(new WrapperPlayServerEntityTeleport(id,
+                    new Vector3d(fx / 32.0D, fy / 32.0D, fz / 32.0D), yaw, pitch, onGround));
+        }
+
+        /** Network thread: the attacker hit the clone. A hurt flash at most every 0.5 s, as the server would. */
+        void onHit(long now) {
+            if (spawned && (lastHurtNanos == Long.MIN_VALUE || now - lastHurtNanos >= 500_000_000L)) {
+                lastHurtNanos = now;
+                user().sendPacketSilently(new WrapperPlayServerEntityStatus(entityId, 2));
+            }
+        }
+
+        /**
+         * Network thread, from {@link OutboundBridge}: a packet the server sends this attacker. Packets about the
+         * guard are mirrored onto the clone (look, ground, head, swings, hurt, equipment, metadata with less health);
+         * the guard's death or removal, the borrowed guard's own spawn, or the tab removal of the clone's UUID end it.
+         */
+        void onSend(PacketSendEvent event, PacketTypeCommon type, long now) {
+            if (!spawned) {
+                return;
+            }
+            User user = user();
+            if (type == PacketType.Play.Server.ENTITY_RELATIVE_MOVE) {
+                WrapperPlayServerEntityRelativeMove p = new WrapperPlayServerEntityRelativeMove(event);
+                if (p.getEntityId() == guardEntityId) {
+                    checks.guardGround(p.isOnGround());
+                }
+            } else if (type == PacketType.Play.Server.ENTITY_RELATIVE_MOVE_AND_ROTATION) {
+                WrapperPlayServerEntityRelativeMoveAndRotation p = new WrapperPlayServerEntityRelativeMoveAndRotation(
+                        event);
+                if (p.getEntityId() == guardEntityId) {
+                    checks.guardLook(p.getYaw(), p.getPitch(), p.isOnGround());
+                }
+            } else if (type == PacketType.Play.Server.ENTITY_ROTATION) {
+                WrapperPlayServerEntityRotation p = new WrapperPlayServerEntityRotation(event);
+                if (p.getEntityId() == guardEntityId) {
+                    checks.guardLook(p.getYaw(), p.getPitch(), p.isOnGround());
+                }
+            } else if (type == PacketType.Play.Server.ENTITY_TELEPORT) {
+                WrapperPlayServerEntityTeleport p = new WrapperPlayServerEntityTeleport(event);
+                if (p.getEntityId() == guardEntityId) {
+                    checks.guardLook(p.getYaw(), p.getPitch(), p.isOnGround());
+                }
+            } else if (type == PacketType.Play.Server.ENTITY_HEAD_LOOK) {
+                WrapperPlayServerEntityHeadLook p = new WrapperPlayServerEntityHeadLook(event);
+                if (p.getEntityId() == guardEntityId) {
+                    user.sendPacketSilently(new WrapperPlayServerEntityHeadLook(entityId, p.getHeadYaw()));
+                }
+            } else if (type == PacketType.Play.Server.ENTITY_ANIMATION) {
+                WrapperPlayServerEntityAnimation p = new WrapperPlayServerEntityAnimation(event);
+                if (p.getEntityId() == guardEntityId) {
+                    user.sendPacketSilently(new WrapperPlayServerEntityAnimation(entityId, p.getType()));
+                }
+            } else if (type == PacketType.Play.Server.ENTITY_STATUS) {
+                WrapperPlayServerEntityStatus p = new WrapperPlayServerEntityStatus(event);
+                if (p.getEntityId() == guardEntityId) {
+                    if (p.getStatus() == 3) {
+                        endFromPacket(now);
+                    } else if (p.getStatus() == 2) {
+                        lastHurtNanos = now;
+                        user.sendPacketSilently(new WrapperPlayServerEntityStatus(entityId, 2));
+                    }
+                }
+            } else if (type == PacketType.Play.Server.ENTITY_EQUIPMENT) {
+                WrapperPlayServerEntityEquipment p = new WrapperPlayServerEntityEquipment(event);
+                if (p.getEntityId() == guardEntityId) {
+                    boolean strip = service.checks.shield().equipment();
+                    List<Equipment> copy = new ArrayList<>(p.getEquipment().size());
+                    for (Equipment e : p.getEquipment()) {
+                        copy.add(new Equipment(e.getSlot(), strip && e.getItem() != null && !e.getItem().isEmpty()
+                                ? EspShield.strip(e.getItem()) : e.getItem()));
+                    }
+                    user.sendPacketSilently(new WrapperPlayServerEntityEquipment(entityId, copy));
+                }
+            } else if (type == PacketType.Play.Server.ENTITY_METADATA) {
+                WrapperPlayServerEntityMetadata p = new WrapperPlayServerEntityMetadata(event);
+                if (p.getEntityId() == guardEntityId) {
+                    // As Anti-ESP shows the guard (idempotent if this already reads its rewrite), health lowered.
+                    ShieldSettings shield = service.checks.shield();
+                    List<EntityData<?>> copy = new ArrayList<>(p.getEntityMetadata());
+                    for (int i = 0; i < copy.size(); i++) {
+                        EntityData<?> d = copy.get(i);
+                        Object v = MetadataSpoof.replacement(d.getIndex(), d.getValue(), shield);
+                        if (d.getIndex() == 6 && v instanceof Float) {
+                            copy.set(i, new EntityData<>(6, EntityDataTypes.FLOAT,
+                                    cloneHealth((Float) v, healthOffset)));
+                        } else if (v != d.getValue()) {
+                            copy.set(i, entry(d, v));
+                        }
+                    }
+                    user.sendPacketSilently(new WrapperPlayServerEntityMetadata(entityId, copy));
+                }
+            } else if (type == PacketType.Play.Server.DESTROY_ENTITIES) {
+                for (int id : new WrapperPlayServerDestroyEntities(event).getEntityIds()) {
+                    if (id == guardEntityId) {
+                        endFromPacket(now);
+                        return;
+                    }
+                }
+            } else if (type == PacketType.Play.Server.SPAWN_PLAYER) {
+                if (identity == Identity.BORROW && uuid.equals(new WrapperPlayServerSpawnPlayer(event).getUUID())) {
+                    endFromPacket(now);
+                }
+            } else if (type == PacketType.Play.Server.PLAYER_INFO) {
+                if (identity != Identity.FAKE) {
+                    WrapperPlayServerPlayerInfo p = new WrapperPlayServerPlayerInfo(event);
+                    if (p.getAction() == WrapperPlayServerPlayerInfo.Action.REMOVE_PLAYER) {
+                        for (WrapperPlayServerPlayerInfo.PlayerData d : p.getPlayerDataList()) {
+                            if (d.getUserProfile() != null && uuid.equals(d.getUserProfile().getUUID())) {
+                                endFromPacket(now);
+                                return;
+                            }
+                        }
+                    }
+                }
+            } else if (type == PacketType.Play.Server.RESPAWN) {
+                // The client builds a new world: the clone is gone there.
+                endFromPacket(now);
+            }
+        }
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static EntityData<?> entry(EntityData<?> d, Object value) {
+        return new EntityData(d.getIndex(), (com.github.retrooper.packetevents.protocol.entity.data.EntityDataType) d.getType(),
+                value);
+    }
+
+    /** Main thread: a clone that could not be placed frees its slot; the attacker waits for the next hit. */
+    private void dropUnshown(Clone c) {
+        clones.remove(c.attacker, c);
+        if (c.session.guardClone() == c) {
+            c.session.setGuardClone(null);
+        }
+    }
+
+}

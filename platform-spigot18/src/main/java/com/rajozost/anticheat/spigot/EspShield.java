@@ -228,7 +228,7 @@ final class EspShield {
     }
 
     /** The stripped copy of an item, or the item itself when stripping changes nothing. */
-    private static ItemStack strip(ItemStack item) {
+    static ItemStack strip(ItemStack item) {
         if (item == null || item.isEmpty()) {
             return item;
         }

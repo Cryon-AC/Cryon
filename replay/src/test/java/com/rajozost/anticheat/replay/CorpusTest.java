@@ -576,7 +576,7 @@ class CorpusTest {
             } else if (t == CheckType.WALL_B) {
                 summary.append(String.format(" %s %d/%d (%d judged, %d eye in a player)", t.id(),
                         entityWalls.failures(), entityWalls.violations(), entityWalls.judged(), entityWalls.eyeInside()));
-            } else if (t != CheckType.WALL_A && t != CheckType.KILLAURA_K) { // KillAuraK: no trace holds a bait
+            } else if (t != CheckType.WALL_A && t != CheckType.KILLAURA_K && t != CheckType.KILLAURA_L) { // K/L: no trace holds a bait or clone
                 summary.append(String.format(" %s %d/%d", t.id(), checks.failedAttacks(t), checks.violations(t)));
             }
         }

@@ -11,6 +11,7 @@ import com.rajozost.anticheat.core.check.CameraWatch;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.killaura.AuraBaitChecks;
+import com.rajozost.anticheat.core.check.killaura.GuardCloneChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.criticals.CriticalsChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
@@ -111,6 +112,9 @@ public final class Session {
     private volatile TimerChecks timerChecks;
     private volatile KillAuraChecks killAuraChecks;
     private volatile AuraBaitChecks auraBaitChecks;
+    private volatile GuardCloneChecks guardCloneChecks;
+    /** The guard clone shown to this player right now (KillAuraL), or null. */
+    private volatile GuardCloneService.Clone guardClone;
     /** The player's usual ping in ms from earlier sessions (lag alerts), -1 until known. */
     private volatile long normalPingMillis = -1L;
     /** AutoClickerF: fast and near-tight click windows of earlier sessions, from the long-term profile. */
@@ -480,6 +484,23 @@ public final class Session {
 
     void setAuraBaitChecks(AuraBaitChecks checks) {
         this.auraBaitChecks = checks;
+    }
+
+    /** KillAuraL (the guard clone) on this connection, or null when the client is not a native 1.8 client. */
+    public GuardCloneChecks guardCloneChecks() {
+        return guardCloneChecks;
+    }
+
+    void setGuardCloneChecks(GuardCloneChecks checks) {
+        this.guardCloneChecks = checks;
+    }
+
+    GuardCloneService.Clone guardClone() {
+        return guardClone;
+    }
+
+    void setGuardClone(GuardCloneService.Clone clone) {
+        this.guardClone = clone;
     }
 
     long normalPingMillis() {

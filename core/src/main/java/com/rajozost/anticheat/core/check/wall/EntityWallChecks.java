@@ -112,6 +112,7 @@ public final class EntityWallChecks implements AttackListener, PlayerContext.Tic
     private long ackedAtLastTick;
     private boolean spectatorAtLastTick;
     private volatile long lastAttackNanos = Long.MIN_VALUE;
+    private volatile long lastFailureNanos = Long.MIN_VALUE;
     private volatile long judged;
     private volatile long eyeInside;
     private volatile long stillHeld;
@@ -153,7 +154,7 @@ public final class EntityWallChecks implements AttackListener, PlayerContext.Tic
                 return;
             }
         }
-        apply(player, s, a.targetId, outcome);
+        apply(player, s, a.targetId, outcome, a.arrivalNanos);
     }
 
     @Override
@@ -173,15 +174,15 @@ public final class EntityWallChecks implements AttackListener, PlayerContext.Tic
                 if (still) {
                     stillHeld++;
                 }
-                apply(player, s, p.targetId, still ? p.exactOutcome : p.outcome);
+                apply(player, s, p.targetId, still ? p.exactOutcome : p.outcome, nanos);
             } else if (self.tick() - p.tick > MAX_HOLD_TICKS) {
                 it.remove();
-                apply(player, s, p.targetId, p.outcome);
+                apply(player, s, p.targetId, p.outcome, nanos);
             }
         }
     }
 
-    private void apply(PlayerContext player, CheckSettings s, int targetId, int outcome) {
+    private void apply(PlayerContext player, CheckSettings s, int targetId, int outcome, long nanos) {
         if (outcome == EYE_INSIDE) {
             eyeInside++;
             return;
@@ -194,6 +195,7 @@ public final class EntityWallChecks implements AttackListener, PlayerContext.Tic
             check.pass(s);
             return;
         }
+        lastFailureNanos = nanos;
         check.fail(player, s, sink, 1.0D, String.format(
                 "attack #%d through player #%d: every line of sight enters that player's box first",
                 targetId, outcome));
@@ -213,6 +215,11 @@ public final class EntityWallChecks implements AttackListener, PlayerContext.Tic
     /** Arrival time of the last attack, for the platform to know whom to look around. */
     public long lastAttackNanos() {
         return lastAttackNanos;
+    }
+
+    /** When WallB last failed (the newest packet's time then), or {@code Long.MIN_VALUE}. */
+    public long lastFailureNanos() {
+        return lastFailureNanos;
     }
 
     public double buffer() {

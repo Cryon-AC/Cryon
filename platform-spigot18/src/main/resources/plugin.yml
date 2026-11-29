@@ -15,6 +15,9 @@ permissions:
   anticheat.alerts:
     description: Receive anti-cheat alerts in chat.
     default: op
+  anticheat.lasthit:
+    description: A guard for KillAuraL's clone (guard-clone.guard-permissions); attackers of guards get a clone.
+    default: false
   anticheat.bypass:
     description: Never auto-banned or set back by the anti-cheat (hits are still cancelled).
     default: false

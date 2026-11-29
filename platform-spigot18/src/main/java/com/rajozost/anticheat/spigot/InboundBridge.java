@@ -36,6 +36,7 @@ import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.killaura.AuraBaitChecks;
+import com.rajozost.anticheat.core.check.killaura.GuardCloneChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.proxyprobe.ProbeProtocol;
 
@@ -193,6 +194,20 @@ final class InboundBridge implements PacketListener {
                 // The bait exists only on this client: judged here, never seen by the other checks or the server.
                 if (interact.getAction() == WrapperPlayClientInteractEntity.InteractAction.ATTACK) {
                     bait.baitAttacked(session.context(), now);
+                }
+                event.setCancelled(true);
+                return;
+            }
+            GuardCloneChecks clone = session.guardCloneChecks();
+            if (clone != null && clone.isClone(interact.getEntityId(), now)) {
+                // The guard clone exists only on this client: judged here, never seen by the server, so the guard
+                // takes no damage from an aura that targets it.
+                if (interact.getAction() == WrapperPlayClientInteractEntity.InteractAction.ATTACK) {
+                    clone.cloneAttacked(session.context(), now);
+                    GuardCloneService.Clone shown = session.guardClone();
+                    if (shown != null) {
+                        shown.onHit(now);
+                    }
                 }
                 event.setCancelled(true);
                 return;

@@ -270,6 +270,8 @@ public enum CheckType {
     KILLAURA_J("KillAura", "J", "right-clicked a player with packets a vanilla click cannot send (aura AutoBlock)"),
     /** Attacked a fake player shown only to it, behind its view, without turning to it (360-degree aura). */
     KILLAURA_K("KillAura", "K", "attacked a bait shown only to it, behind its view"),
+    /** Attacked a clone of a guard shown only to it, hidden behind the guard on every line of sight (Prison aura). */
+    KILLAURA_L("KillAura", "L", "attacked a guard clone hidden behind the guard"),
     /** Item use released (C07) while no item was in use (fake unblock, NoSlow release spam). */
     BADPACKETS_I("BadPackets", "I", "released an item it was not using"),
     /** Teleport (S08) answered with a rotation the teleport did not set (NoRotate). */

@@ -130,6 +130,11 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
     }
 
     private AuraBaitService auraBaits;
+    private GuardCloneService guardClones;
+
+    void setGuardClones(GuardCloneService clones) {
+        this.guardClones = clones;
+    }
     private FishBaitService fishBaits;
     private VelocityProbe velocityProbe;
     /** Per target and probe: when it may be forced again (nanos). Main thread. */
@@ -1134,6 +1139,14 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                 b.append(String.format("; KillAuraK %d baits shown, %d hits, %d failed (%d behind, %d snap) / %d flags"
                         + " (buffer %.2f)", bait.baits(), bait.hits(), bait.failures(), bait.behindFailures(),
                         bait.snapFailures(), bait.violations(), bait.buffer()));
+            }
+            com.rajozost.anticheat.core.check.killaura.GuardCloneChecks clone = session.guardCloneChecks();
+            if (clone != null) {
+                b.append(String.format("; KillAuraL %d clones, %d hits, %d judged (%d open), %d failed (%d with WallB,"
+                        + " %d Wall gaps) / %d flags (buffer %.2f), %d clones untouched while WallB failed%s",
+                        clone.clones(), clone.hits(), clone.judged(), clone.openHits(), clone.failures(),
+                        clone.wallConfirmed(), clone.wallGaps(), clone.violations(), clone.buffer(),
+                        clone.wallWithoutHit(), clone.active() ? ", clone shown now" : ""));
             }
             sender.sendMessage(ChatColor.GRAY + b.toString());
         }

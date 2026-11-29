@@ -31,6 +31,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
     private PacketListenerCommon statusListener;
     private VelocityProbe velocityProbe;
     private MarginService margins;
+    private GuardCloneService guardClones;
 
     @Override
     public void onEnable() {
@@ -86,6 +87,9 @@ public final class AntiCheatPlugin extends JavaPlugin {
         FishBaitService fishBaits = new FishBaitService(this, sessions, checks);
         getServer().getPluginManager().registerEvents(auraBaits, this);
         getServer().getPluginManager().registerEvents(fishBaits, this);
+        guardClones = new GuardCloneService(this, sessions, checks);
+        getServer().getPluginManager().registerEvents(guardClones, this);
+        guardClones.start();
         getServer().getPluginManager().registerEvents(new VersionGate(this, sessions), this);
 
         File traceDir = new File(getDataFolder(), "traces");
@@ -97,13 +101,14 @@ public final class AntiCheatPlugin extends JavaPlugin {
         diagnostics = new Diagnostics(this, sessions, checks, menu, traceDir, replays, margins);
         diagnostics.setTcpProbe(tcpProbe);
         diagnostics.setDecoys(auraBaits, fishBaits, velocityProbe);
+        diagnostics.setGuardClones(guardClones);
         diagnostics.setStatusProbe(statusProbe);
         PluginCommand command = getCommand("ac");
         if (command != null) {
             command.setExecutor(diagnostics);
             command.setTabCompleter(diagnostics);
         }
-        getLogger().info("Checks active: ReachA, ReachB, HitboxA, HitboxB, KillAuraA, KillAuraB, KillAuraD, KillAuraE, KillAuraF, KillAuraG, KillAuraI, KillAuraJ, KillAuraK (" + (checks.config().get(CheckType.KILLAURA_K).enabled ? "on" : "off") + "), AimA, AimB, AimC, AimD, AimE, WallA, WallB, WallC, TimerA, "
+        getLogger().info("Checks active: ReachA, ReachB, HitboxA, HitboxB, KillAuraA, KillAuraB, KillAuraD, KillAuraE, KillAuraF, KillAuraG, KillAuraI, KillAuraJ, KillAuraK (" + (checks.config().get(CheckType.KILLAURA_K).enabled ? "on" : "off") + "), KillAuraL (" + (checks.config().get(CheckType.KILLAURA_L).enabled ? "on" : "off") + "), AimA, AimB, AimC, AimD, AimE, WallA, WallB, WallC, TimerA, "
                 + "TimerB, BacktrackA, BacktrackB, BacktrackC, BacktrackD, FakeLagA, FakeLagB, FakeLagC, BlinkA, BlinkB, BlinkC, BlinkD, BlinkE, BlinkF, BlinkG, PingSpoofC, PingSpoofE, PingSpoofF, VelocityA, VelocityB, VelocityC, VelocityE, AutoClickerA, AutoClickerB, AutoClickerC, AutoClickerD, AutoClickerE, AutoClickerF, InventoryWalkA, InventoryWalkB, KeepSprintA, KeepSprintB, NoSlowA, KnockbackDelayA, KnockbackDelayB, KnockbackDisplaceA, KnockbackDisplaceB, KnockbackDisplaceC, FastBreakA, CriticalsA, CriticalsB, CriticalsC, CriticalsD, SpeedA, SpeedB, SpeedC, FlyA, FlyB, BadPacketsC, BadPacketsD, BadPacketsE, BadPacketsF, BadPacketsG, BadPacketsH, BadPacketsI, BadPacketsJ, BadPacketsK, BadPacketsL, BadPacketsM, BadPacketsN, BadPacketsO, BadPacketsP, BadPacketsQ, BadPacketsR, BadPacketsS, BadPacketsT, BadPacketsU, HorseJumpA, AutoRespawnA, CrasherA, CrasherB, CrasherC, CrasherD, WTapA, WTapB, BlockHitA, HitSelectA, HitSelectB, AutoFishA, AutoFishB (" + (checks.config().get(CheckType.AUTOFISH_B).enabled ? "on" : "off") + "), ClientA, ClientB, ClientC, ClientD, ClientE, ClientF, NukerA, ChestStealerA, ChestStealerB, AutoPotA, AutoPotB, RefillA, RefillB, FastEatA, FastBowA, FastBowB, RegenA, TowerA. "
                 + "Auto-ban: " + checks.autoBan() + ", cancel hits: " + checks.cancelHits() + ", setback: "
                 + checks.setback() + ", timer drop: " + checks.timerDrop() + ", velocity probe: " + checks.velocityProbe() + ", auto-replay: " + checks.replayEnabled()
@@ -112,6 +117,9 @@ public final class AntiCheatPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (guardClones != null) {
+            guardClones.stop();
+        }
         if (pinger != null) {
             pinger.cancel();
         }

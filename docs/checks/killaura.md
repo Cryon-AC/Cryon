@@ -1,4 +1,4 @@
-# KillAuraA, KillAuraB, KillAuraD, KillAuraE, KillAuraF, KillAuraH, KillAuraI, KillAuraJ
+# KillAuraA, KillAuraB, KillAuraD, KillAuraE, KillAuraF, KillAuraH, KillAuraI, KillAuraJ, KillAuraK, KillAuraL
 
 Kill aura picks targets and attacks them for the player: any player in range or chosen ones, several at once, through
 walls, without looking at them. Hits through walls are WallA's job (`docs/checks/wall.md`). Each check below judges one
@@ -352,6 +352,92 @@ the first tick, against the look at the spawn), turning to the bait first, a sna
 a last tick only 100 degrees off, no tick since the spawn and a disabled check never fail, one judgement per bait, the
 late window and decay. No trace holds a bait (the packets are silent). Wanted: a live test with Vape/Drip/Raven
 KillAura (360 FOV) and a legit fight with the bait on.
+
+## KillAuraL: the guard clone (2026-11-29)
+
+Built for Prison servers: prisoners gang up on a guard (often 30 players in one chunk), the last hit gives the guard
+kill, and cheaters run a kill aura with friends set to everyone but the guards, a FOV limit and lowest-health
+targeting. KillAuraK's bait behind the back never gets picked by such an aura (outside the FOV, and AntiBots skip it).
+
+**The clone** (`GuardCloneService`). When a player hits a guard (a player with one of
+`guard-clone.guard-permissions`, registered default false so ops are not guards) and KillAuraL is enabled, the server
+shows only that player a packet-only copy of the guard: same armor and held item (stripped like Anti-ESP strips them
+when it is on), the guard's health as this client is shown it minus `health-offset` (1.0), the guard's sneak, sprint
+and block flags. `GuardCloneChecks.place` puts it `depth` (0.5) blocks behind the guard on the horizontal line from
+the attacker's eye. The guard's box scaled about the eye by `s = (L + depth) / L` (L the horizontal eye-guard distance)
+contains a same-sized box at the scaled centre, so every line from the eye to the clone passes through the guard
+first. With the eye within the guard's height the clone keeps the guard's feet height (still contained); otherwise it
+sits on the scaled centre line. The clone moves on every client tick of the attacker (relative moves with the guard's
+look and ground flag; a teleport past 4 blocks), from what this client was told about the guard and the attacker's own
+reported position. A vanilla client's `getMouseOver` always picks the guard; an aura that picks from the entity list
+(lowest health, inside its FOV, not a friend) picks the clone. Hits on it never reach the server: the guard takes no
+damage from them, so the aura also stops killing guards while the clone stands.
+
+**Getting past AntiBots.** Spawned when the fight starts, not when the guard is low (AntiBots often want 20-100 ticks
+of age). Entity id taken from the server's own counter (`Entity.entityCount`), never handed to a real entity. Identity
+in `guard-clone.identities` order:
+
+- `borrow`: a guard online at least `borrow-min-distance` (128) away or in another world, so the attacker's client has
+  its real tab entry (real ping, signed skin, UUID v4) but no entity for it. No new tab line, no duplicate name. The
+  clone ends when that guard comes near, leaves, or its tab entry is removed, and before its real spawn.
+- `fake`: a realistic random name (letters, digits, underscores, 3-16) in the tab list only for the attacker, with the
+  attacked guard's signed skin and real ping.
+- `own`: the guard's own UUID: one tab line and a coinciding name tag, but two entities with one name, which
+  "duplicate" AntiBot filters catch.
+
+With `hide-nametag` the clone's name joins a team only the attacker knows, with the source guard's Bukkit team prefix
+and suffix and the name tag hidden, so nobody sees two names over the guard (not for `own`, where it would hide the
+real guard's tag). The guard's head turns, swings, hurt flashes, equipment and metadata (health lowered) are mirrored
+onto the clone as this client is shown them; a hit on the clone flashes it red at most every 0.5 s. The clone ends
+with the guard's death or removal, a respawn, `keep-seconds` (6) after the attacker's last hit on the guard, or more
+than `max-distance` (8) between them.
+
+**The rule** (`GuardCloneChecks`). The clone's moves go through a `TrackedPlayer`, as every real player's, so a hit on
+it is judged against every position the client may have shown it at (interpolation, ping). A hit fails (+2) when the
+guard took every line of sight first: the guard's cover (the part of its box, grown by the collision border, that every
+candidate position shares, less `NUMERIC_SLACK`) must meet the segment between every corner of the attacker's eye box
+and every corner of every candidate box of the clone. That is exact for convex sets: for a fixed target point the eyes
+whose segment to it passes through the cover form a convex set (`t + k (c - t)`, `k >= 1`), and for a fixed eye its
+shadow of the cover is convex too, so the corners decide for all points. WallB's axis-plane proof is tried as well
+(another player may cover the clone), but alone it cannot prove a clone seen at an angle, whose box overlaps the
+guard's. Not judged: eye possibly inside the guard, the guard not certainly on the client or unreliable (dying,
+spectator), riding. A hit with an open line passes (removes `decay`), as does every clone never hit. Threshold 2.5:
+the second proven hit is confirmed. Alerts only, ban-vl 0.
+
+**Cross-check with WallB.** Each failure says whether WallB also failed within 1 s (two independent proofs), or not
+("Wall gap": an aura WallB has not caught on real targets). `/ac info` counts both, and clones never hit while WallB
+failed during their life (an aura that ray traces and so hits the guard, or a WallB false positive worth a trace). A
+confirmed KillAuraL failure saves an auto-replay like any confirmed flag; the clone's packets and the hits on it are
+not in it (they are silent).
+
+**Optional mode** `behind-attacker`: the clone stands 2.2 blocks behind the attacker's back, for 360-degree auras that
+prefer distance; a hit fails like KillAuraK's "behind" (at least 90 degrees off the look on each of the last ticks, at
+least 120 on the last).
+
+**Slots.** At most `max-clones` (5) at once. When full, an attacker with more confirmed KillAura, Wall, Reach, Hitbox
+and Aim flags this session takes the slot of the least suspected one, and a clone older than `rotate-seconds` (15)
+that was never hit gives way to an attacker waiting for one.
+
+**Cost.** Main thread: one pass over at most `max-clones` clones every 5 ticks, a few reflective calls when a clone is
+made. Network thread: one move packet per clone and client tick (no allocation in the check itself), one mirrored
+packet per server packet about the guard, 64 segment tests per candidate box when the clone is hit.
+
+**Limits.** An aura that prefers distance or angle picks the guard (0.5 closer, same direction): no detection, no
+failure. One whose range ends between the guard and the clone also hits the guard. An aura that ray traces hits the
+guard. With Anti-ESP `names` on, a borrowed guard's name in the clone's team is the real name, not this viewer's
+pseudonym, so the tag may show. A tab plugin that sets prefixes with its own packets (not Bukkit teams) loses the
+borrowed guard's prefix for the attacker while the clone stands.
+
+**Known false positives:** none possible from the rule: a proven hit needs the clone behind the guard on every line
+from every possible eye point, for every position the client may have shown both at, and a vanilla client then picks
+the guard (strictly nearer). Rendering does not matter (the click follows the ray, not the picture).
+
+**Measured:** unit tests only (`GuardCloneChecksTest`): a hit on the hidden clone fails and the second confirms, a
+clone beside the guard passes, the clone follows a sideways step and stays proven at an angle, late hits after the
+removal count for 2 s, a disabled check never fails, behind-attacker mode, and 200,000 random rays (eyes level, above
+and below, depth 0.05-1.5) all enter the guard before the clone. No trace holds a clone (silent packets). Wanted: a
+live test on Prison with a FOV-limited, friends-filtering aura (Vape/Raven/Drip, lowest health) and a legit fight
+around a guard with the clone on.
 
 ## Alerts, buffer and confirmation
 

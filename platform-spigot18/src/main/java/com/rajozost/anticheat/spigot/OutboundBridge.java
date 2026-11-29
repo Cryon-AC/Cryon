@@ -276,6 +276,11 @@ final class OutboundBridge implements PacketListener {
             sink.serverKeepAlive(now, new WrapperPlayServerKeepAlive(event).getId());
         }
         shield.onPacketSend(event, session, type);
+        GuardCloneService.Clone clone = session.guardClone();
+        if (clone != null && !event.isCancelled()) {
+            // After the shield: the clone mirrors what this client is shown of the guard.
+            clone.onSend(event, type, now);
+        }
     }
 
     /** Sounds and particles this far (blocks) from the own hook go into the trace as fish signals. */
