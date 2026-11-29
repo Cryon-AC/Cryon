@@ -33,6 +33,9 @@ public final class MovementPredictor {
     private static final double LANDED = 1.0E-9D;
     /** A jump's 0.42 is far beyond this: a tick this close to its jump prediction certainly jumped. */
     static final double JUMP_LANDED = 1.0E-5D;
+    /** Farther than this from the client, a start not yet settled is not decided by the sine table (its error per tick
+     * is about 2E-4). */
+    static final double TRIG_GAP = 1.0E-3D;
     /** Tie-break for the client's on-ground: above {@link #LANDED}, far below {@link #EPSILON}. */
     private static final double GROUND_TIE = 1.0E-8D;
     /** Slack beyond which the motion is taken as unknown: nothing is judged until it is learned again. */
@@ -140,7 +143,12 @@ public final class MovementPredictor {
     private boolean lastReportedGround;
     private boolean lastSprinting;
     private int lastKeys;
-    private boolean preferFastMath;
+    private int preferTrig;
+    /** {@link #preferTrig} before this tick: what the client's legit ticks showed, for the searches after a miss. */
+    private int trigBefore;
+    /** The sine tables {@link #search} tries: positions in the order preferred first, then the others. */
+    private int trigFrom;
+    private int trigTo;
 
     // Result of the last tick.
     private boolean judged;
@@ -326,7 +334,16 @@ public final class MovementPredictor {
         bestAir = false;
         dig.air = false;
         dig.touched = 0;
+        trigFrom = 0;
+        trigTo = 1;
         boolean landed = search(w, t, striderFrom, striderTo, otherGround, stateGround, mayJump);
+        if (!landed && this.bestScore > EPSILON && (settle >= SETTLED || this.bestScore < TRIG_GAP)) {
+            // The least likely sine table only when the two likeliest explain nothing, and only as near as the tables differ.
+            trigFrom = 2;
+            trigTo = 2;
+            landed = search(w, t, striderFrom, striderTo, otherGround, stateGround, mayJump);
+            trigFrom = 0;
+        }
         if (dig.touched > 0 && !landed) {
             // A block the client may have broken itself (its own dig, maybe refused): the same inputs with it gone.
             dig.air = true;
@@ -345,7 +362,8 @@ public final class MovementPredictor {
         start.onGround = bestStartGround;
         start.depthStrider = bestStrider;
         lastKeys = bestKeys;
-        preferFastMath = best.fastMath;
+        trigBefore = preferTrig;
+        preferTrig = best.trig;
         predictedX = best.x;
         predictedY = best.y;
         predictedZ = best.z;
@@ -376,6 +394,10 @@ public final class MovementPredictor {
             double dy = t.y - best.y;
             double dz = t.z - best.z;
             offset = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (offset > tolerance) {
+                // A tick no input explains says nothing about the sine table: a cheat's move fits one by chance.
+                preferTrig = trigBefore;
+            }
             groundMismatch = best.onGround != t.onGround;
             groundJump = bestJump && bestStartGround && !best.uncertain && !best.inWater && !best.inLava
                     && offset <= JUMP_LANDED;
@@ -550,8 +572,8 @@ public final class MovementPredictor {
             }
             alt = v == 2;
             for (int k = 0; k <= Math.min(t.attacks, MAX_SLOWDOWNS); k++) {
-                for (int m = 0; m <= 1; m++) {
-                    boolean fast = m == 0 ? preferFastMath : !preferFastMath;
+                for (int m = trigFrom; m <= trigTo; m++) {
+                    int trig = m == 0 ? preferTrig : (m <= preferTrig ? m - 1 : m);
                     for (int s = 0; s <= (t.speedEither ? 1 : 0); s++) {
                         boolean sprintSpeed = s == 0 ? t.sprinting : !t.sprinting;
                         for (int u = 0; u <= (t.itemUse == 2 ? 1 : 0); u++) {
@@ -560,7 +582,7 @@ public final class MovementPredictor {
                                 boolean jump = j == 1;
                                 for (int n = 0; n < 9; n++) {
                                     int keys = n == 0 ? lastKeys : (n <= lastKeys ? n - 1 : n);
-                                    run(w, t, trial, vel, k, fast, sprintSpeed, item, jump, keys);
+                                    run(w, t, trial, vel, k, trig, sprintSpeed, item, jump, keys);
                                     double score = score(t, trial);
                                     anyUncertain |= trial.uncertain;
                                     if (!trial.collidedHorizontally && score < minFreeScore) {
@@ -628,12 +650,12 @@ public final class MovementPredictor {
             }
             alt = v == 2;
             for (int k = 0; k <= Math.min(t.attacks, MAX_SLOWDOWNS); k++) {
-                for (int m = 0; m <= 1; m++) {
+                for (int m = 0; m <= 2; m++) {
                     for (int u = 0; u <= (t.itemUse == 2 ? 1 : 0); u++) {
                         boolean item = t.itemUse == 2 ? u == 0 : t.itemUse == 1;
                         for (int j = 0; j <= (mayJump ? 1 : 0); j++) {
                             for (int keys : FORWARD_KEYS) {
-                                run(w, t, trial, vel, k, m == 0, true, item, j == 1, keys);
+                                run(w, t, trial, vel, k, m, true, item, j == 1, keys);
                                 double dx = t.x - trial.x;
                                 double dy = t.y - trial.y;
                                 double dz = t.z - trial.z;
@@ -765,7 +787,7 @@ public final class MovementPredictor {
             for (int k = 0; k <= slowdowns; k++) {
                 for (int j = 0; j <= (mayJump ? 1 : 0); j++) {
                     for (int keys = 0; keys < 9; keys++) {
-                        run(w, t, trial, false, k, best.fastMath, bestSprintSpeed, bestItem, j == 1, keys);
+                        run(w, t, trial, false, k, trigBefore, bestSprintSpeed, bestItem, j == 1, keys);
                         if (distance(t, trial) <= tolerance) {
                             follow(t, trial);
                             knockbackFound = true;
@@ -788,13 +810,13 @@ public final class MovementPredictor {
                 for (int keys = 0; keys < 9; keys++) {
                     scaleH = 0.0D;
                     scaleV = 0.0D;
-                    run(w, t, trial, velocityTick, k, best.fastMath, bestSprintSpeed, bestItem, jump, keys);
+                    run(w, t, trial, velocityTick, k, trigBefore, bestSprintSpeed, bestItem, jump, keys);
                     double x0 = trial.x;
                     double y0 = trial.y;
                     double z0 = trial.z;
                     scaleH = 1.0D;
                     scaleV = 1.0D;
-                    run(w, t, trial, velocityTick, k, best.fastMath, bestSprintSpeed, bestItem, jump, keys);
+                    run(w, t, trial, velocityTick, k, trigBefore, bestSprintSpeed, bestItem, jump, keys);
                     double ax = trial.x - x0;
                     double ay = trial.y - y0;
                     double az = trial.z - z0;
@@ -843,7 +865,7 @@ public final class MovementPredictor {
                             }
                             scaleH = h;
                             scaleV = v;
-                            run(w, t, trial, velocityTick, k, best.fastMath, bestSprintSpeed, bestItem, jump, keys);
+                            run(w, t, trial, velocityTick, k, trigBefore, bestSprintSpeed, bestItem, jump, keys);
                             double d = distance(t, trial);
                             if (d < bestDist && (d > tolerance
                                     || sensitive(w, t, k, jump, keys, velocityTick, h, v, c != 0, e == 1) > fitted)) {
@@ -889,14 +911,14 @@ public final class MovementPredictor {
             }
             scaleH = i == 0 ? (h > 0.5D ? h - SHARE_STEP : h + SHARE_STEP) : h;
             scaleV = i == 1 ? (v > 0.5D ? v - SHARE_STEP : v + SHARE_STEP) : v;
-            run(w, t, trial, vel, k, best.fastMath, bestSprintSpeed, bestItem, jump, keys);
+            run(w, t, trial, vel, k, trigBefore, bestSprintSpeed, bestItem, jump, keys);
             mx |= Math.abs(trial.x - x) >= SHARE_BLIND * SHARE_STEP;
             my |= Math.abs(trial.y - y) >= SHARE_BLIND * SHARE_STEP;
             mz |= Math.abs(trial.z - z) >= SHARE_BLIND * SHARE_STEP;
         }
         scaleH = h;
         scaleV = v;
-        run(w, t, trial, vel, k, best.fastMath, bestSprintSpeed, bestItem, jump, keys);
+        run(w, t, trial, vel, k, trigBefore, bestSprintSpeed, bestItem, jump, keys);
         return (mx ? 1 : 0) + (my ? 1 : 0) + (mz ? 1 : 0);
     }
 
@@ -920,20 +942,20 @@ public final class MovementPredictor {
 
     private void runChosen(BlockStates w, Tick t, PlayerPhysics p) {
         alt = usedAlt;
-        run(w, t, p, usedVelocity, bestSlowdowns, best.fastMath, bestSprintSpeed, bestItem, bestJump, bestKeys,
+        run(w, t, p, usedVelocity, bestSlowdowns, best.trig, bestSprintSpeed, bestItem, bestJump, bestKeys,
                 p.corrX, p.corrY, p.corrZ);
         alt = false;
     }
 
-    private void run(BlockStates w, Tick t, PlayerPhysics p, boolean vel, int slowdowns, boolean fast,
+    private void run(BlockStates w, Tick t, PlayerPhysics p, boolean vel, int slowdowns, int trig,
                      boolean sprintSpeed, boolean item, boolean jump, int keys) {
-        run(w, t, p, vel, slowdowns, fast, sprintSpeed, item, jump, keys, 0.0D, 0.0D, 0.0D);
+        run(w, t, p, vel, slowdowns, trig, sprintSpeed, item, jump, keys, 0.0D, 0.0D, 0.0D);
     }
 
-    private void run(BlockStates w, Tick t, PlayerPhysics p, boolean vel, int slowdowns, boolean fast,
+    private void run(BlockStates w, Tick t, PlayerPhysics p, boolean vel, int slowdowns, int trig,
                      boolean sprintSpeed, boolean item, boolean jump, int keys, double cx, double cy, double cz) {
         p.copyFrom(start);
-        p.fastMath = fast;
+        p.trig = trig;
         p.moveSpeed = sprintSpeed ? t.sprintSpeed : t.walkSpeed;
         p.corrX = cx;
         p.corrY = cy;
@@ -1148,9 +1170,9 @@ public final class MovementPredictor {
         return bestJump;
     }
 
-    /** Whether the client uses OptiFine's Fast Math table, as far as its ticks tell. */
-    public boolean fastMath() {
-        return preferFastMath;
+    /** The sine table the client uses as far as its ticks tell: a {@code PlayerPhysics.TRIG_*} value. */
+    public int trig() {
+        return preferTrig;
     }
 
     /** The predicted on-ground state after the last tick. */

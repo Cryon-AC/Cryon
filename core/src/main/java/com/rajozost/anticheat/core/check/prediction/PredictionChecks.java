@@ -1199,8 +1199,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         return instantJumps;
     }
 
-    /** Whether the client's ticks show OptiFine's Fast Math. */
-    public boolean fastMath() {
-        return predictor.fastMath();
+    /** The sine table the client's ticks show: a {@code PlayerPhysics.TRIG_*} value. */
+    public int trig() {
+        return predictor.trig();
     }
 }

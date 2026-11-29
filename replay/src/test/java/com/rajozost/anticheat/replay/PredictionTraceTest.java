@@ -95,7 +95,7 @@ class PredictionTraceTest {
         System.out.println(String.format("PRED %-52s %-6s %s judged %6d strict %6d failed %4d max-pass %.2e "
                         + "max-fail %.4f sims/tick %.1f%s", name, label, world.recorded() ? "blocks" : "infer ",
                 prediction.judged(), prediction.strict(), prediction.failures(), prediction.maxPassed(),
-                prediction.maxOffset(), prediction.simulationsPerTick(), prediction.fastMath() ? " fastmath" : ""));
+                prediction.maxOffset(), prediction.simulationsPerTick(), prediction.trig() == 0 ? "" : prediction.trig() == 1 ? " fastmath" : " fastmath-new"));
         for (String d : details) {
             System.out.println("PRED     " + d);
         }

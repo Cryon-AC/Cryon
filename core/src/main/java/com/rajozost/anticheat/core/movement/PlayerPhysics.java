@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core.movement;
 
 import com.rajozost.anticheat.geometry.FastMath;
+import com.rajozost.anticheat.geometry.ModernFastMath;
 import com.rajozost.anticheat.geometry.VanillaMath;
 
 /**
@@ -66,8 +67,14 @@ public final class PlayerPhysics {
     /** {@link #bumped} only because a fall was stopped by the floor (no step tried, no wall, no edge). */
     public boolean floorOnly;
     // ---- predictor controls -----------------------------------------------------------------------------------------
-    /** OptiFine's Fast Math sine table (Lunar, Badlion and OptiFine with the option on). */
-    public boolean fastMath;
+    /** Vanilla's sine table. */
+    public static final int TRIG_VANILLA = 0;
+    /** OptiFine 1.8's Fast Math table (Badlion and OptiFine with the option on). */
+    public static final int TRIG_FAST = 1;
+    /** The newer OptiFine Fast Math table (Lunar). */
+    public static final int TRIG_MODERN = 2;
+    /** The sine table the client uses: {@link #TRIG_VANILLA}, {@link #TRIG_FAST} or {@link #TRIG_MODERN}. */
+    public int trig;
     /** Added to the motion right before the move: the predictor's correction to the position the client sent. */
     public double corrX;
     public double corrY;
@@ -104,7 +111,7 @@ public final class PlayerPhysics {
         bumped = o.bumped;
         edged = o.edged;
         floorOnly = o.floorOnly;
-        fastMath = o.fastMath;
+        trig = o.trig;
         corrX = o.corrX;
         corrY = o.corrY;
         corrZ = o.corrZ;
@@ -272,11 +279,11 @@ public final class PlayerPhysics {
     }
 
     private float sin(float f) {
-        return fastMath ? FastMath.sin(f) : VanillaMath.sin(f);
+        return trig == TRIG_VANILLA ? VanillaMath.sin(f) : trig == TRIG_FAST ? FastMath.sin(f) : ModernFastMath.sin(f);
     }
 
     private float cos(float f) {
-        return fastMath ? FastMath.cos(f) : VanillaMath.cos(f);
+        return trig == TRIG_VANILLA ? VanillaMath.cos(f) : trig == TRIG_FAST ? FastMath.cos(f) : ModernFastMath.cos(f);
     }
 
     /** {@code (double) this.width * 0.35D}. */

@@ -149,7 +149,7 @@ class MovementPredictorTest {
         Random r = new Random(seed);
         Arena w = new Arena(seed);
         PlayerPhysics client = new PlayerPhysics();
-        client.fastMath = seed % 3 == 0;
+        client.trig = (int) Math.floorMod(seed, 3L);
         client.x = 12.0;
         client.y = 1.0;
         client.z = 12.0;

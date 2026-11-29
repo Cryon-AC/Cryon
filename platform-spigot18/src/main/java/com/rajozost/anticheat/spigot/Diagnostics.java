@@ -1371,7 +1371,8 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             sender.sendMessage(ChatColor.GRAY + String.format(" Prediction %d ticks judged (%d strict), largest legit "
                             + "offset %.6f, %.1f simulations per tick%s; PredictionA %d failed / %d flags (buffer %.2f, "
                             + "largest offset %.4f)", prediction.judged(), prediction.strict(), prediction.maxPassed(),
-                    prediction.simulationsPerTick(), prediction.fastMath() ? ", Fast Math" : "",
+                    prediction.simulationsPerTick(),
+                    prediction.trig() == 0 ? "" : prediction.trig() == 1 ? ", Fast Math" : ", new Fast Math",
                     prediction.failures(), prediction.violations(), prediction.buffer(), prediction.maxOffset()));
             sender.sendMessage(ChatColor.GRAY + String.format(" Jump %d jumps proven, %d instant, longest streak %d; "
                             + "JumpA %d failed / %d flags (buffer %.2f)", prediction.groundJumps(),

@@ -13,7 +13,7 @@ never leads to another. Ticks the prediction is unsure of (positions not sent, k
 blocks not settled on the client, pushing, flight) are not judged, so lag and velocity do not set a player back.
 
 The approach is Grim's (predict every input, follow the client); the code is written from the 1.8.9 client, except the
-OptiFine Fast Math table, which follows GrimAC's `LegacyFastMath` (GPL-3.0, credited in the file and the README).
+OptiFine Fast Math tables, which follow GrimAC's `LegacyFastMath` and `OptifineFastMath` (GPL-3.0, see CREDITS.md).
 
 | Check | Fails | Targets |
 |---|---|---|
@@ -37,7 +37,7 @@ of 1.8.9 with the client's float and double arithmetic:
 | E11 | In a chunk the client has not loaded at `((int) posX, (int) posZ)` it falls at 0.1: a column the moves read nowhere else that is not known makes the tick uncertain | `moveEntityWithHeading` |
 | E7 | Jump 0.42 + 0.1 x (amplifier + 1) of Jump Boost; the `S1D` amplifier is a signed byte, so 128-255 jump lower or not at all (the sprint boost still applies); sprinting adds 0.2 along the yaw | `EntityLivingBase.jump` |
 | E8 | Movement speed attribute exactly as the client holds it (`ClientSpeed`): base and every modifier from the last `S20` it processed (Speed and Slowness included: the client never applies potion modifiers itself), its own sprint modifier after it changed sprint, the default 0.1 without modifiers after `S07`/`S01` (new entity, sprint flag copied without the modifier); clamped to 0 (Slowness VII+) | `ModifiableAttributeInstance.computeValue`, `onNewPotionEffect`, `handleEntityProperties`, `setDimensionAndSpawnPlayer` |
-| E9 | Sine table: vanilla (65536) or OptiFine Fast Math (4096, Lunar/Badlion) | `MathHelper` |
+| E9 | Sine table: vanilla (65536), OptiFine 1.8 Fast Math (4096, half a step in, right angles exact; Badlion, OptiFine) or the newer OptiFine Fast Math (4096, `sin(i * 2pi / 4096)` rounded to 8 decimals, cosine a quarter table on; Lunar). The two likeliest are tried every tick, the third only when they explain nothing and the tick is settled or within 1E-3 | `MathHelper` |
 
 `PlayerPhysicsTest` checks known values: sprint 0.2806 and walk 0.21585 per tick, the jump arc (0.42, 0.3332, ... and
 0 in the 6th tick: 1.8 zeroes motion under 0.005), the slab step, sneaking at an edge, the water sink speed and cobweb.
@@ -290,6 +290,16 @@ also explained a 1.8.9 detail live data showed at once: the air acceleration use
   FlyA). A C06 at the last answered teleport's position and rotation after the client moved away, before the
   transaction written after that teleport, is now that teleport's late answer (`TeleportHandlingTest`); #26: 0 of
   those 4 fails offline.
+- Lunar's sine table (2026-11-29, Charli on the owner's server, PredictionA x318 and x432, off 0.00002-0.0001 on flat
+  ground, keys 1/0, ping 18 ms): Lunar ships the newer OptiFine Fast Math table, not the 1.8 one. Walking almost
+  straight along z, motionX stays under 0.005 and is zeroed every tick, so x is the input's `-sin(yaw)` share alone:
+  0.0042986 per tick against 0.0041888 (vanilla) and 0.0042009 (1.8 Fast Math); the newer table gives 0.004298624
+  exactly (index 4074 without the half step). Now tried as a third table (`ModernFastMath`), only after the two
+  likeliest miss, so the cost is unchanged (corpus 45.5 simulations per tick, baseline 45.85). A tick that misses no
+  longer changes the preferred table (a cheat's move fitting one by chance), which also lets VelocityD find more
+  anti-knockback in the simulator (KB_IGNORE 167 to 228 of 464). `LunarFastMathReplayTest`: test-mode replay #6, 25
+  fails, now 0 after the first 20 ticks (the replay starts mid-air sprinting, which no record says: ticks 5-8 miss by
+  0.00588, the sprint's extra air speed, offline only).
 - A plugin that changes blocks without a Bukkit event in the same server tick, before the anticheat's task runs, can
   have the world ahead of the client for that tick (doors opened by other plugins, WorldEdit).
 - Measured on real block traces only on flat ground, walls, a ceiling and eating (9 traces). Water, lava, ladders,

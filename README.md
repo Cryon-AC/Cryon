@@ -57,7 +57,8 @@ java -cp replay/build/classes/java/main:core/build/classes/java/main:geometry/bu
 ## Credits
 
 The movement prediction (PredictionA, `core/.../movement/`) reproduces the 1.8.9 client's own movement code. OptiFine's
-1.8 "Fast Math" sine table in `FastMath.java` follows GrimAC's `LegacyFastMath`
+1.8 "Fast Math" sine table in `FastMath.java` follows GrimAC's `LegacyFastMath`, and the newer one Lunar uses
+(`ModernFastMath.java`) its `OptifineFastMath`
 ([GrimAnticheat/Grim](https://github.com/GrimAnticheat/Grim), GPL-3.0); the idea of predicting every input and
 following the client's position is Grim's as well. The plugin will be released under the GPL. Every borrowed idea and copied piece of code is listed in
 [CREDITS.md](CREDITS.md).
