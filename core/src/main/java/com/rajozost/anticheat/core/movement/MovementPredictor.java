@@ -178,6 +178,8 @@ public final class MovementPredictor {
     private double bestScore;
     private double spread;
     private boolean found;
+    /** An input tried for this tick touched a block not known ({@link PlayerPhysics#uncertain}). */
+    private boolean anyUncertain;
     private boolean bestAir;
     private final DigView dig = new DigView();
     // Knockback share (VelocityD): run() scales the applied velocity, or with scaleStart the start's motion.
@@ -320,6 +322,7 @@ public final class MovementPredictor {
         groundOffset = Double.MAX_VALUE;
         spread = 0.0D;
         found = false;
+        anyUncertain = false;
         bestAir = false;
         dig.air = false;
         dig.touched = 0;
@@ -473,6 +476,14 @@ public final class MovementPredictor {
             // One of two dug blocks broken and the other not: not tried, so a miss is no proof.
             judged = false;
         }
+        if (anyUncertain && !best.uncertain && offset > tolerance) {
+            // The closest input missed, but another touched a block not known (taken as air): that block may have
+            // stopped it on the sent position (a wall the server just resent after a click on it). No proof, and
+            // the followed motion may be the wrong input's.
+            judged = false;
+            settle = 0;
+            motionSlack = MAX_SLACK;
+        }
         // SprintB: EntityPlayerSP.onLivingUpdate stops the sprint before the move when the last move hit a wall
         // (isCollidedHorizontally), after any start, so a tick reported sprinting had no wall clip the tick before.
         // "Hit a wall" only when the last tick was strict, landed exactly, and no input that missed every wall ends
@@ -551,6 +562,7 @@ public final class MovementPredictor {
                                     int keys = n == 0 ? lastKeys : (n <= lastKeys ? n - 1 : n);
                                     run(w, t, trial, vel, k, fast, sprintSpeed, item, jump, keys);
                                     double score = score(t, trial);
+                                    anyUncertain |= trial.uncertain;
                                     if (!trial.collidedHorizontally && score < minFreeScore) {
                                         minFreeScore = score;
                                     }

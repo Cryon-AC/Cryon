@@ -269,6 +269,13 @@ also explained a 1.8.9 detail live data showed at once: the air acceleration use
   finish (from 2026-11-19, third PR). A Haste the server removed or lowered counts until the client has
   processed it (the transaction after `S1E`/`S1D` answered; `PredictionWorld.clientHaste`, from 2026-11-21), so a dig
   in that window may still break at once (`ClientHasteTest`).
+- A block the server marks unknown (`BlockSync`: resent after a click on it, a block event) only made the input that
+  touched it uncertain; another input that stopped short of it could still be the closest, miss and be judged. Fixed
+  2026-11-29: a miss is not judged when any input tried touched an unknown block, and the motion is followed with full
+  slack (`MovementPredictorTest.wallNotKnownIsNoProof`; before: 4 of 24 walks into an unknown wall failed, now 0).
+  Found in test-mode auto-replay #9 on mc-test (alfa sprinting into a birch log while placing dirt against it, ping
+  23 ms): the forward input hit the log, the strafe that missed by 0.0207 was judged. Offline the trace passes either
+  way (the trace's blocks are never unknown); it is not in the corpus (attacks without entity snapshot).
 - A plugin that changes blocks without a Bukkit event in the same server tick, before the anticheat's task runs, can
   have the world ahead of the client for that tick (doors opened by other plugins, WorldEdit).
 - Measured on real block traces only on flat ground, walls, a ceiling and eating (9 traces). Water, lava, ladders,

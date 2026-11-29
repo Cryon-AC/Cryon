@@ -761,4 +761,62 @@ class MovementPredictorTest {
         assertEquals(0, failed, "a piston push failed");
         assertTrue(judged > 16 * 30, "judged " + judged);
     }
+
+    /**
+     * The client walks into a wall the server marks unknown (it resent the block after a click on it): the input
+     * that hit the wall touched an unknown cell, while another input that stopped short of it did not. That closer,
+     * certain miss is no proof (replay #9 on mc-test, 2026-11-29: a sprint into a log the player was building on).
+     */
+    @Test
+    void wallNotKnownIsNoProof() {
+        long failed = 0;
+        long judged = 0;
+        for (int run = 0; run < 24; run++) {
+            PlayerPhysicsTest.World base = new PlayerPhysicsTest.World();
+            int wall = 3 + run % 4;
+            for (int z = -3; z <= 3; z++) {
+                base.put(wall, 64, z, 17, 2).put(wall, 65, z, 17, 2);
+            }
+            BlockStates w = (x, y, z) -> x == wall && (y == 64 || y == 65) ? BlockStates.UNKNOWN
+                    : base.state(x, y, z);
+            PlayerPhysics client = PlayerPhysicsTest.standing(0.5, 64, 0.5);
+            MovementPredictor predictor = new MovementPredictor();
+            MovementPredictor.Tick t = new MovementPredictor.Tick();
+            boolean sprint = run % 8 >= 4;
+            float yaw = -90F + (run / 8) * 7F;
+            for (int i = 0; i < 40; i++) {
+                client.yaw = yaw;
+                client.sprinting = sprint;
+                client.moveSpeed = sprint ? (float) (0.1D * 1.3D) : 0.1F;
+                client.tick(base, i >= 2 ? 1 : 0, 0, false, false);
+                t.unknown = false;
+                t.reset = false;
+                t.noJudge = false;
+                t.exact = true;
+                t.x = client.x;
+                t.y = client.y;
+                t.z = client.z;
+                t.yaw = yaw;
+                t.onGround = client.onGround;
+                t.sprinting = sprint;
+                t.sneaking = false;
+                t.itemUse = 0;
+                t.attacks = 0;
+                t.velocity = 0;
+                t.walkSpeed = 0.1F;
+                t.sprintSpeed = (float) (0.1D * 1.3D);
+                predictor.tick(w, t);
+                if (predictor.judged()) {
+                    judged++;
+                    if (predictor.offset() > predictor.tolerance()) {
+                        failed++;
+                        System.out.println("wall run " + run + " tick " + i + " off " + predictor.offset());
+                    }
+                }
+            }
+        }
+        System.out.println("unknown wall: judged " + judged + ", failed " + failed);
+        assertEquals(0, failed, "a miss next to an unknown wall failed");
+        assertTrue(judged > 24 * 8, "judged " + judged);
+    }
 }
