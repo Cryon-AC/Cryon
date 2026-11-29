@@ -93,6 +93,8 @@ public final class TraceFormat {
     public static final byte CLIENT_RAW_FIELDS = 59;
     /** {@code byte kind, int hookId, b, c, d}: a signal about the own fishing hook (from 2026-11-24). */
     public static final byte SERVER_FISH_SIGNAL = 60;
+    /** {@code int entityId}: a cancelled attack on an entity only this client has (from 2026-11-29). */
+    public static final byte CLIENT_HIDDEN_ATTACK = 61;
 
     private TraceFormat() {
     }

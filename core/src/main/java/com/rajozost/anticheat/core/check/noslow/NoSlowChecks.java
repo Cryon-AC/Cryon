@@ -357,7 +357,7 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
         double bx = 0.0D;
         double bz = 0.0D;
         double scale = 1.0D;
-        for (int k = 0; k <= Math.min(player.attacksThisTick(), MAX_SLOWDOWNS); k++) {
+        for (int k = 0; k <= Math.min(player.movementAttacksThisTick(), MAX_SLOWDOWNS); k++) {
             double sx = zeroSmall(fx * scale);
             double sz = zeroSmall(fz * scale);
             double rx = dx - sx;

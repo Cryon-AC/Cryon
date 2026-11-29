@@ -688,6 +688,15 @@ public final class ReplayRecorder implements ConnectionEvents {
     }
 
     @Override
+    public void clientHiddenAttack(long nanos, int entityId) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.clientHiddenAttack(nanos, entityId);
+        end(nanos);
+    }
+
+    @Override
     public void serverFishSignal(long nanos, int kind, int hookId, int b, int c, int d) {
         if (!begin(nanos)) {
             return;

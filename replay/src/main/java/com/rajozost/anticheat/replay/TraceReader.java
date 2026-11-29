@@ -157,6 +157,9 @@ public final class TraceReader {
             case TraceFormat.JOIN_PING:
                 sink.joinPing(nanos, in.readLong());
                 break;
+            case TraceFormat.CLIENT_HIDDEN_ATTACK:
+                sink.clientHiddenAttack(nanos, in.readInt());
+                break;
             case TraceFormat.SERVER_FISH_SIGNAL:
                 sink.serverFishSignal(nanos, in.readByte(), in.readInt(), in.readInt(), in.readInt(), in.readInt());
                 break;

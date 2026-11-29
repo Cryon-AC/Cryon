@@ -449,7 +449,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             qAcked[i] = acked;
             qNanos[i] = nanos;
             qItem[i] = item;
-            qAttacks[i] = player.attacksThisTick();
+            qAttacks[i] = player.movementAttacksThisTick();
             qWalk[i] = speed.walk();
             qSprint[i] = speed.sprint();
             qJump[i] = jumpLevel;

@@ -276,6 +276,13 @@ also explained a 1.8.9 detail live data showed at once: the air acceleration use
   Found in test-mode auto-replay #9 on mc-test (alfa sprinting into a birch log while placing dirt against it, ping
   23 ms): the forward input hit the log, the strafe that missed by 0.0207 was judged. Offline the trace passes either
   way (the trace's blocks are never unknown); it is not in the corpus (attacks without entity snapshot).
+- Hits on entities only this client has (an aura bait, the KillAuraL guard clone, the `/ac probe lasthit` guard) are
+  cancelled before the checks, but the client slows its sprint for them (x0.6) as for any hit. Before 2026-11-29 the
+  prediction never tried that slowdown: test-mode replays #11-13 on mc-test (KillAura + AimAssist on the probe, ping
+  23 ms) failed PredictionA 10, 6 and 2 times ("Slow", 0.035-0.06) and SpeedB with them. The bridge now records them as
+  `clientHiddenAttack` (trace record 61), which PredictionA, SpeedA/B and NoSlow count as hits
+  (`PlayerContext.movementAttacksThisTick`); no other check sees them. `HiddenAttackReplayTest`: replay #12 6 fails
+  as recorded, 0 with the hidden attacks (11: 10 to 0, 13: 2 to 0).
 - A plugin that changes blocks without a Bukkit event in the same server tick, before the anticheat's task runs, can
   have the world ahead of the client for that tick (doors opened by other plugins, WorldEdit).
 - Measured on real block traces only on flat ground, walls, a ceiling and eating (9 traces). Water, lava, ladders,

@@ -337,6 +337,14 @@ public interface ConnectionEvents {
     default void serverFishSignal(long nanos, int kind, int hookId, int b, int c, int d) {
     }
 
+    /**
+     * A {@code C02} attack on an entity only this client has (an aura bait, the guard clone, the staff test's guard):
+     * cancelled and kept from every check, but the client slowed its sprint for it as for any hit
+     * ({@code attackTargetEntityWithCurrentItem}), so the movement engine counts it (from 2026-11-29).
+     */
+    default void clientHiddenAttack(long nanos, int entityId) {
+    }
+
     default void serverMovementSpeed(long nanos, double base, long[] uuidMost, long[] uuidLeast, double[] amounts,
                                      int[] operations) {
     }

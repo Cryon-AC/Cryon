@@ -193,6 +193,7 @@ final class InboundBridge implements PacketListener {
             if (bait != null && bait.isBait(interact.getEntityId(), now)) {
                 // The bait exists only on this client: judged here, never seen by the other checks or the server.
                 if (interact.getAction() == WrapperPlayClientInteractEntity.InteractAction.ATTACK) {
+                    sink.clientHiddenAttack(now, interact.getEntityId());
                     bait.baitAttacked(session.context(), now);
                 }
                 event.setCancelled(true);
@@ -202,6 +203,7 @@ final class InboundBridge implements PacketListener {
             if (test != null && test.testGuardId == interact.getEntityId()) {
                 // The staff test's fake guard: only this client has it.
                 if (interact.getAction() == WrapperPlayClientInteractEntity.InteractAction.ATTACK) {
+                    sink.clientHiddenAttack(now, interact.getEntityId());
                     test.onTestGuardHit(now);
                 }
                 event.setCancelled(true);
@@ -212,6 +214,7 @@ final class InboundBridge implements PacketListener {
                 // The guard clone exists only on this client: judged here, never seen by the server, so the guard
                 // takes no damage from an aura that targets it.
                 if (interact.getAction() == WrapperPlayClientInteractEntity.InteractAction.ATTACK) {
+                    sink.clientHiddenAttack(now, interact.getEntityId());
                     clone.cloneAttacked(session.context(), now);
                     GuardCloneService.Clone shown = session.guardClone();
                     if (shown != null) {

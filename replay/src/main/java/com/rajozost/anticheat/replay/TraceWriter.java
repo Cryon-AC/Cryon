@@ -289,6 +289,16 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
     }
 
     @Override
+    public void clientHiddenAttack(long nanos, int entityId) {
+        try {
+            head(TraceFormat.CLIENT_HIDDEN_ATTACK, nanos);
+            out.writeInt(entityId);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
     public void serverFishSignal(long nanos, int kind, int hookId, int b, int c, int d) {
         try {
             head(TraceFormat.SERVER_FISH_SIGNAL, nanos);

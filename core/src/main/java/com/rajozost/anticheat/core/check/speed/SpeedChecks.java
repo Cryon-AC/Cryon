@@ -351,7 +351,7 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         double mz = 0.0D;
         boolean boosted = false;
         double scale = 1.0D;
-        for (int k = 0; k <= Math.min(player.attacksThisTick(), MAX_SLOWDOWNS); k++) {
+        for (int k = 0; k <= Math.min(player.movementAttacksThisTick(), MAX_SLOWDOWNS); k++) {
             // zeroSmall maps the range onto one holding every zeroed motion in it.
             double sLoX = zeroSmall(loX * scale);
             double sHiX = zeroSmall(hiX * scale);

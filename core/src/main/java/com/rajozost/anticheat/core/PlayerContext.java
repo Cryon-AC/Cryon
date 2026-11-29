@@ -212,6 +212,7 @@ public final class PlayerContext implements ConnectionEvents {
     private int clicksThisTick;
     /** Attack packets since the previous tick-ending flying. */
     private int attacksThisTick;
+    private int hiddenAttacksThisTick;
     private boolean digging;
     /** Client ticks since the last digging packet; swings this close to one are block hits, not clicks. */
     private int ticksSinceDig = Integer.MAX_VALUE;
@@ -743,6 +744,7 @@ public final class PlayerContext implements ConnectionEvents {
             }
             clicksThisTick = 0;
             attacksThisTick = 0;
+            hiddenAttacksThisTick = 0;
             placeSwingPending = false;
             if (ticksSinceDig < Integer.MAX_VALUE) {
                 ticksSinceDig++;
@@ -797,6 +799,11 @@ public final class PlayerContext implements ConnectionEvents {
             windowWorldActionsThisTick++;
             windowWorldAction = kind;
         }
+    }
+
+    @Override
+    public void clientHiddenAttack(long nanos, int entityId) {
+        hiddenAttacksThisTick++;
     }
 
     @Override
@@ -1983,6 +1990,14 @@ public final class PlayerContext implements ConnectionEvents {
     /** Valid during {@link TickListener} callbacks: attack packets of this tick, with or without an arm swing. */
     public int attacksThisTick() {
         return attacksThisTick;
+    }
+
+    /**
+     * Valid during {@link TickListener} callbacks: every hit that may have slowed the client's sprint this tick, the
+     * {@link #attacksThisTick} plus {@link #clientHiddenAttack}s on entities only this client has.
+     */
+    public int movementAttacksThisTick() {
+        return attacksThisTick + hiddenAttacksThisTick;
     }
 
     /** Entity id of the last camera packet, or -1 if none was sent (the player's own view). */

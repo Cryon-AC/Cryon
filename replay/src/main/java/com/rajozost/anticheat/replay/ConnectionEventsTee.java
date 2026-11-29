@@ -141,6 +141,12 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void clientHiddenAttack(long nanos, int entityId) {
+        first.clientHiddenAttack(nanos, entityId);
+        second.clientHiddenAttack(nanos, entityId);
+    }
+
+    @Override
     public void serverFishSignal(long nanos, int kind, int hookId, int b, int c, int d) {
         first.serverFishSignal(nanos, kind, hookId, b, c, d);
         second.serverFishSignal(nanos, kind, hookId, b, c, d);
