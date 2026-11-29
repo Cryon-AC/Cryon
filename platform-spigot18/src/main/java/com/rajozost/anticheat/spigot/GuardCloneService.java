@@ -313,8 +313,9 @@ final class GuardCloneService implements Listener {
                     : waitingFor(attacker) ? "alle klon-pladser var optaget" : "klonen kunne ikke placeres";
             return "ikke testet, ingen klon vist (" + why + ").";
         }
-        String seen = String.format(Locale.ROOT, "klon vist %d gang%s, slået %d gange, %d bevist gennem vagten",
-                f.clones, f.clones == 1 ? "" : "e", f.hits, f.proven);
+        String seen = String.format(Locale.ROOT, "klon vist %d gang%s, slået %d gange, %d bevist gennem vagten%s",
+                f.clones, f.clones == 1 ? "" : "e", f.hits, f.proven, f.switchTicks < 0 ? ""
+                        : ", skiftede til klonen " + f.switchTicks + " ticks efter den fik lavest liv");
         if (f.flags > 0) {
             return seen + ". KILLAURA BEKRÆFTET (KillAuraL flaggede " + f.flags + " gang"
                     + (f.flags == 1 ? "" : "e") + ").";
@@ -338,6 +339,7 @@ final class GuardCloneService implements Listener {
         long hits;
         long proven;
         int flags;
+        int switchTicks = -1;
         long last;
     }
 
@@ -432,8 +434,11 @@ final class GuardCloneService implements Listener {
         }
         GuardCloneChecks.Mode mode = "behind-attacker".equalsIgnoreCase(cfg.getString("mode", "behind-guard"))
                 ? GuardCloneChecks.Mode.BEHIND_ATTACKER : GuardCloneChecks.Mode.BEHIND_GUARD;
-        double depth = Math.max(0.05D, Math.min(2.0D, cfg.getDouble("depth", 0.5D)));
-        float offset = (float) Math.max(0.5D, cfg.getDouble("health-offset", 1.0D));
+        // Varied per copy (depth +-30 %, health offset 0.5-1.5 times in half points), so no fixed pattern to learn.
+        ThreadLocalRandom vary = ThreadLocalRandom.current();
+        double depth = Math.max(0.05D, Math.min(2.0D, cfg.getDouble("depth", 0.5D) * vary.nextDouble(0.7D, 1.3D)));
+        double baseOffset = Math.max(0.5D, cfg.getDouble("health-offset", 1.0D));
+        float offset = (float) Math.max(0.5D, Math.round(baseOffset * vary.nextDouble(0.5D, 1.5D) * 2.0D) / 2.0D);
         c.healthOffset = offset;
         c.lastHitOnGuard = now;
         c.created = now;
@@ -445,6 +450,9 @@ final class GuardCloneService implements Listener {
         Object shownHealth = MetadataSpoof.replacement(6, (float) guard.getHealth(), shield);
         c.shownGuardHealth = shownHealth instanceof Float ? (Float) shownHealth : (float) guard.getHealth();
         c.low = isLow(guard.getHealth(), cfg);
+        if (c.low) {
+            c.lowSince = now;
+        }
         float health = c.health(c.shownGuardHealth);
         List<EntityData<?>> meta = new ArrayList<>(4);
         byte flags = 0;
@@ -502,6 +510,7 @@ final class GuardCloneService implements Listener {
         for (Clone c : clones.values()) {
             if (c.guard.equals(guard) && c.testGuardId < 0 && c.low != low && !c.removed.get()) {
                 c.low = low;
+                c.lowSince = low ? System.nanoTime() : 0L;
                 ChannelHelper.runInEventLoop(c.session.user().getChannel(), c::sendHealth);
             }
         }
@@ -745,6 +754,9 @@ final class GuardCloneService implements Listener {
             f.hits += c.cloneHits;
             f.proven += c.cloneProven;
             f.flags += Math.max(0, c.checks.violations() - c.violationsAtSpawn);
+            if (c.switchTicks >= 0 && (f.switchTicks < 0 || c.switchTicks < f.switchTicks)) {
+                f.switchTicks = c.switchTicks;
+            }
             f.last = System.nanoTime();
         }
         if (c.session.guardClone() == c) {
@@ -955,6 +967,9 @@ final class GuardCloneService implements Listener {
         volatile float healthOffset;
         /** Below the guard (the guard is low); until then at or above it. The staff test is always low. */
         volatile boolean low = true;
+        /** When the copy last went below the guard (0 while above); the ticks to the next hit on it (-1: none). */
+        volatile long lowSince;
+        volatile int switchTicks = -1;
         /** The guard's health as this client was last shown it. Network thread writes. */
         volatile float shownGuardHealth = 20.0F;
         volatile long lastHitOnGuard;
@@ -1062,16 +1077,25 @@ final class GuardCloneService implements Listener {
         }
 
         /** Network thread: a hit on the clone; {@code hidden} when KillAuraL proved it went through the guard. */
-        void noteHit(boolean hidden) {
+        void noteHit(boolean hidden, long now) {
             int n = cloneHits + 1;
             cloneHits = n;
             if (hidden) {
                 cloneProven++;
             }
-            if (n == 1 && testGuardId < 0) {
-                onMain(() -> service.notice(this, hidden
-                        ? "%2$s slog klonen af %1$s gennem vagten (skjult, KillAuraL dømmer slaget)"
-                        : "%2$s slog klonen af %1$s, ikke bevist skjult (kan være legit, slaget gik videre til vagten)"));
+            long since = lowSince;
+            int ticks = -1;
+            if (since != 0L && switchTicks < 0) {
+                // Other players' health shows nowhere in vanilla: a player who goes for the copy as soon as it
+                // drops below the guard reads metadata.
+                ticks = (int) Math.max(0L, (now - since) / 50_000_000L);
+                switchTicks = ticks;
+            }
+            if (testGuardId < 0 && (n == 1 || ticks >= 0)) {
+                String what = hidden ? "gennem vagten (skjult, KillAuraL dømmer slaget)"
+                        : "ikke bevist skjult (kan være legit, slaget gik videre til vagten)";
+                String when = ticks >= 0 ? ", " + ticks + " ticks efter at klonen fik lavere liv end vagten" : "";
+                onMain(() -> service.notice(this, "%2$s slog klonen af %1$s " + what + when));
             }
         }
 

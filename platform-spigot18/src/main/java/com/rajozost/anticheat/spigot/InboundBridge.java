@@ -219,7 +219,7 @@ final class InboundBridge implements PacketListener {
                     GuardCloneService.Clone shown = session.guardClone();
                     int guard = clone.guardId();
                     if (shown != null) {
-                        shown.noteHit(drop);
+                        shown.noteHit(drop, now);
                     }
                     if (!drop && guard >= 0 && shown != null && shown.testGuardId < 0) {
                         // A vanilla client could have had the clone under its crosshair (it peeked out from behind

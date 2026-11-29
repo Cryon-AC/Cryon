@@ -372,7 +372,12 @@ filter entities younger than a few ticks or that appear mid-fight). `low-health:
 seconds ignores it for the last hit. `spawn-mode: early` shows it from the first hit (above the guard until
 `low-health`). Every attacker of a guard gets a clone (a closet cheater with a low rating toggles the aura
 only for the last hit); when `max-clones` (16) is full, the clone whose attacker hit its guard longest ago (over 1 s)
-gives way to the new attacker. `GuardCloneChecks.place` puts it `depth` (0.5) blocks behind the guard on the horizontal line from
+gives way to the new attacker. Per clone `depth` varies by +-30 % and `health-offset` between 0.5 and 1.5 times (half
+points), so a client cannot learn a fixed distance or health gap. Staff messages and the death summary show how many
+ticks after the clone dropped below the guard the attacker first hit it (vanilla shows other players' health nowhere,
+so going for it at once means the client reads metadata). An aim test (does the look follow the clone instead of the
+guard) is not built: a clone that stays provably hidden may move at most about 0.3 x (s - 1) blocks sideways (0.05 at
+3 blocks and depth 0.5, under two 1/32 position steps), about 1 degree, below every aura's aim randomisation. `GuardCloneChecks.place` puts it `depth` (0.5) blocks behind the guard on the horizontal line from
 the attacker's eye. The guard's box scaled about the eye by `s = (L + depth) / L` (L the horizontal eye-guard distance)
 contains a same-sized box at the scaled centre, so every line from the eye to the clone passes through the guard
 first. With the eye within the guard's height the clone keeps the guard's feet height (still contained); otherwise it
