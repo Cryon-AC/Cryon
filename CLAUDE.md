@@ -58,6 +58,8 @@ Nye checks: `core/src/main/java/com/rajozost/anticheat/core/check/<familie>/<Fam
 - Placering: `plugins/AntiCheat189/traces/<nr>_<spiller>-<tidspunkt>.actrace`.
 - Tilbage til Claude: omdøb filen (`legit`/`cheat`, klient, settings), zip og upload i projekt-chatten. Se
   `docs/TRACING.md`. Claude sorterer dem i `/mnt/project-files/traces/` og lægger brugbare i corpus.
+- Læsning: fix-threads kører først `./gradlew :replay:traceSummary -Dsummary=<trace eller mappe>` (flag + ±10 ticks
+  pr. flag, se `docs/TRACE-SUMMARY.md`) og åbner kun den fulde trace, hvis summaryen ikke er nok.
 
 ## Regler
 - Kun 1.8.9-protokol og -fysik (Flying, Position, Look, Transaction, KeepAlive). Ingen logik fra nyere versioner.

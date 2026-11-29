@@ -83,3 +83,6 @@ Claude svarer med, hvad checket fangede, og om der var falske flag.
 - **Filen er 0 KB:** traceen blev ikke stoppet. Stop den altid med `/ac trace <spiller>` før serveren lukkes.
 - **"No anti-cheat session for ...":** spilleren er ikke online, eller navnet er stavet forkert.
 - **Ingen alarmer:** tjek `/ac alerts` og `/ac menu`. Send traceen alligevel; den viser, hvorfor checket ikke slog til.
+
+## For Claude
+Læs en trace med summaryen først: `docs/TRACE-SUMMARY.md`.

@@ -183,6 +183,24 @@ class CorpusTest {
 
     private static void check(String prefix, String file, String label, String expected, Supplier<CheckConfig> cfg)
             throws IOException {
+        run(prefix, file, () -> resource(file), label, expected, cfg, null);
+    }
+
+    /** Hooks for {@link TraceSummaryTest}: every violation and packet, extra listeners, no corpus assertions. */
+    interface Probe {
+        void onViolation(com.rajozost.anticheat.core.check.Violation v);
+
+        /** Sees each packet before the context does. */
+        com.rajozost.anticheat.core.ConnectionEvents tap();
+
+        void attach(PlayerContext ctx);
+
+        void summary(String line);
+    }
+
+    /** One trace through every replayable check, as the corpus runs it; with a probe, nothing is asserted. */
+    static void run(String prefix, String file, IoSupplier source, String label, String expected,
+                    Supplier<CheckConfig> cfg, Probe probe) throws IOException {
         assertTrue(label.equals("legit") || label.equals("cheat") || label.equals("pending"), "label " + label);
         long[] firstFlagAt = {-1};
         long[] firstAlertAt = {-1};
@@ -195,6 +213,9 @@ class CorpusTest {
         double[] maxTrust = new double[1];
         double[] fastest = {1.0D, 1.0D};
         ViolationSink rate = v -> {
+            if (probe != null) {
+                probe.onViolation(v);
+            }
             long now = clock[0];
             boolean timed = v.check == CheckType.TIMER_A || v.check == CheckType.TIMER_B;
             double speed = timed ? rating.timerSpeed(v.check, now) : 1.0D;
@@ -291,10 +312,13 @@ class CorpusTest {
         int[] cancelled = new int[1];
         int[] laggedHits = new int[1];
         boolean[] stateKnown = new boolean[1];
-        try (InputStream in = new BufferedInputStream(resource(file))) {
+        try (InputStream in = new BufferedInputStream(source.open())) {
             TraceReader reader = new TraceReader(in);
             PlayerContext ctx = new PlayerContext(reader.uuid(), reader.playerName());
             ctxHolder[0] = ctx;
+            if (probe != null) {
+                probe.attach(ctx);
+            }
             ctx.addTickListener((p, nanos) -> clock[0] = nanos);
             ctx.addAttackListener((p, a) -> {
                 // A trace started mid-session knows the attacker's position and look only once packets carried them.
@@ -418,7 +442,7 @@ class CorpusTest {
             ctx.addTickListener(blockHit);
             ctx.addMotionListener(fly);
             ctx.addTickListener((p, nanos) -> fly.drain(recorded(plainOpenAir, blocks)));
-            reader.replay(new ConnectionEventsTee(ctx, new CrasherFeed(ctx, crasher) {
+            ConnectionEventsTee feed = new ConnectionEventsTee(ctx, new CrasherFeed(ctx, crasher) {
                 @Override
                 public void traceBlock(long nanos, int x, int y, int z, int state) {
                     super.traceBlock(nanos, x, y, z, state);
@@ -436,9 +460,12 @@ class CorpusTest {
                         laggedHits[0]++;
                     }
                 }
-            }));
+            });
+            reader.replay(probe == null ? feed : new ConnectionEventsTee(probe.tap(), feed));
             // LatencyTracker itself ignores answers to transactions written before a mid-session trace began.
-            assertEquals(0, ctx.latency().anomalyCount(), "transaction anomalies");
+            if (probe == null) {
+                assertEquals(0, ctx.latency().anomalyCount(), "transaction anomalies");
+            }
         }
         StringBuilder summary = new StringBuilder(prefix + String.format("%-28s %-5s %4d attacks (%d not evaluated):",
                 file, label, checks.evaluatedAttacks(), notOk[0]));
@@ -586,6 +613,10 @@ class CorpusTest {
         summary.append(String.format("; rating peak %d%%, end %d%% (%s), most trusted flag %.0f%%, timer speed "
                         + "%.2fx..%.2fx", peak[0], rating.percent(clock[0], halfLife), rating.breakdown(clock[0], halfLife),
                 maxTrust[0] * 100.0D, fastest[1], fastest[0]));
+        if (probe != null) {
+            probe.summary(summary.toString());
+            return;
+        }
         System.out.println(summary);
 
         assertEquals(0, notOk[0], "every attack in the corpus should be evaluable");
@@ -794,6 +825,10 @@ class CorpusTest {
                 assertTrue(raised > 0, t.id() + " raised no violation");
             }
         }
+    }
+
+    interface IoSupplier {
+        InputStream open() throws IOException;
     }
 
     private static InputStream resource(String name) {

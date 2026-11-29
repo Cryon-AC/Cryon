@@ -9,3 +9,18 @@ dependencies {
 tasks.named<Test>("test") {
     listOf("scoreboard", "scoreboard.out", "warmup", "warmup.seconds", "advantage", "advantage.out", "advantage.tol", "advantage.hits", "prediction.traces", "prediction.debug", "reachstats", "reachstats.out", "rotdump", "rotdump.out", "worldstats", "worldstats.out", "packetrate", "packetrate.out", "profilestats", "profilestats.out", "clickdump", "clickdump.out", "trigdump", "trigdump.out", "hsdump", "hsdump.out", "bhdump", "bhdump.out", "sprintrepeat", "sprintrepeat.out").forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
 }
+
+// Compact text summary of one trace or a folder for fix threads (docs/TRACE-SUMMARY.md):
+// ./gradlew :replay:traceSummary -Dsummary=<file.actrace|dir> [-Dsummary.check=ReachA,Timer] [-Dsummary.window=10]
+tasks.register<Test>("traceSummary") {
+    description = "Writes <trace>.summary.txt: flags per check and the ticks around each flag."
+    val test = project.the<SourceSetContainer>()["test"]
+    testClassesDirs = test.output.classesDirs
+    classpath = test.runtimeClasspath
+    filter { includeTestsMatching("*TraceSummaryTest") }
+    listOf("summary", "summary.check", "summary.window", "summary.windows", "summary.out").forEach { k ->
+        System.getProperty(k)?.let { systemProperty(k, it) }
+    }
+    testLogging { showStandardStreams = true }
+    outputs.upToDateWhen { false }
+}
