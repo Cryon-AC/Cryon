@@ -106,6 +106,12 @@ never does). Real traces with blocks: 0 legit failures; traces carry few knockba
 without blocks or without the player's own entity id). No anti-knockback trace exists yet. Needs a live test with an
 AntiKB at a wall and in water.
 
+Known false positive (fixed 2026-11-29): a client whose sine table PredictionA does not know misses every tick by a
+few 1E-5, and VelocityD explained that miss as a 99.99 % knockback (Charli on Lunar, test-mode replay #14: six
+failures, confirmed, "took 100% horizontal / 100% vertical"). Cause and fix are PredictionA's (Lunar's sine table,
+`prediction.md`); VelocityD's share search runs with the table from before the miss. `LunarFastMathReplayTest`: replay
+#14, 6 VelocityD failures to 0, 0 PredictionA failures after the start (ping ~18 ms).
+
  (`velocity-probe`, default off, 2026-11-19)
 
 `VelocityProbe` (platform): every `interval-seconds` (60, randomised ±50 %) a player standing on the ground in open
