@@ -218,6 +218,9 @@ final class InboundBridge implements PacketListener {
                     boolean drop = clone.cloneAttacked(session.context(), now);
                     GuardCloneService.Clone shown = session.guardClone();
                     int guard = clone.guardId();
+                    if (shown != null) {
+                        shown.noteHit(drop);
+                    }
                     if (!drop && guard >= 0 && shown != null && shown.testGuardId < 0) {
                         // A vanilla client could have had the clone under its crosshair (it peeked out from behind
                         // the guard): the hit goes to the guard, so a legit player never loses it. The checks still

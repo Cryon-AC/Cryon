@@ -439,9 +439,16 @@ the guard (strictly nearer). Rendering does not matter (the click follows the ra
 **Staff-test af KillAuraL (alene).** `/ac probe <spiller> lasthit [sekunder]` (standard 20, højst 120) viser kun
 spilleren en falsk vagt 2,8 blokke foran (tab-linje, realistisk navn, spillerens skin, jern-rustning og -sværd, 20 liv,
 går 1,5 blok frem og tilbage) og KillAuraL-klonen bag den, bygget præcis som til en rigtig vagt (falsk identitet, 19
-liv, skjult navneskilt). Slag på dem når aldrig serveren. Bagefter: hvor mange slag klonen og attrappen fik, hvor mange
-klon-slag der var bevist skjulte, ticks til første slag, klonens egenskaber og en konklusion (antibot omgået og fanget,
-kun attrappen ramt, eller ingen ramt). Virker også med KillAuraL slået fra og giver ingen violations.
+liv, skjult navneskilt). Slag på dem når aldrig serveren. Bagefter fem korte linjer: slag på attrappen, slag på klonen
+og hvor mange der var bevist gennem attrappen, klonens ping/skin/navneskilt og nederst en konklusion (VIRKER, DELVIST,
+IKKE FANGET eller INGEN SLAG med én linjes grund). Virker også med KillAuraL slået fra og giver ingen violations.
+
+**Beskeder til staff i en rigtig kamp** (`guard-clone.staff-messages`, standard til; staff med `anticheat.alerts` og
+konsollen): når en klon vises (vagt, angriber, klonens navn og liv), ved første slag på klonen (gennem vagten eller ikke
+bevist skjult) og når en vagt dør: én konklusion pr. angriber i kampen (kloner vist, slag, bevist skjulte og en dom:
+KILLAURA BEKRÆFTET når KillAuraL flaggede, mistænkelig ved skjulte slag uden flag, ingen snyd set, eller ikke testet
+med grunden: KillAuraL slået fra, angriberen er selv vagt, alle pladser optaget). En kamp glemmes 2 min efter den sidste
+klon, hvis vagten ikke døde. Koster kun et opslag pr. død og to tal pr. klon-slag.
 
 **Measured:** unit tests only (`GuardCloneChecksTest`): a hit on the hidden clone fails and the second confirms, a
 clone beside the guard passes, the clone follows a sideways step and stays proven at an angle, late hits after the

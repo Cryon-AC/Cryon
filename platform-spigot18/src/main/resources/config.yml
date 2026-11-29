@@ -1889,6 +1889,10 @@ guard-clone:
   # Hide the copy's name tag (a team only the attacker knows, with the source guard's prefix and suffix), so nobody
   # sees two names over the guard. Not used for own (it would hide the real guard's name too).
   hide-nametag: true
+  # Tell staff with alerts on (and the console) when a copy is shown, when it is first hit (hidden behind the guard or
+  # not proven hidden), and when a guard dies a conclusion per attacker of the fight (copies, hits, proven hidden and
+  # a verdict). Off on a busy server if the lines get too many.
+  staff-messages: true
 
 # BlinkG behind BungeeCord/Velocity (bungeecord: true in spigot.yml): the proxy owns the client's TCP connection, so
 # this server asks the proxy plugin AntiCheat189-Proxy whether the client's machine has acknowledged the held

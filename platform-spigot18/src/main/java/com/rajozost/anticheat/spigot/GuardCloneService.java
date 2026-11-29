@@ -40,6 +40,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.permissions.Permission;
 import org.bukkit.permissions.PermissionDefault;
@@ -104,6 +105,8 @@ final class GuardCloneService implements Listener {
     private final Map<UUID, Clone> clones = new HashMap<>();
     /** Main thread: attackers that hit a guard recently but have no clone: {last hit nanos}, with the guard. */
     private final Map<UUID, Waiting> waiting = new HashMap<>();
+    /** Main thread: per guard, what each attacker's ended clones saw since the guard's last death (staff summary). */
+    private final Map<UUID, Map<UUID, Fight>> fights = new HashMap<>();
     private BukkitTask task;
     private static Field entityCount;
     private static boolean entityCountFailed;
@@ -255,11 +258,88 @@ final class GuardCloneService implements Listener {
     public void onQuit(PlayerQuitEvent event) {
         UUID id = event.getPlayer().getUniqueId();
         waiting.remove(id);
+        fights.remove(id);
         for (Clone c : new ArrayList<>(clones.values())) {
             if (c.attacker.equals(id) || c.guard.equals(id) || id.equals(c.borrowed)) {
                 remove(c);
             }
         }
+    }
+
+    /**
+     * A guard died: one summary for staff with every attacker of the fight (its clones' hits and a verdict), so a
+     * real test (a friend with an aura kills the guard) shows at once whether KillAuraL caught it.
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onDeath(PlayerDeathEvent event) {
+        Player guard = event.getEntity();
+        if (!isGuard(guard)) {
+            return;
+        }
+        UUID id = guard.getUniqueId();
+        for (Clone c : new ArrayList<>(clones.values())) {
+            if (c.guard.equals(id) && c.testGuardId < 0) {
+                remove(c);
+            }
+        }
+        Map<UUID, Fight> fight = fights.remove(id);
+        Map<UUID, Fight> all = fight == null ? new java.util.LinkedHashMap<>() : new java.util.LinkedHashMap<>(fight);
+        for (Map.Entry<UUID, Waiting> e : waiting.entrySet()) {
+            if (e.getValue().guard.equals(id)) {
+                all.putIfAbsent(e.getKey(), new Fight());
+            }
+        }
+        Player killer = guard.getKiller();
+        if (killer != null && killer != guard) {
+            all.putIfAbsent(killer.getUniqueId(), new Fight());
+        }
+        if (all.isEmpty() || !section().getBoolean("staff-messages", true)) {
+            return;
+        }
+        String g = org.bukkit.ChatColor.GRAY.toString();
+        checks.broadcast(g + "[AC] KillAuraL: vagten " + guard.getName() + " døde"
+                + (killer != null && killer != guard ? " (dræbt af " + killer.getName() + ")" : "") + ". Konklusion:");
+        for (Map.Entry<UUID, Fight> e : all.entrySet()) {
+            Player a = Bukkit.getPlayer(e.getKey());
+            String name = a != null ? a.getName() : e.getKey().toString().substring(0, 8);
+            checks.broadcast(g + "  " + name + ": " + verdict(e.getValue(), a));
+        }
+    }
+
+    /** One attacker's line in the death summary. */
+    private String verdict(Fight f, Player attacker) {
+        if (f.clones == 0) {
+            String why = !enabled() ? "KillAuraL er slået fra"
+                    : attacker != null && isGuard(attacker) ? "angriberen er selv vagt"
+                    : waitingFor(attacker) ? "alle klon-pladser var optaget" : "klonen kunne ikke placeres";
+            return "ikke testet, ingen klon vist (" + why + ").";
+        }
+        String seen = String.format(Locale.ROOT, "klon vist %d gang%s, slået %d gange, %d bevist gennem vagten",
+                f.clones, f.clones == 1 ? "" : "e", f.hits, f.proven);
+        if (f.flags > 0) {
+            return seen + ". KILLAURA BEKRÆFTET (KillAuraL flaggede " + f.flags + " gang"
+                    + (f.flags == 1 ? "" : "e") + ").";
+        }
+        if (f.proven > 0) {
+            return seen + ". Mistænkelig, men for få skjulte slag til et flag.";
+        }
+        if (f.hits > 0) {
+            return seen + ". Ingen snyd set (klonen kun ramt, hvor en legit spiller også kunne).";
+        }
+        return seen + ". Ingen snyd set (cheatet valgte ikke klonen).";
+    }
+
+    private boolean waitingFor(Player attacker) {
+        return attacker != null && waiting.containsKey(attacker.getUniqueId());
+    }
+
+    /** What one attacker's ended clones of one guard saw. */
+    private static final class Fight {
+        int clones;
+        long hits;
+        long proven;
+        int flags;
+        long last;
     }
 
     /** Main thread, every {@link #TICK_PERIOD} ticks: end clones whose fight is over or whose identity got unsafe. */
@@ -269,6 +349,13 @@ final class GuardCloneService implements Listener {
         long keep = (long) (cfg.getDouble("keep-seconds", 6.0D) * 1.0e9D);
         double maxDistance = cfg.getDouble("max-distance", 8.0D);
         boolean on = enabled();
+        for (Iterator<Map<UUID, Fight>> it = fights.values().iterator(); it.hasNext(); ) {
+            Map<UUID, Fight> m = it.next();
+            m.values().removeIf(f -> now - f.last > FIGHT_MEMORY_NANOS);
+            if (m.isEmpty()) {
+                it.remove();
+            }
+        }
         for (Iterator<Map.Entry<UUID, Waiting>> it = waiting.entrySet().iterator(); it.hasNext(); ) {
             if (now - it.next().getValue().lastHit > keep) {
                 it.remove();
@@ -316,6 +403,9 @@ final class GuardCloneService implements Listener {
         return attacker.getLocation().distanceSquared(other.getLocation()) > min * min;
     }
 
+    /** A guard's fight is forgotten this long after its last clone ended without the guard dying. */
+    private static final long FIGHT_MEMORY_NANOS = 120_000_000_000L;
+
     // ---- show and remove --------------------------------------------------------------------------------------------
 
     /** Main thread. */
@@ -346,6 +436,7 @@ final class GuardCloneService implements Listener {
         c.lastHitOnGuard = now;
         c.created = now;
         c.hitsAtSpawn = session.guardCloneChecks().hits();
+        c.violationsAtSpawn = session.guardCloneChecks().violations();
         // What this client is shown of the guard (Anti-ESP may show every player at 20), minus the offset.
         ShieldSettings shield = checks.shield();
         Object shownHealth = MetadataSpoof.replacement(6, (float) guard.getHealth(), shield);
@@ -381,6 +472,17 @@ final class GuardCloneService implements Listener {
         shown++;
         ChannelHelper.runInEventLoop(session.user().getChannel(),
                 () -> clone.spawn(mode, depth, gl.getYaw(), gl.getPitch(), meta, gear, health));
+    }
+
+    /** Main thread: a KillAuraL line for staff ({@code %1$s} the guard, {@code %2$s} the attacker), if enabled. */
+    private void notice(Clone c, String format) {
+        if (!section().getBoolean("staff-messages", true)) {
+            return;
+        }
+        Player g = Bukkit.getPlayer(c.guard);
+        Player a = Bukkit.getPlayer(c.attacker);
+        checks.broadcast(org.bukkit.ChatColor.GRAY + "[AC] KillAuraL: " + String.format(Locale.ROOT, format,
+                g != null ? g.getName() : "vagten", a != null ? a.getName() : "angriberen"));
     }
 
     static float cloneHealth(float guardHealth, float offset) {
@@ -609,7 +711,15 @@ final class GuardCloneService implements Listener {
 
     /** Main thread: ends the clone (its packets go out on the attacker's network thread). */
     private void remove(Clone c) {
-        clones.remove(c.attacker, c);
+        if (clones.remove(c.attacker, c) && c.testGuardId < 0 && c.everShown) {
+            Fight f = fights.computeIfAbsent(c.guard, k -> new HashMap<>()).computeIfAbsent(c.attacker,
+                    k -> new Fight());
+            f.clones++;
+            f.hits += c.cloneHits;
+            f.proven += c.cloneProven;
+            f.flags += Math.max(0, c.checks.violations() - c.violationsAtSpawn);
+            f.last = System.nanoTime();
+        }
         if (c.session.guardClone() == c) {
             c.session.setGuardClone(null);
         }
@@ -819,6 +929,11 @@ final class GuardCloneService implements Listener {
         volatile long lastHitOnGuard;
         long created;
         long hitsAtSpawn;
+        int violationsAtSpawn;
+        /** Hits on this clone and how many of them were proven hidden (network thread writes, main thread reads). */
+        volatile int cloneHits;
+        volatile int cloneProven;
+        volatile boolean everShown;
         /** Staff test: the fake guard's entity id (-1 for a real guard), its tab entry, and results. */
         int testGuardId = -1;
         WrapperPlayServerPlayerInfo.PlayerData testGuardEntry;
@@ -890,6 +1005,25 @@ final class GuardCloneService implements Listener {
             checks.spawned(session.context(), entityId, guardEntityId, mode, depth, fx, fy, fz, yaw, pitch,
                     this);
             spawned = true;
+            everShown = true;
+            if (testGuardId < 0) {
+                onMain(() -> service.notice(this, "vagtklon vist bag %s for %s (" + name + ", "
+                        + String.format(Locale.ROOT, "%.1f", health) + " liv)"));
+            }
+        }
+
+        /** Network thread: a hit on the clone; {@code hidden} when KillAuraL proved it went through the guard. */
+        void noteHit(boolean hidden) {
+            int n = cloneHits + 1;
+            cloneHits = n;
+            if (hidden) {
+                cloneProven++;
+            }
+            if (n == 1 && testGuardId < 0) {
+                onMain(() -> service.notice(this, hidden
+                        ? "%2$s slog klonen af %1$s gennem vagten (skjult, KillAuraL dømmer slaget)"
+                        : "%2$s slog klonen af %1$s, ikke bevist skjult (kan være legit, slaget gik videre til vagten)"));
+            }
         }
 
         private void onMain(Runnable r) {
@@ -965,37 +1099,32 @@ final class GuardCloneService implements Listener {
                           float cloneHealth) {
             long hits = checks.hits() - testStartHits;
             long proven = checks.provenHidden() - testStartProven;
-            long open = checks.openHits() - testStartOpen;
             StringBuilder b = new StringBuilder();
-            b.append("[AC] Vagt-klon-test på ").append(target).append(" (").append(seconds).append(" s):\n");
+            b.append("[AC] Lasthit-test på ").append(target).append(" (").append(seconds).append(" s)\n");
             if (spawnedAt == 0L) {
-                b.append(" Klonen kunne ikke placeres (stod du for tæt på attrappen?). Prøv igen.");
+                b.append(" Konklusion: testen kørte ikke, klonen kunne ikke placeres. Stil dig lidt længere"
+                        + " fra attrappen og prøv igen.");
                 return b.toString();
             }
-            b.append(String.format(" Klon %s: slået %d gange (%d bevist skjult bag attrappen, %d med åben linje, %d"
-                    + " ikke dømt)%s.\n", name, hits, proven, open, hits - proven - open,
-                    firstCloneHit == Long.MIN_VALUE ? "" : String.format(", første slag efter %d ticks",
-                            (firstCloneHit - spawnedAt) / 50_000_000L)));
-            b.append(String.format(" Attrap-vagt %s: slået %d gange%s.\n", guardName, testGuardHits,
-                    firstGuardHit == Long.MIN_VALUE ? "" : String.format(", første slag efter %d ticks",
-                            (firstGuardHit - spawnedAt) / 50_000_000L)));
+            b.append(String.format(" Attrap (%s, 20 liv): %d slag\n", guardName, testGuardHits));
+            b.append(String.format(" Klon bag attrappen (%s, %.1f liv): %d slag, %d bevist gennem attrappen\n",
+                    name, cloneHealth, hits, proven));
+            b.append(String.format(" Klonen: ping %d, skin og rustning som attrappen, navneskilt %s\n", clonePing,
+                    team != null ? "skjult" : "synligt"));
+            b.append(" Konklusion: ");
             if (hits > 0 && proven > 0) {
-                b.append(" RESULTAT: auraen valgte klonen og slog gennem vagten. Antibot er omgået, og KillAuraL"
-                        + " fanger den.\n");
+                b.append("VIRKER. Cheatet valgte klonen og slog gennem attrappen. Antibot er omgået, og"
+                        + " KillAuraL ville flagge.");
             } else if (hits > 0) {
-                b.append(" RESULTAT: auraen valgte klonen (antibot omgået), men slagene kunne ikke bevises skjult"
-                        + " (stå stille foran attrappen og prøv igen).\n");
+                b.append("DELVIST. Cheatet valgte klonen (antibot omgået), men slagene kunne ikke bevises skjult."
+                        + " Stå stille foran attrappen og prøv igen.");
             } else if (testGuardHits > 0) {
-                b.append(" RESULTAT: auraen slog kun attrappen foran. Klonen blev filtreret fra, eller auraen"
-                        + " sorterer ikke efter liv (sæt priority/sort til health) eller bruger raytrace.\n");
+                b.append("IKKE FANGET. Cheatet slog kun attrappen. Sæt auraens sortering til liv (health), eller"
+                        + " dens antibot filtrerede klonen.");
             } else {
-                b.append(" RESULTAT: auraen slog ingen af dem. Antibot filtrerede begge (eller friends/teams/"
-                        + "range). Sig hvilke antibot-indstillinger du har slået til.\n");
+                b.append("INGEN SLAG. Cheatet slog hverken attrappen eller klonen. Tjek range, friends/teams og"
+                        + " antibot-indstillingerne.");
             }
-            b.append(String.format(" Klonens egenskaber: entity-id %d (serverens egen tæller, attrap %d), UUID v%d,"
-                    + " i tab med ping %d (attrap %d), dit skin, jern-rustning og -sværd, liv %.1f (attrap 20),"
-                    + " navneskilt %s, %.2f blokke bag attrappen, på jorden.", entityId, guardId, uuid.version(),
-                    clonePing, guardPing, cloneHealth, team != null ? "skjult" : "synligt", testDepth));
             return b.toString();
         }
 

@@ -1325,7 +1325,7 @@ public final class CheckService implements ViolationSink {
     }
 
     /** Any thread: the message goes to staff with alerts on and the console, on the main thread. */
-    private void broadcast(String message) {
+    void broadcast(String message) {
         Bukkit.getScheduler().runTask(plugin, () -> {
             for (Player p : Bukkit.getOnlinePlayers()) {
                 if (p.hasPermission(ALERT_PERMISSION) && !alertsMuted.contains(p.getUniqueId())) {
