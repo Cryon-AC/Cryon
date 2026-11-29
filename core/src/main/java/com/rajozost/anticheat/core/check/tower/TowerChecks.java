@@ -50,6 +50,10 @@ public final class TowerChecks implements PlayerContext.PlaceListener, PlayerCon
     /** Largest one-tick rise of a jump with Jump Boost I ({@code 0.42F + 0.1F}), plus rounding. */
     private static final double MAX_RISE = (double) 0.42F + (double) 0.1F + 1e-4D;
 
+    /** Feet above the jump's start after each air tick up to the peak: no boost, and Jump Boost I. */
+    private static final double[] RISE = arc(0);
+    private static final double[] RISE_BOOST = arc(1);
+
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
     private final SubCheck check = new SubCheck(CheckType.TOWER_A);
@@ -63,6 +67,8 @@ public final class TowerChecks implements PlayerContext.PlaceListener, PlayerCon
     private int runZ;
     private int runY;
     private final long[] runTicks = new long[4];
+    /** Feet (last sent) at each of those placements, minus the top of the new block: how far above it the player was. */
+    private final double[] runSlack = new double[4];
 
     private long motionSeq = -1;
     private int ticksSinceMotion = MOTION_GRACE_TICKS;
@@ -107,6 +113,7 @@ public final class TowerChecks implements PlayerContext.PlaceListener, PlayerCon
         if (runLength > 0 && x == runX && z == runZ && y == runY + 1) {
             if (runLength == runTicks.length) {
                 System.arraycopy(runTicks, 1, runTicks, 0, runTicks.length - 1);
+                System.arraycopy(runSlack, 1, runSlack, 0, runSlack.length - 1);
                 runLength--;
             }
         } else {
@@ -115,6 +122,7 @@ public final class TowerChecks implements PlayerContext.PlaceListener, PlayerCon
             runZ = z;
         }
         runY = y;
+        runSlack[runLength] = self.y() - (y + 2);
         runTicks[runLength++] = tick;
         if (runLength >= 2 && !exempt(player)) {
             judge(player);
@@ -140,12 +148,29 @@ public final class TowerChecks implements PlayerContext.PlaceListener, PlayerCon
         int worst = 0;
         int worstLevels = 0;
         long worstTicks = 0;
+        double[] rise = Math.max(jumpLevel, jumpLevelBefore) >= 1 ? RISE_BOOST : RISE;
         for (int n = 2; n <= runLength; n++) {
             long took = runTicks[runLength - 1] - runTicks[runLength - n];
-            int need = MIN_GAP + PERIOD * (n - 2) - (int) s.margin;
+            double slack = runSlack[runLength - n];
+            int levels = n - 1;
+            int need;
+            if (slack <= rise[rise.length - 1] - 1 + EPS) {
+                // No higher than a jump from the top of the block below the new one: the player stands on the tower.
+                need = MIN_GAP + PERIOD * (n - 2);
+            } else {
+                // Higher than any jump from the tower reaches: the player came from a higher block (a staircase it
+                // bridges up) and needs only the rest of the rise, at the fastest a jump gives.
+                double left = n - 1 - slack;
+                if (left <= EPS) {
+                    continue;
+                }
+                levels = (int) Math.ceil(left - EPS);
+                need = ticksToRise(left, rise);
+            }
+            need -= (int) s.margin;
             if (need - took > worst) {
                 worst = (int) (need - took);
-                worstLevels = n - 1;
+                worstLevels = levels;
                 worstTicks = took;
             }
         }
@@ -155,6 +180,34 @@ public final class TowerChecks implements PlayerContext.PlaceListener, PlayerCon
         } else {
             check.pass(s);
         }
+    }
+
+    private static double[] arc(int boost) {
+        double motion = (double) (0.42F + 0.1F * boost);
+        double y = 0;
+        double[] out = new double[16];
+        int n = 0;
+        while (motion > 0) {
+            y += motion;
+            out[n++] = y;
+            motion = (motion - 0.08D) * 0.98D;
+        }
+        return java.util.Arrays.copyOf(out, n);
+    }
+
+    /**
+     * Fewest ticks to rise {@code r}: the rest of one arc from its start, and a full {@value #PERIOD}-tick jump for
+     * every block beyond what one arc reaches.
+     */
+    static int ticksToRise(double r, double[] rise) {
+        double peak = rise[rise.length - 1];
+        int jumps = Math.max(0, (int) Math.ceil(r - peak - EPS));
+        double left = r - jumps;
+        int t = 0;
+        while (t < rise.length && rise[t] < left - EPS) {
+            t++;
+        }
+        return PERIOD * jumps + t + 1;
     }
 
     @Override

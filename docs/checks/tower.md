@@ -17,6 +17,11 @@ hvert yderligere lag. Kæden fejler, når dens sidste 2, 3 eller 4 placeringer t
 trækkes fra kravet). Jump Boost I topper under 2 blokke med en længere bue, så grænsen holder; Jump Boost II+ dømmes
 ikke. Klatring og svømning stiger kun langsommere. Ticks tælles, ikke tid: lag betyder intet.
 
+**Højere end tårnet.** Et hop fra toppen af blokken under den nye løfter fødderne højst 0,2522 over den nye bloks top
+(Jump Boost I: toppen af dens bue). Er spilleren højere ved kædens første klik, kom den fra en højere blok (en trappe,
+den bygger op ad), ikke fra tårnet. Så kræves kun resten af stigningen (`lag - overskud`), så hurtigt et hop fra
+start giver (0,42 / 0,7532 / 1,0013 / ... pr. tick, +8 ticks pr. blok ud over én bue); er resten 0, dømmes kæden ikke.
+
 **Hvorfor.** PredictionA dømmer ikke ticks, mens en blok klienten selv satte ikke er bekræftet af serveren. Ved et
 hurtigt tower er det hvert tick. TowerA lukker det hul.
 
@@ -25,7 +30,10 @@ en stigning over et hop i ét tick (slime-bounce), riding, creative/spectator, f
 
 **Buffer.** En fejl vejer 2, tærskel 3,5: andet for hurtige lag bekræftes. Ban-vl 0.
 
-**Falske positiver.** Ingen kendte. Simuleret legit-tower med rigtige hop-buer (tidligst og senest mulige klik) 0 fejl
+**Falske positiver.** Rettet 2026-11-29: sprint-bridging op ad en trappe på mc-test (`alfa`, ping 24-87 ms, ustabil
+net): hoppet fra trinnet, klik på toppen af blokken under næste trin i 2. lufttick og på det nye trin i 3. 11 flag
+("1 block in 1 ticks"); fødderne var allerede 0,75-1,42 over den første nye blok. Begge replays er nu tests
+(`TowerTraceTest`, 0 fejl). Simuleret legit-tower med rigtige hop-buer (tidligst og senest mulige klik) 0 fejl
 over 30 lag; tower-modul (hop igen i luften hver 3. tick) fanges. Ingen af de 257 traces tower'er, så der mangler
 legit-traces (hurtigst mulige manuelle tower, også med Jump Boost I) og Tower-cheat-traces.
 

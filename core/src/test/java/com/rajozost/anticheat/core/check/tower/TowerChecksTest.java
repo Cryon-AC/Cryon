@@ -107,4 +107,39 @@ class TowerChecksTest {
         }
         assertTrue(raised.isEmpty(), raised.toString());
     }
+
+    @Test
+    void stackingWhileJumpingOffAHigherStepPasses() {
+        // Bridging up a staircase: each jump starts from a step one block above the top of this column, clicks the
+        // column's top on the 2nd air tick and the new block's top on the 3rd (mc-test 2026-11-29).
+        for (int i = 0; i < 10; i++) {
+            double base = top + 2;
+            y = base;
+            flying(true);
+            y = base + 0.41999998688697815;
+            flying(false);
+            y = base + 0.7531999805212024;
+            flying(false);
+            assertTrue(place());
+            y = base + 1.0013359791121417;
+            flying(false);
+            assertTrue(place());
+        }
+        assertTrue(raised.isEmpty(), raised.toString());
+        assertTrue(checks.placementsJudged() >= 10, "judged " + checks.placementsJudged());
+    }
+
+    @Test
+    void towerHighAboveItsBlocksFails() {
+        // A tower module that keeps the feet a block above the column and rises 0.42 every tick.
+        y = top + 2.9;
+        flying(false);
+        for (int i = 0; i < 60; i++) {
+            y += 0.42;
+            flying(false);
+            place();
+        }
+        assertTrue(raised.size() >= 10, raised.toString());
+        assertTrue(raised.get(raised.size() - 1).confirmed);
+    }
 }
