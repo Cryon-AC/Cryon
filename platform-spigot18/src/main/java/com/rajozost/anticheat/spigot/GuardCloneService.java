@@ -205,6 +205,7 @@ final class GuardCloneService implements Listener {
         if (c != null) {
             if (c.guard.equals(guard.getUniqueId()) && !c.removed.get()) {
                 c.lastHitOnGuard = now;
+                refreshLow(guard.getUniqueId(), guard.getHealth() - event.getFinalDamage());
                 return;
             }
             remove(c);
@@ -212,22 +213,32 @@ final class GuardCloneService implements Listener {
         Waiting w = waiting.computeIfAbsent(attacker.getUniqueId(), u -> new Waiting());
         w.guard = guard.getUniqueId();
         w.lastHit = now;
-        tryShow(attacker, guard, now);
+        tryShow(attacker, guard, guard.getHealth() - event.getFinalDamage(), now);
+        refreshLow(guard.getUniqueId(), guard.getHealth() - event.getFinalDamage());
     }
 
-    private void tryShow(Player attacker, Player guard, long now) {
+    private void tryShow(Player attacker, Player guard, double guardHealth, long now) {
         ConfigurationSection cfg = section();
-        int max = Math.max(0, cfg.getInt("max-clones", 5));
+        // low-health: the copy appears only once the guard is low (seen by few); early: from the first hit, so it has
+        // existed for a while (antibots that skip young entities). The attacker keeps waiting until then.
+        if (!"early".equalsIgnoreCase(cfg.getString("spawn-mode", "low-health")) && !isLow(guardHealth, cfg)) {
+            return;
+        }
+        int max = Math.max(0, cfg.getInt("max-clones", 16));
         if (clones.size() >= max) {
-            Clone victim = null;
-            int mySuspicion = suspicion(attacker.getUniqueId());
+            // Full: the slot goes to whoever is fighting now (most likely to take the last hit), not by rating (a
+            // closet cheater toggles the aura only for the last hit). The copy whose attacker hit its guard longest
+            // ago gives way, if that was over a second ago or it was never hit for rotate-seconds.
             long rotate = (long) (cfg.getDouble("rotate-seconds", 15.0D) * 1.0e9D);
+            Clone victim = null;
             for (Clone c : clones.values()) {
+                if (c.testGuardId >= 0) {
+                    continue;
+                }
                 boolean stale = now - c.created >= rotate && c.checks.hits() == c.hitsAtSpawn;
-                if (suspicion(c.attacker) < mySuspicion || stale) {
-                    if (victim == null || suspicion(c.attacker) < suspicion(victim.attacker)) {
-                        victim = c;
-                    }
+                if ((stale || now - c.lastHitOnGuard > 1_000_000_000L)
+                        && (victim == null || c.lastHitOnGuard < victim.lastHitOnGuard)) {
+                    victim = c;
                 }
             }
             if (victim == null) {
@@ -236,22 +247,6 @@ final class GuardCloneService implements Listener {
             remove(victim);
         }
         show(attacker, guard, now);
-    }
-
-    /** Confirmed combat violations this session: who gets a clone first when the slots are full. */
-    private int suspicion(UUID player) {
-        Session s = sessions.get(player);
-        if (s == null) {
-            return 0;
-        }
-        int sum = 0;
-        for (CheckType t : CheckType.values()) {
-            String f = t.family();
-            if (f.equals("KillAura") || f.equals("Wall") || f.equals("Reach") || f.equals("Hitbox") || f.equals("Aim")) {
-                sum += s.confirmed(t);
-            }
-        }
-        return sum;
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -309,8 +304,12 @@ final class GuardCloneService implements Listener {
     /** One attacker's line in the death summary. */
     private String verdict(Fight f, Player attacker) {
         if (f.clones == 0) {
+            ConfigurationSection cfg = section();
+            boolean early = "early".equalsIgnoreCase(cfg.getString("spawn-mode", "low-health"));
             String why = !enabled() ? "KillAuraL er slået fra"
                     : attacker != null && isGuard(attacker) ? "angriberen er selv vagt"
+                    : waitingFor(attacker) && !early && clones.size() < Math.max(0, cfg.getInt("max-clones", 16))
+                    ? "vagten døde i ét slag fra over low-health"
                     : waitingFor(attacker) ? "alle klon-pladser var optaget" : "klonen kunne ikke placeres";
             return "ikke testet, ingen klon vist (" + why + ").";
         }
@@ -364,6 +363,9 @@ final class GuardCloneService implements Listener {
         for (Clone c : new ArrayList<>(clones.values())) {
             Player attacker = Bukkit.getPlayer(c.attacker);
             Player guard = Bukkit.getPlayer(c.guard);
+            if (guard != null && c.testGuardId < 0 && c.low != isLow(guard.getHealth(), cfg)) {
+                refreshLow(c.guard, guard.getHealth());
+            }
             boolean end = !on || c.removed.get() || attacker == null || guard == null || attacker.isDead()
                     || guard.isDead() || attacker.getWorld() != guard.getWorld() || now - c.lastHitOnGuard > keep
                     || attacker.getLocation().distanceSquared(guard.getLocation()) > maxDistance * maxDistance;
@@ -379,7 +381,7 @@ final class GuardCloneService implements Listener {
             return;
         }
         // Waiting attackers take free slots.
-        int max = Math.max(0, cfg.getInt("max-clones", 5));
+        int max = Math.max(0, cfg.getInt("max-clones", 16));
         for (Map.Entry<UUID, Waiting> e : new ArrayList<>(waiting.entrySet())) {
             if (clones.size() >= max) {
                 break;
@@ -390,7 +392,7 @@ final class GuardCloneService implements Listener {
             Player attacker = Bukkit.getPlayer(e.getKey());
             Player guard = Bukkit.getPlayer(e.getValue().guard);
             if (attacker != null && guard != null && !guard.isDead()) {
-                tryShow(attacker, guard, now);
+                tryShow(attacker, guard, guard.getHealth(), now);
             }
         }
     }
@@ -437,11 +439,13 @@ final class GuardCloneService implements Listener {
         c.created = now;
         c.hitsAtSpawn = session.guardCloneChecks().hits();
         c.violationsAtSpawn = session.guardCloneChecks().violations();
-        // What this client is shown of the guard (Anti-ESP may show every player at 20), minus the offset.
+        // What this client is shown of the guard (Anti-ESP may show every player at 20); below it only once the
+        // guard is low, until then at or above it so lowest-health targeting keeps the guard.
         ShieldSettings shield = checks.shield();
         Object shownHealth = MetadataSpoof.replacement(6, (float) guard.getHealth(), shield);
-        float health = cloneHealth(shownHealth instanceof Float ? (Float) shownHealth : (float) guard.getHealth(),
-                offset);
+        c.shownGuardHealth = shownHealth instanceof Float ? (Float) shownHealth : (float) guard.getHealth();
+        c.low = isLow(guard.getHealth(), cfg);
+        float health = c.health(c.shownGuardHealth);
         List<EntityData<?>> meta = new ArrayList<>(4);
         byte flags = 0;
         if (guard.isSneaking()) {
@@ -483,6 +487,29 @@ final class GuardCloneService implements Listener {
         Player a = Bukkit.getPlayer(c.attacker);
         checks.broadcast(org.bukkit.ChatColor.GRAY + "[AC] KillAuraL: " + String.format(Locale.ROOT, format,
                 g != null ? g.getName() : "vagten", a != null ? a.getName() : "angriberen"));
+    }
+
+    /** The guard's real health at or below {@code low-health} (0: always) lowers the clone below the guard. */
+    private static boolean isLow(double guardHealth, ConfigurationSection cfg) {
+        double threshold = cfg.getDouble("low-health", 4.0D);
+        return threshold <= 0.0D || guardHealth <= threshold;
+    }
+
+    /** Main thread: lowers or raises each clone of {@code guard} as its health crosses {@code low-health}. */
+    private void refreshLow(UUID guard, double guardHealth) {
+        ConfigurationSection cfg = section();
+        boolean low = isLow(guardHealth, cfg);
+        for (Clone c : clones.values()) {
+            if (c.guard.equals(guard) && c.testGuardId < 0 && c.low != low && !c.removed.get()) {
+                c.low = low;
+                ChannelHelper.runInEventLoop(c.session.user().getChannel(), c::sendHealth);
+            }
+        }
+    }
+
+    /** Above the guard (never over 20) while the guard is not low: an aura sorting by health keeps the guard. */
+    static float raisedHealth(float guardHealth, float offset) {
+        return guardHealth <= 0.0F ? guardHealth : Math.max(guardHealth, Math.min(20.0F, guardHealth + offset));
     }
 
     static float cloneHealth(float guardHealth, float offset) {
@@ -926,6 +953,10 @@ final class GuardCloneService implements Listener {
         WrapperPlayServerTeams.ScoreBoardTeamInfo teamInfo;
         String restoreTeam;
         volatile float healthOffset;
+        /** Below the guard (the guard is low); until then at or above it. The staff test is always low. */
+        volatile boolean low = true;
+        /** The guard's health as this client was last shown it. Network thread writes. */
+        volatile float shownGuardHealth = 20.0F;
         volatile long lastHitOnGuard;
         long created;
         long hitsAtSpawn;
@@ -1006,10 +1037,28 @@ final class GuardCloneService implements Listener {
                     this);
             spawned = true;
             everShown = true;
+            if (health != health(shownGuardHealth)) {
+                // The guard crossed low-health between the main thread's snapshot and this spawn.
+                sendHealth();
+            }
             if (testGuardId < 0) {
                 onMain(() -> service.notice(this, "vagtklon vist bag %s for %s (" + name + ", "
                         + String.format(Locale.ROOT, "%.1f", health) + " liv)"));
             }
+        }
+
+        float health(float guardShown) {
+            return low ? cloneHealth(guardShown, healthOffset) : raisedHealth(guardShown, healthOffset);
+        }
+
+        /** Network thread: resends the clone's health after the guard crossed {@code low-health}. */
+        void sendHealth() {
+            if (!spawned) {
+                return;
+            }
+            List<EntityData<?>> meta = new ArrayList<>(1);
+            meta.add(new EntityData<>(6, EntityDataTypes.FLOAT, health(shownGuardHealth)));
+            user().sendPacketSilently(new WrapperPlayServerEntityMetadata(entityId, meta));
         }
 
         /** Network thread: a hit on the clone; {@code hidden} when KillAuraL proved it went through the guard. */
@@ -1211,8 +1260,8 @@ final class GuardCloneService implements Listener {
                         EntityData<?> d = copy.get(i);
                         Object v = MetadataSpoof.replacement(d.getIndex(), d.getValue(), shield);
                         if (d.getIndex() == 6 && v instanceof Float) {
-                            copy.set(i, new EntityData<>(6, EntityDataTypes.FLOAT,
-                                    cloneHealth((Float) v, healthOffset)));
+                            shownGuardHealth = (Float) v;
+                            copy.set(i, new EntityData<>(6, EntityDataTypes.FLOAT, health((Float) v)));
                         } else if (v != d.getValue()) {
                             copy.set(i, entry(d, v));
                         }

@@ -362,8 +362,17 @@ targeting. KillAuraK's bait behind the back never gets picked by such an aura (o
 **The clone** (`GuardCloneService`). When a player hits a guard (a player with one of
 `guard-clone.guard-permissions`, registered default false so ops are not guards) and KillAuraL is enabled, the server
 shows only that player a packet-only copy of the guard: same armor and held item (stripped like Anti-ESP strips them
-when it is on), the guard's health as this client is shown it minus `health-offset` (1.0), the guard's sneak, sprint
-and block flags. `GuardCloneChecks.place` puts it `depth` (0.5) blocks behind the guard on the horizontal line from
+when it is on), the guard's sneak, sprint and block flags, and a health that follows the guard's as this client is
+shown it: `health-offset` (1.0) above it (at most 20, equal at 20) while the guard's real health is above `low-health`
+(4.0), so an aura sorting by health keeps the guard; `health-offset` below it from `low-health` on (checked on every
+hit on the guard and every 5 ticks, one metadata packet when it crosses), so the aura switches to the clone for the
+last hit. The clone is shown from the first hit anyway, so it has existed for seconds when it matters (antibots that
+filter entities younger than a few ticks or that appear mid-fight). `low-health: 0` keeps it below the guard always. `spawn-mode: low-health` (default) shows the clone only once the guard is at
+`low-health`, so few players ever see it; the price is age: an aura whose antibot skips entities younger than a few
+seconds ignores it for the last hit. `spawn-mode: early` shows it from the first hit (above the guard until
+`low-health`). Every attacker of a guard gets a clone (a closet cheater with a low rating toggles the aura
+only for the last hit); when `max-clones` (16) is full, the clone whose attacker hit its guard longest ago (over 1 s)
+gives way to the new attacker. `GuardCloneChecks.place` puts it `depth` (0.5) blocks behind the guard on the horizontal line from
 the attacker's eye. The guard's box scaled about the eye by `s = (L + depth) / L` (L the horizontal eye-guard distance)
 contains a same-sized box at the scaled centre, so every line from the eye to the clone passes through the guard
 first. With the eye within the guard's height the clone keeps the guard's feet height (still contained); otherwise it
@@ -418,9 +427,10 @@ not in it (they are silent).
 prefer distance; a hit fails like KillAuraK's "behind" (at least 90 degrees off the look on each of the last ticks, at
 least 120 on the last).
 
-**Slots.** At most `max-clones` (5) at once. When full, an attacker with more confirmed KillAura, Wall, Reach, Hitbox
-and Aim flags this session takes the slot of the least suspected one, and a clone older than `rotate-seconds` (15)
-that was never hit gives way to an attacker waiting for one.
+**Slots.** At most `max-clones` (16; configs with the first default 5 are migrated once) at once. Not chosen by
+suspicion: a closet cheater (autoclicker and aim assist, aura only for the last hit) has no flags. When full, the clone
+whose attacker hit its guard longest ago (over 1 s) gives way to the new attacker, and a clone older than
+`rotate-seconds` (15) that was never hit gives way to an attacker waiting for one.
 
 **Cost.** Main thread: one pass over at most `max-clones` clones every 5 ticks, a few reflective calls when a clone is
 made. Network thread: one move packet per clone and client tick (no allocation in the check itself), one mirrored

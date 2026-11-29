@@ -205,6 +205,9 @@ public final class CheckService implements ViolationSink {
     /** Set in config.yml once the one-time switch-off of KnockbackDisplace has run. */
     static final String DISPLACE_OFF_MIGRATION = "migrations.knockback-displace-off";
 
+    /** Set in config.yml once guard-clone.max-clones 5 (the first default) has become 16. */
+    static final String CLONE_CAP_MIGRATION = "migrations.guard-clone-max-clones";
+
     private static final Object[][] RETIRED_DEFAULTS = {
             {CheckType.KEEPSPRINT_A, "margin", 0.02D},
             {CheckType.NOSLOW_A, "margin", 0.01D},
@@ -310,6 +313,15 @@ public final class CheckService implements ViolationSink {
                 migrated = true;
                 plugin.getLogger().info("config.yml: " + path + " was the old default " + retired[2] + ", now " + now);
             }
+        }
+        // KillAuraL's clone cap was 5 (too few for a Prison mob on one guard); once, the old default becomes 16.
+        if (!file.getBoolean(CLONE_CAP_MIGRATION) && file.getConfigurationSection("guard-clone") != null) {
+            if (file.getInt("guard-clone.max-clones", -1) == 5) {
+                file.set("guard-clone.max-clones", 16);
+                plugin.getLogger().info("config.yml: guard-clone.max-clones was the old default 5, now 16");
+            }
+            file.set(CLONE_CAP_MIGRATION, true);
+            migrated = true;
         }
         if (migrated) {
             save();

@@ -1862,9 +1862,10 @@ guard-clone:
   # PEX, ...). Registered as default false, so ops are not guards unless given one. Guards never get a copy.
   guard-permissions:
     - anticheat.lasthit
-  # Copies shown at once; when full, an attacker with more confirmed combat flags takes the slot of the least
-  # suspected one, and a copy older than rotate-seconds that was never hit gives way to the next attacker.
-  max-clones: 5
+  # Copies shown at once (each is a few packets per tick to one player). Every attacker of a guard gets one, closet
+  # cheaters too; when full, the copy whose attacker hit its guard longest ago (over 1 s) takes the new attacker's
+  # place, and a copy older than rotate-seconds that was never hit gives way too.
+  max-clones: 16
   rotate-seconds: 15
   # The copy ends this long after the attacker's last hit on the guard, or when they are more than max-distance apart.
   keep-seconds: 6
@@ -1874,7 +1875,15 @@ guard-clone:
   # (catches 360-degree auras that prefer distance; judged like KillAuraK).
   mode: behind-guard
   depth: 0.5
-  # The copy's health is the guard's (as this client is shown it) minus this, so lowest-health targeting picks it.
+  # Until the guard's real health is at or below low-health, the copy shows health-offset more than the guard (at most
+  # 20; equal at 20), so an aura sorting by health keeps hitting the guard. At low-health the copy drops to the guard's
+  # health (as this client is shown it) minus health-offset, so the aura switches to it for the last hit. The copy is
+  # still shown from the first hit, so it has existed for a while when it matters. 0: always below the guard.
+  low-health: 4.0
+  # low-health: the copy only appears once the guard is at low-health, so few players ever see it (but it is new at
+  # that moment, so an aura whose antibot skips entities younger than a few seconds may ignore it). early: shown from
+  # the first hit on the guard (at or above the guard's health until low-health), so it has age when it matters.
+  spawn-mode: low-health
   health-offset: 1.0
   # Who the copy is, first that works: borrow (a guard online far away: its real tab line, UUID, skin and ping, no
   # new tab line, no duplicate name), fake (a realistic random name added to the tab list only for the attacker,
