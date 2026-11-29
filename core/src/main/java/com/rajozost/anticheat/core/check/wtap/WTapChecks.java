@@ -21,6 +21,8 @@ import java.util.function.Supplier;
  * <p>Each reset that follows a sprinting hit is <i>fast</i> when the stop came at most {@value #FAST_DELAY} tick after
  * the first sprinting hit and the start the very next tick. When {@value #MIN_FAST} or more of the last
  * {@value #WINDOW} resets are fast, every further fast reset fails (weight 1; threshold 2.5, decay per slow reset).
+ * A reset with an item use after the hit is a blockhit: {@code EntityPlayerSP.onLivingUpdate} scales the input by 0.2
+ * while the item is in use, which stops the sprint, and the start comes when the block is released. Those are not judged.
  * Legit worst on every trace: 5 of 10 (a fast human W-tapper); Vape's sprint reset: 7-10 of 10. Exact client ticks are
  * counted from tick-ending flying packets, so ping and jitter do not move them. O(1) per packet, no allocation unless
  * it reports.
@@ -57,6 +59,9 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
     private long sprintHitTick = -1;
     /** Tick of the stop after a sprinting hit, or -1. */
     private long stopTick = -1;
+    /** The client started using an item (sword block, food, bow) since the sprinting hit. */
+    private boolean itemUseSinceHit;
+    private long itemResets;
     private final boolean[] window = new boolean[WINDOW];
     private int windowCount;
     private int windowNext;
@@ -76,6 +81,11 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
                     sprintHitTick = tick;
                 }
                 break;
+            case USE_ITEM:
+                if (sprintHitTick >= 0) {
+                    itemUseSinceHit = true;
+                }
+                break;
             case STOP_SPRINTING:
                 judgeRepeat(player, cause);
                 sprinting = 0;
@@ -84,11 +94,17 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
             case START_SPRINTING:
                 judgeRepeat(player, cause);
                 if (stopTick >= 0) {
-                    judge(player, stopTick - sprintHitTick, tick - stopTick);
+                    if (itemUseSinceHit) {
+                        // Blockhit: the item use slowed the input and stopped the sprint, not a W-tap.
+                        itemResets++;
+                    } else {
+                        judge(player, stopTick - sprintHitTick, tick - stopTick);
+                    }
                 }
                 sprinting = 1;
                 sprintHitTick = -1;
                 stopTick = -1;
+                itemUseSinceHit = false;
                 break;
             default:
                 break;
@@ -171,6 +187,11 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
     /** Sprint resets after a sprinting hit. */
     public long judged() {
         return judged;
+    }
+
+    /** Sprint resets after a sprinting hit that an item use (blockhit) caused; not judged. */
+    public long itemResets() {
+        return itemResets;
     }
 
     /** Fast resets among the last {@link #WINDOW}. */

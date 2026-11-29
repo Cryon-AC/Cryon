@@ -88,6 +88,31 @@ class WTapChecksTest {
     }
 
     @Test
+    void blockhitResetsAreNotJudged() {
+        // Hit, block in the same or the next tick (the 0.2 input stops the sprint), release the tick after: START.
+        for (int i = 0; i < 20; i++) {
+            ctx.clientSwing(t++);
+            ctx.clientAttack(t++, TARGET);
+            ticks(i % 2);
+            ctx.clientBlockPlace(t++, 255);
+            ctx.clientEntityAction(t++, ConnectionEvents.ACTION_STOP_SPRINTING);
+            tick();
+            ctx.clientDigging(t++, ConnectionEvents.DIG_RELEASE_USE_ITEM);
+            ctx.clientEntityAction(t++, ConnectionEvents.ACTION_START_SPRINTING);
+            tick();
+            ticks(3);
+        }
+        assertEquals(0, checks.judged());
+        assertEquals(20, checks.itemResets());
+        assertEquals(0, checks.failures(), raised.toString());
+        // W-tap resets afterwards are judged again.
+        for (int i = 0; i < 10; i++) {
+            reset(i % 2, 1);
+        }
+        assertEquals(4, checks.failures());
+    }
+
+    @Test
     void resetWithoutSprintingHitIsNotJudged() {
         for (int i = 0; i < 10; i++) {
             ctx.clientEntityAction(t++, ConnectionEvents.ACTION_STOP_SPRINTING);

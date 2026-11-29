@@ -45,13 +45,20 @@ mindst ét slag mens klienten sprintede, så START. *Hurtigt* = STOP højst 1 ti
 efter STOP. Når 7+ af de sidste 10 resets er hurtige, fejler hvert nyt hurtigt reset (+1); et langsomt trækker 1 fra;
 tærskel 2,5.
 
+Blockhit dømmes ikke (fra 2026-11-29): kommer der en `C08` (item-brug, fx sværdblokering) efter sprint-slaget og før
+START, er resettet blokeringens. `EntityPlayerSP.onLivingUpdate` ganger input med 0,2, mens et item bruges, så sprinten
+stopper i blokerings-tick'et, og START kommer, når blokeringen slippes. Det er hurtigt og regelmæssigt hos enhver
+blockhitter (Vape BlockHit 100 % gav mange WTapA-flag i test-replay 24/25), men det er ikke et W-tap. Resettet tælles
+hverken som hurtigt eller langsomt. En vanilla-klient kan ikke slå, mens den blokerer, så blokeringen kommer altid efter
+slaget.
+
 ## Målt (2026-11-17, alle 136 project-traces + corpus)
 
 | Trace | Hurtige af 10 (maks) | WTapA | SpeedC | BadPacketsF |
 |---|---|---|---|---|
 | Legit (pvp-a/b, player-*, highping, vel-legit, noslow-legit, keepsprint-slinky-trace6) | ≤ 4 | 0 | 0 | 0 |
 | Cheat-traces spillet af mennesker (backtrack/fakelag/reach, Drip/Vape) | ≤ 5 | 0 | 0 | 0 |
-| Vape KeepSprint, Reset sprint ON (retain 0.6 / 0.65-live2 / 0.7 / 0.8) | 9-10 | 9/7, 14/10, 10/6, 17/14 | 0 | 0 |
+| Vape KeepSprint, Reset sprint ON (retain 0.6 / 0.65-live2 / 0.7 / 0.8) | 9-10 | 9/7, 14/10, 10/6, 17/14 (fra 2026-11-29: 14/12, 14/10, 10/6, 19/17) | 0 | 0 |
 | Vape KeepSprint retain 0.65 / 1.0 | 7 / 5 | 1/0, 0 | 0 | 0 |
 | Velocity-cheat-traces test3, test8.1 (alfa/Charli) | - | 0 | 2/1 hver | 0 |
 
@@ -62,6 +69,7 @@ sprint, sneak, hop, sprint-slag og Speed-effekter: 0 fejl; NoStop-klient bekræf
 
 - WTap med tilfældig forsinkelse (2-4 ticks) eller pauser ligner en hurtig menneskelig W-tapper og fanges ikke.
 - En legit spiller, der W-tapper 1 tick lige efter 7 af 10 slag, ville flagge; højeste målte legit er 5 af 10.
+- Et WTap-modul, der også blokerer efter hvert slag, dømmes ikke af WTapA; blokeringen giver selv sprint-resettet.
 - SpeedC: ingen kendte. Plugins der hæver walk-speed er ikke kendt af modellen (som SpeedA).
 - WTapB: ingen kendte falske positiver. En NoStop, der i stedet sender STOP+START i samme tick, fanges af BadPacketsF;
   en der kun holder sprint lokalt uden at sende START giver ingen ekstra knockback (serverens sprint er slukket).
