@@ -78,4 +78,35 @@ class TeleportHandlingTest {
         assertEquals(0, ctx.pendingTeleports());
         assertEquals(0, ctx.unansweredTeleports());
     }
+
+    /**
+     * Test-mode replay #26 from mc-test (2026-11-29): two setbacks to the join position with a transaction between,
+     * the client lagging. It answers the first, sends its next tick (no movement: the S08 zeroed the motion) at the
+     * same place in the same rotation (taken as the second answer: nothing tells them apart yet), walks 45 ticks and
+     * only then answers the second, before the transaction after it: that late C06 is an answer, not a tick.
+     */
+    @Test
+    void lateAnswerToASecondTeleportThereIsNotATick() {
+        List<Long> ticks = new ArrayList<>();
+        ctx.addTickListener((p, nanos) -> ticks.add(nanos));
+        ctx.serverTransaction(0, 0, (short) -1, false);
+        ctx.serverPlayerPosLook(1, 3, 65, 3, 10F, 5F, 0);
+        ctx.serverTransaction(1, 0, (short) -2, false);
+        ctx.serverPlayerPosLook(2, 3, 65, 3, 10F, 5F, 0);
+        ctx.serverTransaction(2, 0, (short) -3, false);
+        ctx.clientTransaction(3, 0, (short) -1, true);
+        ctx.clientFlying(4, true, 3, 65, 3, true, 10F, 5F, false); // answer to the first
+        ctx.clientTransaction(5, 0, (short) -2, true);
+        ctx.clientFlying(6, true, 3, 65, 3, true, 10F, 5F, false); // the next tick, not moved
+        for (int i = 1; i <= 5; i++) {
+            ctx.clientFlying(6 + i, true, 3 + 0.2 * i, 65, 3, false, 0F, 0F, true);
+        }
+        ctx.clientFlying(20, true, 3, 65, 3, true, 10F, 5F, false); // answer to the second
+        ctx.clientTransaction(21, 0, (short) -3, true);
+        assertEquals(3, ctx.teleportAnswers());
+        assertEquals(5, ticks.size());
+        assertEquals(3.0, ctx.teleportAnswerX(), 0.0);
+        assertEquals(0, ctx.pendingTeleports());
+        assertEquals(0, ctx.unansweredTeleports());
+    }
 }

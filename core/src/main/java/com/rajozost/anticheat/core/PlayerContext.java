@@ -170,6 +170,16 @@ public final class PlayerContext implements ConnectionEvents {
     private long unansweredTeleports;
     /** A C06 at the first pending teleport's position, in another rotation, from where the client already stood. */
     private boolean teleportAnswerDeferred;
+    /**
+     * The last teleport matched to an answer, until the transaction written after it is answered: its sequence (-1
+     * none), position and the answer's rotation ({@link #lateAnswer}).
+     */
+    private long answeredSeq = -1;
+    private double answeredX;
+    private double answeredY;
+    private double answeredZ;
+    private float answeredYaw;
+    private float answeredPitch;
     private long deferredAnswerNanos;
     private float deferredAnswerYaw;
     private float deferredAnswerPitch;
@@ -669,7 +679,10 @@ public final class PlayerContext implements ConnectionEvents {
                              boolean hasLook, float yaw, float pitch, boolean onGround) {
         clientPackets++;
         boolean teleportAnswer = false;
-        if (teleportCount > 0 && hasPos && hasLook && !onGround) {
+        if (answeredSeq >= 0 && hasPos && hasLook && !onGround && lateAnswer(x, y, z, yaw, pitch)) {
+            teleportAnswer = true;
+            answeredSeq = -1;
+        } else if (teleportCount > 0 && hasPos && hasLook && !onGround) {
             // The client answers a processed teleport immediately from the packet handler with a C06 at exactly the
             // teleport position and onGround=false (NetHandlerPlayClient.handlePlayerPosLook). It can only do so after
             // processing the transaction written before the teleport; the one written after it is answered later.
@@ -697,6 +710,12 @@ public final class PlayerContext implements ConnectionEvents {
                 if (teleportRepeats[0] > 0) {
                     teleportRepeats[0]--;
                 } else {
+                    answeredSeq = teleportSeqs[0];
+                    answeredX = x;
+                    answeredY = y;
+                    answeredZ = z;
+                    answeredYaw = yaw;
+                    answeredPitch = pitch;
                     removeFirstTeleport();
                 }
             }
@@ -985,6 +1004,9 @@ public final class PlayerContext implements ConnectionEvents {
                 }
             }
             gameMode.onAcked(latency.ackedSequence());
+            if (answeredSeq >= 0 && latency.ackedSequence() > answeredSeq) {
+                answeredSeq = -1;
+            }
             // A transaction written after a teleport is answered after the teleport answer (TCP keeps the order).
             // If that answer never matched, the client did not answer as vanilla does; stop waiting for it.
             while (teleportCount > 0 && latency.ackedSequence() > teleportSeqs[0]) {
@@ -1532,6 +1554,18 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     /** True if the first pending teleport cannot be judged by rotation, or this rotation is one it set. */
+    /**
+     * A C06 at the last answered teleport's position, in its rotation, after the client moved away from it, before the
+     * transaction written after that teleport: the real answer to it, late. The C06 matched before was the client's
+     * first tick after the answer to an earlier teleport to the same place (the S08 zeroed the motion, so that tick
+     * does not move, and the handler's C06 left lastReportedPos behind, so it is sent; replay #26 on mc-test).
+     */
+    private boolean lateAnswer(double x, double y, double z, float yaw, float pitch) {
+        return x == answeredX && y == answeredY && z == answeredZ && yaw == answeredYaw && pitch == answeredPitch
+                && latency.ackedSequence() <= answeredSeq
+                && self.hasPosition() && (self.x() != x || self.y() != y || self.z() != z);
+    }
+
     private boolean teleportRotationMatches(float yaw, float pitch) {
         int n = teleportRotations[0];
         int flags = teleportRotationFlags[0];

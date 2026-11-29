@@ -283,6 +283,13 @@ also explained a 1.8.9 detail live data showed at once: the air acceleration use
   `clientHiddenAttack` (trace record 61), which PredictionA, SpeedA/B and NoSlow count as hits
   (`PlayerContext.movementAttacksThisTick`); no other check sees them. `HiddenAttackReplayTest`: replay #12 6 fails
   as recorded, 0 with the hidden attacks (11: 10 to 0, 13: 2 to 0).
+- Two setbacks to the same place with a transaction between, the client lagging (join with 3.5 s ping, test-mode
+  replay #26 on mc-test, 2026-11-29): the client answers the first, then sends its next tick at the same place in the
+  same rotation (the S08 zeroed the motion, so that tick does not move), which `PlayerContext` took as the second
+  answer; the real one came 45 ticks later and was judged as a 2.4-block move (PredictionA 4 fails, with SpeedA/B and
+  FlyA). A C06 at the last answered teleport's position and rotation after the client moved away, before the
+  transaction written after that teleport, is now that teleport's late answer (`TeleportHandlingTest`); #26: 0 of
+  those 4 fails offline.
 - A plugin that changes blocks without a Bukkit event in the same server tick, before the anticheat's task runs, can
   have the world ahead of the client for that tick (doors opened by other plugins, WorldEdit).
 - Measured on real block traces only on flat ground, walls, a ceiling and eating (9 traces). Water, lava, ladders,
