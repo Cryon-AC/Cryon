@@ -136,6 +136,8 @@ public final class CheckMenu implements Listener {
         List<HistoryStore.Summary> players;
         /** PLAYER: the history shown. */
         PlayerHistory history;
+        /** FAMILY: index of the first sub-check shown (a family with more than nine checks has several pages). */
+        int offset;
 
         Page(Kind kind, String family) {
             this(kind, family, null);
@@ -374,7 +376,7 @@ public final class CheckMenu implements Listener {
                 renderBulk(inv);
                 break;
             case FAMILY:
-                renderFamily(inv, page.family);
+                renderFamily(inv, page);
                 break;
             case SHIELD:
                 renderShield(inv);
@@ -609,10 +611,35 @@ public final class CheckMenu implements Listener {
                 stat("Bruges af", count + "/" + CheckType.values().length + " checks"));
     }
 
-    private void renderFamily(Inventory inv, String family) {
-        List<CheckType> types = families.get(family);
+    /** Sub-checks per family page and the bottom-row slots that turn its pages. */
+    private static final int FAMILY_PER_PAGE = 9;
+    private static final int FAMILY_PREVIOUS = 45;
+    private static final int FAMILY_NEXT = 52;
+
+    /** The sub-checks on this family page. */
+    private List<CheckType> familyPage(Page page) {
+        List<CheckType> all = families.get(page.family);
+        int from = Math.max(0, Math.min(page.offset, all.size() - 1));
+        return all.subList(from, Math.min(all.size(), from + FAMILY_PER_PAGE));
+    }
+
+    private void renderFamily(Inventory inv, Page page) {
+        String family = page.family;
+        List<CheckType> all = families.get(family);
+        List<CheckType> types = familyPage(page);
         CheckConfig cfg = checks.config();
         inv.setItem(BOOK, button(familyIcon(family), 0, family, familyText(family), null));
+        int pages = (all.size() + FAMILY_PER_PAGE - 1) / FAMILY_PER_PAGE;
+        int current = page.offset / FAMILY_PER_PAGE + 1;
+        if (current > 1) {
+            inv.setItem(FAMILY_PREVIOUS, button(Material.ARROW, 0, "Forrige side", "Side " + (current - 1) + " af "
+                    + pages + ": " + all.get(page.offset - FAMILY_PER_PAGE).id() + " ...", "Klik for at bladre"));
+        }
+        if (current < pages) {
+            inv.setItem(FAMILY_NEXT, glow(button(Material.ARROW, 0, "Næste side", "Side " + (current + 1) + " af "
+                    + pages + ": " + all.get(page.offset + FAMILY_PER_PAGE).id() + " ...", "Klik for at bladre"),
+                    true));
+        }
         int[] columns = columns(types.size());
         for (int i = 0; i < columns.length; i++) {
             CheckType type = types.get(i);
@@ -1057,7 +1084,19 @@ public final class CheckMenu implements Listener {
     }
 
     private void clickFamily(Player player, Page page, int slot, ClickType click) {
-        List<CheckType> types = families.get(page.family);
+        int total = families.get(page.family).size();
+        if (slot == FAMILY_PREVIOUS && page.offset >= FAMILY_PER_PAGE) {
+            page.offset -= FAMILY_PER_PAGE;
+            return;
+        }
+        if (slot == FAMILY_NEXT && page.offset + FAMILY_PER_PAGE < total) {
+            page.offset += FAMILY_PER_PAGE;
+            return;
+        }
+        if (slot >= 45) {
+            return;
+        }
+        List<CheckType> types = familyPage(page);
         int[] columns = columns(types.size());
         int index = -1;
         for (int i = 0; i < columns.length; i++) {
