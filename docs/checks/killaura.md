@@ -432,6 +432,13 @@ borrowed guard's prefix for the attacker while the clone stands.
 from every possible eye point, for every position the client may have shown both at, and a vanilla client then picks
 the guard (strictly nearer). Rendering does not matter (the click follows the ray, not the picture).
 
+**Staff-test af KillAuraL (alene).** `/ac probe <spiller> lasthit [sekunder]` (standard 20, højst 120) viser kun
+spilleren en falsk vagt 2,8 blokke foran (tab-linje, realistisk navn, spillerens skin, jern-rustning og -sværd, 20 liv,
+går 1,5 blok frem og tilbage) og KillAuraL-klonen bag den, bygget præcis som til en rigtig vagt (falsk identitet, 19
+liv, skjult navneskilt). Slag på dem når aldrig serveren. Bagefter: hvor mange slag klonen og attrappen fik, hvor mange
+klon-slag der var bevist skjulte, ticks til første slag, klonens egenskaber og en konklusion (antibot omgået og fanget,
+kun attrappen ramt, eller ingen ramt). Virker også med KillAuraL slået fra og giver ingen violations.
+
 **Measured:** unit tests only (`GuardCloneChecksTest`): a hit on the hidden clone fails and the second confirms, a
 clone beside the guard passes, the clone follows a sideways step and stays proven at an angle, late hits after the
 removal count for 2 s, a disabled check never fails, behind-attacker mode, and 200,000 random rays (eyes level, above

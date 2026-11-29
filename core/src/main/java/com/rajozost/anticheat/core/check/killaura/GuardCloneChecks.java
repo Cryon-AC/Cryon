@@ -86,6 +86,8 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
     private int angleNext;
     private long wallBFailuresAtSpawn;
     private long hitsThisClone;
+    /** A staff test: hits are judged and counted even with KillAuraL off, but never reported. */
+    private boolean test;
 
     private volatile long clones;
     private volatile long hits;
@@ -94,6 +96,7 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
     private volatile long wallConfirmed;
     private volatile long wallGaps;
     private volatile long wallWithoutHit;
+    private volatile long provenHidden;
 
     public GuardCloneChecks(Supplier<CheckConfig> config, ViolationSink sink, EntityWallChecks wallB,
                             EntityWallChecks.Occluders occluders) {
@@ -178,8 +181,14 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
         this.angleCount = 0;
         this.angleNext = 0;
         this.hitsThisClone = 0;
+        this.test = false;
         this.wallBFailuresAtSpawn = wallB == null ? 0 : wallB.failures();
         clones++;
+    }
+
+    /** Marks the current clone as a staff test ({@link #provenHidden} counts its proofs; nothing is reported). */
+    public void markTest() {
+        test = true;
     }
 
     /** The guard's look and ground flag, from the server's packets about it to this client. */
@@ -208,7 +217,7 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
             // traces (it hits what is in front), or a WallB false positive worth a look.
             wallWithoutHit++;
         }
-        if (active && hitsThisClone == 0) {
+        if (active && hitsThisClone == 0 && !test) {
             CheckSettings s = config.get().get(CheckType.KILLAURA_L);
             check.pass(s);
         }
@@ -308,8 +317,11 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
         hits++;
         hitsThisClone++;
         CheckSettings s = config.get().get(CheckType.KILLAURA_L);
-        if (!s.enabled || model == null) {
+        if (!s.enabled && !test || model == null) {
             return;
+        }
+        if (test) {
+            s = s.withEnabled(false);
         }
         if (mode == Mode.BEHIND_ATTACKER) {
             judgeBehindAttacker(player, s);
@@ -332,7 +344,13 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
         judged++;
         if (outcome == PlayerCovers.PASS) {
             openHits++;
-            check.pass(s);
+            if (!test) {
+                check.pass(s);
+            }
+            return;
+        }
+        provenHidden++;
+        if (test) {
             return;
         }
         boolean wallToo = wallB != null && wallB.lastFailureNanos() != Long.MIN_VALUE
@@ -361,7 +379,13 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
         judged++;
         if (minBefore < HIDDEN_ANGLE || lastAngle < LAST_ANGLE) {
             openHits++;
-            check.pass(s);
+            if (!test) {
+                check.pass(s);
+            }
+            return;
+        }
+        provenHidden++;
+        if (test) {
             return;
         }
         check.fail(player, s, sink, 1.0D, String.format("attacked a guard clone shown only to it behind its back,"
@@ -512,6 +536,11 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
     /** Clones never hit while WallB failed during their life (ray-tracing aura, or a WallB false positive). */
     public long wallWithoutHit() {
         return wallWithoutHit;
+    }
+
+    /** Hits proven impossible for a vanilla client (hidden behind the guard, or behind the back), tests included. */
+    public long provenHidden() {
+        return provenHidden;
     }
 
     public long failures() {

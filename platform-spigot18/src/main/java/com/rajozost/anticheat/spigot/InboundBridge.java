@@ -198,6 +198,15 @@ final class InboundBridge implements PacketListener {
                 event.setCancelled(true);
                 return;
             }
+            GuardCloneService.Clone test = session.guardClone();
+            if (test != null && test.testGuardId == interact.getEntityId()) {
+                // The staff test's fake guard: only this client has it.
+                if (interact.getAction() == WrapperPlayClientInteractEntity.InteractAction.ATTACK) {
+                    test.onTestGuardHit(now);
+                }
+                event.setCancelled(true);
+                return;
+            }
             GuardCloneChecks clone = session.guardCloneChecks();
             if (clone != null && clone.isClone(interact.getEntityId(), now)) {
                 // The guard clone exists only on this client: judged here, never seen by the server, so the guard

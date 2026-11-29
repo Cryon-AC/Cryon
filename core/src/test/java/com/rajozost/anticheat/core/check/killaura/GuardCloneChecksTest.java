@@ -176,6 +176,21 @@ class GuardCloneChecksTest {
     }
 
     @Test
+    void staffTestCountsProofsWithTheCheckOffAndReportsNothing() {
+        GuardCloneChecks off = new GuardCloneChecks(CheckConfig::defaults, raised::add, null,
+                EntityWallChecks.Occluders.PACKETS_ONLY);
+        ctx.addTickListener(off);
+        off.spawned(ctx, CLONE, GUARD, GuardCloneChecks.Mode.BEHIND_GUARD, 0.5D, 128, 64 * 32, 16, -90F, 0F, writer);
+        off.markTest();
+        settle();
+        off.cloneAttacked(ctx, now);
+        off.cloneAttacked(ctx, now);
+        assertEquals(2, off.provenHidden());
+        assertEquals(0, off.failures());
+        assertTrue(raised.isEmpty());
+    }
+
+    @Test
     void behindAttackerHitFromBehindFails() {
         double[] at = new double[3];
         assertTrue(checks.place(ctx, GuardCloneChecks.Mode.BEHIND_ATTACKER, 0.5D, GUARD, at));

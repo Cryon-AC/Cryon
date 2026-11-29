@@ -140,7 +140,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
     /** Per target and probe: when it may be forced again (nanos). Main thread. */
     private final java.util.Map<String, Long> probeCooldown = new java.util.HashMap<>();
     static final long PROBE_COOLDOWN_SECONDS = 15L;
-    static final java.util.List<String> PROBES = java.util.Arrays.asList("autofish", "killaura", "velocity");
+    static final java.util.List<String> PROBES = java.util.Arrays.asList("autofish", "killaura", "lasthit", "velocity");
 
     /**
      * {@code /ac probe <player> <probe>}: forces one decoy probe on a suspect, also with its check off, and sends the
@@ -149,7 +149,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
     private void probe(CommandSender sender, Player target, Session session, String[] args) {
         String kind = args.length >= 3 ? args[2].toLowerCase(Locale.ROOT) : "";
         if (!PROBES.contains(kind)) {
-            sender.sendMessage(ChatColor.GRAY + "/ac probe <spiller> autofish|killaura|velocity: autofish [levels|silent|move|"
+            sender.sendMessage(ChatColor.GRAY + "/ac probe <spiller> autofish|killaura|lasthit|velocity: lasthit [sekunder] = falsk vagt foran dig + KillAuraL-klonen bag den (test alene, om auraen vælger klonen), autofish [levels|silent|move|"
                     + "dip|splash|particles|real|pulse [størrelse [ticks]]] = falsk bid (silent og move er usynlige, de andre er test; pulse uden størrelse prøver 0,01-0,12; silent = pulse 0,06 + lydløs splash), killaura = falsk spiller bag ryggen i 3 ticks, velocity = lille hop"
                     + " (synligt, ~0,2 blok)");
             return;
@@ -202,6 +202,22 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             if (problem == null) {
                 sender.sendMessage(ChatColor.GRAY + "[AC] KillAura-lokkemad vist for " + target.getName()
                         + " (resultat om 2 s).");
+            }
+        } else if (kind.equals("lasthit")) {
+            int seconds = GuardCloneService.TEST_SECONDS;
+            if (args.length >= 4) {
+                try {
+                    seconds = Integer.parseInt(args[3]);
+                } catch (NumberFormatException e) {
+                    seconds = -1;
+                }
+            }
+            problem = guardClones == null ? "ikke klar" : seconds < 1 || seconds > GuardCloneService.MAX_TEST_SECONDS
+                    ? "sekunder skal være 1-" + GuardCloneService.MAX_TEST_SECONDS
+                    : guardClones.test(target, sender, seconds);
+            if (problem == null) {
+                sender.sendMessage(ChatColor.GRAY + "[AC] Vagt-klon-test for " + target.getName() + ": falsk vagt 2,8"
+                        + " blokke foran, klonen bag den, i " + seconds + " s. Slå med auraen; resultatet kommer bagefter.");
             }
         } else {
             problem = velocityProbe == null ? "ikke klar" : velocityProbe.force(target, sender);

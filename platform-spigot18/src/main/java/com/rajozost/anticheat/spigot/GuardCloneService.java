@@ -33,6 +33,7 @@ import com.rajozost.anticheat.core.shield.MetadataSpoof;
 import com.rajozost.anticheat.core.shield.ShieldSettings;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -615,6 +616,173 @@ final class GuardCloneService implements Listener {
         ChannelHelper.runInEventLoop(c.session.user().getChannel(), () -> c.despawn(System.nanoTime()));
     }
 
+    // ---- staff test -------------------------------------------------------------------------------------------------
+
+    /** Ticks a test runs by default and at most. */
+    static final int TEST_SECONDS = 20;
+    static final int MAX_TEST_SECONDS = 120;
+
+    /**
+     * Main thread: {@code /ac probe <player> lasthit [seconds]}, for one person alone on a test server. Shows only
+     * {@code target} a fake guard 2.8 blocks in front (tab entry, realistic name, the target's skin, iron armor and
+     * sword, 20 health, strafing side to side) and the KillAuraL clone behind it, exactly as built for a real guard
+     * (fake identity, 19 health, name tag hidden). Hits on either never reach the server. After {@code seconds} both
+     * go and {@code staff} gets the result: which one the aura took, and whether the clone hits were proven hidden.
+     * Also with KillAuraL off; nothing is reported as a violation. Null when started, else why not.
+     */
+    String test(Player target, CommandSender staff, int seconds) {
+        Session session = sessions.get(target.getUniqueId());
+        if (session == null || session.user() == null || session.guardCloneChecks() == null) {
+            return "kun native 1.8-klienter kan testes";
+        }
+        if (target.isDead() || target.isInsideVehicle() || target.isSleeping()
+                || target.getGameMode() == org.bukkit.GameMode.SPECTATOR) {
+            return "spilleren er død, rider, sover eller er i spectator; prøv igen";
+        }
+        if (clones.containsKey(target.getUniqueId()) || session.guardClone() != null) {
+            return "spilleren har allerede en klon (kamp eller test i gang); prøv igen om lidt";
+        }
+        ConfigurationSection cfg = section();
+        ThreadLocalRandom r = ThreadLocalRandom.current();
+        Location at = target.getLocation();
+        double yawRad = Math.toRadians(at.getYaw());
+        double gx = at.getX() - Math.sin(yawRad) * 2.8D;
+        double gy = at.getY();
+        double gz = at.getZ() + Math.cos(yawRad) * 2.8D;
+        float guardYaw = (float) Math.toDegrees(Math.atan2(-(at.getX() - gx), at.getZ() - gz));
+        List<TextureProperty> skin = textures(target);
+        int guardId = nextEntityId();
+        String guardName = fakeName();
+        UserProfile guardProfile = new UserProfile(UUID.randomUUID(), guardName, skin);
+        int guardPing = r.nextInt(25, 90);
+        WrapperPlayServerPlayerInfo.PlayerData guardEntry = AuraBaitService.entry(guardProfile, guardPing);
+        String cloneName = fakeName();
+        while (cloneName.equals(guardName)) {
+            cloneName = fakeName();
+        }
+        UserProfile cloneProfile = new UserProfile(UUID.randomUUID(), cloneName, skin);
+        int clonePing = r.nextInt(25, 90);
+        WrapperPlayServerPlayerInfo.PlayerData cloneEntry = AuraBaitService.entry(cloneProfile, clonePing);
+        if (guardEntry == null || cloneEntry == null) {
+            return "kan ikke lave tab-linjer med denne PacketEvents";
+        }
+        Clone c = new Clone(this, session, target.getUniqueId(), guardProfile.getUUID(), guardId, nextEntityId(),
+                cloneProfile.getUUID(), cloneName, Identity.FAKE, cloneEntry);
+        c.testGuardId = guardId;
+        c.testGuardEntry = guardEntry;
+        if (cfg.getBoolean("hide-nametag", true)) {
+            team(c, target, guardName);
+        }
+        double depth = Math.max(0.05D, Math.min(2.0D, cfg.getDouble("depth", 0.5D)));
+        float offset = (float) Math.max(0.5D, cfg.getDouble("health-offset", 1.0D));
+        c.healthOffset = offset;
+        List<Equipment> gear = new ArrayList<>(5);
+        gear.add(new Equipment(EquipmentSlot.MAIN_HAND, item(new org.bukkit.inventory.ItemStack(
+                org.bukkit.Material.IRON_SWORD))));
+        gear.add(new Equipment(EquipmentSlot.BOOTS, item(new org.bukkit.inventory.ItemStack(
+                org.bukkit.Material.IRON_BOOTS))));
+        gear.add(new Equipment(EquipmentSlot.LEGGINGS, item(new org.bukkit.inventory.ItemStack(
+                org.bukkit.Material.IRON_LEGGINGS))));
+        gear.add(new Equipment(EquipmentSlot.CHEST_PLATE, item(new org.bukkit.inventory.ItemStack(
+                org.bukkit.Material.IRON_CHESTPLATE))));
+        gear.add(new Equipment(EquipmentSlot.HELMET, item(new org.bukkit.inventory.ItemStack(
+                org.bukkit.Material.IRON_HELMET))));
+        List<EntityData<?>> guardMeta = new ArrayList<>(3);
+        guardMeta.add(new EntityData<>(0, EntityDataTypes.BYTE, (byte) 0));
+        guardMeta.add(new EntityData<>(6, EntityDataTypes.FLOAT, 20.0F));
+        guardMeta.add(new EntityData<>(10, EntityDataTypes.BYTE, (byte) 0x7F));
+        float cloneHealth = cloneHealth(20.0F, offset);
+        List<EntityData<?>> cloneMeta = new ArrayList<>(3);
+        cloneMeta.add(new EntityData<>(0, EntityDataTypes.BYTE, (byte) 0));
+        cloneMeta.add(new EntityData<>(6, EntityDataTypes.FLOAT, cloneHealth));
+        cloneMeta.add(new EntityData<>(10, EntityDataTypes.BYTE, (byte) 0x7F));
+        session.setGuardClone(c);
+        final int fx = GuardCloneChecks.fixed(gx);
+        final int fy = GuardCloneChecks.fixed(gy);
+        final int fz = GuardCloneChecks.fixed(gz);
+        User user = session.user();
+        Object channel = user.getChannel();
+        ChannelHelper.runInEventLoop(channel, () -> {
+            long now = System.nanoTime();
+            user.sendPacketSilently(new WrapperPlayServerPlayerInfo(WrapperPlayServerPlayerInfo.Action.ADD_PLAYER,
+                    guardEntry));
+            user.sendPacketSilently(new WrapperPlayServerSpawnPlayer(guardId, guardProfile.getUUID(),
+                    new Vector3d(fx / 32.0D, fy / 32.0D, fz / 32.0D), guardYaw, 0.0F, guardMeta));
+            for (Equipment e : gear) {
+                user.sendPacketSilently(new WrapperPlayServerEntityEquipment(guardId, Collections.singletonList(e)));
+            }
+            user.sendPacketSilently(new WrapperPlayServerEntityHeadLook(guardId, guardYaw));
+            // The core tracks the fake guard like a real one: the clone is placed behind it and proven against it.
+            session.sink().serverSpawnPlayer(now, guardId, fx, fy, fz);
+            c.testSpawned = true;
+            c.spawn(GuardCloneChecks.Mode.BEHIND_GUARD, depth, guardYaw, 0.0F, cloneMeta, gear, cloneHealth);
+            if (c.spawned) {
+                c.checks.markTest();
+                c.testStartHits = c.checks.hits();
+                c.testStartProven = c.checks.provenHidden();
+                c.testStartOpen = c.checks.openHits();
+                c.spawnedAt = now;
+                c.testDepth = depth;
+            }
+        });
+        // Strafe 1.5 blocks side to side (AntiBots skip players that never move), then end and report.
+        final int ticks = Math.max(1, Math.min(MAX_TEST_SECONDS, seconds)) * 20;
+        final double sideX = Math.cos(yawRad);
+        final double sideZ = Math.sin(yawRad);
+        final String targetName = target.getName();
+        final int[] step = {0};
+        final int[] offsetFixed = {0, 0};
+        BukkitTask[] task = new BukkitTask[1];
+        task[0] = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
+            int i = ++step[0];
+            if (i > ticks || c.removed.get()) {
+                task[0].cancel();
+                ChannelHelper.runInEventLoop(channel, () -> {
+                    c.despawn(System.nanoTime());
+                    String report = c.testReport(targetName, ticks / 20, guardName, guardId, guardPing, clonePing,
+                            cloneHealth);
+                    onMainStatic(plugin, () -> {
+                        if (session.guardClone() == c) {
+                            session.setGuardClone(null);
+                        }
+                        for (String line : report.split("\n")) {
+                            staff.sendMessage(org.bukkit.ChatColor.GRAY + line);
+                        }
+                    });
+                });
+                return;
+            }
+            // 0.1 blocks per tick, turning every 15 ticks.
+            double s = ((i / 15) % 2 == 0 ? 1 : -1) * 0.1D;
+            double ox = (offsetFixed[0] / 32.0D) + sideX * s;
+            double oz = (offsetFixed[1] / 32.0D) + sideZ * s;
+            int nx = GuardCloneChecks.fixed(gx + ox) - fx;
+            int nz = GuardCloneChecks.fixed(gz + oz) - fz;
+            int dx = nx - offsetFixed[0];
+            int dz = nz - offsetFixed[1];
+            offsetFixed[0] = nx;
+            offsetFixed[1] = nz;
+            if (dx == 0 && dz == 0) {
+                return;
+            }
+            ChannelHelper.runInEventLoop(channel, () -> {
+                if (!c.testSpawned) {
+                    return;
+                }
+                user.sendPacketSilently(new WrapperPlayServerEntityRelativeMove(guardId, dx / 32.0D, 0.0D, dz / 32.0D,
+                        true));
+                session.sink().serverEntityRelativeMove(System.nanoTime(), guardId, dx, 0, dz, true);
+            });
+        }, 1L, 1L);
+        return null;
+    }
+
+    private static void onMainStatic(JavaPlugin plugin, Runnable r) {
+        if (plugin.isEnabled()) {
+            Bukkit.getScheduler().runTask(plugin, r);
+        }
+    }
+
     // ---- counters ---------------------------------------------------------------------------------------------------
 
     long shown() {
@@ -651,7 +819,20 @@ final class GuardCloneService implements Listener {
         volatile long lastHitOnGuard;
         long created;
         long hitsAtSpawn;
+        /** Staff test: the fake guard's entity id (-1 for a real guard), its tab entry, and results. */
+        int testGuardId = -1;
+        WrapperPlayServerPlayerInfo.PlayerData testGuardEntry;
         // Network thread only.
+        boolean testSpawned;
+        long testStartHits;
+        long testStartProven;
+        long testStartOpen;
+        long spawnedAt;
+        double testDepth;
+        long firstCloneHit = Long.MIN_VALUE;
+        long firstGuardHit = Long.MIN_VALUE;
+        int testGuardHits;
+        private long lastGuardHurt = Long.MIN_VALUE;
         private boolean spawned;
         private long lastHurtNanos = Long.MIN_VALUE;
 
@@ -720,6 +901,13 @@ final class GuardCloneService implements Listener {
         /** Network thread: destroy, team and tab entry; once. */
         void despawn(long now) {
             removed.set(true);
+            if (testSpawned) {
+                testSpawned = false;
+                user().sendPacketSilently(new WrapperPlayServerDestroyEntities(testGuardId));
+                user().sendPacketSilently(new WrapperPlayServerPlayerInfo(
+                        WrapperPlayServerPlayerInfo.Action.REMOVE_PLAYER, testGuardEntry));
+                session.sink().serverDestroyEntities(now, new int[]{testGuardId});
+            }
             if (!spawned) {
                 return;
             }
@@ -760,8 +948,62 @@ final class GuardCloneService implements Listener {
                     new Vector3d(fx / 32.0D, fy / 32.0D, fz / 32.0D), yaw, pitch, onGround));
         }
 
+        /** Network thread: the attacker hit the test's fake guard. */
+        void onTestGuardHit(long now) {
+            testGuardHits++;
+            if (firstGuardHit == Long.MIN_VALUE) {
+                firstGuardHit = now;
+            }
+            if (testSpawned && (lastGuardHurt == Long.MIN_VALUE || now - lastGuardHurt >= 500_000_000L)) {
+                lastGuardHurt = now;
+                user().sendPacketSilently(new WrapperPlayServerEntityStatus(testGuardId, 2));
+            }
+        }
+
+        /** Network thread: the staff test's result, in Danish, one line per row. */
+        String testReport(String target, int seconds, String guardName, int guardId, int guardPing, int clonePing,
+                          float cloneHealth) {
+            long hits = checks.hits() - testStartHits;
+            long proven = checks.provenHidden() - testStartProven;
+            long open = checks.openHits() - testStartOpen;
+            StringBuilder b = new StringBuilder();
+            b.append("[AC] Vagt-klon-test på ").append(target).append(" (").append(seconds).append(" s):\n");
+            if (spawnedAt == 0L) {
+                b.append(" Klonen kunne ikke placeres (stod du for tæt på attrappen?). Prøv igen.");
+                return b.toString();
+            }
+            b.append(String.format(" Klon %s: slået %d gange (%d bevist skjult bag attrappen, %d med åben linje, %d"
+                    + " ikke dømt)%s.\n", name, hits, proven, open, hits - proven - open,
+                    firstCloneHit == Long.MIN_VALUE ? "" : String.format(", første slag efter %d ticks",
+                            (firstCloneHit - spawnedAt) / 50_000_000L)));
+            b.append(String.format(" Attrap-vagt %s: slået %d gange%s.\n", guardName, testGuardHits,
+                    firstGuardHit == Long.MIN_VALUE ? "" : String.format(", første slag efter %d ticks",
+                            (firstGuardHit - spawnedAt) / 50_000_000L)));
+            if (hits > 0 && proven > 0) {
+                b.append(" RESULTAT: auraen valgte klonen og slog gennem vagten. Antibot er omgået, og KillAuraL"
+                        + " fanger den.\n");
+            } else if (hits > 0) {
+                b.append(" RESULTAT: auraen valgte klonen (antibot omgået), men slagene kunne ikke bevises skjult"
+                        + " (stå stille foran attrappen og prøv igen).\n");
+            } else if (testGuardHits > 0) {
+                b.append(" RESULTAT: auraen slog kun attrappen foran. Klonen blev filtreret fra, eller auraen"
+                        + " sorterer ikke efter liv (sæt priority/sort til health) eller bruger raytrace.\n");
+            } else {
+                b.append(" RESULTAT: auraen slog ingen af dem. Antibot filtrerede begge (eller friends/teams/"
+                        + "range). Sig hvilke antibot-indstillinger du har slået til.\n");
+            }
+            b.append(String.format(" Klonens egenskaber: entity-id %d (serverens egen tæller, attrap %d), UUID v%d,"
+                    + " i tab med ping %d (attrap %d), dit skin, jern-rustning og -sværd, liv %.1f (attrap 20),"
+                    + " navneskilt %s, %.2f blokke bag attrappen, på jorden.", entityId, guardId, uuid.version(),
+                    clonePing, guardPing, cloneHealth, team != null ? "skjult" : "synligt", testDepth));
+            return b.toString();
+        }
+
         /** Network thread: the attacker hit the clone. A hurt flash at most every 0.5 s, as the server would. */
         void onHit(long now) {
+            if (firstCloneHit == Long.MIN_VALUE) {
+                firstCloneHit = now;
+            }
             if (spawned && (lastHurtNanos == Long.MIN_VALUE || now - lastHurtNanos >= 500_000_000L)) {
                 lastHurtNanos = now;
                 user().sendPacketSilently(new WrapperPlayServerEntityStatus(entityId, 2));
