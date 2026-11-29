@@ -371,7 +371,11 @@ sits on the scaled centre line. The clone moves on every client tick of the atta
 look and ground flag; a teleport past 4 blocks), from what this client was told about the guard and the attacker's own
 reported position. A vanilla client's `getMouseOver` always picks the guard; an aura that picks from the entity list
 (lowest health, inside its FOV, not a friend) picks the clone. Hits on it never reach the server: the guard takes no
-damage from them, so the aura also stops killing guards while the clone stands.
+damage from them, so the aura also stops killing guards while the clone stands. A hit on the clone that is not proven
+hidden (it peeked out from behind the guard: interpolation, a fast strafe, a steep angle) is one a vanilla client can
+make: it is rewritten to the guard's entity id and goes to the server, so a legit player never loses a hit (the
+checks still do not see it, as their geometry would judge it against the guard's box). Behind-attacker mode always
+drops them.
 
 **Getting past AntiBots.** Spawned when the fight starts, not when the guard is low (AntiBots often want 20-100 ticks
 of age). Entity id taken from the server's own counter (`Entity.entityCount`), never handed to a real entity. Identity

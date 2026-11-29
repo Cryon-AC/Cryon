@@ -91,10 +91,13 @@ class GuardCloneChecksTest {
         settle();
     }
 
+    /** True if the hit was dropped (proven hidden), false if it goes to the guard. */
+    private boolean lastDropped;
+
     private void hit() {
         now += MS;
         assertTrue(checks.isClone(CLONE, now));
-        checks.cloneAttacked(ctx, now);
+        lastDropped = checks.cloneAttacked(ctx, now);
     }
 
     @Test
@@ -104,6 +107,7 @@ class GuardCloneChecksTest {
         hit();
         assertEquals(2, checks.judged());
         assertEquals(2, checks.failures());
+        assertTrue(lastDropped, "a proven hidden hit never reaches the server");
         assertEquals(CheckType.KILLAURA_L, raised.get(0).check);
         assertTrue(raised.get(0).detail.contains("hidden behind the guard"), raised.get(0).detail);
         assertFalse(raised.get(0).confirmed);
@@ -128,6 +132,7 @@ class GuardCloneChecksTest {
         hit();
         assertEquals(1, checks.judged());
         assertEquals(1, checks.openHits());
+        assertFalse(lastDropped, "a hit a vanilla client could make goes to the guard");
         assertEquals(0, checks.failures());
         assertTrue(raised.isEmpty());
     }

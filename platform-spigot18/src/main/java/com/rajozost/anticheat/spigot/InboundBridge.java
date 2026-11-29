@@ -215,8 +215,17 @@ final class InboundBridge implements PacketListener {
                 // takes no damage from an aura that targets it.
                 if (interact.getAction() == WrapperPlayClientInteractEntity.InteractAction.ATTACK) {
                     sink.clientHiddenAttack(now, interact.getEntityId());
-                    clone.cloneAttacked(session.context(), now);
+                    boolean drop = clone.cloneAttacked(session.context(), now);
                     GuardCloneService.Clone shown = session.guardClone();
+                    int guard = clone.guardId();
+                    if (!drop && guard >= 0 && shown != null && shown.testGuardId < 0) {
+                        // A vanilla client could have had the clone under its crosshair (it peeked out from behind
+                        // the guard): the hit goes to the guard, so a legit player never loses it. The checks still
+                        // never see it (their geometry would judge it against the guard's box).
+                        interact.setEntityId(guard);
+                        event.markForReEncode(true);
+                        return;
+                    }
                     if (shown != null) {
                         shown.onHit(now);
                     }

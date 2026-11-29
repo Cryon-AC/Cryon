@@ -313,23 +313,34 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
     // ---- hits -------------------------------------------------------------------------------------------------------
 
     /** This player attacked the clone ({@link #isClone} was true). */
-    public void cloneAttacked(PlayerContext player, long nanos) {
+    /**
+     * This player attacked the clone ({@link #isClone} was true). True if the hit must be dropped: proven hidden
+     * behind a player (no vanilla client sends it), behind-attacker mode, or no model. False if a vanilla client
+     * could have had the clone under its crosshair (an open line, or not judged): the platform then gives the hit to
+     * the guard, so a legit player who catches the clone peeking out never loses a hit.
+     */
+    public boolean cloneAttacked(PlayerContext player, long nanos) {
         hits++;
         hitsThisClone++;
         CheckSettings s = config.get().get(CheckType.KILLAURA_L);
-        if (!s.enabled && !test || model == null) {
-            return;
+        if (model == null) {
+            return true;
+        }
+        if (mode == Mode.BEHIND_ATTACKER) {
+            if (s.enabled || test) {
+                judgeBehindAttacker(player, test ? s.withEnabled(false) : s);
+            }
+            return true;
+        }
+        if (!s.enabled && !test) {
+            return false;
         }
         if (test) {
             s = s.withEnabled(false);
         }
-        if (mode == Mode.BEHIND_ATTACKER) {
-            judgeBehindAttacker(player, s);
-            return;
-        }
         SelfState self = player.self();
         if (!self.hasPosition()) {
-            return;
+            return false;
         }
         double[] eye = WallChecks.eyeBox(self);
         double[][] targets = cloneBoxes();
@@ -339,7 +350,7 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
             outcome = covers.hiddenBehind(player, cloneId, eye, targets, occluders, true);
         }
         if (outcome == PlayerCovers.SKIP || outcome == PlayerCovers.EYE_INSIDE) {
-            return;
+            return false;
         }
         judged++;
         if (outcome == PlayerCovers.PASS) {
@@ -347,11 +358,11 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
             if (!test) {
                 check.pass(s);
             }
-            return;
+            return false;
         }
         provenHidden++;
         if (test) {
-            return;
+            return true;
         }
         boolean wallToo = wallB != null && wallB.lastFailureNanos() != Long.MIN_VALUE
                 && Math.abs(nanos - wallB.lastFailureNanos()) <= 1_000_000_000L;
@@ -364,6 +375,7 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
         check.fail(player, s, sink, 1.0D, String.format("attacked a guard clone shown only to it, hidden behind %s"
                         + " on every line of sight (%s), %d clone hits", cover,
                 wallToo ? "WallB also failed within 1 s" : "WallB did not fail: Wall gap", hitsThisClone));
+        return true;
     }
 
     private void judgeBehindAttacker(PlayerContext player, CheckSettings s) {
