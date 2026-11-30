@@ -1269,6 +1269,10 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                             + " %d failed / %d flags (buffer %.2f)", velocity.jumpResets(), velocity.earlyJumps(),
                     velocity.failures(CheckType.VELOCITY_E), velocity.violations(CheckType.VELOCITY_E),
                     velocity.buffer(CheckType.VELOCITY_E)));
+            sender.sendMessage(ChatColor.GRAY + String.format(" VelocityF %d knockbacks judged exactly, %d cut beyond the"
+                            + " keys; %d failed / %d flags (buffer %.2f)", velocity.cutJudged(), velocity.cuts(),
+                    velocity.failures(CheckType.VELOCITY_F), velocity.violations(CheckType.VELOCITY_F),
+                    velocity.buffer(CheckType.VELOCITY_F)));
         }
         KnockbackDelayChecks knockbackDelay = session.knockbackDelayChecks();
         if (knockbackDelay != null) {

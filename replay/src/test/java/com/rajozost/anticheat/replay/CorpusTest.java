@@ -347,7 +347,8 @@ class CorpusTest {
             ctx.addAttackListener(velocity);
             ctx.addTickListener(velocity);
             ctx.addMotionListener(velocity);
-            ctx.addTickListener((p, nanos) -> velocity.drain(recorded(openAir, blocks)));
+            ctx.addItemUseListener(velocity);
+            ctx.addTickListener((p, nanos) -> velocity.drain(recorded(plainOpenAir, blocks)));
             ctx.addTickListener(clicker);
             ctx.addTickListener(criticals);
             ctx.addAttackListener(criticals);

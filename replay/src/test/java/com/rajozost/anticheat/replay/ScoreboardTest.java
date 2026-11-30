@@ -122,7 +122,6 @@ class ScoreboardTest {
         VelocityChecks velocity = new VelocityChecks(cfg, sink);
         AutoClickerChecks clicker = new AutoClickerChecks(cfg, sink);
         CriticalsChecks criticals = new CriticalsChecks(cfg, sink);
-        MotionView openAir = (a, b, c, d, e, f, acked) -> true;
         KeepSprintChecks keepSprint = new KeepSprintChecks(cfg, sink);
         NoSlowChecks noSlow = new NoSlowChecks(cfg, sink);
         MotionView plainOpenAir = new MotionView() {
@@ -184,7 +183,8 @@ class ScoreboardTest {
             ctx.addAttackListener(velocity);
             ctx.addTickListener(velocity);
             ctx.addMotionListener(velocity);
-            ctx.addTickListener((p, nanos) -> velocity.drain(openAir));
+            ctx.addItemUseListener(velocity);
+            ctx.addTickListener((p, nanos) -> velocity.drain(plainOpenAir));
             ctx.addTickListener(clicker);
             ctx.addTickListener(criticals);
             ctx.addAttackListener(criticals);

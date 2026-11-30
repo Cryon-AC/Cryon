@@ -1,4 +1,4 @@
-# Velocity (anti-knockback): VelocityA, VelocityB, VelocityC, VelocityD, VelocityE
+# Velocity (anti-knockback): VelocityA, VelocityB, VelocityC, VelocityD, VelocityE, VelocityF
 
 Code: `core/.../check/velocity/VelocityChecks`, platform half in `platform-spigot18/.../BukkitMotionView` (judged on the
 main thread from `WallService`). Client facts: `docs/reference/client-1.8.9.md` V1-V8.
@@ -165,6 +165,66 @@ close (most resets by hand: 7 of 48, with 7 early). No legit trace from a player
 yet. A module that sometimes jumps 1-3 ticks early on purpose, or resets fewer than 18 of 50, passes. Wanted:
 `velocity-legit-jumpreset` (a good PvP player jump-resetting on purpose for 2 minutes) and Raven/Slinky/Vape
 JumpReset modules.
+
+## VelocityF: closet anti-knockback behind an input no key gives (2026-11-30)
+
+VelocityB accepts one input of **any** length from 0 up to the strongest key (0.13 on the ground, 0.026 in the air).
+A real 1.8.9 input has only a few lengths (`Entity.moveFlying`, client float arithmetic):
+
+| Factor | Values |
+|---|---|
+| Keys | x0.98 (`onLivingUpdate`); straight or diagonal (a diagonal is normalised, a straight key is not: 0.98 vs 1.0 of the friction) |
+| Sneak (`MovementInputFromOptions`) | x0.3, only if the player may sneak in the tick |
+| Item in use (`EntityPlayerSP`: block hit, eating, bow) | x0.2, only while a `C08` use may still be active (as PredictionChecks) |
+| Ground friction | movement speed attribute (`ClientSpeed`: walk, sprint, Speed, plugin walk speeds) x 0.16277136 / (0.6 x 0.91)^3; the sprint modifier only with forward held and no sneak/item (sprinting stops without it) |
+| Air | 0.02 or 0.026 (`jumpMovementFactor`) |
+
+So a cut of a few percent no longer passes as "half a W": a player facing the attacker who releases the keys (or a
+module that releases them) moves exactly the knockback, and 95 % of it fits no key. A jump reset changes nothing:
+the jump's 0.42 and sprint boost are exact, sprinting needs forward held, so a cut inside a jump reset is judged the
+same way (that case VelocityB already caught in the simulator: forward held leaves no room).
+
+- **Per knockback**: the same ticks, sweeps and clear axes as VelocityB, judged with only these lengths. Only when
+  every tick the knockback may have arrived in started in the air or on a plain floor (`MotionView.plainFloor`: not
+  ice, packed ice or slime) and the speed attribute is certain. The server's own `S12` values are used, so custom
+  knockback (practice servers, KB plugins) needs nothing: the packet is read at MONITOR after every plugin changed it.
+- **Over many knockbacks**: one cut fails nothing. Among the last 20 judged knockbacks, 5+ cut ones fail at each cut
+  (weight 1 + cut/0.2, threshold 2.5), every exact one takes `decay` (0.1) off. The window counts knockbacks, not
+  fights, so it fills across many short FFA/teams fights as well as one duel.
+- O(1) per tick; the input lengths are computed into fixed arrays only in ticks a knockback may have arrived in.
+
+**Why a window and not per knockback.** Real traces hold a few ground knockbacks whose move needs an input length no
+key gives although the whole knockback was taken (share 1.000, `echoplayer-...-clean` twice 16 ticks apart,
+PeterPleb's backtrack trace once during a block hit). Unexplained so far (no blocks in those traces). Judged per
+knockback they would have failed; in the window they never reach 5 of 20.
+
+**Measured** (simulator, `VelocityChecksTest`, the player facing the attacker so the knockback lies along a key):
+
+| Cheat (60 s, ~106 knockbacks) | VelocityB before (failed / confirmed) | VelocityF |
+|---|---|---|
+| no keys in the knockback tick, 98 % | 2 / 0 | 42 / 40 |
+| no keys, 95 % | 51 / 49 | 51 / 49 |
+| jump reset (W + sprint jump), 95-98 % | 96 / 94 | 92 / 90 |
+| FFA, up to 3 knockbacks per tick, no keys, 95 % | 49 / 47 | 53 / 51 |
+
+What it still misses: a cut that happens to equal an air input (95 % of a 0.392 knockback is 0.0196, an air walk
+key) is indistinguishable in one tick, so in the air a 95 % cut is caught only part of the time.
+
+Legit: simulator 0 failures (4 networks x 30 seeds, jump resets and released keys 20 seeds each, FFA bursts 60
+seeds); `CorpusTest` 0 on every legit trace; all 169 traces in `/mnt/project-files/traces` (as open air on plain
+floors, stricter than the plugin): only the velocity cheat traces, KnockbackDelay cheat traces and two offline
+artefacts: `(LEGITCPS)034_Charli` (the player against a wall at z = -88.7 the trace has no blocks for; the plugin
+judges x alone there) and two `mc-test-prediction` AutoRespawnA traces (0 with their recorded blocks).
+
+## Many attackers (FFA, teams, 2026-11-30)
+
+Several `S12` in one tick (attackers, rods, arrows) are kept in order; the client applies all of them in one frame and
+the last one moves it, which VelocityA/B/F already judge (an earlier one that did not match is dropped). Up to
+2026-11-30 only 8 velocities in flight were kept: with 3+ attackers on a high ping the oldest was dropped although
+the client still applied it, and VelocityC then followed a knockback it did not know (simulator: `moved 0.906 in the
+air where 0.147 follows`). Now 16 are kept, and a dropped one makes the ticks it may arrive in unjudged, like an
+explosion. `severalAttackersInOneTickNeverFail`: up to 3 (8 at 150 ms + 250 ms jitter) knockbacks per server tick,
+60 seeds x 3 key modes x 3 networks, 0 failures.
 
 ## Buffer
 

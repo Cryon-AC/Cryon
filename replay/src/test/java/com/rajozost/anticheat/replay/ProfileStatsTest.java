@@ -69,6 +69,7 @@ class ProfileStatsTest {
             ctx.addAttackListener(velocity);
             ctx.addTickListener(velocity);
             ctx.addMotionListener(velocity);
+            ctx.addItemUseListener(velocity);
             ctx.addTickListener((p, nanos) -> velocity.drain(openAir));
             reader.replay(ctx);
         }

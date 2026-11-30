@@ -186,6 +186,13 @@ public final class CheckConfig {
     public static final CheckSettings VELOCITY_E_SETTINGS = new CheckSettings(true, true, 2.5D, 0.1D, 0.0D);
 
     /**
+     * VelocityF fails a cut knockback only while 5 of the last 20 judged were cut; each one taken exactly takes decay
+     * off. Margin is the blocks of unexplained input still accepted per knockback: 0 (the 0.002 float slack is in the
+     * check). See {@code docs/checks/velocity.md}.
+     */
+    public static final CheckSettings VELOCITY_F_SETTINGS = new CheckSettings(true, true, 2.5D, 0.1D, 0.0D);
+
+    /**
      * SpeedA and SpeedB judge every calm client tick: decay is per passed tick, margin is the blocks beyond the vanilla
      * input (A) or off the key directions (B) that still pass. See {@code docs/checks/speed.md}.
      */
@@ -381,6 +388,8 @@ public final class CheckConfig {
                 return KNOCKBACK_DISPLACE_C_SETTINGS;
             case VELOCITY_E:
                 return VELOCITY_E_SETTINGS;
+            case VELOCITY_F:
+                return VELOCITY_F_SETTINGS;
             case FASTBREAK_A:
                 return FASTBREAK_A_SETTINGS;
             case SPEED_A:

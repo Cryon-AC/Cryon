@@ -510,6 +510,21 @@ checks:
     mitigate: false
     ban-vl: 0
     ban-weight: 0
+  # VelocityF: closet anti-knockback (95-98 %). VelocityB accepts any input up to the strongest key (0.13 blocks), so a
+  # small cut passes as "half a W", also during a jump reset. 1.8.9 input has only a few lengths (walk, sprint, sneak,
+  # item in use, straight or diagonal), so each knockback in the air or on a plain floor (not ice or slime) is judged
+  # again with only those, using the S12 values the server sent (custom knockback works as is). A human whose keys
+  # explain every knockback is never cut; when 5 of the last 20 judged knockbacks were cut, each cut fails (weight
+  # 1 + cut / 0.2), every exact one takes `decay` off. `margin`: blocks of unexplained input accepted. New: alerts only.
+  VelocityF:  # took a little less knockback again and again
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.1
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
   # AutoClicker checks count left clicks per client tick (digging and placing swings excluded), so lag never changes
   # the rate. AutoClickerA averages the last 5 s once per second: `margin` is the allowed clicks per second, a failed
   # second adds 1-2 to the buffer, a passed second removes `decay`. See docs/checks/autoclicker.md.

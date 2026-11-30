@@ -85,6 +85,11 @@ public enum CheckType {
      * (a jump-reset module answering the packet).
      */
     VELOCITY_E("Velocity", "E", "jump reset exactly on every knockback (jump-reset module)"),
+    /**
+     * Knockbacks cut by less than an input could add, hidden behind an input length no key gives ("half a W"), again
+     * and again: closet anti-knockback that VelocityB's bound lets pass, also inside a jump reset.
+     */
+    VELOCITY_F("Velocity", "F", "took a little less knockback again and again (input no key gives)"),
     /** Left clicks averaged over 5 s of client ticks above the configured rate. */
     AUTOCLICKER_A("AutoClicker", "A", "clicks faster than the allowed rate"),
     AUTOCLICKER_B("AutoClicker", "B", "clicks spaced by a program: slow gaps never come in pairs"),

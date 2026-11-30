@@ -180,6 +180,7 @@ public final class BanRules {
             case KILLAURA_K:
             case AUTOFISH_B:
             case VELOCITY_E:
+            case VELOCITY_F:
             case HORSEJUMP_A:
             case AUTORESPAWN_A:
             case CRASHER_A:

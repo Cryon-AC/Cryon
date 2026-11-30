@@ -24,14 +24,33 @@ class VelocityChecksTest {
 
     private static final long MS = 1_000_000L;
     private static final double GROUND = 64.0D;
-    private static final MotionView OPEN_AIR = (a, b, c, d, e, f, acked) -> true;
+    /** Open air over a plain floor (default slipperiness). */
+    private static final MotionView OPEN_AIR = new MotionView() {
+        @Override
+        public boolean clear(double a, double b, double c, double d, double e, double f, long acked) {
+            return true;
+        }
+
+        @Override
+        public boolean plainFloor(double x, double y, double z, long acked) {
+            return true;
+        }
+    };
+    /** What the client does in the tick it applies a knockback. */
+    static final int KEYS_RANDOM = 0;
+    /** Jump reset: forward held, sprinting, a jump when on the ground. */
+    static final int KEYS_JUMP_RESET = 1;
+    /** No keys: a cut hides best behind an input the client did not make. */
+    static final int KEYS_NONE = 2;
 
     static final class Result {
         long judged;
         long failedA;
         long failedB;
+        long failedF;
         int confirmedA;
         int confirmedB;
+        int confirmedF;
         int hits;
         final List<String> details = new ArrayList<>();
     }
@@ -59,12 +78,25 @@ class VelocityChecksTest {
      * @param vertical   share of the vertical knockback the client keeps
      */
     static Result simulate(long seed, int seconds, double horizontal, double vertical, int downMs, int jitterMs) {
+        return simulate(seed, seconds, horizontal, vertical, downMs, jitterMs, KEYS_RANDOM, 1);
+    }
+
+    static Result simulate(long seed, int seconds, double horizontal, double vertical, int downMs, int jitterMs,
+                           int kbKeys) {
+        return simulate(seed, seconds, horizontal, vertical, downMs, jitterMs, kbKeys, 1);
+    }
+
+    /** @param maxBurst most knockbacks in one server tick (FFA: several attackers, rods, arrows at once) */
+    static Result simulate(long seed, int seconds, double horizontal, double vertical, int downMs, int jitterMs,
+                           int kbKeys, int maxBurst) {
         Random rnd = new Random(seed);
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
         Result r = new Result();
         VelocityChecks checks = new VelocityChecks(CheckConfig::defaults, v -> {
             if (v.check == CheckType.VELOCITY_A) {
                 r.failedA++;
+            } else if (v.check == CheckType.VELOCITY_F) {
+                r.failedF++;
             } else {
                 r.failedB++;
             }
@@ -91,7 +123,8 @@ class VelocityChecksTest {
         for (long t = MS; t < end; t += 50 * MS) {
             List<double[]> packets = new ArrayList<>();
             packets.add(new double[]{0, txId[0]--});
-            if (rnd.nextInt(12) == 0) {
+            int burst = rnd.nextInt(12) == 0 ? 1 + rnd.nextInt(maxBurst) : 0;
+            for (int b = 0; b < burst; b++) {
                 double yaw = rnd.nextDouble() * Math.PI * 2;
                 double strength = 0.4D + (rnd.nextBoolean() ? 0.5D : 0.0D);
                 int vx = (int) (-StrictMath.sin(yaw) * strength * 8000);
@@ -138,6 +171,8 @@ class VelocityChecksTest {
         boolean sneaking = false;
         for (long ct = 17 * MS; ct < end; ct += 50 * MS) {
             List<Runnable> out = new ArrayList<>();
+            boolean kbTick = false;
+            float kbYaw = 0;
             while (next < downlink.size() && downlink.get(next)[0] <= ct) {
                 double[] p = downlink.get(next++);
                 if (p[1] == 0) {
@@ -146,6 +181,8 @@ class VelocityChecksTest {
                 } else {
                     // handleEntityVelocity, then whatever the cheat keeps.
                     r.hits++;
+                    kbTick = true;
+                    kbYaw = (float) (Math.toDegrees(Math.atan2(-p[2], p[4])) + 180.0D);
                     mx = p[2] / 8000.0D * horizontal;
                     my = p[3] / 8000.0D * vertical;
                     mz = p[4] / 8000.0D * horizontal;
@@ -153,6 +190,10 @@ class VelocityChecksTest {
             }
             // ---- one tick (EntityLivingBase.onLivingUpdate, simplified to flat open ground) ----
             yaw += (float) (rnd.nextGaussian() * 20);
+            if (kbTick && kbKeys != KEYS_RANDOM) {
+                // Facing the attacker: the knockback points backwards, along a key direction (within a few degrees).
+                yaw = kbYaw + (float) (rnd.nextGaussian() * 4);
+            }
             if (rnd.nextInt(20) == 0) {
                 sneaking = !sneaking;
                 int action = sneaking ? PlayerContext.ACTION_START_SNEAKING : PlayerContext.ACTION_STOP_SNEAKING;
@@ -161,7 +202,22 @@ class VelocityChecksTest {
             int forward = rnd.nextInt(3) - 1;
             int strafe = rnd.nextInt(3) - 1;
             sprinting = forward == 1 && !sneaking && rnd.nextInt(4) != 0;
-            int attacks = rnd.nextInt(6) == 0 ? 1 + rnd.nextInt(2) : 0;
+            boolean forceJump = false;
+            if (kbTick && kbKeys == KEYS_JUMP_RESET) {
+                forward = 1;
+                strafe = 0;
+                if (sneaking) {
+                    sneaking = false;
+                    out.add(() -> ctx.clientEntityAction(0, PlayerContext.ACTION_STOP_SNEAKING));
+                }
+                sprinting = true;
+                forceJump = true;
+            } else if (kbTick && kbKeys == KEYS_NONE) {
+                forward = 0;
+                strafe = 0;
+                sprinting = false;
+            }
+            int attacks = kbTick && kbKeys != KEYS_RANDOM ? 0 : rnd.nextInt(6) == 0 ? 1 + rnd.nextInt(2) : 0;
             for (int a = 0; a < attacks; a++) {
                 out.add(() -> ctx.clientSwing(0));
                 out.add(() -> ctx.clientAttack(0, 99));
@@ -183,7 +239,7 @@ class VelocityChecksTest {
             float f = yaw * (float) Math.PI / 180.0F;
             double sin = VanillaMath.sin(f);
             double cos = VanillaMath.cos(f);
-            if (onGround && rnd.nextInt(8) == 0) {
+            if (onGround && (forceJump || (!(kbTick && kbKeys == KEYS_NONE) && rnd.nextInt(8) == 0))) {
                 my = 0.42F;
                 if (sprinting) {
                     mx -= sin * 0.2F;
@@ -243,6 +299,7 @@ class VelocityChecksTest {
         r.judged = checks.judged();
         r.confirmedA = checks.violations(CheckType.VELOCITY_A);
         r.confirmedB = checks.violations(CheckType.VELOCITY_B);
+        r.confirmedF = checks.violations(CheckType.VELOCITY_F);
         return r;
     }
 
@@ -253,7 +310,7 @@ class VelocityChecksTest {
             for (long seed = 1; seed <= 30; seed++) {
                 Result r = simulate(seed, 120, 1.0D, 1.0D, n[0], n[1]);
                 assertTrue(r.judged > 100, "too few velocities judged: " + r.judged);
-                assertEquals(0, r.failedA + r.failedB, "net " + n[0] + "+" + n[1] + " seed " + seed + ": "
+                assertEquals(0, r.failedA + r.failedB + r.failedF, "net " + n[0] + "+" + n[1] + " seed " + seed + ": "
                         + r.details);
             }
         }
@@ -275,5 +332,66 @@ class VelocityChecksTest {
                 assertTrue(r.confirmedA > 0, "vertical " + c[1] + " not confirmed");
             }
         }
+    }
+
+    /**
+     * Closet anti-knockback: a few percent cut, hidden in a jump reset or behind keys the client did not press, facing
+     * the attacker (the knockback along a key direction). VelocityB accepts any input length up to 0.13, so a cut
+     * passes as "half a W"; VelocityF knows the lengths the keys give.
+     */
+    @Test
+    void closetCutsAreConfirmed() {
+        double[] kept = {0.98D, 0.95D, 0.9D, 0.85D};
+        int[] modes = {KEYS_JUMP_RESET, KEYS_NONE};
+        for (int mode : modes) {
+            for (double h : kept) {
+                Result r = simulate(5, 60, h, 1.0D, 40, 30, mode);
+                System.out.printf("%s horizontal %.0f%%: %d hits, VelocityB %d failed / %d confirmed, VelocityF %d "
+                                + "failed / %d confirmed%n", mode == KEYS_JUMP_RESET ? "jump reset" : "no keys", h * 100,
+                        r.hits, r.failedB, r.confirmedB, r.failedF, r.confirmedF);
+                assertTrue(r.confirmedB + r.confirmedF > 0, "mode " + mode + " horizontal " + h + " not confirmed");
+                if (mode == KEYS_NONE) {
+                    assertTrue(r.confirmedF > 0, "VelocityF: horizontal " + h + " not confirmed");
+                }
+            }
+        }
+    }
+
+    @Test
+    void legitimateJumpResetsAndReleasedKeysNeverFail() {
+        int[] modes = {KEYS_JUMP_RESET, KEYS_NONE};
+        for (int mode : modes) {
+            for (long seed = 1; seed <= 20; seed++) {
+                Result r = simulate(seed, 120, 1.0D, 1.0D, 60, 80, mode);
+                assertEquals(0, r.failedA + r.failedB + r.failedF, "mode " + mode + " seed " + seed + ": " + r.details);
+            }
+        }
+    }
+
+    /**
+     * FFA and teams: up to three knockbacks from different attackers in one server tick (each followed by a
+     * transaction), so the client applies them in the same frame and only the last one moves it.
+     */
+    @Test
+    void severalAttackersInOneTickNeverFail() {
+        int[][] networks = {{10, 0}, {60, 80}, {150, 250}};
+        for (int[] n : networks) {
+            for (long seed = 1; seed <= 20; seed++) {
+                for (int mode = KEYS_RANDOM; mode <= KEYS_NONE; mode++) {
+                    // Up to 8 at once on the worst line: more velocities in flight than the check keeps.
+                    Result r = simulate(seed, 120, 1.0D, 1.0D, n[0], n[1], mode, n[0] >= 150 ? 8 : 3);
+                    assertEquals(0, r.failedA + r.failedB + r.failedF, "net " + n[0] + "+" + n[1] + " mode " + mode
+                            + " seed " + seed + ": " + r.details);
+                }
+            }
+        }
+    }
+
+    @Test
+    void closetCutsAreConfirmedInFfa() {
+        Result r = simulate(7, 60, 0.95D, 1.0D, 40, 30, KEYS_NONE, 3);
+        System.out.printf("FFA no keys horizontal 95%%: %d hits, VelocityB %d / %d, VelocityF %d / %d%n", r.hits,
+                r.failedB, r.confirmedB, r.failedF, r.confirmedF);
+        assertTrue(r.confirmedB + r.confirmedF > 0);
     }
 }

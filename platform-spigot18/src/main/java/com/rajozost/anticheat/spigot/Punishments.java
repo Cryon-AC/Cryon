@@ -104,6 +104,7 @@ public final class Punishments {
             case TICKBASE_A:
             case VELOCITY_D:
             case VELOCITY_E:
+            case VELOCITY_F:
             case CRASHER_A:
             case CRASHER_B:
             case CRASHER_C:
