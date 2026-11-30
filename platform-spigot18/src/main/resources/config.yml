@@ -253,6 +253,24 @@ checks:
     mitigate: true
     ban-vl: 0
     ban-weight: 0
+  AimF:  # at most 1 of 30 slow approaches crossed through the target (aim assist; legit: 2+)
+    enabled: true
+    alerts: true
+    threshold: 3.5
+    decay: 0.02
+    margin: 0.0
+    mitigate: true
+    ban-vl: 0
+    ban-weight: 0
+  AimG:  # mouse step (sensitivity) in fights differs from the one outside them; margin: share of the step
+    enabled: true
+    alerts: true
+    threshold: 3.5
+    decay: 0.02
+    margin: 0.0
+    mitigate: true
+    ban-vl: 0
+    ban-weight: 0
   # Wall checks (see docs/checks/wall.md) judge every attack they can.
   WallA:  # attack through a solid wall: every line of sight to the target crosses full blocks (glass and leaves too)
     enabled: true

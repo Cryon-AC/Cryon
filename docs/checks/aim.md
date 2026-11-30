@@ -1,4 +1,4 @@
-# AimA, AimB, AimC, AimD, AimE (aim heuristics)
+# AimA-AimG (aim heuristics and AimAssist)
 
 Heuristics on combat rotations of the kind other anticheats run in their "aim" checks (Vulcan, Karhu, Grim's aim
 processor; ideas only, our own code). A rotation is judged while the player attacked within the last 20 ticks; ticks
@@ -37,3 +37,62 @@ None in the traces. Risks: cinematic camera / OptiFine zoom smoothing turns towa
 a player strafing in a perfect circle around a still target (AimC). Both need the exact float pattern 4 ticks in a
 row. Wanted: Slinky KillAura smooth (S5/S6), AimAssist from other clients against a moving target, and a legit
 trace with cinematic camera in combat.
+
+## AimF: crosshair that never crosses through the target (2026-11-30)
+
+A hand that moves the crosshair towards a player's centre now and then carries on through it and leaves the hitbox
+through the far edge; an aim assist pulls towards the centre while the crosshair is near the player, so it slides in
+and stays. Code: `OvershootCheck`; unit tests `AimAssistTest`.
+
+**Approach.** In combat (an attack within 20 ticks), the attacked player 1-6 blocks away (client view, first branch),
+the yaw at least 4 degrees off the centre of the player (at close range that is still inside the hitbox). It ends
+within 11 ticks when the yaw is within the hitbox (`atan(0.4 / distance)` of the centre) or has crossed the centre.
+Only slow ends are judged: the yaw turned less than half a hitbox half-width in that tick (a fast flick crosses for
+anyone). It **crosses through** if, in that tick or the 7 after it, the yaw lies more than a hitbox half-width past
+the centre on the other side. A server rotation, another target, riding, spectator or an unknown look drops it.
+
+**Rule.** Of the last 30 judged approaches, at most 1 crosses through: failure (the window starts over). Otherwise
+each approach passes. Buffer as AimA-E (a failure weighs 2, threshold 3.5): the second failed window is confirmed.
+
+| Trace (2026-11-30, `AimRun` harness over `/mnt/project-files/traces` + corpus) | Crossed through, % of slow approaches | Least in any 30 | AimF |
+|---|---|---|---|
+| 15 `legit-*` traces with fights (alfa, delta002, Charli, Bravo1, ping 15-340 ms, loss) | 19-49 % | 2 | 0 failures |
+| `aimassist-vape-adaptive-closest` (speed 10, Closest) | 3 % | 0 | 1 failure |
+| `killaura-vape-angle25-aimassist` | 3 % | 0 | 1 failure |
+
+Tried and dropped: counting only approaches that start outside the hitbox leaves 2-4 approaches per Vape trace, too
+few to judge; the signal is the crosshair resting off-centre inside the hitbox and never drifting out the far side.
+
+**Unlabelled traces that fail.** 16 traces not named `legit` fail once: mostly alfa's Drip traces
+(`velocity-drip-*`, `lagrange-drip-*`, `backtrack-drip-*`, `(test*)` of 2026-10-22) plus a few Vape KeepSprint/Hitbox
+traces. The owner played many tests with AimAssist on; which ones is not recorded. These are **not** counted as legit
+until confirmed. Wanted: the same player with and without AimAssist (list AA1-AA8 in
+`/mnt/project-files/traces/AIMASSIST-TRACES.md`).
+
+## AimG: sensitivity only changes in fights (2026-11-30)
+
+`RotationCheck` (KillAuraD) learns the mouse step from calm pitch changes (no attack within 20 ticks). AimG learns a
+second step from the pitch changes near fights (an attack within 20 ticks) with the same estimator (`MouseStep`) and
+compares the two each time the fight's step is fitted: equal within the pitch rounding (3e-4 degrees, plus `margin`
+times the step) passes, anything else fails. A mouse keeps its sensitivity in a fight; an aim assist that rounds its
+turns to a mouse step of another sensitivity ("GCD fix" with a fixed or wrong sensitivity) moves the fight's step and
+only there. A change of the calm step (the player changed sensitivity) restarts the fight's estimate.
+
+**Measured.** 7,096 comparisons in 199 traces: **0 failures**. Every trace's fight step equals its calm step.
+Vape AimAssist cannot be judged here: its traces hold no calm rotations, and its turns are whole steps of the
+player's own sensitivity (it adds whole mouse counts), so AimG is aimed at clients that round to a fixed
+sensitivity. An assist whose turns are not whole steps at all is KillAuraD.
+
+## AimAssist ideas tested 2026-11-30, not built
+
+Measured on the same traces with `RotationDumpTest` dumps (combat = an attack within 10 ticks):
+
+- **Pitch held still while the yaw moves** (assists that only pull horizontally): Vape 1.2-1.5 % of combat yaw turns,
+  legit 1.4-33 %. No separation.
+- **Small turns towards the centre** (1-2 mouse steps while near the target): towards the centre 56-64 % for Vape,
+  42-67 % for legit. No separation.
+- **Share of tiny turns** (1-2 mouse steps of all combat turns): Vape 10-19 %, legit 3-12 % (alfa at low sensitivity
+  12 %). Promising only against the player's own calm baseline; needs traces with calm play and AimAssist from one
+  player.
+- **Sensitivity from the GCD in combat vs outside** for Vape: identical (it adds whole mouse counts). Built as AimG
+  for other clients.

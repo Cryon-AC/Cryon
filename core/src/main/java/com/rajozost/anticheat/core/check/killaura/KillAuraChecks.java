@@ -88,6 +88,7 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     private final SnapCheck snap = new SnapCheck();
     private final TriggerCheck trigger = new TriggerCheck();
     private final AimHeuristics aim = new AimHeuristics();
+    private final OvershootCheck overshoot = new OvershootCheck();
     private final SilentAimCheck silent = new SilentAimCheck();
     private final CameraWatch camera;
 
@@ -143,6 +144,7 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     @Override
     public void onAttack(PlayerContext player, AttackResult a) {
         aim.onAttack(a.targetId);
+        overshoot.onAttack(a.targetId);
         if (count == MAX_TICK_ATTACKS) {
             return;
         }
@@ -309,6 +311,7 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         snap.onTick(player, cfg, count > 0, unknown, forced, sink);
         trigger.onTick(player, cfg, unknown || spectator, forced, sink);
         aim.onTick(player, cfg, count > 0, unknown, forced, sink);
+        overshoot.onTick(player, cfg.get(CheckType.AIM_F), count > 0, unknown, forced, sink);
         silent.onTick(player, cfg, count > 0 ? targets[0] : -1, unknown, forced, sink);
         count = 0;
     }
@@ -442,6 +445,10 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
             case AIM_D:
             case AIM_E:
                 return aim.check(type);
+            case AIM_F:
+                return overshoot.check();
+            case AIM_G:
+                return rotation.shiftCheck();
             default:
                 throw new IllegalArgumentException(type.id() + " is not judged by KillAuraChecks");
         }
@@ -501,6 +508,10 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
             case AIM_D:
             case AIM_E:
                 return aim.judged();
+            case AIM_F:
+                return overshoot.judged();
+            case AIM_G:
+                return rotation.judgedShifts();
             default:
                 throw new IllegalArgumentException(type.id() + " is not judged by KillAuraChecks");
         }

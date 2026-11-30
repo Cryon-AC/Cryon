@@ -321,7 +321,11 @@ public enum CheckType {
     /** Aim heuristic: 6 of 20 combat yaw turns are the exact same float. */
     AIM_D("Aim", "D", "repeated identical aim turns"),
     /** Aim heuristic: pitch aims at the same height on the target at changing distances, 3 times in 200 ticks. */
-    AIM_E("Aim", "E", "aim locked to one height on the target");
+    AIM_E("Aim", "E", "aim locked to one height on the target"),
+    /** AimAssist: of 30 slow approaches towards the attacked player, at most 1 crosses through it (legit: 2+). */
+    AIM_F("Aim", "F", "crosshair settled on targets without crossing through them (aim assist)"),
+    /** AimAssist: the mouse step (sensitivity) of pitch changes near fights differs from the one outside them. */
+    AIM_G("Aim", "G", "mouse sensitivity changed only during fights (aim assist)");
 
     private final String family;
     private final String letter;

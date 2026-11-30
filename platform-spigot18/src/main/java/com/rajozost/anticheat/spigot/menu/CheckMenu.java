@@ -1540,6 +1540,8 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.AIM_C, "Yaw fulgte målets vinkel inden for 0,05 grader 4 ticks i træk.");
         CHECK_TEXT.put(CheckType.AIM_D, "6 af de sidste 20 kamp-drej var præcis det samme tal.");
         CHECK_TEXT.put(CheckType.AIM_E, "Pitch sigtede på samme højde på målet ved skiftende afstand, 3 gange på 10 s.");
+        CHECK_TEXT.put(CheckType.AIM_F, "Sigtet gled ind på målet og gik næsten aldrig igennem det (højst 1 af 30); mennesker skyder over (AimAssist).");
+        CHECK_TEXT.put(CheckType.AIM_G, "Musens sensitivity i kamp var en anden end uden for kamp (AimAssist med egen GCD).");
         CHECK_TEXT.put(CheckType.BADPACKETS_I, "Slap et item (C07), den ikke brugte (falsk unblock, NoSlow-spam).");
         CHECK_TEXT.put(CheckType.AUTORESPAWN_A, "Respawn under 20 ticks efter døden: knapperne på dødsskærmen virker først efter 20 ticks (AutoRespawn).");
         CHECK_TEXT.put(CheckType.HORSEJUMP_A, "Hestehop med mere kraft end de ticks, mellemrum var holdt nede (fuld hop på et tryk).");
