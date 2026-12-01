@@ -1,35 +1,49 @@
 package com.rajozost.anticheat.core.shield;
 
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import java.nio.ByteBuffer;
+import java.security.GeneralSecurityException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
 /**
- * The names one viewer sees other players under: {@code Player} plus six random characters, assigned on first use
- * per target UUID and stable for the viewer's session (a target who leaves and rejoins keeps its pseudonym). Never
- * longer than 16 characters, unique per viewer, and never the name of a player that is online when it is assigned.
- * Owned by the viewer's connection thread.
+ * The names one viewer sees other players under: 8 to 12 letters and digits derived from HMAC-SHA256(server key,
+ * viewer UUID, target UUID). The same viewer always sees the same target under the same name, across rejoins and
+ * restarts, so friend lists, target filters and team filters keyed by name keep working; another viewer sees another
+ * name, and the real name cannot be derived without the server's key. No shared prefix, never longer than 16
+ * characters, unique per viewer, and never the name of a player that is online when it is assigned. Computed once per
+ * target and cached. Owned by the viewer's connection thread.
  */
 public final class Pseudonyms {
 
-    static final String PREFIX = "Player";
-    static final int RANDOM_CHARS = 6;
-    private static final char[] ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789".toCharArray();
+    static final int MIN_LENGTH = 8;
+    static final int MAX_LENGTH = 12;
+    private static final char[] ALPHABET =
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789".toCharArray();
+    private static final int LETTERS = 52;
 
-    private final Random random;
+    private final byte[] key;
+    private final UUID viewer;
     private final Map<UUID, String> byTarget = new HashMap<>();
     private final Set<String> used = new HashSet<>();
+    private Mac mac;
 
-    public Pseudonyms(Random random) {
-        this.random = random;
+    /** {@code key}: the server's secret (at least 16 bytes), the same for every viewer and kept across restarts. */
+    public Pseudonyms(byte[] key, UUID viewer) {
+        if (key == null || key.length < 16) {
+            throw new IllegalArgumentException("pseudonym key must be at least 16 bytes");
+        }
+        this.key = key.clone();
+        this.viewer = viewer == null ? new UUID(0, 0) : viewer;
     }
 
     /** The target's pseudonym, assigning one if needed; {@code taken} rejects names already in use elsewhere. */
@@ -38,16 +52,41 @@ public final class Pseudonyms {
         if (name != null) {
             return name;
         }
+        int attempt = 0;
         do {
-            StringBuilder b = new StringBuilder(PREFIX.length() + RANDOM_CHARS).append(PREFIX);
-            for (int i = 0; i < RANDOM_CHARS; i++) {
-                b.append(ALPHABET[random.nextInt(ALPHABET.length)]);
-            }
-            name = b.toString();
+            name = candidate(target, attempt++);
         } while (used.contains(name) || taken.test(name));
         byTarget.put(target, name);
         used.add(name);
         return name;
+    }
+
+    /** Candidate {@code attempt} for the target: a pure function of key, viewer, target and attempt. */
+    String candidate(UUID target, int attempt) {
+        byte[] input = ByteBuffer.allocate(36)
+                .putLong(viewer.getMostSignificantBits()).putLong(viewer.getLeastSignificantBits())
+                .putLong(target.getMostSignificantBits()).putLong(target.getLeastSignificantBits())
+                .putInt(attempt).array();
+        byte[] h = mac().doFinal(input);
+        int length = MIN_LENGTH + (h[0] & 0xFF) % (MAX_LENGTH - MIN_LENGTH + 1);
+        char[] out = new char[length];
+        out[0] = ALPHABET[(h[1] & 0xFF) % LETTERS];
+        for (int i = 1; i < length; i++) {
+            out[i] = ALPHABET[(h[i + 1] & 0xFF) % ALPHABET.length];
+        }
+        return new String(out);
+    }
+
+    private Mac mac() {
+        if (mac == null) {
+            try {
+                mac = Mac.getInstance("HmacSHA256");
+                mac.init(new SecretKeySpec(key, "HmacSHA256"));
+            } catch (GeneralSecurityException e) {
+                throw new IllegalStateException("HmacSHA256 unavailable", e);
+            }
+        }
+        return mac;
     }
 
     /** The target's pseudonym if one was assigned, else null. */

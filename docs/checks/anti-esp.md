@@ -18,7 +18,7 @@ touched.
 | `health` | on | `S1C EntityMetadata`, metadata in `S0C` | Health (index 6) is always 20.0. A player at or below 0 keeps the real value, so the death animation plays. Absorption (17) is 0. |
 | `effects` | on | `S1D EntityEffect`, `S1E RemoveEntityEffect`, metadata | Effect packets are dropped; potion particle color (7) and ambient flag (8) are 0. Index 0 (flags, invisibility) is untouched. |
 | `equipment` | on | `S04 EntityEquipment` | Armor and held item keep their type. Items with durability are sent undamaged; for other items the damage value is the variant (wool color, potion type, notch apple, skull type) and is kept. All NBT goes, enchantments included, except an empty `ench` list on enchanted gear (glint only, no enchantment or level), `display.color` (dyed leather, so team armor still looks right), `SkullOwner` (worn heads) and `BlockEntityTag` (banner patterns). |
-| `names` | off | `S38 PlayerInfo` (add), `S3E Teams` (modes 0, 3, 4), `S3C UpdateScore` | Other connected players are added under a pseudonym (`Player` + 6 random characters): same UUID and skin. Team member lists and score holders that name an online player are rewritten to the same pseudonym, so team colors, prefixes, hidden nametags and below-name scores keep working. |
+| `names` | off | `S38 PlayerInfo` (add), `S3E Teams` (modes 0, 3, 4), `S3C UpdateScore` | Other connected players are added under a pseudonym (8-12 letters and digits, no shared prefix): same UUID and skin. Team member lists and score holders that name an online player are rewritten to the same pseudonym, so team colors, prefixes, hidden nametags and below-name scores keep working. |
 | `show-real-name-in-tab` | off | with `names` | The tab entry's display name is set to the real name (only when the server set none). |
 
 Defaults: health, effects and equipment change nothing a vanilla player can see on another player, except that
@@ -26,8 +26,16 @@ other players' potion particles disappear. Names change what legitimate players 
 
 ### Pseudonyms
 
-- Per viewer: two clients see the same player under different names, so colluding cheaters cannot share a table.
-- Stable for the viewer's session, keyed by the target's UUID (a player who rejoins keeps its pseudonym).
+- Derived, not random: HMAC-SHA256 of the server's secret (`plugins/AntiCheat189/pseudonym.key`, created on first
+  start), the viewer's UUID and the target's UUID. One viewer always sees one player under the same name, across
+  rejoins and restarts, so friend lists, target filters and middle-click friends keep working (the friend is saved
+  under the pseudonym, which never changes for that viewer). Deleting the key file gives everyone new names.
+- Per viewer: two clients see the same player under different names, so colluding cheaters cannot share a table, and
+  the real name cannot be derived without the key.
+- Team filters: team member lists are rewritten to the same pseudonyms, so team colors and prefixes (and filters that
+  read them) stay as the server set them.
+- Friend lists made under the real name (before `names` was turned on) do not match the pseudonym; the player has to
+  add the friend again once.
 - At most 16 characters, unique per viewer, never the name of a player online when it is assigned.
 - The viewer's own entry, NPCs and fake tab entries (UUIDs without a connection) keep their names.
 - `names` is read when a client logs in and kept for the whole connection: switching it only affects players who

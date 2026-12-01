@@ -63,6 +63,7 @@ import com.rajozost.anticheat.core.rating.CheatRating;
 import com.rajozost.anticheat.core.rating.CheckProfile;
 import com.rajozost.anticheat.core.rating.LinkQuality;
 import com.rajozost.anticheat.core.rating.Severity;
+import com.rajozost.anticheat.core.shield.Pseudonyms;
 import com.rajozost.anticheat.core.shield.ShieldOption;
 import com.rajozost.anticheat.core.shield.ShieldSettings;
 import org.bukkit.BanList;
@@ -162,6 +163,7 @@ public final class CheckService implements ViolationSink {
     private org.bukkit.scheduler.BukkitTask banWaveTask;
     private final DiscordWebhook discord;
     private volatile ShieldSettings shield = ShieldSettings.defaults();
+    private final byte[] pseudonymKey;
     // Since server start, per CheckType ordinal; read by the menu.
     private final AtomicLongArray failedCount = new AtomicLongArray(CheckType.values().length);
     private final AtomicLongArray confirmedCount = new AtomicLongArray(CheckType.values().length);
@@ -193,6 +195,35 @@ public final class CheckService implements ViolationSink {
         this.plugin = plugin;
         this.history = new HistoryService(plugin);
         this.discord = new DiscordWebhook(plugin.getLogger());
+        this.pseudonymKey = loadPseudonymKey(new File(plugin.getDataFolder(), "pseudonym.key"));
+    }
+
+    /**
+     * Anti-ESP's secret for pseudonyms: 32 random bytes, created once and kept, so every viewer sees each player under
+     * the same pseudonym after restarts (friend lists keep working). Deleting the file gives everyone new names.
+     */
+    private byte[] loadPseudonymKey(File file) {
+        try {
+            if (file.isFile()) {
+                byte[] key = Files.readAllBytes(file.toPath());
+                if (key.length >= 16) {
+                    return key;
+                }
+            }
+            byte[] key = new byte[32];
+            new java.security.SecureRandom().nextBytes(key);
+            File dir = file.getParentFile();
+            if (dir != null && !dir.isDirectory() && !dir.mkdirs()) {
+                throw new IOException("cannot create " + dir);
+            }
+            Files.write(file.toPath(), key);
+            return key;
+        } catch (IOException e) {
+            plugin.getLogger().warning("Anti-ESP: " + file + " unusable (" + e + "); pseudonyms change at restart.");
+            byte[] key = new byte[32];
+            new java.security.SecureRandom().nextBytes(key);
+            return key;
+        }
     }
 
     // ---- configuration (main thread) ------------------------------------------------------------------------------
@@ -951,7 +982,7 @@ public final class CheckService implements ViolationSink {
         // Per session, so a violation reaches its session without a lookup (punish).
         ViolationSink sink = v -> onViolation(session, v);
         // Every client, Via-translated ones too: what they are told about others does not depend on the version.
-        session.setSpoofNames(shield.names());
+        session.setSpoofNames(shield.names(), new Pseudonyms(pseudonymKey, session.user().getUUID()));
         // Brand, Forge mod list and plugin channels: every client; a missing brand is judged for 1.8 clients only.
         ClientChecks client = new ClientChecks(this::config, this::clientRules, sink, session.protocol(),
                 session.versionName());

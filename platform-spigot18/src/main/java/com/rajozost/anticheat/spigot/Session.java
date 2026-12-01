@@ -62,7 +62,6 @@ import com.rajozost.anticheat.replay.ReplayRecorder;
 import org.bukkit.Location;
 import org.bukkit.World;
 
-import java.security.SecureRandom;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicIntegerArray;
@@ -177,7 +176,7 @@ public final class Session {
     private final AtomicLong marks = new AtomicLong();
     private volatile long markDone;
     private final PlayerEntities playerEntities = new PlayerEntities();
-    private final Pseudonyms pseudonyms = new Pseudonyms(new SecureRandom());
+    private volatile Pseudonyms pseudonyms;
     private volatile boolean spoofNames;
     // Punishment (CheckService.punish): confirmed violations per CheckType ordinal this session, and what they set off
     // (auto-ban counters live in CheckService's BanTracker per UUID, across rejoins).
@@ -983,7 +982,8 @@ public final class Session {
         return spoofNames;
     }
 
-    void setSpoofNames(boolean value) {
+    void setSpoofNames(boolean value, Pseudonyms pseudonyms) {
+        this.pseudonyms = pseudonyms;
         this.spoofNames = value;
     }
 

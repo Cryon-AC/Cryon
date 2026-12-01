@@ -1882,6 +1882,8 @@ anti-esp:
   # Item type, variants (wool color, potion type), dyed leather color, skull skins and banner patterns stay.
   equipment: true
   # Other players are shown under a per-viewer pseudonym (nametag, tab list, teams and scores are kept consistent).
+  # Each player keeps the same pseudonym for the same viewer forever (pseudonym.key), so friend lists, target and
+  # team filters keep working; another viewer sees another name.
   # Legitimate players see the pseudonyms too; chat, kill messages and tab-complete still use real names. Applies
   # to players who join after the change.
   names: false
