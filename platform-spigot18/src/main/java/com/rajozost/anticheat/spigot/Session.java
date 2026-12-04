@@ -3,6 +3,8 @@ package com.rajozost.anticheat.spigot;
 import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.player.User;
+import com.github.retrooper.packetevents.util.Vector3d;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityVelocity;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerKeepAlive;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWindowConfirmation;
 import com.rajozost.anticheat.core.ConnectionEvents;
@@ -1110,6 +1112,19 @@ public final class Session {
         int n = transactionCounter.getAndIncrement() & 0x7FFFFFFF;
         short id = (short) -(1 + n % 32767);
         user.sendPacket(new WrapperPlayServerWindowConfirmation(0, id, true));
+    }
+
+    /**
+     * Main thread: the player's own velocity ({@code S12}), right after a setback teleport. Sent through PacketEvents
+     * (not {@code setVelocity}, which waits for the tracker and fires PlayerVelocityEvent), so it follows the
+     * {@code S08} on the wire and the outbound bridge records it like any server velocity.
+     */
+    void sendSelfVelocity(double x, double y, double z) {
+        int id = context().selfEntityId();
+        if (!inWorld || id == -1) {
+            return;
+        }
+        user.sendPacket(new WrapperPlayServerEntityVelocity(id, new Vector3d(x, y, z)));
     }
 
     /** Network thread: a flying packet arrived. */

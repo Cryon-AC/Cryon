@@ -5,12 +5,12 @@ and `core/.../check/prediction/PredictionChecks` (the check: ticks recorded on t
 main thread by `WallService` against `BukkitPredictionWorld`). Native 1.8.x clients only. No ban (`ban-vl: 0`) until
 live play has measured it.
 
-**Setback** (`mitigate`, off by default until legit traces with blocks have measured the check; toggle per check in
-`/ac menu`, and globally with "Setback ved snyd" / `mitigation.setback`): every failure keeps the safe position (the last on-ground position the server saw with no
-movement failure in the last moment) from moving on, and a confirmed failure (buffer 3: two failures close together)
-teleports the player back to it. The teleport answer restarts the prediction there with zero motion, so a setback
-never leads to another. Ticks the prediction is unsure of (positions not sent, knockback that may not have arrived,
-blocks not settled on the client, pushing, flight) are not judged, so lag and velocity do not set a player back.
+**Setback** (`mitigate`, on from 2026-12-04; toggle per check in `/ac menu`, globally with "Setback ved snyd" /
+`mitigation.setback`, and "Setback ved første fejl" / `mitigation.setback-first-fail`): every failure (or only a
+confirmed one, with setback-first-fail off) teleports the player to where the closest 1.8.9 input ends that tick, and
+the motion that input leaves is sent as `S12` right after the `S08`. Ticks the prediction is unsure of (positions not
+sent, knockback that may not have arrived, blocks not settled on the client, pushing, flight) are not judged, so lag and
+velocity do not set a player back. See "Setback ved forkert bevægelse" below.
 
 The approach is Grim's (predict every input, follow the client); the code is written from the 1.8.9 client, except the
 OptiFine Fast Math tables, which follow GrimAC's `LegacyFastMath` and `OptifineFastMath` (GPL-3.0, see CREDITS.md).
@@ -323,3 +323,31 @@ position nogen input når. `MovementPredictorTest.safeWalkIsSeen`: 40 gåture mo
 fysikfejl. Et timing-check (sneak starter netop i det tick, hvor spilleren ellers ville gå ud over kanten, og slippes
 lige efter blokken er sat) kræver legit-traces med ninja/speed-bridging og Eagle-traces for at sætte en grænse uden falske
 positiver. Ikke bygget endnu.
+
+## Setback ved forkert bevægelse (2026-12-04)
+
+Før: kun en bekræftet fejl (buffer 3) satte tilbage, til sidste position på jorden uden fejl, med farten nulstillet
+(en teleport nulstiller den), og PredictionA's `mitigate` var fra. Nu (`PredictionChecks.hold`, `WallService.predictionSetback`):
+
+| Del | Hvordan |
+|---|---|
+| Hvornår | Hver PredictionA-fejl (`mitigation.setback-first-fail: true`), så snyd aldrig får et tick mere end ventetiden. Kræver `mitigation.setback` og `checks.PredictionA.mitigate` (nu `true`; en gammel `false` migreres én gang, `migrations.prediction-a-setback`). |
+| Hvorhen | Der, hvor det nærmeste 1.8.9-input ender i det fejlede tick (motorens `best`). En legit spiller med de taster ville stå der, så setbacken tager præcis det, snyden vandt, og intet mere. Positionen er regnet gennem kollisionerne, så den er aldrig inde i en blok. |
+| Fart | Inputtets fart efter flytningen sendes som `S12` lige efter `S08` (PacketEvents, ikke `setVelocity`), komponenter under 0,005 som 0. Et fald falder videre, knockback, klienten nægtede, skal tages. |
+| Hold | Målet holdes fra første fejl, til klienten svarer på teleporten (højst 40 ticks): de ticks, klienten nåede at sende før `S08`, er regnet fra den snydte tilstand og må ikke flytte målet. Flere fejl imens sender ingen ny teleport. |
+| Svaret | Tikket efter svaret på egen setback dømmes (før: aldrig). Positionen og farten er kendt; klientens on-ground er dens egen (en teleport rører den ikke): mål på jorden prøver begge (og hop), mål i luften kun luft, så en setback aldrig giver et luft-hop. |
+| Andre checks | Speed, Fly, NoSlow, TimerA m.fl. bruger PredictionA's mål, når det holdes; ellers som før sidste sikre position. |
+
+Simulator (`PredictionSetbackTest`, server der sætter tilbage og 1.8.9-klient med 0-5 ticks forsinkelse):
+
+| Scenarie | Resultat |
+|---|---|
+| Legit med sprint, hop, drej og knockback hvert 3. s, forsinkelse 0-5 | 0 fejl, 0 setbacks (over 900 dømte ticks hver) |
+| Speed 1,3x | uden setback 12-15 % længere end legit; med: 54-70 % af legit (aldrig længere) |
+| Fly (glide) og HighJump (+0,3) | ingen højde over et legit hop (HighJump højst de ticks, der var på vej før setbacken) |
+| AntiKB (ignorerer alle `S12`, også setbackens) | trækkes langs knockback-buen et tick pr. setback og kan ikke selv gå: 39-48 % af skubbet en klient uden taster får; resten er det, det nærmeste legit input (bremse med taster) forklarer |
+
+Traces: 0 PredictionA-fejl på alle legit-traces (corpus og de 175 i projektmappen), altså 0 setbacks. Fejl findes kun på
+cheat-traces og testserver-replays fra før de skjulte slag blev optaget. Kendt: en klient der ignorerer `S12` (AntiKB)
+kan ikke tvinges til farten, kun trækkes; VelocityA-D fanger den samtidig. Mangler live-test med lag og teleports.
+

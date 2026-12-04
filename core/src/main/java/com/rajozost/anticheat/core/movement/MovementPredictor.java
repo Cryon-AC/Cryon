@@ -77,6 +77,11 @@ public final class MovementPredictor {
     private static final int[] FORWARD = {0, 1, 1, 1, 0, 0, -1, -1, -1};
     private static final int[] STRAFE = {0, 0, 1, -1, 1, -1, 0, 1, -1};
 
+    /** {@link Tick#setbackGround}: the setback target was in the air. */
+    public static final int SETBACK_AIR = 1;
+    /** {@link Tick#setbackGround}: the setback target was on the ground. */
+    public static final int SETBACK_GROUND = 2;
+
     /** What the server knows about one client tick; filled by the caller and reused. */
     public static final class Tick {
         /** The player cannot be predicted (flight, creative, riding, dead, ...): forget the state. */
@@ -88,6 +93,13 @@ public final class MovementPredictor {
         public double resetX;
         public double resetY;
         public double resetZ;
+        /**
+         * With {@link #reset}, the answer to the check's own setback: {@link #SETBACK_AIR} (the target was in the air:
+         * the start is in the air, whatever the client reports, so a setback never gives a jump) or
+         * {@link #SETBACK_GROUND} (on the ground: the client's flag may be either, both are tried, the jump with
+         * them); 0 for any other tick.
+         */
+        public int setbackGround;
         /** Follow the client but do not judge this tick (a push from an entity, an effect in transition, ...). */
         public boolean noJudge;
         /** The flying packet held a position. */
@@ -313,14 +325,16 @@ public final class MovementPredictor {
         // The jump key only matters on the ground or in a liquid, which this tick's start decides (the water test
         // runs at its beginning): tried unless the player is clearly in the air.
         boolean liquid = start.inWater || start.inLava || nearLiquid(w, start);
-        boolean mayJump = start.onGround || liquid || (fuzzy && lastReportedGround);
+        boolean airSetback = t.setbackGround == SETBACK_AIR;
+        boolean groundSetback = t.setbackGround == SETBACK_GROUND;
+        boolean mayJump = start.onGround || liquid || (fuzzy && lastReportedGround && !airSetback) || groundSetback;
 
         // While the start is only known to within the slack, the client's on-ground decides between ticks that end
         // within that slack of each other (a step and a jump onto the same slab).
         groundTie = fuzzy ? Math.max(GROUND_TIE, posSlack) : GROUND_TIE;
         // While not settled the start's on-ground may be wrong: the client's report is tried as well.
         boolean stateGround = start.onGround;
-        boolean otherGround = fuzzy && lastReportedGround != stateGround;
+        boolean otherGround = fuzzy && lastReportedGround != stateGround && !airSetback || groundSetback;
         // Depth Strider only matters in water; not knowing the boots, every level is tried there.
         boolean anyStrider = t.depthStrider < 0 && liquid;
         int striderFrom = anyStrider ? 0 : Math.max(0, t.depthStrider);
@@ -564,7 +578,7 @@ public final class MovementPredictor {
         for (int ds = striderFrom; ds <= striderTo; ds++) {
         start.depthStrider = ds;
         for (int g = 0; g <= (otherGround ? 1 : 0); g++) {
-        start.onGround = g == 0 ? stateGround : lastReportedGround;
+        start.onGround = g == 0 ? stateGround : t.setbackGround == SETBACK_GROUND ? !stateGround : lastReportedGround;
         for (int v = 0; v <= (t.velAlt ? 2 : 1); v++) {
             boolean vel = v >= 1;
             if (vel ? t.velocity == 0 : t.velocity == 2) {
@@ -1069,6 +1083,16 @@ public final class MovementPredictor {
     /** Vertical motion after the closest prediction's move. */
     public double predictedMotionY() {
         return best.motionY;
+    }
+
+    /** Motion along x after the closest prediction's move (what the client holds going into the next tick). */
+    public double predictedMotionX() {
+        return best.motionX;
+    }
+
+    /** Motion along z after the closest prediction's move. */
+    public double predictedMotionZ() {
+        return best.motionZ;
     }
 
     public double predictedY() {

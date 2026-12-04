@@ -490,6 +490,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 load(world);
                 read++;
             }
+            holdTick();
             if (!s.enabled && !jumpSettings.enabled && !ground && !kb.enabled && !sprintSettings.enabled
                     && !sprintB.enabled && !fix.enabled) {
                 predictor.forget();
@@ -841,7 +842,15 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             lastStrider = strider;
         }
         t.depthStrider = read - striderChanged < STRIDER_SETTLE ? -1 : strider;
-        t.noJudge = (flags & EFFECT_UNSURE) != 0 || t.reset;
+        // The answer to this check's own setback is judged: the client stands at the target with the motion the S12
+        // after it set (a velocity the client must take). Its on-ground flag is its own (a teleport keeps it): on a
+        // target on the ground both are tried; in the air the start is in the air, so a setback never lends a jump.
+        boolean answer = t.reset && sbSent && qRX[i] == sbSentX && qRY[i] == sbSentY && qRZ[i] == sbSentZ;
+        if (t.reset) {
+            sbSent = false;
+        }
+        t.setbackGround = !answer ? 0 : sbSentGround ? MovementPredictor.SETBACK_GROUND : MovementPredictor.SETBACK_AIR;
+        t.noJudge = (flags & EFFECT_UNSURE) != 0 || t.reset && !answer;
         if (!t.unknown && t.exact) {
             double h = PlayerPhysics.HALF_WIDTH + 1.0D;
             if (!world.alone(t.x - h, t.y - 1.0D, t.z - h, t.x + h, t.y + PlayerPhysics.HEIGHT + 1.0D, t.z + h)) {
@@ -1094,6 +1103,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
 
     private void fail(CheckSettings s, double excess) {
         failures++;
+        hold();
         maxOffset = Math.max(maxOffset, predictor.offset());
         double weight = 1.0D + Math.min(1.0D, excess / FULL_WEIGHT_AT);
         buffer = Math.min(2.0D * s.threshold, buffer + weight);
@@ -1109,6 +1119,101 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 predictor.groundMismatch() ? ", ground differs" : "");
         sink.onViolation(new Violation(CheckType.PREDICTION_A, uuid, name, (int) failures, confirmed, buffer,
                 excess, detail, pingNanos));
+    }
+
+    // ---- setback target (main thread) -------------------------------------------------------------------------------
+
+    /**
+     * Ticks a held target waits for the client's teleport answer before it lets go (the setback was off, cancelled by
+     * another plugin, or the answer is slower than 2 s): then the next failure may set a new one.
+     */
+    static final int SETBACK_HOLD_TICKS = 40;
+    /** Velocity components below this are zeroed by the client at the start of its tick (1.8.9: 0.005). */
+    private static final double MOTION_FLOOR = 0.005D;
+    private boolean sbHeld;
+    private boolean sbTaken;
+    private int sbAge;
+    private double sbX;
+    private double sbY;
+    private double sbZ;
+    private double sbMX;
+    private double sbMY;
+    private double sbMZ;
+    private long sbTargets;
+    /** The target taken for the setback in flight (its answer is judged, see {@link #load}). */
+    private boolean sbSent;
+    private double sbSentX;
+    private double sbSentY;
+    private double sbSentZ;
+    private boolean sbSentGround;
+    private boolean sbGround;
+
+    /**
+     * The first failure since the last teleport answer fixes the setback target: where the closest 1.8.9 input ends
+     * this tick and the motion it leaves. A legit client with the same keys would stand there, so a setback there takes
+     * away exactly what the cheat gained, and the velocity sent after the teleport gives back the motion a teleport
+     * clears (falls go on falling, knockback the cheat refused is taken). The ticks after are predicted from the
+     * client's cheated state, so the target holds until the answer to the setback restarts the prediction.
+     */
+    private void hold() {
+        if (sbHeld) {
+            return;
+        }
+        MovementPredictor p = predictor;
+        sbHeld = true;
+        sbTaken = false;
+        sbAge = 0;
+        sbX = p.predictedX();
+        sbY = p.predictedY();
+        sbZ = p.predictedZ();
+        sbMX = p.predictedMotionX();
+        sbMY = p.predictedMotionY();
+        sbMZ = p.predictedMotionZ();
+        sbGround = p.predictedOnGround();
+        sbTargets++;
+    }
+
+    /** Per drained tick: a teleport answer (the setback's, or any other) lets the target go, and so does time. */
+    private void holdTick() {
+        if (!sbHeld) {
+            return;
+        }
+        if (tick.reset || ++sbAge > SETBACK_HOLD_TICKS) {
+            sbHeld = false;
+        }
+    }
+
+    /** Main thread: a setback target is held (a failure since the last teleport answer). */
+    public boolean holdsSetback() {
+        return sbHeld;
+    }
+
+    /**
+     * Main thread: the held target, once ({@code out}: x, y, z, then the motion to send after the teleport, components
+     * the client would zero already 0). False if none is held or it was taken: the setback is on its way.
+     */
+    public boolean takeSetbackTarget(double[] out) {
+        if (!sbHeld || sbTaken) {
+            return false;
+        }
+        sbTaken = true;
+        sbSent = true;
+        sbSentX = sbX;
+        sbSentY = sbY;
+        sbSentZ = sbZ;
+        sbSentGround = sbGround;
+        out[0] = sbX;
+        out[1] = sbY;
+        out[2] = sbZ;
+        out[3] = Math.abs(sbMX) < MOTION_FLOOR ? 0.0D : sbMX;
+        out[4] = Math.abs(sbMY) < MOTION_FLOOR ? 0.0D : sbMY;
+        out[5] = Math.abs(sbMZ) < MOTION_FLOOR ? 0.0D : sbMZ;
+        return true;
+    }
+
+    /** Setback targets fixed so far (diagnostics). */
+    public long setbackTargets() {
+        return sbTargets;
     }
 
     // ---- diagnostics ------------------------------------------------------------------------------------------------

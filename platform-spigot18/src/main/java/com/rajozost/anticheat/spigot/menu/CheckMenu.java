@@ -294,6 +294,7 @@ public final class CheckMenu implements Listener {
     private static final int SETTINGS_SETBACK = 32;
     private static final int SETTINGS_BLINK_SETBACK = 33;
     private static final int SETTINGS_CANCEL_HITS_MS = 34;
+    private static final int SETTINGS_SETBACK_FIRST = 35;
     private static final int SETTINGS_BAN_MINUTES = 12;
     private static final int SETTINGS_BAN_MODE = 10;
     private static final int SETTINGS_COUNT_FLAGS = 14;
@@ -694,9 +695,16 @@ public final class CheckMenu implements Listener {
                 mitigateHits));
         boolean setback = checks.setback();
         inv.setItem(SETTINGS_SETBACK, glow(button(Material.INK_SACK, setback ? 10 : 8, "Setback ved snyd",
-                "Når Speed, Fly, NoSlow, TimerA, InventoryWalk eller Blink bekræfter snyd, sættes spilleren tilbage"
-                        + " til sidste position på jorden uden fejl. Slås fra pr. check.",
+                "Når PredictionA, Speed, Fly, NoSlow, TimerA, InventoryWalk eller Blink bekræfter snyd, sættes"
+                        + " spilleren tilbage (PredictionA: hvor 1.8.9 ville have flyttet den; ellers sidste"
+                        + " position på jorden uden fejl). Slås fra pr. check.",
                 "Klik for at slå " + (setback ? "fra" : "til"), stat("Status", onOff(setback))), setback));
+        boolean first = checks.setbackFirstFail();
+        inv.setItem(SETTINGS_SETBACK_FIRST, glow(button(Material.FEATHER, 0, "Setback ved første fejl",
+                "PredictionA sætter tilbage ved hver fejl, ikke først når den er bekræftet: spilleren havner der,"
+                        + " hvor 1.8.9 ville have flyttet den, og beholder sin fart (fald, knockback). Kræver"
+                        + " Setback ved snyd og PredictionA's setback.",
+                "Klik for at slå " + (first ? "fra" : "til"), stat("Status", onOff(first))), first));
         boolean blinkBack = checks.blinkSetback();
         inv.setItem(SETTINGS_BLINK_SETBACK, glow(button(Material.ENDER_PEARL, 0, "Teleport tilbage ved Blink",
                 "Hver gang BlinkB-F flagger, sættes spilleren tilbage til hvor blinket startede,"
@@ -1237,6 +1245,11 @@ public final class CheckMenu implements Listener {
                 boolean back = !checks.setback();
                 checks.setSetback(back, player.getName());
                 player.sendMessage(prefix() + "Setback ved snyd " + onOff(back));
+                break;
+            case SETTINGS_SETBACK_FIRST:
+                boolean first = !checks.setbackFirstFail();
+                checks.setSetbackFirstFail(first, player.getName());
+                player.sendMessage(prefix() + "Setback ved første fejl " + onOff(first));
                 break;
             case SETTINGS_BLINK_SETBACK:
                 boolean blinkBack = !checks.blinkSetback();

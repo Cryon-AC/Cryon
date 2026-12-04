@@ -140,6 +140,7 @@ public final class CheckService implements ViolationSink {
     private volatile int cpsCapLimit = DEFAULT_CPS_CAP;
     private volatile long cancelHitsNanos = TimeUnit.MILLISECONDS.toNanos(DEFAULT_CANCEL_HITS_MS);
     private volatile boolean setback = true;
+    private volatile boolean setbackFirstFail = true;
     private volatile boolean timerDrop = true;
     private volatile boolean velocityProbe;
     private volatile long velocityProbeIntervalSeconds = 60L;
@@ -241,6 +242,9 @@ public final class CheckService implements ViolationSink {
      */
     /** Set in config.yml once the one-time switch-off of KnockbackDisplace has run. */
     static final String DISPLACE_OFF_MIGRATION = "migrations.knockback-displace-off";
+
+    /** Set in config.yml once PredictionA's mitigate (setback) has been switched on (it was off until 2026-12-04). */
+    static final String PREDICTION_SETBACK_MIGRATION = "migrations.prediction-a-setback";
 
     /** Set in config.yml once guard-clone.max-clones 5 (the first default) has become 16. */
     static final String CLONE_CAP_MIGRATION = "migrations.guard-clone-max-clones";
@@ -351,6 +355,16 @@ public final class CheckService implements ViolationSink {
                 plugin.getLogger().info("config.yml: " + path + " was the old default " + retired[2] + ", now " + now);
             }
         }
+        // PredictionA's setback was off until legit traces with blocks had measured the check; once, it goes on.
+        if (!file.getBoolean(PREDICTION_SETBACK_MIGRATION)) {
+            String path = "checks." + CheckType.PREDICTION_A.id() + ".mitigate";
+            if (file.isSet(path) && !file.getBoolean(path)) {
+                file.set(path, true);
+                plugin.getLogger().info("config.yml: " + path + " was the old default false, now true");
+            }
+            file.set(PREDICTION_SETBACK_MIGRATION, true);
+            migrated = true;
+        }
         // KillAuraL's clone cap was 5 (too few for a Prison mob on one guard); once, the old default becomes 16.
         if (!file.getBoolean(CLONE_CAP_MIGRATION) && file.getConfigurationSection("guard-clone") != null) {
             if (file.getInt("guard-clone.max-clones", -1) == 5) {
@@ -421,6 +435,7 @@ public final class CheckService implements ViolationSink {
         cancelHitsNanos = TimeUnit.MILLISECONDS.toNanos(Math.max(0L, file.getLong("mitigation.cancel-hits-ms",
                 DEFAULT_CANCEL_HITS_MS)));
         setback = file.getBoolean("mitigation.setback", true);
+        setbackFirstFail = file.getBoolean("mitigation.setback-first-fail", true);
         timerDrop = file.getBoolean("mitigation.timer-drop", true);
         velocityProbe = file.getBoolean("velocity-probe.enabled", false);
         velocityProbeIntervalSeconds = Math.max(10L, file.getLong("velocity-probe.interval-seconds", 60L));
@@ -804,6 +819,18 @@ public final class CheckService implements ViolationSink {
         save();
         setback = value;
         plugin.getLogger().info(actor + " set setback " + (value ? "on" : "off"));
+    }
+
+    /** PredictionA sets back on every failure, not only a confirmed one (it is exact: legit traces never fail it). */
+    public boolean setbackFirstFail() {
+        return setbackFirstFail;
+    }
+
+    public void setSetbackFirstFail(boolean value, String actor) {
+        plugin.getConfig().set("mitigation.setback-first-fail", value);
+        save();
+        setbackFirstFail = value;
+        plugin.getLogger().info(actor + " set setback-first-fail " + (value ? "on" : "off"));
     }
 
     /** Set a player back to where a blink began on every failed Blink check (BlinkB-F; BlinkA is log only, BlinkG holds no movement). */
@@ -1474,14 +1501,16 @@ public final class CheckService implements ViolationSink {
         if (blinkBack) {
             session.requestBlinkSetback();
         }
+        Punishments p = punishments;
+        // PredictionA is exact (a legit tick lands within 1E-5; unsure ticks are not judged), so with
+        // setback-first-fail every failure sets back, before the cheat gains a second tick.
+        if (kind == Punishments.Kind.SETBACK && setback && !blinkBack && p.mitigate(v.check) && (v.confirmed
+                || setbackFirstFail && v.check == CheckType.PREDICTION_A)) {
+            session.requestSetback();
+        }
         if (v.confirmed) {
-            Punishments p = punishments;
-            if (p.mitigate(v.check)) {
-                if (kind == Punishments.Kind.HITS && cancelHits) {
-                    session.cancelHitsUntil(now + cancelHitsNanos);
-                } else if (kind == Punishments.Kind.SETBACK && setback && !blinkBack) {
-                    session.requestSetback();
-                }
+            if (p.mitigate(v.check) && kind == Punishments.Kind.HITS && cancelHits) {
+                session.cancelHitsUntil(now + cancelHitsNanos);
             }
             session.addConfirmed(v.check);
         }

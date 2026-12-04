@@ -281,6 +281,16 @@ final class WallService implements Listener {
             }
         }
         if (session.takeSetback()) {
+            PredictionChecks prediction = session.predictionChecks();
+            if (prediction != null && prediction.holdsSetback()) {
+                // PredictionA's target: where the closest 1.8.9 input ends the first failed tick, with its motion.
+                // Taken once; until the client answers it, more failures (its held-back ticks) send nothing.
+                if (prediction.takeSetbackTarget(setbackTarget) && !player.isDead() && !player.isInsideVehicle()
+                        && !player.hasPermission(CheckService.BYPASS_PERMISSION)) {
+                    predictionSetback(session, player);
+                }
+                return;
+            }
             Location to = new Location(null, 0, 0, 0);
             if (!player.isDead() && !player.isInsideVehicle() && session.safe(player.getWorld(), to)
                     && !player.hasPermission(CheckService.BYPASS_PERMISSION)) {
@@ -298,6 +308,30 @@ final class WallService implements Listener {
         }
         player.getLocation(here);
         session.setSafe(here.getWorld(), here.getX(), here.getY(), here.getZ());
+    }
+
+    /** x, y, z, motion x, y, z of a PredictionA setback (main thread). */
+    private final double[] setbackTarget = new double[6];
+
+    /**
+     * Teleports to {@link #setbackTarget} and sends the motion after it ({@code S08} clears the client's motion,
+     * {@code S12} sets it, both handled before the client's next tick), so a fall keeps falling and knockback the
+     * client refused is taken. The {@code S12} goes through PacketEvents, so every check sees it as server velocity.
+     */
+    private void predictionSetback(Session session, Player player) {
+        player.getLocation(here);
+        Location to = new Location(player.getWorld(), setbackTarget[0], setbackTarget[1], setbackTarget[2],
+                here.getYaw(), here.getPitch());
+        if (!player.teleport(to, PlayerTeleportEvent.TeleportCause.UNKNOWN)) {
+            return;
+        }
+        double mx = setbackTarget[3];
+        double my = setbackTarget[4];
+        double mz = setbackTarget[5];
+        if (mx != 0.0D || my != 0.0D || mz != 0.0D) {
+            session.sendSelfVelocity(mx, my, mz);
+        }
+        session.countSetback();
     }
 
     // ---- teleports -------------------------------------------------------------------------------------------------
