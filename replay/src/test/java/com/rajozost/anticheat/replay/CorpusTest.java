@@ -20,6 +20,7 @@ import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
 import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
 import com.rajozost.anticheat.core.check.refill.RefillChecks;
 import com.rajozost.anticheat.core.check.nuker.NukerChecks;
+import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
 import com.rajozost.anticheat.core.check.fastbow.FastBowChecks;
 import com.rajozost.anticheat.core.check.fasteat.FastEatChecks;
 import com.rajozost.anticheat.core.check.regen.RegenChecks;
@@ -297,6 +298,7 @@ class CorpusTest {
         AutoRespawnChecks autoRespawn = new AutoRespawnChecks(cfg, rate);
         AutoFishChecks autoFish = new AutoFishChecks(cfg, rate);
         NukerChecks nuker = new NukerChecks(cfg, rate);
+        PacketOrderChecks packetOrder = new PacketOrderChecks(cfg, rate);
         ChestStealerChecks stealer = new ChestStealerChecks(cfg, rate);
         AutoPotChecks autoPot = new AutoPotChecks(cfg, rate);
         RefillChecks refill = new RefillChecks(cfg, rate);
@@ -446,6 +448,11 @@ class CorpusTest {
             ctx.addFlagListener(autoFish);
             ctx.addDigListener(nuker);
             ctx.addTickListener(nuker);
+            ctx.addDigListener(packetOrder);
+            ctx.addPlaceListener(packetOrder);
+            ctx.addInteractListener(packetOrder);
+            ctx.addFlagListener(packetOrder);
+            ctx.addTickListener(packetOrder);
             ctx.addWindowListener(stealer);
             ctx.addTransactionListener(stealer);
             ctx.addTickListener(stealer);
@@ -608,6 +615,10 @@ class CorpusTest {
             } else if (NukerChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d dig ticks)", t.id(), nuker.failures(),
                         nuker.violations(), nuker.judgedTicks()));
+            } else if (PacketOrderChecks.judges(t)) {
+                summary.append(String.format(" %s %d/%d (%d ticks)", t.id(), packetOrder.failures(t),
+                        packetOrder.violations(t), t == CheckType.PACKETORDER_A ? packetOrder.judgedTargetTicks()
+                                : packetOrder.judgedDigTicks()));
             } else if (ChestStealerChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d windows, %d click ticks)", t.id(), stealer.failures(t),
                         stealer.violations(t), stealer.windowsJudged(), stealer.burstTicksJudged()));
@@ -721,6 +732,8 @@ class CorpusTest {
         assertEquals(0, autoFish.failures(), "AutoFishA failed a trace");
         assertEquals(0, autoFish.baitFailures(), "AutoFishB failed a trace");
         assertEquals(0, nuker.failures(), "NukerA failed a trace");
+        assertEquals(0, packetOrder.failures(CheckType.PACKETORDER_A), "PacketOrderA failed a trace");
+        assertEquals(0, packetOrder.failures(CheckType.PACKETORDER_B), "PacketOrderB failed a trace");
         assertEquals(0, stealer.failures(CheckType.CHESTSTEALER_A), "ChestStealerA failed a trace");
         assertEquals(0, stealer.failures(CheckType.CHESTSTEALER_B), "ChestStealerB failed a trace");
         assertEquals(0, autoPot.failures(CheckType.AUTOPOT_A), "AutoPotA failed a trace");
@@ -806,6 +819,7 @@ class CorpusTest {
                         : t == CheckType.AUTOFISH_B ? autoFish.baitFailures()
                         : AutoFishChecks.judges(t) ? autoFish.failures()
                         : NukerChecks.judges(t) ? nuker.failures()
+                        : PacketOrderChecks.judges(t) ? packetOrder.failures(t)
                         : ChestStealerChecks.judges(t) ? stealer.failures(t)
                         : AutoPotChecks.judges(t) ? autoPot.failures(t)
                         : RefillChecks.judges(t) ? refill.failures(t)
@@ -858,6 +872,7 @@ class CorpusTest {
                         : t == CheckType.AUTOFISH_B ? autoFish.baitViolations()
                         : AutoFishChecks.judges(t) ? autoFish.violations()
                         : NukerChecks.judges(t) ? nuker.violations()
+                        : PacketOrderChecks.judges(t) ? packetOrder.violations(t)
                         : ChestStealerChecks.judges(t) ? stealer.violations(t)
                         : AutoPotChecks.judges(t) ? autoPot.violations(t)
                         : RefillChecks.judges(t) ? refill.violations(t)

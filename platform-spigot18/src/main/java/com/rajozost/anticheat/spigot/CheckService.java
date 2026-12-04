@@ -30,6 +30,7 @@ import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
 import com.rajozost.anticheat.core.profile.CombatProfile;
 import com.rajozost.anticheat.core.check.refill.RefillChecks;
 import com.rajozost.anticheat.core.check.nuker.NukerChecks;
+import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
 import com.rajozost.anticheat.core.check.fastbow.FastBowChecks;
 import com.rajozost.anticheat.core.check.fasteat.FastEatChecks;
 import com.rajozost.anticheat.core.check.horsejump.HorseJumpChecks;
@@ -308,7 +309,7 @@ public final class CheckService implements ViolationSink {
      * exact (no traces of them yet); KillAuraJ is new and exact (no trace holds entity right clicks yet); KillAuraK
      * (the bait) is new and off by default (no bait has been tested live); KillAuraL (the guard clone) is new and off by
      * default (not tested live); VelocityE is new (one jump-reset trace, no
-     * legit jump-reset trace yet); VelocityF is new (simulated closet anti-knockback only, not live-tested); FastBowB is new and exact (no silent bow aimbot trace yet); WTapB is new and exact (no NoStop trace yet); HitSelectA/B are new (no HitSelect trace yet).
+     * legit jump-reset trace yet); VelocityF is new (simulated closet anti-knockback only, not live-tested); FastBowB is new and exact (no silent bow aimbot trace yet); WTapB is new and exact (no NoStop trace yet); HitSelectA/B are new (no HitSelect trace yet); PacketOrderA/B are new and exact (no cheat trace yet).
      */
     /** Families whose alerts also show the player's usual ping from earlier sessions. */
     private static final Set<String> LAG_FAMILIES = new java.util.HashSet<>(java.util.Arrays.asList("Backtrack",
@@ -328,7 +329,7 @@ public final class CheckService implements ViolationSink {
             CheckType.FASTEAT_A, CheckType.FASTBOW_A, CheckType.FASTBOW_B, CheckType.REGEN_A, CheckType.TOWER_A, CheckType.TICKBASE_A,
             CheckType.VELOCITY_D, CheckType.VELOCITY_F, CheckType.KILLAURA_G, CheckType.AIM_A, CheckType.AIM_B, CheckType.AIM_C, CheckType.AIM_D,
             CheckType.AIM_E, CheckType.AIM_F, CheckType.AIM_G, CheckType.BADPACKETS_I, CheckType.BADPACKETS_J, CheckType.BADPACKETS_K, CheckType.BADPACKETS_L, CheckType.BADPACKETS_M, CheckType.BADPACKETS_N, CheckType.BADPACKETS_O, CheckType.BADPACKETS_P, CheckType.BADPACKETS_Q, CheckType.BADPACKETS_R, CheckType.BADPACKETS_S, CheckType.BADPACKETS_T, CheckType.BADPACKETS_U, CheckType.BADPACKETS_V, CheckType.WTAP_B, CheckType.HORSEJUMP_A, CheckType.AUTORESPAWN_A, CheckType.CRASHER_A, CheckType.CRASHER_B,
-            CheckType.CRASHER_C, CheckType.CRASHER_D);
+            CheckType.CRASHER_C, CheckType.CRASHER_D, CheckType.PACKETORDER_A, CheckType.PACKETORDER_B);
 
     void load() {
         plugin.saveDefaultConfig();
@@ -1266,6 +1267,14 @@ public final class CheckService implements ViolationSink {
         session.setNukerChecks(nuker);
         session.context().addDigListener(nuker);
         session.context().addTickListener(nuker);
+        // One crosshair pick per tick, arm swing with every dig; O(1) per packet.
+        PacketOrderChecks packetOrder = new PacketOrderChecks(this::config, sink);
+        session.setPacketOrderChecks(packetOrder);
+        session.context().addDigListener(packetOrder);
+        session.context().addPlaceListener(packetOrder);
+        session.context().addInteractListener(packetOrder);
+        session.context().addFlagListener(packetOrder);
+        session.context().addTickListener(packetOrder);
         // First click after a container opened, shift-click bursts; O(1) per packet.
         ChestStealerChecks chestStealer = new ChestStealerChecks(this::config, sink);
         session.setChestStealerChecks(chestStealer);

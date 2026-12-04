@@ -1492,6 +1492,27 @@ checks:
     mitigate: false
     ban-vl: 0
     ban-weight: 0
+  # PacketOrder: what one 1.8.9 tick can hold. A = an entity and a block (or two different entities/blocks across
+  # attack, right click, dig and block click) in one tick; the client clicks only its one crosshair pick per tick.
+  # B = a dig START/FINISH in a tick without an arm swing (vanilla always swings). Exact, alerts only.
+  PacketOrderA:  # clicked an entity and a block, or two different things, in one tick
+    enabled: true
+    alerts: true
+    threshold: 3.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
+  PacketOrderB:  # dug a block without swinging its arm in that tick
+    enabled: true
+    alerts: true
+    threshold: 3.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
   # ChestStealer: A = first click in a container <= 1 tick (<= 110 ms) after the client handled it, three in a row
   # (decay = removed per slower first click). B = shift-clicks on 4+ different slots in one tick (not a shift
   # double-click); margin = extra slots allowed.

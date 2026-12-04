@@ -336,7 +336,9 @@ public enum CheckType {
     /** AimAssist: of 30 slow approaches towards the attacked player, at most 1 crosses through it (legit: 2+). */
     AIM_F("Aim", "F", "crosshair settled on targets without crossing through them (aim assist)"),
     /** AimAssist: the mouse step (sensitivity) of pitch changes near fights differs from the one outside them. */
-    AIM_G("Aim", "G", "mouse sensitivity changed only during fights (aim assist)");
+    AIM_G("Aim", "G", "mouse sensitivity changed only during fights (aim assist)"),
+    PACKETORDER_A("PacketOrder", "A", "clicked an entity and a block, or two different things, in one tick"),
+    PACKETORDER_B("PacketOrder", "B", "dug a block without swinging its arm in that tick");
 
     private final String family;
     private final String letter;

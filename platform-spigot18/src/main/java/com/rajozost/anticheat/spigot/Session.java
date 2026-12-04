@@ -41,6 +41,7 @@ import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
 import com.rajozost.anticheat.core.profile.CombatProfile;
 import com.rajozost.anticheat.core.check.refill.RefillChecks;
 import com.rajozost.anticheat.core.check.nuker.NukerChecks;
+import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
 import com.rajozost.anticheat.core.check.fastbow.FastBowChecks;
 import com.rajozost.anticheat.core.check.fasteat.FastEatChecks;
 import com.rajozost.anticheat.core.check.regen.RegenChecks;
@@ -159,6 +160,7 @@ public final class Session {
     private volatile BadPacketsChecks badPacketsChecks;
     private volatile AutoFishChecks autoFishChecks;
     private volatile NukerChecks nukerChecks;
+    private volatile PacketOrderChecks packetOrderChecks;
     private volatile ChestStealerChecks chestStealerChecks;
     private volatile AutoPotChecks autoPotChecks;
     private volatile CrasherChecks crasherChecks;
@@ -809,6 +811,15 @@ public final class Session {
 
     void setNukerChecks(NukerChecks checks) {
         this.nukerChecks = checks;
+    }
+
+    /** PacketOrderA/B on this connection, or null when the client is not a native 1.8 client. */
+    public PacketOrderChecks packetOrderChecks() {
+        return packetOrderChecks;
+    }
+
+    void setPacketOrderChecks(PacketOrderChecks checks) {
+        this.packetOrderChecks = checks;
     }
 
     /** ChestStealerA/B on this connection, or null when the client is not a native 1.8 client. */

@@ -249,6 +249,8 @@ public final class PlayerContext implements ConnectionEvents {
     private boolean tickHadLook;
     /** A C0A arrived since the previous flying packet. */
     private boolean swungThisTick;
+    /** Valid during {@link TickListener} callbacks: a C0A arrived in the tick that just ended. */
+    private boolean swungInTick;
     /**
      * Packet order (BadPacketsJ): the first in-tick action packet since the last tick-ending flying packet, with the
      * acknowledged transaction and teleport answer count at its arrival; and, during tick listeners, the action
@@ -742,6 +744,9 @@ public final class PlayerContext implements ConnectionEvents {
         // A teleport answer is sent from the packet handler, not from a tick, so it does not end a tick.
         self.onFlying(nanos, hasPos, x, y, z, hasLook, yaw, pitch, onGround);
         swingArmed = false;
+        if (!teleportAnswer) {
+            swungInTick = swungThisTick;
+        }
         swungThisTick = false;
         if (!teleportAnswer) {
             // A transaction or teleport answer after an action of this span: the client handles server packets only
@@ -1778,6 +1783,11 @@ public final class PlayerContext implements ConnectionEvents {
      */
     public boolean swungThisTick() {
         return swungThisTick;
+    }
+
+    /** Valid during {@link TickListener} callbacks: a {@code C0A} arrived in the tick that just ended. */
+    public boolean swungInTick() {
+        return swungInTick;
     }
 
     /** The hotbar slot (0-8) the client holds in wire order, or -1 before the first slot change was seen. */

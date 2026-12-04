@@ -244,6 +244,7 @@ public final class CheckMenu implements Listener {
                     new Tile("FastBow", Material.BOW, 0, null),
                     new Tile("Regen", Material.GOLDEN_APPLE, 0, null),
                     new Tile("BadPackets", Material.PAPER, 0, null),
+                    new Tile("PacketOrder", Material.COMPASS, 0, null),
                     new Tile("Crasher", Material.TNT, 0, null),
                     new Tile("AutoFish", Material.RAW_FISH, 0, null),
                     new Tile("Client", Material.BOOK_AND_QUILL, 0, null),
@@ -1409,6 +1410,7 @@ public final class CheckMenu implements Listener {
         FAMILY_TEXT.put("BlockHit", "Blokerer gennem slag, mens egne pakker holdes tilbage, og slår så i samme burst.");
         FAMILY_TEXT.put("WTap", "Sprint-reset efter slag, der er for hurtige og ens til en hånd (WTap/SprintReset-moduler) og NoStop.");
         FAMILY_TEXT.put("Nuker", "Graver mange blokke på én gang (Nuker).");
+        FAMILY_TEXT.put("PacketOrder", "Pakker et 1.8.9-tick ikke kan indeholde: to forskellige mål for sigtekornet, grav uden armsving.");
         FAMILY_TEXT.put("ChestStealer", "Tømmer kister hurtigere, end en hånd kan (ChestStealer).");
         FAMILY_TEXT.put("AutoPot", "Smider potions eller spiser suppe automatisk midt i en kamp (AutoPot/AutoSoup).");
         FAMILY_TEXT.put("Refill", "Fylder hotbaren fra inventory uden at åbne det eller hurtigere end en hånd kan (Refill).");
@@ -1507,6 +1509,8 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.CLIENT_A, "Brandet (MC|Brand) indeholder et forbudt klientnavn.");
         CHECK_TEXT.put(CheckType.CLIENT_B, "Forge-modlisten har en forbudt mod.");
         CHECK_TEXT.put(CheckType.CLIENT_C, "Registrerede eller brugte en forbudt plugin-kanal.");
+        CHECK_TEXT.put(CheckType.PACKETORDER_A, "Slog/højreklikkede en entity og en blok, eller to forskellige ting, i samme tick (vanilla: ét sigtekorn-mål pr. tick). Aura + Scaffold/Nuker, multi-aura.");
+        CHECK_TEXT.put(CheckType.PACKETORDER_B, "Gravede (START/FINISH) uden armsving i samme tick (vanilla svinger altid). Pakke-Nuker, FastBreak, GhostHand.");
         CHECK_TEXT.put(CheckType.NUKER_A, "Gravede to eller flere forskellige blokke i ét tick (vanilla: én).");
         CHECK_TEXT.put(CheckType.CHESTSTEALER_A, "Klikkede i en kiste højst et tick efter den åbnede, tre gange i træk.");
         CHECK_TEXT.put(CheckType.CHESTSTEALER_B, "Shift-klikkede fire eller flere forskellige felter i ét tick.");

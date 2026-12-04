@@ -30,6 +30,7 @@ import com.rajozost.anticheat.core.profile.ProfileStore;
 import com.rajozost.anticheat.core.profile.ProfileTotals;
 import com.rajozost.anticheat.core.check.refill.RefillChecks;
 import com.rajozost.anticheat.core.check.nuker.NukerChecks;
+import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
 import com.rajozost.anticheat.core.check.fastbow.FastBowChecks;
 import com.rajozost.anticheat.core.check.fasteat.FastEatChecks;
 import com.rajozost.anticheat.core.check.regen.RegenChecks;
@@ -1131,7 +1132,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     || BadPacketsChecks.judges(type) || FastPlaceChecks.judges(type)
                     || ScaffoldChecks.judges(type) || PhaseChecks.judges(type) || AutoFishChecks.judges(type)
                     || WTapChecks.judges(type) || BlockHitChecks.judges(type) || HitSelectChecks.judges(type) || PredictionChecks.judges(type)
-                    || InteractChecks.judges(type) || ClientChecks.judges(type) || NukerChecks.judges(type)
+                    || InteractChecks.judges(type) || ClientChecks.judges(type) || NukerChecks.judges(type) || PacketOrderChecks.judges(type)
                     || ChestStealerChecks.judges(type) || AutoPotChecks.judges(type) || RefillChecks.judges(type)
                     || FastEatChecks.judges(type) || FastBowChecks.judges(type)
                     || RegenChecks.judges(type) || TowerChecks.judges(type) || TickBaseChecks.judges(type)
@@ -1557,6 +1558,14 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         if (nuker != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" NukerA %d ticks with digs, %d failed / %d flags"
                     + " (buffer %.2f)", nuker.judgedTicks(), nuker.failures(), nuker.violations(), nuker.buffer()));
+        }
+        PacketOrderChecks order = session.packetOrderChecks();
+        if (order != null) {
+            sender.sendMessage(ChatColor.GRAY + String.format(" PacketOrderA %d ticks with clicks, %d failed / %d flags;"
+                    + " PacketOrderB %d ticks with digs, %d failed / %d flags", order.judgedTargetTicks(),
+                    order.failures(CheckType.PACKETORDER_A), order.violations(CheckType.PACKETORDER_A),
+                    order.judgedDigTicks(), order.failures(CheckType.PACKETORDER_B),
+                    order.violations(CheckType.PACKETORDER_B)));
         }
         ChestStealerChecks stealer = session.chestStealerChecks();
         if (stealer != null) {
