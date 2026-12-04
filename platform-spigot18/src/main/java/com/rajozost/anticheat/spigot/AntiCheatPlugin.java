@@ -71,7 +71,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
             }
         }, 1L, 1L);
         // WallA needs blocks, which only the main thread may read.
-        walls = new WallService(this, sessions, checks.obstacles());
+        walls = new WallService(this, sessions, checks.obstacles(), checks::validateHits);
         walls.start();
         velocityProbe = new VelocityProbe(this, sessions, checks);
         velocityProbe.start();

@@ -138,6 +138,32 @@ the attacks whose look ray missed the target (32 of 117 and 248 of 472). WallA s
 - Blocks changed within the last 3 s, and attacks within 3 s of a teleport, are not judged.
 - Non-player targets (mobs, NPCs) are not judged.
 
+## Hit gate: hits through walls are refused (2026-12-04)
+
+With `mitigation.validate-hits` on, a hit through a wall never lands. WallA and WallC only alert, a tick or more after
+the hit; the gate decides as the server applies the hit.
+
+- On the network thread, `WallChecks.onAttack` remembers every attack of the tick (target, arrival time and WallA's
+  query, or "not judgeable") before the hit hold (`HitHoldBridge`) releases it to the server, so the query always
+  exists before the server sees the attack.
+- On the main thread, `WallService.onHit` (`EntityDamageByEntityEvent`, `LOWEST`, cause `ENTITY_ATTACK`, player on
+  player, native 1.8.9 client) asks `WallChecks.refuseHit`. The event carries no attack number, so every attack on
+  that target in the last 500 ms is judged with the same `BukkitBlockView`. The hit is cancelled (no damage, no
+  knockback, no sprint reset) only if each of them is proven: WallA's walls hide the whole target from every eye point,
+  or (WallA passed) every ray along every look the client may have aimed with that reaches the target hits full blocks
+  first (WallC). One attack that is open, not judgeable, near a teleport (3 s), or no attack at all, lets the hit land.
+- Unlike WallA/WallC's alerts there is no confirming drain a tick later. What that drain guards against: a plugin that
+  sets a block without an event while the block packet is not yet recorded on the network thread. Blocks the server
+  sent the client after its last answered transaction never count, nor blocks changed in the last 3 s by an event,
+  so the remaining risk is a block a plugin placed without an event in the same server tick as the hit.
+- Cost: one WallA proof (and WallC's if WallA does not hold) per attack in the window, only for damaging hits, with
+  the per-attack block cache. `/ac info` shows `wall` and `aimed through a wall` next to the reach and hitbox refusals.
+
+Measured: corpus replay with recorded blocks (`TraceBlockView`, cells count as walls 3 s after the trace wrote them):
+196 player hits in 3 traces with blocks (`killaura-snap-alfa-01`, `blink-eat-alfa-03`, `blink-slinky-in-alfa-20261118`),
+0 refused, 0 WallA/WallC failures; `CorpusTest` asserts 0 for every legit trace with blocks. No trace with blocks has
+a fight at a wall yet (needed: legit PvP around walls, corners, slabs and stairs, with `/ac trace`).
+
 # WallC: attack aimed through a solid wall
 
 WallA ignores where the attacker looked: one visible sliver of the target is enough to pass, since some rotation could

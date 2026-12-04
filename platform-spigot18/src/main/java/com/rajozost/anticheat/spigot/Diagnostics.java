@@ -1080,7 +1080,8 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         HitHold hold = session.hitHold();
         sender.sendMessage(ChatColor.GRAY + " hit validation " + (checks.validateHits() ? "on" : "off")
                 + ": hits passed " + hold.passed + ", refused reach " + hold.refusedReach + ", hitbox "
-                + hold.refusedHitbox + ", no tick end " + hold.refusedOverflow);
+                + hold.refusedHitbox + ", wall " + hold.refusedWall + ", aimed through a wall " + hold.refusedAim
+                + ", no tick end " + hold.refusedOverflow);
         StringBuilder vl = new StringBuilder();
         for (CheckType type : CheckType.values()) {
             int n = session.confirmed(type);

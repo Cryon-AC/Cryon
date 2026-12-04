@@ -1805,6 +1805,10 @@ mitigation:
   # client may have shown the target (transaction-tracked). Only hits whose look ray enters the hitbox within reach
   # reach the server; the rest are dropped, one failed hit is enough (no buffer). Rules and margins: ReachA, ReachB,
   # HitboxA, HitboxB (a disabled check's rule is off). Legit traces: 0 dropped hits. Never a flag on its own.
+  # Hits through walls are refused too, as the server applies them (no damage, no knockback): when full blocks the
+  # client had hide the whole target from every possible eye point (WallA's proof), or every ray along the client's
+  # look that reaches the target hits them first (WallC's). Slabs, stairs, fences, panes and blocks changed in the
+  # last 3 s never count as walls. Rules: WallA, WallC (a disabled check's rule is off).
   validate-hits: true
   # Drop an attack before the server processes it when even the nearest point of the target is beyond reach (the
   # same test as ReachB, judged when the attack arrives). No legitimate client can make such a hit, so this only

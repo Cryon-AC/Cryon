@@ -44,6 +44,7 @@ import com.rajozost.anticheat.core.movement.BlockStates;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
+import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.rating.CheatRating;
@@ -73,7 +74,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * not fail a single attack in any check (any failure is a model bug, never a threshold to raise); cheat traces must
  * raise violations in their expected checks, and fail no attack at all in a Reach/Hitbox check listed as {@code !ID}
  * (the hits must not be blamed on the wrong cheat). Only the timer traces used a timer, so no other trace may fail a timer
- * check. WallA, WallC and SpeedB need the world's blocks, which traces do not carry, so they are not replayed; WallB
+ * check. WallA and WallC (and the hit gate of server-side hit validation) replay only traces with blocks (from
+ * 2026-11-17, {@link TraceBlockView}): legit ones may not fail or refuse a single attack. SpeedB is not replayed; WallB
  * is, with every other player counting as cover (traces carry no deaths, game modes or mobs). Traces labelled
  * {@code pending} use a cheat no check can judge (FakeLag with a constant delay looks like real ping): they must
  * replay cleanly and may not fail a timer check, but other failures are allowed as the cheat may explain them.
@@ -309,6 +311,9 @@ class CorpusTest {
         BlockHitChecks blockHit = new BlockHitChecks(cfg, rate);
         // Traces carry no deaths, game modes or mobs: every other player counts as cover.
         EntityWallChecks entityWalls = new EntityWallChecks(cfg, rate);
+        // WallA/WallC and the hit gate, on traces with blocks only (from 2026-11-17).
+        WallChecks walls = new WallChecks(cfg, rate);
+        long[] wallGate = new long[3]; // hits asked, refused through a wall, refused aimed through a wall
         int[] notOk = new int[1];
         int[] cancelled = new int[1];
         int[] laggedHits = new int[1];
@@ -347,6 +352,37 @@ class CorpusTest {
             // Traces with blocks (from 2026-11-17): the views also refuse boxes holding a recorded block that changes the
             // motion (water, a web, a wall), as the plugin's do; cells the trace did not record count as air.
             TraceWorld blocks = new TraceWorld();
+            TraceBlockView wallView = new TraceBlockView(blocks);
+            int[] gateTargets = new int[64];
+            int[] gateCount = new int[1];
+            long[] wallMark = new long[1];
+            ctx.addAttackListener(walls);
+            ctx.addTickListener(walls);
+            ctx.addAttackListener((p, a) -> {
+                if (a.status == AttackResult.Status.OK && gateCount[0] < gateTargets.length) {
+                    gateTargets[gateCount[0]++] = a.targetId;
+                }
+            });
+            ctx.addTickListener((p, nanos) -> {
+                wallView.at(nanos);
+                if (!blocks.recorded()) {
+                    gateCount[0] = 0;
+                    walls.clear();
+                    return;
+                }
+                // The server applies the tick's hits right after the network thread released them.
+                for (int i = 0; i < gateCount[0]; i++) {
+                    int v = walls.refuseHit(gateTargets[i], wallView, nanos, WallChecks.NEVER);
+                    wallGate[0]++;
+                    if (v == WallChecks.GATE_WALL) {
+                        wallGate[1]++;
+                    } else if (v == WallChecks.GATE_AIM) {
+                        wallGate[2]++;
+                    }
+                }
+                gateCount[0] = 0;
+                walls.drain(wallView, nanos, WallChecks.NEVER, ++wallMark[0], wallMark[0]);
+            });
             ctx.addAttackListener(velocity);
             ctx.addTickListener(velocity);
             ctx.addMotionListener(velocity);
@@ -451,6 +487,7 @@ class CorpusTest {
                 public void traceBlock(long nanos, int x, int y, int z, int state) {
                     super.traceBlock(nanos, x, y, z, state);
                     blocks.block(x, y, z, state);
+                    wallView.written(nanos, x, y, z);
                 }
 
                 @Override
@@ -611,6 +648,9 @@ class CorpusTest {
                 summary.append(String.format(" %s %d/%d", t.id(), checks.failedAttacks(t), checks.violations(t)));
             }
         }
+        summary.append(String.format("; walls (blocks recorded): %d judged, %d failed WallA; %d aimed, %d failed "
+                        + "WallC; wall gate %d hits, refused wall %d, aim %d", walls.judged(), walls.failures(),
+                walls.beamJudged(), walls.beamFailures(), wallGate[0], wallGate[1], wallGate[2]));
         summary.append("; cancelled at arrival ").append(cancelled[0]).append(", lagged hits ").append(laggedHits[0]);
         summary.append(", validated hits refused reach ").append(validator.refusedReach()).append(" hitbox ")
                 .append(validator.refusedHitbox());
@@ -738,6 +778,8 @@ class CorpusTest {
             assertEquals(0, validator.refusedReach() + validator.refusedHitbox(),
                     "server-side hit validation would have refused a legit attack");
             assertEquals(0, laggedHits[0], "a legit attack would have been cancelled as a lagged hit");
+            assertEquals(0, walls.failures() + walls.beamFailures(), "WallA/WallC failed a legit attack");
+            assertEquals(0, wallGate[1] + wallGate[2], "the wall gate would have refused a legit hit");
             for (CheckType t : CheckType.values()) {
                 if (t.family().equals("Timer") || t == CheckType.WALL_A || t == CheckType.WALL_C) {
                     continue;

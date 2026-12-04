@@ -37,6 +37,8 @@ import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.block.BlockSpreadEvent;
 import org.bukkit.event.block.LeavesDecayEvent;
 import org.bukkit.event.entity.EntityChangeBlockEvent;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerBedEnterEvent;
@@ -58,6 +60,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 
 /**
  * The main-thread half of WallA and InteractA (and the server facts WallB needs, see {@link PlayerObstacles}; and of VelocityA/B, see {@link #drainVelocity}): every tick it judges the attacks each session's {@link WallChecks} captured, with
@@ -77,6 +80,7 @@ final class WallService implements Listener {
     private final BukkitMotionView motionView = new BukkitMotionView(recent);
     private final BukkitPredictionWorld predictionWorld = new BukkitPredictionWorld(recent);
     private final WorldStates worldStates = new WorldStates();
+    private final BooleanSupplier validateHits;
     private BukkitTask task;
     /** Main thread scratch for {@link #guard}. */
     private final Location here = new Location(null, 0, 0, 0);
@@ -90,10 +94,48 @@ final class WallService implements Listener {
      */
     private static final long BED_GRACE_NANOS = 2_000_000_000L;
 
-    WallService(JavaPlugin plugin, SessionRegistry sessions, PlayerObstacles obstacles) {
+    WallService(JavaPlugin plugin, SessionRegistry sessions, PlayerObstacles obstacles, BooleanSupplier validateHits) {
         this.plugin = plugin;
         this.sessions = sessions;
         this.obstacles = obstacles;
+        this.validateHits = validateHits;
+    }
+
+    /**
+     * Server-side hit validation's wall rule ({@code mitigation.validate-hits}): a hit through full blocks is refused
+     * as the server applies it, before any other plugin sees the damage (no damage, no knockback, no sprint reset).
+     * Only for native 1.8.9 clients, whose attacks the network thread held until {@link WallChecks} had captured them.
+     * Runs once per damaging hit: the cost of one WallA/WallC proof per attack in the window, on the main thread.
+     */
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onHit(EntityDamageByEntityEvent event) {
+        if (event.getCause() != EntityDamageEvent.DamageCause.ENTITY_ATTACK || !(event.getDamager() instanceof Player)
+                || !(event.getEntity() instanceof Player) || !validateHits.getAsBoolean()) {
+            return;
+        }
+        Player attacker = (Player) event.getDamager();
+        Session session = sessions.get(attacker.getUniqueId());
+        WallChecks checks = session == null ? null : session.wallChecks();
+        if (checks == null || !session.nativeClient()) {
+            return;
+        }
+        long now = System.nanoTime();
+        view.use(attacker.getWorld(), session.blockSync(), now);
+        int verdict;
+        try {
+            verdict = checks.refuseHit(event.getEntity().getEntityId(), view, now, session.serverTeleportNanos());
+        } finally {
+            long spent = System.nanoTime() - now;
+            Perf.record(Perf.Section.MAIN, spent);
+            ConcurrentHashMap<Class<?>, LongAdder[]> perf = Perf.detail();
+            if (perf != null) {
+                Perf.detail(perf, WallChecks.class, spent);
+            }
+        }
+        if (verdict != WallChecks.GATE_ALLOW) {
+            event.setCancelled(true);
+            session.hitHold().countWall(verdict == WallChecks.GATE_AIM);
+        }
     }
 
     void start() {

@@ -27,5 +27,6 @@ analysere hele traces fra bunden i hver thread koster langt mere.
    velocity, `TP(...)` server-teleport, `ea3` sprint start, ...). `FLAG <ID>` står på det tick, checket flaggede.
 
 ## Grænser
-- Afspilningen er corpus-afspilningen: checks, der kræver serverens verden (WallA, InteractA, SpeedB), dømmes ikke.
+- Afspilningen er corpus-afspilningen: checks, der kræver serverens verden (InteractA, SpeedB), dømmes ikke. WallA, WallC
+  og hit-validerings væg-regel dømmes kun på traces med blokke (`walls (blocks recorded): ...` i stats-linjen).
 - Der er ingen klientversion/brand i traces; den står i filnavnet/kommentaren.

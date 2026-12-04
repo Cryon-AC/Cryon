@@ -722,7 +722,8 @@ public final class CheckMenu implements Listener {
         boolean validate = checks.validateHits();
         inv.setItem(SETTINGS_VALIDATE_HITS, glow(button(Material.IRON_SWORD, 0, "Serveren afgør slag",
                 "Hvert slag holdes til klientens tick er slut og regnes efter på serveren: kun slag, hvor sigtet"
-                        + " rammer hitboxen inden for 3,0 blokke, når frem. Reach og Hitboxes giver ingen skade.",
+                        + " rammer hitboxen inden for 3,0 blokke, når frem. Reach og Hitboxes giver ingen skade, og slag"
+                        + " gennem hele blokke (WallA/WallC) annulleres.",
                 "Klik for at slå " + (validate ? "fra" : "til"), stat("Status", onOff(validate))), validate));
         boolean laggedHits = checks.cancelLaggedHits();
         inv.setItem(SETTINGS_CANCEL_LAGGED_HITS, glow(button(Material.INK_SACK, laggedHits ? 10 : 8,

@@ -373,4 +373,101 @@ class WallChecksTest {
         assertEquals(0, checks.beamJudged());
         assertTrue(raised.isEmpty());
     }
+
+    // ---- hit gate (server-side hit validation) ----------------------------------------------------------------------
+
+    private int gate(int target) {
+        return checks.refuseHit(target, blocks, now, WallChecks.NEVER);
+    }
+
+    @Test
+    void gateRefusesAHitThroughAWall() {
+        attack();
+        assertEquals(WallChecks.GATE_WALL, gate(TARGET));
+    }
+
+    @Test
+    void gateLetsAHitWithAnOpenLineOfSightLand() {
+        wall = false;
+        attack();
+        assertEquals(WallChecks.GATE_ALLOW, gate(TARGET));
+    }
+
+    @Test
+    void gateRefusesAHitAimedThroughTheWallAtAPeekingTarget() {
+        wallMaxZ = 0;
+        lookAt(3.5, 1.2);
+        attack(PEEKING_TARGET);
+        assertEquals(WallChecks.GATE_AIM, gate(PEEKING_TARGET));
+    }
+
+    @Test
+    void gateLetsAHitAimedPastTheWallsEdgeLand() {
+        wallMaxZ = 0;
+        lookAt(3.5, 1.6);
+        attack(PEEKING_TARGET);
+        assertEquals(WallChecks.GATE_ALLOW, gate(PEEKING_TARGET));
+    }
+
+    @Test
+    void gateLetsTheHitLandIfAnyRecentAttackOnTheTargetConnects() {
+        // The server cannot tell which of the two it is applying: one of them was a legit hit past the edge.
+        wallMaxZ = 0;
+        lookAt(3.5, 1.6);
+        attack(PEEKING_TARGET);
+        lookAt(3.5, 1.2);
+        attack(PEEKING_TARGET);
+        assertEquals(WallChecks.GATE_ALLOW, gate(PEEKING_TARGET));
+    }
+
+    @Test
+    void gateIgnoresAttacksOnOtherTargets() {
+        attack(PEEKING_TARGET);
+        assertEquals(WallChecks.GATE_ALLOW, gate(TARGET));
+    }
+
+    @Test
+    void gateForgetsAttacksOlderThanItsWindow() {
+        attack();
+        assertEquals(WallChecks.GATE_ALLOW,
+                checks.refuseHit(TARGET, blocks, now + WallChecks.GATE_WINDOW_NANOS, WallChecks.NEVER));
+    }
+
+    @Test
+    void gateLetsHitsNearATeleportLand() {
+        attack();
+        assertEquals(WallChecks.GATE_ALLOW, checks.refuseHit(TARGET, blocks, now, now - WallChecks.GRACE_NANOS / 2));
+    }
+
+    @Test
+    void gateLetsTheHitLandIfARecentAttackCouldNotBeJudged() {
+        config = config.with(CheckType.WALL_A, new CheckSettings(false, true, 2.5D, 0.05D, 0.0D))
+                .with(CheckType.WALL_C, new CheckSettings(false, true, 2.5D, 0.05D, 0.0D));
+        attack();
+        config = CheckConfig.defaults();
+        attack();
+        assertEquals(WallChecks.GATE_ALLOW, gate(TARGET));
+    }
+
+    @Test
+    void gateIsOffWithWallAAndWallCDisabled() {
+        attack();
+        config = config.with(CheckType.WALL_A, new CheckSettings(false, true, 2.5D, 0.05D, 0.0D))
+                .with(CheckType.WALL_C, new CheckSettings(false, true, 2.5D, 0.05D, 0.0D));
+        assertEquals(WallChecks.GATE_ALLOW, gate(TARGET));
+    }
+
+    @Test
+    void gateUsesWallCAloneWhenWallAIsOff() {
+        config = config.with(CheckType.WALL_A, new CheckSettings(false, true, 2.5D, 0.05D, 0.0D));
+        attack();
+        assertEquals(WallChecks.GATE_AIM, gate(TARGET));
+    }
+
+    @Test
+    void gateRefusesNothingForABlockTheClientMayNotHaveHad() {
+        wallSentAfter = Long.MAX_VALUE;
+        attack();
+        assertEquals(WallChecks.GATE_ALLOW, gate(TARGET));
+    }
 }

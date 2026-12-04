@@ -56,6 +56,9 @@ import java.util.function.Supplier;
  * eye box reach the target within reach, every ray must hit full blocks first ({@link BeamGeometry}). A target that
  * peeks over the edge of a wall passes WallA, which considers every rotation, but fails WallC when the client aimed
  * through the wall at it. It is confirmed on a later drain like WallA.
+ *
+ * <p>Hit gate ({@link #refuseHit}): with server-side hit validation the platform asks, as the server applies a hit,
+ * whether WallA's or WallC's proof holds for it right now, and refuses the hit (no damage, no knockback) if so.
  */
 public final class WallChecks implements AttackListener, PlayerContext.TickListener {
 
@@ -141,6 +144,20 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
         }
     }
 
+    /** Attacks the hit gate remembers (a ring); more than the server receives in {@link #GATE_WINDOW_NANOS}. */
+    private static final int GATE_SIZE = 32;
+    /**
+     * The hit gate judges a hit with every attack on its target that arrived this recently: the server processes an
+     * attack on its main thread a tick or so after the network thread released it, and cannot tell which one it is.
+     */
+    public static final long GATE_WINDOW_NANOS = 500_000_000L;
+    /** {@link #refuseHit}: the hit may land. */
+    public static final int GATE_ALLOW = 0;
+    /** {@link #refuseHit}: a wall hides the whole target from every eye point (WallA's proof). */
+    public static final int GATE_WALL = 1;
+    /** {@link #refuseHit}: every ray along the client's look that reaches the target hits a wall first (WallC). */
+    public static final int GATE_AIM = 2;
+
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
     private final CameraWatch camera;
@@ -149,7 +166,10 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
     private final ConcurrentLinkedQueue<Query> queue = new ConcurrentLinkedQueue<>();
     private final AtomicInteger queued = new AtomicInteger();
     private final ArrayDeque<Pending> proven = new ArrayDeque<>();
+    /** Network thread scratch. */
     private final Aabb box = new Aabb();
+    /** Main thread scratch. */
+    private final Aabb beamBox = new Aabb();
     private final Vec3 look = new Vec3();
     private final BlockCache cache = new BlockCache();
     /** Arrival time of the last tick in which a server-set rotation (teleport, respawn) may have been applied. */
@@ -159,6 +179,17 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
     private boolean spectatorAtLastTick;
     private long judged;
     private long beamJudged;
+    // Hit gate: network thread writes, main thread reads, both under gateLock.
+    private final Object gateLock = new Object();
+    private final boolean[] gateUsed = new boolean[GATE_SIZE];
+    private final int[] gateTargets = new int[GATE_SIZE];
+    private final long[] gateNanos = new long[GATE_SIZE];
+    private final Query[] gateQueries = new Query[GATE_SIZE];
+    private int gateNext;
+    /** Main thread scratch for {@link #refuseHit}. */
+    private final Query[] gateScratch = new Query[GATE_SIZE];
+    private final ArrayList<double[]> beamDirs = new ArrayList<>();
+    private final ArrayList<WallGeometry.Proof> beamProofList = new ArrayList<>();
 
     /** For a client whose camera is never moved (tests: no camera packets). */
     public WallChecks(Supplier<CheckConfig> config, ViolationSink sink) {
@@ -185,22 +216,43 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
     /** Called for the attacks of a tick before the tick listeners, so the "last tick" fields are the previous one's. */
     @Override
     public void onAttack(PlayerContext player, AttackResult a) {
+        Query q = capture(player, a);
+        if (q != null && queued.get() < MAX_QUEUED) {
+            queue.add(q);
+            queued.incrementAndGet();
+        }
+        // Every attack, judgeable or not: an attack without a query keeps the hit gate open for its target.
+        remember(a.targetId, a.arrivalNanos, q);
+    }
+
+    /** The attack's query, or null if WallA and WallC would not judge it. */
+    private Query capture(PlayerContext player, AttackResult a) {
         if (a.status != AttackResult.Status.OK || a.spectatorPossible || spectatorAtLastTick
                 || camera.awaySince(ackedAtLastTick) || near(a.arrivalNanos, lastForcedNanos)
-                || !(config.get().get(CheckType.WALL_A).enabled || config.get().get(CheckType.WALL_C).enabled)
-                || queued.get() >= MAX_QUEUED) {
-            return;
+                || !(config.get().get(CheckType.WALL_A).enabled || config.get().get(CheckType.WALL_C).enabled)) {
+            return null;
         }
         TrackedPlayer target = player.entities().get(a.targetId);
         if (target == null) {
-            return;
+            return null;
         }
         double[] eye = eyeBox(player.self());
         double[][] targets = targetBoxes(target, box);
-        queue.add(new Query(a.arrivalNanos, a.targetId, eye, targets, looks(a), a.reachLimit,
+        return new Query(a.arrivalNanos, a.targetId, eye, targets, looks(a), a.reachLimit,
                 a.ackedSequenceAtArrival, a.reachLimit != AttackResult.SURVIVAL_REACH, player.uuid(), player.name(),
-                player.latency().medianRttNanos()));
-        queued.incrementAndGet();
+                player.latency().medianRttNanos());
+    }
+
+    /** Network thread: attack on {@code targetId} may reach the server now ({@code q} null: not judgeable). */
+    private void remember(int targetId, long nanos, Query q) {
+        synchronized (gateLock) {
+            int i = gateNext;
+            gateNext = (i + 1) & (GATE_SIZE - 1);
+            gateUsed[i] = true;
+            gateTargets[i] = targetId;
+            gateNanos[i] = nanos;
+            gateQueries[i] = q;
+        }
     }
 
     /**
@@ -325,6 +377,63 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
         proven.clear();
     }
 
+    /**
+     * Hit gate for server-side hit validation: the server is processing a hit of this player on {@code targetId} now
+     * (call from the thread that may read {@code blocks}, as the server applies the hit). The network thread released
+     * the attack only after {@link #onAttack} saw it, so its query is among the ones remembered; which one the server
+     * holds is not known, so every attack on that target in the last {@link #GATE_WINDOW_NANOS} is judged, and the
+     * hit is refused only if each of them is: proven hidden by WallA's walls (with WallA enabled) or, along every look
+     * that reaches the target, by WallC's (with WallC enabled). Any attack that cannot be judged, or no attack at all,
+     * lets the hit land. Unlike {@link #drain}, the wall is not confirmed on a later tick: the hit is decided now.
+     *
+     * @return {@link #GATE_ALLOW}, {@link #GATE_WALL} or {@link #GATE_AIM}
+     */
+    public int refuseHit(int targetId, BlockView blocks, long now, long serverTeleportNanos) {
+        int n = 0;
+        synchronized (gateLock) {
+            for (int i = 0; i < GATE_SIZE; i++) {
+                if (!gateUsed[i] || gateTargets[i] != targetId || now - gateNanos[i] > GATE_WINDOW_NANOS) {
+                    continue;
+                }
+                Query q = gateQueries[i];
+                if (q == null) {
+                    return GATE_ALLOW;
+                }
+                gateScratch[n++] = q;
+            }
+        }
+        if (n == 0) {
+            return GATE_ALLOW;
+        }
+        CheckSettings s = config.get().get(CheckType.WALL_A);
+        CheckSettings sc = config.get().get(CheckType.WALL_C);
+        int verdict = GATE_WALL;
+        try {
+            for (int i = 0; i < n; i++) {
+                Query q = gateScratch[i];
+                if (near(q.nanos, serverTeleportNanos) || near(q.nanos, lastForcedNanos)) {
+                    return GATE_ALLOW;
+                }
+                BlockView cached = cache.reset(blocks);
+                if (s.enabled && wallProofs(q, cached) != null) {
+                    continue;
+                }
+                if (!sc.enabled) {
+                    return GATE_ALLOW;
+                }
+                beamDirs.clear();
+                beamProofList.clear();
+                if (beamProofs(q, beamEye(q), cached, beamDirs, beamProofList) != BEAM_PROVEN) {
+                    return GATE_ALLOW;
+                }
+                verdict = GATE_AIM;
+            }
+        } finally {
+            java.util.Arrays.fill(gateScratch, 0, n, null);
+        }
+        return verdict;
+    }
+
     /** First look: passes the attack, or holds it for {@link #confirm} on a later drain. */
     private void judge(CheckSettings s, CheckSettings sc, Query q, BlockView blocks) {
         BlockView cached = cache.reset(blocks);
@@ -368,49 +477,72 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
      * Not judged if no ray reaches the target (ReachA/HitboxA's attack).
      */
     private void beamJudge(CheckSettings sc, Query q, BlockView cached) {
+        double[] eye = beamEye(q);
+        beamDirs.clear();
+        beamProofList.clear();
+        int r = beamProofs(q, eye, cached, beamDirs, beamProofList);
+        if (r == BEAM_NOT_AIMED) {
+            return;
+        }
+        if (r == BEAM_OPEN) {
+            beamJudged++;
+            beamCheck.pass(sc);
+            return;
+        }
+        if (proven.size() < MAX_QUEUED) {
+            proven.add(new Pending(q, eye, beamDirs.toArray(new double[0][]),
+                    beamProofList.toArray(new WallGeometry.Proof[0])));
+        }
+    }
+
+    private static final int BEAM_NOT_AIMED = 0;
+    private static final int BEAM_OPEN = 1;
+    private static final int BEAM_PROVEN = 2;
+
+    /**
+     * WallA's eye box grown for float rounding: every trig implementation is tried exactly (looks); what is left is
+     * float rounding of other accurate sines. Along a ray an angular error moves the point by at most the angle times
+     * the distance, which growing the eye box covers.
+     */
+    private static double[] beamEye(Query q) {
         double far = 0.0D;
         for (double[] target : q.targets) {
             far = Math.max(far, WallGeometry.maxDistance(q.eye, target));
         }
-        // Every trig implementation is tried exactly (looks); what is left is float rounding of other accurate sines:
-        // along a ray an angular error moves the point by at most the angle times the distance, which growing the eye
-        // box covers.
         double slack = TRIG_ROUNDING_RAD * far + BEAM_SLACK;
         double[] eye = q.eye.clone();
         for (int a = 0; a < 3; a++) {
             eye[a] -= slack;
             eye[a + 3] += slack;
         }
-        ArrayList<double[]> dirs = new ArrayList<>();
-        ArrayList<WallGeometry.Proof> proofs = new ArrayList<>();
+        return eye;
+    }
+
+    /**
+     * WallC's proofs for {@code q} into {@code dirs} and {@code proofs}: {@link #BEAM_NOT_AIMED} if no look direction
+     * reaches a target candidate, {@link #BEAM_OPEN} if one that does is not proven (or creative's block trace may end
+     * first), else {@link #BEAM_PROVEN}.
+     */
+    private int beamProofs(Query q, double[] eye, BlockView cached, ArrayList<double[]> dirs,
+                           ArrayList<WallGeometry.Proof> proofs) {
         for (double[] dir : q.looks) {
             for (double[] target : q.targets) {
                 if (!reaches(eye, target, dir, q.reach + AttackGeometry.NUMERIC_SLACK)) {
                     continue;
                 }
                 if (q.creative && WallGeometry.maxDistance(eye, target) >= CREATIVE_BLOCK_REACH) {
-                    beamJudged++;
-                    beamCheck.pass(sc);
-                    return;
+                    return BEAM_OPEN;
                 }
                 WallGeometry.Proof proof = WallGeometry.prove(eye, target,
                         (e, part) -> BeamGeometry.blockingPlane(e, part, dir, cached, q.ackedSequence), true);
                 if (proof == null) {
-                    beamJudged++;
-                    beamCheck.pass(sc);
-                    return;
+                    return BEAM_OPEN;
                 }
                 dirs.add(dir);
                 proofs.add(proof);
             }
         }
-        if (dirs.isEmpty()) {
-            return;
-        }
-        if (proven.size() < MAX_QUEUED) {
-            proven.add(new Pending(q, eye, dirs.toArray(new double[0][]),
-                    proofs.toArray(new WallGeometry.Proof[0])));
-        }
+        return dirs.isEmpty() ? BEAM_NOT_AIMED : BEAM_PROVEN;
     }
 
     /** True if some ray along {@code dir} from {@code eye} enters {@code target} within {@code reach}. */
@@ -419,8 +551,9 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
         double hx = (eye[3] - eye[0]) * 0.5D;
         double hy = (eye[4] - eye[1]) * 0.5D;
         double hz = (eye[5] - eye[2]) * 0.5D;
-        box.set(target[0] - hx, target[1] - hy, target[2] - hz, target[3] + hx, target[4] + hy, target[5] + hz);
-        return Intersections.rayEntryDistance(eye[0] + hx, eye[1] + hy, eye[2] + hz, dir[0], dir[1], dir[2], box)
+        beamBox.set(target[0] - hx, target[1] - hy, target[2] - hz, target[3] + hx, target[4] + hy,
+                target[5] + hz);
+        return Intersections.rayEntryDistance(eye[0] + hx, eye[1] + hy, eye[2] + hz, dir[0], dir[1], dir[2], beamBox)
                 <= reach;
     }
 

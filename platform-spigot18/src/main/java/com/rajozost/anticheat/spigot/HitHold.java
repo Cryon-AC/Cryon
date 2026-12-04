@@ -30,6 +30,9 @@ final class HitHold {
     volatile long refusedReach;
     volatile long refusedHitbox;
     volatile long refusedOverflow;
+    // Written on the main thread only (WallService); read by /ac info.
+    volatile long refusedWall;
+    volatile long refusedAim;
 
     boolean holding() {
         return count > 0;
@@ -101,6 +104,15 @@ final class HitHold {
     }
 
     long refused() {
-        return refusedReach + refusedHitbox + refusedOverflow;
+        return refusedReach + refusedHitbox + refusedOverflow + refusedWall + refusedAim;
+    }
+
+    /** Main thread: a hit refused as the server applied it, through a wall ({@code aim}: along the look, WallC). */
+    void countWall(boolean aim) {
+        if (aim) {
+            refusedAim++;
+        } else {
+            refusedWall++;
+        }
     }
 }
