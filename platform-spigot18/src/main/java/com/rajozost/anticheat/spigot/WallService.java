@@ -180,9 +180,6 @@ final class WallService implements Listener {
                 // The client keeps flying until it has processed the abilities change: see BukkitMotionView.
                 session.markFlight(now);
             }
-            if (online != null && online.isFlying()) {
-                session.markAirborneFlight(now);
-            }
             if (session.entityWallChecks() != null && online != null) {
                 obstacles.scanAround(session, online, now);
             }
@@ -218,8 +215,7 @@ final class WallService implements Listener {
             }
             PredictionChecks prediction = session.predictionChecks();
             if (prediction != null && online != null && prediction.hasQueued()) {
-                predictionWorld.use(online, session.blockSync(), now, session.flightNanos(),
-                        session.airborneFlightNanos());
+                predictionWorld.use(online, session.blockSync(), now, session.flightNanos());
                 long p0 = perf == null ? 0L : System.nanoTime();
                 prediction.drain(predictionWorld);
                 if (perf != null) {

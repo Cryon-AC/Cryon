@@ -51,6 +51,10 @@ public final class PlayerPhysics {
     public int jumpBoost;
     /** Depth Strider level of the boots (0-3). */
     public int depthStrider;
+    /** {@code capabilities.isFlying} during this tick's move. */
+    public boolean flying;
+    /** {@code capabilities.getFlySpeed()}. */
+    public float flySpeed = 0.05F;
     // ---- results of the last tick -----------------------------------------------------------------------------------
     public boolean inWater;
     public boolean inLava;
@@ -66,6 +70,8 @@ public final class PlayerPhysics {
     public boolean edged;
     /** {@link #bumped} only because a fall was stopped by the floor (no step tried, no wall, no edge). */
     public boolean floorOnly;
+    /** Flying into a ceiling: the position no longer shows the vertical motion, which goes on. */
+    public boolean ceilingHeld;
     // ---- predictor controls -----------------------------------------------------------------------------------------
     /** Vanilla's sine table. */
     public static final int TRIG_VANILLA = 0;
@@ -101,6 +107,8 @@ public final class PlayerPhysics {
         moveSpeed = o.moveSpeed;
         jumpBoost = o.jumpBoost;
         depthStrider = o.depthStrider;
+        flying = o.flying;
+        flySpeed = o.flySpeed;
         inWater = o.inWater;
         inLava = o.inLava;
         onLadder = o.onLadder;
@@ -111,6 +119,7 @@ public final class PlayerPhysics {
         bumped = o.bumped;
         edged = o.edged;
         floorOnly = o.floorOnly;
+        ceilingHeld = o.ceilingHeld;
         trig = o.trig;
         corrX = o.corrX;
         corrY = o.corrY;
@@ -126,6 +135,7 @@ public final class PlayerPhysics {
         bumped = false;
         edged = false;
         floorOnly = false;
+        ceilingHeld = false;
         // Entity.onEntityUpdate: handleWaterMovement (also pushes along the flow).
         inWater = handleWater(w);
         // EntityPlayerSP.onLivingUpdate pushes the player out of normal cubes at four points.
@@ -133,6 +143,15 @@ public final class PlayerPhysics {
         pushOut(w, x - PUSH_OFFSET, z - PUSH_OFFSET);
         pushOut(w, x + PUSH_OFFSET, z - PUSH_OFFSET);
         pushOut(w, x + PUSH_OFFSET, z + PUSH_OFFSET);
+        if (flying) {
+            // EntityPlayerSP.onLivingUpdate, before super.onLivingUpdate (so before the 0.005 cut).
+            if (sneaking) {
+                motionY -= (double) (flySpeed * 3.0F);
+            }
+            if (jump) {
+                motionY += (double) (flySpeed * 3.0F);
+            }
+        }
         // EntityLivingBase.onLivingUpdate
         if (jumpTicks > 0) {
             jumpTicks--;
@@ -171,7 +190,15 @@ public final class PlayerPhysics {
         }
         moveStrafe *= 0.98F;
         moveForward *= 0.98F;
-        moveWithHeading(w, moveStrafe, moveForward);
+        if (flying) {
+            // EntityPlayer.moveEntityWithHeading: the vertical motion after the move is the one before it x 0.6,
+            // whatever the move, the liquid or the gravity did to it (the correction is part of the motion before).
+            double d3 = motionY;
+            moveWithHeading(w, moveStrafe, moveForward);
+            motionY = (d3 + corrY) * 0.6D;
+        } else {
+            moveWithHeading(w, moveStrafe, moveForward);
+        }
     }
 
     private void jump() {
@@ -354,6 +381,10 @@ public final class PlayerPhysics {
     }
 
     private float jumpMovementFactor() {
+        if (flying) {
+            // EntityPlayer.moveEntityWithHeading: the fly speed, doubled by this tick's sprint.
+            return flySpeed * (float) (sprinting ? 2 : 1);
+        }
         float f = SPEED_IN_AIR;
         if (airSprinting) {
             f = (float) ((double) f + (double) SPEED_IN_AIR * 0.3D);
@@ -592,6 +623,12 @@ public final class PlayerPhysics {
             floorOnly = !bumped && !collidedHorizontally && !stepTried && oy < 0.0D && dy <= 0.0D;
             bumped = true;
         }
+        if (flying && dy < oy) {
+            // A ceiling stops a flying move but not its motion (moveEntityWithHeading keeps 0.6 of the one before):
+            // inputs that end against it alike leave different motions.
+            bumped = true;
+            ceilingHeld = true;
+        }
         boolean collidedVertically = oy != dy;
         onGround = collidedVertically && oy < 0.0D;
         // The block the player stands on (a fence, wall or gate one below an air block counts).
@@ -696,6 +733,27 @@ public final class PlayerPhysics {
             }
         }
         return result;
+    }
+
+    /** True if a cobweb is within {@code m} of the box. */
+    public boolean webNear(BlockStates w, double m) {
+        int x0 = floor(x - HALF_WIDTH - m);
+        int y0 = floor(y - m);
+        int z0 = floor(z - HALF_WIDTH - m);
+        int x1 = floor(x + HALF_WIDTH + m);
+        int y1 = floor(y + HEIGHT + m);
+        int z1 = floor(z + HALF_WIDTH + m);
+        for (int i = x0; i <= x1; i++) {
+            for (int j = y0; j <= y1; j++) {
+                for (int k = z0; k <= z1; k++) {
+                    int s = w.state(i, j, k);
+                    if (s != BlockStates.UNKNOWN && (s & ~BlockStates.OR_AIR) >>> 4 == 30) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     /** {@code World.getCollidingBoundingBoxes} for the query box (blocks only). */
@@ -1040,6 +1098,16 @@ public final class PlayerPhysics {
     }
 
     /** {@code isOffsetPositionInLiquid}: no collision box and no liquid in the box moved by the offset. */
+    /**
+     * True if a collision box starts right above the head (within {@link #TOUCH}): flying against it, inputs that push
+     * up and inputs that do not end in the same place, with different vertical motions.
+     */
+    public boolean touchesCeiling(BlockStates w) {
+        box();
+        collide(w, bMinX, bMaxY, bMinZ, bMaxX, bMaxY + TOUCH, bMaxZ);
+        return boxes.size() > 0;
+    }
+
     private boolean offsetFree(BlockStates w, double dx, double dy, double dz) {
         box();
         double minX = bMinX + dx;

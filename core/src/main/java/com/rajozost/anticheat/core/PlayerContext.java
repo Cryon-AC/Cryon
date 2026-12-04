@@ -356,6 +356,21 @@ public final class PlayerContext implements ConnectionEvents {
         default void onServerMovementSpeed(PlayerContext player, double base, long[] uuidMost, long[] uuidLeast,
                                            double[] amounts, int[] operations) {
         }
+
+        /**
+         * {@code S39} for this player: the client sets {@code isFlying} (flag 2) and the fly speed when it processes
+         * it ({@code NetHandlerPlayClient.handlePlayerAbilities}); {@code latency().sentSequence()} is the transaction
+         * written before it.
+         */
+        default void onServerAbilities(PlayerContext player, int flags, float flySpeed) {
+        }
+
+        /**
+         * {@code C13}: the client started (flag 2) or stopped flying in the tick whose flying packet comes next
+         * ({@code EntityPlayerSP.sendPlayerAbilities}: a double jump before the move, a landing after it).
+         */
+        default void onClientAbilities(PlayerContext player, int flags) {
+        }
     }
 
     /**
@@ -2029,6 +2044,9 @@ public final class PlayerContext implements ConnectionEvents {
         if (abilitySeq != -1 && !possiblyMayFly() && illegalAbilitiesThisTick < 0) {
             illegalAbilitiesThisTick = flags;
         }
+        for (MotionListener listener : motionListeners) {
+            listener.onClientAbilities(this, flags);
+        }
     }
 
     /**
@@ -2044,6 +2062,9 @@ public final class PlayerContext implements ConnectionEvents {
         abilityFlagsBefore = latency.ackedSequence() > abilitySeq ? abilityFlags : abilityFlags | abilityFlagsBefore;
         abilityFlags = flags;
         abilitySeq = latency.sentSequence();
+        for (MotionListener listener : motionListeners) {
+            listener.onServerAbilities(this, flags, flySpeed);
+        }
     }
 
     public boolean cameraAwayThisTick() {

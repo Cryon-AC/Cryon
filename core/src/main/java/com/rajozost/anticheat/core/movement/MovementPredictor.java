@@ -137,6 +137,10 @@ public final class MovementPredictor {
         public double altX;
         public double altY;
         public double altZ;
+        /** {@link ClientFlight#WALKING}, {@link ClientFlight#FLYING}, {@link ClientFlight#LANDING}: how it may have moved. */
+        public int fly = ClientFlight.WALKING;
+        /** The fly speed ({@code capabilities.getFlySpeed()}). */
+        public float flySpeed = ClientFlight.DEFAULT_SPEED;
     }
 
     private final PlayerPhysics state = new PlayerPhysics();
@@ -144,6 +148,12 @@ public final class MovementPredictor {
     private final PlayerPhysics trial = new PlayerPhysics();
     private final PlayerPhysics best = new PlayerPhysics();
     private final PlayerPhysics explained = new PlayerPhysics();
+    // Flying or not both possible: the closest tick of each (see tick()).
+    private final PlayerPhysics flyBest = new PlayerPhysics();
+    private final PlayerPhysics walkBest = new PlayerPhysics();
+    private boolean trackFlight;
+    private double flyScore;
+    private double walkScore;
     private boolean known;
     /** Consecutive sent positions the prediction landed on exactly: from {@link #SETTLED} on, all is known. */
     private int settle;
@@ -154,6 +164,8 @@ public final class MovementPredictor {
     private double sentZ;
     private boolean lastReportedGround;
     private boolean lastSprinting;
+    /** The last tick's chosen flight: tried first when the client may have moved either way. */
+    private boolean lastFlying;
     private int lastKeys;
     private int preferTrig;
     /** {@link #preferTrig} before this tick: what the client's legit ticks showed, for the searches after a miss. */
@@ -186,6 +198,7 @@ public final class MovementPredictor {
     private int bestSlowdowns;
     private boolean bestSprintSpeed;
     private boolean bestStartGround;
+    private boolean bestStartWeb;
     private int bestStrider;
     private double predictedX;
     private double predictedY;
@@ -317,6 +330,11 @@ public final class MovementPredictor {
         start.sprinting = t.sprinting;
         start.sneaking = t.sneaking;
         start.jumpBoost = t.jumpBoost;
+        start.flySpeed = t.flySpeed;
+        boolean mayFly = (t.fly & (ClientFlight.FLYING | ClientFlight.LANDING)) != 0;
+        boolean mayWalk = (t.fly & ClientFlight.WALKING) != 0;
+        boolean flyFirst = mayFly && (!mayWalk || lastFlying);
+        start.flying = flyFirst;
         start.jumpTicks = 0;
         start.corrX = 0.0D;
         start.corrY = 0.0D;
@@ -327,7 +345,9 @@ public final class MovementPredictor {
         boolean liquid = start.inWater || start.inLava || nearLiquid(w, start);
         boolean airSetback = t.setbackGround == SETBACK_AIR;
         boolean groundSetback = t.setbackGround == SETBACK_GROUND;
-        boolean mayJump = start.onGround || liquid || (fuzzy && lastReportedGround && !airSetback) || groundSetback;
+        // Flying, the jump key lifts the player anywhere.
+        boolean mayJump = start.onGround || liquid || (fuzzy && lastReportedGround && !airSetback) || groundSetback
+                || mayFly;
 
         // While the start is only known to within the slack, the client's on-ground decides between ticks that end
         // within that slack of each other (a step and a jump onto the same slab).
@@ -348,21 +368,56 @@ public final class MovementPredictor {
         bestAir = false;
         dig.air = false;
         dig.touched = 0;
-        trigFrom = 0;
-        trigTo = 1;
-        boolean landed = search(w, t, striderFrom, striderTo, otherGround, stateGround, mayJump);
-        if (!landed && this.bestScore > EPSILON && (settle >= SETTLED || this.bestScore < TRIG_GAP)) {
-            // The least likely sine table only when the two likeliest explain nothing, and only as near as the tables differ.
-            trigFrom = 2;
-            trigTo = 2;
-            landed = search(w, t, striderFrom, striderTo, otherGround, stateGround, mayJump);
+        // Flying or not (a C13 that stops the flight, an S39 maybe processed): both are tried, so that two that end in
+        // the same place with different motions (a stop in the air with the jump and sneak keys) leave the spread.
+        boolean landed = false;
+        trackFlight = mayFly && mayWalk && (t.fly & ClientFlight.FLYING) != 0;
+        flyScore = Double.MAX_VALUE;
+        walkScore = Double.MAX_VALUE;
+        for (int f = 0; f < (mayFly && mayWalk ? 2 : 1); f++) {
+            start.flying = f == 0 ? flyFirst : !flyFirst;
             trigFrom = 0;
+            trigTo = 1;
+            boolean here = search(w, t, striderFrom, striderTo, otherGround, stateGround, mayJump);
+            landed |= here;
+            if (!here && this.bestScore > EPSILON && (settle >= SETTLED || this.bestScore < TRIG_GAP)) {
+                // The least likely sine table only when the two likeliest explain nothing, and only as near as the
+                // tables differ.
+                trigFrom = 2;
+                trigTo = 2;
+                landed |= search(w, t, striderFrom, striderTo, otherGround, stateGround, mayJump);
+                trigFrom = 0;
+            }
         }
         if (dig.touched > 0 && !landed) {
             // A block the client may have broken itself (its own dig, maybe refused): the same inputs with it gone.
             dig.air = true;
-            search(w, t, striderFrom, striderTo, otherGround, stateGround, mayJump);
+            for (int f = 0; f < (mayFly && mayWalk ? 2 : 1); f++) {
+                start.flying = f == 0 ? flyFirst : !flyFirst;
+                landed |= search(w, t, striderFrom, striderTo, otherGround, stateGround, mayJump);
+            }
+            dig.air = bestAir;
         }
+        if (!landed && fuzzy && posSlack > 0.0D && start.webNear(w, posSlack + LANDED)) {
+            // The start is only known to within the slack and a cobweb is that near: the client's own position may
+            // have been in it or out of it (Entity.isInWeb comes from where the last move ended).
+            boolean web = start.inWeb;
+            start.inWeb = !web;
+            for (int f = 0; f < (mayFly && mayWalk ? 2 : 1); f++) {
+                start.flying = f == 0 ? flyFirst : !flyFirst;
+                landed |= search(w, t, striderFrom, striderTo, otherGround, stateGround, mayJump);
+            }
+            start.inWeb = web;
+        }
+        if (trackFlight && flyScore < Double.MAX_VALUE && walkScore < Double.MAX_VALUE) {
+            // Flying or not, both possible: the closest of each, if both end as near the client, leave different
+            // motions (a flight keeps 0.6 of it, a fall adds gravity), and either may be what the client did.
+            double near = EPSILON + (settle < SETTLED ? LOOSE + posSlack + motionSlack : 0.0D);
+            if (Math.max(flyScore, walkScore) <= this.bestScore + near) {
+                this.spread = Math.max(this.spread, divergence(flyBest, walkBest));
+            }
+        }
+        trackFlight = false;
         // Two such blocks may each be either: only the all-or-nothing pairs were tried.
         boolean mixedDigs = dig.touched > 1;
         dig.air = bestAir;
@@ -374,7 +429,10 @@ public final class MovementPredictor {
             return;
         }
         start.onGround = bestStartGround;
+        start.inWeb = bestStartWeb;
         start.depthStrider = bestStrider;
+        start.flying = best.flying;
+        lastFlying = best.flying;
         lastKeys = bestKeys;
         trigBefore = preferTrig;
         preferTrig = best.trig;
@@ -425,22 +483,52 @@ public final class MovementPredictor {
             // Follow the client: the same tick with the difference added to the motion before the move.
             boolean exactStart = posSlack == 0.0D;
             boolean missed = false;
+            // Flying in a cobweb the move is the motion x 0.25 / x 0.05 (Entity.moveEntity), and the vertical motion
+            // outlives the web (moveEntityWithHeading keeps 0.6 of it): the correction is aimed through the web.
+            boolean webFlight = best.flying && start.inWeb;
+            double fh = webFlight ? 1.0D / 0.25D : 1.0D;
+            double fv = webFlight ? 1.0D / 0.05000000074505806D : 1.0D;
             trial.copyFrom(start);
-            trial.corrX = dx;
-            trial.corrY = dy;
-            trial.corrZ = dz;
+            trial.corrX = dx * fh;
+            trial.corrY = dy * fv;
+            trial.corrZ = dz * fh;
             runChosen(w, t, trial);
             double ex = t.x - trial.x;
             double ey = t.y - trial.y;
             double ez = t.z - trial.z;
+            double clipY = best.y - start.y - best.wantedY;
+            if (best.flying && Math.sqrt(ex * ex + ey * ey + ez * ez) > LANDED && clipY != 0.0D) {
+                // Flying, a floor or ceiling clipped the closest tick: the difference to the client is the clipped
+                // end's, not the motion's. Aimed at the client's move from the unclipped one instead (a flight keeps
+                // its vertical motion, so a wrong one would never wear off the way a fall's does on the floor).
+                trial.copyFrom(start);
+                trial.corrX = dx * fh;
+                trial.corrY = (dy + clipY) * fv;
+                trial.corrZ = dz * fh;
+                runChosen(w, t, trial);
+                ex = t.x - trial.x;
+                ey = t.y - trial.y;
+                ez = t.z - trial.z;
+            }
             // A sneaking tick on the ground the prediction missed may have been held at an edge the corrected tick no
             // longer reaches (the correction aims at the held position): the motion behind it is not known either.
             boolean maybeEdged = trial.edged || t.sneaking && start.onGround && offset > LANDED;
-            if (Math.sqrt(ex * ex + ey * ey + ez * ez) <= LANDED && maybeEdged) {
+            if (Math.sqrt(ex * ex + ey * ey + ez * ez) <= LANDED
+                    && (trial.ceilingHeld || trial.flying && (trial.touchesCeiling(w) || start.touchesCeiling(w)))) {
+                // Flying against a ceiling (at the start: the vertical move comes first; or at the end): the vertical
+                // motion goes on behind a position that does not show it.
+                state.copyFrom(trial);
+                settle = 0;
+                motionSlack = Math.max(motionSlack * SLACK_DECAY, Math.max(EDGE_SLACK, 6.0D * t.flySpeed));
+            } else if (Math.sqrt(ex * ex + ey * ey + ez * ez) <= LANDED && maybeEdged) {
                 // Held at an edge by sneaking: the motion keeps growing behind a position that does not move.
                 state.copyFrom(trial);
                 settle = 0;
                 motionSlack = Math.max(motionSlack * SLACK_DECAY, EDGE_SLACK);
+                if (!exactStart && mayJump && offset > LANDED) {
+                    // From a start the client left out: a jump the slack hid leaves up to 0.42 more (as below).
+                    motionSlack = MAX_SLACK;
+                }
             } else if (Math.sqrt(ex * ex + ey * ey + ez * ez) <= LANDED) {
                 state.copyFrom(trial);
                 settle = exactStart ? settle + 1 : 1;
@@ -459,6 +547,11 @@ public final class MovementPredictor {
                 state.copyFrom(best);
                 settle = 0;
                 motionSlack = Math.max(motionSlack * SLACK_DECAY, offset + posSlack);
+                if (!exactStart && mayJump) {
+                    // From a start the client left out, against a step: a jump and a step end alike, and the one
+                    // followed may be the wrong one (as when the correction lands, see above).
+                    motionSlack = MAX_SLACK;
+                }
                 missed = true;
             }
             if (spread > 0.0D) {
@@ -507,6 +600,16 @@ public final class MovementPredictor {
             posSlack = OMIT_RADIUS + away;
             motionSlack = Math.max(motionSlack * SLACK_DECAY, 2.0D * OMIT_RADIUS + 0.08D
                     + Math.sqrt(mx * mx + my * my + mz * mz));
+            if (liquid) {
+                // In a liquid an input against a wall climbs out (0.3 up after the move), one that stays clear does
+                // not: within the 0.03 the client may have done either.
+                motionSlack = Math.max(motionSlack, 0.30000001192092896D + 2.0D * OMIT_RADIUS + 0.08D);
+            }
+            if (best.flying && start.inWeb) {
+                // Flying in a cobweb a position shows 0.05 of the vertical motion, which outlives the web: up to the
+                // whole fly lift (flySpeed x 3 / 0.4) is hidden in the 0.03 a position may be left out for.
+                motionSlack = Math.max(motionSlack, 7.5D * t.flySpeed + 2.0D * OMIT_RADIUS);
+            }
         }
         if (mixedDigs && offset > tolerance) {
             // One of two dug blocks broken and the other not: not tried, so a miss is no proof.
@@ -597,8 +700,22 @@ public final class MovementPredictor {
                                 for (int n = 0; n < 9; n++) {
                                     int keys = n == 0 ? lastKeys : (n <= lastKeys ? n - 1 : n);
                                     run(w, t, trial, vel, k, trig, sprintSpeed, item, jump, keys);
+                                    if (trial.flying && !trial.onGround && (t.fly & ClientFlight.FLYING) == 0) {
+                                        // A C13 stop: a flying move must have landed (the stop is sent after it).
+                                        continue;
+                                    }
                                     double score = score(t, trial);
                                     anyUncertain |= trial.uncertain;
+                                    if (trackFlight) {
+                                        if (trial.flying ? score < flyScore : score < walkScore) {
+                                            (trial.flying ? flyBest : walkBest).copyFrom(trial);
+                                            if (trial.flying) {
+                                                flyScore = score;
+                                            } else {
+                                                walkScore = score;
+                                            }
+                                        }
+                                    }
                                     if (!trial.collidedHorizontally && score < minFreeScore) {
                                         minFreeScore = score;
                                     }
@@ -624,6 +741,7 @@ public final class MovementPredictor {
                                         bestSlowdowns = k;
                                         bestSprintSpeed = sprintSpeed;
                                         bestStartGround = start.onGround;
+                                        bestStartWeb = start.inWeb;
                                         bestStrider = start.depthStrider;
                                         bestAir = dig.air;
                                         // In a liquid or on a ladder, keys against a wall lift the player only

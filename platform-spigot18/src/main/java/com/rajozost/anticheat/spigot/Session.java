@@ -180,8 +180,6 @@ public final class Session {
     private volatile org.bukkit.entity.Entity fishHook;
     /** When the server last let the player fly (main thread), see {@link #markFlight}. */
     private volatile long flightNanos = Long.MIN_VALUE;
-    /** When the player was last flying (main thread), see {@link #markAirborneFlight}. */
-    private volatile long airborneFlightNanos = Long.MIN_VALUE;
     private volatile AutoClickerChecks autoClickerChecks;
     private final BlockSync blockSync = new BlockSync();
     private final CameraWatch camera = new CameraWatch();
@@ -971,15 +969,6 @@ public final class Session {
 
     long flightNanos() {
         return flightNanos;
-    }
-
-    /** The player was flying at {@code nanos} (not only allowed to); main thread. */
-    void markAirborneFlight(long nanos) {
-        airborneFlightNanos = nanos;
-    }
-
-    long airborneFlightNanos() {
-        return airborneFlightNanos;
     }
 
     /** AutoClickerA/B/C on this connection, or null when the client is not a native 1.8 client. */

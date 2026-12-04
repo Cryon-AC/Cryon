@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.movement.ClientFlight;
 import com.rajozost.anticheat.core.movement.ClientSpeed;
 import com.rajozost.anticheat.core.movement.MoveFixTracker;
 import com.rajozost.anticheat.core.movement.MovementPredictor;
@@ -76,6 +77,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private static final int HUNGRY = 1 << 10;
     /** SprintB: the sprint started in this tick while the client certainly had Blindness (it cannot start then). */
     private static final int BLIND_START = 1 << 11;
+    /** The client may fly in this tick and may hold either of two fly speeds (an S39 maybe processed). */
+    private static final int FLY_SPEED_UNSURE = 1 << 12;
     /** 1.8.9 {@code EntityPlayerSP.onLivingUpdate}: sprinting needs food above 6 (or being allowed to fly). */
     static final int SPRINT_FOOD = 6;
 
@@ -103,6 +106,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private long lastTeleportAnswers;
     /** The client's movement speed attribute (S20 snapshots, new entities, its own sprint modifier). */
     private final ClientSpeed speed = new ClientSpeed();
+    /** The client's {@code isFlying} and fly speed (S39, C13, new entities). */
+    private final ClientFlight flight = new ClientFlight();
     /**
      * Jump Boost amplifier + 1 as the client holds it: the S1D amplifier is a signed byte, so 128-255 jump lower
      * ({@code EntityLivingBase.jump} adds {@code (amplifier + 1) * 0.1}). {@code S1E} and a new entity clear it.
@@ -130,6 +135,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private final float[] qWalk = new float[MAX_QUEUED];
     private final float[] qSprint = new float[MAX_QUEUED];
     private final int[] qJump = new int[MAX_QUEUED];
+    private final int[] qFly = new int[MAX_QUEUED];
+    private final float[] qFlySpeed = new float[MAX_QUEUED];
     /** The highest Haste level (amplifier + 1, 0 none) the client may hold in the tick. */
     private final int[] qHaste = new int[MAX_QUEUED];
     // Haste (network thread): the level the client certainly has, and one sent it may not have processed yet.
@@ -171,7 +178,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private long judged;
     private double maxOffset;
     private double maxPassed;
-    /** The drained tick's player may fly ({@link PredictionWorld#mayFly}): PredictionA does not judge it. */
+    /** The drained tick's player may fly ({@link PredictionWorld#mayFly}): VelocityD, SprintA/B, GroundSpoof skip it. */
     private boolean mayFly;
     // JumpA (main thread)
     private long drained;
@@ -269,6 +276,17 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     }
 
     @Override
+    public void onServerAbilities(PlayerContext player, int flags, float flySpeed) {
+        checkRespawn(player);
+        flight.server(player.latency().sentSequence(), flags, flySpeed);
+    }
+
+    @Override
+    public void onClientAbilities(PlayerContext player, int flags) {
+        flight.client(flags);
+    }
+
+    @Override
     public void onServerMovementSpeed(PlayerContext player, double base, long[] uuidMost, long[] uuidLeast,
                                       double[] amounts, int[] operations) {
         checkRespawn(player);
@@ -293,6 +311,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 player.latency().sentSequence())) {
             // The new entity has no effects: Jump Boost comes back only with a new S1D.
             setJump(player.latency().ackedSequence(), 0, speed.newEntitySeq());
+            flight.newEntity(speed.newEntitySeq());
             foodConfirmed = 20;
             foodSeq = -1;
             blindConfirmed = false;
@@ -399,6 +418,10 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             }
         }
         speed.tick(acked, sprint);
+        flight.tick(acked);
+        if (flight.speedUnsure() && (flight.mask() & ClientFlight.FLYING) != 0) {
+            flags |= FLY_SPEED_UNSURE;
+        }
         if (effectUnsure || speed.unsure()) {
             flags |= EFFECT_UNSURE;
         }
@@ -453,6 +476,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             qWalk[i] = speed.walk();
             qSprint[i] = speed.sprint();
             qJump[i] = jumpLevel;
+            qFly[i] = flight.mask();
+            qFlySpeed[i] = flight.speed();
             if (hasteSeq >= 0 && acked > hasteSeq) {
                 hasteLevel = hastePending;
                 hasteSeq = -1;
@@ -520,7 +545,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             } else if (ground) {
                 groundTick(world, groundA, groundB);
             }
-            if (!s.enabled || mayFly || !predictor.judged()) {
+            // Flight is predicted (ClientFlight): PredictionA judges while the player may fly.
+            if (!s.enabled || !predictor.judged()) {
                 continue;
             }
             judged++;
@@ -834,6 +860,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         t.sprintSpeed = qSprint[i];
         t.speedEither = (flags & SPEED_EITHER) != 0;
         t.jumpBoost = qJump[i];
+        t.fly = qFly[i];
+        t.flySpeed = qFlySpeed[i];
         // The server's armor now; the client's changes at its own time (an equip it did itself, an S2F it processes):
         // every level is tried for a while after a change.
         int strider = world.depthStrider();
@@ -850,7 +878,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             sbSent = false;
         }
         t.setbackGround = !answer ? 0 : sbSentGround ? MovementPredictor.SETBACK_GROUND : MovementPredictor.SETBACK_AIR;
-        t.noJudge = (flags & EFFECT_UNSURE) != 0 || t.reset && !answer;
+        t.noJudge = (flags & (EFFECT_UNSURE | FLY_SPEED_UNSURE)) != 0 || t.reset && !answer;
         if (!t.unknown && t.exact) {
             double h = PlayerPhysics.HALF_WIDTH + 1.0D;
             if (!world.alone(t.x - h, t.y - 1.0D, t.z - h, t.x + h, t.y + PlayerPhysics.HEIGHT + 1.0D, t.z + h)) {

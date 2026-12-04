@@ -17,16 +17,18 @@ public interface PredictionWorld extends BlockStates {
         at(ackedSequence);
     }
 
-    /** True if the player may fly, ride or sleep now, or could recently: the prediction does not follow then. */
+    /**
+     * True if the player may fly, ride or sleep now, or could recently: VelocityD, SprintA/B and GroundSpoof do not
+     * judge then (PredictionA and JumpA do).
+     */
     boolean mayFly();
 
     /**
-     * True if the player flies, rides or sleeps now, or did recently. Flight that is only allowed (an admin's
-     * {@code /fly}, creative) is not flying: the client walks and jumps exactly as in survival then. Only JumpA follows
-     * those ticks; PredictionA keeps judging nothing while {@link #mayFly}.
+     * True if the player rides or sleeps: the prediction does not follow then. Flight is not part of it: the client's
+     * {@code isFlying} comes from its own packets ({@link ClientFlight}) and PredictionA predicts and judges it.
      */
     default boolean flying() {
-        return mayFly();
+        return false;
     }
 
     /** True if no entity other than a player can push a player in this box (mobs, boats, minecarts). */

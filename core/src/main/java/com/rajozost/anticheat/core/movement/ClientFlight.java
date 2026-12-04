@@ -1,0 +1,133 @@
+package com.rajozost.anticheat.core.movement;
+
+/**
+ * Whether the 1.8.9 client flies ({@code capabilities.isFlying}) in each tick, and its fly speed, from the packets
+ * alone.
+ *
+ * <p>{@code isFlying} changes only where the server sees it:
+ * <ul>
+ *   <li>{@code S39} sets it and the fly speed when the client processes it
+ *       ({@code NetHandlerPlayClient.handlePlayerAbilities}): certainly once it answered the transaction after it
+ *       ({@code acked > seq}), maybe when it answered the one before ({@code acked == seq}).</li>
+ *   <li>A new player entity ({@code S01}/{@code S07}) starts from the game mode: survival does not fly, fly speed
+ *       0.05 ({@code WorldSettings.GameType.configurePlayerCapabilities}, a new {@code PlayerCapabilities}).</li>
+ *   <li>The client itself: a double jump ({@code EntityPlayerSP.onLivingUpdate}, before the move) and a landing while
+ *       flying (after the move) both send {@code C13} before the tick's flying packet. A {@code C13} that starts the
+ *       flight means the tick moved flying; one that stops it was a double jump (moved walking) or a landing (moved
+ *       flying): either.</li>
+ * </ul>
+ * A Fly module that sets {@code isFlying} without a {@code C13} is predicted as walking, and fails.
+ *
+ * <p>Network thread. No allocation.
+ */
+public final class ClientFlight {
+
+    /** Bits of {@link #mask()}: the tick may have moved walking, flying. */
+    public static final int WALKING = 1;
+    public static final int FLYING = 2;
+    /** The tick may have moved flying only if that move ended on the ground (a C13 that stops the flight). */
+    public static final int LANDING = 4;
+    public static final float DEFAULT_SPEED = 0.05F;
+    private static final int CAPACITY = 16;
+
+    // What the client certainly holds if none of the pending changes is processed.
+    private int base = WALKING;
+    private float speed = DEFAULT_SPEED;
+
+    private final long[] pSeq = new long[CAPACITY];
+    private final boolean[] pFly = new boolean[CAPACITY];
+    private final float[] pSpeed = new float[CAPACITY];
+    /** A C13 came while the change may have been processed: after it the client holds either. */
+    private final boolean[] pTouched = new boolean[CAPACITY];
+    private int head;
+    private int size;
+
+    // C13s since the last tick: the first and the last flag byte, -1 none.
+    private int firstC13 = -1;
+    private int lastC13 = -1;
+
+    // This tick (after tick()).
+    private int mask = WALKING;
+    private float tickSpeed = DEFAULT_SPEED;
+    private boolean speedUnsure;
+
+    /** {@code S39} written after transaction {@code seq}: flag 2 is {@code isFlying}. */
+    public void server(long seq, int flags, float flySpeed) {
+        if (size == CAPACITY) {
+            // Never in practice (one per abilities change): the oldest counts as processed.
+            base = pFly[head] ? FLYING : WALKING;
+            speed = pSpeed[head];
+            head = (head + 1) % CAPACITY;
+            size--;
+        }
+        int i = (head + size) % CAPACITY;
+        pSeq[i] = seq;
+        pFly[i] = (flags & 2) != 0;
+        pSpeed[i] = flySpeed;
+        pTouched[i] = false;
+        size++;
+    }
+
+    /** A new player entity after transaction {@code seq} (respawn, world change): walking, default fly speed. */
+    public void newEntity(long seq) {
+        server(seq, 0, DEFAULT_SPEED);
+    }
+
+    /** {@code C13} from the client, before the flying packet of the tick it belongs to. */
+    public void client(int flags) {
+        if (firstC13 < 0) {
+            firstC13 = flags;
+        }
+        lastC13 = flags;
+    }
+
+    /** The tick whose flying packet arrived, with {@code acked} the last answered transaction. */
+    public void tick(long acked) {
+        while (size > 0 && acked > pSeq[head]) {
+            int value = pFly[head] ? FLYING : WALKING;
+            base = pTouched[head] ? base | value : value;
+            speed = pSpeed[head];
+            head = (head + 1) % CAPACITY;
+            size--;
+        }
+        int m = base;
+        speedUnsure = false;
+        for (int k = 0; k < size; k++) {
+            int i = (head + k) % CAPACITY;
+            if (pSeq[i] == acked) {
+                m |= pFly[i] ? FLYING : WALKING;
+                if (pSpeed[i] != speed) {
+                    speedUnsure = true;
+                }
+                if (firstC13 >= 0) {
+                    pTouched[i] = true;
+                }
+            }
+        }
+        tickSpeed = speed;
+        if (firstC13 >= 0) {
+            // A start is a double jump before the move; a stop is a double jump (walked) or a landing (flew).
+            mask = (firstC13 & 2) != 0 ? FLYING : m | WALKING | LANDING;
+            base = (lastC13 & 2) != 0 ? FLYING : WALKING;
+            firstC13 = -1;
+            lastC13 = -1;
+        } else {
+            mask = m;
+        }
+    }
+
+    /** {@link #WALKING}, {@link #FLYING} and/or {@link #LANDING}: how the client may have moved in the last tick. */
+    public int mask() {
+        return mask;
+    }
+
+    /** The fly speed the client certainly held in the last tick. */
+    public float speed() {
+        return tickSpeed;
+    }
+
+    /** The client may have held another fly speed in the last tick (an S39 maybe processed). */
+    public boolean speedUnsure() {
+        return speedUnsure;
+    }
+}

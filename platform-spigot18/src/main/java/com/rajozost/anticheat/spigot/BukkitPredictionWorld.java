@@ -35,7 +35,6 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
     private BlockSync sync;
     private long now;
     private long flightNanos;
-    private long flyingNanos;
     private long acked;
     private long tickNanos;
     private java.util.UUID self;
@@ -68,14 +67,13 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
         this.recent = recent;
     }
 
-    void use(Player player, BlockSync sync, long now, long flightNanos, long flyingNanos) {
+    void use(Player player, BlockSync sync, long now, long flightNanos) {
         this.player = player;
         this.self = player.getUniqueId();
         this.world = player.getWorld();
         this.sync = sync;
         this.now = now;
         this.flightNanos = flightNanos;
-        this.flyingNanos = flyingNanos;
         Location l = player.getLocation();
         walled = border.walled(world, l.getX(), l.getZ(), now);
         if (!walled) {
@@ -128,10 +126,13 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
                 || (flightNanos != Long.MIN_VALUE && now - flightNanos < BukkitMotionView.FLIGHT_GRACE_NANOS);
     }
 
+    /**
+     * Riding or sleeping only: flight is predicted from the client's own packets (C13, S39; see ClientFlight), so a
+     * player who may fly or flies is judged.
+     */
     @Override
     public boolean flying() {
-        return player.isFlying() || player.isInsideVehicle() || player.isSleeping()
-                || (flyingNanos != Long.MIN_VALUE && now - flyingNanos < BukkitMotionView.FLIGHT_GRACE_NANOS);
+        return player.isInsideVehicle() || player.isSleeping();
     }
 
     /**

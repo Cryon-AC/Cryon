@@ -158,9 +158,42 @@ the packet arrives until the server's answer has been processed, whatever checks
   for every player near them, because the door or water changes in the world at once while the block change packet
   only goes out at the end of the server tick.
 
+## Flyvning (2026-12-04)
+
+Før: PredictionA dømte intet, så længe serveren tillod flyvning (`/fly`, creative-lignende lobbyer, double-jump-plugins
+med `setAllowFlight(true)`) og 5 s efter. På en server med double jump var hele spawnen fritaget. Nu forudsiges
+flyvningen og dømmes som al anden bevægelse.
+
+| Del | Hvordan (1.8.9-klienten) |
+|---|---|
+| Flyver klienten? (`ClientFlight`) | `isFlying` ændres kun af `S39` (når klienten har behandlet den: sikkert efter transaktionen efter den, måske ved den før), en ny entity (`S01`/`S07`: survival flyver ikke) og klientens egen `C13`, som kommer før tickets flying-pakke. En `C13` der starter flyvningen: tikket fløj (double jump før flytningen). En der stopper den: double jump (gik) eller landing (fløj og endte på jorden, `EntityPlayerSP.onLivingUpdate` efter flytningen); en flyvende flytning i det tick tæller kun, hvis den landede. En Fly-modul, der sætter `isFlying` uden `C13`, forudsiges gående og fejler. |
+| Fysik (`PlayerPhysics.flying`) | Før `super.onLivingUpdate` (altså før 0,005-afskæringen): sneak -flySpeed x 3, hop +flySpeed x 3. `EntityPlayer.moveEntityWithHeading`: `jumpMovementFactor` = flySpeed (x 2 ved sprint i dette tick), og den lodrette fart efter flytningen er farten før x 0,6, uanset hvad flytningen, væsken, spindelvævet eller tyngdekraften gjorde. Fly speed fra `S39` (standard 0,05). |
+| Kendte tal | Svæv står stille; hop holdt: 0,15 / 0,24 / ... mod 0,375 blok pr. tick (7,5 blok/s); vandret 10,9 og med sprint 21,8 blok/s (`FlightPhysicsTest`). |
+| Usikkerhed | Flyvende mod et loft (ved start eller slut) viser positionen ikke den lodrette fart, som fortsætter: motion-slack. I spindelvæv er flytningen 0,05 af farten: rettelsen sigtes gennem vævet, og en udeladt position skjuler op til hele løftet. Begge tilstande mulige (`S39` måske behandlet, eller stop i luften med hop+sneak, hvor gang og flyvning ender samme sted): den nærmeste af hver prøves, og forskellen i fart bliver slack. En fly speed, klienten måske ikke har fået endnu, dømmes ikke. |
+
+Simulator (`FlightPredictionTest`, 1.8.9-klient bag 1-5 ticks lag med jitter, arenaen med trapper, slabs, hegn,
+spindelvæv, is, vand og lave lofter, to servere: `/fly` og et double-jump-plugin der annullerer flyvningen med `S39`):
+
+| Scenarie | Resultat |
+|---|---|
+| Legit, 800 kørsler x 3000 ticks (stresstest) | 0 fejl; 2.151.029 dømte ticks, heraf 453.220 flyvende |
+| Legit, 80 kørsler (i hvert build) | 0 fejl; 212.784 dømte, 45.870 flyvende |
+| Fly uden `C13` (isFlying sat lokalt) | 17.038 fejl af 29.025 flyvende ticks |
+| Flyver 40 % hurtigere | 5.760 af 11.056 |
+| Ignorerer serverens `S39`-stop (bliver ved med at flyve efter annulleret double jump) | 13.673 af 23.545 |
+| Stiger 0,25 hurtigere pr. tick | 4.508 af 14.589 |
+
+Stresstesten fandt også fire gamle kanttilfælde i gang-motoren, som nu giver slack i stedet for et falsk flag: i
+spindelvæv kan en udeladt position være i eller uden for vævet (begge prøves); i vand kan et input mod en væg
+klatre op (0,3) inden for de 0,03 en udeladt position må flytte sig; fra en udeladt start ved et trin kan et hop være
+fulgt forkert (også når klienten sniger ved en kant). Corpus og alle andre tests uændrede, `sims.prediction` 45,50
+(baseline 45,85).
+
+VelocityD, SprintA/B og GroundSpoofA/B springer stadig over, mens flyvning er tilladt (de er ikke målt med flyvning).
+
 ## Not judged (followed, not compared)
 
-Flight allowed or recent (5 s), creative, spectator, riding, dead, a pending teleport (the answer restarts the
+Creative, spectator, riding, dead, a pending teleport (the answer restarts the
 prediction at the teleport position with zero motion), boats or minecarts within 4 blocks (their collision boxes),
 two velocities in one tick, an effect that changed within 3 ticks or is in flight, a block that is not loaded or not
 settled on the client (`BlockSync`, recent block events), unknown block ids and moving pistons.
