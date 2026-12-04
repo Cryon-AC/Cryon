@@ -92,6 +92,32 @@ HitboxA-only hits (look ray too far or missing while the box is within 3.0) are 
 needs the rotation from the next flying packet. Idea taken from Grim's `block-impossible-hits` (ideas only; Grim is
 GPL, no code copied).
 
+## Server-side hit validation (`mitigation.validate-hits`, default on, 2026-12-04)
+
+The server decides every hit itself. A 1.8.9 client sends a tick's attacks (`C02`) before the flying packet that
+carries the tick's rotation, so the ray of an attack is known only when that flying packet arrives. `HitHoldBridge`
+(PacketEvents `MONITOR`, after every other plugin) therefore holds each attack that reached the checks uncancelled,
+together with every packet after it, until the flying packet that ends its client tick; then `HitValidator` has the
+attack's `AttackResult` and the held packets go on to the server in their original order (a sprint stop after a hit
+never overtakes it), without the attacks that do not connect. On the wire the delay is the gap between the click and
+the end of the same client tick, normally under 1 ms.
+
+An attack is refused when no legitimate interpretation connects (every eye, rotation, Fast Math variant and
+transaction-tracked target position already tried by `AttackGeometry`): nearest point beyond reach (ReachB), every
+ray entering the box only beyond reach (ReachA / HitboxB), or no ray entering it (HitboxA). Each rule uses its
+check's margin and is off while the check is disabled. One failed attack is enough, no buffer, no flag. Attacks that
+cannot be evaluated (status not OK, spectator) pass. Via-translated clients are not held (1.9+ skip idle flying
+packets); for them only `cancel-impossible-hits` applies. A packet another plugin rewrote (`markForReEncode`) is not
+copied: what is held goes on first and that packet passes unchanged. More than 64 packets without a flying packet
+release the hold and drop attacks without a verdict. `/ac info <spiller>` shows passed and refused hits.
+
+Corpus (refused / attacks): Vape Reach 3.25 19/189, Drip 3.36 24/147, Vape 4.0 106/239, Drip 4.09 27/107, Vape
+KillAura 360 629/708, Vape KillAura through a wall 32/117, two targets 94/144 and 249/472, low angle 259/425 and
+143/227, Vape Hitbox 2x 323/335, Hitbox 0.07 35/40, AimAssist + aura 4/517 and 24/303. Before (arrival-only
+`cancel-impossible-hits`) the aura and Hitbox 0.07 traces lost 0 hits. Legit: 0 refused in the corpus and on all
+171 project traces. Walls are not judged here: WallA needs the main thread and a second look at the blocks, and has
+no live-tested legit traces with blocks yet.
+
 ## Measured on the real corpus (2026-10-20)
 
 PaperSpigot 1.8.8 test server, 8–16 ms ping, default settings. `failed / confirmed` per check; "first confirmed"

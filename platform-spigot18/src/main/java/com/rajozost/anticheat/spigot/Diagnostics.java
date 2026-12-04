@@ -1077,6 +1077,10 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                 + ", attacks without swing " + ctx.attacksWithoutSwing()
                 + ", game mode " + ctx.gameMode().latest()
                 + ", impossible hits cancelled " + session.cancelledAttacks());
+        HitHold hold = session.hitHold();
+        sender.sendMessage(ChatColor.GRAY + " hit validation " + (checks.validateHits() ? "on" : "off")
+                + ": hits passed " + hold.passed + ", refused reach " + hold.refusedReach + ", hitbox "
+                + hold.refusedHitbox + ", no tick end " + hold.refusedOverflow);
         StringBuilder vl = new StringBuilder();
         for (CheckType type : CheckType.values()) {
             int n = session.confirmed(type);

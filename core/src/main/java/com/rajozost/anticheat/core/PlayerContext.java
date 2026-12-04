@@ -112,6 +112,11 @@ public final class PlayerContext implements ConnectionEvents {
     private final boolean[] pendingAfterAction = new boolean[MAX_PENDING_ATTACKS];
     private final long[] pendingAcked = new long[MAX_PENDING_ATTACKS];
     private final long[] pendingAnswers = new long[MAX_PENDING_ATTACKS];
+    private final long[] pendingSerials = new long[MAX_PENDING_ATTACKS];
+    /** Attacks seen so far ({@link #attackSerial()}). */
+    private long attackSerial;
+    /** {@link #attackSerial} when the pending attacks were last resolved or discarded. */
+    private long attacksSettledThrough;
 
     // Fresh view per pending attack (see AttackResult.freshRayDistance): x, y, z, radius per point.
     /** Points of a fresh view; a view that needs more is not judged. */
@@ -828,6 +833,7 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void clientAttack(long nanos, int entityId) {
         clientPackets++;
+        attackSerial++;
         removedTarget(entityId, true, nanos);
         lastAttackPointExcess = pointExcessNow(entityId);
         worldAction(WORLD_ATTACK);
@@ -849,6 +855,7 @@ public final class PlayerContext implements ConnectionEvents {
         pendingAfterAction[pendingCount] = entityActionThisTick;
         pendingAcked[pendingCount] = latency.ackedSequence();
         pendingAnswers[pendingCount] = teleportAnswers;
+        pendingSerials[pendingCount] = attackSerial;
         freshView(nanos, entityId, pendingCount);
         pendingCount++;
     }
@@ -1274,6 +1281,7 @@ public final class PlayerContext implements ConnectionEvents {
         ridingResetSeq = latency.sentSequence();
         self.reset();
         pendingCount = 0;
+        attacksSettledThrough = attackSerial;
         recordServerRotation();
         // Respawning gives the client a new player entity, which becomes the camera.
         cameraEntityId = -1;
@@ -1371,6 +1379,7 @@ public final class PlayerContext implements ConnectionEvents {
             double reachLimit = gameMode.possibly(GameModeTracker.CREATIVE)
                     ? AttackResult.CREATIVE_REACH : AttackResult.SURVIVAL_REACH;
             r.targetId = pendingTargets[i];
+            r.serial = pendingSerials[i];
             r.arrivalNanos = pendingNanos[i];
             r.clientTick = self.tick();
             TrackedPlayer target = entities.get(pendingTargets[i]);
@@ -1391,6 +1400,7 @@ public final class PlayerContext implements ConnectionEvents {
                         self.sneaking(), self.sneakChangedWithin(1),
                         self.yaw(), self.pitch(), curYaw, curPitch, self.tickYaw(), self.tickPitch(), target, reachLimit, r);
                 r.targetId = pendingTargets[i];
+                r.serial = pendingSerials[i];
                 r.arrivalNanos = pendingNanos[i];
                 r.clientTick = self.tick();
             }
@@ -1428,6 +1438,20 @@ public final class PlayerContext implements ConnectionEvents {
             }
         }
         pendingCount = 0;
+        attacksSettledThrough = attackSerial;
+    }
+
+    /** Attacks seen so far; the latest attack has this number ({@link AttackResult#serial}). */
+    public long attackSerial() {
+        return attackSerial;
+    }
+
+    /**
+     * Every attack up to this {@link #attackSerial()} has been resolved (its {@link AttackListener}s have run) or
+     * discarded (respawn, or more than {@value #MAX_PENDING_ATTACKS} in one tick).
+     */
+    public long attacksSettledThrough() {
+        return attacksSettledThrough;
     }
 
     /**

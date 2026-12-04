@@ -1799,6 +1799,12 @@ rating:
   alerts: true
 
 mitigation:
+  # Server-side hit validation: each attack of a native 1.8.9 client is held until the flying packet that ends its
+  # client tick (it carries the tick's rotation; normally under 1 ms later), then raytraced against every position the
+  # client may have shown the target (transaction-tracked). Only hits whose look ray enters the hitbox within reach
+  # reach the server; the rest are dropped, one failed hit is enough (no buffer). Rules and margins: ReachA, ReachB,
+  # HitboxA, HitboxB (a disabled check's rule is off). Legit traces: 0 dropped hits. Never a flag on its own.
+  validate-hits: true
   # Drop an attack before the server processes it when even the nearest point of the target is beyond reach (the
   # same test as ReachB, judged when the attack arrives). No legitimate client can make such a hit, so this only
   # ever removes cheated hits. Needs ReachB enabled; its margin applies. Also drops attacks a client held back

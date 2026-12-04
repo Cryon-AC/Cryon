@@ -243,6 +243,9 @@ final class InboundBridge implements PacketListener {
                     // Still judged and reported by the checks; only the server never applies it.
                     event.setCancelled(true);
                     session.countCancelledAttack();
+                } else {
+                    // Held by HitHoldBridge until the tick's flying packet brings the verdict.
+                    session.markAttackToHold(session.context().attackSerial());
                 }
             } else if (interact.getAction() == WrapperPlayClientInteractEntity.InteractAction.INTERACT_AT) {
                 // The hit point relative to the entity, as the floats on the wire (KillAuraJ).

@@ -21,6 +21,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
     private final SessionRegistry sessions = new SessionRegistry(checks);
     private PacketListenerCommon inbound;
     private PacketListenerCommon outbound;
+    private PacketListenerCommon hitHold;
     private BukkitTask pinger;
     private WallService walls;
     private Diagnostics diagnostics;
@@ -46,6 +47,9 @@ public final class AntiCheatPlugin extends JavaPlugin {
         InboundBridge inboundBridge = new InboundBridge(sessions, checks);
         inbound = PacketEvents.getAPI().getEventManager()
                 .registerListener(inboundBridge, PacketListenerPriority.LOWEST);
+        // Last, so every other plugin has seen an attack before it is held for its verdict.
+        hitHold = PacketEvents.getAPI().getEventManager()
+                .registerListener(new HitHoldBridge(sessions, checks), PacketListenerPriority.MONITOR);
         outbound = PacketEvents.getAPI().getEventManager()
                 .registerListener(new OutboundBridge(sessions, new EspShield(sessions, checks, getLogger())),
                         PacketListenerPriority.MONITOR);
@@ -144,6 +148,9 @@ public final class AntiCheatPlugin extends JavaPlugin {
         }
         if (outbound != null) {
             PacketEvents.getAPI().getEventManager().unregisterListener(outbound);
+        }
+        if (hitHold != null) {
+            PacketEvents.getAPI().getEventManager().unregisterListener(hitHold);
         }
         if (menu != null) {
             menu.stop();

@@ -285,6 +285,7 @@ public final class CheckMenu implements Listener {
     private static final int BULK_CLAUDE = 29;
 
     private static final int SETTINGS_CANCEL_HITS = 19;
+    private static final int SETTINGS_VALIDATE_HITS = 11;
     private static final int SETTINGS_AUTOBAN = 21;
     private static final int SETTINGS_BAN_COMMAND = 23;
     private static final int SETTINGS_COOLDOWN = 25;
@@ -710,6 +711,11 @@ public final class CheckMenu implements Listener {
                 "Dropper et slag, når selv det nærmeste punkt på målet var uden for reach (kræver ReachB), eller når"
                         + " klienten holdt det tilbage under et blink (kræver BlinkB).",
                 "Klik for at slå " + (cancelHits ? "fra" : "til"), stat("Status", onOff(cancelHits))), cancelHits));
+        boolean validate = checks.validateHits();
+        inv.setItem(SETTINGS_VALIDATE_HITS, glow(button(Material.IRON_SWORD, 0, "Serveren afgør slag",
+                "Hvert slag holdes til klientens tick er slut og regnes efter på serveren: kun slag, hvor sigtet"
+                        + " rammer hitboxen inden for 3,0 blokke, når frem. Reach og Hitboxes giver ingen skade.",
+                "Klik for at slå " + (validate ? "fra" : "til"), stat("Status", onOff(validate))), validate));
         boolean laggedHits = checks.cancelLaggedHits();
         inv.setItem(SETTINGS_CANCEL_LAGGED_HITS, glow(button(Material.INK_SACK, laggedHits ? 10 : 8,
                 "Annullér lag-slag", "Dropper et slag fra en spiller med bekræftet Backtrack eller FakeLag, mens"
@@ -1162,6 +1168,11 @@ public final class CheckMenu implements Listener {
                 boolean cancel = !checks.cancelImpossibleHits();
                 checks.setCancelImpossibleHits(cancel, player.getName());
                 player.sendMessage(prefix() + "Annullér umulige slag " + onOff(cancel));
+                break;
+            case SETTINGS_VALIDATE_HITS:
+                boolean validate = !checks.validateHits();
+                checks.setValidateHits(validate, player.getName());
+                player.sendMessage(prefix() + "Serveren afgør slag " + onOff(validate));
                 break;
             case SETTINGS_TIMER_DROP:
                 boolean drop = !checks.timerDrop();

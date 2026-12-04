@@ -1,0 +1,105 @@
+package com.rajozost.anticheat.core.check;
+
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.combat.AttackListener;
+import com.rajozost.anticheat.core.combat.AttackResult;
+
+import java.util.function.Supplier;
+
+/**
+ * Server-side hit validation: the verdict on every attack the moment its tick ends, so the platform can hold the
+ * attack until then and let only hits that connect reach the server. Runs on the player's network thread as an
+ * {@link AttackListener}, next to {@link CombatChecks}.
+ *
+ * <p>An attack is refused when no legitimate interpretation of it connects ({@link AttackResult} already holds the most
+ * favourable one: every eye, rotation and target candidate): the nearest point of the target is beyond reach (ReachB),
+ * every ray that enters the box enters it beyond reach (ReachA, or HitboxB's grown box), or no ray enters it at all
+ * (HitboxA). Each rule uses its check's margin and is off while that check is disabled. One failed attack is enough:
+ * no buffer, since a legitimate client never fails any of them (corpus: 0 legit failures). Attacks that cannot be
+ * evaluated (status other than OK, spectator mode) are allowed.
+ */
+public final class HitValidator implements AttackListener {
+
+    /** The attack connects, or cannot be judged. */
+    public static final int ALLOW = 0;
+    /** The target was beyond reach (nearest point, or every ray entering the box). */
+    public static final int REACH = 1;
+    /** The look ray missed the box. */
+    public static final int HITBOX = 2;
+    /** No verdict is known for this attack. */
+    public static final int UNKNOWN = -1;
+
+    /** Verdicts remembered; more than the attacks one held tick can carry. Power of two. */
+    private static final int CAPACITY = 64;
+
+    private final Supplier<CheckConfig> config;
+    private final long[] serials = new long[CAPACITY];
+    private final byte[] verdicts = new byte[CAPACITY];
+    private long judged;
+    private long refusedReach;
+    private long refusedHitbox;
+
+    public HitValidator(Supplier<CheckConfig> config) {
+        this.config = config;
+        java.util.Arrays.fill(serials, -1L);
+    }
+
+    @Override
+    public void onAttack(PlayerContext player, AttackResult a) {
+        int v = verdict(config.get(), a);
+        int slot = (int) (a.serial & (CAPACITY - 1));
+        serials[slot] = a.serial;
+        verdicts[slot] = (byte) v;
+        if (a.status == AttackResult.Status.OK) {
+            judged++;
+        }
+        if (v == REACH) {
+            refusedReach++;
+        } else if (v == HITBOX) {
+            refusedHitbox++;
+        }
+    }
+
+    /** The verdict on attack {@code serial} ({@link AttackResult#serial}), or {@link #UNKNOWN}. */
+    public int verdictFor(long serial) {
+        int slot = (int) (serial & (CAPACITY - 1));
+        return serials[slot] == serial ? verdicts[slot] : UNKNOWN;
+    }
+
+    /** {@link #REACH} or {@link #HITBOX} if no legitimate interpretation of {@code a} connects, else {@link #ALLOW}. */
+    public static int verdict(CheckConfig cfg, AttackResult a) {
+        if (a.status != AttackResult.Status.OK || a.spectatorPossible) {
+            return ALLOW;
+        }
+        if (fails(cfg, CheckType.REACH_B, a.minPointDistance - a.reachLimit)) {
+            return REACH;
+        }
+        if (a.minRayDistance == Double.POSITIVE_INFINITY) {
+            return fails(cfg, CheckType.HITBOX_A, a.requiredExpansion) ? HITBOX : ALLOW;
+        }
+        // Rays enter the box, but only beyond reach: longer reach or a grown box; either way no legit hit.
+        if (fails(cfg, CheckType.REACH_A, a.minRayDistance - a.reachLimit)
+                || fails(cfg, CheckType.HITBOX_B, a.reachExpansion)) {
+            return a.reachExpansion > 0 && a.minPointDistance <= a.reachLimit ? HITBOX : REACH;
+        }
+        return ALLOW;
+    }
+
+    private static boolean fails(CheckConfig cfg, CheckType type, double magnitude) {
+        CheckSettings s = cfg.get(type);
+        return s.enabled && magnitude > s.margin;
+    }
+
+    /** Attacks evaluated (status OK). */
+    public long judged() {
+        return judged;
+    }
+
+    public long refusedReach() {
+        return refusedReach;
+    }
+
+    public long refusedHitbox() {
+        return refusedHitbox;
+    }
+}

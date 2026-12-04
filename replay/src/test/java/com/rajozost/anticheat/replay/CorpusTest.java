@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.ClaudeConfig;
 import com.rajozost.anticheat.core.check.CombatChecks;
+import com.rajozost.anticheat.core.check.HitValidator;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.criticals.CriticalsChecks;
@@ -311,6 +312,7 @@ class CorpusTest {
         int[] notOk = new int[1];
         int[] cancelled = new int[1];
         int[] laggedHits = new int[1];
+        HitValidator validator = new HitValidator(cfg);
         boolean[] stateKnown = new boolean[1];
         try (InputStream in = new BufferedInputStream(source.open())) {
             TraceReader reader = new TraceReader(in);
@@ -329,6 +331,7 @@ class CorpusTest {
             });
             ctx.addTickListener((p, nanos) -> stateKnown[0] |= p.self().hasPosition() && p.self().hasLook());
             ctx.addAttackListener(checks);
+            ctx.addAttackListener(validator);
             ctx.addTickListener(timer);
             ctx.addAttackListener(killAura);
             ctx.addTickListener(killAura);
@@ -609,6 +612,8 @@ class CorpusTest {
             }
         }
         summary.append("; cancelled at arrival ").append(cancelled[0]).append(", lagged hits ").append(laggedHits[0]);
+        summary.append(", validated hits refused reach ").append(validator.refusedReach()).append(" hitbox ")
+                .append(validator.refusedHitbox());
         summary.append(firstAlertAt[0] < 0 ? "; no alert" : "; first alert at attack " + firstAlertAt[0]
                 + ", first confirmed at attack " + firstFlagAt[0]);
         summary.append(String.format("; rating peak %d%%, end %d%% (%s), most trusted flag %.0f%%, timer speed "
@@ -730,6 +735,8 @@ class CorpusTest {
         if (label.equals("legit")) {
             assertTrue(peak[0] <= 20, "a legit player rated " + peak[0] + "%");
             assertEquals(0, cancelled[0], "a legit attack would have been cancelled");
+            assertEquals(0, validator.refusedReach() + validator.refusedHitbox(),
+                    "server-side hit validation would have refused a legit attack");
             assertEquals(0, laggedHits[0], "a legit attack would have been cancelled as a lagged hit");
             for (CheckType t : CheckType.values()) {
                 if (t.family().equals("Timer") || t == CheckType.WALL_A || t == CheckType.WALL_C) {

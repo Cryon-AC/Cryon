@@ -14,6 +14,7 @@ legit-traces i corpus. *Mangler traces* = kun unit tests/simulator, eller cheat-
 |---|---|---|---|---|
 | ReachA | #2, #16, (denne PR) | Merged / PR | Testet | Vape/Drip reach-traces flagger. Lag-kompenseret via transactions (grene pr. vindue). Fra 2026-11-18: alle trig-varianter (vanilla, Fast Math, præcis) prøves eksakt, slack 0,005 -> 1E-6; legit max 2,9967, 0 legit-fejl. |
 | ReachB | #2, #16 | Merged | Testet | |
+| Hit-validering | (denne PR) | PR | Testet | Ikke et check: hvert slag holdes til tickets flying og afgøres på serveren (ReachA/B, HitboxA/B-reglerne, deres margins); kun slag der rammer når frem. Corpus: Vape KillAura 360 629/708 afvist, lav vinkel 259/425, Hitbox 0.07 35/40; 0 legit afvist (corpus + 171 traces). `mitigation.validate-hits`, standard til. Vægge ikke med endnu. |
 | HitboxA | #2 | Merged | Testet | Fanger også Vape KillAura (lav vinkel, væg). |
 | HitboxB | #87 | Merged | Testet | Lav Hitboxes-værdi (Vape 0.07: 32 flag, før 34 ReachA-fejl). 1 cheat-trace. |
 | KillAuraA | #7, #9 | Merged | Mangler traces | Vape sender vanilla-rækkefølge; kun simulator. |

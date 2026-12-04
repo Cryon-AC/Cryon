@@ -10,6 +10,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CameraWatch;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
+import com.rajozost.anticheat.core.check.HitValidator;
 import com.rajozost.anticheat.core.check.killaura.AuraBaitChecks;
 import com.rajozost.anticheat.core.check.killaura.GuardCloneChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
@@ -107,6 +108,11 @@ public final class Session {
     private long lastProbeNanos;
     private final AtomicInteger probeCounter = new AtomicInteger();
     private volatile CombatChecks combatChecks;
+    private volatile HitValidator hitValidator;
+    /** Attacks and the packets after them, held until the tick's flying packet (network thread only). */
+    private final HitHold hitHold = new HitHold();
+    /** The attack the inbound bridge just passed to the checks, for the hold to pick up; -1 if none. */
+    private long attackToHold = -1;
     private final AtomicInteger cancelledAttacks = new AtomicInteger();
     private volatile TimerChecks timerChecks;
     private volatile KillAuraChecks killAuraChecks;
@@ -296,6 +302,30 @@ public final class Session {
     }
 
     /** The combat checks running on this connection, or null when the client is not a native 1.8 client. */
+    public HitValidator hitValidator() {
+        return hitValidator;
+    }
+
+    void setHitValidator(HitValidator validator) {
+        this.hitValidator = validator;
+    }
+
+    HitHold hitHold() {
+        return hitHold;
+    }
+
+    /** Network thread: the packet now being received is attack {@code serial}, which reached the checks uncancelled. */
+    void markAttackToHold(long serial) {
+        attackToHold = serial;
+    }
+
+    /** Network thread: the serial {@link #markAttackToHold} set for the packet now being received, or -1; clears it. */
+    long takeAttackToHold() {
+        long serial = attackToHold;
+        attackToHold = -1;
+        return serial;
+    }
+
     public CombatChecks combatChecks() {
         return combatChecks;
     }

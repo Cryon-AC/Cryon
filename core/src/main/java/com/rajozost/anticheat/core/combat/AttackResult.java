@@ -30,6 +30,8 @@ public final class AttackResult {
 
     public Status status = Status.OK;
     public int targetId;
+    /** Number of this attack among the player's attacks ({@code PlayerContext.attackSerial()} when it arrived). */
+    public long serial;
     public long arrivalNanos;
     /** Client tick (attacker's {@code SelfState.tick()} at the time of the attack, i.e. the tick before it). */
     public long clientTick;

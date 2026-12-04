@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.ClaudeConfig;
 import com.rajozost.anticheat.core.check.CombatChecks;
+import com.rajozost.anticheat.core.check.HitValidator;
 import com.rajozost.anticheat.core.check.SteadyTickGate;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.ViolationSink;
@@ -131,6 +132,8 @@ public final class CheckService implements ViolationSink {
     private volatile long alertCooldownNanos;
     private volatile boolean autoBan;
     private volatile boolean cancelImpossibleHits;
+    /** Hold each attack until its tick's flying packet and let only hits that connect through ({@link HitHold}). */
+    private volatile boolean validateHits = true;
     private volatile boolean cancelLaggedHits;
     private volatile boolean cancelHits = true;
     private volatile boolean cpsCap;
@@ -445,6 +448,7 @@ public final class CheckService implements ViolationSink {
         ratingAlerts = file.getBoolean("rating.alerts", true);
         autoBan = file.getBoolean("punishment.auto-ban", false);
         cancelImpossibleHits = file.getBoolean("mitigation.cancel-impossible-hits", false);
+        validateHits = file.getBoolean("mitigation.validate-hits", true);
         cancelLaggedHits = file.getBoolean("mitigation.cancel-lagged-hits", false);
         swordBlockFix = file.getBoolean("mitigation.sword-block-fix", true);
         String command = file.getString("punishment.ban-command", DEFAULT_BAN_COMMAND);
@@ -651,6 +655,17 @@ public final class CheckService implements ViolationSink {
         save();
         cancelImpossibleHits = value;
         plugin.getLogger().info(actor + " set cancel-impossible-hits " + (value ? "on" : "off"));
+    }
+
+    public boolean validateHits() {
+        return validateHits;
+    }
+
+    public void setValidateHits(boolean value, String actor) {
+        plugin.getConfig().set("mitigation.validate-hits", value);
+        save();
+        validateHits = value;
+        plugin.getLogger().info(actor + " set validate-hits " + (value ? "on" : "off"));
     }
 
     public boolean cancelLaggedHits() {
@@ -1022,6 +1037,10 @@ public final class CheckService implements ViolationSink {
         CombatChecks checks = new CombatChecks(this::config, sink);
         session.setCombatChecks(checks);
         session.context().addAttackListener(checks);
+        // Server-side hit validation: the verdict HitHold waits for at the end of the attack's tick.
+        HitValidator validator = new HitValidator(this::config);
+        session.setHitValidator(validator);
+        session.context().addAttackListener(validator);
         // Long-term combat profile (staff information for /ac profile, never a check).
         CombatProfile profile = new CombatProfile();
         session.setCombatProfile(profile);

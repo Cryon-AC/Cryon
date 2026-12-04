@@ -1,0 +1,106 @@
+package com.rajozost.anticheat.spigot;
+
+import com.github.retrooper.packetevents.PacketEvents;
+import com.github.retrooper.packetevents.netty.buffer.ByteBufHelper;
+import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
+import com.rajozost.anticheat.core.check.HitValidator;
+
+/**
+ * One connection's held packets: an attack and every packet after it, up to the flying packet that ends the attack's
+ * client tick. Only then is the attack's look known (1.8.9 sends the tick's rotation after its clicks), so only then
+ * can {@link HitValidator} tell whether it connects. The packets then go to the server in their original order, without
+ * the attacks that do not connect. Network thread only; a fixed array, no allocation beyond the packet copies.
+ */
+final class HitHold {
+
+    /** No legitimate tick sends this many packets after an attack before its flying packet. */
+    static final int MAX_HELD = 64;
+    /** At most this many attacks of one held span are judged (PlayerContext keeps 16 per tick); more are dropped. */
+    static final int MAX_ATTACKS = 16;
+    /** {@link #serials} entry of a packet that is not an attack. */
+    private static final long NOT_ATTACK = -1L;
+
+    private final Object[] buffers = new Object[MAX_HELD];
+    private final long[] serials = new long[MAX_HELD];
+    private int count;
+    private long lastAttackSerial = -1;
+
+    // Written on the network thread only; read by /ac info.
+    volatile long passed;
+    volatile long refusedReach;
+    volatile long refusedHitbox;
+    volatile long refusedOverflow;
+
+    boolean holding() {
+        return count > 0;
+    }
+
+    boolean full() {
+        return count == MAX_HELD;
+    }
+
+    long lastAttackSerial() {
+        return lastAttackSerial;
+    }
+
+    /** Holds a copy of a packet ({@code serial} = the attack's number, or -1 for any other packet). */
+    void add(Object buffer, long serial) {
+        buffers[count] = buffer;
+        serials[count] = serial;
+        count++;
+        if (serial >= 0) {
+            lastAttackSerial = serial;
+        }
+    }
+
+    /**
+     * Sends every held packet on to the server in order, through the handlers after PacketEvents' decoder (so no
+     * listener sees them twice), except attacks {@code validator} refuses. An attack without a verdict passes, unless
+     * {@code closed} (the hold overflowed: its flying packet never came in time) or it lies beyond
+     * {@link #MAX_ATTACKS} of the span.
+     */
+    void release(Object channel, HitValidator validator, boolean closed) {
+        boolean open = ChannelHelper.isOpen(channel);
+        int seenAttacks = 0;
+        for (int i = 0; i < count; i++) {
+            Object buffer = buffers[i];
+            buffers[i] = null;
+            long serial = serials[i];
+            boolean drop = !open;
+            if (!drop && serial != NOT_ATTACK) {
+                int verdict = validator == null ? HitValidator.UNKNOWN : validator.verdictFor(serial);
+                if (++seenAttacks > MAX_ATTACKS || (closed && verdict == HitValidator.UNKNOWN)) {
+                    refusedOverflow++;
+                    drop = true;
+                } else if (verdict == HitValidator.REACH) {
+                    refusedReach++;
+                    drop = true;
+                } else if (verdict == HitValidator.HITBOX) {
+                    refusedHitbox++;
+                    drop = true;
+                } else {
+                    passed++;
+                }
+            }
+            if (drop) {
+                ByteBufHelper.release(buffer);
+            } else {
+                ChannelHelper.fireChannelReadInContext(channel, PacketEvents.DECODER_NAME, buffer);
+            }
+        }
+        count = 0;
+    }
+
+    /** Forgets every held packet (the connection is gone). */
+    void clear() {
+        for (int i = 0; i < count; i++) {
+            ByteBufHelper.release(buffers[i]);
+            buffers[i] = null;
+        }
+        count = 0;
+    }
+
+    long refused() {
+        return refusedReach + refusedHitbox + refusedOverflow;
+    }
+}
