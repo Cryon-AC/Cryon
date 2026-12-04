@@ -37,6 +37,8 @@ Requires network access to Maven Central, `hub.spigotmc.org` and `repo.codemc.io
    - `/ac lookup <player> [entries]` shows what a player was flagged for, also offline: totals per check (highest VL,
      furthest beyond the limit) and the newest flags with evidence (e.g. the reach distance). Also under Spillere in
      `/ac menu`. Stored per UUID in `plugins/AntiCheat189/history/` (section `history` in `config.yml`).
+   - `/ac alts <player>` lists the accounts most like a player (client, settings, sensitivity, ping, hashed IP); staff
+     are told when a new account looks like a banned one ([`docs/checks/alts.md`](docs/checks/alts.md)).
 
 Checks raise alerts and write `plugins/AntiCheat189/violations.log`. Confirmed violations cancel hits or set the player
 back, and with `punishment.auto-ban` on a check's `ban-vl` runs the ban command

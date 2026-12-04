@@ -337,7 +337,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
     }
 
     private static final String USAGE = "/ac info|debug|trace <player>, /ac probe <player> autofish [variant]|killaura|velocity, "
-            + "/ac lookup <player> [entries], "
+            + "/ac lookup <player> [entries], /ac alts <player>, "
             + "/ac profile <player>, /ac margins [reset], /ac checks, "
             + "/ac replays [player|gem <nr>], /ac test [on|off|list [spiller]|zip|ryd], "
             + "/ac toggle <check>, /ac alerts, /ac reload, /ac version, /ac or /ac menu, /ac preset ClaudeConfig, "
@@ -510,6 +510,17 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                 return true;
             case "profile":
                 profile(sender, args);
+                return true;
+            case "alts":
+            case "alt":
+                if (args.length != 2) {
+                    sender.sendMessage(ChatColor.GRAY + "/ac alts <spiller>  (alt-sporing: "
+                            + checks.alts().status() + ")");
+                } else if (!checks.alts().enabled()) {
+                    sender.sendMessage(ChatColor.RED + "Alt-sporing er slået fra (alts.enabled i config.yml).");
+                } else {
+                    checks.alts().lookup(sender, args[1]);
+                }
                 return true;
             case "replays":
             case "replay":

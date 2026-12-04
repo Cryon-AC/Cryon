@@ -116,6 +116,9 @@ public final class Session {
     private volatile GuardCloneService.Clone guardClone;
     /** The player's usual ping in ms from earlier sessions (lag alerts), -1 until known. */
     private volatile long normalPingMillis = -1L;
+    /** The latest client settings ({@code C15}) for alt linking: locale, then view, chat and skin packed; null until sent. */
+    private volatile String settingsLocale;
+    private volatile int settingsPacked = -1;
     /** AutoClickerF: fast and near-tight click windows of earlier sessions, from the long-term profile. */
     private volatile long priorFastClickWindows;
     private volatile long priorNearTightClickWindows;
@@ -508,6 +511,22 @@ public final class Session {
 
     void setNormalPingMillis(long millis) {
         this.normalPingMillis = millis;
+    }
+
+    /** Network thread: the client's settings packet ({@code C15}). */
+    void setClientSettings(String locale, int viewDistance, int chat, int skin) {
+        settingsPacked = (viewDistance & 0xFF) | (chat & 0xFF) << 8 | (skin & 0xFF) << 16;
+        settingsLocale = locale == null ? "" : locale;
+    }
+
+    /** Locale from the last settings packet, or null before one. */
+    String settingsLocale() {
+        return settingsLocale;
+    }
+
+    /** View distance (bits 0-7), chat (8-15) and skin parts (16-23) from the last settings packet; -1 before one. */
+    int settingsPacked() {
+        return settingsPacked;
     }
 
     long priorFastClickWindows() {

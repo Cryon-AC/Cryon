@@ -190,10 +190,13 @@ public final class CheckService implements ViolationSink {
     private final SimpleDateFormat logTime = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS");
     private final PlayerObstacles obstacles = new PlayerObstacles();
     private final HistoryService history;
+    /** Alt linking (fingerprints of every account, compared with the banned ones). */
+    private final AltService alts;
 
     CheckService(JavaPlugin plugin) {
         this.plugin = plugin;
         this.history = new HistoryService(plugin);
+        this.alts = new AltService(plugin, this);
         this.discord = new DiscordWebhook(plugin.getLogger());
         this.pseudonymKey = loadPseudonymKey(new File(plugin.getDataFolder(), "pseudonym.key"));
     }
@@ -459,6 +462,23 @@ public final class CheckService implements ViolationSink {
         }
         shield = nextShield;
         history.configure(file.getBoolean("history.enabled", true), file.getInt("history.retention-days", 30));
+        alts.configure(file.getBoolean("alts.enabled", true),
+                file.getInt("alts.alert-score", AltService.DEFAULT_ALERT_SCORE),
+                file.getInt("alts.strong-score", AltService.DEFAULT_STRONG_SCORE),
+                file.getInt("alts.retention-days", AltService.DEFAULT_RETENTION_DAYS),
+                file.getInt("alts.banned-retention-days", AltService.DEFAULT_BANNED_RETENTION_DAYS),
+                file.getBoolean("alts.discord", true));
+    }
+
+    /** Alt linking ({@code /ac alts}). */
+    public AltService alts() {
+        return alts;
+    }
+
+    /** Main thread: an alt match for staff (chat with alert permission, console) and violations.log. */
+    void altAlert(String chat, String log) {
+        writeLine(System.currentTimeMillis(), null, log);
+        staff(chat);
     }
 
     /** Persistent per-player violation history ({@code /ac lookup}). */
@@ -1542,6 +1562,7 @@ public final class CheckService implements ViolationSink {
                 + " AUTO-BAN " + entry.summary + " (" + nth + ") last=" + entry.last + " command=" + command);
         history.recordBan(entry.player, entry.name, entry.summary + (minutes > 0 ? ", " + minutes + " min"
                 : ", permanent") + ": " + entry.detail);
+        alts.banned(entry.player, entry.name, "auto-ban " + entry.trigger);
         Player target = Bukkit.getPlayer(entry.player);
         if (minutes > 0) {
             // Bukkit's own ban list with an expiry: the player may join again once it has passed.
@@ -1761,6 +1782,7 @@ public final class CheckService implements ViolationSink {
     }
 
     void close() {
+        alts.close();
         if (banWaveTask != null) {
             banWaveTask.cancel();
         }

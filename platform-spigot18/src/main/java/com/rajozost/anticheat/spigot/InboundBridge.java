@@ -17,6 +17,7 @@ import com.github.retrooper.packetevents.util.Vector3i;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientClickWindow;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientClientStatus;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientCloseWindow;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientSettings;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientEntityAction;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientSteerVehicle;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerAbilities;
@@ -381,6 +382,12 @@ final class InboundBridge implements PacketListener {
                     click.getWindowClickType().ordinal());
         } else if (type == PacketType.Play.Client.CLOSE_WINDOW) {
             sink.clientCloseWindow(now, new WrapperPlayClientCloseWindow(event).getWindowId());
+        } else if (type == PacketType.Play.Client.CLIENT_SETTINGS) {
+            // Alt linking only (AltService); a handful per session.
+            WrapperPlayClientSettings settings = new WrapperPlayClientSettings(event);
+            session.setClientSettings(settings.getLocale(), settings.getViewDistance(),
+                    settings.getChatVisibility().ordinal() * 2 + (settings.isChatColors() ? 1 : 0),
+                    settings.getSkinMask() & 0x7F);
         } else if (type == PacketType.Play.Client.CLIENT_STATUS) {
             WrapperPlayClientClientStatus.Action action = new WrapperPlayClientClientStatus(event).getAction();
             if (action == WrapperPlayClientClientStatus.Action.OPEN_INVENTORY_ACHIEVEMENT) {
