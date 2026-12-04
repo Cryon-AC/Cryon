@@ -214,7 +214,7 @@ gradvist.
   taster ud af deres sektor.
 - En spiller, der skifter taster med stille yaw, står præcis på kanten og passer derfor ikke. Det gør et
   strafe-skift (A↔D) heller ikke, og det samme gælder taster, der holdes, mens yaw'en drejer mere end 45°.
-- 12 passende ud af de seneste 16 tasteskift giver en fejl. Hver fejl lægger 1 til, og hvert skift, der ikke
+- 9 passende ud af de seneste 16 tasteskift giver en fejl (12 indtil 2026-12-04). Hver fejl lægger 1 til, og hvert skift, der ikke
   passer, trækker 0,1 fra. Det bekræftes ved 2,5, dvs. efter tre fejl. Kun alerts (ban-vl 0).
 
 **Målt:**
@@ -228,7 +228,10 @@ gradvist.
 - Ingen MoveFix-trace endnu. Ønsket: Vape/LiquidBounce/Raven KillAura med "Movement fix"/"Move fix" slået til og
   WASD-strafing i en kamp (helst over 2 minutter med blokke i tracen), plus en legit PvP-trace med blokke.
 - En legit spiller, der systematisk skifter taster præcis imod sine egne hurtige drej, ville passe. Det ses ikke i
-  data, men er grunden til de 12 af 16.
+  data, men er grunden til de 9 af 16.
+
+**Strammet 2026-12-04 (12 -> 9 af 16).** Legit maks er 4/16 i simulatoren (40 seeds) og 6/16 på alle traces, så 9
+ligger 3 over. Simulator MoveFix: 83 -> 594 fejl over 10 seeds. 0 nye flag på nogen trace.
 - En aura, der også drejer kameraet (ikke silent), har intet at skjule og fanges ikke her.
 
 ## KillAuraI: triggerbot (2026-11-22)

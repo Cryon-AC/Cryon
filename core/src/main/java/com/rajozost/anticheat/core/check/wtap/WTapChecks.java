@@ -42,7 +42,7 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
     /** Resets looked at. */
     static final int WINDOW = 10;
     /** Fast resets among the last {@link #WINDOW} from which a fast reset fails. */
-    static final int MIN_FAST = 7;
+    static final int MIN_FAST = 6;
 
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;

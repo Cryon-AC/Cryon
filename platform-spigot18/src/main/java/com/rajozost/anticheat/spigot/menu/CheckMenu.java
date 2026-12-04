@@ -1547,7 +1547,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.HITSELECT_B, "Stod ved en spiller uden at klikke, blev ramt og klikkede inden for 1 tick, 3 af 4 gange (venter på første slag).");
         CHECK_TEXT.put(CheckType.BLOCKHIT_A, "Holdt pakker tilbage mens den blokerede og blev slået, slap og slog i burstet.");
         CHECK_TEXT.put(CheckType.WTAP_B, "NoStop: sendte START_SPRINTING igen uden STOP imellem, så hvert slag får sprint-knockback. 1.8.9 skifter altid mellem START og STOP.");
-        CHECK_TEXT.put(CheckType.WTAP_A, "Stoppede sprint højst et tick efter slaget og startede igen næste tick, 7 af 10 gange.");
+        CHECK_TEXT.put(CheckType.WTAP_A, "Stoppede sprint højst et tick efter slaget og startede igen næste tick, 6 af 10 gange.");
         CHECK_TEXT.put(CheckType.BADPACKETS_F, "To sprint- eller to sneak-pakker i samme tick (NoStop).");
         CHECK_TEXT.put(CheckType.BADPACKETS_G, "Blev ved med at sprinte, mens den blokerede med sværdet (NoSlow).");
         FAMILY_TEXT.put("Crasher", "Sender pakker, der kun findes for at lagge eller crashe serveren. Pakken droppes.");

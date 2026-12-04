@@ -20,7 +20,7 @@ værdi og hvem den kom fra gemmes i `plugins/AntiCheat189/margins.properties` (`
 | `cps.5s` / `cps.1s` højeste klikrate over 5 s / klik i ét sekund | AutoClickerA | `margin` (5 s) |
 | `ping.excess` spil-ping over netværks-ping | PingSpoofC | `margin` |
 | `ping.hold` længste hold efter kernel-ACK | PingSpoofD | `margin` |
-| `movefix.window` flest MoveFix-tastskift af 16 | KillAuraH | 12 |
+| `movefix.window` flest MoveFix-tastskift af 16 | KillAuraH | 9 |
 
 `/ac margins` farver en værdi grøn under 80 % af grænsen, gul fra 80 % og rød fra 95 %. `/ac margins reset` nulstiller
 (fx efter en config-ændring).

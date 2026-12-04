@@ -17,7 +17,7 @@ package com.rajozost.anticheat.core.movement;
 public final class MoveFixTracker {
 
     public static final int WINDOW = 16;
-    public static final int NEED = 12;
+    public static final int NEED = 9;
     static final double HALF_SECTOR = 22.5D;
     /**
      * Degrees the old keys must be past the sector edge: a player who changes keys with the yaw still sits exactly on

@@ -9,7 +9,7 @@ sprint-flag), så spillere slipper W og trykker igen. Fire checks dækker det:
 | BadPacketsF | NoStop der sender STOP+START på én gang | To sprint- (eller to sneak-) pakker i samme tick. `onUpdateWalkingPlayer` sammenligner `isSprinting()` med sidst sendte tilstand én gang pr. tick og sender højst én. Eksakt. |
 | SpeedC | NoStop der sender STOP og beholder sprintfarten | Et tick, klienten meldte "ikke sprint", bevægede sig med mere input end gang. Se `speed.md`. |
 | WTapB | NoStop der holder sprint på og sender START igen efter slag | Samme sprint-pakke to gange i træk (START efter START). Eksakt. |
-| WTapA | WTap-moduler der faktisk stopper i ét tick | 7 af de sidste 10 resets efter et sprint-slag stoppede højst 1 tick efter slaget og startede igen tick'et efter. |
+| WTapA | WTap-moduler der faktisk stopper i ét tick | 6 af de sidste 10 resets efter et sprint-slag stoppede højst 1 tick efter slaget og startede igen tick'et efter. |
 
 ## SpeedC: detaljer
 
@@ -42,7 +42,7 @@ sprint-pakker, **0 gentagne** (heller ikke omkring de 2 respawns). Ingen NoStop-
 
 Klient-ticks tælles fra tick-afsluttende flying-pakker, så ping og jitter flytter dem ikke. Et reset = STOP efter
 mindst ét slag mens klienten sprintede, så START. *Hurtigt* = STOP højst 1 tick efter første sprint-slag og START tick'et
-efter STOP. Når 7+ af de sidste 10 resets er hurtige, fejler hvert nyt hurtigt reset (+1); et langsomt trækker 1 fra;
+efter STOP. Når 6+ (7+ før 2026-12-04) af de sidste 10 resets er hurtige, fejler hvert nyt hurtigt reset (+1); et langsomt trækker 1 fra;
 tærskel 2,5.
 
 Blockhit dømmes ikke (fra 2026-11-29): kommer der en `C08` (item-brug, fx sværdblokering) efter sprint-slaget og før
@@ -68,7 +68,11 @@ sprint, sneak, hop, sprint-slag og Speed-effekter: 0 fejl; NoStop-klient bekræf
 ## Kendte huller og falske positiver
 
 - WTap med tilfældig forsinkelse (2-4 ticks) eller pauser ligner en hurtig menneskelig W-tapper og fanges ikke.
-- En legit spiller, der W-tapper 1 tick lige efter 7 af 10 slag, ville flagge; højeste målte legit er 5 af 10.
+- En legit spiller, der W-tapper 1 tick lige efter 6 af 10 slag, ville flagge; højeste målte legit er 4 af 10, mennesker
+  med andre cheats 5 af 10.
+
+**Strammet 2026-12-04 (7 -> 6 af 10).** 0 nye flag på nogen trace. Vape Reset sprint første bekræftelse: retain 0.7
+44,6 -> 28,2 s, 0.65-live2 29,3 -> 11,7 s, 0.6 17,0 -> 16,0 s, 0.8 12,4 -> 11,9 s.
 - Et WTap-modul, der også blokerer efter hvert slag, dømmes ikke af WTapA; blokeringen giver selv sprint-resettet.
 - SpeedC: ingen kendte. Plugins der hæver walk-speed er ikke kendt af modellen (som SpeedA).
 - WTapB: ingen kendte falske positiver. En NoStop, der i stedet sender STOP+START i samme tick, fanges af BadPacketsF;

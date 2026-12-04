@@ -82,8 +82,8 @@ class WTapChecksTest {
         for (int i = 0; i < 10; i++) {
             reset(i % 2, 1);
         }
-        // The 7th fast reset fails, then every one after it.
-        assertEquals(4, checks.failures());
+        // The 6th fast reset fails, then every one after it.
+        assertEquals(5, checks.failures());
         assertTrue(raised.get(raised.size() - 1).confirmed);
     }
 
@@ -109,7 +109,7 @@ class WTapChecksTest {
         for (int i = 0; i < 10; i++) {
             reset(i % 2, 1);
         }
-        assertEquals(4, checks.failures());
+        assertEquals(5, checks.failures());
     }
 
     @Test
