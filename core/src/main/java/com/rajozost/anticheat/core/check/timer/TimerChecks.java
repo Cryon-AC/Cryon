@@ -27,8 +27,8 @@ import java.util.function.Supplier;
  * (Minecraft.Timer) never runs more than one tick per 50 ms of its own clock, except that after a stall it catches up
  * at most 10 missed ticks in one frame; that frame starts by processing the queued transactions, so the floor is
  * raised at the first catch-up tick. The time the floor gave back (at most {@link #CATCH_UP_NANOS}) may be spent by
- * the ticks that follow when they would otherwise fail, and whatever is left is settled when
- * {@link #CATCH_UP_WINDOW_NANOS} passes without another grant; both only down to {@code clock}, never below it. A legitimate client therefore never has
+ * the ticks that follow when they would otherwise fail, and whatever is left of each grant is settled
+ * {@link #CATCH_UP_WINDOW_NANOS} after that grant; both only down to {@code clock}, never below it. A legitimate client therefore never has
  * {@code tickTime} beyond its arrival time; each tick that is more than {@code margin} ms ahead fails and is then
  * not counted (one failure per extra tick).
  *
@@ -56,8 +56,12 @@ public final class TimerChecks implements PlayerContext.TickListener {
     static final long TICK_NANOS = 50_000_000L;
     /** Ten catch-up ticks plus the fraction the vanilla timer carries over. */
     static final long CATCH_UP_NANOS = 550_000_000L;
-    /** How long time given back by the floor may be spent by catch-up ticks. */
-    static final long CATCH_UP_WINDOW_NANOS = 1_000_000_000L;
+    /**
+     * How long one grant of time given back by the floor may be spent by catch-up ticks, counted from that grant, not
+     * from the latest one: jitter grants small shortfalls every few ticks, and before (2026-12-04) they added up to
+     * 550 ms that a timer could spend at any moment. 2 s fails a legit 8 fps client in the simulator, 3 s does not.
+     */
+    static final long CATCH_UP_WINDOW_NANOS = 4_000_000_000L;
     /** Share of each tick forgiven for client clock drift (TimerA). */
     static final double DRIFT_ALLOWANCE = 0.001D;
     /**
@@ -94,9 +98,11 @@ public final class TimerChecks implements PlayerContext.TickListener {
     static final double DIP_RATE_FACTOR = 2.0D;
     /**
      * Share of the TimerB margin used while no freeze allowance is active: without a recent freeze, a legitimate
-     * client's balance stays well below it (simulator and corpus), so a slow timer is reported sooner.
+     * client's balance stays well below it (simulator and corpus), so a slow timer is reported sooner. 30 ms by
+     * default (was a third, 100 ms, until 2026-12-04): 0 failures on all 295 traces down to 30 ms and in the
+     * simulator down to 15 ms.
      */
-    static final double CALM_MARGIN_SHARE = 1.0D / 3.0D;
+    static final double CALM_MARGIN_SHARE = 0.1D;
     /** The adjustment recovers 20% per second; after 30 s less than 0.2% of the dip is left. */
     static final long FREEZE_ALLOWANCE_TTL_NANOS = 30_000_000_000L;
     /**
@@ -105,6 +111,8 @@ public final class TimerChecks implements PlayerContext.TickListener {
      */
     static final long SLOW_WINDOW_NANOS = 150_000_000L;
     private static final int WINDOW_SIZE = 256;
+    /** Catch-up grants kept apart; more within one window merge into the newest. */
+    private static final int GRANTS = 32;
     /** Excess (ms) at which a failed tick gets the full weight of 2. */
     private static final double FULL_WEIGHT_AT_MS = 50.0D;
 
@@ -115,8 +123,13 @@ public final class TimerChecks implements PlayerContext.TickListener {
 
     private boolean started;
     private long tickTime;
+    /** Sum of the unspent grants below. */
     private long catchUpNanos;
-    private long catchUpGrantedAt;
+    /** Unspent catch-up grants (ring, oldest first), each usable for {@link #CATCH_UP_WINDOW_NANOS}. */
+    private final long[] grantAt = new long[GRANTS];
+    private final long[] grantLeft = new long[GRANTS];
+    private int grantHead;
+    private int grantLength;
     private long minRttNanos;
     private long lastClock;
     private long slowBalance;
@@ -166,8 +179,7 @@ public final class TimerChecks implements PlayerContext.TickListener {
             lastClock = clock;
             slowBalance = SLOW_FLOOR_NANOS;
             // Joining is a stall like any other; the first frame may catch up, and the freeze may slow the timer.
-            catchUpNanos = CATCH_UP_NANOS;
-            catchUpGrantedAt = nanos;
+            grant(nanos, CATCH_UP_NANOS);
             grantFreezeAllowance(nanos);
             return;
         }
@@ -195,18 +207,22 @@ public final class TimerChecks implements PlayerContext.TickListener {
 
     private void fast(PlayerContext player, CheckConfig cfg, long nanos, long clock) {
         long next = tickTime + TICK_COST_A;
+        // Each shortfall may be spent by the catch-up ticks within the window after it, not by ticks long after:
+        // otherwise jitter keeps granting small ones, which add up to a bank a timer can spend at any moment.
+        while (grantLength > 0 && nanos - grantAt[grantHead] > CATCH_UP_WINDOW_NANOS) {
+            // Catch-up ticks that did not need this grant (high ping) may still have left tickTime above the client's
+            // real clock; settle that now, never below what the transactions prove.
+            long left = grantLeft[grantHead];
+            next -= Math.min(left, Math.max(0L, next - clock));
+            catchUpNanos -= left;
+            grantHead = (grantHead + 1) % GRANTS;
+            grantLength--;
+        }
         if (clock > next) {
             // The client is behind what its transactions prove: forget the lost time, but let the vanilla catch-up
             // ticks that may follow spend it.
-            // The largest single shortfall, not their sum: jitter makes many small ones that are not missed ticks.
-            catchUpNanos = Math.min(CATCH_UP_NANOS, catchUpNanos + (clock - next));
-            catchUpGrantedAt = nanos;
+            grant(nanos, Math.min(CATCH_UP_NANOS - catchUpNanos, clock - next));
             next = clock;
-        } else if (catchUpNanos > 0 && nanos - catchUpGrantedAt > CATCH_UP_WINDOW_NANOS) {
-            // The window is over. Catch-up ticks that did not need the allowance yet (high ping) may still have left
-            // tickTime above the client's real clock; settle that now, never below what the transactions prove.
-            next -= Math.min(catchUpNanos, Math.max(0L, next - clock));
-            catchUpNanos = 0;
         }
         CheckSettings s = cfg.get(CheckType.TIMER_A);
         long marginNanos = Math.round(s.margin * 1e6) - Math.round(minRttNanos * RTT_SHARE);
@@ -215,8 +231,8 @@ public final class TimerChecks implements PlayerContext.TickListener {
             // A catch-up tick: spend the forgiven time, but never below what the transactions prove.
             long use = Math.min(catchUpNanos, next - clock);
             next -= use;
-            catchUpNanos -= use;
             ahead -= use;
+            spend(use);
         }
         tickTime = next;
         maxAheadNanos = Math.max(maxAheadNanos, ahead);
@@ -232,6 +248,38 @@ public final class TimerChecks implements PlayerContext.TickListener {
                     "tick %.0fms ahead of real time", ahead / 1e6));
         } else {
             decay(s, 0);
+        }
+    }
+
+    private void grant(long nanos, long amount) {
+        if (amount <= 0) {
+            return;
+        }
+        if (grantLength == GRANTS) {
+            // Merge into the newest grant (it now expires with it).
+            int last = (grantHead + grantLength - 1) % GRANTS;
+            grantLeft[last] += amount;
+            grantAt[last] = nanos;
+        } else {
+            int tail = (grantHead + grantLength) % GRANTS;
+            grantAt[tail] = nanos;
+            grantLeft[tail] = amount;
+            grantLength++;
+        }
+        catchUpNanos += amount;
+    }
+
+    /** Spends the oldest grants first. */
+    private void spend(long amount) {
+        catchUpNanos -= amount;
+        while (amount > 0 && grantLength > 0) {
+            long take = Math.min(amount, grantLeft[grantHead]);
+            grantLeft[grantHead] -= take;
+            amount -= take;
+            if (grantLeft[grantHead] == 0) {
+                grantHead = (grantHead + 1) % GRANTS;
+                grantLength--;
+            }
         }
     }
 

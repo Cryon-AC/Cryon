@@ -16,6 +16,13 @@ public final class CheckConfig {
      * Timer checks judge every client tick (20 per second) instead of every attack, so decay is per tick and margin is
      * in milliseconds. See {@code docs/checks/timer.md}.
      */
+    /**
+     * ReachA/B, HitboxA/B: the model is exact (every legitimate interpretation is tried, 0 legit failures on every
+     * trace), so a single failure is already strong evidence. Two failed hits confirm (threshold 2.01) and a failure
+     * is remembered for about 100 hits (decay 0.01), so small reach (3.03-3.1) that only now and then measures beyond
+     * 3.0 is still confirmed. Same as ClaudeConfig.
+     */
+    public static final CheckSettings REACH_SETTINGS = new CheckSettings(true, true, 2.01D, 0.01D, 0.0D);
     public static final CheckSettings TIMER_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.002D, 50.0D);
     public static final CheckSettings TIMER_B_SETTINGS = new CheckSettings(true, true, 2.5D, 0.002D, 300.0D);
 
@@ -308,6 +315,11 @@ public final class CheckConfig {
     /** The built-in settings of a check, used when {@code config.yml} does not override them. */
     public static CheckSettings defaultSettings(CheckType type) {
         switch (type) {
+            case REACH_A:
+            case REACH_B:
+            case HITBOX_A:
+            case HITBOX_B:
+                return REACH_SETTINGS;
             case TIMER_A:
                 return TIMER_A_SETTINGS;
             case TIMER_B:

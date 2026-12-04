@@ -76,8 +76,13 @@ variant alone also gives 0 legit failures (max 2.9975). Cheat traces gain failur
 Every failed attack is reported: a chat alert to staff with `anticheat.alerts` (orange check name) and a line in
 `violations.log` (owner requirement: every reach hit shows up). Per player and check (`CheckSettings`) a buffer
 decides whether it is **confirmed**: a failed attack adds `1 + min(1, magnitude / 0.25)`, a passed attack removes
-`decay` (0.05), and a failed attack that leaves the buffer at or above `threshold` (2.5) is confirmed (red check name
-and `!`). One attack can never be confirmed. Only confirmed violations will count towards punishment (Phase 6).
+`decay` (0.01), and a failed attack that leaves the buffer at or above `threshold` (2.01) is confirmed (red check name
+and `!`). One attack can never be confirmed; two failed attacks within about 100 hits are. Until 2026-12-04 the
+defaults were 2.5 / 0.05 (only ClaudeConfig used 2.01 / 0.01). The model is exact (0 legit failures on every trace),
+so a single failure is already strong evidence: small reach (3.03-3.1) that measures beyond 3.0 only now and then is
+now confirmed too. Effect on all traces: Drip 3.36 HitboxA confirmed for the first time, Vape 3.25 lag75 ReachA 23 ->
+27 and ReachB 18 -> 22 confirmed, Vape 3.25 first confirmed 9.0 -> 8.0 s; 0 legit confirmations (no legit failures).
+Old `config.yml` values are migrated (`CheckService.RETIRED_DEFAULTS`). Only confirmed violations will count towards punishment (Phase 6).
 `alerts.cooldown-ms` (default 0) can thin out chat alerts; the log always gets every one.
 
 ## Hit cancellation

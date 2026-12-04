@@ -250,6 +250,15 @@ public final class CheckService implements ViolationSink {
     static final String CLONE_CAP_MIGRATION = "migrations.guard-clone-max-clones";
 
     private static final Object[][] RETIRED_DEFAULTS = {
+            // Reach/Hitbox 2026-12-04: exact model, two failed hits confirm, a failure is remembered ~100 hits.
+            {CheckType.REACH_A, "threshold", 2.5D},
+            {CheckType.REACH_A, "decay", 0.05D},
+            {CheckType.REACH_B, "threshold", 2.5D},
+            {CheckType.REACH_B, "decay", 0.05D},
+            {CheckType.HITBOX_A, "threshold", 2.5D},
+            {CheckType.HITBOX_A, "decay", 0.05D},
+            {CheckType.HITBOX_B, "threshold", 2.5D},
+            {CheckType.HITBOX_B, "decay", 0.05D},
             {CheckType.KEEPSPRINT_A, "margin", 0.02D},
             {CheckType.NOSLOW_A, "margin", 0.01D},
             {CheckType.FASTBREAK_A, "threshold", 2.5D},

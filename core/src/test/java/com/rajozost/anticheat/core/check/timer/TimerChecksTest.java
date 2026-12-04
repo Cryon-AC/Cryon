@@ -185,6 +185,21 @@ class TimerChecksTest {
         System.out.print(out);
     }
 
+    /**
+     * Jitter grants many small shortfalls. Before 2026-12-04 they added up for as long as new ones kept coming, so
+     * after a minute of play on a good connection a timer had 550 ms (11 ticks) to spend at any moment: a 10% timer
+     * was first seen after 6.3 s. Each grant now lasts its own window only.
+     */
+    @Test
+    void jitterDoesNotBankCatchUpTime() {
+        TimerSimulation.Profile ideal = legitProfiles().get(0);
+        for (long seed = 1; seed <= 5; seed++) {
+            Result r = simulate(ideal, seed, 1.10D, MINUTE, 2 * MINUTE);
+            assertTrue(r.firstFailA >= 0 && r.firstFailA < 2.0D, "seed " + seed + ": 10% first alert after "
+                    + r.firstFailA + " s");
+        }
+    }
+
     @Test
     void slowTimerIsDetected() {
         double[] speeds = {0.95D, 0.9D, 0.8D, 0.5D, 0.1D};

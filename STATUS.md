@@ -12,7 +12,7 @@ legit-traces i corpus. *Mangler traces* = kun unit tests/simulator, eller cheat-
 
 | Check | PR | Kode | Test | Note |
 |---|---|---|---|---|
-| ReachA | #2, #16, (denne PR) | Merged / PR | Testet | Vape/Drip reach-traces flagger. Lag-kompenseret via transactions (grene pr. vindue). Fra 2026-11-18: alle trig-varianter (vanilla, Fast Math, præcis) prøves eksakt, slack 0,005 -> 1E-6; legit max 2,9967, 0 legit-fejl. |
+| ReachA | #2, #16, (denne PR) | Merged / PR | Testet | Vape/Drip reach-traces flagger. Lag-kompenseret via transactions (grene pr. vindue). Fra 2026-11-18: alle trig-varianter (vanilla, Fast Math, præcis) prøves eksakt, slack 0,005 -> 1E-6; legit max 2,9967, 0 legit-fejl. Fra 2026-12-04 (også ReachB, HitboxA/B): 2 fejl inden for ~100 slag bekræfter (threshold 2,01, decay 0,01); Drip 3.36 HitboxA nu bekræftet. |
 | ReachB | #2, #16 | Merged | Testet | |
 | Hit-validering | (denne PR) | PR | Testet | Ikke et check: hvert slag holdes til tickets flying og afgøres på serveren (ReachA/B, HitboxA/B-reglerne, deres margins); kun slag der rammer når frem. Corpus: Vape KillAura 360 629/708 afvist, lav vinkel 259/425, Hitbox 0.07 35/40; 0 legit afvist (corpus + 171 traces). `mitigation.validate-hits`, standard til. Vægge ikke med endnu. |
 | HitboxA | #2 | Merged | Testet | Fanger også Vape KillAura (lav vinkel, væg). |
@@ -27,8 +27,8 @@ legit-traces i corpus. *Mangler traces* = kun unit tests/simulator, eller cheat-
 | WallA | #9 | Merged | Ikke testet | Traces har ingen blokke; kræver live-test. |
 | WallC | #87 | Merged | Testet | Sigtet gennem væg (oven på muren/nedefra): the owner's trace 272/272 med væggen genskabt (WallA tog de 69 andre af 341). Traces har ingen blokke, så corpus kan ikke afspille den. |
 | WallB | – | PR | Ikke testet | Slag gennem en anden spiller; corpus 0 fejl, ingen cheat-trace endnu. |
-| TimerA | #4, #6, #8, #13, #16 | Merged | Testet | Vape/Drip timer-traces. Join-lag fix (RTT-kredit starter på 0) 2026-11-28. |
-| TimerB | #4, #6, #8 | Merged | Testet | |
+| TimerA | #4, #6, #8, #13, #16 | Merged | Testet | Vape/Drip timer-traces. Join-lag fix (RTT-kredit starter på 0) 2026-11-28. Fra 2026-12-04: jitter kan ikke længere spare 550 ms (11 ticks) catch-up op, som en timer kan bruge når som helst; hver catch-up gælder 4 s. Simulator 10 % ved 20 ms: 6,3 -> 0,7 s. |
+| TimerB | #4, #6, #8 | Merged | Testet | Fra 2026-12-04: margin uden frys 100 -> 30 ms (0 legit på alle 295 traces). |
 | BacktrackA | #11, #15, (denne PR) | Merged / PR | Testet | Konstant forsinkelse kan ikke skelnes fra ping. Ens hold dømmes nu uden 5 s rolig tid: Drip Backtrack 100 (newkb) fanges efter 12 s (før 30 s). 0 legit. Fra 2026-11-18: lav-FPS-fix (åbent tick-hul), 10 s rolig tid, 3 standardafvigelser; alerts viser held-view-fordel. |
 | BacktrackB | #87 | Merged | Testet | Indgående hold ≥1250 ms pr. 10 s, kun i kamp (slag eller knockback inden for 10 s, fra 2026-11-17 efter falske flag på dårlig wifi): Slinky Blink In 2 s fanget, 0,5 s uden kamp ikke længere, Vape Backtrack efter 56 s (før 165 s). 0 på legit (max 1036 ms). Fra 2026-11-18 med rolig baseline (20 s rolig tid, 3x den rolige andel): 0 på dårlig wifi i simulatoren. |
 | BacktrackC | #87 | Merged | Testet | Korte indgående hold fra ét slag til det næste (PeterPleb, Delay 100, range 2,01-3,25): 7/6, bekræftet efter 25 s. 0 på alle 232 andre traces. |

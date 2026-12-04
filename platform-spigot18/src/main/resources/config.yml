@@ -24,8 +24,8 @@ checks:
   ReachA:   # every legitimate look ray reaches the target only beyond 3.0 blocks (6.0 in creative)
     enabled: true
     alerts: true
-    threshold: 2.5
-    decay: 0.05
+    threshold: 2.01
+    decay: 0.01
     margin: 0.0
     mitigate: true
     ban-vl: 20
@@ -33,8 +33,8 @@ checks:
   ReachB:   # even the nearest point of the target's hitbox is beyond reach (rotation-free)
     enabled: true
     alerts: true
-    threshold: 2.5
-    decay: 0.05
+    threshold: 2.01
+    decay: 0.01
     margin: 0.0
     mitigate: true
     ban-vl: 20
@@ -42,8 +42,8 @@ checks:
   HitboxA:  # no legitimate look ray touches the target's hitbox
     enabled: true
     alerts: true
-    threshold: 2.5
-    decay: 0.05
+    threshold: 2.01
+    decay: 0.01
     margin: 0.0
     mitigate: true
     ban-vl: 20
@@ -53,8 +53,8 @@ checks:
             # nearest point was beyond reach. `margin` is in blocks of box growth.
     enabled: true
     alerts: true
-    threshold: 2.5
-    decay: 0.05
+    threshold: 2.01
+    decay: 0.01
     margin: 0.0
     mitigate: true
     ban-vl: 20

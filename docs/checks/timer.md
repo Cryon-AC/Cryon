@@ -37,7 +37,8 @@ The vanilla timer (`Minecraft.Timer.updateTimer`) never runs more than one tick 
 after a stall it runs up to 10 missed ticks in one frame. That frame first processes the queued packets (and answers
 their transactions), so the clamp is raised at the first catch-up tick. The time the clamp gave back, at most 550 ms
 (10 ticks plus the fraction the timer carries), may be spent by the following ticks when they would otherwise fail,
-and is settled 1 s after the last grant; neither ever goes below `clock`. Lagging on purpose to earn this allowance
+and whatever is left of each grant is settled 4 s after that grant (not after the latest one, see "Sharpened
+2026-12-04"); neither ever goes below `clock`. Lagging on purpose to earn this allowance
 costs exactly the time it gives back.
 
 **TimerB.** A balance gains the progress of `clock` between two ticks and loses 50 ms per tick plus a 0.5 ms leak (a
@@ -56,9 +57,9 @@ dip loses (20% after one freeze, fading by a fifth per second). So a slow timer 
 no longer hidden by the whole second. Found on a real trace (Vape Backtrack test, 5.5 s freeze, then 6 TimerB
 failures); the simulator models it.
 
-The margin applies in full only while a freeze allowance is alive (30 s after a freeze). Otherwise a third of it
-(100 ms by default) is used: without a recent freeze, legitimate balances stay far below that (largest on the
-corpus: −10 ms; simulator: 0 failures). Slow timer is low weight (design §5.E); it is also what a badly lagging
+The margin applies in full only while a freeze allowance is alive (30 s after a freeze). Otherwise a tenth of it
+(30 ms by default, a third until 2026-12-04) is used: without a recent freeze, legitimate balances stay far below that (largest on the
+corpus: −10 ms; 0 failures on all 295 traces down to 30 ms; simulator: 0 failures down to 15 ms). Slow timer is low weight (design §5.E); it is also what a badly lagging
 client looks like.
 
 ## Alerts, buffer and confirmation
@@ -72,7 +73,7 @@ the small default.
 |---|---|---|
 | threshold | 2.5 | 2.5 |
 | decay (per passed tick) | 0.002 | 0.002 |
-| margin (ms) | 50, minus half the lowest recent RTT | 300 (100 without a freeze in the last 30 s) |
+| margin (ms) | 50, minus half the lowest recent RTT | 300 (30 without a freeze in the last 30 s) |
 
 ## Measured (2026-10-20)
 
@@ -163,6 +164,33 @@ at 0. Only the RTT credit changed: catch-up allowance and the clock floor are un
 (Blink/FakeLag) still fail exactly as before; at join the margin is at most the plain 50 ms until the credit has built
 up. Regression: `TimerTraceTest` replays `traces/legit-join-lag-10tps.actrace` (0 failed ticks, was 8); all corpus cheat
 traces and sped-up traces are still detected.
+
+**Sharpened 2026-12-04 (catch-up bank, calm TimerB margin).** Jitter on a good connection makes the client end many
+ticks a few ms behind `clock`. Each such shortfall was granted as catch-up allowance, and the allowance only expired
+1 s after the *latest* grant, so during normal play it never expired and added up to the full 550 ms: any timer or
+tick burst got 11 ticks for free, at any moment. Each grant now has its own window of 4 s (a ring of at most 32
+grants, no allocation) and only what was granted in the last 4 s can be spent. The window is 4 s because the 8 fps
+simulator profile needs 3 s (2 s gave legit failures). Also TimerB's calm margin went from a third to a tenth of the
+setting (100 -> 30 ms).
+
+Simulator, TimerA, worst of 5 seeds, first alert before -> after (`TimerChecksTest.timerCheatsAreDetected`):
+
+| Profile | 1% | 2% | 5% | 10% | 100% |
+|---|---|---|---|---|---|
+| 20 ms, 60 fps | 11.6 -> 7.2 | 5.8 -> 3.4 | 3.4 -> 1.5 | 6.3 -> 0.7 | 0.6 -> 0.1 |
+| 150 ms ± 80 | 24.5 -> 20.9 | 15.2 -> 11.0 | 6.4 -> 4.6 | 3.7 -> 2.4 | 0.9 -> 0.3 |
+| uplink stalls | 17.3 -> 12.4 | 8.6 -> 6.6 | 4.5 -> 4.5 | 6.7 -> 1.3 | 0.7 -> 0.2 |
+| downlink stalls | 22.1 -> 12.6 | 12.9 -> 6.4 | 4.3 -> 2.7 | 6.7 -> 1.3 | 0.7 -> 0.2 |
+| long freezes 1-8 s | 60.1 -> 22.9 | 31.8 -> 29.3 | 9.7 -> 8.5 | 26.3 -> 26.6 | 0.8 -> 0.8 |
+| death screens, everything | 117.6 -> 129.6 | 112.3 -> 112.3 | 17.1 -> 54.8 | 6.5 -> 9.8 | 3.7 -> 3.7 |
+
+The last profile (everything at once, death screens) got slower at 5%: its long pauses now grant allowance that
+outlives the old 1 s settlement. Real traces sped up (`TimerTraceTest`): KillAura 360 at 10% 6.5 -> 1.5 s, 1% 15.0 ->
+10.0 s; legit PvP A at 1% 15.0 -> 10.0 s. Real timer traces: unchanged within one tick (Vape 1.01 at 200 ms first
+confirmed 37.8 -> 41.8 s). TimerB on the real slow-timer traces: 1-2 more failures each. Legit: 0 failures in the
+simulator (all profiles, ±0.05% clocks) and on all corpus and project traces; no check fires on any trace where it
+did not fire before. A TimerA margin below 50 ms was also measured (15 ms gives 0 legit failures on all traces) but
+made several simulator profiles slower, so it stays at 50.
 
 ## Mitigation: dropping extra ticks (`mitigation.timer-drop`, default on)
 

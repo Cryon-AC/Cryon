@@ -6,7 +6,7 @@ røres ikke. Kode: `core/.../check/ClaudeConfig.java`.
 
 | Del | ClaudeConfig | Standard |
 |---|---|---|
-| ReachA/B, HitboxA/B | threshold 2,01 (2 fejlede slag), decay 0,01 (en fejl huskes ~100 slag), margin 0 | 2,5 / 0,05 / 0 |
+| ReachA/B, HitboxA/B | threshold 2,01 (2 fejlede slag), decay 0,01 (en fejl huskes ~100 slag), margin 0 | samme (standard fra 2026-12-04) |
 | Andre checks | threshold 2,1, decay 40 % af standard, margin = standard | 2,5 / standard |
 | NoSlowA, SpeedB, FastBreakA | threshold beholdes (6 / 4 / 2,05), decay 40 % | |
 | Log-only (KnockbackDisplace, BlinkA, Step) | uændret | |
