@@ -17,9 +17,6 @@ import java.util.function.Consumer;
  * {@code atan2} towards the target's position and sends it in one tick; a mouse flick of 15+ degrees is spread over
  * several ticks (it speeds up and slows down) and ends degrees off the centre.
  *
- * <p>Ideas only (no code copied): the "snap" and "aim lock" heuristics of several anticheats (Vulcan, Karhu, Grim's
- * aim processor) judge large rotations by how exactly they end on the target.
- *
  * <p>Judged per turn of {@value #MIN_TURN}+ degrees with a player {@value #MIN_DISTANCE}-{@value #MAX_DISTANCE} blocks
  * away horizontally: a pass, or one failure. The landing is measured from both eye positions of the tick (before and
  * after its move) to every candidate position of every tracked player, and the closest counts. Not judged: ticks with a

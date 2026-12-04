@@ -31,6 +31,11 @@ subprojects {
         "testRuntimeOnly"("org.junit.platform:junit-platform-launcher")
     }
 
+    // GPL-3.0: every jar carries the license text.
+    tasks.withType<Jar>().configureEach {
+        from(rootProject.file("LICENSE"))
+    }
+
     tasks.withType<Test>().configureEach {
         useJUnitPlatform()
         listOf("sim.debug", "sim.seed").forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }

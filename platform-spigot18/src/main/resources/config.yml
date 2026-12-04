@@ -1896,7 +1896,7 @@ mitigation:
   # because PredictionA is exact (a legit tick lands within 1e-5) and does not judge ticks it is unsure of (lag,
   # knockback that may not have arrived, unknown blocks, teleports). Off: only a confirmed failure sets back.
   setback-first-fail: true
-  # Timer mitigation (Intave-style): a movement packet that is one tick more than real time allows (a TimerA failure)
+  # Timer mitigation: a movement packet that is one tick more than real time allows (a TimerA failure)
   # is dropped before the server handles it, so a timer client gets no extra server ticks: no extra movement steps,
   # faster eating, bow or regeneration. Lag bursts are never dropped (TimerA's catch-up allowance covers them; legit
   # traces never fail TimerA). Needs TimerA enabled. Native 1.8 clients only.

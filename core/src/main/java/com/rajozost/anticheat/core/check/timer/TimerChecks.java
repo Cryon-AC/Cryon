@@ -390,7 +390,7 @@ public final class TimerChecks implements PlayerContext.TickListener {
     /**
      * Network thread, right after the flying packet that ran {@link #onClientTick}: true (once) if that tick was one more
      * than the client's real time allows (it failed TimerA). Timer mitigation drops such a packet before the server
-     * handles it, so the server runs exactly as many player ticks as real time allows (Intave-style). The tick is
+     * handles it, so the server runs exactly as many player ticks as real time allows. The tick is
      * already not counted by TimerA, so a client that then slows down is not judged slow for the dropped ticks, and a
      * legitimate client never fails it (lag bursts are covered by the catch-up allowance, see the class comment).
      */

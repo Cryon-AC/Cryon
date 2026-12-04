@@ -1,16 +1,101 @@
 # Credits
 
-Sources the plugin's checks are based on. When code is copied from another project it is listed here with its
-license; the plugin is released under the GPL when it is released.
+AntiCheat189 is released under the [GNU General Public License v3.0](LICENSE). This file is the single place that says
+what was copied from or inspired by other projects. Source files that contain copied code keep only the original
+project's one-line copyright notice; everything else is listed here.
 
-| Check / module | Source | License | What |
+## Copied code
+
+Code taken from another project and kept (possibly modified) in this repository.
+
+| File | Source | License | What was taken |
 |---|---|---|---|
-| ClientG-I (settings, borrowed brand, score) | Minecraft 1.8.9 client (`NetHandlerPlayClient.handleJoinGame`, `GameSettings`, `EnumPlayerModelParts`); Lunar Client's Apollo docs (the `lunar:apollo` channel) | – | Model only, own implementation; no code copied. |
-| Interact (A-D) | Minecraft 1.8.9 client behaviour (`EntityRenderer.getMouseOver`, `PlayerControllerMP`) | – | Model only, own implementation; no code copied. |
-| PredictionA sine tables (`FastMath`, `ModernFastMath`) | GrimAC `utils/math/LegacyFastMath.java` and `OptifineFastMath.java` ([GrimAnticheat/Grim](https://github.com/GrimAnticheat/Grim)), reproducing OptiFine's `MathHelper` | GPL-3.0 | Tables and lookups taken as they are: the 1.8 table (half a step in, right angles exact) and the newer one (no half step, entries rounded to 8 decimals, cosine a quarter table on), which Lunar uses. The predictor's choice between them is our own. |
-| BadPacketsK (post) | GrimAC `checks/impl/misc/Post.java` ([GrimAnticheat/Grim](https://github.com/GrimAnticheat/Grim)) | GPL-3.0 | Idea and packet list: an action packet between the tick's flying packet and the next transaction answer is "post". Ported to our packet model (`PlayerContext.postActionThisTick`, snapshot of acknowledged transaction and teleport answers at the action); 1.9+/ViaVersion branches dropped (1.8.9 only), attacks left to KillAuraA, teleport/respawn and camera exemptions added. |
-| PredictionA setback (target and velocity) | GrimAC's setback handling (`SetbackTeleportUtil`: teleport to a position the prediction accepts, keep the player's velocity) ([GrimAnticheat/Grim](https://github.com/GrimAnticheat/Grim)) | GPL-3.0 | Idea only, no code copied. Own implementation for 1.8.9: the target is where the closest 1.8.9 input ends the first failed tick, its motion is sent as `S12` right after the `S08` (which clears it), the target holds until the answer, and the answer tick is judged with the client's unknown on-ground (both on the ground, only air in the air, so a setback never lends a jump). |
-| AutoClickerE | Vulcan, Karhu, Intave (public descriptions of their AutoClicker checks: deviation, kurtosis, skewness, outliers) | – (closed source, no code) | Idea only. Measured that at 1.8.9 tick resolution only the outlier count separates; own implementation. |
-| KillAuraJ (interact AutoBlock) | GrimAC's BadPackets checks on `INTERACT_AT` (hit vector inside the hitbox) ([GrimAnticheat/Grim](https://github.com/GrimAnticheat/Grim)) | GPL-3.0 | Idea only, no code copied. Own, stricter model from the 1.8.9 client: the point must lie on the surface of the expanded box (not just inside it), INTERACT_AT and INTERACT must come as a pair, and no right click while an item is in use or in a release tick. |
-| KillAuraI (triggerbot) | Common premium-anticheat idea (click only on target); GrimAC has no such check | – | Own design and implementation: exact miss from C0A without C02, crosshair exits from our own look-ray model. |
-| PacketOrderA, PacketOrderB | GrimAC `checks/impl/multiactions/MultiActionsF.java` and `checks/impl/breaking/NoSwingBreak.java` ([GrimAnticheat/Grim](https://github.com/GrimAnticheat/Grim)) | GPL-3.0 | Idea only, no code copied. Own rules from the 1.8.9 client: A judges every pair of different crosshair targets in one tick across attack, entity right click, dig START/FINISH and block click by position (Grim: entity next to block only), leaving same-kind pairs to KillAuraB/NukerA/FastPlaceB; B accepts the swing before or after the dig (held button swings after `onPlayerDamageBlock`) and judges FINISH too. |
+| `geometry/.../FastMath.java` | GrimAC `utils/math/LegacyFastMath.java` ([GrimAnticheat/Grim](https://github.com/GrimAnticheat/Grim)), which reproduces OptiFine's 1.8 `MathHelper` "Fast Math" | GPL-3.0 | The 4096-entry sine table (half a step in, right angles exact) and its `sin`/`cos` lookups, as they are. Used by PredictionA for clients with OptiFine Fast Math on. |
+| `geometry/.../ModernFastMath.java` | GrimAC `utils/math/OptifineFastMath.java` ([GrimAnticheat/Grim](https://github.com/GrimAnticheat/Grim)) | GPL-3.0 | The newer OptiFine table (no half step, entries rounded to 8 decimals, cosine a quarter table on), which Lunar ships. The predictor's choice between the two tables is our own. |
+
+No other source file contains code copied from another project.
+
+## Ideas (no code copied)
+
+Ideas, detection approaches or packet rules learned from other anticheats and reimplemented here from scratch for the
+1.8.9 protocol. Closed-source anticheats were studied only through their public documentation and resource pages.
+
+### GrimAC ([GrimAnticheat/Grim](https://github.com/GrimAnticheat/Grim), GPL-3.0)
+
+| Our check / module | Grim source | What we took and what we changed |
+|---|---|---|
+| PredictionA (`core/.../movement/`) | Movement prediction engine | The approach: predict every input the client could have pressed and follow the client's position. The physics model is our own, written for 1.8.9 only. |
+| PredictionA setback | `SetbackTeleportUtil` | Teleport to a position the prediction accepts and keep the player's velocity. Ours: the target is where the closest 1.8.9 input ends the first failed tick, its motion is resent as `S12` right after the `S08`, and the answer tick is judged with an unknown on-ground so a setback never lends a jump. |
+| FlyA, PhaseA, SpeedA-C | Prediction and collision checks | Replay the client's own vertical physics and collision rule instead of fixed limits. Own models. |
+| ReachA/B, HitboxA/B | Transaction-based entity tracking, `block-impossible-hits` | Track other players as the client saw them using transaction answers; cancel hits that are impossible. Own geometry, stricter (both eye positions, every candidate position). |
+| BacktrackA-D, FakeLag, Blink | Transaction-based latency handling, transaction timeout | Latency from transaction answers; only a client that stops answering for a long time is judged as such. Own checks for held/delayed streams, which Grim does not have. |
+| TimerA/B | `Timer` (balance clamped to the clock proven by transactions) | Same lower bound on the client's clock. Own implementation, plus a slow-timer check. |
+| BadPacketsA-F, KillAuraA | `PacketOrder`, BadPackets and duplicate-rotation checks | Exact 1.8.9 packet-order and packet-content rules. |
+| BadPacketsG, BadPacketsH | Sprint/NoSlow and Inventory checks | Sprint while blocking; world actions with a window open. Rules derived from the 1.8.9 client. |
+| BadPacketsK (post) | `checks/impl/misc/Post.java` | Idea and packet list: an action packet between the tick's flying packet and the next transaction answer is "post". Ported to our packet model (`PlayerContext.postActionThisTick`); 1.9+/ViaVersion branches dropped, attacks left to KillAuraA, teleport/respawn and camera exemptions added. |
+| PacketOrderA, PacketOrderB | `multiactions/MultiActionsF.java`, `breaking/NoSwingBreak.java` | A judges every pair of different crosshair targets in one tick across attack, entity right click, dig START/FINISH and block click by position (Grim: entity next to block only); same-kind pairs are left to KillAuraB/NukerA/FastPlaceB. B accepts the swing before or after the dig (a held button swings after `onPlayerDamageBlock`) and judges FINISH too. |
+| BadPacketsV | `AimModulo360` | A yaw that jumps by whole turns. Ours also requires the jump to land within 30° of n·360 from a calm tick. |
+| KillAuraE | Packet-order checks | An attack while using an item. |
+| KillAuraB | `MultiInteract` | Several entities in one tick. |
+| KillAuraD | Aim processor (sensitivity from the GCD of rotation changes) | Replaced with a fit of the vanilla sensitivity step formula over calm pitch changes only. |
+| KillAuraJ | BadPackets checks on `INTERACT_AT` | Hit vector inside the hitbox. Ours is stricter: the point must lie on the surface of the expanded box, `INTERACT_AT` and `INTERACT` must come as a pair, and no right click while an item is in use. |
+| AimA-E, KillAuraF (snap) | Aim processor | Rotation heuristics on combat rotations and how exactly a large turn ends on the target. Own statistics and limits from our trace corpus. |
+| Platform | — | Using PacketEvents alongside ProtocolLib, as Grim does. |
+
+### NoCheatPlus ([Updated-NoCheatPlus](https://github.com/Updated-NoCheatPlus/NoCheatPlus), GPL-3.0)
+
+| Our check | NCP check | What we took |
+|---|---|---|
+| KillAura family (studied) | `NoSwing`, `Angle` | Attacks without an arm swing and a multi-target angle heuristic were studied; our KillAura checks use their own rules. |
+| WallA-C | `Visible` | Judging hits through blocks. Ours proves a wall from the blocks the client had (acknowledged state) instead of ray tracing the server's world. |
+
+### Hawk ([HawkAnticheat/Hawk](https://github.com/HawkAnticheat/Hawk), GPL-3.0)
+
+| Our check | Hawk check | What we took |
+|---|---|---|
+| KillAuraB, KillAuraA, WallA-C | `FightMulti`, `FightSynchronized`, occlusion checks | Several entities in one tick; attacks timed with movement packets; hits on hidden targets. |
+
+### Closed-source anticheats (public descriptions only)
+
+| Our check / feature | Source | What we took |
+|---|---|---|
+| AutoClickerE | Vulcan, Karhu, Intave (public descriptions of their AutoClicker checks: deviation, kurtosis, skewness, outliers) | Measured that at 1.8.9 tick resolution only the outlier count separates humans from clickers; own implementation. |
+| Timer mitigation (`mitigation.timer-drop`) | Intave (Timer that skips movement packets instead of only flagging) | Drop the extra tick before the server handles it. Own implementation. |
+| CPS cap (`mitigation.cps-cap`) | Intave `ClickSpeedLimiter` | Cap clicks per second. |
+| AimA-E, KillAuraF | Vulcan, Karhu ("aim" and "snap" checks) | The kind of rotation statistics to look at. |
+| BadPacketsH | Vulcan Inventory checks | Actions with an inventory open. |
+| Hit mitigation | Polar (mitigate combat instead of banning) | General approach only; no method is public. |
+
+### Other public sources
+
+- KillAuraI (triggerbot): common premium-anticheat idea (clicks only while on a target); GrimAC has no such check.
+  Own design: an exact miss from `C0A` without `C02`, crosshair exits from our own look-ray model.
+- Backtrack research: Grim issue #1080, LiquidBounce issues #5168 and #8115, Slinky's Backtrack documentation,
+  AntiFakeLag's Modrinth page (descriptions only).
+- Kauri / Anticheat-base: statistics helpers (std-dev, kurtosis, skewness, GCD of rotations) as a list of features to
+  test; tested and rejected for clicks, see `docs/research/other-anticheats.md`.
+
+- ClientG-I (settings, borrowed brand, score): Lunar Client's Apollo documentation (the `lunar:apollo` channel) and the
+  1.8.9 client (`NetHandlerPlayClient.handleJoinGame`, `GameSettings`, `EnumPlayerModelParts`). Model only, own
+  implementation.
+
+### Not used
+
+- Open-Karhu is a decompiled leak with no license. It was not read and nothing comes from it.
+
+## Minecraft 1.8.9 client behaviour
+
+The movement engine (`core/.../movement/`), the Interact checks (`EntityRenderer.getMouseOver`, `PlayerControllerMP`)
+and many exact packet rules model the behaviour of the Minecraft 1.8.9 client (Mojang) so that a legitimate client is
+reproduced to rounding. Method and class names in comments (MCP names such as `onUpdateWalkingPlayer`) refer to that
+client for readers. Minecraft is a trademark of Mojang/Microsoft; this project is not affiliated with them.
+
+## Dependencies (not bundled)
+
+| Library | License | Use |
+|---|---|---|
+| [PacketEvents](https://github.com/retrooper/packetevents) 2.14.0 | GPL-3.0 | Packet access; installed as its own plugin. |
+| Spigot/Bukkit API 1.8.8 | GPL-3.0 (Bukkit) | Server API, `compileOnly`. |
+| BungeeCord API, Velocity API | BSD-3-Clause, MIT | Proxy plugin APIs, `compileOnly`. |
+| JUnit 5 | EPL-2.0 | Tests only. |
+| Gradle wrapper | Apache-2.0 | Build only. |

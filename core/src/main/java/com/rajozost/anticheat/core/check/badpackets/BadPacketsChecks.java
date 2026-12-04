@@ -209,8 +209,8 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     /**
      * BadPacketsB: unanswered this long beyond the fastest recent round trip. Legit worst on 224 traces: 689 ms, but
      * a slow downlink queues transactions behind chunk data for seconds (teleport, join) while ticks stay smooth, and
-     * a lossy one stalls them for TCP retransmission timeouts. Like Grim's transaction timeout, only a client that
-     * stops answering for a long time is judged; inbound holds of a few seconds are BacktrackB's job.
+     * a lossy one stalls them for TCP retransmission timeouts. Only a client that stops answering for a long time is
+     * judged; inbound holds of a few seconds are BacktrackB's job.
      */
     static final int UNANSWERED_MS = 10_000;
     /** BadPacketsB: longest gap between flying packets that still counts as a client that kept ticking. */

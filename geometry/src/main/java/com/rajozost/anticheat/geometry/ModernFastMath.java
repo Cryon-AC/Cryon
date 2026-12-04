@@ -1,3 +1,4 @@
+// Copyright (C) GrimAC contributors (https://github.com/GrimAnticheat/Grim), GPL-3.0
 package com.rajozost.anticheat.geometry;
 
 /**

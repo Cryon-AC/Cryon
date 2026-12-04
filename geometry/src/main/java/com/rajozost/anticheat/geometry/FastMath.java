@@ -1,11 +1,9 @@
+// Copyright (C) GrimAC contributors (https://github.com/GrimAnticheat/Grim), GPL-3.0
 package com.rajozost.anticheat.geometry;
 
 /**
  * OptiFine's "Fast Math" sine for 1.8 clients (also used by Badlion): a 4096-entry table indexed by a truncated cast,
  * with the four right angles exact. Lunar uses the newer table: {@link ModernFastMath}.
- *
- * <p>Table and lookups after GrimAC's {@code LegacyFastMath} (https://github.com/GrimAnticheat/Grim, GPL-3.0), which
- * reproduces OptiFine's 1.8 {@code MathHelper}.
  */
 public final class FastMath {
 

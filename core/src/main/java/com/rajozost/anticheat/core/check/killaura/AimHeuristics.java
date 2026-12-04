@@ -10,8 +10,7 @@ import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 
 /**
- * AimA-E: aim heuristics of the kind other anticheats run on combat rotations (ideas only, no code copied: the
- * "aim" checks of Vulcan, Karhu and Grim's aim processor). A rotation is judged while the player attacked within the
+ * AimA-E: aim heuristics on combat rotations. A rotation is judged while the player attacked within the
  * last {@value #COMBAT_TICKS} ticks. Each limit sits just above the most any human did in the corpus and the project
  * traces (2026-11-22: 145 traces). See {@code docs/checks/killaura.md}.
  *
