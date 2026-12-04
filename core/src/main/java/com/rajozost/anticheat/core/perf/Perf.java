@@ -37,8 +37,13 @@ public final class Perf {
     private static final LongAdder[] COUNT = adders();
     private static final LongAdder[] NANOS = adders();
     private static final AtomicLong[] MAX = new AtomicLong[SECTIONS.length];
+    /** Heap bytes allocated, where measured ({@link Section#MAIN} only: see {@link #threadAllocatedBytes}). */
+    private static final LongAdder[] ALLOC = adders();
     private static final long[] COUNT_AT_RESET = new long[SECTIONS.length];
     private static final long[] NANOS_AT_RESET = new long[SECTIONS.length];
+    private static final long[] ALLOC_AT_RESET = new long[SECTIONS.length];
+    private static long gcCountAtReset = gcCount();
+    private static long gcMillisAtReset = gcMillis();
     private static volatile long resetAt = System.nanoTime();
     /** Per listener class: calls and nanoseconds; null while the breakdown is off. */
     private static volatile ConcurrentHashMap<Class<?>, LongAdder[]> detail;
@@ -75,13 +80,78 @@ public final class Perf {
         }
     }
 
+    /** Heap bytes {@code section} allocated in one measured call (from two {@link #threadAllocatedBytes} reads). */
+    public static void recordAlloc(Section section, long bytes) {
+        if (bytes > 0L) {
+            ALLOC[section.ordinal()].add(bytes);
+        }
+    }
+
+    private static final java.lang.management.ThreadMXBean THREADS =
+            java.lang.management.ManagementFactory.getThreadMXBean();
+    private static final boolean ALLOC_SUPPORTED = allocSupported();
+
+    private static boolean allocSupported() {
+        try {
+            if (THREADS instanceof com.sun.management.ThreadMXBean) {
+                com.sun.management.ThreadMXBean t = (com.sun.management.ThreadMXBean) THREADS;
+                if (t.isThreadAllocatedMemorySupported()) {
+                    if (!t.isThreadAllocatedMemoryEnabled()) {
+                        t.setThreadAllocatedMemoryEnabled(true);
+                    }
+                    return true;
+                }
+            }
+        } catch (Throwable ignored) {
+            // Not HotSpot, or not allowed: allocation is then not reported.
+        }
+        return false;
+    }
+
+    /**
+     * Heap bytes the current thread has allocated so far, or -1 where the JVM cannot tell. A lookup of the thread
+     * by id (O(threads) on Java 8): meant for the main thread's once-per-tick work, not for every packet.
+     */
+    public static long threadAllocatedBytes() {
+        if (!ALLOC_SUPPORTED) {
+            return -1L;
+        }
+        return ((com.sun.management.ThreadMXBean) THREADS).getThreadAllocatedBytes(Thread.currentThread().getId());
+    }
+
+    private static long gcCount() {
+        long n = 0L;
+        for (java.lang.management.GarbageCollectorMXBean gc
+                : java.lang.management.ManagementFactory.getGarbageCollectorMXBeans()) {
+            n += Math.max(0L, gc.getCollectionCount());
+        }
+        return n;
+    }
+
+    private static long gcMillis() {
+        long n = 0L;
+        for (java.lang.management.GarbageCollectorMXBean gc
+                : java.lang.management.ManagementFactory.getGarbageCollectorMXBeans()) {
+            n += Math.max(0L, gc.getCollectionTime());
+        }
+        return n;
+    }
+
+    /** Garbage collections of the whole JVM since the last {@link #reset}: {count, milliseconds}. */
+    public static synchronized long[] gcSinceReset() {
+        return new long[] {gcCount() - gcCountAtReset, gcMillis() - gcMillisAtReset};
+    }
+
     /** Starts the window {@link #snapshot} reports over. */
     public static synchronized void reset() {
         for (int i = 0; i < SECTIONS.length; i++) {
             COUNT_AT_RESET[i] = COUNT[i].sum();
             NANOS_AT_RESET[i] = NANOS[i].sum();
+            ALLOC_AT_RESET[i] = ALLOC[i].sum();
             MAX[i].set(0L);
         }
+        gcCountAtReset = gcCount();
+        gcMillisAtReset = gcMillis();
         resetAt = System.nanoTime();
     }
 
@@ -92,13 +162,21 @@ public final class Perf {
         public final long nanos;
         public final long maxNanos;
         public final double seconds;
+        /** Heap bytes allocated in the window; 0 where not measured. */
+        public final long allocBytes;
 
-        Line(Section section, long count, long nanos, long maxNanos, double seconds) {
+        Line(Section section, long count, long nanos, long maxNanos, double seconds, long allocBytes) {
             this.section = section;
             this.count = count;
             this.nanos = nanos;
             this.maxNanos = maxNanos;
             this.seconds = seconds;
+            this.allocBytes = allocBytes;
+        }
+
+        /** Average heap bytes allocated per call (packet or tick). */
+        public double averageAllocBytes() {
+            return count == 0 ? 0.0D : (double) allocBytes / count;
         }
 
         public double perSecond() {
@@ -120,7 +198,7 @@ public final class Perf {
         List<Line> out = new ArrayList<>(SECTIONS.length);
         for (int i = 0; i < SECTIONS.length; i++) {
             out.add(new Line(SECTIONS[i], COUNT[i].sum() - COUNT_AT_RESET[i], NANOS[i].sum() - NANOS_AT_RESET[i],
-                    MAX[i].get(), seconds));
+                    MAX[i].get(), seconds, ALLOC[i].sum() - ALLOC_AT_RESET[i]));
         }
         return out;
     }

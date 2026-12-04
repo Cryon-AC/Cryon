@@ -107,6 +107,8 @@ public final class EntityWallChecks implements AttackListener, PlayerContext.Tic
     private final Occluders occluders;
     private final SubCheck check = new SubCheck(CheckType.WALL_B);
     private final Aabb box = new Aabb();
+    private final double[] eye = new double[6];
+    private final double[][][] targetsBySize = new double[TrackedPlayer.MAX_BRANCHES + 1][][];
     private final PlayerCovers covers = new PlayerCovers();
     private final ArrayDeque<Pending> pending = new ArrayDeque<>();
     private long ackedAtLastTick;
@@ -144,11 +146,11 @@ public final class EntityWallChecks implements AttackListener, PlayerContext.Tic
             return;
         }
         SelfState self = player.self();
-        int outcome = evaluate(player, a.targetId, target, WallChecks.eyeBox(self));
+        int outcome = evaluate(player, a.targetId, target, WallChecks.eyeBox(self, self.positionExact(), eye));
         if (outcome < 0 && outcome != PASS && !self.positionExact()) {
             // The client left its position out (moved less than 0.03). If the next position it sends is exactly the
             // last one, it stood still, and the exact eye decides.
-            int exact = evaluate(player, a.targetId, target, WallChecks.eyeBox(self, true));
+            int exact = evaluate(player, a.targetId, target, WallChecks.eyeBox(self, true, eye));
             if (exact >= 0 && pending.size() < MAX_PENDING) {
                 pending.add(new Pending(a.targetId, exact, outcome, self.x(), self.y(), self.z(), self.tick()));
                 return;
@@ -207,7 +209,8 @@ public final class EntityWallChecks implements AttackListener, PlayerContext.Tic
      * the eye) or {@link PlayerCovers#EYE_INSIDE}.
      */
     private int evaluate(PlayerContext player, int targetId, TrackedPlayer target, double[] eye) {
-        return covers.hiddenBehind(player, targetId, eye, WallChecks.targetBoxes(target, box), occluders, true);
+        return covers.hiddenBehind(player, targetId, eye, WallChecks.targetBoxes(target, box, targetsBySize), occluders,
+                true);
     }
 
     // ---- counters ---------------------------------------------------------------------------------------------------

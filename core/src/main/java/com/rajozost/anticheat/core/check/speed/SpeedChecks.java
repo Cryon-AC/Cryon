@@ -151,6 +151,8 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
 
     // Main thread.
     private final ArrayDeque<Judgement> queue = new ArrayDeque<>();
+    /** Drained judgements for reuse (guarded by {@link #queue}); never more than were once queued at a time. */
+    private final ArrayDeque<Judgement> free = new ArrayDeque<>();
     private final Buffer a = new Buffer(CheckType.SPEED_A);
     private final Buffer b = new Buffer(CheckType.SPEED_B);
     private final Buffer c = new Buffer(CheckType.SPEED_C);
@@ -397,12 +399,12 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         double excessB = bestR < MIN_DIRECTED || edgeSneak || prevSneakClip ? Double.NaN : bestExcessB - EPSILON;
 
         double margin = HALF_WIDTH + 0.05D;
-        double[] box = {
-                Math.min(ppX, Math.min(prevX, self.x())) - margin, Math.min(ppY, Math.min(prevY, self.y())) + INSET,
-                Math.min(ppZ, Math.min(prevZ, self.z())) - margin,
-                Math.max(ppX, Math.max(prevX, self.x())) + margin,
-                Math.max(ppY, Math.max(prevY, self.y())) + PLAYER_HEIGHT + 0.05D,
-                Math.max(ppZ, Math.max(prevZ, self.z())) + margin};
+        double boxMinX = Math.min(ppX, Math.min(prevX, self.x())) - margin;
+        double boxMinY = Math.min(ppY, Math.min(prevY, self.y())) + INSET;
+        double boxMinZ = Math.min(ppZ, Math.min(prevZ, self.z())) - margin;
+        double boxMaxX = Math.max(ppX, Math.max(prevX, self.x())) + margin;
+        double boxMaxY = Math.max(ppY, Math.max(prevY, self.y())) + PLAYER_HEIGHT + 0.05D;
+        double boxMaxZ = Math.max(ppZ, Math.max(prevZ, self.z())) + margin;
         // SpeedC: the client said it is not sprinting, so it moved with the walking speed (NoStop/WTap modules send
         // STOP_SPRINTING and keep the sprint motion). EntityPlayerSP.onLivingUpdate sets the sprint state (and with it
         // the speed attribute) before the move and onUpdateWalkingPlayer reports it after, so on the ground the
@@ -420,8 +422,17 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
                 accel, prevOnGround ? "ground" : "air", boosted ? ", sprint jump" : "", bestA, bestA / accel);
         String detailB = !(excessB > 0.0D) ? null : String.format("input %.4f points %.4f off every key direction "
                 + "(%s)", bestR, bestB, prevOnGround ? "ground" : "air");
-        enqueue(new Judgement(excessA, excessB, excessC, detailA, detailB, detailC, box, ppOnGround, prevOnGround, ppX, ppY, ppZ, prevX,
-                prevY, prevZ, acked, player.uuid(), player.name(), player.latency().medianRttNanos()));
+        Judgement j = obtain();
+        double[] box = j.box;
+        box[0] = boxMinX;
+        box[1] = boxMinY;
+        box[2] = boxMinZ;
+        box[3] = boxMaxX;
+        box[4] = boxMaxY;
+        box[5] = boxMaxZ;
+        j.set(excessA, excessB, excessC, detailA, detailB, detailC, ppOnGround, prevOnGround, ppX, ppY, ppZ, prevX,
+                prevY, prevZ, acked, player.uuid(), player.name(), player.latency().medianRttNanos());
+        enqueue(j);
     }
 
     /**
@@ -475,10 +486,18 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         return best;
     }
 
+    /** A judgement to fill: a drained one when there is one, so steady movement allocates none. */
+    private Judgement obtain() {
+        synchronized (queue) {
+            Judgement j = free.pollFirst();
+            return j != null ? j : new Judgement();
+        }
+    }
+
     private void enqueue(Judgement j) {
         synchronized (queue) {
             if (queue.size() == MAX_QUEUED) {
-                queue.removeFirst();
+                free.addLast(queue.removeFirst());
             }
             queue.addLast(j);
         }
@@ -501,9 +520,13 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         CheckSettings sa = cfg.get(CheckType.SPEED_A);
         CheckSettings sb = cfg.get(CheckType.SPEED_B);
         CheckSettings sc = cfg.get(CheckType.SPEED_C);
+        Judgement j = null;
         while (true) {
-            Judgement j;
             synchronized (queue) {
+                if (j != null) {
+                    // Judged: back to the pool (nothing keeps it; a violation copies what it needs).
+                    free.addLast(j);
+                }
                 j = queue.pollFirst();
             }
             if (j == null) {
@@ -627,43 +650,42 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         }
     }
 
+    /** Mutable and pooled: filled on the network thread, judged on the main thread, then reused. */
     private static final class Judgement {
         /** SpeedA: input beyond the vanilla limit (blocks); at most 0 is a pass. */
-        final double excessA;
+        double excessA;
         /** SpeedB: distance off the key directions beyond the tolerance; NaN when the input is too short to tell. */
-        final double excessB;
+        double excessB;
         /** SpeedC: input beyond walking while the client said it is not sprinting; NaN when it may be sprinting. */
-        final double excessC;
-        final String detailA;
-        final String detailB;
-        final String detailC;
-        final double[] box;
-        final boolean groundFriction;
+        double excessC;
+        String detailA;
+        String detailB;
+        String detailC;
+        final double[] box = new double[6];
+        boolean groundFriction;
         /** On the ground where the judged move started: the previous move ended on that floor. */
-        final boolean onGroundAtStart;
-        final double floorX;
-        final double floorY;
-        final double floorZ;
+        boolean onGroundAtStart;
+        double floorX;
+        double floorY;
+        double floorZ;
         /** Position at the start of the judged move, where {@code pushOutOfBlocks} looks. */
-        final double startX;
-        final double startY;
-        final double startZ;
-        final long acked;
-        final UUID player;
-        final String name;
-        final long pingNanos;
+        double startX;
+        double startY;
+        double startZ;
+        long acked;
+        UUID player;
+        String name;
+        long pingNanos;
 
-        Judgement(double excessA, double excessB, double excessC, String detailA, String detailB, String detailC,
-                  double[] box,
-                  boolean groundFriction, boolean onGroundAtStart, double floorX, double floorY, double floorZ, double startX, double startY,
-                  double startZ, long acked, UUID player, String name, long pingNanos) {
+        void set(double excessA, double excessB, double excessC, String detailA, String detailB, String detailC,
+                 boolean groundFriction, boolean onGroundAtStart, double floorX, double floorY, double floorZ,
+                 double startX, double startY, double startZ, long acked, UUID player, String name, long pingNanos) {
             this.excessA = excessA;
             this.excessB = excessB;
             this.excessC = excessC;
             this.detailA = detailA;
             this.detailB = detailB;
             this.detailC = detailC;
-            this.box = box;
             this.groundFriction = groundFriction;
             this.onGroundAtStart = onGroundAtStart;
             this.floorX = floorX;

@@ -36,7 +36,8 @@ public final class LatencyTracker {
     private long rttSamples;
     private long medianStamp = -1;
     private long medianCache = -1;
-    private final long[] medianScratch = new long[RTT_WINDOW];
+    /** The window's round trips in ascending order, kept on each answer (O(64) shift) instead of sorted per ask. */
+    private final long[] rttSorted = new long[RTT_WINDOW];
     private int rttIndex;
     private long lastRttNanos = -1;
 
@@ -174,12 +175,7 @@ public final class LatencyTracker {
         ackedSequence = seq;
         lastAckNanos = nanos;
         lastRttNanos = nanos - sent;
-        rttWindow[rttIndex] = lastRttNanos;
-        rttIndex = (rttIndex + 1) % RTT_WINDOW;
-        if (rttCount < RTT_WINDOW) {
-            rttCount++;
-        }
-        rttSamples++;
+        pushRtt(lastRttNanos);
         updateLink(lastRttNanos, nanos);
         updateFloor(lastRttNanos, nanos);
         return skipped;
@@ -348,7 +344,7 @@ public final class LatencyTracker {
 
     /**
      * Median of the last {@value #RTT_WINDOW} transaction round trips, or -1 without samples. Every check asks for it
-     * with each judgement, so it is sorted once per new round trip and cached; no allocation. Synchronized only for
+     * with each judgement, read from a window kept sorted as round trips arrive; no allocation. Synchronized only for
      * the rare reader on another thread (diagnostics), which may share the scratch array.
      */
     public synchronized long medianRttNanos() {
@@ -360,11 +356,32 @@ public final class LatencyTracker {
         if (n == 0) {
             return -1;
         }
-        System.arraycopy(rttWindow, 0, medianScratch, 0, n);
-        java.util.Arrays.sort(medianScratch, 0, n);
-        medianCache = medianScratch[n / 2];
+        medianCache = rttSorted[n / 2];
         medianStamp = stamp;
         return medianCache;
+    }
+
+    /** Adds one round trip to the window and to its sorted copy (evicting the oldest when full). */
+    private synchronized void pushRtt(long rtt) {
+        int n = rttCount;
+        if (n == RTT_WINDOW) {
+            // Drop the evicted value: any slot holding it will do, equal values are interchangeable.
+            int at = java.util.Arrays.binarySearch(rttSorted, 0, n, rttWindow[rttIndex]);
+            n--;
+            System.arraycopy(rttSorted, at + 1, rttSorted, at, n - at);
+        }
+        int at = java.util.Arrays.binarySearch(rttSorted, 0, n, rtt);
+        if (at < 0) {
+            at = -at - 1;
+        }
+        System.arraycopy(rttSorted, at, rttSorted, at + 1, n - at);
+        rttSorted[at] = rtt;
+        rttWindow[rttIndex] = rtt;
+        rttIndex = (rttIndex + 1) % RTT_WINDOW;
+        if (rttCount < RTT_WINDOW) {
+            rttCount++;
+        }
+        rttSamples++;
     }
 
     /** Fastest of the last {@value #RTT_WINDOW} transaction round trips, or -1 without samples. O(64), no allocation. */

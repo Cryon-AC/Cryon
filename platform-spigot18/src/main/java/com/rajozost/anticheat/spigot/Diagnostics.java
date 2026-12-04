@@ -396,7 +396,8 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                 // Share of the 50 ms tick budget the anti-cheat's main-thread work takes on average.
                 sender.sendMessage(ChatColor.GRAY + String.format(" %s: gns. %.3f ms (%.2f %% af et tick), maks %.2f ms",
                         l.section.label, l.averageMicros() / 1000.0D, l.averageMicros() / 500.0D,
-                        l.maxNanos / 1.0E6D));
+                        l.maxNanos / 1.0E6D) + (l.allocBytes <= 0L ? "" : String.format(", allokerer gns. %.1f KB",
+                        l.averageAllocBytes() / 1024.0D)));
             } else {
                 sender.sendMessage(ChatColor.GRAY + String.format(" %s: %.0f/s, gns. %.1f µs, maks %.2f ms, "
                                 + "%.2f %% af én CPU-kerne", l.section.label, l.perSecond(), l.averageMicros(),
@@ -404,8 +405,10 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             }
         }
         Runtime rt = Runtime.getRuntime();
-        sender.sendMessage(ChatColor.GRAY + String.format(" Heap (hele serveren): %d / %d MB. /ac perf detail viser"
-                + " hvert check.", (rt.totalMemory() - rt.freeMemory()) >> 20, rt.maxMemory() >> 20));
+        long[] gc = Perf.gcSinceReset();
+        sender.sendMessage(ChatColor.GRAY + String.format(" Heap (hele serveren): %d / %d MB, GC %d gange (%d ms)"
+                + " i perioden. /ac perf detail viser hvert check.", (rt.totalMemory() - rt.freeMemory()) >> 20,
+                rt.maxMemory() >> 20, gc[0], gc[1]));
     }
 
     private void perfDetail(CommandSender to) {

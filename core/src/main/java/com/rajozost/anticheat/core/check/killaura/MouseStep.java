@@ -30,6 +30,8 @@ public final class MouseStep {
     private static final int MAX_COMMON_DIVISOR = 2048;
 
     private final double[] samples = new double[CAPACITY];
+    /** Scratch for {@link #smallest}. */
+    private final double[] bases = new double[BASES];
     private int count;
     private int next;
     private int addedSinceFit;
@@ -100,7 +102,7 @@ public final class MouseStep {
     private void search() {
         double best = 0.0D;
         double bestError = 0.0D;
-        double[] bases = smallest(BASES);
+        double[] bases = smallest(BASES, this.bases);
         for (double base : bases) {
             if (!(base > 0.0D)) {
                 continue;
@@ -239,8 +241,7 @@ public final class MouseStep {
         return s >= MIN_STEP && s <= MAX_STEP;
     }
 
-    private double[] smallest(int n) {
-        double[] out = new double[n];
+    private double[] smallest(int n, double[] out) {
         for (int j = 0; j < n; j++) {
             out[j] = Double.NaN;
         }

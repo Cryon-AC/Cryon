@@ -156,6 +156,8 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
     private double minStep = Double.MAX_VALUE;
 
     private final ArrayDeque<Judgement> queue = new ArrayDeque<>();
+    /** Drained judgements for reuse (guarded by {@link #queue}); never more than were once queued at a time. */
+    private final ArrayDeque<Judgement> free = new ArrayDeque<>();
 
     // Main thread.
     private final Buffer[] buffers = {new Buffer(CheckType.FLY_A), new Buffer(CheckType.FLY_B)};
@@ -279,11 +281,12 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
                 // at this height (a step up ends on the step).
                 double slack = exact ? EPSILON : OMITTED;
                 double prevSlack = prevExact ? EPSILON : OMITTED;
-                enqueue(player, CheckType.FLY_B, true, 0.0D, null, new double[]{
+                Judgement j = obtain().box(
                         Math.min(self.x() - slack, prevX - prevSlack) - HALF_WIDTH, self.y() - slack,
                         Math.min(self.z() - slack, prevZ - prevSlack) - HALF_WIDTH,
                         Math.max(self.x() + slack, prevX + prevSlack) + HALF_WIDTH, self.y() + slack,
-                        Math.max(self.z() + slack, prevZ + prevSlack) + HALF_WIDTH}, acked);
+                        Math.max(self.z() + slack, prevZ + prevSlack) + HALF_WIDTH).noFloor();
+                enqueue(player, j, CheckType.FLY_B, true, 0.0D, null, acked);
             }
         } else {
             groundRun = 0;
@@ -548,7 +551,7 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
     }
 
     private void pass(PlayerContext player, long acked) {
-        enqueue(player, CheckType.FLY_A, true, 0.0D, null, null, acked);
+        enqueue(player, obtain().noBox().noFloor(), CheckType.FLY_A, true, 0.0D, null, acked);
     }
 
     /**
@@ -564,26 +567,34 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
         double lowY = Math.min(Math.min(Math.min(prevY, self.y()), beforeY), Math.min(from, to)) - omitted + INSET;
         double highY = Math.max(Math.max(Math.max(prevY, self.y()), beforeY), Math.max(from, to)) + PLAYER_HEIGHT
                 + omitted + 0.05D;
-        double[] box = {Math.min(Math.min(prevX, self.x()), beforeX) - side, lowY,
+        Judgement j = obtain().box(Math.min(Math.min(prevX, self.x()), beforeX) - side, lowY,
                 Math.min(Math.min(prevZ, self.z()), beforeZ) - side, Math.max(Math.max(prevX, self.x()), beforeX) + side,
-                highY, Math.max(Math.max(prevZ, self.z()), beforeZ) + side};
+                highY, Math.max(Math.max(prevZ, self.z()), beforeZ) + side);
         // The whole flight from a takeoff: slime bounces by the landing's motion, which the model does not know.
-        enqueue(player, CheckType.FLY_A, false, miss, detail, box, acked, floor ? new double[]{prevX, prevY, prevZ}
-                : takeoffSet ? new double[]{takeoffX, takeoffY, takeoffZ} : null);
+        if (floor) {
+            j.floor(prevX, prevY, prevZ);
+        } else if (takeoffSet) {
+            j.floor(takeoffX, takeoffY, takeoffZ);
+        } else {
+            j.noFloor();
+        }
+        enqueue(player, j, CheckType.FLY_A, false, miss, detail, acked);
     }
 
-    private void enqueue(PlayerContext player, CheckType type, boolean passed, double magnitude, String detail,
-                         double[] box, long acked) {
-        enqueue(player, type, passed, magnitude, detail, box, acked, null);
+    /** A judgement to fill: a drained one when there is one, so a steady flight allocates none. */
+    private Judgement obtain() {
+        synchronized (queue) {
+            Judgement j = free.pollFirst();
+            return j != null ? j : new Judgement();
+        }
     }
 
-    private void enqueue(PlayerContext player, CheckType type, boolean passed, double magnitude, String detail,
-                         double[] box, long acked, double[] floor) {
-        Judgement j = new Judgement(type, passed, magnitude, detail, box, floor, acked, player.uuid(), player.name(),
-                player.latency().medianRttNanos());
+    private void enqueue(PlayerContext player, Judgement j, CheckType type, boolean passed, double magnitude,
+                         String detail, long acked) {
+        j.set(type, passed, magnitude, detail, acked, player.uuid(), player.name(), player.latency().medianRttNanos());
         synchronized (queue) {
             if (queue.size() == MAX_QUEUED) {
-                queue.removeFirst();
+                free.addLast(queue.removeFirst());
             }
             queue.addLast(j);
         }
@@ -598,9 +609,13 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
     /** Judges the queued ticks against the blocks around the player. Main thread (or the replay thread). */
     public void drain(MotionView view) {
         CheckConfig cfg = config.get();
+        Judgement j = null;
         while (true) {
-            Judgement j;
             synchronized (queue) {
+                if (j != null) {
+                    // Judged: back to the pool (nothing keeps it; a violation copies what it needs).
+                    free.addLast(j);
+                }
                 j = queue.pollFirst();
             }
             if (j == null) {
@@ -678,28 +693,59 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
 
     // ---- state -------------------------------------------------------------------------------------------------
 
+    /** Mutable and pooled: filled on the network thread, judged on the main thread, then reused. */
     private static final class Judgement {
-        final CheckType type;
-        final boolean passed;
-        final double magnitude;
-        final String detail;
-        /** FlyA: the space both moves swept. FlyB: the feet, {minX, minY, minZ, maxX, maxY, maxZ}. */
-        final double[] box;
-        /** FlyA takeoffs: the position the move started from, whose floor must be plain. */
-        final double[] floor;
-        final long acked;
-        final UUID player;
-        final String name;
-        final long pingNanos;
+        CheckType type;
+        boolean passed;
+        double magnitude;
+        String detail;
+        /** FlyA: the space both moves swept. FlyB: the feet, {minX, minY, minZ, maxX, maxY, maxZ}. Null: none. */
+        double[] box;
+        /** FlyA takeoffs: the position the move started from, whose floor must be plain. Null: none. */
+        double[] floor;
+        long acked;
+        UUID player;
+        String name;
+        long pingNanos;
+        private final double[] boxStore = new double[6];
+        private final double[] floorStore = new double[3];
 
-        Judgement(CheckType type, boolean passed, double magnitude, String detail, double[] box, double[] floor,
-                  long acked, UUID player, String name, long pingNanos) {
+        Judgement box(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
+            double[] b = boxStore;
+            b[0] = minX;
+            b[1] = minY;
+            b[2] = minZ;
+            b[3] = maxX;
+            b[4] = maxY;
+            b[5] = maxZ;
+            box = b;
+            return this;
+        }
+
+        Judgement noBox() {
+            box = null;
+            return this;
+        }
+
+        Judgement floor(double x, double y, double z) {
+            floorStore[0] = x;
+            floorStore[1] = y;
+            floorStore[2] = z;
+            floor = floorStore;
+            return this;
+        }
+
+        Judgement noFloor() {
+            floor = null;
+            return this;
+        }
+
+        void set(CheckType type, boolean passed, double magnitude, String detail, long acked, UUID player,
+                 String name, long pingNanos) {
             this.type = type;
             this.passed = passed;
             this.magnitude = magnitude;
             this.detail = detail;
-            this.box = box;
-            this.floor = floor;
             this.acked = acked;
             this.player = player;
             this.name = name;

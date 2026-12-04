@@ -92,15 +92,18 @@ class CorpusBench {
     void bench() throws IOException {
         List<String> names = new ArrayList<>();
         List<byte[]> traces = new ArrayList<>();
+        List<Boolean> legit = new ArrayList<>();
         try (InputStream manifest = CorpusBench.class.getResourceAsStream("/corpus/corpus.tsv")) {
             for (String line : new String(readAll(manifest), StandardCharsets.UTF_8).split("\n")) {
                 if (line.isEmpty() || line.startsWith("#")) {
                     continue;
                 }
-                String name = line.split("\t")[0];
+                String[] cols = line.split("\t");
+                String name = cols[0];
                 try (InputStream in = CorpusBench.class.getResourceAsStream("/corpus/" + name)) {
                     names.add(name);
                     traces.add(readAll(in));
+                    legit.add(cols.length > 1 && cols[1].equals("legit"));
                 }
             }
         }
@@ -125,11 +128,15 @@ class CorpusBench {
             replay(t, ignore, true);
             replay(t, ignore, false);
         }
-        long[][] cpu = new long[3][1];
-        long[][] alloc = new long[3][1];
+        // [mode][0]: every trace, [mode][1]: the legit ones only (what a server of honest players costs).
+        long[][] cpu = new long[3][2];
+        long[][] alloc = new long[3][2];
         long ticks = 0;
+        long legitTicks = 0;
         for (int r = 0; r < rounds; r++) {
-            for (byte[] t : traces) {
+            for (int ti = 0; ti < traces.size(); ti++) {
+                byte[] t = traces.get(ti);
+                boolean isLegit = legit.get(ti);
                 for (int mode = 0; mode < 3; mode++) {
                     long c0 = mx.getCurrentThreadCpuTime();
                     long a0 = mx.getThreadAllocatedBytes(tid);
@@ -140,10 +147,19 @@ class CorpusBench {
                     } else {
                         n = replay(t, ignore, mode == 2);
                     }
-                    cpu[mode][0] += mx.getCurrentThreadCpuTime() - c0;
-                    alloc[mode][0] += mx.getThreadAllocatedBytes(tid) - a0;
+                    long c = mx.getCurrentThreadCpuTime() - c0;
+                    long a = mx.getThreadAllocatedBytes(tid) - a0;
+                    cpu[mode][0] += c;
+                    alloc[mode][0] += a;
+                    if (isLegit) {
+                        cpu[mode][1] += c;
+                        alloc[mode][1] += a;
+                    }
                     if (mode == 2) {
                         ticks += n;
+                        if (isLegit) {
+                            legitTicks += n;
+                        }
                     }
                 }
             }
@@ -160,6 +176,11 @@ class CorpusBench {
                 (double) (alloc[2][0] - alloc[1][0]) / ticks);
         p.printf("%-20s %8.0f ns/tick %8.0f B/tick%n", "context alone", (double) (cpu[1][0] - cpu[0][0]) / ticks,
                 (double) (alloc[1][0] - alloc[0][0]) / ticks);
+        if (legitTicks > 0) {
+            p.printf("%-20s %8.0f ns/tick %8.0f B/tick (%d legit ticks per round)%n", "checks alone, legit",
+                    (double) (cpu[2][1] - cpu[1][1]) / legitTicks, (double) (alloc[2][1] - alloc[1][1]) / legitTicks,
+                    legitTicks / rounds);
+        }
         Files.write(dir.resolve("corpus-bench.txt"), report.toByteArray());
         System.out.print(report.toString("UTF-8"));
     }

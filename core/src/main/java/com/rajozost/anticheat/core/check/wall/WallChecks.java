@@ -300,6 +300,21 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
                 self.x() + slack, self.y() + highEye + slack, self.z() + slack};
     }
 
+    /** As {@link #eyeBox(SelfState, boolean)}, written into {@code out} (no allocation). */
+    static double[] eyeBox(SelfState self, boolean exact, double[] out) {
+        double slack = (exact ? 0.0D : SelfState.OMITTED_POSITION_RADIUS) + EYE_SLACK;
+        boolean sneakUncertain = self.sneakChangedWithin(1);
+        double lowEye = sneakUncertain || self.sneaking() ? SelfState.EYE_HEIGHT_SNEAKING : SelfState.EYE_HEIGHT;
+        double highEye = sneakUncertain || !self.sneaking() ? SelfState.EYE_HEIGHT : SelfState.EYE_HEIGHT_SNEAKING;
+        out[0] = self.x() - slack;
+        out[1] = self.y() + lowEye - slack;
+        out[2] = self.z() - slack;
+        out[3] = self.x() + slack;
+        out[4] = self.y() + highEye + slack;
+        out[5] = self.z() + slack;
+        return out;
+    }
+
     /** Each candidate box at which the client may have shown {@code target}, grown by the collision border. */
     static double[][] targetBoxes(TrackedPlayer target, Aabb scratch) {
         int n = target.branchCount();
@@ -309,6 +324,31 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
                     + AttackGeometry.NUMERIC_SLACK);
             targets[c] = new double[]{scratch.minX, scratch.minY, scratch.minZ, scratch.maxX, scratch.maxY,
                     scratch.maxZ};
+        }
+        return targets;
+    }
+
+    /**
+     * As {@link #targetBoxes(TrackedPlayer, Aabb)}, into arrays reused per candidate count: {@code bySize} has
+     * {@link TrackedPlayer#MAX_BRANCHES} + 1 slots and is filled on first use of each count.
+     */
+    static double[][] targetBoxes(TrackedPlayer target, Aabb scratch, double[][][] bySize) {
+        int n = target.branchCount();
+        double[][] targets = bySize[n];
+        if (targets == null) {
+            targets = new double[n][6];
+            bySize[n] = targets;
+        }
+        for (int c = 0; c < n; c++) {
+            target.branchBox(c, scratch).expand(target.branchRadius(c) + Aabb.COLLISION_BORDER
+                    + AttackGeometry.NUMERIC_SLACK);
+            double[] t = targets[c];
+            t[0] = scratch.minX;
+            t[1] = scratch.minY;
+            t[2] = scratch.minZ;
+            t[3] = scratch.maxX;
+            t[4] = scratch.maxY;
+            t[5] = scratch.maxZ;
         }
         return targets;
     }

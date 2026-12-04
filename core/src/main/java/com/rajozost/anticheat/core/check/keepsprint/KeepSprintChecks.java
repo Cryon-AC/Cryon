@@ -159,6 +159,8 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
 
     // Main thread.
     private final ArrayDeque<Judgement> queue = new ArrayDeque<>();
+    /** Scratch for {@link #directions}: network thread only. */
+    private final double[] dirs = new double[DIRECTIONS * 2];
     private final Tally tallyA = new Tally();
     private final Tally tallyB = new Tally();
     private double maxKept;
@@ -394,8 +396,9 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
         float yawRad = self.yaw() * (float) Math.PI / 180.0F;
         float sin = VanillaMath.sin(yawRad);
         float cos = VanillaMath.cos(yawRad);
+        directions(sin, cos, dirs);
         for (int level = 0; level <= MAX_LEARNED_SPEED; level++) {
-            if (miss(bx, bz, 1.0D, dx, dz, jumped, groundAccel(level), sin, cos) <= EPSILON) {
+            if (miss(bx, bz, 1.0D, dx, dz, jumped, groundAccel(level), sin, cos, dirs) <= EPSILON) {
                 if (level >= learnedSpeed) {
                     learnedSpeed = level;
                     learnedAt = self.tick();
@@ -477,6 +480,7 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
         float yawRad = self.yaw() * (float) Math.PI / 180.0F;
         float sin = VanillaMath.sin(yawRad);
         float cos = VanillaMath.cos(yawRad);
+        directions(sin, cos, dirs);
 
         // A component that did not move at all while the motion had one: a block stopped that axis.
         if ((dx == 0.0D && Math.abs(bx * SLOWDOWN) >= 0.005D) || (dz == 0.0D && Math.abs(bz * SLOWDOWN) >= 0.005D)) {
@@ -486,20 +490,20 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
         double scale = 1.0D;
         for (int k = 1; k <= Math.min(hits, MAX_SLOWDOWNS); k++) {
             scale *= SLOWDOWN;
-            vanilla = Math.min(vanilla, miss(bx, bz, scale, dx, dz, jumped, accel, sin, cos));
+            vanilla = Math.min(vanilla, miss(bx, bz, scale, dx, dz, jumped, accel, sin, cos, dirs));
         }
         vanilla -= slack;
         double kept = Double.NaN;
         double keptMiss = Double.MAX_VALUE;
         for (int i = 1; SLOWDOWN + i * KEEP_STEP <= 1.0D + 1.0e-9D; i++) {
             double s = SLOWDOWN + i * KEEP_STEP;
-            double m = miss(bx, bz, s, dx, dz, jumped, accel, sin, cos) - slack;
+            double m = miss(bx, bz, s, dx, dz, jumped, accel, sin, cos, dirs) - slack;
             if (m < keptMiss) {
                 keptMiss = m;
                 kept = s;
             }
         }
-        double full = miss(bx, bz, 1.0D, dx, dz, jumped, accel, sin, cos) - slack;
+        double full = miss(bx, bz, 1.0D, dx, dz, jumped, accel, sin, cos, dirs) - slack;
         Outcome outcome;
         if (vanilla <= 0.0D) {
             outcome = full > 0.0D ? Outcome.PASS : Outcome.UNCLEAR;
@@ -511,13 +515,13 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
         double lowMiss = Double.MAX_VALUE;
         for (int i = 0; i * KEEP_STEP < SLOWDOWN - 1.0e-9D; i++) {
             double s = i * KEEP_STEP;
-            double m = miss(bx, bz, s, dx, dz, jumped, accel, sin, cos) - slack;
+            double m = miss(bx, bz, s, dx, dz, jumped, accel, sin, cos, dirs) - slack;
             if (m < lowMiss) {
                 lowMiss = m;
                 low = s;
             }
         }
-        double none = miss(bx, bz, 0.0D, dx, dz, jumped, accel, sin, cos) - slack;
+        double none = miss(bx, bz, 0.0D, dx, dz, jumped, accel, sin, cos, dirs) - slack;
         Outcome lowOutcome;
         if (vanilla <= 0.0D) {
             lowOutcome = none > 0.0D ? Outcome.PASS : Outcome.UNCLEAR;
@@ -548,20 +552,14 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
         double expected = Math.sqrt(bx * bx + bz * bz) * SLOWDOWN;
         double moved = Math.sqrt(dx * dx + dz * dz);
         if (outcome != Outcome.UNCLEAR) {
-            String detail = String.format("kept x%.2f of its motion after a sprint hit (vanilla x0.60): moved %.3f, "
-                            + "%.3f + input follows (%s, %d hits)", kept, moved, expected,
-                    prevOnGround ? "ground" : "air", hits);
             enqueue(new Judgement(CheckType.KEEPSPRINT_A, echo, outcome == Outcome.PASS, Math.max(0.0D, vanilla),
-                    kept, detail, box, ppOnGround, ppX, ppY, ppZ, acked, player.uuid(), player.name(),
+                    kept, moved, expected, prevOnGround, hits, box, ppOnGround, ppX, ppY, ppZ, acked, player.uuid(), player.name(),
                     player.latency().medianRttNanos()));
         }
         if (lowOutcome != Outcome.UNCLEAR) {
             // An echo can only leave the hit unslowed, so it does not hide a stronger slowdown.
-            String detail = String.format("kept only x%.2f of its motion after a sprint hit (vanilla x0.60): moved "
-                            + "%.3f, %.3f + input follows (%s, %d hits)", low, moved, expected,
-                    prevOnGround ? "ground" : "air", hits);
             enqueue(new Judgement(CheckType.KEEPSPRINT_B, false, lowOutcome == Outcome.PASS, Math.max(0.0D, vanilla),
-                    low, detail, box, ppOnGround, ppX, ppY, ppZ, acked, player.uuid(), player.name(),
+                    low, moved, expected, prevOnGround, hits, box, ppOnGround, ppX, ppY, ppZ, acked, player.uuid(), player.name(),
                     player.latency().medianRttNanos()));
         }
     }
@@ -598,9 +596,10 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
         float yawRad = self.yaw() * (float) Math.PI / 180.0F;
         float sin = VanillaMath.sin(yawRad);
         float cos = VanillaMath.cos(yawRad);
+        directions(sin, cos, dirs);
         double scale = 1.0D;
         for (int k = 0; k <= Math.min(hits, MAX_SLOWDOWNS); k++) {
-            if (miss(bx, bz, scale, dx, dz, jumped, accel, sin, cos) <= slack) {
+            if (miss(bx, bz, scale, dx, dz, jumped, accel, sin, cos, dirs) <= slack) {
                 return true;
             }
             scale *= SLOWDOWN;
@@ -626,10 +625,11 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
                         double uz = forward * cos + strafe * sin;
                         double len = Math.sqrt(ux * ux + uz * uz);
                         // The input can have any length from 0 to accel; try its ends and the best fit per axis.
-                        double[] ts = len == 0.0D ? new double[]{0.0D} : new double[]{0.0D, accel,
-                                clamp((dz - oz) * len / (uz == 0.0D ? Double.NaN : uz), accel),
-                                clamp((dx - ox) * len / (ux == 0.0D ? Double.NaN : ux), accel)};
-                        for (double t : ts) {
+                        int tries = len == 0.0D ? 1 : 4;
+                        for (int k2 = 0; k2 < tries; k2++) {
+                            double t = k2 == 0 ? 0.0D : k2 == 1 ? accel
+                                    : k2 == 2 ? clamp((dz - oz) * len / (uz == 0.0D ? Double.NaN : uz), accel)
+                                    : clamp((dx - ox) * len / (ux == 0.0D ? Double.NaN : ux), accel);
                             double ex = ox + (len == 0.0D ? 0.0D : t * ux / len);
                             double ez = oz + (len == 0.0D ? 0.0D : t * uz / len);
                             if ((Math.abs(dz - ez) <= slack && between(dx, ex, slack))
@@ -655,32 +655,45 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
 
     /** Distance from the displacement to the nearest one with this factor and some vanilla input. */
     static double miss(double bx, double bz, double scale, double dx, double dz, boolean jumped, double accel,
-                       float sin, float cos) {
+                       float sin, float cos, double[] dirs) {
         double best = Double.MAX_VALUE;
         for (int j = 0; j < (jumped ? 2 : 1); j++) {
             // Attacks slow x/z before onLivingUpdate zeroes small components; then the sprint jump.
             double rx = dx - zeroSmall(bx * scale) + (j == 1 ? sin * SPRINT_JUMP_BOOST : 0.0D);
             double rz = dz - zeroSmall(bz * scale) - (j == 1 ? cos * SPRINT_JUMP_BOOST : 0.0D);
             best = Math.min(best, Math.sqrt(rx * rx + rz * rz));
-            for (int strafe = -1; strafe <= 1; strafe++) {
-                for (int forward = -1; forward <= 1; forward++) {
-                    if (strafe == 0 && forward == 0) {
-                        continue;
-                    }
-                    // Entity.moveFlying: the direction of (strafe, forward) turned by the yaw.
-                    double ux = strafe * cos - forward * sin;
-                    double uz = forward * cos + strafe * sin;
-                    double len = Math.sqrt(ux * ux + uz * uz);
-                    ux /= len;
-                    uz /= len;
-                    double t = Math.max(0.0D, Math.min(accel, rx * ux + rz * uz));
-                    double ex = rx - t * ux;
-                    double ez = rz - t * uz;
-                    best = Math.min(best, Math.sqrt(ex * ex + ez * ez));
-                }
+            for (int i = 0; i < DIRECTIONS * 2; i += 2) {
+                double ux = dirs[i];
+                double uz = dirs[i + 1];
+                double t = Math.max(0.0D, Math.min(accel, rx * ux + rz * uz));
+                double ex = rx - t * ux;
+                double ez = rz - t * uz;
+                best = Math.min(best, Math.sqrt(ex * ex + ez * ez));
             }
         }
         return best;
+    }
+
+    private static final int DIRECTIONS = 8;
+
+    /**
+     * The eight unit input directions of Entity.moveFlying for this yaw, (strafe, forward) turned by it, into
+     * {@code out} as x, z pairs. Computed once per judgement instead of once per {@link #miss} call.
+     */
+    static void directions(float sin, float cos, double[] out) {
+        int i = 0;
+        for (int strafe = -1; strafe <= 1; strafe++) {
+            for (int forward = -1; forward <= 1; forward++) {
+                if (strafe == 0 && forward == 0) {
+                    continue;
+                }
+                double ux = strafe * cos - forward * sin;
+                double uz = forward * cos + strafe * sin;
+                double len = Math.sqrt(ux * ux + uz * uz);
+                out[i++] = ux / len;
+                out[i++] = uz / len;
+            }
+        }
     }
 
     private static double zeroSmall(double v) {
@@ -750,7 +763,7 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
                 t.violations++;
             }
             sink.onViolation(new Violation(j.type, j.player, j.name, (int) t.failures, confirmed,
-                    t.buffer, j.magnitude, j.detail, j.pingNanos));
+                    t.buffer, j.magnitude, j.detail(), j.pingNanos));
         }
     }
 
@@ -887,7 +900,11 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
         final boolean passed;
         final double magnitude;
         final double kept;
-        final String detail;
+        /** The detail's numbers: formatted only when the judgement becomes a violation. */
+        final double moved;
+        final double expected;
+        final boolean ground;
+        final int hits;
         final double[] box;
         final boolean groundFriction;
         final double floorX;
@@ -898,15 +915,18 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
         final String name;
         final long pingNanos;
 
-        Judgement(CheckType type, boolean echo, boolean passed, double magnitude, double kept, String detail, double[] box,
-                  boolean groundFriction, double floorX, double floorY, double floorZ, long acked, UUID player,
+        Judgement(CheckType type, boolean echo, boolean passed, double magnitude, double kept, double moved,
+                  double expected, boolean ground, int hits, double[] box, boolean groundFriction, double floorX, double floorY, double floorZ, long acked, UUID player,
                   String name, long pingNanos) {
             this.type = type;
             this.echo = echo;
             this.passed = passed;
             this.magnitude = magnitude;
             this.kept = kept;
-            this.detail = detail;
+            this.moved = moved;
+            this.expected = expected;
+            this.ground = ground;
+            this.hits = hits;
             this.box = box;
             this.groundFriction = groundFriction;
             this.floorX = floorX;
@@ -916,6 +936,15 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
             this.player = player;
             this.name = name;
             this.pingNanos = pingNanos;
+        }
+
+        String detail() {
+            return type == CheckType.KEEPSPRINT_A
+                    ? String.format("kept x%.2f of its motion after a sprint hit (vanilla x0.60): moved %.3f, "
+                    + "%.3f + input follows (%s, %d hits)", kept, moved, expected, ground ? "ground" : "air", hits)
+                    : String.format("kept only x%.2f of its motion after a sprint hit (vanilla x0.60): moved "
+                    + "%.3f, %.3f + input follows (%s, %d hits)", kept, moved, expected, ground ? "ground" : "air",
+                    hits);
         }
     }
 }

@@ -32,6 +32,17 @@ public final class PlayerCovers {
     private final List<double[]> covers = new ArrayList<>();
     private final List<TrackedPlayer> coverPlayers = new ArrayList<>();
     private final WallGeometry.Blocker blocker = this::cover;
+    /** Reused cover boxes: {@link #covers} holds the first ones of a call. Grows to the most players seen at once. */
+    private final List<double[]> corePool = new ArrayList<>();
+    private final double[] span = new double[6];
+    // The current collect call's arguments, read by the one reused visitor (no capturing lambda per call).
+    private PlayerContext visitPlayer;
+    private int visitExclude;
+    private double[] visitEye;
+    private EntityWallChecks.Occluders visitOccluders;
+    private long visitAcked;
+    private boolean visitInside;
+    private final java.util.function.Consumer<TrackedPlayer> visitor = this::visit;
 
     /**
      * The entity id of a player that takes every line of sight from {@code eye} to every box of {@code targets} first,
@@ -42,7 +53,8 @@ public final class PlayerCovers {
     public int hiddenBehind(PlayerContext player, int excludeId, double[] eye, double[][] targets,
                             EntityWallChecks.Occluders occluders, boolean askEntityNearEye) {
         // Everything between the eye and the target's candidates.
-        double[] span = eye.clone();
+        double[] span = this.span;
+        System.arraycopy(eye, 0, span, 0, 6);
         for (double[] t : targets) {
             for (int axis = 0; axis < 3; axis++) {
                 span[axis] = Math.min(span[axis], t[axis]);
@@ -74,44 +86,67 @@ public final class PlayerCovers {
                             EntityWallChecks.Occluders occluders) {
         covers.clear();
         coverPlayers.clear();
-        long acked = player.latency().ackedSequence();
-        boolean[] inside = {false};
-        player.entities().forEach(p -> {
-            if (inside[0]) {
+        visitPlayer = player;
+        visitExclude = excludeId;
+        visitEye = eye;
+        visitOccluders = occluders;
+        visitAcked = player.latency().ackedSequence();
+        visitInside = false;
+        player.entities().forEach(visitor);
+        visitPlayer = null;
+        visitEye = null;
+        visitOccluders = null;
+        return !visitInside;
+    }
+
+    private void visit(TrackedPlayer p) {
+        if (visitInside) {
+            return;
+        }
+        double[] eye = visitEye;
+        int used = covers.size();
+        double[] core;
+        if (used < corePool.size()) {
+            core = corePool.get(used);
+        } else {
+            core = new double[6];
+            corePool.add(core);
+        }
+        core[0] = Double.NEGATIVE_INFINITY;
+        core[1] = Double.NEGATIVE_INFINITY;
+        core[2] = Double.NEGATIVE_INFINITY;
+        core[3] = Double.POSITIVE_INFINITY;
+        core[4] = Double.POSITIVE_INFINITY;
+        core[5] = Double.POSITIVE_INFINITY;
+        for (int c = 0; c < p.branchCount(); c++) {
+            double r = p.branchRadius(c);
+            // Any box the client may show, whether or not it has the entity: the eye must be outside all.
+            p.branchBox(c, box).expand(r + Aabb.COLLISION_BORDER + AttackGeometry.NUMERIC_SLACK);
+            if (overlaps(eye, box)) {
+                visitInside = true;
                 return;
             }
-            double[] core = {Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY,
-                    Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY};
-            for (int c = 0; c < p.branchCount(); c++) {
-                double r = p.branchRadius(c);
-                // Any box the client may show, whether or not it has the entity: the eye must be outside all.
-                p.branchBox(c, box).expand(r + Aabb.COLLISION_BORDER + AttackGeometry.NUMERIC_SLACK);
-                if (overlaps(eye, box)) {
-                    inside[0] = true;
-                    return;
-                }
-                p.branchBox(c, box).expand(Aabb.COLLISION_BORDER - r - AttackGeometry.NUMERIC_SLACK);
-                core[0] = Math.max(core[0], box.minX);
-                core[1] = Math.max(core[1], box.minY);
-                core[2] = Math.max(core[2], box.minZ);
-                core[3] = Math.min(core[3], box.maxX);
-                core[4] = Math.min(core[4], box.maxY);
-                core[5] = Math.min(core[5], box.maxZ);
-            }
-            int id = p.entityId();
-            if (id == excludeId || p.branchCount() == 0 || !p.spawnedOnClient(acked) || p.destroyWritten()
-                    || p.degraded() || player.riding().possiblyRiding(id, acked) || occluders.unreliable(id)) {
+            p.branchBox(c, box).expand(Aabb.COLLISION_BORDER - r - AttackGeometry.NUMERIC_SLACK);
+            core[0] = Math.max(core[0], box.minX);
+            core[1] = Math.max(core[1], box.minY);
+            core[2] = Math.max(core[2], box.minZ);
+            core[3] = Math.min(core[3], box.maxX);
+            core[4] = Math.min(core[4], box.maxY);
+            core[5] = Math.min(core[5], box.maxZ);
+        }
+        int id = p.entityId();
+        if (id == visitExclude || p.branchCount() == 0 || !p.spawnedOnClient(visitAcked) || p.destroyWritten()
+                || p.degraded() || visitPlayer.riding().possiblyRiding(id, visitAcked)
+                || visitOccluders.unreliable(id)) {
+            return;
+        }
+        for (int axis = 0; axis < 3; axis++) {
+            if (core[axis] >= core[axis + 3] || core[axis + 3] <= span[axis] || core[axis] >= span[axis + 3]) {
                 return;
             }
-            for (int axis = 0; axis < 3; axis++) {
-                if (core[axis] >= core[axis + 3] || core[axis + 3] <= span[axis] || core[axis] >= span[axis + 3]) {
-                    return;
-                }
-            }
-            covers.add(core);
-            coverPlayers.add(p);
-        });
-        return !inside[0];
+        }
+        covers.add(core);
+        coverPlayers.add(p);
     }
 
     private static boolean overlaps(double[] eye, Aabb b) {

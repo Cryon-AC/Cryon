@@ -383,9 +383,10 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
                 Math.max(ppX, Math.max(prevX, self.x())) + margin,
                 Math.max(ppY, Math.max(prevY, self.y())) + PLAYER_HEIGHT + 0.05D,
                 Math.max(ppZ, Math.max(prevZ, self.z())) + margin};
-        enqueue(player, CheckType.VELOCITY_C, miss, String.format(
+        int ticksAfter = AFTER_TICKS - afterKnockback + 1;
+        enqueue(player, CheckType.VELOCITY_C, miss, () -> String.format(
                 "moved %.3f in the air where %.3f follows (%.0f%%, %d ticks after knockback, %d attacks)", kept,
-                expected, 100.0D * kept / expected, AFTER_TICKS - afterKnockback + 1, attacks), box, acked, null);
+                expected, 100.0D * kept / expected, ticksAfter, attacks), box, acked, null);
     }
 
     /**
@@ -456,7 +457,8 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         boolean failed = outcome == OUTCOME_RESET && resets >= MIN_RESETS && early <= allowed;
         String detail = failed ? String.format("jump reset in %d of the last %d knockbacks on the ground, %d jumps "
                 + "early", resets, outcomeCount, early) : null;
-        Judgement j = new Judgement(CheckType.VELOCITY_E, !failed, (double) resets / outcomeCount, detail, null, 0L,
+        Judgement j = new Judgement(CheckType.VELOCITY_E, !failed, (double) resets / outcomeCount,
+                detail == null ? null : () -> detail, null, 0L,
                 player.uuid(), player.name(), player.latency().medianRttNanos());
         synchronized (queue) {
             if (queue.size() == MAX_QUEUED) {
@@ -513,8 +515,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
                 if (miss < p.verticalMiss) {
                     p.verticalMiss = miss;
                     p.verticalBox = box;
-                    p.verticalDetail = String.format("moved %.3f up of %.3f velocity (%.0f%%)", dy, p.vy,
-                            100.0D * dy / p.vy);
+                    p.verticalDy = dy;
                 }
             }
             if (p.horizontal()) {
@@ -565,8 +566,9 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
                         if (miss < p.horizontalMiss) {
                             p.horizontalMiss = miss;
                             p.taken = taken / h;
-                            p.horizontalDetail = String.format("moved %.3f along %.3f velocity (%.0f%%, %d attacks)",
-                                    taken, h, 100.0D * taken / h, attacks);
+                            p.horizontalTaken = taken;
+                            p.horizontalH = h;
+                            p.horizontalAttacks = attacks;
                         }
                         p.candidate(miss, missX, missZ, exact, exactX, exactZ, boxX, boxZ, prevOnGround, prevX,
                                 prevY, prevZ);
@@ -589,14 +591,14 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
                 continue;
             }
             if (p.vertical()) {
-                enqueue(player, CheckType.VELOCITY_A, p.verticalMiss, p.verticalDetail, p.verticalBox, acked, null);
+                enqueue(player, CheckType.VELOCITY_A, p.verticalMiss, p::verticalDetail, p.verticalBox, acked, null);
             }
             if (p.horizontal() && !p.horizontalUnknown) {
                 if (!Double.isNaN(p.taken)) {
                     knockbacks++;
                     knockbackTaken += Math.max(0.0D, Math.min(MAX_TAKEN, p.taken));
                 }
-                enqueue(player, CheckType.VELOCITY_B, p.horizontalMiss, p.horizontalDetail, null, acked, p);
+                enqueue(player, CheckType.VELOCITY_B, p.horizontalMiss, p::horizontalDetail, null, acked, p);
             }
         }
     }
@@ -780,8 +782,8 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
     }
 
     /** {@code axes}: for VelocityB, the pending velocity whose per-axis misses and sweeps are judged. */
-    private void enqueue(PlayerContext player, CheckType type, double miss, String detail, double[] box, long acked,
-                         Pending axes) {
+    private void enqueue(PlayerContext player, CheckType type, double miss, Supplier<String> detail, double[] box,
+                         long acked, Pending axes) {
         Judgement j = new Judgement(type, miss <= 0.0D, Math.max(0.0D, miss), detail, box, acked, player.uuid(), player.name(),
                 player.latency().medianRttNanos());
         if (axes != null) {
@@ -924,8 +926,8 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         cutsTotal++;
         if (cutRecent >= MIN_CUTS) {
             String detail = String.format("%s; %d of the last %d knockbacks need an input no key gives (%.3f off)",
-                    p.horizontalDetail, cutRecent, cutCount, e);
-            b.fail(new Judgement(CheckType.VELOCITY_F, false, e, detail, null, j.acked, j.player, j.name,
+                    p.horizontalDetail(), cutRecent, cutCount, e);
+            b.fail(new Judgement(CheckType.VELOCITY_F, false, e, () -> detail, null, j.acked, j.player, j.name,
                     j.pingNanos), e, fs, sink);
         }
     }
@@ -1020,9 +1022,23 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         double verticalMiss = Double.MAX_VALUE;
         boolean verticalExact;
         double[] verticalBox;
-        String verticalDetail;
+        /** The details' numbers (NaN: none yet); formatted only for a violation. */
+        double verticalDy = Double.NaN;
         double horizontalMiss = Double.MAX_VALUE;
-        String horizontalDetail;
+        double horizontalTaken = Double.NaN;
+        double horizontalH;
+        int horizontalAttacks;
+
+        String verticalDetail() {
+            return Double.isNaN(verticalDy) ? null : String.format("moved %.3f up of %.3f velocity (%.0f%%)",
+                    verticalDy, vy, 100.0D * verticalDy / vy);
+        }
+
+        String horizontalDetail() {
+            return Double.isNaN(horizontalTaken) ? null : String.format(
+                    "moved %.3f along %.3f velocity (%.0f%%, %d attacks)", horizontalTaken, horizontalH,
+                    100.0D * horizontalTaken / horizontalH, horizontalAttacks);
+        }
         /** Every tick the velocity may have arrived in: miss on both axes, on x, on z, and the two sweeps. */
         int candidates;
         /** Per candidate: miss on both axes, x, z (any input up to the bound), then the exact ones (VelocityF). */
@@ -1115,7 +1131,8 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         final CheckType type;
         final boolean passed;
         final double magnitude;
-        final String detail;
+        /** Formatted only when the judgement becomes a violation. */
+        final Supplier<String> detail;
         final double[] box;
         final long acked;
         final UUID player;
@@ -1124,7 +1141,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         // VelocityB only; set before the judgement is queued.
         Pending axes;
 
-        Judgement(CheckType type, boolean passed, double magnitude, String detail, double[] box, long acked,
+        Judgement(CheckType type, boolean passed, double magnitude, Supplier<String> detail, double[] box, long acked,
                   UUID player, String name, long pingNanos) {
             this.type = type;
             this.passed = passed;
@@ -1162,7 +1179,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
                 violations++;
             }
             sink.onViolation(new Violation(type, j.player, j.name, (int) failures, confirmed, buffer, magnitude,
-                    j.detail, j.pingNanos));
+                    j.detail == null ? null : j.detail.get(), j.pingNanos));
         }
     }
 }

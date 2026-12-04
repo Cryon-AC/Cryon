@@ -151,11 +151,15 @@ final class WallService implements Listener {
     }
 
     private void tick() {
+        long a0 = Perf.threadAllocatedBytes();
         long t0 = System.nanoTime();
         try {
             drainAll();
         } finally {
             Perf.record(Perf.Section.MAIN, System.nanoTime() - t0);
+            if (a0 >= 0L) {
+                Perf.recordAlloc(Perf.Section.MAIN, Perf.threadAllocatedBytes() - a0);
+            }
         }
     }
 
