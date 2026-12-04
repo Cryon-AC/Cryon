@@ -1,4 +1,4 @@
-# Client (ClientA-F)
+# Client (ClientA-I)
 
 Hvad klienten selv siger om sig selv i plugin-beskeder (`C17 CustomPayload`). Alt kan forfalskes af en cheat, så et
 fund er et **indicium, ikke et bevis**: hvert fund rapporteres én gang (alert + `violations.log`), intet bekræftes
@@ -12,6 +12,9 @@ alene, ingen ban (`ban-vl 0`), ingen mitigation.
 | ClientD | Brandet passer ikke til klienten. | Se nedenfor. |
 | ClientE | Klienten joinede med en anden protokol end 1.8 (47) gennem ViaVersion/ViaRewind. Rapporteres én gang pr. join. | PacketEvents' klientversion ved login. |
 | ClientF | Forge-versionen i modlisten hører til en anden Minecraft-version end protokollen, klienten joinede med. | `Forge <version>` i `FML\|HS` ModList mod protokollen. |
+| ClientG | Indstillingspakken er ikke skrevet af 1.8.9, eller kom aldrig. | `C15 ClientSettings`, se nedenfor. |
+| ClientH | Brandet nævner en klient (Lunar), hvis egen kanal aldrig kom: lånt brand. | `client.brand-channels` mod `REGISTER`. |
+| ClientI | Fundene A-H tilsammen når `client.score-threshold` point: én alert med alle grunde, også til Discord. | Sum af point. |
 
 ClientD-grunde (hver højst én gang pr. session):
 - `vanilla` som brand, men `FML|HS` registreret (Forge, der skjuler sig).
@@ -23,6 +26,31 @@ ClientD-grunde (hver højst én gang pr. session):
 - Tomt, over 128 tegn, kontrol- eller farvetegn (`§`), eller ikke en gyldig 1.8-streng.
 - Ingen brand 100 ticks efter første tick, kun for native 1.8-klienter (Via-klienter dømmes ikke).
 - Ødelagt Forge-modliste (VarInt/strenge passer ikke, over 512 mods).
+
+## Skjulte og forfalskede klienter (ClientG, ClientH, ClientI)
+En cheat, der vil gemme sig for staff, sender et legit brand (`vanilla`, `lunarclient:...`) og ingen forbudte kanaler.
+Det, den sjældent rammer præcis, er resten af det, den rigtige klient sender ved join. Kun 1.8-klienter (protokol 47)
+dømmes af G og H; en Via-oversættelse skriver sine egne værdier.
+
+ClientG-grunde (hver højst én gang pr. session):
+- Locale er ikke en sprogkode: 2-3 bogstaver, `_`, 2-3 bogstaver (`en_US`, `fil_PH`, `qya_AA`; store/små ligegyldigt).
+  1.8.9 sender koden fra sproglisten; tom eller fri tekst kommer kun fra en pakke, klienten ikke selv har bygget.
+- View distance uden for slideren 2-32 (`GameSettings.Options.RENDER_DISTANCE`, 32 på 64-bit Java og OptiFine).
+- Skin-parts med bit 7 sat: `EnumPlayerModelParts` har 7 dele (bit 0-6). Pluginet gemmer nu den rå byte.
+- Ingen `C15` 100 ticks efter join: `NetHandlerPlayClient.handleJoinGame` sender altid indstillingerne lige før
+  brandet. Pakker før sessionen findes, gemmes som plugin-beskederne.
+
+ClientH: brand indeholder venstre side af et par i `client.brand-channels` (standard `lunarclient=lunar`), men ingen
+registreret kanal indeholder højre side 100 ticks efter brandet. Lunar registrerer `lunar:apollo` (ældre
+`Lunar-Client`/`lunarclient:pm`) ved hvert join; en cheat, der låner Lunars brand for at se legit ud, gør det ikke.
+
+ClientI: point pr. fund (A/B/C/F 3, H 2, hver D- og G-grund 1, E 0). Ved `client.score-threshold` (standard 3) én
+alert pr. session med alle grunde indtil da (højst 8). Den sendes til Discord (`discord.alerts`), også når
+`discord.confirmed-only` er slået til. Ingen ban, ingen mitigation. `score-threshold: 0` slår ClientI fra.
+
+Ikke med: GCD/sensitivitet som fingeraftryk af bestemte cheat-klienter (ingen målte data at sammenligne med; Aim-checksene
+dækker selve rotationerne), og alt, der kræver at se klientens skærm eller proces. Injicerede cheats i en legit klient
+sender præcis den legit klients pakker og fanges kun af adfærds-checksene.
 
 ## Version (ClientE, ClientF, `client-version.kick`)
 Via-klienter (1.7 via ViaRewind, 1.9+ via ViaVersion) dømmes kun af ReachA/B og HitboxA/B, fordi resten bygger på
@@ -64,6 +92,10 @@ brand, mods eller kanaler, så de fanges af de andre checks, ikke her. Listerne 
 forbyde.
 
 ## Kendte falske positiver
+- ClientG view distance: en hånd-redigeret `options.txt` med `renderDistance:64` (klienten klemmer ikke værdien ved
+  indlæsning). ClientG locale: en klient-mod, der sender sit eget sprogformat. Ikke set.
+- ClientH: en Lunar-version, der ikke registrerer en kanal med "lunar", eller en proxy, der sluger `REGISTER`. Ret
+  `client.brand-channels` eller fjern parret.
 - En legit klient med et brand/mod-id, der indeholder et mønster (fx en mod med "cheat" i navnet). Ret listen.
 - ClientD "ingen brand": hvis en proxy (BungeeCord) sluger brandet. Ikke set; slå ClientD fra, hvis det sker.
 - Bag BungeeCord med `forge_support` håndterer proxyen selv Forge-handshaket; probe-svaret kan udeblive (ingen
@@ -73,6 +105,10 @@ forbyde.
 - `ClientChecksTest`: ClientE (Via-klient én gang, 1.8 og ukendt version aldrig), ClientF (1.8.9-Forge som 1.7 og
   1.9.4, 1.7-Forge på 1.8, Forge af egen version 1.7/1.8/1.12 og ukendte versioner giver 0), vanilla, Forge med modliste, forbudt mod/kanal/brand, spoof-grundene, Via-klient uden brand,
   ødelagt modliste, Lunar-label.
+- `ClientChecksTest` (2026-12-04): ægte sprogkoder, 2 og 32 chunks og alle 7 skin-dele giver 0; tom/fri locale,
+  0/64 chunks og bit 7 giver hver én ClientG; manglende C15 kun for 1.8-klienter; Lunar med `lunar:apollo` 0, uden
+  ClientH efter præcis 100 ticks; score (G+H, tre G-grunde, forbudt brand) giver én ClientI, aldrig to; Via-version
+  alene giver 0 point; `score-threshold: 0` slår den fra.
 - Traces gemmer ikke plugin-beskeder, så corpus kan ikke afspille checket. **Mangler live-test** med vanilla,
   OptiFine, Forge (med og uden mods), Lunar og Badlion: især at Forge-proben giver modlisten og ikke forstyrrer
   klienten.

@@ -322,6 +322,7 @@ public final class CheckService implements ViolationSink {
             CheckType.BADPACKETS_G, CheckType.BADPACKETS_H, CheckType.JUMP_A, CheckType.SPRINT_A, CheckType.SPRINT_B, CheckType.KILLAURA_H, CheckType.KILLAURA_I, CheckType.KILLAURA_J, CheckType.GROUNDSPOOF_A, CheckType.GROUNDSPOOF_B, CheckType.INVENTORY_WALK_B, CheckType.PINGSPOOF_C, CheckType.PINGSPOOF_D, CheckType.PINGSPOOF_E, CheckType.PINGSPOOF_F, CheckType.KILLAURA_K, CheckType.KILLAURA_L, CheckType.VELOCITY_E,
             CheckType.INTERACT_A, CheckType.INTERACT_B, CheckType.INTERACT_C, CheckType.INTERACT_D,
             CheckType.CLIENT_A, CheckType.CLIENT_B, CheckType.CLIENT_C, CheckType.CLIENT_D, CheckType.CLIENT_E, CheckType.CLIENT_F,
+            CheckType.CLIENT_G, CheckType.CLIENT_H, CheckType.CLIENT_I,
             CheckType.NUKER_A, CheckType.CHESTSTEALER_A, CheckType.CHESTSTEALER_B,
             CheckType.AUTOPOT_A, CheckType.AUTOPOT_B, CheckType.REFILL_A, CheckType.REFILL_B,
             CheckType.FASTEAT_A, CheckType.FASTBOW_A, CheckType.FASTBOW_B, CheckType.REGEN_A, CheckType.TOWER_A, CheckType.TICKBASE_A,
@@ -457,7 +458,10 @@ public final class CheckService implements ViolationSink {
                         : ClientRules.DEFAULT_MODS,
                 file.isList("client.forbidden-channels") ? file.getStringList("client.forbidden-channels")
                         : ClientRules.DEFAULT_CHANNELS,
-                file.getBoolean("client.forge-mod-list", true));
+                file.getBoolean("client.forge-mod-list", true),
+                file.isList("client.brand-channels") ? file.getStringList("client.brand-channels")
+                        : ClientRules.DEFAULT_BRAND_CHANNELS,
+                file.getInt("client.score-threshold", ClientRules.DEFAULT_SCORE_THRESHOLD));
         replaySettings = ReplaySettings.read(file);
         ReplayService r = replays;
         if (r != null) {
@@ -1438,7 +1442,8 @@ public final class CheckService implements ViolationSink {
                 .append(percent).append('%');
         String text = m.toString();
         broadcast(text);
-        if (discord.wantsAlert(v.confirmed, percent)) {
+        // ClientI is the summed client verdict, raised once per session: Discord gets it even with confirmed-only.
+        if (discord.wantsAlert(v.confirmed || v.check == CheckType.CLIENT_I, percent)) {
             discord.alert(text);
         }
     }

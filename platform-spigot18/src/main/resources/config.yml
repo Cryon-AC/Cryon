@@ -1739,8 +1739,35 @@ checks:
     mitigate: false
     ban-vl: 0
     ban-weight: 0
+  ClientG:  # settings packet (C15) not written by 1.8.9: locale is no language code, view distance outside 2-32, an 8th skin bit, or no settings at all
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
+  ClientH:  # brand names a client (client.brand-channels, e.g. Lunar) whose own channel never came: borrowed brand
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
+  ClientI:  # client tells A-H together reach client.score-threshold points: one alert with every reason, also to Discord (discord.alerts)
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
 
-# Client detection (ClientA-F). Every pattern is matched as part of the text, upper/lower case alike.
+# Client detection (ClientA-I). Every pattern is matched as part of the text, upper/lower case alike.
 client:
   # Brands of forbidden clients (ClientA). Vanilla/OptiFine send "vanilla", Forge "fml,forge".
   forbidden-brands:
@@ -1775,6 +1802,13 @@ client:
   # Ask Forge clients for their mod list (FML handshake reset + server hello after their first tick). Needed for
   # ClientB. Turn off if a Forge client misbehaves after joining.
   forge-mod-list: true
+  # ClientH: "brand-part=channel-part". A brand containing the left side must register a channel containing the right
+  # side within 100 ticks. Lunar Client registers lunar:apollo at every join.
+  brand-channels:
+    - "lunarclient=lunar"
+  # ClientI: points per tell (ClientA/B/C/F 3, ClientH 2, each ClientD/ClientG reason 1). At this sum one confirmed
+  # alert with every reason; 0 turns ClientI off.
+  score-threshold: 3
 
 # Clients that join with another version than 1.8.x through ViaVersion/ViaRewind. Only ReachA/B and HitboxA/B judge
 # them (the rest of the anti-cheat is 1.8.9 physics and packets), so a cheat client with a built-in version switcher

@@ -235,6 +235,12 @@ public enum CheckType {
     CLIENT_E("Client", "E", "joined with another version than 1.8 (only Reach/Hitbox judge it)"),
     /** The Forge version in the mod list belongs to another Minecraft version than the protocol (ViaMCP spoof). */
     CLIENT_F("Client", "F", "Forge version does not fit the joined version (version switcher)"),
+    /** The settings packet (C15) is not one 1.8.9 writes (locale, view distance, skin bits) or never came. */
+    CLIENT_G("Client", "G", "settings packet not written by a 1.8.9 client (tampered or missing)"),
+    /** The brand names a client (Lunar) whose own plugin channel never came: a borrowed brand. */
+    CLIENT_H("Client", "H", "brand of a known client without its channel (borrowed brand)"),
+    /** The client tells together reach the score threshold: one alert with every reason. */
+    CLIENT_I("Client", "I", "several client tells together (hidden or spoofed client)"),
     /** Reported on-ground where the 1.8.9 movement code proves the sent position is in the air (NoFall spoof). */
     GROUNDSPOOF_A("GroundSpoof", "A", "claimed ground in the air (NoFall)"),
     /** Reported in the air where the 1.8.9 movement code proves the sent position landed (NoGround, criticals). */

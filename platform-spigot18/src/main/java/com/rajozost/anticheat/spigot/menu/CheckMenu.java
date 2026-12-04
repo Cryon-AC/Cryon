@@ -1524,6 +1524,9 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.CLIENT_D, "Brandet passer ikke til klienten (falsk, sendt to gange, mangler).");
         CHECK_TEXT.put(CheckType.CLIENT_E, "Joinede med en anden version end 1.8 (Via): kun Reach/Hitbox dømmer den.");
         CHECK_TEXT.put(CheckType.CLIENT_F, "Forge-versionen passer ikke til versionen, den joinede med (versionsskifter).");
+        CHECK_TEXT.put(CheckType.CLIENT_G, "Indstillingspakken (C15) er ikke skrevet af en 1.8.9-klient eller kom aldrig.");
+        CHECK_TEXT.put(CheckType.CLIENT_H, "Brandet siger Lunar, men Lunars egen kanal kom aldrig (lånt brand).");
+        CHECK_TEXT.put(CheckType.CLIENT_I, "Flere klient-tegn tilsammen: skjult eller forfalsket klient (samlet score).");
         CHECK_TEXT.put(CheckType.INTERACT_A, "Brugte eller gravede en blok gennem en mur af hele blokke.");
         CHECK_TEXT.put(CheckType.INTERACT_B, "Brugte eller gravede en blok gennem en anden spiller.");
         CHECK_TEXT.put(CheckType.INTERACT_C, "Gravede en blok længere væk end 4,5 blokke.");

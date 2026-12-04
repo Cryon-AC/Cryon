@@ -27,6 +27,15 @@ public final class ClientRules {
     public static final List<String> DEFAULT_CHANNELS = Collections.unmodifiableList(Arrays.asList(
             "wdl|", "wurst", "liquidbounce", "vape"));
 
+    /**
+     * ClientH: a brand (part, case-insensitive) and the channel part the real client registers at every join.
+     * Lunar Client registers {@code lunar:apollo} (older builds {@code Lunar-Client}, {@code lunarclient:pm}).
+     */
+    public static final List<String> DEFAULT_BRAND_CHANNELS = Collections.unmodifiableList(Arrays.asList(
+            "lunarclient=lunar"));
+    /** ClientI: points at which the client tells together become one alert. */
+    public static final int DEFAULT_SCORE_THRESHOLD = 3;
+
     public static final ClientRules DEFAULTS = new ClientRules(DEFAULT_BRANDS, DEFAULT_MODS, DEFAULT_CHANNELS, true);
 
     private final String[] brands;
@@ -34,12 +43,47 @@ public final class ClientRules {
     private final String[] channels;
     /** Ask clients that register {@code FML|HS} for their mod list (Forge handshake reset + server hello). */
     public final boolean forgeModList;
+    /** ClientH pairs: {@code brandChannels[i][0]} in the brand needs a channel containing {@code [i][1]}. */
+    private final String[][] brandChannels;
+    /** ClientI: score (sum of the tells' points) that raises the alert; 0 or less turns ClientI off. */
+    public final int scoreThreshold;
 
     public ClientRules(List<String> brands, List<String> mods, List<String> channels, boolean forgeModList) {
+        this(brands, mods, channels, forgeModList, DEFAULT_BRAND_CHANNELS, DEFAULT_SCORE_THRESHOLD);
+    }
+
+    public ClientRules(List<String> brands, List<String> mods, List<String> channels, boolean forgeModList,
+                       List<String> brandChannels, int scoreThreshold) {
         this.brands = clean(brands);
         this.mods = clean(mods);
         this.channels = clean(channels);
         this.forgeModList = forgeModList;
+        List<String[]> pairs = new ArrayList<>();
+        for (String s : clean(brandChannels)) {
+            int eq = s.indexOf('=');
+            if (eq > 0 && eq < s.length() - 1) {
+                pairs.add(new String[]{s.substring(0, eq).trim(), s.substring(eq + 1).trim()});
+            }
+        }
+        this.brandChannels = pairs.toArray(new String[0][]);
+        this.scoreThreshold = scoreThreshold;
+    }
+
+    /**
+     * ClientH: the channel part the client named by this brand always registers, or null when the brand names no
+     * such client. {@code [0]} is the brand pattern, {@code [1]} the channel part.
+     */
+    public String[] expectedChannel(String brand) {
+        if (brand == null) {
+            return null;
+        }
+        String b = brand.toLowerCase(Locale.ROOT);
+        for (String[] p : brandChannels) {
+            if (b.contains(p[0])) {
+                return p;
+            }
+        }
+        return null;
     }
 
     private static String[] clean(List<String> in) {

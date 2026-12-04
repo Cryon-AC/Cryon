@@ -72,8 +72,14 @@ class ClientChecksTest {
         return raised.stream().filter(v -> v.check == type).count();
     }
 
+    /** What 1.8.9's handleJoinGame writes before the brand: en_US, 12 chunks, every skin part. */
+    private void settings() {
+        checks.onSettings(ctx, "en_US", 12, 0x7F);
+    }
+
     @Test
     void vanillaIsClean() {
+        settings();
         brand("vanilla");
         ticks(300);
         assertTrue(raised.isEmpty(), raised.toString());
@@ -84,6 +90,7 @@ class ClientChecksTest {
     @Test
     void forgeIsCleanAndProbedOnce() {
         register("FML|HS\0FML\0FML|MP\0FML\0FORGE");
+        settings();
         brand("fml,forge");
         assertTrue(checks.takeForgeProbe());
         assertFalse(checks.takeForgeProbe());
@@ -183,6 +190,107 @@ class ClientChecksTest {
         ClientRules r = new ClientRules(java.util.Arrays.asList(" Vape "), null, null, false);
         assertNotNull(r.forbiddenBrand("VAPE v4"));
         assertEquals(null, r.forbiddenMod("vape"));
+    }
+
+    // ---- ClientG/H/I: settings, borrowed brand, score -------------------------------------------------------------
+
+    @Test
+    void realSettingsAreClean() {
+        for (String locale : new String[]{"en_US", "da_DK", "fil_PH", "qya_AA", "en_us", "LOL_US"}) {
+            checks.onSettings(ctx, locale, 2, 0);
+            checks.onSettings(ctx, locale, 32, 0x7F);
+        }
+        brand("vanilla");
+        ticks(300);
+        assertTrue(raised.isEmpty(), raised.toString());
+    }
+
+    @Test
+    void tamperedSettingsEachReportedOnce() {
+        checks.onSettings(ctx, "", 12, 0x7F);
+        checks.onSettings(ctx, "english", 12, 0x7F);
+        checks.onSettings(ctx, "en_US", 0, 0x7F);
+        checks.onSettings(ctx, "en_US", 64, 0x7F);
+        checks.onSettings(ctx, "en_US", 12, 0xFF);
+        assertEquals(3, count(CheckType.CLIENT_G), raised.toString());
+        assertEquals(1, count(CheckType.CLIENT_I), "three tampered fields reach the score");
+    }
+
+    @Test
+    void missingSettingsOnlyForNativeClients() {
+        brand("vanilla");
+        ticks(ClientChecks.SETTLE_TICKS + 2);
+        assertEquals(1, count(CheckType.CLIENT_G));
+        checks = new ClientChecks(CheckConfig::defaults, () -> ClientRules.DEFAULTS, raised::add, false);
+        checks.onSettings(ctx, "??", -1, 0xFF);
+        brand("vanilla");
+        ticks(300);
+        assertEquals(1, count(CheckType.CLIENT_G), "a Via client's settings are Via's");
+    }
+
+    @Test
+    void lunarBrandNeedsLunarChannel() {
+        settings();
+        register("lunar:apollo");
+        brand("lunarclient:72ec502/master");
+        ticks(300);
+        assertTrue(raised.isEmpty(), raised.toString());
+
+        checks = new ClientChecks(CheckConfig::defaults, () -> ClientRules.DEFAULTS, raised::add, true);
+        settings();
+        brand("lunarclient:72ec502/master");
+        ticks(ClientChecks.SETTLE_TICKS);
+        assertEquals(0, count(CheckType.CLIENT_H));
+        ticks(2);
+        assertEquals(1, count(CheckType.CLIENT_H));
+        assertEquals(0, count(CheckType.CLIENT_I), "2 points alone stay below 3");
+    }
+
+    @Test
+    void borrowedBrandPlusTamperedSettingsReachTheScoreOnce() {
+        checks.onSettings(ctx, "xx", 12, 0x7F);
+        brand("lunarclient:abc");
+        ticks(300);
+        assertEquals(1, count(CheckType.CLIENT_G));
+        assertEquals(1, count(CheckType.CLIENT_H));
+        assertEquals(1, count(CheckType.CLIENT_I));
+        Violation i = raised.stream().filter(v -> v.check == CheckType.CLIENT_I).findFirst().get();
+        assertTrue(i.detail.contains("ClientG") && i.detail.contains("ClientH"), i.detail);
+        brand("vanilla");
+        assertEquals(1, count(CheckType.CLIENT_I), "once per session");
+    }
+
+    @Test
+    void forbiddenNameAloneReachesTheScoreAndThresholdZeroTurnsItOff() {
+        settings();
+        brand("Vape v4");
+        assertEquals(1, count(CheckType.CLIENT_I));
+        ClientRules off = new ClientRules(ClientRules.DEFAULT_BRANDS, null, null, false,
+                ClientRules.DEFAULT_BRAND_CHANNELS, 0);
+        checks = new ClientChecks(CheckConfig::defaults, () -> off, raised::add, true);
+        brand("Vape v4");
+        assertEquals(1, count(CheckType.CLIENT_I));
+        assertEquals(2, count(CheckType.CLIENT_A));
+    }
+
+    @Test
+    void viaClientVersionAloneScoresNothing() {
+        join(110, "1.9.4");
+        checks.onClientTick(ctx, 0L);
+        assertEquals(1, count(CheckType.CLIENT_E));
+        assertEquals(0, checks.score());
+    }
+
+    @Test
+    void languageCodes() {
+        assertTrue(ClientChecks.languageCode("en_US"));
+        assertTrue(ClientChecks.languageCode("tlh_AA"));
+        assertFalse(ClientChecks.languageCode("en"));
+        assertFalse(ClientChecks.languageCode("e_US"));
+        assertFalse(ClientChecks.languageCode("en_U"));
+        assertFalse(ClientChecks.languageCode("en_US1"));
+        assertFalse(ClientChecks.languageCode("en-US"));
+        assertFalse(ClientChecks.languageCode(null));
     }
 
     // ---- ClientE/F: version ------------------------------------------------------------------------------------

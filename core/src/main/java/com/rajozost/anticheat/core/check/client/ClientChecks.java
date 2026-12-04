@@ -34,6 +34,13 @@ import java.util.function.Supplier;
  *   <li>ClientF: the Forge in the mod list belongs to another Minecraft version than the protocol the client joined
  *       with: a 1.8.9 Forge client that a built-in version switcher (ViaMCP) sends in as 1.7 or 1.9+ to escape the
  *       1.8 checks, or a mod list copied from another version.</li>
+ *   <li>ClientG: the settings packet ({@code C15}) is not one the 1.8.9 client writes: a locale that is no language
+ *       code, a view distance outside the slider (2-32), a skin-part bit 1.8.9 does not have, or no settings at all
+ *       ({@code handleJoinGame} always sends them before the brand). A packet-level spoofer gives itself away here.</li>
+ *   <li>ClientH: the brand names a client (Lunar) whose own channel never came: a cheat that borrows a legit client's
+ *       brand to hide.</li>
+ *   <li>ClientI: the tells above together reach {@code client.score-threshold} points; one alert with every reason,
+ *       once per session; the platform sends it to Discord also with {@code confirmed-only}.</li>
  * </ul>
  *
  * <p>Everything here is the client's own word: a cheat can send any brand, mod list and channels. A hit is evidence,
@@ -61,6 +68,21 @@ public final class ClientChecks implements PlayerContext.TickListener {
     private static final int D_TEXT = 1 << 4;
     private static final int D_NO_BRAND = 1 << 5;
     private static final int D_MODLIST = 1 << 6;
+    // ClientG reasons; each is reported once (own bit set).
+    private static final int G_NONE = 1;
+    private static final int G_LOCALE = 1 << 1;
+    private static final int G_VIEW = 1 << 2;
+    private static final int G_SKIN = 1 << 3;
+    /** The 1.8.9 render distance slider: 2 to 16 chunks, 32 on a 64-bit JVM (OptiFine the same). */
+    static final int MIN_VIEW = 2;
+    static final int MAX_VIEW = 32;
+    /** EnumPlayerModelParts in 1.8.9 has seven parts (bits 0-6). */
+    static final int SKIN_PARTS = 0x7F;
+    /** ClientI points per tell: a forbidden name or version switcher 3, a borrowed brand 2, a tampered field 1. */
+    static final int POINTS_FORBIDDEN = 3;
+    static final int POINTS_BORROWED = 2;
+    static final int POINTS_TAMPERED = 1;
+    static final int MAX_REASONS = 8;
 
     private final Supplier<CheckConfig> config;
     private final Supplier<ClientRules> rules;
@@ -72,6 +94,9 @@ public final class ClientChecks implements PlayerContext.TickListener {
     private final SubCheck spoofCheck = new SubCheck(CheckType.CLIENT_D);
     private final SubCheck versionCheck = new SubCheck(CheckType.CLIENT_E);
     private final SubCheck versionSpoofCheck = new SubCheck(CheckType.CLIENT_F);
+    private final SubCheck settingsCheck = new SubCheck(CheckType.CLIENT_G);
+    private final SubCheck borrowedCheck = new SubCheck(CheckType.CLIENT_H);
+    private final SubCheck scoreCheck = new SubCheck(CheckType.CLIENT_I);
     /** The protocol the client joined with (47 = 1.8.x), or -1 when unknown. */
     private final int protocol;
     private final String versionName;
@@ -91,6 +116,11 @@ public final class ClientChecks implements PlayerContext.TickListener {
     private int ticks;
     private int brandTick = -1;
     private int reported;
+    private int reportedSettings;
+    private boolean settings;
+    private int score;
+    private boolean scored;
+    private final List<String> reasons = new ArrayList<>(MAX_REASONS);
     private boolean settled;
     private volatile String summary = "no brand yet";
 
@@ -142,6 +172,48 @@ public final class ClientChecks implements PlayerContext.TickListener {
         }
         // A message on a channel it never registered counts like a registration (the channel is in use).
         channel(player, channel);
+    }
+
+    /**
+     * The client's settings ({@code C15}): locale, view distance and the raw skin-part byte. Vanilla 1.8.9 writes them
+     * in {@code handleJoinGame} (before the brand) and again whenever an option changes. Judged for 1.8 clients only;
+     * a Via translation writes its own values.
+     */
+    public void onSettings(PlayerContext player, String locale, int viewDistance, int skinParts) {
+        settings = true;
+        if (!expectBrand) {
+            return;
+        }
+        if (!languageCode(locale)) {
+            settings(player, G_LOCALE, "locale '" + (locale == null ? "" : cut(clean(locale)))
+                    + "' is no language code (1.8.9 sends e.g. 'en_US')");
+        }
+        if (viewDistance < MIN_VIEW || viewDistance > MAX_VIEW) {
+            settings(player, G_VIEW, "view distance " + viewDistance + " outside the 1.8.9 slider (" + MIN_VIEW + "-"
+                    + MAX_VIEW + ")");
+        }
+        if ((skinParts & ~SKIN_PARTS) != 0) {
+            settings(player, G_SKIN, "skin parts 0x" + Integer.toHexString(skinParts & 0xFF)
+                    + " has a bit 1.8.9 does not have");
+        }
+    }
+
+    /** A 1.8.9 language code: 2-3 letters, '_', 2-3 letters ({@code en_US}, {@code fil_PH}, {@code qya_AA}). */
+    static boolean languageCode(String s) {
+        if (s == null) {
+            return false;
+        }
+        int us = s.indexOf('_');
+        if (us < 2 || us > 3 || s.length() - us - 1 < 2 || s.length() - us - 1 > 3) {
+            return false;
+        }
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (i != us && !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z')) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private void onRegister(PlayerContext player, byte[] data) {
@@ -329,7 +401,7 @@ public final class ClientChecks implements PlayerContext.TickListener {
                 if (expectBrand) {
                     spoof(player, D_NO_BRAND, "no brand (MC|Brand) " + SETTLE_TICKS + " ticks after joining");
                 }
-                settled = true;
+                settle(player);
             }
             return;
         }
@@ -337,8 +409,30 @@ public final class ClientChecks implements PlayerContext.TickListener {
             if (brand.startsWith("fml,") && !forgeChannel) {
                 spoof(player, D_FORGE_NO_CHANNEL, "brand '" + brand + "' but never registered Forge's FML|HS");
             }
-            settled = true;
+            String[] expected = expectBrand ? rules.get().expectedChannel(brand) : null;
+            if (expected != null && !hasChannel(expected[1])) {
+                report(player, borrowedCheck, "brand '" + brand + "' (matches '" + expected[0]
+                        + "') but no channel with '" + expected[1] + "' " + SETTLE_TICKS
+                        + " ticks after it: the brand is borrowed");
+            }
+            settle(player);
         }
+    }
+
+    private void settle(PlayerContext player) {
+        if (expectBrand && !settings) {
+            settings(player, G_NONE, "no settings (C15) " + SETTLE_TICKS + " ticks after joining");
+        }
+        settled = true;
+    }
+
+    private boolean hasChannel(String part) {
+        for (String c : channels) {
+            if (c.toLowerCase(Locale.ROOT).contains(part)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -365,12 +459,66 @@ public final class ClientChecks implements PlayerContext.TickListener {
         report(player, spoofCheck, detail);
     }
 
+    private void settings(PlayerContext player, int reason, String detail) {
+        if ((reportedSettings & reason) != 0) {
+            return;
+        }
+        reportedSettings |= reason;
+        report(player, settingsCheck, detail);
+    }
+
     private void report(PlayerContext player, SubCheck check, String detail) {
         CheckSettings s = config.get().get(check.type);
         if (!s.enabled) {
             return;
         }
         check.fail(player, s, sink, 0.0D, detail + "; client: " + summary());
+        score(player, check.type, detail);
+    }
+
+    /** ClientI: adds the tell's points; at the threshold one alert with every reason so far. */
+    private void score(PlayerContext player, CheckType type, String detail) {
+        int points = points(type);
+        if (points == 0 || scored) {
+            return;
+        }
+        score += points;
+        if (reasons.size() < MAX_REASONS) {
+            reasons.add(type.id() + " (+" + points + "): " + detail);
+        }
+        int threshold = rules.get().scoreThreshold;
+        if (threshold <= 0 || score < threshold) {
+            return;
+        }
+        CheckSettings s = config.get().get(CheckType.CLIENT_I);
+        if (!s.enabled) {
+            return;
+        }
+        scored = true;
+        scoreCheck.fail(player, s, sink, 0.0D, "client score " + score + "/" + threshold + ": "
+                + String.join(" | ", reasons) + "; client: " + summary());
+    }
+
+    static int points(CheckType type) {
+        switch (type) {
+            case CLIENT_A:
+            case CLIENT_B:
+            case CLIENT_C:
+            case CLIENT_F:
+                return POINTS_FORBIDDEN;
+            case CLIENT_H:
+                return POINTS_BORROWED;
+            case CLIENT_D:
+            case CLIENT_G:
+                return POINTS_TAMPERED;
+            default:
+                return 0;
+        }
+    }
+
+    /** ClientI's points so far. Network thread. */
+    public int score() {
+        return score;
     }
 
     private void updateSummary() {
@@ -518,6 +666,12 @@ public final class ClientChecks implements PlayerContext.TickListener {
                 return versionCheck;
             case CLIENT_F:
                 return versionSpoofCheck;
+            case CLIENT_G:
+                return settingsCheck;
+            case CLIENT_H:
+                return borrowedCheck;
+            case CLIENT_I:
+                return scoreCheck;
             default:
                 return spoofCheck;
         }

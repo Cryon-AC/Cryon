@@ -77,6 +77,19 @@ final class InboundBridge implements PacketListener {
         this.statusProbe = probe;
     }
 
+    private static int settingsChat(WrapperPlayClientSettings settings) {
+        return settings.getChatVisibility().ordinal() * 2 + (settings.isChatColors() ? 1 : 0);
+    }
+
+    /** One settings packet ({@code C15}): the raw skin-part byte goes to ClientG, the seven 1.8.9 parts to alts. */
+    private static void settings(Session session, String locale, int viewDistance, int chat, int skin) {
+        session.setClientSettings(locale, viewDistance, chat, skin & 0x7F);
+        ClientChecks client = session.clientChecks();
+        if (client != null) {
+            client.onSettings(session.context(), locale, viewDistance, skin & 0xFF);
+        }
+    }
+
     InboundBridge(SessionRegistry sessions, CheckService checks) {
         this.sessions = sessions;
         this.checks = checks;
@@ -125,12 +138,21 @@ final class InboundBridge implements PacketListener {
             return;
         }
         if (session == null) {
+            Object[] early = null;
             if (type == PacketType.Play.Client.PLUGIN_MESSAGE) {
                 WrapperPlayClientPluginMessage msg = new WrapperPlayClientPluginMessage(event);
+                early = new Object[]{msg.getChannelName(), msg.getData()};
+            } else if (type == PacketType.Play.Client.CLIENT_SETTINGS) {
+                // ClientG: handleJoinGame writes the settings before the brand; keep them like the plugin messages.
+                WrapperPlayClientSettings settings = new WrapperPlayClientSettings(event);
+                early = new Object[]{settings.getLocale(), settings.getViewDistance(), settingsChat(settings),
+                        (int) settings.getSkinMask()};
+            }
+            if (early != null) {
                 List<Object[]> list = pending.computeIfAbsent(event.getUser(), u -> new ArrayList<>());
                 synchronized (list) {
                     if (list.size() < MAX_PENDING) {
-                        list.add(new Object[]{msg.getChannelName(), msg.getData()});
+                        list.add(early);
                     }
                 }
             }
@@ -141,7 +163,11 @@ final class InboundBridge implements PacketListener {
             if (early != null && session.clientChecks() != null) {
                 synchronized (early) {
                     for (Object[] m : early) {
-                        session.clientChecks().onPluginMessage(session.context(), (String) m[0], (byte[]) m[1]);
+                        if (m.length == 4) {
+                            settings(session, (String) m[0], (Integer) m[1], (Integer) m[2], (Integer) m[3]);
+                        } else {
+                            session.clientChecks().onPluginMessage(session.context(), (String) m[0], (byte[]) m[1]);
+                        }
                     }
                 }
             }
@@ -386,11 +412,10 @@ final class InboundBridge implements PacketListener {
         } else if (type == PacketType.Play.Client.CLOSE_WINDOW) {
             sink.clientCloseWindow(now, new WrapperPlayClientCloseWindow(event).getWindowId());
         } else if (type == PacketType.Play.Client.CLIENT_SETTINGS) {
-            // Alt linking only (AltService); a handful per session.
+            // Alt linking (AltService) and ClientG; a handful per session.
             WrapperPlayClientSettings settings = new WrapperPlayClientSettings(event);
-            session.setClientSettings(settings.getLocale(), settings.getViewDistance(),
-                    settings.getChatVisibility().ordinal() * 2 + (settings.isChatColors() ? 1 : 0),
-                    settings.getSkinMask() & 0x7F);
+            settings(session, settings.getLocale(), settings.getViewDistance(), settingsChat(settings),
+                    settings.getSkinMask());
         } else if (type == PacketType.Play.Client.CLIENT_STATUS) {
             WrapperPlayClientClientStatus.Action action = new WrapperPlayClientClientStatus(event).getAction();
             if (action == WrapperPlayClientClientStatus.Action.OPEN_INVENTORY_ACHIEVEMENT) {
