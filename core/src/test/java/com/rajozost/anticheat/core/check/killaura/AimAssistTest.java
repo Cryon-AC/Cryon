@@ -27,6 +27,7 @@ class AimAssistTest {
     private long t = 10;
     private float yaw = ON_TARGET;
     private float pitch;
+    private double z = 0.5D;
 
     AimAssistTest() {
         ctx.addAttackListener(checks);
@@ -43,7 +44,7 @@ class AimAssistTest {
     }
 
     private void tick() {
-        ctx.clientFlying(t++, true, 0.5, 64, 0.5, true, yaw, pitch, true);
+        ctx.clientFlying(t++, true, 0.5, 64, z, true, yaw, pitch, true);
     }
 
     private void attackTick() {
@@ -126,5 +127,54 @@ class AimAssistTest {
         mouse(random, step(0.5D), 30, false);
         assertTrue(checks.judged(CheckType.AIM_G) >= 1);
         assertEquals(0, checks.failures(CheckType.AIM_G), raised.toString());
+    }
+
+    /**
+     * Simulated smoothing aim against a target that moves sideways (the player strafes at 0.15 block a tick, 2 blocks
+     * from it): each tick turns {@code share} of the angle left plus up to {@code noise} mouse steps of noise, rounded
+     * to whole mouse steps ("GCD fix"). Three approaches from 40 degrees off.
+     */
+    private void smoothApproaches(Random random, double step, double minShare, double maxShare, int noise) {
+        mouse(random, step, 120, false);
+        for (int approach = 0; approach < 3; approach++) {
+            yaw += approach % 2 == 0 ? 40.0F : -40.0F;
+            attackTick();
+            for (int i = 0; i < 14; i++) {
+                z += 0.15D;
+                double targetYaw = Math.toDegrees(Math.atan2(0.5D - z, 2.0D)) - 90.0D;
+                double error = Math.IEEEremainder(targetYaw - yaw, 360.0D);
+                double share = minShare + random.nextDouble() * (maxShare - minShare);
+                long counts = Math.round(share * error / step) + (noise == 0 ? 0 : random.nextInt(2 * noise + 1) - noise);
+                yaw = (float) (yaw + counts * step);
+                if (i % 5 == 4) {
+                    attackTick();
+                } else {
+                    tick();
+                }
+            }
+            z = 0.5D;
+            tick();
+        }
+    }
+
+    @Test
+    void fixedShareSmoothingFailsAimH() {
+        smoothApproaches(new Random(5), step(0.5D), 0.3D, 0.3D, 0);
+        assertTrue(checks.failures(CheckType.AIM_H) >= 1, raised.toString());
+    }
+
+    @Test
+    void slightlyRandomShareSmoothingFailsAimH() {
+        // A "randomised" smoothing of 0.28-0.32 per tick still fits one share within a mouse step at these angles.
+        smoothApproaches(new Random(6), step(0.5D), 0.28D, 0.32D, 0);
+        assertTrue(checks.failures(CheckType.AIM_H) >= 1, raised.toString());
+    }
+
+    @Test
+    void handLikeTurnsPassAimH() {
+        // Shares that change from tick to tick plus a few mouse counts of noise, like the legit traces.
+        smoothApproaches(new Random(7), step(0.5D), 0.1D, 0.7D, 4);
+        assertEquals(0, checks.failures(CheckType.AIM_H), raised.toString());
+        assertTrue(checks.judged(CheckType.AIM_H) >= 10);
     }
 }

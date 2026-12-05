@@ -22,6 +22,11 @@ import com.rajozost.anticheat.core.tracking.TrackedPlayer;
  *       angle moves at least {@value #TRACK_MIN} degree per tick, {@value #RUN} ticks in a row.</li>
  *   <li>AimD: {@value #REPEAT_LIMIT} of the last {@value #REPEAT_WINDOW} combat yaw turns of half a degree or more are the
  *       exact same float.</li>
+ *   <li>AimH: {@value #PROP_RUN} yaw turns in a row are one share {@code k} of the angle left to the attacked player's
+ *       centre (each within one mouse step, angle at least {@value #PROP_MIN_ERROR} degrees, k between
+ *       {@value #PROP_MIN_SHARE} and {@value #PROP_MAX_SHARE}): smoothing that moves k % of the remaining angle per
+ *       tick, also against a moving target and with turns rounded to mouse steps (AimB only sees it against a still
+ *       target, without rounding).</li>
  *   <li>AimE: the pitch keeps aiming at the same height on the target (within {@value #HEIGHT_TOLERANCE} block) while the
  *       distance changes, {@value #HEIGHT_LIMIT} times within {@value #HEIGHT_WINDOW} ticks.</li>
  * </ul>
@@ -46,6 +51,13 @@ final class AimHeuristics {
     /** Humans: at most 1 match in a whole trace. */
     static final int HEIGHT_LIMIT = 3;
     static final int HEIGHT_WINDOW = 200;
+    /** AimH: legit traces at most 3 in a row (all 199 traces at most 4). */
+    static final int PROP_RUN = 5;
+    static final double PROP_MIN_ERROR = 5.0D;
+    static final double PROP_MIN_SHARE = 0.05D;
+    static final double PROP_MAX_SHARE = 0.95D;
+    /** Residual allowed per turn on top of one mouse step. */
+    static final double PROP_SLACK = 0.01D;
     static final double MIN_DISTANCE = 1.0D;
     static final double MAX_DISTANCE = 6.0D;
 
@@ -54,6 +66,7 @@ final class AimHeuristics {
     private final SubCheck track = new SubCheck(CheckType.AIM_C);
     private final SubCheck repeat = new SubCheck(CheckType.AIM_D);
     private final SubCheck height = new SubCheck(CheckType.AIM_E);
+    private final SubCheck proportional = new SubCheck(CheckType.AIM_H);
 
     private long tick;
     private long lastAttackTick = Long.MIN_VALUE / 2;
@@ -86,12 +99,22 @@ final class AimHeuristics {
 
     private long judged;
 
+    // AimH: the angle left to the target after the previous tick, and the current run of proportional turns.
+    private boolean haveError;
+    private double prevError;
+    private final double[] propTurn = new double[PROP_RUN];
+    private final double[] propError = new double[PROP_RUN];
+    private int propCount;
+    private double propNum;
+    private double propDen;
+    private long judgedProportional;
+
     void onAttack(int targetId) {
         target = targetId;
     }
 
     void onTick(PlayerContext player, CheckConfig cfg, boolean attacked, boolean unknown, boolean forced,
-                ViolationSink sink) {
+                double mouseStep, ViolationSink sink) {
         tick++;
         if (attacked) {
             lastAttackTick = tick;
@@ -124,6 +147,8 @@ final class AimHeuristics {
         if (t == null || t.branchCount() == 0 || t.degraded()) {
             haveTargetYaw = false;
             trackRun = 0;
+            haveError = false;
+            propCount = 0;
             return;
         }
         double eyeY = self.y() + (self.sneaking() ? SelfState.EYE_HEIGHT_SNEAKING : SelfState.EYE_HEIGHT);
@@ -134,10 +159,21 @@ final class AimHeuristics {
             haveTargetYaw = false;
             trackRun = 0;
             haveHeight = false;
+            haveError = false;
+            propCount = 0;
             return;
         }
         double targetYaw = Math.toDegrees(Math.atan2(dz, dx)) - 90.0D;
+        boolean sameTarget = haveTargetYaw && prevTargetId == target;
         tracking(player, cfg.get(CheckType.AIM_C), dYaw, targetYaw, sink);
+        double error = Math.IEEEremainder(targetYaw - yaw, 360.0D);
+        if (sameTarget && haveError && mouseStep > 0.0D) {
+            proportional(player, cfg.get(CheckType.AIM_H), dYaw, prevError, mouseStep, sink);
+        } else {
+            propCount = 0;
+        }
+        haveError = true;
+        prevError = error;
         if (pitchChanged && Math.abs(Math.IEEEremainder(yaw - targetYaw, 360.0D)) <= 1.0D) {
             double aimHeight = eyeY - distance * Math.tan(Math.toRadians(pitch)) - t.branchY(0);
             heightLock(player, cfg.get(CheckType.AIM_E), aimHeight, distance, sink);
@@ -224,6 +260,63 @@ final class AimHeuristics {
         }
     }
 
+    /**
+     * AimH: extends the run with this turn if it and every turn of the run fit {@code turn = k * error} for one
+     * least-squares k within one mouse step; else the run starts over with this turn alone (if it can start one).
+     */
+    private void proportional(PlayerContext player, CheckSettings s, double turn, double error, double step,
+                              ViolationSink sink) {
+        if (Math.abs(error) < PROP_MIN_ERROR || turn * error <= 0.0D) {
+            propCount = 0;
+            return;
+        }
+        judgedProportional++;
+        if (!fitsRun(turn, error, step)) {
+            if (propCount > 0 && s.enabled) {
+                proportional.pass(s);
+            }
+            propCount = 0;
+            if (!fitsRun(turn, error, step)) {
+                return;
+            }
+        }
+        if (propCount == PROP_RUN && s.enabled) {
+            double k = propNum / propDen;
+            proportional.fail(player, s, sink, 1.0D, String.format(
+                    "%d yaw turns in a row were %.3f of the angle left to #%d (last: %.2f of %.2f deg, step %.4f)",
+                    PROP_RUN, k, target, turn, error, step));
+            propCount = 0;
+        }
+    }
+
+    /** Adds the pair to the run if the run's k still explains every turn within a mouse step; true if added. */
+    private boolean fitsRun(double turn, double error, double step) {
+        if (propCount == PROP_RUN) {
+            return false;
+        }
+        double num = (propCount == 0 ? 0.0D : propNum) + turn * error;
+        double den = (propCount == 0 ? 0.0D : propDen) + error * error;
+        double k = num / den;
+        if (k < PROP_MIN_SHARE || k > PROP_MAX_SHARE) {
+            return false;
+        }
+        double limit = step + PROP_SLACK;
+        if (Math.abs(turn - k * error) > limit) {
+            return false;
+        }
+        for (int i = 0; i < propCount; i++) {
+            if (Math.abs(propTurn[i] - k * propError[i]) > limit) {
+                return false;
+            }
+        }
+        propTurn[propCount] = turn;
+        propError[propCount] = error;
+        propCount++;
+        propNum = num;
+        propDen = den;
+        return true;
+    }
+
     private void repeated(PlayerContext player, CheckSettings s, double dYaw, ViolationSink sink) {
         if (Math.abs(dYaw) < REPEAT_MIN) {
             return;
@@ -289,6 +382,8 @@ final class AimHeuristics {
         trackRun = 0;
         haveTargetYaw = false;
         haveHeight = false;
+        haveError = false;
+        propCount = 0;
     }
 
     SubCheck check(CheckType type) {
@@ -303,9 +398,16 @@ final class AimHeuristics {
                 return repeat;
             case AIM_E:
                 return height;
+            case AIM_H:
+                return proportional;
             default:
                 throw new IllegalArgumentException(type.id());
         }
+    }
+
+    /** AimH: turns towards the target judged. */
+    long judgedProportional() {
+        return judgedProportional;
     }
 
     /** Combat rotations judged. */

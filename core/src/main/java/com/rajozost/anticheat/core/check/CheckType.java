@@ -342,6 +342,8 @@ public enum CheckType {
     AIM_F("Aim", "F", "crosshair settled on targets without crossing through them (aim assist)"),
     /** AimAssist: the mouse step (sensitivity) of pitch changes near fights differs from the one outside them. */
     AIM_G("Aim", "G", "mouse sensitivity changed only during fights (aim assist)"),
+    /** Aim smoothing: 5 yaw turns in a row are the same share of the angle left to the target, within a mouse step. */
+    AIM_H("Aim", "H", "aim turned a fixed share of the angle left to the target (smoothing)"),
     PACKETORDER_A("PacketOrder", "A", "clicked an entity and a block, or two different things, in one tick"),
     PACKETORDER_B("PacketOrder", "B", "dug a block without swinging its arm in that tick");
 

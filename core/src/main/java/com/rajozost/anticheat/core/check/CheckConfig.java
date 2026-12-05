@@ -443,6 +443,7 @@ public final class CheckConfig {
             case AIM_E:
             case AIM_F:
             case AIM_G:
+            case AIM_H:
                 return AIM_SETTINGS;
             case NUKER_A:
                 return NUKER_A_SETTINGS;

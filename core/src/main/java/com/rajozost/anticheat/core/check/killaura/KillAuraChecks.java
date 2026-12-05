@@ -310,7 +310,7 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         rotation.onTick(player, cfg, sink, count > 0, unknown, forced);
         snap.onTick(player, cfg, count > 0, unknown, forced, sink);
         trigger.onTick(player, cfg, unknown || spectator, forced, sink);
-        aim.onTick(player, cfg, count > 0, unknown, forced, sink);
+        aim.onTick(player, cfg, count > 0, unknown, forced, rotation.step(), sink);
         overshoot.onTick(player, cfg.get(CheckType.AIM_F), count > 0, unknown, forced, sink);
         silent.onTick(player, cfg, count > 0 ? targets[0] : -1, unknown, forced, sink);
         count = 0;
@@ -444,6 +444,7 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
             case AIM_C:
             case AIM_D:
             case AIM_E:
+            case AIM_H:
                 return aim.check(type);
             case AIM_F:
                 return overshoot.check();
@@ -508,6 +509,8 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
             case AIM_D:
             case AIM_E:
                 return aim.judged();
+            case AIM_H:
+                return aim.judgedProportional();
             case AIM_F:
                 return overshoot.judged();
             case AIM_G:

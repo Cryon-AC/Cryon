@@ -1,4 +1,4 @@
-# AimA-AimG (aim heuristics and AimAssist)
+# AimA-AimH (aim heuristics and AimAssist)
 
 Heuristics on combat rotations of the kind other anticheats run in their "aim" checks (Vulcan, Karhu, Grim's aim
 processor; ideas only, our own code). A rotation is judged while the player attacked within the last 20 ticks; ticks
@@ -96,3 +96,24 @@ Measured on the same traces with `RotationDumpTest` dumps (combat = an attack wi
   player.
 - **Sensitivity from the GCD in combat vs outside** for Vape: identical (it adds whole mouse counts). Built as AimG
   for other clients.
+
+## AimH: turns that are a fixed share of the angle left (2026-12-05)
+
+Smoothed aim (aura "smooth" rotations, AimAssist with a speed) turns each tick by a share `k` of the angle left
+between the yaw and the target: `turn = k * error`. AimB only sees this against a still target (the turns then shrink
+by `1 - k`) and without rounding; AimH fits the share directly, so a moving target and turns rounded to whole mouse
+steps ("GCD fix") do not hide it.
+
+**Rule.** In combat (an attack within 20 ticks), with the attacked player 1-6 blocks away, every tick whose previous
+yaw was at least 5 degrees off the player's centre and that turned towards it joins a run if one least-squares share
+`k` (0.05-0.95) explains every turn of the run within one mouse step (KillAuraD's learnt step) plus 0.01 degree.
+5 such turns in a row fail. Not judged before the mouse step is known (calm rotations first), on server rotations,
+target changes, riding or spectator.
+
+**Measured (202 traces, 2026-12-05):** 17,562 judged turns, **0 failures**. Longest run of legit traces 3, of all
+traces 4. Vape AimAssist is not proportional (runs of 3). **Simulated** (`AimAssistTest`, player strafing at 0.15
+block a tick 2 blocks from the target, turns rounded to whole mouse steps): a fixed share 0.3 fails, a share drawn from
+0.28-0.32 each tick fails, shares of 0.1-0.7 with up to 4 mouse counts of noise pass.
+
+**Not caught:** smoothing with a share that varies more than a mouse step's worth per tick, or a capped constant turn
+speed (exact repeats of that speed are AimD).
