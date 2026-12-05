@@ -474,6 +474,42 @@ public final class BlockSync {
         return world;
     }
 
+    /**
+     * Another player placed or broke this block at {@code changeNanos} (a block event), so that the world now holds
+     * {@code world}: 1 if the client has certainly handled the block change sent after it (it holds {@code world}), 0
+     * if it may not have (it holds the old state or {@code world}), -1 if not known (any other change since the block
+     * last settled, a different state sent, a ghost, a chunk not settled).
+     */
+    public synchronized int otherChange(int x, int y, int z, int world, long changeNanos, long ackedSequence,
+            long now) {
+        long[] c = chunks.get(chunkKey(x >> 4, z >> 4));
+        if (c == null || c[0] >= ackedSequence || now - c[1] < WINDOW_NANOS) {
+            return -1;
+        }
+        if (overflowed && (overflowSequence >= ackedSequence || now - overflowNanos < WINDOW_NANOS)) {
+            return -1;
+        }
+        if (ghost(x, y, z)) {
+            return -1;
+        }
+        long[] b = blocks.get(blockKey(x, y, z));
+        if (b == null) {
+            // Nothing sent yet: the change goes out at the end of the server tick.
+            return 0;
+        }
+        long flags = b[FLAGS];
+        if (b[NANOS] - changeNanos < 0) {
+            // Only clicks that set nothing or their echoes before the change: the client held the old state.
+            return (flags & ~(CLICK_ONLY | CLICKED | SENT_AIR | SENT_SOLID)) == 0 ? 0 : -1;
+        }
+        if ((flags & ~(SENT_AIR | SENT_SOLID)) != 0 || (flags & SENT_AIR) != 0 && (flags & SENT_SOLID) != 0
+                || (flags & SENT_AIR) != 0 && world != 0
+                || (flags & SENT_SOLID) != 0 && b[SENT_STATE] != world) {
+            return -1;
+        }
+        return ackedSequence > b[SEQ] ? 1 : 0;
+    }
+
     synchronized int trackedBlocks() {
         return blocks.size();
     }

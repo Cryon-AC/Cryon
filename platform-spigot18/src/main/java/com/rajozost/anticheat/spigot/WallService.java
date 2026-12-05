@@ -12,6 +12,7 @@ import com.rajozost.anticheat.core.check.speed.SpeedChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
 import com.rajozost.anticheat.core.check.wall.ClickEffects;
+import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.check.interact.InteractChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import org.bukkit.Location;
@@ -443,9 +444,11 @@ final class WallService implements Listener {
                 : sessions.get(event.getPlayer().getUniqueId());
         if (placer != null) {
             // The placer's own client predicted this block itself (BlockSync.blockPlaced): PredictionA still knows it.
-            recent.markBy(placed, event.getPlayer().getUniqueId(), System.nanoTime());
+            int replaced = event.getBlockReplacedState().getTypeId();
+            recent.markBy(placed, event.getPlayer().getUniqueId(), System.nanoTime(),
+                    ClickEffects.airLike(replaced) ? 0 : -1);
             placer.blockSync().placeConfirmed(placed.getX(), placed.getY(), placed.getZ(),
-                    ClickEffects.airLike(event.getBlockReplacedState().getTypeId()));
+                    ClickEffects.airLike(replaced));
             return;
         }
         mark(placed);
@@ -457,9 +460,15 @@ final class WallService implements Listener {
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
+    @SuppressWarnings("deprecation") // 1.8 ids
     public void onBreak(BlockBreakEvent event) {
         // The breaker's own dig is tracked per client (BlockSync.blockDug): PredictionA still knows its two states.
-        recent.markBy(event.getBlock(), event.getPlayer().getUniqueId(), System.nanoTime());
+        // Other players know the block before the break (the event comes first).
+        Block block = event.getBlock();
+        int id = block.getTypeId();
+        int before = event.isCancelled() || id == 0 ? -1
+                : BlockShapes.dataMatters(id) ? id << 4 | (block.getData() & 0xF) : id << 4;
+        recent.markBy(block, event.getPlayer().getUniqueId(), System.nanoTime(), before);
     }
 
     /**
@@ -610,16 +619,22 @@ final class WallService implements Listener {
         private final ArrayDeque<Change> order = new ArrayDeque<>();
         /** Blocks whose last change was a player breaking or placing them: world -> block key -> that player. */
         private final Map<UUID, Map<Long, UUID>> breakers = new HashMap<>();
+        /**
+         * For a block one player changed once in the window, the other state a client may still hold: air under a
+         * placed block, the block before a break ({@code id << 4 | data}).
+         */
+        private final Map<UUID, Map<Long, Integer>> before = new HashMap<>();
 
         void mark(Block block, long now) {
-            mark(block, null, now);
+            mark(block, null, now, -1);
         }
 
-        void markBy(Block block, UUID breaker, long now) {
-            mark(block, breaker, now);
+        /** {@code prior}: the block's state before this change, -1 if not known. */
+        void markBy(Block block, UUID breaker, long now, int prior) {
+            mark(block, breaker, now, prior);
         }
 
-        private void mark(Block block, UUID breaker, long now) {
+        private void mark(Block block, UUID breaker, long now, int prior) {
             UUID world = block.getWorld().getUID();
             long key = key(block.getX(), block.getY(), block.getZ());
             Map<Long, Long> blocks = byWorld.get(world);
@@ -627,7 +642,21 @@ final class WallService implements Listener {
                 blocks = new HashMap<>();
                 byWorld.put(world, blocks);
             }
-            blocks.put(key, now);
+            Long last = blocks.put(key, now);
+            if (last != null && now - last < BlockSync.WINDOW_NANOS) {
+                // A second change in the window: the state between is not kept.
+                prior = -1;
+            }
+            Map<Long, Integer> was = before.get(world);
+            if (prior >= 0) {
+                if (was == null) {
+                    was = new HashMap<>();
+                    before.put(world, was);
+                }
+                was.put(key, prior);
+            } else if (was != null) {
+                was.remove(key);
+            }
             order.addLast(new Change(world, key, now));
             Map<Long, UUID> by = breakers.get(world);
             if (breaker != null) {
@@ -648,6 +677,18 @@ final class WallService implements Listener {
             }
             Map<Long, UUID> by = breakers.get(world.getUID());
             return by == null || !self.equals(by.get(key(x, y, z)));
+        }
+
+        /** The state a client may still hold instead of the world's ({@link #markBy}'s prior), -1 if not known. */
+        int prior(World world, int x, int y, int z) {
+            Map<Long, Integer> was = before.get(world.getUID());
+            Integer s = was == null ? null : was.get(key(x, y, z));
+            return s == null ? -1 : s;
+        }
+
+        /** When the block last changed (only for a block {@link #changed} now). */
+        long changedAt(World world, int x, int y, int z) {
+            return byWorld.get(world.getUID()).get(key(x, y, z));
         }
 
         boolean changed(World world, int x, int y, int z, long now) {
@@ -672,6 +713,10 @@ final class WallService implements Listener {
                     Map<Long, UUID> by = breakers.get(c.world);
                     if (by != null && by.remove(c.key) != null && by.isEmpty()) {
                         breakers.remove(c.world);
+                    }
+                    Map<Long, Integer> was = before.get(c.world);
+                    if (was != null && was.remove(c.key) != null && was.isEmpty()) {
+                        before.remove(c.world);
                     }
                     if (blocks.isEmpty()) {
                         byWorld.remove(c.world);

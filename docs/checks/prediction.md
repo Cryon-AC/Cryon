@@ -178,6 +178,15 @@ the packet arrives until the server's answer has been processed, whatever checks
   clicked were unknown for 3 seconds, so Scaffold/Tower with extra speed was not judged at all. `OwnPlacementTest`:
   legit towering at echo delay 0-12 ticks, 0 failures, over 300 of 400 ticks judged; a tower that jumps again from the
   air at each placement fails.
+
+  From 2026-12-05 also blocks another player placed or broke once in the last 3 seconds (`BlockPlaceEvent` over an
+  air-like block, `BlockBreakEvent` to air, neither cancelled): before, every such block was unknown for 3 seconds
+  for every player near it, so a BedWars or bridge fight was hardly judged. The event keeps the other state the
+  client may still hold (air under the placed block, the block before the break); `BlockSync.otherChange` gives the
+  block `OR_AIR` (whichever is not air) until the client has answered a transaction after the block change sent to it,
+  then the world's state. Unknown as before: a second change in the window, a change between two non-air states
+  (ice to water), a different state sent, a ghost, any own click, dig or placement on the block, explosions, pistons
+  and other block events.
 - A bucket used in the air: every block along the look ray within 5 blocks (both eye heights).
 - On the server: a right click on a block (`PlayerInteractEvent`, also cancelled) and bucket events mark the blocks
   for every player near them, because the door or water changes in the world at once while the block change packet

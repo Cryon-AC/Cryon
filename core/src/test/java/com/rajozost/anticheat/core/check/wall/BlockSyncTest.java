@@ -403,4 +403,40 @@ class BlockSyncTest {
         assertTrue(ClickEffects.airLike(0));
         assertFalse(ClickEffects.airLike(9));
     }
+
+    @Test
+    void anotherPlayersChangeIsEitherStateUntilTheClientHandledIt() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        long change = LATER;
+        // Not sent yet (the end of the server tick).
+        assertEquals(0, sync.otherChange(3, 64, 5, STONE, change, 7, LATER + 1));
+        sync.blockSent(3, 64, 5, STONE, 8, LATER + S / 50, 7);
+        assertEquals(0, sync.otherChange(3, 64, 5, STONE, change, 8, LATER + S / 10));
+        assertEquals(1, sync.otherChange(3, 64, 5, STONE, change, 9, LATER + S / 10));
+        // The world changed again without this client being sent it.
+        assertEquals(-1, sync.otherChange(3, 64, 5, 0, change, 9, LATER + S / 10));
+        // A break: air sent.
+        sync.blockSent(4, 64, 5, 0, 8, LATER + S / 50, 7);
+        assertEquals(1, sync.otherChange(4, 64, 5, 0, change, 9, LATER + S / 10));
+        assertEquals(-1, sync.otherChange(4, 64, 5, STONE, change, 9, LATER + S / 10));
+    }
+
+    @Test
+    void anotherPlayersChangeOnABlockThisClientTouchedIsUnknown() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        // Dug by this client before.
+        sync.blockDug(3, 64, 5, 7, LATER - S, 2);
+        assertEquals(-1, sync.otherChange(3, 64, 5, 0, LATER, 8, LATER + 1));
+        // Only an inert click before: the old state.
+        sync.blockClicked(4, 64, 5, 7, LATER - S, 2);
+        assertEquals(0, sync.otherChange(4, 64, 5, STONE, LATER, 8, LATER + 1));
+        // Clicked after the change.
+        sync.blockSent(5, 64, 5, STONE, 8, LATER + 1, 7);
+        sync.blockClicked(5, 64, 5, 8, LATER + 2, 7);
+        assertEquals(-1, sync.otherChange(5, 64, 5, STONE, LATER, 9, LATER + 3));
+        // Two different states sent.
+        sync.blockSent(6, 64, 5, STONE, 8, LATER + 1, 7);
+        sync.blockSent(6, 64, 5, 0, 8, LATER + 2, 7);
+        assertEquals(-1, sync.otherChange(6, 64, 5, 0, LATER, 9, LATER + 3));
+    }
 }

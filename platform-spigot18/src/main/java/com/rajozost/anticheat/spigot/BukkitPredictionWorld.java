@@ -248,11 +248,17 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
             // World.getCollidingBoundingBoxes: stone for a player inside the border.
             return walled ? 1 << 4 : UNKNOWN;
         }
-        if (recent.changedByOther(world, x, y, z, now, self)) {
-            return UNKNOWN;
-        }
         int id = world.getBlockTypeIdAt(x, y, z);
         int state = BlockShapes.dataMatters(id) ? id << 4 | (world.getBlockAt(x, y, z).getData() & 0xF) : id << 4;
+        if (recent.changedByOther(world, x, y, z, now, self)) {
+            // Another player placed or broke it once: the old state or the new one until the change is answered.
+            int prior = recent.prior(world, x, y, z);
+            if (prior < 0 || (prior == 0) == (state == 0)) {
+                return UNKNOWN;
+            }
+            int sent = sync.otherChange(x, y, z, state, recent.changedAt(world, x, y, z), acked, now);
+            return sent < 0 ? UNKNOWN : sent > 0 ? state : (state == 0 ? prior : state) | OR_AIR;
+        }
         // The world's state, air or both while only this player's digging changed it (BlockSync.clientState).
         int client = sync.clientState(x, y, z, state, this, acked, now, tickNanos);
         if (client != state) {
