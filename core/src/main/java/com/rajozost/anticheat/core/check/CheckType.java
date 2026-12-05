@@ -345,7 +345,11 @@ public enum CheckType {
     /** Aim smoothing: 5 yaw turns in a row are the same share of the angle left to the target, within a mouse step. */
     AIM_H("Aim", "H", "aim turned a fixed share of the angle left to the target (smoothing)"),
     PACKETORDER_A("PacketOrder", "A", "clicked an entity and a block, or two different things, in one tick"),
-    PACKETORDER_B("PacketOrder", "B", "dug a block without swinging its arm in that tick");
+    PACKETORDER_B("PacketOrder", "B", "dug a block without swinging its arm in that tick"),
+    /** A C08 block/use click while a sword block or bow draw from an earlier tick surely still goes on (AutoBlock). */
+    AUTOBLOCK_A("AutoBlock", "A", "blocked again without unblocking (C08 while still blocking)"),
+    /** A C07 release and a C08 block/use click in one tick, either order; runTick does only one of the two. */
+    AUTOBLOCK_B("AutoBlock", "B", "unblocked and blocked in the same tick");
 
     private final String family;
     private final String letter;

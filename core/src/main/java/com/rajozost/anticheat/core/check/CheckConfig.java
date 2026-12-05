@@ -254,6 +254,8 @@ public final class CheckConfig {
     public static final CheckSettings NUKER_A_SETTINGS = new CheckSettings(true, true, 3.5D, 0.05D, 0.0D);
     /** PacketOrderA/B: exact, a failure weighs 2 so the second within a few judged ticks is confirmed. */
     public static final CheckSettings PACKETORDER_SETTINGS = new CheckSettings(true, true, 3.5D, 0.05D, 0.0D);
+    /** AutoBlockA/B: exact, a failure weighs 2 so the second within a few judged clicks is confirmed. */
+    public static final CheckSettings AUTOBLOCK_SETTINGS = new CheckSettings(true, true, 3.5D, 0.05D, 0.0D);
     /** ChestStealerA: as AutoFishA, the third fast first click in a row is confirmed. */
     public static final CheckSettings CHESTSTEALER_A_SETTINGS = new CheckSettings(true, true, 2.5D, 1.0D, 0.0D);
     /** ChestStealerB: margin adds slots to the 4 that fail; a failure weighs 2, the second is confirmed. */
@@ -450,6 +452,9 @@ public final class CheckConfig {
             case PACKETORDER_A:
             case PACKETORDER_B:
                 return PACKETORDER_SETTINGS;
+            case AUTOBLOCK_A:
+            case AUTOBLOCK_B:
+                return AUTOBLOCK_SETTINGS;
             case CHESTSTEALER_A:
                 return CHESTSTEALER_A_SETTINGS;
             case CHESTSTEALER_B:

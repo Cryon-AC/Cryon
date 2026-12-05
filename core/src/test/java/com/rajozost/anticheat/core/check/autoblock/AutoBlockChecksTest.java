@@ -1,0 +1,154 @@
+package com.rajozost.anticheat.core.check.autoblock;
+
+import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.Violation;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** AutoBlockA/B on hand-written 1.8.9 block/unblock sequences and on aura AutoBlock modes. */
+class AutoBlockChecksTest {
+
+    private static final long MS = 1_000_000L;
+
+    private final PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
+    private final List<Violation> raised = new ArrayList<>();
+    private final AutoBlockChecks checks = new AutoBlockChecks(CheckConfig::defaults, raised::add);
+    private long t = 10 * MS;
+
+    AutoBlockChecksTest() {
+        ctx.addFlagListener(checks);
+        ctx.addItemUseListener(checks);
+        ctx.addPlaceListener(checks);
+        ctx.addTickListener(checks);
+        ctx.serverJoinGame(0, 1);
+        tick();
+    }
+
+    private void tick() {
+        ctx.clientFlying(t, true, 0.5, 64, 0.5, true, 0F, 30F, true);
+        t += 50 * MS;
+    }
+
+    private void attack(int id) {
+        ctx.clientSwing(t);
+        ctx.clientAttack(t, id);
+    }
+
+    private void block() {
+        ctx.traceItemUse(t, ConnectionEvents.USE_BLOCK);
+        ctx.clientBlockPlace(t, ConnectionEvents.PLACE_FACE_USE_ITEM);
+    }
+
+    private void release() {
+        ctx.clientDigging(t, ConnectionEvents.DIG_RELEASE_USE_ITEM);
+    }
+
+    private long count(CheckType type) {
+        return raised.stream().filter(v -> v.check == type).count();
+    }
+
+    @Test
+    void vanillaBlockHitsPass() {
+        for (int i = 0; i < 30; i++) {
+            // Blockhit: attack then block in one tick, hold the block, release in a tick of its own.
+            attack(7);
+            block();
+            tick();
+            tick();
+            tick();
+            release();
+            tick();
+            // Click a block with the sword: block click, then the use that starts the block, in one tick.
+            ctx.clientBlockPlace(t, 1);
+            ctx.placeTarget(t, 1, 63, 1, 8, 16, 8);
+            block();
+            tick();
+            release();
+            tick();
+            // Several buffered right clicks in one tick (rightClickMouse per press).
+            block();
+            block();
+            tick();
+            release();
+            tick();
+        }
+        assertTrue(raised.isEmpty(), raised.toString());
+        assertEquals(30 * 5, checks.judgedClicks());
+        assertEquals(30 * 3, checks.judgedTicks());
+    }
+
+    @Test
+    void reblockWhileBlockingFails() {
+        // Aura "packet" AutoBlock: re-sends the block after every hit without unblocking.
+        block();
+        tick();
+        for (int i = 0; i < 3; i++) {
+            tick();
+            block();
+            tick();
+        }
+        assertEquals(3, count(CheckType.AUTOBLOCK_A));
+        assertEquals(0, count(CheckType.AUTOBLOCK_B));
+        assertTrue(raised.get(0).detail.contains("sword block"), raised.get(0).detail);
+        assertTrue(raised.get(1).confirmed);
+        // A block click on a block while blocking fails too.
+        tick();
+        ctx.clientBlockPlace(t, 1);
+        tick();
+        assertEquals(4, count(CheckType.AUTOBLOCK_A));
+    }
+
+    @Test
+    void useEndedWithoutPacketPasses() {
+        block();
+        tick();
+        // Slot change ends the use on the client without a C07.
+        ctx.clientHeldItemChange(t, 1);
+        tick();
+        block();
+        tick();
+        // A window click may move the stack in hand.
+        ctx.clientWindowClick(t, 0, 36, 0, 0);
+        tick();
+        block();
+        tick();
+        // The server replaced the stack in hand (durability, SwordBlockFix): the client ends the use on its own.
+        ctx.serverSetSlot(t, 0, 36 + ctx.heldSlot());
+        tick();
+        block();
+        tick();
+        assertEquals(0, count(CheckType.AUTOBLOCK_A), raised.toString());
+    }
+
+    @Test
+    void releaseAndBlockInOneTickFail() {
+        block();
+        tick();
+        // Aura AutoBlock around its hit: unblock, attack, block in one tick (attack is KillAuraE's).
+        for (int i = 0; i < 2; i++) {
+            release();
+            attack(7);
+            block();
+            tick();
+        }
+        release();
+        tick();
+        // NoSlow "switch": block, then release before the flying.
+        block();
+        release();
+        tick();
+        assertEquals(3, count(CheckType.AUTOBLOCK_B));
+        assertTrue(raised.get(0).detail.contains("released its item (C07) and then"), raised.get(0).detail);
+        assertTrue(raised.get(2).detail.contains("and then released"), raised.get(2).detail);
+        assertEquals(0, count(CheckType.AUTOBLOCK_A));
+    }
+}

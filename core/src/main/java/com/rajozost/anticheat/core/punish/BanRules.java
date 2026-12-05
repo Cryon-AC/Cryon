@@ -192,6 +192,8 @@ public final class BanRules {
             case CRASHER_D:
             case PACKETORDER_A:
             case PACKETORDER_B:
+            case AUTOBLOCK_A:
+            case AUTOBLOCK_B:
                 return 0.0D;
             default:
                 return WEIGHT_STATISTICAL;

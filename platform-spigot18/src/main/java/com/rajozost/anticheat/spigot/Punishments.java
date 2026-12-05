@@ -114,6 +114,8 @@ public final class Punishments {
             case CRASHER_D:
             case PACKETORDER_A:
             case PACKETORDER_B:
+            case AUTOBLOCK_A:
+            case AUTOBLOCK_B:
                 return Kind.NONE;
             default:
                 return Kind.HITS;

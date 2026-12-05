@@ -207,6 +207,7 @@ public final class CheckMenu implements Listener {
                     new Tile("KeepSprint", Material.SUGAR, 0, null),
                     new Tile("WTap", Material.LEATHER_BOOTS, 0, null),
                     new Tile("BlockHit", Material.IRON_SWORD, 0, null),
+                    new Tile("AutoBlock", Material.WOOD_SWORD, 0, null),
                     new Tile("HitSelect", Material.WATCH, 0, null),
                     new Tile("KnockbackDelay", Material.STICK, 0, null),
                     new Tile("KnockbackDisplace", Material.FISHING_ROD, 0, null)),
@@ -1410,6 +1411,7 @@ public final class CheckMenu implements Listener {
         FAMILY_TEXT.put("BlockHit", "Blokerer gennem slag, mens egne pakker holdes tilbage, og slår så i samme burst.");
         FAMILY_TEXT.put("WTap", "Sprint-reset efter slag, der er for hurtige og ens til en hånd (WTap/SprintReset-moduler) og NoStop.");
         FAMILY_TEXT.put("Nuker", "Graver mange blokke på én gang (Nuker).");
+        FAMILY_TEXT.put("AutoBlock", "Blokerer/afblokerer i en rækkefølge en 1.8.9-klient ikke kan sende (AutoBlock i auraer, NoSlow-switch).");
         FAMILY_TEXT.put("PacketOrder", "Pakker et 1.8.9-tick ikke kan indeholde: to forskellige mål for sigtekornet, grav uden armsving.");
         FAMILY_TEXT.put("ChestStealer", "Tømmer kister hurtigere, end en hånd kan (ChestStealer).");
         FAMILY_TEXT.put("AutoPot", "Smider potions eller spiser suppe automatisk midt i en kamp (AutoPot/AutoSoup).");
@@ -1511,6 +1513,8 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.CLIENT_A, "Brandet (MC|Brand) indeholder et forbudt klientnavn.");
         CHECK_TEXT.put(CheckType.CLIENT_B, "Forge-modlisten har en forbudt mod.");
         CHECK_TEXT.put(CheckType.CLIENT_C, "Registrerede eller brugte en forbudt plugin-kanal.");
+        CHECK_TEXT.put(CheckType.AUTOBLOCK_A, "Sendte en ny blokering (C08) mens sværd-blokken fra et tidligere tick stadig kørte, uden at slippe (vanilla højreklikker aldrig under brug). Pakke-/fake-AutoBlock.");
+        CHECK_TEXT.put(CheckType.AUTOBLOCK_B, "Slap (C07) og blokerede (C08) i samme tick (vanilla gør kun det ene pr. tick). AutoBlock omkring slaget, NoSlow-switch.");
         CHECK_TEXT.put(CheckType.PACKETORDER_A, "Slog/højreklikkede en entity og en blok, eller to forskellige ting, i samme tick (vanilla: ét sigtekorn-mål pr. tick). Aura + Scaffold/Nuker, multi-aura.");
         CHECK_TEXT.put(CheckType.PACKETORDER_B, "Gravede (START/FINISH) uden armsving i samme tick (vanilla svinger altid). Pakke-Nuker, FastBreak, GhostHand.");
         CHECK_TEXT.put(CheckType.NUKER_A, "Gravede to eller flere forskellige blokke i ét tick (vanilla: én).");
