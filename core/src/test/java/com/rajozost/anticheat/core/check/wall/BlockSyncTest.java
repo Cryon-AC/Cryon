@@ -439,4 +439,43 @@ class BlockSyncTest {
         sync.blockSent(6, 64, 5, 0, 8, LATER + 2, 7);
         assertEquals(-1, sync.otherChange(6, 64, 5, 0, LATER, 9, LATER + 3));
     }
+
+    @Test
+    void aPistonIsBeforeMovingThenDoneThreeTicksAfterTheClientCertainlyHadIt() {
+        assertEquals(BlockSync.PISTON_NONE, sync.pistonPhase(1, 64, 1, 5));
+        sync.pistonSent(1, 64, 1, 7);
+        sync.clientTick();
+        assertEquals(BlockSync.PISTON_BEFORE, sync.pistonPhase(1, 64, 1, 6));
+        sync.clientTick();
+        assertEquals(BlockSync.PISTON_MOVING, sync.pistonPhase(1, 64, 1, 7));
+        sync.clientTick();
+        assertEquals(BlockSync.PISTON_MOVING, sync.pistonPhase(1, 64, 1, 8));
+        sync.clientTick();
+        assertEquals(BlockSync.PISTON_MOVING, sync.pistonPhase(1, 64, 1, 9));
+        sync.clientTick();
+        assertEquals(BlockSync.PISTON_MOVING, sync.pistonPhase(1, 64, 1, 10));
+        sync.clientTick();
+        assertEquals(BlockSync.PISTON_DONE, sync.pistonPhase(1, 64, 1, 11));
+        // The newest move of that piston counts.
+        sync.pistonSent(1, 64, 1, 12);
+        assertEquals(BlockSync.PISTON_BEFORE, sync.pistonPhase(1, 64, 1, 11));
+        sync.clear();
+        assertEquals(BlockSync.PISTON_NONE, sync.pistonPhase(1, 64, 1, 11));
+    }
+
+    @Test
+    void aMovedCellIsSettledUnlessAMovingBlockWasSentAndNotYetReplaced() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        assertTrue(sync.pistonSettled(3, 64, 5, STONE, 8));
+        sync.blockSent(3, 64, 5, 0, 7, LATER, 2);
+        assertTrue(sync.pistonSettled(3, 64, 5, STONE, 8));
+        sync.blockSent(4, 64, 5, 36 << 4 | 5, 7, LATER, 2);
+        assertFalse(sync.pistonSettled(4, 64, 5, STONE, 8));
+        sync.blockSent(4, 64, 5, STONE, 9, LATER + S / 10, 2);
+        assertFalse(sync.pistonSettled(4, 64, 5, STONE, 9));
+        assertTrue(sync.pistonSettled(4, 64, 5, STONE, 10));
+        // An own click there.
+        sync.blockClicked(5, 64, 5, 7, LATER, 2);
+        assertFalse(sync.pistonSettled(5, 64, 5, STONE, 8));
+    }
 }

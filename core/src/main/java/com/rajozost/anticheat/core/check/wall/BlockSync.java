@@ -57,6 +57,30 @@ public final class BlockSync {
     private long[] draining = new long[64];
     private int queued;
     private boolean queueOverflowed;
+    // Pistons this client was told to move (S24), newest last in a ring: position key, sequence sent before it, the
+    // client tick from which it certainly had it (Long.MIN_VALUE until a tick answered past the sequence).
+    private static final int PISTONS = 32;
+    private final long[] pistonPos = new long[PISTONS];
+    private final long[] pistonSeq = new long[PISTONS];
+    private final long[] pistonHad = new long[PISTONS];
+    private int pistonCount;
+    private int pistonNext;
+    private long clientTicks;
+    /** {@link #pistonPhase}: no {@code S24} for that piston was sent to this client. */
+    public static final int PISTON_NONE = -1;
+    /** {@link #pistonPhase}: the client has certainly not handled the {@code S24} yet: it holds the old blocks. */
+    public static final int PISTON_BEFORE = 0;
+    /** {@link #pistonPhase}: the client may be moving the blocks (BlockPistonMoving, pushes). */
+    public static final int PISTON_MOVING = 1;
+    /** {@link #pistonPhase}: the client's TileEntityPiston has certainly placed the moved blocks. */
+    public static final int PISTON_DONE = 2;
+    /**
+     * Client ticks from the one that had the {@code S24} to the first that sees the placed blocks: TileEntityPiston
+     * updates after the player at the end of each tick (progress 0.5, 1, then places the block), so the third tick
+     * after the one that handled it moves among the final blocks.
+     */
+    public static final int PISTON_TICKS = 3;
+
     // Main thread only: block key -> state sent that the world did not hold at the reconcile.
     private final Map<Long, Integer> ghosts = new HashMap<>();
     private volatile boolean ghostsLost;
@@ -68,6 +92,7 @@ public final class BlockSync {
     private static final int FIRST_DIG = 3;
     private static final int SENT_STATE = 4;
     private static final int LAST_CLICK = 5;
+    private static final int LAST_STATE = 6;
     /** Every change since the block was last settled is the client's own digging or the server's answer to it. */
     private static final long DIG_ONLY = 1;
     /** Air was sent for the block (the server let the dig through, or an explosion removed it). */
@@ -95,6 +120,8 @@ public final class BlockSync {
     private static final long PLACED = 256;
     /** ... over a block the client moves through as air ({@link ClickEffects#airLike}). */
     private static final long PRIOR_AIR = 512;
+    /** A moving piston block (id 36) was sent: without the client's own TileEntityPiston it has no box. */
+    private static final long SENT_MOVING = 1024;
 
     /** A full chunk (ground-up with sections) was written: the client replaces whatever it had there. */
     public synchronized void chunkLoaded(int chunkX, int chunkZ, long sequence, long nanos) {
@@ -130,6 +157,10 @@ public final class BlockSync {
     public synchronized void blockSent(int x, int y, int z, int state, long sequence, long nanos, long ackedNow) {
         enqueue(EVENT_BLOCK << 32 | (state & 0xFFFFFFFFL), blockKey(x, y, z));
         long[] b = mark(x, y, z, sequence, nanos, ackedNow);
+        b[LAST_STATE] = state;
+        if (state >>> 4 == 36) {
+            b[FLAGS] |= SENT_MOVING;
+        }
         if ((b[FLAGS] & (CLICK_ONLY | PLACE_ONLY)) != 0 && nanos - b[LAST_CLICK] > ECHO_NANOS) {
             b[FLAGS] &= ~(CLICK_ONLY | PLACE_ONLY);
         }
@@ -244,7 +275,7 @@ public final class BlockSync {
         long key = blockKey(x, y, z);
         long[] b = blocks.get(key);
         if (b == null) {
-            b = new long[]{sequence, nanos, 0, 0, 0, 0};
+            b = new long[]{sequence, nanos, 0, 0, 0, 0, 0};
             blocks.put(key, b);
         } else if (settled(b, ackedNow, nanos)) {
             b[SEQ] = sequence;
@@ -271,8 +302,76 @@ public final class BlockSync {
         return b[SEQ] < acked && now - b[NANOS] >= WINDOW_NANOS;
     }
 
+    /**
+     * A block action for the piston at {@code x, y, z} ({@code S24}, extend or retract) was written after transaction
+     * {@code sequence}: the client moves the blocks itself when it handles it (BlockPistonBase.onBlockEventReceived).
+     */
+    public synchronized void pistonSent(int x, int y, int z, long sequence) {
+        pistonPos[pistonNext] = blockKey(x, y, z);
+        pistonSeq[pistonNext] = sequence;
+        pistonHad[pistonNext] = Long.MIN_VALUE;
+        pistonNext = (pistonNext + 1) % PISTONS;
+        if (pistonCount < PISTONS) {
+            pistonCount++;
+        }
+    }
+
+    /** A client tick is about to be predicted (once per tick, before its {@link #pistonPhase} calls). */
+    public synchronized void clientTick() {
+        clientTicks++;
+    }
+
+    /**
+     * Where the client is with the newest {@code S24} for the piston at {@code x, y, z} in the tick that had answered
+     * {@code ackedSequence}: {@link #PISTON_NONE}, {@link #PISTON_BEFORE}, {@link #PISTON_MOVING} or
+     * {@link #PISTON_DONE} ({@link #PISTON_TICKS} ticks after the first tick that answered past it).
+     */
+    public synchronized int pistonPhase(int x, int y, int z, long ackedSequence) {
+        long key = blockKey(x, y, z);
+        for (int k = 1; k <= pistonCount; k++) {
+            int i = (pistonNext - k + PISTONS) % PISTONS;
+            if (pistonPos[i] != key) {
+                continue;
+            }
+            if (ackedSequence < pistonSeq[i]) {
+                return PISTON_BEFORE;
+            }
+            if (ackedSequence == pistonSeq[i]) {
+                return PISTON_MOVING;
+            }
+            if (pistonHad[i] == Long.MIN_VALUE) {
+                pistonHad[i] = clientTicks;
+            }
+            return clientTicks - pistonHad[i] >= PISTON_TICKS ? PISTON_DONE : PISTON_MOVING;
+        }
+        return PISTON_NONE;
+    }
+
+    /**
+     * For a cell a piston moved and the client has finished moving ({@link #PISTON_DONE}): true if it holds
+     * {@code world}, as far as the block changes sent for it tell. The server's own changes during the move are sent
+     * as echoes; only a moving block (id 36) handled after the client placed the block would leave it a box-less
+     * moving block, so one sent must be followed by the final state, handled. False also after this client's own
+     * clicks, digs or placements there, and for a ghost.
+     */
+    public synchronized boolean pistonSettled(int x, int y, int z, int world, long ackedSequence) {
+        if (ghost(x, y, z)) {
+            return false;
+        }
+        long[] b = blocks.get(blockKey(x, y, z));
+        if (b == null) {
+            return true;
+        }
+        long flags = b[FLAGS];
+        if ((flags & ~(SENT_AIR | SENT_SOLID | SENT_MIXED | SENT_MOVING)) != 0) {
+            return false;
+        }
+        return (flags & SENT_MOVING) == 0 || ackedSequence > b[SEQ] && b[LAST_STATE] == world;
+    }
+
     /** The client created a new world (join, respawn, world change): it has no chunks until they are sent again. */
     public synchronized void clear() {
+        pistonCount = 0;
         chunks.clear();
         blocks.clear();
         overflowed = false;

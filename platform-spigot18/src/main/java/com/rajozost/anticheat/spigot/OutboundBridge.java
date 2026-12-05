@@ -12,6 +12,7 @@ import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.util.Vector3i;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerAttachEntity;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerBlockAction;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerBlockChange;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerCamera;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerChangeGameState;
@@ -142,6 +143,17 @@ final class OutboundBridge implements PacketListener {
                 WrapperPlayServerBlockChange change = new WrapperPlayServerBlockChange(event);
                 Vector3i p = change.getBlockPosition();
                 blockSent(session, p.getX(), p.getY(), p.getZ(), change.getBlockId(), now);
+            }
+        } else if (type == PacketType.Play.Server.BLOCK_ACTION) {
+            if (session.wallChecks() != null) {
+                WrapperPlayServerBlockAction action = new WrapperPlayServerBlockAction(event);
+                int id = action.getBlockTypeId();
+                if (id == 29 || id == 33) {
+                    // A piston moves: the client moves the blocks itself when it handles this (PredictionA).
+                    Vector3i p = action.getBlockPosition();
+                    session.blockSync().pistonSent(p.getX(), p.getY(), p.getZ(),
+                            session.context().latency().sentSequence());
+                }
             }
         } else if (type == PacketType.Play.Server.MULTI_BLOCK_CHANGE) {
             if (session.wallChecks() != null) {

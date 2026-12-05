@@ -74,8 +74,11 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
     /** More than {@link #MAX_OBSTACLES} near: every box counts as crowded. */
     private boolean obstacleOverflow;
 
-    BukkitPredictionWorld(WallService.RecentChanges recent) {
+    private final PistonCells pistons;
+
+    BukkitPredictionWorld(WallService.RecentChanges recent, PistonCells pistons) {
         this.recent = recent;
+        this.pistons = pistons;
     }
 
     void use(Player player, BlockSync sync, long now, long flightNanos) {
@@ -114,6 +117,9 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
 
     @Override
     public void at(long ackedSequence, long tickNanos) {
+        if (tickNanos != this.tickNanos) {
+            sync.clientTick();
+        }
         if (ackedSequence != acked || (timeDependent && tickNanos != this.tickNanos)) {
             acked = ackedSequence;
             generation++;
@@ -250,7 +256,13 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
         }
         int id = world.getBlockTypeIdAt(x, y, z);
         int state = BlockShapes.dataMatters(id) ? id << 4 | (world.getBlockAt(x, y, z).getData() & 0xF) : id << 4;
-        if (recent.changedByOther(world, x, y, z, now, self)) {
+        if (recent.changedByOther(world, x, y, z, now, self) && recent.pistonOnly(world, x, y, z)) {
+            long piston = pistons.piston(world, x, y, z);
+            if (piston != Long.MIN_VALUE) {
+                return pistonCell(x, y, z, state, piston);
+            }
+            // Next to a piston's move but not changed by it: the world's state.
+        } else if (recent.changedByOther(world, x, y, z, now, self)) {
             // Another player placed or broke it once: the old state or the new one until the change is answered.
             int prior = recent.prior(world, x, y, z);
             if (prior < 0 || (prior == 0) == (state == 0)) {
@@ -265,6 +277,29 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
             timeDependent = true;
         }
         return client < 0 ? UNKNOWN : client;
+    }
+
+    /**
+     * A cell only a piston changed in the window: the state before the move while the client has certainly not
+     * handled the piston's {@code S24}, the world's once its TileEntityPiston has certainly placed the blocks (and the
+     * server's has too), unknown while it may be moving them (the moving block's box and the pushes depend on the
+     * tick it handled it in) or if this client was not sent the move.
+     */
+    private int pistonCell(int x, int y, int z, int state, long piston) {
+        if (piston < 0) {
+            return UNKNOWN;
+        }
+        int phase = sync.pistonPhase(PistonCells.keyX(piston), PistonCells.keyY(piston), PistonCells.keyZ(piston),
+                acked);
+        if (phase == BlockSync.PISTON_BEFORE) {
+            return pistons.before(world, x, y, z);
+        }
+        if (phase == BlockSync.PISTON_DONE && state >>> 4 != 36 && sync.pistonSettled(x, y, z, state, acked)) {
+            return state;
+        }
+        // Moving: decided again next tick even with the same answered transaction.
+        timeDependent = true;
+        return UNKNOWN;
     }
 
     /** {@link BlockHardness#mayBreakAtStart} with the player's Haste (read once per drain, only for a dug block). */

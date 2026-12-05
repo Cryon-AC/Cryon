@@ -230,7 +230,8 @@ VelocityD, SprintA/B og GroundSpoofA/B springer stadig over, mens flyvning er ti
 Creative, spectator, riding, dead, a pending teleport (the answer restarts the
 prediction at the teleport position with zero motion), a boat or minecart whose box may be where the move went (their collision boxes; from 2026-12-04 the box swept from the last sent position to this one, against each entity's box grown by 1 block plus 10 ticks of its speed for the client's interpolation; before, any within 4 blocks),
 two velocities in one tick, an effect that changed within 3 ticks or is in flight, a block that is not loaded or not
-settled on the client (`BlockSync`, recent block events), unknown block ids and moving pistons.
+settled on the client (`BlockSync`, recent block events), unknown block ids and a piston's moving blocks while
+the client may be moving them (3 ticks after it handled the `S24`, see below).
 
 **The world border is a wall** (2026-11-21). `World.getCollidingBoundingBoxes` gives every block outside the border
 a stone box for an entity inside it (`isInsideBorder`, one block of hysteresis), so the client walks into the border
@@ -238,6 +239,24 @@ as into a wall; the model walked through it and PredictionA failed at the edge o
 border are stone while the player is inside a border that has not been resized for 3 s and was not outside it in the
 last 10 s; otherwise unknown. The open-air tests of Velocity, Fly and Speed (`BukkitMotionView`) count cells outside
 the border as not clear.
+
+**Pistons are followed through their `S24`** (2026-12-05). Before, every cell a piston move touched (base, head,
+moved blocks, their neighbours) was unknown for 3 seconds. Now `BlockPistonExtendEvent`/`BlockPistonRetractEvent`
+(before `doMove`) keep each changed cell with its state before the move (`PistonCells`: base, head, each moved block's
+source and destination; a block the move destroys sits in one of those), and the bridge records the `S24` each
+client is sent (`BlockSync.pistonSent`, the sequence before it). Per tick (`BlockSync.pistonPhase`):
+
+- transaction before the `S24` not answered past: the client has not moved anything, the cells are their old states;
+- from then until `PISTON_TICKS` (3) client ticks after the first tick that answered past it: unknown (the moving
+  block's box is `TileEntityPiston.lastProgress`-dependent and the pushes come after the player's move at progress
+  0.5, 1 and the placing, so which tick handled the `S24` decides them);
+- after that: the world's state, once the server's own move is done too (no id 36) and no moving block was sent to the
+  client that it may have handled after placing the block itself (`BlockSync.pistonSettled`).
+
+A cell two moves changed in the window, any other block event on it, or a client that was not sent the `S24` (out of
+range) keeps the old 3-second rule. The pushes themselves (0.5625, 0.5625, 0.25 blocks along the facing, only to a
+player overlapping the destination) stay unjudged: the pushed player always overlaps a moving cell in those ticks, and
+the motion is learned again after (below). The wall checks keep all piston cells unsettled for 3 seconds.
 
 **After an uncertain tick the motion is learned again** (2026-11-21). A piston moves the player between its ticks
 (`TileEntityPiston.updatePushedObjects` calls `moveEntity`, the motion stays). The pushed tick touches the piston's

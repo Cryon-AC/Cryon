@@ -78,9 +78,10 @@ final class WallService implements Listener {
     private final SessionRegistry sessions;
     private final PlayerObstacles obstacles;
     private final RecentChanges recent = new RecentChanges();
+    private final PistonCells pistonCells = new PistonCells();
     private final BukkitBlockView view = new BukkitBlockView(recent);
     private final BukkitMotionView motionView = new BukkitMotionView(recent);
-    private final BukkitPredictionWorld predictionWorld = new BukkitPredictionWorld(recent);
+    private final BukkitPredictionWorld predictionWorld = new BukkitPredictionWorld(recent, pistonCells);
     private final WorldStates worldStates = new WorldStates();
     private final BooleanSupplier validateHits;
     private BukkitTask task;
@@ -169,6 +170,7 @@ final class WallService implements Listener {
         long now = System.nanoTime();
         ConcurrentHashMap<Class<?>, LongAdder[]> perf = Perf.detail();
         recent.prune(now);
+        pistonCells.prune(now);
         obstacles.scan(plugin.getServer().getOnlinePlayers(), now);
         for (Session session : sessions.all()) {
             UUID who = session.user().getUUID();
@@ -513,12 +515,13 @@ final class WallService implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPistonExtend(BlockPistonExtendEvent event) {
-        piston(event.getBlock(), event.getBlocks(), event.getDirection());
+        piston(event.getBlock(), event.getBlocks(), event.getDirection(), true, event.isSticky(), event.isCancelled());
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPistonRetract(BlockPistonRetractEvent event) {
-        piston(event.getBlock(), event.getBlocks(), event.getDirection());
+        piston(event.getBlock(), event.getBlocks(), event.getDirection(), false, event.isSticky(),
+                event.isCancelled());
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -577,19 +580,67 @@ final class WallService implements Listener {
         }
     }
 
-    private void piston(Block piston, List<Block> moved, BlockFace direction) {
+    /**
+     * The event comes before the blocks move (BlockPistonBase.doMove; a sticky retract has already set the base to a
+     * moving block and cleared the head). Every cell the move changes is kept with the state it had
+     * ({@link PistonCells}); PredictionA follows each client through the move by its {@code S24}. The wall checks
+     * keep the cells unsettled for the whole window ({@link RecentChanges#markPiston}).
+     */
+    @SuppressWarnings("deprecation") // 1.8 ids
+    private void piston(Block piston, List<Block> moved, BlockFace direction, boolean extending, boolean sticky,
+            boolean cancelled) {
         long now = System.nanoTime();
-        recent.mark(piston, now);
-        // The head (extending) or the block pulled back into it (sticky retract), both sides of every moved block and the
-        // cell beyond it.
-        recent.mark(piston.getRelative(direction), now);
-        recent.mark(piston.getRelative(direction, 2), now);
+        int facing = facingMeta(direction);
+        Block head = piston.getRelative(direction);
+        if (!cancelled && facing >= 0) {
+            int base = (sticky ? 29 : 33) << 4 | facing;
+            long key = PistonCells.key(piston.getX(), piston.getY(), piston.getZ());
+            pistonCells.begin(piston.getWorld(), key, now);
+            pistonCells.cell(piston, extending ? state(piston) : base | 8);
+            pistonCells.cell(head, extending ? state(head) : 34 << 4 | facing | (sticky ? 8 : 0));
+            BlockFace to = extending ? direction : direction.getOppositeFace();
+            for (Block block : moved) {
+                pistonCells.cell(block, state(block));
+                Block dest = block.getRelative(to);
+                pistonCells.cell(dest, state(dest));
+            }
+        }
+        // The wall checks: the base, the head, every moved block, both its neighbours along the move and the cell a
+        // player in front of it ends up in.
+        recent.markPiston(piston, now);
+        recent.markPiston(head, now);
+        recent.markPiston(piston.getRelative(direction, 2), now);
         for (Block block : moved) {
-            recent.mark(block, now);
-            recent.mark(block.getRelative(direction), now);
-            // Where a player in front of it ends up (TileEntityPiston moves it a whole block).
-            recent.mark(block.getRelative(direction, 2), now);
-            recent.mark(block.getRelative(direction.getOppositeFace()), now);
+            recent.markPiston(block, now);
+            recent.markPiston(block.getRelative(direction), now);
+            recent.markPiston(block.getRelative(direction, 2), now);
+            recent.markPiston(block.getRelative(direction.getOppositeFace()), now);
+        }
+    }
+
+    @SuppressWarnings("deprecation") // 1.8 ids
+    private static int state(Block block) {
+        int id = block.getTypeId();
+        return BlockShapes.dataMatters(id) ? id << 4 | (block.getData() & 0xF) : id << 4;
+    }
+
+    /** {@code EnumFacing} index as the piston's metadata holds it, -1 for a face a piston cannot have. */
+    private static int facingMeta(BlockFace face) {
+        switch (face) {
+            case DOWN:
+                return 0;
+            case UP:
+                return 1;
+            case NORTH:
+                return 2;
+            case SOUTH:
+                return 3;
+            case WEST:
+                return 4;
+            case EAST:
+                return 5;
+            default:
+                return -1;
         }
     }
 
@@ -625,8 +676,41 @@ final class WallService implements Listener {
          */
         private final Map<UUID, Map<Long, Integer>> before = new HashMap<>();
 
+        /**
+         * Blocks whose every change in the window was a piston's ({@link #markPiston}): world -> block keys. PredictionA
+         * follows those through the piston's {@code S24} ({@link PistonCells}).
+         */
+        private final Map<UUID, Map<Long, Boolean>> pistonOnly = new HashMap<>();
+
         void mark(Block block, long now) {
             mark(block, null, now, -1);
+        }
+
+        void markPiston(Block block, long now) {
+            UUID world = block.getWorld().getUID();
+            long key = key(block.getX(), block.getY(), block.getZ());
+            Map<Long, Long> blocks = byWorld.get(world);
+            Long last = blocks == null ? null : blocks.get(key);
+            boolean onlyPistons = last == null || now - last >= BlockSync.WINDOW_NANOS || pistonOnly(world, key);
+            mark(block, null, now, -1);
+            if (onlyPistons) {
+                Map<Long, Boolean> keys = pistonOnly.get(world);
+                if (keys == null) {
+                    keys = new HashMap<>();
+                    pistonOnly.put(world, keys);
+                }
+                keys.put(key, Boolean.TRUE);
+            }
+        }
+
+        private boolean pistonOnly(UUID world, long key) {
+            Map<Long, Boolean> keys = pistonOnly.get(world);
+            return keys != null && keys.containsKey(key);
+        }
+
+        /** True if every change of the block in the window was a piston's. */
+        boolean pistonOnly(World world, int x, int y, int z) {
+            return !pistonOnly.isEmpty() && pistonOnly(world.getUID(), key(x, y, z));
         }
 
         /** {@code prior}: the block's state before this change, -1 if not known. */
@@ -643,6 +727,10 @@ final class WallService implements Listener {
                 byWorld.put(world, blocks);
             }
             Long last = blocks.put(key, now);
+            Map<Long, Boolean> pistonKeys = pistonOnly.get(world);
+            if (pistonKeys != null && pistonKeys.remove(key) != null && pistonKeys.isEmpty()) {
+                pistonOnly.remove(world);
+            }
             if (last != null && now - last < BlockSync.WINDOW_NANOS) {
                 // A second change in the window: the state between is not kept.
                 prior = -1;
@@ -717,6 +805,10 @@ final class WallService implements Listener {
                     Map<Long, Integer> was = before.get(c.world);
                     if (was != null && was.remove(c.key) != null && was.isEmpty()) {
                         before.remove(c.world);
+                    }
+                    Map<Long, Boolean> keys = pistonOnly.get(c.world);
+                    if (keys != null && keys.remove(c.key) != null && keys.isEmpty()) {
+                        pistonOnly.remove(c.world);
                     }
                     if (blocks.isEmpty()) {
                         byWorld.remove(c.world);
