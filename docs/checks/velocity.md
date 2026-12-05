@@ -72,7 +72,7 @@ knocked into a wall, along a wall, under a ceiling, in water, on stairs.
 
 - **When**: a tick PredictionA fails with the state fully known (three exact positions in a row, tolerance 1e-5), in
   which an `S12` for the player may have arrived (or certainly had), or up to 10 ticks after one the client took in
-  full. Explosions (`S27`) are left out.
+  full. Explosions (`S27`) count too since 2026-12-05 (see below).
 - **How**: the tick is run again with every key, jump and sprint-hit count, but with only a share of the knockback:
   `motion = share x velocity`, the horizontal share h and the vertical share v apart (Vape/Drip "horizontal 0 %,
   vertical 100 %" and the like), or, once the velocity was certainly applied, the packet dropped altogether (the
@@ -86,6 +86,18 @@ knocked into a wall, along a wall, under a ceiling, in water, on stairs.
   the engine with a motion the client does not have.
 - Shares are 0..1 (more knockback than sent, or a reversed one, is PredictionA's). A cut after the velocity tick by
   exactly 0.6 or 0.36 is taken for a sprinting hit the server counted in another tick, not a knockback cut.
+
+**Explosions (2026-12-05).** `S27` (TNT, fireballs, creepers, end crystals) adds its push to the motion
+(`NetHandlerPlayClient.handleExplosion`) instead of setting it, and PredictionA already judged such ticks exactly.
+VelocityD left them out, so an anti-knockback that drops or scales explosion packets (Bedwars fireball/TNT jumps)
+only showed up as PredictionA misses. Now the same share search runs with `motion = motion before + share x push`
+(still linear in the share), and the packet dropped altogether once it was certainly applied. The alert says
+"explosion push". Only the explosion tick itself: the ticks after an explosion are not traced back to it (the motion
+before it is not the push's). Measured (`MovementPredictorTest`, 10 seeds x 3000 ticks, 464 explosions per cheat):
+explosion dropped 0 -> 229 found (share 0), 50 % horizontal 0 -> 228 found (share 0.500); a legit client taking every
+push in full, 20 seeds: 0 PredictionA failures, 0 shares (`legitExplosionsAreNeverAShare`). All traces with blocks in
+`/mnt/project-files/traces`: VelocityD only on the velocity cheat tests (`test3`, `test5`, `test8.1`, `test8.2`,
+`test10`), 0 on legit.
 
 Reported share = min(h, v). A failure adds `1 + missing share`, a velocity taken in full in a strict tick takes `decay`
 off; threshold 2.5, decay 0.05, margin 0.0 (missing share accepted). Alerts only (`NO_BAN`, mitigation none).

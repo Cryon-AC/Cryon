@@ -102,6 +102,12 @@ class MovementPredictorTest {
         KB_FLAT,
         /** Keeps the knockback's first ticks, then cuts the horizontal motion in the air (Vape Ticks). */
         KB_LATE,
+        /** Legit, but every knockback is an explosion (S27, added to the motion: TNT, fireballs). */
+        EXPLOSION,
+        /** Anti-knockback that drops explosion packets. */
+        EXPLO_IGNORE,
+        /** Anti-knockback that keeps 50 % of an explosion's horizontal push, 100 % vertical. */
+        EXPLO_HALF,
         /** OmniSprint: sprints whatever keys are down (sideways and backwards too), reported sprinting. */
         OMNI_SPRINT,
         /** Keeps sprinting into walls (1.8.9 stops the sprint after any move a wall clipped). */
@@ -173,6 +179,7 @@ class MovementPredictorTest {
         int velocityState = 0; // 0 none, 1 sent (maybe), 2 applied
         int velocityDelay = 0;
         boolean forceNext = false;
+        boolean explosions = cheat == Cheat.EXPLOSION || cheat == Cheat.EXPLO_IGNORE || cheat == Cheat.EXPLO_HALF;
         int lateCut = -1;
         boolean spoofedThisFall = false;
         Outcome out = new Outcome();
@@ -227,6 +234,7 @@ class MovementPredictorTest {
                 }
                 // The server cannot tell the exact tick: either before this tick or forced once acked past it.
                 t.velocity = velocityDelay < 0 ? 2 : 1;
+                t.velocityAdds = explosions;
                 t.velX = vx;
                 t.velY = vy;
                 t.velZ = vz;
@@ -235,22 +243,30 @@ class MovementPredictorTest {
                 // The transaction after the dropped packet came back: certainly applied, for the server.
                 forceNext = false;
                 t.velocity = 2;
+                t.velocityAdds = explosions;
                 t.velX = vx;
                 t.velY = vy;
                 t.velZ = vz;
             }
             if (applyNow) {
                 out.knockbacks++;
-                double h = cheat == Cheat.KB_SCALE ? 0.5 : cheat == Cheat.KB_FLAT ? 0.8 : 1.0;
+                double h = cheat == Cheat.KB_SCALE || cheat == Cheat.EXPLO_HALF ? 0.5 : cheat == Cheat.KB_FLAT ? 0.8
+                        : 1.0;
                 double v = cheat == Cheat.KB_FLAT ? 0.0 : 1.0;
-                if (cheat == Cheat.KB_IGNORE) {
+                if (cheat == Cheat.KB_IGNORE || cheat == Cheat.EXPLO_IGNORE) {
                     forceNext = true;
+                } else if (explosions) {
+                    // NetHandlerPlayClient.handleExplosion adds the push to the motion.
+                    client.motionX += vx * h;
+                    client.motionY += vy * v;
+                    client.motionZ += vz * h;
                 } else {
                     client.motionX = vx * h;
                     client.motionY = vy * v;
                     client.motionZ = vz * h;
                 }
                 t.velocity = 1;
+                t.velocityAdds = explosions;
                 lateCut = cheat == Cheat.KB_LATE ? 3 : -1;
             } else if (lateCut > 0 && --lateCut == 0) {
                 if (!client.onGround) {
@@ -462,6 +478,19 @@ class MovementPredictorTest {
             out.sims = predictor.simulations();
         }
         return out;
+    }
+
+    /** Explosions (S27) add to the motion: a legit client taking every push in full is never judged a share. */
+    @Test
+    void legitExplosionsAreNeverAShare() {
+        long knockbacks = 0;
+        for (long seed = 1; seed <= 20; seed++) {
+            Outcome o = run(seed, 3000, Cheat.EXPLOSION);
+            assertEquals(0, o.failed, "seed " + seed);
+            assertEquals(0, o.knockbackFound, "explosion seed " + seed);
+            knockbacks += o.knockbacks;
+        }
+        assertTrue(knockbacks > 500, "explosions " + knockbacks);
     }
 
     @Test
@@ -677,7 +706,8 @@ class MovementPredictorTest {
     void knockbackShareIsFound() {
         StringBuilder results = new StringBuilder();
         boolean ok = true;
-        for (Cheat c : new Cheat[] {Cheat.KB_IGNORE, Cheat.KB_SCALE, Cheat.KB_FLAT, Cheat.KB_LATE}) {
+        for (Cheat c : new Cheat[] {Cheat.KB_IGNORE, Cheat.KB_SCALE, Cheat.KB_FLAT, Cheat.KB_LATE, Cheat.EXPLO_IGNORE,
+                Cheat.EXPLO_HALF}) {
             long knockbacks = 0;
             long found = 0;
             double min = 1.0;

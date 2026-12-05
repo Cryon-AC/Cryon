@@ -1121,10 +1121,11 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         if (confirmed) {
             kbViolations++;
         }
+        String what = p.knockbackExplosion() ? "explosion push" : "knockback";
         String detail = p.knockbackIgnored()
-                ? String.format("ignored the knockback (off %.4f with it)", p.offset())
-                : String.format("took %.0f%% horizontal / %.0f%% vertical knockback%s (off %.4f with all of it)",
-                        p.knockbackH() * 100.0D, p.knockbackV() * 100.0D,
+                ? String.format("ignored the %s (off %.4f with it)", what, p.offset())
+                : String.format("took %.0f%% horizontal / %.0f%% vertical %s%s (off %.4f with all of it)",
+                        p.knockbackH() * 100.0D, p.knockbackV() * 100.0D, what,
                         p.knockbackTick() > 0 ? ", cut " + p.knockbackTick() + " ticks after" : "", p.offset());
         sink.onViolation(new Violation(CheckType.VELOCITY_D, uuid, name, (int) kbFailures, confirmed, kbBuffer,
                 missing, detail, pingNanos));

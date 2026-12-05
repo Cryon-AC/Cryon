@@ -222,6 +222,7 @@ public final class MovementPredictor {
     /** Ticks since the last tick that applied an S12 (0 = this one); above {@link #KNOCKBACK_TICKS} = none. */
     private int sinceVelocity = Integer.MAX_VALUE;
     private boolean knockbackFound;
+    private boolean knockbackExplosion;
     private boolean knockbackIgnored;
     // SprintA: the last tick moved at sprint speed with keys 1.8.9 stops sprinting for.
     private boolean omniSprint;
@@ -642,7 +643,7 @@ public final class MovementPredictor {
                 strictTicks++;
             }
             if (strict && t.exact && offset > tolerance
-                    && (t.velocity != 0 ? !t.velocityAdds : sinceVelocity <= KNOCKBACK_TICKS)) {
+                    && (t.velocity != 0 || sinceVelocity <= KNOCKBACK_TICKS)) {
                 knockback(w, t, mayJump);
             }
         }
@@ -913,6 +914,7 @@ public final class MovementPredictor {
     private void knockback(BlockStates w, Tick t, boolean mayJump) {
         boolean velocityTick = t.velocity != 0;
         knockbackTick = velocityTick ? 0 : sinceVelocity;
+        knockbackExplosion = velocityTick && t.velocityAdds;
         int slowdowns = Math.min(t.attacks, MAX_SLOWDOWNS);
         if (t.velocity == 2) {
             // Dropped: the inputs alone, with the motion the client had (the search had to apply it).
@@ -1095,9 +1097,10 @@ public final class MovementPredictor {
         if (vel) {
             // NetHandlerPlayClient runs before the tick: S12 sets the motion, S27 adds to it.
             if (alt ? t.altAdds : t.velocityAdds) {
-                p.motionX += alt ? t.altX : t.velX;
-                p.motionY += alt ? t.altY : t.velY;
-                p.motionZ += alt ? t.altZ : t.velZ;
+                // VelocityD scales an explosion's push the same way: motion before + share x push.
+                p.motionX += scaleH * (alt ? t.altX : t.velX);
+                p.motionY += scaleV * (alt ? t.altY : t.velY);
+                p.motionZ += scaleH * (alt ? t.altZ : t.velZ);
             } else {
                 p.motionX = scaleH * (alt ? t.altX : t.velX);
                 p.motionY = scaleV * (alt ? t.altY : t.velY);
@@ -1148,6 +1151,11 @@ public final class MovementPredictor {
      */
     public boolean knockbackFound() {
         return knockbackFound;
+    }
+
+    /** VelocityD: the share found was of an explosion's push ({@code S27}, added to the motion), not of an S12. */
+    public boolean knockbackExplosion() {
+        return knockbackExplosion;
     }
 
     /** The found tick ignored the velocity altogether (shares 0). */
