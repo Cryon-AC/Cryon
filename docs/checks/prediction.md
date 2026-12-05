@@ -165,6 +165,19 @@ the packet arrives until the server's answer has been processed, whatever checks
   every block hit with a sword at the floor (blockhit, right click at the ground) left the floor and the air above
   it unknown for 3 seconds: the prediction did not judge there, which a cheat could keep up on purpose.
   `PlayerInteractEvent` likewise only marks the block for other players when the click may change it.
+
+  From 2026-12-05 also own placements of one block with a fixed shape (`ClickEffects.simplePlace`: full blocks,
+  glass, wool, logs, soul sand, ...; no slabs, stairs, snow, chests, fences, panes, walls or falling blocks), when
+  the server's inventory and the packet name the same item (`BlockSync.blockPlaced` on the clicked block and the one
+  next to the face). `BlockPlaceEvent` (not cancelled) confirms where the server put it and what it replaced
+  (`placeConfirmed`). A block placed over air (or tall grass, dead bush, fire) is air before the click, the block
+  `OR_AIR` from the click until the client has answered a transaction after the echo, then the block. The clicked
+  block is its world state if it is not replaceable. Unknown as before: refused placements (air echoed: the client
+  may stand on its own block until then, tower with lag), placements into water or snow, no echo yet, a dig in the
+  same block before it settled. Bridging and towering are judged now; before, every placed block and the block
+  clicked were unknown for 3 seconds, so Scaffold/Tower with extra speed was not judged at all. `OwnPlacementTest`:
+  legit towering at echo delay 0-12 ticks, 0 failures, over 300 of 400 ticks judged; a tower that jumps again from the
+  air at each placement fails.
 - A bucket used in the air: every block along the look ray within 5 blocks (both eye heights).
 - On the server: a right click on a block (`PlayerInteractEvent`, also cancelled) and bucket events mark the blocks
   for every player near them, because the door or water changes in the world at once while the block change packet
@@ -307,7 +320,7 @@ also explained a 1.8.9 detail live data showed at once: the air acceleration use
   sprint, jumps, drops, downlink 0-2 ticks with spikes: 0 failures (1 per seed or so before the fix).
 - Blocks the client predicts itself by clicking (placing under its feet, doors, buckets) are unknown until settled:
   not judged, not a false flag. A cheat could keep sending placing clicks at the blocks around it to keep them
-  unsettled; clicks with an item that places nothing no longer do (2026-12-05). A cheat that claims a block item in
+  unsettled; clicks with an item that places nothing no longer do, nor simple block placements (2026-12-05). A cheat that claims a block item in
   the packet while holding a sword still gets the old behaviour (unknown), a legit client never does.
   Digs no longer hide anything but air, and a `C07` start only counts as a break if the block can break at once
   (`BlockHardness`: hardness from the 1.8.9 client, the best tool there is (golden, Efficiency V, 38) and the

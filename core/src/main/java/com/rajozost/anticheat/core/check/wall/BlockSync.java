@@ -86,6 +86,15 @@ public final class BlockSync {
      * last click is something else (a plugin setting blocks without an event) and makes the block unknown.
      */
     public static final long ECHO_NANOS = 250_000_000L;
+    /**
+     * Every change since the block was last settled is a placing click by the client ({@link #blockPlaced}), the
+     * server's placement there ({@link #placeConfirmed}) and the echo. {@link #FIRST_DIG} holds the first click.
+     */
+    private static final long PLACE_ONLY = 128;
+    /** The server placed this player's block here ({@code BlockPlaceEvent}, not cancelled). */
+    private static final long PLACED = 256;
+    /** ... over a block the client moves through as air ({@link ClickEffects#airLike}). */
+    private static final long PRIOR_AIR = 512;
 
     /** A full chunk (ground-up with sections) was written: the client replaces whatever it had there. */
     public synchronized void chunkLoaded(int chunkX, int chunkZ, long sequence, long nanos) {
@@ -121,8 +130,8 @@ public final class BlockSync {
     public synchronized void blockSent(int x, int y, int z, int state, long sequence, long nanos, long ackedNow) {
         enqueue(EVENT_BLOCK << 32 | (state & 0xFFFFFFFFL), blockKey(x, y, z));
         long[] b = mark(x, y, z, sequence, nanos, ackedNow);
-        if ((b[FLAGS] & CLICK_ONLY) != 0 && nanos - b[LAST_CLICK] > ECHO_NANOS) {
-            b[FLAGS] &= ~CLICK_ONLY;
+        if ((b[FLAGS] & (CLICK_ONLY | PLACE_ONLY)) != 0 && nanos - b[LAST_CLICK] > ECHO_NANOS) {
+            b[FLAGS] &= ~(CLICK_ONLY | PLACE_ONLY);
         }
         if (state == 0) {
             b[FLAGS] |= SENT_AIR;
@@ -157,7 +166,7 @@ public final class BlockSync {
             b[FIRST_DIG] = nanos;
         }
         // A click record knows only the world's state: the dig may have broken it.
-        b[FLAGS] &= ~CLICK_ONLY;
+        b[FLAGS] &= ~(CLICK_ONLY | PLACE_ONLY);
         if (finished) {
             b[FLAGS] |= BROKE;
         }
@@ -168,7 +177,49 @@ public final class BlockSync {
      * predicts the result itself). {@code ackedNow} is the client's current acknowledged sequence, for pruning.
      */
     public synchronized void blockChanged(int x, int y, int z, long sequence, long nanos, long ackedNow) {
-        mark(x, y, z, sequence, nanos, ackedNow)[FLAGS] &= ~(DIG_ONLY | CLICK_ONLY);
+        mark(x, y, z, sequence, nanos, ackedNow)[FLAGS] &= ~(DIG_ONLY | CLICK_ONLY | PLACE_ONLY);
+    }
+
+    /**
+     * The client right-clicked with a block item that places one block of a fixed shape ({@link
+     * ClickEffects#simplePlace}); called for the clicked block (it takes the placement if replaceable) and the block
+     * next to the clicked face. The client may set the block itself from the click on; {@link #placeConfirmed} says
+     * where the server placed it, and {@link #clientState} decides from that and the echo.
+     */
+    public synchronized void blockPlaced(int x, int y, int z, long sequence, long nanos, long ackedNow) {
+        long[] b = blocks.get(blockKey(x, y, z));
+        boolean fresh = b == null || settled(b, ackedNow, nanos);
+        b = mark(x, y, z, sequence, nanos, ackedNow);
+        if (fresh || (b[FLAGS] & CLICK_ONLY) != 0) {
+            // An earlier click that set nothing changed nothing.
+            b[FLAGS] = PLACE_ONLY | (b[FLAGS] & CLICKED);
+            b[FIRST_DIG] = nanos;
+        } else {
+            b[FLAGS] &= ~DIG_ONLY;
+        }
+        b[FLAGS] |= CLICKED;
+        b[LAST_CLICK] = nanos;
+    }
+
+    /**
+     * Main thread: the server placed this player's block here ({@code BlockPlaceEvent}, not cancelled) over a block
+     * that was {@link ClickEffects#airLike} ({@code priorAir}) or not.
+     */
+    public synchronized void placeConfirmed(int x, int y, int z, boolean priorAir) {
+        long[] b = blocks.get(blockKey(x, y, z));
+        if (b == null) {
+            return;
+        }
+        if ((b[FLAGS] & PLACE_ONLY) == 0) {
+            b[FLAGS] &= ~CLICK_ONLY;
+            return;
+        }
+        if ((b[FLAGS] & PLACED) != 0) {
+            // Placed twice before settling: the block between is not known.
+            b[FLAGS] &= ~PLACE_ONLY;
+            return;
+        }
+        b[FLAGS] |= PLACED | (priorAir ? PRIOR_AIR : 0);
     }
 
     /**
@@ -370,6 +421,9 @@ public final class BlockSync {
             }
             return world;
         }
+        if ((flags & PLACE_ONLY) != 0) {
+            return placedState(b, flags, world, ackedSequence, tickNanos);
+        }
         if ((flags & DIG_ONLY) == 0) {
             return -1;
         }
@@ -390,6 +444,34 @@ public final class BlockSync {
             return world;
         }
         return world | OR_AIR;
+    }
+
+    /**
+     * A {@link #PLACE_ONLY} block: where the server placed the block over air, air before the first click, the
+     * world's state {@link #OR_AIR} from it on (the client may not have placed it itself, or not yet) and the world's
+     * state once the client has handled the echo; where it did not place, the world's state if the client could not
+     * have placed there either (not replaceable); else not known.
+     */
+    private static int placedState(long[] b, long flags, int world, long ackedSequence, long tickNanos) {
+        if (world == 0 || (flags & SENT_MIXED) != 0 || (flags & SENT_AIR) != 0
+                || (flags & SENT_SOLID) != 0 && b[SENT_STATE] != world) {
+            return -1;
+        }
+        if ((flags & PLACED) != 0) {
+            if ((flags & SENT_SOLID) != 0 && ackedSequence > b[SEQ]) {
+                // The client has handled the echo.
+                return world;
+            }
+            if ((flags & PRIOR_AIR) == 0) {
+                return -1;
+            }
+            return tickNanos - b[FIRST_DIG] >= 0 ? world | OR_AIR : 0;
+        }
+        if ((flags & SENT_SOLID) == 0 || ClickEffects.replaceable(world >>> 4)) {
+            // No echo yet (the server has not handled the click) or a block the click could place into.
+            return -1;
+        }
+        return world;
     }
 
     synchronized int trackedBlocks() {

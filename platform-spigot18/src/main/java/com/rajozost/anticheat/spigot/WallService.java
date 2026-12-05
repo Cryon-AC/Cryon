@@ -436,8 +436,19 @@ final class WallService implements Listener {
     // ---- block changes (also cancelled ones: the client may have shown them before the server undid them) ---------
 
     @EventHandler(priority = EventPriority.MONITOR)
+    @SuppressWarnings("deprecation") // 1.8 ids
     public void onPlace(BlockPlaceEvent event) {
-        mark(event.getBlock());
+        Block placed = event.getBlock();
+        Session placer = event.isCancelled() || event instanceof BlockMultiPlaceEvent ? null
+                : sessions.get(event.getPlayer().getUniqueId());
+        if (placer != null) {
+            // The placer's own client predicted this block itself (BlockSync.blockPlaced): PredictionA still knows it.
+            recent.markBy(placed, event.getPlayer().getUniqueId(), System.nanoTime());
+            placer.blockSync().placeConfirmed(placed.getX(), placed.getY(), placed.getZ(),
+                    ClickEffects.airLike(event.getBlockReplacedState().getTypeId()));
+            return;
+        }
+        mark(placed);
         if (event instanceof BlockMultiPlaceEvent) {
             for (BlockState state : ((BlockMultiPlaceEvent) event).getReplacedBlockStates()) {
                 mark(state.getBlock());
@@ -448,7 +459,7 @@ final class WallService implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onBreak(BlockBreakEvent event) {
         // The breaker's own dig is tracked per client (BlockSync.blockDug): PredictionA still knows its two states.
-        recent.markBreak(event.getBlock(), event.getPlayer().getUniqueId(), System.nanoTime());
+        recent.markBy(event.getBlock(), event.getPlayer().getUniqueId(), System.nanoTime());
     }
 
     /**
@@ -597,14 +608,14 @@ final class WallService implements Listener {
 
         private final Map<UUID, Map<Long, Long>> byWorld = new HashMap<>();
         private final ArrayDeque<Change> order = new ArrayDeque<>();
-        /** Blocks whose last change was a player breaking them: world -> block key -> that player. */
+        /** Blocks whose last change was a player breaking or placing them: world -> block key -> that player. */
         private final Map<UUID, Map<Long, UUID>> breakers = new HashMap<>();
 
         void mark(Block block, long now) {
             mark(block, null, now);
         }
 
-        void markBreak(Block block, UUID breaker, long now) {
+        void markBy(Block block, UUID breaker, long now) {
             mark(block, breaker, now);
         }
 
@@ -630,7 +641,7 @@ final class WallService implements Listener {
             }
         }
 
-        /** As {@link #changed}, except that a block the player {@code self} broke last does not count. */
+        /** As {@link #changed}, except that a block the player {@code self} broke or placed last does not count. */
         boolean changedByOther(World world, int x, int y, int z, long now, UUID self) {
             if (!changed(world, x, y, z, now)) {
                 return false;

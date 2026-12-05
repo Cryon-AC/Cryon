@@ -55,6 +55,18 @@ final class ClientBlockChanges {
                 sync.blockClicked(ex, ey, ez, sent, now, acked);
                 return;
             }
+            if (held == packetItem && ClickEffects.simplePlace(held)) {
+                // One block of a fixed shape, into the clicked block if replaceable or next to it
+                // (WallService.onPlace confirms where).
+                int ex = x + (face == 4 ? -1 : face == 5 ? 1 : 0);
+                int ey = y + (face == 0 ? -1 : face == 1 ? 1 : 0);
+                int ez = z + (face == 2 ? -1 : face == 3 ? 1 : 0);
+                sync.blockClicked(x, y - 1, z, sent, now, acked);
+                sync.blockClicked(x, y + 1, z, sent, now, acked);
+                sync.blockPlaced(x, y, z, sent, now, acked);
+                sync.blockPlaced(ex, ey, ez, sent, now, acked);
+                return;
+            }
             // The clicked block and its upper or lower half (doors).
             for (int dy = -1; dy <= 1; dy++) {
                 sync.blockChanged(x, y + dy, z, sent, now, acked);

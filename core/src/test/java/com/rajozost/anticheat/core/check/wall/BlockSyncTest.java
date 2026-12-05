@@ -343,4 +343,64 @@ class BlockSyncTest {
         assertFalse(ClickEffects.activatable(1));
         assertFalse(ClickEffects.activatable(0));
     }
+
+    @Test
+    void anOwnPlacementOverAirIsAirBeforeTheClickBothUntilTheEchoAndThenTheBlock() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        // Bridging: the side of the last block (3,64,5) clicked, stone placed at (4,64,5).
+        sync.blockPlaced(3, 64, 5, 7, LATER, 2);
+        sync.blockPlaced(4, 64, 5, 7, LATER, 2);
+        assertEquals(-1, sync.clientState(4, 64, 5, STONE, 7, LATER + 1, LATER + 1));
+        sync.placeConfirmed(4, 64, 5, true);
+        sync.blockSent(3, 64, 5, STONE, 8, LATER + S / 20, 2);
+        sync.blockSent(4, 64, 5, STONE, 8, LATER + S / 20, 2);
+        assertEquals(0, sync.clientState(4, 64, 5, STONE, 7, LATER + S / 10, LATER - 1));
+        assertEquals(STONE | BlockSync.OR_AIR, sync.clientState(4, 64, 5, STONE, 7, LATER + S / 10, LATER + 1));
+        assertEquals(STONE | BlockSync.OR_AIR, sync.clientState(4, 64, 5, STONE, 8, LATER + S / 10, LATER + 2));
+        assertEquals(STONE, sync.clientState(4, 64, 5, STONE, 9, LATER + S / 10, LATER + 3));
+        // The clicked block took nothing: the client could not place into stone.
+        assertEquals(STONE, sync.clientState(3, 64, 5, STONE, 7, LATER + S / 10, LATER + 1));
+        // Broken again by someone: the echo no longer matches.
+        assertEquals(-1, sync.clientState(4, 64, 5, 0, 9, LATER + S / 10, LATER + 3));
+    }
+
+    @Test
+    void unconfirmedRefusedOrOverAnotherBlockPlacementsAreUnknown() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        // Refused (tower lag, protection): the client may stand on its own block until the air echo.
+        sync.blockPlaced(4, 64, 5, 7, LATER, 2);
+        sync.blockSent(4, 64, 5, 0, 8, LATER + S / 20, 2);
+        assertEquals(-1, sync.clientState(4, 64, 5, 0, 9, LATER + S / 10, LATER + 1));
+        // Placed into water.
+        sync.blockPlaced(5, 64, 5, 7, LATER, 2);
+        sync.placeConfirmed(5, 64, 5, false);
+        sync.blockSent(5, 64, 5, STONE, 8, LATER + S / 20, 2);
+        assertEquals(-1, sync.clientState(5, 64, 5, STONE, 8, LATER + S / 10, LATER + 1));
+        // A clicked block that could have taken the placement.
+        sync.blockPlaced(6, 64, 5, 7, LATER, 2);
+        sync.blockSent(6, 64, 5, 31 << 4, 8, LATER + S / 20, 2);
+        assertEquals(-1, sync.clientState(6, 64, 5, 31 << 4, 9, LATER + S / 10, LATER + 1));
+        // No echo yet.
+        sync.blockPlaced(7, 64, 5, 7, LATER, 2);
+        assertEquals(-1, sync.clientState(7, 64, 5, STONE, 7, LATER + 1, LATER + 1));
+        // Dug and placed again before settling.
+        sync.blockDug(8, 64, 5, 7, LATER, 2);
+        sync.blockPlaced(8, 64, 5, 7, LATER + 1, 2);
+        sync.placeConfirmed(8, 64, 5, true);
+        sync.blockSent(8, 64, 5, STONE, 8, LATER + S / 20, 2);
+        assertEquals(-1, sync.clientState(8, 64, 5, STONE, 8, LATER + S / 10, LATER + 2));
+    }
+
+    @Test
+    void placeEffects() {
+        assertTrue(ClickEffects.simplePlace(1));
+        assertTrue(ClickEffects.simplePlace(35));
+        assertFalse(ClickEffects.simplePlace(44));
+        assertFalse(ClickEffects.simplePlace(53));
+        assertFalse(ClickEffects.simplePlace(12));
+        assertFalse(ClickEffects.simplePlace(85));
+        assertFalse(ClickEffects.simplePlace(276));
+        assertTrue(ClickEffects.airLike(0));
+        assertFalse(ClickEffects.airLike(9));
+    }
 }

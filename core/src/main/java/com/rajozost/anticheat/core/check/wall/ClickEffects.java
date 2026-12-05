@@ -12,6 +12,7 @@ public final class ClickEffects {
 
     private static final boolean[] INERT = new boolean[2268];
     private static final boolean[] ACTIVATABLE = new boolean[256];
+    private static final boolean[] SIMPLE = new boolean[256];
 
     static {
         int[] inert = {
@@ -41,6 +42,14 @@ public final class ClickEffects {
         for (int id : activatable) {
             ACTIVATABLE[id] = true;
         }
+        // Block items that place one block with a fixed collision box, whatever the player's look or the neighbours:
+        // no slabs, snow, stairs, chests, fences, panes, walls, anvils or falling blocks.
+        int[] simple = {1, 2, 3, 4, 5, 7, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 35, 41, 42, 45, 46, 47, 48,
+                49, 56, 57, 58, 61, 79, 80, 82, 84, 86, 87, 88, 89, 91, 95, 97, 98, 99, 100, 103, 110, 112, 121, 123,
+                129, 130, 133, 152, 153, 155, 158, 159, 161, 162, 165, 168, 169, 170, 172, 173, 174, 179};
+        for (int id : simple) {
+            SIMPLE[id] = true;
+        }
     }
 
     private ClickEffects() {
@@ -52,6 +61,29 @@ public final class ClickEffects {
      */
     public static boolean inert(int itemId) {
         return itemId >= 0 && itemId < INERT.length && INERT[itemId];
+    }
+
+    /**
+     * True if a block click holding item {@code itemId} places at most one block, next to the clicked face or into a
+     * replaceable clicked block, and the client and the server shape it alike ({@code ItemBlock} of a full or fixed box
+     * block).
+     */
+    public static boolean simplePlace(int itemId) {
+        return itemId > 0 && itemId < SIMPLE.length && SIMPLE[itemId];
+    }
+
+    /**
+     * True if a block holding {@code blockId} before a placement left the client's movement as air would: air, tall
+     * grass, dead bush, fire (no box, not climbable, no liquid).
+     */
+    public static boolean airLike(int blockId) {
+        return blockId == 0 || blockId == 31 || blockId == 32 || blockId == 51;
+    }
+
+    /** True if a block can be placed into: the clicked block takes the placement (snow layer, grass, vine, liquid). */
+    static boolean replaceable(int blockId) {
+        return blockId == 0 || blockId == 8 || blockId == 9 || blockId == 10 || blockId == 11 || blockId == 31
+                || blockId == 32 || blockId == 51 || blockId == 78 || blockId == 106 || blockId == 175;
     }
 
     /** True if right-clicking block {@code blockId} may change its collision on the client (door, cake, ...). */
