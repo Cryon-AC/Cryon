@@ -120,6 +120,14 @@ public final class MovementPredictor {
         /** The attribute may hold the other sprint state (the server's S20 replaced the client's modifiers). */
         public boolean speedEither;
         public int jumpBoost;
+        /**
+         * The client may have handled an attribute snapshot or a Jump Boost change in this tick or not: both are tried,
+         * the other with {@link #altWalkSpeed}, {@link #altSprintSpeed} and {@link #altJumpBoost}.
+         */
+        public boolean effectAlt;
+        public float altWalkSpeed;
+        public float altSprintSpeed;
+        public int altJumpBoost;
         public int depthStrider;
         /** 0 none, 1 the velocity may have been applied before this tick, 2 it certainly was (if not already). */
         public int velocity;
@@ -197,6 +205,9 @@ public final class MovementPredictor {
     private boolean bestItem;
     private int bestSlowdowns;
     private boolean bestSprintSpeed;
+    /** The trial being run uses {@link Tick#effectAlt}'s other attribute and Jump Boost. */
+    private boolean effAlt;
+    private boolean bestEffAlt;
     private boolean bestStartGround;
     private boolean bestStartWeb;
     private int bestStrider;
@@ -367,6 +378,8 @@ public final class MovementPredictor {
         found = false;
         anyUncertain = false;
         bestAir = false;
+        bestEffAlt = false;
+        effAlt = false;
         dig.air = false;
         dig.touched = 0;
         // Flying or not (a C13 that stops the flight, an S39 maybe processed): both are tried, so that two that end in
@@ -422,6 +435,8 @@ public final class MovementPredictor {
         // Two such blocks may each be either: only the all-or-nothing pairs were tried.
         boolean mixedDigs = dig.touched > 1;
         dig.air = bestAir;
+        // The follow-up runs (SprintA, knockback, the chosen tick) use the chosen attribute and Jump Boost.
+        effAlt = bestEffAlt;
         double bestScore = this.bestScore;
         double spread = this.spread;
         boolean found = this.found;
@@ -694,6 +709,8 @@ public final class MovementPredictor {
                     int trig = m == 0 ? preferTrig : (m <= preferTrig ? m - 1 : m);
                     for (int s = 0; s <= (t.speedEither ? 1 : 0); s++) {
                         boolean sprintSpeed = s == 0 ? t.sprinting : !t.sprinting;
+                        for (int e = 0; e <= (t.effectAlt ? 1 : 0); e++) {
+                        effAlt = e == 1;
                         for (int u = 0; u <= (t.itemUse == 2 ? 1 : 0); u++) {
                             boolean item = t.itemUse == 2 ? u == 0 : t.itemUse == 1;
                             for (int j = 0; j <= (mayJump ? 1 : 0); j++) {
@@ -741,6 +758,7 @@ public final class MovementPredictor {
                                         bestItem = item;
                                         bestSlowdowns = k;
                                         bestSprintSpeed = sprintSpeed;
+                                        bestEffAlt = effAlt;
                                         bestStartGround = start.onGround;
                                         bestStartWeb = start.inWeb;
                                         bestStrider = start.depthStrider;
@@ -755,6 +773,7 @@ public final class MovementPredictor {
                                     }
                                 }
                             }
+                        }
                         }
                     }
                 }
@@ -1076,6 +1095,7 @@ public final class MovementPredictor {
 
     private void runChosen(BlockStates w, Tick t, PlayerPhysics p) {
         alt = usedAlt;
+        effAlt = bestEffAlt;
         run(w, t, p, usedVelocity, bestSlowdowns, best.trig, bestSprintSpeed, bestItem, bestJump, bestKeys,
                 p.corrX, p.corrY, p.corrZ);
         alt = false;
@@ -1090,7 +1110,12 @@ public final class MovementPredictor {
                      boolean sprintSpeed, boolean item, boolean jump, int keys, double cx, double cy, double cz) {
         p.copyFrom(start);
         p.trig = trig;
-        p.moveSpeed = sprintSpeed ? t.sprintSpeed : t.walkSpeed;
+        if (effAlt) {
+            p.moveSpeed = sprintSpeed ? t.altSprintSpeed : t.altWalkSpeed;
+            p.jumpBoost = t.altJumpBoost;
+        } else {
+            p.moveSpeed = sprintSpeed ? t.sprintSpeed : t.walkSpeed;
+        }
         p.corrX = cx;
         p.corrY = cy;
         p.corrZ = cz;

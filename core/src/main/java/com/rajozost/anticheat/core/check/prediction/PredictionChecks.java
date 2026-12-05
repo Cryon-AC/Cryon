@@ -79,6 +79,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private static final int BLIND_START = 1 << 11;
     /** The client may fly in this tick and may hold either of two fly speeds (an S39 maybe processed). */
     private static final int FLY_SPEED_UNSURE = 1 << 12;
+    /** One other attribute or Jump Boost may hold in this tick: both are tried (MovementPredictor.Tick#effectAlt). */
+    private static final int EFFECT_ALT = 1 << 13;
     /** 1.8.9 {@code EntityPlayerSP.onLivingUpdate}: sprinting needs food above 6 (or being allowed to fly). */
     static final int SPRINT_FOOD = 6;
 
@@ -135,6 +137,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private final float[] qWalk = new float[MAX_QUEUED];
     private final float[] qSprint = new float[MAX_QUEUED];
     private final int[] qJump = new int[MAX_QUEUED];
+    private final float[] qAltWalk = new float[MAX_QUEUED];
+    private final float[] qAltSprint = new float[MAX_QUEUED];
+    private final int[] qAltJump = new int[MAX_QUEUED];
     private final int[] qFly = new int[MAX_QUEUED];
     private final float[] qFlySpeed = new float[MAX_QUEUED];
     /** The highest Haste level (amplifier + 1, 0 none) the client may hold in the tick. */
@@ -426,8 +431,18 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         if (flight.speedUnsure() && (flight.mask() & ClientFlight.FLYING) != 0) {
             flags |= FLY_SPEED_UNSURE;
         }
-        if (effectUnsure || speed.unsure()) {
+        boolean speedUnsure = speed.unsure();
+        float altWalk = speed.walk();
+        float altSprint = speed.sprint();
+        if (speedUnsure) {
+            altWalk = speed.unsureValue(false);
+            altSprint = speed.unsureValue(true);
+        }
+        if (effectUnsure && speedUnsure || speedUnsure && (Float.isNaN(altWalk) || Float.isNaN(altSprint))) {
+            // Several possibilities at once: followed, not judged.
             flags |= EFFECT_UNSURE;
+        } else if (effectUnsure || speedUnsure) {
+            flags |= EFFECT_ALT;
         }
         // After an S20 or a new entity the client holds that sprint modifier until it sets its own sprint state.
         if (speed.sprintEither(sprint)) {
@@ -480,6 +495,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             qWalk[i] = speed.walk();
             qSprint[i] = speed.sprint();
             qJump[i] = jumpLevel;
+            qAltWalk[i] = altWalk;
+            qAltSprint[i] = altSprint;
+            qAltJump[i] = effectUnsure ? jumpPending : jumpLevel;
             qFly[i] = flight.mask();
             qFlySpeed[i] = flight.speed();
             if (hasteSeq >= 0 && acked > hasteSeq) {
@@ -864,6 +882,10 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         t.sprintSpeed = qSprint[i];
         t.speedEither = (flags & SPEED_EITHER) != 0;
         t.jumpBoost = qJump[i];
+        t.effectAlt = (flags & EFFECT_ALT) != 0;
+        t.altWalkSpeed = qAltWalk[i];
+        t.altSprintSpeed = qAltSprint[i];
+        t.altJumpBoost = qAltJump[i];
         t.fly = qFly[i];
         t.flySpeed = qFlySpeed[i];
         // The server's armor now; the client's changes at its own time (an equip it did itself, an S2F it processes):

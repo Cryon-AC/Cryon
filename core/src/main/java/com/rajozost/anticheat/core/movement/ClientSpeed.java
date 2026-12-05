@@ -225,6 +225,23 @@ public final class ClientSpeed {
     }
 
     /**
+     * With {@link #unsure()}: the one other value the client may hold, without ({@code sprint} false) and with the
+     * sprint modifier; NaN if several snapshots may each have been the last processed (then not judged).
+     */
+    public float unsureValue(boolean sprint) {
+        float v = Float.NaN;
+        int count = 0;
+        for (int k = 0; k < size; k++) {
+            int i = (head + k) % CAPACITY;
+            if (pSeq[i] == acked) {
+                count++;
+                v = sprint ? pSprint[i] : pWalk[i];
+            }
+        }
+        return count == 1 ? v : Float.NaN;
+    }
+
+    /**
      * The sprint modifier may differ from the sprint flag: the client holds the server's (an S20 or a new entity
      * replaced its modifiers) and has not called setSprinting since, so both values are possible.
      */

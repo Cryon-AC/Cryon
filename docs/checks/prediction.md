@@ -229,7 +229,7 @@ VelocityD, SprintA/B og GroundSpoofA/B springer stadig over, mens flyvning er ti
 
 Creative, spectator, riding, dead, a pending teleport (the answer restarts the
 prediction at the teleport position with zero motion), a boat or minecart whose box may be where the move went (their collision boxes; from 2026-12-04 the box swept from the last sent position to this one, against each entity's box grown by 1 block plus 10 ticks of its speed for the client's interpolation; before, any within 4 blocks),
-two velocities in one tick, an effect that changed within 3 ticks or is in flight, a block that is not loaded or not
+two velocities in one tick, an attribute snapshot and a Jump Boost change both maybe handled in the same tick (one alone is tried both ways from 2026-12-05: `Tick.effectAlt`; `ClientAttributeLagTest` judges 20-30 more ticks per scenario, 0 failures), a block that is not loaded or not
 settled on the client (`BlockSync`, recent block events), unknown block ids and a piston's moving blocks while
 the client may be moving them (3 ticks after it handled the `S24`, see below).
 
