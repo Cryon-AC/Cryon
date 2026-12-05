@@ -36,9 +36,10 @@ the uplink is fast, and taking half of them off the margin flagged legit ticks (
 The vanilla timer (`Minecraft.Timer.updateTimer`) never runs more than one tick per 50 ms of its own clock, except that
 after a stall it runs up to 10 missed ticks in one frame. That frame first processes the queued packets (and answers
 their transactions), so the clamp is raised at the first catch-up tick. The time the clamp gave back, at most 550 ms
-(10 ticks plus the fraction the timer carries), may be spent by the following ticks when they would otherwise fail,
-and whatever is left of each grant is settled 4 s after that grant (not after the latest one, see "Sharpened
-2026-12-04"); neither ever goes below `clock`. Lagging on purpose to earn this allowance
+(10 ticks plus the fraction the timer carries), may be spent by the catch-up ticks of that same frame when they would
+otherwise fail. The frame is over at the next answered transaction or after 10 ticks; what is left of the grant then
+lowers the frame's last tick to the clock the frame proved (see "Sharpened 2026-12-05"). Neither ever goes below
+`clock`. Lagging on purpose to earn this allowance
 costs exactly the time it gives back.
 
 **TimerB.** A balance gains the progress of `clock` between two ticks and loses 50 ms per tick plus a 0.5 ms leak (a
@@ -191,6 +192,38 @@ confirmed 37.8 -> 41.8 s). TimerB on the real slow-timer traces: 1-2 more failur
 simulator (all profiles, ±0.05% clocks) and on all corpus and project traces; no check fires on any trace where it
 did not fire before. A TimerA margin below 50 ms was also measured (15 ms gives 0 legit failures on all traces) but
 made several simulator profiles slower, so it stays at 50.
+
+**Sharpened 2026-12-05 (catch-up bound to the transaction frame).** In 1.8.9 the client answers every queued `S32`
+in `runGameLoop`'s scheduled tasks before `Timer.updateTimer` and the frame's ticks, and one frame runs at most 10
+ticks. So time the clock floor gave back can only be caught up by ticks before the next answered transaction, at most
+10 of them. Until now each grant could be spent by any tick for 4 s, so a timer had up to 550 ms (11 ticks) to spend
+after every lag spike, freeze or 8 fps frame. Now a grant ends with its frame; what is left lowers the frame's last
+tick (not the next one) to the clock that frame proved, so the following frames start from the time it covered. The
+4 s window stays as an outer limit for a client that answers no transaction at all.
+
+Simulator, TimerA, worst of 5 seeds, first alert before -> after (`TimerChecksTest.timerCheatsAreDetected`):
+
+| Profile | 1% | 2% | 5% | 10% | 50% | 100% |
+|---|---|---|---|---|---|---|
+| 20 ms, 60 fps | 7.2 -> 6.4 | 3.4 -> 3.1 | 1.5 -> 1.4 | 0.7 -> 0.7 | 0.2 -> 0.2 | 0.1 -> 0.1 |
+| 150 ms ± 80 | 20.9 -> 20.1 | 11.0 -> 10.1 | 4.6 -> 4.6 | 2.4 -> 2.4 | 0.6 -> 0.6 | 0.3 -> 0.3 |
+| 300 ms ± 200 | 52.6 -> 41.2 | 27.9 -> 20.9 | 11.6 -> 8.9 | 6.1 -> 5.1 | 1.5 -> 1.3 | 0.8 -> 0.8 |
+| 30 fps, freezes | 175.0 -> 79.1 | 87.3 -> 49.9 | 16.1 -> 14.0 | 12.3 -> 9.1 | 6.8 -> 0.5 | 0.8 -> 0.2 |
+| 8 fps, freezes, jitter | – -> 39.6 | 68.8 -> 15.7 | 29.5 -> 4.1 | 6.4 -> 1.8 | 1.2 -> 0.3 | 0.6 -> 0.2 |
+| long freezes 1-8 s | 22.9 -> 22.8 | 29.3 -> 28.9 | 8.5 -> 8.3 | 26.6 -> 4.0 | 1.1 -> 0.3 | 0.8 -> 0.1 |
+| uplink stalls | 12.4 -> 12.4 | 6.6 -> 6.0 | 4.5 -> 4.5 | 1.3 -> 1.2 | 0.3 -> 0.3 | 0.2 -> 0.2 |
+| downlink stalls | 12.6 -> 11.9 | 6.4 -> 6.3 | 2.7 -> 2.5 | 1.3 -> 1.2 | 0.3 -> 0.3 | 0.2 -> 0.2 |
+| server lag spikes | 8.9 -> 8.1 | 4.7 -> 4.0 | 1.7 -> 1.7 | 1.0 -> 0.8 | 0.2 -> 0.2 | 0.1 -> 0.1 |
+| death screens, everything | 129.6 -> 73.5 | 112.3 -> 53.3 | 54.8 -> 9.6 | 9.8 -> 5.2 | 4.5 -> 3.4 | 3.7 -> 3.1 |
+
+Real traces sped up (`TimerTraceTest`, first alert / first confirmed): legit PvP A 1% 10.0/15.0 -> 5.1/15.3, 3%
+5.0/6.6 -> 2.2/5.1, 10% 1.4/2.0 -> 0.4/1.5; legit PvP B 1% confirmed 39.9 -> 20.2 s; Vape Reach 3% confirmed 14.3 ->
+9.0 s; KillAura 360 5% 3.0/4.0 -> 2.0/3.0. Real timer traces: 2-8 more failed ticks each (Vape 1.01 at 200 ms: 9 ->
+11). Legit: 0 failures in the simulator (all profiles, ±0.05% clocks) and on all 298 corpus and project traces at the
+default margin. Headroom shrank: at margin 30 two lag-cheat traces (Drip FakeLag flush, KnockbackDelay 200-250) fail
+once, at margin 5 two legit traces fail (`legit-drop4-delta002` 14, oracle micro-lag 2); the default stays 50.
+Regression: `catchUpEndsWithItsFrame` (a freeze, one tick, the next transaction answered, then 10 ticks: 0 failures
+before, at least 7 now).
 
 ## Mitigation: dropping extra ticks (`mitigation.timer-drop`, default on)
 

@@ -291,6 +291,42 @@ class TimerChecksTest {
     }
 
     /**
+     * A freeze grants catch-up time, but vanilla spends it only in the frame that answered the transactions proving
+     * it. A client that runs one tick, answers the next transaction (a later frame) and then bursts 10 ticks within
+     * the old 4 s window must fail.
+     */
+    @Test
+    void catchUpEndsWithItsFrame() {
+        PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "frame");
+        TimerChecks checks = new TimerChecks(CheckConfig::defaults, v -> { });
+        ctx.addTickListener(checks);
+        long ms = 1_000_000L;
+        short id = -1;
+        long t = 0;
+        for (int tick = 0; tick < 200; tick++, t += 50 * ms) {
+            ctx.serverTransaction(t, 0, id, false);
+            ctx.clientTransaction(t + 10 * ms, 0, id--, true);
+            ctx.clientFlying(t + 11 * ms, false, 0, 0, 0, false, 0, 0, true);
+        }
+        // Frozen for 600 ms: transactions written, nothing answered or ticked.
+        short frozenFrom = id;
+        for (int i = 0; i < 12; i++, t += 50 * ms) {
+            ctx.serverTransaction(t, 0, id--, false);
+        }
+        for (short a = frozenFrom; a > id; a--) {
+            ctx.clientTransaction(t + 10 * ms, 0, a, true);
+        }
+        ctx.clientFlying(t + 11 * ms, false, 0, 0, 0, false, 0, 0, true);
+        t += 50 * ms;
+        ctx.serverTransaction(t, 0, id, false);
+        ctx.clientTransaction(t + 10 * ms, 0, id--, true);
+        for (int i = 0; i < 10; i++) {
+            ctx.clientFlying(t + 11 * ms, false, 0, 0, 0, false, 0, 0, true);
+        }
+        assertTrue(checks.failedTicks(CheckType.TIMER_A) >= 7, "failed " + checks.failedTicks(CheckType.TIMER_A));
+    }
+
+    /**
      * Timer mitigation: dropping every tick {@link TimerChecks#takeExcessTick()} reports leaves the server exactly the
      * ticks real time allows, so a timer client gets no extra server ticks at any speed.
      */

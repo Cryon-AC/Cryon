@@ -27,8 +27,10 @@ import java.util.function.Supplier;
  * (Minecraft.Timer) never runs more than one tick per 50 ms of its own clock, except that after a stall it catches up
  * at most 10 missed ticks in one frame; that frame starts by processing the queued transactions, so the floor is
  * raised at the first catch-up tick. The time the floor gave back (at most {@link #CATCH_UP_NANOS}) may be spent by
- * the ticks that follow when they would otherwise fail, and whatever is left of each grant is settled
- * {@link #CATCH_UP_WINDOW_NANOS} after that grant; both only down to {@code clock}, never below it. A legitimate client therefore never has
+ * the catch-up ticks of that same frame when they would otherwise fail: the grant ends at the next answered
+ * transaction (a later frame) or after {@link #CATCH_UP_TICKS} ticks, and what is left of it then lowers the frame's
+ * last tick to the clock that frame proved, never below it (at the latest {@link #CATCH_UP_WINDOW_NANOS} after the
+ * grant, down to the current {@code clock}). A legitimate client therefore never has
  * {@code tickTime} beyond its arrival time; each tick that is more than {@code margin} ms ahead fails and is then
  * not counted (one failure per extra tick).
  *
@@ -110,6 +112,11 @@ public final class TimerChecks implements PlayerContext.TickListener {
      * the client ran meanwhile arrive in the same moment) is gone within it; a slow client stays up.
      */
     static final long SLOW_WINDOW_NANOS = 150_000_000L;
+    /**
+     * Most ticks after the answers that proved a grant that may still spend it: Minecraft.Timer runs at most 10 ticks
+     * per frame, and the frame that catches up starts by answering the queued transactions.
+     */
+    static final int CATCH_UP_TICKS = 10;
     private static final int WINDOW_SIZE = 256;
     /** Catch-up grants kept apart; more within one window merge into the newest. */
     private static final int GRANTS = 32;
@@ -130,6 +137,11 @@ public final class TimerChecks implements PlayerContext.TickListener {
     private final long[] grantLeft = new long[GRANTS];
     private int grantHead;
     private int grantLength;
+    /** Answered-transaction count when the live grants were made, and ticks run since then. */
+    private long grantSequence;
+    private int ticksSinceGrant;
+    /** The clock that frame proved. */
+    private long grantClock;
     private long minRttNanos;
     private long lastClock;
     private long slowBalance;
@@ -180,6 +192,8 @@ public final class TimerChecks implements PlayerContext.TickListener {
             slowBalance = SLOW_FLOOR_NANOS;
             // Joining is a stall like any other; the first frame may catch up, and the freeze may slow the timer.
             grant(nanos, CATCH_UP_NANOS);
+            grantSequence = latency.ackedSequence();
+            grantClock = clock;
             grantFreezeAllowance(nanos);
             return;
         }
@@ -188,7 +202,7 @@ public final class TimerChecks implements PlayerContext.TickListener {
         if (gap > FREEZE_GAP_NANOS) {
             grantFreezeAllowance(nanos);
         }
-        fast(player, cfg, nanos, clock);
+        fast(player, cfg, nanos, clock, latency.ackedSequence());
         slow(player, cfg, nanos, gap, clock);
     }
 
@@ -205,15 +219,21 @@ public final class TimerChecks implements PlayerContext.TickListener {
         return dip == 0.0D ? 0.0D : dip * Math.pow(1.0D - DIP_STEP, (nanos - dipAt) / 1e9);
     }
 
-    private void fast(PlayerContext player, CheckConfig cfg, long nanos, long clock) {
+    private void fast(PlayerContext player, CheckConfig cfg, long nanos, long clock, long sequence) {
         long next = tickTime + TICK_COST_A;
+        // Vanilla catches up only in the frame that answered the transactions proving the lost time: once a later
+        // transaction is answered (a later frame) or more ticks ran than one frame can run, every grant is over.
+        boolean frameOver = sequence != grantSequence || ++ticksSinceGrant >= CATCH_UP_TICKS;
         // Each shortfall may be spent by the catch-up ticks within the window after it, not by ticks long after:
         // otherwise jitter keeps granting small ones, which add up to a bank a timer can spend at any moment.
-        while (grantLength > 0 && nanos - grantAt[grantHead] > CATCH_UP_WINDOW_NANOS) {
+        while (grantLength > 0 && (frameOver || nanos - grantAt[grantHead] > CATCH_UP_WINDOW_NANOS)) {
             // Catch-up ticks that did not need this grant (high ping) may still have left tickTime above the client's
             // real clock; settle that now, never below what the transactions prove.
             long left = grantLeft[grantHead];
-            next -= Math.min(left, Math.max(0L, next - clock));
+            // At the end of the catch-up frame, the frame's last tick down to the clock that frame proved: the
+            // ticks after its first one ran for time before that clock (the current tick is not one of them).
+            long floor = frameOver ? grantClock + TICK_COST_A : clock;
+            next -= Math.min(left, Math.max(0L, next - floor));
             catchUpNanos -= left;
             grantHead = (grantHead + 1) % GRANTS;
             grantLength--;
@@ -222,6 +242,9 @@ public final class TimerChecks implements PlayerContext.TickListener {
             // The client is behind what its transactions prove: forget the lost time, but let the vanilla catch-up
             // ticks that may follow spend it.
             grant(nanos, Math.min(CATCH_UP_NANOS - catchUpNanos, clock - next));
+            grantSequence = sequence;
+            grantClock = clock;
+            ticksSinceGrant = 0;
             next = clock;
         }
         CheckSettings s = cfg.get(CheckType.TIMER_A);
