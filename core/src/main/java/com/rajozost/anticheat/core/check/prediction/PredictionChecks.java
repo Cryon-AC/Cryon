@@ -180,6 +180,10 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private double maxPassed;
     /** The drained tick's player may fly ({@link PredictionWorld#mayFly}): VelocityD, SprintA/B, GroundSpoof skip it. */
     private boolean mayFly;
+    /** The last sent position drained (NaN none): the start of the box {@link PredictionWorld#alone} is asked for. */
+    private double aloneX = Double.NaN;
+    private double aloneY;
+    private double aloneZ;
     // JumpA (main thread)
     private long drained;
     private long lastJump = NO_JUMP;
@@ -880,10 +884,23 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         t.setbackGround = !answer ? 0 : sbSentGround ? MovementPredictor.SETBACK_GROUND : MovementPredictor.SETBACK_AIR;
         t.noJudge = (flags & (EFFECT_UNSURE | FLY_SPEED_UNSURE)) != 0 || t.reset && !answer;
         if (!t.unknown && t.exact) {
-            double h = PlayerPhysics.HALF_WIDTH + 1.0D;
-            if (!world.alone(t.x - h, t.y - 1.0D, t.z - h, t.x + h, t.y + PlayerPhysics.HEIGHT + 1.0D, t.z + h)) {
+            // A boat or minecart the move may have touched: the box swept from the last sent position to this one
+            // (the platform grows each entity's box by how far the client's copy of it may be).
+            double h = PlayerPhysics.HALF_WIDTH + 0.5D;
+            double px = Double.isNaN(aloneX) ? t.x : aloneX;
+            double py = Double.isNaN(aloneX) ? t.y : aloneY;
+            double pz = Double.isNaN(aloneX) ? t.z : aloneZ;
+            if (!world.alone(Math.min(px, t.x) - h, Math.min(py, t.y) - 0.5D, Math.min(pz, t.z) - h,
+                    Math.max(px, t.x) + h, Math.max(py, t.y) + PlayerPhysics.HEIGHT + 0.5D, Math.max(pz, t.z) + h)) {
                 t.noJudge = true;
             }
+        }
+        if (t.exact) {
+            aloneX = t.x;
+            aloneY = t.y;
+            aloneZ = t.z;
+        } else if (t.unknown) {
+            aloneX = Double.NaN;
         }
         // Velocities sent before this tick's flying packet arrived.
         while (vSize > 0 && vTick[vHead] <= read) {

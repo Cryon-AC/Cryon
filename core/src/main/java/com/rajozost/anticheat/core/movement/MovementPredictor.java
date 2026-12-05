@@ -1284,6 +1284,10 @@ public final class MovementPredictor {
         if (start.inWeb || best.inWeb) {
             return "NoWeb";
         }
+        if (best.flying) {
+            // Allowed flight (/fly, double jump) moved faster or higher than its fly speed lets it.
+            return up ? "FlyUp" : dh > 0.0D ? "FlySpeed" : "FlyMove";
+        }
         if (start.inWater || start.inLava || best.inWater || best.inLava) {
             return up ? "Jesus" : dh > 0.0D ? "WaterSpeed" : "Liquid";
         }

@@ -59,9 +59,20 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
     /** Depth Strider of the armor, read once per drain ({@code -1} unread). */
     private int strider = -1;
     private boolean aloneKnown;
-    private boolean alone;
-    /** Boats and minecarts this far from the player (a tick's move plus their size) may block its move. */
-    private static final double ALONE_REACH = 4.0D;
+    /** Boats and minecarts this far from the player (the moves drained plus their size) may block its move. */
+    private static final double ALONE_REACH = 8.0D;
+    private static final int MAX_OBSTACLES = 16;
+    /**
+     * How far the client's copy of a boat or minecart may be from the server's: it interpolates towards each position
+     * over 3 ticks (boats 5 more with a rider) and moves it itself meanwhile; plus the entity's speed for the ping.
+     */
+    private static final double OBSTACLE_MARGIN = 1.0D;
+    private static final double OBSTACLE_SPEED_TICKS = 10.0D;
+    // Boxes (min x/y/z, max x/y/z) of the boats and minecarts near the player, grown by their margin. Once per drain.
+    private final double[] obstacles = new double[MAX_OBSTACLES * 6];
+    private int obstacleCount;
+    /** More than {@link #MAX_OBSTACLES} near: every box counts as crowded. */
+    private boolean obstacleOverflow;
 
     BukkitPredictionWorld(WallService.RecentChanges recent) {
         this.recent = recent;
@@ -136,25 +147,57 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
     }
 
     /**
-     * Answered once per drain for the area around the player's server position (the ticks drained are at most a few
-     * blocks from it): one entity scan per player and server tick, not per client tick.
+     * True if no boat or minecart (the only entities the 1.8.9 client collides with: {@code getCollisionBox}; players
+     * and mobs never push the client's own player) may be in the box: their boxes near the player are read once per
+     * drain (one entity scan per player and server tick) and grown by how far the client's copy may be.
      */
     @Override
     public boolean alone(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
-        if (aloneKnown) {
-            return alone;
-        }
-        aloneKnown = true;
-        alone = true;
-        for (Entity e : player.getNearbyEntities(ALONE_REACH, ALONE_REACH, ALONE_REACH)) {
-            // Only boats and minecarts have collision boxes the 1.8.9 client collides with (getCollisionBox); players
-            // and mobs never push the client's own player (collideWithNearbyEntities runs only on the server).
-            if (e instanceof Boat || e instanceof Minecart) {
-                alone = false;
-                break;
+        if (!aloneKnown) {
+            aloneKnown = true;
+            obstacleCount = 0;
+            obstacleOverflow = false;
+            for (Entity e : player.getNearbyEntities(ALONE_REACH, ALONE_REACH, ALONE_REACH)) {
+                double half;
+                double height;
+                if (e instanceof Boat) {
+                    half = 0.75D;
+                    height = 0.6D;
+                } else if (e instanceof Minecart) {
+                    half = 0.49D;
+                    height = 0.7D;
+                } else {
+                    continue;
+                }
+                if (obstacleCount == MAX_OBSTACLES) {
+                    obstacleOverflow = true;
+                    break;
+                }
+                Location l = e.getLocation();
+                org.bukkit.util.Vector v = e.getVelocity();
+                double m = OBSTACLE_MARGIN + OBSTACLE_SPEED_TICKS * Math.sqrt(v.getX() * v.getX()
+                        + v.getY() * v.getY() + v.getZ() * v.getZ());
+                int i = obstacleCount * 6;
+                obstacles[i] = l.getX() - half - m;
+                obstacles[i + 1] = l.getY() - m;
+                obstacles[i + 2] = l.getZ() - half - m;
+                obstacles[i + 3] = l.getX() + half + m;
+                obstacles[i + 4] = l.getY() + height + m;
+                obstacles[i + 5] = l.getZ() + half + m;
+                obstacleCount++;
             }
         }
-        return alone;
+        if (obstacleOverflow) {
+            return false;
+        }
+        for (int k = 0; k < obstacleCount; k++) {
+            int i = k * 6;
+            if (maxX > obstacles[i] && minX < obstacles[i + 3] && maxY > obstacles[i + 1] && minY < obstacles[i + 4]
+                    && maxZ > obstacles[i + 2] && minZ < obstacles[i + 5]) {
+                return false;
+            }
+        }
+        return true;
     }
 
     @Override

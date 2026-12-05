@@ -57,6 +57,7 @@ fejler, så det koster intet ellers):
 | LowHop / FastFall | lavere end muligt: inden for 12 ticks efter et hop fra jorden (LowHop, Y-port) / ellers |
 | Bhop / Speed | længere vandret end muligt: i et hop eller inden for 12 ticks efter (Bhop, Strafe-speed) / ellers |
 | Slow / Velocity | kortere vandret end muligt / kortere efter knockback (AntiKB) |
+| FlyUp / FlySpeed / FlyMove | tilladt flyvning (fra 2026-12-04): højere / hurtigere / andet end fly speed tillader |
 | Movement | positionen var ikke sendt (ingen præcis afvigelse) |
 
 Det er kun et navn til staff. Dommen, bufferen og indstillingerne er PredictionA's. Simulator
@@ -194,7 +195,7 @@ VelocityD, SprintA/B og GroundSpoofA/B springer stadig over, mens flyvning er ti
 ## Not judged (followed, not compared)
 
 Creative, spectator, riding, dead, a pending teleport (the answer restarts the
-prediction at the teleport position with zero motion), boats or minecarts within 4 blocks (their collision boxes),
+prediction at the teleport position with zero motion), a boat or minecart whose box may be where the move went (their collision boxes; from 2026-12-04 the box swept from the last sent position to this one, against each entity's box grown by 1 block plus 10 ticks of its speed for the client's interpolation; before, any within 4 blocks),
 two velocities in one tick, an effect that changed within 3 ticks or is in flight, a block that is not loaded or not
 settled on the client (`BlockSync`, recent block events), unknown block ids and moving pistons.
 
