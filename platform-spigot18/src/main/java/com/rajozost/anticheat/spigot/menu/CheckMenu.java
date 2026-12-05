@@ -1443,6 +1443,8 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.BACKTRACK_B, "Indgående pakker holdt tilbage en stor del af tiden, også uden kamp.");
         CHECK_TEXT.put(CheckType.BACKTRACK_C, "Indgående pakker holdt kort tilbage fra ét slag til det næste.");
         CHECK_TEXT.put(CheckType.BACKTRACK_D, "Ping stiger kun, når man slås, i to forskellige kampe.");
+        CHECK_TEXT.put(CheckType.BACKTRACK_E, "Slag rammer kun dér, hvor modstanderen stod for længere siden, end spillerens "
+                + "ping forklarer. Slaget afvises (ingen skade, intet knockback). Kun log.");
         CHECK_TEXT.put(CheckType.FAKELAG_A, "Egne pakker holdt tilbage under kamp.");
         CHECK_TEXT.put(CheckType.FAKELAG_B, "Egne pakker holdt tilbage i korte stød i flere sekunder.");
         CHECK_TEXT.put(CheckType.FAKELAG_C, "Keep-alive sendt forbi egne pakker, der blev holdt tilbage.");

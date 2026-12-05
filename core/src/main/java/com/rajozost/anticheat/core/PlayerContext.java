@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core;
 import com.rajozost.anticheat.core.combat.AttackGeometry;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
+import com.rajozost.anticheat.core.latency.CalmJitter;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.perf.Perf;
 import com.rajozost.anticheat.core.self.GameModeTracker;
@@ -122,14 +123,29 @@ public final class PlayerContext implements ConnectionEvents {
     /** Points of a fresh view; a view that needs more is not judged. */
     private static final int MAX_FRESH_POINTS = 24;
     /**
-     * Downlink jitter a fresh view allows on top of the floor and one tick: only updates written longer ago than
-     * floor + 50 ms + this count as ones the client should already have shown.
+     * Downlink jitter a fresh view allows on top of the floor at least: only updates written longer ago than floor +
+     * this (or the player's own calm jitter, if larger) count as ones the client should already have shown.
+     * Simulator (BacktrackWindowSimulationTest) and every legit trace with a floor of at most 80 ms: 0 hits outside.
      */
-    public static long freshToleranceNanos = 60_000_000L;
+    public static long freshToleranceNanos = 30_000_000L;
+    /**
+     * Most a player's own calm jitter ({@link CalmJitter}) may widen the fresh view's cutoff beyond the floor, so a
+     * client that holds packets while calm cannot open the window further.
+     */
+    public static long maxCalmAllowanceNanos = 1_000_000_000L;
+    /**
+     * The window beyond the floor while the player's calm jitter is not known yet (fewer than 10 calm seconds in the
+     * last minute, e.g. fighting right after joining): the benefit of the doubt for a lossy line (legit Clumsy Drop 4 %,
+     * delta002: a 185 ms retransmission hold in a fight).
+     */
+    public static long unknownWindowNanos = 200_000_000L;
+    private final CalmJitter calmJitter = new CalmJitter();
     /** A fresh client may still be interpolating towards targets written this long before its cutoff. */
-    private static final long INTERPOLATION_NANOS = 150_000_000L;
+    public static long interpolationNanos = 100_000_000L;
     private static final long TICK_NANOS = 50_000_000L;
     private final long[] pendingHeld = new long[MAX_PENDING_ATTACKS];
+    private final long[] pendingFloor = new long[MAX_PENDING_ATTACKS];
+    private final long[] pendingWindow = new long[MAX_PENDING_ATTACKS];
     private final int[] pendingFreshCount = new int[MAX_PENDING_ATTACKS];
     private final double[] pendingFresh = new double[MAX_PENDING_ATTACKS * MAX_FRESH_POINTS * 4];
     private int pendingCount;
@@ -854,6 +870,7 @@ public final class PlayerContext implements ConnectionEvents {
     public void clientAttack(long nanos, int entityId) {
         clientPackets++;
         attackSerial++;
+        calmJitter.onAttack(nanos);
         removedTarget(entityId, true, nanos);
         lastAttackPointExcess = pointExcessNow(entityId);
         worldAction(WORLD_ATTACK);
@@ -886,7 +903,9 @@ public final class PlayerContext implements ConnectionEvents {
      */
     private void freshView(long nanos, int entityId, int slot) {
         pendingFreshCount[slot] = 0;
+        pendingWindow[slot] = -1;
         long floor = latency.floorNanos(nanos);
+        pendingFloor[slot] = floor;
         if (floor < 0) {
             pendingHeld[slot] = -1;
             return;
@@ -896,16 +915,19 @@ public final class PlayerContext implements ConnectionEvents {
         if (target == null || target.degraded()) {
             return;
         }
-        long cutoff = nanos - floor - freshToleranceNanos;
+        long calm = calmJitter.allowanceNanos(nanos, floor);
+        long window = Math.max(freshToleranceNanos, calm < 0 ? unknownWindowNanos : Math.min(maxCalmAllowanceNanos, calm));
+        long cutoff = nanos - floor - window;
         long acked = latency.ackedSequence();
         long freshSeq = latency.sequenceSentBy(cutoff);
         if (freshSeq <= acked) {
             return;
         }
-        long oldSeq = latency.sequenceSentBy(cutoff - INTERPOLATION_NANOS);
+        long oldSeq = latency.sequenceSentBy(cutoff - interpolationNanos);
         int n = target.freshView(freshSeq, oldSeq, oldSeq <= acked, pendingFresh,
                 slot * MAX_FRESH_POINTS * 4, MAX_FRESH_POINTS);
         pendingFreshCount[slot] = n;
+        pendingWindow[slot] = window;
     }
 
     @Override
@@ -1026,6 +1048,7 @@ public final class PlayerContext implements ConnectionEvents {
                 }
             }
             if (latency.ackedSequence() != ackedBefore) {
+                calmJitter.onAnswer(latency.lastRttNanos(), nanos);
                 for (TransactionListener listener : transactionListeners) {
                     listener.onTransactionAck(this, latency.ackedSequence(), latency.lastRttNanos(), nanos);
                 }
@@ -1431,6 +1454,8 @@ public final class PlayerContext implements ConnectionEvents {
             r.ackedSequenceAtArrival = pendingAcked[i];
             r.teleportAnswersAtArrival = pendingAnswers[i];
             r.heldNanos = pendingHeld[i];
+            r.floorNanos = pendingFloor[i];
+            r.windowNanos = pendingWindow[i];
             r.freshRayDistance = Double.NaN;
             r.freshPointDistance = Double.NaN;
             int fresh = pendingFreshCount[i];

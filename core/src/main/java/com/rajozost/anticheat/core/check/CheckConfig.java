@@ -35,6 +35,12 @@ public final class CheckConfig {
      * BlinkA: log only (no alert). A 1 s+ stall of the uplink with every tick and answer in the burst is also what TCP
      * retransmission on a lossy connection gives; BlinkB (proven silence) and BlinkC (repeated length) catch the cheats.
      */
+    /**
+     * BacktrackE: decay per judged (held-back) hit, margin in blocks beyond reach on the positions within the ping
+     * window. Log only (no alert) while new: every failed hit is already refused by hit validation, and a legit player
+     * on a bad downlink who fights from the first second fails it during their holds (simulator; see backtrack-fakelag.md).
+     */
+    public static final CheckSettings BACKTRACK_E_SETTINGS = new CheckSettings(true, false, 2.5D, 0.05D, 0.0D);
     public static final CheckSettings BLINK_A_SETTINGS = new CheckSettings(true, false, 2.5D, 0.002D, 0.0D);
 
     /**
@@ -322,6 +328,8 @@ public final class CheckConfig {
             case HITBOX_A:
             case HITBOX_B:
                 return REACH_SETTINGS;
+            case BACKTRACK_E:
+                return BACKTRACK_E_SETTINGS;
             case TIMER_A:
                 return TIMER_A_SETTINGS;
             case TIMER_B:

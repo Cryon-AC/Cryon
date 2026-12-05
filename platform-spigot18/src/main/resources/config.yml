@@ -358,6 +358,15 @@ checks:
     mitigate: true
     ban-vl: 0
     ban-weight: 15
+  BacktrackE:   # a hit that connects only where the target was longer ago than the attacker's ping explains (floor +
+    enabled: true   # its own calm jitter, 30-1000 ms, + interpolation). Refused by validate-hits; margin in blocks
+    alerts: false   # beyond reach on the target's positions within that window. Floor 80 ms or less. Log only (new).
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: true
+    ban-vl: 0
+    ban-weight: 0
   FakeLagA:     # own packets held back and released in bursts again and again while fighting (FakeLag, LagRange)
     enabled: true
     alerts: true
@@ -1864,6 +1873,9 @@ mitigation:
   # client had hide the whole target from every possible eye point (WallA's proof), or every ray along the client's
   # look that reaches the target hits them first (WallC's). Slabs, stairs, fences, panes and blocks changed in the
   # last 3 s never count as walls. Rules: WallA, WallC (a disabled check's rule is off).
+  # Backtrack: a hit that connects only on positions the target had already left longer ago than the attacker's
+  # own connection explains (fastest round trip + its calm jitter, 30-1000 ms, + 1.8.9 interpolation) is refused the
+  # same way. Rule: BacktrackE. Only on connections with a floor of 80 ms or less.
   validate-hits: true
   # Drop an attack before the server processes it when even the nearest point of the target is beyond reach (the
   # same test as ReachB, judged when the attack arrives). No legitimate client can make such a hit, so this only

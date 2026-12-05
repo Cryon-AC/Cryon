@@ -664,7 +664,7 @@ class CorpusTest {
                 walls.beamJudged(), walls.beamFailures(), wallGate[0], wallGate[1], wallGate[2]));
         summary.append("; cancelled at arrival ").append(cancelled[0]).append(", lagged hits ").append(laggedHits[0]);
         summary.append(", validated hits refused reach ").append(validator.refusedReach()).append(" hitbox ")
-                .append(validator.refusedHitbox());
+                .append(validator.refusedHitbox()).append(" backtrack ").append(validator.refusedBacktrack());
         summary.append(firstAlertAt[0] < 0 ? "; no alert" : "; first alert at attack " + firstAlertAt[0]
                 + ", first confirmed at attack " + firstFlagAt[0]);
         summary.append(String.format("; rating peak %d%%, end %d%% (%s), most trusted flag %.0f%%, timer speed "
@@ -788,7 +788,7 @@ class CorpusTest {
         if (label.equals("legit")) {
             assertTrue(peak[0] <= 20, "a legit player rated " + peak[0] + "%");
             assertEquals(0, cancelled[0], "a legit attack would have been cancelled");
-            assertEquals(0, validator.refusedReach() + validator.refusedHitbox(),
+            assertEquals(0, validator.refusedReach() + validator.refusedHitbox() + validator.refusedBacktrack(),
                     "server-side hit validation would have refused a legit attack");
             assertEquals(0, laggedHits[0], "a legit attack would have been cancelled as a lagged hit");
             assertEquals(0, walls.failures() + walls.beamFailures(), "WallA/WallC failed a legit attack");

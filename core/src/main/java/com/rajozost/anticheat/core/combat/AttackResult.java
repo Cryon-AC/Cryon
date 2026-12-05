@@ -105,6 +105,13 @@ public final class AttackResult {
     public double freshRayDistance = Double.NaN;
     /** Nearest point of the target in the fresh view (see {@link #freshRayDistance}), NaN likewise. */
     public double freshPointDistance = Double.NaN;
+    /** The connection's floor round trip when the attack arrived, -1 without one. */
+    public long floorNanos = -1;
+    /**
+     * How far beyond {@link #floorNanos} the fresh view's cutoff lay: the downlink jitter this player is allowed (its
+     * own calm jitter, at least a fixed tolerance). -1 when no fresh view was built.
+     */
+    public long windowNanos = -1;
 
     /** True if the hit is legitimate on the client's held view but not on the fresh one: Backtrack's advantage. */
     public boolean heldAdvantage() {
@@ -128,6 +135,8 @@ public final class AttackResult {
         heldNanos = -1;
         freshRayDistance = Double.NaN;
         freshPointDistance = Double.NaN;
+        floorNanos = -1;
+        windowNanos = -1;
     }
 
     @Override

@@ -50,6 +50,33 @@ class HitValidatorTest {
         assertEquals(HitValidator.ALLOW, HitValidator.verdict(CheckConfig.defaults(), a));
     }
 
+    private static AttackResult held(double fresh, long floorMs) {
+        AttackResult a = hit(2.6, 2.4, 0, 0);
+        a.freshRayDistance = fresh;
+        a.floorNanos = floorMs * 1_000_000L;
+        a.windowNanos = 30_000_000L;
+        a.heldNanos = 200_000_000L;
+        return a;
+    }
+
+    @Test
+    void hitOnlyOnPositionsLeftBeyondThePingWindowIsRefused() {
+        CheckConfig cfg = CheckConfig.defaults();
+        assertEquals(HitValidator.BACKTRACK, HitValidator.verdict(cfg, held(Double.POSITIVE_INFINITY, 20)));
+        assertEquals(HitValidator.BACKTRACK, HitValidator.verdict(cfg, held(3.2, 20)));
+        // Also connects within the window: allowed.
+        assertEquals(HitValidator.ALLOW, HitValidator.verdict(cfg, held(2.95, 20)));
+        // No fresh view (the client was not held back beyond its window): allowed.
+        assertEquals(HitValidator.ALLOW, HitValidator.verdict(cfg, held(Double.NaN, 20)));
+        // Slow connections are not judged (as the other lag checks).
+        assertEquals(HitValidator.ALLOW, HitValidator.verdict(cfg, held(Double.POSITIVE_INFINITY, 81)));
+        assertEquals(HitValidator.ALLOW, HitValidator.verdict(
+                cfg.with(CheckType.BACKTRACK_E, new CheckSettings(false, false, 2.5, 0.05, 0)),
+                held(Double.POSITIVE_INFINITY, 20)));
+        assertEquals(HitValidator.ALLOW, HitValidator.verdict(
+                cfg.with(CheckType.BACKTRACK_E, new CheckSettings(true, false, 2.5, 0.05, 0.3)), held(3.2, 20)));
+    }
+
     @Test
     void disabledCheckDoesNotRefuse() {
         CheckSettings off = new CheckSettings(false, true, 2.5, 0.05, 0);

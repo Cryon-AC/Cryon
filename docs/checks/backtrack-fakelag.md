@@ -1,4 +1,4 @@
-# BacktrackA, BacktrackB, BacktrackC, BacktrackD, FakeLagA, FakeLagB, FakeLagC, BlinkA, BlinkB, BlinkC, BlinkD, BlinkE, BlinkF, BlinkG
+# BacktrackA, BacktrackB, BacktrackC, BacktrackD, BacktrackE, FakeLagA, FakeLagB, FakeLagC, BlinkA, BlinkB, BlinkC, BlinkD, BlinkE, BlinkF, BlinkG
 
 Both checks live in `core/.../check/lag/LagChecks.java` and judge *hold episodes*, not single packets. They read every
 answer to an own transaction (`PlayerContext.TransactionListener`, with its round trip), every client tick and every
@@ -180,6 +180,67 @@ Known false-positive risks: none measured. In theory a client whose own hits mak
 Offline BacktrackA also fails this trace (8 / 7, confirmed at 24.8 s, the 3-hold rule over its baseline), yet the owner
 saw no alert live. BacktrackC does not need the calm baseline, so it does not depend on what the player did before
 the trace started.
+
+## BacktrackE (server-side Backtrack window, 2026-12-05)
+
+BacktrackA-D judge *timing* and need a pattern; a single hit on an old position always got through, and Reach cannot
+see it (the client really had only the old position). BacktrackE limits the advantage instead: every hit is checked
+against the positions the target had inside the attacker's own ping window, and a hit that connects only on positions
+the target had already left before that window is refused by `mitigation.validate-hits` (held until the tick ends,
+dropped before the server sees it: no damage, no knockback, no sprint reset). Same engine as Reach/Hitbox (#229) and
+walls (#233), extended to time.
+
+**Window.** When the attack arrives, the server knows how far the client's view is held back (its oldest unanswered
+own transaction against the floor round trip). The *fresh view* (`TrackedPlayer.freshView`) is every position a client
+with `floor + window` latency could show: the targets written before `now - floor - window`, back 100 ms for the 1.8.9
+interpolation (3 increments, the tracker moves players every 2 ticks), joined by thirds with a radius that covers the
+segments. `window` is the player's own:
+
+- at least 30 ms (downlink jitter);
+- the player's **calm jitter** (`CalmJitter`): the second slowest round trip of each calm second (no own attack for
+  3 s) in the last 60 s, minus the floor, capped at 1 s. A downlink that spikes on its own (bad wifi, loss) spikes
+  while walking too, so its window follows it; a Backtrack that holds only in fights does not widen it. The second
+  slowest, so one outage does not open it;
+- 200 ms while fewer than 10 calm seconds are known (fighting right after joining): benefit of the doubt for a lossy
+  line (legit Clumsy Drop 4 %, delta002: one 185 ms retransmission hold in a fight).
+
+**Fails when** the hit connects on the client's view (ray within reach) but on every position of the fresh view the
+look misses or enters beyond reach (+ `margin`, blocks). Only with a floor of 80 ms or less (as the other lag checks:
+Clumsy lag on a 165-340 ms floor holds 150-650 ms in every fight). The check itself is log only (`alerts: false`, no
+ban) while new; the hit is refused either way. A hit that is not held back beyond the window is never judged.
+O(1) per answer, O(60) + the fresh view (at most 24 points) per attack, no allocation.
+
+**Measured.**
+
+| Simulator (`BacktrackWindowSimulationTest`, target strafing at 0.28 b/tick, 3 seeds) | Hits refused |
+|---|---|
+| Backtrack 100 / 150 / 250 / 400 ms | 0 / 411 of 1261 / 961 of 1299 / 974 of 1289 |
+| FakeLag 200 / 300 ms, Blink 1.5 / 3 s | 320, 530, 84, 406 of ~1250 |
+| Backtrack 200 ms on bad wifi (window opened by calm spikes) | 23 of 1297 |
+| legit: good line, bad wifi both ways, Charli downlink holds, uplink holds, 3 % loss, jitter, high ping, low fps, tab-out, freezes, wifi power save, everything | 0 |
+| legit: bad wifi fighting from the first second | 36 of 2429 |
+| legit: downlink frozen 0.8-4.8 s every 8 s (beyond the 1 s cap) | 69 of 1201 |
+| legit: 5 % loss both ways | 1 of 1199 |
+| legit, same as a cheat: bad wifi / downlink holds only while fighting | 274 / 79 of ~1300 |
+
+| Real traces | Hits refused |
+|---|---|
+| Vape Backtrack Latency 100 | 7 of 684 |
+| Drip LagRange Delay 300 / 302 | 24 of 253 / 5 of 280 |
+| Vape FakeLag Dynamic 300 | 10 of 309 |
+| every legit trace (corpus + 175 project traces, incl. bad wifi, Clumsy drop and lag) | 0 (`CorpusTest` asserts it) |
+
+Most real Backtrack traces were recorded against players standing still or walking straight at the attacker, where
+an old position is hardly anywhere else: the cheat gains nothing there and nothing is refused.
+
+Known false positives (hits lost, never a ban): a legit player whose downlink stalls only in fights, or who fights from
+the first second on a bad line and stalls more than 200 ms, or whose downlink freezes for more than a second; in each
+case the target was not where they hit any more. Raise `margin` (blocks; 0.28 is one tick of sprinting) or disable
+BacktrackE to give them the hit.
+
+Not caught: Backtrack of about 100 ms or less (inside 30 ms + calm jitter + the interpolation hull), a constant delay
+from login (that is ping), above an 80 ms floor, and a client that holds packets while calm on purpose to widen its
+own window (capped at 1 s; BacktrackB judges such holds).
 
 ## FakeLagB
 
@@ -714,6 +775,8 @@ worse in every second of two fights. Simulator: Backtrack 100-400 caught in ever
 legit scenario. Corpus: 0 on every legit trace; Drip FakeLag Static 200 with the warm-up.
 
 ### Advantage: did the held view give the hit?
+(Since 2026-12-05 the fresh view uses BacktrackE's window, floor + 30 ms or the player's calm jitter, with 100 ms of
+interpolation instead of 60 + 150 ms, and BacktrackE refuses such hits on floors up to 80 ms; see BacktrackE.)
 Every attack now also gets a *fresh view*: where a client at its fastest round trip (+60 ms) would have seen the
 target (`TrackedPlayer.freshView`, with interpolation samples). `AttackResult.heldAdvantage()` is true when the hit is
 within reach on the view the client had but out of reach on the fresh view. Measured on the corpus, this is **not a

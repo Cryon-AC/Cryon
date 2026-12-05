@@ -98,6 +98,18 @@ public final class NetworkSimulation {
         public long offsetNanos;
         /** Leave out the join and spawn packets (the trace that follows has its own). */
         public boolean noSetup;
+        /**
+         * The target strafes sideways in front of the player (server moves every 2 ticks, as the 1.8 entity tracker
+         * sends players), and the client aims at where it shows the target (1.8.9 interpolation, 3 increments) and
+         * only attacks while that is within reach. Off: the target stands still and the client looks straight ahead.
+         */
+        public boolean movingTarget;
+        /** movingTarget: distance from the player's feet to the target's feet along z. */
+        public double targetDistance = 2.6;
+        /** movingTarget: blocks per tick (sprinting 0.28). */
+        public double strafeSpeed = 0.28;
+        /** movingTarget: the target turns around this far from the centre line. */
+        public double strafeHalfWidth = 2.0;
     }
 
     private static final int SELF = 1;
@@ -123,6 +135,7 @@ public final class NetworkSimulation {
     private static final int TX_ANSWER = 4;
     private static final int KEEPALIVE_ANSWER = 5;
     private static final int OTHER = 6;
+    private static final int MOVE = 7;
     private final ArrayDeque<long[]> downQueue = new ArrayDeque<>();
     private final ArrayDeque<long[]> upQueue = new ArrayDeque<>();
     /** Arrived at the client, not yet handled by a frame. */
@@ -132,6 +145,14 @@ public final class NetworkSimulation {
     private long lastProbe = -1;
     private long lastAttack = -1_000_000;
     private long holdUntil = -1;
+
+    // movingTarget: the server's position of the target (fixed point x), and the client's interpolation of it.
+    private int serverTargetX;
+    private double clientTargetX;
+    private double shownX;
+    private int increments;
+    private float yaw;
+    private float pitch;
 
     public NetworkSimulation(Config cfg, ConnectionEvents sink) {
         this.cfg = cfg;
@@ -268,7 +289,8 @@ public final class NetworkSimulation {
     public void run() {
         if (!cfg.noSetup) {
             sink.serverJoinGame(cfg.offsetNanos, SELF);
-            sink.serverSpawnPlayer(cfg.offsetNanos, TARGET, 0, 64 * 32, 64);
+            sink.serverSpawnPlayer(cfg.offsetNanos, TARGET, 0, 64 * 32,
+                    cfg.movingTarget ? (int) Math.round(cfg.targetDistance * 32.0D) : 64);
         }
         short txId = -1;
         long keepAliveId = 1;
@@ -281,6 +303,17 @@ public final class NetworkSimulation {
                 sink.serverTransaction(nanos, 0, txId, false);
                 downQueue.add(new long[]{downArrival(t), TX, txId});
                 txId = (short) (txId == -30_000 ? -1 : txId - 1);
+                if (cfg.movingTarget && t % 100 == 0) {
+                    long period = Math.round(4 * cfg.strafeHalfWidth / cfg.strafeSpeed) * 50;
+                    double phase = (double) (t % period) / period;
+                    double x = (phase < 0.5 ? -1 + 4 * phase : 3 - 4 * phase) * cfg.strafeHalfWidth;
+                    int fixed = (int) Math.floor(x * 32.0D);
+                    if (fixed != serverTargetX) {
+                        sink.serverEntityRelativeMove(nanos, TARGET, fixed - serverTargetX, 0, 0, true);
+                        serverTargetX = fixed;
+                        downQueue.add(new long[]{downArrival(t), MOVE, fixed});
+                    }
+                }
                 if (fighting(t) && random.nextDouble() < cfg.knockbackPerSecond / 20.0) {
                     sink.serverEntityVelocity(nanos, SELF, 2000, 3000, 0);
                     downQueue.add(new long[]{downArrival(t), OTHER, 0});
@@ -301,7 +334,8 @@ public final class NetworkSimulation {
                 switch ((int) p[1]) {
                     case FLYING:
                         lastFlyingAtServer = t;
-                        sink.clientFlying(nanos, true, 0, 64, 0, true, 0, 0, true);
+                        sink.clientFlying(nanos, true, 0, 64, 0, true, Float.intBitsToFloat((int) (p[2] >> 32)),
+                                Float.intBitsToFloat((int) p[2]), true);
                         break;
                     case ATTACK:
                         sink.clientSwing(nanos);
@@ -349,6 +383,9 @@ public final class NetworkSimulation {
                         send(t, TX_ANSWER, p[2]);
                     } else if (p[1] == KEEPALIVE) {
                         send(t, KEEPALIVE_ANSWER, p[2]);
+                    } else if (p[1] == MOVE) {
+                        clientTargetX = p[2] / 32.0D;
+                        increments = 3;
                     }
                 }
                 long due = (t - tickBase) / 50;
@@ -359,14 +396,33 @@ public final class NetworkSimulation {
                 for (long k = 0; k < due; k++) {
                     tickBase += 50;
                     // Nobody fights at a few frames a second: a tabbed-out player only takes hits.
-                    if (fighting(t) && !inside(cfg.slowFrames, t) && random.nextDouble() < cfg.attackChance) {
+                    boolean inReach = true;
+                    if (cfg.movingTarget) {
+                        // Aim at the centre of the target as shown (mouse-over sees the previous tick's update).
+                        double dx = shownX;
+                        double dz = cfg.targetDistance;
+                        double dy = 0.9D - 1.62D;
+                        yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+                        pitch = (float) -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+                        // Nearest point of the shown box (0.6 wide, 1.8 high) within reach of the eye.
+                        double ex = Math.max(0, Math.abs(dx) - 0.3D);
+                        double ez = dz - 0.3D;
+                        inReach = Math.sqrt(ex * ex + ez * ez) < 2.9D;
+                    }
+                    if (inReach && fighting(t) && !inside(cfg.slowFrames, t)
+                            && random.nextDouble() < cfg.attackChance) {
                         send(t, ATTACK, 0);
                         lastAttack = t;
                         if (cfg.cheat == Cheat.BACKTRACK_ON_HIT) {
                             holdUntil = t + cfg.cheatMs;
                         }
                     }
-                    send(t, FLYING, 0);
+                    send(t, FLYING, ((long) Float.floatToIntBits(yaw) << 32)
+                            | (Float.floatToIntBits(pitch) & 0xFFFFFFFFL));
+                    if (increments > 0) {
+                        shownX += (clientTargetX - shownX) / increments;
+                        increments--;
+                    }
                 }
             }
         }

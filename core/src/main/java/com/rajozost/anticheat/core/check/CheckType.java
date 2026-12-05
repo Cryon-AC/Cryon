@@ -51,6 +51,11 @@ public enum CheckType {
     BACKTRACK_C("Backtrack", "C", "incoming packets held from one hit to the next"),
     /** The fastest round trip while fighting stays well above the one out of combat, in two separate fights. */
     BACKTRACK_D("Backtrack", "D", "ping rises while fighting"),
+    /**
+     * The hit connects only on positions the target had already left longer ago than the attacker's own connection
+     * explains (floor round trip, its calm jitter, interpolation).
+     */
+    BACKTRACK_E("Backtrack", "E", "hit on a position the target left beyond the ping window"),
     /** Outbound packets held back and released in bursts again and again while attacking. */
     FAKELAG_A("FakeLag", "A", "own packets held back while fighting"),
     /** Own packets held back again and again for seconds, flushed every few ticks (LagRange, short FakeLag). */

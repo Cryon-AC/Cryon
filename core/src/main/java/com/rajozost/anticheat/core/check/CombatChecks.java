@@ -7,7 +7,7 @@ import com.rajozost.anticheat.core.combat.AttackResult;
 import java.util.function.Supplier;
 
 /**
- * ReachA, ReachB, HitboxA and HitboxB for one player. Runs on the player's network thread as an {@link AttackListener}.
+ * ReachA, ReachB, HitboxA, HitboxB and BacktrackE for one player. Runs on the player's network thread as an {@link AttackListener}.
  *
  * <p>All four use {@link AttackResult}, which already holds the most favourable legitimate interpretation of the
  * attack, so a legitimate client fails none of them; any legitimate failure is a model bug, not a threshold to raise.
@@ -87,6 +87,17 @@ public final class CombatChecks implements AttackListener {
                 "hitbox must grow %.3f to be hit (ray %s)", a.requiredExpansion,
                 a.minRayDistance == Double.POSITIVE_INFINITY ? "misses" : String.format("%.3f", a.minRayDistance))
                 : null);
+
+        // BacktrackE: a hit that connects only on the client's held-back view of the target.
+        double held = HitValidator.backtrackExcess(a);
+        if (held == held && a.minRayDistance <= a.reachLimit) {
+            judge(player, cfg, CheckType.BACKTRACK_E, held, a, held > 0 ? String.format(
+                    "hit where the target was %.0fms+ ago: view held %.0fms over the %.0fms floor (window +%.0fms), "
+                            + "ray %.3f on the held view, %s on its positions within the window",
+                    (a.windowNanos + a.floorNanos) / 1e6, a.heldNanos / 1e6, a.floorNanos / 1e6, a.windowNanos / 1e6,
+                    a.minRayDistance, a.freshRayDistance == Double.POSITIVE_INFINITY ? "misses"
+                            : String.format("%.3f", a.freshRayDistance)) : null);
+        }
     }
 
     /** A Reach or Hitbox alert names Backtrack too when the client's view was held back at least this long. */
@@ -104,7 +115,7 @@ public final class CombatChecks implements AttackListener {
             return;
         }
         failedAttacks[i]++;
-        if (detail != null && a.heldNanos >= HELD_NOTE_NANOS) {
+        if (detail != null && type != CheckType.BACKTRACK_E && a.heldNanos >= HELD_NOTE_NANOS) {
             // Reach with Backtrack: the client's view of the target was held back when it hit (the owner 2026-11-18).
             detail += a.freshRayDistance == a.freshRayDistance
                     ? String.format(" + Backtrack: view held %.0fms, ray %s on the target's fresh position",

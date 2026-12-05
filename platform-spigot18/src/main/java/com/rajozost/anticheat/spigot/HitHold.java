@@ -29,6 +29,7 @@ final class HitHold {
     volatile long passed;
     volatile long refusedReach;
     volatile long refusedHitbox;
+    volatile long refusedBacktrack;
     volatile long refusedOverflow;
     // Written on the main thread only (WallService); read by /ac info.
     volatile long refusedWall;
@@ -81,6 +82,9 @@ final class HitHold {
                 } else if (verdict == HitValidator.HITBOX) {
                     refusedHitbox++;
                     drop = true;
+                } else if (verdict == HitValidator.BACKTRACK) {
+                    refusedBacktrack++;
+                    drop = true;
                 } else {
                     passed++;
                 }
@@ -104,7 +108,7 @@ final class HitHold {
     }
 
     long refused() {
-        return refusedReach + refusedHitbox + refusedOverflow + refusedWall + refusedAim;
+        return refusedReach + refusedHitbox + refusedBacktrack + refusedOverflow + refusedWall + refusedAim;
     }
 
     /** Main thread: a hit refused as the server applied it, through a wall ({@code aim}: along the look, WallC). */

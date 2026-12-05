@@ -28,8 +28,10 @@ class AdvantageStatsTest {
         List<File> files = new ArrayList<>();
         collect(new File(System.getProperty("advantage")), files);
         Collections.sort(files);
-        String[] tols = System.getProperty("advantage.tol", "60").split(",");
+        String[] tols = System.getProperty("advantage.tol", "30").split(",");
         boolean hits = System.getProperty("advantage.hits") != null;
+        PlayerContext.interpolationNanos = Long.parseLong(System.getProperty("advantage.interp", "100")) * 1_000_000L;
+        PlayerContext.maxCalmAllowanceNanos = Long.parseLong(System.getProperty("advantage.calmcap", "1000")) * 1_000_000L;
         try (PrintWriter out = new PrintWriter(System.getProperty("advantage.out", "advantage.tsv"), "UTF-8")) {
             out.println("file\ttol_ms\tok\theld50\theld100\tfresh\tadvantage\tadv_far\tadv_miss\tmax_adv_10s\tgain_p50\tcloser\tfarther\tmean_gain");
             for (String tol : tols) {
@@ -104,8 +106,8 @@ class AdvantageStatsTest {
                         gains.add(r.freshRayDistance - r.minRayDistance);
                     }
                     if (hits) {
-                        out.printf("#\t%s\t%.1f\theld=%.0f\tray=%.3f\tfresh=%.3f\tpoint=%.3f\tfreshPoint=%.3f%n",
-                                file.getName(), (r.arrivalNanos - start[0]) / 1e9, r.heldNanos / 1e6,
+                        out.printf("#\t%s\t%.1f\tfloor=%.0f\theld=%.0f\tray=%.3f\tfresh=%.3f\tpoint=%.3f\tfreshPoint=%.3f%n",
+                                file.getName(), (r.arrivalNanos - start[0]) / 1e9, p.latency().floorNanos(r.arrivalNanos) / 1e6, r.heldNanos / 1e6,
                                 r.minRayDistance, r.freshRayDistance, r.minPointDistance, r.freshPointDistance);
                     }
                 }

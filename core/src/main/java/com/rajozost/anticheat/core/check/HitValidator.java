@@ -26,6 +26,8 @@ public final class HitValidator implements AttackListener {
     public static final int REACH = 1;
     /** The look ray missed the box. */
     public static final int HITBOX = 2;
+    /** Only positions the target left before the attacker's ping window explains connect (BacktrackE). */
+    public static final int BACKTRACK = 3;
     /** No verdict is known for this attack. */
     public static final int UNKNOWN = -1;
 
@@ -38,6 +40,7 @@ public final class HitValidator implements AttackListener {
     private long judged;
     private long refusedReach;
     private long refusedHitbox;
+    private long refusedBacktrack;
 
     public HitValidator(Supplier<CheckConfig> config) {
         this.config = config;
@@ -57,6 +60,8 @@ public final class HitValidator implements AttackListener {
             refusedReach++;
         } else if (v == HITBOX) {
             refusedHitbox++;
+        } else if (v == BACKTRACK) {
+            refusedBacktrack++;
         }
     }
 
@@ -66,7 +71,7 @@ public final class HitValidator implements AttackListener {
         return serials[slot] == serial ? verdicts[slot] : UNKNOWN;
     }
 
-    /** {@link #REACH} or {@link #HITBOX} if no legitimate interpretation of {@code a} connects, else {@link #ALLOW}. */
+    /** {@link #REACH}, {@link #HITBOX} or {@link #BACKTRACK} if no legitimate interpretation of {@code a} connects, else {@link #ALLOW}. */
     public static int verdict(CheckConfig cfg, AttackResult a) {
         if (a.status != AttackResult.Status.OK || a.spectatorPossible) {
             return ALLOW;
@@ -82,7 +87,26 @@ public final class HitValidator implements AttackListener {
                 || fails(cfg, CheckType.HITBOX_B, a.reachExpansion)) {
             return a.reachExpansion > 0 && a.minPointDistance <= a.reachLimit ? HITBOX : REACH;
         }
+        if (fails(cfg, CheckType.BACKTRACK_E, backtrackExcess(a))) {
+            return BACKTRACK;
+        }
         return ALLOW;
+    }
+
+    /** BacktrackE judges only connections with a floor round trip up to this (as the other lag checks). */
+    public static final long BACKTRACK_MAX_FLOOR_NANOS = 80_000_000L;
+
+    /**
+     * BacktrackE's magnitude: how far beyond reach the hit lands on the positions the target had within the attacker's
+     * ping window ({@link AttackResult#freshRayDistance}; infinite if the look misses all of them), or NaN when the
+     * client's view was not held back beyond that window, or the floor is above {@link #BACKTRACK_MAX_FLOOR_NANOS}.
+     * Only meaningful for a hit that connects on the client's own view.
+     */
+    public static double backtrackExcess(AttackResult a) {
+        if (a.freshRayDistance != a.freshRayDistance || a.floorNanos < 0 || a.floorNanos > BACKTRACK_MAX_FLOOR_NANOS) {
+            return Double.NaN;
+        }
+        return a.freshRayDistance - a.reachLimit;
     }
 
     private static boolean fails(CheckConfig cfg, CheckType type, double magnitude) {
@@ -101,5 +125,9 @@ public final class HitValidator implements AttackListener {
 
     public long refusedHitbox() {
         return refusedHitbox;
+    }
+
+    public long refusedBacktrack() {
+        return refusedBacktrack;
     }
 }
