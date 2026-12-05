@@ -378,8 +378,9 @@ final class InboundBridge implements PacketListener {
             }
             sink.clientBlockPlace(now, face);
             Vector3i clicked = place.getBlockPosition();
+            ItemStack placeItem = place.getItemStack().orElse(null);
             ClientBlockChanges.placed(session, event.getPlayer(), clicked.getX(), clicked.getY(), clicked.getZ(), face,
-                    now);
+                    placeItem == null || placeItem.isEmpty() ? 0 : placeItem.getType().getId(ClientVersion.V_1_8), now);
             if (face != ConnectionEvents.PLACE_FACE_USE_ITEM) {
                 // The 1.8 cursor is three unsigned bytes (1/16 block) that PacketEvents divides by 16 (FastPlaceB).
                 Vector3i pos = place.getBlockPosition();

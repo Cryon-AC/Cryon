@@ -276,4 +276,71 @@ class BlockSyncTest {
         sync.blockDug(3, 64, 5, true, 7, LATER + 2, 2);
         assertEquals(WEB | BlockSync.OR_AIR, sync.clientState(3, 64, 5, WEB, survival, 7, LATER + S, LATER + 3));
     }
+
+    private static final int STONE = 1 << 4;
+    private static final int DOOR = 64 << 4;
+
+    @Test
+    void anInertClickAndItsEchoKeepTheWorldsState() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        // Sword at the floor: the clicked block and the air above it, both echoed on the next server tick.
+        sync.blockClicked(3, 64, 5, 7, LATER, 2);
+        sync.blockClicked(3, 65, 5, 7, LATER, 2);
+        sync.blockSent(3, 64, 5, STONE, 7, LATER + S / 20, 2);
+        sync.blockSent(3, 65, 5, 0, 7, LATER + S / 20, 2);
+        assertEquals(STONE, sync.clientState(3, 64, 5, STONE, 2, LATER + S / 10, LATER - 1));
+        assertEquals(STONE, sync.clientState(3, 64, 5, STONE, 8, LATER + S, LATER + 1));
+        assertEquals(0, sync.clientState(3, 65, 5, 0, 8, LATER + S, LATER + 1));
+        // The world no longer holds what was echoed: something else changed it.
+        assertEquals(-1, sync.clientState(3, 64, 5, 0, 8, LATER + S, LATER + 1));
+        assertEquals(-1, sync.clientState(3, 65, 5, STONE, 8, LATER + S, LATER + 1));
+    }
+
+    @Test
+    void aClickedDoorOrALateChangeIsUnknown() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        sync.blockClicked(3, 64, 5, 7, LATER, 2);
+        assertEquals(-1, sync.clientState(3, 64, 5, DOOR, 8, LATER + S, LATER + 1));
+        // A change long after the click is no echo.
+        sync.blockClicked(4, 64, 5, 7, LATER, 2);
+        sync.blockSent(4, 64, 5, STONE, 9, LATER + BlockSync.ECHO_NANOS + 1, 2);
+        assertEquals(-1, sync.clientState(4, 64, 5, STONE, 10, LATER + S, LATER + 1));
+        // A placing click, a dig or a second different echo.
+        sync.blockClicked(5, 64, 5, 7, LATER, 2);
+        sync.blockChanged(5, 64, 5, 7, LATER, 2);
+        assertEquals(-1, sync.clientState(5, 64, 5, STONE, 8, LATER + S, LATER + 1));
+        sync.blockClicked(6, 64, 5, 7, LATER, 2);
+        sync.blockDug(6, 64, 5, 7, LATER + 1, 2);
+        assertEquals(-1, sync.clientState(6, 64, 5, STONE, 8, LATER + S, LATER + 2));
+        sync.blockClicked(7, 64, 5, 7, LATER, 2);
+        sync.blockSent(7, 64, 5, STONE, 7, LATER + 1, 2);
+        sync.blockSent(7, 64, 5, 0, 7, LATER + 2, 2);
+        assertEquals(-1, sync.clientState(7, 64, 5, STONE, 8, LATER + S, LATER + 3));
+        assertEquals(-1, sync.clientState(7, 64, 5, 0, 8, LATER + S, LATER + 3));
+    }
+
+    @Test
+    void aClickOnADugBlockKeepsTheDigButNotOnADoor() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        sync.blockDug(3, 64, 5, 7, LATER, 2);
+        sync.blockClicked(3, 64, 5, 7, LATER + 1, 2);
+        assertEquals(WEB | BlockSync.OR_AIR, sync.clientState(3, 64, 5, WEB, 7, LATER + S, LATER + 2));
+        assertEquals(-1, sync.clientState(3, 64, 5, DOOR, 7, LATER + S, LATER + 2));
+    }
+
+    @Test
+    void clickEffects() {
+        assertTrue(ClickEffects.inert(0));
+        assertTrue(ClickEffects.inert(276));
+        assertFalse(ClickEffects.inert(-1));
+        assertFalse(ClickEffects.inert(1));
+        assertFalse(ClickEffects.inert(295));
+        assertFalse(ClickEffects.inert(326));
+        assertFalse(ClickEffects.inert(351));
+        assertFalse(ClickEffects.inert(290));
+        assertTrue(ClickEffects.activatable(64));
+        assertTrue(ClickEffects.activatable(92));
+        assertFalse(ClickEffects.activatable(1));
+        assertFalse(ClickEffects.activatable(0));
+    }
 }

@@ -2,6 +2,7 @@ package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
+import com.rajozost.anticheat.core.check.wall.ClickEffects;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
@@ -15,7 +16,10 @@ import org.bukkit.inventory.ItemStack;
  * trapdoors and fence gates toggle, cake is eaten, a door's other half follows), then {@code ItemStack.onItemUse}
  * (ItemBlock places at the clicked block or next to it, a bed also one block further, doors two high). An item used in
  * the air ({@code ItemBucket.onItemRightClick}) fills or empties a bucket at the liquid or block the look ray reaches
- * within 5 blocks. Digging is marked by the caller ({@code onPlayerDestroyBlock} sets the block to air).
+ * within 5 blocks. Digging is marked by the caller ({@code onPlayerDestroyBlock} sets the block to air). A click with an
+ * item that places nothing in the server's inventory and in the packet ({@link ClickEffects#inert}) only toggles
+ * {@link ClickEffects#activatable} blocks: the cells stay known through the server's echo ({@link
+ * BlockSync#blockClicked}).
  */
 final class ClientBlockChanges {
 
@@ -32,13 +36,23 @@ final class ClientBlockChanges {
     }
 
     /** A {@code C08}: {@code face} 0-5 for a block click, {@link ConnectionEvents#PLACE_FACE_USE_ITEM} in the air. */
-    static void placed(Session session, Object bukkitPlayer, int x, int y, int z, int face, long now) {
+    static void placed(Session session, Object bukkitPlayer, int x, int y, int z, int face, int packetItem, long now) {
         BlockSync sync = session.blockSync();
         long sent = session.context().latency().sentSequence();
         long acked = session.context().latency().ackedSequence();
         int held = heldId(bukkitPlayer, session.heldSlot());
         if (face != ConnectionEvents.PLACE_FACE_USE_ITEM) {
             if (face < 0 || face > 5) {
+                return;
+            }
+            if (ClickEffects.inert(held) && ClickEffects.inert(packetItem)) {
+                int ex = x + (face == 4 ? -1 : face == 5 ? 1 : 0);
+                int ey = y + (face == 0 ? -1 : face == 1 ? 1 : 0);
+                int ez = z + (face == 2 ? -1 : face == 3 ? 1 : 0);
+                for (int dy = -1; dy <= 1; dy++) {
+                    sync.blockClicked(x, y + dy, z, sent, now, acked);
+                }
+                sync.blockClicked(ex, ey, ez, sent, now, acked);
                 return;
             }
             // The clicked block and its upper or lower half (doors).

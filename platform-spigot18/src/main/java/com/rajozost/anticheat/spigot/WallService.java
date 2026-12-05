@@ -11,6 +11,7 @@ import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.speed.SpeedChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
+import com.rajozost.anticheat.core.check.wall.ClickEffects;
 import com.rajozost.anticheat.core.check.interact.InteractChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import org.bukkit.Location;
@@ -453,12 +454,18 @@ final class WallService implements Listener {
     /**
      * A right click on a block may toggle a door (both halves), trapdoor or fence gate, or eat cake, without a block
      * event: the world changes at once, the block change packet only goes out at the end of the server tick. Players
-     * near it must not be judged against the new state before they can have it.
+     * near it must not be judged against the new state before they can have it. A click with an item that places
+     * nothing changes no other block.
      */
     @EventHandler(priority = EventPriority.MONITOR)
+    @SuppressWarnings("deprecation") // 1.8 ids
     public void onInteract(PlayerInteractEvent event) {
         Block block = event.getClickedBlock();
         if (block == null || event.getAction() != Action.RIGHT_CLICK_BLOCK) {
+            return;
+        }
+        if (ClickEffects.inert(event.getItem() == null ? 0 : event.getItem().getTypeId())
+                && !ClickEffects.activatable(block.getTypeId())) {
             return;
         }
         mark(block);

@@ -61,12 +61,13 @@ public final class BlockSync {
     private final Map<Long, Integer> ghosts = new HashMap<>();
     private volatile boolean ghostsLost;
 
-    // Block record: {sequence, nanos, flags, first dig nanos, sent non-air state}.
+    // Block record: {sequence, nanos, flags, first dig nanos, sent non-air state, last click nanos}.
     private static final int SEQ = 0;
     private static final int NANOS = 1;
     private static final int FLAGS = 2;
     private static final int FIRST_DIG = 3;
     private static final int SENT_STATE = 4;
+    private static final int LAST_CLICK = 5;
     /** Every change since the block was last settled is the client's own digging or the server's answer to it. */
     private static final long DIG_ONLY = 1;
     /** Air was sent for the block (the server let the dig through, or an explosion removed it). */
@@ -76,6 +77,15 @@ public final class BlockSync {
     private static final long SENT_MIXED = 8;
     /** A dig finished ({@code C07} finish): the client broke the block, whatever it is. */
     private static final long BROKE = 16;
+    /** Every change since the block was last settled is a click by the client that sets no block, or the echo. */
+    private static final long CLICK_ONLY = 32;
+    /** The client right-clicked the block ({@link ClickEffects#activatable} blocks may have changed). */
+    private static final long CLICKED = 64;
+    /**
+     * The server echoes a block click while handling it, on its next tick; a block change later than this after the
+     * last click is something else (a plugin setting blocks without an event) and makes the block unknown.
+     */
+    public static final long ECHO_NANOS = 250_000_000L;
 
     /** A full chunk (ground-up with sections) was written: the client replaces whatever it had there. */
     public synchronized void chunkLoaded(int chunkX, int chunkZ, long sequence, long nanos) {
@@ -111,6 +121,9 @@ public final class BlockSync {
     public synchronized void blockSent(int x, int y, int z, int state, long sequence, long nanos, long ackedNow) {
         enqueue(EVENT_BLOCK << 32 | (state & 0xFFFFFFFFL), blockKey(x, y, z));
         long[] b = mark(x, y, z, sequence, nanos, ackedNow);
+        if ((b[FLAGS] & CLICK_ONLY) != 0 && nanos - b[LAST_CLICK] > ECHO_NANOS) {
+            b[FLAGS] &= ~CLICK_ONLY;
+        }
         if (state == 0) {
             b[FLAGS] |= SENT_AIR;
         } else if ((b[FLAGS] & SENT_SOLID) == 0) {
@@ -143,6 +156,8 @@ public final class BlockSync {
             b[FLAGS] = DIG_ONLY;
             b[FIRST_DIG] = nanos;
         }
+        // A click record knows only the world's state: the dig may have broken it.
+        b[FLAGS] &= ~CLICK_ONLY;
         if (finished) {
             b[FLAGS] |= BROKE;
         }
@@ -153,7 +168,24 @@ public final class BlockSync {
      * predicts the result itself). {@code ackedNow} is the client's current acknowledged sequence, for pruning.
      */
     public synchronized void blockChanged(int x, int y, int z, long sequence, long nanos, long ackedNow) {
-        mark(x, y, z, sequence, nanos, ackedNow)[FLAGS] &= ~DIG_ONLY;
+        mark(x, y, z, sequence, nanos, ackedNow)[FLAGS] &= ~(DIG_ONLY | CLICK_ONLY);
+    }
+
+    /**
+     * The client right-clicked a block with an item that sets no block ({@link ClickEffects#inert}); called for the
+     * clicked block, its upper and lower half and the block next to it the server echoes. The client keeps the world's
+     * state there unless the block is {@link ClickEffects#activatable} ({@link #clientState} decides by the world's
+     * state), so the server's echo does not make it unknown.
+     */
+    public synchronized void blockClicked(int x, int y, int z, long sequence, long nanos, long ackedNow) {
+        long[] b = blocks.get(blockKey(x, y, z));
+        boolean fresh = b == null || settled(b, ackedNow, nanos);
+        b = mark(x, y, z, sequence, nanos, ackedNow);
+        if (fresh) {
+            b[FLAGS] = CLICK_ONLY;
+        }
+        b[FLAGS] |= CLICKED;
+        b[LAST_CLICK] = nanos;
     }
 
     /** The block's record, started anew if the last one had settled; never null (an overflow leaves a loose one). */
@@ -161,7 +193,7 @@ public final class BlockSync {
         long key = blockKey(x, y, z);
         long[] b = blocks.get(key);
         if (b == null) {
-            b = new long[]{sequence, nanos, 0, 0, 0};
+            b = new long[]{sequence, nanos, 0, 0, 0, 0};
             blocks.put(key, b);
         } else if (settled(b, ackedNow, nanos)) {
             b[SEQ] = sequence;
@@ -327,7 +359,18 @@ public final class BlockSync {
             return world;
         }
         long flags = b[FLAGS];
-        if ((flags & DIG_ONLY) == 0 || world < 0) {
+        if (world < 0 || (flags & CLICKED) != 0 && ClickEffects.activatable(world >>> 4)) {
+            return -1;
+        }
+        if ((flags & CLICK_ONLY) != 0) {
+            // Only clicks that set no block and their echoes: the echoes must carry the world's state.
+            if ((flags & SENT_MIXED) != 0 || (flags & SENT_SOLID) != 0 && b[SENT_STATE] != world
+                    || (flags & SENT_AIR) != 0 && world != 0) {
+                return -1;
+            }
+            return world;
+        }
+        if ((flags & DIG_ONLY) == 0) {
             return -1;
         }
         boolean afterDig = tickNanos - b[FIRST_DIG] >= 0;

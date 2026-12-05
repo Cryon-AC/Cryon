@@ -154,6 +154,17 @@ the packet arrives until the server's answer has been processed, whatever checks
 - Right click on a block (`C08`): the clicked block, its upper and lower neighbour (doors toggle both halves, also
   trapdoors, fence gates, cake), the block next to the clicked face and the one above it (placing, doors, tall
   plants), and for a bed the four blocks around it.
+
+  From 2026-12-05 a click whose item places nothing, both in the server's inventory and in the packet's item
+  (`ClickEffects.inert`: empty hand, swords, tools, food, bow, armour; not blocks, seeds, hoes, buckets, dye, flint
+  and steel, spawn eggs and the like), does not make these blocks unknown. The server echoes the clicked block and
+  the one next to it on its next tick (`NetHandlerPlayServer`), so the client holds the world's state all along;
+  `BlockSync.clientState` returns it as long as every echo carries that state, arrives within 250 ms of the click
+  (`ECHO_NANOS`; a later change is something else, such as a plugin setting blocks) and the block is not one a click
+  toggles (`ClickEffects.activatable`: doors, trapdoors, fence gates, cake, bed, dragon egg, redstone ore). Before,
+  every block hit with a sword at the floor (blockhit, right click at the ground) left the floor and the air above
+  it unknown for 3 seconds: the prediction did not judge there, which a cheat could keep up on purpose.
+  `PlayerInteractEvent` likewise only marks the block for other players when the click may change it.
 - A bucket used in the air: every block along the look ray within 5 blocks (both eye heights).
 - On the server: a right click on a block (`PlayerInteractEvent`, also cancelled) and bucket events mark the blocks
   for every player near them, because the door or water changes in the world at once while the block change packet
@@ -295,7 +306,9 @@ also explained a 1.8.9 detail live data showed at once: the air acceleration use
   possible while a server end or an `S06` is in flight. `EatDropRunTest`: simulated client, 40 seeds x 1500 ticks,
   sprint, jumps, drops, downlink 0-2 ticks with spikes: 0 failures (1 per seed or so before the fix).
 - Blocks the client predicts itself by clicking (placing under its feet, doors, buckets) are unknown until settled:
-  not judged, not a false flag. A cheat could keep sending clicks at the blocks around it to keep them unsettled.
+  not judged, not a false flag. A cheat could keep sending placing clicks at the blocks around it to keep them
+  unsettled; clicks with an item that places nothing no longer do (2026-12-05). A cheat that claims a block item in
+  the packet while holding a sword still gets the old behaviour (unknown), a legit client never does.
   Digs no longer hide anything but air, and a `C07` start only counts as a break if the block can break at once
   (`BlockHardness`: hardness from the 1.8.9 client, the best tool there is (golden, Efficiency V, 38) and the
   player's Haste; relative hardness of at least 1, `PlayerControllerMP.clickBlock`). A cobweb never breaks at the
