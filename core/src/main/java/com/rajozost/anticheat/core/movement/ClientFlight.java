@@ -73,8 +73,18 @@ public final class ClientFlight {
         server(seq, 0, DEFAULT_SPEED);
     }
 
-    /** {@code C13} from the client, before the flying packet of the tick it belongs to. */
-    public void client(int flags) {
+    /**
+     * {@code C13} from the client, before the flying packet of the tick it belongs to; {@code acked} the last answered
+     * transaction when it arrived. A change sent before it that the client may have processed before the toggle
+     * leaves either state once it is processed (the toggle may have come before or after it).
+     */
+    public void client(int flags, long acked) {
+        for (int k = 0; k < size; k++) {
+            int i = (head + k) % CAPACITY;
+            if (pSeq[i] == acked) {
+                pTouched[i] = true;
+            }
+        }
         if (firstC13 < 0) {
             firstC13 = flags;
         }
@@ -98,9 +108,6 @@ public final class ClientFlight {
                 m |= pFly[i] ? FLYING : WALKING;
                 if (pSpeed[i] != speed) {
                     speedUnsure = true;
-                }
-                if (firstC13 >= 0) {
-                    pTouched[i] = true;
                 }
             }
         }

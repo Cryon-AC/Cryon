@@ -108,7 +108,7 @@ class FlightPredictionTest {
             boolean c13 = false;
             if (clientAllow && jump && !prevJump && r.nextInt(3) == 0) {
                 client.flying = !client.flying;
-                flight.client(client.flying ? 6 : 4);
+                flight.client(client.flying ? 6 : 4, acked);
                 c13 = true;
             }
             if (cheat == Cheat.FLY_NO_PACKET && !client.onGround && !client.flying) {
@@ -137,7 +137,7 @@ class FlightPredictionTest {
             if (client.onGround && client.flying) {
                 // Landing stops the flight after the move.
                 client.flying = false;
-                flight.client(4);
+                flight.client(4, acked);
                 c13 = true;
             }
             // Server side of the C13: the double-jump plugin cancels the flight and takes the permission.

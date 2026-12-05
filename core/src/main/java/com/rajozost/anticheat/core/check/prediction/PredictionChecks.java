@@ -287,7 +287,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
 
     @Override
     public void onClientAbilities(PlayerContext player, int flags) {
-        flight.client(flags);
+        flight.client(flags, player.latency().ackedSequence());
     }
 
     @Override
