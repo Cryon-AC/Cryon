@@ -134,6 +134,11 @@ public final class CheckConfig {
     public static final CheckSettings PINGSPOOF_E_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 60.0D);
     /** PingSpoofF: margin = ms the fastest game answer may exceed the keep-alive answered before JoinGame. */
     public static final CheckSettings PINGSPOOF_F_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 60.0D);
+    /**
+     * PingSpoofG: margin = ms the fastest transaction answer of 30 s may exceed the fastest keep-alive answer of the
+     * same 30 s (legit traces at most 3.7 ms). A passed judgement takes 1 off, so three failures in a row confirm.
+     */
+    public static final CheckSettings PINGSPOOF_G_SETTINGS = new CheckSettings(true, true, 2.5D, 1.0D, 20.0D);
 
     public static final CheckSettings INVENTORY_WALK_B_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 0.0D);
 
@@ -392,6 +397,8 @@ public final class CheckConfig {
                 return PINGSPOOF_E_SETTINGS;
             case PINGSPOOF_F:
                 return PINGSPOOF_F_SETTINGS;
+            case PINGSPOOF_G:
+                return PINGSPOOF_G_SETTINGS;
             case CRITICALS_C:
                 return CRITICALS_C_SETTINGS;
             case KEEPSPRINT_A:

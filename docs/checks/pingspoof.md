@@ -274,3 +274,32 @@ Traces fra før 2026-11-23 har ingen login-ping (record 57), så corpus giver 0.
 1. Legit join med Direct Connect, gerne bag TCPShield.
 2. Drip FakeLag Static 200 / Vape FakeLag Latency 300, tændt før Direct Connect. Afgør om modulet holder keep-alive'en
    før verdenen.
+
+## PingSpoofG: transaktionssvar holdt, mens keep-alives går igennem (2026-12-06)
+
+**Hul den lukker.** Eksternt review (B2): en klient, der kun forsinker sine `C0F`-svar (fx 100 ms) og lader `C03` og
+`C00` være, puster floor'en op. Lag-checks og hit-valideringens vindue bruger den. Over 80 ms slår floor-gaten hele
+Backtrack/FakeLag/Blink-suiten fra, og slag dømmes mod en verden, der er 100 ms gammel: gratis backtrack uden lag i
+spillet. PingSpoofC så det kun med kernedata, PingSpoofE/F kun i de første 3 minutter.
+
+**Beviset.** 1.8.9 svarer på keep-alives på netværkstråden, så snart pakken er læst (`handleKeepAlive` venter ikke på
+main-tråden). Transaktioner svares i starten af næste frame. Af hundreder af svar ankommer nogle lige før en frame, så
+det hurtigste transaktionssvar og det hurtigste keep-alive-svar over 30 s er den samme tur. Køer, tab og wifi rammer
+begge.
+
+**Regel.** Hvert 5. sekund: hurtigste transaktionssvar i de sidste 30 s minus hurtigste keep-alive-svar i de samme
+30 s (mindst 200 transaktioner og keep-alives i mindst 5 sekunder). Over `margin` (20 ms) fejler. Vægt 1-2 (2 ved
+120 ms), threshold 2,5, en bestået dom trækker 1 fra, så tre fejl i træk (15 s) bekræfter. O(30) hvert 5. s, ingen
+allokering, medmindre den rapporterer.
+
+**Hvor den ikke dømmer.** En lag-modul, der holder keep-alives med (konstant FakeLag/Backtrack): det ligner ping og er
+PingSpoofC/E/F's sag. Forsinkelser under 20 ms. Når serveren sender færre end 5 keep-alives på 30 s.
+
+**Målt.** Alle 174 project-traces (inkl. Clumsy lag/tab, 150-340 ms ping, Vape/Drip FakeLag og Backtrack): højst
+3,7 ms på legit, højst 8,7 ms i alt (Vape FakeLag Dynamic 300, som holder begge). 0 fejl. Unit-tests: 30 ms linje med
+20 fps frame-ventetid og 40 s download-kø 0 fejl; tabbet ud ved 4 fps 0 fejl; kun `C0F` forsinket 100 ms fejler og
+bekræftes; begge holdt 0 fejl. `CorpusTest` kræver 0 på alle traces. `AnswerGapStatsTest` (`-Danswergap=<mappe>`)
+måler afstanden pr. trace.
+
+**Kendte falske-positiv-risici.** En klient, hvis frames er låst i fase med serverens ticks ved lav FPS, så hver
+transaktion venter lige længe. Ikke set i nogen trace. Kun alerts, ban-vl 0, indtil live-test.

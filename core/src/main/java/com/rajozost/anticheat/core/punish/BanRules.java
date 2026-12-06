@@ -180,6 +180,7 @@ public final class BanRules {
             case WTAP_B:
             case PINGSPOOF_E:
             case PINGSPOOF_F:
+            case PINGSPOOF_G:
             case KILLAURA_K:
             case AUTOFISH_B:
             case VELOCITY_E:

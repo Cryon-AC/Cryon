@@ -349,7 +349,8 @@ public enum CheckType {
     /** A C08 block/use click while a sword block or bow draw from an earlier tick surely still goes on (AutoBlock). */
     AUTOBLOCK_A("AutoBlock", "A", "blocked again without unblocking (C08 while still blocking)"),
     /** A C07 release and a C08 block/use click in one tick, either order; runTick does only one of the two. */
-    AUTOBLOCK_B("AutoBlock", "B", "unblocked and blocked in the same tick");
+    AUTOBLOCK_B("AutoBlock", "B", "unblocked and blocked in the same tick"),
+    PINGSPOOF_G("PingSpoof", "G", "transaction answers held back while keep-alives pass (only C0F delayed)");
 
     private final String family;
     private final String letter;

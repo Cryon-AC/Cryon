@@ -77,7 +77,14 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
     /** PingSpoofC: excess (ms) over the margin at which a failure gets the full weight of 2. */
     private static final double C_FULL_WEIGHT_MS = 100.0D;
     private static final CheckType[] TYPES = {CheckType.PINGSPOOF_A, CheckType.PINGSPOOF_B, CheckType.PINGSPOOF_C,
-            CheckType.PINGSPOOF_D, CheckType.PINGSPOOF_E, CheckType.PINGSPOOF_F};
+            CheckType.PINGSPOOF_D, CheckType.PINGSPOOF_E, CheckType.PINGSPOOF_F, CheckType.PINGSPOOF_G};
+    /** PingSpoofG: seconds compared, judged every {@link #G_STEP_SECONDS}, with at least these many answers. */
+    static final int G_SECONDS = 30;
+    static final int G_STEP_SECONDS = 5;
+    static final int G_MIN_TRANSACTIONS = 200;
+    static final int G_MIN_KEEPALIVE_SECONDS = 5;
+    /** PingSpoofG: excess (ms) over the margin at which a failure gets the full weight of 2. */
+    private static final double G_FULL_WEIGHT_MS = 100.0D;
     /** PingSpoofE: first judgement this long after the first answer with the status ping known, then every step. */
     static final int E_FIRST_SECONDS = 60;
     static final int E_STEP_SECONDS = 30;
@@ -98,9 +105,18 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
     private static final int D_PROOFS = 16;
     private static final long SECOND = 1_000_000_000L;
 
-    private final double[] buffers = new double[6];
-    private final int[] violations = new int[6];
-    private final long[] failures = new long[6];
+    private final double[] buffers = new double[7];
+    private final int[] violations = new int[7];
+    private final long[] failures = new long[7];
+    // PingSpoofG: per second (ring of G_SECONDS), the fastest transaction and keep-alive answer and the counts.
+    private final long[] gSecond = new long[G_SECONDS];
+    private final long[] gTxMin = new long[G_SECONDS];
+    private final int[] gTxCount = new int[G_SECONDS];
+    private final long[] gKaMin = new long[G_SECONDS];
+    private long gLastJudged = Long.MIN_VALUE;
+    private long gJudged;
+    private long gLastGapNanos = Long.MIN_VALUE;
+    private long gMaxGapNanos = Long.MIN_VALUE;
     // PingSpoofE [0] and F [1]: fastest answer since the reference ping was known, and when judging started.
     private final long[] eStart = {Long.MIN_VALUE, Long.MIN_VALUE};
     private final long[] eFastest = {Long.MAX_VALUE, Long.MAX_VALUE};
@@ -135,10 +151,78 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
     public PingSpoofChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
         this.sink = sink;
+        java.util.Arrays.fill(gSecond, Long.MIN_VALUE);
+    }
+
+    /** PingSpoofG: the ring slot of {@code second}, cleared when it held an older second. */
+    private int gSlot(long second) {
+        int slot = (int) Math.floorMod(second, (long) G_SECONDS);
+        if (gSecond[slot] != second) {
+            gSecond[slot] = second;
+            gTxMin[slot] = Long.MAX_VALUE;
+            gTxCount[slot] = 0;
+            gKaMin[slot] = Long.MAX_VALUE;
+        }
+        return slot;
+    }
+
+    /**
+     * PingSpoofG, every {@value #G_STEP_SECONDS} s: the fastest transaction answer of the last {@value #G_SECONDS} s
+     * minus the fastest keep-alive answer of the same seconds. The 1.8.9 client answers a keep-alive on its network
+     * thread the moment it reads it, and a transaction at the start of its next frame: of hundreds of answers some
+     * arrive just before a frame, so the fastest of each kind is the same round trip (legit traces: at most 3.7 ms
+     * apart, also on Clumsy lag and loss). A client that delays only its transaction answers raises the floor every lag
+     * check and the hit window use (a free backtrack that also switches the floor-gated checks off above 80 ms) while
+     * its keep-alive ping stays. O(G_SECONDS) every 5 s, no allocation unless it reports.
+     */
+    private void gJudge(PlayerContext player, long second) {
+        if (gLastJudged != Long.MIN_VALUE && second - gLastJudged < G_STEP_SECONDS) {
+            return;
+        }
+        long tx = Long.MAX_VALUE;
+        long ka = Long.MAX_VALUE;
+        int txCount = 0;
+        int kaSeconds = 0;
+        for (int i = 0; i < G_SECONDS; i++) {
+            long at = gSecond[i];
+            if (at == Long.MIN_VALUE || at > second || second - at >= G_SECONDS) {
+                continue;
+            }
+            txCount += gTxCount[i];
+            tx = Math.min(tx, gTxMin[i]);
+            if (gKaMin[i] != Long.MAX_VALUE) {
+                kaSeconds++;
+                ka = Math.min(ka, gKaMin[i]);
+            }
+        }
+        if (txCount < G_MIN_TRANSACTIONS || kaSeconds < G_MIN_KEEPALIVE_SECONDS) {
+            return;
+        }
+        gLastJudged = second;
+        gJudged++;
+        long gap = tx - ka;
+        gLastGapNanos = gap;
+        gMaxGapNanos = Math.max(gMaxGapNanos, gap);
+        CheckSettings s = config.get().get(CheckType.PINGSPOOF_G);
+        if (!s.enabled) {
+            return;
+        }
+        double gapMs = gap / 1e6;
+        if (gapMs <= s.margin) {
+            pass(6, s);
+            return;
+        }
+        fail(player, 6, s, 1.0D + Math.min(1.0D, (gapMs - s.margin) / G_FULL_WEIGHT_MS), gapMs, String.format(
+                "fastest of %d transaction answers in %d s %.0f ms, fastest keep-alive %.0f ms (+%.0f ms held in the"
+                        + " client)", txCount, G_SECONDS, tx / 1e6, ka / 1e6, gapMs));
     }
 
     @Override
     public void onKeepAliveAck(PlayerContext player, long rttNanos, long nanos) {
+        if (rttNanos > 0) {
+            int slot = gSlot(Math.floorDiv(nanos, SECOND));
+            gKaMin[slot] = Math.min(gKaMin[slot], rttNanos);
+        }
         LatencyTracker latency = player.latency();
         long before = latency.lastKeepAliveSequence();
         if (before <= 0 || latency.hasOverflowed()) {
@@ -235,6 +319,13 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
     public void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos) {
         referenceAck(player, 0, player.statusRttNanos(), rttNanos, nanos);
         referenceAck(player, 1, player.joinRttNanos(), rttNanos, nanos);
+        if (rttNanos > 0) {
+            long gs = Math.floorDiv(nanos, SECOND);
+            int slot = gSlot(gs);
+            gTxMin[slot] = Math.min(gTxMin[slot], rttNanos);
+            gTxCount[slot]++;
+            gJudge(player, gs);
+        }
         while (proofSize > 0 && proofSeqs[proofHead] < sequence) {
             proofHead = (proofHead + 1) % D_PROOFS;
             proofSize--;
@@ -376,6 +467,9 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
         if (type == CheckType.PINGSPOOF_F) {
             return 5;
         }
+        if (type == CheckType.PINGSPOOF_G) {
+            return 6;
+        }
         throw new IllegalArgumentException(type.id() + " is not a PingSpoof check");
     }
 
@@ -383,7 +477,22 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
     public static boolean judges(CheckType type) {
         return type == CheckType.PINGSPOOF_A || type == CheckType.PINGSPOOF_B || type == CheckType.PINGSPOOF_C
                 || type == CheckType.PINGSPOOF_D || type == CheckType.PINGSPOOF_E
-                || type == CheckType.PINGSPOOF_F;
+                || type == CheckType.PINGSPOOF_F || type == CheckType.PINGSPOOF_G;
+    }
+
+    /** PingSpoofG: judgements so far. */
+    public long gapJudged() {
+        return gJudged;
+    }
+
+    /** PingSpoofG: the last fastest-transaction-minus-fastest-keep-alive, or Long.MIN_VALUE before the first. */
+    public long lastGapNanos() {
+        return gLastGapNanos;
+    }
+
+    /** PingSpoofG: the largest gap judged, or Long.MIN_VALUE. */
+    public long maxGapNanos() {
+        return gMaxGapNanos;
     }
 
     /** PingSpoofC: kernel round-trip samples judged. */

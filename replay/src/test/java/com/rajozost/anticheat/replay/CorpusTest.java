@@ -707,6 +707,8 @@ class CorpusTest {
         assertEquals(0, pingSpoof.failures(CheckType.PINGSPOOF_B), "PingSpoofB failed a trace without ping spoof");
         assertEquals(0, pingSpoof.failures(CheckType.PINGSPOOF_E), "PingSpoofE failed a trace");
         assertEquals(0, pingSpoof.failures(CheckType.PINGSPOOF_F), "PingSpoofF failed a trace");
+        // Fastest transaction vs fastest keep-alive: at most 8.7 ms apart on every trace, cheats included.
+        assertEquals(0, pingSpoof.failures(CheckType.PINGSPOOF_G), "PingSpoofG failed a trace");
         // No trace used FastPlace or Scaffold; FastPlaceB is exact (one pick per tick).
         assertEquals(0, fastPlace.failures(CheckType.FASTPLACE_A), "FastPlaceA failed a trace without FastPlace");
         assertEquals(0, fastPlace.failures(CheckType.FASTPLACE_B), "FastPlaceB failed a trace without Scaffold");

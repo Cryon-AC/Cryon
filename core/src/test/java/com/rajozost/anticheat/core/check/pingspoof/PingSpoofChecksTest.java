@@ -327,4 +327,55 @@ class PingSpoofChecksTest {
         play(200, i -> 30 + 200 + random.nextInt(34));
         assertEquals(0, checks.failures(CheckType.PINGSPOOF_F));
     }
+
+    /** One transaction per tick and a keep-alive every 2 s, answered after the given round trips (ms). */
+    private void playG(int seconds, java.util.function.IntToLongFunction txMs, java.util.function.IntToLongFunction kaMs) {
+        long t = 10_000 * MS;
+        long id = 1;
+        for (int i = 0; i < seconds * 20; i++) {
+            transaction(t);
+            answerTransaction(t + txMs.applyAsLong(i) * MS);
+            if (i % 40 == 0) {
+                player.serverKeepAlive(t + MS, id);
+                player.clientKeepAlive(t + MS + kaMs.applyAsLong(i) * MS, id);
+                id++;
+            }
+            t += 50 * MS;
+        }
+    }
+
+    @Test
+    void legitFrameWaitPassesG() {
+        java.util.Random random = new java.util.Random(3);
+        // 30 ms line with 0-8 ms jitter; transactions wait up to a 20 fps frame; 40 s of a download queueing both.
+        playG(200, i -> 30 + random.nextInt(9) + random.nextInt(51) + (i < 800 ? 50 + random.nextInt(250) : 0),
+                i -> 30 + random.nextInt(9) + (i < 800 ? 50 + random.nextInt(250) : 0));
+        assertTrue(checks.gapJudged() > 30, "judged " + checks.gapJudged());
+        assertEquals(0, checks.failures(CheckType.PINGSPOOF_G), violations.toString());
+    }
+
+    @Test
+    void tabbedOutAtFourFpsPassesG() {
+        java.util.Random random = new java.util.Random(5);
+        playG(120, i -> 30 + random.nextInt(250), i -> 30);
+        assertEquals(0, checks.failures(CheckType.PINGSPOOF_G), violations.toString());
+    }
+
+    @Test
+    void onlyTransactionAnswersDelayedFailG() {
+        java.util.Random random = new java.util.Random(9);
+        // FakeLag/Backtrack that holds only C0F 100 ms: keep-alives keep the real 30 ms.
+        playG(120, i -> 130 + random.nextInt(51), i -> 30 + random.nextInt(5));
+        assertTrue(checks.failures(CheckType.PINGSPOOF_G) > 10);
+        assertTrue(checks.violations(CheckType.PINGSPOOF_G) > 0);
+        assertTrue(checks.lastGapNanos() > 90 * MS);
+    }
+
+    @Test
+    void bothHeldIsNotJudgedAsHeldG() {
+        // A lag module that holds keep-alives too looks like ping here (PingSpoofC/E/F judge that).
+        java.util.Random random = new java.util.Random(9);
+        playG(120, i -> 230 + random.nextInt(51), i -> 230 + random.nextInt(5));
+        assertEquals(0, checks.failures(CheckType.PINGSPOOF_G));
+    }
 }

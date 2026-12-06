@@ -1182,6 +1182,20 @@ checks:
     mitigate: false
     ban-vl: 0
     ban-weight: 0
+  # PingSpoofG: every 5 s, the fastest transaction answer of the last 30 s against the fastest keep-alive answer of the
+  # same 30 s (200+ transactions, keep-alives in 5+ seconds). 1.8.9 answers keep-alives on its network thread and
+  # transactions at the start of the next frame, so the two fastest are the same round trip (legit traces at most
+  # 3.7 ms apart). Fails when the transaction is more than `margin` ms slower: a client that delays only its C0F
+  # answers. A pass takes `decay` off, so three failures in a row confirm. New: alerts, no ban.
+  PingSpoofG:  # transaction answers held back while keep-alives pass
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 1.0
+    margin: 20.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
   # BadPacketsA: the 1.8.9 client answers every own transaction, oldest first. An answer that skips pending ones or
   # answers one that is not pending (never sent, answered twice) fails and adds 2; each answer in order removes
   # `decay` (20 per second). `margin` is unused. See docs/checks/badpackets.md.
