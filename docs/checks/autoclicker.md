@@ -109,6 +109,15 @@ flagged. Now a pause of 3 s (60 ticks) clears both windows, and D only fails whe
 as the margin on their own (9 or 10 of 10 one tick). Cheat traces still fail (Drip 9/11, Vape Normal/Extra 002, Vape
 KillAura traces; a few failures fewer each), legit 0. Trace: `legit-alfa-after-autoclicker-off`.
 
+**Pauses and attacks (2026-12-06, external review).** The 3 s clear let a clicker that is only on in fights of fewer
+than 100 clicks (D) or 300 (B) with 3 s+ breaks never be judged. Now a 3 s pause only clears E (its run of tight
+judgements stays a run of continuous clicking) and makes D wait for 10 new intervals before it judges again (the newest
+10 are then all after the pause); B and D keep their windows until a pause of 30 s (600 ticks). Every tick also counts
+at least as many clicks as attacks (a 1.8.9 attack is always a click): a dig that is never finished or a `C08` before
+every swing no longer hides the clicks from A-F. AutoClickerF judges every 50 fast windows of all sessions together, so
+sessions shorter than 50 windows are judged too. Corpus 0 legit failures; tests `shortFightsWithPausesAreJudgedTogether`,
+`attacksCountWhileADigNeverEnds`, `longTermJudgesSessionsShorterThanTheStep`.
+
 Vape KillAura angle 25 with AimAssist hits inside the hitbox, so before AutoClickerD only 4 of 517 hits failed
 (HitboxA, confirmed at 34 s); AutoClickerD confirms it at 10 s.
 
@@ -130,7 +139,7 @@ Every 10 intervals the last 100 (within series, as for B and D) are judged. With
 outlier when it is neither `floor(m)` nor `floor(m) + 1` ticks (at 13 clicks/s: a double click in one tick, or a gap of
 3+ ticks). A judgement is **tight** at 12.5+ clicks/s with at most `margin` (0) outliers. 5 tight judgements in a row
 (140 intervals) fail, every further one too: weight 1, threshold 2.5 (confirmed at 7 in a row), a passed judgement
-removes 0.5. A 3 s pause clears the window. O(1) per interval (a histogram of the window). Log and alert only.
+removes 0.5. A 3 s pause clears the window (B and D keep theirs up to 30 s). O(1) per interval (a histogram of the window). Log and alert only.
 
 Why: a hand at 12.5+ clicks/s puts a double click or a longer pause in every ~100 clicks; a clicker that randomises a
 few milliseconds around its delay never does.

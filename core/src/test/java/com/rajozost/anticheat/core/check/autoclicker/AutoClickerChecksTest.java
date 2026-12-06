@@ -273,6 +273,49 @@ class AutoClickerChecksTest {
         assertEquals(0, checks.failures(CheckType.AUTOCLICKER_E));
     }
 
+    @Test
+    void shortFightsWithPausesAreJudgedTogether() {
+        // A clicker at 20 clicks/s only in fights of 60 clicks, 4 s apart: no fight fills a window on its own.
+        for (int fight = 0; fight < 10; fight++) {
+            click(new int[]{1}, 60);
+            click(new int[]{0}, 80);
+        }
+        assertTrue(checks.violations(CheckType.AUTOCLICKER_D) > 0);
+    }
+
+    @Test
+    void longPauseStillClearsTheWindows() {
+        click(new int[]{1}, 60);
+        click(new int[]{0}, AutoClickerChecks.SERIES_EXPIRY_TICKS);
+        click(new int[]{1}, 60);
+        assertEquals(0, checks.failures(CheckType.AUTOCLICKER_D));
+    }
+
+    @Test
+    void attacksCountWhileADigNeverEnds() {
+        // A dig START that is never finished excludes every swing; the attacks are still clicks.
+        ctx.clientDigging(nanos, 0);
+        for (int i = 0; i < 400; i++) {
+            ctx.clientSwing(nanos);
+            ctx.clientAttack(nanos, 7);
+            tick();
+        }
+        assertEquals(400, checks.clicks());
+        assertTrue(checks.violations(CheckType.AUTOCLICKER_D) > 0);
+    }
+
+    @Test
+    void longTermJudgesSessionsShorterThanTheStep() {
+        java.util.List<com.rajozost.anticheat.core.check.Violation> raised = new java.util.ArrayList<>();
+        AutoClickerChecks c = new AutoClickerChecks(CheckConfig::defaults, raised::add);
+        ctx.addTickListener(c);
+        // Earlier sessions: 49 windows short of a multiple of the step, all near-tight.
+        c.setLongTermClicks(651, 651);
+        gaps(ctx, this, randomisedClicker(), 585);
+        assertTrue(c.fastWindows() < AutoClickerChecks.LONG_TERM_STEP, c.fastWindows() + " windows");
+        assertTrue(c.failures(CheckType.AUTOCLICKER_F) > 0, raised.toString());
+    }
+
     /** One click, then {@code gap - 1} ticks without a click, for each gap. */
     private static void gaps(PlayerContext ctx, AutoClickerChecksTest t, int[] gaps, int intervals) {
         for (int i = 0; i < intervals; i++) {

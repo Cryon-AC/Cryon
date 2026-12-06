@@ -67,11 +67,14 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
     /** AutoClickerD: click intervals judged at once, and how many new ones between two judgements. */
     static final int EVEN_INTERVALS = 100;
     static final int EVEN_STEP = 10;
-    /**
-     * A pause this long (ticks) clears the AutoClickerB and AutoClickerD windows: they count click intervals, not time,
-     * so without it the intervals of an autoclicker turned off minutes ago would still be judged with the next clicks.
-     */
+    /** A pause this long (ticks) clears the AutoClickerE window and its run of tight judgements. */
     static final int PAUSE_RESET_TICKS = 60;
+    /**
+     * A pause this long (ticks) also clears the AutoClickerB and AutoClickerD windows. They keep their intervals over
+     * shorter pauses, so fights of fewer than 100 or 300 clicks with breaks between them are still judged together;
+     * D's newest-10 rule keeps a clicker turned off before the pause from failing the next human clicks.
+     */
+    static final int SERIES_EXPIRY_TICKS = 600;
     /** AutoClickerE: lowest mean rate (clicks per second) of a judged window. */
     static final double TIGHT_MIN_CPS = 12.5D;
     /** AutoClickerE: tight judgements in a row before a failure (legit traces at most 4). */
@@ -111,12 +114,15 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
     private final boolean[] oneTick = new boolean[EVEN_INTERVALS];
     private int oneTickCount;
     private long evenIntervals;
+    /** AutoClickerD: intervals since the last pause of {@link #PAUSE_RESET_TICKS}+; judged once the newest 10 are. */
+    private int evenSincePause;
     private int maxOneTick;
 
     /** AutoClickerE: the last {@link #EVEN_INTERVALS} intervals (ticks, 0..20), their histogram and sum. */
     private final byte[] tightWindow = new byte[EVEN_INTERVALS];
     private final int[] tightHistogram = new int[MAX_INTERVAL_TICKS + 2];
     private int tightSum;
+    private long tightIntervals;
     private int tightRun;
     private int maxTightRun;
 
@@ -142,7 +148,8 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
-        int n = player.clicksThisTick();
+        // An attack is always a click (clickMouse), also when its swing was excluded as a dig or place swing.
+        int n = Math.max(player.clicksThisTick(), player.attacksThisTick());
         int slot = (int) (ticks % WINDOW_TICKS);
         windowClicks += n - window[slot];
         window[slot] = n;
@@ -151,15 +158,19 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         }
         secondClicks += n;
         maxSecondClicks = Math.max(maxSecondClicks, secondClicks);
-        burst(player, Math.max(n, player.attacksThisTick()));
+        burst(player, n);
         if (n > 0) {
             clicks += n;
             if (lastClickTick >= 0 && ticks - lastClickTick <= MAX_INTERVAL_TICKS) {
                 intervals[(int) (ticks - lastClickTick)]++;
                 rhythm(player, (int) (ticks - lastClickTick));
             } else if (lastClickTick >= 0) {
-                if (ticks - lastClickTick >= PAUSE_RESET_TICKS) {
+                long pause = ticks - lastClickTick;
+                if (pause >= SERIES_EXPIRY_TICKS) {
                     clearSeries();
+                } else if (pause >= PAUSE_RESET_TICKS) {
+                    clearTight();
+                    evenSincePause = 0;
                 }
                 rhythm(player, -1);
             }
@@ -249,7 +260,7 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         }
     }
 
-    /** Clears the AutoClickerB and AutoClickerD interval windows after a long pause. O(window), no allocation. */
+    /** Clears the AutoClickerB, D and E interval windows after a long pause. O(window), no allocation. */
     private void clearSeries() {
         Arrays.fill(fast, false);
         Arrays.fill(slow, false);
@@ -264,6 +275,13 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         Arrays.fill(oneTick, false);
         oneTickCount = 0;
         evenIntervals = 0;
+        evenSincePause = 0;
+        clearTight();
+    }
+
+    /** Clears the AutoClickerE window and run (judged only once 100 new intervals are in it). No allocation. */
+    private void clearTight() {
+        tightIntervals = 0;
         Arrays.fill(tightWindow, (byte) 0);
         Arrays.fill(tightHistogram, 0);
         tightSum = 0;
@@ -276,18 +294,23 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         int slot = (int) (evenIntervals % EVEN_INTERVALS);
         oneTickCount += (one ? 1 : 0) - (oneTick[slot] ? 1 : 0);
         oneTick[slot] = one;
-        if (evenIntervals >= EVEN_INTERVALS) {
-            tightHistogram[tightWindow[slot]]--;
-            tightSum -= tightWindow[slot];
+        int tightSlot = (int) (tightIntervals % EVEN_INTERVALS);
+        if (tightIntervals >= EVEN_INTERVALS) {
+            tightHistogram[tightWindow[tightSlot]]--;
+            tightSum -= tightWindow[tightSlot];
         }
-        tightWindow[slot] = (byte) interval;
+        tightWindow[tightSlot] = (byte) interval;
         tightHistogram[interval]++;
         tightSum += interval;
+        tightIntervals++;
         evenIntervals++;
-        if (evenIntervals < EVEN_INTERVALS || evenIntervals % EVEN_STEP != 0) {
+        evenSincePause = Math.min(EVEN_STEP, evenSincePause + 1);
+        if (tightIntervals >= EVEN_INTERVALS && tightIntervals % EVEN_STEP == 0) {
+            tight(player);
+        }
+        if (evenIntervals < EVEN_INTERVALS || evenIntervals % EVEN_STEP != 0 || evenSincePause < EVEN_STEP) {
             return;
         }
-        tight(player);
         maxOneTick = Math.max(maxOneTick, oneTickCount);
         CheckSettings s = config.get().get(CheckType.AUTOCLICKER_D);
         if (!s.enabled) {
@@ -350,7 +373,8 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
             nearTightWindows++;
         }
         long total = priorFastWindows + fastWindows;
-        if (fastWindows % LONG_TERM_STEP != 0 || total < LONG_TERM_MIN_WINDOWS) {
+        // Every LONG_TERM_STEP windows of all sessions, so sessions shorter than the step are judged too.
+        if (total % LONG_TERM_STEP != 0 || total < LONG_TERM_MIN_WINDOWS) {
             return;
         }
         CheckSettings s = config.get().get(CheckType.AUTOCLICKER_F);
