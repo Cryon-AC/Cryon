@@ -44,7 +44,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  * cannot answer it for the client.
  *
  * <p>Samples are kept per address (the address the server sees, after TCPShield's forwarding: the connection's
- * {@code NetworkManager}), the largest one in {@value #WINDOW_SECONDS} s. When a player joins from that address and
+ * {@code NetworkManager}), the smallest one in {@value #WINDOW_SECONDS} s (queues only add to a round trip, and
+ * parallel status pings that queue behind each other cannot raise it). When a player joins from that address and
  * {@link PeerGuard} (on game addresses) says the address is the player's own (not private, not used by two accounts,
  * and two players were once online from their own addresses, so it is not a proxy without forwarding), the sample is
  * handed to the session ({@code statusPing}) and removed. Behind BungeeCord/Velocity the proxy answers status pings,
@@ -92,7 +93,7 @@ final class StatusPingProbe implements PacketListener, Listener {
 
     /** Status connections whose response was written, waiting for their ping: when it was written. */
     private final Map<User, Long> open = new ConcurrentHashMap<>();
-    /** Per address: {largest round trip, last measured}, within the window. Guarded by itself. */
+    /** Per address: {smallest round trip, last measured}, within the window. Guarded by itself. */
     private final LinkedHashMap<InetAddress, long[]> samples = new LinkedHashMap<InetAddress, long[]>(64, 0.75f, false) {
         @Override
         protected boolean removeEldestEntry(Map.Entry<InetAddress, long[]> eldest) {
@@ -194,7 +195,7 @@ final class StatusPingProbe implements PacketListener, Listener {
             if (s == null || now - s[1] > WINDOW_NANOS) {
                 samples.put(address, new long[]{rtt, now});
             } else {
-                s[0] = Math.max(s[0], rtt);
+                s[0] = Math.min(s[0], rtt);
                 s[1] = now;
             }
         }

@@ -82,7 +82,7 @@ final class HitHold {
                 } else if (verdict == HitValidator.HITBOX) {
                     refusedHitbox++;
                     drop = true;
-                } else if (verdict == HitValidator.BACKTRACK) {
+                } else if (verdict == HitValidator.BACKTRACK || verdict == HitValidator.STALLED) {
                     refusedBacktrack++;
                     drop = true;
                 } else {

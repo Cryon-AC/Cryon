@@ -98,4 +98,28 @@ class HitValidatorTest {
         assertEquals(HitValidator.UNKNOWN, v.verdictFor(9));
         assertEquals(HitValidator.UNKNOWN, v.verdictFor(7 + 64));
     }
+
+    @Test
+    void attackWhileAnswersStalledIsRefused() {
+        AttackResult a = hit(2.5, 2.4, 0, 0);
+        a.status = AttackResult.Status.NO_ATTACKER_STATE; // a teleport the client never acknowledged
+        a.answersStalled = true;
+        assertEquals(HitValidator.STALLED, HitValidator.verdict(CheckConfig.defaults(), a));
+        a.answersStalled = false;
+        assertEquals(HitValidator.ALLOW, HitValidator.verdict(CheckConfig.defaults(), a));
+    }
+
+    @Test
+    void answersStallAfterASecondBeyondTheFloor() {
+        com.rajozost.anticheat.core.PlayerContext ctx =
+                new com.rajozost.anticheat.core.PlayerContext(java.util.UUID.randomUUID(), "p");
+        long ms = 1_000_000L;
+        ctx.serverTransaction(0, 0, (short) -1, false);
+        ctx.clientTransaction(40 * ms, 0, (short) -1, true); // floor 40 ms
+        ctx.serverTransaction(100 * ms, 0, (short) -2, false);
+        org.junit.jupiter.api.Assertions.assertFalse(ctx.answersStalled(1_100 * ms));
+        org.junit.jupiter.api.Assertions.assertTrue(ctx.answersStalled(1_200 * ms));
+        ctx.clientTransaction(1_200 * ms, 0, (short) -2, true);
+        org.junit.jupiter.api.Assertions.assertFalse(ctx.answersStalled(1_250 * ms));
+    }
 }

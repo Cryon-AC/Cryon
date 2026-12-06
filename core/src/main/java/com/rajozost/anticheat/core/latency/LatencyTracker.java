@@ -171,6 +171,11 @@ public final class LatencyTracker {
         long sent = pendingNanos[pendingHead];
         pendingHead = (pendingHead + 1) % PENDING_CAPACITY;
         pendingSize--;
+        if (overflowed && pendingSize == 0) {
+            // Every transaction kept after the drop is answered in order, so the dropped ones' answers (which came
+            // first) are behind: sequence-based reasoning holds again.
+            overflowed = false;
+        }
 
         ackedSequence = seq;
         lastAckNanos = nanos;
@@ -432,7 +437,10 @@ public final class LatencyTracker {
         return anomalyCount;
     }
 
-    /** True if pending transactions had to be dropped; sequence-based reasoning is unreliable afterwards. */
+    /**
+     * True if pending transactions had to be dropped and not every transaction kept since then has been answered yet;
+     * sequence-based reasoning is unreliable meanwhile.
+     */
     public boolean hasOverflowed() {
         return overflowed;
     }

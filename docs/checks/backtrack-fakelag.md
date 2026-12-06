@@ -197,10 +197,12 @@ interpolation (3 increments, the tracker moves players every 2 ticks), joined by
 segments. `window` is the player's own:
 
 - at least 30 ms (downlink jitter);
-- the player's **calm jitter** (`CalmJitter`): the second slowest round trip of each calm second (no own attack for
-  3 s) in the last 60 s, minus the floor, capped at 1 s. A downlink that spikes on its own (bad wifi, loss) spikes
-  while walking too, so its window follows it; a Backtrack that holds only in fights does not widen it. The second
-  slowest, so one outage does not open it;
+- the player's **calm jitter** (`CalmJitter`): of the slowest round trip of each calm second (no own attack for
+  3 s) in the last 60 s, the k-th slowest with k one per 10 calm seconds (at least 2), minus the floor, capped at 1 s.
+  A downlink that spikes on its own (bad wifi, loss) spikes while walking too, so its window follows it; a Backtrack
+  that holds only in fights does not widen it. One outage does not open it, and (since 2026-12-06, external review) a
+  client that holds the server's packets while calm on purpose must do it in a tenth of its calm seconds instead of
+  twice a minute;
 - 200 ms while fewer than 10 calm seconds are known (fighting right after joining): benefit of the doubt for a lossy
   line (legit Clumsy Drop 4 %, delta002: one 185 ms retransmission hold in a fight).
 
@@ -215,17 +217,17 @@ O(1) per answer, O(60) + the fresh view (at most 24 points) per attack, no alloc
 | Simulator (`BacktrackWindowSimulationTest`, target strafing at 0.28 b/tick, 3 seeds) | Hits refused |
 |---|---|
 | Backtrack 100 / 150 / 250 / 400 ms | 0 / 411 of 1261 / 961 of 1299 / 974 of 1289 |
-| FakeLag 200 / 300 ms, Blink 1.5 / 3 s | 320, 530, 84, 406 of ~1250 |
-| Backtrack 200 ms on bad wifi (window opened by calm spikes) | 23 of 1297 |
+| FakeLag 200 / 300 ms, Blink 1.5 / 3 s | 359, 536, 89, 409 of ~1250 (320, 530, 84, 406 before 2026-12-06) |
+| Backtrack 200 ms on bad wifi (window opened by calm spikes) | 30 of 1297 (23 before 2026-12-06) |
 | legit: good line, bad wifi both ways, Charli downlink holds, uplink holds, 3 % loss, jitter, high ping, low fps, tab-out, freezes, wifi power save, everything | 0 |
 | legit: bad wifi fighting from the first second | 36 of 2429 |
-| legit: downlink frozen 0.8-4.8 s every 8 s (beyond the 1 s cap) | 69 of 1201 |
+| legit: downlink frozen 0.8-4.8 s every 8 s (beyond the 1 s cap) | 77 of 1201 (69 before the stalled-answers rule) |
 | legit: 5 % loss both ways | 1 of 1199 |
 | legit, same as a cheat: bad wifi / downlink holds only while fighting | 274 / 79 of ~1300 |
 
 | Real traces | Hits refused |
 |---|---|
-| Vape Backtrack Latency 100 | 7 of 684 |
+| Vape Backtrack Latency 100 | 12 of 684 (7 before the k-th slowest calm second) |
 | Drip LagRange Delay 300 / 302 | 24 of 253 / 5 of 280 |
 | Vape FakeLag Dynamic 300 | 10 of 309 |
 | every legit trace (corpus + 175 project traces, incl. bad wifi, Clumsy drop and lag) | 0 (`CorpusTest` asserts it) |
@@ -240,7 +242,17 @@ BacktrackE to give them the hit.
 
 Not caught: Backtrack of about 100 ms or less (inside 30 ms + calm jitter + the interpolation hull), a constant delay
 from login (that is ping), above an 80 ms floor, and a client that holds packets while calm on purpose to widen its
-own window (capped at 1 s; BacktrackB judges such holds).
+own window (capped at 1 s, and only if it holds in a tenth of its calm seconds; BacktrackB judges such holds).
+
+**Stalled answers (2026-12-06, external review).** A client that stops answering transactions keeps every teleport
+pending, so its attacks have no known attacker state and Reach/Hitbox/BacktrackE could not judge them until
+BadPacketsB (10 s). Now hit validation (`mitigation.validate-hits`, with BacktrackE enabled) refuses every attack that
+arrives while the oldest own transaction has waited more than 1 s beyond the floor (`PlayerContext.answersStalled`,
+verdict `STALLED`), but only when nothing else can judge it: no attacker state (a teleport it never acknowledged)
+or no BacktrackE window (no floor left). A judged attack keeps its own verdict, so a legit frozen downlink loses no
+more than before except during teleports. The same hit loss as a legit
+downlink frozen over a second (already listed below). `CorpusTest` asserts 0 such hits on legit traces; 0 on all
+project traces too.
 
 ## FakeLagB
 

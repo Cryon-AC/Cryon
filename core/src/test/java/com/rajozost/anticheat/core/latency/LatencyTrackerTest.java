@@ -44,4 +44,22 @@ class LatencyTrackerTest {
         t.onTransactionAck((short) -44, 40); // after the first matched answer, unknown answers count again
         assertEquals(1, t.anomalyCount());
     }
+
+    @Test
+    void overflowClearsOnceTheKeptTransactionsAreAnswered() {
+        LatencyTracker t = new LatencyTracker();
+        long ms = 1_000_000L;
+        for (int i = 0; i < 1100; i++) {
+            t.onTransactionSent((short) -(i + 1), i * 50 * ms);
+        }
+        org.junit.jupiter.api.Assertions.assertTrue(t.hasOverflowed());
+        // The 76 dropped ones are answered first (unknown now), then the 1024 kept ones in order.
+        for (int i = 0; i < 1100; i++) {
+            t.onTransactionAck((short) -(i + 1), 60_000 * ms + i * ms);
+            if (i >= 76 && i < 1099) {
+                org.junit.jupiter.api.Assertions.assertTrue(t.hasOverflowed(), "still pending at " + i);
+            }
+        }
+        org.junit.jupiter.api.Assertions.assertFalse(t.hasOverflowed());
+    }
 }

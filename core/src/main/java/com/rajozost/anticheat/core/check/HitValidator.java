@@ -28,6 +28,12 @@ public final class HitValidator implements AttackListener {
     public static final int HITBOX = 2;
     /** Only positions the target left before the attacker's ping window explains connect (BacktrackE). */
     public static final int BACKTRACK = 3;
+    /**
+     * The client had left own transactions unanswered over a second beyond its floor and the attack cannot be judged
+     * otherwise (a teleport it never acknowledged leaves no attacker state, or no floor is left for BacktrackE): it
+     * aims at a world it stopped acknowledging. Refused with BacktrackE.
+     */
+    public static final int STALLED = 4;
     /** No verdict is known for this attack. */
     public static final int UNKNOWN = -1;
 
@@ -41,6 +47,7 @@ public final class HitValidator implements AttackListener {
     private long refusedReach;
     private long refusedHitbox;
     private long refusedBacktrack;
+    private long refusedStalled;
 
     public HitValidator(Supplier<CheckConfig> config) {
         this.config = config;
@@ -62,6 +69,8 @@ public final class HitValidator implements AttackListener {
             refusedHitbox++;
         } else if (v == BACKTRACK) {
             refusedBacktrack++;
+        } else if (v == STALLED) {
+            refusedStalled++;
         }
     }
 
@@ -73,6 +82,12 @@ public final class HitValidator implements AttackListener {
 
     /** {@link #REACH}, {@link #HITBOX} or {@link #BACKTRACK} if no legitimate interpretation of {@code a} connects, else {@link #ALLOW}. */
     public static int verdict(CheckConfig cfg, AttackResult a) {
+        // Only attacks nothing else can judge: no attacker state (a teleport the stalled client never acknowledged), or
+        // no BacktrackE window (no floor left). A judged attack keeps the verdict below, as for a legit frozen downlink.
+        if (a.answersStalled && cfg.get(CheckType.BACKTRACK_E).enabled
+                && (a.status != AttackResult.Status.OK || a.spectatorPossible || backtrackExcess(a) != backtrackExcess(a))) {
+            return STALLED;
+        }
         if (a.status != AttackResult.Status.OK || a.spectatorPossible) {
             return ALLOW;
         }
@@ -129,5 +144,10 @@ public final class HitValidator implements AttackListener {
 
     public long refusedBacktrack() {
         return refusedBacktrack;
+    }
+
+    /** Attacks refused because the client's own transaction answers had stalled ({@link #STALLED}). */
+    public long refusedStalled() {
+        return refusedStalled;
     }
 }

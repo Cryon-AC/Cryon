@@ -321,6 +321,7 @@ class CorpusTest {
         int[] notOk = new int[1];
         int[] cancelled = new int[1];
         int[] laggedHits = new int[1];
+        int[] stalledHits = new int[1];
         HitValidator validator = new HitValidator(cfg);
         boolean[] stateKnown = new boolean[1];
         try (InputStream in = new BufferedInputStream(source.open())) {
@@ -513,6 +514,9 @@ class CorpusTest {
                     if (lag.laggedHit(ctx, nanos)) {
                         laggedHits[0]++;
                     }
+                    if (ctx.answersStalled(nanos)) {
+                        stalledHits[0]++;
+                    }
                 }
             });
             reader.replay(probe == null ? feed : new ConnectionEventsTee(probe.tap(), feed));
@@ -672,7 +676,8 @@ class CorpusTest {
         summary.append(String.format("; walls (blocks recorded): %d judged, %d failed WallA; %d aimed, %d failed "
                         + "WallC; wall gate %d hits, refused wall %d, aim %d", walls.judged(), walls.failures(),
                 walls.beamJudged(), walls.beamFailures(), wallGate[0], wallGate[1], wallGate[2]));
-        summary.append("; cancelled at arrival ").append(cancelled[0]).append(", lagged hits ").append(laggedHits[0]);
+        summary.append("; cancelled at arrival ").append(cancelled[0]).append(", lagged hits ").append(laggedHits[0])
+                .append(", stalled hits ").append(stalledHits[0]);
         summary.append(", validated hits refused reach ").append(validator.refusedReach()).append(" hitbox ")
                 .append(validator.refusedHitbox()).append(" backtrack ").append(validator.refusedBacktrack());
         summary.append(firstAlertAt[0] < 0 ? "; no alert" : "; first alert at attack " + firstAlertAt[0]
@@ -800,9 +805,11 @@ class CorpusTest {
         if (label.equals("legit")) {
             assertTrue(peak[0] <= 20, "a legit player rated " + peak[0] + "%");
             assertEquals(0, cancelled[0], "a legit attack would have been cancelled");
-            assertEquals(0, validator.refusedReach() + validator.refusedHitbox() + validator.refusedBacktrack(),
+            assertEquals(0, validator.refusedReach() + validator.refusedHitbox() + validator.refusedBacktrack()
+                    + validator.refusedStalled(),
                     "server-side hit validation would have refused a legit attack");
             assertEquals(0, laggedHits[0], "a legit attack would have been cancelled as a lagged hit");
+            assertEquals(0, stalledHits[0], "a legit attack would have been cancelled while its answers stalled");
             assertEquals(0, walls.failures() + walls.beamFailures(), "WallA/WallC failed a legit attack");
             assertEquals(0, wallGate[1] + wallGate[2], "the wall gate would have refused a legit hit");
             for (CheckType t : CheckType.values()) {

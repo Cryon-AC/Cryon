@@ -30,7 +30,7 @@ class BacktrackWindowSimulationTest {
             if (a.status == com.rajozost.anticheat.core.combat.AttackResult.Status.OK) {
                 c[0]++;
             }
-            if (v == HitValidator.BACKTRACK) {
+            if (v == HitValidator.BACKTRACK || v == HitValidator.STALLED) {
                 c[1]++;
             } else if (v != HitValidator.ALLOW) {
                 c[2]++;

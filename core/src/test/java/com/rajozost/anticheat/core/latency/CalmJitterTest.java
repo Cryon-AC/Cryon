@@ -43,4 +43,24 @@ class CalmJitterTest {
         // A minute later every calm second has left the window.
         assertEquals(-1, j.allowanceNanos(100 * S, 20 * MS));
     }
+
+    @Test
+    void twoCalmHoldsAMinuteDoNotOpenTheWindow() {
+        // A Backtrack that holds the server's packets 1 s twice while calm to widen its hit window (external review B5).
+        CalmJitter j = new CalmJitter();
+        for (int s = 0; s < 60; s++) {
+            j.onAnswer((s == 10 || s == 40 ? 1000 : s % 9 == 0 ? 90 : 35) * MS, s * S + 1);
+        }
+        // 60 calm seconds: the 6th slowest (a 90 ms second), not the 1 s holds.
+        assertEquals(70 * MS, j.allowanceNanos(60 * S, 20 * MS));
+    }
+
+    @Test
+    void aLineThatSpikesOftenKeepsItsWindow() {
+        CalmJitter j = new CalmJitter();
+        for (int s = 0; s < 60; s++) {
+            j.onAnswer((s % 8 == 0 ? 400 : 35) * MS, s * S + 1);
+        }
+        assertEquals(380 * MS, j.allowanceNanos(60 * S, 20 * MS));
+    }
 }

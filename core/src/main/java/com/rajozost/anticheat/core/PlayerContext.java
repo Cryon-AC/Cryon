@@ -144,6 +144,7 @@ public final class PlayerContext implements ConnectionEvents {
     public static long interpolationNanos = 100_000_000L;
     private static final long TICK_NANOS = 50_000_000L;
     private final long[] pendingHeld = new long[MAX_PENDING_ATTACKS];
+    private final boolean[] pendingStalled = new boolean[MAX_PENDING_ATTACKS];
     private final long[] pendingFloor = new long[MAX_PENDING_ATTACKS];
     private final long[] pendingWindow = new long[MAX_PENDING_ATTACKS];
     private final int[] pendingFreshCount = new int[MAX_PENDING_ATTACKS];
@@ -893,6 +894,7 @@ public final class PlayerContext implements ConnectionEvents {
         pendingAcked[pendingCount] = latency.ackedSequence();
         pendingAnswers[pendingCount] = teleportAnswers;
         pendingSerials[pendingCount] = attackSerial;
+        pendingStalled[pendingCount] = answersStalled(nanos);
         freshView(nanos, entityId, pendingCount);
         pendingCount++;
     }
@@ -1454,6 +1456,7 @@ public final class PlayerContext implements ConnectionEvents {
             r.ackedSequenceAtArrival = pendingAcked[i];
             r.teleportAnswersAtArrival = pendingAnswers[i];
             r.heldNanos = pendingHeld[i];
+            r.answersStalled = pendingStalled[i];
             r.floorNanos = pendingFloor[i];
             r.windowNanos = pendingWindow[i];
             r.freshRayDistance = Double.NaN;
@@ -1967,6 +1970,20 @@ public final class PlayerContext implements ConnectionEvents {
     /** This player's own entity id, or -1 before {@code S01 JoinGame}. */
     public int selfEntityId() {
         return selfEntityId;
+    }
+
+    /** {@link #answersStalled}: own transactions unanswered this long beyond the floor make every hit impossible. */
+    public static final long ANSWER_STALL_NANOS = 1_000_000_000L;
+
+    /**
+     * True if the oldest own transaction has waited more than {@link #ANSWER_STALL_NANOS} beyond the floor round
+     * trip (or beyond nothing, once no answer is left to give a floor). A client that stops answering keeps every
+     * teleport pending, so its attacks have no known attacker state and cannot be judged; it also aims at a world it
+     * stopped acknowledging. A legit downlink frozen that long loses the hit (its view is a second old anyway).
+     */
+    public boolean answersStalled(long nanos) {
+        long floor = latency.floorNanos(nanos);
+        return latency.oldestPendingAgeNanos(nanos) > ANSWER_STALL_NANOS + Math.max(0L, floor);
     }
 
     /**

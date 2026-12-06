@@ -213,7 +213,8 @@ gennem TCPShield eller en host-proxy, for en proxy kan ikke svare `C01` for klie
 skrevet til `C01` læst. Kæmpe-favicon, TCP slow start og køer kan kun gøre den større, og det skjuler kun en cheat.
 
 **Kobling til spilleren.** Målingen gemmes pr. adresse, som serveren ser den. Det er `NetworkManager`s adresse, som
-TCPShield-pluginet sætter. Den største måling i 2 minutter gemmes. Ved join gives den til spilleren, men kun hvis
+TCPShield-pluginet sætter. Den mindste måling i 2 minutter gemmes (fra 2026-12-06; før den største, som en klient
+kunne puste op med mange samtidige serverliste-pings, der står i kø bag hinanden). Ved join gives den til spilleren, men kun hvis
 `PeerGuard` siger, at spillerens adresse er spillerens egen. Den må ikke være privat, ikke brugt af to konti, og to
 spillere skal én gang have været online fra hver sin IP. Bag en host-proxy uden forwarding kommer alle fra samme IP,
 og så bruges intet. Tilstanden gemmes i `shared-game-addresses.txt` (saltede hashes).

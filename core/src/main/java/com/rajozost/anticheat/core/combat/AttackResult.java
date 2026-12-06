@@ -96,6 +96,8 @@ public final class AttackResult {
      * it was not behind, -1 without a floor.
      */
     public long heldNanos = -1;
+    /** {@code PlayerContext.answersStalled} when the attack arrived: own transactions unanswered 1 s beyond the floor. */
+    public boolean answersStalled;
     /**
      * Shortest legitimate ray distance to the target as a client whose downlink is not held would have shown it (every
      * update written more than floor + one tick + tolerance before the attack applied), or NaN when that view is the
@@ -133,6 +135,7 @@ public final class AttackResult {
         reachLimit = SURVIVAL_REACH;
         spectatorPossible = false;
         heldNanos = -1;
+        answersStalled = false;
         freshRayDistance = Double.NaN;
         freshPointDistance = Double.NaN;
         floorNanos = -1;
