@@ -9,7 +9,7 @@ public final class LookVector {
     /**
      * Half a step of a 4096-entry sine table. Not a safe slack for other trig: {@link #fastMath} can differ from exact
      * trig by up to 3.2e-3 rad (its table truncates toward zero, LookVectorTest). Every look-based check therefore
-     * tries {@link #vanilla}, {@link #fastMath} and {@link #precise} exactly ({@link #variant}).
+     * tries {@link #vanilla}, {@link #fastMath}, {@link #precise} and {@link #modernFastMath} exactly ({@link #variant}).
      */
     public static final double FAST_MATH_TOLERANCE_RAD = 1.0e-3;
 
@@ -27,27 +27,41 @@ public final class LookVector {
         return out.set((double) (f1 * f2), (double) f3, (double) (f * f2));
     }
 
-    /** Trig implementations a 1.8.9 client may use: {@link #vanilla}, {@link #fastMath}, {@link #precise}. */
-    public static final int TRIG_VARIANTS = 3;
+    /**
+     * Trig implementations a 1.8.9 client may use: {@link #vanilla}, {@link #fastMath}, {@link #precise},
+     * {@link #modernFastMath}.
+     */
+    public static final int TRIG_VARIANTS = 4;
 
-    /** {@link #vanilla} (0), {@link #fastMath} (1) or {@link #precise} (2). */
+    /** {@link #vanilla} (0), {@link #fastMath} (1), {@link #precise} (2) or {@link #modernFastMath} (3). */
     public static Vec3 variant(int trig, float yaw, float pitch, Vec3 out) {
         switch (trig) {
             case 0:
                 return vanilla(yaw, pitch, out);
             case 1:
                 return fastMath(yaw, pitch, out);
-            default:
+            case 2:
                 return precise(yaw, pitch, out);
+            default:
+                return modernFastMath(yaw, pitch, out);
         }
     }
 
-    /** The same with OptiFine's "Fast Math" table ({@link FastMath}; also Lunar, Badlion and BetterFps' Riven table). */
+    /** The same with OptiFine's "Fast Math" table ({@link FastMath}; also Badlion and BetterFps' Riven table). */
     public static Vec3 fastMath(float yaw, float pitch, Vec3 out) {
         float f = FastMath.cos(-yaw * DEG_TO_RAD - (float) Math.PI);
         float f1 = FastMath.sin(-yaw * DEG_TO_RAD - (float) Math.PI);
         float f2 = -FastMath.cos(-pitch * DEG_TO_RAD);
         float f3 = FastMath.sin(-pitch * DEG_TO_RAD);
+        return out.set((double) (f1 * f2), (double) f3, (double) (f * f2));
+    }
+
+    /** The same with the newer Fast Math table Lunar ships ({@link ModernFastMath}). */
+    public static Vec3 modernFastMath(float yaw, float pitch, Vec3 out) {
+        float f = ModernFastMath.cos(-yaw * DEG_TO_RAD - (float) Math.PI);
+        float f1 = ModernFastMath.sin(-yaw * DEG_TO_RAD - (float) Math.PI);
+        float f2 = -ModernFastMath.cos(-pitch * DEG_TO_RAD);
+        float f3 = ModernFastMath.sin(-pitch * DEG_TO_RAD);
         return out.set((double) (f1 * f2), (double) f3, (double) (f * f2));
     }
 

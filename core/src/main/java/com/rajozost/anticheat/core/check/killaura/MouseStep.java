@@ -8,7 +8,8 @@ package com.rajozost.anticheat.core.check.killaura;
  * rounding of the angle in each frame. Sensitivity 0 to 200 % gives steps from 0.0096 to 1.2 degrees.
  *
  * <p>The step is estimated from pitch changes outside combat (pitch stays within +-90 degrees, so its float rounding
- * is tiny): the largest step that nearly every sample is a whole multiple of, refined by least squares.
+ * is tiny): the largest step that nearly every sample is a whole multiple of, refined by least squares, unless a
+ * smaller step that is itself one of the samples fits more of them.
  */
 public final class MouseStep {
 
@@ -102,6 +103,8 @@ public final class MouseStep {
     private void search() {
         double best = 0.0D;
         double bestError = 0.0D;
+        int bestFit = 0;
+        boolean bestObserved = false;
         double[] bases = smallest(BASES, this.bases);
         for (double base : bases) {
             if (!(base > 0.0D)) {
@@ -114,10 +117,22 @@ public final class MouseStep {
                     continue;
                 }
                 double refined = leastSquares(candidate);
-                if (refined > 0.0D && fits(refined, error(refined))) {
-                    best = refined;
-                    bestError = error(refined);
-                    // Larger divisors give smaller steps; the first fit is the largest for this base.
+                if (!(refined > 0.0D)) {
+                    continue;
+                }
+                double err = error(refined);
+                int fit = fitCount(refined, err);
+                if (fit >= MIN_FIT * count) {
+                    // Larger divisors give smaller steps; the first fit is the largest for this base. A larger step
+                    // from a later base replaces a smaller one that fits more samples only if the smaller one was
+                    // never seen as a sample itself (a zoom's fraction of the step): a real one-step change left out
+                    // of twice the step (0.95 of 32 allows one) must not lock the estimate onto the double.
+                    if (best <= 0.0D || fit >= bestFit || !bestObserved) {
+                        best = refined;
+                        bestError = err;
+                        bestFit = fit;
+                        bestObserved = n == 1;
+                    }
                     break;
                 }
             }
@@ -169,7 +184,7 @@ public final class MouseStep {
         return den == 0.0D ? Double.POSITIVE_INFINITY : 2.0D * PITCH_TOLERANCE / Math.sqrt(den);
     }
 
-    private boolean fits(double s, double err) {
+    private int fitCount(double s, double err) {
         int fit = 0;
         for (int i = 0; i < count; i++) {
             double k = Math.rint(samples[i] / s);
@@ -177,7 +192,7 @@ public final class MouseStep {
                 fit++;
             }
         }
-        return fit >= MIN_FIT * count;
+        return fit;
     }
 
     /**
@@ -188,11 +203,14 @@ public final class MouseStep {
      * with a chance of roughly {@code (2 * rounding / step)^(n - 1)} per candidate, so a handful of values settles it.
      */
     static boolean commonStep(double[] values, double[] rounding, int n) {
+        return commonStep(values, rounding, n, new double[n], new double[n]);
+    }
+
+    /** {@link #commonStep(double[], double[], int)} sorting into the given scratch arrays (at least {@code n} long). */
+    static boolean commonStep(double[] values, double[] rounding, int n, double[] v, double[] r) {
         if (n == 0) {
             return false;
         }
-        double[] v = new double[n];
-        double[] r = new double[n];
         for (int i = 0; i < n; i++) {
             // Insertion sort, ascending by value.
             int j = i;

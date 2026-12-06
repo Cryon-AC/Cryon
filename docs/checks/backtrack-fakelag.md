@@ -193,7 +193,7 @@ walls (#233), extended to time.
 **Window.** When the attack arrives, the server knows how far the client's view is held back (its oldest unanswered
 own transaction against the floor round trip). The *fresh view* (`TrackedPlayer.freshView`) is every position a client
 with `floor + window` latency could show: the targets written before `now - floor - window`, back 100 ms for the 1.8.9
-interpolation (3 increments, the tracker moves players every 2 ticks), joined by thirds with a radius that covers the
+interpolation (3 increments, the tracker moves players every 2 ticks), joined by samples at a quarter and three quarters whose radius covers the whole
 segments. `window` is the player's own:
 
 - at least 30 ms (downlink jitter);

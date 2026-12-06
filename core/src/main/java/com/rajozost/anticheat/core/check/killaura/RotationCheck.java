@@ -103,6 +103,11 @@ final class RotationCheck {
     private double[] runPitch = new double[64];
     private double[] runYawRounding = new double[64];
     private double[] runOff = new double[64];
+    // Scratch for otherStep (grown with the runs, at most 2 * MAX_RUN_TICKS).
+    private double[] stepValues = new double[128];
+    private double[] stepRounding = new double[128];
+    private double[] sortValues = new double[128];
+    private double[] sortRounding = new double[128];
 
     /**
      * {@code unknown}: the span since the previous flying packet is not judged (spectator mode, or the camera on
@@ -370,8 +375,14 @@ final class RotationCheck {
 
     /** True if every telling change of the run is a whole number of steps of one other sensitivity. */
     private boolean otherStep(int n) {
-        double[] values = new double[runValues];
-        double[] rounding = new double[runValues];
+        if (stepValues.length < runValues) {
+            stepValues = new double[Math.max(runValues, 2 * stepValues.length)];
+            stepRounding = new double[stepValues.length];
+            sortValues = new double[stepValues.length];
+            sortRounding = new double[stepValues.length];
+        }
+        double[] values = stepValues;
+        double[] rounding = stepRounding;
         int m = 0;
         for (int i = 0; i < n && m < runValues; i++) {
             if (stepValue(runPitch[i], MouseStep.PITCH_TOLERANCE)) {
@@ -383,12 +394,12 @@ final class RotationCheck {
                 rounding[m++] = runYawRounding[i];
             }
         }
-        return MouseStep.commonStep(values, rounding, m);
+        return MouseStep.commonStep(values, rounding, m, sortValues, sortRounding);
     }
 
     /**
-     * AimG: the step learnt near fights against the calm one. Equal within the pitch rounding (or the calm estimate's
-     * error) passes; anything else fails. The estimate picks the largest step that 95 % of the last 32 samples are
+     * AimG: the step learnt near fights against the calm one. Equal, or a whole multiple, within the pitch rounding
+     * (or the calm estimate's error) passes; anything else fails. The estimate picks the largest step that 95 % of the last 32 samples are
      * whole multiples of, so a mouse that kept its sensitivity gives the same step in both.
      */
     private void judgeShift(PlayerContext player, CheckSettings s, ViolationSink sink) {
@@ -398,8 +409,11 @@ final class RotationCheck {
         judgedShifts++;
         double calmStep = mouse.step();
         double fightStep = combatMouse.step();
-        double tolerance = MouseStep.PITCH_TOLERANCE + s.margin * calmStep;
-        if (Math.abs(fightStep - calmStep) <= tolerance) {
+        // A whole multiple of the calm step is the same mouse (the fight's window held no one-step change); only a
+        // step the calm mouse cannot make, smaller or between multiples, is another sensitivity.
+        double k = Math.max(1.0D, Math.rint(fightStep / calmStep));
+        double tolerance = k * (MouseStep.PITCH_TOLERANCE + s.margin * calmStep);
+        if (Math.abs(fightStep - k * calmStep) <= tolerance) {
             shift.pass(s);
             return;
         }

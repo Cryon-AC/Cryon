@@ -90,6 +90,26 @@ public final class TrackedPlayer {
     private double[] nRadius = new double[INITIAL_BRANCHES];
 
     private boolean degraded;
+    /**
+     * While degraded: a box holding every position the client can show, so the reconstruction can resume. The client
+     * only ever moves towards a target (a convex step), so it stays within the box of the branches (with their radius)
+     * and every target queued when tracking was lost, grown by every target queued since.
+     */
+    private boolean hullActive;
+    private double hullMinX;
+    private double hullMinY;
+    private double hullMinZ;
+    private double hullMaxX;
+    private double hullMaxY;
+    private double hullMaxZ;
+    /** Ticks in a row, while degraded, with one branch that applied every update. */
+    private int cleanTicks;
+    /**
+     * Clean ticks after which the lost history no longer matters except as a distance: any update applied before them
+     * has finished its 3 interpolation steps, and each one applied in them was applied at a known tick, so the client
+     * and the branch share target and step and their distance shrinks like a merged branch's radius.
+     */
+    private static final int RESYNC_TICKS = 3;
     private double maxRadius;
     private final long spawnSeq;
 
@@ -164,13 +184,16 @@ public final class TrackedPlayer {
         }
         if (queueTail - queueHead == QUEUE_CAPACITY) {
             // The client is far behind; we can no longer reconstruct its view exactly.
-            degraded = true;
+            markDegraded();
             queueHead++;
             for (int b = 0; b < branchCount; b++) {
                 if (applied[b] < queueHead) {
                     applied[b] = queueHead;
                 }
             }
+        }
+        if (hullActive) {
+            include(serverX / 32.0D, serverY / 32.0D, serverZ / 32.0D, 0.0D);
         }
         int slot = (int) queueTail & queueMask;
         kinds[slot] = kind;
@@ -228,9 +251,57 @@ public final class TrackedPlayer {
         if (minApplied != Long.MAX_VALUE && minApplied > queueHead) {
             queueHead = minApplied;
         }
-        if (degraded && branchCount == 1 && applied[0] == queueTail && increments[0] == 0 && radius[0] == 0.0D) {
-            degraded = false;
+        if (degraded && hullActive && branchCount == 1 && applied[0] == queueTail) {
+            if (++cleanTicks >= RESYNC_TICKS) {
+                // The client is somewhere in the box; from here on the distance shrinks with the interpolation.
+                double dx = hullMaxX - hullMinX;
+                double dy = hullMaxY - hullMinY;
+                double dz = hullMaxZ - hullMinZ;
+                // (At rest both have reached the shared target: nothing to add.)
+                if (increments[0] > 0) {
+                    radius[0] = Math.max(radius[0], Math.sqrt(dx * dx + dy * dy + dz * dz));
+                }
+                maxRadius = radius[0];
+                degraded = false;
+                hullActive = false;
+                cleanTicks = 0;
+            }
+        } else {
+            cleanTicks = 0;
         }
+    }
+
+    /**
+     * Tracking is lost: from now on the box of every position the client can show is kept (see {@link #hullActive}).
+     * Uses the current generation of branches, which is complete when this is called (before its successors replace
+     * it, or from {@link #enqueue} between ticks).
+     */
+    private void markDegraded() {
+        degraded = true;
+        cleanTicks = 0;
+        if (hullActive) {
+            return;
+        }
+        hullActive = true;
+        hullMinX = hullMinY = hullMinZ = Double.POSITIVE_INFINITY;
+        hullMaxX = hullMaxY = hullMaxZ = Double.NEGATIVE_INFINITY;
+        for (int b = 0; b < branchCount; b++) {
+            include(posX[b], posY[b], posZ[b], radius[b]);
+            include(tgtX[b], tgtY[b], tgtZ[b], 0.0D);
+        }
+        for (long u = queueHead; u < queueTail; u++) {
+            int slot = (int) u & queueMask;
+            include(targetX[slot] / 32.0D, targetY[slot] / 32.0D, targetZ[slot] / 32.0D, 0.0D);
+        }
+    }
+
+    private void include(double x, double y, double z, double r) {
+        hullMinX = Math.min(hullMinX, x - r);
+        hullMinY = Math.min(hullMinY, y - r);
+        hullMinZ = Math.min(hullMinZ, z - r);
+        hullMaxX = Math.max(hullMaxX, x + r);
+        hullMaxY = Math.max(hullMaxY, y + r);
+        hullMaxZ = Math.max(hullMaxZ, z + r);
     }
 
     /** Builds the successor of branch {@code b} with updates applied up to {@code count}, merging where possible. */
@@ -259,7 +330,7 @@ public final class TrackedPlayer {
                     boolean surelyFar = ax >= 0.03125D + r || ay >= 0.015625D + r || az >= 0.03125D + r;
                     if (!surelyNear && !surelyFar) {
                         // The merged positions would take different sides of the client's test.
-                        degraded = true;
+                        markDegraded();
                     }
                 }
             }
@@ -304,7 +375,7 @@ public final class TrackedPlayer {
         }
         if (nextCount == MAX_BRANCHES) {
             // Nothing compatible to merge into: the reconstruction is no longer complete.
-            degraded = true;
+            markDegraded();
             return;
         }
         if (nextCount == nPosX.length) {
@@ -382,7 +453,7 @@ public final class TrackedPlayer {
      * the targets written in its last ~200 ms. Updates with {@code seqBefore >= oldSeq} are those; the last one before
      * them is the start of the path. With {@code withBranches} (the fresh client may still be interpolating from
      * where this client shows it now), the current branches are points too. Consecutive points are joined by
-     * thirds, so a box between them is covered. O(queue), no allocation.
+     * two samples whose radius spans the segment, so a box between them is covered. O(queue), no allocation.
      */
     public int freshView(long freshSeq, long oldSeq, boolean withBranches, double[] out, int offset, int max) {
         long end = queueHead;
@@ -407,6 +478,8 @@ public final class TrackedPlayer {
         double lx = Double.NaN;
         double ly = 0;
         double lz = 0;
+        // Spread of the start of the first segment: the branches' distance from their centre (with their radius).
+        double spread = 0.0D;
         if (withBranches) {
             for (int b = 0; b < branchCount; b++) {
                 if (n == max) {
@@ -418,10 +491,26 @@ public final class TrackedPlayer {
                 out[o + 2] = posZ[b];
                 out[o + 3] = radius[b];
             }
-            if (branchCount == 1) {
-                lx = posX[0];
-                ly = posY[0];
-                lz = posZ[0];
+            if (branchCount > 0) {
+                // The path towards the first target starts at whichever branch the fresh client shows: sample it from
+                // the branches' centre, each sample grown by how far a branch can be from it.
+                double cx = 0.0D;
+                double cy = 0.0D;
+                double cz = 0.0D;
+                for (int b = 0; b < branchCount; b++) {
+                    cx += posX[b];
+                    cy += posY[b];
+                    cz += posZ[b];
+                }
+                lx = cx / branchCount;
+                ly = cy / branchCount;
+                lz = cz / branchCount;
+                for (int b = 0; b < branchCount; b++) {
+                    double dx = posX[b] - lx;
+                    double dy = posY[b] - ly;
+                    double dz = posZ[b] - lz;
+                    spread = Math.max(spread, Math.sqrt(dx * dx + dy * dy + dz * dz) + radius[b]);
+                }
             }
         }
         for (long i = start; i < end; i++) {
@@ -434,13 +523,15 @@ public final class TrackedPlayer {
                     if (n == max) {
                         return -1;
                     }
-                    double t = k / 3.0D;
+                    // Samples at a quarter and three quarters, each covering a quarter of the segment either way:
+                    // together every point from one end to the other.
+                    double t = (2 * k - 1) / 4.0D;
                     int o = offset + 4 * n++;
                     out[o] = lx + (x - lx) * t;
                     out[o + 1] = ly + (y - ly) * t;
                     out[o + 2] = lz + (z - lz) * t;
-                    // A third of the segment covers every point between the samples (half a third each way).
-                    out[o + 3] = Math.sqrt((x - lx) * (x - lx) + (y - ly) * (y - ly) + (z - lz) * (z - lz)) / 6.0D;
+                    out[o + 3] = Math.sqrt((x - lx) * (x - lx) + (y - ly) * (y - ly) + (z - lz) * (z - lz)) / 4.0D
+                            + spread;
                 }
             }
             if (n == max) {
@@ -454,6 +545,7 @@ public final class TrackedPlayer {
             lx = x;
             ly = y;
             lz = z;
+            spread = 0.0D;
         }
         return n;
     }

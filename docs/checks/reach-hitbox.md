@@ -71,6 +71,27 @@ failures on all 14 legit traces with attacks (low ping, 75-340 ms lag, packet lo
 variant alone also gives 0 legit failures (max 2.9975). Cheat traces gain failures: Vape Reach 3.25 lag75 ReachA
 27 -> 30, Vape KillAura lowangle 180ms HitboxA 245 -> 255, KillAura 360 HitboxA 513 -> 516, lowangle 16ms 118 -> 121.
 
+## External review (2026-12-06)
+
+- **Lunar's trig.** Lunar ships the newer Fast Math table (`geometry/ModernFastMath`: no half-step offset, no
+  right-angle patch), which PredictionA already used but the look vectors did not. It differs from the other three by
+  more than 1e-4 rad (`LookVectorTest`), so it is now a fourth exact variant (`AttackGeometry.TRIG_MODERN`, also in
+  walls, scaffold and interact). Legit max ray with it alone 2.9972; all traces 0 legit failures.
+- **Only real rotations.** The look set was every yaw candidate times every pitch candidate, so `(current yaw,
+  previous pitch)`, which no client holds, could connect an aura's hit. Now: each yaw candidate (previous, current,
+  previous tick-ending after a teleport answer) with the live pitch, plus the whole previous tick-ending rotation after
+  a teleport answer. All 175 project traces + corpus: 0 legit failures, legit max ray 2.9967 -> 2.9972; cheats gain a
+  few (Vape KillAura 360 HitboxA 516 -> 522, low angle 16 ms 121 -> 125, Reach 3.25 ReachA 17 -> 18).
+- **Lost tracking resumes.** A target whose reconstruction was lost (queue overflow after 12.8 s without answers,
+  32 incompatible branches, or a merged branch on both sides of the client's near-teleport test) stayed `DEGRADED`
+  (hits allowed) until it stood still for 3 ticks. Now `TrackedPlayer` keeps the box of every position the client can
+  show from that moment (branches with radius, every queued target since) and, after 3 ticks with one branch that
+  applied every update, resumes with that box's diagonal as radius, which then shrinks with the interpolation.
+- Checked and not changed: the transaction after every entity burst means a stalled client's updates are certainly
+  unapplied, not ambiguous (no branch explosion); `PlayerContext` sets `DEGRADED`; creative reach is bounded by the
+  acknowledged game-mode packets; 1.8.9 sends a flying packet every tick over TCP, so the tracker cannot fall behind
+  the client's ticks; BacktrackE above 80 ms floor is a known limit (see backtrack-fakelag.md).
+
 ## Alerts, buffer and confirmation
 
 Every failed attack is reported: a chat alert to staff with `anticheat.alerts` (orange check name) and a line in

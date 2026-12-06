@@ -70,10 +70,14 @@ through two players still selects only the nearer one (T3). It had let 82 of 230
 
 **Mouse step.** Every frame turns the camera by whole multiples of `0.15 * f1` degrees, with
 `f = sensitivity * 0.6 + 0.2` and `f1 = f * f * f * 8` (M5). The rotation between two flying packets is therefore a
-whole number of steps (0.0096 degrees at 0% sensitivity, 1.2 at 200%), up to the float rounding of each frame. An aura
+whole number of steps (0.0096 degrees at 0% sensitivity, 0.6144 at 200%; up to 1.2 accepted for sensitivities set in
+`options.txt`), up to the float rounding of each frame. An aura
 that aims by computing the angle to its target sends arbitrary floats. `MouseStep` learns the player's step from pitch
 changes outside combat (pitch is clamped to +-90 degrees, so its rounding stays tiny): the largest step that nearly
-every one of the last 32 samples is a whole multiple of, refined by least squares, from 24 samples on.
+every one of the last 32 samples is a whole multiple of, refined by least squares, from 24 samples on. From 2026-12-06
+(external review) a smaller step that is itself one of the samples and fits more of them wins: one single-step change
+among 2-4-step ones (0.95 of 32 leaves one out) locked the estimate onto twice the step, which made every one-step
+rotation ambiguous for KillAuraD. A stray fraction that is not itself a sample (a zoom) still leaves the larger step.
 
 **Calm and combat.** Each tick's rotation is classified once the attacks of the following 20 ticks are known: combat if
 an attack lies within 2 ticks, calm if none lies within 20. A rotation is on (whole steps on every usable axis), off,

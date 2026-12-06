@@ -19,8 +19,9 @@ import com.rajozost.anticheat.geometry.Vec3;
  *   <li>Yaw: vanilla uses {@code rotationYawHead}, which is only updated during the tick, so it is the yaw sent in the
  *       previous tick. Clients with a "mouse delay fix" use the current yaw, which is sent in the flying packet that
  *       ends this tick. Both are candidates.</li>
- *   <li>Pitch: the live pitch, which is the one sent at the end of this tick. The previous pitch is also a candidate
- *       to stay favourable to modified clients.</li>
+ *   <li>Pitch: the live pitch, which is the one sent at the end of this tick, with every yaw candidate. Only rotations a
+ *       client really holds are tried, never the previous pitch with another yaw (corpus and all traces: 0 legit
+ *       failures either way, review 2026-12-06).</li>
  *   <li>Target: every candidate client-side position from {@link TrackedPlayer}, with the box expanded by the
  *       collision border (0.1).</li>
  * </ul>
@@ -37,7 +38,7 @@ public final class AttackGeometry {
     public static final double NUMERIC_SLACK = 0.005D;
     /**
      * Reach/Hitbox slack. Every trig implementation is tried exactly ({@link #TRIG_VANILLA}, {@link #TRIG_FAST},
-     * {@link #TRIG_PRECISE}), the eye, the target's interpolated position and the box are the client's own doubles,
+     * {@link #TRIG_PRECISE}, {@link #TRIG_MODERN}), the eye, the target's interpolated position and the box are the client's own doubles,
      * so only the order of double operations in the ray test differs from {@code AxisAlignedBB.calculateIntercept}
      * (about 1e-15 at reach distance). 1e-6 covers that with a wide margin; see docs/checks/reach-hitbox.md.
      */
@@ -45,7 +46,9 @@ public final class AttackGeometry {
     public static final int TRIG_VANILLA = 0;
     public static final int TRIG_FAST = 1;
     public static final int TRIG_PRECISE = 2;
-    public static final int ALL_TRIG = (1 << TRIG_VANILLA) | (1 << TRIG_FAST) | (1 << TRIG_PRECISE);
+    /** Lunar's newer Fast Math table ({@code ModernFastMath}). */
+    public static final int TRIG_MODERN = 3;
+    public static final int ALL_TRIG = (1 << TRIG_VANILLA) | (1 << TRIG_FAST) | (1 << TRIG_PRECISE) | (1 << TRIG_MODERN);
     /** Research hooks (ReachStatsTest): trig implementations tried (bit per TRIG_*) and the Reach/Hitbox slack. */
     public static int trigModes = ALL_TRIG;
     public static double reachSlack = REACH_SLACK;
@@ -58,11 +61,10 @@ public final class AttackGeometry {
     private final Aabb grown = new Aabb();
     private final Vec3 look = new Vec3();
     private final float[] yaws = new float[3];
-    private final double[] lookX = new double[27];
-    private final double[] lookY = new double[27];
-    private final double[] lookZ = new double[27];
-    private final float[] pitches = new float[3];
-    private final double[] eyeHeights = new double[2];
+    private final double[] lookX = new double[16];
+    private final double[] lookY = new double[16];
+    private final double[] lookZ = new double[16];
+        private final double[] eyeHeights = new double[2];
 
     /**
      * Rotation-free lower bound on the distance from the attacker's eye to {@code target}'s hitbox, over both eye
@@ -90,7 +92,7 @@ public final class AttackGeometry {
      * Fills {@code out} for an attack on {@code target}.
      *
      * @param prevYaw   yaw reported at the end of the previous tick (vanilla interpretation)
-     * @param prevPitch pitch reported at the end of the previous tick
+     * @param prevPitch pitch reported at the end of the previous tick (only to tell whether a teleport answer replaced it)
      * @param curYaw    yaw reported at the end of the attack's tick
      * @param curPitch  pitch reported at the end of the attack's tick
      * @param tickYaw   yaw of the previous tick-ending packet when a teleport answer replaced {@code prevYaw} since
@@ -205,39 +207,40 @@ public final class AttackGeometry {
 
     /**
      * Fills {@link #lookX}/{@link #lookY}/{@link #lookZ} with every distinct look vector the client may have aimed
-     * with: each yaw candidate (previous, current, previous tick-ending) with each pitch candidate (current, previous,
-     * previous tick-ending), each through every trig implementation in {@link #trigModes}. Entry 0 is the strict
-     * vanilla one (previous yaw, current pitch, vanilla table). Returns how many.
+     * with, each through every trig implementation in {@link #trigModes}: the rotations a client holds at mouse-over,
+     * never a mix no client has. Pitch is live, so it is the current one with every yaw candidate: previous (vanilla
+     * head yaw), current (mouse-delay fix) and the previous tick-ending one when a teleport answer replaced the
+     * previous; plus the whole previous tick-ending rotation in that case. Entry 0 is the strict vanilla one
+     * (previous yaw, current pitch, vanilla table). Returns how many.
      */
     private int looks(float prevYaw, float prevPitch, float curYaw, float curPitch, float tickYaw, float tickPitch) {
         int yawCount = rotations(prevYaw, curYaw, tickYaw, yaws);
-        int pitchCount = rotations(curPitch, prevPitch, tickPitch, pitches);
-        int modes = trigModes;
         int n = 0;
         for (int y = 0; y < yawCount; y++) {
-            for (int p = 0; p < pitchCount; p++) {
-                for (int m = 0; m < 3; m++) {
-                    if ((modes & (1 << m)) == 0 && !(y == 0 && p == 0 && m == 0)) {
-                        continue;
-                    }
-                    if (m == TRIG_VANILLA) {
-                        LookVector.vanilla(yaws[y], pitches[p], look);
-                    } else if (m == TRIG_FAST) {
-                        LookVector.fastMath(yaws[y], pitches[p], look);
-                    } else {
-                        LookVector.precise(yaws[y], pitches[p], look);
-                    }
-                    boolean seen = false;
-                    for (int k = 0; k < n && !seen; k++) {
-                        seen = lookX[k] == look.x && lookY[k] == look.y && lookZ[k] == look.z;
-                    }
-                    if (!seen) {
-                        lookX[n] = look.x;
-                        lookY[n] = look.y;
-                        lookZ[n] = look.z;
-                        n++;
-                    }
-                }
+            n = addLooks(yaws[y], curPitch, y == 0, n);
+        }
+        if (tickPitch != curPitch && (tickYaw != prevYaw || tickPitch != prevPitch)) {
+            n = addLooks(tickYaw, tickPitch, false, n);
+        }
+        return n;
+    }
+
+    private int addLooks(float yaw, float pitch, boolean strict, int n) {
+        int modes = trigModes;
+        for (int m = 0; m < LookVector.TRIG_VARIANTS; m++) {
+            if ((modes & (1 << m)) == 0 && !(strict && m == TRIG_VANILLA)) {
+                continue;
+            }
+            LookVector.variant(m, yaw, pitch, look);
+            boolean seen = false;
+            for (int k = 0; k < n && !seen; k++) {
+                seen = lookX[k] == look.x && lookY[k] == look.y && lookZ[k] == look.z;
+            }
+            if (!seen) {
+                lookX[n] = look.x;
+                lookY[n] = look.y;
+                lookZ[n] = look.z;
+                n++;
             }
         }
         return n;

@@ -38,8 +38,33 @@ class LookVectorTest {
             LookVector.variant(2, yaw, pitch, a);
             LookVector.precise(yaw, pitch, b);
             assertTrue(a.x == b.x && a.y == b.y && a.z == b.z);
+            LookVector.variant(3, yaw, pitch, a);
+            LookVector.modernFastMath(yaw, pitch, b);
+            assertTrue(a.x == b.x && a.y == b.y && a.z == b.z);
         }
-        assertEquals(3, LookVector.TRIG_VARIANTS);
+        assertEquals(4, LookVector.TRIG_VARIANTS);
+    }
+
+    /** Lunar's table is its own look vector: none of the other three comes within 1e-4 rad of it everywhere. */
+    @Test
+    void modernFastMathIsNotCoveredByTheOtherTables() {
+        Vec3 m = new Vec3();
+        Vec3 o = new Vec3();
+        double worst = 0.0D;
+        for (float yaw = -180F; yaw < 180F; yaw += 0.37F) {
+            for (float pitch = -89F; pitch < 89F; pitch += 0.53F) {
+                LookVector.modernFastMath(yaw, pitch, m);
+                double nearest = Double.POSITIVE_INFINITY;
+                for (int t = 0; t < 3; t++) {
+                    LookVector.variant(t, yaw, pitch, o);
+                    double dot = (m.x * o.x + m.y * o.y + m.z * o.z)
+                            / Math.sqrt((m.x * m.x + m.y * m.y + m.z * m.z) * (o.x * o.x + o.y * o.y + o.z * o.z));
+                    nearest = Math.min(nearest, Math.acos(Math.min(1.0D, dot)));
+                }
+                worst = Math.max(worst, nearest);
+            }
+        }
+        assertTrue(worst > 1.0e-4D, "worst " + worst);
     }
 
     @Test

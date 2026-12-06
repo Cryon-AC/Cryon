@@ -118,4 +118,66 @@ class TrackedPlayerTest {
         });
         assertArrayEquals(new int[]{1, 1}, seen);
     }
+
+    /**
+     * Review 2026-12-06 (C2): tracking lost by a queue overflow must resume while the target keeps moving, with a
+     * radius that covers the lost history and then shrinks with the interpolation.
+     */
+    @Test
+    void degradedResumesWhileTheTargetKeepsMoving() {
+        TrackedPlayer p = new TrackedPlayer(1, 0, 0, 0, 0);
+        long seq = 1;
+        for (int i = 0; i < 300; i++) {
+            p.onRelativeMove(4, 0, 0, seq++);
+            p.tick(0); // the client acknowledges nothing for 15 s
+        }
+        assertTrue(p.degraded());
+        boolean resumed = false;
+        for (int i = 0; i < 40; i++) {
+            p.onRelativeMove(4, 0, 0, seq);
+            p.tick(++seq); // every update certainly processed from now on, target never at rest
+            if (!p.degraded() && !resumed) {
+                resumed = true;
+                assertTrue(p.branchRadius(0) > 0.0D, "the lost history is a distance, not forgotten");
+            }
+        }
+        assertTrue(resumed);
+        assertEquals(1, p.branchCount());
+        assertTrue(p.branchRadius(0) < TrackedPlayer.MERGE_DISTANCE, "radius " + p.branchRadius(0));
+    }
+
+    /** Review 2026-12-06 (C8): a mass despawn larger than the removal scratch is removed in one tick. */
+    @Test
+    void massDespawnIsRemovedInOneTick() {
+        EntityTracker tracker = new EntityTracker();
+        for (int id = 1; id <= 100; id++) {
+            tracker.onSpawn(id, 0, 0, 0, 0);
+        }
+        for (int id = 1; id <= 100; id++) {
+            tracker.onDestroy(id, 1);
+        }
+        tracker.tick(2);
+        assertEquals(0, tracker.size());
+    }
+
+    /** Review 2026-12-06 (C12): with several branches the path from them to the first fresh target is covered. */
+    @Test
+    void freshViewCoversTheFirstSegmentWithSeveralBranches() {
+        TrackedPlayer p = new TrackedPlayer(1, 0, 0, 0, 0);
+        p.onRelativeMove(32, 0, 0, 1);
+        p.tick(1); // may or may not have applied it: two branches
+        assertEquals(2, p.branchCount());
+        p.onRelativeMove(96, 0, 0, 3);
+        double[] out = new double[64];
+        int n = p.freshView(4, 2, true, out, 0, 16);
+        assertTrue(n > 0);
+        // Any point between the branches and the first fresh target (4.0) lies within some point's radius.
+        for (double x = 0.0D; x <= 4.0D; x += 0.05D) {
+            boolean covered = false;
+            for (int i = 0; i < n && !covered; i++) {
+                covered = Math.abs(out[4 * i] - x) <= out[4 * i + 3] + 1e-9D;
+            }
+            assertTrue(covered, "x " + x);
+        }
+    }
 }

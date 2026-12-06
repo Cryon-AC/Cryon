@@ -76,7 +76,10 @@ second step from the pitch changes near fights (an attack within 20 ticks) with 
 compares the two each time the fight's step is fitted: equal within the pitch rounding (3e-4 degrees, plus `margin`
 times the step) passes, anything else fails. A mouse keeps its sensitivity in a fight; an aim assist that rounds its
 turns to a mouse step of another sensitivity ("GCD fix" with a fixed or wrong sensitivity) moves the fight's step and
-only there. A change of the calm step (the player changed sensitivity) restarts the fight's estimate.
+only there. A change of the calm step (the player changed sensitivity) restarts the fight's estimate. From 2026-12-06 a
+fight step that is a whole multiple of the calm one passes too (the fight's window held no one-step change: the same
+mouse, and its turns are whole calm steps anyway); a smaller step or one between multiples still fails. Known risk,
+not seen in any trace: a zoom that scales the mouse used only while meleeing gives a smaller fight step.
 
 **Measured.** 7,096 comparisons in 199 traces: **0 failures**. Every trace's fight step equals its calm step.
 Vape AimAssist cannot be judged here: its traces hold no calm rotations, and its turns are whole steps of the

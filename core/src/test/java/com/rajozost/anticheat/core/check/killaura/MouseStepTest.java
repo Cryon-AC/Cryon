@@ -118,4 +118,32 @@ class MouseStepTest {
         }
         assertEquals(0, accepted, "random angles taken for mouse steps");
     }
+
+    /** Review 2026-12-06 (C1): one single-step change among multiples must not lock the estimate onto twice the step. */
+    @Test
+    void oneSingleStepSampleKeepsTheRealStep() {
+        MouseStep mouse = new MouseStep();
+        for (int i = 0; i < 15; i++) {
+            mouse.add(0.30D);
+        }
+        for (int i = 0; i < 8; i++) {
+            mouse.add(0.45D);
+            mouse.add(0.60D);
+        }
+        mouse.add(0.15D);
+        mouse.update();
+        assertEquals(0.15D, mouse.step(), 3e-4D);
+    }
+
+    /** A stray fraction of the step that is not itself a sample (a zoom) still leaves the larger step. */
+    @Test
+    void strayFractionDoesNotShrinkTheStep() {
+        MouseStep mouse = new MouseStep();
+        for (int i = 0; i < 31; i++) {
+            mouse.add(0.15D * (1 + i % 4));
+        }
+        mouse.add(0.0412D);
+        mouse.update();
+        assertEquals(0.15D, mouse.step(), 3e-4D);
+    }
 }

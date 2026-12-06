@@ -62,6 +62,19 @@ public final class EntityTracker {
         for (int i = 0; i < removals; i++) {
             players.remove(removalScratch[i]);
         }
+        while (removals == removalScratch.length) {
+            // More removals than the scratch holds (a mass despawn): sweep again until none is left.
+            removals = 0;
+            for (int slot = 0; slot < players.capacity() && removals < removalScratch.length; slot++) {
+                TrackedPlayer p = players.valueAt(slot);
+                if (p != null && p.removableAt(ackedSeq)) {
+                    removalScratch[removals++] = p.entityId();
+                }
+            }
+            for (int i = 0; i < removals; i++) {
+                players.remove(removalScratch[i]);
+            }
+        }
     }
 
     /** Visits every tracked player, including ones whose removal the client has not acknowledged yet. */

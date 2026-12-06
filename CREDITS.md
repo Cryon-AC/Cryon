@@ -11,7 +11,7 @@ Code taken from another project and kept (possibly modified) in this repository.
 | File | Source | License | What was taken |
 |---|---|---|---|
 | `geometry/.../FastMath.java` | GrimAC `utils/math/LegacyFastMath.java` ([GrimAnticheat/Grim](https://github.com/GrimAnticheat/Grim)), which reproduces OptiFine's 1.8 `MathHelper` "Fast Math" | GPL-3.0 | The 4096-entry sine table (half a step in, right angles exact) and its `sin`/`cos` lookups, as they are. Used by PredictionA for clients with OptiFine Fast Math on. |
-| `geometry/.../ModernFastMath.java` | GrimAC `utils/math/OptifineFastMath.java` ([GrimAnticheat/Grim](https://github.com/GrimAnticheat/Grim)) | GPL-3.0 | The newer OptiFine table (no half step, entries rounded to 8 decimals, cosine a quarter table on), which Lunar ships. The predictor's choice between the two tables is our own. |
+| `geometry/.../ModernFastMath.java` | GrimAC `utils/math/OptifineFastMath.java` ([GrimAnticheat/Grim](https://github.com/GrimAnticheat/Grim)) | GPL-3.0 | The newer OptiFine table (no half step, entries rounded to 8 decimals, cosine a quarter table on), which Lunar ships. The predictor's choice between the two tables is our own. Also tried as a fourth exact look vector by Reach/Hitbox, walls, scaffold and interact (2026-12-06). |
 
 No other source file contains code copied from another project.
 
