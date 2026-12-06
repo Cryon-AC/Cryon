@@ -214,7 +214,8 @@ public final class PlayerPhysics {
     }
 
     private void moveWithHeading(BlockStates w, float strafe, float forward) {
-        if (inWater) {
+        // EntityLivingBase.moveEntityWithHeading: a flying player takes neither liquid branch (isInWater still holds).
+        if (inWater && !flying) {
             double y0 = y;
             float f1 = 0.8F;
             float f2 = 0.02F;
@@ -238,7 +239,7 @@ public final class PlayerPhysics {
             }
             return;
         }
-        if (inLava()) {
+        if (inLava() && !flying) {
             double y0 = y;
             moveFlying(strafe, forward, 0.02F);
             correct();

@@ -125,4 +125,25 @@ class FlightPhysicsTest {
         assertEquals(b.y, a.y, 0.0);
         assertEquals(b.z, a.z, 0.0);
     }
+
+    /** A pool of {@code liquid} (state) at y 1-2 over stone, open air above. */
+    private static BlockStates pool(int liquid) {
+        return (x, y, z) -> y <= 0 ? 1 << 4 : y <= 2 ? liquid : 0;
+    }
+
+    @Test
+    void flyingInWaterOrLavaTakesTheAirBranch() {
+        // EntityLivingBase.moveEntityWithHeading: !isInWater() || isFlying, then !isInLava() || isFlying.
+        for (int liquid : new int[]{9 << 4, 11 << 4}) {
+            PlayerPhysics p = flyer(1.5);
+            p.tick(pool(liquid), 1, 0, false, false);
+            PlayerPhysics q = flyer(1.5);
+            q.tick(SKY, 1, 0, false, false);
+            assertTrue(liquid == 9 << 4 ? p.inWater : p.inLava, "liquid " + liquid);
+            // Still water pushes nothing: the same move as in the air (flySpeed 0.05 forward, friction 0.91).
+            assertEquals(q.z, p.z, 1.0E-12, "liquid " + liquid);
+            assertEquals(q.motionZ, p.motionZ, 1.0E-12, "liquid " + liquid);
+            assertEquals(0.0, p.motionY, 0.0, "liquid " + liquid);
+        }
+    }
 }
