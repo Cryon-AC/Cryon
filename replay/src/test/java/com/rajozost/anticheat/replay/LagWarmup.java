@@ -27,6 +27,21 @@ final class LagWarmup {
 
     static LagChecks replay(Callable<InputStream> trace, Supplier<CheckConfig> cfg, ViolationSink sink, long seconds)
             throws Exception {
+        LagChecks[] lag = new LagChecks[1];
+        replay(trace, seconds, ctx -> {
+            lag[0] = new LagChecks(cfg, sink);
+            ctx.addAttackListener(lag[0]);
+            ctx.addTickListener(lag[0]);
+            ctx.addTransactionListener(lag[0]);
+            ctx.addKeepAliveListener(lag[0]);
+            ctx.addMotionListener(lag[0]);
+        });
+        return lag[0];
+    }
+
+    /** As above, with whatever {@code attach} adds to the player's context before the warm-up starts. */
+    static void replay(Callable<InputStream> trace, long seconds, java.util.function.Consumer<PlayerContext> attach)
+            throws Exception {
         long[] first = {-1};
         long[] minRtt = {Long.MAX_VALUE};
         PlayerContext probe = new PlayerContext(UUID.randomUUID(), "probe");
@@ -44,12 +59,7 @@ final class LagWarmup {
         try (InputStream in = trace.call()) {
             TraceReader reader = new TraceReader(in);
             PlayerContext ctx = new PlayerContext(reader.uuid(), reader.playerName());
-            LagChecks lag = new LagChecks(cfg, sink);
-            ctx.addAttackListener(lag);
-            ctx.addTickListener(lag);
-            ctx.addTransactionListener(lag);
-            ctx.addKeepAliveListener(lag);
-            ctx.addMotionListener(lag);
+            attach.accept(ctx);
             NetworkSimulation.Config c = new NetworkSimulation.Config();
             c.durationMs = seconds * 1000;
             c.fights = new long[0][];
@@ -60,7 +70,6 @@ final class LagWarmup {
             c.offsetNanos = first[0] - c.durationMs * 1_000_000L - 1_000_000L;
             new NetworkSimulation(c, ctx).run();
             reader.replay(ctx);
-            return lag;
         } catch (IOException e) {
             throw e;
         }

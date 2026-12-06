@@ -41,6 +41,11 @@ public final class CheckConfig {
      * on a bad downlink who fights from the first second fails it during their holds (simulator; see backtrack-fakelag.md).
      */
     public static final CheckSettings BACKTRACK_E_SETTINGS = new CheckSettings(true, false, 2.5D, 0.05D, 0.0D);
+    /**
+     * LagScoreA: a failure adds 1 + how far the score is over 1 (at most 2), so the second confirms unless both are
+     * barely over; margin: how far the lag checks' levels together must exceed 1 (one check at its threshold).
+     */
+    public static final CheckSettings LAGSCORE_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.0D, 0.0D);
     public static final CheckSettings BLINK_A_SETTINGS = new CheckSettings(true, false, 2.5D, 0.002D, 0.0D);
 
     /**
@@ -342,6 +347,8 @@ public final class CheckConfig {
                 return REACH_SETTINGS;
             case BACKTRACK_E:
                 return BACKTRACK_E_SETTINGS;
+            case LAGSCORE_A:
+                return LAGSCORE_A_SETTINGS;
             case TIMER_A:
                 return TIMER_A_SETTINGS;
             case TIMER_B:

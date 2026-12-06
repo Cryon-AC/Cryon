@@ -352,7 +352,9 @@ public enum CheckType {
     AUTOBLOCK_A("AutoBlock", "A", "blocked again without unblocking (C08 while still blocking)"),
     /** A C07 release and a C08 block/use click in one tick, either order; runTick does only one of the two. */
     AUTOBLOCK_B("AutoBlock", "B", "unblocked and blocked in the same tick"),
-    PINGSPOOF_G("PingSpoof", "G", "transaction answers held back while keep-alives pass (only C0F delayed)");
+    PINGSPOOF_G("PingSpoof", "G", "transaction answers held back while keep-alives pass (only C0F delayed)"),
+    /** Backtrack, FakeLag, Blink and PingSpoof failures of 2+ checks that add up to more than one confirmed check. */
+    LAGSCORE_A("LagScore", "A", "several lag checks failed just below their limits together");
 
     private final String family;
     private final String letter;

@@ -68,8 +68,9 @@ class HitValidatorTest {
         assertEquals(HitValidator.ALLOW, HitValidator.verdict(cfg, held(2.95, 20)));
         // No fresh view (the client was not held back beyond its window): allowed.
         assertEquals(HitValidator.ALLOW, HitValidator.verdict(cfg, held(Double.NaN, 20)));
-        // Slow connections are not judged (as the other lag checks).
-        assertEquals(HitValidator.ALLOW, HitValidator.verdict(cfg, held(Double.POSITIVE_INFINITY, 81)));
+        // Slow connections are judged too once their fresh view exists (PlayerContext builds it only with a known calm
+        // jitter and a window of at least half the floor).
+        assertEquals(HitValidator.BACKTRACK, HitValidator.verdict(cfg, held(Double.POSITIVE_INFINITY, 160)));
         assertEquals(HitValidator.ALLOW, HitValidator.verdict(
                 cfg.with(CheckType.BACKTRACK_E, new CheckSettings(false, false, 2.5, 0.05, 0)),
                 held(Double.POSITIVE_INFINITY, 20)));

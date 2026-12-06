@@ -139,6 +139,18 @@ public final class PlayerContext implements ConnectionEvents {
      * delta002: a 185 ms retransmission hold in a fight).
      */
     public static long unknownWindowNanos = 200_000_000L;
+    /**
+     * A floor above this is a slow line (or Clumsy), where holds grow with the round trip (TCP resends a lost segment
+     * after a round trip plus its variance). Its fresh view needs the player's own calm jitter (no benefit of the doubt
+     * while it is unknown) and a window of at least {@link #highFloorWindowPerFloor} times the floor. Until 2026-12-06
+     * BacktrackE did not judge such lines at all.
+     */
+    public static final long highFloorNanos = 80_000_000L;
+    /**
+     * Least window on a slow line, per unit of floor. Smallest that keeps every legit trace: 0.25 refuses one hit of
+     * delta002 on Clumsy lag 75 (floor 160 ms, calm jitter 48 ms, held 98 ms).
+     */
+    public static double highFloorWindowPerFloor = 0.5D;
     private final CalmJitter calmJitter = new CalmJitter();
     /** A fresh client may still be interpolating towards targets written this long before its cutoff. */
     public static long interpolationNanos = 100_000_000L;
@@ -918,7 +930,14 @@ public final class PlayerContext implements ConnectionEvents {
             return;
         }
         long calm = calmJitter.allowanceNanos(nanos, floor);
+        boolean slowLine = floor > highFloorNanos;
+        if (slowLine && calm < 0) {
+            return;
+        }
         long window = Math.max(freshToleranceNanos, calm < 0 ? unknownWindowNanos : Math.min(maxCalmAllowanceNanos, calm));
+        if (slowLine) {
+            window = Math.max(window, (long) (floor * highFloorWindowPerFloor));
+        }
         long cutoff = nanos - floor - window;
         long acked = latency.ackedSequence();
         long freshSeq = latency.sequenceSentBy(cutoff);

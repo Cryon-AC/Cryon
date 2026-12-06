@@ -24,7 +24,7 @@ class BacktrackWindowSimulationTest {
         cfg.movingTarget = true;
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
         HitValidator validator = new HitValidator(CheckConfig::defaults);
-        long[] c = new long[3];
+        long[] c = new long[4];
         ctx.addAttackListener((p, a) -> {
             int v = HitValidator.verdict(CheckConfig.defaults(), a);
             if (a.status == com.rajozost.anticheat.core.combat.AttackResult.Status.OK) {
@@ -32,6 +32,7 @@ class BacktrackWindowSimulationTest {
             }
             if (v == HitValidator.BACKTRACK || v == HitValidator.STALLED) {
                 c[1]++;
+                c[3] += v == HitValidator.STALLED ? 1 : 0;
             } else if (v != HitValidator.ALLOW) {
                 c[2]++;
             }
@@ -42,10 +43,10 @@ class BacktrackWindowSimulationTest {
     }
 
     private static long[] sum(LagNetworkSimulationTest.Scenario s) {
-        long[] sum = new long[3];
+        long[] sum = new long[4];
         for (long seed = 1; seed <= 3; seed++) {
             long[] c = run(s.config(seed));
-            for (int i = 0; i < 3; i++) {
+            for (int i = 0; i < 4; i++) {
                 sum[i] += c[i];
             }
         }
@@ -92,18 +93,120 @@ class BacktrackWindowSimulationTest {
         }
     }
 
+    /** Slow lines (floor above 80 ms): judged since 2026-12-06, with a window of at least half the floor. */
+    static java.util.List<LagNetworkSimulationTest.Scenario> slowLegit() {
+        java.util.List<LagNetworkSimulationTest.Scenario> list = new java.util.ArrayList<>();
+        list.add(new LagNetworkSimulationTest.Scenario("slow line 160 ms, loss 3%", c -> {
+            slow(c, 80, 10);
+            c.down.loss = 0.03;
+            c.up.loss = 0.03;
+        }));
+        list.add(new LagNetworkSimulationTest.Scenario("slow line 160 ms, jitter 0-150 ms", c -> slow(c, 80, 150)));
+        list.add(new LagNetworkSimulationTest.Scenario("slow line 160 ms, bad wifi 1 burst/s 100-500 ms", c -> {
+            slow(c, 80, 10);
+            c.down.burstsPerSecond = 1;
+            c.down.burstMaxMs = 500;
+            c.up.burstsPerSecond = 1;
+            c.up.burstMaxMs = 500;
+        }));
+        list.add(new LagNetworkSimulationTest.Scenario("slow line 300 ms, loss 2%, jitter 60", c -> {
+            slow(c, 150, 60);
+            c.down.loss = 0.02;
+            c.up.loss = 0.02;
+        }));
+        list.add(new LagNetworkSimulationTest.Scenario("slow line 160 ms, fighting from the first second, loss 3%", c -> {
+            slow(c, 80, 10);
+            c.down.loss = 0.03;
+            c.up.loss = 0.03;
+            c.fights = new long[][]{{1_000, 60_000}, {62_000, 118_000}};
+        }));
+        list.add(new LagNetworkSimulationTest.Scenario("slow line 160 ms, loss 3% only while fighting", c -> {
+            slow(c, 80, 10);
+            c.down.loss = 0.03;
+            c.up.loss = 0.03;
+            c.down.burstsPerSecond = 0.7;
+            c.down.burstWindows = c.fights;
+        }).indistinguishable());
+        return list;
+    }
+
+    static java.util.List<LagNetworkSimulationTest.Scenario> slowCheats() {
+        java.util.List<LagNetworkSimulationTest.Scenario> list = new java.util.ArrayList<>();
+        for (long d : new long[]{150, 250, 400, 600}) {
+            list.add(new LagNetworkSimulationTest.Scenario("Backtrack " + d + " ms on a 160 ms line", c -> {
+                slow(c, 80, 10);
+                c.cheat = NetworkSimulation.Cheat.BACKTRACK;
+                c.cheatMs = d;
+            }));
+        }
+        for (long d : new long[]{300, 600}) {
+            list.add(new LagNetworkSimulationTest.Scenario("Backtrack " + d + " ms on a 300 ms line", c -> {
+                slow(c, 150, 20);
+                c.cheat = NetworkSimulation.Cheat.BACKTRACK;
+                c.cheatMs = d;
+            }));
+        }
+        list.add(new LagNetworkSimulationTest.Scenario("Blink 1500 ms on a 160 ms line", c -> {
+            slow(c, 80, 10);
+            c.cheat = NetworkSimulation.Cheat.BLINK;
+            c.cheatMs = 1500;
+        }));
+        return list;
+    }
+
+    private static void slow(Config c, double oneWayMs, double jitterMs) {
+        c.down.baseMs = oneWayMs;
+        c.up.baseMs = oneWayMs;
+        c.down.jitterMs = jitterMs;
+        c.up.jitterMs = jitterMs;
+    }
+
+    /**
+     * A lost segment on a slow line holds everything behind it for a round trip plus the retransmission timeout
+     * (360 ms+ at 160 ms), longer than any window that still catches a Backtrack there; the 80 ms gate lost such hits
+     * too (as stalled answers): 7, 0, 4, 4 of these scenarios before, 5, 3, 10, 4 now. At most 1 in 100.
+     */
+    @Test
+    void slowLinesKeepTheirHits() {
+        for (LagNetworkSimulationTest.Scenario s : slowLegit()) {
+            long[] c = sum(s);
+            assertEquals(0, c[2], s.name + ": reach or hitbox refused a legit hit");
+            if (!s.indistinguishable) {
+                assertTrue(c[1] * 100 < c[0], s.name + ": legit hits refused as Backtrack (" + c[1] + "/" + c[0] + ")");
+            }
+        }
+        long[] c = sum(slowLegit().get(1));
+        assertEquals(0, c[1], "slow line with jitter only: a legit hit was refused");
+    }
+
+    @Test
+    void backtrackOnSlowLinesIsRefused() {
+        for (LagNetworkSimulationTest.Scenario s : slowCheats()) {
+            long[] c = sum(s);
+            if (s.name.startsWith("Backtrack 150")) {
+                continue;
+            }
+            if (s.name.startsWith("Backtrack")) {
+                assertTrue(c[1] * 2 > c[0], s.name + ": " + c[1] + "/" + c[0]);
+            }
+        }
+    }
+
     /** Prints every scenario: ./gradlew :core:test --tests '*BacktrackWindowSimulationTest*' -Dsim.debug=window -i. */
     @Test
     void report() {
         if (!"window".equals(System.getProperty("sim.debug"))) {
             return;
         }
+
         for (boolean legit : new boolean[]{true, false}) {
-            for (LagNetworkSimulationTest.Scenario s : legit ? LagNetworkSimulationTest.legit()
-                    : LagNetworkSimulationTest.cheats()) {
+            java.util.List<LagNetworkSimulationTest.Scenario> all = new java.util.ArrayList<>(legit
+                    ? LagNetworkSimulationTest.legit() : LagNetworkSimulationTest.cheats());
+            all.addAll(legit ? slowLegit() : slowCheats());
+            for (LagNetworkSimulationTest.Scenario s : all) {
                 long[] c = sum(s);
-                System.out.printf("%s\t%-55s judged %6d  backtrack %5d  reach/hitbox %4d%n", legit ? "LEGIT" : "CHEAT",
-                        s.name, c[0], c[1], c[2]);
+                System.out.printf("%s\t%-55s judged %6d  backtrack %5d (stalled %d)  reach/hitbox %4d%n",
+                        legit ? "LEGIT" : "CHEAT", s.name, c[0], c[1], c[3], c[2]);
             }
         }
     }

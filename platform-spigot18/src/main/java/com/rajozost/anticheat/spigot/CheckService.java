@@ -17,6 +17,7 @@ import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.criticals.CriticalsChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
+import com.rajozost.anticheat.core.check.lagscore.LagScoreChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
 import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
@@ -310,14 +311,14 @@ public final class CheckService implements ViolationSink {
      * exact (no traces of them yet); KillAuraJ is new and exact (no trace holds entity right clicks yet); KillAuraK
      * (the bait) is new and off by default (no bait has been tested live); KillAuraL (the guard clone) is new and off by
      * default (not tested live); VelocityE is new (one jump-reset trace, no
-     * legit jump-reset trace yet); VelocityF is new (simulated closet anti-knockback only, not live-tested); FastBowB is new and exact (no silent bow aimbot trace yet); WTapB is new and exact (no NoStop trace yet); HitSelectA/B are new (no HitSelect trace yet); PacketOrderA/B are new and exact (no cheat trace yet); AutoBlockA/B are new and exact (no cheat trace yet); BacktrackE is new (simulated Backtrack only, a bad downlink in fights fails it too; its hits are refused either way).
+     * legit jump-reset trace yet); VelocityF is new (simulated closet anti-knockback only, not live-tested); FastBowB is new and exact (no silent bow aimbot trace yet); WTapB is new and exact (no NoStop trace yet); HitSelectA/B are new (no HitSelect trace yet); PacketOrderA/B are new and exact (no cheat trace yet); AutoBlockA/B are new and exact (no cheat trace yet); BacktrackE is new (simulated Backtrack only, a bad downlink in fights fails it too; its hits are refused either way); LagScoreA is new (adds up the lag checks; no cheat trace stays below all of them yet).
      */
     /** Families whose alerts also show the player's usual ping from earlier sessions. */
     private static final Set<String> LAG_FAMILIES = new java.util.HashSet<>(java.util.Arrays.asList("Backtrack",
-            "FakeLag", "Blink", "PingSpoof", "KnockbackDelay"));
+            "FakeLag", "Blink", "PingSpoof", "KnockbackDelay", "LagScore"));
 
     private static final Set<CheckType> NO_BAN = EnumSet.of(CheckType.FASTPLACE_A, CheckType.FASTPLACE_C, CheckType.SCAFFOLD_A,
-            CheckType.SCAFFOLD_B, CheckType.SCAFFOLD_C, CheckType.BACKTRACK_E, CheckType.BLINK_D, CheckType.BLINK_E, CheckType.BLINK_F, CheckType.BLINK_G, CheckType.FAKELAG_C,
+            CheckType.SCAFFOLD_B, CheckType.SCAFFOLD_C, CheckType.BACKTRACK_E, CheckType.LAGSCORE_A, CheckType.BLINK_D, CheckType.BLINK_E, CheckType.BLINK_F, CheckType.BLINK_G, CheckType.FAKELAG_C,
             CheckType.KNOCKBACK_DISPLACE_C, CheckType.KILLAURA_E, CheckType.KILLAURA_F, CheckType.BADPACKETS_C, CheckType.BADPACKETS_D,
             CheckType.BADPACKETS_E, CheckType.PHASE_A, CheckType.PHASE_B, CheckType.AUTOFISH_A, CheckType.AUTOFISH_B, CheckType.BADPACKETS_F,
             CheckType.SPEED_C, CheckType.WTAP_A, CheckType.BLOCKHIT_A, CheckType.HITSELECT_A, CheckType.HITSELECT_B, CheckType.PREDICTION_A,
@@ -1076,6 +1077,10 @@ public final class CheckService implements ViolationSink {
             session.context().addTickListener(gate);
             return;
         }
+        // LagScoreA: the lag checks' failures together (fed in onViolation); costs nothing until one fails.
+        LagScoreChecks lagScore = new LagScoreChecks(this::config, sink, session.context());
+        session.setLagScoreChecks(lagScore);
+        session.context().addTickListener(lagScore);
         CombatChecks checks = new CombatChecks(this::config, sink);
         session.setCombatChecks(checks);
         session.context().addAttackListener(checks);
@@ -1396,6 +1401,10 @@ public final class CheckService implements ViolationSink {
         }
         if (session != null) {
             punish(session, v);
+            LagScoreChecks lagScore = session.lagScoreChecks();
+            if (lagScore != null && LagScoreChecks.counts(v.check)) {
+                lagScore.onViolation(v);
+            }
         }
         failedCount.incrementAndGet(v.check.ordinal());
         if (v.confirmed) {

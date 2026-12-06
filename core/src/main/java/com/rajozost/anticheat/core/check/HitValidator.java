@@ -108,17 +108,14 @@ public final class HitValidator implements AttackListener {
         return ALLOW;
     }
 
-    /** BacktrackE judges only connections with a floor round trip up to this (as the other lag checks). */
-    public static final long BACKTRACK_MAX_FLOOR_NANOS = 80_000_000L;
-
     /**
      * BacktrackE's magnitude: how far beyond reach the hit lands on the positions the target had within the attacker's
      * ping window ({@link AttackResult#freshRayDistance}; infinite if the look misses all of them), or NaN when the
-     * client's view was not held back beyond that window, or the floor is above {@link #BACKTRACK_MAX_FLOOR_NANOS}.
-     * Only meaningful for a hit that connects on the client's own view.
+     * client's view was not held back beyond that window (on a slow line also while its calm jitter is unknown, see
+     * {@link PlayerContext#highFloorNanos}). Only meaningful for a hit that connects on the client's own view.
      */
     public static double backtrackExcess(AttackResult a) {
-        if (a.freshRayDistance != a.freshRayDistance || a.floorNanos < 0 || a.floorNanos > BACKTRACK_MAX_FLOOR_NANOS) {
+        if (a.freshRayDistance != a.freshRayDistance || a.floorNanos < 0) {
             return Double.NaN;
         }
         return a.freshRayDistance - a.reachLimit;

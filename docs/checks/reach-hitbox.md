@@ -90,7 +90,8 @@ variant alone also gives 0 legit failures (max 2.9975). Cheat traces gain failur
 - Checked and not changed: the transaction after every entity burst means a stalled client's updates are certainly
   unapplied, not ambiguous (no branch explosion); `PlayerContext` sets `DEGRADED`; creative reach is bounded by the
   acknowledged game-mode packets; 1.8.9 sends a flying packet every tick over TCP, so the tracker cannot fall behind
-  the client's ticks; BacktrackE above 80 ms floor is a known limit (see backtrack-fakelag.md).
+  the client's ticks; BacktrackE on a floor above 80 ms judges only with a known calm jitter and a window of at least
+  half the floor (see backtrack-fakelag.md).
 
 ## Alerts, buffer and confirmation
 

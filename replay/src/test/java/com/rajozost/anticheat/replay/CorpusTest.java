@@ -40,6 +40,7 @@ import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
 import com.rajozost.anticheat.core.check.interact.InteractChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
+import com.rajozost.anticheat.core.check.lagscore.LagScoreChecks;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.movement.BlockStates;
@@ -217,6 +218,7 @@ class CorpusTest {
         int[] peak = new int[1];
         double[] maxTrust = new double[1];
         double[] fastest = {1.0D, 1.0D};
+        LagScoreChecks[] lagScoreHolder = new LagScoreChecks[1];
         ViolationSink rate = v -> {
             if (probe != null) {
                 probe.onViolation(v);
@@ -231,6 +233,9 @@ class CorpusTest {
                     v.confirmed, link);
             maxTrust[0] = Math.max(maxTrust[0], trust);
             peak[0] = Math.max(peak[0], rating.record(v.check, v.confirmed, trust, now, halfLife));
+            if (lagScoreHolder[0] != null && LagScoreChecks.counts(v.check)) {
+                lagScoreHolder[0].onViolation(v);
+            }
         };
         CombatChecks[] holder = new CombatChecks[1];
         CombatChecks checks = new CombatChecks(cfg, v -> {
@@ -328,6 +333,8 @@ class CorpusTest {
             TraceReader reader = new TraceReader(in);
             PlayerContext ctx = new PlayerContext(reader.uuid(), reader.playerName());
             ctxHolder[0] = ctx;
+            lagScoreHolder[0] = new LagScoreChecks(cfg, rate, ctx);
+            ctx.addTickListener(lagScoreHolder[0]);
             if (probe != null) {
                 probe.attach(ctx);
             }
@@ -597,6 +604,9 @@ class CorpusTest {
             } else if (PingSpoofChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d keep-alives)", t.id(), pingSpoof.failures(t),
                         pingSpoof.violations(t), pingSpoof.judged()));
+            } else if (LagScoreChecks.judges(t)) {
+                summary.append(String.format(" %s %d/%d (max %.2f)", t.id(), lagScoreHolder[0].failures(),
+                        lagScoreHolder[0].violations(), lagScoreHolder[0].maxScore()));
             } else if (BadPacketsChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d answers, max unanswered %.0fms)", t.id(),
                         badPackets.failures(t), badPackets.violations(t), badPackets.judged(),
@@ -836,6 +846,7 @@ class CorpusTest {
                         : FlyChecks.judgesStep(t) ? fly.stepFailures(t)
                         : FlyChecks.judges(t) ? fly.failures(t)
                         : PingSpoofChecks.judges(t) ? pingSpoof.failures(t)
+                        : LagScoreChecks.judges(t) ? lagScoreHolder[0].failures()
                         : BadPacketsChecks.judges(t) ? badPackets.failures(t)
                         : HorseJumpChecks.judges(t) ? horseJump.failures()
                         : AutoRespawnChecks.judges(t) ? autoRespawn.failures()
@@ -890,6 +901,7 @@ class CorpusTest {
                         : FlyChecks.judgesStep(t) ? fly.stepViolations(t)
                         : FlyChecks.judges(t) ? fly.violations(t)
                         : PingSpoofChecks.judges(t) ? pingSpoof.violations(t)
+                        : LagScoreChecks.judges(t) ? lagScoreHolder[0].violations()
                         : BadPacketsChecks.judges(t) ? badPackets.violations(t)
                         : HorseJumpChecks.judges(t) ? horseJump.violations()
                         : AutoRespawnChecks.judges(t) ? autoRespawn.violations()

@@ -386,7 +386,8 @@ checks:
     ban-weight: 15
   BacktrackE:   # a hit that connects only where the target was longer ago than the attacker's ping explains (floor +
     enabled: true   # its own calm jitter, 30-1000 ms, + interpolation). Refused by validate-hits; margin in blocks
-    alerts: false   # beyond reach on the target's positions within that window. Floor 80 ms or less. Log only (new).
+    alerts: false   # beyond reach on the target's positions within that window. Floor over 80 ms: only once its calm
+                    # jitter is known, with a window of at least half the floor. Log only (new).
     threshold: 2.5
     decay: 0.05
     margin: 0.0
@@ -1213,6 +1214,15 @@ checks:
     mitigate: false
     ban-vl: 0
     ban-weight: 0
+  LagScoreA:   # Backtrack, FakeLag, Blink and PingSpoof together: each check's buffer/threshold at its latest failure
+    enabled: true   # (0-1, halved every 60 s); fails when 2+ checks at 0.25+ add up to more than 1 + margin, at most
+    alerts: true    # every 5 s. One check alone never fails it. New: log/alert only, no ban.
+    threshold: 2.5
+    decay: 0.0
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
   # BadPacketsA: the 1.8.9 client answers every own transaction, oldest first. An answer that skips pending ones or
   # answers one that is not pending (never sent, answered twice) fails and adds 2; each answer in order removes
   # `decay` (20 per second). `margin` is unused. See docs/checks/badpackets.md.
@@ -1936,7 +1946,8 @@ mitigation:
   # last 3 s never count as walls. Rules: WallA, WallC (a disabled check's rule is off).
   # Backtrack: a hit that connects only on positions the target had already left longer ago than the attacker's
   # own connection explains (fastest round trip + its calm jitter, 30-1000 ms, + 1.8.9 interpolation) is refused the
-  # same way. Rule: BacktrackE. Only on connections with a floor of 80 ms or less.
+  # same way. Rule: BacktrackE. On a floor over 80 ms only once the player's calm jitter is known (10 calm seconds),
+  # with a window of at least half the floor.
   validate-hits: true
   # Drop an attack before the server processes it when even the nearest point of the target is beyond reach (the
   # same test as ReachB, judged when the attack arrives). No legitimate client can make such a hit, so this only

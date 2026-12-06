@@ -207,8 +207,8 @@ segments. `window` is the player's own:
   line (legit Clumsy Drop 4 %, delta002: one 185 ms retransmission hold in a fight).
 
 **Fails when** the hit connects on the client's view (ray within reach) but on every position of the fresh view the
-look misses or enters beyond reach (+ `margin`, blocks). Only with a floor of 80 ms or less (as the other lag checks:
-Clumsy lag on a 165-340 ms floor holds 150-650 ms in every fight). The check itself is log only (`alerts: false`, no
+look misses or enters beyond reach (+ `margin`, blocks). On a floor above 80 ms (slow line, see below) only with the
+stricter window. The check itself is log only (`alerts: false`, no
 ban) while new; the hit is refused either way. A hit that is not held back beyond the window is never judged.
 O(1) per answer, O(60) + the fresh view (at most 24 points) per attack, no allocation.
 
@@ -241,8 +241,38 @@ case the target was not where they hit any more. Raise `margin` (blocks; 0.28 is
 BacktrackE to give them the hit.
 
 Not caught: Backtrack of about 100 ms or less (inside 30 ms + calm jitter + the interpolation hull), a constant delay
-from login (that is ping), above an 80 ms floor, and a client that holds packets while calm on purpose to widen its
+from login (that is ping), on a slow line less than about half its floor or before 10 calm seconds, and a client that holds packets while calm on purpose to widen its
 own window (capped at 1 s, and only if it holds in a tenth of its calm seconds; BacktrackB judges such holds).
+
+**Slow lines (floor above 80 ms, 2026-12-06, review B4).** Until now BacktrackE did not judge them: Clumsy lag on a
+160-340 ms floor holds 250-650 ms in fights, and lifting the gate alone refused 88 legit hits in 4 traces
+(legit-player-lag75-drop3 55, legit-player-lag-340ms 29, legit-player-02 3, legit-lag75-delta002-02 1), all but one
+with the 200 ms benefit-of-the-doubt window (no calm baseline). On a slow line the window now needs:
+
+- the player's **calm jitter known** (10 calm seconds): no fresh view, no verdict before that;
+- at least **half the floor** (`PlayerContext.highFloorWindowPerFloor`): TCP resends a lost segment after a round
+  trip plus its variance, so legit holds grow with the floor. 0.25 refuses one delta002 hit (Clumsy lag 75, floor
+  160 ms, calm jitter 48 ms, held 98 ms); 0.5 refuses none.
+
+| Simulator (3 seeds, ~1250 hits each) | Hits refused (window ≥ 0.5 × floor) | Before (80 ms gate) |
+|---|---|---|
+| Backtrack 150 / 250 / 400 / 600 ms on a 160 ms line | 0 / 761 / 980 / 946 | 0 |
+| Backtrack 300 / 600 ms on a 300 ms line | 778 / 931 | 0 |
+| legit: 160 ms line with jitter 0-150 ms; 200 ms with jitter 80 | 0 | 0 |
+| legit: 160 ms line, 3 % loss / bad wifi bursts; 300 ms line, 2 % loss | 5 / 3 / 10 | 7 / 0 / 4 (stalled answers) |
+| legit: 160 ms line, 3 % loss, fighting from the first second | 4 (stalled answers) | 4 |
+
+A lost segment on a slow line holds everything behind it for a round trip plus the retransmission timeout (360 ms+ at
+160 ms), beyond any window that still catches a Backtrack; the gate lost such hits too, as stalled answers.
+
+| Real traces, floor above 80 ms | Hits refused |
+|---|---|
+| every legit trace (Clumsy lag 75 / 150 / 340, drop 3 %, 200 ms for 25 min, delta002 and alfa on lag 75) | 0 (`CorpusTest`) |
+| the same after 40 s of calm walking on a clean line first, so Clumsy starts with the first fight (the "bad line only in fights" case) | legit-player-lag-340ms 30, legit-player-lag75-drop3 5, legit-player-lag75-190ms 2 |
+| cheat traces on a slow line (Vape Reach/Hitbox/KillAura on Clumsy lag 75) | 0: none of them holds the target back |
+
+No Backtrack trace on a slow line exists yet. Research tool: `./gradlew :replay:test --tests
+'*HighFloorBacktrackStatsTest*' -Dhighfloor=<dirs> -Dhighfloor.out=<file>` (`-Dhighfloor.factor`, `-Dhighfloor.warmup`).
 
 **Stalled answers (2026-12-06, external review).** A client that stops answering transactions keeps every teleport
 pending, so its attacks have no known attacker state and Reach/Hitbox/BacktrackE could not judge them until
