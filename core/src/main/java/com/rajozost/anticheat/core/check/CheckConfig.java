@@ -300,6 +300,11 @@ public final class CheckConfig {
      * left the player within the 50 clicks for a window without a miss to fail (legit at most 2).
      */
     public static final CheckSettings KILLAURA_I_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 3.0D);
+    /**
+     * KillAuraM: one failure per 10-tick window with 3 + margin different targets, decay per tick with attacks; the
+     * second within a fight is confirmed.
+     */
+    public static final CheckSettings KILLAURA_M_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 0.0D);
     /** KillAuraJ: exact packet rules, no margin; the second failure is confirmed. */
     public static final CheckSettings KILLAURA_J_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 0.0D);
     /**
@@ -494,6 +499,8 @@ public final class CheckConfig {
                 return KILLAURA_I_SETTINGS;
             case KILLAURA_J:
                 return KILLAURA_J_SETTINGS;
+            case KILLAURA_M:
+                return KILLAURA_M_SETTINGS;
             case KILLAURA_K:
                 return KILLAURA_K_SETTINGS;
             case KILLAURA_L:

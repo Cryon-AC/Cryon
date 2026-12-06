@@ -118,5 +118,14 @@ traces 4. Vape AimAssist is not proportional (runs of 3). **Simulated** (`AimAss
 block a tick 2 blocks from the target, turns rounded to whole mouse steps): a fixed share 0.3 fails, a share drawn from
 0.28-0.32 each tick fails, shares of 0.1-0.7 with up to 4 mouse counts of noise pass.
 
+**Pauses and passes (2026-12-06, review B5/C11).** A tick without a yaw turn no longer ends the run: up to 2 such
+ticks in a row are skipped (a slow assist that turns every second tick, or rounds a share under half a mouse step to
+0, broke every run before). Only a turn away from the target, 3+ idle ticks, an angle under 5 degrees or a target
+change ends it. A run that breaks no longer lowers the buffer for free: only a turn that no share explains on its own
+passes. Measured on all corpus + project traces: legit runs unchanged (max 3; with a run of 3 the same traces fail
+as before, plus 2 more failures on Charli's velocity test 3, which already had runs of 4); 0 failures at 5.
+`AimAssistTest`: a share of 0.2 turned only every second tick now fails (passed before); hand-like shares with the
+same pauses pass.
+
 **Not caught:** smoothing with a share that varies more than a mouse step's worth per tick, or a capped constant turn
 speed (exact repeats of that speed are AimD).

@@ -130,7 +130,10 @@ checks:
     ban-weight: 0
   # KillAuraI (triggerbot): the last 50 left clicks next to a player all hit (a swing without an attack is a miss)
   # while the crosshair left every player at least `margin` times (and 5+ ticks) in that span. Humans keep clicking
-  # and miss; a triggerbot only clicks on target. Legit traces at most 2 exits in a miss-free window. Alerts only.
+  # and miss; a triggerbot only clicks on target. Legit traces at most 2 exits in a miss-free window. Also fails 100
+  # clicks next to a player without one click while the crosshair was off every player, though it left `margin`+
+  # times: a triggerbot with injected misses swings into the air only while on target (no legit trace has such a
+  # window with even 1 exit). Alerts only.
   KillAuraI:  # clicked only while the crosshair was on a player (triggerbot)
     enabled: true
     alerts: true
@@ -184,6 +187,20 @@ checks:
   # See docs/checks/killaura.md.
   KillAuraL:  # attacked a guard clone hidden behind the guard
     enabled: false
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: true
+    ban-vl: 0
+    ban-weight: 0
+  # KillAuraM (switch aura): 3 + `margin` different players attacked within 10 ticks (0.5 s), every attack with its
+  # own arm swing and on a player the client knew. KillAuraB catches two targets in one tick; a switch aura with a
+  # short delay spreads them over a few ticks. A hand must turn from one player to the next and click on each. No
+  # trace (legit or cheat) has 3 targets within 10 ticks (closest legit: 37 ticks). New check: log and alert only
+  # (ban-vl 0). See docs/checks/killaura.md.
+  KillAuraM:  # attacked three different players within half a second (switch aura)
+    enabled: true
     alerts: true
     threshold: 2.5
     decay: 0.05

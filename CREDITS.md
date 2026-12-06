@@ -71,6 +71,8 @@ Ideas, detection approaches or packet rules learned from other anticheats and re
 
 - KillAuraI (triggerbot): common premium-anticheat idea (clicks only while on a target); GrimAC has no such check.
   Own design: an exact miss from `C0A` without `C02`, crosshair exits from our own look-ray model.
+- KillAuraM (switch aura): common idea ("multi/switch aura" over a short time). Own design and own window; no code
+  taken.
 - Backtrack research: Grim issue #1080, LiquidBounce issues #5168 and #8115, Slinky's Backtrack documentation,
   AntiFakeLag's Modrinth page (descriptions only).
 - Kauri / Anticheat-base: statistics helpers (std-dev, kurtosis, skewness, GCD of rotations) as a list of features to

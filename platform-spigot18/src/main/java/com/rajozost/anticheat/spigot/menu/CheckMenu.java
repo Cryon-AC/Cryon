@@ -1568,7 +1568,10 @@ public final class CheckMenu implements Listener {
         FAMILY_TEXT.put("Crasher", "Sender pakker, der kun findes for at lagge eller crashe serveren. Pakken droppes.");
         CHECK_TEXT.put(CheckType.KILLAURA_H, "Tasterne drejer imod hver eneste rotation, så gangen følger et skjult "
                 + "kamera (silent aura med Movement fix).");
-        CHECK_TEXT.put(CheckType.KILLAURA_I, "Klikker kun når sigtet er på en spiller (triggerbot): ingen bom, selvom målet glider ud.");
+        CHECK_TEXT.put(CheckType.KILLAURA_I, "Klikker kun når sigtet er på en spiller (triggerbot): ingen bom, selvom målet glider ud, "
+                + "eller kun bom mens sigtet er på målet.");
+        CHECK_TEXT.put(CheckType.KILLAURA_M, "Slog tre forskellige spillere inden for et halvt sekund, hvert slag med eget sving "
+                + "(switch-aura).");
         CHECK_TEXT.put(CheckType.KILLAURA_J, "Højreklik på en spiller med pakker, et vanilla-klik ikke kan sende (aura-AutoBlock "
                 + "med interact).");
         CHECK_TEXT.put(CheckType.KILLAURA_K, "Slog en falsk spiller, som kun den selv fik vist bag ryggen i kamp, uden at "

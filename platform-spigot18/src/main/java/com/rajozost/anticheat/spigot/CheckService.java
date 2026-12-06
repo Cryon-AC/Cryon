@@ -306,7 +306,7 @@ public final class CheckService implements ViolationSink {
      * InventoryWalkB is new and exact, not live-tested; PingSpoofC needs the proxy plugin and a live test;
      * Tower is new (no tower traces); VelocityD is new (simulated anti-knockback only, not live-tested); KillAuraG,
      * BadPacketsI and Crasher are new (no cheat traces, not live-tested); BadPacketsJ is new and exact (no NoRotate
-     * trace yet); KillAuraI is new (no triggerbot trace yet); BadPacketsK is new and exact (no post-event cheat trace yet); HorseJumpA and AutoRespawnA are new and
+     * trace yet); KillAuraI is new (no triggerbot trace yet); KillAuraM is new (no switch aura trace yet); BadPacketsK is new and exact (no post-event cheat trace yet); HorseJumpA and AutoRespawnA are new and
      * exact (no traces of them yet); KillAuraJ is new and exact (no trace holds entity right clicks yet); KillAuraK
      * (the bait) is new and off by default (no bait has been tested live); KillAuraL (the guard clone) is new and off by
      * default (not tested live); VelocityE is new (one jump-reset trace, no
@@ -321,7 +321,7 @@ public final class CheckService implements ViolationSink {
             CheckType.KNOCKBACK_DISPLACE_C, CheckType.KILLAURA_E, CheckType.KILLAURA_F, CheckType.BADPACKETS_C, CheckType.BADPACKETS_D,
             CheckType.BADPACKETS_E, CheckType.PHASE_A, CheckType.PHASE_B, CheckType.AUTOFISH_A, CheckType.AUTOFISH_B, CheckType.BADPACKETS_F,
             CheckType.SPEED_C, CheckType.WTAP_A, CheckType.BLOCKHIT_A, CheckType.HITSELECT_A, CheckType.HITSELECT_B, CheckType.PREDICTION_A,
-            CheckType.BADPACKETS_G, CheckType.BADPACKETS_H, CheckType.JUMP_A, CheckType.SPRINT_A, CheckType.SPRINT_B, CheckType.KILLAURA_H, CheckType.KILLAURA_I, CheckType.KILLAURA_J, CheckType.GROUNDSPOOF_A, CheckType.GROUNDSPOOF_B, CheckType.INVENTORY_WALK_B, CheckType.PINGSPOOF_C, CheckType.PINGSPOOF_D, CheckType.PINGSPOOF_E, CheckType.PINGSPOOF_F, CheckType.PINGSPOOF_G, CheckType.KILLAURA_K, CheckType.KILLAURA_L, CheckType.VELOCITY_E,
+            CheckType.BADPACKETS_G, CheckType.BADPACKETS_H, CheckType.JUMP_A, CheckType.SPRINT_A, CheckType.SPRINT_B, CheckType.KILLAURA_H, CheckType.KILLAURA_I, CheckType.KILLAURA_J, CheckType.KILLAURA_M, CheckType.GROUNDSPOOF_A, CheckType.GROUNDSPOOF_B, CheckType.INVENTORY_WALK_B, CheckType.PINGSPOOF_C, CheckType.PINGSPOOF_D, CheckType.PINGSPOOF_E, CheckType.PINGSPOOF_F, CheckType.PINGSPOOF_G, CheckType.KILLAURA_K, CheckType.KILLAURA_L, CheckType.VELOCITY_E,
             CheckType.INTERACT_A, CheckType.INTERACT_B, CheckType.INTERACT_C, CheckType.INTERACT_D,
             CheckType.CLIENT_A, CheckType.CLIENT_B, CheckType.CLIENT_C, CheckType.CLIENT_D, CheckType.CLIENT_E, CheckType.CLIENT_F,
             CheckType.CLIENT_G, CheckType.CLIENT_H, CheckType.CLIENT_I,

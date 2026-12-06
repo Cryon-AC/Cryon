@@ -53,6 +53,8 @@ final class AimHeuristics {
     static final int HEIGHT_WINDOW = 200;
     /** AimH: legit traces at most 3 in a row (all 199 traces at most 4). */
     static final int PROP_RUN = 5;
+    /** Ticks in a row without a yaw turn that a run of AimH skips. */
+    static final int PROP_MAX_IDLE = 2;
     static final double PROP_MIN_ERROR = 5.0D;
     static final double PROP_MIN_SHARE = 0.05D;
     static final double PROP_MAX_SHARE = 0.95D;
@@ -105,6 +107,8 @@ final class AimHeuristics {
     private final double[] propTurn = new double[PROP_RUN];
     private final double[] propError = new double[PROP_RUN];
     private int propCount;
+    /** Ticks without a yaw turn since the run's last turn. */
+    private int propIdle;
     private double propNum;
     private double propDen;
     private long judgedProportional;
@@ -262,21 +266,32 @@ final class AimHeuristics {
 
     /**
      * AimH: extends the run with this turn if it and every turn of the run fit {@code turn = k * error} for one
-     * least-squares k within one mouse step; else the run starts over with this turn alone (if it can start one).
+     * least-squares k within one mouse step; else the run starts over with this turn alone (if it can start one). Up to
+     * {@value #PROP_MAX_IDLE} ticks in a row without a yaw turn are skipped (a slow smoothing that turns every second
+     * tick, or rounds a share below half a mouse step to 0); a turn away from the target, a longer pause or an angle
+     * below {@value #PROP_MIN_ERROR} degrees ends the run. A run that breaks is no evidence of a hand: only a turn that
+     * no share explains passes.
      */
     private void proportional(PlayerContext player, CheckSettings s, double turn, double error, double step,
                               ViolationSink sink) {
-        if (Math.abs(error) < PROP_MIN_ERROR || turn * error <= 0.0D) {
+        if (Math.abs(error) < PROP_MIN_ERROR || turn * error < 0.0D) {
             propCount = 0;
             return;
         }
+        if (turn == 0.0D) {
+            if (propCount > 0 && ++propIdle > PROP_MAX_IDLE) {
+                propCount = 0;
+            }
+            return;
+        }
+        propIdle = 0;
         judgedProportional++;
         if (!fitsRun(turn, error, step)) {
-            if (propCount > 0 && s.enabled) {
-                proportional.pass(s);
-            }
             propCount = 0;
             if (!fitsRun(turn, error, step)) {
+                if (s.enabled) {
+                    proportional.pass(s);
+                }
                 return;
             }
         }

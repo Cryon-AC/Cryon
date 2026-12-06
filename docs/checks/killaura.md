@@ -1,4 +1,4 @@
-# KillAuraA, KillAuraB, KillAuraD, KillAuraE, KillAuraF, KillAuraH, KillAuraI, KillAuraJ, KillAuraK, KillAuraL
+# KillAuraA, KillAuraB, KillAuraD, KillAuraE, KillAuraF, KillAuraH, KillAuraI, KillAuraJ, KillAuraK, KillAuraL, KillAuraM
 
 Kill aura picks targets and attacks them for the player: any player in range or chosen ones, several at once, through
 walls, without looking at them. Hits through walls are WallA's job (`docs/checks/wall.md`). Each check below judges one
@@ -14,6 +14,7 @@ only).
 | KillAuraD | a stretch of a fight holds rotations that are not whole mouse steps of the player's own sensitivity, while the movement around it is | combat rotation (a failed stretch counts once) | mean offset, in steps |
 | KillAuraE | an attack while an item is in use, in the tick of a release, or after an item use in its tick (AutoBlock) | attack | 1 |
 | KillAuraF | a yaw turn of 15+ degrees in one tick ends within 0.15 degrees of a player's centre, the next tick turns at most 1 degree, and one of the two ticks has an attack (aura snap) | turn of 15+ degrees with a player 1-6 blocks away | 1 |
+| KillAuraM | 3 different players attacked within 10 ticks, each attack with its own swing (switch aura) | client tick with attacks | 1 |
 | KillAuraJ | a right click on a player (`C02` INTERACT/INTERACT_AT) that `rightClickMouse` cannot send: unpaired packets, a hit point off the hitbox, or while blocking (aura "interact" AutoBlock) | right click | 1 |
 
 KillAuraC (aim geometry) is not built: it overlaps HitboxA and does not separate the KillAura traces from the Hitboxes
@@ -65,6 +66,24 @@ players attacked between the same two flying packets fail if
 A tick in which the client may have applied a server teleport or respawn is not judged (it may hold two ticks'
 attacks). The design's extra condition (§5.C, "only if both targets cannot be on one ray") was dropped in review: a ray
 through two players still selects only the nearer one (T3). It had let 82 of 230 two-target ticks of test 2 pass.
+
+## KillAuraM: several targets within half a second (2026-12-06)
+
+A switch aura with a short switch delay (100-300 ms) alternates targets between ticks, so KillAuraB (one tick) never
+sees two. A hand needs to turn the crosshair from one player to the next and click on each: in a crowd it still hits
+the player in front a few times before the next one.
+
+- Every attack with its own arm swing (`C0A` directly before) on a player the client knew (status OK) is kept with its
+  tick. At the end of each tick with such an attack, the distinct targets within the last 10 ticks are counted; **3 +
+  `margin` (0)** fail, at most once per 10 ticks. Weight 1, threshold 2.5 (the second window confirms), decay 0.05 per
+  judged tick. Alerts only, ban-vl 0.
+- Not judged: ticks with the camera on another entity, spectator, or a server-set rotation (they clear the window).
+- Measured (all corpus + project traces, 2026-12-06): no trace, legit or cheat, attacked 3 players within 10 ticks;
+  the closest is Drip autoclicker 005 with 3 targets in 37 ticks (a 40-tick window). `CorpusTest` asserts 0 failures on
+  every trace. `MultiTargetTest`: 3 targets 3 ticks apart fail, 6 ticks apart (12 ticks for all three) and two targets
+  alternating every 2 ticks pass.
+- Known false positive risk: a crowd fight (FFA, team fights) where 3 players stand in the crosshair's path within half
+  a second. No such legit trace yet; wanted: a legit FFA/teamfight trace with 3+ opponents close together.
 
 ## KillAuraD: rotations a mouse cannot make
 
@@ -265,6 +284,15 @@ Every other human window of 50 clicks has a miss (miss share 15-55 %). Fails: Va
 low angle, the alfa aura batch and snap aura, KillAura AimAssist lag75, Hitbox Vape lag75, Vape AimAssist adaptive
 (pending trace, nothing else catches it), Vape KeepSprint 0.7 traces and Drip backtrack newkb (clicker set to only
 click on target). 0 legit failures.
+
+**Misses on target (2026-12-06, review B7).** A triggerbot can inject misses (swings without an attack) so that no
+window of 50 is miss-free. Its misses still come only while the crosshair is on a player; a human's come when the
+target slips out. Second rule: the last 100 clicks next to a player (within 40 s) had **not one click while the
+crosshair was off every player**, although it left at least `margin` (3) times while clicking, 5+ ticks off. Same
+buffer, at most every 10 clicks. Measured on all corpus + project traces with only 1 exit required: legit 0 windows
+(every human window with an exit has an off-target click); only the Vape 2-targets aura and alfa aura test 2 reach it.
+`TriggerTest`: a bot that clicks only on target and swings into the air every 7th click fails; the same with one late
+off-target click every 40 ticks passes.
 
 No real triggerbot trace yet: wanted is Vape/Slinky/Drip "TriggerBot" (or AutoClicker "only on entity") in a 1v1
 where the opponent strafes, plus a legit trace of fast, accurate clicking against a strafing opponent.
@@ -574,7 +602,8 @@ fighting.
   first alert comes at the end of a fight (up to 15 s to confirmed in the simulation).
 - KillAuraA catches a post aura only when a transaction answer lands between the attack and the next flying packet.
   Auras that keep vanilla packet order (swing, attack, inside the tick) pass A by design.
-- KillAuraB needs both attacks in one tick; a switch aura that alternates targets between ticks passes it.
+- KillAuraB needs both attacks in one tick; a switch aura that alternates targets between ticks passes it
+  (KillAuraM catches 3 targets within 10 ticks; a switch between only 2 targets passes both).
 - KillAuraB skips attacks while the attacker or the target may be riding, like the reach checks;
   KillAuraA and KillAuraD still judge riding players, and no riding trace exists yet. Clients joining through
   ViaVersion (not protocol 47) are not checked.

@@ -135,17 +135,24 @@ class AimAssistTest {
      * to whole mouse steps ("GCD fix"). Three approaches from 40 degrees off.
      */
     private void smoothApproaches(Random random, double step, double minShare, double maxShare, int noise) {
+        smoothApproaches(random, step, minShare, maxShare, noise, 1);
+    }
+
+    /** As above, turning only every {@code every}-th tick (a slow assist that pauses between its turns). */
+    private void smoothApproaches(Random random, double step, double minShare, double maxShare, int noise, int every) {
         mouse(random, step, 120, false);
         for (int approach = 0; approach < 3; approach++) {
             yaw += approach % 2 == 0 ? 40.0F : -40.0F;
             attackTick();
-            for (int i = 0; i < 14; i++) {
-                z += 0.15D;
+            for (int i = 0; i < 14 * every; i++) {
+                z += 0.15D / every;
                 double targetYaw = Math.toDegrees(Math.atan2(0.5D - z, 2.0D)) - 90.0D;
                 double error = Math.IEEEremainder(targetYaw - yaw, 360.0D);
                 double share = minShare + random.nextDouble() * (maxShare - minShare);
                 long counts = Math.round(share * error / step) + (noise == 0 ? 0 : random.nextInt(2 * noise + 1) - noise);
-                yaw = (float) (yaw + counts * step);
+                if (i % every == 0) {
+                    yaw = (float) (yaw + counts * step);
+                }
                 if (i % 5 == 4) {
                     attackTick();
                 } else {
@@ -176,5 +183,18 @@ class AimAssistTest {
         smoothApproaches(new Random(7), step(0.5D), 0.1D, 0.7D, 4);
         assertEquals(0, checks.failures(CheckType.AIM_H), raised.toString());
         assertTrue(checks.judged(CheckType.AIM_H) >= 10);
+    }
+
+    @Test
+    void smoothingEverySecondTickFailsAimH() {
+        // A slow assist that turns its share only every second tick: the ticks without a turn do not end the run.
+        smoothApproaches(new Random(8), step(0.5D), 0.2D, 0.2D, 0, 2);
+        assertTrue(checks.failures(CheckType.AIM_H) >= 1, raised.toString());
+    }
+
+    @Test
+    void handLikeTurnsWithPausesPassAimH() {
+        smoothApproaches(new Random(9), step(0.5D), 0.1D, 0.7D, 4, 2);
+        assertEquals(0, checks.failures(CheckType.AIM_H), raised.toString());
     }
 }

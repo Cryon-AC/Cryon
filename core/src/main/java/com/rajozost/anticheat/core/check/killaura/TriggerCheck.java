@@ -33,6 +33,12 @@ import java.util.function.Consumer;
  * around (jumps, turns) and starts again on the target paused; that is no evidence (2026-11-23: an autoclicker on an
  * NPC with pauses had 4 exits counted).
  *
+ * <p>Second rule, for a triggerbot that injects misses: the last {@link #LONG_WINDOW} clicks next to a player (within
+ * {@link #LONG_MAX_SPAN_TICKS} ticks) had not one click while the crosshair was off every player, although it left
+ * at least {@code margin} times while clicking ({@link #MIN_OFF_TICKS}+ ticks off). A hand whose target slips out
+ * clicks into the air off it now and then; a bot's fake misses are swings while still on target. Measured on all
+ * traces (2026-12-06): no legit window of 100 clicks had even one such exit without an off-target click.
+ *
  * <p>Measured on all traces (2026-11-22): humans with 50 hits in a row did so on still targets (the crosshair left the
  * target at most 2 times, at most 3 ticks off); every other human window of 50 has a miss. Auras and Vape AimAssist
  * with 50 hits in a row lost the target 4-18 times. Not judged: spectator, camera on another entity, riding, unknown
@@ -46,6 +52,10 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
     static final int MIN_OFF_TICKS = 5;
     /** Longest span of a window in ticks (20 s); older clicks belong to another fight. */
     static final int MAX_SPAN_TICKS = 400;
+    /** Clicks judged at once by the second rule (misses on target allowed, none off it). */
+    static final int LONG_WINDOW = 100;
+    /** Longest span of a long window in ticks (40 s). */
+    static final int LONG_MAX_SPAN_TICKS = 800;
     /** Clicks between two failures. */
     static final int FAIL_EVERY = 10;
     static final double NEAR = 3.0D;
@@ -79,13 +89,17 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
     private static final int COUNTED = 2;
     private static final int BACK = 3;
 
-    // Ring of the last WINDOW clicks next to a player: tick, miss, and the running counts when it was made.
-    private final long[] clickTick = new long[WINDOW];
-    private final boolean[] clickMiss = new boolean[WINDOW];
-    private final long[] clickExits = new long[WINDOW];
-    private final long[] clickOff = new long[WINDOW];
+    // Ring of the last LONG_WINDOW clicks next to a player: tick, miss, and the running counts when it was made.
+    private final long[] clickTick = new long[LONG_WINDOW];
+    private final long[] clickMisses = new long[LONG_WINDOW];
+    private final long[] clickExits = new long[LONG_WINDOW];
+    private final long[] clickOff = new long[LONG_WINDOW];
+    private final long[] clickOffClicks = new long[LONG_WINDOW];
+    /** Clicks next to a player made while the crosshair was off every player (running count). */
+    private long offClicks;
+    /** Clicks next to a player that hit nothing (running count). */
+    private long missTotal;
     private long clicks;
-    private int misses;
     private long nextFail;
     private long judged;
 
@@ -110,7 +124,7 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
             }
             int hits = Math.min(c, player.attacksThisTick());
             for (int k = 0; k < c; k++) {
-                click(player, cfg, sink, k >= hits);
+                click(player, cfg, sink, k >= hits, !prevOn);
             }
         } else {
             span = NONE;
@@ -167,23 +181,25 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
         lastClick = tick;
     }
 
-    private void click(PlayerContext player, CheckConfig cfg, ViolationSink sink, boolean miss) {
-        int slot = (int) (clicks % WINDOW);
-        if (clicks >= WINDOW && clickMiss[slot]) {
-            misses--;
-        }
+    private void click(PlayerContext player, CheckConfig cfg, ViolationSink sink, boolean miss, boolean off) {
+        // Running totals before this click, so a window's counts include its oldest click.
+        int slot = (int) (clicks % LONG_WINDOW);
         clickTick[slot] = tick;
-        clickMiss[slot] = miss;
         clickExits[slot] = exits;
         clickOff[slot] = offTicks;
+        clickMisses[slot] = missTotal;
+        clickOffClicks[slot] = offClicks;
         if (miss) {
-            misses++;
+            missTotal++;
+        }
+        if (off) {
+            offClicks++;
         }
         clicks++;
         if (clicks < WINDOW) {
             return;
         }
-        int oldest = (int) (clicks % WINDOW);
+        int oldest = (int) ((clicks - WINDOW) % LONG_WINDOW);
         if (tick - clickTick[oldest] > MAX_SPAN_TICKS) {
             return;
         }
@@ -194,15 +210,26 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
         }
         long windowExits = exits - clickExits[oldest];
         long windowOff = offTicks - clickOff[oldest];
-        if (misses == 0 && windowExits >= s.margin && windowOff >= MIN_OFF_TICKS) {
-            if (clicks >= nextFail) {
-                nextFail = clicks + FAIL_EVERY;
-                check.fail(player, s, sink, 1.0D, String.format(
-                        "%d clicks next to a player in %.1f s all hit, while the crosshair left it %d times (%d ticks"
-                                + " off)", WINDOW, (tick - clickTick[oldest]) / 20.0D, windowExits, windowOff));
+        String detail = null;
+        if (missTotal == clickMisses[oldest] && windowExits >= s.margin && windowOff >= MIN_OFF_TICKS) {
+            detail = String.format("%d clicks next to a player in %.1f s all hit, while the crosshair left it %d times"
+                    + " (%d ticks off)", WINDOW, (tick - clickTick[oldest]) / 20.0D, windowExits, windowOff);
+        } else if (clicks >= LONG_WINDOW) {
+            int first = (int) (clicks % LONG_WINDOW);
+            long longExits = exits - clickExits[first];
+            long longOff = offTicks - clickOff[first];
+            if (tick - clickTick[first] <= LONG_MAX_SPAN_TICKS && offClicks == clickOffClicks[first]
+                    && longExits >= s.margin && longOff >= MIN_OFF_TICKS) {
+                detail = String.format("%d clicks next to a player in %.1f s, none while the crosshair was off it,"
+                        + " though it left %d times (%d ticks off; %d misses on target)", LONG_WINDOW,
+                        (tick - clickTick[first]) / 20.0D, longExits, longOff, missTotal - clickMisses[first]);
             }
-        } else {
+        }
+        if (detail == null) {
             check.pass(s);
+        } else if (clicks >= nextFail) {
+            nextFail = clicks + FAIL_EVERY;
+            check.fail(player, s, sink, 1.0D, detail);
         }
     }
 

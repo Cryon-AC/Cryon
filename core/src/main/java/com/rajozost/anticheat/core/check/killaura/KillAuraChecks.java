@@ -17,7 +17,8 @@ import java.util.function.Supplier;
 /**
  * KillAuraA (packet order), KillAuraB (two targets in one tick), KillAuraD (combat rotations not made by a mouse,
  * see {@link RotationCheck}), KillAuraE (attacks while blocking), KillAuraF (snaps onto a player, see
- * {@link SnapCheck}) and KillAuraG (silent aim, see {@link SilentAimCheck}) for one player. Runs on the player's network thread as both an {@link AttackListener},
+ * {@link SnapCheck}) and KillAuraG (silent aim, see {@link SilentAimCheck}), KillAuraM (several targets within half a second, see
+ * {@link MultiTargetCheck}) for one player. Runs on the player's network thread as both an {@link AttackListener},
  * which collects the attacks of a tick, and a {@link PlayerContext.TickListener}, which judges them once the tick has
  * ended. See {@code docs/checks/killaura.md}.
  *
@@ -87,6 +88,7 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     private final RotationCheck rotation = new RotationCheck();
     private final SnapCheck snap = new SnapCheck();
     private final TriggerCheck trigger = new TriggerCheck();
+    private final MultiTargetCheck multiTick = new MultiTargetCheck();
     private final AimHeuristics aim = new AimHeuristics();
     private final OvershootCheck overshoot = new OvershootCheck();
     private final SilentAimCheck silent = new SilentAimCheck();
@@ -145,6 +147,7 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     public void onAttack(PlayerContext player, AttackResult a) {
         aim.onAttack(a.targetId);
         overshoot.onAttack(a.targetId);
+        multiTick.onAttack(a.targetId, a.swung, a.status == AttackResult.Status.OK);
         if (count == MAX_TICK_ATTACKS) {
             return;
         }
@@ -310,6 +313,7 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         rotation.onTick(player, cfg, sink, count > 0, unknown, forced);
         snap.onTick(player, cfg, count > 0, unknown, forced, sink);
         trigger.onTick(player, cfg, unknown || spectator, forced, sink);
+        multiTick.onTick(player, cfg, unknown, forced, sink);
         aim.onTick(player, cfg, count > 0, unknown, forced, rotation.step(), sink);
         overshoot.onTick(player, cfg.get(CheckType.AIM_F), count > 0, unknown, forced, sink);
         silent.onTick(player, cfg, count > 0 ? targets[0] : -1, unknown, forced, sink);
@@ -439,6 +443,8 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
                 return silent.check();
             case KILLAURA_I:
                 return trigger.check();
+            case KILLAURA_M:
+                return multiTick.check();
             case AIM_A:
             case AIM_B:
             case AIM_C:
@@ -455,11 +461,11 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         }
     }
 
-    /** True for the checks this class judges (KillAuraA, B, D, E, F, G, I, J and Aim). */
+    /** True for the checks this class judges (KillAuraA, B, D, E, F, G, I, J, M and Aim). */
     public static boolean judges(CheckType type) {
         return type == CheckType.KILLAURA_A || type == CheckType.KILLAURA_B || type == CheckType.KILLAURA_D
                 || type == CheckType.KILLAURA_E || type == CheckType.KILLAURA_F || type == CheckType.KILLAURA_G
-                || type == CheckType.KILLAURA_I || type == CheckType.KILLAURA_J
+                || type == CheckType.KILLAURA_I || type == CheckType.KILLAURA_J || type == CheckType.KILLAURA_M
                 || type.family().equals("Aim");
     }
 
@@ -503,6 +509,8 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
                 return silent.judged();
             case KILLAURA_I:
                 return trigger.judged();
+            case KILLAURA_M:
+                return multiTick.judged();
             case AIM_A:
             case AIM_B:
             case AIM_C:

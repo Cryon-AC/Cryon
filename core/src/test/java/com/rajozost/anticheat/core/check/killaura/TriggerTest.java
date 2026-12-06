@@ -116,4 +116,35 @@ class TriggerTest {
         }
         assertTrue(checks.failures(CheckType.KILLAURA_I) > 0, raised.toString());
     }
+
+    @Test
+    void triggerbotWithMissesOnTargetFails() {
+        // As triggerbotFails, but every 7th click on target swings without an attack (an injected miss), so no window
+        // of 50 clicks is miss-free; still no click ever comes while the crosshair is off the target.
+        float last = 0.0F;
+        int onClicks = 0;
+        for (int i = 0; i < 600; i++) {
+            float yaw = (i / 4) % 2 == 0 ? ON : OFF;
+            boolean click = last == ON;
+            tick(yaw, click, click && ++onClicks % 7 != 0);
+            last = yaw;
+        }
+        assertTrue(checks.failures(CheckType.KILLAURA_I) > 0, raised.toString());
+        assertTrue(raised.stream().anyMatch(v -> v.check == CheckType.KILLAURA_I
+                && v.detail.contains("none while the crosshair was off")), "the second rule");
+    }
+
+    @Test
+    void humanWithFewOffClicksPasses() {
+        // Misses on target too, and one click in a while lands while the crosshair is off (a human's late click).
+        float last = 0.0F;
+        int onClicks = 0;
+        for (int i = 0; i < 600; i++) {
+            float yaw = (i / 4) % 2 == 0 ? ON : OFF;
+            boolean click = last == ON || i % 40 == 5;
+            tick(yaw, click, last == ON && ++onClicks % 7 != 0);
+            last = yaw;
+        }
+        assertEquals(0, checks.failures(CheckType.KILLAURA_I), raised.toString());
+    }
 }
