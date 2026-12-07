@@ -1590,6 +1590,8 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.AIM_E, "Pitch sigtede på samme højde på målet ved skiftende afstand, 3 gange på 10 s.");
         CHECK_TEXT.put(CheckType.AIM_F, "Sigtet gled ind på målet og gik næsten aldrig igennem det (højst 1 af 30); mennesker skyder over (AimAssist).");
         CHECK_TEXT.put(CheckType.AIM_H, "5 drej i træk var samme andel af vinklen tilbage til målet (smoothing), også mod et mål i bevægelse.");
+        CHECK_TEXT.put(CheckType.AIM_I, "Ramte samme punkt på målet ved 20 slag i træk, mens målet flyttede sig rundt om spilleren.");
+        CHECK_TEXT.put(CheckType.KILLAURA_N, "Drejede glat (fast andel af vinklen) over på et nyt mål og skiftede så til det (smooth switch-aura).");
         CHECK_TEXT.put(CheckType.AIM_G, "Musens sensitivity i kamp var en anden end uden for kamp (AimAssist med egen GCD).");
         CHECK_TEXT.put(CheckType.BADPACKETS_I, "Slap et item (C07), den ikke brugte (falsk unblock, NoSlow-spam).");
         CHECK_TEXT.put(CheckType.AUTORESPAWN_A, "Respawn under 20 ticks efter døden: knapperne på dødsskærmen virker først efter 20 ticks (AutoRespawn).");

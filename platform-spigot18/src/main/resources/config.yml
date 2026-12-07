@@ -208,6 +208,17 @@ checks:
     mitigate: true
     ban-vl: 0
     ban-weight: 0
+  # KillAuraN (smooth switch aura): 5 yaw turns in a row were one share of the angle left to a player other than the
+  # current target (AimH's rule), and that player was attacked within 10 ticks after.
+  KillAuraN:  # turned onto a new target with smoothed aim, then switched to it
+    enabled: true
+    alerts: true
+    threshold: 3.5
+    decay: 0.02
+    margin: 0.0
+    mitigate: true
+    ban-vl: 0
+    ban-weight: 0
   # KillAuraH: Movement fix. A silent aura that turns the WASD input by its hidden rotation keeps the walk's world
   # direction (sent yaw + the keys PredictionA proves) within 22.5 degrees of the camera in every tick. A key change
   # "fits" when it is exactly the one that turn forces (the old keys turned 4+ degrees past the sector edge); 12
@@ -289,6 +300,17 @@ checks:
     ban-vl: 0
     ban-weight: 0
   AimH:  # 5 yaw turns in a row were one share of the angle left to the target, within a mouse step
+    enabled: true
+    alerts: true
+    threshold: 3.5
+    decay: 0.02
+    margin: 0.0
+    mitigate: true
+    ban-vl: 0
+    ban-weight: 0
+  # AimI: aim error (yaw vs the target's centre) on the last 20 hits spread at most 1 degree minus `margin`, while
+  # the direction to the target spread 10+ degrees (aura aiming at a fixed point). Legit at least 1.45 degrees.
+  AimI:  # hit the same spot of a moving target every time (aim error spread under 1 degree)
     enabled: true
     alerts: true
     threshold: 3.5

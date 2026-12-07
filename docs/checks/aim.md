@@ -1,4 +1,4 @@
-# AimA-AimH (aim heuristics and AimAssist)
+# AimA-AimI (aim heuristics and AimAssist)
 
 Heuristics on combat rotations of the kind other anticheats run in their "aim" checks (Vulcan, Karhu, Grim's aim
 processor; ideas only, our own code). A rotation is judged while the player attacked within the last 20 ticks; ticks
@@ -129,3 +129,40 @@ same pauses pass.
 
 **Not caught:** smoothing with a share that varies more than a mouse step's worth per tick, or a capped constant turn
 speed (exact repeats of that speed are AimD).
+
+## AimI: the same spot on a moving target, hit after hit (2026-12-07)
+
+An aura computes its yaw towards a fixed point of the target (the centre, or a point it picked), so the horizontal aim
+error at each hit hardly changes wherever the target moves. A hand chasing a moving target hits all over the hitbox.
+Code: `AimSpreadCheck`; unit tests `SpreadSwitchTest`.
+
+**Rule.** At every tick with an attack (first target of the tick, 1-6 blocks away, tracked exactly, no server
+rotation, not riding) the direction to the target's centre and the aim error (yaw minus that direction) join a window
+of the last 20 hits. When the direction spread (standard deviation) over the window is at least 10 degrees, the error
+spread must be above **1.0 degree minus `margin`**, otherwise a failure (the window starts over). Standing still
+against a still target is never judged (no direction spread). Buffer as AimA-E (threshold 3.5): the second failure
+within 25 judged windows confirms. Alerts only, ban-vl 0.
+
+**Measured (2026-12-07, corpus + 175 project traces, 13,722 judged windows):**
+
+| Trace | Least error spread in a window | AimI |
+|---|---|---|
+| Every `legit-*` trace and the unlabelled Bravo1/Charli/delta002 tests | 1.45 degrees (Charli test3), labelled legit 2.19 | 0 failures |
+| `killaura-snap-alfa-01` (rotating aura) | 0.02 | 4, confirmed |
+| `walla-slinky-piercing` (Slinky aura through a wall) | 0.21 | 2, confirmed |
+| `reach-vape-3.25`, `reach-vape-3.25-lag75`, `keepsprint-vape-retain0.7` | 0.41-0.80 | 1 each, not confirmed (which aim module was on is not recorded) |
+| Vape AimAssist (`aimassist-vape-adaptive-closest`, `killaura-vape-angle25-aimassist`, `killaura-aimassist-lag75`) | 1.02-1.24 | 0 |
+
+`CorpusTest` asserts 0 AimI failures on every legit trace.
+
+**Not caught:** auras that randomise the aim point by more than about 1.7 degrees per hit (uniform noise of +-1.7
+degrees has a spread of 1.0), and Vape AimAssist (a human still moves the mouse). Raising the limit towards 1.45 would
+catch Vape AimAssist at 1.02 but leaves almost no room over the closest legit window; it waits for more legit traces.
+Known risk: a player who tracks a strafing target perfectly for 20 hits in a row; nothing in the traces comes close.
+Wanted: `legit-aim-*` traces (AA1 in `/mnt/project-files/traces/AIMASSIST-TRACES.md`) and an aura with a random aim
+point.
+
+**Duplicates not built (2026-12-07).** Asked for at the same time and already covered: per-hit reach uncertainty from
+ping jitter and interpolation (ReachA judges every transaction branch with the client's 3-step interpolation, slack
+1E-6), velocity after a hit with jump reset told apart (VelocityA-F, jump reset modules VelocityE), and hitbox
+expansion accumulated over hits (HitboxB with ReachA's 2-in-100 buffer).

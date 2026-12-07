@@ -92,6 +92,8 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     private final AimHeuristics aim = new AimHeuristics();
     private final OvershootCheck overshoot = new OvershootCheck();
     private final SilentAimCheck silent = new SilentAimCheck();
+    private final AimSpreadCheck spread = new AimSpreadCheck();
+    private final SwitchAimCheck switchAim = new SwitchAimCheck();
     private final CameraWatch camera;
 
     // Attacks resolved in the current tick.
@@ -317,6 +319,9 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         aim.onTick(player, cfg, count > 0, unknown, forced, rotation.step(), sink);
         overshoot.onTick(player, cfg.get(CheckType.AIM_F), count > 0, unknown, forced, sink);
         silent.onTick(player, cfg, count > 0 ? targets[0] : -1, unknown, forced, sink);
+        spread.onTick(player, cfg.get(CheckType.AIM_I), count > 0 ? targets[0] : -1, unknown, forced, sink);
+        switchAim.onTick(player, cfg.get(CheckType.KILLAURA_N), count > 0 ? targets[0] : -1, unknown, forced,
+                rotation.step(), sink);
         count = 0;
     }
 
@@ -445,6 +450,10 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
                 return trigger.check();
             case KILLAURA_M:
                 return multiTick.check();
+            case KILLAURA_N:
+                return switchAim.check();
+            case AIM_I:
+                return spread.check();
             case AIM_A:
             case AIM_B:
             case AIM_C:
@@ -461,12 +470,12 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         }
     }
 
-    /** True for the checks this class judges (KillAuraA, B, D, E, F, G, I, J, M and Aim). */
+    /** True for the checks this class judges (KillAuraA, B, D, E, F, G, I, J, M, N and Aim). */
     public static boolean judges(CheckType type) {
         return type == CheckType.KILLAURA_A || type == CheckType.KILLAURA_B || type == CheckType.KILLAURA_D
                 || type == CheckType.KILLAURA_E || type == CheckType.KILLAURA_F || type == CheckType.KILLAURA_G
                 || type == CheckType.KILLAURA_I || type == CheckType.KILLAURA_J || type == CheckType.KILLAURA_M
-                || type.family().equals("Aim");
+                || type == CheckType.KILLAURA_N || type.family().equals("Aim");
     }
 
     public double buffer(CheckType type) {
@@ -511,6 +520,10 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
                 return trigger.judged();
             case KILLAURA_M:
                 return multiTick.judged();
+            case KILLAURA_N:
+                return switchAim.judged();
+            case AIM_I:
+                return spread.judged();
             case AIM_A:
             case AIM_B:
             case AIM_C:

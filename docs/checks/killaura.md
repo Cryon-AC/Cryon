@@ -1,4 +1,4 @@
-# KillAuraA, KillAuraB, KillAuraD, KillAuraE, KillAuraF, KillAuraH, KillAuraI, KillAuraJ, KillAuraK, KillAuraL, KillAuraM
+# KillAuraA, KillAuraB, KillAuraD, KillAuraE, KillAuraF, KillAuraH, KillAuraI, KillAuraJ, KillAuraK, KillAuraL, KillAuraM, KillAuraN
 
 Kill aura picks targets and attacks them for the player: any player in range or chosen ones, several at once, through
 walls, without looking at them. Hits through walls are WallA's job (`docs/checks/wall.md`). Each check below judges one
@@ -15,6 +15,7 @@ only).
 | KillAuraE | an attack while an item is in use, in the tick of a release, or after an item use in its tick (AutoBlock) | attack | 1 |
 | KillAuraF | a yaw turn of 15+ degrees in one tick ends within 0.15 degrees of a player's centre, the next tick turns at most 1 degree, and one of the two ticks has an attack (aura snap) | turn of 15+ degrees with a player 1-6 blocks away | 1 |
 | KillAuraM | 3 different players attacked within 10 ticks, each attack with its own swing (switch aura) | client tick with attacks | 1 |
+| KillAuraN | 5 yaw turns in a row are one share of the angle left to a player other than the current target (AimH's rule), and that player is attacked within 10 ticks (smoothed switch aura) | target switch | 1 |
 | KillAuraJ | a right click on a player (`C02` INTERACT/INTERACT_AT) that `rightClickMouse` cannot send: unpaired packets, a hit point off the hitbox, or while blocking (aura "interact" AutoBlock) | right click | 1 |
 
 KillAuraC (aim geometry) is not built: it overlaps HitboxA and does not separate the KillAura traces from the Hitboxes
@@ -84,6 +85,28 @@ the player in front a few times before the next one.
   alternating every 2 ticks pass.
 - Known false positive risk: a crowd fight (FFA, team fights) where 3 players stand in the crosshair's path within half
   a second. No such legit trace yet; wanted: a legit FFA/teamfight trace with 3+ opponents close together.
+
+## KillAuraN: smoothed turn onto a new target (2026-12-07)
+
+AimH judges the turns towards the player attacked last, so the turn of a smoothed aura from its old target onto the
+next one is invisible to it until the first hit on the new one, and KillAuraF only sees one-tick snaps. Code:
+`SwitchAimCheck` (shares the run model `ShareRun` with AimH); unit tests `SpreadSwitchTest`.
+
+- In combat (an attack within 20 ticks) and once KillAuraD knows the mouse step, every tracked player 1-6 blocks away
+  other than the current target (at most 4 at a time) keeps its own run: each yaw turn that is one least-squares share
+  `k` (0.05-0.95) of the angle left to that player, within one mouse step plus 0.01 degree, extends it (angles under 5
+  degrees, turns away and 3+ idle ticks end it). A run of **5** that is followed within 10 ticks by an attack on that
+  player fails the switch; every other switch (a new target while the last attack on the old one was at most 20 ticks
+  ago) passes. A server rotation, riding, an unknown look or position clears all runs. Buffer as Aim (weight 1,
+  threshold 3.5, decay 0.02). Alerts only, ban-vl 0.
+- Measured (2026-12-07): corpus + project traces hold only 45 judged switches (two-target Vape auras switch without
+  rotating at all), **0 failures**. Simulated (`SpreadSwitchTest`, 40-degree switches rounded to whole mouse steps): a
+  fixed share 0.3 fails and confirms; a share drawn from 0.28-0.32 each tick fails 1 of 6 switches (it fits one share
+  only near the end of the turn, as with AimH); shares of 0.1-0.7 with 4 mouse counts of noise pass all 6.
+- Also asked for and not built: "lock precision right after a switch". The legit traces land their first hit on a new
+  target as close as 0.2 degrees from its centre after a 167-degree switch (`legit-player-lag-340ms`), so precision
+  alone does not separate; the smoothing profile above does.
+- Wanted: a smooth switch-aura trace (Slinky/Vape KillAura with rotations and switch mode) and a legit FFA trace.
 
 ## KillAuraD: rotations a mouse cannot make
 

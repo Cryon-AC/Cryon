@@ -465,6 +465,7 @@ public final class CheckConfig {
             case AIM_F:
             case AIM_G:
             case AIM_H:
+            case AIM_I:
                 return AIM_SETTINGS;
             case NUKER_A:
                 return NUKER_A_SETTINGS;
@@ -508,6 +509,8 @@ public final class CheckConfig {
                 return KILLAURA_J_SETTINGS;
             case KILLAURA_M:
                 return KILLAURA_M_SETTINGS;
+            case KILLAURA_N:
+                return AIM_SETTINGS;
             case KILLAURA_K:
                 return KILLAURA_K_SETTINGS;
             case KILLAURA_L:

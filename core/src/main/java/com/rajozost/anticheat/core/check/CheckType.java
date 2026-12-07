@@ -290,6 +290,8 @@ public enum CheckType {
     KILLAURA_L("KillAura", "L", "attacked a guard clone hidden behind the guard"),
     /** Three different players attacked within 10 ticks, each with its own swing (switch aura with a short delay). */
     KILLAURA_M("KillAura", "M", "attacked three different players within half a second (switch aura)"),
+    /** Smoothed turn onto a new target: 5 yaw turns in a row a fixed share of the angle left to it, then the switch. */
+    KILLAURA_N("KillAura", "N", "turned onto a new target with smoothed aim, then switched to it"),
     /** Item use released (C07) while no item was in use (fake unblock, NoSlow release spam). */
     BADPACKETS_I("BadPackets", "I", "released an item it was not using"),
     /** Teleport (S08) answered with a rotation the teleport did not set (NoRotate). */
@@ -346,6 +348,8 @@ public enum CheckType {
     AIM_G("Aim", "G", "mouse sensitivity changed only during fights (aim assist)"),
     /** Aim smoothing: 5 yaw turns in a row are the same share of the angle left to the target, within a mouse step. */
     AIM_H("Aim", "H", "aim turned a fixed share of the angle left to the target (smoothing)"),
+    /** Aim spread: the aim error on 20 hits barely moved while the direction to the target spread 10+ degrees. */
+    AIM_I("Aim", "I", "hit the same spot of a moving target every time (aim error spread under 1 degree)"),
     PACKETORDER_A("PacketOrder", "A", "clicked an entity and a block, or two different things, in one tick"),
     PACKETORDER_B("PacketOrder", "B", "dug a block without swinging its arm in that tick"),
     /** A C08 block/use click while a sword block or bow draw from an earlier tick surely still goes on (AutoBlock). */

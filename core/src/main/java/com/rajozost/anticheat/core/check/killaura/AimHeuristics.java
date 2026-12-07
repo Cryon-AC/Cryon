@@ -104,13 +104,7 @@ final class AimHeuristics {
     // AimH: the angle left to the target after the previous tick, and the current run of proportional turns.
     private boolean haveError;
     private double prevError;
-    private final double[] propTurn = new double[PROP_RUN];
-    private final double[] propError = new double[PROP_RUN];
-    private int propCount;
-    /** Ticks without a yaw turn since the run's last turn. */
-    private int propIdle;
-    private double propNum;
-    private double propDen;
+    private final ShareRun propRun = new ShareRun(PROP_RUN);
     private long judgedProportional;
 
     void onAttack(int targetId) {
@@ -152,7 +146,7 @@ final class AimHeuristics {
             haveTargetYaw = false;
             trackRun = 0;
             haveError = false;
-            propCount = 0;
+            propRun.clear();
             return;
         }
         double eyeY = self.y() + (self.sneaking() ? SelfState.EYE_HEIGHT_SNEAKING : SelfState.EYE_HEIGHT);
@@ -164,7 +158,7 @@ final class AimHeuristics {
             trackRun = 0;
             haveHeight = false;
             haveError = false;
-            propCount = 0;
+            propRun.clear();
             return;
         }
         double targetYaw = Math.toDegrees(Math.atan2(dz, dx)) - 90.0D;
@@ -174,7 +168,7 @@ final class AimHeuristics {
         if (sameTarget && haveError && mouseStep > 0.0D) {
             proportional(player, cfg.get(CheckType.AIM_H), dYaw, prevError, mouseStep, sink);
         } else {
-            propCount = 0;
+            propRun.clear();
         }
         haveError = true;
         prevError = error;
@@ -274,62 +268,21 @@ final class AimHeuristics {
      */
     private void proportional(PlayerContext player, CheckSettings s, double turn, double error, double step,
                               ViolationSink sink) {
-        if (Math.abs(error) < PROP_MIN_ERROR || turn * error < 0.0D) {
-            propCount = 0;
+        int result = propRun.feed(turn, error, step);
+        if (result == ShareRun.NONE) {
             return;
         }
-        if (turn == 0.0D) {
-            if (propCount > 0 && ++propIdle > PROP_MAX_IDLE) {
-                propCount = 0;
-            }
-            return;
-        }
-        propIdle = 0;
         judgedProportional++;
-        if (!fitsRun(turn, error, step)) {
-            propCount = 0;
-            if (!fitsRun(turn, error, step)) {
-                if (s.enabled) {
-                    proportional.pass(s);
-                }
-                return;
+        if (result == ShareRun.PASS) {
+            if (s.enabled) {
+                proportional.pass(s);
             }
-        }
-        if (propCount == PROP_RUN && s.enabled) {
-            double k = propNum / propDen;
+        } else if (result == ShareRun.FULL && s.enabled) {
             proportional.fail(player, s, sink, 1.0D, String.format(
                     "%d yaw turns in a row were %.3f of the angle left to #%d (last: %.2f of %.2f deg, step %.4f)",
-                    PROP_RUN, k, target, turn, error, step));
-            propCount = 0;
+                    PROP_RUN, propRun.share(), target, turn, error, step));
+            propRun.clear();
         }
-    }
-
-    /** Adds the pair to the run if the run's k still explains every turn within a mouse step; true if added. */
-    private boolean fitsRun(double turn, double error, double step) {
-        if (propCount == PROP_RUN) {
-            return false;
-        }
-        double num = (propCount == 0 ? 0.0D : propNum) + turn * error;
-        double den = (propCount == 0 ? 0.0D : propDen) + error * error;
-        double k = num / den;
-        if (k < PROP_MIN_SHARE || k > PROP_MAX_SHARE) {
-            return false;
-        }
-        double limit = step + PROP_SLACK;
-        if (Math.abs(turn - k * error) > limit) {
-            return false;
-        }
-        for (int i = 0; i < propCount; i++) {
-            if (Math.abs(propTurn[i] - k * propError[i]) > limit) {
-                return false;
-            }
-        }
-        propTurn[propCount] = turn;
-        propError[propCount] = error;
-        propCount++;
-        propNum = num;
-        propDen = den;
-        return true;
     }
 
     private void repeated(PlayerContext player, CheckSettings s, double dYaw, ViolationSink sink) {
@@ -398,7 +351,7 @@ final class AimHeuristics {
         haveTargetYaw = false;
         haveHeight = false;
         haveError = false;
-        propCount = 0;
+        propRun.clear();
     }
 
     SubCheck check(CheckType type) {

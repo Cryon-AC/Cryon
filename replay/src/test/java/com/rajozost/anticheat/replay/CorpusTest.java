@@ -754,6 +754,12 @@ class CorpusTest {
         assertEquals(0, killAura.failures(CheckType.KILLAURA_J), "KillAuraJ failed a trace");
         // No trace attacked 3 different players within 10 ticks (closest: 3 targets in 37 ticks).
         assertEquals(0, killAura.failures(CheckType.KILLAURA_M), "KillAuraM failed a trace");
+        // No trace has a smoothed switch aura; legit switches (and every other) pass.
+        assertEquals(0, killAura.failures(CheckType.KILLAURA_N), "KillAuraN failed a trace");
+        if (label.equals("legit")) {
+            // Legit aim error spread over 20 hits is at least 1.45 degrees (limit 1.0).
+            assertEquals(0, killAura.failures(CheckType.AIM_I), "AimI failed a legit trace");
+        }
         if (!expected.contains("KillAuraF")) {
             // Human aim (every trace without a rotating aura) never snaps onto a player's centre in one tick.
             assertEquals(0, killAura.failures(CheckType.KILLAURA_F), "KillAuraF failed a trace without a snapping aura");
