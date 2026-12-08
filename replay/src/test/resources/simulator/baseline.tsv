@@ -131,6 +131,8 @@ sim-legit-net-loss	legit	-
 sim-legit-net-wifi-bursts	legit	-
 sim-legit-net-freeze	legit	-
 sim-legit-net-300ms-loss	legit	BacktrackE=5
+sim-legit-net-80ms	legit	-
+sim-legit-net-150ms-bursts	legit	-
 sim-constant-delay-200	pending	-
 sim-backtrack-150	cheat	BacktrackD=2 BacktrackE=151 LagScoreA=6
 sim-backtrack-on-hit-300	cheat	BacktrackA=9 BacktrackB=7 BacktrackE=185 LagScoreA=11
@@ -143,3 +145,18 @@ sim-timer-1.03	cheat	TimerA=69
 sim-timer-1.1	cheat	TimerA=236
 sim-timer-0.8	cheat	TimerB=435
 sim-autoclicker-20cps	cheat	AutoClickerD=108 AutoClickerE=78
+sim-bypass-smart-backtrack	cheat	BacktrackA=159 BacktrackE=5 LagScoreA=12
+sim-bypass-smart-backtrack-always	cheat	BacktrackA=202 BacktrackE=9 FakeLagB=6 LagScoreA=11
+sim-bypass-smart-backtrack-80ms	cheat	-
+sim-bypass-random-fakelag	cheat	FakeLagA=12
+sim-bypass-pingspoof-500	cheat	HitboxA=310 HitboxB=1 HitboxC=11
+sim-bypass-pingspoof-keepalive-500	cheat	PingSpoofA=478
+sim-bypass-timer-pulse	cheat	TimerA=394 TimerB=588
+sim-bypass-timer-pulse-balanced	cheat	TimerA=735 TimerB=477
+sim-bypass-timer-pulse-mild	cheat	TimerA=60 TimerB=11
+sim-bypass-tickbase-charge	cheat	TimerA=12
+sim-bypass-tickbase-past	cheat	TickBaseA=51
+sim-bypass-tickbase-future	cheat	TimerA=162
+sim-bypass-timerrange	cheat	TimerB=14
+sim-bypass-autoclicker-lognormal	cheat	-
+sim-bypass-reach-3.1	cheat	HitboxB=25 ReachA=10 ReachB=2

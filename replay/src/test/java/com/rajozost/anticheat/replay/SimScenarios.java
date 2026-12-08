@@ -73,7 +73,7 @@ final class SimScenarios {
      * velocity, aim and packet-content checks are out.
      */
     private static final String[] NETWORK_SCOPE = {"Reach", "Hitbox", "Timer", "Backtrack", "FakeLag", "Blink",
-            "PingSpoof", "LagScore", "AutoClicker", "Crasher"};
+            "PingSpoof", "LagScore", "AutoClicker", "Crasher", "TickBase"};
 
     private SimScenarios() {
     }
@@ -115,6 +115,16 @@ final class SimScenarios {
             c.down.baseMs = c.up.baseMs = 150;
             c.down.jitterMs = c.up.jitterMs = 40;
             c.down.loss = c.up.loss = 0.01;
+        }));
+        s.add(network("sim-legit-net-80ms", "legit", "-", "80 ms, jitter 15 both ways, 0.5 % loss", 17, c -> {
+            c.down.baseMs = c.up.baseMs = 40;
+            c.down.jitterMs = c.up.jitterMs = 15;
+            c.down.loss = c.up.loss = 0.005;
+        }));
+        s.add(network("sim-legit-net-150ms-bursts", "legit", "-", "150 ms, jitter 40, Wi-Fi bursts 0.5/s", 18, c -> {
+            c.down.baseMs = c.up.baseMs = 75;
+            c.down.jitterMs = c.up.jitterMs = 40;
+            c.down.burstsPerSecond = 0.5;
         }));
         s.add(network("sim-constant-delay-200", "pending", "-", "own packets delayed 200 ms from the start: plain ping",
                 16, c -> {
@@ -165,6 +175,87 @@ final class SimScenarios {
         s.add(network("sim-timer-0.8", "cheat", "TimerB", "client ticks 20 % slow", 32, c -> c.timerSpeed = 0.8D));
         s.add(network("sim-autoclicker-20cps", "cheat", "AutoClickerD", "an attack every tick while fighting", 33,
                 c -> c.attackChance = 1.0D));
+
+        // Bypass modes of open-source clients (LiquidBounce nextgen, FDPClient; read, not copied), defaults unless named.
+        s.add(network("sim-bypass-smart-backtrack", "cheat", "BacktrackA",
+                "Backtrack 100-150 ms after own hits, chance 50 %, flushes when the target would show closer", 40, c -> {
+                    c.cheat = NetworkSimulation.Cheat.SMART_BACKTRACK;
+                    c.cheatMinMs = 100;
+                    c.cheatMs = 150;
+                    c.cheatChance = 0.5D;
+                }));
+        s.add(network("sim-bypass-smart-backtrack-always", "cheat", "BacktrackA",
+                "as above, chance 100 %", 41, c -> {
+                    c.cheat = NetworkSimulation.Cheat.SMART_BACKTRACK;
+                    c.cheatMinMs = 100;
+                    c.cheatMs = 150;
+                }));
+        s.add(network("sim-bypass-smart-backtrack-80ms", "cheat", "-",
+                "as sim-bypass-smart-backtrack on an 80 ms line (jitter 15): not caught yet, hold-shape checks abstain", 54,
+                c -> {
+                    c.cheat = NetworkSimulation.Cheat.SMART_BACKTRACK;
+                    c.cheatMinMs = 100;
+                    c.cheatMs = 150;
+                    c.cheatChance = 0.5D;
+                    c.down.baseMs = c.up.baseMs = 40;
+                    c.down.jitterMs = c.up.jitterMs = 15;
+                }));
+        s.add(network("sim-bypass-random-fakelag", "cheat", "FakeLagA",
+                "FakeLag 300-600 ms holds while fighting, flush and 250 ms pause on own hits", 42, c -> {
+                    c.cheat = NetworkSimulation.Cheat.RANDOM_FAKELAG;
+                    c.cheatMinMs = 300;
+                    c.cheatMs = 600;
+                }));
+        s.add(network("sim-bypass-pingspoof-500", "cheat", "HitboxA",
+                "PingSpoof: keep-alives and transactions held 500 ms", 43, c -> {
+                    c.cheat = NetworkSimulation.Cheat.PINGSPOOF;
+                    c.cheatMs = 500;
+                }));
+        s.add(network("sim-bypass-pingspoof-keepalive-500", "cheat", "PingSpoofA",
+                "PingSpoof PingOnly: keep-alives held 500 ms", 44, c -> {
+                    c.cheat = NetworkSimulation.Cheat.PINGSPOOF_KEEPALIVE;
+                    c.cheatMs = 500;
+                }));
+        s.add(network("sim-bypass-timer-pulse", "cheat", "TimerA,TimerB", "Timer Pulse: 20 ticks 0.5x, 20 ticks 2x", 45, c ->
+                c.cheat = NetworkSimulation.Cheat.TIMER_PULSE));
+        s.add(network("sim-bypass-timer-pulse-balanced", "cheat", "TimerA,TimerB",
+                "Timer Pulse balanced: 20 ticks 0.5x, 40 ticks 2x (20 ticks/s on average)", 46, c -> {
+                    c.cheat = NetworkSimulation.Cheat.TIMER_PULSE;
+                    c.pulseFastTicks = 40;
+                }));
+        s.add(network("sim-bypass-timer-pulse-mild", "cheat", "TimerA",
+                "Timer Pulse closet: 40 ticks 0.9x, 36 ticks 1.1x", 47, c -> {
+                    c.cheat = NetworkSimulation.Cheat.TIMER_PULSE;
+                    c.pulseSlow = 0.9D;
+                    c.pulseSlowTicks = 40;
+                    c.pulseFast = 1.1D;
+                    c.pulseFastTicks = 36;
+                }));
+        s.add(network("sim-bypass-tickbase-charge", "cheat", "TimerA",
+                "TickBase Timer: 0.9x out of reach up to 3 ticks, spent at 5x on entering reach", 48, c -> {
+                    c.cheat = NetworkSimulation.Cheat.TICKBASE_CHARGE;
+                    c.strafeHalfWidth = 3.0D;
+                }));
+        s.add(network("sim-bypass-tickbase-past", "cheat", "TickBaseA",
+                "TickBase Past: 4 ticks skipped on entering reach, then run at once with a hit", 49, c -> {
+                    c.cheat = NetworkSimulation.Cheat.TICKBASE_PAST;
+                    c.strafeHalfWidth = 3.0D;
+                }));
+        s.add(network("sim-bypass-tickbase-future", "cheat", "TimerA",
+                "TickBase Future: 4 extra ticks at once with a hit on entering reach, then 4 skipped", 50, c -> {
+                    c.cheat = NetworkSimulation.Cheat.TICKBASE_FUTURE;
+                    c.strafeHalfWidth = 3.0D;
+                }));
+        s.add(network("sim-bypass-timerrange", "cheat", "TimerB",
+                "TimerRange: every 30-60 ticks in reach 2 normal, 3 at 0.45x, 5 at 1.5x", 51, c -> {
+                    c.cheat = NetworkSimulation.Cheat.TIMER_RANGE;
+                    c.strafeHalfWidth = 3.0D;
+                }));
+        s.add(network("sim-bypass-autoclicker-lognormal", "cheat", "-",
+                "Human clicker: log-normal intervals around 11-14 CPS, max 2 per tick (not caught yet)", 52, c ->
+                        c.clicker = NetworkSimulation.Clicker.LOGNORMAL));
+        s.add(combat("sim-bypass-reach-3.1", "cheat", "ReachA", "closet reach 3.1, only hits beyond 3.0, 40 ms", 53, 3.1,
+                40, 15, 0.6, 3.0));
         return s;
     }
 

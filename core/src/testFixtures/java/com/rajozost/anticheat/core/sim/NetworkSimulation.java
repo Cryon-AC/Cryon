@@ -70,7 +70,51 @@ public final class NetworkSimulation {
         /** Holds its own packets except keep-alive answers for {@code cheatMs}, every few seconds (Vape Blink). */
         BLINK,
         /** Delays every own packet by {@code cheatMs} from the start (constant FakeLag): plain ping, not detectable. */
-        CONSTANT_DELAY
+        CONSTANT_DELAY,
+        /**
+         * Backtrack that only holds when it pays (LiquidBounce nextgen defaults): after an own attack, with
+         * {@code cheatChance} per attack, while the target is 1-3 blocks from the eye (and 500 ms after), incoming
+         * packets are held for a delay drawn from [{@code cheatMinMs}, {@code cheatMs}] per hold; a target update that
+         * would show the target closer flushes everything. Holds for 1 s after the last attack.
+         */
+        SMART_BACKTRACK,
+        /**
+         * FakeLag with a random hold (LiquidBounce nextgen defaults): every own packet while fighting is held until the
+         * oldest is [{@code cheatMinMs}, {@code cheatMs}] old, drawn anew per hold; an own attack flushes and pauses
+         * holding for {@code recoilMs}. Keep-alive and transaction answers are held too.
+         */
+        RANDOM_FAKELAG,
+        /** Holds incoming keep-alives and transactions for {@code cheatMs}, everything else passes (PingSpoof). */
+        PINGSPOOF,
+        /** Holds only incoming keep-alives for {@code cheatMs} (PingSpoof "PingOnly"). */
+        PINGSPOOF_KEEPALIVE,
+        /** Timer that alternates {@code pulseSlowTicks} ticks at {@code pulseSlow} with {@code pulseFastTicks} at
+         * {@code pulseFast} (Timer Pulse). */
+        TIMER_PULSE,
+        /**
+         * TickBase by timer (LiquidBounce nextgen "Timer"): charges at 0.9x while fighting out of reach up to 3 ticks of
+         * balance, then spends them at 5x when the target comes into reach, and attacks.
+         */
+        TICKBASE_CHARGE,
+        /** TickBase "Past" (FDPClient): skips {@code tickShift} ticks when the target comes into reach, then runs them at
+         * once and attacks. */
+        TICKBASE_PAST,
+        /** TickBase "Future" (FDPClient): runs {@code tickShift} extra ticks at once when the target comes into reach and
+         * attacks, then skips as many. */
+        TICKBASE_FUTURE,
+        /** TimerRange (FDPClient "Modern"): every 30-60 ticks in a fight, 2 ticks normal, 3 at 0.45x, 5 at 1.5x. */
+        TIMER_RANGE
+    }
+
+    /** How the client decides to attack while fighting and in reach. */
+    public enum Clicker {
+        /** {@code attackChance} per tick. */
+        CHANCE,
+        /**
+         * LiquidBounce nextgen clicker ("Human"): log-normal press intervals (sigma 0.45) around a CPS drawn per combo
+         * from [{@code cpsMin}, {@code cpsMax}], at most 2 per tick.
+         */
+        LOGNORMAL
     }
 
     public static final class Config {
@@ -112,6 +156,23 @@ public final class NetworkSimulation {
         public double strafeHalfWidth = 2.0;
         /** Client game speed (Timer): ticks run every {@code 50 / timerSpeed} ms. 1.0 is vanilla. */
         public double timerSpeed = 1.0D;
+        /** Random holds: the shortest (0: always {@code cheatMs}). */
+        public long cheatMinMs;
+        /** SMART_BACKTRACK: chance per attack that the next hold happens. */
+        public double cheatChance = 1.0D;
+        /** RANDOM_FAKELAG: no holding this long after an own attack. */
+        public long recoilMs = 250;
+        /** TIMER_PULSE. */
+        public double pulseSlow = 0.5D;
+        public int pulseSlowTicks = 20;
+        public double pulseFast = 2.0D;
+        public int pulseFastTicks = 20;
+        /** TICKBASE_PAST / TICKBASE_FUTURE: ticks shifted per use, at most once per {@code tickShiftCooldownMs}. */
+        public int tickShift = 4;
+        public long tickShiftCooldownMs = 500;
+        public Clicker clicker = Clicker.CHANCE;
+        public double cpsMin = 11;
+        public double cpsMax = 14;
     }
 
     private static final int SELF = 1;
@@ -143,6 +204,19 @@ public final class NetworkSimulation {
     /** Arrived at the client, not yet handled by a frame. */
     private final ArrayDeque<long[]> received = new ArrayDeque<>();
 
+    /** Draws of the cheats and clickers added for the bypass scenarios (keeps the older scenarios' draws as they were). */
+    private final Random cheatRandom;
+    /** Incoming packets a cheat holds back, in order: {arrival ms, kind, id}. */
+    private final ArrayDeque<long[]> inGate = new ArrayDeque<>();
+    /** Outgoing packets a cheat holds back, in order: {written ms, kind, id}. */
+    private final ArrayDeque<long[]> outGate = new ArrayDeque<>();
+    private long gateDelay;
+    private boolean chancePassed;
+    private long lastInRange = -1_000_000;
+    private long recoilUntil = -1;
+    private boolean inReachNow;
+    private boolean forceAttack;
+
     private long lastFlyingAtServer = -1;
     private long lastProbe = -1;
     private long lastAttack = -1_000_000;
@@ -159,6 +233,7 @@ public final class NetworkSimulation {
     public NetworkSimulation(Config cfg, ConnectionEvents sink) {
         this.cfg = cfg;
         this.random = new Random(cfg.seed);
+        this.cheatRandom = new Random(cfg.seed * 7919L + 17);
         this.sink = sink;
         this.downBursts = bursts(cfg.down);
         this.upBursts = bursts(cfg.up);
@@ -269,9 +344,117 @@ public final class NetworkSimulation {
     private long outLast;
 
     private void send(long t, int kind, long id) {
+        if (cfg.cheat == Cheat.RANDOM_FAKELAG) {
+            if (!fighting(t) || t < recoilUntil || kind == ATTACK) {
+                flushOut(t);
+                if (kind == ATTACK) {
+                    recoilUntil = t + cfg.recoilMs;
+                }
+            } else {
+                if (outGate.isEmpty()) {
+                    gateDelay = randomHold();
+                }
+                outGate.add(new long[]{t, kind, id});
+                return;
+            }
+        }
         long out = Math.max(outLast, cheatOut(t, kind));
         outLast = out;
         upQueue.add(new long[]{upArrival(out), kind, id});
+    }
+
+    private long randomHold() {
+        return cfg.cheatMinMs <= 0 ? cfg.cheatMs
+                : cfg.cheatMinMs + (long) (cheatRandom.nextDouble() * (cfg.cheatMs - cfg.cheatMinMs + 1));
+    }
+
+    /** RANDOM_FAKELAG: everything held goes on the wire at {@code t}, in order. */
+    private void flushOut(long t) {
+        while (!outGate.isEmpty()) {
+            long[] p = outGate.poll();
+            long out = Math.max(outLast, t);
+            outLast = out;
+            upQueue.add(new long[]{upArrival(out), p[1], p[2]});
+        }
+    }
+
+    private boolean gatesIncoming() {
+        return cfg.cheat == Cheat.SMART_BACKTRACK || cfg.cheat == Cheat.PINGSPOOF
+                || cfg.cheat == Cheat.PINGSPOOF_KEEPALIVE;
+    }
+
+    /** Distance from the eye to the nearest point of the target box shown at {@code x} (horizontal: same height). */
+    private double boxDistance(double x) {
+        double ex = Math.max(0, Math.abs(x) - 0.3D);
+        double ez = cfg.targetDistance - 0.3D;
+        return Math.sqrt(ex * ex + ez * ez);
+    }
+
+    private boolean smartHolding(long t) {
+        if (cfg.movingTarget) {
+            double d = boxDistance(shownX);
+            if (d >= 1.0D && d <= 3.0D) {
+                lastInRange = t;
+            }
+        }
+        return fighting(t) && chancePassed && t - lastAttack < 1_000 && t - lastInRange <= 500;
+    }
+
+    private void deliver(long[] p, long t) {
+        p[0] = Math.max(inLast, t);
+        inLast = p[0];
+        received.add(p);
+    }
+
+    private void flushIn(long t) {
+        while (!inGate.isEmpty()) {
+            deliver(inGate.poll(), t);
+        }
+    }
+
+    /** A packet reached the client at {@code t} while a cheat that holds incoming packets is on. */
+    private void gateIn(long[] p, long t) {
+        if (cfg.cheat == Cheat.SMART_BACKTRACK) {
+            if (!smartHolding(t)) {
+                flushIn(t);
+                deliver(p, t);
+                return;
+            }
+            if (p[1] == MOVE && boxDistance(p[2] / 32.0D) < boxDistance(shownX)) {
+                flushIn(t);
+                deliver(p, t);
+                return;
+            }
+            if (inGate.isEmpty()) {
+                gateDelay = randomHold();
+            }
+            p[0] = t;
+            inGate.add(p);
+            return;
+        }
+        boolean held = p[1] == KEEPALIVE || (p[1] == TX && cfg.cheat == Cheat.PINGSPOOF);
+        if (held) {
+            p[0] = t;
+            inGate.add(p);
+        } else {
+            deliver(p, t);
+        }
+    }
+
+    /** Lets held incoming packets through as the cheat's rule allows at {@code t}. */
+    private void gateRelease(long t) {
+        if (cfg.cheat == Cheat.SMART_BACKTRACK) {
+            if (!inGate.isEmpty() && !smartHolding(t)) {
+                flushIn(t);
+            }
+        }
+        while (!inGate.isEmpty() && t - inGate.peek()[0] >= gateDelayIn()) {
+            deliver(inGate.poll(), t);
+        }
+    }
+
+    private long gateDelayIn() {
+        return cfg.cheat == Cheat.SMART_BACKTRACK ? gateDelay : cfg.cheatMs;
     }
 
     /** When the client lets an incoming packet that arrived at {@code t} through, given the cheat. */
@@ -357,10 +540,20 @@ public final class NetworkSimulation {
             // The server's packets reach the client; keep-alives are answered on the network thread.
             while (!downQueue.isEmpty() && downQueue.peek()[0] <= t) {
                 long[] p = downQueue.poll();
+                if (gatesIncoming()) {
+                    gateIn(p, t);
+                    continue;
+                }
                 long through = Math.max(inLast, cheatIn(t));
                 inLast = through;
                 p[0] = through;
                 received.add(p);
+            }
+            if (gatesIncoming()) {
+                gateRelease(t);
+            }
+            if (cfg.cheat == Cheat.RANDOM_FAKELAG && !outGate.isEmpty() && t - outGate.peek()[0] >= gateDelay) {
+                flushOut(t);
             }
             for (java.util.Iterator<long[]> it = received.iterator(); it.hasNext(); ) {
                 long[] p = it.next();
@@ -391,6 +584,10 @@ public final class NetworkSimulation {
                         increments = 3;
                     }
                 }
+                if (shiftsTicks()) {
+                    shiftedFrame(t);
+                    continue;
+                }
                 long due = (long) ((t - tickBase) / tickMs);
                 if (due > 10) {
                     tickBase = t - 10 * tickMs;
@@ -398,33 +595,204 @@ public final class NetworkSimulation {
                 }
                 for (long k = 0; k < due; k++) {
                     tickBase += tickMs;
-                    // Nobody fights at a few frames a second: a tabbed-out player only takes hits.
-                    boolean inReach = true;
-                    if (cfg.movingTarget) {
-                        // Aim at the centre of the target as shown (mouse-over sees the previous tick's update).
-                        double dx = shownX;
-                        double dz = cfg.targetDistance;
-                        double dy = 0.9D - 1.62D;
-                        yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
-                        pitch = (float) -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
-                        // Nearest point of the shown box (0.6 wide, 1.8 high) within reach of the eye.
-                        double ex = Math.max(0, Math.abs(dx) - 0.3D);
-                        double ez = dz - 0.3D;
-                        inReach = Math.sqrt(ex * ex + ez * ez) < 2.9D;
+                    tick(t);
+                }
+            }
+        }
+    }
+
+    /** One client tick written at {@code t}: its attack (if any) and its flying packet. */
+    private void tick(long t) {
+        // Nobody fights at a few frames a second: a tabbed-out player only takes hits.
+        boolean inReach = true;
+        if (cfg.movingTarget) {
+            // Aim at the centre of the target as shown (mouse-over sees the previous tick's update).
+            double dx = shownX;
+            double dz = cfg.targetDistance;
+            double dy = 0.9D - 1.62D;
+            yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+            pitch = (float) -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+            // Nearest point of the shown box (0.6 wide, 1.8 high) within reach of the eye.
+            double ex = Math.max(0, Math.abs(dx) - 0.3D);
+            double ez = dz - 0.3D;
+            inReach = Math.sqrt(ex * ex + ez * ez) < 2.9D;
+        }
+        inReachNow = inReach;
+        int attacks = 0;
+        if (cfg.clicker == Clicker.LOGNORMAL) {
+            attacks = presses(t, inReach && fighting(t) && !inside(cfg.slowFrames, t));
+        } else if (inReach && fighting(t) && !inside(cfg.slowFrames, t)
+                && random.nextDouble() < cfg.attackChance) {
+            attacks = 1;
+        }
+        if (forceAttack && inReach && fighting(t)) {
+            attacks = Math.max(attacks, 1);
+            forceAttack = false;
+        }
+        for (int i = 0; i < attacks; i++) {
+            send(t, ATTACK, 0);
+            lastAttack = t;
+            if (cfg.cheat == Cheat.BACKTRACK_ON_HIT) {
+                holdUntil = t + cfg.cheatMs;
+            }
+            if (cfg.cheat == Cheat.SMART_BACKTRACK) {
+                chancePassed = cheatRandom.nextDouble() < cfg.cheatChance;
+            }
+        }
+        send(t, FLYING, ((long) Float.floatToIntBits(yaw) << 32)
+                | (Float.floatToIntBits(pitch) & 0xFFFFFFFFL));
+        if (increments > 0) {
+            shownX += (clientTargetX - shownX) / increments;
+            increments--;
+        }
+    }
+
+    // LOGNORMAL clicker.
+    private double nextPress = -1;
+    private double comboCps;
+    private long idleSince = -1;
+
+    /** Presses this tick consumes (at most 2), planned in ms by a log-normal timing. */
+    private int presses(long t, boolean wanted) {
+        if (!wanted) {
+            if (idleSince < 0) {
+                idleSince = t;
+            }
+            if (t - idleSince > 250) {
+                nextPress = -1;
+            }
+            return 0;
+        }
+        idleSince = -1;
+        if (nextPress < 0) {
+            comboCps = cfg.cpsMin + cheatRandom.nextDouble() * (cfg.cpsMax - cfg.cpsMin);
+            nextPress = t;
+        }
+        int n = 0;
+        while (nextPress <= t) {
+            if (n < 2) {
+                n++;
+            }
+            double sigma = 0.45D;
+            double mu = Math.log(1000.0D / comboCps) - sigma * sigma / 2;
+            nextPress += Math.max(10, Math.min(1000, Math.round(Math.exp(mu + sigma * cheatRandom.nextGaussian()))));
+        }
+        return n;
+    }
+
+    // Timer and TickBase cheats: the vanilla timer at a speed the cheat sets, plus shifted ticks.
+    private double partialTicks;
+    private long lastFrame = -1;
+    private int tickCount;
+    private double balanceTicks;
+    private boolean spending;
+    private boolean wasInReach;
+    private long lastShift = -1_000_000;
+    private long pauseUntil = -1;
+    private int pausedTicks;
+    private int skipTicks;
+    private int rangeTicks;
+    private int nextRange = -1;
+
+    private boolean shiftsTicks() {
+        switch (cfg.cheat) {
+            case TIMER_PULSE:
+            case TICKBASE_CHARGE:
+            case TICKBASE_PAST:
+            case TICKBASE_FUTURE:
+            case TIMER_RANGE:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /** The game speed the cheat asks for in this frame. */
+    private double cheatSpeed(long t) {
+        switch (cfg.cheat) {
+            case TIMER_PULSE: {
+                int cycle = cfg.pulseSlowTicks + cfg.pulseFastTicks;
+                return tickCount % cycle < cfg.pulseSlowTicks ? cfg.pulseSlow : cfg.pulseFast;
+            }
+            case TICKBASE_CHARGE: {
+                if (!fighting(t)) {
+                    spending = false;
+                    return 1.0D;
+                }
+                if (inReachNow && balanceTicks > 0) {
+                    if (!spending) {
+                        spending = true;
+                        forceAttack = true;
                     }
-                    if (inReach && fighting(t) && !inside(cfg.slowFrames, t)
-                            && random.nextDouble() < cfg.attackChance) {
-                        send(t, ATTACK, 0);
-                        lastAttack = t;
-                        if (cfg.cheat == Cheat.BACKTRACK_ON_HIT) {
-                            holdUntil = t + cfg.cheatMs;
-                        }
+                    return 5.0D;
+                }
+                spending = false;
+                return !inReachNow && balanceTicks < 3 ? 0.9D : 1.0D;
+            }
+            case TIMER_RANGE: {
+                if (rangeTicks <= 0) {
+                    return 1.0D;
+                }
+                double progress = rangeTicks / 10.0D;
+                return progress < 0.5D ? 1.5D : progress < 0.8D ? 0.45D : 1.0D;
+            }
+            default:
+                return 1.0D;
+        }
+    }
+
+    private void shiftedFrame(long t) {
+        if (lastFrame < 0) {
+            lastFrame = t;
+        }
+        double speed = cheatSpeed(t);
+        partialTicks += (t - lastFrame) / 50.0D * speed;
+        if (cfg.cheat == Cheat.TICKBASE_CHARGE) {
+            balanceTicks += (t - lastFrame) / 50.0D * (1.0D - speed);
+        }
+        lastFrame = t;
+        int due = (int) partialTicks;
+        partialTicks -= due;
+        if (due > 10) {
+            due = 10;
+        }
+        boolean entering = fighting(t) && inReachNow && !wasInReach && t - lastShift >= cfg.tickShiftCooldownMs;
+        wasInReach = inReachNow;
+        if (entering && cfg.cheat == Cheat.TICKBASE_PAST) {
+            lastShift = t;
+            pauseUntil = t + cfg.tickShift * 50L;
+        } else if (entering && cfg.cheat == Cheat.TICKBASE_FUTURE) {
+            lastShift = t;
+            due += cfg.tickShift;
+            skipTicks = cfg.tickShift;
+            forceAttack = true;
+        }
+        if (t < pauseUntil) {
+            pausedTicks += due;
+            return;
+        }
+        if (pausedTicks > 0) {
+            due += pausedTicks;
+            pausedTicks = 0;
+            forceAttack = true;
+        }
+        for (int k = 0; k < due; k++) {
+            if (skipTicks > 0 && t > lastShift) {
+                skipTicks--;
+                continue;
+            }
+            tick(t);
+            tickCount++;
+            if (cfg.cheat == Cheat.TIMER_RANGE) {
+                if (rangeTicks > 0) {
+                    rangeTicks--;
+                } else if (fighting(t) && inReachNow) {
+                    if (nextRange < 0) {
+                        nextRange = 30 + cheatRandom.nextInt(31);
                     }
-                    send(t, FLYING, ((long) Float.floatToIntBits(yaw) << 32)
-                            | (Float.floatToIntBits(pitch) & 0xFFFFFFFFL));
-                    if (increments > 0) {
-                        shownX += (clientTargetX - shownX) / increments;
-                        increments--;
+                    if (--nextRange == 0) {
+                        rangeTicks = 10;
+                        nextRange = -1;
                     }
                 }
             }

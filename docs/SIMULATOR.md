@@ -47,7 +47,7 @@ faithfully (`scope`); the rest of its packets are not human (aim by atan2, stand
 | Generator | Families counted | Patterns |
 |---|---|---|
 | `VanillaCombatSimulation` (1.8.9 mouse-over, interpolation, send rules) | Reach, Hitbox, Timer, Backtrack, FakeLag, Blink, PingSpoof, LagScore, Crasher | legit at 40 / 150 (jitter 80) / 300 ms; Reach 3.4 and 4.0 |
-| `NetworkSimulation` (packet timing over the line, strafing target) | as above + AutoClicker | legit: clean, 2 % loss, Wi-Fi power-save bursts, freeze + low fps, 300 ms + 1 % loss; constant 200 ms delay (pending: that is ping); Backtrack 150, Backtrack on hit 300, FakeLag 300, Blink 0.6 (every 4 and 8 s) / 1 / 2 s, Timer 1.03 / 1.1 / 0.8, 20 CPS |
+| `NetworkSimulation` (packet timing over the line, strafing target) | as above + AutoClicker | legit: clean, 2 % loss, Wi-Fi power-save bursts, freeze + low fps, 300 ms + 1 % loss; constant 200 ms delay (pending: that is ping); Backtrack 150, Backtrack on hit 300, FakeLag 300, Blink 0.6 (every 4 and 8 s) / 1 / 2 s, Timer 1.03 / 1.1 / 0.8, 20 CPS; legit 80 ms and 150 ms + bursts; bypass modes (below) |
 
 `NetworkSimulation.Config.timerSpeed` (added for the simulator) runs the client's ticks every `50 / timerSpeed` ms.
 
@@ -59,6 +59,47 @@ Findings from the first run (2026-12-08):
 - `sim-blink-600`: Blink that holds own packets (keep-alive answers pass) for 0.6 s every 4 s while standing still
   raised no Blink check. 1 s and 2 s are caught (BlinkC/F, BlinkC/E). Fixed the same day: BlinkD judges stalls of
   500 ms+ without the back-to-back chain (60 s window), now 23; `sim-blink-600-every-8s` added (6).
+
+## Bypass modes of open-source clients (2026-12-08)
+
+`sim-bypass-*`: the 1.8.9-relevant combat/lag modules of LiquidBounce nextgen and FDPClient (both GPL-3.0; read as
+research, no code taken), with their default settings unless the name says otherwise. `NetworkSimulation.Cheat` got
+the matching behaviour (`SMART_BACKTRACK`, `RANDOM_FAKELAG`, `PINGSPOOF`, `PINGSPOOF_KEEPALIVE`, `TIMER_PULSE`,
+`TICKBASE_CHARGE`, `TICKBASE_PAST`, `TICKBASE_FUTURE`, `TIMER_RANGE`) and `Clicker.LOGNORMAL`; their random draws use
+their own generator, so the older scenarios replay unchanged. NetworkSimulation's scope now also counts TickBase.
+
+| Pattern | Module (defaults) | Caught by (violations / confirmed, 2 min, 20 ms line) |
+|---|---|---|
+| `smart-backtrack` | Backtrack: 100-150 ms after own hits, chance 50 %, flush when the target would show closer | BacktrackA 159/158 |
+| `smart-backtrack-always` | same, chance 100 % | BacktrackA 202/201 |
+| `smart-backtrack-80ms` | same on an 80 ms line | **nothing** (see below) |
+| `random-fakelag` | FakeLag: 300-600 ms holds, flush + 250 ms pause on own hits, answers held too | FakeLagA 12/11 (0-7 on other seeds; nothing at 80 ms) |
+| `pingspoof-500` | PingSpoof: keep-alives and transactions held 500 ms | HitboxA 310/309 (hits on positions the server thinks the client has not seen) |
+| `pingspoof-keepalive-500` | PingSpoof PingOnly | PingSpoofA 478/477 |
+| `timer-pulse`, `-balanced`, `-mild` | Timer Pulse 0.5x/2x (also balanced 20/40 ticks), closet 0.9x/1.1x | TimerA + TimerB on all three |
+| `tickbase-charge` | TickBase "Timer": 0.9x out of reach up to 3 ticks, spent at 5x | TimerA 12/10 |
+| `tickbase-past` | TickBase Past, 4 ticks | TickBaseA 51/50 |
+| `tickbase-future` | TickBase Future, 4 ticks | TimerA 162/161 |
+| `timerrange` | TimerRange Modern: 2 normal, 3 at 0.45x, 5 at 1.5x every 30-60 ticks | TimerB 14/13 |
+| `autoclicker-lognormal` | Clicker "Human": log-normal intervals around 11-14 CPS | **nothing** |
+| `reach-3.1` | closet reach 3.1 | ReachA 10/9, HitboxB 25/24 |
+
+Swept further (3 seeds each, not in the baseline): smart Backtrack at 30-60 / 50-80 / 80-120 ms is caught by
+BacktrackA at 20 ms; TickBase Past 3 ticks (TickBaseA) and Future 2-3 ticks (TimerA) are caught; Timer pulses
+0.95x/1.05x and 0.8x/1.25x are caught by TimerA.
+
+**Holes left open:**
+
+- Smart Backtrack and random FakeLag at an 80 ms+ floor: BacktrackA-C and FakeLagA abstain above 80 ms, BacktrackD
+  needs a steady rise, and BacktrackE's window (floor + jitter + 100 ms interpolation) covers a 100-150 ms hold.
+  Tried: a check on answers being later while the target moves away (the smart hold's own condition, Welch t over
+  runs). Smart Backtrack reached t 4.5-6, but the legit `VanillaCombatSimulation` reaches t 4-8 with no lag cheat
+  (also with zero jitter and with positions taken at the server's own write time), so the statistic is confounded
+  and was not shipped. Wanted: a real LiquidBounce Backtrack trace at 80 ms+.
+- TickBase that shifts 1-2 ticks (Past 1-2, Future 1): below TickBaseA's 100 ms lead and TimerA's margin. The gain
+  is 50-100 ms.
+- A log-normal "human" clicker: no AutoClicker check fires; telling it from a hand needs per-player statistics
+  (AutoClickerF's long-term profile is the place), not a fixed rule.
 
 ## Adding a pattern
 
