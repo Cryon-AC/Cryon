@@ -216,6 +216,13 @@ public final class CheckConfig {
     public static final CheckSettings VELOCITY_F_SETTINGS = new CheckSettings(true, true, 2.5D, 0.1D, 0.0D);
 
     /**
+     * VelocityG fails a hit in the knockback tick while that many such hits among the last 40 knockbacks are less
+     * likely than 10^-margin under the player's own hit rate in the ticks before them; each knockback tick without a
+     * hit takes decay off. See {@code docs/checks/velocity.md}.
+     */
+    public static final CheckSettings VELOCITY_G_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 6.0D);
+
+    /**
      * SpeedA and SpeedB judge every calm client tick: decay is per passed tick, margin is the blocks beyond the vanilla
      * input (A) or off the key directions (B) that still pass. See {@code docs/checks/speed.md}.
      */
@@ -437,6 +444,8 @@ public final class CheckConfig {
                 return VELOCITY_E_SETTINGS;
             case VELOCITY_F:
                 return VELOCITY_F_SETTINGS;
+            case VELOCITY_G:
+                return VELOCITY_G_SETTINGS;
             case FASTBREAK_A:
                 return FASTBREAK_A_SETTINGS;
             case SPEED_A:

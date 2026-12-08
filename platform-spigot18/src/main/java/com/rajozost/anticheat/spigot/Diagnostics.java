@@ -56,6 +56,7 @@ import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
+import com.rajozost.anticheat.core.check.velocity.VelocityHitChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.combat.AttackListener;
@@ -1295,6 +1296,14 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                             + " keys; %d failed / %d flags (buffer %.2f)", velocity.cutJudged(), velocity.cuts(),
                     velocity.failures(CheckType.VELOCITY_F), velocity.violations(CheckType.VELOCITY_F),
                     velocity.buffer(CheckType.VELOCITY_F)));
+        }
+        VelocityHitChecks velocityHit = session.velocityHitChecks();
+        if (velocityHit != null) {
+            sender.sendMessage(ChatColor.GRAY + String.format(" VelocityG %d knockbacks in fights, %d with a hit in the"
+                            + " knockback tick (%d hits in the %d ticks around them); lowest chance 10^%.1f; %d failed /"
+                            + " %d flags (buffer %.2f)", velocityHit.samples(), velocityHit.knockbackHits(),
+                    velocityHit.baseHits(), velocityHit.samples() * VelocityHitChecks.BASE_TICKS,
+                    velocityHit.lowestLog(), velocityHit.failures(), velocityHit.violations(), velocityHit.buffer()));
         }
         KnockbackDelayChecks knockbackDelay = session.knockbackDelayChecks();
         if (knockbackDelay != null) {

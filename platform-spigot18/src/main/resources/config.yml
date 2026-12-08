@@ -583,6 +583,20 @@ checks:
     mitigate: false
     ban-vl: 0
     ban-weight: 0
+  # VelocityG: attack-reduce velocity. A hit on a player in the tick the client applies its knockback multiplies the
+  # knockback's x/z by 0.6, which VelocityA-F accept. A hand hits that tick only as often as it hits the ticks around
+  # it (it cannot react within 50 ms); a module hits it on purpose. Among the last 40 knockbacks in fights, a hit in the
+  # knockback tick fails when that many such hits are less likely than 10^-margin under the player's own hit rate in
+  # the 2 ticks before and after each (weight 1); a knockback tick without a hit takes `decay` off. New: alerts only.
+  VelocityG:  # hit exactly in the knockback tick again and again
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.25
+    margin: 6.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
   # AutoClicker checks count left clicks per client tick (digging and placing swings excluded), so lag never changes
   # the rate. AutoClickerA averages the last 5 s once per second: `margin` is the allowed clicks per second, a failed
   # second adds 1-2 to the buffer, a passed second removes `decay`. See docs/checks/autoclicker.md.

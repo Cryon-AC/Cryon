@@ -95,6 +95,11 @@ public enum CheckType {
      * and again: closet anti-knockback that VelocityB's bound lets pass, also inside a jump reset.
      */
     VELOCITY_F("Velocity", "F", "took a little less knockback again and again (input no key gives)"),
+    /**
+     * A hit on a player in the very tick the client applies its knockback (x/z x0.6) far more often than the player's
+     * own hit rate in the ticks before allows: attack-reduce velocity modules.
+     */
+    VELOCITY_G("Velocity", "G", "hit exactly in the knockback tick again and again (attack-reduce velocity)"),
     /** Left clicks averaged over 5 s of client ticks above the configured rate. */
     AUTOCLICKER_A("AutoClicker", "A", "clicks faster than the allowed rate"),
     AUTOCLICKER_B("AutoClicker", "B", "clicks spaced by a program: slow gaps never come in pairs"),

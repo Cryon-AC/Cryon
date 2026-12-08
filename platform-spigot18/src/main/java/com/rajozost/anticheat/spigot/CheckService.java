@@ -55,6 +55,7 @@ import com.rajozost.anticheat.core.check.interact.InteractChecks;
 import com.rajozost.anticheat.core.check.client.ClientChecks;
 import com.rajozost.anticheat.core.check.client.ClientRules;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
+import com.rajozost.anticheat.core.check.velocity.VelocityHitChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.punish.BanRules;
@@ -311,7 +312,7 @@ public final class CheckService implements ViolationSink {
      * exact (no traces of them yet); KillAuraJ is new and exact (no trace holds entity right clicks yet); KillAuraK
      * (the bait) is new and off by default (no bait has been tested live); KillAuraL (the guard clone) is new and off by
      * default (not tested live); VelocityE is new (one jump-reset trace, no
-     * legit jump-reset trace yet); VelocityF is new (simulated closet anti-knockback only, not live-tested); FastBowB is new and exact (no silent bow aimbot trace yet); WTapB is new and exact (no NoStop trace yet); HitSelectA/B are new (no HitSelect trace yet); PacketOrderA/B are new and exact (no cheat trace yet); AutoBlockA/B are new and exact (no cheat trace yet); BacktrackE is new (simulated Backtrack only, a bad downlink in fights fails it too; its hits are refused either way); LagScoreA is new (adds up the lag checks; no cheat trace stays below all of them yet).
+     * legit jump-reset trace yet); VelocityF is new (simulated closet anti-knockback only, not live-tested); VelocityG is new (simulated attack-reduce only, no cheat trace yet); FastBowB is new and exact (no silent bow aimbot trace yet); WTapB is new and exact (no NoStop trace yet); HitSelectA/B are new (no HitSelect trace yet); PacketOrderA/B are new and exact (no cheat trace yet); AutoBlockA/B are new and exact (no cheat trace yet); BacktrackE is new (simulated Backtrack only, a bad downlink in fights fails it too; its hits are refused either way); LagScoreA is new (adds up the lag checks; no cheat trace stays below all of them yet).
      */
     /** Families whose alerts also show the player's usual ping from earlier sessions. */
     private static final Set<String> LAG_FAMILIES = new java.util.HashSet<>(java.util.Arrays.asList("Backtrack",
@@ -329,7 +330,7 @@ public final class CheckService implements ViolationSink {
             CheckType.NUKER_A, CheckType.CHESTSTEALER_A, CheckType.CHESTSTEALER_B,
             CheckType.AUTOPOT_A, CheckType.AUTOPOT_B, CheckType.REFILL_A, CheckType.REFILL_B,
             CheckType.FASTEAT_A, CheckType.FASTBOW_A, CheckType.FASTBOW_B, CheckType.REGEN_A, CheckType.TOWER_A, CheckType.TICKBASE_A,
-            CheckType.VELOCITY_D, CheckType.VELOCITY_F, CheckType.KILLAURA_G, CheckType.AIM_A, CheckType.AIM_B, CheckType.AIM_C, CheckType.AIM_D,
+            CheckType.VELOCITY_D, CheckType.VELOCITY_F, CheckType.VELOCITY_G, CheckType.KILLAURA_G, CheckType.AIM_A, CheckType.AIM_B, CheckType.AIM_C, CheckType.AIM_D,
             CheckType.AIM_E, CheckType.AIM_F, CheckType.AIM_G, CheckType.AIM_H, CheckType.AIM_I, CheckType.KILLAURA_N, CheckType.BADPACKETS_I, CheckType.BADPACKETS_J, CheckType.BADPACKETS_K, CheckType.BADPACKETS_L, CheckType.BADPACKETS_M, CheckType.BADPACKETS_N, CheckType.BADPACKETS_O, CheckType.BADPACKETS_P, CheckType.BADPACKETS_Q, CheckType.BADPACKETS_R, CheckType.BADPACKETS_S, CheckType.BADPACKETS_T, CheckType.BADPACKETS_U, CheckType.BADPACKETS_V, CheckType.WTAP_B, CheckType.HORSEJUMP_A, CheckType.AUTORESPAWN_A, CheckType.CRASHER_A, CheckType.CRASHER_B,
             CheckType.CRASHER_C, CheckType.CRASHER_D, CheckType.PACKETORDER_A, CheckType.PACKETORDER_B, CheckType.AUTOBLOCK_A, CheckType.AUTOBLOCK_B);
 
@@ -1361,6 +1362,12 @@ public final class CheckService implements ViolationSink {
         session.context().addTickListener(hitSelect);
         session.context().addMotionListener(hitSelect);
         session.context().addItemUseListener(hitSelect);
+        // Hits in the very tick the knockback is applied (x/z x0.6) against the player's own hit rate around it.
+        VelocityHitChecks velocityHit = new VelocityHitChecks(this::config, sink);
+        session.setVelocityHitChecks(velocityHit);
+        session.context().addAttackListener(velocityHit);
+        session.context().addTickListener(velocityHit);
+        session.context().addMotionListener(velocityHit);
     }
 
     // ---- violations (network threads) ------------------------------------------------------------------------------

@@ -110,6 +110,7 @@ public final class Punishments {
             case VELOCITY_D:
             case VELOCITY_E:
             case VELOCITY_F:
+            case VELOCITY_G:
             case CRASHER_A:
             case CRASHER_B:
             case CRASHER_C:

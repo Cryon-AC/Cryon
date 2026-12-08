@@ -1,0 +1,140 @@
+package com.rajozost.anticheat.core.check.velocity;
+
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.Violation;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * VelocityG: the opponent stands 2 blocks east and hits the player every 10-14 ticks (knockback processed in one tick);
+ * the player clicks like a model hand or clicker, with or without an attack-reduce module.
+ */
+class VelocityHitChecksTest {
+
+    private static final int TARGET = 7;
+
+    /** One fight. {@code module} is the chance the module adds a hit in the knockback tick. */
+    private static final class Fight {
+        final PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
+        final List<Violation> raised = new ArrayList<>();
+        final VelocityHitChecks checks = new VelocityHitChecks(CheckConfig::defaults, raised::add);
+        long t = 10;
+        short tx = -10;
+
+        Fight() {
+            ctx.addAttackListener(checks);
+            ctx.addTickListener(checks);
+            ctx.addMotionListener(checks);
+            ctx.serverJoinGame(0, 1);
+            ctx.serverSpawnPlayer(2, TARGET, 80, 64 * 32, 16);
+            ctx.serverTransaction(2, 0, (short) -1, false);
+            ctx.clientTransaction(3, 0, (short) -1, true);
+            tick(false, false);
+            tick(false, false);
+        }
+
+        void tick(boolean knockback, boolean click) {
+            if (knockback) {
+                ctx.serverTransaction(t++, 0, tx, false);
+                ctx.serverEntityVelocity(t++, 1, 3000, 3600, 1000);
+                ctx.serverTransaction(t++, 0, (short) (tx - 1), false);
+                ctx.clientTransaction(t++, 0, tx, true);
+                ctx.clientTransaction(t++, 0, (short) (tx - 1), true);
+                tx -= 2;
+            }
+            if (click) {
+                ctx.clientSwing(t++);
+                ctx.clientAttack(t++, TARGET);
+            }
+            ctx.clientFlying(t++, true, 0.5, 64, 0.5, true, -90.0F, 0F, true);
+        }
+
+        /**
+         * {@code ticks} of fighting: a hand or clicker at {@code cps} (1-tick jitter {@code sd}), knockbacks every 10-14
+         * ticks; after each the hand clicks faster for a few ticks from {@code react} on ({@code burst}), or stops.
+         */
+        void run(Random r, double cps, double sd, double module, int react, boolean burst, int ticks) {
+            int nextClick = 1;
+            int nextKb = 12;
+            int sinceKb = 100;
+            for (int i = 0; i < ticks; i++) {
+                boolean kb = --nextKb <= 0;
+                if (kb) {
+                    nextKb = 10 + r.nextInt(5);
+                    sinceKb = 0;
+                } else {
+                    sinceKb++;
+                }
+                boolean click = false;
+                if (--nextClick <= 0) {
+                    double mean = 20.0D / cps;
+                    if (sinceKb >= react && sinceKb < react + 4) {
+                        mean = burst ? mean * 0.6D : mean * 3.0D;
+                    }
+                    nextClick = Math.max(1, (int) Math.round(mean + r.nextGaussian() * sd));
+                    click = true;
+                }
+                if (kb && !click && r.nextDouble() < module) {
+                    click = true;
+                }
+                tick(kb, click);
+            }
+        }
+    }
+
+    @Test
+    void reduceModuleOverClickerFails() {
+        for (double cps : new double[] {7.0D, 10.0D, 12.0D}) {
+            Fight f = new Fight();
+            f.run(new Random((long) cps), cps, 0.8D, 1.0D, 3, true, 2400);
+            assertTrue(f.checks.violations() > 0, cps + " cps: " + f.checks.samples() + " " + f.raised);
+        }
+    }
+
+    @Test
+    void reduceModuleSometimesFails() {
+        // The module adds its hit in 80 % of the knockback ticks the hand would have missed, over a 9 cps hand.
+        Fight f = new Fight();
+        f.run(new Random(5), 9.0D, 1.0D, 0.8D, 3, true, 4800);
+        assertTrue(f.checks.violations() > 0, f.raised.toString());
+    }
+
+    @Test
+    void handsPass() {
+        int sessions = 0;
+        for (int seed = 0; seed < 200; seed++) {
+            Random r = new Random(1000 + seed);
+            double cps = 5.0D + r.nextDouble() * 12.0D;
+            Fight f = new Fight();
+            f.run(r, cps, 0.5D + r.nextDouble(), 0.0D, 3 + r.nextInt(4), r.nextBoolean(), 3000);
+            assertEquals(0, f.checks.failures(), "seed " + seed + " cps " + cps + ": " + f.raised);
+            assertTrue(f.checks.samples() > 100);
+            sessions++;
+        }
+        assertEquals(200, sessions);
+    }
+
+    @Test
+    void butterflyAtEveryTickPasses() {
+        // 20 cps: a hit in nearly every tick, before the knockback as in it.
+        Fight f = new Fight();
+        f.run(new Random(9), 20.0D, 0.3D, 0.0D, 3, true, 3000);
+        assertEquals(0, f.checks.failures(), f.raised.toString());
+    }
+
+    @Test
+    void tailIsBinomial() {
+        assertEquals(Math.log10(Math.pow(0.5D, 20)), VelocityHitChecks.log10Tail(20, 20, 0.5D), 1e-9);
+        assertEquals(0.0D, VelocityHitChecks.log10Tail(20, 0, 0.5D), 1e-12);
+        // P(X >= 1) for n = 2, p = 0.5: 0.75.
+        assertEquals(Math.log10(0.75D), VelocityHitChecks.log10Tail(2, 1, 0.5D), 1e-9);
+    }
+}

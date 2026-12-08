@@ -31,6 +31,7 @@ import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
 import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
 import com.rajozost.anticheat.core.check.wtap.WTapChecks;
 import com.rajozost.anticheat.core.check.hitselect.HitSelectChecks;
+import com.rajozost.anticheat.core.check.velocity.VelocityHitChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.horsejump.HorseJumpChecks;
 import com.rajozost.anticheat.core.check.autorespawn.AutoRespawnChecks;
@@ -317,6 +318,7 @@ class CorpusTest {
         CrasherChecks crasher = new CrasherChecks(cfg, rate);
         WTapChecks wtap = new WTapChecks(cfg, rate);
         HitSelectChecks hitSelect = new HitSelectChecks(cfg, rate);
+        VelocityHitChecks velocityHit = new VelocityHitChecks(cfg, rate);
         BlockHitChecks blockHit = new BlockHitChecks(cfg, rate);
         // Traces carry no deaths, game modes or mobs: every other player counts as cover.
         EntityWallChecks entityWalls = new EntityWallChecks(cfg, rate);
@@ -496,6 +498,9 @@ class CorpusTest {
             ctx.addTickListener(hitSelect);
             ctx.addMotionListener(hitSelect);
             ctx.addItemUseListener(hitSelect);
+            ctx.addAttackListener(velocityHit);
+            ctx.addTickListener(velocityHit);
+            ctx.addMotionListener(velocityHit);
             ctx.addItemUseListener(blockHit);
             ctx.addFlagListener(blockHit);
             ctx.addMotionListener(blockHit);
@@ -624,6 +629,10 @@ class CorpusTest {
                 summary.append(String.format(" %s %d/%d (%d landed hits, best %d, %d first hits)", t.id(),
                         hitSelect.failures(t), hitSelect.violations(t), hitSelect.samples(), hitSelect.bestOnTime(),
                         hitSelect.engagements()));
+            } else if (VelocityHitChecks.judges(t)) {
+                summary.append(String.format(" %s %d/%d (%d knockbacks in fights, %d hit in the tick, lowest 10^%.1f)",
+                        t.id(), velocityHit.failures(), velocityHit.violations(), velocityHit.samples(),
+                        velocityHit.knockbackHits(), velocityHit.lowestLog()));
             } else if (WTapChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d resets)", t.id(), wtap.failures(), wtap.violations(),
                         wtap.judged()));
@@ -872,6 +881,7 @@ class CorpusTest {
                         : CrasherChecks.judges(t) ? crasher.failures(t)
                         : WTapChecks.judges(t) ? wtap.failures()
                         : HitSelectChecks.judges(t) ? hitSelect.failures(t)
+                        : VelocityHitChecks.judges(t) ? velocityHit.failures()
                         : BlockHitChecks.judges(t) ? blockHit.failures()
                         : t == CheckType.WALL_B ? entityWalls.failures()
                         : AutoClickerChecks.judges(t) ? clicker.failures(t) : checks.failedAttacks(t);
@@ -927,6 +937,7 @@ class CorpusTest {
                         : CrasherChecks.judges(t) ? crasher.violations(t)
                         : WTapChecks.judges(t) ? wtap.violations()
                         : HitSelectChecks.judges(t) ? hitSelect.violations(t)
+                        : VelocityHitChecks.judges(t) ? velocityHit.violations()
                         : BlockHitChecks.judges(t) ? blockHit.violations()
                         : t == CheckType.WALL_B ? entityWalls.violations()
                         : AutoClickerChecks.judges(t) ? clicker.violations(t) : checks.violations(t);

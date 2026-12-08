@@ -1471,6 +1471,8 @@ public final class CheckMenu implements Listener {
                 + "i vand).");
         CHECK_TEXT.put(CheckType.VELOCITY_F, "Tager lidt mindre knockback igen og igen og gemmer det i et tastetryk, "
                 + "ingen tast giver (closet-velocity, også i jump reset).");
+        CHECK_TEXT.put(CheckType.VELOCITY_G, "Slår præcis i tikket, knockbacken rammer, langt oftere end spillerens "
+                + "egen klikrate tillader (slaget skærer 40 % af knockbacken: attack-reduce velocity).");
         CHECK_TEXT.put(CheckType.AUTOCLICKER_A, "Klikker hurtigere end den tilladte rate.");
         CHECK_TEXT.put(CheckType.AUTOCLICKER_B, "Klik fordelt af et program: lange pauser kommer aldrig i par.");
         CHECK_TEXT.put(CheckType.AUTOCLICKER_C, "Klikker langt hurtigere end et menneske i et halvt sekund.");

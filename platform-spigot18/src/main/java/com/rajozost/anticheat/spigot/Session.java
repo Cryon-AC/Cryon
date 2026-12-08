@@ -58,6 +58,7 @@ import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
 import com.rajozost.anticheat.core.check.interact.InteractChecks;
 import com.rajozost.anticheat.core.check.client.ClientChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
+import com.rajozost.anticheat.core.check.velocity.VelocityHitChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.shield.PlayerEntities;
@@ -180,6 +181,7 @@ public final class Session {
     private volatile WTapChecks wTapChecks;
     private volatile BlockHitChecks blockHitChecks;
     private volatile HitSelectChecks hitSelectChecks;
+    private volatile VelocityHitChecks velocityHitChecks;
     /** The player's fishing hook from the last PlayerFishEvent FISHING, or null (main thread writes, network reads). */
     private volatile org.bukkit.entity.Entity fishHook;
     /** When the server last let the player fly (main thread), see {@link #markFlight}. */
@@ -968,6 +970,14 @@ public final class Session {
     }
 
     /** HitSelectA on this connection, or null when the client is not a native 1.8 client. */
+    public VelocityHitChecks velocityHitChecks() {
+        return velocityHitChecks;
+    }
+
+    void setVelocityHitChecks(VelocityHitChecks checks) {
+        this.velocityHitChecks = checks;
+    }
+
     public HitSelectChecks hitSelectChecks() {
         return hitSelectChecks;
     }
