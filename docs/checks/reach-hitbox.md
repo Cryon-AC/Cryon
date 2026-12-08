@@ -1,4 +1,4 @@
-# ReachA, ReachB, HitboxA, HitboxB
+# ReachA, ReachB, HitboxA, HitboxB, HitboxC
 
 All three read the same `AttackResult` (`core/.../combat/AttackGeometry.java`): for every attack, the most
 favourable legitimate interpretation of where the attacker's 1.8.9 client looked from, where it looked and where it
@@ -196,6 +196,36 @@ HitboxB; current per-trace numbers are printed by `CorpusTest`.
 
 Legit maxima: favourable ray 2.992, nearest point 2.970, required expansion 0, reach expansion 0 (2026-10-25, all 13 legit corpus traces).
 Since the exact look vectors (2026-11-18): favourable ray 2.9967, nearest point 2.9923, 0 legit failures (14 legit traces with attacks).
+
+## HitboxC: edge hits over time (2026-12-08)
+
+HitboxA/B judge each hit on the union of every legitimate interpretation: both yaw sources (previous tick, vanilla
+head yaw; current tick, mouse-delay fix) times four trig tables (vanilla, OptiFine Fast Math, precise, Lunar). A real
+client aims with one of them, always the same. A Hitboxes cheat with a small value, or a reach cheat, lands some hits
+that only another interpretation explains; A/B let them through. `AttackResult.reachInterpretations` holds, per hit,
+the interpretations (bits `yawSource * 4 + trig`) whose ray enters a legitimate box within reach. The rotation of a
+teleport-answer tick (T6) stands for every yaw source.
+
+| Edge hit | Rule |
+|---|---|
+| ruled-out interpretation | the hit's bits share none with the intersection of the bits of every hit in this and the previous block of 64 hits within reach |
+| forgiven growth | `requiredExpansion` (miss) or `reachExpansion` (ambiguous long ray, HitboxB's) above HitboxC's `margin` and at most HitboxA's/HitboxB's margin |
+
+Each edge hit adds 1, any other hit removes `decay`: default threshold 2.01 / decay 0.01, so 3 edge hits within ~100
+hits confirm. With HitboxA/B at margin 0 (default) only the first kind occurs; the second covers servers that raise
+those margins. The block lets a client that changes its interpretation mid-session (Fast Math toggled) settle within
+two blocks. Via-translated clients are not judged (their aim interpolation is not 1.8.9's).
+
+Measured (2026-12-08, `HitboxEdgeStatsTest` over the corpus and all 175 traces in the project folder):
+
+- Legit: 0 edge hits on every trace (34 legit corpus traces, incl. 200-340 ms ping, Clumsy lag 75/150, drop 3-4,
+  bad Wi-Fi). On every legit trace one interpretation explains every hit within reach.
+- Cheat traces (HitboxC failed / confirmed): Vape KillAura low angle 180 ms 65/62, Vape Reach 3.25 lag 75 23/21,
+  KillAura 360 6/4, KillAura wall 3/1, Reach 4.0 2/0, Reach 3.25 1/0, Drip 3.36 1/0, Hitboxes lag 75 1/0. Vape
+  Hitboxes 0.07 and 2x: 0 (their outside hits need growth beyond every interpretation, which HitboxA/B already flag).
+
+Known false positives: none on the traces. A client that switches interpretation mid-session can raise edge hits until the
+following block ends (not seen in any trace). New check: alerts only (`ban-vl 0`, `mitigate` false).
 
 ## Limitations
 

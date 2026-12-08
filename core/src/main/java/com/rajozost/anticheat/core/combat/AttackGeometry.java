@@ -66,6 +66,8 @@ public final class AttackGeometry {
     private final double[] lookX = new double[16];
     private final double[] lookY = new double[16];
     private final double[] lookZ = new double[16];
+    /** Per entry of {@link #lookX}: the interpretations ({@link #interpretation}) that produce that look vector. */
+    private final int[] lookMask = new int[16];
         private final double[] eyeHeights = new double[2];
 
     /**
@@ -172,6 +174,7 @@ public final class AttackGeometry {
                         out.vanillaRayDistance = d;
                     }
                     if (d <= reachLimit) {
+                        out.reachInterpretations |= lookMask[l];
                         bestReachExpansion = 0.0D;
                     } else if (bestReachExpansion != 0.0D) {
                         double need = Intersections.requiredExpansionRounded(ex, ey, ez, lx, ly, lz,
@@ -223,29 +226,59 @@ public final class AttackGeometry {
         int yawCount = rotations(prevYaw, curYaw, tickYaw, yaws);
         int n = 0;
         for (int y = 0; y < yawCount; y++) {
-            n = addLooks(yaws[y], curPitch, y == 0, n);
+            float yaw = yaws[y];
+            int sources = (yaw == prevYaw ? 1 << YAW_PREVIOUS : 0) | (yaw == curYaw ? 1 << YAW_CURRENT : 0);
+            // The previous tick-ending yaw after a teleport answer is a one-off state, not a client trait: it stands
+            // for every yaw source.
+            if (yaw == tickYaw && tickYaw != prevYaw) {
+                sources = (1 << YAW_SOURCES) - 1;
+            }
+            n = addLooks(yaws[y], curPitch, y == 0, sources, n);
         }
         if (tickPitch != curPitch && (tickYaw != prevYaw || tickPitch != prevPitch)) {
-            n = addLooks(tickYaw, tickPitch, false, n);
+            n = addLooks(tickYaw, tickPitch, false, (1 << YAW_SOURCES) - 1, n);
         }
         return n;
     }
 
-    private int addLooks(float yaw, float pitch, boolean strict, int n) {
+    /** Yaw a client aims with at mouse-over: the previous tick's (vanilla head yaw) or the current one (mouse-delay fix). */
+    public static final int YAW_PREVIOUS = 0;
+    public static final int YAW_CURRENT = 1;
+    static final int YAW_SOURCES = 2;
+    /** Number of interpretation bits in {@link AttackResult#reachInterpretations}. */
+    public static final int INTERPRETATIONS = YAW_SOURCES * LookVector.TRIG_VARIANTS;
+
+    /** Bit of an interpretation (yaw source and trig implementation), a fixed trait of one client. */
+    public static int interpretation(int yawSource, int trig) {
+        return yawSource * LookVector.TRIG_VARIANTS + trig;
+    }
+
+    private int addLooks(float yaw, float pitch, boolean strict, int sources, int n) {
         int modes = trigModes;
         for (int m = 0; m < LookVector.TRIG_VARIANTS; m++) {
             if ((modes & (1 << m)) == 0 && !(strict && m == TRIG_VANILLA)) {
                 continue;
             }
             LookVector.variant(m, yaw, pitch, look);
-            boolean seen = false;
-            for (int k = 0; k < n && !seen; k++) {
-                seen = lookX[k] == look.x && lookY[k] == look.y && lookZ[k] == look.z;
+            int mask = 0;
+            for (int s = 0; s < YAW_SOURCES; s++) {
+                if ((sources & (1 << s)) != 0) {
+                    mask |= 1 << interpretation(s, m);
+                }
             }
-            if (!seen) {
+            int seen = -1;
+            for (int k = 0; k < n && seen < 0; k++) {
+                if (lookX[k] == look.x && lookY[k] == look.y && lookZ[k] == look.z) {
+                    seen = k;
+                }
+            }
+            if (seen >= 0) {
+                lookMask[seen] |= mask;
+            } else {
                 lookX[n] = look.x;
                 lookY[n] = look.y;
                 lookZ[n] = look.z;
+                lookMask[n] = mask;
                 n++;
             }
         }

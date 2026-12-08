@@ -53,7 +53,7 @@ class ViaTraceTest {
         try (InputStream in = new BufferedInputStream(raw)) {
             TraceReader reader = new TraceReader(in);
             PlayerContext ctx = new PlayerContext(reader.uuid(), reader.playerName());
-            CombatChecks checks = new CombatChecks(CheckConfig::defaults, v -> { });
+            CombatChecks checks = new CombatChecks(CheckConfig::defaults, v -> { }, false);
             SteadyTickGate gate = new SteadyTickGate(checks);
             ctx.addAttackListener(gate);
             ctx.addTickListener(gate);

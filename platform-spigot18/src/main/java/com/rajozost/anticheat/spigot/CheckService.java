@@ -1070,8 +1070,8 @@ public final class CheckService implements ViolationSink {
         if (!session.nativeClient()) {
             // Via-translated clients (1.7, 1.9+) get only Reach/Hitbox: the 1.8 hitbox and reach are at least as wide
             // as theirs, and the gate drops attacks after a tick without flying (1.9+ skip idle ticks). The rest of
-            // the model (swing order, tick cadence, clicks) is 1.8-specific.
-            CombatChecks checks = new CombatChecks(this::config, sink);
+            // the model (swing order, tick cadence, clicks, HitboxC's aim interpretations) is 1.8-specific.
+            CombatChecks checks = new CombatChecks(this::config, sink, false);
             session.setCombatChecks(checks);
             SteadyTickGate gate = new SteadyTickGate(checks);
             session.context().addAttackListener(gate);

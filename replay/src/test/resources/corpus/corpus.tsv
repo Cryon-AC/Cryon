@@ -17,7 +17,7 @@ timer-vape-slow-to-10.actrace	cheat	TimerA,TimerB	Vape v4 Timer from ~0.3 up thr
 killaura-vape-wall.actrace	cheat	HitboxA	Vape v4 KillAura hitting a player behind a wall, creative mode, 190 ms; traces carry no blocks, so WallA cannot judge it offline
 killaura-vape-2targets-angle90-360.actrace	cheat	HitboxA,KillAuraB	Vape v4 KillAura angle 90 then 360, two targets behind a wall, 185 ms; starts mid-fight (4 attacks before the attacker's first look packet)
 killaura-vape-2targets.actrace	cheat	HitboxA,KillAuraB	Vape v4 KillAura, two targets, 180 ms
-killaura-vape-lowangle-180ms.actrace	cheat	HitboxA	Vape v4 KillAura with a small angle, 180 ms; never turns the camera
+killaura-vape-lowangle-180ms.actrace	cheat	HitboxA,HitboxC	Vape v4 KillAura with a small angle, 180 ms; never turns the camera
 killaura-vape-lowangle-16ms.actrace	cheat	HitboxA,HitboxB	Vape v4 KillAura with a small angle, 16 ms; never turns the camera; rays up to 3.36 blocks, but every nearest point within 3.0, so the long rays are HitboxB (2026-10-25; was ReachA)
 legit-player-lag-340ms.actrace	legit	-	vs a real player, Clumsy Lag 50 (measured ~340 ms RTT), 230 hits; autoclicker
 legit-player-02.actrace	legit	-	vs a real player, labelled Lag 75 but measured ~18 ms RTT (Clumsy apparently off), 256 hits; autoclicker
@@ -34,7 +34,7 @@ timer-drip-5.0-steps-200ms.actrace	cheat	TimerA,TimerB	Drip Lite Timer at ~200 m
 legit-player-lag75-190ms.actrace	legit	-	vs a real player, Clumsy Lag 75 (measured ~190 ms RTT), 294 hits; autoclicker
 legit-player-lag75-drop3.actrace	legit	-	vs a real player, Clumsy Lag 75 + Drop 3% (RTT 205-1272 ms, many stalls), 414 hits; autoclicker
 legit-player-lag150-330ms.actrace	legit	-	vs a real player, Clumsy Lag 150 (measured ~330 ms RTT), 485 hits; autoclicker
-reach-vape-3.25-lag75.actrace	cheat	ReachA,ReachB	Vape v4 Reach 3.25 with Clumsy Lag 75 (~200 ms), 605 hits over 3 min
+reach-vape-3.25-lag75.actrace	cheat	ReachA,ReachB,HitboxC	Vape v4 Reach 3.25 with Clumsy Lag 75 (~200 ms), 605 hits over 3 min
 hitbox-vape-lag75.actrace	cheat	HitboxA	Vape v4 Hitboxes with Clumsy Lag 75 (~215 ms), 336 hits
 timer-vape-1.01-200ms.actrace	cheat	TimerA	Vape v4 Timer 1.01 for about a minute at ~190 ms; no attacks
 killaura-aimassist-lag75.actrace	cheat	HitboxA,AutoClickerD	Vape v4 KillAura with Aim Assist (test 8 of the 21:50 batch) at ~180 ms, 303 hits; KillAuraD has no rotations to judge

@@ -59,6 +59,19 @@ checks:
     mitigate: true
     ban-vl: 20
     ban-weight: 15
+  # HitboxC: edge hits over time. A hit counts when it lands within reach only through an aim interpretation (yaw of
+  # the previous or current tick x trig table) that the player's own hits in the last 64-128 hits ruled out, or when
+  # its box growth is above this margin but within the HitboxA/B margin they forgive. Each edge hit adds 1, any other
+  # hit removes `decay`. All legit traces: 0 edge hits. New check: alerts only (ban-vl 0).
+  HitboxC:  # repeated hits on the edge of a slightly grown hitbox
+    enabled: true
+    alerts: true
+    threshold: 2.01
+    decay: 0.01
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
   # KillAura checks (see docs/checks/killaura.md). Buffers work as above, but what counts as one judged event differs:
   # KillAuraA judges every attack, KillAuraB every client tick with attacks and KillAuraD every combat rotation (a
   # failed stretch of a fight counts once). `margin` is only used by KillAuraD, as the fraction of a mouse step a

@@ -1433,6 +1433,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.REACH_B, "Selv målets nærmeste punkt er over reach.");
         CHECK_TEXT.put(CheckType.HITBOX_A, "Sigtelinjen rammer ikke hitboxen.");
         CHECK_TEXT.put(CheckType.HITBOX_B, "Sigtelinjen rammer kun inden for reach, hvis hitboxen er større.");
+        CHECK_TEXT.put(CheckType.HITBOX_C, "Gentagne kantslag, der kun rammer med en lidt større hitbox.");
         CHECK_TEXT.put(CheckType.KILLAURA_A, "Angrebspakker i en rækkefølge vanilla aldrig sender.");
         CHECK_TEXT.put(CheckType.KILLAURA_B, "To mål angrebet i samme tick.");
         CHECK_TEXT.put(CheckType.KILLAURA_D, "Kamp-rotation, der ikke er lavet af en mus.");

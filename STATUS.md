@@ -17,6 +17,7 @@ legit-traces i corpus. *Mangler traces* = kun unit tests/simulator, eller cheat-
 | Hit-validering | (denne PR) | PR | Testet | Ikke et check: hvert slag holdes til tickets flying og afgøres på serveren (ReachA/B, HitboxA/B-reglerne, deres margins); kun slag der rammer når frem. Corpus: Vape KillAura 360 629/708 afvist, lav vinkel 259/425, Hitbox 0.07 35/40; 0 legit afvist (corpus + 171 traces). `mitigation.validate-hits`, standard til. Fra 2026-12-04 også vægge: et slag, hvor WallA- eller WallC-beviset holder, annulleres i skade-eventet (ingen skade, intet knockback); traces med blokke: 196 slag, 0 afvist. Mangler live-test med legit kamp ved vægge. |
 | HitboxA | #2 | Merged | Testet | Fanger også Vape KillAura (lav vinkel, væg). |
 | HitboxB | #87 | Merged | Testet | Lav Hitboxes-værdi (Vape 0.07: 32 flag, før 34 ReachA-fejl). 1 cheat-trace. |
+| HitboxC | (denne PR) | PR | Testet | Kantslag over tid: slag, der kun rammer inden for reach med en sigte-tolkning (yaw-kilde × trig-tabel), spillerens egne slag har udelukket, eller med vækst under HitboxA/B's margin. 3 kantslag inden for ~100 slag bekræfter. 0 legit-kantslag på alle 175 traces; Vape KillAura lav vinkel 62 bekræftet, Reach 3.25 lag 75 21. Ikke Via. Alerts, ban-vl 0. |
 | KillAuraA | #7, #9 | Merged | Mangler traces | Vape sender vanilla-rækkefølge; kun simulator. |
 | KillAuraB | #7, #9 | Merged | Testet | Vape to mål: 230/230 ticks. |
 | KillAuraD | #7, #9 | Merged | Mangler traces | Mangler trace af en aura der drejer kameraet. |

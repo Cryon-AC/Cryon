@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core.check;
 
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.combat.AttackGeometry;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 
@@ -22,6 +23,15 @@ import java.util.function.Supplier;
  * grown box. Such an ambiguous hit therefore goes to ReachA only if the player made a hit that only reach explains
  * within the last {@link #REACH_EVIDENCE_ATTACKS} evaluated attacks, and to HitboxB otherwise. The check it does not
  * go to leaves its buffer unchanged.
+ *
+ * <h2>Edge hits (HitboxC)</h2>
+ * HitboxA/B judge each hit on the union of every legitimate interpretation and forgive growth up to their margin. A
+ * Hitboxes cheat with a small value lands most of its outside hits in exactly that slack. HitboxC counts, over time, two
+ * kinds of edge hit: growth above its own margin but within the HitboxA/B margin, and a hit within reach only through a
+ * look interpretation (yaw source x trig implementation, {@link AttackResult#reachInterpretations}) that the player's
+ * own hits in this and the previous {@link #INTERPRETATION_BLOCK} hits have ruled out. A client aims with one fixed
+ * interpretation, so a legitimate player's hits always share one; the block lets a client that switches (OptiFine fast
+ * math toggled) settle again. All legit traces: 0 edge hits of either kind.
  */
 public final class CombatChecks implements AttackListener {
 
@@ -42,9 +52,25 @@ public final class CombatChecks implements AttackListener {
     /** {@link #evaluatedAttacks} at the latest hit whose nearest point was beyond reach; far in the past if none. */
     private long lastReachOnlyAttack = Long.MIN_VALUE / 2;
 
+    /** Hits within reach per interpretation block of HitboxC (see class comment). */
+    static final int INTERPRETATION_BLOCK = 64;
+    private static final int ALL_INTERPRETATIONS = (1 << AttackGeometry.INTERPRETATIONS) - 1;
+    /** Interpretations every hit within reach of the previous / current block allowed. */
+    private int previousInterpretations = ALL_INTERPRETATIONS;
+    private int currentInterpretations = ALL_INTERPRETATIONS;
+    private int blockHits;
+
+    /** False for Via-translated clients: their aim interpretations are not the 1.8.9 ones HitboxC relies on. */
+    private final boolean judgeEdges;
+
     public CombatChecks(Supplier<CheckConfig> config, ViolationSink sink) {
+        this(config, sink, true);
+    }
+
+    public CombatChecks(Supplier<CheckConfig> config, ViolationSink sink, boolean judgeEdges) {
         this.config = config;
         this.sink = sink;
+        this.judgeEdges = judgeEdges;
     }
 
     @Override
@@ -88,6 +114,10 @@ public final class CombatChecks implements AttackListener {
                 a.minRayDistance == Double.POSITIVE_INFINITY ? "misses" : String.format("%.3f", a.minRayDistance))
                 : null);
 
+        if (judgeEdges) {
+            judgeEdge(player, cfg, a, rayHits, ambiguous, reachShown);
+        }
+
         // BacktrackE: a hit that connects only on the client's held-back view of the target.
         double held = HitValidator.backtrackExcess(a);
         if (held == held && a.minRayDistance <= a.reachLimit) {
@@ -98,6 +128,61 @@ public final class CombatChecks implements AttackListener {
                     a.minRayDistance, a.freshRayDistance == Double.POSITIVE_INFINITY ? "misses"
                             : String.format("%.3f", a.freshRayDistance)) : null);
         }
+    }
+
+    /**
+     * HitboxC: one edge hit adds 1 to the buffer, any other hit takes {@code decay} off. The buffer, not a fixed
+     * window, keeps rare edge hits from adding up over a long session.
+     */
+    private void judgeEdge(PlayerContext player, CheckConfig cfg, AttackResult a, boolean rayHits, boolean ambiguous,
+                           boolean reachShown) {
+        String detail = null;
+        double magnitude = 0.0D;
+        int mask = a.reachInterpretations;
+        if (mask != 0) {
+            int allowed = previousInterpretations & currentInterpretations;
+            if ((mask & allowed) == 0) {
+                detail = String.format("hit within reach only by an aim interpretation the player's hits ruled out "
+                        + "(hit %s, player %s)", Integer.toHexString(mask), Integer.toHexString(allowed));
+            }
+            if ((mask & currentInterpretations) != 0) {
+                currentInterpretations &= mask;
+            }
+            if (++blockHits >= INTERPRETATION_BLOCK) {
+                previousInterpretations = currentInterpretations;
+                currentInterpretations = ALL_INTERPRETATIONS;
+                blockHits = 0;
+            }
+        } else {
+            // Growth HitboxA/B forgive: the miss (HitboxA) or the ambiguous long ray they give to HitboxB.
+            CheckType owner = !rayHits ? CheckType.HITBOX_A : ambiguous && !reachShown ? CheckType.HITBOX_B : null;
+            double grow = owner == CheckType.HITBOX_A ? a.requiredExpansion
+                    : owner == CheckType.HITBOX_B ? a.reachExpansion : 0.0D;
+            CheckSettings edge = cfg.get(CheckType.HITBOX_C);
+            if (owner != null && grow > edge.margin && !(grow > cfg.get(owner).margin)) {
+                magnitude = grow;
+                detail = String.format("hitbox must grow %.4f to be hit%s, within the %s margin", grow,
+                        owner == CheckType.HITBOX_B ? String.format(" within %.1f", a.reachLimit) : "",
+                        owner.id());
+            }
+        }
+        CheckSettings s = cfg.get(CheckType.HITBOX_C);
+        if (!s.enabled) {
+            return;
+        }
+        int i = CheckType.HITBOX_C.ordinal();
+        if (detail == null) {
+            buffers[i] = Math.max(0.0D, buffers[i] - s.decay);
+            return;
+        }
+        failedAttacks[i]++;
+        buffers[i] = Math.min(2.0D * s.threshold, buffers[i] + 1.0D);
+        boolean confirmed = buffers[i] >= s.threshold;
+        if (confirmed) {
+            violations[i]++;
+        }
+        sink.onViolation(new Violation(CheckType.HITBOX_C, player.uuid(), player.name(), (int) failedAttacks[i],
+                confirmed, buffers[i], magnitude, detail, player.latency().medianRttNanos()));
     }
 
     /** A Reach or Hitbox alert names Backtrack too when the client's view was held back at least this long. */

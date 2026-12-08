@@ -355,6 +355,7 @@ public final class CheckConfig {
             case REACH_B:
             case HITBOX_A:
             case HITBOX_B:
+            case HITBOX_C:
                 return REACH_SETTINGS;
             case BACKTRACK_E:
                 return BACKTRACK_E_SETTINGS;

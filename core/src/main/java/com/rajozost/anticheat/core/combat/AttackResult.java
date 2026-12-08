@@ -50,6 +50,11 @@ public final class AttackResult {
      * the grown box against the unchanged reach, so a hit with this above 0 is explained by a box that much larger.
      */
     public double reachExpansion;
+    /**
+     * Interpretations (bit {@code AttackGeometry.interpretation(yawSource, trig)}) whose ray enters some legitimate box
+     * within {@link #reachLimit}. A client aims with one fixed interpretation, so a legitimate client's hits share a bit.
+     */
+    public int reachInterpretations;
 
     /** The client's entity reach: {@link #CREATIVE_REACH} if the client may be in creative, else {@link #SURVIVAL_REACH}. */
     public double reachLimit = SURVIVAL_REACH;
@@ -128,6 +133,7 @@ public final class AttackResult {
         minPointDistance = Double.POSITIVE_INFINITY;
         requiredExpansion = 0.0D;
         reachExpansion = 0.0D;
+        reachInterpretations = 0;
         combinations = 0;
         targetCandidates = 0;
         lowResolution = false;

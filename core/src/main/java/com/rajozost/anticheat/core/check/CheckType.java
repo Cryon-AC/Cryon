@@ -17,6 +17,11 @@ public enum CheckType {
      * the player shows no reach that only longer reach explains (Hitboxes with a small value).
      */
     HITBOX_B("Hitbox", "B", "look ray reaches the hitbox within reach only if it is grown"),
+    /**
+     * Edge hits over time: hits that connect only with a box grown by no more than HitboxA/B forgive, or only through a
+     * look interpretation (yaw source, trig) the player's own hits have ruled out.
+     */
+    HITBOX_C("Hitbox", "C", "repeated hits on the edge of a slightly grown hitbox"),
     /** Attack packets in an order the 1.8.9 client never sends: no arm swing, after sprint/sneak, or after the tick. */
     KILLAURA_A("KillAura", "A", "attack packet order a vanilla client never sends"),
     /** Two different players attacked in one client tick. */
