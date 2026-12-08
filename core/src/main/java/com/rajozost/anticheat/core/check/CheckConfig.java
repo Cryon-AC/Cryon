@@ -46,6 +46,11 @@ public final class CheckConfig {
      * barely over; margin: how far the lag checks' levels together must exceed 1 (one check at its threshold).
      */
     public static final CheckSettings LAGSCORE_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.0D, 0.0D);
+    /**
+     * CombatScoreA: margin raises the score that fails above 2 (the sum of the levels of 3+ combat measurements at the
+     * edge of legit); a pass is a judgement with 3+ signals under it.
+     */
+    public static final CheckSettings COMBATSCORE_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.1D, 0.0D);
     public static final CheckSettings BLINK_A_SETTINGS = new CheckSettings(true, false, 2.5D, 0.002D, 0.0D);
 
     /**
@@ -361,6 +366,8 @@ public final class CheckConfig {
                 return BACKTRACK_E_SETTINGS;
             case LAGSCORE_A:
                 return LAGSCORE_A_SETTINGS;
+            case COMBATSCORE_A:
+                return COMBATSCORE_A_SETTINGS;
             case TIMER_A:
                 return TIMER_A_SETTINGS;
             case TIMER_B:

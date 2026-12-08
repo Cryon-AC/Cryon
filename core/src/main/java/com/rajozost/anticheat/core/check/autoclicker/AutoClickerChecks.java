@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.combat.CombatEvidence;
 
 import java.util.Arrays;
 import java.util.function.Supplier;
@@ -312,6 +313,7 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
             return;
         }
         maxOneTick = Math.max(maxOneTick, oneTickCount);
+        player.evidence().offer(CombatEvidence.Signal.CLICK_EVEN, (double) oneTickCount / EVEN_INTERVALS);
         CheckSettings s = config.get().get(CheckType.AUTOCLICKER_D);
         if (!s.enabled) {
             return;

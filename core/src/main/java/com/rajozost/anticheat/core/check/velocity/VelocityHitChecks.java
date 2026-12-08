@@ -8,6 +8,7 @@ import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
+import com.rajozost.anticheat.core.combat.CombatEvidence;
 
 import java.util.function.Supplier;
 
@@ -204,6 +205,7 @@ public final class VelocityHitChecks implements PlayerContext.TickListener, Play
         double p = baseline(baseInWindow, count);
         double log = log10Tail(count, hitsInWindow, p);
         lowestLog = Math.min(lowestLog, log);
+        player.evidence().offer(CombatEvidence.Signal.KB_HIT_TIMING, log);
         CheckSettings s = config.get().get(CheckType.VELOCITY_G);
         if (!s.enabled) {
             return;

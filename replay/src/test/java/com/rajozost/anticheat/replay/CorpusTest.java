@@ -41,6 +41,7 @@ import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
 import com.rajozost.anticheat.core.check.interact.InteractChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
+import com.rajozost.anticheat.core.check.combatscore.CombatScoreChecks;
 import com.rajozost.anticheat.core.check.lagscore.LagScoreChecks;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.movement.BlockShapes;
@@ -319,6 +320,7 @@ class CorpusTest {
         WTapChecks wtap = new WTapChecks(cfg, rate);
         HitSelectChecks hitSelect = new HitSelectChecks(cfg, rate);
         VelocityHitChecks velocityHit = new VelocityHitChecks(cfg, rate);
+        CombatScoreChecks combatScore = new CombatScoreChecks(cfg, rate);
         BlockHitChecks blockHit = new BlockHitChecks(cfg, rate);
         // Traces carry no deaths, game modes or mobs: every other player counts as cover.
         EntityWallChecks entityWalls = new EntityWallChecks(cfg, rate);
@@ -508,6 +510,9 @@ class CorpusTest {
             ctx.addTickListener(blockHit);
             ctx.addMotionListener(fly);
             ctx.addTickListener((p, nanos) -> fly.drain(recorded(plainOpenAir, blocks)));
+            // Last: reads the measurements the checks above offered in the same tick.
+            ctx.addAttackListener(combatScore);
+            ctx.addTickListener(combatScore);
             ConnectionEventsTee feed = new ConnectionEventsTee(ctx, new CrasherFeed(ctx, crasher) {
                 @Override
                 public void traceBlock(long nanos, int x, int y, int z, int state) {
@@ -609,6 +614,9 @@ class CorpusTest {
             } else if (PingSpoofChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d keep-alives)", t.id(), pingSpoof.failures(t),
                         pingSpoof.violations(t), pingSpoof.judged()));
+            } else if (CombatScoreChecks.judges(t)) {
+                summary.append(String.format(" %s %d/%d (max %.2f)", t.id(), combatScore.check().failures(),
+                        combatScore.check().violations(), combatScore.maxScore()));
             } else if (LagScoreChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (max %.2f)", t.id(), lagScoreHolder[0].failures(),
                         lagScoreHolder[0].violations(), lagScoreHolder[0].maxScore()));

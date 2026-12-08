@@ -210,7 +210,8 @@ public final class CheckMenu implements Listener {
                     new Tile("AutoBlock", Material.WOOD_SWORD, 0, null),
                     new Tile("HitSelect", Material.WATCH, 0, null),
                     new Tile("KnockbackDelay", Material.STICK, 0, null),
-                    new Tile("KnockbackDisplace", Material.FISHING_ROD, 0, null)),
+                    new Tile("KnockbackDisplace", Material.FISHING_ROD, 0, null),
+                    new Tile("CombatScore", Material.BEACON, 0, null)),
             new Category("Movement", Material.LEATHER_BOOTS, 0, "Bevægelse mod vanilla-fysikken.", 21,
                     new Tile("Fly", Material.FEATHER, 0, null),
                     new Tile("Step", Material.WOOD_STAIRS, 0, null),
@@ -1408,6 +1409,8 @@ public final class CheckMenu implements Listener {
         FAMILY_TEXT.put("Fly", "Flyver, svæver eller hopper i luften mod vanilla-tyngdekraften.");
         FAMILY_TEXT.put("PingSpoof", "Holder keep-alive-svar tilbage eller finder på dem for at vise en falsk ping.");
         FAMILY_TEXT.put("LagScore", "Lag-checkene lagt sammen: svage fejl i flere af dem på én gang.");
+        FAMILY_TEXT.put("CombatScore", "Kamp-målingerne lagt sammen: sigte, klik, træfsikkerhed og knockback-timing,"
+                + " der hver for sig er under grænsen, men tæt på den på én gang (closet-cheat).");
         FAMILY_TEXT.put("BadPackets", "Sender pakker, en vanilla 1.8.9-klient aldrig sender.");
         FAMILY_TEXT.put("HitSelect", "Klikker kun, når målet kan tage skade: stille i hele skade-pausen efter hvert slag og slår præcis, når den slutter.");
         FAMILY_TEXT.put("BlockHit", "Blokerer gennem slag, mens egne pakker holdes tilbage, og slår så i samme burst.");
@@ -1557,6 +1560,9 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.PINGSPOOF_A, "Svarede på en keep-alive efter en transaktion sendt senere.");
         CHECK_TEXT.put(CheckType.PINGSPOOF_B, "Svarede på en keep-alive, serveren aldrig sendte.");
         CHECK_TEXT.put(CheckType.PINGSPOOF_E, "Pingen i spillet ligger langt over pingen fra serverlisten lige før join (konstant FakeLag/Backtrack, også bag TCPShield).");
+        CHECK_TEXT.put(CheckType.COMBATSCORE_A, "Mindst to uafhængige kamp-målinger (sigte fra AimI/AimF, jævne klik fra "
+                + "AutoClickerD, slag pr. klik, slag i knockback-tikket fra VelocityG) ligger tæt på kanten af legit inden "
+                + "for samme minut, uden at nogen af dem fejler alene. Kun alert, ingen ban.");
         CHECK_TEXT.put(CheckType.LAGSCORE_A, "Mindst to lag-checks (Backtrack, FakeLag, Blink, PingSpoof) har fejlet tæt på "
                 + "deres grænse inden for samme minut. Ét check alene tæller aldrig. Kun alert, ingen ban.");
         CHECK_TEXT.put(CheckType.PINGSPOOF_G, "Svar på transaktioner holdt tilbage, mens keep-alives går igennem: pingen, lag-checks og slag-vinduet bruger, er pustet op (FakeLag/Backtrack, der kun forsinker C0F).");

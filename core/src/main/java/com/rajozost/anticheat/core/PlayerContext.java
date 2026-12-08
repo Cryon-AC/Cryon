@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core;
 import com.rajozost.anticheat.core.combat.AttackGeometry;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
+import com.rajozost.anticheat.core.combat.CombatEvidence;
 import com.rajozost.anticheat.core.latency.CalmJitter;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.perf.Perf;
@@ -69,6 +70,7 @@ public final class PlayerContext implements ConnectionEvents {
     private double lastAttackPointExcess = Double.NaN;
     private final AttackGeometry geometry = new AttackGeometry();
     private final AttackResult attackResult = new AttackResult();
+    private final CombatEvidence evidence = new CombatEvidence();
     private final CopyOnWriteArrayList<AttackListener> attackListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<TickListener> tickListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<TransactionListener> transactionListeners = new CopyOnWriteArrayList<>();
@@ -1886,6 +1888,11 @@ public final class PlayerContext implements ConnectionEvents {
 
     public String name() {
         return name;
+    }
+
+    /** Measurements of the combat checks for the combined combat score (ClosetA). */
+    public CombatEvidence evidence() {
+        return evidence;
     }
 
     public LatencyTracker latency() {

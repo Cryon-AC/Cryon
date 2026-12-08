@@ -374,7 +374,12 @@ public enum CheckType {
     AUTOBLOCK_B("AutoBlock", "B", "unblocked and blocked in the same tick"),
     PINGSPOOF_G("PingSpoof", "G", "transaction answers held back while keep-alives pass (only C0F delayed)"),
     /** Backtrack, FakeLag, Blink and PingSpoof failures of 2+ checks that add up to more than one confirmed check. */
-    LAGSCORE_A("LagScore", "A", "several lag checks failed just below their limits together");
+    LAGSCORE_A("LagScore", "A", "several lag checks failed just below their limits together"),
+    /**
+     * Aim, clicks, reach, accuracy and knockback timing measured below each check's own limit, but at the edge of
+     * legit in three or more at once (closet cheat).
+     */
+    COMBATSCORE_A("CombatScore", "A", "several combat measurements at the edge of legit together");
 
     private final String family;
     private final String letter;

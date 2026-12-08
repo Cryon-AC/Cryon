@@ -33,6 +33,7 @@ import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
+import com.rajozost.anticheat.core.check.combatscore.CombatScoreChecks;
 import com.rajozost.anticheat.core.check.lagscore.LagScoreChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
@@ -161,6 +162,7 @@ public final class Session {
     private long bedNanos = Long.MIN_VALUE;
     private volatile PingSpoofChecks pingSpoofChecks;
     private volatile LagScoreChecks lagScoreChecks;
+    private volatile CombatScoreChecks combatScoreChecks;
     private volatile BadPacketsChecks badPacketsChecks;
     private volatile AutoFishChecks autoFishChecks;
     private volatile NukerChecks nukerChecks;
@@ -797,6 +799,15 @@ public final class Session {
 
     void setLagScoreChecks(LagScoreChecks checks) {
         this.lagScoreChecks = checks;
+    }
+
+    /** CombatScoreA on this connection, or null when the client is not a native 1.8 client. */
+    public CombatScoreChecks combatScoreChecks() {
+        return combatScoreChecks;
+    }
+
+    void setCombatScoreChecks(CombatScoreChecks checks) {
+        this.combatScoreChecks = checks;
     }
 
     /** BadPacketsA/B on this connection, or null when the client is not a native 1.8 client. */

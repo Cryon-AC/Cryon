@@ -47,6 +47,7 @@ import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
+import com.rajozost.anticheat.core.check.combatscore.CombatScoreChecks;
 import com.rajozost.anticheat.core.check.lagscore.LagScoreChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
@@ -1135,7 +1136,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     || KnockbackDisplaceChecks.judges(type) || FastBreakChecks.judges(type)
                     || CriticalsChecks.judges(type) || SpeedChecks.judges(type)
                     || FlyChecks.judges(type) || FlyChecks.judgesStep(type) || PingSpoofChecks.judges(type)
-                    || LagScoreChecks.judges(type) || BadPacketsChecks.judges(type) || FastPlaceChecks.judges(type)
+                    || LagScoreChecks.judges(type) || CombatScoreChecks.judges(type) || BadPacketsChecks.judges(type) || FastPlaceChecks.judges(type)
                     || ScaffoldChecks.judges(type) || PhaseChecks.judges(type) || AutoFishChecks.judges(type)
                     || WTapChecks.judges(type) || BlockHitChecks.judges(type) || HitSelectChecks.judges(type) || PredictionChecks.judges(type)
                     || InteractChecks.judges(type) || ClientChecks.judges(type) || NukerChecks.judges(type) || PacketOrderChecks.judges(type) || AutoBlockChecks.judges(type)
@@ -1438,6 +1439,12 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         if (lagScore != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" LagScoreA %d failed / %d flags, highest score of 2+ lag"
                     + " checks %.2f (fails over 1)", lagScore.failures(), lagScore.violations(), lagScore.maxScore()));
+        }
+        CombatScoreChecks combatScore = session.combatScoreChecks();
+        if (combatScore != null) {
+            sender.sendMessage(ChatColor.GRAY + String.format(" CombatScoreA %d failed / %d flags, highest score of 2+"
+                    + " combat groups %.2f (fails over %.2f)", combatScore.check().failures(),
+                    combatScore.check().violations(), combatScore.maxScore(), combatScore.limit()));
         }
         PingSpoofChecks pingSpoof = session.pingSpoofChecks();
         if (pingSpoof != null) {

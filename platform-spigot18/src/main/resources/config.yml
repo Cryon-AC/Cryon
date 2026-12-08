@@ -1306,6 +1306,15 @@ checks:
     mitigate: false
     ban-vl: 0
     ban-weight: 0
+  CombatScoreA:   # Aim (AimI spread, AimF crossings), even clicks (AutoClickerD), attacks per click and hits in the
+    enabled: true   # knockback tick (VelocityG), each measured below its own check's limit: 0 at a typical player,
+    alerts: true    # 1 at that limit, halved every 60 s. Fails when 2+ of these 4 groups at 0.25+ add up to more than
+    threshold: 2.5  # 1.5 + margin (legit max on 295 traces: 0.93), at most every 5 s. New: log/alert only, no ban.
+    decay: 0.1
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
   # BadPacketsA: the 1.8.9 client answers every own transaction, oldest first. An answer that skips pending ones or
   # answers one that is not pending (never sent, answered twice) fails and adds 2; each answer in order removes
   # `decay` (20 per second). `margin` is unused. See docs/checks/badpackets.md.
