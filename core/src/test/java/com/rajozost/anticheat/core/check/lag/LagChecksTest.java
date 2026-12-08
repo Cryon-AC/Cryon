@@ -769,9 +769,27 @@ class LagChecksTest {
 
     @Test
     void shortStallsOfOneLengthWithPlayBetweenAreNotBlinkD() {
+        // Under 500 ms a lost uplink segment can stall as long: only a back-to-back chain counts.
         Wire w = new Wire(8, 8);
-        w.holds(w.outboundHolds, 2_000, 4_000, 500, 8, false);
+        w.holds(w.outboundHolds, 2_000, 4_000, 400, 8, false);
         assertEquals(0, w.run(36_000).failures(CheckType.BLINK_D));
+    }
+
+    @Test
+    void spacedHoldsOfHalfASecondOrMoreFailBlinkD() {
+        // Blink 0.6 s every 4 s (replay simulator, sim-blink-600): 3.4 s of play between holds breaks the chain.
+        Wire w = new Wire(8, 8);
+        w.holds(w.outboundHolds, 2_000, 4_000, 600, 12, false);
+        assertEquals(7, w.run(52_000).failures(CheckType.BLINK_D));
+    }
+
+    @Test
+    void spacedLongStallsOfVaryingLengthAreNotBlinkD() {
+        // Doubled retransmission timeouts at a low floor: long stalls, but their length follows the losses.
+        long[] lengths = {520, 610, 580, 700, 545, 655, 590, 630, 560, 680, 600, 640};
+        Wire w = new Wire(8, 8);
+        w.varying(w.outboundHolds, 2_000, 4_000, lengths, 12);
+        assertEquals(0, w.run(52_000).failures(CheckType.BLINK_D));
     }
 
     // ---- FakeLagC --------------------------------------------------------------------------------------------------

@@ -579,7 +579,7 @@ gives it away is the same as for BlinkC: it restarts right after each flush and 
 
 **Fails when** a stall of 200 ms up to 1 s, whose burst brought at least 90% of the ticks it lasted, lasted the same
 within 8 ms as at least 5 other such stalls in the same back-to-back chain (at most 3 s of play between one stall and
-the next, all within 30 s), while the floor is at most 80 ms. Each further matching stall fails again. Weight and
+the next, all within 30 s; from 500 ms no chain, within 60 s), while the floor is at most 80 ms. Each further matching stall fails again. Weight and
 buffer as BlinkA (a 0.5 s blink adds 1.25, so the second failure confirms). Own ring of 16 stalls, so short stalls never
 bridge or crowd out BlinkC's chain; no allocation.
 
@@ -590,6 +590,16 @@ stalls of 158-325 ms, at most 2 of them within 8 ms of another; bad wifi (delta0
 none. Above an 80 ms floor this no longer holds: Clumsy lag 150 ms with drops gives retransmission timeouts of
 375-470 ms that repeat to a few ms (`legit-player-lag75-drop3`: 17 matches in a chain), hence the floor limit, as for
 the other lag checks.
+
+**Spaced blinks (2026-12-08).** A stall of 500 ms or more needs no back-to-back chain: 5 earlier stalls of the same
+length (8 ms) within 60 s are enough. The replay simulator found a blink of 0.6 s every 4 s (keep-alives let through,
+standing still) that nothing caught: 3.4 s of play between holds breaks the 3 s chain, BlinkC starts at 1 s, BlinkF at
+700 ms, and the held transactions give BlinkB no proof. At an 80 ms floor or less one lost uplink segment stalls for one
+retransmission timeout (200 ms Linux, 300 ms Windows) plus the floor and a tick; the longest full-burst short stall in
+any legit trace (corpus, simulator and all 174 project traces) is 345 ms. 500 ms+ needs the retransmission lost too,
+whose doubled timeout does not repeat to 8 ms five times a minute. Measured: `sim-blink-600` 0 → 23, a 0.6 s blink
+every 8 s (`sim-blink-600-every-8s`) 6, every legit trace unchanged (0). Limit: a blink under 0.5 s with more than 3 s
+between holds, or one that varies its length by more than 8 ms, still passes BlinkD.
 
 | Trace | BlinkD | Other lag checks |
 |---|---|---|

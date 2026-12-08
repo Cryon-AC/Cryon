@@ -135,7 +135,8 @@ sim-constant-delay-200	pending	-
 sim-backtrack-150	cheat	BacktrackD=2 BacktrackE=151 LagScoreA=6
 sim-backtrack-on-hit-300	cheat	BacktrackA=9 BacktrackB=7 BacktrackE=185 LagScoreA=11
 sim-fakelag-300	cheat	BacktrackE=176 BlinkD=184 FakeLagA=194 LagScoreA=13
-sim-blink-600	cheat	-
+sim-blink-600	cheat	BlinkD=23
+sim-blink-600-every-8s	cheat	BacktrackE=14 BlinkD=6 LagScoreA=6
 sim-blink-1000	cheat	BlinkA=1 BlinkC=26 BlinkF=27 LagScoreA=14
 sim-blink-2000	cheat	BacktrackE=74 BlinkA=1 BlinkC=26 BlinkE=28 LagScoreA=15
 sim-timer-1.03	cheat	TimerA=69

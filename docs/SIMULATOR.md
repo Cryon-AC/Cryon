@@ -47,7 +47,7 @@ faithfully (`scope`); the rest of its packets are not human (aim by atan2, stand
 | Generator | Families counted | Patterns |
 |---|---|---|
 | `VanillaCombatSimulation` (1.8.9 mouse-over, interpolation, send rules) | Reach, Hitbox, Timer, Backtrack, FakeLag, Blink, PingSpoof, LagScore, Crasher | legit at 40 / 150 (jitter 80) / 300 ms; Reach 3.4 and 4.0 |
-| `NetworkSimulation` (packet timing over the line, strafing target) | as above + AutoClicker | legit: clean, 2 % loss, Wi-Fi power-save bursts, freeze + low fps, 300 ms + 1 % loss; constant 200 ms delay (pending: that is ping); Backtrack 150, Backtrack on hit 300, FakeLag 300, Blink 0.6 / 1 / 2 s, Timer 1.03 / 1.1 / 0.8, 20 CPS |
+| `NetworkSimulation` (packet timing over the line, strafing target) | as above + AutoClicker | legit: clean, 2 % loss, Wi-Fi power-save bursts, freeze + low fps, 300 ms + 1 % loss; constant 200 ms delay (pending: that is ping); Backtrack 150, Backtrack on hit 300, FakeLag 300, Blink 0.6 (every 4 and 8 s) / 1 / 2 s, Timer 1.03 / 1.1 / 0.8, 20 CPS |
 
 `NetworkSimulation.Config.timerSpeed` (added for the simulator) runs the client's ticks every `50 / timerSpeed` ms.
 
@@ -57,7 +57,8 @@ Findings from the first run (2026-12-08):
   `docs/checks/backtrack-fakelag.md` (a lost segment on a slow line holds beyond any window that still catches
   Backtrack); allowed as `known`, held at 5 by the baseline.
 - `sim-blink-600`: Blink that holds own packets (keep-alive answers pass) for 0.6 s every 4 s while standing still
-  raises no Blink check. 1 s and 2 s are caught (BlinkC/F, BlinkC/E). Kept in the set at 0, so a future fix shows.
+  raised no Blink check. 1 s and 2 s are caught (BlinkC/F, BlinkC/E). Fixed the same day: BlinkD judges stalls of
+  500 ms+ without the back-to-back chain (60 s window), now 23; `sim-blink-600-every-8s` added (6).
 
 ## Adding a pattern
 

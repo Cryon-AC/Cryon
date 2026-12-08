@@ -138,11 +138,17 @@ final class SimScenarios {
                     c.cheat = NetworkSimulation.Cheat.FAKELAG;
                     c.cheatMs = 300;
                 }));
-        s.add(network("sim-blink-600", "cheat", "-",
-                "holds own packets but keep-alives 600 ms every 4 s (not caught yet)", 23,
+        s.add(network("sim-blink-600", "cheat", "BlinkD", "holds own packets but keep-alives 600 ms every 4 s", 23,
                 c -> {
                     c.cheat = NetworkSimulation.Cheat.BLINK;
                     c.cheatMs = 600;
+                }));
+        s.add(network("sim-blink-600-every-8s", "cheat", "BlinkD",
+                "holds own packets but keep-alives 600 ms every 8 s", 27,
+                c -> {
+                    c.cheat = NetworkSimulation.Cheat.BLINK;
+                    c.cheatMs = 600;
+                    c.blinkEveryMs = 8_000;
                 }));
         s.add(network("sim-blink-1000", "cheat", "BlinkC,BlinkF", "holds own packets but keep-alives 1 s every 4 s", 24,
                 c -> {

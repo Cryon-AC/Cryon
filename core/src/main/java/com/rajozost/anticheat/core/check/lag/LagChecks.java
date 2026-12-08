@@ -191,6 +191,16 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     static final int BLINKD_MIN_STALL_MS = 200;
     static final int BLINKD_MATCHES = 5;
     static final long BLINKD_SPREAD_MS = 8L;
+    /**
+     * BlinkD: a stall of at least this long needs no back-to-back chain, only {@value #BLINKD_MATCHES} equal ones within
+     * {@value #BLINKD_SPACED_WINDOW_SECONDS} s. At a floor of {@value #MAX_FLOOR_MS} ms or less one lost uplink segment
+     * stalls for one retransmission timeout (200 ms on Linux, 300 ms on Windows) plus the floor and a tick: legit
+     * traces stall at most 345 ms. Longer needs the retransmission lost too, and then the doubled timeout does not
+     * repeat a length to 8 ms five times in a minute. A blink of 0.6 s every 4 s leaves 3.4 s of play between its holds,
+     * past {@value #BLINKC_CHAIN_GAP_MS} ms.
+     */
+    static final int BLINKD_SPACED_MIN_STALL_MS = 500;
+    static final int BLINKD_SPACED_WINDOW_SECONDS = 60;
     /** Attacks arriving after this much proven silence, or in the burst after it, were held back (hit cancelling). */
     static final int HELD_HIT_LEAD_MS = 150;
     /**
@@ -1030,14 +1040,16 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
                 || blinkProofSent >= 0 || blinkTicks < BLINKC_BURST_SHARE * (stalled / TICK_NANOS)) {
             return;
         }
+        boolean spaced = stalled >= BLINKD_SPACED_MIN_STALL_MS * MS;
+        long window = (spaced ? BLINKD_SPACED_WINDOW_SECONDS : BLINKC_WINDOW_SECONDS) * 1000L * MS;
         int matches = 0;
         long shortest = stalled;
         long longest = stalled;
         long chainStart = blinkStart;
         for (int k = 1; k <= shortCount; k++) {
             int at = Math.floorMod(shortNext - k, BLINKC_CAPACITY);
-            if (blinkStart - shortStart[at] > BLINKC_WINDOW_SECONDS * 1000L * MS
-                    || chainStart - (shortStart[at] + shortLength[at]) > BLINKC_CHAIN_GAP_MS * MS) {
+            if (blinkStart - shortStart[at] > window
+                    || !spaced && chainStart - (shortStart[at] + shortLength[at]) > BLINKC_CHAIN_GAP_MS * MS) {
                 break;
             }
             chainStart = shortStart[at];
@@ -1056,8 +1068,9 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
             return;
         }
         blinkFailure(player, CheckType.BLINK_D, 8, stalled, String.format(
-                "%.0fms without ticks, then %d ticks at once; %d earlier stalls in a row lasted the same (%.0f-%.0fms)",
-                stalled / 1e6, blinkTicks, matches, shortest / 1e6, longest / 1e6));
+                "%.0fms without ticks, then %d ticks at once; %d earlier stalls %s lasted the same (%.0f-%.0fms)",
+                stalled / 1e6, blinkTicks, matches, spaced ? "of the last " + BLINKD_SPACED_WINDOW_SECONDS + "s"
+                        : "in a row", shortest / 1e6, longest / 1e6));
     }
 
     private static String pausedNote(long paused) {
