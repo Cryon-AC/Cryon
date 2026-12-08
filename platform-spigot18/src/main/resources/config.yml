@@ -948,6 +948,28 @@ checks:
     margin: 0.0
     ban-vl: 0
     ban-weight: 0
+  # ScaffoldD: the look turned 20+ degrees into a look held 1-3 ticks around the click and as far back the next tick,
+  # ending within 35 % of where it started (silent rotations). Judged 4 ticks after the click; not while the server
+  # sets the look. +1 per snapped click, `decay` per calm click; `margin` = degrees added to the 20.
+  ScaffoldD:  # turned to the block only for the click and straight back
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.25
+    margin: 0.0
+    ban-vl: 0
+    ban-weight: 0
+  # ScaffoldE: a click hits the same 1/16 cell of the same face as the last click (within 20 ticks) although the last
+  # look, cast from the new eye, lands 3/16 block or more away (aim computed to a fixed point: centre, corner, edge).
+  # +1 per such click, `decay` per click that moved its aim to a new cell; `margin` = blocks added to the 3/16.
+  ScaffoldE:  # aimed at the same point of every new block
+    enabled: true
+    alerts: true
+    threshold: 4.5
+    decay: 1.0
+    margin: 0.0
+    ban-vl: 0
+    ban-weight: 0
   # Interact: every block interaction (open a chest, press a button, place, dig) comes from the block under the
   # crosshair: a ray from the eye along the look that stops at the first block, and at another player's box before it.
   # A passed interaction removes `decay`. New, no cheat traces: no ban by default. See docs/checks/interact.md.

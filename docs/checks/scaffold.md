@@ -1,4 +1,4 @@
-# ScaffoldA, ScaffoldB, ScaffoldC
+# ScaffoldA-ScaffoldE
 
 Code: `core/.../check/scaffold/ScaffoldChecks` (`PlayerContext.PlaceListener`, `TickListener`). Native 1.8.x clients
 only. Uses the platform's `placeTarget` record (block position and cursor bytes of every `C08` with a face, added with
@@ -9,6 +9,8 @@ FastPlace). New checks: alert and `violations.log` only, `ban-vl: 0`, nothing ca
 | ScaffoldA | the eye is behind the clicked face (inner side of its plane through the hit point) | Scaffold/place modules that click faces they cannot see (e.g. the top of the block they stand on from below, sides from the wrong side) |
 | ScaffoldB | no ray along the tick's look passes through the hit point | Scaffold without rotations, rotations a tick late, "silent" place packets |
 | ScaffoldC | the hit point is farther from the eye than 4.5 (5.0 creative) | BlockReach, far place |
+| ScaffoldD | the look turned 20+ degrees in one tick into a look held 1-3 ticks around the click and as far back the next tick | Scaffold/Tower with silent rotations that face the block only for the click |
+| ScaffoldE | the click hits the same 1/16 cell as the last click although the last look, from the new eye, lands 3/16+ away | rotations computed to a fixed point of the block (face centre, corner, edge) |
 
 ## Model (1.8.9 client)
 
@@ -52,6 +54,49 @@ and the attack model already in `AttackGeometry`, no code copied.
 A failure adds `1 + min(1, miss / w)` (w = 0.5 block for A and B, 1 block for C); a passed click removes `decay`.
 Defaults: threshold 2.5, decay 0.05, margin 0. Cost: fixed arrays for at most 8 clicks per tick, up to 18 ray tests
 per click, a bisection only on failure; nothing allocated unless a failure is reported.
+
+## ScaffoldD: turned to the block only for the click (2026-12-08)
+
+Silent rotations send the look that faces the block in the flying packets around the click while the camera stays
+where the player looks; the server sees the look jump to the block and jump back. Over ticks `t-5 .. t+4` around a
+click in tick `t` (the flying packet that ends it): a look held from tick `s` to `e` (1-3 ticks, `s <= t`,
+`e >= t-1`, so it holds the look of the pick) is a snap when
+
+- the turn into it (`s-1 -> s`) and out of it (`e -> e+1`) are both at least 20 degrees (`m` = the smaller, angle =
+  hypot of wrapped yaw and pitch change; `margin` adds degrees),
+- the held look and the tick before the turn in (`s-2 -> s-1`) and after the turn out (`e+1 -> e+2`) move at most
+  `0.25 m` per tick and over the hold,
+- the look after the return is within `0.35 m` of the look before the turn in.
+
+A human turning to a block behind and back speeds up and slows down over several ticks, so the calm tick on each side
+excludes it (a unit test turns 180 degrees over 6 ticks, clicks and turns back: 0 failures). Judged 4 ticks after the
+click; skipped when the server set the look, the camera was away or the player may ride in the window. Several clicks
+in one tick count once. +1 per snapped click tick, `decay` (0.25) per calm one, threshold 2.5: three snapped clicks
+close together confirm; one flick-clutch (look down, place, look up in one tick each) does not.
+
+**Measured.** All 175 traces (corpus and project folder): 98 click ticks judged, 0 snaps. Over every tick of play
+(as if each tick had a click, 445,000 ticks): the pattern with 20+ degrees occurs only in cheat traces (Vape HitFlick,
+a killaura snap) and in `legit-hitflick-delta002` (a human doing deliberate flicks: 10 in 739 ticks, no block clicks).
+So a human who flick-places three blocks in a row can fail it: a known risk until bridging/clutch traces exist.
+
+**Not caught.** A Scaffold that keeps its rotation while on (no return) or turns over 2+ ticks. Keep-rotation while
+moving forward and sprinting is SprintA (OmniSprint); without sprint the server cannot tell it from walking backwards.
+
+## ScaffoldE: the same point of every new block (2026-12-08)
+
+Aim computed to the block hits a fixed point of it: the face centre, a corner, the nearest edge. Each click with a
+known look (ScaffoldB found a candidate ray through the hit cell) is compared with the previous one (same face, at
+most 20 ticks before, no sneak change): cast the previous click's look from this click's eye onto this face's plane.
+If it lands at least 3/16 block (plus slack and `margin`) from the centre of this click's 1/16 cell along a face axis,
+the aim had to move to hit this cell. Then: the same cell as the previous click is +1, another cell is `decay` (1.0).
+Threshold 4.5: five such clicks in a row. Where the old look still lands on the cell (standing still, towering
+straight down, bridging with a fixed look at the same step) nothing is judged, so the same cell then is no evidence.
+
+**Measured.** 20 clicks judged on real traces, 0 failures. A human landing on the same of about 256 cells after moving
+the aim has a chance of a few percent per click; five in a row is the confirmation.
+
+**Not caught.** Aim to the nearest edge point while moving along the edge (the cell changes along the edge), and
+computed aim with random offsets of 1/16 or more. Needs Scaffold traces to measure (B17).
 
 ## Traces needed (new jar)
 

@@ -40,5 +40,6 @@ legit-traces (hurtigst mulige manuelle tower, også med Jump Boost I) og Tower-c
 ## Scaffold i øvrigt
 
 ScaffoldA-C (`scaffold.md`) dømmer hvert blokklik geometrisk (side bag øjet, ingen stråle rammer, rækkevidde) og
-FastPlaceA-C klik-takten. En Scaffold med korrekte (silent) rotationer pr. klik passerer dem; der mangler
-Scaffold-traces for at måle rotationsmønstre, før et nyt check kan være strengt uden falske flag.
+FastPlaceA-C klik-takten. Fra 2026-12-08 dømmer ScaffoldD silent rotationer (sving til blokken kun i klik-tickets
+look og straks tilbage) og ScaffoldE beregnet sigte (samme 1/16-punkt på hver ny blok, også i et tower, hvor øjet
+står forskelligt i hop-buen). Begge gælder tower-klik. Der mangler stadig Scaffold/Tower-traces til at måle dem.

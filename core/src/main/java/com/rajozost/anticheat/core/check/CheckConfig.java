@@ -291,6 +291,10 @@ public final class CheckConfig {
     public static final CheckSettings HORSEJUMP_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 0.0D);
     /** AutoRespawnA: exact button delay; margin = ticks of slack below 20; the second early respawn is confirmed. */
     public static final CheckSettings AUTORESPAWN_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 0.0D);
+    /** ScaffoldD: +1 per snapped click, decay per click with a calm look; margin = degrees added to the snap. */
+    public static final CheckSettings SCAFFOLD_D_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 0.0D);
+    /** ScaffoldE: +1 per click on the same cell, decay per click that moved its aim to a new cell; margin = blocks. */
+    public static final CheckSettings SCAFFOLD_E_SETTINGS = new CheckSettings(true, true, 4.5D, 1.0D, 0.0D);
     /** TowerA: exact tick count, a failure weighs 2; the second fast level is confirmed. margin = ticks forgiven. */
     public static final CheckSettings TOWER_A_SETTINGS = new CheckSettings(true, true, 3.5D, 0.25D, 0.0D);
     /** TickBaseA: a failure weighs 1.4-2 (proof lead 100-250 ms); decay per tick; margin = ms added to the lead. */
@@ -495,6 +499,10 @@ public final class CheckConfig {
                 return FASTBOW_B_SETTINGS;
             case TOWER_A:
                 return TOWER_A_SETTINGS;
+            case SCAFFOLD_D:
+                return SCAFFOLD_D_SETTINGS;
+            case SCAFFOLD_E:
+                return SCAFFOLD_E_SETTINGS;
             case HORSEJUMP_A:
                 return HORSEJUMP_A_SETTINGS;
             case AUTORESPAWN_A:

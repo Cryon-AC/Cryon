@@ -150,6 +150,10 @@ public enum CheckType {
     SCAFFOLD_B("Scaffold", "B", "clicked a block point it was not looking at"),
     /** A block click whose hit point is beyond the block reach (4.5, 5.0 in creative). */
     SCAFFOLD_C("Scaffold", "C", "clicked a block out of reach"),
+    /** A block click inside a look held 1-3 ticks that the player turned into and straight back out of (silent). */
+    SCAFFOLD_D("Scaffold", "D", "turned to the block only for the click and straight back"),
+    /** Clicks on the same 1/16 point of each new block although the last look would land elsewhere (computed aim). */
+    SCAFFOLD_E("Scaffold", "E", "aimed at the same point of every new block"),
     /** A block click (open, use, place) or dig whose every line of sight from the eye crosses full blocks first. */
     INTERACT_A("Interact", "A", "used or dug a block through a wall"),
     /** A block click or dig whose every line of sight from the eye enters another player's box first. */

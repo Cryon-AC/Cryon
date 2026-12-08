@@ -71,6 +71,8 @@ public final class Punishments {
             case SCAFFOLD_A:
             case SCAFFOLD_B:
             case SCAFFOLD_C:
+            case SCAFFOLD_D:
+            case SCAFFOLD_E:
             case CLIENT_A:
             case CLIENT_B:
             case CLIENT_C:

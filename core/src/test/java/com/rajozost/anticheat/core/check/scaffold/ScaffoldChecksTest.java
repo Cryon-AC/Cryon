@@ -95,6 +95,8 @@ class ScaffoldChecksTest {
         }
         assertTrue(clicks > 700, "clicks " + clicks);
         assertEquals(clicks, checks.judged());
+        // The look jumps to a random one every 2 ticks (not human): only the geometric checks are asserted here.
+        violations.removeIf(v -> v.check == CheckType.SCAFFOLD_D || v.check == CheckType.SCAFFOLD_E);
         assertTrue(violations.isEmpty(), violations.toString());
     }
 
@@ -159,5 +161,112 @@ class ScaffoldChecksTest {
         player.clientBlockPlace(t, ConnectionEvents.PLACE_FACE_USE_ITEM);
         flying(0.0F, 0.0F);
         assertEquals(0, checks.judged());
+    }
+
+    // ---- ScaffoldD -------------------------------------------------------------------------------------------------
+
+    /** One silent click: the look snaps from (0, 10) to (180, 80), the floor behind is clicked, the look snaps back. */
+    private void silentClick() {
+        flying(180.0F, 80.0F);
+        clickFloor(180.0F, 80.0F);
+        flying(0.0F, 10.0F);
+        for (int k = 0; k < 5; k++) {
+            flying(0.0F, 10.0F);
+        }
+    }
+
+    @Test
+    void silentRotationClicksFail() {
+        for (int k = 0; k < 5; k++) {
+            flying(0.0F, 10.0F);
+        }
+        for (int i = 0; i < 4; i++) {
+            silentClick();
+        }
+        assertEquals(4, checks.failures(CheckType.SCAFFOLD_D));
+        assertTrue(checks.violations(CheckType.SCAFFOLD_D) > 0);
+        assertEquals(0, checks.failures(CheckType.SCAFFOLD_B));
+    }
+
+    @Test
+    void oneFlickClutchIsNotConfirmed() {
+        for (int k = 0; k < 5; k++) {
+            flying(0.0F, 10.0F);
+        }
+        silentClick();
+        assertEquals(1, checks.failures(CheckType.SCAFFOLD_D));
+        assertEquals(0, checks.violations(CheckType.SCAFFOLD_D));
+    }
+
+    @Test
+    void smoothTurnToTheBlockPasses() {
+        for (int i = 0; i < 4; i++) {
+            // Turn over 6 ticks to the block behind, click, keep looking, turn back slowly.
+            for (int k = 0; k <= 6; k++) {
+                flying(30.0F * k, 10.0F + 70.0F * k / 6.0F);
+            }
+            clickFloor(180.0F, 80.0F);
+            flying(180.0F, 80.0F);
+            for (int k = 6; k >= 0; k--) {
+                flying(30.0F * k, 10.0F + 70.0F * k / 6.0F);
+            }
+        }
+        flying(0.0F, 10.0F);
+        for (int k = 0; k < 5; k++) {
+            flying(0.0F, 10.0F);
+        }
+        assertEquals(4, checks.snapsJudged());
+        assertEquals(0, checks.failures(CheckType.SCAFFOLD_D));
+        assertTrue(violations.isEmpty(), violations.toString());
+    }
+
+    // ---- ScaffoldE -------------------------------------------------------------------------------------------------
+
+    /** Looks at (hx, 64, hz) on top of floor block (bx, 63, 0) from the current eye and clicks it. */
+    private void aimAndClick(int bx, double hx, double hz) {
+        double dx = hx - px;
+        double dy = 64.0 - (py + EYE);
+        double dz = hz - pz;
+        float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+        float pitch = (float) Math.toDegrees(-Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+        flying(yaw, pitch);
+        click(bx, 63, 0, 1, hx, 64.0, hz);
+        flying(yaw, pitch);
+    }
+
+    @Test
+    void sameCellOfEveryNewBlockFails() {
+        px = 0.3;
+        for (int i = 0; i < 8; i++) {
+            // Bridging along -x, clicking at uneven steps; the aim is always the centre cell (8, 8) of the next block.
+            int bx = -1 - i;
+            aimAndClick(bx, bx + 8.5 / 16.0, 8.5 / 16.0);
+            px -= 0.7 + 0.05 * (i % 3);
+        }
+        assertEquals(7, checks.failures(CheckType.SCAFFOLD_E));
+        assertTrue(checks.violations(CheckType.SCAFFOLD_E) > 0);
+        assertEquals(0, checks.failures(CheckType.SCAFFOLD_B));
+    }
+
+    @Test
+    void changingCellsPass() {
+        px = 0.3;
+        for (int i = 0; i < 8; i++) {
+            int bx = -1 - i;
+            aimAndClick(bx, bx + (2 + 3 * (i % 4)) / 16.0, (4 + 2 * (i % 5)) / 16.0);
+            px -= 0.7 + 0.05 * (i % 3);
+        }
+        assertTrue(checks.anchorsJudged() >= 2, "judged " + checks.anchorsJudged());
+        assertEquals(0, checks.failures(CheckType.SCAFFOLD_E));
+    }
+
+    @Test
+    void sameCellWithoutMovingIsNotJudged() {
+        for (int i = 0; i < 8; i++) {
+            // Standing still and clicking the same point: the old look still lands there.
+            aimAndClick(-1, -1 + 8.5 / 16.0, 8.5 / 16.0);
+        }
+        assertEquals(0, checks.anchorsJudged());
+        assertEquals(0, checks.failures(CheckType.SCAFFOLD_E));
     }
 }

@@ -1398,7 +1398,7 @@ public final class CheckMenu implements Listener {
                 + "væg-stød, med Blindness eller med 6 eller mindre i mad.");
         FAMILY_TEXT.put("Jump", "Hopper igen ved hver landing uden 1.8.9's hop-forsinkelse (NoJumpDelay).");
         FAMILY_TEXT.put("Step", "Går op eller ned ad blokke hurtigere end på jorden muligt.");
-        FAMILY_TEXT.put("Scaffold", "Klikker på blokke, den ikke kan se, ikke kigger på eller ikke kan nå.");
+        FAMILY_TEXT.put("Scaffold", "Klikker på blokke, den ikke kan se, ikke kigger på eller ikke kan nå, eller sigter på dem som en bot.");
         FAMILY_TEXT.put("Client", "Klientens brand, Forge-mods, plugin-kanaler og version. Klienten kan lyve om dem, så det er"
                 + " et indicium, ikke et bevis.");
         FAMILY_TEXT.put("Interact", "Åbner kister, bruger eller graver blokke gennem vægge, gennem spillere, uden for"
@@ -1512,6 +1512,8 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.SCAFFOLD_A, "Klikkede på en blokside, øjnene var bag ved.");
         CHECK_TEXT.put(CheckType.SCAFFOLD_B, "Klikkede på et punkt, den ikke kiggede på.");
         CHECK_TEXT.put(CheckType.SCAFFOLD_C, "Klikkede på en blok længere væk end 4,5 blokke.");
+        CHECK_TEXT.put(CheckType.SCAFFOLD_D, "Drejede over mod blokken kun til klikket og straks tilbage (silent rotations).");
+        CHECK_TEXT.put(CheckType.SCAFFOLD_E, "Ramte samme punkt på hver ny blok, selvom sigtet skulle flyttes (beregnet sigte).");
         CHECK_TEXT.put(CheckType.CLIENT_A, "Brandet (MC|Brand) indeholder et forbudt klientnavn.");
         CHECK_TEXT.put(CheckType.CLIENT_B, "Forge-modlisten har en forbudt mod.");
         CHECK_TEXT.put(CheckType.CLIENT_C, "Registrerede eller brugte en forbudt plugin-kanal.");

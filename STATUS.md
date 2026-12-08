@@ -79,6 +79,8 @@ legit-traces i corpus. *Mangler traces* = kun unit tests/simulator, eller cheat-
 | ScaffoldA | #72 | Merged | Ikke testet | Klik på en blokside, øjet er bag ved (eksakt geometri med cursor-punktet). Ingen traces har blokklik-data endnu. Ban-vl 0. |
 | ScaffoldB | #72 | Merged | Ikke testet | Klik på et punkt, ingen stråle langs tickets look rammer (samme model som Reach: forrige yaw/live pitch). Ban-vl 0. |
 | ScaffoldC | #72 | Merged | Ikke testet | Klik længere væk end 4,5 (creative 5,0). Ban-vl 0. |
+| ScaffoldD | (denne PR) | PR | Mangler traces | Silent rotations: fra rolig look et sving på 20°+ i ét tick til en look holdt 1-3 ticks omkring klikket og samme sving tilbage (inden for 35 %), så roligt igen. +1 pr. klik, tærskel 2,5. 0 fejl på 98 rigtige blokklik og på hele 445.000 ticks legit-spil (kun bevidste legit-flicks i `legit-hitflick-delta002` har mønstret, uden blokklik). Ingen Scaffold-trace. Alerts, ban-vl 0. |
+| ScaffoldE | (denne PR) | PR | Mangler traces | Beregnet sigte: samme 1/16-celle på samme side som forrige klik, selvom forrige look fra det nye øje lander 3/16+ væk (centrum, hjørne, kant). +1 pr. klik, -1 pr. flyttet celle, tærskel 4,5. 0 fejl (20 dømte klik). Ingen Scaffold-trace. Alerts, ban-vl 0. |
 | InteractA | (denne PR) | PR | Ikke testet | Kiste/knap/blok brugt eller gravet gennem en mur af hele blokke (ChestAura, GhostHand, freecam). Samme væg-model som WallA; kræver blokke, så kun live. Ban-vl 0. |
 | InteractB | (denne PR) | PR | Mangler traces | Blok brugt eller gravet gennem en anden spiller (samme dækning som WallB). 0 fejl i corpus (45 grav med spiller tæt på). Ban-vl 0. |
 | InteractC | (denne PR) | PR | Mangler traces | Gravning længere væk end 4,5 (Nuker, freecam). 0 fejl på 1.047 grav i corpus. Ban-vl 0. |
