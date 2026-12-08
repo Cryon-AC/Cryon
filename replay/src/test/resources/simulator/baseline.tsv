@@ -1,0 +1,144 @@
+# Replay simulator baseline: violations per check for every corpus trace and synthetic pattern
+# (CheckConfig.defaults + KnockbackDisplace; synthetic: only the families they model).
+# Written by SimulatorTest with -Dsimulator.update=true.
+# trace	label	check=violations ...
+legit-pvp-a-01.actrace	legit	-
+legit-pvp-b-01.actrace	legit	-
+reach-vape-3.25.actrace	cheat	AimI=1 HitboxB=2 ReachA=18 ReachB=12
+reach-drip-3.36.actrace	cheat	HitboxA=2 HitboxB=1 ReachA=21 ReachB=15
+reach-vape-4.0.actrace	cheat	ReachA=107 ReachB=96
+reach-drip-4.09.actrace	cheat	HitboxA=3 ReachA=24 ReachB=21
+killaura-vape-360.actrace	cheat	AutoClickerD=56 AutoClickerE=21 HitboxA=522 HitboxB=8 KillAuraI=10 ReachA=101 ReachB=245
+hitbox-vape-2x.actrace	cheat	HitboxA=247 HitboxB=1 ReachA=75 ReachB=159
+legit-highping-200ms-25min.actrace	legit	-
+timer-vape-2.0-to-slow.actrace	cheat	TimerA=452 TimerB=63
+timer-drip-5.0-to-slow-200ms.actrace	cheat	TimerA=2312 TimerB=47
+timer-drip-mixed-pulses.actrace	cheat	TimerA=479 TimerB=36
+timer-vape-slow-to-10.actrace	cheat	TimerA=1037 TimerB=154
+killaura-vape-wall.actrace	cheat	HitboxA=33 KillAuraI=5
+killaura-vape-2targets-angle90-360.actrace	cheat	AutoClickerA=11 HitboxA=250 KillAuraB=230 KillAuraI=5
+killaura-vape-2targets.actrace	cheat	AutoClickerA=14 HitboxA=94 KillAuraB=24
+killaura-vape-lowangle-180ms.actrace	cheat	AimF=1 HitboxA=257 HitboxB=3 KillAuraI=4
+killaura-vape-lowangle-16ms.actrace	cheat	HitboxA=125 HitboxB=20 KillAuraI=2
+legit-player-lag-340ms.actrace	legit	-
+legit-player-02.actrace	legit	-
+reach-vape-3.25-lag-180ms-short.actrace	cheat	HitboxA=3 ReachB=3
+backtrack-vape-latency100.actrace	cheat	AutoClickerE=4 BacktrackA=102 BacktrackB=53 BacktrackE=11 LagScoreA=17
+backtrack-drip-delay100.actrace	cheat	BacktrackA=8
+backtrack-drip-delay250.actrace	cheat	AimF=1
+lagrange-drip-delay300-crashed.actrace	cheat	BacktrackE=24 CriticalsD=2 FakeLagB=9 LagScoreA=8
+fakelag-vape-latency300.actrace	pending	CriticalsD=11
+fakelag-vape-dynamic300.actrace	cheat	AutoClickerE=3 BacktrackA=2 BacktrackE=11 CriticalsC=9 CriticalsD=22 FakeLagB=2 FakeLagC=32 LagScoreA=13
+fakelag-drip-static200.actrace	pending	-
+fakelag-drip-static200-legit-flush.actrace	cheat	CriticalsC=4 CriticalsD=6
+timer-drip-5.0-steps-200ms.actrace	cheat	TimerA=4713 TimerB=194
+legit-player-lag75-190ms.actrace	legit	-
+legit-player-lag75-drop3.actrace	legit	-
+legit-player-lag150-330ms.actrace	legit	-
+reach-vape-3.25-lag75.actrace	cheat	AimI=1 AutoClickerA=3 HitboxB=4 ReachA=28 ReachB=24
+hitbox-vape-lag75.actrace	cheat	AimF=1 HitboxA=173 KillAuraI=3 ReachA=103 ReachB=161
+timer-vape-1.01-200ms.actrace	cheat	TimerA=11
+killaura-aimassist-lag75.actrace	cheat	AutoClickerD=24 HitboxA=24 KillAuraI=8
+backtrack-vape-latency0-100.actrace	cheat	BacktrackA=1
+lagrange-drip-delay302.actrace	cheat	BacktrackA=3 BacktrackE=5 CriticalsC=8 FakeLagA=5 FakeLagB=2 LagScoreA=7
+legit-drop4-alfa.actrace	legit	-
+legit-lag75-alfa-02.actrace	legit	-
+legit-lag75-delta002-02.actrace	legit	-
+legit-drop4-delta002.actrace	legit	-
+aimassist-vape-adaptive-closest.actrace	pending	AimF=1 KillAuraI=1
+killaura-vape-angle25-aimassist.actrace	cheat	AimF=1 AutoClickerD=49 HitboxA=4 KillAuraI=1
+backtrack-drip-delay100-alfa-03.actrace	cheat	BacktrackA=39 VelocityA=1 VelocityB=7 VelocityC=9
+backtrack-drip-delay100-newkb-alfa-04.actrace	cheat	BacktrackA=27 KillAuraI=1
+backtrack-peterpleb-delay100-range2.01-3.25.actrace	cheat	BacktrackC=7 RefillB=2
+blink-vape-outgoing-alfa.actrace	cheat	BlinkB=8 BlinkF=3 FakeLagB=1 FakeLagC=5 LagScoreA=7
+blink-vape-bidirectional-alfa.actrace	cheat	BlinkB=9 BlinkF=1 FakeLagC=9 LagScoreA=7
+lagrange-drip-delay100-alfa.actrace	cheat	AimF=1 AutoClickerD=54 FakeLagB=23 VelocityB=3 VelocityC=5
+keepsprint-slinky-trace1.actrace	cheat	KeepSprintA=101
+keepsprint-slinky-trace2.actrace	cheat	KeepSprintA=68
+keepsprint-slinky-trace3.actrace	cheat	KeepSprintA=20
+keepsprint-slinky-trace4.actrace	pending	-
+keepsprint-slinky-trace5.actrace	cheat	KeepSprintB=5
+keepsprint-slinky-trace6.actrace	legit	-
+knockbackdelay-slinky-200ms.actrace	cheat	KnockbackDelayA=22 KnockbackDelayB=21 VelocityC=2
+knockbackdelay-slinky-500ms.actrace	cheat	KnockbackDelayA=23 KnockbackDelayB=22 VelocityB=5 VelocityC=3 VelocityF=1
+knockbackdelay-slinky-25ms.actrace	cheat	KnockbackDelayA=38 KnockbackDelayB=59 VelocityB=7 VelocityC=6 VelocityF=2
+noslow-bow-switch-legit.actrace	legit	-
+hitflick-vape-angle90.actrace	cheat	KnockbackDisplaceB=34 KnockbackDisplaceC=29
+hitflick-vape-angle90-delay200.actrace	cheat	KnockbackDisplaceB=37 KnockbackDisplaceC=36
+hitflick-vape-angle90-blink.actrace	cheat	BlinkD=5 KnockbackDisplaceB=51 KnockbackDisplaceC=16
+hitflick-vape-angle180.actrace	cheat	KnockbackDisplaceB=29 KnockbackDisplaceC=25
+knockbackdelay-vape-200-250.actrace	cheat	KnockbackDelayA=17 KnockbackDelayB=15 VelocityB=6 VelocityC=4
+knockbackdelay-vape-25-75.actrace	cheat	KnockbackDelayA=28 KnockbackDelayB=27 VelocityB=13 VelocityC=1 VelocityF=10
+knockbackdelay-vape-0-50.actrace	cheat	KnockbackDelayA=21 KnockbackDelayB=26 VelocityC=1
+fastbreak-fastmine-2.0-0ms.actrace	cheat	FastBreakA=35
+fastbreak-fastmine-1.2-250ms.actrace	cheat	FastBreakA=18
+fastbreak-fastmine-1.0-0ms.actrace	cheat	FastBreakA=26
+fastbreak-fastmine-1.0-150ms.actrace	cheat	FastBreakA=24
+fastbreak-legit-eff5.actrace	legit	-
+fastbreak-legit-jump.actrace	legit	-
+fastbreak-legit-slotswitch.actrace	legit	-
+fastbreak-fastmine-1.5-100ms-eff5.actrace	cheat	FastBreakA=75
+fastbreak-legit-tools.actrace	legit	-
+fastbreak-legit-haste.actrace	legit	-
+fastbreak-legit-clumsy.actrace	legit	-
+keepsprint-vape-retain1.0.actrace	cheat	KeepSprintA=26
+keepsprint-vape-retain0.8.actrace	cheat	KeepSprintA=42 NoSlowA=2 WTapA=20
+keepsprint-vape-retain0.7.actrace	cheat	AimI=1 KeepSprintA=70 WTapA=13
+keepsprint-vape-retain0.65.actrace	cheat	KeepSprintA=45 NoSlowA=20 WTapA=2
+keepsprint-vape-retain0.6.actrace	pending	NoSlowA=1 WTapA=15
+keepsprint-vape-retain1.0-resetoff.actrace	cheat	KeepSprintA=31
+keepsprint-vape-retain0.7-resetoff.actrace	cheat	KeepSprintA=73 KillAuraI=1
+keepsprint-vape-retain0.65-live2.actrace	cheat	AimF=1 KeepSprintA=20 WTapA=19
+keepsprint-vape-retain0.65-resetoff.actrace	cheat	KeepSprintA=76
+hitbox-vape-0.07.actrace	cheat	HitboxA=1 HitboxB=34
+wallb-killaura-through-player.actrace	cheat	AutoClickerD=4 WallB=166
+legit-hitflick-delta002.actrace	legit	-
+blink-slinky-in-0.5s.actrace	pending	-
+blink-slinky-in-2.0s.actrace	cheat	-
+blink-slinky-both-2.95s.actrace	cheat	BlinkC=4 BlinkF=6 LagScoreA=3
+blink-slinky-out-1.95s.actrace	cheat	BlinkA=1 BlinkC=6 BlinkF=12 LagScoreA=6
+blink-slinky-out-0.5s.actrace	cheat	BlinkD=24
+blink-slinky-out-0.25s-disable-attack.actrace	cheat	BlinkD=4 VelocityC=2
+blink-slinky-both-0.5s.actrace	cheat	BlinkD=6
+autoclicker-drip-009.actrace	cheat	AutoClickerD=60 AutoClickerE=63
+autoclicker-vape-normal-001.actrace	cheat	AutoClickerD=25 AutoClickerE=21
+autoclicker-drip-005.actrace	cheat	AutoClickerD=38 AutoClickerE=17
+legit-charli-walking-downlink-holds.actrace	legit	-
+legit-alfa-standing-downlink-lag.actrace	legit	-
+legit-alfa-after-autoclicker-off.actrace	legit	-
+legit-jumpspam-ceiling-01.actrace	legit	-
+nojumpdelay-ceiling-01.actrace	cheat	-
+legit-alfa-wall-corner-04.actrace	legit	-
+legit-eat-jump-drop-alfa-01.actrace	legit	-
+legit-eat-jump-drop-alfa-02.actrace	legit	-
+blink-eat-alfa-03.actrace	cheat	BlinkE=3 BlinkF=13 LagScoreA=5
+killaura-snap-alfa-01.actrace	cheat	AimE=1 AimI=4 AutoClickerD=3 KillAuraF=3 KillAuraI=7
+legit-water-fall-alfa-01.actrace	legit	-
+velocity-drip-legit-alfa.actrace	cheat	AimF=2 VelocityB=1 VelocityC=1 VelocityE=21
+velocity-drip-h0-alfa.actrace	cheat	AimF=1 VelocityA=1 VelocityB=166 VelocityC=1 VelocityF=162
+velocity-drip-h0-delay3-alfa.actrace	cheat	AimF=1 VelocityB=10 VelocityC=82 VelocityF=2
+velocity-vape-kite-charli.actrace	cheat	VelocityA=8 VelocityB=88 VelocityC=14 VelocityF=85
+velocity-vape-h0-ticks3-charli.actrace	cheat	VelocityC=8
+legit-sneak-ceiling-01.actrace	legit	-
+legit-sneak-ceiling-02.actrace	legit	-
+sim-legit-combat-40ms	legit	-
+sim-legit-combat-150ms-jitter	legit	-
+sim-legit-combat-300ms	legit	-
+sim-reach-3.4	cheat	ReachA=168 ReachB=143
+sim-reach-4.0-120ms	cheat	ReachA=118 ReachB=118
+sim-legit-net-clean	legit	-
+sim-legit-net-loss	legit	-
+sim-legit-net-wifi-bursts	legit	-
+sim-legit-net-freeze	legit	-
+sim-legit-net-300ms-loss	legit	BacktrackE=5
+sim-constant-delay-200	pending	-
+sim-backtrack-150	cheat	BacktrackD=2 BacktrackE=151 LagScoreA=6
+sim-backtrack-on-hit-300	cheat	BacktrackA=9 BacktrackB=7 BacktrackE=185 LagScoreA=11
+sim-fakelag-300	cheat	BacktrackE=176 BlinkD=184 FakeLagA=194 LagScoreA=13
+sim-blink-600	cheat	-
+sim-blink-1000	cheat	BlinkA=1 BlinkC=26 BlinkF=27 LagScoreA=14
+sim-blink-2000	cheat	BacktrackE=74 BlinkA=1 BlinkC=26 BlinkE=28 LagScoreA=15
+sim-timer-1.03	cheat	TimerA=69
+sim-timer-1.1	cheat	TimerA=236
+sim-timer-0.8	cheat	TimerB=435
+sim-autoclicker-20cps	cheat	AutoClickerD=108 AutoClickerE=78

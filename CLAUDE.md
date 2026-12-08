@@ -14,7 +14,10 @@ samt Anti-ESP.
   `AntiCheat189-Proxy-0.1.0-build<run>-<sha7>.jar`; lokalt `0.1.0-SNAPSHOT`).
   Versionen ses i startup-loggen (`Build: ...`), `/ac version` og menuen. Installationsvejledninger nævner den
   præcise fil.
-- Tests: JUnit 5. `CorpusTest` afspiller alle rigtige traces ved hvert build.
+- Tests: JUnit 5. `CorpusTest` afspiller alle rigtige traces ved hvert build. `SimulatorTest` (replay-simulator,
+  `docs/SIMULATOR.md`) afspiller corpus + syntetiske legit/cheat-mønstre og fejler ved nye falske flag eller tabte
+  detektioner mod `replay/src/test/resources/simulator/baseline.tsv`. Ændrer et check bevidst sine flag, eller kommer
+  en ny trace i corpus: `./gradlew :replay:test --tests '*SimulatorTest*' -Dsimulator.update=true` og commit baselinen.
 
 ## Mappestruktur
 | Modul | Indhold |

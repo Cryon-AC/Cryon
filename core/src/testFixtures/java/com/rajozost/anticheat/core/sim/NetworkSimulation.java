@@ -110,6 +110,8 @@ public final class NetworkSimulation {
         public double strafeSpeed = 0.28;
         /** movingTarget: the target turns around this far from the centre line. */
         public double strafeHalfWidth = 2.0;
+        /** Client game speed (Timer): ticks run every {@code 50 / timerSpeed} ms. 1.0 is vanilla. */
+        public double timerSpeed = 1.0D;
     }
 
     private static final int SELF = 1;
@@ -295,7 +297,8 @@ public final class NetworkSimulation {
         short txId = -1;
         long keepAliveId = 1;
         double frameAt = 0;
-        long tickBase = 0;
+        double tickMs = 50.0D / cfg.timerSpeed;
+        double tickBase = 0;
         for (long t = 0; t < cfg.durationMs; t++) {
             long nanos = cfg.offsetNanos + t * MS + 1;
             // Server writes.
@@ -388,13 +391,13 @@ public final class NetworkSimulation {
                         increments = 3;
                     }
                 }
-                long due = (t - tickBase) / 50;
+                long due = (long) ((t - tickBase) / tickMs);
                 if (due > 10) {
-                    tickBase = t - 10 * 50;
+                    tickBase = t - 10 * tickMs;
                     due = 10;
                 }
                 for (long k = 0; k < due; k++) {
-                    tickBase += 50;
+                    tickBase += tickMs;
                     // Nobody fights at a few frames a second: a tabbed-out player only takes hits.
                     boolean inReach = true;
                     if (cfg.movingTarget) {
