@@ -768,6 +768,8 @@ class CorpusTest {
         if (label.equals("legit")) {
             // Legit aim error spread over 20 hits is at least 1.45 degrees (limit 1.0).
             assertEquals(0, killAura.failures(CheckType.AIM_I), "AimI failed a legit trace");
+            // Legit lead of lags 0-1 over 3-5 is at most 0.27 (limit 0.30).
+            assertEquals(0, killAura.failures(CheckType.AIM_J), "AimJ failed a legit trace");
         }
         if (!expected.contains("KillAuraF")) {
             // Human aim (every trace without a rotating aura) never snaps onto a player's centre in one tick.

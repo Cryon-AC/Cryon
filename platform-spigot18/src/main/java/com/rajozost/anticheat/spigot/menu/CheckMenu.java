@@ -1596,6 +1596,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.AIM_F, "Sigtet gled ind på målet og gik næsten aldrig igennem det (højst 1 af 30); mennesker skyder over (AimAssist).");
         CHECK_TEXT.put(CheckType.AIM_H, "5 drej i træk var samme andel af vinklen tilbage til målet (smoothing), også mod et mål i bevægelse.");
         CHECK_TEXT.put(CheckType.AIM_I, "Ramte samme punkt på målet ved 20 slag i træk, mens målet flyttede sig rundt om spilleren.");
+        CHECK_TEXT.put(CheckType.AIM_J, "Sigtet fulgte målets bevægelser uden menneskelig reaktionstid (0-1 tick i stedet for 2-6) over 20 sekunders kamp (AimAssist).");
         CHECK_TEXT.put(CheckType.KILLAURA_N, "Drejede glat (fast andel af vinklen) over på et nyt mål og skiftede så til det (smooth switch-aura).");
         CHECK_TEXT.put(CheckType.AIM_G, "Musens sensitivity i kamp var en anden end uden for kamp (AimAssist med egen GCD).");
         CHECK_TEXT.put(CheckType.BADPACKETS_I, "Slap et item (C07), den ikke brugte (falsk unblock, NoSlow-spam).");

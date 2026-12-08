@@ -332,6 +332,18 @@ checks:
     mitigate: true
     ban-vl: 0
     ban-weight: 0
+  # AimJ: reaction time. Over 400 combat ticks the yaw's correlation with the attacked player's own movement 0-1
+  # ticks earlier beats its correlation 3-5 ticks earlier by more than 0.30 minus `margin` (aim assist that turns on
+  # the rendered position at once; a hand needs 2-6 ticks). Legit at most 0.27, Vape AimAssist 0.38.
+  AimJ:  # aim reacted to the target's moves without a human reaction time (aim assist)
+    enabled: true
+    alerts: true
+    threshold: 3.5
+    decay: 0.02
+    margin: 0.0
+    mitigate: true
+    ban-vl: 0
+    ban-weight: 0
   # Wall checks (see docs/checks/wall.md) judge every attack they can.
   WallA:  # attack through a solid wall: every line of sight to the target crosses full blocks (glass and leaves too)
     enabled: true

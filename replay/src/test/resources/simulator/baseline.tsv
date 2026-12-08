@@ -45,7 +45,7 @@ legit-drop4-alfa.actrace	legit	-
 legit-lag75-alfa-02.actrace	legit	-
 legit-lag75-delta002-02.actrace	legit	-
 legit-drop4-delta002.actrace	legit	-
-aimassist-vape-adaptive-closest.actrace	pending	AimF=1 KillAuraI=1
+aimassist-vape-adaptive-closest.actrace	pending	AimF=1 AimJ=1 KillAuraI=1
 killaura-vape-angle25-aimassist.actrace	cheat	AimF=1 AutoClickerD=49 HitboxA=4 KillAuraI=1
 backtrack-drip-delay100-alfa-03.actrace	cheat	BacktrackA=39 VelocityA=1 VelocityB=7 VelocityC=9
 backtrack-drip-delay100-newkb-alfa-04.actrace	cheat	BacktrackA=27 KillAuraI=1

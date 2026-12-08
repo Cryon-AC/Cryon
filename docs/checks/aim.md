@@ -1,4 +1,4 @@
-# AimA-AimI (aim heuristics and AimAssist)
+# AimA-AimJ (aim heuristics and AimAssist)
 
 Heuristics on combat rotations of the kind other anticheats run in their "aim" checks (Vulcan, Karhu, Grim's aim
 processor; ideas only, our own code). A rotation is judged while the player attacked within the last 20 ticks; ticks
@@ -166,3 +166,57 @@ point.
 ping jitter and interpolation (ReachA judges every transaction branch with the client's 3-step interpolation, slack
 1E-6), velocity after a hit with jump reset told apart (VelocityA-F, jump reset modules VelocityE), and hitbox
 expansion accumulated over hits (HitboxB with ReachA's 2-in-100 buffer).
+
+## AimJ: reaction time to the target's own moves (2026-12-08)
+
+A statistical model over long windows instead of a fixed pattern. Code: `ReactionCheck`; unit tests
+`AimReactionTest`; research harness `AimReactionStatsTest` (`-Daimreaction=<dirs>`).
+
+**Idea.** A hand reacts to what it sees with the eye's and arm's delay; an aim assist reads the rendered target
+every frame and turns at once. Each combat tick (an attack within 20 ticks, the last attacked player 1-6 blocks
+away, tracked exactly) pairs the yaw turn with the angle the target itself moved, seen from the player's previous
+position (the player's own walking is left out, since a hand can anticipate its own keys). Over 400 such ticks
+(about 20 s of fighting) the correlation between the turn and the target's motion k ticks earlier is measured for
+k = 0-6. Humans: correlation spread over lags 2-6, peaking at 3-5. Vape AimAssist: sharp peak at lag 1, gone by 3.
+
+**Rule.** lead = max(corr lag 0, lag 1) - max(corr lag 3, 4, 5). Fails when lead > **0.30 minus `margin`**. Windows
+where lags 0-1 correlate under 0.3 (no tracking at all) are not judged. A server rotation, riding, spectator, an
+untracked target or a target change breaks the run of consecutive ticks (the window keeps its sums). Buffer as
+AimA-E (threshold 3.5): the second failed window confirms. Alerts only, ban-vl 0. Cost per tick: two `atan2` and 21
+multiply-adds, no allocation.
+
+**Measured (2026-12-08, corpus + 172 project traces):**
+
+| Trace | Largest lead | AimJ |
+|---|---|---|
+| Every `legit-*` trace (alfa, delta002, Charli, Bravo1, ping 15-340 ms, loss, bad wifi) | 0.19 in the check's windows, 0.27 in sliding windows (`legit-player-lag75-190ms`) | 0 failures |
+| All other cheat traces (reach, backtrack, fakelag, velocity, keepsprint with Vape/Drip/Slinky) | 0.20 | 0 |
+| `aimassist-vape-adaptive-closest` | 0.38 | 1 failure (not confirmed: the trace holds only 2 judged windows) |
+| Vape KillAura traces | not judged (the aura turns without tracking the target's moves) | 0 |
+
+Only 53 windows in all traces were judged (a window needs 400 ticks of fighting one player at 1-6 blocks), so the
+limit rests on few legit windows; `CorpusTest` asserts 0 AimJ failures on every legit trace. Simulated
+(`AimReactionTest`): an assist that closes 80 % of the angle to the last rendered position each tick fails and is
+confirmed; hands reacting after 3-5 ticks with 1 degree of jitter pass.
+
+**Not caught:** an assist that waits one extra tick before turning (peak at lag 2 sits inside the human band), and
+auras that do not track the target's movement at all (KillAuraF/HitboxA and AimI cover those). Known risk: a
+player who predicts a target's strafe perfectly; the closest legit window is 0.27.
+
+**Generic distribution statistics measured first and not built.** On combat yaw turns over 200-tick windows (422
+legit windows, 19 legit traces; aim cheats: Vape KillAura/AimAssist, alfa's aura, Slinky through walls):
+
+| Statistic | Legit range (min-max) | Aim cheats (median per trace) |
+|---|---|---|
+| Excess kurtosis | 0.7-89 | 2.9-68 |
+| Entropy (bins of 1/8 SD) | 0.8-4.8 bit | 1.7-4.2 |
+| Normalized jerk (SD of 2nd diff / SD) | 0.42-2.30 | 0.44-2.14 |
+| Lag-1 autocorrelation | 0.02-0.90 | 0.20-0.90 |
+| Share of zero turns | 0.005-0.84 | 0.08-0.62 |
+| Pitch/yaw SD ratio | 0.03-3.07 | 0.23-2.91 |
+
+Every cheat sits inside the legit range on each statistic. A Mahalanobis distance over ten of them together
+(leave-one-trace-out on legit) gives legit windows up to 12.2 and the cheat traces a largest window of 4.2-12.5: no separation either. The spread
+between players, sensitivities and pings is larger than the difference an aim cheat makes, so a model of the
+rotation distribution alone cannot judge without a per-player baseline. Only measures tied to the target's motion
+(AimI's error spread, AimJ's reaction time) separate.

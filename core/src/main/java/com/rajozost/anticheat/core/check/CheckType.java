@@ -364,6 +364,8 @@ public enum CheckType {
     AIM_H("Aim", "H", "aim turned a fixed share of the angle left to the target (smoothing)"),
     /** Aim spread: the aim error on 20 hits barely moved while the direction to the target spread 10+ degrees. */
     AIM_I("Aim", "I", "hit the same spot of a moving target every time (aim error spread under 1 degree)"),
+    /** Reaction time: over 400 combat ticks the yaw follows the target's own motion at 0-1 ticks, not 3-5 (aim assist). */
+    AIM_J("Aim", "J", "aim reacted to the target's moves without a human reaction time (aim assist)"),
     PACKETORDER_A("PacketOrder", "A", "clicked an entity and a block, or two different things, in one tick"),
     PACKETORDER_B("PacketOrder", "B", "dug a block without swinging its arm in that tick"),
     /** A C08 block/use click while a sword block or bow draw from an earlier tick surely still goes on (AutoBlock). */

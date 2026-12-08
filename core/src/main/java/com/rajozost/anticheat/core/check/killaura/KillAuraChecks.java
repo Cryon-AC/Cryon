@@ -93,6 +93,7 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     private final OvershootCheck overshoot = new OvershootCheck();
     private final SilentAimCheck silent = new SilentAimCheck();
     private final AimSpreadCheck spread = new AimSpreadCheck();
+    private final ReactionCheck reaction = new ReactionCheck();
     private final SwitchAimCheck switchAim = new SwitchAimCheck();
     private final CameraWatch camera;
 
@@ -320,6 +321,8 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         overshoot.onTick(player, cfg.get(CheckType.AIM_F), count > 0, unknown, forced, sink);
         silent.onTick(player, cfg, count > 0 ? targets[0] : -1, unknown, forced, sink);
         spread.onTick(player, cfg.get(CheckType.AIM_I), count > 0 ? targets[0] : -1, unknown, forced, sink);
+        reaction.onTick(player, cfg.get(CheckType.AIM_J), count > 0 ? targets[0] : -1, unknown || spectator, forced,
+                sink);
         switchAim.onTick(player, cfg.get(CheckType.KILLAURA_N), count > 0 ? targets[0] : -1, unknown, forced,
                 rotation.step(), sink);
         count = 0;
@@ -454,6 +457,8 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
                 return switchAim.check();
             case AIM_I:
                 return spread.check();
+            case AIM_J:
+                return reaction.check();
             case AIM_A:
             case AIM_B:
             case AIM_C:
@@ -524,6 +529,8 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
                 return switchAim.judged();
             case AIM_I:
                 return spread.judged();
+            case AIM_J:
+                return reaction.judged();
             case AIM_A:
             case AIM_B:
             case AIM_C:
@@ -539,6 +546,11 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
             default:
                 throw new IllegalArgumentException(type.id() + " is not judged by KillAuraChecks");
         }
+    }
+
+    /** AimJ: the largest lead of lags 0-1 over 3-5 in any judged window (research), or -Infinity. */
+    public double reactionLead() {
+        return reaction.maxLead();
     }
 
     /** The estimated mouse step in degrees, or 0 while unknown. */
