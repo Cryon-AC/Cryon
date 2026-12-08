@@ -21,6 +21,15 @@ public final class SelfState {
     private double y;
     private double z;
     private boolean positionExact;
+    /**
+     * The client's {@code lastReportedPosX/Y/Z}: the last position a tick sent. A teleport answer is sent from the
+     * packet handler and leaves it alone, so after one an omitted position is within the radius of this, not of the
+     * teleport target.
+     */
+    private boolean hasOmitReference;
+    private double omitX;
+    private double omitY;
+    private double omitZ;
     private float yaw;
     private float pitch;
     private boolean hasLook;
@@ -38,7 +47,19 @@ public final class SelfState {
     /** Applies a flying packet and advances the tick counter. */
     public void onFlying(long nanos, boolean hasPos, double x, double y, double z,
                          boolean look, float yaw, float pitch, boolean onGround) {
+        onFlying(nanos, hasPos, x, y, z, look, yaw, pitch, onGround, false);
+    }
+
+    /** As above; {@code teleportAnswer} marks the C06 that answers a teleport (it does not move the omission reference). */
+    public void onFlying(long nanos, boolean hasPos, double x, double y, double z,
+                         boolean look, float yaw, float pitch, boolean onGround, boolean teleportAnswer) {
         tick++;
+        if (hasPos && !teleportAnswer) {
+            hasOmitReference = true;
+            omitX = x;
+            omitY = y;
+            omitZ = z;
+        }
         if (hasPos) {
             this.x = x;
             this.y = y;
@@ -77,6 +98,10 @@ public final class SelfState {
         this.z = z;
         this.hasPosition = true;
         this.positionExact = false;
+        this.hasOmitReference = true;
+        this.omitX = x;
+        this.omitY = y;
+        this.omitZ = z;
         this.yaw = yaw;
         this.pitch = pitch;
         this.tickYaw = yaw;
@@ -103,6 +128,7 @@ public final class SelfState {
 
     public void reset() {
         hasPosition = false;
+        hasOmitReference = false;
         hasLook = false;
         sneaking = false;
         sprinting = false;
@@ -132,6 +158,23 @@ public final class SelfState {
 
     public double z() {
         return z;
+    }
+
+    /**
+     * Centre of the positions the client can be at: the last sent position, or when the last flying packet omitted
+     * it, the client's last reported one (within {@link #OMITTED_POSITION_RADIUS} of it, a ball). Differs from
+     * {@link #x()} only after a teleport answer.
+     */
+    public double baseX() {
+        return positionExact || !hasOmitReference ? x : omitX;
+    }
+
+    public double baseY() {
+        return positionExact || !hasOmitReference ? y : omitY;
+    }
+
+    public double baseZ() {
+        return positionExact || !hasOmitReference ? z : omitZ;
     }
 
     /** False when the last flying packet omitted the position; see {@link #OMITTED_POSITION_RADIUS}. */

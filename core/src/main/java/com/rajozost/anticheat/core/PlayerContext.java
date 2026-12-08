@@ -786,7 +786,7 @@ public final class PlayerContext implements ConnectionEvents {
             entities.tick(latency.ackedSequence());
         }
         // A teleport answer is sent from the packet handler, not from a tick, so it does not end a tick.
-        self.onFlying(nanos, hasPos, x, y, z, hasLook, yaw, pitch, onGround);
+        self.onFlying(nanos, hasPos, x, y, z, hasLook, yaw, pitch, onGround, teleportAnswer);
         swingArmed = false;
         if (!teleportAnswer) {
             swungInTick = swungThisTick;
@@ -1460,7 +1460,7 @@ public final class PlayerContext implements ConnectionEvents {
             } else if (cameraAwayThisTick) {
                 r.status = AttackResult.Status.CAMERA;
             } else {
-                geometry.evaluate(self.x(), self.y(), self.z(), self.positionExact(),
+                geometry.evaluate(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(),
                         self.sneaking(), self.sneakChangedWithin(1),
                         self.yaw(), self.pitch(), curYaw, curPitch, self.tickYaw(), self.tickPitch(), target, reachLimit, r);
                 r.targetId = pendingTargets[i];
@@ -1557,7 +1557,8 @@ public final class PlayerContext implements ConnectionEvents {
         }
         double limit = gameMode.possibly(GameModeTracker.CREATIVE)
                 ? AttackResult.CREATIVE_REACH : AttackResult.SURVIVAL_REACH;
-        return geometry.minPointDistance(self.x(), self.y(), self.z(), self.positionExact(), target) - limit;
+        return geometry.minPointDistance(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(), target)
+                - limit;
     }
 
     // ---- server-set rotations ----------------------------------------------------------------------------------

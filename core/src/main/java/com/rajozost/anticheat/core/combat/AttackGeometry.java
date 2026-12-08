@@ -26,8 +26,9 @@ import com.rajozost.anticheat.geometry.Vec3;
  *       collision border (0.1).</li>
  * </ul>
  * Distances are measured exactly like the client: from the eye to where the ray enters the expanded box, 0 if the eye
- * is inside. Position uncertainty and trig/float error are covered by expanding the box further, which can only
- * shorten distances (favourable to the player).
+ * is inside. Trig/float error is covered by expanding the box further, and an omitted position by growing it by a
+ * ball of {@link SelfState#OMITTED_POSITION_RADIUS} (every eye within that distance), which can only shorten distances
+ * (favourable to the player).
  */
 public final class AttackGeometry {
 
@@ -59,6 +60,7 @@ public final class AttackGeometry {
     private final Aabb tight = new Aabb();
     private final Aabb scratch = new Aabb();
     private final Aabb grown = new Aabb();
+    private final Aabb rounded = new Aabb();
     private final Vec3 look = new Vec3();
     private final float[] yaws = new float[3];
     private final double[] lookX = new double[16];
@@ -117,8 +119,10 @@ public final class AttackGeometry {
         out.tickYaw = tickYaw;
         out.tickPitch = tickPitch;
 
+        // An omitted position puts the eye anywhere within the radius of the reported one: a ball, so the rays are
+        // tested against the box grown by that ball (Intersections.rayEntryDistanceRounded), not by a cube.
         double positionSlack = positionExact ? 0.0D : SelfState.OMITTED_POSITION_RADIUS;
-        double expansion = Aabb.COLLISION_BORDER + positionSlack + reachSlack;
+        double expansion = Aabb.COLLISION_BORDER + reachSlack;
 
         int eyeCount;
         if (sneakUncertain) {
@@ -158,7 +162,8 @@ public final class AttackGeometry {
                     double lx = lookX[l];
                     double ly = lookY[l];
                     double lz = lookZ[l];
-                    double d = Intersections.rayEntryDistance(ex, ey, ez, lx, ly, lz, box);
+                    double d = Intersections.rayEntryDistanceRounded(ex, ey, ez, lx, ly, lz, box, positionSlack,
+                            rounded);
                     out.combinations++;
                     if (d < out.minRayDistance) {
                         out.minRayDistance = d;
@@ -169,8 +174,8 @@ public final class AttackGeometry {
                     if (d <= reachLimit) {
                         bestReachExpansion = 0.0D;
                     } else if (bestReachExpansion != 0.0D) {
-                        double need = Intersections.requiredExpansionWithin(ex, ey, ez, lx, ly, lz,
-                                box, reachLimit, MAX_EXPANSION, EXPANSION_PRECISION, scratch);
+                        double need = Intersections.requiredExpansionRounded(ex, ey, ez, lx, ly, lz,
+                                box, positionSlack, reachLimit, MAX_EXPANSION, EXPANSION_PRECISION, scratch, rounded);
                         if (need < bestReachExpansion) {
                             bestReachExpansion = need;
                         }
@@ -179,8 +184,9 @@ public final class AttackGeometry {
                         if (bestExpansion == 0.0D) {
                             continue;
                         }
-                        double need = Intersections.requiredExpansion(ex, ey, ez, lx, ly, lz,
-                                box, MAX_EXPANSION, EXPANSION_PRECISION, scratch);
+                        double need = Intersections.requiredExpansionRounded(ex, ey, ez, lx, ly, lz,
+                                box, positionSlack, Double.MAX_VALUE, MAX_EXPANSION, EXPANSION_PRECISION, scratch,
+                                rounded);
                         if (need < bestExpansion) {
                             bestExpansion = need;
                         }

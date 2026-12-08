@@ -93,6 +93,32 @@ variant alone also gives 0 legit failures (max 2.9975). Cheat traces gain failur
   the client's ticks; BacktrackE on a floor above 80 ms judges only with a known calm jitter and a window of at least
   half the floor (see backtrack-fakelag.md).
 
+## Uncertainty per hit (2026-12-08)
+
+Every hit is already judged on its own possible distance with margin 0: the target from the transaction-bracketed
+branches (no ping or jitter allowance anywhere), the eye from the last sent position. Measured over all 175 project
+traces (24,558 judged attacks), only two things still widen a hit:
+
+- **Branches** (8% of attacks have more than one, 4.6% differ by more than 0.01 blocks, up to 1.5 blocks under lag
+  and packet loss): an entity update written after transaction `A` may already be applied while the client has not
+  answered `A+1`. Tried: never apply such an update early (the narrowest model jitter could ever justify). Cheats
+  gain almost nothing (Vape Reach 4.0 ReachA 107 -> 109, KillAura 360 HitboxA 522 -> 524), and two legit lag traces
+  fail (`legit-player-lag-340ms` 4 ReachA, `legit-player-lag75-drop3` ray up to 3.248): a client really does show
+  an update before the transaction after it under lag and loss (TCP delivers the burst, the transaction's segment
+  comes later). So the branches stay; narrowing them by ping or jitter would flag legit players and catch nothing.
+- **Omitted position** (15% of attacks): the client skips its position when it moved at most 0.03 from the last
+  one it sent (`d^2 <= 9.0E-4`), so the eye is anywhere in a **ball** of radius 0.03. The box used to be grown by 0.03
+  on every axis, a cube that also admits eyes up to 0.052 away at its edges and corners. Now the ray is tested
+  against the box grown by the ball (`Intersections.rayEntryDistanceRounded`: the three one-axis growths, 12 edge
+  cylinders and 8 corner balls; a face entry, the usual case, needs one box test). Hit validation
+  (`mitigation.validate-hits`) and HitboxA/HitboxB's expansions use the same shape. The ball's centre is the client's
+  `lastReportedPos`: a teleport answer does not move it (`SelfState.baseX`), so after a small setback the old centre is
+  used, which the cube around the teleport target did not always contain.
+
+Effect (all 175 traces): HitboxA +24 failures on aura traces (Vape KillAura low angle 16 ms 125 -> 132 and
+257 -> 268, AimAssist + aura 24 -> 26, KillAura 360 522 -> 525, Hitbox 2x 247 -> 248); 5 ReachA failures become
+HitboxA (the ray now misses). Legit: no change, 0 failures, max ray unchanged on every legit trace.
+
 ## Alerts, buffer and confirmation
 
 Every failed attack is reported: a chat alert to staff with `anticheat.alerts` (orange check name) and a line in
