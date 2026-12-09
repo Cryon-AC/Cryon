@@ -1,0 +1,62 @@
+# Collected traces that are not in the corpus (no confirmed settings, duplicates of a scenario, or kept for reference).
+# SimulatorTest replays them on every build and holds their flags in simulator/baseline.tsv as archive/<file>.
+# label: legit = no cheat; cheat = a cheat was on (settings may be unconfirmed); pending = unknown, no new flags allowed.
+# file	label	source (project traces/)	notes
+autoclicker-drip-001_Bravo1-20261021-201517.actrace	cheat	autoclicker-drip/001_Bravo1-20261021-201517.actrace	Drip Lite autoclicker (settings in TRACE-ONSKELISTE)
+autoclicker-drip-002_Bravo1-20261021-201608.actrace	cheat	autoclicker-drip/002_Bravo1-20261021-201608.actrace	Drip Lite autoclicker (settings in TRACE-ONSKELISTE)
+autoclicker-drip-003_Bravo1-20261021-201714.actrace	cheat	autoclicker-drip/003_Bravo1-20261021-201714.actrace	Drip Lite autoclicker (settings in TRACE-ONSKELISTE)
+autoclicker-drip-004_Bravo1-20261021-201756.actrace	cheat	autoclicker-drip/004_Bravo1-20261021-201756.actrace	Drip Lite autoclicker (settings in TRACE-ONSKELISTE)
+autoclicker-drip-006_Bravo1-20261021-202022.actrace	cheat	autoclicker-drip/006_Bravo1-20261021-202022.actrace	Drip Lite autoclicker (settings in TRACE-ONSKELISTE)
+autoclicker-drip-007_Bravo1-20261021-202123.actrace	cheat	autoclicker-drip/007_Bravo1-20261021-202123.actrace	Drip Lite autoclicker (settings in TRACE-ONSKELISTE)
+autoclicker-drip-008_Bravo1-20261021-202209.actrace	cheat	autoclicker-drip/008_Bravo1-20261021-202209.actrace	Drip Lite autoclicker (settings in TRACE-ONSKELISTE)
+autoclicker-drip-010_Bravo1-20261021-202432.actrace	cheat	autoclicker-drip/010_Bravo1-20261021-202432.actrace	Drip Lite autoclicker (settings in TRACE-ONSKELISTE)
+autoclicker-drip-011_Bravo1-20261021-202526.actrace	cheat	autoclicker-drip/011_Bravo1-20261021-202526.actrace	Drip Lite autoclicker (settings in TRACE-ONSKELISTE)
+autoclicker-human-019_Bravo1-20261021-204602.actrace	legit	autoclicker-human/019_Bravo1-20261021-204602.actrace	the owner's own clicks, ~7 CPS
+autoclicker-slinky-ac-slinky-butterfly-14.actrace	cheat	autoclicker-slinky/ac-slinky-butterfly-14.actrace	Slinky autoclicker
+autoclicker-slinky-ac-slinky-jitter-14-ren.actrace	cheat	autoclicker-slinky/ac-slinky-jitter-14-ren.actrace	Slinky autoclicker
+autoclicker-slinky-ac-slinky-jitter-14.actrace	cheat	autoclicker-slinky/ac-slinky-jitter-14.actrace	Slinky autoclicker
+autoclicker-vape-002_Bravo1-20261021-203442.actrace	cheat	autoclicker-vape/002_Bravo1-20261021-203442.actrace	Vape V4 autoclicker
+autoclicker-vape-003_Bravo1-20261021-203544.actrace	cheat	autoclicker-vape/003_Bravo1-20261021-203544.actrace	Vape V4 autoclicker
+autoclicker-vape-004_Bravo1-20261021-203641.actrace	cheat	autoclicker-vape/004_Bravo1-20261021-203641.actrace	Vape V4 autoclicker
+autoclicker-vape-005_Bravo1-20261021-203739.actrace	cheat	autoclicker-vape/005_Bravo1-20261021-203739.actrace	Vape V4 autoclicker
+autoclicker-vape-006_Bravo1-20261021-203827.actrace	cheat	autoclicker-vape/006_Bravo1-20261021-203827.actrace	Vape V4 autoclicker
+autoclicker-vape-007_Bravo1-20261021-203945.actrace	cheat	autoclicker-vape/007_Bravo1-20261021-203945.actrace	Vape V4 autoclicker
+autoclicker-vape-blockhit-wtapa-0023_alfa-20261129-105422-FakeLagA_SpeedB_PredictionA.actrace	pending	autoclicker-vape/blockhit-wtapa/0023_alfa-20261129-105422-FakeLagA+SpeedB+PredictionA.actrace	test server 29/11, flagged at the time; unconfirmed
+autoclicker-vape-blockhit-wtapa-0024_alfa-20261129-110002-WTapA.actrace	pending	autoclicker-vape/blockhit-wtapa/0024_alfa-20261129-110002-WTapA.actrace	test server 29/11, flagged at the time; unconfirmed
+autoclicker-vape-blockhit-wtapa-0025_alfa-20261129-110033-WTapA.actrace	pending	autoclicker-vape/blockhit-wtapa/0025_alfa-20261129-110033-WTapA.actrace	test server 29/11, flagged at the time; unconfirmed
+autorespawn-0007_alfa-20261129-102539-AutoRespawnA.actrace	pending	autorespawn/0007_alfa-20261129-102539-AutoRespawnA.actrace	test server, unlabelled
+autorespawn-0008_alfa-20261129-102602-AutoRespawnA.actrace	pending	autorespawn/0008_alfa-20261129-102602-AutoRespawnA.actrace	test server, unlabelled
+blink-slinky-blink-slinky-in-alfa-20261118.actrace	cheat	blink/slinky/blink-slinky-in-alfa-20261118.actrace	Slinky Blink in
+mc-test-join-timer-0002_alfa-20261128-191612-TimerA.actrace	pending	mc-test-join-timer/0002_alfa-20261128-191612-TimerA.actrace	test server, unlabelled
+mc-test-prediction-0009_alfa-20261129-102743-PredictionA.actrace	pending	mc-test-prediction/0009_alfa-20261129-102743-PredictionA.actrace	test server, unlabelled
+mc-test-prediction-0010_alfa-20261129-102858-AutoRespawnA.actrace	pending	mc-test-prediction/0010_alfa-20261129-102858-AutoRespawnA.actrace	test server, unlabelled
+mc-test-prediction-0011_alfa-20261129-104100-SpeedB_PredictionA.actrace	pending	mc-test-prediction/0011_alfa-20261129-104100-SpeedB+PredictionA.actrace	test server, unlabelled
+mc-test-prediction-0012_alfa-20261129-104115-SpeedB_PredictionA.actrace	pending	mc-test-prediction/0012_alfa-20261129-104115-SpeedB+PredictionA.actrace	test server, unlabelled
+mc-test-prediction-0013_alfa-20261129-104231-SpeedB_PredictionA.actrace	pending	mc-test-prediction/0013_alfa-20261129-104231-SpeedB+PredictionA.actrace	test server, unlabelled
+mc-test-prediction-0014_alfa-20261129-104310-SpeedB_PredictionA.actrace	pending	mc-test-prediction/0014_alfa-20261129-104310-SpeedB+PredictionA.actrace	test server, unlabelled
+mc-test-prediction-0015_alfa-20261129-104326-SpeedB_PredictionA.actrace	pending	mc-test-prediction/0015_alfa-20261129-104326-SpeedB+PredictionA.actrace	test server, unlabelled
+mc-test-prediction-0016_alfa-20261129-104601-AutoRespawnA.actrace	pending	mc-test-prediction/0016_alfa-20261129-104601-AutoRespawnA.actrace	test server, unlabelled
+mc-test-prediction-0017_alfa-20261129-104620-AutoRespawnA.actrace	pending	mc-test-prediction/0017_alfa-20261129-104620-AutoRespawnA.actrace	test server, unlabelled
+mc-test-prediction-0018_alfa-20261129-104647-AutoRespawnA.actrace	pending	mc-test-prediction/0018_alfa-20261129-104647-AutoRespawnA.actrace	test server, unlabelled
+mc-test-prediction-0019_alfa-20261129-105144-SpeedB.actrace	pending	mc-test-prediction/0019_alfa-20261129-105144-SpeedB.actrace	test server, unlabelled
+mc-test-prediction-0020_alfa-20261129-105212-SpeedB_PredictionA.actrace	pending	mc-test-prediction/0020_alfa-20261129-105212-SpeedB+PredictionA.actrace	test server, unlabelled
+mc-test-prediction-0021_alfa-20261129-105233-SpeedB_PredictionA.actrace	pending	mc-test-prediction/0021_alfa-20261129-105233-SpeedB+PredictionA.actrace	test server, unlabelled
+mc-test-prediction-0022_alfa-20261129-105313-SpeedB_PredictionA.actrace	pending	mc-test-prediction/0022_alfa-20261129-105313-SpeedB+PredictionA.actrace	test server, unlabelled
+mc-test-prediction-0026_alfa-20261129-110621-SpeedA_SpeedB_FlyA_PredictionA.actrace	pending	mc-test-prediction/0026_alfa-20261129-110621-SpeedA+SpeedB+FlyA+PredictionA.actrace	test server, unlabelled
+mc-test-prediction-charli-0006_Charli-20261129-162257-PredictionA.actrace	pending	mc-test-prediction/charli/0006_Charli-20261129-162257-PredictionA.actrace	test server, unlabelled
+noslow-legit-bow-switch-003.actrace	legit	noslow/legit-bow-switch-003.actrace	bow drawn, slot switched without shooting
+oracle-lag-001_alfa-20261128-162056_legit_oracle-micro.actrace	legit	oracle-lag/001_alfa-20261128-162056_legit_oracle-micro.actrace	legit, oracle micro lag test
+suspects-echoplayer-20261028-clean.actrace	pending	suspects/echoplayer-20261028-clean.actrace	test server, unlabelled
+velocity-LEGITCPS029_delta002-20261022-161227.actrace	legit	velocity/(LEGITCPS)029_delta002-20261022-161227.actrace	legit, own clicks
+velocity-LEGITCPS034_Charli-20261022-162548.actrace	legit	velocity/(LEGITCPS)034_Charli-20261022-162548.actrace	legit, own clicks
+velocity-Test6033_Charli-20261022-162233.actrace	cheat	velocity/(Test6)033_Charli-20261022-162233.actrace	velocity cheat, settings unconfirmed
+velocity-test1_Charli-20261022-154108.actrace	pending	velocity/(test1)_Charli-20261022-154108.actrace	legit, autoclicker used
+velocity-test2_Bravo1-20261022-154111.actrace	pending	velocity/(test2)_Bravo1-20261022-154111.actrace	legit, autoclicker used
+velocity-test3022_Charli-20261022-155511.actrace	cheat	velocity/(test3)022_Charli-20261022-155511.actrace	velocity cheat, settings unconfirmed
+velocity-test4026_Charli-20261022-160624.actrace	cheat	velocity/(test4)026_Charli-20261022-160624.actrace	velocity cheat, settings unconfirmed
+velocity-test8.1023_alfa-20261022-155517.actrace	cheat	velocity/(test8.1)023_alfa-20261022-155517.actrace	velocity cheat, settings unconfirmed
+velocity-velocity-driplite-legit-c100-zombie.actrace	cheat	velocity/velocity-driplite-legit-c100-zombie.actrace	velocity cheat, settings unconfirmed
+velocity-velocity-driplite-legit-c40-zombie.actrace	cheat	velocity/velocity-driplite-legit-c40-zombie.actrace	velocity cheat, settings unconfirmed
+velocity-velocity-driplite-legit-c76-zombie.actrace	cheat	velocity/velocity-driplite-legit-c76-zombie.actrace	velocity cheat, settings unconfirmed
+walla-walla-slinky-corner-stone.actrace	cheat	walla/walla-slinky-corner-stone.actrace	Slinky through/around a stone wall
+walla-walla-slinky-piercing.actrace	cheat	walla/walla-slinky-piercing.actrace	Slinky through/around a stone wall

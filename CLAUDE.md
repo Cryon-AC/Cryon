@@ -16,7 +16,8 @@ samt Anti-ESP.
   præcise fil.
 - Tests: JUnit 5. `CorpusTest` afspiller alle rigtige traces ved hvert build. `SimulatorTest` (replay-simulator,
   `docs/SIMULATOR.md`) afspiller corpus + syntetiske legit/cheat-mønstre og fejler ved nye falske flag eller tabte
-  detektioner mod `replay/src/test/resources/simulator/baseline.tsv`. Ændrer et check bevidst sine flag, eller kommer
+  detektioner mod `replay/src/test/resources/simulator/baseline.tsv` (også arkiv-traces). På en PR poster CI en kommentar med
+  alle flag, der har flyttet sig mod `main`. Ændrer et check bevidst sine flag, eller kommer
   en ny trace i corpus: `./gradlew :replay:test --tests '*SimulatorTest*' -Dsimulator.update=true` og commit baselinen.
 
 ## Mappestruktur
@@ -60,7 +61,8 @@ Nye checks: `core/src/main/java/com/rajozost/anticheat/core/check/<familie>/<Fam
 - Format: binært `.actrace`, se `replay/.../TraceFormat.java` (magic `ACTR`, version 1, big-endian).
 - Placering: `plugins/AntiCheat189/traces/<nr>_<spiller>-<tidspunkt>.actrace`.
 - Tilbage til Claude: omdøb filen (`legit`/`cheat`, klient, settings), zip og upload i projekt-chatten. Se
-  `docs/TRACING.md`. Claude sorterer dem i `/mnt/project-files/traces/` og lægger brugbare i corpus.
+  `docs/TRACING.md`. Claude sorterer dem i `/mnt/project-files/traces/` og lægger brugbare i corpus, resten i
+  `replay/src/test/resources/archive/` (`archive.tsv`), så alle indsamlede traces køres af `SimulatorTest` på hver PR.
 - Læsning: fix-threads kører først `./gradlew :replay:traceSummary -Dsummary=<trace eller mappe>` (flag + ±10 ticks
   pr. flag, se `docs/TRACE-SUMMARY.md`) og åbner kun den fulde trace, hvis summaryen ikke er nok.
 

@@ -21,10 +21,34 @@ state.
 
 Everything else (a cheat flagged more, a legit trace flagged less) passes and shows in the report.
 
+## Archive: every collected trace
+
+`replay/src/test/resources/archive/` holds the collected traces that are not in the corpus (unconfirmed settings,
+test-server recordings named after what flagged, reference autoclicker traces), listed in `archive/archive.tsv` with a
+label and the source path under the project's `traces/`. The simulator replays them after the corpus as
+`archive/<file>` with the same rules; `CorpusTest`'s hard rules do not apply to them. Labels: `legit` (no cheat),
+`cheat` (a cheat was on, settings may be unconfirmed: guards against lost detections), `pending` (unknown: no new
+flags allowed). Unusable traces (empty, no digging) and byte-identical duplicates stay out. A new trace that is not
+good enough for the corpus goes here, so every collected trace runs on every PR.
+
+Added 2026-12-09 (58 traces). Held by the baseline, worth a look in a fix thread: legit
+`velocity-LEGITCPS034_Charli` VelocityB 11 / C 3 / F 9; pending `mc-test-join-timer-0002` FlyA 85; AutoRespawnA 1 on
+the five test-server traces named AutoRespawnA; several Vape/Slinky autoclicker traces and two Drip Lite "legit"
+velocity traces raise nothing.
+
 ## Report
 
 `replay/build/simulator-report.md`: status, problems and a table of flags per trace with the change against the
 baseline. CI appends it to the job summary of the build (Actions → the run → Summary).
+
+### Pull requests
+
+On a PR, CI first fetches the base branch's `baseline.tsv` and passes it as `-Dsimulator.base=<file>`. The simulator
+then also writes `replay/build/simulator-pr.md`: the status against the PR's baseline (the failing rules above) and
+every trace whose flags differ from the base branch, ⚠️ on each change that would have failed there (more flags on
+legit/pending, a lost or halved detection on cheat). A PR that rewrites the baseline therefore still shows what it
+accepted. CI posts it as one PR comment (marker `<!-- simulator-report -->`) and edits that comment on each push.
+Locally: `./gradlew :replay:test --tests '*SimulatorTest*' -Dsimulator.base=<main's baseline.tsv>`.
 
 ## After an intended change
 

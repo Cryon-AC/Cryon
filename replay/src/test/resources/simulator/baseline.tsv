@@ -1,4 +1,4 @@
-# Replay simulator baseline: violations per check for every corpus trace and synthetic pattern
+# Replay simulator baseline: violations per check for every corpus trace, archive trace and synthetic pattern
 # (CheckConfig.defaults + KnockbackDisplace; synthetic: only the families they model).
 # Written by SimulatorTest with -Dsimulator.update=true.
 # trace	label	check=violations ...
@@ -121,6 +121,64 @@ velocity-vape-kite-charli.actrace	cheat	VelocityA=8 VelocityB=88 VelocityC=14 Ve
 velocity-vape-h0-ticks3-charli.actrace	cheat	VelocityC=8
 legit-sneak-ceiling-01.actrace	legit	-
 legit-sneak-ceiling-02.actrace	legit	-
+archive/autoclicker-drip-001_Bravo1-20261021-201517.actrace	cheat	AutoClickerD=17 AutoClickerE=6
+archive/autoclicker-drip-002_Bravo1-20261021-201608.actrace	cheat	AutoClickerD=27 AutoClickerE=13
+archive/autoclicker-drip-003_Bravo1-20261021-201714.actrace	cheat	AutoClickerD=1 AutoClickerE=8
+archive/autoclicker-drip-004_Bravo1-20261021-201756.actrace	cheat	AutoClickerD=1 AutoClickerE=10
+archive/autoclicker-drip-006_Bravo1-20261021-202022.actrace	cheat	AutoClickerD=18 AutoClickerE=22
+archive/autoclicker-drip-007_Bravo1-20261021-202123.actrace	cheat	AutoClickerE=4
+archive/autoclicker-drip-008_Bravo1-20261021-202209.actrace	cheat	AutoClickerD=13 AutoClickerE=22
+archive/autoclicker-drip-010_Bravo1-20261021-202432.actrace	cheat	AutoClickerD=24 AutoClickerE=10
+archive/autoclicker-drip-011_Bravo1-20261021-202526.actrace	cheat	AutoClickerB=6 AutoClickerE=14
+archive/autoclicker-human-019_Bravo1-20261021-204602.actrace	legit	-
+archive/autoclicker-slinky-ac-slinky-butterfly-14.actrace	cheat	-
+archive/autoclicker-slinky-ac-slinky-jitter-14-ren.actrace	cheat	AutoClickerB=4 AutoClickerE=11
+archive/autoclicker-slinky-ac-slinky-jitter-14.actrace	cheat	AutoClickerE=4
+archive/autoclicker-vape-002_Bravo1-20261021-203442.actrace	cheat	AutoClickerD=35
+archive/autoclicker-vape-003_Bravo1-20261021-203544.actrace	cheat	-
+archive/autoclicker-vape-004_Bravo1-20261021-203641.actrace	cheat	-
+archive/autoclicker-vape-005_Bravo1-20261021-203739.actrace	cheat	AutoClickerB=6 AutoClickerE=27
+archive/autoclicker-vape-006_Bravo1-20261021-203827.actrace	cheat	-
+archive/autoclicker-vape-007_Bravo1-20261021-203945.actrace	cheat	-
+archive/autoclicker-vape-blockhit-wtapa-0023_alfa-20261129-105422-FakeLagA_SpeedB_PredictionA.actrace	pending	-
+archive/autoclicker-vape-blockhit-wtapa-0024_alfa-20261129-110002-WTapA.actrace	pending	-
+archive/autoclicker-vape-blockhit-wtapa-0025_alfa-20261129-110033-WTapA.actrace	pending	-
+archive/autorespawn-0007_alfa-20261129-102539-AutoRespawnA.actrace	pending	-
+archive/autorespawn-0008_alfa-20261129-102602-AutoRespawnA.actrace	pending	AutoRespawnA=1
+archive/blink-slinky-blink-slinky-in-alfa-20261118.actrace	cheat	-
+archive/mc-test-join-timer-0002_alfa-20261128-191612-TimerA.actrace	pending	FlyA=85
+archive/mc-test-prediction-0009_alfa-20261129-102743-PredictionA.actrace	pending	-
+archive/mc-test-prediction-0010_alfa-20261129-102858-AutoRespawnA.actrace	pending	AutoRespawnA=1
+archive/mc-test-prediction-0011_alfa-20261129-104100-SpeedB_PredictionA.actrace	pending	-
+archive/mc-test-prediction-0012_alfa-20261129-104115-SpeedB_PredictionA.actrace	pending	-
+archive/mc-test-prediction-0013_alfa-20261129-104231-SpeedB_PredictionA.actrace	pending	-
+archive/mc-test-prediction-0014_alfa-20261129-104310-SpeedB_PredictionA.actrace	pending	-
+archive/mc-test-prediction-0015_alfa-20261129-104326-SpeedB_PredictionA.actrace	pending	-
+archive/mc-test-prediction-0016_alfa-20261129-104601-AutoRespawnA.actrace	pending	AutoRespawnA=1
+archive/mc-test-prediction-0017_alfa-20261129-104620-AutoRespawnA.actrace	pending	AutoRespawnA=1
+archive/mc-test-prediction-0018_alfa-20261129-104647-AutoRespawnA.actrace	pending	AutoRespawnA=1
+archive/mc-test-prediction-0019_alfa-20261129-105144-SpeedB.actrace	pending	-
+archive/mc-test-prediction-0020_alfa-20261129-105212-SpeedB_PredictionA.actrace	pending	-
+archive/mc-test-prediction-0021_alfa-20261129-105233-SpeedB_PredictionA.actrace	pending	AutoClickerD=3
+archive/mc-test-prediction-0022_alfa-20261129-105313-SpeedB_PredictionA.actrace	pending	-
+archive/mc-test-prediction-0026_alfa-20261129-110621-SpeedA_SpeedB_FlyA_PredictionA.actrace	pending	FlyA=4
+archive/mc-test-prediction-charli-0006_Charli-20261129-162257-PredictionA.actrace	pending	-
+archive/noslow-legit-bow-switch-003.actrace	legit	-
+archive/oracle-lag-001_alfa-20261128-162056_legit_oracle-micro.actrace	legit	-
+archive/suspects-echoplayer-20261028-clean.actrace	pending	-
+archive/velocity-LEGITCPS029_delta002-20261022-161227.actrace	legit	-
+archive/velocity-LEGITCPS034_Charli-20261022-162548.actrace	legit	VelocityB=11 VelocityC=3 VelocityF=9
+archive/velocity-Test6033_Charli-20261022-162233.actrace	cheat	VelocityB=83 VelocityC=2 VelocityF=80
+archive/velocity-test1_Charli-20261022-154108.actrace	pending	KeepSprintA=1 VelocityB=6 VelocityC=20
+archive/velocity-test2_Bravo1-20261022-154111.actrace	pending	VelocityB=3 VelocityC=12
+archive/velocity-test3022_Charli-20261022-155511.actrace	cheat	AimF=2 CombatScoreA=9 SpeedA=3 SpeedC=2 VelocityA=4 VelocityB=170 VelocityC=32 VelocityF=178
+archive/velocity-test4026_Charli-20261022-160624.actrace	cheat	-
+archive/velocity-test8.1023_alfa-20261022-155517.actrace	cheat	SpeedC=2 VelocityB=118 VelocityF=114
+archive/velocity-velocity-driplite-legit-c100-zombie.actrace	cheat	-
+archive/velocity-velocity-driplite-legit-c40-zombie.actrace	cheat	-
+archive/velocity-velocity-driplite-legit-c76-zombie.actrace	cheat	VelocityE=11
+archive/walla-walla-slinky-corner-stone.actrace	cheat	-
+archive/walla-walla-slinky-piercing.actrace	cheat	AimI=2
 sim-legit-combat-40ms	legit	-
 sim-legit-combat-150ms-jitter	legit	-
 sim-legit-combat-300ms	legit	-

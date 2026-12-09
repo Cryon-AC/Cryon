@@ -46,6 +46,10 @@ class SimulatorTest {
     private static final String BASELINE = "simulator/baseline.tsv";
     private static final File BASELINE_SOURCE = new File("src/test/resources/" + BASELINE);
     private static final File REPORT = new File("build/simulator-report.md");
+    /** Short form for the pull request comment: problems and every flag that moved against main's baseline. */
+    private static final File PR_REPORT = new File("build/simulator-pr.md");
+    /** Collected traces outside the corpus ({@code archive/archive.tsv}), replayed and held like corpus traces. */
+    private static final String ARCHIVE = "archive/";
 
     /** One replayed trace: violations per check id. */
     static final class Result {
@@ -86,6 +90,17 @@ class SimulatorTest {
                         () -> CorpusTest.class.getResourceAsStream("/corpus/" + f[0])));
             }
         }
+        try (BufferedReader manifest = reader(CorpusTest.class.getResourceAsStream("/archive/archive.tsv"))) {
+            String line;
+            while ((line = manifest.readLine()) != null) {
+                if (line.isEmpty() || line.startsWith("#")) {
+                    continue;
+                }
+                String[] f = line.split("\t");
+                results.add(replay(ARCHIVE + f[0], f[1], "-", "-", null, defaults,
+                        () -> CorpusTest.class.getResourceAsStream("/archive/" + f[0])));
+            }
+        }
         for (SimScenarios.Scenario s : SimScenarios.all()) {
             byte[] trace = s.trace();
             results.add(replay(s.name, s.label, s.expected, s.known, s.scope, defaults,
@@ -110,6 +125,10 @@ class SimulatorTest {
             failures.add(stale + ": in the baseline, but no longer replayed (run with -Dsimulator.update=true)");
         }
         writeReport(results, rows, failures, seconds);
+        String mainBaseline = System.getProperty("simulator.base");
+        List<String> moved = mainBaseline == null ? null : againstMain(results, readBaseline(
+                Files.newInputStream(new File(mainBaseline).toPath())));
+        writePrReport(results.size(), failures, moved, seconds);
         System.out.println(String.format(Locale.ROOT, "simulator: %d traces in %.1f s, %d problems, report %s",
                 results.size(), seconds, failures.size(), REPORT.getAbsolutePath()));
         if (!failures.isEmpty()) {
@@ -216,9 +235,50 @@ class SimulatorTest {
         return b.toString();
     }
 
+    /**
+     * Every trace whose flags differ from main's baseline (a PR that rewrote the baseline passes the test, so this is
+     * where its accepted changes show). Lines that would have failed against main's baseline are marked.
+     */
+    static List<String> againstMain(List<Result> results, Map<String, TreeMap<String, Integer>> main) {
+        List<String> out = new ArrayList<>();
+        for (Result r : results) {
+            TreeMap<String, Integer> base = main.remove(r.name);
+            if (base == null) {
+                out.add("➕ `" + r.name + "` (" + r.label + "): ny trace, " + (r.counts.isEmpty() ? "ingen flag"
+                        : flags(r.counts)));
+                continue;
+            }
+            TreeMap<String, Integer> all = new TreeMap<>(base);
+            r.counts.forEach(all::putIfAbsent);
+            StringBuilder change = new StringBuilder();
+            boolean worse = false;
+            for (String id : all.keySet()) {
+                int was = base.getOrDefault(id, 0);
+                int now = r.count(id);
+                if (was == now) {
+                    continue;
+                }
+                change.append(change.length() == 0 ? "" : ", ").append(id).append(' ').append(was).append(" → ")
+                        .append(now);
+                worse |= r.label.equals("cheat") ? was > 0 && now * 2 < was : now > was;
+            }
+            if (change.length() > 0) {
+                out.add((worse ? "⚠️ " : "") + "`" + r.name + "` (" + r.label + "): " + change);
+            }
+        }
+        for (String gone : main.keySet()) {
+            out.add("➖ `" + gone + "`: ikke længere afspillet");
+        }
+        return out;
+    }
+
     private static Map<String, TreeMap<String, Integer>> readBaseline() throws IOException {
         InputStream in = SimulatorTest.class.getResourceAsStream("/" + BASELINE);
         assertNotNull(in, BASELINE + " missing: run with -Dsimulator.update=true");
+        return readBaseline(in);
+    }
+
+    static Map<String, TreeMap<String, Integer>> readBaseline(InputStream in) throws IOException {
         Map<String, TreeMap<String, Integer>> out = new TreeMap<>();
         try (BufferedReader r = reader(in)) {
             String line;
@@ -243,7 +303,7 @@ class SimulatorTest {
     private static void writeBaseline(List<Result> results) throws IOException {
         BASELINE_SOURCE.getParentFile().mkdirs();
         try (PrintWriter w = new PrintWriter(BASELINE_SOURCE, "UTF-8")) {
-            w.println("# Replay simulator baseline: violations per check for every corpus trace and synthetic pattern");
+            w.println("# Replay simulator baseline: violations per check for every corpus trace, archive trace and synthetic pattern");
             w.println("# (CheckConfig.defaults + KnockbackDisplace; synthetic: only the families they model).");
             w.println("# Written by SimulatorTest with -Dsimulator.update=true.");
             w.println("# trace\tlabel\tcheck=violations ...");
@@ -282,6 +342,36 @@ class SimulatorTest {
         }
         md.append("\n</details>\n");
         Files.write(REPORT.toPath(), md.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static void writePrReport(int traces, List<String> failures, List<String> moved, double seconds)
+            throws IOException {
+        StringBuilder md = new StringBuilder("<!-- simulator-report -->\n## Trace-regression\n\n");
+        md.append(String.format(Locale.ROOT, "%d traces (corpus, arkiv og syntetiske) afspillet på %.1f s. ", traces,
+                seconds));
+        md.append(failures.isEmpty() ? "✅ Ingen nye falske flag og ingen tabte detektioner mod baselinen.\n"
+                : "❌ **" + failures.size() + " problemer mod baselinen:**\n");
+        for (String f : failures) {
+            md.append("- ").append(f).append('\n');
+        }
+        if (moved != null) {
+            md.append("\n### Flag ændret mod `main`\n\n");
+            if (moved.isEmpty()) {
+                md.append("Ingen: alle traces flagger præcis som på `main`.\n");
+            } else {
+                md.append("PR'en har opdateret baselinen. ⚠️ = ville være en fejl mod `main` (flere flag på legit/"
+                        + "pending, tabt eller halveret detektion på cheat).\n\n");
+                boolean fold = moved.size() > 15;
+                md.append(fold ? "<details><summary>" + moved.size() + " traces</summary>\n\n" : "");
+                for (String m : moved) {
+                    md.append("- ").append(m).append('\n');
+                }
+                md.append(fold ? "\n</details>\n" : "");
+            }
+        }
+        md.append("\nFuld tabel: job summary for buildet.\n");
+        PR_REPORT.getParentFile().mkdirs();
+        Files.write(PR_REPORT.toPath(), md.toString().getBytes(StandardCharsets.UTF_8));
     }
 
     private static BufferedReader reader(InputStream in) {

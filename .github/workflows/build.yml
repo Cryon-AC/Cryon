@@ -5,6 +5,12 @@ on:
     branches: [main]
   pull_request:
 
+# The PR comment with the trace-regression report (SimulatorTest) needs to write PR comments.
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -19,13 +25,38 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew build --no-daemon
+      # On a PR: main's simulator baseline, so the report lists every flag the PR moved, even when the PR rewrote
+      # the baseline (docs/SIMULATOR.md).
+      - name: Baseline fra base-branchen
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch --depth=1 origin "${{ github.base_ref }}" \
+            && git show FETCH_HEAD:replay/src/test/resources/simulator/baseline.tsv > "$RUNNER_TEMP/base-baseline.tsv" \
+            && echo "SIM_BASE=-Dsimulator.base=$RUNNER_TEMP/base-baseline.tsv" >> "$GITHUB_ENV" || true
+      - run: ./gradlew build --no-daemon $SIM_BASE
       - name: Performance (PerfGuardTest)
         if: always()
         run: cat replay/build/perf-guard.txt || true
       - name: Replay-simulator (SimulatorTest)
         if: always()
         run: cat replay/build/simulator-report.md >> "$GITHUB_STEP_SUMMARY" || true
+      - name: Trace-regression som PR-kommentar
+        if: always() && github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          f=replay/build/simulator-pr.md
+          [ -f "$f" ] || { echo "Ingen rapport (buildet stoppede før SimulatorTest)"; exit 0; }
+          printf '\n_Build %s, commit %s._\n' "$BUILD_NUMBER" "${BUILD_SHA::7}" >> "$f"
+          id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments?per_page=100" \
+            --jq '[.[] | select(.body | startswith("<!-- simulator-report -->"))][0].id // empty')
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@"$f" > /dev/null
+          else
+            gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -F body=@"$f" > /dev/null
+          fi
       - id: name
         run: echo "artifact=AntiCheat189-build${BUILD_NUMBER}-${BUILD_SHA::7}" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
