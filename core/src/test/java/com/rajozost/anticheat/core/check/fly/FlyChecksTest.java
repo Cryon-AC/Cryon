@@ -305,6 +305,34 @@ class FlyChecksTest {
         assertTrue(checks.stepViolations(CheckType.STEP_A) > 0);
     }
 
+    /**
+     * 2026-12-09, join-timer trace: right after the join the client stands in a chunk it has not loaded and falls a
+     * constant 0.098 from its first move; a slower fall in the same ticks still fails.
+     */
+    @Test
+    void joinInUnloadedChunkFallsAtConstantSpeed() {
+        for (double dy : new double[]{FlyChecks.UNLOADED_MOTION, -0.05D}) {
+            PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "join");
+            List<Violation> seen = new ArrayList<>();
+            FlyChecks checks = new FlyChecks(CheckConfig::defaults, seen::add);
+            ctx.addTickListener(checks);
+            ctx.addMotionListener(checks);
+            ctx.addTickListener((p, n) -> checks.drain(WORLD));
+            ctx.serverJoinGame(0L, SELF);
+            double y = FLOOR + 10.0D;
+            for (int t = 1; t <= 12; t++) {
+                ctx.clientFlying(t * TICK, true, 0.0, y, 0.0, true, 0.0F, 0.0F, false);
+                y += dy;
+            }
+            long failed = seen.stream().filter(v -> v.check == CheckType.FLY_A).count();
+            if (dy == FlyChecks.UNLOADED_MOTION) {
+                assertEquals(0, failed, seen.toString());
+            } else {
+                assertTrue(failed > 0, "glide " + dy);
+            }
+        }
+    }
+
     @Test
     void noFallIsCaught() {
         for (Cheat cheat : new Cheat[]{Cheat.NO_GROUND, Cheat.NOFALL_PACKET}) {

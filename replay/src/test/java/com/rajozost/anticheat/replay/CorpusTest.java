@@ -369,6 +369,10 @@ class CorpusTest {
             // motion (water, a web, a wall), as the plugin's do; cells the trace did not record count as air.
             TraceWorld blocks = new TraceWorld();
             TraceBlockView wallView = new TraceBlockView(blocks);
+            // Velocity and Fly also see the walls a trace without blocks shows and the flight it allows.
+            TraceHints hints = new TraceHints();
+            MotionView velocityView = hints.view(recorded(plainOpenAir, blocks), ctx, true);
+            MotionView flyView = hints.view(recorded(plainOpenAir, blocks), ctx, true);
             int[] gateTargets = new int[64];
             int[] gateCount = new int[1];
             long[] wallMark = new long[1];
@@ -382,6 +386,9 @@ class CorpusTest {
             ctx.addTickListener((p, nanos) -> {
                 wallView.at(nanos);
                 if (!blocks.recorded()) {
+                    if (p.self().hasPosition() && p.self().positionExact()) {
+                        hints.position(p.self().x(), p.self().y(), p.self().z());
+                    }
                     gateCount[0] = 0;
                     walls.clear();
                     return;
@@ -403,7 +410,7 @@ class CorpusTest {
             ctx.addTickListener(velocity);
             ctx.addMotionListener(velocity);
             ctx.addItemUseListener(velocity);
-            ctx.addTickListener((p, nanos) -> velocity.drain(recorded(plainOpenAir, blocks)));
+            ctx.addTickListener((p, nanos) -> velocity.drain(velocityView));
             ctx.addTickListener(clicker);
             ctx.addTickListener(criticals);
             ctx.addAttackListener(criticals);
@@ -509,11 +516,23 @@ class CorpusTest {
             ctx.addTransactionListener(blockHit);
             ctx.addTickListener(blockHit);
             ctx.addMotionListener(fly);
-            ctx.addTickListener((p, nanos) -> fly.drain(recorded(plainOpenAir, blocks)));
+            ctx.addTickListener((p, nanos) -> fly.drain(flyView));
             // Last: reads the measurements the checks above offered in the same tick.
             ctx.addAttackListener(combatScore);
             ctx.addTickListener(combatScore);
             ConnectionEventsTee feed = new ConnectionEventsTee(ctx, new CrasherFeed(ctx, crasher) {
+                @Override
+                public void serverAbilities(long nanos, int flags, float flySpeed, float walkSpeed) {
+                    super.serverAbilities(nanos, flags, flySpeed, walkSpeed);
+                    hints.serverAbilities();
+                }
+
+                @Override
+                public void clientAbilities(long nanos, int flags) {
+                    super.clientAbilities(nanos, flags);
+                    hints.clientAbilities(flags);
+                }
+
                 @Override
                 public void traceBlock(long nanos, int x, int y, int z, int state) {
                     super.traceBlock(nanos, x, y, z, state);

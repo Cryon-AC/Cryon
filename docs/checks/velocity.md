@@ -224,9 +224,10 @@ key) is indistinguishable in one tick, so in the air a 95 % cut is caught only p
 
 Legit: simulator 0 failures (4 networks x 30 seeds, jump resets and released keys 20 seeds each, FFA bursts 60
 seeds); `CorpusTest` 0 on every legit trace; all 169 traces in `/mnt/project-files/traces` (as open air on plain
-floors, stricter than the plugin): only the velocity cheat traces, KnockbackDelay cheat traces and two offline
-artefacts: `(LEGITCPS)034_Charli` (the player against a wall at z = -88.7 the trace has no blocks for; the plugin
-judges x alone there) and two `mc-test-prediction` AutoRespawnA traces (0 with their recorded blocks).
+floors): only the velocity cheat traces, KnockbackDelay cheat traces and two `mc-test-prediction` AutoRespawnA traces
+(0 with their recorded blocks). `(LEGITCPS)034_Charli` (VelocityB 11, C 3, F 9 until 2026-12-09) was a replay
+artefact: the player stood against a wall at z = -88.7 the trace has no blocks for, so every knockback with a z part
+into it looked cut; with the inferred wall z is not judged and x alone fits a walk or sprint key exactly (0 flags).
 
 ## VelocityG: hits timed into the knockback tick (attack-reduce, 2026-12-08)
 
@@ -308,8 +309,10 @@ each: **0 failures**. Clients keeping part of the knockback (60 s, 100 hits, 40 
 | 100% / 50%                 | 95 / 94                      | 0 / 0                        |
 | 90% / 90%                  | 97 / 95                      | 86 / 84                      |
 
-The simulator is written from the same facts, so this proves consistency, not real-world accuracy. Traces carry no
-blocks, so `CorpusTest` replays velocity as if in open air (stricter than the plugin).
+The simulator is written from the same facts, so this proves consistency, not real-world accuracy. Traces without
+blocks replay as open air, except for the walls the trace itself shows (2026-12-09, `replay/.../TraceHints`): a
+position exactly 0.3 from a whole x or z means the box stopped on a block face there, and a box that reaches through
+that face beside a cell the player touched it at is not clear, as the plugin's `BukkitMotionView` would see it.
 
 ## Real traces (2026-11-23)
 
@@ -321,6 +324,15 @@ VelocityC 8 / 7 after 7 s) and Drip Legit (`velocity-drip-legit-alfa`, VelocityE
 VelocityB 170 / 169 after 8.5 s) and Vape Chance 50 H 60 (`(Test6)033_Charli`, B 83 / 82) are caught as well and
 stay in `/mnt/project-files/traces/velocity/`. The legit velocity traces of the same day (`vel-legit*`, `LEGITCPS`)
 flag VelocityB/C a few times offline because their walls and slopes are not recorded, so they are not in the corpus.
+
+### Inferred walls (2026-12-09)
+
+With the walls the traces show, several old "detections" turned out to be wall hits the plugin never judges: a
+player knocked into a corner (`knockbackdelay-vape-25-75`, x = -22.7 and z = -25.7, moved 0 of 0.35) or stopped by a
+wall in the air (`velocity-vape-kite-charli` VelocityC at x = -13.7, -14.7, -15.7). Baseline after: Vape Kite A 8,
+B 75, F 74 (C 14 -> 0); Drip H0 B 89, F 102; Drip H0 Delay 3 C 63; `(test3)022` B 86, F 84; `(Test6)033` B 68, F 64;
+the KnockbackDelay, Backtrack and Blink traces keep their own checks but lose the Velocity flags (all at walls). No
+check was loosened; only the replay's view of the world changed.
 
 ## Still needed
 

@@ -47,29 +47,29 @@ legit-lag75-delta002-02.actrace	legit	-
 legit-drop4-delta002.actrace	legit	-
 aimassist-vape-adaptive-closest.actrace	pending	AimF=1 AimJ=1 KillAuraI=1
 killaura-vape-angle25-aimassist.actrace	cheat	AimF=1 AutoClickerD=49 CombatScoreA=6 HitboxA=4 KillAuraI=1
-backtrack-drip-delay100-alfa-03.actrace	cheat	BacktrackA=39 CombatScoreA=2 VelocityA=1 VelocityB=7 VelocityC=9
+backtrack-drip-delay100-alfa-03.actrace	cheat	BacktrackA=39 CombatScoreA=2
 backtrack-drip-delay100-newkb-alfa-04.actrace	cheat	BacktrackA=27 KillAuraI=1
 backtrack-peterpleb-delay100-range2.01-3.25.actrace	cheat	BacktrackC=7 CombatScoreA=1 RefillB=2
 blink-vape-outgoing-alfa.actrace	cheat	BlinkB=8 BlinkF=3 FakeLagB=1 FakeLagC=5 LagScoreA=7
 blink-vape-bidirectional-alfa.actrace	cheat	BlinkB=9 BlinkF=1 FakeLagC=9 LagScoreA=7
-lagrange-drip-delay100-alfa.actrace	cheat	AimF=1 AutoClickerD=54 CombatScoreA=8 FakeLagB=23 VelocityB=3 VelocityC=5
+lagrange-drip-delay100-alfa.actrace	cheat	AimF=1 AutoClickerD=54 CombatScoreA=8 FakeLagB=23
 keepsprint-slinky-trace1.actrace	cheat	KeepSprintA=101
 keepsprint-slinky-trace2.actrace	cheat	KeepSprintA=68
 keepsprint-slinky-trace3.actrace	cheat	KeepSprintA=20
 keepsprint-slinky-trace4.actrace	pending	-
 keepsprint-slinky-trace5.actrace	cheat	KeepSprintB=5
 keepsprint-slinky-trace6.actrace	legit	-
-knockbackdelay-slinky-200ms.actrace	cheat	KnockbackDelayA=22 KnockbackDelayB=21 VelocityC=2
-knockbackdelay-slinky-500ms.actrace	cheat	KnockbackDelayA=23 KnockbackDelayB=22 VelocityB=5 VelocityC=3 VelocityF=1
-knockbackdelay-slinky-25ms.actrace	cheat	KnockbackDelayA=38 KnockbackDelayB=59 VelocityB=7 VelocityC=6 VelocityF=2
+knockbackdelay-slinky-200ms.actrace	cheat	KnockbackDelayA=22 KnockbackDelayB=21
+knockbackdelay-slinky-500ms.actrace	cheat	KnockbackDelayA=23 KnockbackDelayB=22
+knockbackdelay-slinky-25ms.actrace	cheat	KnockbackDelayA=38 KnockbackDelayB=59
 noslow-bow-switch-legit.actrace	legit	-
 hitflick-vape-angle90.actrace	cheat	KnockbackDisplaceB=34 KnockbackDisplaceC=29
 hitflick-vape-angle90-delay200.actrace	cheat	KnockbackDisplaceB=37 KnockbackDisplaceC=36
 hitflick-vape-angle90-blink.actrace	cheat	BlinkD=5 KnockbackDisplaceB=51 KnockbackDisplaceC=16
 hitflick-vape-angle180.actrace	cheat	KnockbackDisplaceB=29 KnockbackDisplaceC=25
-knockbackdelay-vape-200-250.actrace	cheat	KnockbackDelayA=17 KnockbackDelayB=15 VelocityB=6 VelocityC=4
-knockbackdelay-vape-25-75.actrace	cheat	KnockbackDelayA=28 KnockbackDelayB=27 VelocityB=13 VelocityC=1 VelocityF=10
-knockbackdelay-vape-0-50.actrace	cheat	KnockbackDelayA=21 KnockbackDelayB=26 VelocityC=1
+knockbackdelay-vape-200-250.actrace	cheat	KnockbackDelayA=17 KnockbackDelayB=15
+knockbackdelay-vape-25-75.actrace	cheat	KnockbackDelayA=28 KnockbackDelayB=27
+knockbackdelay-vape-0-50.actrace	cheat	KnockbackDelayA=21 KnockbackDelayB=26
 fastbreak-fastmine-2.0-0ms.actrace	cheat	FastBreakA=35
 fastbreak-fastmine-1.2-250ms.actrace	cheat	FastBreakA=18
 fastbreak-fastmine-1.0-0ms.actrace	cheat	FastBreakA=26
@@ -98,7 +98,7 @@ blink-slinky-in-2.0s.actrace	cheat	-
 blink-slinky-both-2.95s.actrace	cheat	BlinkC=4 BlinkF=6 LagScoreA=3
 blink-slinky-out-1.95s.actrace	cheat	BlinkA=1 BlinkC=6 BlinkF=12 LagScoreA=6
 blink-slinky-out-0.5s.actrace	cheat	BlinkD=24
-blink-slinky-out-0.25s-disable-attack.actrace	cheat	BlinkD=4 VelocityC=2
+blink-slinky-out-0.25s-disable-attack.actrace	cheat	BlinkD=4
 blink-slinky-both-0.5s.actrace	cheat	BlinkD=6
 autoclicker-drip-009.actrace	cheat	AutoClickerD=60 AutoClickerE=63
 autoclicker-vape-normal-001.actrace	cheat	AutoClickerD=25 AutoClickerE=21
@@ -114,10 +114,10 @@ legit-eat-jump-drop-alfa-02.actrace	legit	-
 blink-eat-alfa-03.actrace	cheat	BlinkE=3 BlinkF=13 LagScoreA=5
 killaura-snap-alfa-01.actrace	cheat	AimE=1 AimI=4 AutoClickerD=3 CombatScoreA=1 KillAuraF=3 KillAuraI=7
 legit-water-fall-alfa-01.actrace	legit	-
-velocity-drip-legit-alfa.actrace	cheat	AimF=2 VelocityB=1 VelocityC=1 VelocityE=21
-velocity-drip-h0-alfa.actrace	cheat	AimF=1 CombatScoreA=3 VelocityA=1 VelocityB=166 VelocityC=1 VelocityF=162
-velocity-drip-h0-delay3-alfa.actrace	cheat	AimF=1 CombatScoreA=1 VelocityB=10 VelocityC=82 VelocityF=2
-velocity-vape-kite-charli.actrace	cheat	VelocityA=8 VelocityB=88 VelocityC=14 VelocityF=85
+velocity-drip-legit-alfa.actrace	cheat	AimF=2 VelocityE=21
+velocity-drip-h0-alfa.actrace	cheat	AimF=1 CombatScoreA=3 VelocityB=89 VelocityF=102
+velocity-drip-h0-delay3-alfa.actrace	cheat	AimF=1 CombatScoreA=1 VelocityC=63
+velocity-vape-kite-charli.actrace	cheat	VelocityA=8 VelocityB=75 VelocityF=74
 velocity-vape-h0-ticks3-charli.actrace	cheat	VelocityC=8
 legit-sneak-ceiling-01.actrace	legit	-
 legit-sneak-ceiling-02.actrace	legit	-
@@ -146,7 +146,7 @@ archive/autoclicker-vape-blockhit-wtapa-0025_alfa-20261129-110033-WTapA.actrace	
 archive/autorespawn-0007_alfa-20261129-102539-AutoRespawnA.actrace	pending	-
 archive/autorespawn-0008_alfa-20261129-102602-AutoRespawnA.actrace	pending	AutoRespawnA=1
 archive/blink-slinky-blink-slinky-in-alfa-20261118.actrace	cheat	-
-archive/mc-test-join-timer-0002_alfa-20261128-191612-TimerA.actrace	pending	FlyA=85
+archive/mc-test-join-timer-0002_alfa-20261128-191612-TimerA.actrace	pending	-
 archive/mc-test-prediction-0009_alfa-20261129-102743-PredictionA.actrace	pending	-
 archive/mc-test-prediction-0010_alfa-20261129-102858-AutoRespawnA.actrace	pending	AutoRespawnA=1
 archive/mc-test-prediction-0011_alfa-20261129-104100-SpeedB_PredictionA.actrace	pending	-
@@ -161,19 +161,19 @@ archive/mc-test-prediction-0019_alfa-20261129-105144-SpeedB.actrace	pending	-
 archive/mc-test-prediction-0020_alfa-20261129-105212-SpeedB_PredictionA.actrace	pending	-
 archive/mc-test-prediction-0021_alfa-20261129-105233-SpeedB_PredictionA.actrace	pending	AutoClickerD=3
 archive/mc-test-prediction-0022_alfa-20261129-105313-SpeedB_PredictionA.actrace	pending	-
-archive/mc-test-prediction-0026_alfa-20261129-110621-SpeedA_SpeedB_FlyA_PredictionA.actrace	pending	FlyA=4
+archive/mc-test-prediction-0026_alfa-20261129-110621-SpeedA_SpeedB_FlyA_PredictionA.actrace	pending	-
 archive/mc-test-prediction-charli-0006_Charli-20261129-162257-PredictionA.actrace	pending	-
 archive/noslow-legit-bow-switch-003.actrace	legit	-
 archive/oracle-lag-001_alfa-20261128-162056_legit_oracle-micro.actrace	legit	-
 archive/suspects-echoplayer-20261028-clean.actrace	pending	-
 archive/velocity-LEGITCPS029_delta002-20261022-161227.actrace	legit	-
-archive/velocity-LEGITCPS034_Charli-20261022-162548.actrace	legit	VelocityB=11 VelocityC=3 VelocityF=9
-archive/velocity-Test6033_Charli-20261022-162233.actrace	cheat	VelocityB=83 VelocityC=2 VelocityF=80
-archive/velocity-test1_Charli-20261022-154108.actrace	pending	KeepSprintA=1 VelocityB=6 VelocityC=20
-archive/velocity-test2_Bravo1-20261022-154111.actrace	pending	VelocityB=3 VelocityC=12
-archive/velocity-test3022_Charli-20261022-155511.actrace	cheat	AimF=2 CombatScoreA=9 SpeedA=3 SpeedC=2 VelocityA=4 VelocityB=170 VelocityC=32 VelocityF=178
+archive/velocity-LEGITCPS034_Charli-20261022-162548.actrace	legit	-
+archive/velocity-Test6033_Charli-20261022-162233.actrace	cheat	VelocityB=68 VelocityF=64
+archive/velocity-test1_Charli-20261022-154108.actrace	pending	KeepSprintA=1
+archive/velocity-test2_Bravo1-20261022-154111.actrace	pending	-
+archive/velocity-test3022_Charli-20261022-155511.actrace	cheat	AimF=2 CombatScoreA=9 SpeedA=3 SpeedC=2 VelocityB=86 VelocityF=84
 archive/velocity-test4026_Charli-20261022-160624.actrace	cheat	-
-archive/velocity-test8.1023_alfa-20261022-155517.actrace	cheat	SpeedC=2 VelocityB=118 VelocityF=114
+archive/velocity-test8.1023_alfa-20261022-155517.actrace	cheat	SpeedC=2 VelocityB=102 VelocityF=103
 archive/velocity-velocity-driplite-legit-c100-zombie.actrace	cheat	-
 archive/velocity-velocity-driplite-legit-c40-zombie.actrace	cheat	-
 archive/velocity-velocity-driplite-legit-c76-zombie.actrace	cheat	VelocityE=11

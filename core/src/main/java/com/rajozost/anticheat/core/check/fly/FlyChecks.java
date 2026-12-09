@@ -267,6 +267,10 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
                 if (lastDy >= -EPSILON) {
                     add(prevY, prevY, RESET_MOTION);
                 }
+                if (ticksSinceReset <= UNLOADED_TICKS) {
+                    // G7: the previous move may already have been in a chunk the client has not loaded (join).
+                    add(prevY, prevY, UNLOADED_MOTION);
+                }
             }
             if (count > 0) {
                 move(player, self, exact, onGround, acked, false);

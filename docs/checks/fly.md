@@ -28,7 +28,8 @@ The model is a short list of hypotheses, each a height range plus the motion the
 
 - **Air → air:** every hypothesis moves by its motion (G1, G2). A move up may also be cut short by a ceiling (any
   height from 0 up to the motion, then -0.0784, G3). In the 10 s after a teleport or respawn the next motion may also
-  be the unloaded-chunk -0.098 (G7).
+  be the unloaded-chunk -0.098 (G7), also for the first move judged after a join or teleport (fixed 2026-12-09: a
+  client joining into an unloaded chunk falls 0.098 from its first tick, which FlyA confirmed after 2 ticks).
 - **Ground → air (takeoff):** walk-off (-0.0784) or a jump of any jump boost level the client may have, or cut short by
   a ceiling or a step (0 up to the jump or 0.6).
 - **Air → ground (landing):** only a hypothesis moving down may land (G4), stopped short of its free fall (a landing
@@ -72,6 +73,11 @@ the fall lies under the box where the tick started, and the feet may slide past 
 the feet span from the previous position to this one (fixed 2026-10-30 after a false FlyB while jumping around).
 Judged on every landing and every 4th tick on the ground, only when the previous position is known.
 Traces carry no blocks, so `CorpusTest` cannot replay FlyB.
+
+The replay follows the trace's `S39` abilities like the plugin's `MotionView` (no judgement while the player may fly).
+A trace without any `S39` (an auto-replay whose session missed the join packets, e.g. `mc-test-join-timer`, a creative
+player flying) falls back to the client's own `C13`, which a vanilla client sends only when it starts or stops flying:
+FlyA 85 -> 0 there.
 
 ## Buffer
 
