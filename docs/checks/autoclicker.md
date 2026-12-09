@@ -158,6 +158,26 @@ Not caught: Vape Extra/Extra+ and Slinky butterfly add 3+ tick gaps (or several 
 resolution they look like a hand. **Known false-positive risk:** a human clicking 12.5+/s for 7 s without one double
 click or pause; the closest legit trace has 4 in a row. Raise `TIGHT_RUN` or `margin` (1) if one shows up.
 
+## Investigated, not caught: Vape Extra/Extra+ and Slinky butterfly (2026-12-09)
+
+The PR 268 regression run lists Vape Extra+ 003/004/006/007 and Slinky butterfly 14 with no flag (Slinky jitter 14
+only E=4). Measured on every corpus, archive and project trace (`ClickDumpTest` plus a one-off swing-arrival dump):
+
+| Signal | Vape Extra+ / Slinky butterfly | Legit (alfa's light clicker, Charli, delta002) | Separates? |
+|---|---|---|---|
+| Gap histogram and transitions (1, 2, 3+ ticks) | 004: 1->1 58 %, 2->1 74 % | `legit-pvp-a-01`: 70 % / 77 % at the same 12.9 CPS | no |
+| Repeat excess at lag 1-4 (P(gap = gap L back) minus iid) | 003/004/007: -0.04 to +0.05 | alfa: -0.04 to +0.03; Charli L1 -0.20 | no (alfa's clicker is iid too) |
+| Variance ratio of 5-40 gap sums | 0.2-2.9 | 0.6-5.0 | no |
+| Swing arrival relative to the tick's flying | under 2 ms before it in 62-96 % | 67-100 % | no (clicks run in `runTick`) |
+| Click within 10 ticks after an air click (1.8 miss penalty) | 98-100 % | 74-100 % | no (all clients drop the penalty) |
+| Longest run of equal 3-tick gaps | butterfly 11 | up to 14 (Charli, 4-tick) / 7 | one trace only |
+
+Vape Extra/Extra+ randomises each delay independently and adds 3-4 tick drops, so at tick resolution it is an iid
+sequence like a hand. The legit corpus traces of alfa use a light autoclicker (the same Vape clicker as his
+reach/backtrack traces, see AutoClickerF), so any check that catches Extra/Extra+ per session also flags those legit
+traces. AutoClickerF judges it over many sessions. To go further this needs pure hand-click traces at 12-16 CPS from
+several players, so alfa's traces can be relabelled, and more Slinky butterfly traces.
+
 ## Next
 
 More human references from different people and click styles (especially fast jitter clicking at 15-18 clicks/s for AutoClickerD), and clicker traces from more clients.
