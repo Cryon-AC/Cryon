@@ -1156,10 +1156,14 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         if (timer != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(
                     " %d ticks checked: TimerA %d failed / %d flags (buffer %.2f); TimerB %d failed / %d flags"
-                            + " (buffer %.2f)", timer.evaluatedTicks(),
+                            + " (buffer %.2f); TimerC %d failed / %d flags (buffer %.2f, lead %.0fms, max %.0fms)",
+                    timer.evaluatedTicks(),
                     timer.failedTicks(CheckType.TIMER_A), timer.violations(CheckType.TIMER_A),
                     timer.buffer(CheckType.TIMER_A), timer.failedTicks(CheckType.TIMER_B),
-                    timer.violations(CheckType.TIMER_B), timer.buffer(CheckType.TIMER_B)));
+                    timer.violations(CheckType.TIMER_B), timer.buffer(CheckType.TIMER_B),
+                    timer.failedTicks(CheckType.TIMER_C), timer.violations(CheckType.TIMER_C),
+                    timer.buffer(CheckType.TIMER_C), timer.skewLeadNanos() / 1e6,
+                    Math.max(0L, timer.maxSkewLeadNanos()) / 1e6));
             sender.sendMessage(ChatColor.GRAY + " timer mitigation " + (checks.timerDrop() ? "on" : "off")
                     + ": " + session.droppedTicks() + " movement packets dropped (ticks beyond real time)");
         }

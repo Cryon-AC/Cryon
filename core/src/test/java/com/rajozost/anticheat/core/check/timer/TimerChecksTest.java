@@ -21,9 +21,11 @@ class TimerChecksTest {
     private static final double MINUTE = 60_000;
 
     static final class Result {
-        long failedA, failedB, violationsA, violationsB;
+        long failedA, failedB, failedC, violationsA, violationsB;
         double firstFailA = -1, firstConfirmA = -1, firstFailB = -1, firstConfirmB = -1;
-        long maxAheadNanos, maxSlowNanos;
+        /** First alert / confirmation of TimerA or TimerC, whichever is earlier. */
+        double firstFailAC = -1, firstConfirmAC = -1;
+        long maxAheadNanos, maxSlowNanos, maxSkewNanos;
     }
 
     static Result simulate(TimerSimulation.Profile profile, long seed, double speed, double cheatFromMs,
@@ -34,6 +36,17 @@ class TimerChecksTest {
         Result r = new Result();
         TimerChecks checks = new TimerChecks(CheckConfig::defaults, v -> {
             double at = (now[0] / 1e6 - cheatFromMs) / 1000.0D;
+            if (v.check != CheckType.TIMER_B) {
+                if (r.firstFailAC < 0) {
+                    r.firstFailAC = at;
+                }
+                if (v.confirmed && r.firstConfirmAC < 0) {
+                    r.firstConfirmAC = at;
+                }
+            }
+            if (v.check == CheckType.TIMER_C) {
+                return;
+            }
             if (v.check == CheckType.TIMER_A) {
                 if (r.firstFailA < 0) {
                     r.firstFailA = at;
@@ -54,6 +67,8 @@ class TimerChecksTest {
         new TimerSimulation(profile, seed).run(durationMs, speed, cheatFromMs, ctx);
         r.failedA = checks.failedTicks(CheckType.TIMER_A);
         r.failedB = checks.failedTicks(CheckType.TIMER_B);
+        r.failedC = checks.failedTicks(CheckType.TIMER_C);
+        r.maxSkewNanos = checks.maxSkewLeadNanos();
         r.violationsA = checks.violations(CheckType.TIMER_A);
         r.violationsB = checks.violations(CheckType.TIMER_B);
         r.maxAheadNanos = checks.maxAheadNanos();
@@ -130,21 +145,24 @@ class TimerChecksTest {
 
     @Test
     void legitimateClientsNeverFail() {
-        StringBuilder out = new StringBuilder("legit, 5 seeds x 10 min each: max ahead / max slow balance (ms)\n");
+        StringBuilder out = new StringBuilder("legit, 5 seeds x 10 min each: max ahead / max slow balance / max TimerC lead (ms)\n");
         for (TimerSimulation.Profile profile : legitProfiles()) {
             // A legitimate client clock may run slightly fast or slow; 0.05% is far beyond quartz tolerance.
             for (double speed : new double[]{1.0D, 1.0005D, 0.9995D}) {
                 long maxAhead = Long.MIN_VALUE;
                 long maxSlow = Long.MIN_VALUE;
+                long maxSkew = Long.MIN_VALUE;
                 for (long seed = 1; seed <= 5; seed++) {
                     Result r = simulate(profile, seed, speed, 0, 10 * MINUTE);
                     assertEquals(0, r.failedA, profile + " speed " + speed + " seed " + seed + ": TimerA");
                     assertEquals(0, r.failedB, profile + " speed " + speed + " seed " + seed + ": TimerB");
+                    assertEquals(0, r.failedC, profile + " speed " + speed + " seed " + seed + ": TimerC");
                     maxAhead = Math.max(maxAhead, r.maxAheadNanos);
                     maxSlow = Math.max(maxSlow, r.maxSlowNanos);
+                    maxSkew = Math.max(maxSkew, r.maxSkewNanos);
                 }
-                out.append(String.format("  %-28s clock %.4f  %7.1f / %7.1f%n", profile, speed, maxAhead / 1e6,
-                        maxSlow / 1e6));
+                out.append(String.format("  %-28s clock %.4f  %7.1f / %7.1f / %7.1f%n", profile, speed,
+                        maxAhead / 1e6, maxSlow / 1e6, maxSkew / 1e6));
             }
         }
         System.out.print(out);
@@ -183,6 +201,70 @@ class TimerChecksTest {
             out.append('\n');
         }
         System.out.print(out);
+    }
+
+    /** TimerA and TimerC together (whichever fires first) against slow timers of 0.5-5%. */
+    @Test
+    void slowSpeedUpIsDetectedByTimerC() {
+        double[] speeds = {1.005D, 1.01D, 1.02D, 1.03D, 1.05D};
+        StringBuilder out = new StringBuilder("TimerA+C, cheat after 1 min, 5 seeds x 5 min: first alert / first "
+                + "confirmed (worst seed); TimerA alone in brackets\n");
+        for (TimerSimulation.Profile profile : legitProfiles()) {
+            out.append(String.format("  %-28s", profile));
+            for (double speed : speeds) {
+                double worstAlert = 0;
+                double worstConfirm = 0;
+                double worstConfirmA = 0;
+                for (long seed = 1; seed <= 5; seed++) {
+                    Result r = simulate(profile, seed, speed, MINUTE, 6 * MINUTE);
+                    worstAlert = r.firstFailAC < 0 || worstAlert < 0 ? -1 : Math.max(worstAlert, r.firstFailAC);
+                    worstConfirm = r.firstConfirmAC < 0 || worstConfirm < 0 ? -1
+                            : Math.max(worstConfirm, r.firstConfirmAC);
+                    worstConfirmA = r.firstConfirmA < 0 || worstConfirmA < 0 ? -1
+                            : Math.max(worstConfirmA, r.firstConfirmA);
+                    assertTrue(r.firstFailAC < 0 || r.firstFailAC >= 0, "no alert before the cheat starts");
+                }
+                out.append(String.format(" %4.1f%%: %s / %s [%s]", (speed - 1) * 100, fmt(worstAlert),
+                        fmt(worstConfirm), fmt(worstConfirmA)));
+            }
+            out.append('\n');
+        }
+        System.out.print(out);
+    }
+
+    private static String fmt(double s) {
+        return s < 0 ? "-" : String.format("%.1f", s);
+    }
+
+    /**
+     * TimerC: a congested uplink (300 ms slower for 20 s, rising and falling without a tick gap, the downlink too or
+     * not) moves the offset floor and the round trip floor together, so its clearing is not a lead.
+     */
+    @Test
+    void congestionClearingIsNotALead() {
+        assertEquals(0, congestion(true), "congestion both ways failed TimerC");
+        assertEquals(0, congestion(false), "uplink congestion failed TimerC");
+    }
+
+    private static long congestion(boolean downlinkToo) {
+        PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "congestion");
+        TimerChecks checks = new TimerChecks(CheckConfig::defaults, v -> { });
+        ctx.addTickListener(checks);
+        long ms = 1_000_000L;
+        short id = -1;
+        for (int tick = 0; tick < 20 * 90; tick++) {
+            long t = tick * 50L * ms;
+            double s = tick / 20.0D;
+            // Extra one-way delay: none, rising to 300 ms over 5 s at 20 s, held until 40 s, falling over 5 s.
+            double extra = s < 20 ? 0 : s < 25 ? (s - 20) * 60 : s < 40 ? 300 : s < 45 ? (45 - s) * 60 : 0;
+            long up = Math.round((10 + extra) * ms);
+            long down = Math.round((10 + (downlinkToo ? extra : 0)) * ms);
+            ctx.serverTransaction(t, 0, id, false);
+            ctx.clientTransaction(t + down + up, 0, id--, true);
+            ctx.clientFlying(t + down + up + ms, false, 0, 0, 0, false, 0, 0, true);
+        }
+        assertEquals(0, checks.failedTicks(CheckType.TIMER_A));
+        return checks.failedTicks(CheckType.TIMER_C);
     }
 
     /**

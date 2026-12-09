@@ -25,6 +25,7 @@ public final class CheckConfig {
     public static final CheckSettings REACH_SETTINGS = new CheckSettings(true, true, 2.01D, 0.01D, 0.0D);
     public static final CheckSettings TIMER_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.002D, 50.0D);
     public static final CheckSettings TIMER_B_SETTINGS = new CheckSettings(true, true, 2.5D, 0.002D, 300.0D);
+    public static final CheckSettings TIMER_C_SETTINGS = new CheckSettings(true, true, 2.5D, 0.002D, 20.0D);
 
     /**
      * Lag checks judge hold episodes, decay per client tick like the timer checks, and margin is extra milliseconds of
@@ -372,6 +373,8 @@ public final class CheckConfig {
                 return TIMER_A_SETTINGS;
             case TIMER_B:
                 return TIMER_B_SETTINGS;
+            case TIMER_C:
+                return TIMER_C_SETTINGS;
             case BLINK_A:
                 return BLINK_A_SETTINGS;
             case BACKTRACK_A:

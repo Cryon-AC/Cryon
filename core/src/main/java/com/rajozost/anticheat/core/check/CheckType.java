@@ -48,6 +48,11 @@ public enum CheckType {
     TIMER_A("Timer", "A", "client ticks faster than 20 per second"),
     /** The client ran fewer ticks than 20 per second while it kept processing packets. */
     TIMER_B("Timer", "B", "client ticks slower than 20 per second"),
+    /**
+     * Over many seconds the client's ticks arrive ever earlier against their schedule (lowest arrival offset falls),
+     * while the round trip does not: a slow timer (1-5%) that TimerA's per-tick lead does not reach yet.
+     */
+    TIMER_C("Timer", "C", "client ticks slightly faster over a long time"),
     /** Inbound packets (transactions too) held back again and again while attacking, with the client's ticks smooth. */
     BACKTRACK_A("Backtrack", "A", "incoming packets held back while fighting"),
     /** Inbound packets held back for a large share of 10 s, with the client's ticks smooth; fighting or not. */

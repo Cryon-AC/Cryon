@@ -11,7 +11,8 @@ import com.rajozost.anticheat.core.latency.LatencyTracker;
 import java.util.function.Supplier;
 
 /**
- * TimerA (client ticks faster than 20 per second) and TimerB (slower) for one player. Runs on the player's network
+ * TimerA (client ticks faster than 20 per second), TimerB (slower) and TimerC (slightly faster over a long time) for
+ * one player. Runs on the player's network
  * thread as a {@link PlayerContext.TickListener}, so it sees exactly one call per client tick: teleport answers are
  * not ticks and never reach it (client reference M1, M4). See {@code docs/checks/timer.md}.
  *
@@ -52,6 +53,11 @@ import java.util.function.Supplier;
  * {@link #FREEZE_ALLOWANCE_TTL_NANOS}, spent only by ticks less than {@link #DIP_TICK_GAP_NANOS} apart, and per tick
  * at most {@link #DIP_RATE_FACTOR} times what a client slowed by the modelled dip loses (the dip starts at 20% per
  * freeze and fades by a fifth per second), so a slow timer right after a freeze is not hidden by the whole second.
+ *
+ * <h2>TimerC</h2>
+ * TimerA must wait until the extra ticks are ahead of the arrival time, about half a round trip plus its margin. The
+ * lowest arrival offset against a 20 per second schedule shows the drift much sooner, because the uplink delay floor
+ * is steady; see {@link #skew}. Measures what TimerA has not caught yet: ticks TimerA failed are not counted.
  */
 public final class TimerChecks implements PlayerContext.TickListener {
 
@@ -117,6 +123,27 @@ public final class TimerChecks implements PlayerContext.TickListener {
      * per frame, and the frame that catches up starts by answering the queued transactions.
      */
     static final int CATCH_UP_TICKS = 10;
+    /** TimerC: the current offset (and round trip) floor is the lowest over this much arrival time. */
+    static final long SKEW_WINDOW_NANOS = 3_000_000_000L;
+    /**
+     * TimerC: the epoch's anchor is the floor over its first this-much, and later follows every rise of the floor
+     * over this much: long enough that the lowest sample is near the true floor even at high jitter.
+     */
+    static final long SKEW_ANCHOR_NANOS = 8_000_000_000L;
+    /**
+     * TimerC: a tick gap (arrival) that may hide lost ticks (a frame over 500 ms loses ticks in Minecraft.Timer, a
+     * frame over 1 s all of them) starts a new epoch, so the offset step the lost ticks cause is forgiven.
+     */
+    static final long SKEW_BREAK_GAP_NANOS = 400_000_000L;
+    /**
+     * TimerC: share of the uplink spread (average offset above the floor) added to the margin, at most
+     * {@link #SKEW_SPREAD_CAP_NANOS}. The lowest of a few seconds of samples is further above the true floor the more
+     * the uplink jitters; a client adding jitter on purpose buys at most the cap.
+     */
+    static final double SKEW_SPREAD_SHARE = 0.3D;
+    static final long SKEW_SPREAD_CAP_NANOS = 60_000_000L;
+    /** TimerC: ticks the spread average spans (10 s). */
+    private static final int SKEW_SPREAD_TICKS = 200;
     private static final int WINDOW_SIZE = 256;
     /** Catch-up grants kept apart; more within one window merge into the newest. */
     private static final int GRANTS = 32;
@@ -157,9 +184,23 @@ public final class TimerChecks implements PlayerContext.TickListener {
     private double dip;
     private long dipAt;
 
-    private final double[] buffers = new double[2];
-    private final int[] violations = new int[2];
-    private final long[] failedTicks = new long[2];
+    /** TimerC: ticks counted (TimerA's extra ticks excluded), epoch anchor and carried lead. */
+    private long skewTicks;
+    private long skewEpochStart;
+    private long skewAnchorOffset;
+    private long skewAnchorRtt;
+    private long skewCarried;
+    private long skewLead;
+    private long skewSpread;
+    private long maxSkewLeadNanos = Long.MIN_VALUE;
+    private final MinWindow skewOffsets = new MinWindow(SKEW_WINDOW_NANOS);
+    private final MinWindow skewRtts = new MinWindow(SKEW_WINDOW_NANOS);
+    private final MinWindow skewOffsetsLong = new MinWindow(SKEW_ANCHOR_NANOS);
+    private final MinWindow skewRttsLong = new MinWindow(SKEW_ANCHOR_NANOS);
+
+    private final double[] buffers = new double[3];
+    private final int[] violations = new int[3];
+    private final long[] failedTicks = new long[3];
     private long evaluatedTicks;
     private long maxAheadNanos = Long.MIN_VALUE;
     private long maxSlowNanos = Long.MIN_VALUE;
@@ -195,6 +236,7 @@ public final class TimerChecks implements PlayerContext.TickListener {
             grantSequence = latency.ackedSequence();
             grantClock = clock;
             grantFreezeAllowance(nanos);
+            skewEpoch(nanos);
             return;
         }
         evaluatedTicks++;
@@ -204,6 +246,77 @@ public final class TimerChecks implements PlayerContext.TickListener {
         }
         fast(player, cfg, nanos, clock, latency.ackedSequence());
         slow(player, cfg, nanos, gap, clock);
+        skew(player, cfg, nanos, gap, rtt);
+    }
+
+    /**
+     * TimerC. {@code offset} = arrival time minus the tick's place in a 20 per second schedule (50 ms less the drift
+     * allowance per tick). For a client keeping real time it is its start time plus the uplink delay plus how late
+     * the frame ran the tick: all non-negative extras, so its floor over 2 s is flat, and lost ticks only raise it.
+     * A timer client's floor falls by its speed-up times the elapsed time. The lead is the fall of the floor since
+     * the epoch's anchor (the floor over its first 2 s), minus how much the round trip floor fell meanwhile (a
+     * shorter uplink lowers both). Epochs end at tick gaps that may hide lost ticks; what an epoch proved (never
+     * below 0) is carried into the next. Ticks TimerA already failed are not counted.
+     */
+    private void skew(PlayerContext player, CheckConfig cfg, long nanos, long gap, long rtt) {
+        if (excessTick) {
+            return;
+        }
+        skewTicks++;
+        if (gap > SKEW_BREAK_GAP_NANOS) {
+            skewEpoch(nanos);
+        }
+        long offset = nanos - skewTicks * TICK_COST_A;
+        skewOffsets.add(nanos, offset);
+        skewRtts.add(nanos, rtt);
+        skewOffsetsLong.add(nanos, offset);
+        skewRttsLong.add(nanos, rtt);
+        if (nanos - skewEpochStart < SKEW_WINDOW_NANOS) {
+            skewAnchorOffset = Math.min(skewAnchorOffset, offset);
+            skewAnchorRtt = Math.min(skewAnchorRtt, rtt);
+            return;
+        }
+        long floor = skewOffsets.min(nanos);
+        long rttFloor = skewRtts.min(nanos);
+        skewSpread += (offset - floor - skewSpread) / SKEW_SPREAD_TICKS;
+        // The anchors follow every rise of the long floor: a client that kept real time banks neither the drift
+        // allowance nor a legitimate slow phase (the timer dip after a freeze, a lost-tick step the gap rule
+        // missed) against a later timer. Over 5 s a rise is real, not one lucky window.
+        skewAnchorOffset = Math.max(skewAnchorOffset, skewOffsetsLong.min(nanos));
+        skewAnchorRtt = Math.max(skewAnchorRtt, skewRttsLong.min(nanos));
+        long rttDrop = Math.max(0L, skewAnchorRtt - rttFloor);
+        skewLead = skewCarried + (skewAnchorOffset - floor) - rttDrop;
+        maxSkewLeadNanos = Math.max(maxSkewLeadNanos, skewLead);
+        CheckSettings s = cfg.get(CheckType.TIMER_C);
+        if (!s.enabled) {
+            return;
+        }
+        long marginNanos = Math.round(s.margin * 1e6)
+                + Math.min(SKEW_SPREAD_CAP_NANOS, Math.round(skewSpread * SKEW_SPREAD_SHARE));
+        if (skewLead > marginNanos) {
+            long lead = skewLead;
+            // Count the extra tick as caught, so every extra tick fails once.
+            skewCarried -= TICK_COST_A;
+            skewLead -= TICK_COST_A;
+            judge(player, s, CheckType.TIMER_C, 2, (lead - marginNanos) / 1e6, String.format(
+                    "ticks %.0fms ahead of schedule over %.0fs", lead / 1e6, (nanos - skewEpochStart) / 1e9));
+        } else {
+            decay(s, 2);
+        }
+    }
+
+    private void skewEpoch(long nanos) {
+        if (nanos - skewEpochStart >= SKEW_WINDOW_NANOS && skewEpochStart != 0) {
+            skewCarried = Math.max(0L, skewLead);
+        }
+        skewEpochStart = nanos;
+        skewAnchorOffset = Long.MAX_VALUE;
+        // The round trip floor just before the gap also counts, so holding answers across it gains nothing.
+        skewAnchorRtt = skewRtts.isEmpty() ? Long.MAX_VALUE : skewRtts.min(nanos);
+        skewOffsets.clear();
+        skewRtts.clear();
+        skewOffsetsLong.clear();
+        skewRttsLong.clear();
     }
 
     private void grantFreezeAllowance(long nanos) {
@@ -393,6 +506,9 @@ public final class TimerChecks implements PlayerContext.TickListener {
         if (type == CheckType.TIMER_B) {
             return 1;
         }
+        if (type == CheckType.TIMER_C) {
+            return 2;
+        }
         throw new IllegalArgumentException(type.id() + " is not a timer check");
     }
 
@@ -446,8 +562,61 @@ public final class TimerChecks implements PlayerContext.TickListener {
         return maxAheadNanos;
     }
 
+    /** TimerC lead at the last judged tick (nanos). */
+    public long skewLeadNanos() {
+        return skewLead;
+    }
+
+    /** Largest TimerC lead seen (nanos). */
+    public long maxSkewLeadNanos() {
+        return maxSkewLeadNanos;
+    }
+
     /** Largest sustained TimerB balance seen (nanos; lowest over {@link #SLOW_WINDOW_NANOS}). */
     public long maxSlowNanos() {
         return maxSlowNanos;
+    }
+
+    /** Sliding minimum over a span of arrival time (monotonic queue in a fixed ring). */
+    private static final class MinWindow {
+        private final long span;
+        private final long[] at = new long[WINDOW_SIZE];
+        private final long[] values = new long[WINDOW_SIZE];
+        private int head;
+        private int length;
+
+        MinWindow(long span) {
+            this.span = span;
+        }
+
+        void add(long nanos, long value) {
+            while (length > 0 && values[(head + length - 1) % WINDOW_SIZE] >= value) {
+                length--;
+            }
+            if (length == WINDOW_SIZE) {
+                head = (head + 1) % WINDOW_SIZE;
+                length--;
+            }
+            int tail = (head + length) % WINDOW_SIZE;
+            at[tail] = nanos;
+            values[tail] = value;
+            length++;
+        }
+
+        long min(long nanos) {
+            while (length > 1 && nanos - at[head] > span) {
+                head = (head + 1) % WINDOW_SIZE;
+                length--;
+            }
+            return values[head];
+        }
+
+        boolean isEmpty() {
+            return length == 0;
+        }
+
+        void clear() {
+            length = 0;
+        }
     }
 }

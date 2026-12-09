@@ -825,6 +825,10 @@ class CorpusTest {
             assertEquals(0, timer.failedTicks(CheckType.TIMER_A), "TimerA failed a tick without timer");
             assertEquals(0, timer.failedTicks(CheckType.TIMER_B), "TimerB failed a tick without timer");
         }
+        if (label.equals("legit")) {
+            // Lag cheats (FakeLag holding ticks at an epoch start) may fail TimerC; legit play never.
+            assertEquals(0, timer.failedTicks(CheckType.TIMER_C), "TimerC failed a legit trace");
+        }
         assertTrue(cancelled[0] <= checks.failedAttacks(CheckType.REACH_B),
                 "an attack cancelled at arrival must also fail ReachB");
         // The lag checks once more, after 40 s of walking alone first, as in a live session (see LagWarmup).

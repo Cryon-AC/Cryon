@@ -392,6 +392,18 @@ checks:
     mitigate: true
     ban-vl: 20
     ban-weight: 15
+  # TimerC: over many seconds the lowest arrival offset of the ticks against a 20 per second schedule falls further
+  # than `margin` ms (plus 0.3x the uplink jitter, at most 60 ms) while the round trip does not: a 1-5% timer that
+  # TimerA's per-tick lead has not reached yet (high ping, jitter). Alerts only.
+  TimerC:   # the client's ticks drift ahead of real time over many seconds (slow timer)
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.002
+    margin: 20.0
+    mitigate: true
+    ban-vl: 0
+    ban-weight: 0
   # Lag checks judge hold episodes: a check fails only at the 3rd hold while fighting within 20 s, on a connection
   # whose fastest round trip is at most 80 ms. A failed hold adds 1-2 to the buffer, each client tick removes `decay`,
   # and `margin` is extra milliseconds of hold required. See docs/checks/backtrack-fakelag.md.

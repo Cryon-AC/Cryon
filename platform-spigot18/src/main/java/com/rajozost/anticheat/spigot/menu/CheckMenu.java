@@ -1447,6 +1447,8 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.WALL_C, "Sigtet gennem en solid væg, selv om en lille del af målet kunne ses.");
         CHECK_TEXT.put(CheckType.TIMER_A, "Klienten tikker hurtigere end 20 pr. sekund.");
         CHECK_TEXT.put(CheckType.TIMER_B, "Klienten tikker langsommere end 20 pr. sekund.");
+        CHECK_TEXT.put(CheckType.TIMER_C, "Klientens ticks kommer stadig tidligere end planen over mange sekunder,"
+                + " uden at pingen falder (langsom timer på 1-5%).");
         CHECK_TEXT.put(CheckType.BACKTRACK_A, "Indgående pakker holdt tilbage under kamp.");
         CHECK_TEXT.put(CheckType.BACKTRACK_B, "Indgående pakker holdt tilbage en stor del af tiden, også uden kamp.");
         CHECK_TEXT.put(CheckType.BACKTRACK_C, "Indgående pakker holdt kort tilbage fra ét slag til det næste.");

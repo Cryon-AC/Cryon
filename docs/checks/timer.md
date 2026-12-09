@@ -1,4 +1,4 @@
-# TimerA, TimerB
+# TimerA, TimerB, TimerC
 
 Both checks run once per client tick (`PlayerContext.TickListener`, `core/.../check/timer/TimerChecks.java`). A 1.8.9
 client on foot or riding sends exactly one flying packet per tick (client reference M1); the immediate `C06` answer to
@@ -9,6 +9,7 @@ it. Only native 1.8.x clients are checked (1.9+ clients through ViaVersion skip 
 |---|---|---|
 | TimerA | the client has run more ticks than 20 per second of its own clock allow, by more than `margin` ms | ms ahead beyond `margin` |
 | TimerB | the client has run fewer ticks than 20 per second while it kept processing packets, by more than `margin` ms | ms behind beyond `margin` |
+| TimerC | the lowest arrival offset against a 20 per second schedule has fallen more than `margin` ms (plus jitter share) since its anchor, beyond what the round-trip floor fell | ms lead beyond the margin |
 
 Movement speed (water, ice, potions, sprinting) does not matter here: the tick rate is 20 per second in every case.
 
@@ -63,6 +64,63 @@ The margin applies in full only while a freeze allowance is alive (30 s after a 
 corpus: −10 ms; 0 failures on all 295 traces down to 30 ms; simulator: 0 failures down to 15 ms). Slow timer is low weight (design §5.E); it is also what a badly lagging
 client looks like.
 
+**TimerC (added 2026-12-09).** TimerA has to wait until the extra ticks are ahead of their *arrival* time: a 1%
+timer at 300 ms ping needs about 40 s. TimerC watches the drift instead. `offset` = arrival time minus the tick's
+place in a 20 per second schedule (49.95 ms per tick, the same 0.1% drift allowance as TimerA). For a client keeping
+real time that is its start time plus the uplink delay plus how late its frame ran the tick: all non-negative
+extras, so the lowest offset over a few seconds is flat even at high jitter, and lost ticks only raise it. A timer
+client's floor falls by its speed-up (1% = 9 ms per second).
+
+- Epoch: starts at join and after every tick gap over 400 ms (a frame over 500 ms may have lost ticks; the step up is
+  then forgiven). The anchor is the lowest offset over the epoch's first 3 s; after that it follows every rise of the
+  lowest offset over 8 s (the timer dip after a freeze, drift allowance, a missed lost-tick step are not banked).
+- Lead = carried + anchor − lowest offset over the last 3 s − how much the lowest round trip fell below its own
+  anchor (same rules). A shorter uplink (congestion clearing) lowers both floors, so it is not a lead; a timer lowers
+  only the offset. What an epoch proved (never below 0) is carried into the next one.
+- Fails when the lead exceeds `margin` (20 ms) plus 0.3x the uplink spread (average offset above the floor, 10 s), at
+  most +60 ms; a client adding jitter on purpose buys at most that. Each failure counts one extra tick (−50 ms), so
+  every extra tick fails once. Ticks TimerA already failed are not counted at all: TimerC reports only what TimerA
+  has not caught yet, never the same tick twice.
+- Fixed memory (four 256-entry ring buffers), no allocation per tick.
+
+**Measured 2026-12-09.** Legit: 0 TimerC failures on all 295 corpus and project traces; the largest lead on a legit
+trace is 7 ms (`legit-player-02`; `legit-highping-200ms-25min` 2 ms, `legit-delta002-badwifi` 0 ms). Simulator: 0
+failures on all 10 profiles x 3 clock rates x 5 seeds x 10 min; largest lead 41 ms at 300 ms ± 200 ms uniform jitter
+(margin there 20 + 60 ms), 31 ms at 8 fps. Uplink congestion of 300 ms rising and clearing without a tick gap (alone or
+both ways): 0 failures (`congestionClearingIsNotALead`).
+
+Simulator, TimerA and TimerC together (`slowSpeedUpIsDetectedByTimerC`), timer after 1 min of legit play, worst of 5
+seeds, seconds to first alert / first confirmed, TimerA alone confirmed in brackets:
+
+| Profile | 0.5% | 1% | 2% | 3% | 5% |
+|---|---|---|---|---|---|
+| 20 ms, 60 fps | 8.3 / 52.4 [52.4] | 3.9 / 17.9 [17.9] | 2.1 / 8.5 [8.5] | 1.5 / 5.7 [5.7] | 0.9 / 3.4 [3.4] |
+| 150 ms ± 80 | 14.1 / 76.1 [76.1] | 6.7 / 18.2 [30.2] | 3.8 / 8.5 [15.4] | 2.5 / 5.5 [10.4] | 1.4 / 3.7 [6.6] |
+| 300 ms ± 200 | 20.4 / 57.8 [106.4] | 13.0 / 23.6 [50.7] | 7.7 / 12.9 [27.6] | 5.2 / 8.3 [18.2] | 3.9 / 4.9 [11.1] |
+| 30 fps, freezes | 136.5 / – [–] | 79.1 / 213.3 [213.3] | 49.9 / 86.7 [86.7] | 17.1 / 21.6 [21.6] | 14.0 / 17.3 [17.3] |
+| 8 fps, freezes, jitter | 66.6 / 158.0 [158.0] | 16.3 / 52.4 [52.4] | 14.6 / 39.3 [39.3] | 20.7 / 25.2 [25.2] | 4.1 / 6.6 [6.6] |
+| long freezes 1-8 s | 53.3 / – [–] | 21.2 / 91.9 [91.9] | 28.9 / 34.9 [34.9] | 11.6 / 15.7 [15.7] | 8.3 / 11.0 [11.0] |
+| uplink stalls | 20.5 / 64.4 [64.4] | 9.4 / 22.6 [22.6] | 3.0 / 12.2 [12.2] | 1.9 / 7.5 [7.5] | 1.2 / 4.5 [4.5] |
+| downlink stalls | 9.4 / 64.4 [64.4] | 4.4 / 23.4 [23.4] | 2.7 / 11.0 [11.0] | 1.9 / 7.5 [7.5] | 1.0 / 4.4 [4.4] |
+| server lag spikes | 8.7 / 54.9 [54.9] | 4.5 / 18.9 [18.9] | 2.4 / 9.2 [9.2] | 1.7 / 6.1 [6.1] | 1.1 / 3.6 [3.6] |
+| death screens, everything | 88.3 / – [–] | 52.9 / 226.7 [226.7] | 15.0 / 116.4 [116.4] | 11.4 / 34.4 [37.1] | 9.6 / 15.9 [17.6] |
+
+First alerts come about twice as early everywhere; confirmation is faster at high ping and jitter (1% at 300 ms:
+50.7 -> 23.6 s; 2% at 150 ms: 15.4 -> 8.5 s). At low ping TimerA confirms the same ticks first (TimerC skips them). A
+1% timer gains one extra tick per 5 s, so confirming 3 of them takes ~15 s whatever the model. Frequent freezes still
+hide a slow timer: each gap over 400 ms starts a new epoch, and the vanilla timer dip after a freeze over 1 s raises
+the floor for several seconds.
+
+Real traces: `timer-vape-1.01-200ms` 4 TimerC failures (beside TimerA's 11), `timer-drip-5.0-steps-200ms` 4,
+`timer-vape-slow-to-10` 2. Three FakeLag traces fail once or twice (`fakelag-drip-static200`, `fakelag-vape-latency300`,
+`fakelag-vape-dynamic300`): flying packets held at an epoch's start lift its anchor while the transactions are not
+held. Not a legit pattern (a congested line delays the transactions too), but it is lag, not timer.
+
+Known false-positive risks (none seen): a client whose system clock is stepped forward (NTP) by δ < 1 s makes
+`Minecraft.Timer` run up to δ fast over ~5 s (timeSyncAdjustment); an uplink that gets faster while the downlink gets
+slower by the same amount (round trip unchanged). TimerC is lag-sensitive in the rating and starts as alerts only
+(ban-vl 0).
+
 ## Alerts, buffer and confirmation
 
 As for the combat checks: every failed tick is reported (staff alert and `violations.log`), and a per-player buffer
@@ -70,11 +128,11 @@ decides whether it is confirmed. A failed tick adds `1 + min(1, magnitude / 50 m
 a failed tick that leaves the buffer at or above `threshold` is confirmed. Decay is per tick (20 per second), hence
 the small default.
 
-| Setting | TimerA | TimerB |
-|---|---|---|
-| threshold | 2.5 | 2.5 |
-| decay (per passed tick) | 0.002 | 0.002 |
-| margin (ms) | 50, minus half the lowest recent RTT | 300 (30 without a freeze in the last 30 s) |
+| Setting | TimerA | TimerB | TimerC |
+|---|---|---|---|
+| threshold | 2.5 | 2.5 | 2.5 |
+| decay (per passed tick) | 0.002 | 0.002 | 0.002 |
+| margin (ms) | 50, minus half the lowest recent RTT | 300 (30 without a freeze in the last 30 s) | 20, plus 0.3x uplink spread (at most +60) |
 
 ## Measured (2026-10-20)
 
