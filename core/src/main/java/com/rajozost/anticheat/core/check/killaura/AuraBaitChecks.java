@@ -4,7 +4,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.geometry.LookVector;
@@ -67,9 +67,7 @@ public final class AuraBaitChecks implements PlayerContext.TickListener {
     private boolean unknownView;
     private boolean judgedThisBait;
 
-    private double buffer;
-    private int violations;
-    private long failures;
+    private final SubCheck k = new SubCheck(CheckType.KILLAURA_K);
     private long behindFailures;
     private long snapFailures;
     private long baits;
@@ -100,7 +98,7 @@ public final class AuraBaitChecks implements PlayerContext.TickListener {
         this.report = report;
         if (baits > 0 && !judgedThisBait) {
             // The previous bait was never hit: the buffer loses decay.
-            buffer = Math.max(0.0D, buffer - config.get().get(CheckType.KILLAURA_K).decay);
+            k.pass(config.get().get(CheckType.KILLAURA_K));
         }
         baitId = entityId;
         baitX = x;
@@ -208,21 +206,15 @@ public final class AuraBaitChecks implements PlayerContext.TickListener {
         if (behind) {
             behindFailures++;
             detail = String.format("attacked a bait shown only to it, %.0f degrees behind its view and never in view,"
-                    + " %d of %d baits hit", lastAngle, failures + 1, baits);
+                    + " %d of %d baits hit", lastAngle, k.failures() + 1, baits);
         } else {
             snapFailures++;
             detail = String.format("turned onto a bait shown only to it in its first tick in view (%.0f degrees off"
                     + " before, %.0f on it) and hit it in the next, %d of %d baits hit",
-                    minBefore, lastAngle, failures + 1, baits);
+                    minBefore, lastAngle, k.failures() + 1, baits);
         }
-        failures++;
-        buffer = Math.min(2.0D * s.threshold, buffer + (behind ? 1.0D : SNAP_WEIGHT));
-        boolean confirmed = buffer >= s.threshold;
-        if (confirmed) {
-            violations++;
-        }
-        sink.onViolation(new Violation(CheckType.KILLAURA_K, player.uuid(), player.name(), (int) failures, confirmed,
-                buffer, behind ? lastAngle : HIDDEN_ANGLE - lastAngle, detail, player.latency().medianRttNanos()));
+        k.failWeighted(player, s, sink, behind ? 1.0D : SNAP_WEIGHT, behind ? lastAngle : HIDDEN_ANGLE - lastAngle,
+                detail);
     }
 
     public static boolean judges(CheckType type) {
@@ -238,7 +230,7 @@ public final class AuraBaitChecks implements PlayerContext.TickListener {
     }
 
     public long failures() {
-        return failures;
+        return k.failures();
     }
 
     /** Failures with the bait behind the view on the tick before the hit. */
@@ -252,10 +244,10 @@ public final class AuraBaitChecks implements PlayerContext.TickListener {
     }
 
     public int violations() {
-        return violations;
+        return k.violations();
     }
 
     public double buffer() {
-        return buffer;
+        return k.buffer();
     }
 }

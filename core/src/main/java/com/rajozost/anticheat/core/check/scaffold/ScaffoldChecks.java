@@ -4,7 +4,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
@@ -129,9 +129,7 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
     private float anchorYaw;
     private float anchorPitch;
 
-    private final double[] buffers = new double[TYPES.length];
-    private final int[] violations = new int[TYPES.length];
-    private final long[] failures = new long[TYPES.length];
+    private final SubCheck[] checks = SubCheck.of(TYPES);
     private long judged;
     private long snapsJudged;
     private long anchorsJudged;
@@ -523,7 +521,7 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
     }
 
     private void pass(int i, CheckSettings s) {
-        buffers[i] = Math.max(0.0D, buffers[i] - s.decay);
+        checks[i].pass(s);
     }
 
     private static double weight(int i, double magnitude) {
@@ -531,14 +529,7 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
     }
 
     private void fail(PlayerContext player, int i, CheckSettings s, double magnitude, double weight, String detail) {
-        failures[i]++;
-        buffers[i] = Math.min(2.0D * s.threshold, buffers[i] + weight);
-        boolean confirmed = buffers[i] >= s.threshold;
-        if (confirmed) {
-            violations[i]++;
-        }
-        sink.onViolation(new Violation(TYPES[i], player.uuid(), player.name(), (int) failures[i], confirmed,
-                buffers[i], magnitude, detail, player.latency().medianRttNanos()));
+        checks[i].failWeighted(player, s, sink, weight, magnitude, detail);
     }
 
     // ---- results ---------------------------------------------------------------------------------------------------
@@ -574,14 +565,14 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
     }
 
     public double buffer(CheckType type) {
-        return buffers[index(type)];
+        return checks[index(type)].buffer();
     }
 
     public int violations(CheckType type) {
-        return violations[index(type)];
+        return checks[index(type)].violations();
     }
 
     public long failures(CheckType type) {
-        return failures[index(type)];
+        return checks[index(type)].failures();
     }
 }

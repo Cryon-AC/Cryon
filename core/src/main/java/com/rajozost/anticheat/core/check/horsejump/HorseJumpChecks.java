@@ -4,7 +4,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 
 import java.util.function.Supplier;
@@ -60,9 +60,7 @@ public final class HorseJumpChecks implements PlayerContext.VehicleListener, Pla
     private boolean pendingFailed;
 
     private long judged;
-    private long failures;
-    private int violations;
-    private double buffer;
+    private final SubCheck a = new SubCheck(CheckType.HORSEJUMP_A);
 
     public HorseJumpChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
@@ -163,19 +161,12 @@ public final class HorseJumpChecks implements PlayerContext.VehicleListener, Pla
         if (pendingBoost != expected) {
             fail(player, s, String.format("sent horse jump power %d after the key charged %d", pendingBoost, expected));
         } else {
-            buffer = Math.max(0.0D, buffer - s.decay);
+            a.pass(s);
         }
     }
 
     private void fail(PlayerContext player, CheckSettings s, String detail) {
-        failures++;
-        buffer = Math.min(2.0D * s.threshold, buffer + 2.0D);
-        boolean confirmed = buffer >= s.threshold;
-        if (confirmed) {
-            violations++;
-        }
-        sink.onViolation(new Violation(CheckType.HORSEJUMP_A, player.uuid(), player.name(), (int) failures, confirmed,
-                buffer, 1.0D, detail, player.latency().medianRttNanos()));
+        a.failWeighted(player, s, sink, 2.0D, 1.0D, detail);
     }
 
     public static boolean judges(CheckType type) {
@@ -188,14 +179,14 @@ public final class HorseJumpChecks implements PlayerContext.VehicleListener, Pla
     }
 
     public long failures() {
-        return failures;
+        return a.failures();
     }
 
     public int violations() {
-        return violations;
+        return a.violations();
     }
 
     public double buffer() {
-        return buffer;
+        return a.buffer();
     }
 }

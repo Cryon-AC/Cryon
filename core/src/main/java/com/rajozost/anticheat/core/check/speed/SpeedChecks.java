@@ -4,7 +4,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.movement.ClientSpeed;
@@ -567,15 +567,15 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
     }
 
     public double buffer(CheckType type) {
-        return buf(type).buffer;
+        return buf(type).check.buffer();
     }
 
     public int violations(CheckType type) {
-        return buf(type).violations;
+        return buf(type).check.violations();
     }
 
     public long failures(CheckType type) {
-        return buf(type).failures;
+        return buf(type).check.failures();
     }
 
     public long passes(CheckType type) {
@@ -614,39 +614,29 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
     // ---- state -------------------------------------------------------------------------------------------------
 
     private final class Buffer {
-        final CheckType type;
-        double buffer;
-        int violations;
-        long failures;
+        final SubCheck check;
         long passes;
         double maxExcess;
         double maxSeen = Double.NEGATIVE_INFINITY;
 
         Buffer(CheckType type) {
-            this.type = type;
+            check = new SubCheck(type);
         }
 
         void judge(CheckSettings s, double excess, String detail, Judgement j) {
             maxSeen = Math.max(maxSeen, excess);
             if (excess <= 0.0D) {
                 passes++;
-                buffer = Math.max(0.0D, buffer - s.decay);
+                check.pass(s);
                 return;
             }
             if (excess <= s.margin) {
                 // Within the margin: too close to the vanilla limit to tell.
                 return;
             }
-            failures++;
             maxExcess = Math.max(maxExcess, excess);
             double weight = 1.0D + Math.min(1.0D, excess / FULL_WEIGHT_AT);
-            buffer = Math.min(2.0D * s.threshold, buffer + weight);
-            boolean confirmed = buffer >= s.threshold;
-            if (confirmed) {
-                violations++;
-            }
-            sink.onViolation(new Violation(type, j.player, j.name, (int) failures, confirmed, buffer, excess,
-                    detail, j.pingNanos));
+            check.failWeighted(j.player, j.name, j.pingNanos, s, sink, weight, excess, detail);
         }
     }
 

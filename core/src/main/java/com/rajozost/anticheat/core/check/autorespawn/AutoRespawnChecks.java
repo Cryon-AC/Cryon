@@ -5,7 +5,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 
 import java.util.function.Supplier;
@@ -44,9 +44,7 @@ public final class AutoRespawnChecks implements PlayerContext.HealthListener, Pl
     private int ticksDead;
 
     private long judged;
-    private long failures;
-    private int violations;
-    private double buffer;
+    private final SubCheck a = new SubCheck(CheckType.AUTORESPAWN_A);
     private int fewestTicks = Integer.MAX_VALUE;
 
     public AutoRespawnChecks(Supplier<CheckConfig> config, ViolationSink sink) {
@@ -92,18 +90,11 @@ public final class AutoRespawnChecks implements PlayerContext.HealthListener, Pl
         judged++;
         fewestTicks = Math.min(fewestTicks, ticksDead);
         if (ticksDead < BUTTON_TICKS - s.margin) {
-            failures++;
-            buffer = Math.min(2.0D * s.threshold, buffer + 2.0D);
-            boolean confirmed = buffer >= s.threshold;
-            if (confirmed) {
-                violations++;
-            }
-            sink.onViolation(new Violation(CheckType.AUTORESPAWN_A, player.uuid(), player.name(), (int) failures,
-                    confirmed, buffer, (double) (BUTTON_TICKS - ticksDead), String.format(
+            a.failWeighted(player, s, sink, 2.0D, BUTTON_TICKS - ticksDead, String.format(
                     "respawned %d ticks after dying (the death screen's buttons work after %d)", ticksDead,
-                    BUTTON_TICKS), player.latency().medianRttNanos()));
+                    BUTTON_TICKS));
         } else {
-            buffer = Math.max(0.0D, buffer - s.decay);
+            a.pass(s);
         }
     }
 
@@ -117,15 +108,15 @@ public final class AutoRespawnChecks implements PlayerContext.HealthListener, Pl
     }
 
     public long failures() {
-        return failures;
+        return a.failures();
     }
 
     public int violations() {
-        return violations;
+        return a.violations();
     }
 
     public double buffer() {
-        return buffer;
+        return a.buffer();
     }
 
     /** Fewest ticks between a death and its respawn, or -1 before the first. */

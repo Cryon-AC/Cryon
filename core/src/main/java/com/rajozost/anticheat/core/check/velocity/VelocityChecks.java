@@ -5,7 +5,7 @@ import com.rajozost.anticheat.core.movement.ClientSpeed;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
@@ -943,15 +943,15 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
     }
 
     public double buffer(CheckType type) {
-        return buffers[index(type)].buffer;
+        return buffers[index(type)].check.buffer();
     }
 
     public int violations(CheckType type) {
-        return buffers[index(type)].violations;
+        return buffers[index(type)].check.violations();
     }
 
     public long failures(CheckType type) {
-        return buffers[index(type)].failures;
+        return buffers[index(type)].check.failures();
     }
 
     /** Settled horizontal knockbacks with a measured share ({@code /ac profile}). */
@@ -1157,29 +1157,20 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
 
     /** Buffer rules of {@link CheckSettings}. Main thread only. */
     private static final class Buffer {
-        final CheckType type;
-        double buffer;
-        int violations;
-        long failures;
+        final SubCheck check;
 
         Buffer(CheckType type) {
-            this.type = type;
+            check = new SubCheck(type);
         }
 
         void pass(CheckSettings s) {
-            buffer = Math.max(0.0D, buffer - s.decay);
+            check.pass(s);
         }
 
         void fail(Judgement j, double magnitude, CheckSettings s, ViolationSink sink) {
-            failures++;
             double weight = 1.0D + Math.min(1.0D, magnitude / FULL_WEIGHT_AT);
-            buffer = Math.min(2.0D * s.threshold, buffer + weight);
-            boolean confirmed = buffer >= s.threshold;
-            if (confirmed) {
-                violations++;
-            }
-            sink.onViolation(new Violation(type, j.player, j.name, (int) failures, confirmed, buffer, magnitude,
-                    j.detail == null ? null : j.detail.get(), j.pingNanos));
+            check.failWeighted(j.player, j.name, j.pingNanos, s, sink, weight, magnitude,
+                    j.detail == null ? null : j.detail.get());
         }
     }
 }

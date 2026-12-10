@@ -4,7 +4,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.combat.CombatEvidence;
 
@@ -138,9 +138,8 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
     private long fastWindows;
     private long nearTightWindows;
 
-    private final double[] buffer = new double[6];
-    private final int[] violations = new int[6];
-    private final long[] failures = new long[6];
+    private final SubCheck[] checks = SubCheck.of(CheckType.AUTOCLICKER_A, CheckType.AUTOCLICKER_B,
+            CheckType.AUTOCLICKER_C, CheckType.AUTOCLICKER_D, CheckType.AUTOCLICKER_E, CheckType.AUTOCLICKER_F);
 
     public AutoClickerChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
@@ -413,20 +412,12 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
 
     private void fail(PlayerContext player, CheckType type, CheckSettings s, double weight, double excess,
             String detail) {
-        int i = type.ordinal() - CheckType.AUTOCLICKER_A.ordinal();
-        failures[i]++;
-        buffer[i] = Math.min(2.0D * s.threshold, buffer[i] + weight);
-        boolean confirmed = buffer[i] >= s.threshold;
-        if (confirmed) {
-            violations[i]++;
-        }
-        sink.onViolation(new Violation(type, player.uuid(), player.name(), (int) failures[i], confirmed, buffer[i],
-                excess, detail, player.latency().medianRttNanos()));
+        checks[type.ordinal() - CheckType.AUTOCLICKER_A.ordinal()].failWeighted(player, s, sink, weight, excess,
+                detail);
     }
 
     private void pass(CheckType type, CheckSettings s) {
-        int i = type.ordinal() - CheckType.AUTOCLICKER_A.ordinal();
-        buffer[i] = Math.max(0.0D, buffer[i] - s.decay);
+        checks[type.ordinal() - CheckType.AUTOCLICKER_A.ordinal()].pass(s);
     }
 
     /** True for the checks this class judges. */
@@ -444,17 +435,17 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
 
     public double buffer(CheckType type) {
         require(type);
-        return buffer[type.ordinal() - CheckType.AUTOCLICKER_A.ordinal()];
+        return checks[type.ordinal() - CheckType.AUTOCLICKER_A.ordinal()].buffer();
     }
 
     public int violations(CheckType type) {
         require(type);
-        return violations[type.ordinal() - CheckType.AUTOCLICKER_A.ordinal()];
+        return checks[type.ordinal() - CheckType.AUTOCLICKER_A.ordinal()].violations();
     }
 
     public long failures(CheckType type) {
         require(type);
-        return failures[type.ordinal() - CheckType.AUTOCLICKER_A.ordinal()];
+        return checks[type.ordinal() - CheckType.AUTOCLICKER_A.ordinal()].failures();
     }
 
     public long clicks() {

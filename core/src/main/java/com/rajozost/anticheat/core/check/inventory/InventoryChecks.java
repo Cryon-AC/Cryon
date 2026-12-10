@@ -4,7 +4,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.self.SelfState;
 
@@ -54,18 +54,14 @@ public final class InventoryChecks implements PlayerContext.TickListener {
     private long windowsJudged;
     private int maxWalkingTicks;
 
-    private double buffer;
-    private int violations;
-    private long failures;
+    private final SubCheck a = new SubCheck(CheckType.INVENTORY_WALK_A);
 
     private boolean openLastTick;
     private boolean turnArmed;
     private boolean rotationKnown;
     private float lastYaw;
     private float lastPitch;
-    private double bufferB;
-    private int violationsB;
-    private long failuresB;
+    private final SubCheck b = new SubCheck(CheckType.INVENTORY_WALK_B);
     private long turnTicksJudged;
 
     public InventoryChecks(Supplier<CheckConfig> config, ViolationSink sink) {
@@ -126,30 +122,19 @@ public final class InventoryChecks implements PlayerContext.TickListener {
             CheckSettings s = config.get().get(CheckType.INVENTORY_WALK_B);
             if (s.enabled && (dYaw > s.margin || dPitch > s.margin)) {
                 turnArmed = false;
-                failuresB++;
-                buffer(player, s, dYaw, dPitch);
+                b.failWeighted(player, s, sink, 2.0D, Math.max(dYaw, dPitch), String.format(
+                        "turned %.2f/%.2f degrees with %s open", dYaw, dPitch,
+                        player.openWindow() == 0 ? "the inventory" : "window " + player.openWindow()));
             }
         }
         if (!open && openLastTick) {
             CheckSettings s = config.get().get(CheckType.INVENTORY_WALK_B);
-            bufferB = Math.max(0.0D, bufferB - s.decay);
+            b.pass(s);
         }
         openLastTick = open;
         lastYaw = yaw;
         lastPitch = pitch;
         rotationKnown = true;
-    }
-
-    private void buffer(PlayerContext player, CheckSettings s, float dYaw, float dPitch) {
-        bufferB = Math.min(2.0D * s.threshold, bufferB + 2.0D);
-        boolean confirmed = bufferB >= s.threshold;
-        if (confirmed) {
-            violationsB++;
-        }
-        sink.onViolation(new Violation(CheckType.INVENTORY_WALK_B, player.uuid(), player.name(), (int) failuresB,
-                confirmed, bufferB, Math.max(dYaw, dPitch), String.format("turned %.2f/%.2f degrees with %s open",
-                dYaw, dPitch, player.openWindow() == 0 ? "the inventory" : "window " + player.openWindow()),
-                player.latency().medianRttNanos()));
     }
 
     private void judge(PlayerContext player, double speed) {
@@ -159,17 +144,9 @@ public final class InventoryChecks implements PlayerContext.TickListener {
         }
         nextFailAt = walkingTicks + REPEAT_TICKS;
         windowFailed = true;
-        failures++;
         double weight = 1.0D + Math.min(1.0D, (speed - MIN_SPEED) / MIN_SPEED);
-        buffer = Math.min(2.0D * s.threshold, buffer + weight);
-        boolean confirmed = buffer >= s.threshold;
-        if (confirmed) {
-            violations++;
-        }
-        sink.onViolation(new Violation(CheckType.INVENTORY_WALK_A, player.uuid(), player.name(), (int) failures,
-                confirmed, buffer, speed, String.format("%d ticks walking with %s open, %.2f blocks/tick",
-                walkingTicks, window == 0 ? "the inventory" : "window " + window, speed),
-                player.latency().medianRttNanos()));
+        a.failWeighted(player, s, sink, weight, speed, String.format("%d ticks walking with %s open, %.2f blocks/tick",
+                walkingTicks, window == 0 ? "the inventory" : "window " + window, speed));
     }
 
     private void endWindow(int open) {
@@ -177,7 +154,7 @@ public final class InventoryChecks implements PlayerContext.TickListener {
             windowsJudged++;
             if (!windowFailed) {
                 CheckSettings s = config.get().get(CheckType.INVENTORY_WALK_A);
-                buffer = Math.max(0.0D, buffer - s.decay);
+                a.pass(s);
             }
         }
         window = open;
@@ -192,15 +169,15 @@ public final class InventoryChecks implements PlayerContext.TickListener {
     }
 
     public double bufferB() {
-        return bufferB;
+        return b.buffer();
     }
 
     public int violationsB() {
-        return violationsB;
+        return b.violations();
     }
 
     public long failuresB() {
-        return failuresB;
+        return b.failures();
     }
 
     /** Ticks InventoryWalkB judged (a proven window on screen for the whole tick). */
@@ -209,15 +186,15 @@ public final class InventoryChecks implements PlayerContext.TickListener {
     }
 
     public double buffer() {
-        return buffer;
+        return a.buffer();
     }
 
     public int violations() {
-        return violations;
+        return a.violations();
     }
 
     public long failures() {
-        return failures;
+        return a.failures();
     }
 
     /** Windows that were open and have closed. */

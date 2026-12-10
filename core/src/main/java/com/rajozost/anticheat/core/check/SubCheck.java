@@ -5,10 +5,11 @@ import com.rajozost.anticheat.core.PlayerContext;
 import java.util.UUID;
 
 /**
- * Buffer and counters of one KillAura or Wall sub-check for one player, with the same rules as the other checks
- * ({@link CheckSettings}): a failure adds {@code 1 + min(1, magnitude / 0.25)}, a pass removes {@code decay}, every
- * failure is reported and it is confirmed once the buffer reaches the threshold. Not thread-safe; each instance is
- * used by one thread.
+ * Buffer and counters of one check for one player, with the rules of {@link CheckSettings}: a failure adds its weight
+ * ({@code 1 + min(1, magnitude / 0.25)} unless the check gives its own), the buffer is capped at
+ * {@code 2 * threshold}, a pass removes {@code decay}, every failure is reported and it is confirmed once the buffer
+ * reaches the threshold. Every check keeps its buffers here, so the rules live in one place. Not thread-safe; each
+ * instance is used by one thread.
  */
 public final class SubCheck {
 
@@ -24,9 +25,19 @@ public final class SubCheck {
         this.type = type;
     }
 
+    /** One sub-check per type, in order. */
+    public static SubCheck[] of(CheckType... types) {
+        SubCheck[] checks = new SubCheck[types.length];
+        for (int i = 0; i < types.length; i++) {
+            checks[i] = new SubCheck(types[i]);
+        }
+        return checks;
+    }
+
     public void pass(CheckSettings s) {
         buffer = Math.max(0.0D, buffer - s.decay);
     }
+
 
     public void fail(PlayerContext player, CheckSettings s, ViolationSink sink, double magnitude, String detail) {
         fail(player.uuid(), player.name(), player.latency().medianRttNanos(), s, sink, magnitude, detail);
@@ -35,8 +46,21 @@ public final class SubCheck {
     /** As above, for a thread that must not read the player's context: identity and ping captured beforehand. */
     public void fail(UUID player, String name, long pingNanos, CheckSettings s, ViolationSink sink, double magnitude,
                      String detail) {
+        failWeighted(player, name, pingNanos, s, sink, 1.0D + Math.min(1.0D, magnitude / FULL_WEIGHT_AT), magnitude,
+                detail);
+    }
+
+    /** A failure with the check's own weight. */
+    public void failWeighted(PlayerContext player, CheckSettings s, ViolationSink sink, double weight, double magnitude,
+                             String detail) {
+        failWeighted(player.uuid(), player.name(), player.latency().medianRttNanos(), s, sink, weight, magnitude,
+                detail);
+    }
+
+    /** A failure with the check's own weight, for a thread that must not read the player's context. */
+    public void failWeighted(UUID player, String name, long pingNanos, CheckSettings s, ViolationSink sink,
+                             double weight, double magnitude, String detail) {
         failures++;
-        double weight = 1.0D + Math.min(1.0D, magnitude / FULL_WEIGHT_AT);
         buffer = Math.min(2.0D * s.threshold, buffer + weight);
         boolean confirmed = buffer >= s.threshold;
         if (confirmed) {

@@ -4,7 +4,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
@@ -419,9 +419,11 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     private long overtakeLastTick;
     private long overtakeAnswered;
 
-    private final double[] buffers = new double[14];
-    private final int[] violations = new int[14];
-    private final long[] failures = new long[14];
+    /** The checks in {@link #index} order. */
+    private final SubCheck[] checks = SubCheck.of(CheckType.BACKTRACK_A, CheckType.FAKELAG_A, CheckType.BLINK_A,
+            CheckType.FAKELAG_B, CheckType.BLINK_B, CheckType.BACKTRACK_B, CheckType.BLINK_C, CheckType.BACKTRACK_C,
+            CheckType.BLINK_D, CheckType.FAKELAG_C, CheckType.BACKTRACK_D, CheckType.BLINK_E, CheckType.BLINK_F,
+            CheckType.BLINK_G);
     private final long[] combatHolds = new long[14];
 
     // Hits made on a held-back view of the target (AttackResult.heldAdvantage), shown in the Backtrack alerts.
@@ -616,18 +618,10 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         if (!s.enabled) {
             return;
         }
-        failures[9]++;
-        buffers[9] = Math.min(2.0D * s.threshold,
-                buffers[9] + 1.0D + Math.min(1.0D, overtakeTicks / OVERTAKE_FULL_WEIGHT_TICKS));
-        boolean confirmed = buffers[9] >= s.threshold;
-        if (confirmed) {
-            violations[9]++;
-        }
-        sink.onViolation(new Violation(CheckType.FAKELAG_C, player.uuid(), player.name(), (int) failures[9], confirmed,
-                buffers[9], overtakeTicks, String.format(
+        checks[9].failWeighted(player, s, sink, 1.0D + Math.min(1.0D, overtakeTicks / OVERTAKE_FULL_WEIGHT_TICKS),
+                overtakeTicks, String.format(
                         "keep-alive answered %.0fms before a transaction sent before it; %d ticks over %.0fms came between",
-                        (nanos - overtakeAnswered) / 1e6, overtakeTicks, spread / 1e6),
-                player.latency().medianRttNanos()));
+                        (nanos - overtakeAnswered) / 1e6, overtakeTicks, spread / 1e6));
     }
 
     /**
@@ -714,7 +708,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
 
     private boolean confirmed(CheckConfig cfg, CheckType type, int i) {
         CheckSettings s = cfg.get(type);
-        return s.enabled && buffers[i] >= s.threshold;
+        return s.enabled && checks[i].buffer() >= s.threshold;
     }
 
     /** BacktrackD: files an answer under the second it was sent in, as fighting or calm (own attack within 1 s). */
@@ -799,18 +793,11 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         if (!s.enabled) {
             return;
         }
-        failures[10]++;
         // Two separate fights already: the failure is confirmed at once.
-        buffers[10] = Math.min(2.0D * s.threshold, buffers[10] + s.threshold);
-        boolean confirmed = buffers[10] >= s.threshold;
-        if (confirmed) {
-            violations[10]++;
-        }
-        sink.onViolation(new Violation(CheckType.BACKTRACK_D, player.uuid(), player.name(), (int) failures[10],
-                confirmed, buffers[10], stepWorst / 1e6, String.format(
-                        "fastest answer while fighting %.0fms above the %.0fms floor out of combat for %ds, in %d fights",
-                        stepWorst / 1e6, stepCalmFloor / 1e6, STEP_SECONDS + STEP_WINDOW_SECONDS - 1, recent) + advantageNote(),
-                player.latency().medianRttNanos()));
+        checks[10].failWeighted(player, s, sink, s.threshold, stepWorst / 1e6, String.format(
+                "fastest answer while fighting %.0fms above the %.0fms floor out of combat for %ds, in %d fights",
+                stepWorst / 1e6, stepCalmFloor / 1e6, STEP_SECONDS + STEP_WINDOW_SECONDS - 1, recent)
+                + advantageNote());
     }
 
     @Override
@@ -1083,15 +1070,8 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         if (!s.enabled) {
             return;
         }
-        failures[i]++;
         double weight = 1.0D + Math.min(1.0D, stalled / 1e6 / BLINK_FULL_WEIGHT_MS);
-        buffers[i] = Math.min(2.0D * s.threshold, buffers[i] + weight);
-        boolean confirmed = buffers[i] >= s.threshold;
-        if (confirmed) {
-            violations[i]++;
-        }
-        sink.onViolation(new Violation(type, player.uuid(), player.name(), (int) failures[i], confirmed, buffers[i],
-                stalled / 1e6, detail, player.latency().medianRttNanos()));
+        checks[i].failWeighted(player, s, sink, weight, stalled / 1e6, detail);
     }
 
     private void pulse(PlayerContext player, long nanos, long excess, long floor) {
@@ -1121,7 +1101,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         }
         long run = nanos - pulseRunStart;
         if (run < PULSE_RUN_SECONDS * 1_000_000_000L
-                || failures[3] > 0 && nanos - pulseLastFail < PULSE_REPEAT_SECONDS * 1_000_000_000L) {
+                || checks[3].failures() > 0 && nanos - pulseLastFail < PULSE_REPEAT_SECONDS * 1_000_000_000L) {
             return;
         }
         pulseLastFail = nanos;
@@ -1130,17 +1110,9 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         if (!s.enabled) {
             return;
         }
-        failures[3]++;
-        buffers[3] = Math.min(2.0D * s.threshold, buffers[3] + 1.5D);
-        boolean confirmed = buffers[3] >= s.threshold;
-        if (confirmed) {
-            violations[3]++;
-        }
-        sink.onViolation(new Violation(CheckType.FAKELAG_B, player.uuid(), player.name(), (int) failures[3],
-                confirmed, buffers[3], run / 1e6, String.format(
-                        "%.0fs of held packets: %d of %d answers %dms+ above the %.0fms floor, %d at the floor",
-                        run / 1e9, pulseHeld, pulseSize, PULSE_HELD_MS, floor / 1e6, pulseAtFloor),
-                player.latency().medianRttNanos()));
+        checks[3].failWeighted(player, s, sink, 1.5D, run / 1e6, String.format(
+                "%.0fs of held packets: %d of %d answers %dms+ above the %.0fms floor, %d at the floor",
+                run / 1e9, pulseHeld, pulseSize, PULSE_HELD_MS, floor / 1e6, pulseAtFloor));
     }
 
     /** BacktrackB: an inbound hold has ended; fails if the recent long holds add up to a large share of the time. */
@@ -1179,17 +1151,10 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         if (!s.enabled) {
             return;
         }
-        failures[5]++;
-        buffers[5] = Math.min(2.0D * s.threshold, buffers[5] + 1.0D + Math.min(1.0D, excess / 1e6 / FULL_WEIGHT_AT_MS));
-        boolean confirmed = buffers[5] >= s.threshold;
-        if (confirmed) {
-            violations[5]++;
-        }
-        sink.onViolation(new Violation(CheckType.BACKTRACK_B, player.uuid(), player.name(), (int) failures[5],
-                confirmed, buffers[5], held / 1e6, String.format(
-                        "incoming packets held %.0fms of the last %ds in %d holds (this one %.0fms) above the %.0fms floor"
-                                + " with smooth ticks", held / 1e6, SHARE_WINDOW_SECONDS, holds, excess / 1e6, floor / 1e6) + advantageNote(),
-                player.latency().medianRttNanos()));
+        checks[5].failWeighted(player, s, sink, 1.0D + Math.min(1.0D, excess / 1e6 / FULL_WEIGHT_AT_MS), held / 1e6,
+                String.format("incoming packets held %.0fms of the last %ds in %d holds (this one %.0fms) above the "
+                                + "%.0fms floor with smooth ticks", held / 1e6, SHARE_WINDOW_SECONDS, holds,
+                        excess / 1e6, floor / 1e6) + advantageNote());
     }
 
     /**
@@ -1248,19 +1213,11 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         if (!s.enabled || recent < FLUSH_HOLDS || recent < FLUSH_SHARE * held) {
             return;
         }
-        failures[7]++;
         // Holds are short (the cheat's delay), so a flat weight: the second failure within ~25 s is confirmed.
-        buffers[7] = Math.min(2.0D * s.threshold, buffers[7] + FLUSH_WEIGHT);
-        boolean confirmed = buffers[7] >= s.threshold;
-        if (confirmed) {
-            violations[7]++;
-        }
-        sink.onViolation(new Violation(CheckType.BACKTRACK_C, player.uuid(), player.name(), (int) failures[7],
-                confirmed, buffers[7], excess / 1e6, String.format(
-                        "incoming packets held %.0fms above the %.0fms floor from %.0fms after a hit until the next hit;"
-                                + " %d such holds in %ds, %d held batches in all", excess / 1e6, floor / 1e6,
-                        (sent - attack) / 1e6, recent, FLUSH_WINDOW_SECONDS, held) + advantageNote(),
-                player.latency().medianRttNanos()));
+        checks[7].failWeighted(player, s, sink, FLUSH_WEIGHT, excess / 1e6, String.format(
+                "incoming packets held %.0fms above the %.0fms floor from %.0fms after a hit until the next hit;"
+                        + " %d such holds in %ds, %d held batches in all", excess / 1e6, floor / 1e6,
+                (sent - attack) / 1e6, recent, FLUSH_WINDOW_SECONDS, held) + advantageNote());
     }
 
     /** Arrival of the latest attack at or before {@code nanos}, or {@code Long.MIN_VALUE} if none is remembered. */
@@ -1308,18 +1265,11 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         if (!s.enabled || recent < EPISODES_TO_FAIL || !aboveBaseline(i, steady)) {
             return;
         }
-        failures[i]++;
         double weight = 1.0D + Math.min(1.0D, excess / 1e6 / FULL_WEIGHT_AT_MS);
-        buffers[i] = Math.min(2.0D * s.threshold, buffers[i] + weight);
-        boolean confirmed = buffers[i] >= s.threshold;
-        if (confirmed) {
-            violations[i]++;
-        }
         // Every failed hold is reported; only confirmed ones count as violations for punishment.
-        sink.onViolation(new Violation(type, player.uuid(), player.name(), (int) failures[i], confirmed, buffers[i],
-                excess / 1e6, detail + String.format(", %d combat holds in %ds%s", recent, EPISODE_WINDOW_SECONDS,
-                        steady ? ", all of the same length" : "") + (i == 0 ? advantageNote() : ""),
-                player.latency().medianRttNanos()));
+        checks[i].failWeighted(player, s, sink, weight, excess / 1e6, detail + String.format(
+                ", %d combat holds in %ds%s", recent, EPISODE_WINDOW_SECONDS, steady ? ", all of the same length" : "")
+                + (i == 0 ? advantageNote() : ""));
     }
 
     /**
@@ -1382,7 +1332,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     }
 
     private void decay(CheckSettings s, int i) {
-        buffers[i] = Math.max(0.0D, buffers[i] - s.decay);
+        checks[i].pass(s);
     }
 
     private boolean attackedSince(long nanos) {
@@ -1504,17 +1454,17 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     }
 
     public double buffer(CheckType type) {
-        return buffers[index(type)];
+        return checks[index(type)].buffer();
     }
 
     /** Failed holds that left the buffer at or above the threshold (confirmed violations). */
     public int violations(CheckType type) {
-        return violations[index(type)];
+        return checks[index(type)].violations();
     }
 
     /** Holds that failed the check (the {@link #EPISODES_TO_FAIL}th or later within the window). */
     public long failures(CheckType type) {
-        return failures[index(type)];
+        return checks[index(type)].failures();
     }
 
     /**

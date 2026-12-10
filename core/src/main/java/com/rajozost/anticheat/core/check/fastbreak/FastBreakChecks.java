@@ -5,7 +5,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 
@@ -70,9 +70,7 @@ public final class FastBreakChecks implements PlayerContext.DigListener, PlayerC
     private int ticks;
     private int delayTicks;
 
-    private double buffer;
-    private int violations;
-    private long failures;
+    private final SubCheck a = new SubCheck(CheckType.FASTBREAK_A);
     private long judged;
     private double maxSpeed;
 
@@ -209,24 +207,16 @@ public final class FastBreakChecks implements PlayerContext.DigListener, PlayerC
             return;
         }
         if (damage >= (1.0D - EPSILON) / (1.0D + s.margin)) {
-            buffer = Math.max(0.0D, buffer - s.decay);
+            a.pass(s);
             return;
         }
-        failures++;
         maxSpeed = Math.max(maxSpeed, Math.min(speed, 100.0D));
         double weight = 1.0D + Math.min(1.0D, (speed - 1.0D) / FULL_WEIGHT_AT);
-        buffer = Math.min(2.0D * s.threshold, buffer + weight);
-        boolean confirmed = buffer >= s.threshold;
-        if (confirmed) {
-            violations++;
-        }
         String speedText = Double.isInfinite(speed) ? "no damage possible" : String.format("x%.2f", speed);
-        sink.onViolation(new Violation(CheckType.FASTBREAK_A, player.uuid(), player.name(), (int) failures,
-                confirmed, buffer, Math.min(speed, 100.0D) - 1.0D, String.format(
-                        "block %d at %d,%d,%d with item %d broken after %d ticks (%d in the break delay): %.0f%% of "
-                                + "its damage at most, %s vanilla speed",
-                        blockId, x, y, z, itemId, ticks, delayTicks, 100.0D * damage, speedText),
-                player.latency().medianRttNanos()));
+        a.failWeighted(player, s, sink, weight, Math.min(speed, 100.0D) - 1.0D, String.format(
+                "block %d at %d,%d,%d with item %d broken after %d ticks (%d in the break delay): %.0f%% of "
+                        + "its damage at most, %s vanilla speed",
+                blockId, x, y, z, itemId, ticks, delayTicks, 100.0D * damage, speedText));
     }
 
     /** True for the checks this class judges. */
@@ -235,15 +225,15 @@ public final class FastBreakChecks implements PlayerContext.DigListener, PlayerC
     }
 
     public double buffer() {
-        return buffer;
+        return a.buffer();
     }
 
     public int violations() {
-        return violations;
+        return a.violations();
     }
 
     public long failures() {
-        return failures;
+        return a.failures();
     }
 
     /** Breaks timed from START to FINISH on a known block. */

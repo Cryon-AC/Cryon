@@ -4,7 +4,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.wall.BlockView;
 import com.rajozost.anticheat.core.self.GameModeTracker;
@@ -109,9 +109,7 @@ public final class PhaseChecks implements PlayerContext.TickListener {
     private volatile UUID uuid;
     private volatile String name;
     private volatile long pingNanos;
-    private final double[] buffers = new double[2];
-    private final int[] violations = new int[2];
-    private final long[] failures = new long[2];
+    private final SubCheck[] checks = SubCheck.of(CheckType.PHASE_A, CheckType.PHASE_B);
     private long judged;
     private double maxDepth;
     // Last failure's block (main thread scratch, no allocation).
@@ -477,33 +475,25 @@ public final class PhaseChecks implements PlayerContext.TickListener {
     }
 
     private void pass(int i, CheckSettings s) {
-        buffers[i] = Math.max(0.0D, buffers[i] - s.decay);
+        checks[i].pass(s);
     }
 
     private void fail(int i, CheckSettings s, String detail) {
-        failures[i]++;
-        buffers[i] = Math.min(2.0D * s.threshold, buffers[i] + FAIL_WEIGHT);
-        boolean confirmed = buffers[i] >= s.threshold;
-        if (confirmed) {
-            violations[i]++;
-        }
-        double magnitude = i == 0 ? hitDepth : 1.0D;
-        sink.onViolation(new Violation(i == 0 ? CheckType.PHASE_A : CheckType.PHASE_B, uuid, name,
-                (int) failures[i], confirmed, buffers[i], magnitude, detail, pingNanos));
+        checks[i].failWeighted(uuid, name, pingNanos, s, sink, FAIL_WEIGHT, i == 0 ? hitDepth : 1.0D, detail);
     }
 
     // ---- diagnostics ---------------------------------------------------------------------------------------------
 
     public double buffer(CheckType type) {
-        return buffers[type == CheckType.PHASE_A ? 0 : 1];
+        return checks[type == CheckType.PHASE_A ? 0 : 1].buffer();
     }
 
     public int violations(CheckType type) {
-        return violations[type == CheckType.PHASE_A ? 0 : 1];
+        return checks[type == CheckType.PHASE_A ? 0 : 1].violations();
     }
 
     public long failures(CheckType type) {
-        return failures[type == CheckType.PHASE_A ? 0 : 1];
+        return checks[type == CheckType.PHASE_A ? 0 : 1].failures();
     }
 
     /** Moves judged (main thread). */

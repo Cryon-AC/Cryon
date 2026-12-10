@@ -4,7 +4,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
@@ -192,9 +192,7 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
     private int fallTicks;
     private double lastGroundMedian = Double.NaN;
 
-    private final double[] buffers = new double[4];
-    private final int[] violations = new int[4];
-    private final long[] failures = new long[4];
+    private final SubCheck[] checks = SubCheck.of(TYPES);
 
     public CriticalsChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
@@ -528,7 +526,7 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
     // ---- buffers -----------------------------------------------------------------------------------------------
 
     private void decay(int i) {
-        buffers[i] = Math.max(0.0D, buffers[i] - config.get().get(TYPES[i]).decay);
+        checks[i].pass(config.get().get(TYPES[i]));
     }
 
     private void judge(PlayerContext player, int i, double weight, double magnitude, String detail) {
@@ -536,14 +534,7 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
         if (!s.enabled) {
             return;
         }
-        failures[i]++;
-        buffers[i] = Math.min(2.0D * s.threshold, buffers[i] + weight);
-        boolean confirmed = buffers[i] >= s.threshold;
-        if (confirmed) {
-            violations[i]++;
-        }
-        sink.onViolation(new Violation(TYPES[i], player.uuid(), player.name(), (int) failures[i], confirmed,
-                buffers[i], magnitude, detail, player.latency().medianRttNanos()));
+        checks[i].failWeighted(player, s, sink, weight, magnitude, detail);
     }
 
     private static int index(CheckType type) {
@@ -562,15 +553,15 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
     }
 
     public double buffer(CheckType type) {
-        return buffers[index(type)];
+        return checks[index(type)].buffer();
     }
 
     public int violations(CheckType type) {
-        return violations[index(type)];
+        return checks[index(type)].violations();
     }
 
     public long failures(CheckType type) {
-        return failures[index(type)];
+        return checks[index(type)].failures();
     }
 
     /** CriticalsA/B/D evidence with no attack near it (not judged). */

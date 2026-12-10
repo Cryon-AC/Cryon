@@ -5,7 +5,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.self.GameModeTracker;
@@ -221,9 +221,7 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
 
-    private final double[] buffers = new double[TYPES.length];
-    private final int[] violations = new int[TYPES.length];
-    private final long[] failures = new long[TYPES.length];
+    private final SubCheck[] checks = SubCheck.of(TYPES);
     private long judged;
     private long judgedTicks;
     private long judgedSlots;
@@ -299,7 +297,7 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     public void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos) {
         judged++;
         CheckSettings s = config.get().get(CheckType.BADPACKETS_A);
-        buffers[0] = Math.max(0.0D, buffers[0] - s.decay);
+        checks[0].pass(s);
     }
 
     @Override
@@ -387,7 +385,7 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         }
         lastTick = nanos;
         CheckSettings s = config.get().get(CheckType.BADPACKETS_B);
-        buffers[1] = Math.max(0.0D, buffers[1] - s.decay);
+        checks[1].pass(s);
         LatencyTracker latency = player.latency();
         long age = latency.oldestPendingAgeNanos(nanos);
         long limit = UNANSWERED_MS * MS + Math.round(s.margin * MS);
@@ -594,7 +592,7 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
 
     private void pass(int i) {
         CheckSettings s = config.get().get(TYPES[i]);
-        buffers[i] = Math.max(0.0D, buffers[i] - s.decay);
+        checks[i].pass(s);
     }
 
     private void judge(PlayerContext player, int i, String detail) {
@@ -605,15 +603,7 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     }
 
     private void fail(PlayerContext player, int i, CheckSettings s, double weight, double magnitude, String detail) {
-        failures[i]++;
-        buffers[i] = Math.min(2.0D * s.threshold, buffers[i] + weight);
-        boolean confirmed = buffers[i] >= s.threshold;
-        if (confirmed) {
-            violations[i]++;
-        }
-        sink.onViolation(new Violation(TYPES[i], player.uuid(),
-                player.name(), (int) failures[i], confirmed, buffers[i], magnitude, detail,
-                player.latency().medianRttNanos()));
+        checks[i].failWeighted(player, s, sink, weight, magnitude, detail);
     }
 
     // ---- results ---------------------------------------------------------------------------------------------------
@@ -973,14 +963,14 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     }
 
     public double buffer(CheckType type) {
-        return buffers[index(type)];
+        return checks[index(type)].buffer();
     }
 
     public int violations(CheckType type) {
-        return violations[index(type)];
+        return checks[index(type)].violations();
     }
 
     public long failures(CheckType type) {
-        return failures[index(type)];
+        return checks[index(type)].failures();
     }
 }

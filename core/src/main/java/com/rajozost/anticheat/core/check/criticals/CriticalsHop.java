@@ -2,7 +2,7 @@ package com.rajozost.anticheat.core.check.criticals;
 
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.movement.MovementPredictor;
 
@@ -40,9 +40,7 @@ public final class CriticalsHop {
     private int missTick;
     private String missKind;
 
-    private double buffer;
-    private int violations;
-    private long failures;
+    private final SubCheck e = new SubCheck(CheckType.CRITICALS_E);
     private long criticals;
     private long hops;
     private long missedHops;
@@ -68,7 +66,7 @@ public final class CriticalsHop {
                 failedHop = true;
                 fail(s, sink, uuid, name, pingNanos);
             } else if (!miss) {
-                buffer = Math.max(0.0D, buffer - s.decay);
+                e.pass(s);
             }
         }
         if (t.onGround) {
@@ -119,29 +117,22 @@ public final class CriticalsHop {
         if (!s.enabled) {
             return;
         }
-        failures++;
-        buffer = Math.min(2.0D * s.threshold, buffer + WEIGHT);
-        boolean confirmed = buffer >= s.threshold;
-        if (confirmed) {
-            violations++;
-        }
         String detail = String.format("critical hit after a hop no 1.8.9 input makes (%s): tick %d of the hop at "
                         + "%+.5f over the take-off, %+.5f from the closest legit height; fallen %.5f at the hit",
                 missKind, missTick, missY, missDy, fallen);
-        sink.onViolation(new Violation(CheckType.CRITICALS_E, uuid, name, (int) failures, confirmed, buffer,
-                Math.abs(missDy), detail, pingNanos));
+        e.failWeighted(uuid, name, pingNanos, s, sink, WEIGHT, Math.abs(missDy), detail);
     }
 
     public double buffer() {
-        return buffer;
+        return e.buffer();
     }
 
     public int violations() {
-        return violations;
+        return e.violations();
     }
 
     public long failures() {
-        return failures;
+        return e.failures();
     }
 
     /** Attacks the server judged in a falling hop (critical hits). */

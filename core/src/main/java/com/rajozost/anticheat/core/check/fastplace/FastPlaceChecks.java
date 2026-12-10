@@ -5,7 +5,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 
 import java.util.function.Supplier;
@@ -81,9 +81,7 @@ public final class FastPlaceChecks implements PlayerContext.PlaceListener, Playe
     private int targetCursor;
     private long targets;
 
-    private final double[] buffers = new double[3];
-    private final int[] violations = new int[3];
-    private final long[] failures = new long[3];
+    private final SubCheck[] checks = SubCheck.of(TYPES);
 
     public FastPlaceChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
@@ -207,18 +205,11 @@ public final class FastPlaceChecks implements PlayerContext.PlaceListener, Playe
     }
 
     private void pass(int i, CheckSettings s) {
-        buffers[i] = Math.max(0.0D, buffers[i] - s.decay);
+        checks[i].pass(s);
     }
 
     private void fail(PlayerContext player, int i, CheckSettings s, double magnitude, String detail) {
-        failures[i]++;
-        buffers[i] = Math.min(2.0D * s.threshold, buffers[i] + 1.0D + Math.min(1.0D, magnitude / FULL_WEIGHT_AT));
-        boolean confirmed = buffers[i] >= s.threshold;
-        if (confirmed) {
-            violations[i]++;
-        }
-        sink.onViolation(new Violation(TYPES[i], player.uuid(), player.name(), (int) failures[i], confirmed,
-                buffers[i], magnitude, detail, player.latency().medianRttNanos()));
+        checks[i].failWeighted(player, s, sink, 1.0D + Math.min(1.0D, magnitude / FULL_WEIGHT_AT), magnitude, detail);
     }
 
     // ---- results ---------------------------------------------------------------------------------------------------
@@ -260,14 +251,14 @@ public final class FastPlaceChecks implements PlayerContext.PlaceListener, Playe
     }
 
     public double buffer(CheckType type) {
-        return buffers[index(type)];
+        return checks[index(type)].buffer();
     }
 
     public int violations(CheckType type) {
-        return violations[index(type)];
+        return checks[index(type)].violations();
     }
 
     public long failures(CheckType type) {
-        return failures[index(type)];
+        return checks[index(type)].failures();
     }
 }

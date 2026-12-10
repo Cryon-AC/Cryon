@@ -5,7 +5,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.criticals.CriticalsHop;
 import com.rajozost.anticheat.core.movement.ClientFlight;
@@ -186,14 +186,10 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private volatile UUID uuid;
     private volatile String name;
     private volatile long pingNanos;
-    private double buffer;
+    private final SubCheck predictionA = new SubCheck(CheckType.PREDICTION_A);
     // VelocityD (main thread)
-    private double kbBuffer;
-    private int kbViolations;
-    private long kbFailures;
+    private final SubCheck velocityD = new SubCheck(CheckType.VELOCITY_D);
     private long kbJudged;
-    private int violations;
-    private long failures;
     private long judged;
     private double maxOffset;
     private double maxPassed;
@@ -212,9 +208,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private int longestJumpStreak;
     private long groundJumps;
     private long instantJumps;
-    private double jumpBuffer;
-    private int jumpViolations;
-    private long jumpFailures;
+    private final SubCheck jumpA = new SubCheck(CheckType.JUMP_A);
 
     public PredictionChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
@@ -647,7 +641,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             double excess = predictor.offset() - predictor.tolerance();
             if (excess <= 0.0D) {
                 maxPassed = Math.max(maxPassed, predictor.offset());
-                buffer = Math.max(0.0D, buffer - s.decay);
+                predictionA.pass(s);
                 continue;
             }
             if (excess <= s.margin) {
@@ -683,7 +677,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 }
             } else {
                 jumpStreak = 0;
-                jumpBuffer = Math.max(0.0D, jumpBuffer - s.decay);
+                jumpA.pass(s);
             }
         }
         groundTwoBefore = groundBefore;
@@ -714,8 +708,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         CheckSettings s = claimed ? a : b;
         int verdict = s.enabled ? groundSpoof(predictor, t, s.margin) : GROUND_OK;
         if (verdict == GROUND_OK) {
-            groundBufferA = Math.max(0.0D, groundBufferA - a.decay);
-            groundBufferB = Math.max(0.0D, groundBufferB - b.decay);
+            groundA.pass(a);
+            groundB.pass(b);
             return;
         }
         double fall = trueFall;
@@ -723,37 +717,19 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         if (typeA) {
             spoofedFall = true;
         }
-        double buffer = Math.min(2.0D * s.threshold, (typeA ? groundBufferA : groundBufferB) + GROUND_WEIGHT);
-        boolean confirmed = buffer >= s.threshold;
-        long n;
-        if (typeA) {
-            groundBufferA = buffer;
-            n = ++groundFailuresA;
-            if (confirmed) {
-                groundViolationsA++;
-            }
-        } else {
-            groundBufferB = buffer;
-            n = ++groundFailuresB;
-            if (confirmed) {
-                groundViolationsB++;
-            }
-        }
         double gap = predictor.groundOffset() == Double.MAX_VALUE ? -1.0D : predictor.groundOffset();
         String detail = String.format("reported %s at %.4f %.4f %.4f, the 1.8.9 move there ends %s (motionY %.4f, "
                         + "fallen %.2f)%s", claimed ? "on ground" : "in the air", t.x, t.y, t.z,
                 claimed ? "in the air" : "on the ground", predictor.predictedMotionY(), fall,
                 gap < 0.0D ? "; no input ends there with the reported ground"
                         : String.format("; closest input with the reported ground ends %.5f away", gap));
-        sink.onViolation(new Violation(typeA ? CheckType.GROUNDSPOOF_A : CheckType.GROUNDSPOOF_B, uuid, name, (int) n,
-                confirmed, buffer, gap < 0.0D ? 1.0D : gap, detail, pingNanos));
+        (typeA ? groundA : groundB).failWeighted(uuid, name, pingNanos, s, sink, GROUND_WEIGHT,
+                gap < 0.0D ? 1.0D : gap, detail);
     }
 
     private boolean hungry;
     private boolean blindStart;
-    private double sprintBuffer;
-    private long sprintFailures;
-    private int sprintViolations;
+    private final SubCheck sprintA = new SubCheck(CheckType.SPRINT_A);
 
     /**
      * SprintA: {@code EntityPlayerSP.onLivingUpdate} stops the sprint before the move when {@code moveForward < 0.8}
@@ -779,26 +755,17 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             amount = predictor.sprintOffset();
         } else {
             if (t.sprinting && predictor.judged()) {
-                sprintBuffer = Math.max(0.0D, sprintBuffer - s.decay);
+                sprintA.pass(s);
             }
             return;
         }
         if (amount <= predictor.tolerance() + s.margin && !hungry) {
             return;
         }
-        sprintFailures++;
-        sprintBuffer = Math.min(2.0D * s.threshold, sprintBuffer + 1.0D);
-        boolean confirmed = sprintBuffer >= s.threshold;
-        if (confirmed) {
-            sprintViolations++;
-        }
-        sink.onViolation(new Violation(CheckType.SPRINT_A, uuid, name, (int) sprintFailures, confirmed, sprintBuffer,
-                amount, detail, pingNanos));
+        sprintA.failWeighted(uuid, name, pingNanos, s, sink, 1.0D, amount, detail);
     }
 
-    private double noSlowBuffer;
-    private long noSlowFailures;
-    private int noSlowViolations;
+    private final SubCheck noSlowB = new SubCheck(CheckType.NOSLOW_B);
     private long noSlowJudged;
     private double noSlowMax;
 
@@ -815,38 +782,31 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         }
         noSlowJudged++;
         if (!predictor.noSlow() || predictor.noSlowOffset() <= predictor.tolerance() + s.margin) {
-            noSlowBuffer = Math.max(0.0D, noSlowBuffer - s.decay);
+            noSlowB.pass(s);
             return;
         }
         double amount = predictor.noSlowOffset();
         noSlowMax = Math.max(noSlowMax, amount);
-        noSlowFailures++;
         double weight = 1.0D + Math.min(1.0D, amount / NOSLOW_FULL_WEIGHT_AT);
-        noSlowBuffer = Math.min(2.0D * s.threshold, noSlowBuffer + weight);
-        boolean confirmed = noSlowBuffer >= s.threshold;
-        if (confirmed) {
-            noSlowViolations++;
-        }
         String detail = String.format("moved with keys %d/%d at %.4f %.4f %.4f while using an item; the closest move "
                         + "with the 1.8.9 slowdown ends %.5f away (tolerance %.5f)", predictor.forward(),
                 predictor.strafe(), t.x, t.y, t.z, amount, predictor.tolerance());
-        sink.onViolation(new Violation(CheckType.NOSLOW_B, uuid, name, (int) noSlowFailures, confirmed, noSlowBuffer,
-                amount, detail, pingNanos));
+        noSlowB.failWeighted(uuid, name, pingNanos, s, sink, weight, amount, detail);
     }
 
     /** NoSlowB: offset (blocks) at which a failure gets the full weight of 2. */
     static final double NOSLOW_FULL_WEIGHT_AT = 0.05D;
 
     public long noSlowFailures() {
-        return noSlowFailures;
+        return noSlowB.failures();
     }
 
     public int noSlowViolations() {
-        return noSlowViolations;
+        return noSlowB.violations();
     }
 
     public double noSlowBuffer() {
-        return noSlowBuffer;
+        return noSlowB.buffer();
     }
 
     /** Ticks surely in use that the prediction judged strictly and reached (passed or failed). */
@@ -862,9 +822,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private final MoveFixTracker moveFix = new MoveFixTracker();
     /** CriticalsE (main thread): critical hits after hops the prediction proves no 1.8.9 input makes. */
     private final CriticalsHop hop = new CriticalsHop();
-    private double moveFixBuffer;
-    private long moveFixFailures;
-    private int moveFixViolations;
+    private final SubCheck killAuraH = new SubCheck(CheckType.KILLAURA_H);
 
     /** KillAuraH: Movement fix, keys turned against the sent yaw's every turn ({@link MoveFixTracker}). */
     private void moveFixTick(CheckSettings s) {
@@ -875,34 +833,27 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         int keys = t.unknown || mayFly || !t.exact ? -1 : predictor.certainKeys();
         int r = moveFix.tick(t.yaw, keys, predictor.forward(), predictor.strafe());
         if (r == MoveFixTracker.OTHER) {
-            moveFixBuffer = Math.max(0.0D, moveFixBuffer - s.decay);
+            killAuraH.pass(s);
             return;
         }
         if (r != MoveFixTracker.FAIL) {
             return;
         }
-        moveFixFailures++;
-        moveFixBuffer = Math.min(2.0D * s.threshold, moveFixBuffer + 1.0D);
-        boolean confirmed = moveFixBuffer >= s.threshold;
-        if (confirmed) {
-            moveFixViolations++;
-        }
-        sink.onViolation(new Violation(CheckType.KILLAURA_H, uuid, name, (int) moveFixFailures, confirmed,
-                moveFixBuffer, moveFix.lastWindow(), String.format("%d of the last %d key changes turned the keys "
-                        + "back by the sent yaw's turn (Movement fix: the walk follows a camera the rotations do not "
-                        + "show)", moveFix.lastWindow(), MoveFixTracker.WINDOW), pingNanos));
+        killAuraH.failWeighted(uuid, name, pingNanos, s, sink, 1.0D, moveFix.lastWindow(), String.format(
+                "%d of the last %d key changes turned the keys back by the sent yaw's turn (Movement fix: the walk "
+                        + "follows a camera the rotations do not show)", moveFix.lastWindow(), MoveFixTracker.WINDOW));
     }
 
     public long moveFixFailures() {
-        return moveFixFailures;
+        return killAuraH.failures();
     }
 
     public int moveFixViolations() {
-        return moveFixViolations;
+        return killAuraH.violations();
     }
 
     public double moveFixBuffer() {
-        return moveFixBuffer;
+        return killAuraH.buffer();
     }
 
     /** KillAuraH: most fitting key changes among any 16 in a row so far, and fitting/all key changes. */
@@ -914,9 +865,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         return hop;
     }
 
-    private double sprintBBuffer;
-    private long sprintBFailures;
-    private int sprintBViolations;
+    private final SubCheck sprintB = new SubCheck(CheckType.SPRINT_B);
 
     /**
      * SprintB: {@code EntityPlayerSP.onLivingUpdate} stops the sprint when the last move hit a wall
@@ -940,55 +889,41 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             amount = predictor.wallClip();
         } else {
             if (t.sprinting && predictor.judged()) {
-                sprintBBuffer = Math.max(0.0D, sprintBBuffer - s.decay);
+                sprintB.pass(s);
             }
             return;
         }
-        sprintBFailures++;
-        sprintBBuffer = Math.min(2.0D * s.threshold, sprintBBuffer + 1.0D);
-        boolean confirmed = sprintBBuffer >= s.threshold;
-        if (confirmed) {
-            sprintBViolations++;
-        }
-        sink.onViolation(new Violation(CheckType.SPRINT_B, uuid, name, (int) sprintBFailures, confirmed,
-                sprintBBuffer, amount, detail, pingNanos));
+        sprintB.failWeighted(uuid, name, pingNanos, s, sink, 1.0D, amount, detail);
     }
 
     public long sprintBFailures() {
-        return sprintBFailures;
+        return sprintB.failures();
     }
 
     public int sprintBViolations() {
-        return sprintBViolations;
+        return sprintB.violations();
     }
 
     public double sprintBBuffer() {
-        return sprintBBuffer;
+        return sprintB.buffer();
     }
 
     public long sprintFailures() {
-        return sprintFailures;
+        return sprintA.failures();
     }
 
     public int sprintViolations() {
-        return sprintViolations;
+        return sprintA.violations();
     }
 
     public double sprintBuffer() {
-        return sprintBuffer;
+        return sprintA.buffer();
     }
 
     private void failJump(CheckSettings s, long since) {
-        jumpFailures++;
-        jumpBuffer = Math.min(2.0D * s.threshold, jumpBuffer + 1.0D);
-        boolean confirmed = jumpBuffer >= s.threshold;
-        if (confirmed) {
-            jumpViolations++;
-        }
         String detail = String.format("%d jumps in a row in the first tick after landing (this one %d ticks after the "
                 + "last, the held key waits %d)", jumpStreak, since, JUMP_DELAY);
-        sink.onViolation(new Violation(CheckType.JUMP_A, uuid, name, (int) jumpFailures, confirmed, jumpBuffer,
-                jumpStreak - JUMP_STREAK, detail, pingNanos));
+        jumpA.failWeighted(uuid, name, pingNanos, s, sink, 1.0D, jumpStreak - JUMP_STREAK, detail);
     }
 
     /** Fills {@link #tick} from the ring entry at {@link #read} (lock held). */
@@ -1142,12 +1077,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     /** Buffer added per GroundSpoof failure: the second one within the decay confirms. */
     static final double GROUND_WEIGHT = 2.0D;
     private long groundJudged;
-    private long groundFailuresA;
-    private long groundFailuresB;
-    private int groundViolationsA;
-    private int groundViolationsB;
-    private double groundBufferA;
-    private double groundBufferB;
+    private final SubCheck groundA = new SubCheck(CheckType.GROUNDSPOOF_A);
+    private final SubCheck groundB = new SubCheck(CheckType.GROUNDSPOOF_B);
     /** Fall distance as 1.8.9 counts it from the prediction's on-ground (the truth). */
     private float trueFall;
     /** Fall distance as the server counts it from the client's on-ground. */
@@ -1269,7 +1200,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         if (!p.knockbackFound()) {
             if (p.usedVelocity() && p.judged() && p.strict() && p.offset() <= p.tolerance()) {
                 kbJudged++;
-                kbBuffer = Math.max(0.0D, kbBuffer - s.decay);
+                velocityD.pass(s);
             }
             return;
         }
@@ -1279,20 +1210,13 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         if (missing <= s.margin) {
             return;
         }
-        kbFailures++;
-        kbBuffer = Math.min(2.0D * s.threshold, kbBuffer + 1.0D + missing);
-        boolean confirmed = kbBuffer >= s.threshold;
-        if (confirmed) {
-            kbViolations++;
-        }
         String what = p.knockbackExplosion() ? "explosion push" : "knockback";
         String detail = p.knockbackIgnored()
                 ? String.format("ignored the %s (off %.4f with it)", what, p.offset())
                 : String.format("took %.0f%% horizontal / %.0f%% vertical %s%s (off %.4f with all of it)",
                         p.knockbackH() * 100.0D, p.knockbackV() * 100.0D, what,
                         p.knockbackTick() > 0 ? ", cut " + p.knockbackTick() + " ticks after" : "", p.offset());
-        sink.onViolation(new Violation(CheckType.VELOCITY_D, uuid, name, (int) kbFailures, confirmed, kbBuffer,
-                missing, detail, pingNanos));
+        velocityD.failWeighted(uuid, name, pingNanos, s, sink, 1.0D + missing, missing, detail);
     }
 
     public long knockbackJudged() {
@@ -1300,35 +1224,28 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     }
 
     public long knockbackFailures() {
-        return kbFailures;
+        return velocityD.failures();
     }
 
     public int knockbackViolations() {
-        return kbViolations;
+        return velocityD.violations();
     }
 
     public double knockbackBuffer() {
-        return kbBuffer;
+        return velocityD.buffer();
     }
 
     private void fail(CheckSettings s, double excess) {
-        failures++;
         hold();
         maxOffset = Math.max(maxOffset, predictor.offset());
         double weight = 1.0D + Math.min(1.0D, excess / FULL_WEIGHT_AT);
-        buffer = Math.min(2.0D * s.threshold, buffer + weight);
-        boolean confirmed = buffer >= s.threshold;
-        if (confirmed) {
-            violations++;
-        }
         MovementPredictor.Tick t = tick;
         String detail = String.format("%s, off %.5f (tolerance %.5f): sent %.4f %.4f %.4f, predicted %.4f %.4f %.4f "
                         + "(keys %d/%d%s%s%s)", t.exact ? predictor.missKind(t) : "Movement", predictor.offset(), predictor.tolerance(), t.x, t.y, t.z,
                 predictor.predictedX(), predictor.predictedY(), predictor.predictedZ(), predictor.forward(),
                 predictor.strafe(), predictor.jumped() ? ", jump" : "", predictor.usedVelocity() ? ", velocity" : "",
                 predictor.groundMismatch() ? ", ground differs" : "");
-        sink.onViolation(new Violation(CheckType.PREDICTION_A, uuid, name, (int) failures, confirmed, buffer,
-                excess, detail, pingNanos));
+        predictionA.failWeighted(uuid, name, pingNanos, s, sink, weight, excess, detail);
     }
 
     // ---- setback target (main thread) -------------------------------------------------------------------------------
@@ -1429,15 +1346,15 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     // ---- diagnostics ------------------------------------------------------------------------------------------------
 
     public double buffer() {
-        return buffer;
+        return predictionA.buffer();
     }
 
     public int violations() {
-        return violations;
+        return predictionA.violations();
     }
 
     public long failures() {
-        return failures;
+        return predictionA.failures();
     }
 
     public long judged() {
@@ -1476,27 +1393,27 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     }
 
     public long groundFailures(CheckType type) {
-        return type == CheckType.GROUNDSPOOF_A ? groundFailuresA : groundFailuresB;
+        return (type == CheckType.GROUNDSPOOF_A ? groundA : groundB).failures();
     }
 
     public int groundViolations(CheckType type) {
-        return type == CheckType.GROUNDSPOOF_A ? groundViolationsA : groundViolationsB;
+        return (type == CheckType.GROUNDSPOOF_A ? groundA : groundB).violations();
     }
 
     public double groundBuffer(CheckType type) {
-        return type == CheckType.GROUNDSPOOF_A ? groundBufferA : groundBufferB;
+        return (type == CheckType.GROUNDSPOOF_A ? groundA : groundB).buffer();
     }
 
     public double jumpBuffer() {
-        return jumpBuffer;
+        return jumpA.buffer();
     }
 
     public int jumpViolations() {
-        return jumpViolations;
+        return jumpA.violations();
     }
 
     public long jumpFailures() {
-        return jumpFailures;
+        return jumpA.failures();
     }
 
     /** Most instant jumps in a row (JumpA). */

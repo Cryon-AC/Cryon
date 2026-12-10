@@ -4,7 +4,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 
 import java.util.function.Supplier;
@@ -86,15 +86,11 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
     private int recentNext;
     private int recentCount;
 
-    private double buffer;
-    private int violations;
-    private long failures;
+    private final SubCheck a = new SubCheck(CheckType.KNOCKBACK_DELAY_A);
     private long judged;
     private long delayed;
     private long maxOnsetNanos;
-    private double bufferB;
-    private int violationsB;
-    private long failuresB;
+    private final SubCheck b = new SubCheck(CheckType.KNOCKBACK_DELAY_B);
     private long slowed;
 
     public KnockbackDelayChecks(Supplier<CheckConfig> config, ViolationSink sink) {
@@ -177,7 +173,7 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
             return;
         }
         if (!held) {
-            buffer = Math.max(0.0D, buffer - s.decay);
+            a.pass(s);
             return;
         }
         delayed++;
@@ -191,19 +187,11 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
         if (recentHeld < MIN_DELAYED || share < RATIO * baseline) {
             return;
         }
-        failures++;
         double weight = 1.0D + Math.min(1.0D, onset / 1e6 / FULL_WEIGHT_AT_MS);
-        buffer = Math.min(2.0D * s.threshold, buffer + weight);
-        boolean confirmed = buffer >= s.threshold;
-        if (confirmed) {
-            violations++;
-        }
-        sink.onViolation(new Violation(CheckType.KNOCKBACK_DELAY_A, player.uuid(), player.name(), (int) failures,
-                confirmed, buffer, onset / 1e6, String.format(
-                        "packets held %.0fms from the knockback on with smooth ticks; %d of the last %d knockbacks "
-                                + "held, the connection otherwise %.1f%%",
-                        onset / 1e6, recentHeld, RECENT, 100.0D * baseline),
-                player.latency().medianRttNanos()));
+        a.failWeighted(player, s, sink, weight, onset / 1e6, String.format(
+                "packets held %.0fms from the knockback on with smooth ticks; %d of the last %d knockbacks "
+                        + "held, the connection otherwise %.1f%%",
+                onset / 1e6, recentHeld, RECENT, 100.0D * baseline));
     }
 
     private void judgeSmall(PlayerContext player, CheckSettings s, boolean slow, long onset) {
@@ -213,7 +201,7 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
             return;
         }
         if (!slow) {
-            bufferB = Math.max(0.0D, bufferB - s.decay);
+            b.pass(s);
             return;
         }
         slowed++;
@@ -226,19 +214,11 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
         if (recentSlowed < MIN_SLOWED || share < SMALL_RATIO * baseline) {
             return;
         }
-        failuresB++;
         double weight = 1.0D + Math.min(1.0D, onset / 1e6 / FULL_WEIGHT_AT_MS);
-        bufferB = Math.min(2.0D * s.threshold, bufferB + weight);
-        boolean confirmed = bufferB >= s.threshold;
-        if (confirmed) {
-            violationsB++;
-        }
-        sink.onViolation(new Violation(CheckType.KNOCKBACK_DELAY_B, player.uuid(), player.name(), (int) failuresB,
-                confirmed, bufferB, onset / 1e6, String.format(
-                        "packets held %.0fms from the knockback on with smooth ticks; %d of the last %d knockbacks "
-                                + "held %dms+, the connection otherwise %.1f%%",
-                        onset / 1e6, recentSlowed, RECENT, SMALL_ONSET_MS, 100.0D * baseline),
-                player.latency().medianRttNanos()));
+        b.failWeighted(player, s, sink, weight, onset / 1e6, String.format(
+                "packets held %.0fms from the knockback on with smooth ticks; %d of the last %d knockbacks "
+                        + "held %dms+, the connection otherwise %.1f%%",
+                onset / 1e6, recentSlowed, RECENT, SMALL_ONSET_MS, 100.0D * baseline));
     }
 
     /**
@@ -266,15 +246,15 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
     }
 
     public double buffer() {
-        return buffer;
+        return a.buffer();
     }
 
     public int violations() {
-        return violations;
+        return a.violations();
     }
 
     public long failures() {
-        return failures;
+        return a.failures();
     }
 
     /** Knockbacks whose onset could be measured (both answers arrived in order). */
@@ -283,15 +263,15 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
     }
 
     public double buffer(CheckType type) {
-        return type == CheckType.KNOCKBACK_DELAY_B ? bufferB : buffer;
+        return (type == CheckType.KNOCKBACK_DELAY_B ? b : a).buffer();
     }
 
     public int violations(CheckType type) {
-        return type == CheckType.KNOCKBACK_DELAY_B ? violationsB : violations;
+        return (type == CheckType.KNOCKBACK_DELAY_B ? b : a).violations();
     }
 
     public long failures(CheckType type) {
-        return type == CheckType.KNOCKBACK_DELAY_B ? failuresB : failures;
+        return (type == CheckType.KNOCKBACK_DELAY_B ? b : a).failures();
     }
 
     /** Knockbacks after which the packets were held {@value #SMALL_ONSET_MS} ms or more (KnockbackDelayB). */

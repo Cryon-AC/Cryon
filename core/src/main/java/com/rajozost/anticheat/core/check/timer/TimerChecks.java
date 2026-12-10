@@ -4,7 +4,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 
@@ -198,9 +198,7 @@ public final class TimerChecks implements PlayerContext.TickListener {
     private final MinWindow skewOffsetsLong = new MinWindow(SKEW_ANCHOR_NANOS);
     private final MinWindow skewRttsLong = new MinWindow(SKEW_ANCHOR_NANOS);
 
-    private final double[] buffers = new double[3];
-    private final int[] violations = new int[3];
-    private final long[] failedTicks = new long[3];
+    private final SubCheck[] checks = SubCheck.of(CheckType.TIMER_A, CheckType.TIMER_B, CheckType.TIMER_C);
     private long evaluatedTicks;
     private long maxAheadNanos = Long.MIN_VALUE;
     private long maxSlowNanos = Long.MIN_VALUE;
@@ -298,7 +296,7 @@ public final class TimerChecks implements PlayerContext.TickListener {
             // Count the extra tick as caught, so every extra tick fails once.
             skewCarried -= TICK_COST_A;
             skewLead -= TICK_COST_A;
-            judge(player, s, CheckType.TIMER_C, 2, (lead - marginNanos) / 1e6, String.format(
+            judge(player, s, 2, (lead - marginNanos) / 1e6, String.format(
                     "ticks %.0fms ahead of schedule over %.0fs", lead / 1e6, (nanos - skewEpochStart) / 1e9));
         } else {
             decay(s, 2);
@@ -380,7 +378,7 @@ public final class TimerChecks implements PlayerContext.TickListener {
             tickTime -= TICK_COST_A;
             excessTick = true;
             excessTicks++;
-            judge(player, s, CheckType.TIMER_A, 0, (ahead - marginNanos) / 1e6, String.format(
+            judge(player, s, 0, (ahead - marginNanos) / 1e6, String.format(
                     "tick %.0fms ahead of real time", ahead / 1e6));
         } else {
             decay(s, 0);
@@ -454,7 +452,7 @@ public final class TimerChecks implements PlayerContext.TickListener {
             for (int k = 0; k < windowLength; k++) {
                 windowValues[(windowHead + k) % WINDOW_SIZE] -= TICK_NANOS;
             }
-            judge(player, s, CheckType.TIMER_B, 1, (behind - marginNanos) / 1e6, String.format(
+            judge(player, s, 1, (behind - marginNanos) / 1e6, String.format(
                     "ticks %.0fms behind the client's clock", behind / 1e6));
         } else {
             decay(s, 1);
@@ -482,21 +480,13 @@ public final class TimerChecks implements PlayerContext.TickListener {
     }
 
     private void decay(CheckSettings s, int i) {
-        buffers[i] = Math.max(0.0D, buffers[i] - s.decay);
+        checks[i].pass(s);
     }
 
-    private void judge(PlayerContext player, CheckSettings s, CheckType type, int i, double magnitudeMs,
-                       String detail) {
-        failedTicks[i]++;
+    private void judge(PlayerContext player, CheckSettings s, int i, double magnitudeMs, String detail) {
         double weight = 1.0D + Math.min(1.0D, magnitudeMs / FULL_WEIGHT_AT_MS);
-        buffers[i] = Math.min(2.0D * s.threshold, buffers[i] + weight);
-        boolean confirmed = buffers[i] >= s.threshold;
-        if (confirmed) {
-            violations[i]++;
-        }
         // Every failed tick is reported; only confirmed ones count as violations for punishment.
-        sink.onViolation(new Violation(type, player.uuid(), player.name(), (int) failedTicks[i], confirmed,
-                buffers[i], magnitudeMs, detail, player.latency().medianRttNanos()));
+        checks[i].failWeighted(player, s, sink, weight, magnitudeMs, detail);
     }
 
     private static int index(CheckType type) {
@@ -513,17 +503,17 @@ public final class TimerChecks implements PlayerContext.TickListener {
     }
 
     public double buffer(CheckType type) {
-        return buffers[index(type)];
+        return checks[index(type)].buffer();
     }
 
     /** Failed ticks that left the buffer at or above the threshold (confirmed violations). */
     public int violations(CheckType type) {
-        return violations[index(type)];
+        return checks[index(type)].violations();
     }
 
     /** Ticks that failed the check, whether or not they raised a violation. */
     public long failedTicks(CheckType type) {
-        return failedTicks[index(type)];
+        return checks[index(type)].failures();
     }
 
     /**

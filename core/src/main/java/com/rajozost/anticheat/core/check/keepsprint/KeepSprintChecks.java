@@ -4,7 +4,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.combat.AttackListener;
@@ -161,8 +161,8 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
     private final ArrayDeque<Judgement> queue = new ArrayDeque<>();
     /** Scratch for {@link #directions}: network thread only. */
     private final double[] dirs = new double[DIRECTIONS * 2];
-    private final Tally tallyA = new Tally();
-    private final Tally tallyB = new Tally();
+    private final Tally tallyA = new Tally(CheckType.KEEPSPRINT_A);
+    private final Tally tallyB = new Tally(CheckType.KEEPSPRINT_B);
     private double maxKept;
     private double minKept = Double.NaN;
     private long echoPasses;
@@ -747,23 +747,16 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
             t.judged++;
             if (j.passed) {
                 t.passes++;
-                t.buffer = Math.max(0.0D, t.buffer - s.decay);
+                t.check.pass(s);
                 continue;
             }
-            t.failures++;
             if (j.type == CheckType.KEEPSPRINT_A) {
                 maxKept = Math.max(maxKept, j.kept);
             } else {
                 minKept = Double.isNaN(minKept) ? j.kept : Math.min(minKept, j.kept);
             }
             double weight = 1.0D + Math.min(1.0D, j.magnitude / FULL_WEIGHT_AT);
-            t.buffer = Math.min(2.0D * s.threshold, t.buffer + weight);
-            boolean confirmed = t.buffer >= s.threshold;
-            if (confirmed) {
-                t.violations++;
-            }
-            sink.onViolation(new Violation(j.type, j.player, j.name, (int) t.failures, confirmed,
-                    t.buffer, j.magnitude, j.detail(), j.pingNanos));
+            t.check.failWeighted(j.player, j.name, j.pingNanos, s, sink, weight, j.magnitude, j.detail());
         }
     }
 
@@ -779,15 +772,15 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
 
     /** KeepSprintA's numbers; the overloads with a type give either check's. */
     public double buffer() {
-        return tallyA.buffer;
+        return tallyA.check.buffer();
     }
 
     public int violations() {
-        return tallyA.violations;
+        return tallyA.check.violations();
     }
 
     public long failures() {
-        return tallyA.failures;
+        return tallyA.check.failures();
     }
 
     public long passes() {
@@ -800,15 +793,15 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
     }
 
     public double buffer(CheckType type) {
-        return tally(type).buffer;
+        return tally(type).check.buffer();
     }
 
     public int violations(CheckType type) {
-        return tally(type).violations;
+        return tally(type).check.violations();
     }
 
     public long failures(CheckType type) {
-        return tally(type).failures;
+        return tally(type).check.failures();
     }
 
     public long passes(CheckType type) {
@@ -862,11 +855,13 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
 
     /** One check's counters and buffer, main thread. */
     private static final class Tally {
-        double buffer;
-        int violations;
-        long failures;
+        final SubCheck check;
         long passes;
         long judged;
+
+        Tally(CheckType type) {
+            check = new SubCheck(type);
+        }
     }
 
     /** A potion level the client may have, as the highest of the old and new level until the change is acked. */

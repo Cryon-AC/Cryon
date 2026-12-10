@@ -4,7 +4,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.self.GameModeTracker;
@@ -148,9 +148,7 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
     private final double[] scratchMo = new double[MAX_HYPOTHESES];
     private int groundRun;
     // StepA/StepB (network thread).
-    private final double[] stepBuffers = new double[2];
-    private final int[] stepViolations = new int[2];
-    private final long[] stepFailures = new long[2];
+    private final SubCheck[] steps = SubCheck.of(CheckType.STEP_A, CheckType.STEP_B);
     private long stepJudged;
     private double maxStep = -Double.MAX_VALUE;
     private double minStep = Double.MAX_VALUE;
@@ -335,27 +333,18 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
             stepFail(player, 0, up, over, String.format("stepped up %.4f in one tick on the ground (max %.1f)", dy,
                     STEP_HEIGHT));
         } else {
-            stepBuffers[0] = Math.max(0.0D, stepBuffers[0] - up.decay);
+            steps[0].pass(up);
         }
         if (under > 0.0D && down.enabled) {
             stepFail(player, 1, down, under, String.format("went down %.4f in one tick on the ground (max %.4f)",
                     -dy, -RESET_MOTION));
         } else {
-            stepBuffers[1] = Math.max(0.0D, stepBuffers[1] - down.decay);
+            steps[1].pass(down);
         }
     }
 
     private void stepFail(PlayerContext player, int i, CheckSettings s, double magnitude, String detail) {
-        stepFailures[i]++;
-        stepBuffers[i] = Math.min(2.0D * s.threshold,
-                stepBuffers[i] + 1.0D + Math.min(1.0D, magnitude / FULL_WEIGHT_AT));
-        boolean confirmed = stepBuffers[i] >= s.threshold;
-        if (confirmed) {
-            stepViolations[i]++;
-        }
-        sink.onViolation(new Violation(i == 0 ? CheckType.STEP_A : CheckType.STEP_B, player.uuid(), player.name(),
-                (int) stepFailures[i], confirmed, stepBuffers[i], magnitude, detail,
-                player.latency().medianRttNanos()));
+        steps[i].failWeighted(player, s, sink, 1.0D + Math.min(1.0D, magnitude / FULL_WEIGHT_AT), magnitude, detail);
     }
 
     /** True for StepA and StepB, judged by this class on the network thread. */
@@ -364,15 +353,15 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
     }
 
     public double stepBuffer(CheckType type) {
-        return stepBuffers[type == CheckType.STEP_A ? 0 : 1];
+        return steps[type == CheckType.STEP_A ? 0 : 1].buffer();
     }
 
     public int stepViolations(CheckType type) {
-        return stepViolations[type == CheckType.STEP_A ? 0 : 1];
+        return steps[type == CheckType.STEP_A ? 0 : 1].violations();
     }
 
     public long stepFailures(CheckType type) {
-        return stepFailures[type == CheckType.STEP_A ? 0 : 1];
+        return steps[type == CheckType.STEP_A ? 0 : 1].failures();
     }
 
     /** Ground-to-ground moves judged by StepA/StepB. */
@@ -669,15 +658,15 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
     }
 
     public double buffer(CheckType type) {
-        return buffers[type == CheckType.FLY_A ? 0 : 1].buffer;
+        return buffers[type == CheckType.FLY_A ? 0 : 1].check.buffer();
     }
 
     public int violations(CheckType type) {
-        return buffers[type == CheckType.FLY_A ? 0 : 1].violations;
+        return buffers[type == CheckType.FLY_A ? 0 : 1].check.violations();
     }
 
     public long failures(CheckType type) {
-        return buffers[type == CheckType.FLY_A ? 0 : 1].failures;
+        return buffers[type == CheckType.FLY_A ? 0 : 1].check.failures();
     }
 
     /** FlyA ticks judged (passed or failed in clear space) and FlyB ticks found without support. */
@@ -759,29 +748,19 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
 
     /** Buffer rules of {@link CheckSettings}, per judged tick. Main thread only. */
     private static final class Buffer {
-        final CheckType type;
-        double buffer;
-        int violations;
-        long failures;
+        final SubCheck check;
 
         Buffer(CheckType type) {
-            this.type = type;
+            check = new SubCheck(type);
         }
 
         void pass(CheckSettings s) {
-            buffer = Math.max(0.0D, buffer - s.decay);
+            check.pass(s);
         }
 
         void fail(Judgement j, double magnitude, CheckSettings s, ViolationSink sink, String detail) {
-            failures++;
             double weight = 1.0D + Math.min(1.0D, magnitude / FULL_WEIGHT_AT);
-            buffer = Math.min(2.0D * s.threshold, buffer + weight);
-            boolean confirmed = buffer >= s.threshold;
-            if (confirmed) {
-                violations++;
-            }
-            sink.onViolation(new Violation(type, j.player, j.name, (int) failures, confirmed, buffer, magnitude,
-                    detail, j.pingNanos));
+            check.failWeighted(j.player, j.name, j.pingNanos, s, sink, weight, magnitude, detail);
         }
     }
 }

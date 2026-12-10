@@ -4,7 +4,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 
@@ -105,9 +105,7 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
     private static final int D_PROOFS = 16;
     private static final long SECOND = 1_000_000_000L;
 
-    private final double[] buffers = new double[7];
-    private final int[] violations = new int[7];
-    private final long[] failures = new long[7];
+    private final SubCheck[] checks = SubCheck.of(TYPES);
     // PingSpoofG: per second (ring of G_SECONDS), the fastest transaction and keep-alive answer and the counts.
     private final long[] gSecond = new long[G_SECONDS];
     private final long[] gTxMin = new long[G_SECONDS];
@@ -427,7 +425,7 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
     }
 
     private void pass(int i, CheckSettings s) {
-        buffers[i] = Math.max(0.0D, buffers[i] - s.decay);
+        checks[i].pass(s);
     }
 
     private void fail(PlayerContext player, int i, CheckSettings s, double magnitude, String detail) {
@@ -435,15 +433,7 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
     }
 
     private void fail(PlayerContext player, int i, CheckSettings s, double weight, double magnitude, String detail) {
-        failures[i]++;
-        buffers[i] = Math.min(2.0D * s.threshold, buffers[i] + weight);
-        boolean confirmed = buffers[i] >= s.threshold;
-        if (confirmed) {
-            violations[i]++;
-        }
-        sink.onViolation(new Violation(TYPES[i], player.uuid(),
-                player.name(), (int) failures[i], confirmed, buffers[i], magnitude, detail,
-                player.latency().medianRttNanos()));
+        checks[i].failWeighted(player, s, sink, weight, magnitude, detail);
     }
 
     // ---- results ---------------------------------------------------------------------------------------------------
@@ -549,14 +539,14 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
     }
 
     public double buffer(CheckType type) {
-        return buffers[index(type)];
+        return checks[index(type)].buffer();
     }
 
     public int violations(CheckType type) {
-        return violations[index(type)];
+        return checks[index(type)].violations();
     }
 
     public long failures(CheckType type) {
-        return failures[index(type)];
+        return checks[index(type)].failures();
     }
 }

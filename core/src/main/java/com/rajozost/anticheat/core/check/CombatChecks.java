@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.combat.AttackGeometry;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 
+import java.util.Arrays;
 import java.util.function.Supplier;
 
 /**
@@ -45,9 +46,19 @@ public final class CombatChecks implements AttackListener {
 
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
-    private final double[] buffers = new double[CheckType.values().length];
-    private final int[] violations = new int[CheckType.values().length];
-    private final long[] failedAttacks = new long[CheckType.values().length];
+    private static final CheckType[] TYPES = {CheckType.REACH_A, CheckType.REACH_B, CheckType.HITBOX_A,
+            CheckType.HITBOX_B, CheckType.HITBOX_C, CheckType.BACKTRACK_E};
+    /** Index into {@link #checks} by {@link CheckType#ordinal()}; -1 for a check this class does not judge. */
+    private static final int[] INDEX = new int[CheckType.values().length];
+
+    static {
+        Arrays.fill(INDEX, -1);
+        for (int i = 0; i < TYPES.length; i++) {
+            INDEX[TYPES[i].ordinal()] = i;
+        }
+    }
+
+    private final SubCheck[] checks = SubCheck.of(TYPES);
     private long evaluatedAttacks;
     /** {@link #evaluatedAttacks} at the latest hit whose nearest point was beyond reach; far in the past if none. */
     private long lastReachOnlyAttack = Long.MIN_VALUE / 2;
@@ -170,19 +181,12 @@ public final class CombatChecks implements AttackListener {
         if (!s.enabled) {
             return;
         }
-        int i = CheckType.HITBOX_C.ordinal();
+        SubCheck c = checks[INDEX[CheckType.HITBOX_C.ordinal()]];
         if (detail == null) {
-            buffers[i] = Math.max(0.0D, buffers[i] - s.decay);
+            c.pass(s);
             return;
         }
-        failedAttacks[i]++;
-        buffers[i] = Math.min(2.0D * s.threshold, buffers[i] + 1.0D);
-        boolean confirmed = buffers[i] >= s.threshold;
-        if (confirmed) {
-            violations[i]++;
-        }
-        sink.onViolation(new Violation(CheckType.HITBOX_C, player.uuid(), player.name(), (int) failedAttacks[i],
-                confirmed, buffers[i], magnitude, detail, player.latency().medianRttNanos()));
+        c.failWeighted(player, s, sink, 1.0D, magnitude, detail);
     }
 
     /** A Reach or Hitbox alert names Backtrack too when the client's view was held back at least this long. */
@@ -194,12 +198,11 @@ public final class CombatChecks implements AttackListener {
         if (!s.enabled) {
             return;
         }
-        int i = type.ordinal();
+        SubCheck c = checks[INDEX[type.ordinal()]];
         if (!(magnitude > s.margin)) {
-            buffers[i] = Math.max(0.0D, buffers[i] - s.decay);
+            c.pass(s);
             return;
         }
-        failedAttacks[i]++;
         if (detail != null && type != CheckType.BACKTRACK_E && a.heldNanos >= HELD_NOTE_NANOS) {
             // Reach with Backtrack: the client's view of the target was held back when it hit (the owner 2026-11-18).
             detail += a.freshRayDistance == a.freshRayDistance
@@ -209,29 +212,26 @@ public final class CombatChecks implements AttackListener {
                     : String.format(" + Backtrack: view held %.0fms", a.heldNanos / 1e6);
         }
         double weight = 1.0D + Math.min(1.0D, magnitude / FULL_WEIGHT_AT);
-        buffers[i] = Math.min(2.0D * s.threshold, buffers[i] + weight);
-        boolean confirmed = buffers[i] >= s.threshold;
-        if (confirmed) {
-            violations[i]++;
-        }
         // Every failed attack is reported (owner requirement: each reach hit is shown); only confirmed ones count
         // as violations for punishment.
-        sink.onViolation(new Violation(type, player.uuid(), player.name(), (int) failedAttacks[i], confirmed,
-                buffers[i], magnitude, detail, player.latency().medianRttNanos()));
+        c.failWeighted(player, s, sink, weight, magnitude, detail);
     }
 
     public double buffer(CheckType type) {
-        return buffers[type.ordinal()];
+        int i = INDEX[type.ordinal()];
+        return i < 0 ? 0.0D : checks[i].buffer();
     }
 
     /** Failed attacks that left the buffer at or above the threshold (confirmed violations). */
     public int violations(CheckType type) {
-        return violations[type.ordinal()];
+        int i = INDEX[type.ordinal()];
+        return i < 0 ? 0 : checks[i].violations();
     }
 
     /** Attacks that failed this check, whether or not they raised a violation. */
     public long failedAttacks(CheckType type) {
-        return failedAttacks[type.ordinal()];
+        int i = INDEX[type.ordinal()];
+        return i < 0 ? 0L : checks[i].failures();
     }
 
     public long evaluatedAttacks() {

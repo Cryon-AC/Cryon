@@ -5,7 +5,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.self.GameModeTracker;
@@ -136,9 +136,7 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
 
     // Main thread.
     private final ArrayDeque<Judgement> queue = new ArrayDeque<>();
-    private double buffer;
-    private int violations;
-    private long failures;
+    private final SubCheck a = new SubCheck(CheckType.NOSLOW_A);
     private long passes;
     private long judged;
     private double maxExcess;
@@ -436,7 +434,7 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
             if (j.excess <= 0.0D) {
                 judged++;
                 passes++;
-                buffer = Math.max(0.0D, buffer - s.decay);
+                a.pass(s);
                 continue;
             }
             if (j.excess <= s.margin) {
@@ -444,16 +442,9 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
                 continue;
             }
             judged++;
-            failures++;
             maxExcess = Math.max(maxExcess, j.excess);
             double weight = 1.0D + Math.min(1.0D, j.excess / FULL_WEIGHT_AT);
-            buffer = Math.min(2.0D * s.threshold, buffer + weight);
-            boolean confirmed = buffer >= s.threshold;
-            if (confirmed) {
-                violations++;
-            }
-            sink.onViolation(new Violation(CheckType.NOSLOW_A, j.player, j.name, (int) failures, confirmed,
-                    buffer, j.excess, j.detail, j.pingNanos));
+            a.failWeighted(j.player, j.name, j.pingNanos, s, sink, weight, j.excess, j.detail);
         }
     }
 
@@ -464,15 +455,15 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
     }
 
     public double buffer() {
-        return buffer;
+        return a.buffer();
     }
 
     public int violations() {
-        return violations;
+        return a.violations();
     }
 
     public long failures() {
-        return failures;
+        return a.failures();
     }
 
     public long passes() {

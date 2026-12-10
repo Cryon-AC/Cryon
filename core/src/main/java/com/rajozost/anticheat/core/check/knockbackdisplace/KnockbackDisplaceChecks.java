@@ -4,7 +4,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.killaura.MouseStep;
 import com.rajozost.anticheat.core.combat.AttackListener;
@@ -116,9 +116,7 @@ public final class KnockbackDisplaceChecks implements AttackListener, PlayerCont
     private boolean flickedMissed;
     private int target;
 
-    private final double[] buffers = new double[3];
-    private final int[] violations = new int[3];
-    private final long[] failures = new long[3];
+    private final SubCheck[] checks = SubCheck.of(TYPES);
     private long judged;
     private long addedAngles;
     private double maxFlick;
@@ -332,25 +330,17 @@ public final class KnockbackDisplaceChecks implements AttackListener, PlayerCont
             boolean fails = c ? addedAngle && flickC >= s.margin
                     : type == failedAB && returned && flickedMissed && flick >= s.margin;
             if (!fails) {
-                buffers[i] = Math.max(0.0D, buffers[i] - s.decay);
+                checks[i].pass(s);
                 continue;
             }
             int h = c ? holdC : hold;
             double o = c ? outC : out;
             double f = c ? flickC : flick;
-            failures[i]++;
             double weight = 1.0D + Math.min(1.0D, (f - s.margin) / FULL_WEIGHT_DEGREES);
-            buffers[i] = Math.min(2.0D * s.threshold, buffers[i] + weight);
-            boolean confirmed = buffers[i] >= s.threshold;
-            if (confirmed) {
-                violations[i]++;
-            }
-            sink.onViolation(new Violation(type, player.uuid(), player.name(), (int) failures[i], confirmed,
-                    buffers[i], f, String.format("hit %d with the yaw turned %.1f deg away%s and %.1f deg back "
-                                    + "(net %.1f), only for the hit%s", target, o,
-                            h == 1 ? "" : " for " + h + " ticks", back, Math.abs(wrap(yaw - yaws[slot(h + 1)])),
-                            c ? String.format(", not whole mouse steps of %.5f deg", step()) : ""),
-                    player.latency().medianRttNanos()));
+            checks[i].failWeighted(player, s, sink, weight, f, String.format("hit %d with the yaw turned %.1f deg "
+                            + "away%s and %.1f deg back (net %.1f), only for the hit%s", target, o,
+                    h == 1 ? "" : " for " + h + " ticks", back, Math.abs(wrap(yaw - yaws[slot(h + 1)])),
+                    c ? String.format(", not whole mouse steps of %.5f deg", step()) : ""));
         }
     }
 
@@ -386,29 +376,29 @@ public final class KnockbackDisplaceChecks implements AttackListener, PlayerCont
 
     /** KnockbackDisplaceA. */
     public double buffer() {
-        return buffers[0];
+        return checks[0].buffer();
     }
 
     /** KnockbackDisplaceA. */
     public int violations() {
-        return violations[0];
+        return checks[0].violations();
     }
 
     /** KnockbackDisplaceA. */
     public long failures() {
-        return failures[0];
+        return checks[0].failures();
     }
 
     public double buffer(CheckType type) {
-        return buffers[index(type)];
+        return checks[index(type)].buffer();
     }
 
     public int violations(CheckType type) {
-        return violations[index(type)];
+        return checks[index(type)].violations();
     }
 
     public long failures(CheckType type) {
-        return failures[index(type)];
+        return checks[index(type)].failures();
     }
 
     /** Ticks with a hit whose flick could be judged. */

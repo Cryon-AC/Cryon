@@ -43,7 +43,8 @@ Nye checks: `core/src/main/java/com/rajozost/anticheat/core/check/<familie>/<Fam
   en ny algoritme får et nyt bogstav.
 - Registrering af et nyt check:
   1. Tilføj en konstant i `core/.../check/CheckType.java` (`FAMILIE_X("Familie", "X", "beskrivelse")`).
-  2. Implementér i `<Familie>Checks` og rapportér via `ViolationSink`; standardværdier i `CheckConfig.defaultSettings`.
+  2. Implementér i `<Familie>Checks`; buffer, tællere og rapportering via `SubCheck` (`pass`/`fail`/`failWeighted`,
+     ingen egen buffer-kode); standardværdier i `CheckConfig.defaultSettings`.
   3. Opret og tilknyt i `CheckService.attach(Session)` (listeners på `session.context()`), med setter/getter i `Session`.
   4. Tilføj afsnit i `platform-spigot18/src/main/resources/config.yml`; vis tal i `Diagnostics.info`; ikon i en `Tile`
      i den rigtige kategori i `CheckMenu.CATEGORIES` (Combat, Movement, Lag, Spiller) og dansk tekst i
