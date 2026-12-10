@@ -47,7 +47,7 @@ Nye checks: `core/src/main/java/com/rajozost/anticheat/core/check/<familie>/<Fam
      ingen egen buffer-kode); standardværdier i `CheckConfig.defaultSettings`.
   3. Opret i `CheckService.attach(Session)` med `session.register(new XChecks(...))`: den tilknytter checket til hver
      listener-liste, klassen implementerer (i kaldenes rækkefølge); resten af pluginet læser det med `session.check(XChecks.class)`.
-  4. Tilføj afsnit i `platform-spigot18/src/main/resources/config.yml`; vis tal i `Diagnostics.info`; ikon i en `Tile`
+  4. Tilføj afsnit i `platform-spigot18/src/main/resources/config.yml`; vis tal i `InfoCommand.show` (`/ac info`); ikon i en `Tile`
      i den rigtige kategori i `CheckMenu.CATEGORIES` (Combat, Movement, Lag, Spiller) og dansk tekst i
      `FAMILY_TEXT`/`CHECK_TEXT` for en ny familie.
   5. Dokumentér i `docs/checks/<familie>.md` og opdatér `STATUS.md`.
