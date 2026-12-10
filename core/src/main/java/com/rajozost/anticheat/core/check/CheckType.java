@@ -141,6 +141,7 @@ public enum CheckType {
     KEEPSPRINT_B("KeepSprint", "B", "lost more speed than vanilla after a sprinting hit"),
     /** While using an item (sword block, bow, food, potion) the input moved the player further than 0.2x allows. */
     NOSLOW_A("NoSlow", "A", "not slowed while using an item"),
+    NOSLOW_B("NoSlow", "B", "moved where only an input without the item-use slowdown leads (prediction)"),
     /** Inbound packets held from the moment the player's own knockback arrived, again and again, with smooth ticks. */
     KNOCKBACK_DELAY_A("KnockbackDelay", "A", "held its own knockback back"),
     /** Inbound packets held 15+ ms from the own knockback on, on nearly every knockback (short Knockback Delay). */

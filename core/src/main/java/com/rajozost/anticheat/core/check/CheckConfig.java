@@ -172,6 +172,8 @@ public final class CheckConfig {
      * peak 0.0003 below it. See {@code docs/checks/noslow.md}.
      */
     public static final CheckSettings NOSLOW_A_SETTINGS = new CheckSettings(true, true, 6.0D, 0.25D, 0.0D);
+    /** NoSlowB: margin 0 beyond the prediction's tolerance (strict ticks: rounding only). */
+    public static final CheckSettings NOSLOW_B_SETTINGS = new CheckSettings(true, true, 6.0D, 0.25D, 0.0D);
 
     /**
      * KnockbackDelayA judges every knockback whose two neighbouring answers arrived: decay is per knockback that was
@@ -441,6 +443,8 @@ public final class CheckConfig {
                 return KEEPSPRINT_B_SETTINGS;
             case NOSLOW_A:
                 return NOSLOW_A_SETTINGS;
+            case NOSLOW_B:
+                return NOSLOW_B_SETTINGS;
             case KNOCKBACK_DELAY_A:
                 return KNOCKBACK_DELAY_A_SETTINGS;
             case KNOCKBACK_DELAY_B:

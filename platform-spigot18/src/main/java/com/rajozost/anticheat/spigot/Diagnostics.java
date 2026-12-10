@@ -1425,6 +1425,9 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     prediction.sprintFailures(), prediction.sprintViolations(), prediction.sprintBuffer()));
             sender.sendMessage(ChatColor.GRAY + String.format(" SprintB %d failed / %d flags (buffer %.2f)",
                     prediction.sprintBFailures(), prediction.sprintBViolations(), prediction.sprintBBuffer()));
+            sender.sendMessage(ChatColor.GRAY + String.format(" NoSlowB %d ticks in use judged, %d failed / %d flags "
+                            + "(buffer %.2f), most %.4f", prediction.noSlowJudged(), prediction.noSlowFailures(),
+                    prediction.noSlowViolations(), prediction.noSlowBuffer(), prediction.noSlowMax()));
             sender.sendMessage(ChatColor.GRAY + String.format(" KillAuraH %d of %d key changes fit Movement fix (most"
                             + " %d of 16 in a row); %d failed / %d flags (buffer %.2f)", prediction.moveFix().fits(),
                     prediction.moveFix().changes(), prediction.moveFix().maxWindow(), prediction.moveFixFailures(),

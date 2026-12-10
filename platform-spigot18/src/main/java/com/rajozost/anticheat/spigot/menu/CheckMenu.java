@@ -1490,6 +1490,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.KEEPSPRINT_A, "Beholdt farten efter et sprint-slag.");
         CHECK_TEXT.put(CheckType.KEEPSPRINT_B, "Mistede mere fart end vanilla efter et sprint-slag.");
         CHECK_TEXT.put(CheckType.NOSLOW_A, "Ikke sat ned i fart under brug af et item.");
+        CHECK_TEXT.put(CheckType.NOSLOW_B, "Ingen 1.8.9-bevægelse med item-brugens x0.2 forklarer tick'et (prediction; også ved vægge, is, vand og knockback).");
         CHECK_TEXT.put(CheckType.KNOCKBACK_DELAY_A, "Holdt sin egen knockback tilbage.");
         CHECK_TEXT.put(CheckType.KNOCKBACK_DELAY_B, "Holdt sin knockback lidt tilbage, hver gang.");
         CHECK_TEXT.put(CheckType.KNOCKBACK_DISPLACE_A, "Drejede yaw væk kun til slaget.");

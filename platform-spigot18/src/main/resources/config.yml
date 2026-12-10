@@ -817,6 +817,19 @@ checks:
     mitigate: true
     ban-vl: 20
     ban-weight: 15
+  # NoSlowB: the same rule judged by the 1.8.9 prediction (PredictionA's engine): a tick surely in use (as NoSlowA
+  # decides it) fails when the prediction reaches the sent position only without the item's x0.2 input. Every start,
+  # velocity, block, liquid and attack is tried with the slowdown, so walls, ice, water, ladders and knockback that
+  # NoSlowA skips are judged. Strict ticks only (tolerance 1E-5); `margin` is blocks beyond it. New: alerts only.
+  NoSlowB:  # moved where only an input without the item-use slowdown leads (prediction)
+    enabled: true
+    alerts: true
+    threshold: 6.0
+    decay: 0.25
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
   # SpeedA: each client tick moves by its last move times the friction (0.546 on a plain floor, 0.91 in the air) plus
   # an input of at most 0.13 on the ground while sprinting (x1.2 per Speed level) and 0.026 in the air, plus 0.2 along
   # the yaw on a sprinting jump. A longer input fails (Speed, Bhop, LowHop, OnGround speed). Blocks may only slow a

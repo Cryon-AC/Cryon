@@ -37,7 +37,7 @@ import java.util.function.Supplier;
  * had; a velocity the prediction used is dropped.
  */
 public final class PredictionChecks implements PlayerContext.TickListener, PlayerContext.MotionListener,
-        PlayerContext.ItemUseListener, PlayerContext.HealthListener {
+        PlayerContext.ItemUseListener, PlayerContext.HealthListener, PlayerContext.FlagListener {
 
     static final int MAX_QUEUED = 256;
     static final int LOOKAHEAD = 3;
@@ -81,6 +81,13 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private static final int FLY_SPEED_UNSURE = 1 << 12;
     /** One other attribute or Jump Boost may hold in this tick: both are tried (MovementPredictor.Tick#effectAlt). */
     private static final int EFFECT_ALT = 1 << 13;
+    /** NoSlowB: the client surely uses its item in this tick (see {@link #surelyUsing}). */
+    private static final int ITEM_SURE = 1 << 14;
+    /**
+     * NoSlowB: transactions past the one written before a food/potion {@code C08} the client may answer while it surely
+     * still eats or drinks (the server finishes 32 ticks after it, as in NoSlowA).
+     */
+    static final int CONSUME_TRANSACTIONS = 30;
     /** 1.8.9 {@code EntityPlayerSP.onLivingUpdate}: sprinting needs food above 6 (or being allowed to fly). */
     static final int SPRINT_FOOD = 6;
 
@@ -119,6 +126,12 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private long jumpSeq = -1;
     private boolean lastSprint;
     private boolean itemPossible;
+    // NoSlowB (network thread): the use the client surely holds, as in NoSlowA (kind, race with a server end).
+    private int sureKind = ConnectionEvents.USE_NONE;
+    private long sureSeq;
+    private long serverEndSeq = Long.MIN_VALUE;
+    /** Slot held when the last tick was queued: a C09 to another one before the next tick ended the use before it. */
+    private int sureSlot = -2;
 
     // ---- ring (guarded by lock) -------------------------------------------------------------------------------------
     private final Object lock = new Object();
@@ -211,6 +224,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     public static boolean judges(CheckType type) {
         return type == CheckType.PREDICTION_A || type == CheckType.VELOCITY_D || type == CheckType.JUMP_A
                 || type == CheckType.SPRINT_A
+                || type == CheckType.NOSLOW_B
                 || type == CheckType.SPRINT_B
                 || type == CheckType.KILLAURA_H
                 || type == CheckType.GROUNDSPOOF_A
@@ -345,6 +359,46 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
 
     @Override
     public void onItemUse(PlayerContext player, int kind) {
+        if (sureKind(kind) && player.latency().ackedSequence() <= serverEndSeq) {
+            // Sent before the client processed a server end (the durability S2F after a hit): it may stop at once.
+            kind = ConnectionEvents.USE_UNCLEAR;
+        }
+        sureKind = sureKind(kind) ? kind : ConnectionEvents.USE_NONE;
+        sureSeq = player.latency().sentSequence();
+        onItemUsePossible(player, kind);
+    }
+
+    private static boolean sureKind(int kind) {
+        return kind == ConnectionEvents.USE_BLOCK || kind == ConnectionEvents.USE_BOW
+                || kind == ConnectionEvents.USE_CONSUME;
+    }
+
+    /** NoSlowB: the client surely uses its item in the tick that just ended. */
+    private boolean surelyUsing(PlayerContext player, long acked) {
+        if (player.openWindow() != -1) {
+            return false;
+        }
+        if (sureKind == ConnectionEvents.USE_CONSUME) {
+            return acked <= sureSeq + CONSUME_TRANSACTIONS;
+        }
+        return sureKind == ConnectionEvents.USE_BLOCK || sureKind == ConnectionEvents.USE_BOW;
+    }
+
+    @Override
+    public void onFlagPacket(PlayerContext player, PlayerContext.FlagCause cause, int target) {
+        if (cause != PlayerContext.FlagCause.HELD_ITEM || player.heldSlot() == sureSlot) {
+            return;
+        }
+        // A number key or the wheel stopped the use before the last tick's move; its C09 follows that flying packet.
+        sureKind = ConnectionEvents.USE_NONE;
+        synchronized (lock) {
+            if (written > read) {
+                qFlags[(int) ((written - 1) % MAX_QUEUED)] &= ~ITEM_SURE;
+            }
+        }
+    }
+
+    private void onItemUsePossible(PlayerContext player, int kind) {
         settleFood(player.latency().ackedSequence());
         // NONE can be food the server just filled to 20: after a Q-drop the server eats its first use on (the drop
         // split the same stack) and finishes it while the client already eats again. Until the client has processed
@@ -363,7 +417,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
 
     @Override
     public void onItemUseEnd(PlayerContext player, boolean fromServer) {
+        sureKind = ConnectionEvents.USE_NONE;
         if (fromServer) {
+            serverEndSeq = player.latency().sentSequence();
             // The client stops when it processes the packet: possible until it answered the next transaction.
             itemEndSeq = Math.max(itemEndSeq, player.latency().sentSequence());
         } else {
@@ -462,6 +518,10 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             flags |= HUNGRY;
         }
         int item = itemPossible ? 2 : 0;
+        if (itemPossible && surelyUsing(player, acked)) {
+            flags |= ITEM_SURE;
+        }
+        sureSlot = player.heldSlot();
         if (itemEndSeq >= 0 && acked > itemEndSeq) {
             itemEndSeq = -1;
             itemEnded = true;
@@ -529,6 +589,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         CheckSettings sprintSettings = config.get().get(CheckType.SPRINT_A);
         CheckSettings sprintB = config.get().get(CheckType.SPRINT_B);
         CheckSettings fix = config.get().get(CheckType.KILLAURA_H);
+        CheckSettings noSlowB = config.get().get(CheckType.NOSLOW_B);
         while (true) {
             synchronized (lock) {
                 if (written - read <= LOOKAHEAD) {
@@ -539,7 +600,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             }
             holdTick();
             if (!s.enabled && !jumpSettings.enabled && !ground && !kb.enabled && !sprintSettings.enabled
-                    && !sprintB.enabled && !fix.enabled) {
+                    && !sprintB.enabled && !fix.enabled && !noSlowB.enabled) {
                 predictor.forget();
                 continue;
             }
@@ -561,6 +622,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             }
             if (fix.enabled) {
                 moveFixTick(fix);
+            }
+            if (noSlowB.enabled && !mayFly) {
+                noSlowTick(noSlowB);
             }
             if (ground && mayFly) {
                 resetFall();
@@ -724,6 +788,69 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 amount, detail, pingNanos));
     }
 
+    private double noSlowBuffer;
+    private long noSlowFailures;
+    private int noSlowViolations;
+    private long noSlowJudged;
+    private double noSlowMax;
+
+    /**
+     * NoSlowB: a tick the client surely used its item in (sword block, drawn bow, food, drink; as NoSlowA decides it)
+     * that the prediction reached only without the item's 0.2 input. Every start, velocity, block, liquid and attack the
+     * prediction knows is tried with the slowdown, so walls, ice, water and knockback that NoSlowA skips are judged.
+     */
+    private void noSlowTick(CheckSettings s) {
+        MovementPredictor.Tick t = tick;
+        if (t.unknown || !t.itemSure || !predictor.judged() || !predictor.strict() || !t.exact
+                || predictor.offset() > predictor.tolerance()) {
+            return;
+        }
+        noSlowJudged++;
+        if (!predictor.noSlow() || predictor.noSlowOffset() <= predictor.tolerance() + s.margin) {
+            noSlowBuffer = Math.max(0.0D, noSlowBuffer - s.decay);
+            return;
+        }
+        double amount = predictor.noSlowOffset();
+        noSlowMax = Math.max(noSlowMax, amount);
+        noSlowFailures++;
+        double weight = 1.0D + Math.min(1.0D, amount / NOSLOW_FULL_WEIGHT_AT);
+        noSlowBuffer = Math.min(2.0D * s.threshold, noSlowBuffer + weight);
+        boolean confirmed = noSlowBuffer >= s.threshold;
+        if (confirmed) {
+            noSlowViolations++;
+        }
+        String detail = String.format("moved with keys %d/%d at %.4f %.4f %.4f while using an item; the closest move "
+                        + "with the 1.8.9 slowdown ends %.5f away (tolerance %.5f)", predictor.forward(),
+                predictor.strafe(), t.x, t.y, t.z, amount, predictor.tolerance());
+        sink.onViolation(new Violation(CheckType.NOSLOW_B, uuid, name, (int) noSlowFailures, confirmed, noSlowBuffer,
+                amount, detail, pingNanos));
+    }
+
+    /** NoSlowB: offset (blocks) at which a failure gets the full weight of 2. */
+    static final double NOSLOW_FULL_WEIGHT_AT = 0.05D;
+
+    public long noSlowFailures() {
+        return noSlowFailures;
+    }
+
+    public int noSlowViolations() {
+        return noSlowViolations;
+    }
+
+    public double noSlowBuffer() {
+        return noSlowBuffer;
+    }
+
+    /** Ticks surely in use that the prediction judged strictly and reached (passed or failed). */
+    public long noSlowJudged() {
+        return noSlowJudged;
+    }
+
+    /** Largest offset of a failed tick (0 without failures). */
+    public double noSlowMax() {
+        return noSlowMax;
+    }
+
     private final MoveFixTracker moveFix = new MoveFixTracker();
     private double moveFixBuffer;
     private long moveFixFailures;
@@ -877,6 +1004,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         t.sprinting = (flags & SPRINT) != 0;
         t.sneaking = (flags & SNEAK) != 0;
         t.itemUse = qItem[i];
+        t.itemSure = (flags & ITEM_SURE) != 0;
         t.attacks = qAttacks[i];
         t.walkSpeed = qWalk[i];
         t.sprintSpeed = qSprint[i];

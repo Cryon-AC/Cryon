@@ -50,7 +50,7 @@ public final class CheckProfile {
                 CheckType.FLY_B, CheckType.STEP_A, CheckType.STEP_B);
         clear(5.0D, CheckType.AUTOCLICKER_A, CheckType.AUTOCLICKER_C);
         clear(0.1D, CheckType.KEEPSPRINT_A, CheckType.KEEPSPRINT_B);
-        clear(0.05D, CheckType.NOSLOW_A, CheckType.SPEED_A, CheckType.SPEED_B);
+        clear(0.05D, CheckType.NOSLOW_A, CheckType.NOSLOW_B, CheckType.SPEED_A, CheckType.SPEED_B);
         clear(45.0D, CheckType.KNOCKBACK_DISPLACE_A, CheckType.KNOCKBACK_DISPLACE_B);
         clear(1.0D, CheckType.FASTBREAK_A, CheckType.SCAFFOLD_C, CheckType.VELOCITY_D, CheckType.LAGSCORE_A,
                 CheckType.COMBATSCORE_A);

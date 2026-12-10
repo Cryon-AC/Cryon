@@ -72,6 +72,7 @@ class HiddenAttackReplayTest {
         ctx.addTickListener(prediction);
         ctx.addMotionListener(prediction);
         ctx.addItemUseListener(prediction);
+        ctx.addFlagListener(prediction);
         ctx.addTickListener((p, nanos) -> prediction.drain(world));
         reader.replay(new ConnectionEventsTee(ctx, new NoOpConnectionEvents() {
             @Override

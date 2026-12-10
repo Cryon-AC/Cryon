@@ -38,6 +38,7 @@ class PredictionDebugTest {
             ctx.addTickListener(prediction);
             ctx.addMotionListener(prediction);
             ctx.addItemUseListener(prediction);
+            ctx.addFlagListener(prediction);
             ctx.addItemUseListener(new PlayerContext.ItemUseListener() {
                 @Override
                 public void onItemUse(PlayerContext player, int kind) {

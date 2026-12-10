@@ -1,4 +1,4 @@
-# NoSlow: NoSlowA
+# NoSlow: NoSlowA, NoSlowB
 
 Code: `core/.../check/noslow/NoSlowChecks`; judged on the main thread from `WallService` through `BukkitMotionView`
 (`clear` for the space around the moves, `plainFloor` for the block under the feet). Item use comes from
@@ -113,7 +113,43 @@ counters. The sword block fix (`mitigation.sword-block-fix`) already ends blocks
 - Movement speed changed by a plugin above x1.6 without a learned plain-ground move.
 - A server where the client's hunger lags more than one point behind the server's.
 
-## Ideas, not built
+## NoSlowB: the same rule through the prediction
 
-- NoSlowB: `C08` use and `C07` release in the same tick. A vanilla client either releases or clicks in one `runTick`,
-  never both; NCP-style NoSlow sends `C07` before and `C08` after each movement packet, which NoSlowA cannot judge.
+Code: `PredictionChecks.noSlowTick` and `MovementPredictor.itemOnly`. NoSlowA skips everything a plain friction sum
+cannot explain (walls, ice, slime, liquids, ladders, webs, knockback). The prediction (PredictionA's engine) explains
+all of those, but until now it only knew "the item may or may not be in use" and so accepted a NoSlow move with the
+no-item input.
+
+NoSlowB marks a tick as **surely in use** on the network thread with NoSlowA's rules: a `C08` of a judged kind (sword,
+bow with arrows, food at hunger 18 or less, drink), ended by `C07`, a server end (`S09`, `S2F`, `S30`, respawn) or a
+slot switch; a use sent while a server end is in flight is not sure (race rule); food and drink only for 30 answered
+transactions; never with a window open. The slot-switch tick is cleared from the queue when its `C09` arrives after
+the flying packet (the prediction runs 3 ticks behind).
+
+On a strict tick (state settled, tolerance 1E-5) that the prediction reached with an input **without** the item, every
+input **with** the item's x0.2 is tried again from the same start: Depth Strider, on-ground alternatives, velocity
+(new and older), 0-8 sprint-hit slowdowns, all three sine tables, attribute and Jump Boost alternatives, jump, all nine
+key combinations. The tick fails when the closest of those ends further than the tolerance (+ `margin`, default 0).
+A failure adds 1-2 to the buffer (full weight at 0.05 blocks), a pass removes `decay`. Flight is not judged. Alerts
+only (`mitigate: false`, ban-vl 0).
+
+Cost: the extra search runs only on strict ticks surely in use whose best input had no item, i.e. only for a cheat
+(legit ticks in use pick the item input and never run it). No allocations.
+
+### Measured (2026-12-10)
+
+- `VanillaMovementTest`: legit sword blocks (runs of 5-40 ticks) in the open, on ice, in water, on stairs and slabs,
+  and with knockback into walls; 6 seeds x 60 s, 0-250 ms ping: 0 flags on every movement check.
+- NoSlow (no x0.2, sprint kept) in the same harness, 3 seeds each: open 712-837 NoSlowB flags (NoSlowA 723-847), ice
+  713-822 (NoSlowA 426-567), water 755-799 (NoSlowA 121-207), knockback into walls 716-757 (NoSlowA 455-483).
+- Real traces: the corpus, the archive and every trace in the project folder (232 traces) through
+  `PredictionTraceTest`: 1,659 ticks surely in use judged, 0 failed. Legit traces with item records: eating, jumping
+  and dropping (`legit-eat-jump-drop-alfa-01/02`), water (`legit-water-fall-alfa-01`), bow switch, block-hit + W-tap
+  (186 ticks). Ping 15-200 ms.
+- No cheat trace with item records yet: a Slinky/Vape NoSlow trace (sword, bow, food) recorded with this build is
+  needed to confirm it live.
+
+### Known false positives (to verify)
+
+- Those of NoSlowA's item rules (a plugin replacing the stack in hand without a packet, hunger lagging more than a
+  point). Movement speed is the prediction's (`S20`, effects), not learned.

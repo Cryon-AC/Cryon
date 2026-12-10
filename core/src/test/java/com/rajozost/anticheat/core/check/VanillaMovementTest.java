@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.check;
 
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
@@ -223,6 +224,8 @@ class VanillaMovementTest {
         boolean jump;
         boolean sneak;
         boolean sprint;
+        /** Right mouse held with a sword: blocking ({@code C08} on press, {@code C07} release on let go). */
+        boolean use;
         float yaw;
         float pitch;
     }
@@ -243,6 +246,11 @@ class VanillaMovementTest {
 
     /** Runs a scenario: the player starts at {@code x, y, z} in {@code world} and follows {@code script}. */
     static Run run(World world, double x, double y, double z, long seed, int lagTicks, Script script) {
+        return run(world, x, y, z, seed, lagTicks, script, false);
+    }
+
+    /** With {@code cheat} the client skips the item's x0.2 and keeps sprinting while it blocks (NoSlow). */
+    static Run run(World world, double x, double y, double z, long seed, int lagTicks, Script script, boolean cheat) {
         Random rnd = new Random(seed);
         Run r = new Run();
         int[] tick = {0};
@@ -282,6 +290,7 @@ class VanillaMovementTest {
         ctx.addTickListener(prediction);
         ctx.addMotionListener(prediction);
         ctx.addItemUseListener(prediction);
+        ctx.addFlagListener(prediction);
         ctx.addHealthListener(prediction);
         ctx.addTickListener(timer);
         ctx.addTickListener((p, n) -> {
@@ -303,6 +312,7 @@ class VanillaMovementTest {
         p.onGround = true;
         Keys k = new Keys();
         boolean sprinting = false;
+        boolean using = false;
         boolean sentSprint = false;
         boolean sentSneak = false;
         double lastX = x;
@@ -336,20 +346,31 @@ class VanillaMovementTest {
                 ctx.clientTransaction(client, 0, (short) d[1], true);
             }
 
-            // EntityPlayerSP.onLivingUpdate: sneak, then sprint (moveForward after the sneak's x0.3 must be >= 0.8).
+            // Minecraft.runTick: the use key sends C08 (the sword blocks at once) or, let go, C07 release.
+            if (k.use && !using) {
+                using = true;
+                ctx.traceItemUse(client, ConnectionEvents.USE_BLOCK);
+                ctx.clientBlockPlace(client, ConnectionEvents.PLACE_FACE_USE_ITEM);
+            } else if (!k.use && using) {
+                using = false;
+                ctx.clientDigging(client, ConnectionEvents.DIG_RELEASE_USE_ITEM);
+            }
+            boolean slowed = using && !cheat;
+            // EntityPlayerSP.onLivingUpdate: sneak, then sprint (moveForward after the sneak's x0.3 and the item's x0.2
+            // must be >= 0.8; no sprint start while using an item).
             p.sneaking = k.sneak;
             boolean wasSprinting = sprinting;
-            if (!sprinting && k.sprint && k.forward > 0 && !k.sneak && !p.collidedHorizontally) {
+            if (!sprinting && k.sprint && k.forward > 0 && !k.sneak && !slowed && !p.collidedHorizontally) {
                 sprinting = true;
             }
-            if (sprinting && (k.forward <= 0 || k.sneak || p.collidedHorizontally)) {
+            if (sprinting && (k.forward <= 0 || k.sneak || slowed || p.collidedHorizontally)) {
                 sprinting = false;
             }
             p.airSprinting = wasSprinting;
             p.sprinting = sprinting;
             p.moveSpeed = sprinting ? (float) (0.1D * (1.0D + (double) 0.3F)) : 0.1F;
             p.yaw = k.yaw;
-            p.tick(world, k.forward, k.strafe, k.jump, false);
+            p.tick(world, k.forward, k.strafe, k.jump, slowed);
 
             // onUpdateWalkingPlayer: sprint and sneak actions, then the flying packet.
             if (sprinting != sentSprint) {
@@ -444,6 +465,81 @@ class VanillaMovementTest {
                     SEEDS * SECONDS * 20L, speedJudged, flyJudged, predictionJudged);
             assertTrue(predictionJudged > 0, "PredictionA judged nothing");
         });
+    }
+
+    /** {@code base} with the sword blocked in runs of 5-40 ticks, released for 2-20 ticks in between. */
+    static Script blocking(Script base) {
+        int[] left = {0};
+        return (t, rnd, p, k) -> {
+            int[] kb = base.tick(t, rnd, p, k);
+            if (--left[0] <= 0) {
+                k.use = !k.use;
+                left[0] = k.use ? 5 + rnd.nextInt(36) : 2 + rnd.nextInt(19);
+            }
+            return kb;
+        };
+    }
+
+    @TestFactory
+    List<DynamicTest> blockingNeverFlags() {
+        List<DynamicTest> tests = new ArrayList<>();
+        tests.add(scenario("sword blocks in the open", w -> {
+        }, 0.5, FLOOR, 0.5, s -> blocking(wander(0.0, 0.0, 5.0, 0.15, 0.01, 0.0))));
+        tests.add(scenario("sword blocks with knockback into walls", w -> {
+            w.fill(-4, FLOOR, -4, 4, FLOOR + 3, -4, STONE, 0);
+            w.fill(-4, FLOOR, 4, 4, FLOOR + 3, 4, STONE, 0);
+            w.fill(-4, FLOOR, -4, -4, FLOOR + 3, 4, STONE, 0);
+            w.fill(4, FLOOR, -4, 4, FLOOR + 3, 4, STONE, 0);
+        }, 0.5, FLOOR, 0.5, s -> blocking(wander(0.0, 0.0, 2.0, 0.15, 0.01, 0.05))));
+        tests.add(scenario("sword blocks on ice", w -> w.fill(-6, FLOOR - 1, -6, 6, FLOOR - 1, 6, ICE, 0),
+                0.5, FLOOR, 0.5, s -> blocking(wander(0.0, 0.0, 4.0, 0.15, 0.01, 0.0))));
+        tests.add(scenario("sword blocks in water", w -> w.fill(-3, FLOOR - 2, -3, 3, FLOOR - 1, 3, WATER, 0),
+                0.5, FLOOR, 0.5, s -> blocking(wander(0.0, 0.0, 4.5, 0.5, 0.01, 0.0))));
+        tests.add(scenario("sword blocks on stairs and slabs", w -> {
+            for (int z = -4; z <= 4; z++) {
+                w.set(2, FLOOR, z, STAIRS, 0);
+                w.set(3, FLOOR, z, STONE, 0);
+                w.set(3, FLOOR + 1, z, STAIRS, 0);
+                w.set(4, FLOOR + 1, z, STONE, 0);
+            }
+        }, 0.5, FLOOR, 0.5, s -> blocking(wander(1.0, 1.0, 3.5, 0.15, 0.01, 0.0))));
+        return tests;
+    }
+
+    /** NoSlowB catches a client that blocks without the slowdown, also where NoSlowA cannot judge (ice, water, walls). */
+    @TestFactory
+    List<DynamicTest> noSlowIsCaught() {
+        List<DynamicTest> tests = new ArrayList<>();
+        Object[][] worlds = {
+                {"open", (Consumer<World>) w -> { }},
+                {"ice", (Consumer<World>) w -> w.fill(-6, FLOOR - 1, -6, 6, FLOOR - 1, 6, ICE, 0)},
+                {"water", (Consumer<World>) w -> w.fill(-3, FLOOR - 2, -3, 3, FLOOR - 1, 3, WATER, 0)},
+                {"knockback into walls", (Consumer<World>) w -> {
+                    w.fill(-4, FLOOR, -4, 4, FLOOR + 3, -4, STONE, 0);
+                    w.fill(-4, FLOOR, 4, 4, FLOOR + 3, 4, STONE, 0);
+                    w.fill(-4, FLOOR, -4, -4, FLOOR + 3, 4, STONE, 0);
+                    w.fill(4, FLOOR, -4, 4, FLOOR + 3, 4, STONE, 0);
+                }},
+        };
+        for (Object[] o : worlds) {
+            String name = (String) o[0];
+            @SuppressWarnings("unchecked")
+            Consumer<World> build = (Consumer<World>) o[1];
+            tests.add(DynamicTest.dynamicTest("NoSlow " + name, () -> {
+                for (long seed = 1; seed <= 3; seed++) {
+                    World w = new World();
+                    build.accept(w);
+                    double kb = name.startsWith("knockback") ? 0.05D : 0.0D;
+                    Run r = run(w, 0.5, FLOOR, 0.5, seed, (int) seed, blocking(wander(0.0, 0.0,
+                            name.equals("water") ? 4.5 : 3.0, name.equals("water") ? 0.5 : 0.15, 0.0, kb)), true);
+                    int flags = r.flags.getOrDefault(CheckType.NOSLOW_B, 0);
+                    System.out.printf("VanillaMovement NoSlow %s seed %d: NoSlowB %d, NoSlowA %d%n", name, seed,
+                            flags, r.flags.getOrDefault(CheckType.NOSLOW_A, 0));
+                    assertTrue(flags > 0, "NoSlowB missed NoSlow " + name + " seed " + seed + ": " + r.flags);
+                }
+            }));
+        }
+        return tests;
     }
 
     @TestFactory

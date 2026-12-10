@@ -26,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * what it fails. Traces without blocks run in a world inferred from where the player stood (see {@link TraceWorld}), so
  * their failures near walls are the world's, not the client's. PredictionA only prints. JumpA, which counts only jumps
  * the prediction proved, is asserted: no failure on a legit trace, raised on every trace that expects it. GroundSpoof
- * (on-ground against the prediction) SprintA and SprintB are asserted: no failure on a legit trace. Extra traces:
+ * (on-ground against the prediction), SprintA, SprintB and NoSlowB are asserted: no failure on a legit trace. Extra traces:
  * the system property {@code prediction.traces} names a folder of {@code .actrace} files.
  */
 class PredictionTraceTest {
@@ -82,6 +82,7 @@ class PredictionTraceTest {
             ctx.addTickListener(prediction);
             ctx.addMotionListener(prediction);
             ctx.addItemUseListener(prediction);
+            ctx.addFlagListener(prediction);
             ctx.addHealthListener(prediction);
             ctx.addTickListener((p, nanos) -> prediction.drain(world));
             reader.replay(new ConnectionEventsTee(ctx, new NoOpConnectionEvents() {
@@ -115,8 +116,13 @@ class PredictionTraceTest {
         System.out.println(String.format("SPRT %-52s %-6s %s failed %4d flags %3d; SprintB failed %4d flags %3d", name,
                 label, world.recorded() ? "blocks" : "infer ", prediction.sprintFailures(),
                 prediction.sprintViolations(), prediction.sprintBFailures(), prediction.sprintBViolations()));
+        System.out.println(String.format("NSLB %-52s %-6s %s judged %5d failed %4d flags %3d most %.4f", name, label,
+                world.recorded() ? "blocks" : "infer ", prediction.noSlowJudged(), prediction.noSlowFailures(),
+                prediction.noSlowViolations(), prediction.noSlowMax()));
         if (label.equals("legit")) {
             assertEquals(0, prediction.jumpFailures(), "JumpA failed legit " + name);
+            // Exact: a tick surely in use that the prediction reached, but no input with the item's slowdown reaches.
+            assertEquals(0, prediction.noSlowFailures(), "NoSlowB failed legit " + name);
             // Exact: a sprinting tick no forward input explains, or sprint with food 6 or less, on any world.
             assertEquals(0, prediction.sprintFailures(), "SprintA failed legit " + name);
             // Exact: a sprint right after a wall the prediction proved, or a sprint start while certainly blind.

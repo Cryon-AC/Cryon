@@ -113,6 +113,11 @@ public final class MovementPredictor {
         public boolean sneaking;
         /** 0 no item in use, 1 in use, 2 either (started or stopped around this tick). */
         public int itemUse;
+        /**
+         * NoSlowB: the client surely uses its item in this tick (a judged kind, no server end in flight, no slot
+         * switch after the move, no window open). Only read for NoSlowB; the search still tries {@link #itemUse}.
+         */
+        public boolean itemSure;
         public int attacks;
         /** The movement speed attribute without and with the sprint modifier. */
         public float walkSpeed = 0.1F;
@@ -238,6 +243,9 @@ public final class MovementPredictor {
     // SprintA: the last tick moved at sprint speed with keys 1.8.9 stops sprinting for.
     private boolean omniSprint;
     private double sprintOffset;
+    // NoSlowB: the last tick was surely in use, and no input with the item's slowdown ends within the tolerance.
+    private boolean noSlow;
+    private double noSlowOffset;
     // SprintB: the last tick reported sprinting right after a move a wall clipped (1.8.9 stops the sprint then).
     private boolean wallSprint;
     private double wallClip;
@@ -475,6 +483,16 @@ public final class MovementPredictor {
             if (forward > tolerance) {
                 omniSprint = true;
                 sprintOffset = forward;
+            }
+        }
+        noSlow = false;
+        if (judged && strict && t.exact && t.itemSure && !bestItem && bestScore <= tolerance && !mayFly) {
+            // NoSlowB: EntityPlayerSP.onLivingUpdate multiplies both inputs by 0.2 while the item is in use. Only when
+            // no input with that slowdown explains the tick as well (every start, velocity and attack is tried).
+            double used = itemOnly(w, t, striderFrom, striderTo, otherGround, stateGround, mayJump);
+            if (used > tolerance) {
+                noSlow = true;
+                noSlowOffset = used;
             }
         }
         if (t.exact) {
@@ -818,6 +836,57 @@ public final class MovementPredictor {
                 }
             }
         }
+        alt = false;
+        return min;
+    }
+
+    /**
+     * NoSlowB: the closest any input with the item in use ends to the sent position, over every start
+     * {@link #search} tries (Depth Strider, on-ground, velocity, attack slowdowns, sine tables, attribute and effect
+     * alternatives, jump, keys). {@link #start} is left as the chosen tick set it.
+     */
+    private double itemOnly(BlockStates w, Tick t, int striderFrom, int striderTo, boolean otherGround,
+            boolean stateGround, boolean mayJump) {
+        double min = Double.MAX_VALUE;
+        boolean ground = start.onGround;
+        int strider = start.depthStrider;
+        boolean eff = effAlt;
+        for (int ds = striderFrom; ds <= striderTo; ds++) {
+            start.depthStrider = ds;
+            for (int g = 0; g <= (otherGround ? 1 : 0); g++) {
+                start.onGround = g == 0 ? stateGround
+                        : t.setbackGround == SETBACK_GROUND ? !stateGround : lastReportedGround;
+                for (int v = 0; v <= (t.velAlt ? 2 : 1); v++) {
+                    boolean vel = v >= 1;
+                    if (vel ? t.velocity == 0 : t.velocity == 2) {
+                        continue;
+                    }
+                    alt = v == 2;
+                    for (int k = 0; k <= Math.min(t.attacks, MAX_SLOWDOWNS); k++) {
+                        for (int m = 0; m <= 2; m++) {
+                            for (int sp = 0; sp <= (t.speedEither ? 1 : 0); sp++) {
+                                boolean sprintSpeed = sp == 0 ? t.sprinting : !t.sprinting;
+                                for (int e = 0; e <= (t.effectAlt ? 1 : 0); e++) {
+                                    effAlt = e == 1;
+                                    for (int j = 0; j <= (mayJump ? 1 : 0); j++) {
+                                        for (int keys = 0; keys < 9; keys++) {
+                                            run(w, t, trial, vel, k, m, sprintSpeed, true, j == 1, keys);
+                                            double dx = t.x - trial.x;
+                                            double dy = t.y - trial.y;
+                                            double dz = t.z - trial.z;
+                                            min = Math.min(min, Math.sqrt(dx * dx + dy * dy + dz * dz));
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        start.onGround = ground;
+        start.depthStrider = strider;
+        effAlt = eff;
         alt = false;
         return min;
     }
@@ -1275,6 +1344,16 @@ public final class MovementPredictor {
     /** With {@link #omniSprint}: how far the closest input with the forward key down ends from the sent position. */
     public double sprintOffset() {
         return sprintOffset;
+    }
+
+    /** NoSlowB: the last tick was surely in use and moved where no input with the item's slowdown leads. */
+    public boolean noSlow() {
+        return noSlow;
+    }
+
+    /** With {@link #noSlow}: how far the closest input with the item in use ends from the sent position. */
+    public double noSlowOffset() {
+        return noSlowOffset;
     }
 
     /** The chosen keys: forward (-1..1). */

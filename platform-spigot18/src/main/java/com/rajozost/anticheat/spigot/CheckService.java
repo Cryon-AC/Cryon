@@ -1243,6 +1243,7 @@ public final class CheckService implements ViolationSink {
         session.context().addTickListener(prediction);
         session.context().addMotionListener(prediction);
         session.context().addItemUseListener(prediction);
+        session.context().addFlagListener(prediction);
         // SprintA: the food the client certainly has (S06 tied to the transaction after it).
         session.context().addHealthListener(prediction);
         // Order of keep-alive answers against transactions; O(1) per keep-alive answer.

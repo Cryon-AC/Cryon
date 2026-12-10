@@ -115,6 +115,7 @@ class TraceSummaryTest {
                         ctx.addTickListener(prediction);
                         ctx.addMotionListener(prediction);
                         ctx.addItemUseListener(prediction);
+                        ctx.addFlagListener(prediction);
                         ctx.addTickListener((p, nanos) -> prediction.drain(world));
                         line.ctx = ctx;
                     }
