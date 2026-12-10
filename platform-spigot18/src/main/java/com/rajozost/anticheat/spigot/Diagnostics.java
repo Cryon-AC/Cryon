@@ -113,7 +113,8 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
     /** Lower-case names of offline players whose next join is traced from its first packet, and who asked. */
     private final Map<String, CommandSender> armedTraces = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> debugWatchers = new ConcurrentHashMap<>(); // watched player -> watcher
-    private final Map<UUID, Boolean> debugAttached = new ConcurrentHashMap<>();
+    /** Watched player -> the context its debug listener sits on; a relog brings a new context that needs its own. */
+    private final Map<UUID, PlayerContext> debugAttached = new ConcurrentHashMap<>();
 
     private final ReplayService replays;
     private final MarginService margins;
@@ -259,6 +260,12 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         this.traceDir = traceDir;
         sessions.onRemove(this::closeTrace);
         sessions.onRemove(this::keepProfile);
+        sessions.onRemove(s -> {
+            UUID id = s.context().uuid();
+            if (id != null) {
+                debugAttached.remove(id, s.context());
+            }
+        });
         sessions.onCreate(this::startArmedTrace);
         sessions.onCreate(this::loadProfile);
     }
@@ -1711,8 +1718,9 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             return;
         }
         debugWatchers.put(watched, watcher);
-        if (debugAttached.putIfAbsent(watched, Boolean.TRUE) == null) {
-            session.context().addAttackListener(new DebugListener(watched));
+        PlayerContext context = session.context();
+        if (debugAttached.put(watched, context) != context) {
+            context.addAttackListener(new DebugListener(watched));
         }
         sender.sendMessage(ChatColor.GRAY + "Debug on for " + session.context().name());
     }
