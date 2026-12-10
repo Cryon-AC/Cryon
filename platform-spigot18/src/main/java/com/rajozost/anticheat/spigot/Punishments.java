@@ -119,6 +119,7 @@ public final class Punishments {
             case PACKETORDER_B:
             case AUTOBLOCK_A:
             case AUTOBLOCK_B:
+            case CRITICALS_E:
                 return Kind.NONE;
             default:
                 return Kind.HITS;
