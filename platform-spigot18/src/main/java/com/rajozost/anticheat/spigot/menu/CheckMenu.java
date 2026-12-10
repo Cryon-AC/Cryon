@@ -195,7 +195,7 @@ public final class CheckMenu implements Listener {
 
     private static final String SHIELD_TILE = "Anti-ESP";
     private static final List<Category> CATEGORIES = Arrays.asList(
-            new Category("Combat", Material.IRON_SWORD, 0, "Slag, sigte, klik og knockback.", 19,
+            new Category("Combat", Material.IRON_SWORD, 0, "Hits, aim, clicks and knockback.", 19,
                     new Tile("Reach", Material.DIAMOND_SWORD, 0, null),
                     new Tile("Hitbox", Material.ARROW, 0, null),
                     new Tile("KillAura", Material.BLAZE_ROD, 0, null),
@@ -212,7 +212,7 @@ public final class CheckMenu implements Listener {
                     new Tile("KnockbackDelay", Material.STICK, 0, null),
                     new Tile("KnockbackDisplace", Material.FISHING_ROD, 0, null),
                     new Tile("CombatScore", Material.BEACON, 0, null)),
-            new Category("Movement", Material.LEATHER_BOOTS, 0, "Bevægelse mod vanilla-fysikken.", 21,
+            new Category("Movement", Material.LEATHER_BOOTS, 0, "Movement against vanilla physics.", 21,
                     new Tile("Fly", Material.FEATHER, 0, null),
                     new Tile("Step", Material.WOOD_STAIRS, 0, null),
                     new Tile("Phase", Material.OBSIDIAN, 0, null),
@@ -224,8 +224,8 @@ public final class CheckMenu implements Listener {
                     new Tile("NoSlow", Material.COOKED_BEEF, 0, null),
                     new Tile("InventoryWalk", Material.CHEST, 0, null),
                     new Tile("HorseJump", Material.SADDLE, 0, null)),
-            new Category("Lag", Material.REDSTONE_TORCH_ON, 0, "Pakketiming: timer, tilbageholdte pakker og"
-                    + " falsk ping.", 23,
+            new Category("Lag", Material.REDSTONE_TORCH_ON, 0, "Packet timing: timer, held-back packets and"
+                    + " fake ping.", 23,
                     new Tile("Timer", Material.WATCH, 0, null),
                     new Tile("TickBase", Material.DIODE, 0, null),
                     new Tile("Backtrack", Material.COMPASS, 0, null),
@@ -233,7 +233,7 @@ public final class CheckMenu implements Listener {
                     new Tile("Blink", Material.ENDER_PEARL, 0, null),
                     new Tile("PingSpoof", Material.NAME_TAG, 0, null),
                     new Tile("LagScore", Material.HOPPER, 0, null)),
-            new Category("Spiller", Material.ARMOR_STAND, 0, "Blokke, fiskeri, ugyldige pakker og Anti-ESP.", 25,
+            new Category("Player", Material.ARMOR_STAND, 0, "Blocks, fishing, invalid packets and Anti-ESP.", 25,
                     new Tile("FastBreak", Material.GOLD_PICKAXE, 0, null),
                     new Tile("FastPlace", Material.SMOOTH_BRICK, 0, null),
                     new Tile("Scaffold", Material.LADDER, 0, null),
@@ -334,16 +334,16 @@ public final class CheckMenu implements Listener {
                 title = "AntiCheat: " + page.category.name;
                 break;
             case BULK:
-                title = "AntiCheat: Alle detections";
+                title = "AntiCheat: All detections";
                 break;
             case SETTINGS:
-                title = "AntiCheat: Indstillinger";
+                title = "AntiCheat: Settings";
                 break;
             case SHIELD:
                 title = "AntiCheat: Anti-ESP";
                 break;
             case PLAYERS:
-                title = "AntiCheat: Spillere";
+                title = "AntiCheat: Players";
                 break;
             case PLAYER:
                 title = "AntiCheat: " + page.history.name();
@@ -366,7 +366,7 @@ public final class CheckMenu implements Listener {
             inv.setItem(size - 9 + i, pane(8));
         }
         if (page.kind != Kind.MAIN) {
-            inv.setItem(size - 1, button(Material.ARROW, 0, "Tilbage", null, "Klik for at gå tilbage"));
+            inv.setItem(size - 1, button(Material.ARROW, 0, "Back", null, "Click to go back"));
         }
         switch (page.kind) {
             case MAIN:
@@ -400,8 +400,8 @@ public final class CheckMenu implements Listener {
     }
 
     private void renderMain(Inventory inv) {
-        inv.setItem(BOOK, button(Material.BOOK, 0, "AntiCheat", "Server-side anticheat til 1.8.9. Vælg en kategori"
-                + " nedenfor. Alle ændringer gemmes straks i config.yml.", null));
+        inv.setItem(BOOK, button(Material.BOOK, 0, "AntiCheat", "Server-side anticheat for 1.8.9. Pick a category"
+                + " below. All changes are saved to config.yml at once.", null));
         int on = 0;
         long failed = 0;
         long confirmed = 0;
@@ -410,38 +410,38 @@ public final class CheckMenu implements Listener {
             failed += checks.failedCount(type);
             confirmed += checks.confirmedCount(type);
         }
-        inv.setItem(MAIN_DETECTIONS, button(Material.FEATHER, 0, "Detections", "Liste over alle detections med"
-                + " til/fra, alerts og følsomhed.", "Klik for at åbne",
-                stat("Aktive checks", on + "/" + CheckType.values().length)));
+        inv.setItem(MAIN_DETECTIONS, button(Material.FEATHER, 0, "Detections", "List of all detections with"
+                + " on/off, alerts and sensitivity.", "Click to open",
+                stat("Active checks", on + "/" + CheckType.values().length)));
         long minutes = (System.currentTimeMillis() - startedAt) / 60000L;
-        inv.setItem(MAIN_INFO, button(Material.BOOKSHELF, 0, "Information", "Om denne server og anticheat.", null,
+        inv.setItem(MAIN_INFO, button(Material.BOOKSHELF, 0, "Information", "About this server and anticheat.", null,
                 stat("Version", plugin.getDescription().getVersion()),
                 stat("Server", Bukkit.getBukkitVersion()),
-                stat("Klient", "1.8.9 (protokol 47)"),
+                stat("Client", "1.8.9 (protocol 47)"),
                 stat("Online", String.valueOf(Bukkit.getOnlinePlayers().size())),
-                stat("Oppetid", minutes / 60 + "t " + minutes % 60 + "m"),
-                stat("Aktive checks", on + "/" + CheckType.values().length),
-                stat("Fejlede", String.valueOf(failed)),
-                stat("Bekræftede", String.valueOf(confirmed))));
-        inv.setItem(MAIN_SETTINGS, button(Material.REDSTONE_COMPARATOR, 0, "Indstillinger", "Auto-ban,"
-                + " ban-kommando, alert-cooldown og annullering af umulige slag.", "Klik for at åbne",
+                stat("Uptime", minutes / 60 + "h " + minutes % 60 + "m"),
+                stat("Active checks", on + "/" + CheckType.values().length),
+                stat("Failed", String.valueOf(failed)),
+                stat("Confirmed", String.valueOf(confirmed))));
+        inv.setItem(MAIN_SETTINGS, button(Material.REDSTONE_COMPARATOR, 0, "Settings", "Auto-ban,"
+                + " ban command, alert cooldown and cancelling impossible hits.", "Click to open",
                 stat("Auto-ban", onOff(checks.autoBan()))));
-        inv.setItem(MAIN_PLAYERS, button(Material.SKULL_ITEM, 3, "Spillere", "Hvad spillere er blevet flagget for,"
-                + " også når de er offline. Gemmes i " + checks.history().retentionDays() + " dage.",
-                "Klik for at åbne"));
+        inv.setItem(MAIN_PLAYERS, button(Material.SKULL_ITEM, 3, "Players", "What players have been flagged for,"
+                + " also while offline. Kept for " + checks.history().retentionDays() + " days.",
+                "Click to open"));
     }
 
     private void renderPlayers(Inventory inv, Page page) {
-        inv.setItem(BOOK, button(Material.BOOK, 0, "Spillere", "De senest flaggede spillere, nyeste først. Klik"
-                + " på en spiller for checks og seneste flag. Samme som /ac lookup <spiller>.", null));
-        inv.setItem(PLAYERS_SEARCH, button(Material.COMPASS, 0, "Søg", "Slå en spiller op ved navn.",
-                "Klik: skriv navnet i chatten"));
+        inv.setItem(BOOK, button(Material.BOOK, 0, "Players", "The most recently flagged players, newest first. Click"
+                + " a player for checks and latest flags. Same as /ac lookup <player>.", null));
+        inv.setItem(PLAYERS_SEARCH, button(Material.COMPASS, 0, "Search", "Look up a player by name.",
+                "Click: type the name in chat"));
         if (page.players == null) {
-            inv.setItem(22, button(Material.WATCH, 0, "Henter...", null, null));
+            inv.setItem(22, button(Material.WATCH, 0, "Loading...", null, null));
             return;
         }
         if (page.players.isEmpty()) {
-            inv.setItem(22, button(Material.EMPTY_MAP, 0, "Ingen flag endnu", "Ingen spillere er blevet flagget.",
+            inv.setItem(22, button(Material.EMPTY_MAP, 0, "No flags yet", "No players have been flagged.",
                     null));
             return;
         }
@@ -449,11 +449,11 @@ public final class CheckMenu implements Listener {
             HistoryStore.Summary p = page.players.get(i);
             boolean online = Bukkit.getPlayer(p.player) != null;
             inv.setItem(PLAYERS_FIRST + i, glow(item(Material.SKULL_ITEM, 3, (p.confirmed > 0 ? ChatColor.RED
-                    : ChatColor.GOLD) + p.name, lore(null, "Klik for at åbne",
+                    : ChatColor.GOLD) + p.name, lore(null, "Click to open",
                     stat("Status", online ? ChatColor.GREEN + "online" : ChatColor.GRAY + "offline"),
-                    stat("Seneste flag", HistoryText.ago(p.lastMillis)),
-                    stat("Fejlede", String.valueOf(p.failed)),
-                    stat("Bekræftede", String.valueOf(p.confirmed)),
+                    stat("Latest flag", HistoryText.ago(p.lastMillis)),
+                    stat("Failed", String.valueOf(p.failed)),
+                    stat("Confirmed", String.valueOf(p.confirmed)),
                     stat("Bans", String.valueOf(p.bans)))), p.bans > 0));
         }
     }
@@ -464,10 +464,10 @@ public final class CheckMenu implements Listener {
                 null, null,
                 stat("Status", online ? ChatColor.GREEN + "online" : ChatColor.GRAY + "offline"),
                 ChatColor.DARK_GRAY + h.player.toString(),
-                stat("Første flag", HistoryText.date(h.firstMillis())),
-                stat("Seneste flag", HistoryText.date(h.lastMillis())),
-                stat("Fejlede", String.valueOf(h.failed())),
-                stat("Bekræftede", String.valueOf(h.confirmed())),
+                stat("First flag", HistoryText.date(h.firstMillis())),
+                stat("Latest flag", HistoryText.date(h.lastMillis())),
+                stat("Failed", String.valueOf(h.failed())),
+                stat("Confirmed", String.valueOf(h.confirmed())),
                 stat("Bans", String.valueOf(h.bans())))));
         List<Map.Entry<String, PlayerHistory.CheckStat>> stats = h.checks();
         for (int i = 0; i < stats.size() && i < PLAYER_SLOTS; i++) {
@@ -477,23 +477,23 @@ public final class CheckMenu implements Listener {
             inv.setItem(PLAYER_CHECKS + i, glow(item(type == null ? Material.PAPER : familyIcon(type.family()), 0,
                     (s.confirmed > 0 ? ChatColor.RED : ChatColor.GOLD).toString() + ChatColor.BOLD + id,
                     lore(type == null ? null : description(type), null,
-                            stat("Fejlede", String.valueOf(s.failed)),
-                            stat("Bekræftede", String.valueOf(s.confirmed)),
-                            stat("Højeste VL", "x" + s.maxCount),
-                            stat("Længst over grænsen", String.format("+%.3f", s.maxMagnitude)),
-                            stat("Sidst", HistoryText.date(s.lastMillis)))), s.confirmed > 0));
+                            stat("Failed", String.valueOf(s.failed)),
+                            stat("Confirmed", String.valueOf(s.confirmed)),
+                            stat("Highest VL", "x" + s.maxCount),
+                            stat("Furthest over the limit", String.format("+%.3f", s.maxMagnitude)),
+                            stat("Last", HistoryText.date(s.lastMillis)))), s.confirmed > 0));
         }
         List<PlayerHistory.Entry> recent = h.recent();
         for (int i = 0; i < recent.size() && i < PLAYER_SLOTS; i++) {
             PlayerHistory.Entry e = recent.get(i);
             List<String> lines = new ArrayList<>();
-            lines.add(stat("Tid", HistoryText.date(e.millis)));
+            lines.add(stat("Time", HistoryText.date(e.millis)));
             if (!e.ban()) {
-                lines.add(stat("VL", "x" + e.count + (e.confirmed ? ChatColor.RED + " bekræftet" : "")));
-                lines.add(stat("Over grænsen", String.format("+%.3f", e.magnitude)));
+                lines.add(stat("VL", "x" + e.count + (e.confirmed ? ChatColor.RED + " confirmed" : "")));
+                lines.add(stat("Over the limit", String.format("+%.3f", e.magnitude)));
                 lines.add(stat("Ping", e.pingMs < 0 ? "-" : e.pingMs + " ms"));
             }
-            lines.add(ChatColor.GRAY + (e.ban() ? "Grund:" : "Evidens:"));
+            lines.add(ChatColor.GRAY + (e.ban() ? "Reason:" : "Evidence:"));
             for (String line : wrap(e.detail, WIDTH)) {
                 lines.add(ChatColor.WHITE + line);
             }
@@ -504,8 +504,8 @@ public final class CheckMenu implements Listener {
     }
 
     private void renderDetections(Inventory inv) {
-        inv.setItem(BOOK, button(Material.BOOK, 0, "Detections", "Alle detections delt i kategorier. Grøn status"
-                + " er helt slået til, gul delvist, rød slået fra.", null));
+        inv.setItem(BOOK, button(Material.BOOK, 0, "Detections", "All detections split into categories. Green status"
+                + " is fully on, yellow partly, red off.", null));
         CheckConfig cfg = checks.config();
         for (Category category : CATEGORIES) {
             int on = 0;
@@ -528,15 +528,15 @@ public final class CheckMenu implements Listener {
                 extra.add(color + tile.family + ChatColor.GRAY + "  " + familyOn + "/" + types.size());
             }
             ChatColor color = on == total ? ChatColor.GREEN : on == 0 ? ChatColor.RED : ChatColor.YELLOW;
-            extra.add(0, ChatColor.GRAY + "Status: " + color + on + "/" + total + " til");
+            extra.add(0, ChatColor.GRAY + "Status: " + color + on + "/" + total + " on");
             extra.add("");
-            extra.add(bullet("Klik for at åbne"));
-            extra.add(bullet("Højreklik: slå hele kategorien " + (on > 0 ? "fra" : "til")));
+            extra.add(bullet("Click to open"));
+            extra.add(bullet("Right-click: turn the whole category " + (on > 0 ? "off" : "on")));
             inv.setItem(category.slot, glow(button(category.icon, category.data, category.name, category.text, null,
                     extra.toArray(new String[0])), on > 0));
         }
-        inv.setItem(DETECTIONS_BULK, button(Material.REDSTONE_COMPARATOR, 0, "Alle detections", "Skift følsomhed"
-                + " for alle checks på én gang, slå alle til/fra eller nulstil til standard.", "Klik for at åbne"));
+        inv.setItem(DETECTIONS_BULK, button(Material.REDSTONE_COMPARATOR, 0, "All detections", "Change sensitivity"
+                + " for all checks at once, turn all on/off or reset to default.", "Click to open"));
     }
 
     private void renderCategory(Inventory inv, Category category) {
@@ -546,7 +546,7 @@ public final class CheckMenu implements Listener {
             Tile tile = e.getValue();
             if (tile.planned != null) {
                 inv.setItem(e.getKey(), item(tile.icon, tile.data, ChatColor.DARK_GRAY.toString() + ChatColor.BOLD
-                        + tile.family.toUpperCase(), lore(tile.planned, null, ChatColor.GRAY + "Ikke lavet endnu")));
+                        + tile.family.toUpperCase(), lore(tile.planned, null, ChatColor.GRAY + "Not made yet")));
                 continue;
             }
             if (tile.family.equals(SHIELD_TILE)) {
@@ -554,9 +554,9 @@ public final class CheckMenu implements Listener {
                 for (ShieldOption option : ShieldOption.values()) {
                     on += checks.shield().get(option) ? 1 : 0;
                 }
-                inv.setItem(e.getKey(), glow(button(tile.icon, tile.data, SHIELD_TILE, "Skjuler andre spilleres liv,"
-                        + " effekter, udstyr og navne for cheats.", "Klik for at åbne",
-                        stat("Status", on + "/" + ShieldOption.values().length + " til")), on > 0));
+                inv.setItem(e.getKey(), glow(button(tile.icon, tile.data, SHIELD_TILE, "Hides other players' health,"
+                        + " effects, equipment and names from cheats.", "Click to open",
+                        stat("Status", on + "/" + ShieldOption.values().length + " on")), on > 0));
                 continue;
             }
             List<CheckType> types = families.get(tile.family);
@@ -568,43 +568,43 @@ public final class CheckMenu implements Listener {
             for (CheckType type : types) {
                 boolean enabled = cfg.get(type).enabled;
                 on += enabled ? 1 : 0;
-                extra.add((enabled ? ChatColor.GREEN + "TIL " : ChatColor.RED + "FRA ") + ChatColor.WHITE + type.id()
+                extra.add((enabled ? ChatColor.GREEN + "ON " : ChatColor.RED + "OFF ") + ChatColor.WHITE + type.id()
                         + ChatColor.GRAY + "  " + counts(type));
             }
             ChatColor color = on == types.size() ? ChatColor.GREEN : on == 0 ? ChatColor.RED : ChatColor.YELLOW;
-            extra.add(0, ChatColor.GRAY + "Status: " + color + on + "/" + types.size() + " til");
+            extra.add(0, ChatColor.GRAY + "Status: " + color + on + "/" + types.size() + " on");
             extra.add("");
-            extra.add(bullet("Klik for at åbne"));
-            extra.add(bullet("Højreklik: slå hele familien " + (on > 0 ? "fra" : "til")));
+            extra.add(bullet("Click to open"));
+            extra.add(bullet("Right-click: turn the whole family " + (on > 0 ? "off" : "on")));
             inv.setItem(e.getKey(), glow(button(tile.icon, tile.data, tile.family, familyText(tile.family), null,
                     extra.toArray(new String[0])), on > 0));
         }
     }
 
     private void renderBulk(Inventory inv) {
-        inv.setItem(BOOK, button(Material.BOOK, 0, "Alle detections", "Handlinger her rammer alle "
-                + CheckType.values().length + " checks. Følsomhed ændrer threshold og decay, ikke margin."
-                + " Standard er den strikse værdi fra udgivelsen.", null));
+        inv.setItem(BOOK, button(Material.BOOK, 0, "All detections", "Actions here affect all "
+                + CheckType.values().length + " checks. Sensitivity changes threshold and decay, not margin."
+                + " Default is the strict value from the release.", null));
         inv.setItem(BULK_STRICT, presetButton(Preset.STRICT, 14));
         inv.setItem(BULK_NORMAL, presetButton(Preset.DEFAULT, 4));
         inv.setItem(BULK_MILD, presetButton(Preset.RELAXED, 5));
         inv.setItem(BULK_LENIENT, presetButton(Preset.LENIENT, 0));
-        inv.setItem(BULK_ALL_ON, button(Material.INK_SACK, 10, "Alle checks til", "Slår alle checks til.",
-                "Klik for at slå til"));
-        inv.setItem(BULK_ALL_OFF, button(Material.INK_SACK, 8, "Alle checks fra", "Slår alle checks fra.",
-                "Klik for at slå fra"));
-        inv.setItem(BULK_ALERTS_ON, button(Material.PAPER, 0, "Alle alerts til", "Chat-alerts for alle checks."
-                + " Overtrædelser logges altid.", "Klik for at slå til"));
-        inv.setItem(BULK_ALERTS_OFF, button(Material.EMPTY_MAP, 0, "Alle alerts fra", "Ingen chat-alerts."
-                + " Overtrædelser logges stadig i violations.log.", "Klik for at slå fra"));
-        inv.setItem(BULK_RESET, button(Material.LAVA_BUCKET, 0, "Nulstil til standard", "Sætter threshold, decay"
-                + " og margin for alle checks tilbage til standard. Til/fra og alerts beholdes.",
-                "Shift-klik for at nulstille"));
-        inv.setItem(BULK_CLAUDE, button(Material.NETHER_STAR, 0, ClaudeConfig.NAME, "Den strikseste config corpus"
-                + " tillader (0 legit-fejl): Reach/Hitbox bekræftes efter 2 slag og huskes ca. 100 slag, andre checks"
-                + " threshold 2,1 og 40 % decay. Avanceret auto-ban (point, decay, kombination) med eskalering"
-                + " 1 t, 1 dag, 7 dage, permanent. Annullér umulige slag og lag-slag til. Auto-ban til/fra røres ikke.",
-                "Shift-klik for at anvende"));
+        inv.setItem(BULK_ALL_ON, button(Material.INK_SACK, 10, "All checks on", "Turns all checks on.",
+                "Click to turn on"));
+        inv.setItem(BULK_ALL_OFF, button(Material.INK_SACK, 8, "All checks off", "Turns all checks off.",
+                "Click to turn off"));
+        inv.setItem(BULK_ALERTS_ON, button(Material.PAPER, 0, "All alerts on", "Chat alerts for all checks."
+                + " Violations are always logged.", "Click to turn on"));
+        inv.setItem(BULK_ALERTS_OFF, button(Material.EMPTY_MAP, 0, "All alerts off", "No chat alerts."
+                + " Violations are still logged in violations.log.", "Click to turn off"));
+        inv.setItem(BULK_RESET, button(Material.LAVA_BUCKET, 0, "Reset to default", "Sets threshold, decay"
+                + " and margin for all checks back to default. On/off and alerts are kept.",
+                "Shift-click to reset"));
+        inv.setItem(BULK_CLAUDE, button(Material.NETHER_STAR, 0, ClaudeConfig.NAME, "The strictest config the corpus"
+                + " allows (0 legit failures): Reach/Hitbox confirm after 2 hits and remember about 100 hits, other checks"
+                + " threshold 2.1 and 40 % decay. Advanced auto-ban (points, decay, combination) with escalation"
+                + " 1 h, 1 day, 7 days, permanent. Cancel impossible hits and lag hits on. Auto-ban on/off is not touched.",
+                "Shift-click to apply"));
     }
 
     private ItemStack presetButton(Preset preset, int woolColor) {
@@ -612,9 +612,9 @@ public final class CheckMenu implements Listener {
         for (CheckType type : CheckType.values()) {
             count += Preset.of(type, checks.config().get(type)) == preset ? 1 : 0;
         }
-        return button(Material.WOOL, woolColor, "Alle: " + preset.label, "Threshold " + num(preset.threshold)
-                        + ", decay " + num(preset.decayFactor) + "x checkets standard.", "Klik for at anvende",
-                stat("Bruges af", count + "/" + CheckType.values().length + " checks"));
+        return button(Material.WOOL, woolColor, "All: " + preset.label, "Threshold " + num(preset.threshold)
+                        + ", decay " + num(preset.decayFactor) + "x the check's default.", "Click to apply",
+                stat("Used by", count + "/" + CheckType.values().length + " checks"));
     }
 
     /** Sub-checks per family page and the bottom-row slots that turn its pages. */
@@ -638,12 +638,12 @@ public final class CheckMenu implements Listener {
         int pages = (all.size() + FAMILY_PER_PAGE - 1) / FAMILY_PER_PAGE;
         int current = page.offset / FAMILY_PER_PAGE + 1;
         if (current > 1) {
-            inv.setItem(FAMILY_PREVIOUS, button(Material.ARROW, 0, "Forrige side", "Side " + (current - 1) + " af "
-                    + pages + ": " + all.get(page.offset - FAMILY_PER_PAGE).id() + " ...", "Klik for at bladre"));
+            inv.setItem(FAMILY_PREVIOUS, button(Material.ARROW, 0, "Previous page", "Page " + (current - 1) + " of "
+                    + pages + ": " + all.get(page.offset - FAMILY_PER_PAGE).id() + " ...", "Click to turn the page"));
         }
         if (current < pages) {
-            inv.setItem(FAMILY_NEXT, glow(button(Material.ARROW, 0, "Næste side", "Side " + (current + 1) + " af "
-                    + pages + ": " + all.get(page.offset + FAMILY_PER_PAGE).id() + " ...", "Klik for at bladre"),
+            inv.setItem(FAMILY_NEXT, glow(button(Material.ARROW, 0, "Next page", "Page " + (current + 1) + " of "
+                    + pages + ": " + all.get(page.offset + FAMILY_PER_PAGE).id() + " ...", "Click to turn the page"),
                     true));
         }
         int[] columns = columns(types.size());
@@ -653,195 +653,195 @@ public final class CheckMenu implements Listener {
             Preset preset = Preset.of(type, s);
             Preset next = Preset.next(type, s);
             inv.setItem(9 + columns[i], glow(button(Material.PAPER, 0, type.id(), description(type), null,
-                    stat("Følsomhed", preset != null ? preset.label
-                            : sameSettings(s, ClaudeConfig.settings(type)) ? ClaudeConfig.NAME : "Brugerdefineret"),
+                    stat("Sensitivity", preset != null ? preset.label
+                            : sameSettings(s, ClaudeConfig.settings(type)) ? ClaudeConfig.NAME : "Custom"),
                     stat("Threshold", num(s.threshold)),
                     stat("Decay", num(s.decay)),
                     stat("Margin", num(s.margin)),
                     stat("Ban-VL", banVl(checks.banRules().banVl(type))),
                     stat("Ban-point", num(checks.banRules().weight(type))),
-                    ChatColor.GRAY + "Siden start: " + counts(type),
+                    ChatColor.GRAY + "Since start: " + counts(type),
                     "",
-                    bullet("Shift-klik: følsomhed " + next.label),
-                    bullet("Højreklik: ban-VL " + banVl(nextBanVl(checks.banRules().banVl(type))))), s.enabled));
-            inv.setItem(18 + columns[i], toggle("Aktiv", s.enabled, type.id()));
+                    bullet("Shift-click: sensitivity " + next.label),
+                    bullet("Right-click: ban VL " + banVl(nextBanVl(checks.banRules().banVl(type))))), s.enabled));
+            inv.setItem(18 + columns[i], toggle("Active", s.enabled, type.id()));
             inv.setItem(27 + columns[i], toggle("Alerts", s.alerts, type.id()));
             Punishments.Kind kind = Punishments.kind(type);
             if (kind == Punishments.Kind.NONE) {
-                inv.setItem(36 + columns[i], button(Material.INK_SACK, 8, "Mitigation", "Intet at annullere for"
-                        + " dette check; kun alerts og auto-ban.", null, ChatColor.DARK_GRAY + type.id()));
+                inv.setItem(36 + columns[i], button(Material.INK_SACK, 8, "Mitigation", "Nothing to cancel for"
+                        + " this check; only alerts and auto-ban.", null, ChatColor.DARK_GRAY + type.id()));
             } else {
                 boolean on = checks.punishments().mitigate(type);
                 inv.setItem(36 + columns[i], glow(button(Material.INK_SACK, on ? 10 : 8,
-                        kind == Punishments.Kind.HITS ? "Annullér slag"
-                                : kind == Punishments.Kind.FALL_DAMAGE ? "Giv faldskade" : "Setback",
-                        kind == Punishments.Kind.HITS ? "Ved bekræftet snyd droppes spillerens slag i "
+                        kind == Punishments.Kind.HITS ? "Cancel hits"
+                                : kind == Punishments.Kind.FALL_DAMAGE ? "Give fall damage" : "Setback",
+                        kind == Punishments.Kind.HITS ? "On confirmed cheating, the player's hits are dropped for "
                                 + checks.cancelHitsMillis() + " ms."
-                                : kind == Punishments.Kind.FALL_DAMAGE ? "Et fald med NoFall giver den faldskade,"
-                                + " 1.8.9 ville give for det rigtige fald, når fysikmotoren ser landingen."
-                                : "Ved bekræftet snyd sættes spilleren tilbage til sidste sikre position.",
-                        "Klik for at slå " + (on ? "fra" : "til"), stat("Status", onOff(on)),
+                                : kind == Punishments.Kind.FALL_DAMAGE ? "A fall with NoFall deals the fall damage"
+                                + " 1.8.9 would deal for the real fall, once the physics engine sees the landing."
+                                : "On confirmed cheating, the player is set back to the last safe position.",
+                        "Click to turn " + (on ? "off" : "on"), stat("Status", onOff(on)),
                         ChatColor.DARK_GRAY + type.id()), on));
             }
         }
     }
 
     private void renderSettings(Inventory inv) {
-        inv.setItem(BOOK, button(Material.BOOK, 0, "Indstillinger", "Med auto-ban til bannes en spiller, når et"
-                + " check når sin ban-VL (simpel) eller point-scoren når grænsen (avanceret). Tællerne huskes på tværs"
-                + " af rejoins, til spilleren har været uden flag i " + checks.banRules().memoryMinutes + " min."
-                + " Mitigation virker kun på bekræftet snyd.", null));
+        inv.setItem(BOOK, button(Material.BOOK, 0, "Settings", "With auto-ban on, a player is banned when a"
+                + " check reaches its ban VL (simple) or the point score reaches the limit (advanced). The counters are kept across"
+                + " rejoins until the player has gone without flags for " + checks.banRules().memoryMinutes + " min."
+                + " Mitigation only acts on confirmed cheating.", null));
         boolean mitigateHits = checks.cancelHits();
         inv.setItem(SETTINGS_MITIGATE_HITS, glow(button(Material.INK_SACK, mitigateHits ? 10 : 8,
-                "Annullér slag ved snyd", "Når et kamp-check (Reach, KillAura, Velocity ...) bekræfter snyd, droppes"
-                        + " spillerens slag i " + checks.cancelHitsMillis() + " ms. Slås fra pr. check.",
-                "Klik for at slå " + (mitigateHits ? "fra" : "til"), stat("Status", onOff(mitigateHits))),
+                "Cancel hits on cheating", "When a combat check (Reach, KillAura, Velocity ...) confirms cheating, the"
+                        + " player's hits are dropped for " + checks.cancelHitsMillis() + " ms. Can be turned off per check.",
+                "Click to turn " + (mitigateHits ? "off" : "on"), stat("Status", onOff(mitigateHits))),
                 mitigateHits));
         boolean setback = checks.setback();
-        inv.setItem(SETTINGS_SETBACK, glow(button(Material.INK_SACK, setback ? 10 : 8, "Setback ved snyd",
-                "Når PredictionA, Speed, Fly, NoSlow, TimerA, InventoryWalk eller Blink bekræfter snyd, sættes"
-                        + " spilleren tilbage (PredictionA: hvor 1.8.9 ville have flyttet den; ellers sidste"
-                        + " position på jorden uden fejl). Slås fra pr. check.",
-                "Klik for at slå " + (setback ? "fra" : "til"), stat("Status", onOff(setback))), setback));
+        inv.setItem(SETTINGS_SETBACK, glow(button(Material.INK_SACK, setback ? 10 : 8, "Setback on cheating",
+                "When PredictionA, Speed, Fly, NoSlow, TimerA, InventoryWalk or Blink confirms cheating, the"
+                        + " player is set back (PredictionA: where 1.8.9 would have moved them; otherwise the last"
+                        + " position on the ground without failures). Can be turned off per check.",
+                "Click to turn " + (setback ? "off" : "on"), stat("Status", onOff(setback))), setback));
         boolean first = checks.setbackFirstFail();
-        inv.setItem(SETTINGS_SETBACK_FIRST, glow(button(Material.FEATHER, 0, "Setback ved første fejl",
-                "PredictionA sætter tilbage ved hver fejl, ikke først når den er bekræftet: spilleren havner der,"
-                        + " hvor 1.8.9 ville have flyttet den, og beholder sin fart (fald, knockback). Kræver"
-                        + " Setback ved snyd og PredictionA's setback.",
-                "Klik for at slå " + (first ? "fra" : "til"), stat("Status", onOff(first))), first));
+        inv.setItem(SETTINGS_SETBACK_FIRST, glow(button(Material.FEATHER, 0, "Setback on first failure",
+                "PredictionA sets back on every failure, not only once confirmed: the player ends up where"
+                        + " 1.8.9 would have moved them and keeps their velocity (fall, knockback). Requires"
+                        + " Setback on cheating and PredictionA's setback.",
+                "Click to turn " + (first ? "off" : "on"), stat("Status", onOff(first))), first));
         boolean blinkBack = checks.blinkSetback();
-        inv.setItem(SETTINGS_BLINK_SETBACK, glow(button(Material.ENDER_PEARL, 0, "Teleport tilbage ved Blink",
-                "Hver gang BlinkB-F flagger, sættes spilleren tilbage til hvor blinket startede,"
-                        + " så blinket ikke flytter dem. Frosne og laggende klienter flagges ikke.",
-                "Klik for at slå " + (blinkBack ? "fra" : "til"), stat("Status", onOff(blinkBack))), blinkBack));
+        inv.setItem(SETTINGS_BLINK_SETBACK, glow(button(Material.ENDER_PEARL, 0, "Teleport back on Blink",
+                "Every time BlinkB-F flags, the player is set back to where the blink started,"
+                        + " so the blink does not move them. Frozen and lagging clients are not flagged.",
+                "Click to turn " + (blinkBack ? "off" : "on"), stat("Status", onOff(blinkBack))), blinkBack));
         long hitsMs = checks.cancelHitsMillis();
-        inv.setItem(SETTINGS_CANCEL_HITS_MS, button(Material.WATCH, 0, "Slag-annullering", "Hvor længe slag"
-                        + " droppes efter et bekræftet kamp-check.",
-                "Klik: " + nextCancelHits(hitsMs) + " ms", stat("Nu", hitsMs + " ms")));
+        inv.setItem(SETTINGS_CANCEL_HITS_MS, button(Material.WATCH, 0, "Hit cancelling", "How long hits"
+                        + " are dropped after a confirmed combat check.",
+                "Click: " + nextCancelHits(hitsMs) + " ms", stat("Now", hitsMs + " ms")));
         boolean cancelHits = checks.cancelImpossibleHits();
-        inv.setItem(SETTINGS_CANCEL_HITS, glow(button(Material.INK_SACK, cancelHits ? 10 : 8, "Annullér umulige slag",
-                "Dropper et slag, når selv det nærmeste punkt på målet var uden for reach (kræver ReachB), eller når"
-                        + " klienten holdt det tilbage under et blink (kræver BlinkB).",
-                "Klik for at slå " + (cancelHits ? "fra" : "til"), stat("Status", onOff(cancelHits))), cancelHits));
+        inv.setItem(SETTINGS_CANCEL_HITS, glow(button(Material.INK_SACK, cancelHits ? 10 : 8, "Cancel impossible hits",
+                "Drops a hit when even the closest point on the target was out of reach (requires ReachB), or when"
+                        + " the client held it back during a blink (requires BlinkB).",
+                "Click to turn " + (cancelHits ? "off" : "on"), stat("Status", onOff(cancelHits))), cancelHits));
         boolean validate = checks.validateHits();
-        inv.setItem(SETTINGS_VALIDATE_HITS, glow(button(Material.IRON_SWORD, 0, "Serveren afgør slag",
-                "Hvert slag holdes til klientens tick er slut og regnes efter på serveren: kun slag, hvor sigtet"
-                        + " rammer hitboxen inden for 3,0 blokke, når frem. Reach og Hitboxes giver ingen skade, og slag"
-                        + " gennem hele blokke (WallA/WallC) annulleres.",
-                "Klik for at slå " + (validate ? "fra" : "til"), stat("Status", onOff(validate))), validate));
+        inv.setItem(SETTINGS_VALIDATE_HITS, glow(button(Material.IRON_SWORD, 0, "Server decides hits",
+                "Every hit is held until the client's tick ends and recomputed on the server: only hits where the aim"
+                        + " hits the hitbox within 3.0 blocks get through. Reach and Hitboxes deal no damage, and hits"
+                        + " through full blocks (WallA/WallC) are cancelled.",
+                "Click to turn " + (validate ? "off" : "on"), stat("Status", onOff(validate))), validate));
         boolean laggedHits = checks.cancelLaggedHits();
         inv.setItem(SETTINGS_CANCEL_LAGGED_HITS, glow(button(Material.INK_SACK, laggedHits ? 10 : 8,
-                "Annullér lag-slag", "Dropper et slag fra en spiller med bekræftet Backtrack eller FakeLag, mens"
-                        + " klienten holder pakker tilbage lige nu. Rammer aldrig en legit spiller med et lag-spike.",
-                "Klik for at slå " + (laggedHits ? "fra" : "til"), stat("Status", onOff(laggedHits))), laggedHits));
+                "Cancel lag hits", "Drops a hit from a player with confirmed Backtrack or FakeLag while"
+                        + " the client is holding packets back right now. Never hits a legit player with a lag spike.",
+                "Click to turn " + (laggedHits ? "off" : "on"), stat("Status", onOff(laggedHits))), laggedHits));
         boolean timerDrop = checks.timerDrop();
-        inv.setItem(SETTINGS_TIMER_DROP, glow(button(Material.WATCH, 0, "Timer: drop ekstra pakker",
-                "Bevægelsespakker ud over 20 i sekundet (TimerA) smides væk, før serveren ser dem, så timer ikke"
-                        + " giver mere fart, hurtigere spisning eller bue. Lag-spikes rammes aldrig.",
-                "Klik for at slå " + (timerDrop ? "fra" : "til"), stat("Status", onOff(timerDrop))), timerDrop));
+        inv.setItem(SETTINGS_TIMER_DROP, glow(button(Material.WATCH, 0, "Timer: drop extra packets",
+                "Movement packets beyond 20 per second (TimerA) are thrown away before the server sees them, so timer gives"
+                        + " no extra speed, faster eating or bow. Lag spikes are never hit.",
+                "Click to turn " + (timerDrop ? "off" : "on"), stat("Status", onOff(timerDrop))), timerDrop));
         boolean probe = checks.velocityProbe();
-        inv.setItem(SETTINGS_VELOCITY_PROBE, glow(button(Material.SLIME_BALL, 0, "Velocity-probe",
-                "Hvert ~" + checks.velocityProbeIntervalSeconds() + ". sekund får en spiller uden for kamp et lille"
-                        + " skub opad (ca. 0,2 blok). VelocityA dømmer det som knockback, så AntiKB fanges uden kamp."
-                        + " Spillere kan mærke et lille hop.",
-                "Klik for at slå " + (probe ? "fra" : "til"), stat("Status", onOff(probe))), probe));
+        inv.setItem(SETTINGS_VELOCITY_PROBE, glow(button(Material.SLIME_BALL, 0, "Velocity probe",
+                "Every ~" + checks.velocityProbeIntervalSeconds() + " seconds a player out of combat gets a small"
+                        + " push upwards (about 0.2 block). VelocityA judges it as knockback, so AntiKB is caught without combat."
+                        + " Players may feel a small hop.",
+                "Click to turn " + (probe ? "off" : "on"), stat("Status", onOff(probe))), probe));
         boolean replay = checks.replayEnabled();
         boolean testMode = checks.testMode();
-        inv.setItem(SETTINGS_REPLAY, glow(button(Material.PAINTING, 0, "Auto-replay ved flag",
-                "Når nogen bekræftet flagger, gemmes tiden før og efter som en trace i replays/. Se dem med"
-                        + " /ac replays. Testtilstand: hvert flag fra hver spiller (også ubekræftede) gemmes i"
+        inv.setItem(SETTINGS_REPLAY, glow(button(Material.PAINTING, 0, "Auto-replay on flag",
+                "When someone flags confirmed, the time before and after is saved as a trace in replays/. See them with"
+                        + " /ac replays. Test mode: every flag from every player (also unconfirmed) is saved in"
                         + " replays/test/ (/ac test).",
-                null, stat("Status", onOff(replay)), stat("Testtilstand", onOff(testMode)), "",
-                bullet("Klik: slå " + (replay ? "fra" : "til")),
-                bullet("Højreklik: testtilstand " + (testMode ? "fra" : "til"))), replay || testMode));
+                null, stat("Status", onOff(replay)), stat("Test mode", onOff(testMode)), "",
+                bullet("Click: turn " + (replay ? "off" : "on")),
+                bullet("Right-click: test mode " + (testMode ? "off" : "on"))), replay || testMode));
         boolean cpsCap = checks.cpsCap();
         int cps = checks.cpsCapLimit();
-        inv.setItem(SETTINGS_CPS_CAP, glow(button(Material.FEATHER, 0, "CPS-grænse", "Slag over " + cps
-                        + " klik i sekundet tæller ikke, og spilleren får besked i chatten. Kun 1.8-klienter.",
-                null, stat("Status", onOff(cpsCap)), stat("Grænse", cps + " CPS"), "",
-                bullet("Klik: slå " + (cpsCap ? "fra" : "til")),
-                bullet("Højreklik: +1 CPS"),
-                bullet("Shift-klik: -1 CPS")), cpsCap));
+        inv.setItem(SETTINGS_CPS_CAP, glow(button(Material.FEATHER, 0, "CPS limit", "Hits above " + cps
+                        + " clicks per second do not count, and the player is told in chat. 1.8 clients only.",
+                null, stat("Status", onOff(cpsCap)), stat("Limit", cps + " CPS"), "",
+                bullet("Click: turn " + (cpsCap ? "off" : "on")),
+                bullet("Right-click: +1 CPS"),
+                bullet("Shift-click: -1 CPS")), cpsCap));
         boolean autoBan = checks.autoBan();
         BanRules rules = checks.banRules();
         boolean advanced = rules.mode == BanRules.Mode.ADVANCED;
         inv.setItem(SETTINGS_BAN_MODE, glow(button(advanced ? Material.DIAMOND : Material.IRON_INGOT, 0,
-                "Auto-ban: " + (advanced ? "Avanceret" : "Simpel"), advanced
-                        ? "Hvert bekræftet check giver point (ban-point pr. check), point halveres hver "
-                        + num(rules.halfLifeMinutes) + " min, flere forskellige checks giver bonus. Ban ved "
-                        + num(rules.banScore) + " point."
-                        : "Bannér når ét check når sin ban-VL (sættes pr. check med højreklik), fx 10 Reach.",
-                "Klik: " + (advanced ? "Simpel" : "Avanceret"), stat("Nu", advanced ? "Avanceret" : "Simpel")),
+                "Auto-ban: " + (advanced ? "Advanced" : "Simple"), advanced
+                        ? "Every confirmed check gives points (ban points per check), points halve every "
+                        + num(rules.halfLifeMinutes) + " min, several different checks give a bonus. Ban at "
+                        + num(rules.banScore) + " points."
+                        : "Ban when one check reaches its ban VL (set per check with right-click), e.g. 10 Reach.",
+                "Click: " + (advanced ? "Simple" : "Advanced"), stat("Now", advanced ? "Advanced" : "Simple")),
                 advanced));
         boolean flags = rules.countFlags;
-        inv.setItem(SETTINGS_COUNT_FLAGS, glow(button(Material.INK_SACK, flags ? 10 : 8, "Simpel: tæl alle flags",
-                "Til: ban-VL tæller hvert flag (hver alert). Fra: kun bekræftede (rød !). Kun i simpel mode.",
-                "Klik for at slå " + (flags ? "fra" : "til"), stat("Status", onOff(flags))), flags));
-        inv.setItem(SETTINGS_AUTOBAN, glow(button(Material.INK_SACK, autoBan ? 10 : 8, "Auto-ban", "Bannér automatisk"
-                        + " (simpel: ban-VL pr. check; avanceret: point). Spillere med anticheat.bypass bannes aldrig.",
-                "Klik for at slå " + (autoBan ? "fra" : "til"), stat("Status", onOff(autoBan))), autoBan));
+        inv.setItem(SETTINGS_COUNT_FLAGS, glow(button(Material.INK_SACK, flags ? 10 : 8, "Simple: count all flags",
+                "On: ban VL counts every flag (every alert). Off: only confirmed (red !). Simple mode only.",
+                "Click to turn " + (flags ? "off" : "on"), stat("Status", onOff(flags))), flags));
+        inv.setItem(SETTINGS_AUTOBAN, glow(button(Material.INK_SACK, autoBan ? 10 : 8, "Auto-ban", "Ban automatically"
+                        + " (simple: ban VL per check; advanced: points). Players with anticheat.bypass are never banned.",
+                "Click to turn " + (autoBan ? "off" : "on"), stat("Status", onOff(autoBan))), autoBan));
         long banMinutes = checks.banMinutes();
         long[] steps = checks.escalation();
-        inv.setItem(SETTINGS_BAN_MINUTES, button(Material.WATCH, 0, "Ban-længde", steps.length > 0
-                        ? "Eskalering er sat i config.yml (punishment.escalation): " + escalationText(steps)
-                        + ". Denne længde bruges kun uden eskalering."
-                        : "Hvor længe et auto-ban varer. Bagefter kan spilleren joine igen. Permanent bruger"
-                        + " ban-kommandoen. Eskalering (1 t, 1 dag ...) sættes i config.yml eller med ClaudeConfig.",
-                "Klik: " + banLength(nextBanMinutes(banMinutes)), stat("Nu", banLength(banMinutes))));
+        inv.setItem(SETTINGS_BAN_MINUTES, button(Material.WATCH, 0, "Ban length", steps.length > 0
+                        ? "Escalation is set in config.yml (punishment.escalation): " + escalationText(steps)
+                        + ". This length is only used without escalation."
+                        : "How long an auto-ban lasts. Afterwards the player can join again. Permanent uses"
+                        + " the ban command. Escalation (1 h, 1 day ...) is set in config.yml or with ClaudeConfig.",
+                "Click: " + banLength(nextBanMinutes(banMinutes)), stat("Now", banLength(banMinutes))));
         List<String> command = new ArrayList<>();
-        command.add(ChatColor.GRAY + "Nu:");
+        command.add(ChatColor.GRAY + "Now:");
         for (String line : wrap(checks.banCommand(), WIDTH)) {
             command.add(ChatColor.WHITE + line);
         }
-        command.add(ChatColor.DARK_GRAY + "{player} = navn, {check} = check-ID,");
-        command.add(ChatColor.DARK_GRAY + "{vl} = VL, {detail} = bevis (fx reach)");
+        command.add(ChatColor.DARK_GRAY + "{player} = name, {check} = check ID,");
+        command.add(ChatColor.DARK_GRAY + "{vl} = VL, {detail} = evidence (e.g. reach)");
         command.add("");
-        command.add(bullet("Klik: skriv ny kommando i chatten"));
-        command.add(bullet("Højreklik: nulstil til standard"));
-        inv.setItem(SETTINGS_BAN_COMMAND, button(Material.BOOK_AND_QUILL, 0, "Ban-kommando", "Køres fra konsollen"
-                + " ved permanent auto-ban (ban-længde permanent).", null, command.toArray(new String[0])));
+        command.add(bullet("Click: type a new command in chat"));
+        command.add(bullet("Right-click: reset to default"));
+        inv.setItem(SETTINGS_BAN_COMMAND, button(Material.BOOK_AND_QUILL, 0, "Ban command", "Run from the console"
+                + " on a permanent auto-ban (ban length permanent).", null, command.toArray(new String[0])));
         boolean wave = checks.banWaveEnabled();
         int queued = checks.banWave().size();
-        inv.setItem(SETTINGS_BAN_WAVE, glow(button(Material.TNT, 0, "Ban-waves", "Auto-bans sættes i kø og"
-                        + " udføres samlet ved næste wave (fast interval + tilfældig forsinkelse), så snyderen ikke kan"
-                        + " se, hvilket check der fangede dem. Køen gemmes ved genstart. Se /ac banwave.", null,
-                stat("Status", onOff(wave)), stat("I kø", String.valueOf(queued)),
-                stat("Næste wave", com.rajozost.anticheat.core.punish.BanWave.duration(
+        inv.setItem(SETTINGS_BAN_WAVE, glow(button(Material.TNT, 0, "Ban waves", "Auto-bans are queued and"
+                        + " run together at the next wave (fixed interval + random delay), so the cheater cannot"
+                        + " see which check caught them. The queue is kept across restarts. See /ac banwave.", null,
+                stat("Status", onOff(wave)), stat("Queued", String.valueOf(queued)),
+                stat("Next wave", com.rajozost.anticheat.core.punish.BanWave.duration(
                         checks.banWave().nextWave() - System.currentTimeMillis())), "",
-                bullet("Klik: slå " + (wave ? "fra" : "til")),
-                bullet("Shift-klik: kør wave nu (" + queued + ")")), wave));
+                bullet("Click: turn " + (wave ? "off" : "on")),
+                bullet("Shift-click: run wave now (" + queued + ")")), wave));
         boolean discordOn = checks.discordEnabled();
         boolean discordOk = checks.discordActive();
-        inv.setItem(SETTINGS_DISCORD, glow(button(Material.SIGN, 0, "Discord-webhook", "Alerts (samlet i én"
-                        + " besked ad gangen) og bans sendes til en Discord-kanal. URL sættes i config.yml"
-                        + " (discord.webhook-url). Test med /ac discord test.",
-                "Klik for at slå " + (discordOn ? "fra" : "til"), stat("Status", onOff(discordOn)),
-                stat("Webhook", discordOk ? "ok" : checks.discordHasUrl() ? "fejl" : "mangler")), discordOn));
+        inv.setItem(SETTINGS_DISCORD, glow(button(Material.SIGN, 0, "Discord webhook", "Alerts (batched into one"
+                        + " message at a time) and bans are sent to a Discord channel. The URL is set in config.yml"
+                        + " (discord.webhook-url). Test with /ac discord test.",
+                "Click to turn " + (discordOn ? "off" : "on"), stat("Status", onOff(discordOn)),
+                stat("Webhook", discordOk ? "ok" : checks.discordHasUrl() ? "error" : "missing")), discordOn));
         long cooldown = checks.alertCooldownMillis();
-        inv.setItem(SETTINGS_COOLDOWN, button(Material.WATCH, 0, "Alert-cooldown", "Mindste tid mellem to"
-                        + " chat-alerts for samme spiller og check. Alt logges stadig.",
-                "Klik: " + nextCooldown(cooldown) + " ms", stat("Nu", cooldown + " ms")));
+        inv.setItem(SETTINGS_COOLDOWN, button(Material.WATCH, 0, "Alert cooldown", "Shortest time between two"
+                        + " chat alerts for the same player and check. Everything is still logged.",
+                "Click: " + nextCooldown(cooldown) + " ms", stat("Now", cooldown + " ms")));
     }
 
     private void renderShield(Inventory inv) {
-        inv.setItem(BOOK, button(Material.BOOK, 0, SHIELD_TILE, "Serveren sender falske eller tomme værdier om"
-                + " andre spillere, så ESP-cheats ikke kan læse dem.", null));
+        inv.setItem(BOOK, button(Material.BOOK, 0, SHIELD_TILE, "The server sends fake or empty values about"
+                + " other players, so ESP cheats cannot read them.", null));
         ShieldOption[] options = ShieldOption.values();
         for (int i = 0; i < options.length && i < 7; i++) {
             ShieldOption option = options[i];
             boolean on = checks.shield().get(option);
             List<String> extra = new ArrayList<>();
             extra.add(stat("Status", onOff(on)));
-            extra.add(ChatColor.DARK_GRAY + "anti-esp." + option.key() + " (standard " + (option.defaultValue()
-                    ? "til" : "fra") + ")");
+            extra.add(ChatColor.DARK_GRAY + "anti-esp." + option.key() + " (default " + (option.defaultValue()
+                    ? "on" : "off") + ")");
             if (option == ShieldOption.NAMES) {
-                extra.add(ChatColor.RED + "Gælder spillere der joiner bagefter.");
-                extra.add(ChatColor.RED + "Legit spillere ser også pseudonymer.");
+                extra.add(ChatColor.RED + "Applies to players who join afterwards.");
+                extra.add(ChatColor.RED + "Legit players also see pseudonyms.");
             } else if (option == ShieldOption.SHOW_REAL_NAME_IN_TAB) {
-                extra.add(ChatColor.RED + "Gør navne-spoof omgåelig.");
+                extra.add(ChatColor.RED + "Makes name spoofing bypassable.");
             }
             extra.add("");
-            extra.add(bullet("Klik for at slå " + (on ? "fra" : "til")));
+            extra.add(bullet("Click to turn " + (on ? "off" : "on")));
             inv.setItem(SHIELD_FIRST + i, glow(button(Material.INK_SACK, on ? 10 : 8, shieldName(option),
                     shieldText(option), null, extra.toArray(new String[0])), on));
         }
@@ -949,7 +949,7 @@ public final class CheckMenu implements Listener {
                 return;
             }
             if (h == null) {
-                player.sendMessage(prefix() + "Ingen detections gemt for " + ChatColor.WHITE + nameOrUuid
+                player.sendMessage(prefix() + "No detections saved for " + ChatColor.WHITE + nameOrUuid
                         + ChatColor.GRAY + ".");
                 return;
             }
@@ -964,7 +964,7 @@ public final class CheckMenu implements Listener {
             awaitingLookup.add(player.getUniqueId());
             awaitingBanCommand.remove(player.getUniqueId());
             later(player::closeInventory);
-            player.sendMessage(prefix() + "Skriv spillerens navn i chatten, eller " + ChatColor.WHITE + "cancel"
+            player.sendMessage(prefix() + "Type the player's name in chat, or " + ChatColor.WHITE + "cancel"
                     + ChatColor.GRAY + ".");
             return;
         }
@@ -1005,7 +1005,7 @@ public final class CheckMenu implements Listener {
                 changed.put(type, checks.config().get(type).withEnabled(!anyOn));
             }
             checks.updateAll(changed, player.getName());
-            player.sendMessage(prefix() + category.name + " er nu " + onOff(!anyOn));
+            player.sendMessage(prefix() + category.name + " is now " + onOff(!anyOn));
             return;
         }
     }
@@ -1016,7 +1016,7 @@ public final class CheckMenu implements Listener {
             return;
         }
         if (tile.planned != null) {
-            player.sendMessage(prefix() + tile.family + " er ikke lavet endnu.");
+            player.sendMessage(prefix() + tile.family + " is not made yet.");
             return;
         }
         if (tile.family.equals(SHIELD_TILE)) {
@@ -1037,7 +1037,7 @@ public final class CheckMenu implements Listener {
                 changed.put(type, checks.config().get(type).withEnabled(!anyOn));
             }
             checks.updateAll(changed, player.getName());
-            player.sendMessage(prefix() + tile.family + " er nu " + onOff(!anyOn));
+            player.sendMessage(prefix() + tile.family + " is now " + onOff(!anyOn));
         } else {
             later(() -> show(player, new Page(Kind.FAMILY, tile.family)));
         }
@@ -1056,7 +1056,7 @@ public final class CheckMenu implements Listener {
                 for (CheckType type : CheckType.values()) {
                     changed.put(type, preset.apply(type, checks.config().get(type)));
                 }
-                message = "Alle checks har nu følsomhed " + ChatColor.WHITE + preset.label;
+                message = "All checks now have sensitivity " + ChatColor.WHITE + preset.label;
                 break;
             case BULK_ALL_ON:
             case BULK_ALL_OFF:
@@ -1064,7 +1064,7 @@ public final class CheckMenu implements Listener {
                 for (CheckType type : CheckType.values()) {
                     changed.put(type, checks.config().get(type).withEnabled(enabled));
                 }
-                message = "Alle checks er nu " + onOff(enabled);
+                message = "All checks are now " + onOff(enabled);
                 break;
             case BULK_ALERTS_ON:
             case BULK_ALERTS_OFF:
@@ -1072,20 +1072,20 @@ public final class CheckMenu implements Listener {
                 for (CheckType type : CheckType.values()) {
                     changed.put(type, checks.config().get(type).withAlerts(alerts));
                 }
-                message = "Alerts for alle checks er nu " + onOff(alerts);
+                message = "Alerts for all checks are now " + onOff(alerts);
                 break;
             case BULK_CLAUDE:
                 if (!click.isShiftClick()) {
-                    player.sendMessage(prefix() + "Shift-klik for at anvende " + ClaudeConfig.NAME + ".");
+                    player.sendMessage(prefix() + "Shift-click to apply " + ClaudeConfig.NAME + ".");
                     return;
                 }
                 checks.applyClaudeConfig(player.getName());
-                player.sendMessage(prefix() + ClaudeConfig.NAME + " er anvendt. Auto-ban er "
+                player.sendMessage(prefix() + ClaudeConfig.NAME + " is applied. Auto-ban is "
                         + onOff(checks.autoBan()) + ChatColor.GRAY + ".");
                 return;
             case BULK_RESET:
                 if (!click.isShiftClick()) {
-                    player.sendMessage(prefix() + "Shift-klik for at nulstille alle checks.");
+                    player.sendMessage(prefix() + "Shift-click to reset all checks.");
                     return;
                 }
                 for (CheckType type : CheckType.values()) {
@@ -1093,7 +1093,7 @@ public final class CheckMenu implements Listener {
                     CheckSettings d = CheckConfig.defaultSettings(type);
                     changed.put(type, new CheckSettings(s.enabled, s.alerts, d.threshold, d.decay, d.margin));
                 }
-                message = "Alle checks er nulstillet til standard";
+                message = "All checks are reset to default";
                 break;
             default:
                 return;
@@ -1137,14 +1137,14 @@ public final class CheckMenu implements Listener {
                 } else if (click.isShiftClick()) {
                     Preset next = Preset.next(type, s);
                     checks.update(type, next.apply(type, s), player.getName());
-                    player.sendMessage(prefix() + type.id() + " følsomhed " + ChatColor.WHITE + next.label
+                    player.sendMessage(prefix() + type.id() + " sensitivity " + ChatColor.WHITE + next.label
                             + ChatColor.GRAY + " (threshold " + num(next.threshold) + ", decay "
                             + num(next.decay(type)) + ")");
                 }
                 break;
             case 2:
                 checks.setEnabled(type, !s.enabled, player.getName());
-                player.sendMessage(prefix() + type.id() + " er nu " + onOff(!s.enabled));
+                player.sendMessage(prefix() + type.id() + " is now " + onOff(!s.enabled));
                 break;
             case 3:
                 checks.setAlerts(type, !s.alerts, player.getName());
@@ -1172,7 +1172,7 @@ public final class CheckMenu implements Listener {
         boolean value = !checks.shield().get(option);
         checks.setShield(option, value, player.getName());
         player.sendMessage(prefix() + "Anti-ESP " + shieldName(option) + " " + onOff(value)
-                + (option == ShieldOption.NAMES ? ChatColor.GRAY + " (for spillere der joiner fra nu)" : ""));
+                + (option == ShieldOption.NAMES ? ChatColor.GRAY + " (for players who join from now on)" : ""));
     }
 
     private void clickSettings(Player player, int slot, ClickType click) {
@@ -1180,48 +1180,48 @@ public final class CheckMenu implements Listener {
             case SETTINGS_CANCEL_HITS:
                 boolean cancel = !checks.cancelImpossibleHits();
                 checks.setCancelImpossibleHits(cancel, player.getName());
-                player.sendMessage(prefix() + "Annullér umulige slag " + onOff(cancel));
+                player.sendMessage(prefix() + "Cancel impossible hits " + onOff(cancel));
                 break;
             case SETTINGS_VALIDATE_HITS:
                 boolean validate = !checks.validateHits();
                 checks.setValidateHits(validate, player.getName());
-                player.sendMessage(prefix() + "Serveren afgør slag " + onOff(validate));
+                player.sendMessage(prefix() + "Server decides hits " + onOff(validate));
                 break;
             case SETTINGS_TIMER_DROP:
                 boolean drop = !checks.timerDrop();
                 checks.setTimerDrop(drop, player.getName());
-                player.sendMessage(prefix() + "Timer: drop ekstra pakker " + onOff(drop));
+                player.sendMessage(prefix() + "Timer: drop extra packets " + onOff(drop));
                 break;
             case SETTINGS_VELOCITY_PROBE:
                 boolean probe = !checks.velocityProbe();
                 checks.setVelocityProbe(probe, player.getName());
-                player.sendMessage(prefix() + "Velocity-probe " + onOff(probe));
+                player.sendMessage(prefix() + "Velocity probe " + onOff(probe));
                 break;
             case SETTINGS_REPLAY:
                 if (click.isRightClick()) {
                     boolean test = !checks.testMode();
                     checks.setTestMode(test, player.getName());
-                    player.sendMessage(prefix() + "Testtilstand (replay af hvert flag) " + onOff(test));
+                    player.sendMessage(prefix() + "Test mode (replay of every flag) " + onOff(test));
                 } else {
                     boolean rec = !checks.replayEnabled();
                     checks.setReplayEnabled(rec, player.getName());
-                    player.sendMessage(prefix() + "Auto-replay ved flag " + onOff(rec));
+                    player.sendMessage(prefix() + "Auto-replay on flag " + onOff(rec));
                 }
                 break;
             case SETTINGS_CANCEL_LAGGED_HITS:
                 boolean lagged = !checks.cancelLaggedHits();
                 checks.setCancelLaggedHits(lagged, player.getName());
-                player.sendMessage(prefix() + "Annullér lag-slag " + onOff(lagged));
+                player.sendMessage(prefix() + "Cancel lag hits " + onOff(lagged));
                 break;
             case SETTINGS_CPS_CAP:
                 if (click.isShiftClick() || click.isRightClick()) {
                     int cps = checks.cpsCapLimit() + (click.isShiftClick() ? -1 : 1);
                     checks.setCpsCapLimit(cps, player.getName());
-                    player.sendMessage(prefix() + "CPS-grænse " + ChatColor.WHITE + checks.cpsCapLimit() + " CPS");
+                    player.sendMessage(prefix() + "CPS limit " + ChatColor.WHITE + checks.cpsCapLimit() + " CPS");
                 } else {
                     boolean cap = !checks.cpsCap();
                     checks.setCpsCap(cap, player.getName());
-                    player.sendMessage(prefix() + "CPS-grænse " + onOff(cap));
+                    player.sendMessage(prefix() + "CPS limit " + onOff(cap));
                 }
                 break;
             case SETTINGS_BAN_MODE:
@@ -1229,12 +1229,12 @@ public final class CheckMenu implements Listener {
                         : BanRules.Mode.ADVANCED;
                 checks.setBanMode(mode, player.getName());
                 player.sendMessage(prefix() + "Auto-ban mode " + ChatColor.WHITE
-                        + (mode == BanRules.Mode.ADVANCED ? "avanceret" : "simpel"));
+                        + (mode == BanRules.Mode.ADVANCED ? "advanced" : "simple"));
                 break;
             case SETTINGS_COUNT_FLAGS:
                 boolean count = !checks.banRules().countFlags;
                 checks.setCountFlags(count, player.getName());
-                player.sendMessage(prefix() + "Simpel auto-ban tæller alle flags " + onOff(count));
+                player.sendMessage(prefix() + "Simple auto-ban counts all flags " + onOff(count));
                 break;
             case SETTINGS_AUTOBAN:
                 boolean value = !checks.autoBan();
@@ -1244,72 +1244,72 @@ public final class CheckMenu implements Listener {
             case SETTINGS_MITIGATE_HITS:
                 boolean hits = !checks.cancelHits();
                 checks.setCancelHits(hits, player.getName());
-                player.sendMessage(prefix() + "Annullér slag ved snyd " + onOff(hits));
+                player.sendMessage(prefix() + "Cancel hits on cheating " + onOff(hits));
                 break;
             case SETTINGS_SETBACK:
                 boolean back = !checks.setback();
                 checks.setSetback(back, player.getName());
-                player.sendMessage(prefix() + "Setback ved snyd " + onOff(back));
+                player.sendMessage(prefix() + "Setback on cheating " + onOff(back));
                 break;
             case SETTINGS_SETBACK_FIRST:
                 boolean first = !checks.setbackFirstFail();
                 checks.setSetbackFirstFail(first, player.getName());
-                player.sendMessage(prefix() + "Setback ved første fejl " + onOff(first));
+                player.sendMessage(prefix() + "Setback on first failure " + onOff(first));
                 break;
             case SETTINGS_BLINK_SETBACK:
                 boolean blinkBack = !checks.blinkSetback();
                 checks.setBlinkSetback(blinkBack, player.getName());
-                player.sendMessage(prefix() + "Teleport tilbage ved Blink " + onOff(blinkBack));
+                player.sendMessage(prefix() + "Teleport back on Blink " + onOff(blinkBack));
                 break;
             case SETTINGS_CANCEL_HITS_MS:
                 long ms = nextCancelHits(checks.cancelHitsMillis());
                 checks.setCancelHitsMillis(ms, player.getName());
-                player.sendMessage(prefix() + "Slag-annullering " + ChatColor.WHITE + ms + " ms");
+                player.sendMessage(prefix() + "Hit cancelling " + ChatColor.WHITE + ms + " ms");
                 break;
             case SETTINGS_BAN_COMMAND:
                 if (click.isRightClick()) {
                     checks.setBanCommand(CheckService.DEFAULT_BAN_COMMAND, player.getName());
-                    player.sendMessage(prefix() + "Ban-kommando nulstillet til: " + ChatColor.WHITE
+                    player.sendMessage(prefix() + "Ban command reset to: " + ChatColor.WHITE
                             + CheckService.DEFAULT_BAN_COMMAND);
                     break;
                 }
                 awaitingBanCommand.add(player.getUniqueId());
                 awaitingLookup.remove(player.getUniqueId());
                 later(player::closeInventory);
-                player.sendMessage(prefix() + "Skriv den nye ban-kommando i chatten (uden /), eller "
+                player.sendMessage(prefix() + "Type the new ban command in chat (without /), or "
                         + ChatColor.WHITE + "cancel" + ChatColor.GRAY + ".");
-                player.sendMessage(prefix() + "{player} = spillernavn, {check} = check-ID'er. Nu: "
+                player.sendMessage(prefix() + "{player} = player name, {check} = check IDs. Now: "
                         + ChatColor.WHITE + checks.banCommand());
                 break;
             case SETTINGS_BAN_MINUTES:
                 long minutes = nextBanMinutes(checks.banMinutes());
                 checks.setBanMinutes(minutes, player.getName());
-                player.sendMessage(prefix() + "Ban-længde " + ChatColor.WHITE + banLength(minutes));
+                player.sendMessage(prefix() + "Ban length " + ChatColor.WHITE + banLength(minutes));
                 break;
             case SETTINGS_BAN_WAVE:
                 if (click.isShiftClick()) {
                     java.util.List<com.rajozost.anticheat.core.punish.BanWave.Entry> due = checks.banWave().runNow();
                     if (due.isEmpty()) {
-                        player.sendMessage(prefix() + "Ban-wave-køen er tom.");
+                        player.sendMessage(prefix() + "The ban wave queue is empty.");
                     } else {
                         checks.runBanWave(due, player.getName());
                     }
                 } else {
                     boolean on = !checks.banWaveEnabled();
                     checks.setBanWaveEnabled(on, player.getName());
-                    player.sendMessage(prefix() + "Ban-waves " + onOff(on));
+                    player.sendMessage(prefix() + "Ban waves " + onOff(on));
                 }
                 break;
             case SETTINGS_DISCORD:
                 boolean d = !checks.discordEnabled();
                 checks.setDiscordEnabled(d, player.getName());
-                player.sendMessage(prefix() + "Discord-webhook " + onOff(d) + (d && !checks.discordActive()
-                        ? ChatColor.RED + " (mangler gyldig discord.webhook-url i config.yml)" : ""));
+                player.sendMessage(prefix() + "Discord webhook " + onOff(d) + (d && !checks.discordActive()
+                        ? ChatColor.RED + " (missing a valid discord.webhook-url in config.yml)" : ""));
                 break;
             case SETTINGS_COOLDOWN:
                 long next = nextCooldown(checks.alertCooldownMillis());
                 checks.setAlertCooldownMillis(next, player.getName());
-                player.sendMessage(prefix() + "Alert-cooldown " + ChatColor.WHITE + next + " ms");
+                player.sendMessage(prefix() + "Alert cooldown " + ChatColor.WHITE + next + " ms");
                 break;
             default:
                 break;
@@ -1348,13 +1348,13 @@ public final class CheckMenu implements Listener {
             }
             String command = text.startsWith("/") ? text.substring(1).trim() : text;
             if (command.equalsIgnoreCase("cancel")) {
-                player.sendMessage(prefix() + "Ban-kommandoen er uændret.");
+                player.sendMessage(prefix() + "The ban command is unchanged.");
             } else if (command.isEmpty() || command.length() > BAN_COMMAND_MAX_LENGTH) {
-                player.sendMessage(ChatColor.RED + "Kommandoen skal være 1 til " + BAN_COMMAND_MAX_LENGTH
-                        + " tegn. Uændret.");
+                player.sendMessage(ChatColor.RED + "The command must be 1 to " + BAN_COMMAND_MAX_LENGTH
+                        + " characters. Unchanged.");
             } else {
                 checks.setBanCommand(command, player.getName());
-                player.sendMessage(prefix() + "Ban-kommando sat til: " + ChatColor.WHITE + command);
+                player.sendMessage(prefix() + "Ban command set to: " + ChatColor.WHITE + command);
             }
             show(player, new Page(Kind.SETTINGS, null));
         });
@@ -1372,270 +1372,270 @@ public final class CheckMenu implements Listener {
     private static final Map<CheckType, String> CHECK_TEXT = new EnumMap<>(CheckType.class);
 
     static {
-        FAMILY_TEXT.put("Reach", "Slag længere væk end vanilla-reach på 3 blokke.");
-        FAMILY_TEXT.put("Hitbox", "Slag der kun rammer, hvis målets hitbox er gjort større.");
-        FAMILY_TEXT.put("Aim", "Sigte-mønstre fra aimbots og AimAssist: glat easing, perfekt tracking, gentagne drej.");
-        FAMILY_TEXT.put("KillAura", "Angreb i en rækkefølge eller med rotationer, en rigtig klient ikke laver.");
-        FAMILY_TEXT.put("Wall", "Slag gennem solide blokke eller gennem en anden spiller.");
-        FAMILY_TEXT.put("Timer", "Klienten tikker hurtigere eller langsommere end 20 gange i sekundet.");
-        FAMILY_TEXT.put("Backtrack", "Indgående pakker holdes tilbage for at slå mål på gamle positioner.");
-        FAMILY_TEXT.put("FakeLag", "Egne pakker holdes tilbage under kamp.");
-        FAMILY_TEXT.put("Blink", "Egne pakker holdes tilbage, mens spillet kører videre.");
-        FAMILY_TEXT.put("Velocity", "Tager mindre knockback end serveren sendte.");
-        FAMILY_TEXT.put("AutoClicker", "Klik for hurtige eller for regelmæssige til en hånd.");
-        FAMILY_TEXT.put("InventoryWalk", "Går rundt eller drejer kameraet med et inventory åbent.");
-        FAMILY_TEXT.put("KeepSprint", "Beholder farten efter et sprint-slag.");
-        FAMILY_TEXT.put("NoSlow", "Bliver ikke sat ned i fart, mens et item bruges.");
-        FAMILY_TEXT.put("KnockbackDelay", "Holder sin egen knockback tilbage.");
-        FAMILY_TEXT.put("KnockbackDisplace", "Drejer yaw væk lige omkring slaget for at styre knockback.");
-        FAMILY_TEXT.put("Criticals", "Kritiske slag uden et rigtigt fald: falske pakker, langsom timer eller lag.");
-        FAMILY_TEXT.put("FastBreak", "Bryder blokke hurtigere end hårdhed og værktøj tillader.");
-        FAMILY_TEXT.put("Phase", "Går ind i eller igennem hele blokke (Phase, NoClip, VClip, HClip).");
-        FAMILY_TEXT.put("Prediction", "Hvert tick køres gennem 1.8.9-bevægelseskoden med alle mulige input; "
-                + "positionen skal være en af dem (wrong movement: Speed, Fly, Strafe, Step, Jesus, Spider m.m.).");
-        FAMILY_TEXT.put("GroundSpoof", "Klienten lyver om onGround: fysikmotoren beviser, om spilleren står på jorden "
+        FAMILY_TEXT.put("Reach", "Hits further away than vanilla reach of 3 blocks.");
+        FAMILY_TEXT.put("Hitbox", "Hits that only land if the target's hitbox is made bigger.");
+        FAMILY_TEXT.put("Aim", "Aim patterns from aimbots and AimAssist: smooth easing, perfect tracking, repeated turns.");
+        FAMILY_TEXT.put("KillAura", "Attacks in an order or with rotations a real client does not make.");
+        FAMILY_TEXT.put("Wall", "Hits through solid blocks or through another player.");
+        FAMILY_TEXT.put("Timer", "The client ticks faster or slower than 20 times per second.");
+        FAMILY_TEXT.put("Backtrack", "Incoming packets are held back to hit targets at old positions.");
+        FAMILY_TEXT.put("FakeLag", "Own packets are held back during combat.");
+        FAMILY_TEXT.put("Blink", "Own packets are held back while the game keeps running.");
+        FAMILY_TEXT.put("Velocity", "Takes less knockback than the server sent.");
+        FAMILY_TEXT.put("AutoClicker", "Clicks too fast or too regular for a hand.");
+        FAMILY_TEXT.put("InventoryWalk", "Walks around or turns the camera with an inventory open.");
+        FAMILY_TEXT.put("KeepSprint", "Keeps its speed after a sprint hit.");
+        FAMILY_TEXT.put("NoSlow", "Is not slowed down while using an item.");
+        FAMILY_TEXT.put("KnockbackDelay", "Holds back its own knockback.");
+        FAMILY_TEXT.put("KnockbackDisplace", "Turns yaw away right around the hit to steer knockback.");
+        FAMILY_TEXT.put("Criticals", "Critical hits without a real fall: fake packets, slow timer or lag.");
+        FAMILY_TEXT.put("FastBreak", "Breaks blocks faster than hardness and tool allow.");
+        FAMILY_TEXT.put("Phase", "Walks into or through full blocks (Phase, NoClip, VClip, HClip).");
+        FAMILY_TEXT.put("Prediction", "Every tick is run through the 1.8.9 movement code with all possible inputs; "
+                + "the position must be one of them (wrong movement: Speed, Fly, Strafe, Step, Jesus, Spider etc.).");
+        FAMILY_TEXT.put("GroundSpoof", "The client lies about onGround: the physics engine proves whether the player stands on the ground "
                 + "(NoFall, NoGround, Criticals).");
-        FAMILY_TEXT.put("Sprint", "Sprinter, hvor 1.8.9 stopper sprinten: uden fremad-tasten (OmniSprint), efter et "
-                + "væg-stød, med Blindness eller med 6 eller mindre i mad.");
-        FAMILY_TEXT.put("Jump", "Hopper igen ved hver landing uden 1.8.9's hop-forsinkelse (NoJumpDelay).");
-        FAMILY_TEXT.put("Step", "Går op eller ned ad blokke hurtigere end på jorden muligt.");
-        FAMILY_TEXT.put("Scaffold", "Klikker på blokke, den ikke kan se, ikke kigger på eller ikke kan nå, eller sigter på dem som en bot.");
-        FAMILY_TEXT.put("Client", "Klientens brand, Forge-mods, plugin-kanaler og version. Klienten kan lyve om dem, så det er"
-                + " et indicium, ikke et bevis.");
-        FAMILY_TEXT.put("Interact", "Åbner kister, bruger eller graver blokke gennem vægge, gennem spillere, uden for"
-                + " rækkevidde eller uden at kigge på dem (ChestAura, GhostHand, Nuker, freecam).");
-        FAMILY_TEXT.put("FastPlace", "Placerer blokke hurtigere eller flere ad gangen end en 1.8.9-klient kan.");
-        FAMILY_TEXT.put("Speed", "Bevæger sig vandret hurtigere eller i andre retninger, end tasterne kan.");
-        FAMILY_TEXT.put("Fly", "Flyver, svæver eller hopper i luften mod vanilla-tyngdekraften.");
-        FAMILY_TEXT.put("PingSpoof", "Holder keep-alive-svar tilbage eller finder på dem for at vise en falsk ping.");
-        FAMILY_TEXT.put("LagScore", "Lag-checkene lagt sammen: svage fejl i flere af dem på én gang.");
-        FAMILY_TEXT.put("CombatScore", "Kamp-målingerne lagt sammen: sigte, klik, træfsikkerhed og knockback-timing,"
-                + " der hver for sig er under grænsen, men tæt på den på én gang (closet-cheat).");
-        FAMILY_TEXT.put("BadPackets", "Sender pakker, en vanilla 1.8.9-klient aldrig sender.");
-        FAMILY_TEXT.put("HitSelect", "Klikker kun, når målet kan tage skade: stille i hele skade-pausen efter hvert slag og slår præcis, når den slutter.");
-        FAMILY_TEXT.put("BlockHit", "Blokerer gennem slag, mens egne pakker holdes tilbage, og slår så i samme burst.");
-        FAMILY_TEXT.put("WTap", "Sprint-reset efter slag, der er for hurtige og ens til en hånd (WTap/SprintReset-moduler) og NoStop.");
-        FAMILY_TEXT.put("Nuker", "Graver mange blokke på én gang (Nuker).");
-        FAMILY_TEXT.put("AutoBlock", "Blokerer/afblokerer i en rækkefølge en 1.8.9-klient ikke kan sende (AutoBlock i auraer, NoSlow-switch).");
-        FAMILY_TEXT.put("PacketOrder", "Pakker et 1.8.9-tick ikke kan indeholde: to forskellige mål for sigtekornet, grav uden armsving.");
-        FAMILY_TEXT.put("ChestStealer", "Tømmer kister hurtigere, end en hånd kan (ChestStealer).");
-        FAMILY_TEXT.put("AutoPot", "Smider potions eller spiser suppe automatisk midt i en kamp (AutoPot/AutoSoup).");
-        FAMILY_TEXT.put("Refill", "Fylder hotbaren fra inventory uden at åbne det eller hurtigere end en hånd kan (Refill).");
-        FAMILY_TEXT.put("FastEat", "Spiser hurtigere ved at sende ekstra bevægelsespakker (timer under spisning).");
-        FAMILY_TEXT.put("FastBow", "Spænder buen hurtigere ved at sende ekstra bevægelsespakker (timer under buen), eller sigter"
-                + " buen usynligt mod et mål (silent aim).");
-        FAMILY_TEXT.put("Regen", "Regenererer hurtigere ved at sende ekstra bevægelsespakker (timer mens skadet).");
-        FAMILY_TEXT.put("TickBase", "Stopper sine ticks, mens spillet kører, og indhenter dem alle på én gang lige"
-                + " før et slag (TickBase).");
-        FAMILY_TEXT.put("AutoRespawn", "Genopstod, før dødsskærmens knapper kan trykkes på.");
-        FAMILY_TEXT.put("HorseJump", "Hoppede med hesten stærkere, end mellemrumstasten ladede hoppet op.");
-        FAMILY_TEXT.put("Tower", "Bygger op under sig selv hurtigere, end et hop kan løfte spilleren (Tower).");
-        FAMILY_TEXT.put("AutoFish", "Hiver fiskestangen ind hurtigere, end et menneske kan reagere på et bid.");
+        FAMILY_TEXT.put("Sprint", "Sprints where 1.8.9 stops the sprint: without the forward key (OmniSprint), after a "
+                + "wall bump, with Blindness or with 6 or less food.");
+        FAMILY_TEXT.put("Jump", "Jumps again on every landing without 1.8.9's jump delay (NoJumpDelay).");
+        FAMILY_TEXT.put("Step", "Walks up or down blocks faster than possible on the ground.");
+        FAMILY_TEXT.put("Scaffold", "Clicks blocks it cannot see, is not looking at or cannot reach, or aims at them like a bot.");
+        FAMILY_TEXT.put("Client", "The client's brand, Forge mods, plugin channels and version. The client can lie about them, so it is"
+                + " a hint, not proof.");
+        FAMILY_TEXT.put("Interact", "Opens chests, uses or digs blocks through walls, through players, out of"
+                + " reach or without looking at them (ChestAura, GhostHand, Nuker, freecam).");
+        FAMILY_TEXT.put("FastPlace", "Places blocks faster or more at once than a 1.8.9 client can.");
+        FAMILY_TEXT.put("Speed", "Moves horizontally faster or in other directions than the keys can.");
+        FAMILY_TEXT.put("Fly", "Flies, hovers or jumps in the air against vanilla gravity.");
+        FAMILY_TEXT.put("PingSpoof", "Holds back or makes up keep-alive answers to show a fake ping.");
+        FAMILY_TEXT.put("LagScore", "The lag checks added up: weak failures in several of them at once.");
+        FAMILY_TEXT.put("CombatScore", "The combat measurements added up: aim, clicks, accuracy and knockback timing"
+                + " that are each under the limit, but close to it at once (closet cheat).");
+        FAMILY_TEXT.put("BadPackets", "Sends packets a vanilla 1.8.9 client never sends.");
+        FAMILY_TEXT.put("HitSelect", "Only clicks when the target can take damage: silent through the whole damage pause after each hit and hits exactly when it ends.");
+        FAMILY_TEXT.put("BlockHit", "Blocks through hits while its own packets are held back, then hits in the same burst.");
+        FAMILY_TEXT.put("WTap", "Sprint resets after hits that are too fast and even for a hand (WTap/SprintReset modules) and NoStop.");
+        FAMILY_TEXT.put("Nuker", "Digs many blocks at once (Nuker).");
+        FAMILY_TEXT.put("AutoBlock", "Blocks/unblocks in an order a 1.8.9 client cannot send (AutoBlock in auras, NoSlow switch).");
+        FAMILY_TEXT.put("PacketOrder", "Packets a 1.8.9 tick cannot contain: two different crosshair targets, digging without an arm swing.");
+        FAMILY_TEXT.put("ChestStealer", "Empties chests faster than a hand can (ChestStealer).");
+        FAMILY_TEXT.put("AutoPot", "Throws potions or eats soup automatically mid-fight (AutoPot/AutoSoup).");
+        FAMILY_TEXT.put("Refill", "Fills the hotbar from the inventory without opening it or faster than a hand can (Refill).");
+        FAMILY_TEXT.put("FastEat", "Eats faster by sending extra movement packets (timer while eating).");
+        FAMILY_TEXT.put("FastBow", "Draws the bow faster by sending extra movement packets (timer while drawing), or aims"
+                + " the bow invisibly at a target (silent aim).");
+        FAMILY_TEXT.put("Regen", "Regenerates faster by sending extra movement packets (timer while hurt).");
+        FAMILY_TEXT.put("TickBase", "Stops its ticks while the game runs and catches up on all of them at once right"
+                + " before a hit (TickBase).");
+        FAMILY_TEXT.put("AutoRespawn", "Respawned before the death screen's buttons can be pressed.");
+        FAMILY_TEXT.put("HorseJump", "Jumped with the horse harder than the space bar charged the jump.");
+        FAMILY_TEXT.put("Tower", "Builds up under itself faster than a jump can lift the player (Tower).");
+        FAMILY_TEXT.put("AutoFish", "Reels the fishing rod in faster than a human can react to a bite.");
 
-        CHECK_TEXT.put(CheckType.REACH_A, "Sigtelinjens afstand til målet er over reach.");
-        CHECK_TEXT.put(CheckType.REACH_B, "Selv målets nærmeste punkt er over reach.");
-        CHECK_TEXT.put(CheckType.HITBOX_A, "Sigtelinjen rammer ikke hitboxen.");
-        CHECK_TEXT.put(CheckType.HITBOX_B, "Sigtelinjen rammer kun inden for reach, hvis hitboxen er større.");
-        CHECK_TEXT.put(CheckType.HITBOX_C, "Gentagne kantslag, der kun rammer med en lidt større hitbox.");
-        CHECK_TEXT.put(CheckType.KILLAURA_A, "Angrebspakker i en rækkefølge vanilla aldrig sender.");
-        CHECK_TEXT.put(CheckType.KILLAURA_B, "To mål angrebet i samme tick.");
-        CHECK_TEXT.put(CheckType.KILLAURA_D, "Kamp-rotation, der ikke er lavet af en mus.");
-        CHECK_TEXT.put(CheckType.KILLAURA_E, "Slog mens sværdet blokerede (AutoBlock) eller i samme tick som en blokering.");
-        CHECK_TEXT.put(CheckType.KILLAURA_F, "Drejede 15+ grader på ét tick præcis ind på en spiller og stoppede (aura-snap).");
-        CHECK_TEXT.put(CheckType.WALL_A, "Angreb gennem en solid væg.");
-        CHECK_TEXT.put(CheckType.WALL_B, "Angreb gennem en anden spiller.");
-        CHECK_TEXT.put(CheckType.WALL_C, "Sigtet gennem en solid væg, selv om en lille del af målet kunne ses.");
-        CHECK_TEXT.put(CheckType.TIMER_A, "Klienten tikker hurtigere end 20 pr. sekund.");
-        CHECK_TEXT.put(CheckType.TIMER_B, "Klienten tikker langsommere end 20 pr. sekund.");
-        CHECK_TEXT.put(CheckType.TIMER_C, "Klientens ticks kommer stadig tidligere end planen over mange sekunder,"
-                + " uden at pingen falder (langsom timer på 1-5%).");
-        CHECK_TEXT.put(CheckType.BACKTRACK_A, "Indgående pakker holdt tilbage under kamp.");
-        CHECK_TEXT.put(CheckType.BACKTRACK_B, "Indgående pakker holdt tilbage en stor del af tiden, også uden kamp.");
-        CHECK_TEXT.put(CheckType.BACKTRACK_C, "Indgående pakker holdt kort tilbage fra ét slag til det næste.");
-        CHECK_TEXT.put(CheckType.BACKTRACK_D, "Ping stiger kun, når man slås, i to forskellige kampe.");
-        CHECK_TEXT.put(CheckType.BACKTRACK_E, "Slag rammer kun dér, hvor modstanderen stod for længere siden, end spillerens "
-                + "ping forklarer. Slaget afvises (ingen skade, intet knockback). Kun log.");
-        CHECK_TEXT.put(CheckType.FAKELAG_A, "Egne pakker holdt tilbage under kamp.");
-        CHECK_TEXT.put(CheckType.FAKELAG_B, "Egne pakker holdt tilbage i korte stød i flere sekunder.");
-        CHECK_TEXT.put(CheckType.FAKELAG_C, "Keep-alive sendt forbi egne pakker, der blev holdt tilbage.");
-        CHECK_TEXT.put(CheckType.BLINK_A, "Egne pakker holdt tilbage, mens spillet kørte videre.");
-        CHECK_TEXT.put(CheckType.BLINK_B, "Ticks holdt tilbage, mens forbindelsen beviseligt virkede.");
-        CHECK_TEXT.put(CheckType.BLINK_C, "Ticks holdt tilbage i præcis lige lang tid igen og igen.");
-        CHECK_TEXT.put(CheckType.BLINK_D, "Ticks holdt tilbage under et sekund, lige længe mange gange i træk.");
-        CHECK_TEXT.put(CheckType.BLINK_E, "Ticks holdt tilbage i 2 s eller mere, mens klienten håndterede serverens"
-                + " pakker til tiden (langt blink, fx fra spawn til en safezone).");
-        CHECK_TEXT.put(CheckType.BLINK_F, "Ticks holdt tilbage over et halvt sekund to gange på 30 s ved lav ping,"
-                + " uanset længde og retning (gentaget blink).");
-        CHECK_TEXT.put(CheckType.BLINK_G, "Serverens pakker holdt tilbage, efter klientens maskine har modtaget dem,"
-                + " mens spilleren tikker videre (Blink In). Kun Linux og direkte forbindelse (ikke bag proxy).");
-        CHECK_TEXT.put(CheckType.VELOCITY_A, "Tog mindre lodret knockback end sendt.");
-        CHECK_TEXT.put(CheckType.VELOCITY_B, "Tog mindre vandret knockback end sendt.");
-        CHECK_TEXT.put(CheckType.VELOCITY_C, "Knockback stoppet for tidligt i luften.");
-        CHECK_TEXT.put(CheckType.VELOCITY_E, "Hopper præcis i knockback-tikket igen og igen, men aldrig for tidligt "
-                + "(jump reset-modul, fx Drip Legit).");
-        CHECK_TEXT.put(CheckType.VELOCITY_D, "Tog kun en del af knockbacken, målt med fysikmotoren (også ved vægge og "
-                + "i vand).");
-        CHECK_TEXT.put(CheckType.VELOCITY_F, "Tager lidt mindre knockback igen og igen og gemmer det i et tastetryk, "
-                + "ingen tast giver (closet-velocity, også i jump reset).");
-        CHECK_TEXT.put(CheckType.VELOCITY_G, "Slår præcis i tikket, knockbacken rammer, langt oftere end spillerens "
-                + "egen klikrate tillader (slaget skærer 40 % af knockbacken: attack-reduce velocity).");
-        CHECK_TEXT.put(CheckType.AUTOCLICKER_A, "Klikker hurtigere end den tilladte rate.");
-        CHECK_TEXT.put(CheckType.AUTOCLICKER_B, "Klik fordelt af et program: lange pauser kommer aldrig i par.");
-        CHECK_TEXT.put(CheckType.AUTOCLICKER_C, "Klikker langt hurtigere end et menneske i et halvt sekund.");
-        CHECK_TEXT.put(CheckType.AUTOCLICKER_D, "Klikker i næsten hvert tick: for jævnt til en hånd.");
-        CHECK_TEXT.put(CheckType.AUTOCLICKER_E, "Hurtige klik uden et eneste dobbeltklik eller langt hul: ingen hånd.");
-        CHECK_TEXT.put(CheckType.AUTOCLICKER_F, "Hurtige klik for jævne over alle spillerens sessioner (langtidsprofil).");
-        CHECK_TEXT.put(CheckType.INVENTORY_WALK_A, "Bevægede sig som gående med et inventory åbent.");
-        CHECK_TEXT.put(CheckType.INVENTORY_WALK_B, "Drejede kameraet med et inventory åbent (musen styrer ikke kameraet i en GUI).");
-        CHECK_TEXT.put(CheckType.KEEPSPRINT_A, "Beholdt farten efter et sprint-slag.");
-        CHECK_TEXT.put(CheckType.KEEPSPRINT_B, "Mistede mere fart end vanilla efter et sprint-slag.");
-        CHECK_TEXT.put(CheckType.NOSLOW_A, "Ikke sat ned i fart under brug af et item.");
-        CHECK_TEXT.put(CheckType.NOSLOW_B, "Ingen 1.8.9-bevægelse med item-brugens x0.2 forklarer tick'et (prediction; også ved vægge, is, vand og knockback).");
-        CHECK_TEXT.put(CheckType.KNOCKBACK_DELAY_A, "Holdt sin egen knockback tilbage.");
-        CHECK_TEXT.put(CheckType.KNOCKBACK_DELAY_B, "Holdt sin knockback lidt tilbage, hver gang.");
-        CHECK_TEXT.put(CheckType.KNOCKBACK_DISPLACE_A, "Drejede yaw væk kun til slaget.");
-        CHECK_TEXT.put(CheckType.KNOCKBACK_DISPLACE_B, "Holdt yaw drejet væk indtil slaget.");
-        CHECK_TEXT.put(CheckType.KNOCKBACK_DISPLACE_C, "Yaw drejet væk til slaget med en vinkel ingen mus lavede.");
-        CHECK_TEXT.put(CheckType.CRITICALS_A, "Positionspakke, en 1.8.9-klient ikke sender, ved et slag.");
-        CHECK_TEXT.put(CheckType.CRITICALS_B, "Tilbage i jordhøjde i luften uden at lande, ved et slag.");
-        CHECK_TEXT.put(CheckType.CRITICALS_C, "Klienten tikker langsommere på vej ned efter et hop under kamp.");
-        CHECK_TEXT.put(CheckType.CRITICALS_D, "Slag sendt, mens bevægelsen blev holdt tilbage i luften.");
-        CHECK_TEXT.put(CheckType.CRITICALS_E, "Kritisk slag efter et mini-hop, ingen 1.8.9-tast giver (MiniJump, LowHop, pakke-hop).");
-        CHECK_TEXT.put(CheckType.FASTBREAK_A, "Brød en blok hurtigere end hårdhed og værktøj tillader.");
-        CHECK_TEXT.put(CheckType.FASTPLACE_A, "Klikkede hvert tick mange gange i træk (holdt knap: hvert 4.).");
-        CHECK_TEXT.put(CheckType.PHASE_A, "Gik ind i en hel blok, den ikke stod i før (vanilla-kollision stopper altid).");
-        CHECK_TEXT.put(CheckType.PHASE_B, "Kom igennem en hel blok på ét tick, som ingen 1.8.9-bevægelse kan.");
-        CHECK_TEXT.put(CheckType.PREDICTION_A, "Stod et sted, ingen 1.8.9-input kan føre hen (afvigelse fra den "
-                + "forudsagte position).");
-        CHECK_TEXT.put(CheckType.GROUNDSPOOF_A, "Sagde \"på jorden\" midt i luften, hvor positionen er præcis et fald "
-                + "(NoFall: undgår faldskade).");
-        CHECK_TEXT.put(CheckType.GROUNDSPOOF_B, "Sagde \"i luften\", hvor positionen er præcis en landing på jorden "
-                + "(NoGround/Criticals: gratis kritiske slag).");
-        CHECK_TEXT.put(CheckType.SPRINT_A, "Sprintede sidelæns/baglæns (ingen fremad-input forklarer bevægelsen)"
-                + " eller med 6 eller mindre i mad.");
-        CHECK_TEXT.put(CheckType.SPRINT_B, "Blev ved med at sprinte lige efter at have ramt en væg, eller startede "
-                + "et sprint med Blindness.");
-        CHECK_TEXT.put(CheckType.JUMP_A, "Hoppede i første tick efter landing mere end 20 gange i træk, inden for "
-                + "hop-forsinkelsen (under loft eller i hjørner).");
-        CHECK_TEXT.put(CheckType.STEP_A, "Steg mere end 0,6 blok på ét tick uden at forlade jorden.");
-        CHECK_TEXT.put(CheckType.STEP_B, "Sank hurtigere end tyngdekraften på ét tick uden at forlade jorden.");
-        CHECK_TEXT.put(CheckType.SCAFFOLD_A, "Klikkede på en blokside, øjnene var bag ved.");
-        CHECK_TEXT.put(CheckType.SCAFFOLD_B, "Klikkede på et punkt, den ikke kiggede på.");
-        CHECK_TEXT.put(CheckType.SCAFFOLD_C, "Klikkede på en blok længere væk end 4,5 blokke.");
-        CHECK_TEXT.put(CheckType.SCAFFOLD_D, "Drejede over mod blokken kun til klikket og straks tilbage (silent rotations).");
-        CHECK_TEXT.put(CheckType.SCAFFOLD_E, "Ramte samme punkt på hver ny blok, selvom sigtet skulle flyttes (beregnet sigte).");
-        CHECK_TEXT.put(CheckType.CLIENT_A, "Brandet (MC|Brand) indeholder et forbudt klientnavn.");
-        CHECK_TEXT.put(CheckType.CLIENT_B, "Forge-modlisten har en forbudt mod.");
-        CHECK_TEXT.put(CheckType.CLIENT_C, "Registrerede eller brugte en forbudt plugin-kanal.");
-        CHECK_TEXT.put(CheckType.AUTOBLOCK_A, "Sendte en ny blokering (C08) mens sværd-blokken fra et tidligere tick stadig kørte, uden at slippe (vanilla højreklikker aldrig under brug). Pakke-/fake-AutoBlock.");
-        CHECK_TEXT.put(CheckType.AUTOBLOCK_B, "Slap (C07) og blokerede (C08) i samme tick (vanilla gør kun det ene pr. tick). AutoBlock omkring slaget, NoSlow-switch.");
-        CHECK_TEXT.put(CheckType.PACKETORDER_A, "Slog/højreklikkede en entity og en blok, eller to forskellige ting, i samme tick (vanilla: ét sigtekorn-mål pr. tick). Aura + Scaffold/Nuker, multi-aura.");
-        CHECK_TEXT.put(CheckType.PACKETORDER_B, "Gravede (START/FINISH) uden armsving i samme tick (vanilla svinger altid). Pakke-Nuker, FastBreak, GhostHand.");
-        CHECK_TEXT.put(CheckType.NUKER_A, "Gravede to eller flere forskellige blokke i ét tick (vanilla: én).");
-        CHECK_TEXT.put(CheckType.CHESTSTEALER_A, "Klikkede i en kiste højst et tick efter den åbnede, tre gange i træk.");
-        CHECK_TEXT.put(CheckType.CHESTSTEALER_B, "Shift-klikkede fire eller flere forskellige felter i ét tick.");
-        CHECK_TEXT.put(CheckType.AUTOPOT_A, "Skiftede slot eller smed et item i samme tick som et slag eller en item-brug.");
-        CHECK_TEXT.put(CheckType.AUTOPOT_B, "Sigtet sprang væk for en item-brug og præcist tilbage, to gange.");
-        CHECK_TEXT.put(CheckType.REFILL_A, "Klikkede i sit inventory uden at have åbnet det.");
-        CHECK_TEXT.put(CheckType.REFILL_B, "Klikkede i inventory højst et tick efter det åbnede, tre gange i træk.");
-        CHECK_TEXT.put(CheckType.FASTEAT_A, "Spiste med flere ticks, end realtiden tillader (TimerA under spisning).");
-        CHECK_TEXT.put(CheckType.FASTBOW_A, "Spændte buen med flere ticks, end realtiden tillader (TimerA under buen).");
-        CHECK_TEXT.put(CheckType.FASTBOW_B, "Sigtet sprang væk, da buen blev sluppet, og præcist tilbage (silent bue-aimbot), to gange.");
-        CHECK_TEXT.put(CheckType.REGEN_A, "Fik et hjerte tilbage med ticks ud over realtid de sidste 80 ticks.");
-        CHECK_TEXT.put(CheckType.TICKBASE_A, "Ingen ticks, mens frames beviseligt kørte (svar på transaktioner), så"
-                + " alle ticks på én gang og et slag.");
-        CHECK_TEXT.put(CheckType.TOWER_A, "Satte blokke under sig, et lag højere hver gang, på færre ticks end et hop tager.");
-        CHECK_TEXT.put(CheckType.CLIENT_D, "Brandet passer ikke til klienten (falsk, sendt to gange, mangler).");
-        CHECK_TEXT.put(CheckType.CLIENT_E, "Joinede med en anden version end 1.8 (Via): kun Reach/Hitbox dømmer den.");
-        CHECK_TEXT.put(CheckType.CLIENT_F, "Forge-versionen passer ikke til versionen, den joinede med (versionsskifter).");
-        CHECK_TEXT.put(CheckType.CLIENT_G, "Indstillingspakken (C15) er ikke skrevet af en 1.8.9-klient eller kom aldrig.");
-        CHECK_TEXT.put(CheckType.CLIENT_H, "Brandet siger Lunar, men Lunars egen kanal kom aldrig (lånt brand).");
-        CHECK_TEXT.put(CheckType.CLIENT_I, "Flere klient-tegn tilsammen: skjult eller forfalsket klient (samlet score).");
-        CHECK_TEXT.put(CheckType.INTERACT_A, "Brugte eller gravede en blok gennem en mur af hele blokke.");
-        CHECK_TEXT.put(CheckType.INTERACT_B, "Brugte eller gravede en blok gennem en anden spiller.");
-        CHECK_TEXT.put(CheckType.INTERACT_C, "Gravede en blok længere væk end 4,5 blokke.");
-        CHECK_TEXT.put(CheckType.INTERACT_D, "Gravede en blok, den ikke kiggede på.");
-        CHECK_TEXT.put(CheckType.FASTPLACE_C, "Klikkede i fast takt hvert 2. eller 3. tick mange gange i træk (holdt knap: hvert 4.).");
-        CHECK_TEXT.put(CheckType.FASTPLACE_B, "Klikkede på to forskellige blokke i samme tick.");
-        CHECK_TEXT.put(CheckType.SPEED_A, "Flyttede sig længere i et tick, end tasterne og farten tillader.");
-        CHECK_TEXT.put(CheckType.SPEED_B, "Tasterne skubbede i en retning, ingen tast-kombination giver.");
-        CHECK_TEXT.put(CheckType.FLY_A, "Bevægede sig op eller ned i luften mod tyngdekraften.");
-        CHECK_TEXT.put(CheckType.FLY_B, "Meldte sig på jorden uden noget at stå på.");
-        CHECK_TEXT.put(CheckType.PINGSPOOF_A, "Svarede på en keep-alive efter en transaktion sendt senere.");
-        CHECK_TEXT.put(CheckType.PINGSPOOF_B, "Svarede på en keep-alive, serveren aldrig sendte.");
-        CHECK_TEXT.put(CheckType.PINGSPOOF_E, "Pingen i spillet ligger langt over pingen fra serverlisten lige før join (konstant FakeLag/Backtrack, også bag TCPShield).");
-        CHECK_TEXT.put(CheckType.COMBATSCORE_A, "Mindst to uafhængige kamp-målinger (sigte fra AimI/AimF, jævne klik fra "
-                + "AutoClickerD, slag pr. klik, slag i knockback-tikket fra VelocityG) ligger tæt på kanten af legit inden "
-                + "for samme minut, uden at nogen af dem fejler alene. Kun alert, ingen ban.");
-        CHECK_TEXT.put(CheckType.LAGSCORE_A, "Mindst to lag-checks (Backtrack, FakeLag, Blink, PingSpoof) har fejlet tæt på "
-                + "deres grænse inden for samme minut. Ét check alene tæller aldrig. Kun alert, ingen ban.");
-        CHECK_TEXT.put(CheckType.PINGSPOOF_G, "Svar på transaktioner holdt tilbage, mens keep-alives går igennem: pingen, lag-checks og slag-vinduet bruger, er pustet op (FakeLag/Backtrack, der kun forsinker C0F).");
-        CHECK_TEXT.put(CheckType.PINGSPOOF_F, "Pingen i spillet ligger langt over pingen målt ved login, før klienten havde en verden (konstant FakeLag/Backtrack, også ved Direct Connect og bag TCPShield).");
-        CHECK_TEXT.put(CheckType.PINGSPOOF_D, "Svar på transaktioner holdt tilbage længe efter, at klientens maskine havde"
-                + " modtaget dem, igen og igen (FakeLag kun i kampe). Kun ved lav ping.");
-        CHECK_TEXT.put(CheckType.PINGSPOOF_C, "Spillets ping langt over netværkets egen ping (proxyens TCP-måling): pakker holdt tilbage i klienten (FakeLag/Backtrack). Kræver AntiCheat189-Proxy.");
-        CHECK_TEXT.put(CheckType.BADPACKETS_A, "Sprang transaktioner over eller svarede på en, der aldrig blev sendt.");
-        CHECK_TEXT.put(CheckType.BADPACKETS_C, "Pitch over 90, hotbar-slot uden for 0-8 eller slag på sig selv.");
-        CHECK_TEXT.put(CheckType.BADPACKETS_D, "Sendte samme rotation eller samme hotbar-slot igen uændret.");
-        CHECK_TEXT.put(CheckType.HITSELECT_A, "Intet klik i de 9 ticks efter 20 slag i træk (målet inden for rækkevidde), næste slag i tick 10-12 mindst 18 gange.");
-        CHECK_TEXT.put(CheckType.HITSELECT_B, "Stod ved en spiller uden at klikke, blev ramt og klikkede inden for 1 tick, 3 af 4 gange (venter på første slag).");
-        CHECK_TEXT.put(CheckType.BLOCKHIT_A, "Holdt pakker tilbage mens den blokerede og blev slået, slap og slog i burstet.");
-        CHECK_TEXT.put(CheckType.WTAP_B, "NoStop: sendte START_SPRINTING igen uden STOP imellem, så hvert slag får sprint-knockback. 1.8.9 skifter altid mellem START og STOP.");
-        CHECK_TEXT.put(CheckType.WTAP_A, "Stoppede sprint højst et tick efter slaget og startede igen næste tick, 6 af 10 gange.");
-        CHECK_TEXT.put(CheckType.BADPACKETS_F, "To sprint- eller to sneak-pakker i samme tick (NoStop).");
-        CHECK_TEXT.put(CheckType.BADPACKETS_G, "Blev ved med at sprinte, mens den blokerede med sværdet (NoSlow).");
-        FAMILY_TEXT.put("Crasher", "Sender pakker, der kun findes for at lagge eller crashe serveren. Pakken droppes.");
-        CHECK_TEXT.put(CheckType.KILLAURA_H, "Tasterne drejer imod hver eneste rotation, så gangen følger et skjult "
-                + "kamera (silent aura med Movement fix).");
-        CHECK_TEXT.put(CheckType.KILLAURA_I, "Klikker kun når sigtet er på en spiller (triggerbot): ingen bom, selvom målet glider ud, "
-                + "eller kun bom mens sigtet er på målet.");
-        CHECK_TEXT.put(CheckType.KILLAURA_M, "Slog tre forskellige spillere inden for et halvt sekund, hvert slag med eget sving "
-                + "(switch-aura).");
-        CHECK_TEXT.put(CheckType.KILLAURA_J, "Højreklik på en spiller med pakker, et vanilla-klik ikke kan sende (aura-AutoBlock "
-                + "med interact).");
-        CHECK_TEXT.put(CheckType.KILLAURA_K, "Slog en falsk spiller, som kun den selv fik vist bag ryggen i kamp, uden at "
-                + "dreje om til den (360-graders aura). Standard fra: sender en falsk spiller til klienten.");
-        CHECK_TEXT.put(CheckType.KILLAURA_L, "Slog en kopi af en vagt, som kun den selv fik vist, gemt bag den rigtige vagt: en "
-                + "vanilla-klient rammer altid vagten foran (Prison-aura med friends og laveste liv). Standard fra.");
-        CHECK_TEXT.put(CheckType.KILLAURA_G, "Sigtet sprang ind på målet kun til slaget og præcist tilbage (silent aura).");
-        CHECK_TEXT.put(CheckType.AIM_A, "Sigtet drejede med konstant acceleration 4 ticks i træk (lineær easing).");
-        CHECK_TEXT.put(CheckType.AIM_B, "Hvert drej var samme brøkdel af det forrige 4 ticks i træk (eksponentiel easing).");
-        CHECK_TEXT.put(CheckType.AIM_C, "Yaw fulgte målets vinkel inden for 0,05 grader 4 ticks i træk.");
-        CHECK_TEXT.put(CheckType.AIM_D, "6 af de sidste 20 kamp-drej var præcis det samme tal.");
-        CHECK_TEXT.put(CheckType.AIM_E, "Pitch sigtede på samme højde på målet ved skiftende afstand, 3 gange på 10 s.");
-        CHECK_TEXT.put(CheckType.AIM_F, "Sigtet gled ind på målet og gik næsten aldrig igennem det (højst 1 af 30); mennesker skyder over (AimAssist).");
-        CHECK_TEXT.put(CheckType.AIM_H, "5 drej i træk var samme andel af vinklen tilbage til målet (smoothing), også mod et mål i bevægelse.");
-        CHECK_TEXT.put(CheckType.AIM_I, "Ramte samme punkt på målet ved 20 slag i træk, mens målet flyttede sig rundt om spilleren.");
-        CHECK_TEXT.put(CheckType.AIM_J, "Sigtet fulgte målets bevægelser uden menneskelig reaktionstid (0-1 tick i stedet for 2-6) over 20 sekunders kamp (AimAssist).");
-        CHECK_TEXT.put(CheckType.KILLAURA_N, "Drejede glat (fast andel af vinklen) over på et nyt mål og skiftede så til det (smooth switch-aura).");
-        CHECK_TEXT.put(CheckType.AIM_G, "Musens sensitivity i kamp var en anden end uden for kamp (AimAssist med egen GCD).");
-        CHECK_TEXT.put(CheckType.BADPACKETS_I, "Slap et item (C07), den ikke brugte (falsk unblock, NoSlow-spam).");
-        CHECK_TEXT.put(CheckType.AUTORESPAWN_A, "Respawn under 20 ticks efter døden: knapperne på dødsskærmen virker først efter 20 ticks (AutoRespawn).");
-        CHECK_TEXT.put(CheckType.HORSEJUMP_A, "Hestehop med mere kraft end de ticks, mellemrum var holdt nede (fuld hop på et tryk).");
-        CHECK_TEXT.put(CheckType.BADPACKETS_J, "Svarede på en teleport med sin egen rotation i stedet for serverens (NoRotate).");
-        CHECK_TEXT.put(CheckType.BADPACKETS_Q, "Svarede på en lokke-transaktion, som 1.8.9 aldrig svarer på: klienten laver selv sine svar (disabler, ping spoof, backtrack).");
-        CHECK_TEXT.put(CheckType.BADPACKETS_T, "Sendte C07/C08/C0B med felter, 1.8.9 altid udfylder ens (fx release ved -1,-1,-1): pakken er bygget i hånden (NoSlow, AutoBlock, AutoPot).");
-        CHECK_TEXT.put(CheckType.BADPACKETS_V, "Yaw sprang hele omgange (fx 179 til -179) fra et roligt tick: rotation regnet i ±180 og sendt uden at lægge den på klientens yaw (aura). 1.8.9 runder aldrig yaw.");
-        CHECK_TEXT.put(CheckType.BADPACKETS_U, "Slog en spiller, som klienten allerede havde fjernet fra sin verden (aura med gemt mål, backtrack).");
-        CHECK_TEXT.put(CheckType.BADPACKETS_S, "Klik i et vindue med et klik-nummer, klientens tæller ikke kan give: klikket er bygget i hånden (InvManager, ChestStealer, AutoArmor).");
-        CHECK_TEXT.put(CheckType.BADPACKETS_R, "Sendte ride-pakker (C0C, hestehop, hesteinventory) uden at sidde på noget (disabler).");
-        CHECK_TEXT.put(CheckType.BADPACKETS_P, "Styrede hest/båd (C0C) med en værdi, ingen taster kan give (vehicle speed).");
-        CHECK_TEXT.put(CheckType.BADPACKETS_O, "Sendte flyve-abilities (C13), selvom serveren ikke tillod flyvning (Fly).");
-        CHECK_TEXT.put(CheckType.BADPACKETS_N, "Slog, svingede eller klikkede, mens spilleren var død (dødsskærmen var åben).");
-        CHECK_TEXT.put(CheckType.BADPACKETS_M, "Ignorerede en teleport fra serveren (AntiSetback/NoTeleport): svarede aldrig på S08.");
-        CHECK_TEXT.put(CheckType.BADPACKETS_L, "Sendte en position uden at have flyttet sig 0,03 blok (NoFall, GroundSpoof, pakke-Criticals).");
-        CHECK_TEXT.put(CheckType.BADPACKETS_K, "Sendte sving, klik, slot-skift eller sprint efter tickets bevægelsespakke (post).");
-        CHECK_TEXT.put(CheckType.CRASHER_A, "Flere pakker end en klient kan sende (pakke-flood).");
-        CHECK_TEXT.put(CheckType.CRASHER_B, "Vindues-klik med mode, knap eller slot, 1.8.9 aldrig sender.");
-        CHECK_TEXT.put(CheckType.CRASHER_C, "Spam med bøger, skilte eller plugin-beskeder, eller en bog over grænserne.");
-        CHECK_TEXT.put(CheckType.CRASHER_D, "Position eller rotation, der ikke er et tal eller ligger uden for verden.");
-        CHECK_TEXT.put(CheckType.BADPACKETS_H, "Slog, svingede, gravede eller klikkede med et vindue åbent (inventory-aura).");
-        CHECK_TEXT.put(CheckType.SPEED_C, "Bevægede sig med sprintfart, mens klienten sagde, den ikke sprintede (NoStop).");
-        CHECK_TEXT.put(CheckType.AUTOFISH_A, "Hev stangen ind højst et tick efter biddet, tre gange i træk.");
-        CHECK_TEXT.put(CheckType.AUTOFISH_B, "Hev stangen ind på et lydløst falsk bid, som kun den selv fik sendt (lokkemad),"
-                + " tre gange i træk. Slået fra som standard.");
-        CHECK_TEXT.put(CheckType.BADPACKETS_E, "Over 20 bevægelsespakker i træk uden position (Freecam).");
-        CHECK_TEXT.put(CheckType.BADPACKETS_B, "Lod en transaktion stå ubesvaret over et sekund, mens den blev ved med at ticke.");
+        CHECK_TEXT.put(CheckType.REACH_A, "The aim line's distance to the target is over reach.");
+        CHECK_TEXT.put(CheckType.REACH_B, "Even the target's closest point is over reach.");
+        CHECK_TEXT.put(CheckType.HITBOX_A, "The aim line does not hit the hitbox.");
+        CHECK_TEXT.put(CheckType.HITBOX_B, "The aim line only hits within reach if the hitbox is bigger.");
+        CHECK_TEXT.put(CheckType.HITBOX_C, "Repeated edge hits that only land with a slightly bigger hitbox.");
+        CHECK_TEXT.put(CheckType.KILLAURA_A, "Attack packets in an order vanilla never sends.");
+        CHECK_TEXT.put(CheckType.KILLAURA_B, "Two targets attacked in the same tick.");
+        CHECK_TEXT.put(CheckType.KILLAURA_D, "Combat rotation not made by a mouse.");
+        CHECK_TEXT.put(CheckType.KILLAURA_E, "Hit while the sword was blocking (AutoBlock) or in the same tick as a block.");
+        CHECK_TEXT.put(CheckType.KILLAURA_F, "Turned 15+ degrees in one tick exactly onto a player and stopped (aura snap).");
+        CHECK_TEXT.put(CheckType.WALL_A, "Attack through a solid wall.");
+        CHECK_TEXT.put(CheckType.WALL_B, "Attack through another player.");
+        CHECK_TEXT.put(CheckType.WALL_C, "Aimed through a solid wall, even though a small part of the target could be seen.");
+        CHECK_TEXT.put(CheckType.TIMER_A, "The client ticks faster than 20 per second.");
+        CHECK_TEXT.put(CheckType.TIMER_B, "The client ticks slower than 20 per second.");
+        CHECK_TEXT.put(CheckType.TIMER_C, "The client's ticks keep arriving earlier than schedule over many seconds,"
+                + " without the ping dropping (slow timer at 1-5%).");
+        CHECK_TEXT.put(CheckType.BACKTRACK_A, "Incoming packets held back during combat.");
+        CHECK_TEXT.put(CheckType.BACKTRACK_B, "Incoming packets held back a large part of the time, also out of combat.");
+        CHECK_TEXT.put(CheckType.BACKTRACK_C, "Incoming packets held back briefly from one hit to the next.");
+        CHECK_TEXT.put(CheckType.BACKTRACK_D, "Ping only rises while fighting, in two different fights.");
+        CHECK_TEXT.put(CheckType.BACKTRACK_E, "Hits only land where the opponent stood longer ago than the player's "
+                + "ping explains. The hit is rejected (no damage, no knockback). Log only.");
+        CHECK_TEXT.put(CheckType.FAKELAG_A, "Own packets held back during combat.");
+        CHECK_TEXT.put(CheckType.FAKELAG_B, "Own packets held back in short bursts for several seconds.");
+        CHECK_TEXT.put(CheckType.FAKELAG_C, "Keep-alive sent past own packets that were held back.");
+        CHECK_TEXT.put(CheckType.BLINK_A, "Own packets held back while the game kept running.");
+        CHECK_TEXT.put(CheckType.BLINK_B, "Ticks held back while the connection provably worked.");
+        CHECK_TEXT.put(CheckType.BLINK_C, "Ticks held back for exactly the same time again and again.");
+        CHECK_TEXT.put(CheckType.BLINK_D, "Ticks held back under a second, equally long many times in a row.");
+        CHECK_TEXT.put(CheckType.BLINK_E, "Ticks held back for 2 s or more while the client handled the server's"
+                + " packets on time (long blink, e.g. from spawn to a safe zone).");
+        CHECK_TEXT.put(CheckType.BLINK_F, "Ticks held back over half a second twice in 30 s at low ping,"
+                + " whatever the length and direction (repeated blink).");
+        CHECK_TEXT.put(CheckType.BLINK_G, "The server's packets held back after the client's machine received them,"
+                + " while the player keeps ticking (Blink In). Linux and direct connection only (not behind a proxy).");
+        CHECK_TEXT.put(CheckType.VELOCITY_A, "Took less vertical knockback than sent.");
+        CHECK_TEXT.put(CheckType.VELOCITY_B, "Took less horizontal knockback than sent.");
+        CHECK_TEXT.put(CheckType.VELOCITY_C, "Knockback stopped too early in the air.");
+        CHECK_TEXT.put(CheckType.VELOCITY_E, "Jumps exactly in the knockback tick again and again, but never too early "
+                + "(jump reset module, e.g. Drip Legit).");
+        CHECK_TEXT.put(CheckType.VELOCITY_D, "Took only part of the knockback, measured with the physics engine (also at walls and "
+                + "in water).");
+        CHECK_TEXT.put(CheckType.VELOCITY_F, "Takes slightly less knockback again and again and hides it in a key press "
+                + "no key gives (closet velocity, also in jump reset).");
+        CHECK_TEXT.put(CheckType.VELOCITY_G, "Hits exactly in the tick the knockback lands, far more often than the player's "
+                + "own click rate allows (the hit cuts 40 % of the knockback: attack-reduce velocity).");
+        CHECK_TEXT.put(CheckType.AUTOCLICKER_A, "Clicks faster than the allowed rate.");
+        CHECK_TEXT.put(CheckType.AUTOCLICKER_B, "Clicks spread by a program: long pauses never come in pairs.");
+        CHECK_TEXT.put(CheckType.AUTOCLICKER_C, "Clicks far faster than a human for half a second.");
+        CHECK_TEXT.put(CheckType.AUTOCLICKER_D, "Clicks in almost every tick: too even for a hand.");
+        CHECK_TEXT.put(CheckType.AUTOCLICKER_E, "Fast clicks without a single double click or long gap: no hand.");
+        CHECK_TEXT.put(CheckType.AUTOCLICKER_F, "Fast clicks too even over all the player's sessions (long-term profile).");
+        CHECK_TEXT.put(CheckType.INVENTORY_WALK_A, "Moved as if walking with an inventory open.");
+        CHECK_TEXT.put(CheckType.INVENTORY_WALK_B, "Turned the camera with an inventory open (the mouse does not steer the camera in a GUI).");
+        CHECK_TEXT.put(CheckType.KEEPSPRINT_A, "Kept its speed after a sprint hit.");
+        CHECK_TEXT.put(CheckType.KEEPSPRINT_B, "Lost more speed than vanilla after a sprint hit.");
+        CHECK_TEXT.put(CheckType.NOSLOW_A, "Not slowed down while using an item.");
+        CHECK_TEXT.put(CheckType.NOSLOW_B, "No 1.8.9 movement with the item use's x0.2 explains the tick (prediction; also at walls, ice, water and knockback).");
+        CHECK_TEXT.put(CheckType.KNOCKBACK_DELAY_A, "Held back its own knockback.");
+        CHECK_TEXT.put(CheckType.KNOCKBACK_DELAY_B, "Held back its knockback slightly, every time.");
+        CHECK_TEXT.put(CheckType.KNOCKBACK_DISPLACE_A, "Turned yaw away only for the hit.");
+        CHECK_TEXT.put(CheckType.KNOCKBACK_DISPLACE_B, "Kept yaw turned away until the hit.");
+        CHECK_TEXT.put(CheckType.KNOCKBACK_DISPLACE_C, "Yaw turned away for the hit at an angle no mouse made.");
+        CHECK_TEXT.put(CheckType.CRITICALS_A, "Position packet a 1.8.9 client does not send, at a hit.");
+        CHECK_TEXT.put(CheckType.CRITICALS_B, "Back at ground height in the air without landing, at a hit.");
+        CHECK_TEXT.put(CheckType.CRITICALS_C, "The client ticks slower on the way down after a jump during combat.");
+        CHECK_TEXT.put(CheckType.CRITICALS_D, "Hit sent while movement was held back in the air.");
+        CHECK_TEXT.put(CheckType.CRITICALS_E, "Critical hit after a mini hop no 1.8.9 key gives (MiniJump, LowHop, packet hop).");
+        CHECK_TEXT.put(CheckType.FASTBREAK_A, "Broke a block faster than hardness and tool allow.");
+        CHECK_TEXT.put(CheckType.FASTPLACE_A, "Clicked every tick many times in a row (held button: every 4th).");
+        CHECK_TEXT.put(CheckType.PHASE_A, "Went into a full block it was not in before (vanilla collision always stops).");
+        CHECK_TEXT.put(CheckType.PHASE_B, "Got through a full block in one tick, which no 1.8.9 movement can.");
+        CHECK_TEXT.put(CheckType.PREDICTION_A, "Stood somewhere no 1.8.9 input can lead to (deviation from the "
+                + "predicted position).");
+        CHECK_TEXT.put(CheckType.GROUNDSPOOF_A, "Said \"on ground\" mid-air where the position is exactly a fall "
+                + "(NoFall: avoids fall damage).");
+        CHECK_TEXT.put(CheckType.GROUNDSPOOF_B, "Said \"in the air\" where the position is exactly a landing on the ground "
+                + "(NoGround/Criticals: free critical hits).");
+        CHECK_TEXT.put(CheckType.SPRINT_A, "Sprinted sideways/backwards (no forward input explains the movement)"
+                + " or with 6 or less food.");
+        CHECK_TEXT.put(CheckType.SPRINT_B, "Kept sprinting right after hitting a wall, or started "
+                + "a sprint with Blindness.");
+        CHECK_TEXT.put(CheckType.JUMP_A, "Jumped in the first tick after landing more than 20 times in a row, within "
+                + "the jump delay (under a ceiling or in corners).");
+        CHECK_TEXT.put(CheckType.STEP_A, "Rose more than 0.6 block in one tick without leaving the ground.");
+        CHECK_TEXT.put(CheckType.STEP_B, "Sank faster than gravity in one tick without leaving the ground.");
+        CHECK_TEXT.put(CheckType.SCAFFOLD_A, "Clicked a block face the eyes were behind.");
+        CHECK_TEXT.put(CheckType.SCAFFOLD_B, "Clicked a point it was not looking at.");
+        CHECK_TEXT.put(CheckType.SCAFFOLD_C, "Clicked a block further away than 4.5 blocks.");
+        CHECK_TEXT.put(CheckType.SCAFFOLD_D, "Turned towards the block only for the click and straight back (silent rotations).");
+        CHECK_TEXT.put(CheckType.SCAFFOLD_E, "Hit the same point on every new block, even though the aim had to move (computed aim).");
+        CHECK_TEXT.put(CheckType.CLIENT_A, "The brand (MC|Brand) contains a banned client name.");
+        CHECK_TEXT.put(CheckType.CLIENT_B, "The Forge mod list has a banned mod.");
+        CHECK_TEXT.put(CheckType.CLIENT_C, "Registered or used a banned plugin channel.");
+        CHECK_TEXT.put(CheckType.AUTOBLOCK_A, "Sent a new block (C08) while the sword block from an earlier tick was still running, without releasing (vanilla never right-clicks during use). Packet/fake AutoBlock.");
+        CHECK_TEXT.put(CheckType.AUTOBLOCK_B, "Released (C07) and blocked (C08) in the same tick (vanilla only does one per tick). AutoBlock around the hit, NoSlow switch.");
+        CHECK_TEXT.put(CheckType.PACKETORDER_A, "Hit/right-clicked an entity and a block, or two different things, in the same tick (vanilla: one crosshair target per tick). Aura + Scaffold/Nuker, multi-aura.");
+        CHECK_TEXT.put(CheckType.PACKETORDER_B, "Dug (START/FINISH) without an arm swing in the same tick (vanilla always swings). Packet Nuker, FastBreak, GhostHand.");
+        CHECK_TEXT.put(CheckType.NUKER_A, "Dug two or more different blocks in one tick (vanilla: one).");
+        CHECK_TEXT.put(CheckType.CHESTSTEALER_A, "Clicked in a chest at most one tick after it opened, three times in a row.");
+        CHECK_TEXT.put(CheckType.CHESTSTEALER_B, "Shift-clicked four or more different slots in one tick.");
+        CHECK_TEXT.put(CheckType.AUTOPOT_A, "Switched slot or dropped an item in the same tick as a hit or an item use.");
+        CHECK_TEXT.put(CheckType.AUTOPOT_B, "The aim jumped away for an item use and exactly back, twice.");
+        CHECK_TEXT.put(CheckType.REFILL_A, "Clicked in its inventory without having opened it.");
+        CHECK_TEXT.put(CheckType.REFILL_B, "Clicked in the inventory at most one tick after it opened, three times in a row.");
+        CHECK_TEXT.put(CheckType.FASTEAT_A, "Ate with more ticks than real time allows (TimerA while eating).");
+        CHECK_TEXT.put(CheckType.FASTBOW_A, "Drew the bow with more ticks than real time allows (TimerA while drawing).");
+        CHECK_TEXT.put(CheckType.FASTBOW_B, "The aim jumped away when the bow was released and exactly back (silent bow aimbot), twice.");
+        CHECK_TEXT.put(CheckType.REGEN_A, "Got a heart back with ticks beyond real time over the last 80 ticks.");
+        CHECK_TEXT.put(CheckType.TICKBASE_A, "No ticks while frames provably ran (answers to transactions), then"
+                + " all ticks at once and a hit.");
+        CHECK_TEXT.put(CheckType.TOWER_A, "Placed blocks under itself, one layer higher each time, in fewer ticks than a jump takes.");
+        CHECK_TEXT.put(CheckType.CLIENT_D, "The brand does not match the client (fake, sent twice, missing).");
+        CHECK_TEXT.put(CheckType.CLIENT_E, "Joined with a version other than 1.8 (Via): only Reach/Hitbox judge it.");
+        CHECK_TEXT.put(CheckType.CLIENT_F, "The Forge version does not match the version it joined with (version switcher).");
+        CHECK_TEXT.put(CheckType.CLIENT_G, "The settings packet (C15) is not written by a 1.8.9 client or never came.");
+        CHECK_TEXT.put(CheckType.CLIENT_H, "The brand says Lunar, but Lunar's own channel never came (borrowed brand).");
+        CHECK_TEXT.put(CheckType.CLIENT_I, "Several client signs together: hidden or forged client (combined score).");
+        CHECK_TEXT.put(CheckType.INTERACT_A, "Used or dug a block through a wall of full blocks.");
+        CHECK_TEXT.put(CheckType.INTERACT_B, "Used or dug a block through another player.");
+        CHECK_TEXT.put(CheckType.INTERACT_C, "Dug a block further away than 4.5 blocks.");
+        CHECK_TEXT.put(CheckType.INTERACT_D, "Dug a block it was not looking at.");
+        CHECK_TEXT.put(CheckType.FASTPLACE_C, "Clicked at a fixed beat every 2nd or 3rd tick many times in a row (held button: every 4th).");
+        CHECK_TEXT.put(CheckType.FASTPLACE_B, "Clicked two different blocks in the same tick.");
+        CHECK_TEXT.put(CheckType.SPEED_A, "Moved further in a tick than the keys and speed allow.");
+        CHECK_TEXT.put(CheckType.SPEED_B, "The keys pushed in a direction no key combination gives.");
+        CHECK_TEXT.put(CheckType.FLY_A, "Moved up or down in the air against gravity.");
+        CHECK_TEXT.put(CheckType.FLY_B, "Reported being on the ground with nothing to stand on.");
+        CHECK_TEXT.put(CheckType.PINGSPOOF_A, "Answered a keep-alive after a transaction sent later.");
+        CHECK_TEXT.put(CheckType.PINGSPOOF_B, "Answered a keep-alive the server never sent.");
+        CHECK_TEXT.put(CheckType.PINGSPOOF_E, "The in-game ping is far above the ping from the server list right before join (constant FakeLag/Backtrack, also behind TCPShield).");
+        CHECK_TEXT.put(CheckType.COMBATSCORE_A, "At least two independent combat measurements (aim from AimI/AimF, even clicks from "
+                + "AutoClickerD, hits per click, hits in the knockback tick from VelocityG) sit close to the edge of legit within "
+                + "the same minute, without any of them failing alone. Alert only, no ban.");
+        CHECK_TEXT.put(CheckType.LAGSCORE_A, "At least two lag checks (Backtrack, FakeLag, Blink, PingSpoof) have failed close to "
+                + "their limit within the same minute. One check alone never counts. Alert only, no ban.");
+        CHECK_TEXT.put(CheckType.PINGSPOOF_G, "Transaction answers held back while keep-alives get through: the ping that lag checks and the hit window use is inflated (FakeLag/Backtrack that only delays C0F).");
+        CHECK_TEXT.put(CheckType.PINGSPOOF_F, "The in-game ping is far above the ping measured at login, before the client had a world (constant FakeLag/Backtrack, also on Direct Connect and behind TCPShield).");
+        CHECK_TEXT.put(CheckType.PINGSPOOF_D, "Transaction answers held back long after the client's machine had"
+                + " received them, again and again (FakeLag only in fights). Low ping only.");
+        CHECK_TEXT.put(CheckType.PINGSPOOF_C, "The game's ping far above the network's own ping (the proxy's TCP measurement): packets held back in the client (FakeLag/Backtrack). Requires AntiCheat189-Proxy.");
+        CHECK_TEXT.put(CheckType.BADPACKETS_A, "Skipped transactions or answered one that was never sent.");
+        CHECK_TEXT.put(CheckType.BADPACKETS_C, "Pitch over 90, hotbar slot outside 0-8 or a hit on itself.");
+        CHECK_TEXT.put(CheckType.BADPACKETS_D, "Sent the same rotation or the same hotbar slot again unchanged.");
+        CHECK_TEXT.put(CheckType.HITSELECT_A, "No click in the 9 ticks after 20 hits in a row (target within reach), next hit in tick 10-12 at least 18 times.");
+        CHECK_TEXT.put(CheckType.HITSELECT_B, "Stood by a player without clicking, got hit and clicked within 1 tick, 3 of 4 times (waits for the first hit).");
+        CHECK_TEXT.put(CheckType.BLOCKHIT_A, "Held packets back while blocking and getting hit, released and hit in the burst.");
+        CHECK_TEXT.put(CheckType.WTAP_B, "NoStop: sent START_SPRINTING again without STOP in between, so every hit gets sprint knockback. 1.8.9 always alternates between START and STOP.");
+        CHECK_TEXT.put(CheckType.WTAP_A, "Stopped sprinting at most one tick after the hit and started again the next tick, 6 of 10 times.");
+        CHECK_TEXT.put(CheckType.BADPACKETS_F, "Two sprint or two sneak packets in the same tick (NoStop).");
+        CHECK_TEXT.put(CheckType.BADPACKETS_G, "Kept sprinting while blocking with the sword (NoSlow).");
+        FAMILY_TEXT.put("Crasher", "Sends packets that only exist to lag or crash the server. The packet is dropped.");
+        CHECK_TEXT.put(CheckType.KILLAURA_H, "The keys turn against every single rotation, so the walking follows a hidden "
+                + "camera (silent aura with Movement fix).");
+        CHECK_TEXT.put(CheckType.KILLAURA_I, "Only clicks when the aim is on a player (triggerbot): no misses even when the target slides out, "
+                + "or only misses while the aim is on the target.");
+        CHECK_TEXT.put(CheckType.KILLAURA_M, "Hit three different players within half a second, each hit with its own swing "
+                + "(switch aura).");
+        CHECK_TEXT.put(CheckType.KILLAURA_J, "Right-click on a player with packets a vanilla click cannot send (aura AutoBlock "
+                + "with interact).");
+        CHECK_TEXT.put(CheckType.KILLAURA_K, "Hit a fake player that only it was shown behind its back in combat, without "
+                + "turning to it (360-degree aura). Off by default: sends a fake player to the client.");
+        CHECK_TEXT.put(CheckType.KILLAURA_L, "Hit a copy of a guard that only it was shown, hidden behind the real guard: a "
+                + "vanilla client always hits the guard in front (Prison aura with friends and lowest health). Off by default.");
+        CHECK_TEXT.put(CheckType.KILLAURA_G, "The aim jumped onto the target only for the hit and exactly back (silent aura).");
+        CHECK_TEXT.put(CheckType.AIM_A, "The aim turned with constant acceleration 4 ticks in a row (linear easing).");
+        CHECK_TEXT.put(CheckType.AIM_B, "Every turn was the same fraction of the previous one 4 ticks in a row (exponential easing).");
+        CHECK_TEXT.put(CheckType.AIM_C, "Yaw followed the target's angle within 0.05 degrees 4 ticks in a row.");
+        CHECK_TEXT.put(CheckType.AIM_D, "6 of the last 20 combat turns were exactly the same number.");
+        CHECK_TEXT.put(CheckType.AIM_E, "Pitch aimed at the same height on the target at changing distance, 3 times in 10 s.");
+        CHECK_TEXT.put(CheckType.AIM_F, "The aim slid onto the target and almost never went past it (at most 1 of 30); humans overshoot (AimAssist).");
+        CHECK_TEXT.put(CheckType.AIM_H, "5 turns in a row were the same share of the angle left to the target (smoothing), also against a moving target.");
+        CHECK_TEXT.put(CheckType.AIM_I, "Hit the same point on the target in 20 hits in a row while the target moved around the player.");
+        CHECK_TEXT.put(CheckType.AIM_J, "The aim followed the target's movements without human reaction time (0-1 tick instead of 2-6) over 20 seconds of combat (AimAssist).");
+        CHECK_TEXT.put(CheckType.KILLAURA_N, "Turned smoothly (fixed share of the angle) onto a new target and then switched to it (smooth switch aura).");
+        CHECK_TEXT.put(CheckType.AIM_G, "The mouse sensitivity in combat differed from out of combat (AimAssist with its own GCD).");
+        CHECK_TEXT.put(CheckType.BADPACKETS_I, "Released an item (C07) it was not using (fake unblock, NoSlow spam).");
+        CHECK_TEXT.put(CheckType.AUTORESPAWN_A, "Respawn under 20 ticks after death: the death screen's buttons only work after 20 ticks (AutoRespawn).");
+        CHECK_TEXT.put(CheckType.HORSEJUMP_A, "Horse jump with more power than the ticks the space bar was held (full jump on a tap).");
+        CHECK_TEXT.put(CheckType.BADPACKETS_J, "Answered a teleport with its own rotation instead of the server's (NoRotate).");
+        CHECK_TEXT.put(CheckType.BADPACKETS_Q, "Answered a decoy transaction that 1.8.9 never answers: the client makes its own answers (disabler, ping spoof, backtrack).");
+        CHECK_TEXT.put(CheckType.BADPACKETS_T, "Sent C07/C08/C0B with fields 1.8.9 always fills the same way (e.g. release at -1,-1,-1): the packet is hand-built (NoSlow, AutoBlock, AutoPot).");
+        CHECK_TEXT.put(CheckType.BADPACKETS_V, "Yaw jumped whole turns (e.g. 179 to -179) from a calm tick: rotation computed in ±180 and sent without adding it to the client's yaw (aura). 1.8.9 never wraps yaw.");
+        CHECK_TEXT.put(CheckType.BADPACKETS_U, "Hit a player the client had already removed from its world (aura with a stored target, backtrack).");
+        CHECK_TEXT.put(CheckType.BADPACKETS_S, "Click in a window with a click number the client's counter cannot give: the click is hand-built (InvManager, ChestStealer, AutoArmor).");
+        CHECK_TEXT.put(CheckType.BADPACKETS_R, "Sent riding packets (C0C, horse jump, horse inventory) without sitting on anything (disabler).");
+        CHECK_TEXT.put(CheckType.BADPACKETS_P, "Steered a horse/boat (C0C) with a value no keys can give (vehicle speed).");
+        CHECK_TEXT.put(CheckType.BADPACKETS_O, "Sent flying abilities (C13) although the server did not allow flight (Fly).");
+        CHECK_TEXT.put(CheckType.BADPACKETS_N, "Hit, swung or clicked while the player was dead (the death screen was open).");
+        CHECK_TEXT.put(CheckType.BADPACKETS_M, "Ignored a teleport from the server (AntiSetback/NoTeleport): never answered S08.");
+        CHECK_TEXT.put(CheckType.BADPACKETS_L, "Sent a position without having moved 0.03 block (NoFall, GroundSpoof, packet Criticals).");
+        CHECK_TEXT.put(CheckType.BADPACKETS_K, "Sent swing, click, slot switch or sprint after the tick's movement packet (post).");
+        CHECK_TEXT.put(CheckType.CRASHER_A, "More packets than a client can send (packet flood).");
+        CHECK_TEXT.put(CheckType.CRASHER_B, "Window click with a mode, button or slot 1.8.9 never sends.");
+        CHECK_TEXT.put(CheckType.CRASHER_C, "Spam with books, signs or plugin messages, or a book over the limits.");
+        CHECK_TEXT.put(CheckType.CRASHER_D, "Position or rotation that is not a number or lies outside the world.");
+        CHECK_TEXT.put(CheckType.BADPACKETS_H, "Hit, swung, dug or clicked with a window open (inventory aura).");
+        CHECK_TEXT.put(CheckType.SPEED_C, "Moved at sprint speed while the client said it was not sprinting (NoStop).");
+        CHECK_TEXT.put(CheckType.AUTOFISH_A, "Reeled the rod in at most one tick after the bite, three times in a row.");
+        CHECK_TEXT.put(CheckType.AUTOFISH_B, "Reeled the rod in on a silent fake bite that only it was sent (bait),"
+                + " three times in a row. Off by default.");
+        CHECK_TEXT.put(CheckType.BADPACKETS_E, "Over 20 movement packets in a row without a position (Freecam).");
+        CHECK_TEXT.put(CheckType.BADPACKETS_B, "Left a transaction unanswered for over a second while it kept ticking.");
     }
 
     private static String familyText(String family) {
@@ -1651,15 +1651,15 @@ public final class CheckMenu implements Listener {
     private static String shieldName(ShieldOption option) {
         switch (option) {
             case HEALTH:
-                return "Liv";
+                return "Health";
             case EFFECTS:
-                return "Effekter";
+                return "Effects";
             case EQUIPMENT:
-                return "Udstyr";
+                return "Equipment";
             case NAMES:
-                return "Navne";
+                return "Names";
             case SHOW_REAL_NAME_IN_TAB:
-                return "Rigtige navne i tab";
+                return "Real names in tab";
             default:
                 return option.key();
         }
@@ -1668,15 +1668,15 @@ public final class CheckMenu implements Listener {
     private static String shieldText(ShieldOption option) {
         switch (option) {
             case HEALTH:
-                return "Falsk liv og absorption for andre spillere.";
+                return "Fake health and absorption for other players.";
             case EFFECTS:
-                return "Skjul andre spilleres potion-effekter.";
+                return "Hide other players' potion effects.";
             case EQUIPMENT:
-                return "Fjern holdbarhed og enchants fra andres udstyr (glint bliver).";
+                return "Strip durability and enchants from others' equipment (the glint stays).";
             case NAMES:
-                return "Erstat andre spilleres navne med pseudonymer.";
+                return "Replace other players' names with pseudonyms.";
             case SHOW_REAL_NAME_IN_TAB:
-                return "Vis rigtige navne i tab-listen.";
+                return "Show real names in the tab list.";
             default:
                 return option.description() + ".";
         }
@@ -1690,8 +1690,8 @@ public final class CheckMenu implements Listener {
     }
 
     private String counts(CheckType type) {
-        return ChatColor.GOLD.toString() + checks.failedCount(type) + ChatColor.GRAY + " fejlet, " + ChatColor.RED
-                + checks.confirmedCount(type) + ChatColor.GRAY + " bekræftet";
+        return ChatColor.GOLD.toString() + checks.failedCount(type) + ChatColor.GRAY + " failed, " + ChatColor.RED
+                + checks.confirmedCount(type) + ChatColor.GRAY + " confirmed";
     }
 
     /** Columns for a family page: spaced by one up to four sub-checks, side by side above that. */
@@ -1751,7 +1751,7 @@ public final class CheckMenu implements Listener {
     }
 
     private static String banVl(int vl) {
-        return vl == 0 ? "aldrig" : String.valueOf(vl);
+        return vl == 0 ? "never" : String.valueOf(vl);
     }
 
     private static long nextCooldown(long current) {
@@ -1787,7 +1787,7 @@ public final class CheckMenu implements Listener {
     }
 
     private static ItemStack toggle(String what, boolean on, String id) {
-        return glow(button(Material.INK_SACK, on ? 10 : 8, what, null, "Klik for at slå " + (on ? "fra" : "til"),
+        return glow(button(Material.INK_SACK, on ? 10 : 8, what, null, "Click to turn " + (on ? "off" : "on"),
                 stat("Status", onOff(on)), ChatColor.DARK_GRAY + id), on);
     }
 
@@ -1854,7 +1854,7 @@ public final class CheckMenu implements Listener {
     }
 
     private static String onOff(boolean on) {
-        return on ? ChatColor.GREEN + "TIL" : ChatColor.RED + "FRA";
+        return on ? ChatColor.GREEN + "ON" : ChatColor.RED + "OFF";
     }
 
     private static String num(double v) {

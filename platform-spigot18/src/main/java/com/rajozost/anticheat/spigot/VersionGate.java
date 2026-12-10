@@ -16,7 +16,7 @@ import org.bukkit.plugin.Plugin;
  */
 final class VersionGate implements Listener {
 
-    static final String DEFAULT_MESSAGE = "&cDenne server kræver Minecraft 1.8.9.";
+    static final String DEFAULT_MESSAGE = "&cThis server requires Minecraft 1.8.9.";
 
     private final Plugin plugin;
     private final SessionRegistry sessions;

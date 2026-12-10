@@ -122,13 +122,13 @@ final class AuraBaitService implements Listener {
     String force(Player target, CommandSender staff) {
         Session session = sessions.get(target.getUniqueId());
         if (session == null || session.auraBaitChecks() == null || session.user() == null) {
-            return "kun native 1.8-klienter kan testes";
+            return "only native 1.8 clients can be tested";
         }
         if (target.isDead() || target.isInsideVehicle() || target.isSleeping()
                 || target.getGameMode() == org.bukkit.GameMode.SPECTATOR) {
-            return "spilleren er død, rider, sover eller er i spectator; prøv igen";
+            return "the player is dead, riding, sleeping or in spectator; try again";
         }
-        return show(target.getUniqueId(), staff) ? null : "lokkemaddet kunne ikke vises med denne PacketEvents";
+        return show(target.getUniqueId(), staff) ? null : "the bait could not be shown with this PacketEvents";
     }
 
     private void onMain(Runnable task) {
@@ -183,8 +183,8 @@ final class AuraBaitService implements Listener {
             return false;
         }
         java.util.function.Consumer<String> report = staff == null ? null : r -> onMain(() -> staff.sendMessage(
-                ChatColor.GRAY + "[AC] KillAura-lokkemad på " + targetName + ": "
-                        + (r.startsWith("RAMT") ? ChatColor.RED + r : r)));
+                ChatColor.GRAY + "[AC] KillAura bait on " + targetName + ": "
+                        + (r.startsWith("HIT") ? ChatColor.RED + r : r)));
         ChannelHelper.runInEventLoop(user.getChannel(), () -> {
             user.sendPacketSilently(new WrapperPlayServerPlayerInfo(WrapperPlayServerPlayerInfo.Action.ADD_PLAYER,
                     entry));

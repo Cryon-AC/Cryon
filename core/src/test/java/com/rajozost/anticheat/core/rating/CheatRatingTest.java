@@ -68,7 +68,7 @@ class CheatRatingTest {
         int p = r.record(CheckType.TIMER_A, false,
                 CheckProfile.flagTrust(CheckType.TIMER_A, Severity.BORDER, false, 1.0D), 0, HALF_LIFE);
         assertTrue(p < 5, "rating " + p);
-        assertEquals("ren", CheatRating.verdict(p));
+        assertEquals("clean", CheatRating.verdict(p));
     }
 
     @Test

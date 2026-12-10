@@ -18,17 +18,17 @@ public final class HistoryText {
     static List<String> lookup(PlayerHistory h, int entries, boolean online) {
         List<String> out = new ArrayList<>();
         out.add(ChatColor.DARK_GRAY + "[" + ChatColor.RED + "AC" + ChatColor.DARK_GRAY + "] " + ChatColor.GRAY
-                + "Historik for " + ChatColor.WHITE + h.name() + (online ? ChatColor.GREEN + " (online)"
+                + "History for " + ChatColor.WHITE + h.name() + (online ? ChatColor.GREEN + " (online)"
                 : ChatColor.GRAY + " (offline)") + ChatColor.DARK_GRAY + " " + h.player);
-        out.add(ChatColor.GRAY + " Første flag " + ChatColor.WHITE + date(h.firstMillis()) + ChatColor.GRAY
-                + ", seneste " + ChatColor.WHITE + date(h.lastMillis()) + ChatColor.GRAY + " (" + ago(h.lastMillis())
+        out.add(ChatColor.GRAY + " First flag " + ChatColor.WHITE + date(h.firstMillis()) + ChatColor.GRAY
+                + ", latest " + ChatColor.WHITE + date(h.lastMillis()) + ChatColor.GRAY + " (" + ago(h.lastMillis())
                 + ")");
-        out.add(ChatColor.GRAY + " I alt " + ChatColor.WHITE + h.failed() + ChatColor.GRAY + " fejlede, "
-                + ChatColor.RED + h.confirmed() + ChatColor.GRAY + " bekræftede"
+        out.add(ChatColor.GRAY + " Total " + ChatColor.WHITE + h.failed() + ChatColor.GRAY + " failed, "
+                + ChatColor.RED + h.confirmed() + ChatColor.GRAY + " confirmed"
                 + (h.bans() > 0 ? ", " + ChatColor.DARK_RED + h.bans() + " ban" + ChatColor.GRAY : ""));
         if (h.peakRating() > 0) {
-            out.add(ChatColor.GRAY + " Snyd-vurdering ved sidste flag " + CheckService.ratingColor(h.lastRating())
-                    + h.lastRating() + "%" + ChatColor.GRAY + ", højeste " + CheckService.ratingColor(h.peakRating())
+            out.add(ChatColor.GRAY + " Cheat rating at last flag " + CheckService.ratingColor(h.lastRating())
+                    + h.lastRating() + "%" + ChatColor.GRAY + ", peak " + CheckService.ratingColor(h.peakRating())
                     + h.peakRating() + "%" + ChatColor.GRAY + " (" + date(h.peakRatingMillis()) + ")");
         }
         out.add(ChatColor.GRAY + " Checks:");
@@ -37,7 +37,7 @@ public final class HistoryText {
         }
         List<PlayerHistory.Entry> recent = h.recent();
         int n = Math.min(entries, recent.size());
-        out.add(ChatColor.GRAY + " Seneste " + n + " af " + recent.size() + " gemte:");
+        out.add(ChatColor.GRAY + " Latest " + n + " of " + recent.size() + " saved:");
         for (int i = 0; i < n; i++) {
             out.add("  " + entry(recent.get(i)));
         }
@@ -46,8 +46,8 @@ public final class HistoryText {
 
     public static String stat(String check, PlayerHistory.CheckStat s) {
         return (s.confirmed > 0 ? ChatColor.RED : ChatColor.GOLD) + check + ChatColor.GRAY + " " + s.failed
-                + " fejlede / " + s.confirmed + " bekræftede, højeste x" + s.maxCount + ", maks "
-                + String.format("+%.3f", s.maxMagnitude) + ", sidst " + date(s.lastMillis);
+                + " failed / " + s.confirmed + " confirmed, peak x" + s.maxCount + ", max "
+                + String.format("+%.3f", s.maxMagnitude) + ", last " + date(s.lastMillis);
     }
 
     public static String entry(PlayerHistory.Entry e) {
@@ -68,11 +68,11 @@ public final class HistoryText {
     public static String ago(long millis) {
         long minutes = Math.max(0L, (System.currentTimeMillis() - millis) / 60000L);
         if (minutes < 60) {
-            return "for " + minutes + " min siden";
+            return minutes + " min ago";
         }
         if (minutes < 48 * 60) {
-            return "for " + minutes / 60 + " t siden";
+            return minutes / 60 + " h ago";
         }
-        return "for " + minutes / (24 * 60) + " dage siden";
+        return minutes / (24 * 60) + " days ago";
     }
 }

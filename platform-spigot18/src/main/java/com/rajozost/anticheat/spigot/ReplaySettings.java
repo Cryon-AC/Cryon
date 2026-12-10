@@ -16,7 +16,7 @@ final class ReplaySettings {
     final int afterSeconds;
     /** No new replay for the same player this long after one was saved. */
     final int cooldownSeconds;
-    /** Oldest replays beyond this many are deleted ({@code replays/gemt/} is never touched). */
+    /** Oldest replays beyond this many are deleted ({@code replays/kept/} is never touched). */
     final int maxFiles;
     final int maxAgeDays;
     /** Memory bound of one player's rolling buffer. */

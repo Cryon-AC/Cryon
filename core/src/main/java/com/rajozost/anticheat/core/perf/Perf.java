@@ -20,9 +20,9 @@ public final class Perf {
     /** Where time is spent. */
     public enum Section {
         /** Client packets, on the connections' network threads (Netty). */
-        INBOUND("pakker ind (netværkstråde)"),
+        INBOUND("packets in (network threads)"),
         /** Server packets, on the connections' network threads. */
-        OUTBOUND("pakker ud (netværkstråde)"),
+        OUTBOUND("packets out (network threads)"),
         /** The main-thread work per server tick (prediction, walls, motion checks, setbacks). */
         MAIN("main thread pr. server-tick");
 

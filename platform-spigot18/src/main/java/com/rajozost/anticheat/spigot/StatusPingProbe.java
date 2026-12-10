@@ -368,16 +368,16 @@ final class StatusPingProbe implements PacketListener, Listener {
     /** {@code /ac net}: whether this server measures the server-list ping, and the addresses remembered as shared. */
     String describe() {
         if (bungee) {
-            return "bag BungeeCord/Velocity: proxyen svarer på serverlisten, ikke målt";
+            return "behind BungeeCord/Velocity: the proxy answers the server list, not measured";
         }
         PeerGuard g = guard;
         if (g == null) {
-            return "ikke startet";
+            return "not started";
         }
         if (g.testLocal()) {
-            return "måles (local-network-test: true, kun til testserver)";
+            return "measured (local-network-test: true, test server only)";
         }
-        return g.confirmed() ? "måles (direkte forbindelser er bevist)"
-                : "venter på bevis (to spillere online fra hver sin IP)";
+        return g.confirmed() ? "measured (direct connections are proven)"
+                : "waiting for proof (two players online from different IPs)";
     }
 }

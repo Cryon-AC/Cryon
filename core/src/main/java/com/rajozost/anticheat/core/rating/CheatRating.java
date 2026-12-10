@@ -213,7 +213,7 @@ public final class CheatRating {
 
     /** Danish word for a rating in percent. */
     public static String verdict(int percent) {
-        return percent >= 95 ? "næsten sikker snyd" : percent >= 80 ? "sandsynlig snyd"
-                : percent >= 50 ? "mistænkelig" : percent >= 20 ? "lidt mistænkelig" : "ren";
+        return percent >= 95 ? "almost certain cheat" : percent >= 80 ? "likely cheat"
+                : percent >= 50 ? "suspicious" : percent >= 20 ? "slightly suspicious" : "clean";
     }
 }

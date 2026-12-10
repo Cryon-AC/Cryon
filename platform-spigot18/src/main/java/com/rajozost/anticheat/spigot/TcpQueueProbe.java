@@ -85,23 +85,23 @@ final class TcpQueueProbe {
 
     void start() {
         if ("off".equalsIgnoreCase(plugin.getConfig().getString("kernel-tcp", "auto").trim())) {
-            serverMode = "slået fra (kernel-tcp: off i config.yml)";
+            serverMode = "disabled (kernel-tcp: off in config.yml)";
             plugin.getLogger().info("BlinkG/PingSpoofC/PingSpoofD: kernel-tcp is off in config.yml, not judged");
             return;
         }
         if (!new File(TABLES[0]).canRead()) {
-            serverMode = "ingen " + TABLES[0] + " (ikke Linux)";
+            serverMode = "no " + TABLES[0] + " (not Linux)";
             plugin.getLogger().info("BlinkG: no " + TABLES[0] + " (not Linux), Blink In is not judged");
             return;
         }
         if (bungee) {
             String secret = plugin.getConfig().getString("blinkg-proxy.secret", "");
             if (ProbeProtocol.validSecret(secret)) {
-                serverMode = "bag BungeeCord/Velocity: AntiCheat189-Proxy måler";
+                serverMode = "behind BungeeCord/Velocity: AntiCheat189-Proxy measures";
                 proxy = new ProxyQueueProbe(plugin, sessions, checks, secret.trim());
                 proxy.start();
             } else {
-                serverMode = "bag BungeeCord/Velocity uden blinkg-proxy.secret: ikke målt";
+                serverMode = "behind BungeeCord/Velocity without blinkg-proxy.secret: not measured";
                 plugin.getLogger().info("BlinkG: bungeecord is on in spigot.yml and blinkg-proxy.secret is not set:"
                         + " Blink In is not judged. Install AntiCheat189-Proxy on the proxy and copy its secret here.");
             }
@@ -162,7 +162,7 @@ final class TcpQueueProbe {
             return mode;
         }
         String path = session.netPath();
-        return path == null ? "ikke vurderet endnu (sker hvert 5. sekund)" : path;
+        return path == null ? "not assessed yet (happens every 5 seconds)" : path;
     }
 
     /** {@code /ac net}: the server-wide mode, or null when players are classified one by one. */
@@ -271,7 +271,7 @@ final class TcpQueueProbe {
             String[] keys = null;
             String path;
             if (raw == null || raw.getAddress() == null) {
-                path = "ukendt socket-adresse: ikke målt";
+                path = "unknown socket address: not measured";
             } else {
                 Player player = Bukkit.getPlayer(session.context().uuid());
                 InetSocketAddress game = player == null ? null : player.getAddress();
@@ -280,12 +280,12 @@ final class TcpQueueProbe {
                 }
                 PeerGuard.Verdict verdict = guard.judge(raw.getAddress(), session.context().uuid(), now);
                 if (game == null || !raw.getAddress().equals(game.getAddress())) {
-                    path = "IP-forwarding (TCPShield/HAProxy foran): ikke målt";
+                    path = "IP forwarding (TCPShield/HAProxy in front): not measured";
                 } else if (verdict != PeerGuard.Verdict.OWN) {
-                    path = verdict.danish + ": ikke målt";
+                    path = verdict.text + ": not measured";
                 } else {
                     keys = keys(raw);
-                    path = PeerGuard.Verdict.OWN.danish + ": kernen måles fra " + TABLES[0];
+                    path = PeerGuard.Verdict.OWN.text + ": the kernel is measured from " + TABLES[0];
                 }
             }
             session.setTcpKeys(keys);

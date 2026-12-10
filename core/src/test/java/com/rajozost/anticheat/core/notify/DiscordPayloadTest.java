@@ -27,7 +27,7 @@ class DiscordPayloadTest {
         }
         String json = DiscordPayload.alerts("AC", lines, 5);
         assertTrue(json.length() < 2100, "length " + json.length());
-        assertTrue(json.contains("flere alerts udeladt"));
+        assertTrue(json.contains("more alerts left out"));
     }
 
     @Test

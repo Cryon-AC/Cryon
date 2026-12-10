@@ -94,7 +94,7 @@ public final class AuraBaitChecks implements PlayerContext.TickListener {
      */
     public void baitShown(PlayerContext player, long nanos, int entityId, double x, double y, double z,
                           Consumer<String> report) {
-        tell("erstattet af et nyt lokkemad, før det blev ramt");
+        tell("replaced by a new bait before it was hit");
         this.report = report;
         if (baits > 0 && !judgedThisBait) {
             // The previous bait was never hit: the buffer loses decay.
@@ -164,7 +164,7 @@ public final class AuraBaitChecks implements PlayerContext.TickListener {
     /** A forced bait for {@code entityId} that is still not hit: tell who forced it. */
     public void expireForced(int entityId) {
         if (entityId == baitId && !judgedThisBait) {
-            tell("IKKE ramt (lokkemaddet stod 3 ticks bag ryggen)");
+            tell("NOT hit (the bait stood 3 ticks behind the player's back)");
         }
     }
 
@@ -185,15 +185,15 @@ public final class AuraBaitChecks implements PlayerContext.TickListener {
         judgedThisBait = true;
         if (report != null) {
             if (unknownView || Double.isNaN(lastAngle)) {
-                tell("RAMT, men sigtet var ukendt (ikke dømt)");
+                tell("HIT, but the aim was unknown (not judged)");
             } else if (minBefore >= HIDDEN_ANGLE && lastAngle >= LAST_ANGLE) {
-                tell(String.format("RAMT bagfra: %.0f grader fra sigtet i tikket før slaget, aldrig i syne", lastAngle));
+                tell(String.format("HIT from behind: %.0f degrees off the aim in the tick before the hit, never in view", lastAngle));
             } else if (minBefore >= HIDDEN_ANGLE && lastAngle < HIDDEN_ANGLE) {
-                tell(String.format("RAMT med snap: %.0f grader væk før, %.0f på den, slag i næste tick", minBefore,
+                tell(String.format("HIT with a snap: %.0f degrees away before, %.0f on it, hit in the next tick", minBefore,
                         lastAngle));
             } else {
-                tell(String.format("RAMT, men ikke dømt: mindste vinkel før %.0f grader, sidste %.0f (den kan have"
-                        + " været i syne)", minBefore, lastAngle));
+                tell(String.format("HIT, but not judged: smallest angle before %.0f degrees, last %.0f (it may have"
+                        + " been in view)", minBefore, lastAngle));
             }
         }
         CheckSettings s = config.get().get(CheckType.KILLAURA_K);

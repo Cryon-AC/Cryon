@@ -281,9 +281,9 @@ public final class AltService {
         }
         Map<UUID, Integer> done = reported.computeIfAbsent(r.id, k -> new HashMap<>());
         if (store.ipBanned(r) && done.put(r.id, 2) == null) {
-            String text = r.name + " spiller fra en IP-bannet adresse";
-            main(() -> alert(text, r.name + " " + r.id + " ALT ip-banned-address", r.name + ": IP-bannet adresse",
-                    "Konto", r.name, "Spor", "samme IP som et IP-ban"));
+            String text = r.name + " plays from an IP-banned address";
+            main(() -> alert(text, r.name + " " + r.id + " ALT ip-banned-address", r.name + ": IP-banned address",
+                    "Account", r.name, "Trace", "same IP as an IP ban"));
         }
         for (AltStore.Match m : store.matches(r, true, false, alertScore, 3)) {
             int band = m.score >= strongScore ? 2 : 1;
@@ -293,14 +293,14 @@ public final class AltService {
             }
             done.put(m.other.id, band);
             String traits = AltMatcher.reasons(m.mask, r);
-            String level = band == 2 ? "meget sandsynlig" : "mulig";
-            String chat = ChatColor.WHITE + r.name + ChatColor.GOLD + " er " + level + " alt af bannet "
-                    + ChatColor.WHITE + m.other.name + ChatColor.GRAY + " (" + m.score + " point: " + traits + "; "
-                    + m.other.name + " bannet " + date(m.other.bannedMillis) + " for " + m.other.banReason + ")";
+            String level = band == 2 ? "very likely" : "possible";
+            String chat = ChatColor.WHITE + r.name + ChatColor.GOLD + " is a " + level + " alt of banned "
+                    + ChatColor.WHITE + m.other.name + ChatColor.GRAY + " (" + m.score + " points: " + traits + "; "
+                    + m.other.name + " banned " + date(m.other.bannedMillis) + " for " + m.other.banReason + ")";
             String log = r.name + " " + r.id + " ALT of=" + m.other.name + " " + m.other.id + " score=" + m.score
                     + " traits=" + traits;
-            main(() -> alert(chat, log, r.name + " er " + level + " alt af " + m.other.name, "Point",
-                    String.valueOf(m.score), "Fælles", traits, "Bannet konto", m.other.name + " ("
+            main(() -> alert(chat, log, r.name + " is a " + level + " alt of " + m.other.name, "Points",
+                    String.valueOf(m.score), "Shared", traits, "Banned account", m.other.name + " ("
                             + m.other.banReason + ")"));
         }
     }
@@ -333,9 +333,9 @@ public final class AltService {
                 }
             }
             String text = list.toString();
-            main(() -> alert(ChatColor.WHITE + r.name + ChatColor.GOLD + " bannet; mulige alts: " + ChatColor.GRAY
-                            + text, r.name + " " + id + " ALT-SCAN " + text, r.name + " bannet: mulige alts",
-                    "Konti", text));
+            main(() -> alert(ChatColor.WHITE + r.name + ChatColor.GOLD + " banned; possible alts: " + ChatColor.GRAY
+                            + text, r.name + " " + id + " ALT-SCAN " + text, r.name + " banned: possible alts",
+                    "Accounts", text));
         });
     }
 
@@ -411,28 +411,28 @@ public final class AltService {
             AltRecord r = store.find(nameOrUuid);
             List<String> lines = new ArrayList<>();
             if (r == null) {
-                lines.add(ChatColor.GRAY + "Ingen alt-data om " + nameOrUuid + " (set de seneste "
-                        + TimeUnit.MILLISECONDS.toDays(retentionMillis) + " dage?).");
+                lines.add(ChatColor.GRAY + "No alt data on " + nameOrUuid + " (seen in the last "
+                        + TimeUnit.MILLISECONDS.toDays(retentionMillis) + " days?).");
             } else {
-                lines.add(ChatColor.GOLD + "Alts for " + ChatColor.WHITE + r.name + ChatColor.GRAY + " (sidst set "
-                        + date(r.lastMillis) + describe(r) + (r.banned() ? ChatColor.RED + ", bannet: "
+                lines.add(ChatColor.GOLD + "Alts for " + ChatColor.WHITE + r.name + ChatColor.GRAY + " (last seen "
+                        + date(r.lastMillis) + describe(r) + (r.banned() ? ChatColor.RED + ", banned: "
                         + r.banReason : "") + ChatColor.GRAY + ")");
                 if (store.ipBanned(r)) {
-                    lines.add(ChatColor.RED + " Spiller fra en IP-bannet adresse.");
+                    lines.add(ChatColor.RED + " Plays from an IP-banned address.");
                 }
                 List<AltStore.Match> list = store.matches(r, false, false, min, LOOKUP_LIMIT);
                 if (list.isEmpty()) {
-                    lines.add(ChatColor.GRAY + " Ingen konti med " + min + "+ point.");
+                    lines.add(ChatColor.GRAY + " No accounts with " + min + "+ points.");
                 }
                 for (AltStore.Match m : list) {
                     ChatColor c = m.score >= strongScore ? ChatColor.RED : m.score >= alertScore ? ChatColor.GOLD
                             : ChatColor.GRAY;
                     lines.add(c + " " + m.score + " " + ChatColor.WHITE + m.other.name + (m.other.banned()
-                            ? ChatColor.RED + " [bannet]" : "") + ChatColor.GRAY + " " + AltMatcher.reasons(m.mask, r)
-                            + ", sidst " + date(m.other.lastMillis));
+                            ? ChatColor.RED + " [banned]" : "") + ChatColor.GRAY + " " + AltMatcher.reasons(m.mask, r)
+                            + ", last " + date(m.other.lastMillis));
                 }
-                lines.add(ChatColor.DARK_GRAY + " Alarm fra " + alertScore + " point, sikker fra " + strongScore
-                        + ". Kun et spor: bekræft selv før et ban.");
+                lines.add(ChatColor.DARK_GRAY + " Alert from " + alertScore + " points, certain from " + strongScore
+                        + ". Only a trace: confirm yourself before a ban.");
             }
             main(() -> {
                 for (String l : lines) {
@@ -458,7 +458,7 @@ public final class AltService {
 
     /** Accounts and banned accounts known; main thread (a racy read of two sizes). */
     String status() {
-        return enabled ? store.size() + " konti, " + store.bannedCount() + " bannede" : "fra";
+        return enabled ? store.size() + " accounts, " + store.bannedCount() + " banned" : "off";
     }
 
     // ---- plumbing --------------------------------------------------------------------------------------------------
@@ -466,7 +466,7 @@ public final class AltService {
     private void alert(String chat, String log, String title, String... fields) {
         checks.altAlert(ChatColor.DARK_GRAY + "[" + ChatColor.RED + "AC" + ChatColor.DARK_GRAY + "] " + chat, log);
         if (discord) {
-            checks.discord().embed(title, "Kun et spor, ikke et bevis.", DiscordPayload.ORANGE, fields);
+            checks.discord().embed(title, "Only a trace, not proof.", DiscordPayload.ORANGE, fields);
         }
     }
 

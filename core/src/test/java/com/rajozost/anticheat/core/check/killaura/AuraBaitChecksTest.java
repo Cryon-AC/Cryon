@@ -206,8 +206,8 @@ class AuraBaitChecksTest {
         off.baitRemoved(t);
         off.expireForced(BAIT + 1);
         assertEquals(2, results.size(), results.toString());
-        assertTrue(results.get(0).startsWith("RAMT bagfra"), results.get(0));
-        assertTrue(results.get(1).startsWith("IKKE"), results.get(1));
+        assertTrue(results.get(0).startsWith("HIT from behind"), results.get(0));
+        assertTrue(results.get(1).startsWith("NOT"), results.get(1));
         assertEquals(0, off.failures());
         assertTrue(raised.isEmpty());
     }

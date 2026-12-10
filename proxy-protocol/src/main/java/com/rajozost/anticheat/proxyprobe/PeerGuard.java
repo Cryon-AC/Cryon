@@ -46,15 +46,15 @@ public final class PeerGuard {
 
     /** Why a peer is or is not judged. */
     public enum Verdict {
-        OWN("direkte"),
-        RESERVED("privat/lokal adresse (proxy foran)"),
-        SHARED("delt IP (flere konti: proxy foran eller husstand)"),
-        UNCONFIRMED("venter på bevis for direkte forbindelser (to spillere fra hver sin IP online samtidig)");
+        OWN("direct"),
+        RESERVED("private/local address (proxy in front)"),
+        SHARED("shared IP (several accounts: proxy in front or household)"),
+        UNCONFIRMED("waiting for proof of direct connections (two players from different IPs online at once)");
 
-        public final String danish;
+        public final String text;
 
-        Verdict(String danish) {
-            this.danish = danish;
+        Verdict(String text) {
+            this.text = text;
         }
     }
 

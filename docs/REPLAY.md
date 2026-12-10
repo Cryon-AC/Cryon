@@ -8,7 +8,7 @@ den kan afspilles i corpus og sendes til Claude ligesom `/ac trace`.
 - Mappe: `plugins/AntiCheat189/replays/<nr>_<spiller>-<tidspunkt>-<checks>.actrace`, fx
   `0012_alfa-20261117-201500-ReachA+HitboxA.actrace`.
 - Staff med `anticheat.alerts` får en chatbesked, når en replay er gemt.
-- `/ac replays [spiller]`: de 10 nyeste. `/ac replays gem <nr>`: flytter den til `replays/gemt/`, som aldrig ryddes.
+- `/ac replays [spiller]`: de 10 nyeste. `/ac replays gem <nr>`: flytter den til `replays/kept/`, som aldrig ryddes.
 - Til/fra: `/ac` → Indstillinger → *Auto-replay ved flag*, eller `replay.enabled` i `config.yml`.
 
 ## Testtilstand (`/ac test`)

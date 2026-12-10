@@ -76,17 +76,17 @@ final class MarginService {
     /** The limits follow the live config (a reload changes them). */
     private void defineAll() {
         CheckConfig c = checks.config();
-        board.define("reach.ray", "ReachA", "blokke", 3.0D);
-        board.define("reach.point", "HitboxA", "blokke", 3.0D);
-        board.define("prediction.offset", "PredictionA", "blokke", Double.NaN);
-        board.define("fly.miss", "FlyA", "blokke", c.get(CheckType.FLY_A).margin);
+        board.define("reach.ray", "ReachA", "blocks", 3.0D);
+        board.define("reach.point", "HitboxA", "blocks", 3.0D);
+        board.define("prediction.offset", "PredictionA", "blocks", Double.NaN);
+        board.define("fly.miss", "FlyA", "blocks", c.get(CheckType.FLY_A).margin);
         board.define("knockback.hold", "KnockbackDelayA", "ms",
                 KnockbackDelayChecks.ONSET_MS + c.get(CheckType.KNOCKBACK_DELAY_A).margin);
         board.define("cps.5s", "AutoClickerA", "cps", c.get(CheckType.AUTOCLICKER_A).margin);
-        board.define("cps.1s", "AutoClickerA", "klik", Double.NaN);
+        board.define("cps.1s", "AutoClickerA", "clicks", Double.NaN);
         board.define("ping.excess", "PingSpoofC", "ms", c.get(CheckType.PINGSPOOF_C).margin);
         board.define("ping.hold", "PingSpoofD", "ms", c.get(CheckType.PINGSPOOF_D).margin);
-        board.define("movefix.window", "KillAuraH", "af 16", MoveFixTracker.NEED);
+        board.define("movefix.window", "KillAuraH", "of 16", MoveFixTracker.NEED);
     }
 
     private void tick() {

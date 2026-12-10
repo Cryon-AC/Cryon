@@ -38,7 +38,7 @@ public final class DiscordPayload {
         }
         content.append("```");
         if (left > 0) {
-            content.append(left).append(" flere alerts udeladt (se violations.log)");
+            content.append(left).append(" more alerts left out (see violations.log)");
         }
         return message(username, content.toString(), null);
     }

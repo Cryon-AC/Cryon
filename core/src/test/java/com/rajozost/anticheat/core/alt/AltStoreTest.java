@@ -59,7 +59,7 @@ class AltStoreTest {
         assertTrue((mask & AltMatcher.IP) != 0);
         assertTrue((mask & AltMatcher.SENSITIVITY) != 0);
         assertTrue(AltMatcher.score(c) >= 85, "score " + AltMatcher.score(c));
-        assertTrue(AltMatcher.reasons(mask, alt).contains("samme IP"));
+        assertTrue(AltMatcher.reasons(mask, alt).contains("same IP"));
     }
 
     @Test

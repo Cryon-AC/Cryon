@@ -122,16 +122,16 @@ final class VelocityProbe implements Listener {
      */
     String force(Player player, CommandSender staff) {
         if (!checks.config().get(CheckType.VELOCITY_A).enabled) {
-            return "VelocityA er slået fra, så proben kan ikke dømmes";
+            return "VelocityA is disabled, so the probe cannot be judged";
         }
         Session session = sessions.get(player.getUniqueId());
         VelocityChecks velocity = session == null ? null : session.velocityChecks();
         if (velocity == null) {
-            return "kun native 1.8-klienter kan testes";
+            return "only native 1.8 clients can be tested";
         }
         if (!probeable(player, System.currentTimeMillis())) {
-            return "spilleren skal stå på jorden i fri luft (ingen væske, stige, loft), ikke sneake/flyve/ride og"
-                    + " ikke have været i kamp de sidste " + CALM_MS / 1000 + " s; prøv igen";
+            return "the player must stand on the ground in open air (no liquid, ladder or ceiling), not sneak/fly/ride and"
+                    + " not have been in combat for the last " + CALM_MS / 1000 + " s; try again";
         }
         long failuresBefore = velocity.failures(CheckType.VELOCITY_A);
         long judgedBefore = velocity.judged();
@@ -142,10 +142,10 @@ final class VelocityProbe implements Listener {
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             long failed = velocity.failures(CheckType.VELOCITY_A) - failuresBefore;
             long judged = velocity.judged() - judgedBefore;
-            String result = failed > 0 ? ChatColor.RED + "FEJLET: VelocityA (klienten tog ikke hoppet, anti-knockback)"
-                    : judged > 0 ? "bestået (klienten tog hoppet)"
-                    : "ikke dømt (fx lag eller blok i vejen); prøv igen";
-            staff.sendMessage(ChatColor.GRAY + "[AC] Velocity-probe på " + name + ": " + result);
+            String result = failed > 0 ? ChatColor.RED + "FAILED: VelocityA (the client did not take the jump, anti-knockback)"
+                    : judged > 0 ? "passed (the client took the jump)"
+                    : "not judged (e.g. lag or a block in the way); try again";
+            staff.sendMessage(ChatColor.GRAY + "[AC] Velocity probe on " + name + ": " + result);
         }, 40L);
         return null;
     }

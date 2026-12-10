@@ -88,7 +88,7 @@ class BanWaveTest {
         w.configure(600, 0, 0, T0, 0.0D);
         w.configure(60, 0, 0, T0, 0.0D);
         assertTrue(w.nextWave() <= T0 + 60 * MIN);
-        assertEquals("1 t 5 min", BanWave.duration(65 * MIN));
-        assertEquals("nu", BanWave.duration(-5));
+        assertEquals("1 h 5 min", BanWave.duration(65 * MIN));
+        assertEquals("now", BanWave.duration(-5));
     }
 }

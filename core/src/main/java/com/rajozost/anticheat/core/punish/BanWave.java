@@ -236,13 +236,13 @@ public final class BanWave {
     public static String duration(long millis) {
         long minutes = Math.max(0L, TimeUnit.MILLISECONDS.toMinutes(millis + 59_999L));
         if (millis <= 0L) {
-            return "nu";
+            return "now";
         }
         if (minutes < 60L) {
             return minutes + " min";
         }
         long h = minutes / 60L;
         long m = minutes % 60L;
-        return h + " t" + (m == 0L ? "" : String.format(Locale.ROOT, " %d min", m));
+        return h + " h" + (m == 0L ? "" : String.format(Locale.ROOT, " %d min", m));
     }
 }

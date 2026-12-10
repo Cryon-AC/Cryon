@@ -17,7 +17,7 @@
 #     punishment.simple.count-flags) before the player is banned; 0 = never. E.g. ReachA ban-vl 10 = ban at 10 Reach.
 #   - `ban-weight` (auto-ban mode advanced): points a confirmed violation of this check adds to the player's score
 #     (an unconfirmed flag adds ban-weight * punishment.advanced.flag-factor); 0 = never counts.
-# Preset: `/ac preset ClaudeConfig` (or the nether star under "Alle detections" in /ac menu) writes the strictest
+# Preset: `/ac preset ClaudeConfig` (or the nether star under "All detections" in /ac menu) writes the strictest
 # settings the trace corpus allows into this file; see docs/checks/claudeconfig.md.
 
 checks:
@@ -2048,7 +2048,7 @@ client:
 client-version:
   # Kick every client that is not 1.8.x (anticheat.bypass excepted). Turn on if the server is meant for 1.8.9 only.
   kick: false
-  kick-message: "&cDenne server kræver Minecraft 1.8.9."
+  kick-message: "&cThis server requires Minecraft 1.8.9."
 
 alerts:
   # Minimum time between two chat alerts for the same player and check; 0 = every failed attack is shown.
@@ -2057,7 +2057,7 @@ alerts:
 
 # Cheat rating (snyd-vurdering): how sure the anti-cheat is that a player cheats, 0-100 %, for staff only. Shown in
 # every alert, in /ac info and /ac lookup, and written to violations.log and the history. Never used for punishment.
-# Each flag counts by how reliable its check is, how far beyond the limit it went (grænse/lav/middel/høj) and, for
+# Each flag counts by how reliable its check is, how far beyond the limit it went (border/low/medium/high) and, for
 # checks that lag alone can trip (Blink, FakeLag, Velocity, KnockbackDelay, ...), how stable the connection is.
 rating:
   # The rating's evidence halves this often without new flags.
@@ -2134,7 +2134,7 @@ velocity-probe:
 # Auto-replay: every player's packets are kept in a small rolling buffer; a confirmed violation from a player whose
 # cheat rating is at least min-rating saves before-seconds (up to 1.5 times as much) before and after-seconds after it
 # as a normal trace in plugins/AntiCheat189/replays/ (<nr>_<player>-<time>-<checks>.actrace). List them with
-# /ac replays [player]; /ac replays gem <nr> moves one to replays/gemt/, which is never cleaned up. Blocks around the
+# /ac replays [player]; /ac replays gem <nr> moves one to replays/kept/, which is never cleaned up. Blocks around the
 # player are included while the player has flagged in the last 30 s (max 16 players at once).
 replay:
   enabled: true

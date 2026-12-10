@@ -36,7 +36,9 @@ import java.util.concurrent.TimeUnit;
  */
 final class ReplayService {
 
-    static final String SAVED = "gemt";
+    static final String SAVED = "kept";
+    /** The folder kept replays had before the English rename; moved to {@link #SAVED} once. */
+    private static final String OLD_SAVED = "gemt";
     /** Test mode replays (every flag, see {@link ReplaySettings#testMode}). */
     static final String TEST = "test";
     /** Blocks are sampled for a player this long after any flag (most confirmed flags follow unconfirmed ones). */
@@ -63,6 +65,10 @@ final class ReplayService {
         this.sessions = sessions;
         this.checks = checks;
         this.dir = dir;
+        File old = new File(dir, OLD_SAVED);
+        if (old.isDirectory() && !new File(dir, SAVED).exists() && !old.renameTo(new File(dir, SAVED))) {
+            plugin.getLogger().warning("Could not rename replays/" + OLD_SAVED + " to replays/" + SAVED);
+        }
         // One thread, a short queue: a burst of replays beyond it is dropped rather than held in memory.
         this.writer = new ThreadPoolExecutor(1, 1, 30L, TimeUnit.SECONDS, new ArrayBlockingQueue<>(16), r -> {
             Thread t = new Thread(r, "AntiCheat189-replays");
@@ -264,9 +270,9 @@ final class ReplayService {
         }
         prune();
         String line = ChatColor.DARK_GRAY + "[" + ChatColor.RED + "AC" + ChatColor.DARK_GRAY + "] " + ChatColor.GRAY
-                + (test ? ChatColor.AQUA + "Test-replay #" : "Replay #") + number + ChatColor.GRAY + " gemt: "
+                + (test ? ChatColor.AQUA + "Test replay #" : "Replay #") + number + ChatColor.GRAY + " saved: "
                 + ChatColor.WHITE + player + ChatColor.GRAY + " (" + c.label + ", "
-                + Math.round(c.beforeNanos / 1e9) + " s før + " + Math.round(c.afterNanos / 1e9) + " s efter, "
+                + Math.round(c.beforeNanos / 1e9) + " s before + " + Math.round(c.afterNanos / 1e9) + " s after, "
                 + (c.trace.length + 1023) / 1024 + " KB) " + ChatColor.DARK_GRAY + (test ? "/ac test" : "/ac replays");
         plugin.getLogger().info("Auto-replay saved: " + file.getName());
         if (plugin.isEnabled()) {
@@ -365,7 +371,7 @@ final class ReplayService {
         return out;
     }
 
-    /** Moves replay {@code number} (also a test replay) to {@code replays/gemt/}, where retention never deletes it. */
+    /** Moves replay {@code number} (also a test replay) to {@code replays/kept/}, where retention never deletes it. */
     File keep(int number) throws IOException {
         File[] files = dir.listFiles((x, n) -> n.endsWith(".actrace") && number(n) == number);
         if (files == null || files.length == 0) {

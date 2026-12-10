@@ -292,8 +292,8 @@ final class GuardCloneService implements Listener {
             return;
         }
         String g = org.bukkit.ChatColor.GRAY.toString();
-        checks.broadcast(g + "[AC] KillAuraL: vagten " + guard.getName() + " døde"
-                + (killer != null && killer != guard ? " (dræbt af " + killer.getName() + ")" : "") + ". Konklusion:");
+        checks.broadcast(g + "[AC] KillAuraL: guard " + guard.getName() + " died"
+                + (killer != null && killer != guard ? " (killed by " + killer.getName() + ")" : "") + ". Conclusion:");
         for (Map.Entry<UUID, Fight> e : all.entrySet()) {
             Player a = Bukkit.getPlayer(e.getKey());
             String name = a != null ? a.getName() : e.getKey().toString().substring(0, 8);
@@ -306,27 +306,27 @@ final class GuardCloneService implements Listener {
         if (f.clones == 0) {
             ConfigurationSection cfg = section();
             boolean early = "early".equalsIgnoreCase(cfg.getString("spawn-mode", "low-health"));
-            String why = !enabled() ? "KillAuraL er slået fra"
-                    : attacker != null && isGuard(attacker) ? "angriberen er selv vagt"
+            String why = !enabled() ? "KillAuraL is disabled"
+                    : attacker != null && isGuard(attacker) ? "the attacker is a guard"
                     : waitingFor(attacker) && !early && clones.size() < Math.max(0, cfg.getInt("max-clones", 16))
-                    ? "vagten døde i ét slag fra over low-health"
-                    : waitingFor(attacker) ? "alle klon-pladser var optaget" : "klonen kunne ikke placeres";
-            return "ikke testet, ingen klon vist (" + why + ").";
+                    ? "the guard died in one hit from above low-health"
+                    : waitingFor(attacker) ? "all clone slots were taken" : "the clone could not be placed";
+            return "not tested, no clone shown (" + why + ").";
         }
-        String seen = String.format(Locale.ROOT, "klon vist %d gang%s, slået %d gange, %d bevist gennem vagten%s",
-                f.clones, f.clones == 1 ? "" : "e", f.hits, f.proven, f.switchTicks < 0 ? ""
-                        : ", skiftede til klonen " + f.switchTicks + " ticks efter den fik lavest liv");
+        String seen = String.format(Locale.ROOT, "clone shown %d time%s, hit %d times, %d proven through the guard%s",
+                f.clones, f.clones == 1 ? "" : "s", f.hits, f.proven, f.switchTicks < 0 ? ""
+                        : ", switched to the clone " + f.switchTicks + " ticks after it got the lowest health");
         if (f.flags > 0) {
-            return seen + ". KILLAURA BEKRÆFTET (KillAuraL flaggede " + f.flags + " gang"
-                    + (f.flags == 1 ? "" : "e") + ").";
+            return seen + ". KILLAURA CONFIRMED (KillAuraL flagged " + f.flags + " time"
+                    + (f.flags == 1 ? "" : "s") + ").";
         }
         if (f.proven > 0) {
-            return seen + ". Mistænkelig, men for få skjulte slag til et flag.";
+            return seen + ". Suspicious, but too few hidden hits for a flag.";
         }
         if (f.hits > 0) {
-            return seen + ". Ingen snyd set (klonen kun ramt, hvor en legit spiller også kunne).";
+            return seen + ". No cheat seen (the clone was only hit where a legit player could too).";
         }
-        return seen + ". Ingen snyd set (cheatet valgte ikke klonen).";
+        return seen + ". No cheat seen (the cheat did not pick the clone).";
     }
 
     private boolean waitingFor(Player attacker) {
@@ -494,7 +494,7 @@ final class GuardCloneService implements Listener {
         Player g = Bukkit.getPlayer(c.guard);
         Player a = Bukkit.getPlayer(c.attacker);
         checks.broadcast(org.bukkit.ChatColor.GRAY + "[AC] KillAuraL: " + String.format(Locale.ROOT, format,
-                g != null ? g.getName() : "vagten", a != null ? a.getName() : "angriberen"));
+                g != null ? g.getName() : "the guard", a != null ? a.getName() : "the attacker"));
     }
 
     /** The guard's real health at or below {@code low-health} (0: always) lowers the clone below the guard. */
@@ -782,14 +782,14 @@ final class GuardCloneService implements Listener {
     String test(Player target, CommandSender staff, int seconds) {
         Session session = sessions.get(target.getUniqueId());
         if (session == null || session.user() == null || session.guardCloneChecks() == null) {
-            return "kun native 1.8-klienter kan testes";
+            return "only native 1.8 clients can be tested";
         }
         if (target.isDead() || target.isInsideVehicle() || target.isSleeping()
                 || target.getGameMode() == org.bukkit.GameMode.SPECTATOR) {
-            return "spilleren er død, rider, sover eller er i spectator; prøv igen";
+            return "the player is dead, riding, sleeping or in spectator; try again";
         }
         if (clones.containsKey(target.getUniqueId()) || session.guardClone() != null) {
-            return "spilleren har allerede en klon (kamp eller test i gang); prøv igen om lidt";
+            return "the player already has a clone (fight or test running); try again in a moment";
         }
         ConfigurationSection cfg = section();
         ThreadLocalRandom r = ThreadLocalRandom.current();
@@ -813,7 +813,7 @@ final class GuardCloneService implements Listener {
         int clonePing = r.nextInt(25, 90);
         WrapperPlayServerPlayerInfo.PlayerData cloneEntry = AuraBaitService.entry(cloneProfile, clonePing);
         if (guardEntry == null || cloneEntry == null) {
-            return "kan ikke lave tab-linjer med denne PacketEvents";
+            return "cannot make tab-list lines with this PacketEvents";
         }
         Clone c = new Clone(this, session, target.getUniqueId(), guardProfile.getUUID(), guardId, nextEntityId(),
                 cloneProfile.getUUID(), cloneName, Identity.FAKE, cloneEntry);
@@ -1057,8 +1057,8 @@ final class GuardCloneService implements Listener {
                 sendHealth();
             }
             if (testGuardId < 0) {
-                onMain(() -> service.notice(this, "vagtklon vist bag %s for %s (" + name + ", "
-                        + String.format(Locale.ROOT, "%.1f", health) + " liv)"));
+                onMain(() -> service.notice(this, "guard clone shown behind %s for %s (" + name + ", "
+                        + String.format(Locale.ROOT, "%.1f", health) + " health)"));
             }
         }
 
@@ -1092,10 +1092,10 @@ final class GuardCloneService implements Listener {
                 switchTicks = ticks;
             }
             if (testGuardId < 0 && (n == 1 || ticks >= 0)) {
-                String what = hidden ? "gennem vagten (skjult, KillAuraL dømmer slaget)"
-                        : "ikke bevist skjult (kan være legit, slaget gik videre til vagten)";
-                String when = ticks >= 0 ? ", " + ticks + " ticks efter at klonen fik lavere liv end vagten" : "";
-                onMain(() -> service.notice(this, "%2$s slog klonen af %1$s " + what + when));
+                String what = hidden ? "through the guard (hidden, KillAuraL judges the hit)"
+                        : "not proven hidden (may be legit, the hit went on to the guard)";
+                String when = ticks >= 0 ? ", " + ticks + " ticks after the clone got lower health than the guard" : "";
+                onMain(() -> service.notice(this, "%2$s hit the clone of %1$s " + what + when));
             }
         }
 
@@ -1173,30 +1173,30 @@ final class GuardCloneService implements Listener {
             long hits = checks.hits() - testStartHits;
             long proven = checks.provenHidden() - testStartProven;
             StringBuilder b = new StringBuilder();
-            b.append("[AC] Lasthit-test på ").append(target).append(" (").append(seconds).append(" s)\n");
+            b.append("[AC] Lasthit test on ").append(target).append(" (").append(seconds).append(" s)\n");
             if (spawnedAt == 0L) {
-                b.append(" Konklusion: testen kørte ikke, klonen kunne ikke placeres. Stil dig lidt længere"
-                        + " fra attrappen og prøv igen.");
+                b.append(" Conclusion: the test did not run, the clone could not be placed. Stand a bit further"
+                        + " from the dummy and try again.");
                 return b.toString();
             }
-            b.append(String.format(" Attrap (%s, 20 liv): %d slag\n", guardName, testGuardHits));
-            b.append(String.format(" Klon bag attrappen (%s, %.1f liv): %d slag, %d bevist gennem attrappen\n",
+            b.append(String.format(" Dummy (%s, 20 health): %d hits\n", guardName, testGuardHits));
+            b.append(String.format(" Clone behind the dummy (%s, %.1f health): %d hits, %d proven through the dummy\n",
                     name, cloneHealth, hits, proven));
-            b.append(String.format(" Klonen: ping %d, skin og rustning som attrappen, navneskilt %s\n", clonePing,
-                    team != null ? "skjult" : "synligt"));
-            b.append(" Konklusion: ");
+            b.append(String.format(" Clone: ping %d, skin and armour like the dummy, name tag %s\n", clonePing,
+                    team != null ? "hidden" : "visible"));
+            b.append(" Conclusion: ");
             if (hits > 0 && proven > 0) {
-                b.append("VIRKER. Cheatet valgte klonen og slog gennem attrappen. Antibot er omgået, og"
-                        + " KillAuraL ville flagge.");
+                b.append("WORKS. The cheat picked the clone and hit through the dummy. Antibot is bypassed, and"
+                        + " KillAuraL would flag.");
             } else if (hits > 0) {
-                b.append("DELVIST. Cheatet valgte klonen (antibot omgået), men slagene kunne ikke bevises skjult."
-                        + " Stå stille foran attrappen og prøv igen.");
+                b.append("PARTIAL. The cheat picked the clone (antibot bypassed), but the hits could not be proven hidden."
+                        + " Stand still in front of the dummy and try again.");
             } else if (testGuardHits > 0) {
-                b.append("IKKE FANGET. Cheatet slog kun attrappen. Sæt auraens sortering til liv (health), eller"
-                        + " dens antibot filtrerede klonen.");
+                b.append("NOT CAUGHT. The cheat only hit the dummy. Set the aura's sorting to health, or"
+                        + " its antibot filtered the clone.");
             } else {
-                b.append("INGEN SLAG. Cheatet slog hverken attrappen eller klonen. Tjek range, friends/teams og"
-                        + " antibot-indstillingerne.");
+                b.append("NO HITS. The cheat hit neither the dummy nor the clone. Check range, friends/teams and"
+                        + " antibot settings.");
             }
             return b.toString();
         }

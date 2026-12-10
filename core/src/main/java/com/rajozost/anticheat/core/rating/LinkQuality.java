@@ -11,9 +11,9 @@ import com.rajozost.anticheat.core.latency.LatencyTracker;
 public final class LinkQuality {
 
     public enum State {
-        STABLE("stabil"),
-        UNSTABLE("ustabil"),
-        LAGGING("lagger nu");
+        STABLE("stable"),
+        UNSTABLE("unstable"),
+        LAGGING("lagging now");
 
         public final String label;
 

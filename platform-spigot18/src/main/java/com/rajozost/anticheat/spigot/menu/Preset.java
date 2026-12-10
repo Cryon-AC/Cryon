@@ -15,7 +15,7 @@ enum Preset {
     STRICT("Strict", 2.1D, 0.4D),
     DEFAULT("Normal", 2.5D, 1.0D),
     RELAXED("Mild", 4.0D, 2.0D),
-    LENIENT("Lempelig", 6.0D, 4.0D);
+    LENIENT("Lenient", 6.0D, 4.0D);
 
     final String label;
     final double threshold;

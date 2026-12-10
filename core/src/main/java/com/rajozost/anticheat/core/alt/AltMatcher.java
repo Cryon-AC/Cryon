@@ -162,38 +162,38 @@ public final class AltMatcher {
         return false;
     }
 
-    /** The shared traits in Danish for staff, e.g. {@code samme IP, sensitivity 87%, sprog da_dk}; {@code a}'s values. */
+    /** The shared traits for staff, e.g. {@code same IP, sensitivity 87%, language da_dk}; {@code a}'s values. */
     public static String reasons(int mask, AltRecord a) {
         StringBuilder b = new StringBuilder();
         if ((mask & IP) != 0) {
-            add(b, "samme IP");
+            add(b, "same IP");
         }
         if ((mask & SUBNET) != 0) {
-            add(b, "samme net");
+            add(b, "same subnet");
         }
         if ((mask & SENSITIVITY) != 0) {
             add(b, String.format(Locale.ROOT, "sensitivity %.0f%%", AltRecord.sensitivityPercent(a.step)));
         }
         if ((mask & BRAND) != 0) {
-            add(b, "klient " + a.brand);
+            add(b, "client " + a.brand);
         }
         if ((mask & MODS) != 0) {
-            add(b, "samme mods");
+            add(b, "same mods");
         }
         if ((mask & PROTOCOL) != 0) {
-            add(b, "protokol " + a.protocol);
+            add(b, "protocol " + a.protocol);
         }
         if ((mask & LOCALE) != 0) {
-            add(b, "sprog " + a.locale);
+            add(b, "language " + a.locale);
         }
         if ((mask & VIEW) != 0) {
             add(b, "view " + a.viewDistance);
         }
         if ((mask & SKIN) != 0) {
-            add(b, "skin-dele");
+            add(b, "skin parts");
         }
         if ((mask & CHAT) != 0) {
-            add(b, "chat-indstillinger");
+            add(b, "chat settings");
         }
         if ((mask & PING) != 0) {
             add(b, "ping ~" + a.pingMillis + "ms");

@@ -8,10 +8,10 @@ import com.rajozost.anticheat.core.check.CheckType;
  * the limit is {@link #BORDER} (possibly measurement error), one at or beyond that magnitude is {@link #HIGH}.
  */
 public enum Severity {
-    BORDER("grænse", 0.4D),
-    LOW("lav", 0.75D),
-    MEDIUM("middel", 0.9D),
-    HIGH("høj", 1.0D);
+    BORDER("border", 0.4D),
+    LOW("low", 0.75D),
+    MEDIUM("medium", 0.9D),
+    HIGH("high", 1.0D);
 
     /** Danish label. */
     public final String label;

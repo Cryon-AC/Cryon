@@ -254,6 +254,8 @@ public final class CheckService implements ViolationSink {
     /** Set in config.yml once guard-clone.max-clones 5 (the first default) has become 16. */
     static final String CLONE_CAP_MIGRATION = "migrations.guard-clone-max-clones";
 
+    private static final String KICK_MESSAGE_PATH = "client-version.kick-message";
+
     private static final Object[][] RETIRED_DEFAULTS = {
             // Reach/Hitbox 2026-12-04: exact model, two failed hits confirm, a failure is remembered ~100 hits.
             {CheckType.REACH_A, "threshold", 2.5D},
@@ -373,6 +375,12 @@ public final class CheckService implements ViolationSink {
                 migrated = true;
                 plugin.getLogger().info("config.yml: " + path + " was the old default " + retired[2] + ", now " + now);
             }
+        }
+        // The kick message was Danish until the English release; the old default becomes the new one.
+        if ("&cDenne server kr\u00e6ver Minecraft 1.8.9.".equals(file.getString(KICK_MESSAGE_PATH))) {
+            file.set(KICK_MESSAGE_PATH, VersionGate.DEFAULT_MESSAGE);
+            migrated = true;
+            plugin.getLogger().info("config.yml: " + KICK_MESSAGE_PATH + " was the old Danish default, now English");
         }
         // PredictionA's setback was off until legit traces with blocks had measured the check; once, it goes on.
         if (!file.getBoolean(PREDICTION_SETBACK_MIGRATION)) {
@@ -638,8 +646,8 @@ public final class CheckService implements ViolationSink {
         if (session.cpsMessageDue(now, CPS_MESSAGE_NANOS)) {
             UUID id = context.uuid();
             String message = ChatColor.DARK_GRAY + "[" + ChatColor.RED + "AC" + ChatColor.DARK_GRAY + "] "
-                    + ChatColor.RED + "Dine hits tæller ikke over " + limit + " CPS" + ChatColor.GRAY
-                    + " - klik under " + limit + " CPS.";
+                    + ChatColor.RED + "Your hits do not count above " + limit + " CPS" + ChatColor.GRAY
+                    + " - click below " + limit + " CPS.";
             Bukkit.getScheduler().runTask(plugin, () -> {
                 Player p = Bukkit.getPlayer(id);
                 if (p != null) {
@@ -1407,8 +1415,8 @@ public final class CheckService implements ViolationSink {
         int percent = rating.record(v.check, v.confirmed, trust / 100.0D, now, ratingHalfLifeNanos);
         int risen = rating.risenTier(percent);
         String note = severity.label + (timer ? String.format(Locale.ROOT, " %.2fx", speed) : "")
-                + (link == null ? "" : ", net " + link.label) + ", flag " + trust + "% sikkert"
-                + (test ? " (test-check)" : "") + ", spiller " + percent + "%";
+                + (link == null ? "" : ", net " + link.label) + ", flag " + trust + "% certain"
+                + (test ? " (test check)" : "") + ", player " + percent + "%";
         writeLog(v, note);
         history.record(v, note, percent);
         ReplayService r = replays;
@@ -1432,7 +1440,7 @@ public final class CheckService implements ViolationSink {
         if (risen > 0 && ratingAlerts) {
             String reasons = rating.breakdown(now, ratingHalfLifeNanos);
             String text = ChatColor.DARK_GRAY + "[" + ChatColor.RED + "AC" + ChatColor.DARK_GRAY + "] "
-                    + ChatColor.WHITE + v.playerName + ChatColor.GRAY + " vurderes nu " + ratingColor(percent)
+                    + ChatColor.WHITE + v.playerName + ChatColor.GRAY + " is now rated " + ratingColor(percent)
                     + percent + "% " + ChatColor.GRAY + "(" + CheatRating.verdict(percent) + "): " + reasons
                     + (link == null || link == LinkQuality.State.STABLE ? "" : ChatColor.YELLOW + " | net "
                     + link.label);
@@ -1461,7 +1469,7 @@ public final class CheckService implements ViolationSink {
             m.append(String.format(Locale.ROOT, " %.2fx", speed));
         }
         if (severity == Severity.BORDER) {
-            m.append(" (mulig målefejl)");
+            m.append(" (possible measurement error)");
         }
         m.append(ChatColor.DARK_GRAY).append(" (").append(ChatColor.GRAY).append(v.detail).append(ChatColor.DARK_GRAY)
                 .append(") ").append(ChatColor.GRAY).append("ping ")
@@ -1471,7 +1479,7 @@ public final class CheckService implements ViolationSink {
         }
         long normal = session == null || !LAG_FAMILIES.contains(v.check.family()) ? -1L : session.normalPingMillis();
         if (normal >= 0) {
-            m.append(" (normalt ").append(normal).append("ms)");
+            m.append(" (normally ").append(normal).append("ms)");
         }
         if (link != null && link != LinkQuality.State.STABLE) {
             m.append(link == LinkQuality.State.LAGGING ? ChatColor.RED : ChatColor.YELLOW).append(' ')
@@ -1483,7 +1491,7 @@ public final class CheckService implements ViolationSink {
         }
         // How likely this flag is real, then the player's combined rating.
         m.append(ChatColor.DARK_GRAY).append(" | ").append(ratingColor(trust)).append("flag ").append(trust)
-                .append("% sikkert").append(ChatColor.DARK_GRAY).append(", spiller ").append(ratingColor(percent))
+                .append("% certain").append(ChatColor.DARK_GRAY).append(", player ").append(ratingColor(percent))
                 .append(percent).append('%');
         String text = m.toString();
         broadcast(text);
@@ -1630,11 +1638,11 @@ public final class CheckService implements ViolationSink {
         writeLine(System.currentTimeMillis(), null, entry.name + " " + entry.player + " " + entry.trigger
                 + " BAN-WAVE-QUEUED " + entry.summary + " by=" + entry.by + " last=" + entry.last);
         staff(ChatColor.DARK_GRAY + "[" + ChatColor.RED + "AC" + ChatColor.DARK_GRAY + "] " + ChatColor.WHITE
-                + entry.name + ChatColor.GOLD + (again ? " stadig i ban-wave" : " sat i ban-wave") + ChatColor.GRAY
-                + " (" + entry.summary + "), næste wave om " + when + ChatColor.DARK_GRAY + " (" + entry.last + ")");
+                + entry.name + ChatColor.GOLD + (again ? " still in ban wave" : " added to ban wave") + ChatColor.GRAY
+                + " (" + entry.summary + "), next wave in " + when + ChatColor.DARK_GRAY + " (" + entry.last + ")");
         if (!again) {
-            discord.embed(entry.name + " sat i ban-wave", "Bannes ved næste wave (om ca. " + when + ").",
-                    DiscordPayload.ORANGE, "Grund", entry.summary, "Sidste flag", entry.last, "Af", entry.by);
+            discord.embed(entry.name + " added to ban wave", "Banned at the next wave (in about " + when + ").",
+                    DiscordPayload.ORANGE, "Reason", entry.summary, "Last flag", entry.last, "By", entry.by);
         }
         return true;
     }
@@ -1683,13 +1691,13 @@ public final class CheckService implements ViolationSink {
             Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command);
         }
         staff(message);
-        discord.embed(entry.name + " bannet (" + (minutes > 0 ? banLengthText(minutes) : "permanent") + ")", null,
-                DiscordPayload.RED, "Grund", entry.summary, "Sidste flag", entry.last, "Ban nr.",
-                String.valueOf(priorBans + 1), "Af", entry.by);
+        discord.embed(entry.name + " banned (" + (minutes > 0 ? banLengthText(minutes) : "permanent") + ")", null,
+                DiscordPayload.RED, "Reason", entry.summary, "Last flag", entry.last, "Ban no.",
+                String.valueOf(priorBans + 1), "By", entry.by);
     }
 
     private static String banLengthText(long minutes) {
-        return minutes % 1440L == 0L ? (minutes / 1440L) + " d" : minutes % 60L == 0L ? (minutes / 60L) + " t"
+        return minutes % 1440L == 0L ? (minutes / 1440L) + " d" : minutes % 60L == 0L ? (minutes / 60L) + " h"
                 : minutes + " min";
     }
 
@@ -1760,9 +1768,9 @@ public final class CheckService implements ViolationSink {
             return;
         }
         staff(ChatColor.DARK_GRAY + "[" + ChatColor.RED + "AC" + ChatColor.DARK_GRAY + "] " + ChatColor.RED
-                + "Ban-wave: " + ChatColor.WHITE + names.size() + ChatColor.GRAY + " spiller(e) bannet: "
+                + "Ban wave: " + ChatColor.WHITE + names.size() + ChatColor.GRAY + " player(s) banned: "
                 + ChatColor.WHITE + String.join(", ", names));
-        discord.embed("Ban-wave: " + names.size() + " spiller(e) bannet", String.join(", ", names),
+        discord.embed("Ban wave: " + names.size() + " player(s) banned", String.join(", ", names),
                 DiscordPayload.RED);
     }
 
