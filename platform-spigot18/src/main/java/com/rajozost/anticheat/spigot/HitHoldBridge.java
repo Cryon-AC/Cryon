@@ -52,7 +52,7 @@ final class HitHoldBridge implements PacketListener {
 
     private void handle(PacketReceiveEvent event, Session session, HitHold hold, long serial) {
         Object channel = event.getUser().getChannel();
-        HitValidator validator = session.hitValidator();
+        HitValidator validator = session.check(HitValidator.class);
         if (!checks.validateHits() || validator == null || !session.nativeClient()) {
             if (hold.holding()) {
                 hold.release(channel, null, false);

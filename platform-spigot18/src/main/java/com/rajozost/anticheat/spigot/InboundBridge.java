@@ -84,7 +84,7 @@ final class InboundBridge implements PacketListener {
     /** One settings packet ({@code C15}): the raw skin-part byte goes to ClientG, the seven 1.8.9 parts to alts. */
     private static void settings(Session session, String locale, int viewDistance, int chat, int skin) {
         session.setClientSettings(locale, viewDistance, chat, skin & 0x7F);
-        ClientChecks client = session.clientChecks();
+        ClientChecks client = session.check(ClientChecks.class);
         if (client != null) {
             client.onSettings(session.context(), locale, viewDistance, skin & 0xFF);
         }
@@ -186,13 +186,14 @@ final class InboundBridge implements PacketListener {
         }
         if (!pending.isEmpty()) {
             List<Object[]> early = pending.remove(event.getUser());
-            if (early != null && session.clientChecks() != null) {
+            if (early != null && session.check(ClientChecks.class) != null) {
                 synchronized (early) {
                     for (Object[] m : early) {
                         if (m.length == 4) {
                             settings(session, (String) m[0], (Integer) m[1], (Integer) m[2], (Integer) m[3]);
                         } else {
-                            session.clientChecks().onPluginMessage(session.context(), (String) m[0], (byte[]) m[1]);
+                            session.check(ClientChecks.class).onPluginMessage(session.context(), (String) m[0],
+                                    (byte[]) m[1]);
                         }
                     }
                 }
@@ -200,7 +201,7 @@ final class InboundBridge implements PacketListener {
         }
         long now = System.nanoTime();
         ConnectionEvents sink = session.sink();
-        CrasherChecks crasher = session.crasherChecks();
+        CrasherChecks crasher = session.check(CrasherChecks.class);
         if (crasher != null && crasher.onPacket(session.context(), now)) {
             // CrasherA: beyond any burst a client can send. Neither the checks nor (with mitigation) the server see it.
             if (checks.punishments().mitigate(CheckType.CRASHER_A)) {
@@ -229,11 +230,11 @@ final class InboundBridge implements PacketListener {
             }
             sink.clientFlying(now, hasPos, hasPos ? loc.getX() : 0, hasPos ? loc.getY() : 0, hasPos ? loc.getZ() : 0,
                     hasLook, hasLook ? loc.getYaw() : 0F, hasLook ? loc.getPitch() : 0F, flying.isOnGround());
-            ClientChecks client = session.clientChecks();
+            ClientChecks client = session.check(ClientChecks.class);
             if (client != null && client.takeForgeProbe()) {
                 ForgeProbe.send(event.getUser());
             }
-            TimerChecks timer = session.timerChecks();
+            TimerChecks timer = session.check(TimerChecks.class);
             if (timer != null && timer.takeExcessTick() && checks.timerDrop()) {
                 // A tick beyond real time (TimerA): the server never runs it, so timer gives no extra movement, eating,
                 // regeneration or bow ticks. Judged and recorded above like any other.
@@ -242,7 +243,7 @@ final class InboundBridge implements PacketListener {
             }
         } else if (type == PacketType.Play.Client.INTERACT_ENTITY) {
             WrapperPlayClientInteractEntity interact = new WrapperPlayClientInteractEntity(event);
-            AuraBaitChecks bait = session.auraBaitChecks();
+            AuraBaitChecks bait = session.check(AuraBaitChecks.class);
             if (bait != null && bait.isBait(interact.getEntityId(), now)) {
                 // The bait exists only on this client: judged here, never seen by the other checks or the server.
                 if (interact.getAction() == WrapperPlayClientInteractEntity.InteractAction.ATTACK) {
@@ -262,7 +263,7 @@ final class InboundBridge implements PacketListener {
                 event.setCancelled(true);
                 return;
             }
-            GuardCloneChecks clone = session.guardCloneChecks();
+            GuardCloneChecks clone = session.check(GuardCloneChecks.class);
             if (clone != null && clone.isClone(interact.getEntityId(), now)) {
                 // The guard clone exists only on this client: judged here, never seen by the server, so the guard
                 // takes no damage from an aura that targets it.
@@ -325,7 +326,7 @@ final class InboundBridge implements PacketListener {
                     return;
                 }
             }
-            ClientChecks client = session.clientChecks();
+            ClientChecks client = session.check(ClientChecks.class);
             if (probe != null && ProbeProtocol.CHANNEL.equals(channel)) {
                 // The proxy's answer to BlinkG's question; the server has no use for it. Not the client's word.
                 event.setCancelled(true);

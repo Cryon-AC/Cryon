@@ -125,7 +125,7 @@ final class VelocityProbe implements Listener {
             return "VelocityA is disabled, so the probe cannot be judged";
         }
         Session session = sessions.get(player.getUniqueId());
-        VelocityChecks velocity = session == null ? null : session.velocityChecks();
+        VelocityChecks velocity = session == null ? null : session.check(VelocityChecks.class);
         if (velocity == null) {
             return "only native 1.8 clients can be tested";
         }

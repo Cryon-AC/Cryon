@@ -106,12 +106,12 @@ final class MarginService {
             return;
         }
         long now = System.currentTimeMillis();
-        CombatProfile profile = s.combatProfile();
+        CombatProfile profile = s.check(CombatProfile.class);
         if (profile != null) {
             put("reach.ray", profile.maxRayWithin(), name, now, ended);
             put("reach.point", profile.maxPointWithin(), name, now, ended);
         }
-        PredictionChecks prediction = s.predictionChecks();
+        PredictionChecks prediction = s.check(PredictionChecks.class);
         if (prediction != null) {
             if (prediction.failures() == 0L) {
                 put("prediction.offset", prediction.maxPassed(), name, now, ended);
@@ -120,20 +120,20 @@ final class MarginService {
                 put("movefix.window", prediction.moveFix().maxWindow(), name, now, ended);
             }
         }
-        FlyChecks fly = s.flyChecks();
+        FlyChecks fly = s.check(FlyChecks.class);
         if (fly != null && fly.failures(CheckType.FLY_A) == 0L) {
             put("fly.miss", fly.maxMiss(), name, now, ended);
         }
-        KnockbackDelayChecks kb = s.knockbackDelayChecks();
+        KnockbackDelayChecks kb = s.check(KnockbackDelayChecks.class);
         if (kb != null && kb.failures() == 0L) {
             put("knockback.hold", kb.maxOnsetMs(), name, now, ended);
         }
-        AutoClickerChecks clicker = s.autoClickerChecks();
+        AutoClickerChecks clicker = s.check(AutoClickerChecks.class);
         if (clicker != null && clicker.failures(CheckType.AUTOCLICKER_A) == 0L) {
             put("cps.5s", clicker.maxWindowCps(), name, now, ended);
             put("cps.1s", clicker.maxSecondClicks(), name, now, ended);
         }
-        PingSpoofChecks ping = s.pingSpoofChecks();
+        PingSpoofChecks ping = s.check(PingSpoofChecks.class);
         if (ping != null) {
             if (ping.kernelSamples() > 0L && ping.failures(CheckType.PINGSPOOF_C) == 0L) {
                 put("ping.excess", ping.maxExcessNanos() / 1e6, name, now, ended);

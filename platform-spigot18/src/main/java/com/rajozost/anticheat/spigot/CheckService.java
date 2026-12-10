@@ -603,7 +603,7 @@ public final class CheckService implements ViolationSink {
             session.countMitigatedAttack();
             return true;
         }
-        LagChecks lag = session.lagChecks();
+        LagChecks lag = session.check(LagChecks.class);
         if (cancelLaggedHits && lag != null && lag.laggedHit(session.context(), now)) {
             return true;
         }
@@ -618,7 +618,7 @@ public final class CheckService implements ViolationSink {
             // chose to stop updating.
             return true;
         }
-        if (session.combatChecks() == null || !session.nativeClient()) {
+        if (session.check(CombatChecks.class) == null || !session.nativeClient()) {
             // At arrival a Via client's targets may be modelled ticks behind (skipped idle ticks); only flag those.
             return false;
         }
@@ -633,7 +633,7 @@ public final class CheckService implements ViolationSink {
      * The player is told at most every {@link #CPS_MESSAGE_NANOS}. Native 1.8 clients only (no click count otherwise).
      */
     private boolean overCpsCap(Session session, long now) {
-        AutoClickerChecks clicker = session.autoClickerChecks();
+        AutoClickerChecks clicker = session.check(AutoClickerChecks.class);
         if (clicker == null) {
             return false;
         }
@@ -1076,161 +1076,67 @@ public final class CheckService implements ViolationSink {
         // Every client, Via-translated ones too: what they are told about others does not depend on the version.
         session.setSpoofNames(shield.names(), new Pseudonyms(pseudonymKey, session.user().getUUID()));
         // Brand, Forge mod list and plugin channels: every client; a missing brand is judged for 1.8 clients only.
-        ClientChecks client = new ClientChecks(this::config, this::clientRules, sink, session.protocol(),
-                session.versionName());
-        session.setClientChecks(client);
-        session.context().addTickListener(client);
+        session.register(new ClientChecks(this::config, this::clientRules, sink, session.protocol(),
+                session.versionName()));
         if (!session.nativeClient()) {
             // Via-translated clients (1.7, 1.9+) get only Reach/Hitbox: the 1.8 hitbox and reach are at least as wide
             // as theirs, and the gate drops attacks after a tick without flying (1.9+ skip idle ticks). The rest of
             // the model (swing order, tick cadence, clicks, HitboxC's aim interpretations) is 1.8-specific.
-            CombatChecks checks = new CombatChecks(this::config, sink, false);
-            session.setCombatChecks(checks);
+            CombatChecks checks = session.keep(new CombatChecks(this::config, sink, false));
             SteadyTickGate gate = new SteadyTickGate(checks);
             session.context().addAttackListener(gate);
             session.context().addTickListener(gate);
             return;
         }
         // LagScoreA: the lag checks' failures together (fed in onViolation); costs nothing until one fails.
-        LagScoreChecks lagScore = new LagScoreChecks(this::config, sink, session.context());
-        session.setLagScoreChecks(lagScore);
-        session.context().addTickListener(lagScore);
-        CombatChecks checks = new CombatChecks(this::config, sink);
-        session.setCombatChecks(checks);
-        session.context().addAttackListener(checks);
+        session.register(new LagScoreChecks(this::config, sink, session.context()));
+        session.register(new CombatChecks(this::config, sink));
         // Server-side hit validation: the verdict HitHold waits for at the end of the attack's tick.
-        HitValidator validator = new HitValidator(this::config);
-        session.setHitValidator(validator);
-        session.context().addAttackListener(validator);
+        session.register(new HitValidator(this::config));
         // Long-term combat profile (staff information for /ac profile, never a check).
-        CombatProfile profile = new CombatProfile();
-        session.setCombatProfile(profile);
-        session.context().addAttackListener(profile);
-        session.context().addTickListener(profile);
+        session.register(new CombatProfile());
         // 1.9+ clients (through ViaVersion) do not send a flying packet every tick.
-        TimerChecks timer = new TimerChecks(this::config, sink);
-        session.setTimerChecks(timer);
-        session.context().addTickListener(timer);
+        TimerChecks timer = session.register(new TimerChecks(this::config, sink));
         // TickBase: ticks paused while frames ran (answers), then a full burst and a hit; O(1) per packet.
-        TickBaseChecks tickBase = new TickBaseChecks(this::config, sink);
-        session.setTickBaseChecks(tickBase);
-        session.context().addTransactionListener(tickBase);
-        session.context().addTickListener(tickBase);
-        session.context().addAttackListener(tickBase);
-        KillAuraChecks killAura = new KillAuraChecks(this::config, sink, session.camera());
-        session.setKillAuraChecks(killAura);
-        session.context().addAttackListener(killAura);
-        session.context().addTickListener(killAura);
-        session.context().addFlagListener(killAura);
-        session.context().addItemUseListener(killAura);
-        session.context().addPlaceListener(killAura);
-        session.context().addInteractListener(killAura);
-        AuraBaitChecks bait = new AuraBaitChecks(this::config, sink);
-        session.setAuraBaitChecks(bait);
-        session.context().addTickListener(bait);
-        InventoryChecks inventory = new InventoryChecks(this::config, sink);
-        session.setInventoryChecks(inventory);
-        session.context().addTickListener(inventory);
+        session.register(new TickBaseChecks(this::config, sink));
+        session.register(new KillAuraChecks(this::config, sink, session.camera()));
+        session.register(new AuraBaitChecks(this::config, sink));
+        session.register(new InventoryChecks(this::config, sink));
         // Needs one flying packet per tick and the 1.8.9 position-send rule.
-        CriticalsChecks criticals = new CriticalsChecks(this::config, sink);
-        session.setCriticalsChecks(criticals);
-        session.context().addTickListener(criticals);
-        session.context().addAttackListener(criticals);
-        session.context().addTransactionListener(criticals);
-        LagChecks lag = new LagChecks(this::config, sink);
-        session.setLagChecks(lag);
-        session.context().addAttackListener(lag);
-        session.context().addTickListener(lag);
-        session.context().addTransactionListener(lag);
-        session.context().addKeepAliveListener(lag);
-        session.context().addMotionListener(lag);
+        session.register(new CriticalsChecks(this::config, sink));
+        session.register(new LagChecks(this::config, sink));
         session.context().addTickListener(session::trackTick);
         // Judged on the main thread by WallService, which may read blocks.
-        WallChecks walls = new WallChecks(this::config, sink, session.camera());
-        session.setWallChecks(walls);
-        session.context().addAttackListener(walls);
-        session.context().addTickListener(walls);
+        session.register(new WallChecks(this::config, sink, session.camera()));
         // Judged at the attack; WallService tells it which players and entities the server knows more about.
-        EntityWallChecks entityWalls = new EntityWallChecks(this::config, sink, session.camera(),
-                obstacles.view(session));
-        session.setEntityWallChecks(entityWalls);
-        session.context().addAttackListener(entityWalls);
-        session.context().addTickListener(entityWalls);
+        EntityWallChecks entityWalls = session.register(new EntityWallChecks(this::config, sink, session.camera(),
+                obstacles.view(session)));
         // KillAuraL: GuardCloneService shows the clone; hits on it are judged with WallB's cover proof.
-        GuardCloneChecks guardClone = new GuardCloneChecks(this::config, sink, entityWalls, obstacles.view(session));
-        session.setGuardCloneChecks(guardClone);
-        session.context().addTickListener(guardClone);
+        session.register(new GuardCloneChecks(this::config, sink, entityWalls, obstacles.view(session)));
         // Judged on the main thread by WallService, which checks the blocks around the player.
-        VelocityChecks velocity = new VelocityChecks(this::config, sink);
-        session.setVelocityChecks(velocity);
-        session.context().addAttackListener(velocity);
-        session.context().addTickListener(velocity);
-        session.context().addMotionListener(velocity);
-        session.context().addItemUseListener(velocity);
+        session.register(new VelocityChecks(this::config, sink));
         // Judged on the main thread by WallService, which checks the blocks around the player and the floor.
-        KeepSprintChecks keepSprint = new KeepSprintChecks(this::config, sink);
-        session.setKeepSprintChecks(keepSprint);
-        session.context().addAttackListener(keepSprint);
-        session.context().addTickListener(keepSprint);
-        session.context().addMotionListener(keepSprint);
-        session.context().addFlagListener(keepSprint);
+        session.register(new KeepSprintChecks(this::config, sink));
         // Judged on the main thread by WallService, which checks the blocks around the player and the floor.
-        NoSlowChecks noSlow = new NoSlowChecks(this::config, sink);
-        session.setNoSlowChecks(noSlow);
-        session.context().addTickListener(noSlow);
-        session.context().addMotionListener(noSlow);
-        session.context().addItemUseListener(noSlow);
-        session.context().addFlagListener(noSlow);
+        session.register(new NoSlowChecks(this::config, sink));
         // Judged on the main thread by WallService, which checks for liquids, flight, the floor and (SpeedB) blocks.
-        SpeedChecks speed = new SpeedChecks(this::config, sink);
-        session.setSpeedChecks(speed);
-        session.context().addTickListener(speed);
-        session.context().addMotionListener(speed);
-        KnockbackDelayChecks knockbackDelay = new KnockbackDelayChecks(this::config, sink);
-        session.setKnockbackDelayChecks(knockbackDelay);
-        session.context().addMotionListener(knockbackDelay);
-        session.context().addTransactionListener(knockbackDelay);
-        session.context().addTickListener(knockbackDelay);
-        KnockbackDisplaceChecks knockbackDisplace = new KnockbackDisplaceChecks(this::config, sink);
-        session.setKnockbackDisplaceChecks(knockbackDisplace);
-        session.context().addAttackListener(knockbackDisplace);
-        session.context().addTickListener(knockbackDisplace);
-        AutoClickerChecks clicker = new AutoClickerChecks(this::config, sink);
-        session.setAutoClickerChecks(clicker);
-        session.context().addTickListener(clicker);
+        session.register(new SpeedChecks(this::config, sink));
+        session.register(new KnockbackDelayChecks(this::config, sink));
+        session.register(new KnockbackDisplaceChecks(this::config, sink));
+        session.registerAutoClicker(new AutoClickerChecks(this::config, sink));
         // The platform writes what each START and FINISH dug (InboundBridge, DigTargets).
-        FastBreakChecks fastBreak = new FastBreakChecks(this::config, sink);
-        session.setFastBreakChecks(fastBreak);
-        session.context().addDigListener(fastBreak);
-        session.context().addTickListener(fastBreak);
-        session.context().addMotionListener(fastBreak);
+        session.register(new FastBreakChecks(this::config, sink));
         // The platform writes where each block click points (InboundBridge); O(1) per click and per tick.
-        FastPlaceChecks fastPlace = new FastPlaceChecks(this::config, sink);
-        session.setFastPlaceChecks(fastPlace);
-        session.context().addPlaceListener(fastPlace);
-        session.context().addTickListener(fastPlace);
-        session.context().addItemUseListener(fastPlace);
+        session.register(new FastPlaceChecks(this::config, sink));
         // Eye, look and reach of each block click, judged in the flying packet that ends its tick.
-        ScaffoldChecks scaffold = new ScaffoldChecks(this::config, sink);
-        session.setScaffoldChecks(scaffold);
-        session.context().addPlaceListener(scaffold);
-        session.context().addTickListener(scaffold);
+        session.register(new ScaffoldChecks(this::config, sink));
         // InteractB-D judged in the flying packet that ends the interaction's tick; InteractA on the main thread by
         // WallService, which may read blocks.
-        InteractChecks interact = new InteractChecks(this::config, sink, obstacles.view(session));
-        session.setInteractChecks(interact);
-        session.context().addPlaceListener(interact);
-        session.context().addDigListener(interact);
-        session.context().addTickListener(interact);
+        session.register(new InteractChecks(this::config, sink, obstacles.view(session)));
         // Judged on the main thread by WallService, which checks the blocks around and under the player.
-        FlyChecks fly = new FlyChecks(this::config, sink);
-        session.setFlyChecks(fly);
-        session.context().addTickListener(fly);
-        session.context().addMotionListener(fly);
+        session.register(new FlyChecks(this::config, sink));
         // Judged on the main thread by WallService, which reads the full cubes the client had settled on.
-        PhaseChecks phase = new PhaseChecks(this::config, sink);
-        session.setPhaseChecks(phase);
-        session.context().addTickListener(phase);
+        session.register(new PhaseChecks(this::config, sink));
         // Every tick predicted with the 1.8.9 movement code on the main thread by WallService, against the server's
         // blocks; the network thread only records the tick's facts.
         PredictionChecks prediction = new PredictionChecks(this::config, sink);
@@ -1251,143 +1157,48 @@ public final class CheckService implements ViolationSink {
                 player.setFallDistance(distance);
             }
         });
-        session.setPredictionChecks(prediction);
-        session.context().addTickListener(prediction);
-        session.context().addMotionListener(prediction);
-        session.context().addItemUseListener(prediction);
-        session.context().addFlagListener(prediction);
-        // SprintA: the food the client certainly has (S06 tied to the transaction after it).
-        session.context().addHealthListener(prediction);
+        session.register(prediction);
         // Order of keep-alive answers against transactions; O(1) per keep-alive answer.
-        PingSpoofChecks pingSpoof = new PingSpoofChecks(this::config, sink);
-        session.setPingSpoofChecks(pingSpoof);
-        session.context().addKeepAliveListener(pingSpoof);
-        session.context().addTransactionListener(pingSpoof);
-        session.context().addTickListener(pingSpoof);
+        session.register(new PingSpoofChecks(this::config, sink));
         // Order and age of the answers to our own transactions; O(1) per answer and per tick.
-        BadPacketsChecks badPackets = new BadPacketsChecks(this::config, sink);
-        session.setBadPacketsChecks(badPackets);
-        session.context().addTransactionListener(badPackets);
-        session.context().addTickListener(badPackets);
-        session.context().addFlagListener(badPackets);
-        session.context().addItemUseListener(badPackets);
-        session.context().addTeleportAnswerListener(badPackets);
-        session.context().addVehicleListener(badPackets);
-        session.context().addWindowListener(badPackets);
-        session.context().addPacketFieldListener(badPackets);
+        session.register(new BadPacketsChecks(this::config, sink));
         // Reaction from a heard bite on the own hook to the reel-in; O(1) per event.
-        AutoFishChecks autoFish = new AutoFishChecks(this::config, sink);
-        session.setAutoFishChecks(autoFish);
-        session.context().addFishListener(autoFish);
-        session.context().addTransactionListener(autoFish);
-        session.context().addTickListener(autoFish);
-        session.context().addItemUseListener(autoFish);
-        session.context().addFlagListener(autoFish);
+        session.register(new AutoFishChecks(this::config, sink));
         // Distinct blocks dug per tick; O(1) per dig packet.
-        NukerChecks nuker = new NukerChecks(this::config, sink);
-        session.setNukerChecks(nuker);
-        session.context().addDigListener(nuker);
-        session.context().addTickListener(nuker);
+        session.register(new NukerChecks(this::config, sink));
         // One crosshair pick per tick, arm swing with every dig; O(1) per packet.
-        PacketOrderChecks packetOrder = new PacketOrderChecks(this::config, sink);
-        session.setPacketOrderChecks(packetOrder);
-        session.context().addDigListener(packetOrder);
-        session.context().addPlaceListener(packetOrder);
-        session.context().addInteractListener(packetOrder);
-        session.context().addFlagListener(packetOrder);
-        session.context().addTickListener(packetOrder);
+        session.register(new PacketOrderChecks(this::config, sink));
         // Block/unblock order (C08 while blocking, C07 + C08 in one tick); O(1) per packet.
-        AutoBlockChecks autoBlock = new AutoBlockChecks(this::config, sink);
-        session.setAutoBlockChecks(autoBlock);
-        session.context().addFlagListener(autoBlock);
-        session.context().addItemUseListener(autoBlock);
-        session.context().addPlaceListener(autoBlock);
-        session.context().addTickListener(autoBlock);
+        session.register(new AutoBlockChecks(this::config, sink));
         // First click after a container opened, shift-click bursts; O(1) per packet.
-        ChestStealerChecks chestStealer = new ChestStealerChecks(this::config, sink);
-        session.setChestStealerChecks(chestStealer);
-        session.context().addWindowListener(chestStealer);
-        session.context().addTransactionListener(chestStealer);
-        session.context().addTickListener(chestStealer);
-        session.context().addPlaceListener(chestStealer);
+        session.register(new ChestStealerChecks(this::config, sink));
         // Crasher: fed by InboundBridge before the server handles a packet, which it drops on a failure (mitigate).
-        session.setCrasherChecks(new CrasherChecks(this::config, sink));
-        AutoPotChecks autoPot = new AutoPotChecks(this::config, sink);
-        session.setAutoPotChecks(autoPot);
-        session.context().addFlagListener(autoPot);
-        session.context().addPlaceListener(autoPot);
-        session.context().addDigListener(autoPot);
-        session.context().addTickListener(autoPot);
-        RefillChecks refill = new RefillChecks(this::config, sink);
-        session.setRefillChecks(refill);
-        session.context().addWindowListener(refill);
-        session.context().addTickListener(refill);
+        session.register(new CrasherChecks(this::config, sink));
+        session.register(new AutoPotChecks(this::config, sink));
+        session.register(new RefillChecks(this::config, sink));
         // FastEat/FastBow/Regen: TimerA's proven extra ticks during eating, drawing or healing (the 1.8 server counts
         // all three per flying packet). Registered after TimerA, which marks the tick; O(1) per tick.
-        FastEatChecks fastEat = new FastEatChecks(this::config, sink, timer);
-        session.setFastEatChecks(fastEat);
-        session.context().addItemUseListener(fastEat);
-        session.context().addTickListener(fastEat);
-        FastBowChecks fastBow = new FastBowChecks(this::config, sink, timer);
-        session.setFastBowChecks(fastBow);
-        session.context().addItemUseListener(fastBow);
-        session.context().addTickListener(fastBow);
-        session.context().addFlagListener(fastBow);
-        RegenChecks regen = new RegenChecks(this::config, sink, timer);
-        session.setRegenChecks(regen);
-        session.context().addHealthListener(regen);
-        session.context().addTickListener(regen);
+        session.register(new FastEatChecks(this::config, sink, timer));
+        session.register(new FastBowChecks(this::config, sink, timer));
+        session.register(new RegenChecks(this::config, sink, timer));
         // Tower: ticks between blocks placed under the player, one level higher each; O(1) per packet.
-        TowerChecks tower = new TowerChecks(this::config, sink);
-        session.setTowerChecks(tower);
-        session.context().addPlaceListener(tower);
-        session.context().addTickListener(tower);
-        session.context().addMotionListener(tower);
+        session.register(new TowerChecks(this::config, sink));
         // HorseJump: the riding jump power replayed from the C0C jump keys; O(1) per packet.
-        HorseJumpChecks horseJump = new HorseJumpChecks(this::config, sink);
-        session.setHorseJumpChecks(horseJump);
-        session.context().addVehicleListener(horseJump);
-        session.context().addTickListener(horseJump);
+        session.register(new HorseJumpChecks(this::config, sink));
         // AutoRespawn: flying packets from the first death packet (S19/S06) to the respawn C16; O(1) per packet.
-        AutoRespawnChecks autoRespawn = new AutoRespawnChecks(this::config, sink);
-        session.setAutoRespawnChecks(autoRespawn);
-        session.context().addHealthListener(autoRespawn);
-        session.context().addDeathListener(autoRespawn);
-        session.context().addTickListener(autoRespawn);
-        session.context().addStatusListener(autoRespawn);
+        session.register(new AutoRespawnChecks(this::config, sink));
         // Sprint resets after hits: delay and length in client ticks; O(1) per packet.
-        WTapChecks wtap = new WTapChecks(this::config, sink);
-        session.setWTapChecks(wtap);
-        session.context().addFlagListener(wtap);
-        session.context().addTickListener(wtap);
+        session.register(new WTapChecks(this::config, sink));
         // Blocking through hits during an own-packet hold, then release and attack in the burst; O(1) per packet.
-        BlockHitChecks blockHit = new BlockHitChecks(this::config, sink);
-        session.setBlockHitChecks(blockHit);
-        session.context().addItemUseListener(blockHit);
-        session.context().addFlagListener(blockHit);
-        session.context().addMotionListener(blockHit);
-        session.context().addTransactionListener(blockHit);
-        session.context().addTickListener(blockHit);
+        session.register(new BlockHitChecks(this::config, sink));
         // Silence through the hurt-resistance span after landed hits, then a click right when it ends; O(branches)
         // per tick while a sample is open.
-        HitSelectChecks hitSelect = new HitSelectChecks(this::config, sink);
-        session.setHitSelectChecks(hitSelect);
-        session.context().addFlagListener(hitSelect);
-        session.context().addTickListener(hitSelect);
-        session.context().addMotionListener(hitSelect);
-        session.context().addItemUseListener(hitSelect);
+        session.register(new HitSelectChecks(this::config, sink));
         // Hits in the very tick the knockback is applied (x/z x0.6) against the player's own hit rate around it.
-        VelocityHitChecks velocityHit = new VelocityHitChecks(this::config, sink);
-        session.setVelocityHitChecks(velocityHit);
-        session.context().addAttackListener(velocityHit);
-        session.context().addTickListener(velocityHit);
-        session.context().addMotionListener(velocityHit);
+        session.register(new VelocityHitChecks(this::config, sink));
         // CombatScoreA, registered last: reads the combat measurements the checks above offered in the same tick;
         // O(signals) per new measurement.
-        CombatScoreChecks combatScore = new CombatScoreChecks(this::config, sink);
-        session.setCombatScoreChecks(combatScore);
-        session.context().addAttackListener(combatScore);
-        session.context().addTickListener(combatScore);
+        session.register(new CombatScoreChecks(this::config, sink));
     }
 
     // ---- violations (network threads) ------------------------------------------------------------------------------
@@ -1428,7 +1239,7 @@ public final class CheckService implements ViolationSink {
         }
         if (session != null) {
             punish(session, v);
-            LagScoreChecks lagScore = session.lagScoreChecks();
+            LagScoreChecks lagScore = session.check(LagScoreChecks.class);
             if (lagScore != null && LagScoreChecks.counts(v.check)) {
                 lagScore.onViolation(v);
             }

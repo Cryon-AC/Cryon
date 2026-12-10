@@ -121,7 +121,7 @@ final class AuraBaitService implements Listener {
      */
     String force(Player target, CommandSender staff) {
         Session session = sessions.get(target.getUniqueId());
-        if (session == null || session.auraBaitChecks() == null || session.user() == null) {
+        if (session == null || session.check(AuraBaitChecks.class) == null || session.user() == null) {
             return "only native 1.8 clients can be tested";
         }
         if (target.isDead() || target.isInsideVehicle() || target.isSleeping()
@@ -153,7 +153,7 @@ final class AuraBaitService implements Listener {
                 || !checks.config().get(CheckType.KILLAURA_K).enabled)) {
             return false;
         }
-        AuraBaitChecks bait = session.auraBaitChecks();
+        AuraBaitChecks bait = session.check(AuraBaitChecks.class);
         User user = session.user();
         if (bait == null || user == null) {
             return false;

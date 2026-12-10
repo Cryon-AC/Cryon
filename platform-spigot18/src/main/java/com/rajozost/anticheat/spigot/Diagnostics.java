@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.spigot;
 
+import com.rajozost.anticheat.core.check.killaura.GuardCloneChecks;
 import com.rajozost.anticheat.core.perf.Perf;
 import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
 import com.rajozost.anticheat.core.PlayerContext;
@@ -296,12 +297,12 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
 
     /** The session's combat profile so far, with the knockback it took (VelocityChecks); null without a profile. */
     static ProfileTotals profileSnapshot(Session session) {
-        CombatProfile profile = session.combatProfile();
+        CombatProfile profile = session.check(CombatProfile.class);
         if (profile == null) {
             return null;
         }
         ProfileTotals t = profile.snapshot();
-        VelocityChecks velocity = session.velocityChecks();
+        VelocityChecks velocity = session.check(VelocityChecks.class);
         if (velocity != null) {
             t.knockbacks = velocity.knockbacks();
             t.knockbackTaken = velocity.knockbackTaken();
@@ -311,7 +312,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             t.pingSessions = 1;
             t.pingMillisSum = Math.round(rtt / 1e6);
         }
-        AutoClickerChecks clicker = session.autoClickerChecks();
+        AutoClickerChecks clicker = session.check(AutoClickerChecks.class);
         if (clicker != null) {
             t.fastClickWindows = clicker.fastWindows();
             t.nearTightClickWindows = clicker.nearTightWindows();
@@ -711,7 +712,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                 break;
             }
             String path = probe == null ? "not started" : probe.describe(session);
-            PingSpoofChecks ping = session.pingSpoofChecks();
+            PingSpoofChecks ping = session.check(PingSpoofChecks.class);
             String rtt;
             if (ping != null && ping.kernelSamples() > 0) {
                 rtt = String.format(Locale.ROOT, ", network ping %.0f ms, game ping %.0f ms above it",
@@ -1069,7 +1070,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         sender.sendMessage(ChatColor.AQUA + ctx.name() + ChatColor.GRAY + " (client "
                 + (session.nativeClient() ? "1.8.x" : (session.versionName() == null ? "protocol " + session.protocol()
                 : session.versionName()) + ", via-translated, only Reach/Hitbox") + ")");
-        ClientChecks client = session.clientChecks();
+        ClientChecks client = session.check(ClientChecks.class);
         if (client != null) {
             // The client's own word (brand, Forge mods, channels): evidence, not proof.
             StringBuilder c = new StringBuilder(" client: " + client.summary() + ";");
@@ -1129,7 +1130,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         ban.append(steps.length == 0 ? "; ban " + checks.banMinutes() + " min" : "; escalation "
                 + java.util.Arrays.toString(steps) + " min");
         sender.sendMessage(ChatColor.GRAY + ban.toString());
-        CombatChecks combat = session.combatChecks();
+        CombatChecks combat = session.check(CombatChecks.class);
         if (combat == null) {
             sender.sendMessage(ChatColor.GRAY + " combat checks: not running");
             return;
@@ -1159,7 +1160,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     combat.failedAttacks(type), combat.violations(type), combat.buffer(type)));
         }
         sender.sendMessage(ChatColor.GRAY + line.toString());
-        TimerChecks timer = session.timerChecks();
+        TimerChecks timer = session.check(TimerChecks.class);
         if (timer != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(
                     " %d ticks checked: TimerA %d failed / %d flags (buffer %.2f); TimerB %d failed / %d flags"
@@ -1174,7 +1175,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             sender.sendMessage(ChatColor.GRAY + " timer mitigation " + (checks.timerDrop() ? "on" : "off")
                     + ": " + session.droppedTicks() + " movement packets dropped (ticks beyond real time)");
         }
-        KillAuraChecks aura = session.killAuraChecks();
+        KillAuraChecks aura = session.check(KillAuraChecks.class);
         if (aura != null) {
             StringBuilder b = new StringBuilder(" KillAura:");
             for (CheckType type : CheckType.values()) {
@@ -1185,13 +1186,13 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             }
             double step = aura.mouseStep();
             b.append(step > 0 ? String.format(" mouse step %.5f deg", step) : " mouse step not learned yet");
-            AuraBaitChecks bait = session.auraBaitChecks();
+            AuraBaitChecks bait = session.check(AuraBaitChecks.class);
             if (bait != null) {
                 b.append(String.format("; KillAuraK %d baits shown, %d hits, %d failed (%d behind, %d snap) / %d flags"
                         + " (buffer %.2f)", bait.baits(), bait.hits(), bait.failures(), bait.behindFailures(),
                         bait.snapFailures(), bait.violations(), bait.buffer()));
             }
-            com.rajozost.anticheat.core.check.killaura.GuardCloneChecks clone = session.guardCloneChecks();
+            com.rajozost.anticheat.core.check.killaura.GuardCloneChecks clone = session.check(GuardCloneChecks.class);
             if (clone != null) {
                 b.append(String.format("; KillAuraL %d clones, %d hits, %d judged (%d open), %d failed (%d with WallB,"
                         + " %d Wall gaps) / %d flags (buffer %.2f), %d clones untouched while WallB failed%s",
@@ -1201,7 +1202,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             }
             sender.sendMessage(ChatColor.GRAY + b.toString());
         }
-        LagChecks lag = session.lagChecks();
+        LagChecks lag = session.check(LagChecks.class);
         if (lag != null) {
             StringBuilder b = new StringBuilder(" Lag:");
             for (CheckType type : CheckType.values()) {
@@ -1212,7 +1213,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             }
             sender.sendMessage(ChatColor.GRAY + b.toString());
         }
-        AutoClickerChecks clicker = session.autoClickerChecks();
+        AutoClickerChecks clicker = session.check(AutoClickerChecks.class);
         if (clicker != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(
                     " %d clicks: max %d in 1 s, max %.1f/s over 5 s; AutoClickerA %d failed / %d flags (buffer %.2f);"
@@ -1236,7 +1237,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     session.priorFastClickWindows(), clicker.failures(CheckType.AUTOCLICKER_F),
                     clicker.violations(CheckType.AUTOCLICKER_F), clicker.buffer(CheckType.AUTOCLICKER_F)));
         }
-        InventoryChecks inventory = session.inventoryChecks();
+        InventoryChecks inventory = session.check(InventoryChecks.class);
         if (inventory != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" InventoryWalkA %d windows, most walking ticks %d, %d "
                             + "failed / %d flags (buffer %.2f)", inventory.windowsJudged(), inventory.maxWalkingTicks(),
@@ -1245,7 +1246,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                             + "failed / %d flags (buffer %.2f)", inventory.turnTicksJudged(), inventory.failuresB(),
                     inventory.violationsB(), inventory.bufferB()));
         }
-        CriticalsChecks criticals = session.criticalsChecks();
+        CriticalsChecks criticals = session.check(CriticalsChecks.class);
         if (criticals != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" CriticalsA %d failed / %d flags (buffer %.2f), %d out of "
                             + "combat; CriticalsB %d failed / %d flags (buffer %.2f), %d out of combat; CriticalsC %d combat "
@@ -1260,7 +1261,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     criticals.buffer(CheckType.CRITICALS_C), criticals.failures(CheckType.CRITICALS_D),
                     criticals.violations(CheckType.CRITICALS_D), criticals.buffer(CheckType.CRITICALS_D)));
         }
-        KeepSprintChecks keepSprint = session.keepSprintChecks();
+        KeepSprintChecks keepSprint = session.check(KeepSprintChecks.class);
         if (keepSprint != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" KeepSprintA %d sprint hits, %d judged (%d passed), "
                             + "%d failed / %d flags (buffer %.2f), most kept x%.2f; after a flag echo %d slowed, %d kept",
@@ -1275,7 +1276,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     keepSprint.violations(CheckType.KEEPSPRINT_B), keepSprint.buffer(CheckType.KEEPSPRINT_B),
                     keepSprint.minKept()));
         }
-        NoSlowChecks noSlow = session.noSlowChecks();
+        NoSlowChecks noSlow = session.check(NoSlowChecks.class);
         if (noSlow != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" NoSlowA %d item uses (%d ticks in use), %d judged (%d "
                             + "passed), %d failed / %d flags (buffer %.2f), most +%.3f; %d unknown, %d raced, %d slot "
@@ -1285,7 +1286,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     noSlow.switchedTicks(),
                     noSlow.attacksWhileUsing(), noSlow.reusesWhileUsing(), noSlow.sprintsWhileUsing()));
         }
-        SpeedChecks speed = session.speedChecks();
+        SpeedChecks speed = session.check(SpeedChecks.class);
         if (speed != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" SpeedA %d ticks judged (%d passed), %d failed / %d "
                             + "flags (buffer %.2f), most +%.4f; SpeedB %d directions judged, %d failed / %d flags "
@@ -1298,7 +1299,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     + "flags (buffer %.2f)", speed.walked(), speed.failures(CheckType.SPEED_C),
                     speed.violations(CheckType.SPEED_C), speed.buffer(CheckType.SPEED_C)));
         }
-        VelocityChecks velocity = session.velocityChecks();
+        VelocityChecks velocity = session.check(VelocityChecks.class);
         if (velocity != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" VelocityE %d exact jump resets, %d jumps 1-3 ticks early;"
                             + " %d failed / %d flags (buffer %.2f)", velocity.jumpResets(), velocity.earlyJumps(),
@@ -1309,7 +1310,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     velocity.failures(CheckType.VELOCITY_F), velocity.violations(CheckType.VELOCITY_F),
                     velocity.buffer(CheckType.VELOCITY_F)));
         }
-        VelocityHitChecks velocityHit = session.velocityHitChecks();
+        VelocityHitChecks velocityHit = session.check(VelocityHitChecks.class);
         if (velocityHit != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" VelocityG %d knockbacks in fights, %d with a hit in the"
                             + " knockback tick (%d hits in the %d ticks around them); lowest chance 10^%.1f; %d failed /"
@@ -1317,7 +1318,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     velocityHit.baseHits(), velocityHit.samples() * VelocityHitChecks.BASE_TICKS,
                     velocityHit.lowestLog(), velocityHit.failures(), velocityHit.violations(), velocityHit.buffer()));
         }
-        KnockbackDelayChecks knockbackDelay = session.knockbackDelayChecks();
+        KnockbackDelayChecks knockbackDelay = session.check(KnockbackDelayChecks.class);
         if (knockbackDelay != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" KnockbackDelayA %d knockbacks judged, %d held (longest "
                             + "%.0f ms), connection otherwise %.1f%%; %d failed / %d flags (buffer %.2f)",
@@ -1330,7 +1331,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     knockbackDelay.violations(CheckType.KNOCKBACK_DELAY_B),
                     knockbackDelay.buffer(CheckType.KNOCKBACK_DELAY_B)));
         }
-        KnockbackDisplaceChecks knockbackDisplace = session.knockbackDisplaceChecks();
+        KnockbackDisplaceChecks knockbackDisplace = session.check(KnockbackDisplaceChecks.class);
         if (knockbackDisplace != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" KnockbackDisplaceA %d hits judged, largest returned "
                             + "flick %.1f deg (%.1f deg with the flicked ray missing); %d failed / %d flags (buffer %.2f)",
@@ -1348,13 +1349,13 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     knockbackDisplace.violations(CheckType.KNOCKBACK_DISPLACE_C),
                     knockbackDisplace.buffer(CheckType.KNOCKBACK_DISPLACE_C)));
         }
-        FastBreakChecks fastBreak = session.fastBreakChecks();
+        FastBreakChecks fastBreak = session.check(FastBreakChecks.class);
         if (fastBreak != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" FastBreakA %d breaks timed, fastest failed x%.2f; "
                             + "%d failed / %d flags (buffer %.2f)", fastBreak.judged(), fastBreak.maxSpeed(),
                     fastBreak.failures(), fastBreak.violations(), fastBreak.buffer()));
         }
-        FastPlaceChecks fastPlace = session.fastPlaceChecks();
+        FastPlaceChecks fastPlace = session.check(FastPlaceChecks.class);
         if (fastPlace != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" FastPlaceA %d clicks, longest runs 1/2/3 ticks "
                             + "%d/%d/%d; %d failed / %d flags (buffer %.2f). FastPlaceC %d failed / %d flags "
@@ -1367,7 +1368,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     fastPlace.failures(CheckType.FASTPLACE_B), fastPlace.violations(CheckType.FASTPLACE_B),
                     fastPlace.buffer(CheckType.FASTPLACE_B)));
         }
-        ScaffoldChecks scaffold = session.scaffoldChecks();
+        ScaffoldChecks scaffold = session.check(ScaffoldChecks.class);
         if (scaffold != null) {
             StringBuilder clicks = new StringBuilder(" " + scaffold.judged() + " block clicks checked ("
                     + scaffold.snapsJudged() + " with calm looks around, " + scaffold.anchorsJudged()
@@ -1380,7 +1381,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             }
             sender.sendMessage(ChatColor.GRAY + clicks.toString());
         }
-        InteractChecks interact = session.interactChecks();
+        InteractChecks interact = session.check(InteractChecks.class);
         if (interact != null) {
             StringBuilder uses = new StringBuilder(String.format(" Interact: %d against blocks, %d with a player near, "
                     + "%d digs:", interact.wallJudged(), interact.playerJudged(), interact.digsJudged()));
@@ -1392,7 +1393,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             }
             sender.sendMessage(ChatColor.GRAY + uses.toString());
         }
-        FlyChecks fly = session.flyChecks();
+        FlyChecks fly = session.check(FlyChecks.class);
         if (fly != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" FlyA %d air ticks passed, largest miss in clear space "
                             + "%.4f; %d failed / %d flags (buffer %.2f). FlyB %d failed / %d flags (buffer %.2f)",
@@ -1406,7 +1407,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     fly.stepFailures(CheckType.STEP_B), fly.stepViolations(CheckType.STEP_B),
                     fly.stepBuffer(CheckType.STEP_B)));
         }
-        PhaseChecks phase = session.phaseChecks();
+        PhaseChecks phase = session.check(PhaseChecks.class);
         if (phase != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" Phase %d moves checked, deepest into a block %.4f; "
                             + "PhaseA %d failed / %d flags (buffer %.2f). PhaseB %d failed / %d flags (buffer %.2f)",
@@ -1415,7 +1416,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     phase.failures(CheckType.PHASE_B), phase.violations(CheckType.PHASE_B),
                     phase.buffer(CheckType.PHASE_B)));
         }
-        PredictionChecks prediction = session.predictionChecks();
+        PredictionChecks prediction = session.check(PredictionChecks.class);
         if (prediction != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" Prediction %d ticks judged (%d strict), largest legit "
                             + "offset %.6f, %.1f simulations per tick%s; PredictionA %d failed / %d flags (buffer %.2f, "
@@ -1454,18 +1455,18 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                             + " flags (buffer %.2f)", prediction.knockbackJudged(), prediction.knockbackFailures(),
                     prediction.knockbackViolations(), prediction.knockbackBuffer()));
         }
-        LagScoreChecks lagScore = session.lagScoreChecks();
+        LagScoreChecks lagScore = session.check(LagScoreChecks.class);
         if (lagScore != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" LagScoreA %d failed / %d flags, highest score of 2+ lag"
                     + " checks %.2f (fails over 1)", lagScore.failures(), lagScore.violations(), lagScore.maxScore()));
         }
-        CombatScoreChecks combatScore = session.combatScoreChecks();
+        CombatScoreChecks combatScore = session.check(CombatScoreChecks.class);
         if (combatScore != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" CombatScoreA %d failed / %d flags, highest score of 2+"
                     + " combat groups %.2f (fails over %.2f)", combatScore.check().failures(),
                     combatScore.check().violations(), combatScore.maxScore(), combatScore.limit()));
         }
-        PingSpoofChecks pingSpoof = session.pingSpoofChecks();
+        PingSpoofChecks pingSpoof = session.check(PingSpoofChecks.class);
         if (pingSpoof != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" PingSpoofA %d keep-alives in order, %d failed / %d flags"
                             + " (buffer %.2f). PingSpoofB %d failed / %d flags (buffer %.2f)", pingSpoof.judged(),
@@ -1516,7 +1517,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     pingSpoof.gapJudged(), pingSpoof.failures(CheckType.PINGSPOOF_G),
                     pingSpoof.violations(CheckType.PINGSPOOF_G), pingSpoof.buffer(CheckType.PINGSPOOF_G)));
         }
-        BadPacketsChecks badPackets = session.badPacketsChecks();
+        BadPacketsChecks badPackets = session.check(BadPacketsChecks.class);
         if (badPackets != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" BadPacketsA %d transaction answers in order, %d failed /"
                             + " %d flags (buffer %.2f). BadPacketsB %d failed / %d flags (buffer %.2f)",
@@ -1576,7 +1577,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     badPackets.judgedTurns(), badPackets.failures(CheckType.BADPACKETS_V),
                     badPackets.violations(CheckType.BADPACKETS_V)));
         }
-        WTapChecks wtap = session.wTapChecks();
+        WTapChecks wtap = session.check(WTapChecks.class);
         if (wtap != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" WTapA %d sprint resets after hits, %d fast of the last 10,"
                     + " %d failed / %d flags (buffer %.2f)", wtap.judged(), wtap.fastInWindow(), wtap.failures(),
@@ -1584,13 +1585,13 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             sender.sendMessage(ChatColor.GRAY + String.format(" WTapB %d sprint actions judged, %d repeated / %d flags"
                     + " (NoStop)", wtap.judgedActions(), wtap.noStopFailures(), wtap.noStopViolations()));
         }
-        BlockHitChecks blockHit = session.blockHitChecks();
+        BlockHitChecks blockHit = session.check(BlockHitChecks.class);
         if (blockHit != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" BlockHitA %d held blocks through hits, %d failed / %d flags"
                     + " (buffer %.2f)", blockHit.episodes(), blockHit.failures(), blockHit.violations(),
                     blockHit.buffer()));
         }
-        HitSelectChecks hitSelect = session.hitSelectChecks();
+        HitSelectChecks hitSelect = session.check(HitSelectChecks.class);
         if (hitSelect != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" HitSelectA %d landed hits judged, best %d on time of 20 without"
                     + " an early click, %d failed / %d flags (buffer %.2f)", hitSelect.samples(), hitSelect.bestOnTime(),
@@ -1599,7 +1600,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     hitSelect.engagements(), hitSelect.failures(CheckType.HITSELECT_B),
                     hitSelect.violations(CheckType.HITSELECT_B)));
         }
-        AutoFishChecks autoFish = session.autoFishChecks();
+        AutoFishChecks autoFish = session.check(AutoFishChecks.class);
         if (autoFish != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" AutoFishA %d reel-ins after a bite, %d failed / %d flags"
                     + " (buffer %.2f)", autoFish.judged(), autoFish.failures(), autoFish.violations(), autoFish.buffer()));
@@ -1607,12 +1608,12 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     + " (buffer %.2f)", autoFish.baits(), autoFish.baitsJudged(), autoFish.baitFailures(),
                     autoFish.baitViolations(), autoFish.baitBuffer()));
         }
-        NukerChecks nuker = session.nukerChecks();
+        NukerChecks nuker = session.check(NukerChecks.class);
         if (nuker != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" NukerA %d ticks with digs, %d failed / %d flags"
                     + " (buffer %.2f)", nuker.judgedTicks(), nuker.failures(), nuker.violations(), nuker.buffer()));
         }
-        PacketOrderChecks order = session.packetOrderChecks();
+        PacketOrderChecks order = session.check(PacketOrderChecks.class);
         if (order != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" PacketOrderA %d ticks with clicks, %d failed / %d flags;"
                     + " PacketOrderB %d ticks with digs, %d failed / %d flags", order.judgedTargetTicks(),
@@ -1620,7 +1621,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     order.judgedDigTicks(), order.failures(CheckType.PACKETORDER_B),
                     order.violations(CheckType.PACKETORDER_B)));
         }
-        AutoBlockChecks autoBlock = session.autoBlockChecks();
+        AutoBlockChecks autoBlock = session.check(AutoBlockChecks.class);
         if (autoBlock != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" AutoBlockA %d block clicks, %d failed / %d flags;"
                     + " AutoBlockB %d release ticks, %d failed / %d flags", autoBlock.judgedClicks(),
@@ -1628,7 +1629,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     autoBlock.judgedTicks(), autoBlock.failures(CheckType.AUTOBLOCK_B),
                     autoBlock.violations(CheckType.AUTOBLOCK_B)));
         }
-        ChestStealerChecks stealer = session.chestStealerChecks();
+        ChestStealerChecks stealer = session.check(ChestStealerChecks.class);
         if (stealer != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" ChestStealerA %d windows, %d failed / %d flags;"
                     + " ChestStealerB %d click ticks, %d failed / %d flags", stealer.windowsJudged(),
@@ -1636,7 +1637,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     stealer.burstTicksJudged(), stealer.failures(CheckType.CHESTSTEALER_B),
                     stealer.violations(CheckType.CHESTSTEALER_B)));
         }
-        CrasherChecks crasher = session.crasherChecks();
+        CrasherChecks crasher = session.check(CrasherChecks.class);
         if (crasher != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" Crasher %d packets, %d window clicks, %d payloads judged:"
                     + " A %d failed / %d flags, B %d / %d, C %d / %d, D %d / %d", crasher.packets(),
@@ -1646,7 +1647,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     crasher.failures(CheckType.CRASHER_C), crasher.violations(CheckType.CRASHER_C),
                     crasher.failures(CheckType.CRASHER_D), crasher.violations(CheckType.CRASHER_D)));
         }
-        AutoPotChecks autoPot = session.autoPotChecks();
+        AutoPotChecks autoPot = session.check(AutoPotChecks.class);
         if (autoPot != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" AutoPotA %d ticks, %d failed / %d flags;"
                     + " AutoPotB %d uses, %d failed / %d flags (buffer %.2f)", autoPot.ticksJudged(),
@@ -1654,7 +1655,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     autoPot.usesJudged(), autoPot.failures(CheckType.AUTOPOT_B),
                     autoPot.violations(CheckType.AUTOPOT_B), autoPot.buffer(CheckType.AUTOPOT_B)));
         }
-        RefillChecks refill = session.refillChecks();
+        RefillChecks refill = session.check(RefillChecks.class);
         if (refill != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" RefillA %d inventory clicks, %d failed / %d flags;"
                     + " RefillB %d opens, %d failed / %d flags (buffer %.2f)", refill.clicksJudged(),
@@ -1662,9 +1663,9 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     refill.opensJudged(), refill.failures(CheckType.REFILL_B),
                     refill.violations(CheckType.REFILL_B), refill.buffer(CheckType.REFILL_B)));
         }
-        FastEatChecks fastEat = session.fastEatChecks();
-        FastBowChecks fastBow = session.fastBowChecks();
-        RegenChecks regen = session.regenChecks();
+        FastEatChecks fastEat = session.check(FastEatChecks.class);
+        FastBowChecks fastBow = session.check(FastBowChecks.class);
+        RegenChecks regen = session.check(RegenChecks.class);
         if (fastEat != null && fastBow != null && regen != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" FastEatA %d eats, %d failed / %d flags; FastBowA %d"
                     + " shots, %d failed / %d flags; RegenA %d heals, %d failed / %d flags", fastEat.judged(),
@@ -1674,35 +1675,35 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     fastBow.releasesJudged(), fastBow.failures(CheckType.FASTBOW_B),
                     fastBow.violations(CheckType.FASTBOW_B), fastBow.buffer(CheckType.FASTBOW_B)));
         }
-        TowerChecks tower = session.towerChecks();
+        TowerChecks tower = session.check(TowerChecks.class);
         if (tower != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" TowerA %d tower placements, %d failed / %d flags"
                     + " (buffer %.2f)", tower.placementsJudged(), tower.failures(), tower.violations(), tower.buffer()));
         }
-        HorseJumpChecks horseJump = session.horseJumpChecks();
+        HorseJumpChecks horseJump = session.check(HorseJumpChecks.class);
         if (horseJump != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" HorseJumpA %d horse jumps judged, %d failed / %d flags"
                     + " (buffer %.2f)", horseJump.judged(), horseJump.failures(), horseJump.violations(), horseJump.buffer()));
         }
-        AutoRespawnChecks autoRespawn = session.autoRespawnChecks();
+        AutoRespawnChecks autoRespawn = session.check(AutoRespawnChecks.class);
         if (autoRespawn != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" AutoRespawnA %d respawns judged (fewest %d ticks dead),"
                     + " %d failed / %d flags", autoRespawn.judged(), autoRespawn.fewestTicks(), autoRespawn.failures(),
                     autoRespawn.violations()));
         }
-        TickBaseChecks tickBase = session.tickBaseChecks();
+        TickBaseChecks tickBase = session.check(TickBaseChecks.class);
         if (tickBase != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" TickBaseA %d proven tick pauses, %d failed / %d flags"
                     + " (buffer %.2f)", tickBase.episodes(), tickBase.failures(), tickBase.violations(), tickBase.buffer()));
         }
-        WallChecks walls = session.wallChecks();
+        WallChecks walls = session.check(WallChecks.class);
         if (walls != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" WallA %d judged, %d failed / %d flags (buffer %.2f)",
                     walls.judged(), walls.failures(), walls.violations(), walls.buffer()));
             sender.sendMessage(ChatColor.GRAY + String.format(" WallC %d judged, %d failed / %d flags (buffer %.2f)",
                     walls.beamJudged(), walls.beamFailures(), walls.beamViolations(), walls.beamBuffer()));
         }
-        EntityWallChecks entityWalls = session.entityWallChecks();
+        EntityWallChecks entityWalls = session.check(EntityWallChecks.class);
         if (entityWalls != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" WallB %d judged (%d with the eye in a player), "
                             + "%d failed / %d flags (buffer %.2f)", entityWalls.judged(), entityWalls.eyeInside(),

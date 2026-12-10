@@ -4,6 +4,7 @@ import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.event.PacketListenerCommon;
 import com.github.retrooper.packetevents.event.PacketListenerPriority;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.spigot.menu.CheckMenu;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -65,7 +66,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
                 if (canary) {
                     session.sendCanary();
                 }
-                if ((silent || steady) && session.lagChecks() != null) {
+                if ((silent || steady) && session.check(LagChecks.class) != null) {
                     session.probe(now, silent, steady);
                 }
             }

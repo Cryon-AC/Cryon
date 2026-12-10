@@ -55,7 +55,7 @@ final class PlayerObstacles {
 
     /** Looks around an attacker who fought recently. Main thread. */
     void scanAround(Session session, Player player, long now) {
-        EntityWallChecks checks = session.entityWallChecks();
+        EntityWallChecks checks = session.check(EntityWallChecks.class);
         if (checks == null || now - checks.lastAttackNanos() > ACTIVE_NANOS) {
             return;
         }

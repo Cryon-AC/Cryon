@@ -337,7 +337,7 @@ final class FishBaitService implements Listener {
     }
 
     private String send(Player target, Session session, CommandSender staff, Variant variant, double pulse) {
-        if (session.autoFishChecks() == null) {
+        if (session.check(AutoFishChecks.class) == null) {
             return "only native 1.8 clients can be tested";
         }
         Entity hook = session.fishHook();
@@ -477,7 +477,7 @@ final class FishBaitService implements Listener {
             return;
         }
         ItemStack held = player.getItemInHand();
-        AutoFishChecks fish = session.autoFishChecks();
+        AutoFishChecks fish = session.check(AutoFishChecks.class);
         User user = session.user();
         if (held == null || held.getType() != Material.FISHING_ROD || fish == null || user == null) {
             if (staff != null) {

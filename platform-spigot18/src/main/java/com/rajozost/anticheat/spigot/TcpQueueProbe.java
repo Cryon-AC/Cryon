@@ -201,7 +201,7 @@ final class TcpQueueProbe {
         Map<String, Session> wanted = null;
         for (Session session : sessions.all()) {
             String[] keys = session.tcpKeys();
-            if (keys == null || session.pingSpoofChecks() == null) {
+            if (keys == null || session.check(PingSpoofChecks.class) == null) {
                 continue;
             }
             if (wanted == null) {
@@ -240,7 +240,7 @@ final class TcpQueueProbe {
                                 + " be bounded, PingSpoofC is not judged until restart");
                         return;
                     }
-                    PingSpoofChecks pingSpoof = session.pingSpoofChecks();
+                    PingSpoofChecks pingSpoof = session.check(PingSpoofChecks.class);
                     if (pingSpoof != null) {
                         ChannelHelper.runInEventLoop(session.user().getChannel(),
                                 () -> pingSpoof.kernelRtt(session.context(), sampled, upper, 0L));
@@ -347,7 +347,7 @@ final class TcpQueueProbe {
         Map<String, Session> wanted = null;
         for (Session session : sessions.all()) {
             String[] keys = session.tcpKeys();
-            if (keys == null || (session.lagChecks() == null && session.pingSpoofChecks() == null)
+            if (keys == null || (session.check(LagChecks.class) == null && session.check(PingSpoofChecks.class) == null)
                     || session.context().latency().oldestPendingAgeNanos(now) < min) {
                 continue;
             }
@@ -373,8 +373,8 @@ final class TcpQueueProbe {
                     }
                     Session session = wanted.get(f[2]);
                     if (session != null) {
-                        LagChecks lag = blink ? session.lagChecks() : null;
-                        PingSpoofChecks pingSpoof = hold ? session.pingSpoofChecks() : null;
+                        LagChecks lag = blink ? session.check(LagChecks.class) : null;
+                        PingSpoofChecks pingSpoof = hold ? session.check(PingSpoofChecks.class) : null;
                         // PingSpoofD: the queue was empty when read, which is now (later than sampled).
                         long read = System.nanoTime();
                         ChannelHelper.runInEventLoop(session.user().getChannel(), () -> {

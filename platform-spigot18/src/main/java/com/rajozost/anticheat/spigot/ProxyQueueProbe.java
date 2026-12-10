@@ -86,7 +86,7 @@ final class ProxyQueueProbe {
             return;
         }
         for (Session session : sessions.all()) {
-            if (session.pingSpoofChecks() != null) {
+            if (session.check(PingSpoofChecks.class) != null) {
                 ChannelHelper.runInEventLoop(session.user().getChannel(), () -> askRtt(session));
             }
         }
@@ -131,7 +131,7 @@ final class ProxyQueueProbe {
             return;
         }
         rttKnown.set(true);
-        PingSpoofChecks pingSpoof = session.pingSpoofChecks();
+        PingSpoofChecks pingSpoof = session.check(PingSpoofChecks.class);
         if (pingSpoof != null) {
             pingSpoof.kernelRtt(session.context(), System.nanoTime(), ProbeProtocol.clientRttMicros(data) * 1_000L,
                     ProbeProtocol.backendRttMicros(data) * 1_000L);
@@ -148,7 +148,7 @@ final class ProxyQueueProbe {
         long now = System.nanoTime();
         long min = (hold ? PingSpoofChecks.D_PENDING_MS : TcpQueueProbe.PENDING_MS) * 1_000_000L;
         for (Session session : sessions.all()) {
-            if ((session.lagChecks() != null || session.pingSpoofChecks() != null)
+            if ((session.check(LagChecks.class) != null || session.check(PingSpoofChecks.class) != null)
                     && session.context().latency().oldestPendingAgeNanos(now) >= min) {
                 ChannelHelper.runInEventLoop(session.user().getChannel(), () -> ask(session));
             }
@@ -207,11 +207,11 @@ final class ProxyQueueProbe {
             return;
         }
         proved.set(true);
-        LagChecks lag = session.lagChecks();
+        LagChecks lag = session.check(LagChecks.class);
         if (status == ProbeProtocol.ACKED && lag != null && checks.config().get(CheckType.BLINK_G).enabled) {
             lag.kernelAcked(session.context(), session.proxySent);
         }
-        PingSpoofChecks pingSpoof = session.pingSpoofChecks();
+        PingSpoofChecks pingSpoof = session.check(PingSpoofChecks.class);
         if (status == ProbeProtocol.ACKED && pingSpoof != null) {
             // PingSpoofD: what was written before the question was acknowledged before the proxy answered (now).
             pingSpoof.kernelAcked(session.context(), session.proxySent, System.nanoTime());

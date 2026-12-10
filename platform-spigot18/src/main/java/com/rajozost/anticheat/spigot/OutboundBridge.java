@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.spigot;
 
+import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.perf.Perf;
 import com.github.retrooper.packetevents.event.PacketListener;
 import com.github.retrooper.packetevents.event.PacketSendEvent;
@@ -139,13 +140,13 @@ final class OutboundBridge implements PacketListener {
             sink.serverPlayerPosLook(now, look.getX(), look.getY(), look.getZ(), look.getYaw(), look.getPitch(),
                     look.getRelativeFlags().getMask());
         } else if (type == PacketType.Play.Server.BLOCK_CHANGE) {
-            if (session.wallChecks() != null) {
+            if (session.check(WallChecks.class) != null) {
                 WrapperPlayServerBlockChange change = new WrapperPlayServerBlockChange(event);
                 Vector3i p = change.getBlockPosition();
                 blockSent(session, p.getX(), p.getY(), p.getZ(), change.getBlockId(), now);
             }
         } else if (type == PacketType.Play.Server.BLOCK_ACTION) {
-            if (session.wallChecks() != null) {
+            if (session.check(WallChecks.class) != null) {
                 WrapperPlayServerBlockAction action = new WrapperPlayServerBlockAction(event);
                 int id = action.getBlockTypeId();
                 if (id == 29 || id == 33) {
@@ -156,7 +157,7 @@ final class OutboundBridge implements PacketListener {
                 }
             }
         } else if (type == PacketType.Play.Server.MULTI_BLOCK_CHANGE) {
-            if (session.wallChecks() != null) {
+            if (session.check(WallChecks.class) != null) {
                 for (WrapperPlayServerMultiBlockChange.EncodedBlock b
                         : new WrapperPlayServerMultiBlockChange(event).getBlocks()) {
                     blockSent(session, b.getX(), b.getY(), b.getZ(), b.getBlockId(), now);
@@ -164,7 +165,7 @@ final class OutboundBridge implements PacketListener {
             }
         } else if (type == PacketType.Play.Server.EXPLOSION) {
             WrapperPlayServerExplosion explosion = new WrapperPlayServerExplosion(event);
-            if (session.wallChecks() != null) {
+            if (session.check(WallChecks.class) != null) {
                 // The client removes these blocks itself when it handles the explosion.
                 for (Vector3i p : explosion.getRecords()) {
                     blockSent(session, p.getX(), p.getY(), p.getZ(), 0, now);
@@ -224,11 +225,11 @@ final class OutboundBridge implements PacketListener {
                 sink.serverRemoveEntityEffect(now, effect.getEntityId(), effect.getPotionType().getId(CLIENT));
             }
         } else if (type == PacketType.Play.Server.CHUNK_DATA) {
-            if (session.wallChecks() != null) {
+            if (session.check(WallChecks.class) != null) {
                 chunkData(event, session, now);
             }
         } else if (type == PacketType.Play.Server.MAP_CHUNK_BULK) {
-            if (session.wallChecks() != null) {
+            if (session.check(WallChecks.class) != null) {
                 chunkBulk(event, session, now);
             }
         } else if (type == PacketType.Play.Server.RESPAWN) {

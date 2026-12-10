@@ -415,7 +415,7 @@ final class GuardCloneService implements Listener {
     /** Main thread. */
     private void show(Player attacker, Player guard, long now) {
         Session session = sessions.get(attacker.getUniqueId());
-        if (session == null || session.user() == null || session.guardCloneChecks() == null
+        if (session == null || session.user() == null || session.check(GuardCloneChecks.class) == null
                 || attacker.isDead() || guard.isDead() || attacker.isInsideVehicle()
                 || attacker.getGameMode() == org.bukkit.GameMode.SPECTATOR || attacker.getWorld() != guard.getWorld()) {
             return;
@@ -442,8 +442,8 @@ final class GuardCloneService implements Listener {
         c.healthOffset = offset;
         c.lastHitOnGuard = now;
         c.created = now;
-        c.hitsAtSpawn = session.guardCloneChecks().hits();
-        c.violationsAtSpawn = session.guardCloneChecks().violations();
+        c.hitsAtSpawn = session.check(GuardCloneChecks.class).hits();
+        c.violationsAtSpawn = session.check(GuardCloneChecks.class).violations();
         // What this client is shown of the guard (Anti-ESP may show every player at 20); below it only once the
         // guard is low, until then at or above it so lowest-health targeting keeps the guard.
         ShieldSettings shield = checks.shield();
@@ -781,7 +781,7 @@ final class GuardCloneService implements Listener {
      */
     String test(Player target, CommandSender staff, int seconds) {
         Session session = sessions.get(target.getUniqueId());
-        if (session == null || session.user() == null || session.guardCloneChecks() == null) {
+        if (session == null || session.user() == null || session.check(GuardCloneChecks.class) == null) {
             return "only native 1.8 clients can be tested";
         }
         if (target.isDead() || target.isInsideVehicle() || target.isSleeping()
@@ -1001,7 +1001,7 @@ final class GuardCloneService implements Listener {
               UUID uuid, String name, Identity identity, WrapperPlayServerPlayerInfo.PlayerData tabEntry) {
             this.service = service;
             this.session = session;
-            this.checks = session.guardCloneChecks();
+            this.checks = session.check(GuardCloneChecks.class);
             this.attacker = attacker;
             this.guard = guard;
             this.guardEntityId = guardEntityId;

@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.spigot;
 
+import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.perf.Perf;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.LongAdder;
@@ -118,7 +119,7 @@ final class WallService implements Listener {
         }
         Player attacker = (Player) event.getDamager();
         Session session = sessions.get(attacker.getUniqueId());
-        WallChecks checks = session == null ? null : session.wallChecks();
+        WallChecks checks = session == null ? null : session.check(WallChecks.class);
         if (checks == null || !session.nativeClient()) {
             return;
         }
@@ -184,14 +185,14 @@ final class WallService implements Listener {
                 // The client keeps flying until it has processed the abilities change: see BukkitMotionView.
                 session.markFlight(now);
             }
-            if (session.entityWallChecks() != null && online != null) {
+            if (session.check(EntityWallChecks.class) != null && online != null) {
                 obstacles.scanAround(session, online, now);
             }
-            VelocityChecks velocity = session.velocityChecks();
-            KeepSprintChecks keepSprint = session.keepSprintChecks();
-            NoSlowChecks noSlow = session.noSlowChecks();
-            SpeedChecks speed = session.speedChecks();
-            FlyChecks fly = session.flyChecks();
+            VelocityChecks velocity = session.check(VelocityChecks.class);
+            KeepSprintChecks keepSprint = session.check(KeepSprintChecks.class);
+            NoSlowChecks noSlow = session.check(NoSlowChecks.class);
+            SpeedChecks speed = session.check(SpeedChecks.class);
+            FlyChecks fly = session.check(FlyChecks.class);
             if ((velocity != null && velocity.hasQueued()) || (keepSprint != null && keepSprint.hasQueued())
                     || (noSlow != null && noSlow.hasQueued()) || (speed != null && speed.hasQueued())
                     || (fly != null && fly.hasQueued())) {
@@ -201,7 +202,7 @@ final class WallService implements Listener {
                     Perf.detail(perf, VelocityChecks.class, System.nanoTime() - p0);
                 }
             }
-            PhaseChecks phase = session.phaseChecks();
+            PhaseChecks phase = session.check(PhaseChecks.class);
             if (phase != null && online != null && online.isSleeping()) {
                 session.markBed(now);
             }
@@ -217,7 +218,7 @@ final class WallService implements Listener {
                     Perf.detail(perf, PhaseChecks.class, System.nanoTime() - p0);
                 }
             }
-            PredictionChecks prediction = session.predictionChecks();
+            PredictionChecks prediction = session.check(PredictionChecks.class);
             if (prediction != null && online != null && prediction.hasQueued()) {
                 predictionWorld.use(online, session.blockSync(), now, session.flightNanos());
                 long p0 = perf == null ? 0L : System.nanoTime();
@@ -230,8 +231,8 @@ final class WallService implements Listener {
                 // After the drain: this tick's movement failures are known before the safe position may move on.
                 guard(session, online, now);
             }
-            WallChecks checks = session.wallChecks();
-            InteractChecks interact = session.interactChecks();
+            WallChecks checks = session.check(WallChecks.class);
+            InteractChecks interact = session.check(InteractChecks.class);
             boolean walls = checks != null && checks.hasQueued();
             boolean uses = interact != null && interact.hasQueued();
             if (!walls && !uses) {
@@ -327,7 +328,7 @@ final class WallService implements Listener {
             }
         }
         if (session.takeSetback()) {
-            PredictionChecks prediction = session.predictionChecks();
+            PredictionChecks prediction = session.check(PredictionChecks.class);
             if (prediction != null && prediction.holdsSetback()) {
                 // PredictionA's target: where the closest 1.8.9 input ends the first failed tick, with its motion.
                 // Taken once; until the client answers it, more failures (its held-back ticks) send nothing.

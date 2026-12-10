@@ -71,6 +71,7 @@ import org.bukkit.Location;
 import org.bukkit.World;
 
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicIntegerArray;
 import java.util.concurrent.atomic.AtomicLong;
@@ -114,17 +115,11 @@ public final class Session {
     private int probeNext;
     private long lastProbeNanos;
     private final AtomicInteger probeCounter = new AtomicInteger();
-    private volatile CombatChecks combatChecks;
-    private volatile HitValidator hitValidator;
     /** Attacks and the packets after them, held until the tick's flying packet (network thread only). */
     private final HitHold hitHold = new HitHold();
     /** The attack the inbound bridge just passed to the checks, for the hold to pick up; -1 if none. */
     private long attackToHold = -1;
     private final AtomicInteger cancelledAttacks = new AtomicInteger();
-    private volatile TimerChecks timerChecks;
-    private volatile KillAuraChecks killAuraChecks;
-    private volatile AuraBaitChecks auraBaitChecks;
-    private volatile GuardCloneChecks guardCloneChecks;
     /** The guard clone shown to this player right now (KillAuraL), or null. */
     private volatile GuardCloneService.Clone guardClone;
     /** The player's usual ping in ms from earlier sessions (lag alerts), -1 until known. */
@@ -135,60 +130,18 @@ public final class Session {
     /** AutoClickerF: fast and near-tight click windows of earlier sessions, from the long-term profile. */
     private volatile long priorFastClickWindows;
     private volatile long priorNearTightClickWindows;
-    private volatile WallChecks wallChecks;
-    private volatile EntityWallChecks entityWallChecks;
     /** Until when the server last saw no non-player entity near the eye ({@link PlayerObstacles}). */
     private volatile long entitiesClearUntil = Long.MIN_VALUE;
-    private volatile LagChecks lagChecks;
-    private volatile InventoryChecks inventoryChecks;
-    private volatile CriticalsChecks criticalsChecks;
-    private volatile VelocityChecks velocityChecks;
-    private volatile KeepSprintChecks keepSprintChecks;
-    private volatile NoSlowChecks noSlowChecks;
-    private volatile SpeedChecks speedChecks;
     /** Hotbar slot from the client's last C09 or the server's last S09, or -1 before either (network thread). */
     private volatile int heldSlot = -1;
-    private volatile KnockbackDelayChecks knockbackDelayChecks;
-    private volatile KnockbackDisplaceChecks knockbackDisplaceChecks;
-    private volatile FastBreakChecks fastBreakChecks;
-    private volatile FastPlaceChecks fastPlaceChecks;
-    private volatile ScaffoldChecks scaffoldChecks;
-    private volatile InteractChecks interactChecks;
-    private volatile ClientChecks clientChecks;
-    private volatile FlyChecks flyChecks;
-    private volatile PhaseChecks phaseChecks;
-    private volatile PredictionChecks predictionChecks;
     /** When the player was last seen in bed (main thread), see {@link #markBed}. */
     private long bedNanos = Long.MIN_VALUE;
-    private volatile PingSpoofChecks pingSpoofChecks;
-    private volatile LagScoreChecks lagScoreChecks;
-    private volatile CombatScoreChecks combatScoreChecks;
-    private volatile BadPacketsChecks badPacketsChecks;
-    private volatile AutoFishChecks autoFishChecks;
-    private volatile NukerChecks nukerChecks;
-    private volatile PacketOrderChecks packetOrderChecks;
-    private volatile AutoBlockChecks autoBlockChecks;
-    private volatile ChestStealerChecks chestStealerChecks;
-    private volatile AutoPotChecks autoPotChecks;
-    private volatile CrasherChecks crasherChecks;
-    private volatile CombatProfile combatProfile;
-    private volatile RefillChecks refillChecks;
-    private volatile FastEatChecks fastEatChecks;
-    private volatile FastBowChecks fastBowChecks;
-    private volatile RegenChecks regenChecks;
-    private volatile TowerChecks towerChecks;
-    private volatile HorseJumpChecks horseJumpChecks;
-    private volatile AutoRespawnChecks autoRespawnChecks;
-    private volatile TickBaseChecks tickBaseChecks;
-    private volatile WTapChecks wTapChecks;
-    private volatile BlockHitChecks blockHitChecks;
-    private volatile HitSelectChecks hitSelectChecks;
-    private volatile VelocityHitChecks velocityHitChecks;
     /** The player's fishing hook from the last PlayerFishEvent FISHING, or null (main thread writes, network reads). */
     private volatile org.bukkit.entity.Entity fishHook;
     /** When the server last let the player fly (main thread), see {@link #markFlight}. */
     private volatile long flightNanos = Long.MIN_VALUE;
-    private volatile AutoClickerChecks autoClickerChecks;
+    /** The check objects of this session by class ({@link #register}); written once at attach, read anywhere. */
+    private final ConcurrentHashMap<Class<?>, Object> checks = new ConcurrentHashMap<>(64);
     private final BlockSync blockSync = new BlockSync();
     private final CameraWatch camera = new CameraWatch();
     private volatile long serverTeleportNanos = WallChecks.NEVER;
@@ -311,15 +264,6 @@ public final class Session {
         return nativeClient;
     }
 
-    /** The combat checks running on this connection, or null when the client is not a native 1.8 client. */
-    public HitValidator hitValidator() {
-        return hitValidator;
-    }
-
-    void setHitValidator(HitValidator validator) {
-        this.hitValidator = validator;
-    }
-
     HitHold hitHold() {
         return hitHold;
     }
@@ -334,10 +278,6 @@ public final class Session {
         long serial = attackToHold;
         attackToHold = -1;
         return serial;
-    }
-
-    public CombatChecks combatChecks() {
-        return combatChecks;
     }
 
     void countCancelledAttack() {
@@ -497,46 +437,6 @@ public final class Session {
         return true;
     }
 
-    void setCombatChecks(CombatChecks checks) {
-        this.combatChecks = checks;
-    }
-
-    /** The timer checks running on this connection, or null when the client is not a native 1.8 client. */
-    public TimerChecks timerChecks() {
-        return timerChecks;
-    }
-
-    void setTimerChecks(TimerChecks checks) {
-        this.timerChecks = checks;
-    }
-
-    /** KillAuraA, B and D on this connection, or null when the client is not a native 1.8 client. */
-    public KillAuraChecks killAuraChecks() {
-        return killAuraChecks;
-    }
-
-    void setKillAuraChecks(KillAuraChecks checks) {
-        this.killAuraChecks = checks;
-    }
-
-    /** KillAuraK (the bait) on this connection, or null when the client is not a native 1.8 client. */
-    public AuraBaitChecks auraBaitChecks() {
-        return auraBaitChecks;
-    }
-
-    void setAuraBaitChecks(AuraBaitChecks checks) {
-        this.auraBaitChecks = checks;
-    }
-
-    /** KillAuraL (the guard clone) on this connection, or null when the client is not a native 1.8 client. */
-    public GuardCloneChecks guardCloneChecks() {
-        return guardCloneChecks;
-    }
-
-    void setGuardCloneChecks(GuardCloneChecks checks) {
-        this.guardCloneChecks = checks;
-    }
-
     GuardCloneService.Clone guardClone() {
         return guardClone;
     }
@@ -581,28 +481,10 @@ public final class Session {
     void setLongTermClicks(long fast, long nearTight) {
         priorFastClickWindows = fast;
         priorNearTightClickWindows = nearTight;
-        AutoClickerChecks clicker = autoClickerChecks;
+        AutoClickerChecks clicker = check(AutoClickerChecks.class);
         if (clicker != null) {
             clicker.setLongTermClicks(fast, nearTight);
         }
-    }
-
-    /** WallA on this connection (judged on the main thread), or null when the client is not a native 1.8 client. */
-    public WallChecks wallChecks() {
-        return wallChecks;
-    }
-
-    void setWallChecks(WallChecks checks) {
-        this.wallChecks = checks;
-    }
-
-    /** WallB on this connection (judged on the network thread), or null when the client is not a native 1.8 client. */
-    public EntityWallChecks entityWallChecks() {
-        return entityWallChecks;
-    }
-
-    void setEntityWallChecks(EntityWallChecks checks) {
-        this.entityWallChecks = checks;
     }
 
     long entitiesClearUntil() {
@@ -614,67 +496,6 @@ public final class Session {
     }
 
     /** The lag checks (Backtrack, FakeLag, Blink) on this connection, or null when the client is not a native 1.8 client. */
-    /** InventoryWalkA on this connection, or null when the client is not a native 1.8 client. */
-    public InventoryChecks inventoryChecks() {
-        return inventoryChecks;
-    }
-
-    void setInventoryChecks(InventoryChecks checks) {
-        this.inventoryChecks = checks;
-    }
-
-    /** CriticalsA/B/C on this connection, or null when the client is not a native 1.8 client. */
-    public CriticalsChecks criticalsChecks() {
-        return criticalsChecks;
-    }
-
-    void setCriticalsChecks(CriticalsChecks checks) {
-        this.criticalsChecks = checks;
-    }
-
-    public LagChecks lagChecks() {
-        return lagChecks;
-    }
-
-    void setLagChecks(LagChecks checks) {
-        this.lagChecks = checks;
-    }
-
-    /** VelocityA/B on this connection (judged on the main thread), or null when the client is not a native 1.8 client. */
-    public VelocityChecks velocityChecks() {
-        return velocityChecks;
-    }
-
-    void setVelocityChecks(VelocityChecks checks) {
-        this.velocityChecks = checks;
-    }
-
-    /** KeepSprintA and KeepSprintB on this connection (judged on the main thread), or null when the client is not a native 1.8 client. */
-    public KeepSprintChecks keepSprintChecks() {
-        return keepSprintChecks;
-    }
-
-    void setKeepSprintChecks(KeepSprintChecks checks) {
-        this.keepSprintChecks = checks;
-    }
-
-    /** NoSlowA on this connection (judged on the main thread), or null when the client is not a native 1.8 client. */
-    public NoSlowChecks noSlowChecks() {
-        return noSlowChecks;
-    }
-
-    void setNoSlowChecks(NoSlowChecks checks) {
-        this.noSlowChecks = checks;
-    }
-
-    /** SpeedA/B on this connection (judged on the main thread), or null when the client is not a native 1.8 client. */
-    public SpeedChecks speedChecks() {
-        return speedChecks;
-    }
-
-    void setSpeedChecks(SpeedChecks checks) {
-        this.speedChecks = checks;
-    }
 
     int heldSlot() {
         return heldSlot;
@@ -684,96 +505,6 @@ public final class Session {
         this.heldSlot = slot;
     }
 
-    /** KnockbackDelayA on this connection, or null when the client is not a native 1.8 client. */
-    public KnockbackDelayChecks knockbackDelayChecks() {
-        return knockbackDelayChecks;
-    }
-
-    void setKnockbackDelayChecks(KnockbackDelayChecks checks) {
-        this.knockbackDelayChecks = checks;
-    }
-
-    /** KnockbackDisplaceA on this connection, or null when the client is not a native 1.8 client. */
-    public KnockbackDisplaceChecks knockbackDisplaceChecks() {
-        return knockbackDisplaceChecks;
-    }
-
-    void setKnockbackDisplaceChecks(KnockbackDisplaceChecks checks) {
-        this.knockbackDisplaceChecks = checks;
-    }
-
-    /** FastBreakA on this connection, or null when the client is not a native 1.8 client. */
-    public FastBreakChecks fastBreakChecks() {
-        return fastBreakChecks;
-    }
-
-    void setFastBreakChecks(FastBreakChecks checks) {
-        this.fastBreakChecks = checks;
-    }
-
-    /** FastPlaceA/B on this connection, or null when the client is not a native 1.8 client. */
-    public FastPlaceChecks fastPlaceChecks() {
-        return fastPlaceChecks;
-    }
-
-    void setFastPlaceChecks(FastPlaceChecks checks) {
-        this.fastPlaceChecks = checks;
-    }
-
-    /** ScaffoldA/B/C on this connection, or null when the client is not a native 1.8 client. */
-    public ScaffoldChecks scaffoldChecks() {
-        return scaffoldChecks;
-    }
-
-    void setScaffoldChecks(ScaffoldChecks checks) {
-        this.scaffoldChecks = checks;
-    }
-
-    /** ClientA-D (brand, Forge mods, plugin channels) on this connection; every client has one. */
-    public ClientChecks clientChecks() {
-        return clientChecks;
-    }
-
-    void setClientChecks(ClientChecks checks) {
-        this.clientChecks = checks;
-    }
-
-    /** InteractA-D on this connection, or null when the client is not a native 1.8 client. */
-    public InteractChecks interactChecks() {
-        return interactChecks;
-    }
-
-    void setInteractChecks(InteractChecks checks) {
-        this.interactChecks = checks;
-    }
-
-    /** FlyA/FlyB on this connection (judged on the main thread), or null when the client is not a native 1.8 client. */
-    public FlyChecks flyChecks() {
-        return flyChecks;
-    }
-
-    void setFlyChecks(FlyChecks checks) {
-        this.flyChecks = checks;
-    }
-
-    /** PhaseA/PhaseB on this connection (judged on the main thread), or null when the client is not native 1.8. */
-    public PhaseChecks phaseChecks() {
-        return phaseChecks;
-    }
-
-    void setPhaseChecks(PhaseChecks checks) {
-        this.phaseChecks = checks;
-    }
-
-    /** PredictionA on this connection (predicted on the main thread), or null when the client is not native 1.8. */
-    public PredictionChecks predictionChecks() {
-        return predictionChecks;
-    }
-
-    void setPredictionChecks(PredictionChecks checks) {
-        this.predictionChecks = checks;
-    }
-
     /** Main thread: the player was in bed at {@code nanos} (the client puts itself on the bed, not by a move). */
     void markBed(long nanos) {
         bedNanos = nanos;
@@ -781,220 +512,6 @@ public final class Session {
 
     long bedNanos() {
         return bedNanos;
-    }
-
-    /** PingSpoofA/B on this connection, or null when the client is not a native 1.8 client. */
-    public PingSpoofChecks pingSpoofChecks() {
-        return pingSpoofChecks;
-    }
-
-    void setPingSpoofChecks(PingSpoofChecks checks) {
-        this.pingSpoofChecks = checks;
-    }
-
-    /** LagScoreA on this connection, or null when the client is not a native 1.8 client. */
-    public LagScoreChecks lagScoreChecks() {
-        return lagScoreChecks;
-    }
-
-    void setLagScoreChecks(LagScoreChecks checks) {
-        this.lagScoreChecks = checks;
-    }
-
-    /** CombatScoreA on this connection, or null when the client is not a native 1.8 client. */
-    public CombatScoreChecks combatScoreChecks() {
-        return combatScoreChecks;
-    }
-
-    void setCombatScoreChecks(CombatScoreChecks checks) {
-        this.combatScoreChecks = checks;
-    }
-
-    /** BadPacketsA/B on this connection, or null when the client is not a native 1.8 client. */
-    public BadPacketsChecks badPacketsChecks() {
-        return badPacketsChecks;
-    }
-
-    void setBadPacketsChecks(BadPacketsChecks checks) {
-        this.badPacketsChecks = checks;
-    }
-
-    /** AutoFishA on this connection, or null when the client is not a native 1.8 client. */
-    public AutoFishChecks autoFishChecks() {
-        return autoFishChecks;
-    }
-
-    void setAutoFishChecks(AutoFishChecks checks) {
-        this.autoFishChecks = checks;
-    }
-
-    /** NukerA on this connection, or null when the client is not a native 1.8 client. */
-    public NukerChecks nukerChecks() {
-        return nukerChecks;
-    }
-
-    void setNukerChecks(NukerChecks checks) {
-        this.nukerChecks = checks;
-    }
-
-    /** PacketOrderA/B on this connection, or null when the client is not a native 1.8 client. */
-    public PacketOrderChecks packetOrderChecks() {
-        return packetOrderChecks;
-    }
-
-    void setPacketOrderChecks(PacketOrderChecks checks) {
-        this.packetOrderChecks = checks;
-    }
-
-    /** AutoBlockA/B on this connection, or null when the client is not a native 1.8 client. */
-    public AutoBlockChecks autoBlockChecks() {
-        return autoBlockChecks;
-    }
-
-    void setAutoBlockChecks(AutoBlockChecks checks) {
-        this.autoBlockChecks = checks;
-    }
-
-    /** ChestStealerA/B on this connection, or null when the client is not a native 1.8 client. */
-    public ChestStealerChecks chestStealerChecks() {
-        return chestStealerChecks;
-    }
-
-    void setChestStealerChecks(ChestStealerChecks checks) {
-        this.chestStealerChecks = checks;
-    }
-
-    /** Long-term combat counters of this session, or null when the client is not a native 1.8 client. */
-    public CombatProfile combatProfile() {
-        return combatProfile;
-    }
-
-    void setCombatProfile(CombatProfile profile) {
-        this.combatProfile = profile;
-    }
-
-    /** CrasherA-D on this connection, or null when the client is not a native 1.8 client. */
-    public CrasherChecks crasherChecks() {
-        return crasherChecks;
-    }
-
-    void setCrasherChecks(CrasherChecks checks) {
-        this.crasherChecks = checks;
-    }
-
-    /** AutoPotA/B on this connection, or null when the client is not a native 1.8 client. */
-    public AutoPotChecks autoPotChecks() {
-        return autoPotChecks;
-    }
-
-    void setAutoPotChecks(AutoPotChecks checks) {
-        this.autoPotChecks = checks;
-    }
-
-    /** RefillA/B on this connection, or null when the client is not a native 1.8 client. */
-    public RefillChecks refillChecks() {
-        return refillChecks;
-    }
-
-    void setRefillChecks(RefillChecks checks) {
-        this.refillChecks = checks;
-    }
-
-    /** FastEatA on this connection, or null when the client is not a native 1.8 client. */
-    public FastEatChecks fastEatChecks() {
-        return fastEatChecks;
-    }
-
-    void setFastEatChecks(FastEatChecks checks) {
-        this.fastEatChecks = checks;
-    }
-
-    /** FastBowA on this connection, or null when the client is not a native 1.8 client. */
-    public FastBowChecks fastBowChecks() {
-        return fastBowChecks;
-    }
-
-    void setFastBowChecks(FastBowChecks checks) {
-        this.fastBowChecks = checks;
-    }
-
-    /** RegenA on this connection, or null when the client is not a native 1.8 client. */
-    public RegenChecks regenChecks() {
-        return regenChecks;
-    }
-
-    void setRegenChecks(RegenChecks checks) {
-        this.regenChecks = checks;
-    }
-
-    /** TowerA on this connection, or null when the client is not a native 1.8 client. */
-    public TowerChecks towerChecks() {
-        return towerChecks;
-    }
-
-    void setTowerChecks(TowerChecks checks) {
-        this.towerChecks = checks;
-    }
-
-    /** HorseJumpA on this connection, or null when the client is not a native 1.8 client. */
-    public HorseJumpChecks horseJumpChecks() {
-        return horseJumpChecks;
-    }
-
-    void setHorseJumpChecks(HorseJumpChecks checks) {
-        this.horseJumpChecks = checks;
-    }
-
-    /** AutoRespawnA on this connection, or null when the client is not a native 1.8 client. */
-    public AutoRespawnChecks autoRespawnChecks() {
-        return autoRespawnChecks;
-    }
-
-    void setAutoRespawnChecks(AutoRespawnChecks checks) {
-        this.autoRespawnChecks = checks;
-    }
-
-    public TickBaseChecks tickBaseChecks() {
-        return tickBaseChecks;
-    }
-
-    void setTickBaseChecks(TickBaseChecks checks) {
-        this.tickBaseChecks = checks;
-    }
-
-    /** WTapA on this connection, or null when the client is not a native 1.8 client. */
-    public WTapChecks wTapChecks() {
-        return wTapChecks;
-    }
-
-    void setWTapChecks(WTapChecks checks) {
-        this.wTapChecks = checks;
-    }
-
-    /** BlockHitA on this connection, or null when the client is not a native 1.8 client. */
-    public BlockHitChecks blockHitChecks() {
-        return blockHitChecks;
-    }
-
-    void setBlockHitChecks(BlockHitChecks checks) {
-        this.blockHitChecks = checks;
-    }
-
-    /** HitSelectA on this connection, or null when the client is not a native 1.8 client. */
-    public VelocityHitChecks velocityHitChecks() {
-        return velocityHitChecks;
-    }
-
-    void setVelocityHitChecks(VelocityHitChecks checks) {
-        this.velocityHitChecks = checks;
-    }
-
-    public HitSelectChecks hitSelectChecks() {
-        return hitSelectChecks;
-    }
-
-    void setHitSelectChecks(HitSelectChecks checks) {
-        this.hitSelectChecks = checks;
     }
 
     org.bukkit.entity.Entity fishHook() {
@@ -1015,13 +532,32 @@ public final class Session {
     }
 
     /** AutoClickerA/B/C on this connection, or null when the client is not a native 1.8 client. */
-    public AutoClickerChecks autoClickerChecks() {
-        return autoClickerChecks;
+    /** Registers AutoClicker like {@link #register} and hands it the click windows of earlier sessions. */
+    AutoClickerChecks registerAutoClicker(AutoClickerChecks checks) {
+        register(checks);
+        checks.setLongTermClicks(priorFastClickWindows, priorNearTightClickWindows);
+        return checks;
     }
 
-    void setAutoClickerChecks(AutoClickerChecks checks) {
-        this.autoClickerChecks = checks;
-        checks.setLongTermClicks(priorFastClickWindows, priorNearTightClickWindows);
+    /**
+     * Keeps {@code check} as this session's instance of its class (read with {@link #check}) and adds it to every
+     * listener list of the player's context it implements, in the order of these calls.
+     */
+    <T> T register(T check) {
+        keep(check);
+        context.addListeners(check);
+        return check;
+    }
+
+    /** Keeps {@code check} without wiring it (fed by the platform itself, or wired through a gate). */
+    <T> T keep(T check) {
+        checks.put(check.getClass(), check);
+        return check;
+    }
+
+    /** This session's instance of a check class, or null when it was not registered (e.g. a Via client). */
+    public <T> T check(Class<T> type) {
+        return type.cast(checks.get(type));
     }
 
     /** What this client was sent about blocks; written on the network thread, read by WallA on the main thread. */

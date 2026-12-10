@@ -221,7 +221,7 @@ public final class AltService {
     /** What the session knows; main thread reads of fields the network thread writes (a stale value is harmless). */
     private static void fill(AltRecord r, Session session) {
         r.protocol = session.protocol();
-        ClientChecks client = session.clientChecks();
+        ClientChecks client = session.check(ClientChecks.class);
         if (client != null) {
             r.brand = AltRecord.clean(client.brand());
             List<String> mods = client.mods();
@@ -240,7 +240,7 @@ public final class AltService {
             r.chat = (packed >>> 8) & 0xFF;
             r.skin = (packed >>> 16) & 0xFF;
         }
-        KillAuraChecks aura = session.killAuraChecks();
+        KillAuraChecks aura = session.check(KillAuraChecks.class);
         if (aura != null) {
             r.step = (float) aura.mouseStep();
         }

@@ -725,6 +725,67 @@ public final class PlayerContext implements ConnectionEvents {
         tickListeners.add(listener);
     }
 
+    /**
+     * Adds {@code listener} to the list of every listener interface it implements, so a check is wired by what it
+     * declares. Each list keeps the order of these calls (a check registered later hears an event later).
+     */
+    public void addListeners(Object listener) {
+        if (listener instanceof AttackListener) {
+            attackListeners.add((AttackListener) listener);
+        }
+        if (listener instanceof TickListener) {
+            tickListeners.add((TickListener) listener);
+        }
+        if (listener instanceof TransactionListener) {
+            transactionListeners.add((TransactionListener) listener);
+        }
+        if (listener instanceof KeepAliveListener) {
+            keepAliveListeners.add((KeepAliveListener) listener);
+        }
+        if (listener instanceof MotionListener) {
+            motionListeners.add((MotionListener) listener);
+        }
+        if (listener instanceof FlagListener) {
+            flagListeners.add((FlagListener) listener);
+        }
+        if (listener instanceof ItemUseListener) {
+            itemUseListeners.add((ItemUseListener) listener);
+        }
+        if (listener instanceof DigListener) {
+            digListeners.add((DigListener) listener);
+        }
+        if (listener instanceof PlaceListener) {
+            placeListeners.add((PlaceListener) listener);
+        }
+        if (listener instanceof FishListener) {
+            fishListeners.add((FishListener) listener);
+        }
+        if (listener instanceof WindowListener) {
+            windowListeners.add((WindowListener) listener);
+        }
+        if (listener instanceof HealthListener) {
+            healthListeners.add((HealthListener) listener);
+        }
+        if (listener instanceof DeathListener) {
+            deathListeners.add((DeathListener) listener);
+        }
+        if (listener instanceof TeleportAnswerListener) {
+            teleportAnswerListeners.add((TeleportAnswerListener) listener);
+        }
+        if (listener instanceof StatusListener) {
+            statusListeners.add((StatusListener) listener);
+        }
+        if (listener instanceof InteractListener) {
+            interactListeners.add((InteractListener) listener);
+        }
+        if (listener instanceof PacketFieldListener) {
+            packetFieldListeners.add((PacketFieldListener) listener);
+        }
+        if (listener instanceof VehicleListener) {
+            vehicleListeners.add((VehicleListener) listener);
+        }
+    }
+
     // ---- inbound -----------------------------------------------------------------------------------------------
 
     @Override
