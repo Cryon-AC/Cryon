@@ -1487,7 +1487,7 @@ checks:
     enabled: true
     alerts: true
     threshold: 2.5
-    decay: 0.25
+    decay: 0.05
     margin: 0.0
     mitigate: false
     ban-vl: 0
@@ -1499,7 +1499,7 @@ checks:
     enabled: true
     alerts: true
     threshold: 2.5
-    decay: 0.25
+    decay: 0.05
     margin: 0.0
     mitigate: false
     ban-vl: 0
@@ -1511,7 +1511,7 @@ checks:
     enabled: true
     alerts: true
     threshold: 2.5
-    decay: 0.25
+    decay: 0.05
     margin: 0.0
     mitigate: false
     ban-vl: 0

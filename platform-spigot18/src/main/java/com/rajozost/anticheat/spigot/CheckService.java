@@ -283,6 +283,10 @@ public final class CheckService implements ViolationSink {
             {CheckType.BLINK_A, "alerts", true, false},
             {CheckType.BLINK_A, "mitigate", true, false},
             {CheckType.BLINK_A, "ban-vl", 20, 0},
+            // config.yml shipped 0.25 for these while the code default was 0.05 (found by RegistrationConsistencyTest).
+            {CheckType.BADPACKETS_M, "decay", 0.25D},
+            {CheckType.BADPACKETS_N, "decay", 0.25D},
+            {CheckType.BADPACKETS_O, "decay", 0.25D},
     };
 
     /**

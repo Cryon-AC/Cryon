@@ -28,3 +28,10 @@ tasks.named<ProcessResources>("processResources") {
     inputs.properties(props)
     filesMatching("plugin.yml") { expand(props) }
 }
+
+dependencies {
+    // Tests read config.yml with the same YAML library Bukkit bundles, and load the menu's Material constants.
+    "testImplementation"("org.yaml:snakeyaml:1.33")
+    "testImplementation"("org.spigotmc:spigot-api:1.8.8-R0.1-SNAPSHOT") { isTransitive = false }
+    "testRuntimeOnly"("com.google.guava:guava:17.0")
+}
