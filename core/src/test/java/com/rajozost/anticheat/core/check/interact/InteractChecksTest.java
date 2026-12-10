@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.wall.BlockView;
+import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.geometry.LookVector;
 import com.rajozost.anticheat.geometry.Vec3;
 import org.junit.jupiter.api.Test;
@@ -16,6 +17,7 @@ import java.util.Random;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -235,6 +237,27 @@ class InteractChecksTest {
         dig(4, 66, 3);
         assertEquals(0, checks.failures(CheckType.INTERACT_C));
         assertEquals(0, checks.failures(CheckType.INTERACT_D));
+    }
+
+    @Test
+    void digPastSurvivalReachFailsCInSurvival() {
+        // Eye to the block's nearest point: about 4.54 (over 4.5, under creative 5.0).
+        lookAt(5.5, 64.5, 0.5);
+        dig(5, 64, 0);
+        assertEquals(1, checks.failures(CheckType.INTERACT_C));
+    }
+
+    @Test
+    void creativeFromLoginWithoutJoinPacketPassesC() {
+        // No JOIN_GAME game mode was seen (the session registered after it): the platform supplies it at login.
+        assertFalse(ctx.gameMode().known());
+        ctx.serverGameMode(now, GameModeTracker.CREATIVE);
+        roundTrip();
+        roundTrip();
+        assertEquals(GameModeTracker.CREATIVE, ctx.gameMode().applied());
+        lookAt(5.5, 64.5, 0.5);
+        dig(5, 64, 0);
+        assertEquals(0, checks.failures(CheckType.INTERACT_C));
     }
 
     @Test

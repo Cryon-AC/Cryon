@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.geometry.LookVector;
 import com.rajozost.anticheat.geometry.Vec3;
+import com.rajozost.anticheat.core.self.GameModeTracker;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -15,6 +16,7 @@ import java.util.Random;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ScaffoldChecksTest {
@@ -144,6 +146,20 @@ class ScaffoldChecksTest {
             flying(-90.0F, 19.3F);
         }
         assertEquals(3, checks.failures(CheckType.SCAFFOLD_C));
+    }
+
+    @Test
+    void creativeFromLoginWithoutJoinPacketPassesReach() {
+        // The session registered after JOIN_GAME: the platform supplies the game mode from the server at login.
+        assertFalse(player.gameMode().known());
+        player.serverGameMode(t, GameModeTracker.CREATIVE);
+        for (int i = 0; i < 3; i++) {
+            flying(-90.0F, 19.3F);
+            click(5, 63, 0, 1, 5.1, 64.0, 0.5);
+            flying(-90.0F, 19.3F);
+        }
+        assertEquals(3, checks.judged());
+        assertEquals(0, checks.failures(CheckType.SCAFFOLD_C));
     }
 
     @Test

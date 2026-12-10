@@ -99,15 +99,41 @@ final class InboundBridge implements PacketListener {
     public void onUserLogin(UserLoginEvent event) {
         Session session = sessions.create(event.getUser());
         // The server writes JOIN_GAME before this event fires, so the session never sees it and would not know the
-        // player's own entity id (VelocityA/B judge only the player's own S12). Take it from Bukkit instead.
+        // player's own entity id (VelocityA/B judge only the player's own S12) or game mode (a creative player would be
+        // judged as survival: ScaffoldC/InteractC at 4.5 instead of 5.0). Take both from Bukkit instead. The client
+        // applied the join's game mode before any transaction the session sends.
         Object player = event.getPlayer();
         if (player instanceof org.bukkit.entity.Player) {
-            int id = ((org.bukkit.entity.Player) player).getEntityId();
+            org.bukkit.entity.Player p = (org.bukkit.entity.Player) player;
+            int id = p.getEntityId();
+            int mode = gameModeId(p.getGameMode());
             ChannelHelper.runInEventLoop(event.getUser().getChannel(), () -> {
                 if (session.context().selfEntityId() == -1) {
                     session.sink().serverJoinGame(System.nanoTime(), id);
                 }
+                if (mode != -1 && !session.context().gameMode().known()) {
+                    session.sink().serverGameMode(System.nanoTime(), mode);
+                }
             });
+        }
+    }
+
+    /** The protocol id of a Bukkit game mode (S01/S2B value), or -1. */
+    static int gameModeId(org.bukkit.GameMode mode) {
+        if (mode == null) {
+            return -1;
+        }
+        switch (mode) {
+            case SURVIVAL:
+                return GameModeTracker.SURVIVAL;
+            case CREATIVE:
+                return GameModeTracker.CREATIVE;
+            case ADVENTURE:
+                return GameModeTracker.ADVENTURE;
+            case SPECTATOR:
+                return GameModeTracker.SPECTATOR;
+            default:
+                return -1;
         }
     }
 

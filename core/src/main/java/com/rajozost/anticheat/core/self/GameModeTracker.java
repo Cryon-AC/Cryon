@@ -19,9 +19,11 @@ public final class GameModeTracker {
     private final long[] pendingSeqs = new long[CAPACITY];
     private final int[] pendingModes = new int[CAPACITY];
     private int pendingCount;
+    private boolean known;
 
     /** A game-mode packet was written after transaction sequence {@code seqBefore}. */
     public void onServerGameMode(int mode, long seqBefore) {
+        known = true;
         if (pendingCount == CAPACITY) {
             applyFirst();
         }
@@ -47,6 +49,14 @@ public final class GameModeTracker {
             }
         }
         return false;
+    }
+
+    /**
+     * Whether any game mode has been recorded. False until the first one: the session registers after the server
+     * wrote JOIN_GAME, so the join's game mode is never seen as a packet and must come from the server itself.
+     */
+    public boolean known() {
+        return known;
     }
 
     /** The newest game mode the client has certainly applied. */

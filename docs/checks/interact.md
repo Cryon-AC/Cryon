@@ -74,6 +74,14 @@ Every failure adds `1 + min(1, magnitude / 0.25)` (A and B magnitude 1), a pass 
 when players are near. Main thread: one query object per interaction (a few per second at most, at most 64 waiting),
 block lookups cached per query.
 
+## Game mode at join (fixed 2026-12-10)
+
+The session registers after the server wrote `JOIN_GAME`, so the join's game mode was never seen: a player who joined
+in creative was judged with the survival reach (4.5) until the next `S2B`/respawn, a false InteractC flag between 4.5 and
+5.0. The platform now takes the game mode from Bukkit at login when no game-mode packet has been seen
+(`InboundBridge.onUserLogin`, `GameModeTracker.known()`), written through the session sink so traces record it.
+Older traces of creative players that start at join still replay as survival.
+
 ## Live test / traces needed (new jar)
 
 1. **InteractA live** (alerts only, traces carry no blocks): a chest behind a 1-block stone wall; open it with a

@@ -36,4 +36,12 @@ class GameModeTrackerTest {
         t.onAcked(4);
         assertFalse(t.possibly(GameModeTracker.CREATIVE));
     }
+
+    @Test
+    void unknownUntilFirstGameMode() {
+        GameModeTracker t = new GameModeTracker();
+        assertFalse(t.known());
+        t.onServerGameMode(GameModeTracker.CREATIVE, 0);
+        assertTrue(t.known());
+    }
 }
