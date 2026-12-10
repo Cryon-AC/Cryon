@@ -1,6 +1,7 @@
-# Criticals: CriticalsA, CriticalsB, CriticalsC, CriticalsD
+# Criticals: CriticalsA, CriticalsB, CriticalsC, CriticalsD, CriticalsE
 
-Code: `core/.../check/criticals/CriticalsChecks` (tick, attack and transaction listener). Native 1.8.x clients only. New
+Code: `core/.../check/criticals/CriticalsChecks` (tick, attack and transaction listener); CriticalsE in
+`core/.../check/criticals/CriticalsHop`, fed by PredictionA's engine (`PredictionChecks.drain`, main thread). Native 1.8.x clients only. New
 checks: alerts and `violations.log` only, nothing is punished.
 
 A 1.8.9 server gives a critical hit when the attacker is not on the ground and has a fall distance above 0, both taken
@@ -11,6 +12,7 @@ from the attacker's own movement packets. Criticals cheats fake that state.
 | CriticalsA | a position packet within 0.03 blocks of the previous one, fewer than 20 ticks after it, next to an attack | Packets mode with tiny offsets (1.1E-5, 1.0E-6, NCP 0.11/0.1100013579/0.0000013579) |
 | CriticalsB | a packet with `onGround=false` exactly at the height the player last stood at, coming down, next to an attack | Packets mode that returns to the ground height (0.0625/0, 0.0625/0/1.1E-5/0) |
 | CriticalsC | while fighting, the median of the last 10 falls (way down after a jump) runs `margin` slower than real time and than the ground | Timer mode (Slinky slows the game on the way down after a jump, optional boost on the ground) |
+| CriticalsE | an attack while the server sees a falling hop, when a packet in the hop's first 12 ticks misses every 1.8.9 input in height (strict prediction) | MiniJump/LowHop/Hop modes (motionY 0.1, 0.2, a jump cut short) and packet hops (0.0625/0.01, NCP 0.11/0.1100013579/0.0000013579) |
 | CriticalsD | in the air, next to an attack: an attack and its tick's movement arrive apart, or the client answered without ticking, in at least 25 % of the last 20 such ticks and 1.5x as often as on the ground | Packets mode as Slinky documents it: "entirely lag based", holds the packets while falling so hits count as criticals |
 
 ## CriticalsA: positions the client would not send
@@ -89,6 +91,38 @@ Measured (2026-10-28):
   delay 50 is mostly invisible when everything is held). Uplink stalls on 8-20 % of ticks: 0 failures.
 
 Idea: the frame-order argument is the same one BlinkA uses (an answer's place between flying packets dates it).
+
+## CriticalsE: the hop before the critical is no 1.8.9 move
+
+A 1.8.9 client leaves the ground only by a jump (0.42, Jump Boost), a step, knockback or a slime bounce, all of which
+PredictionA's engine tries. Mini-jump criticals set a small `motionY` on the ground (0.1, 0.2), cut a jump down after a
+tick or two (LowHop), or insert small hops as extra packets; all of them buy a fall for the next hit. Rule, per drained
+tick:
+
+- A hop starts at the first in-the-air packet after an on-ground one the engine followed (not after a teleport, while
+  unknown or while the player may fly). Its fall distance is the server's: the sum of the downward moves since the
+  take-off, cleared in water, lava, cobweb and on ladders.
+- The hop is illegal when a packet in its first 12 ticks (a full jump lasts 12) misses the prediction strictly (state
+  known, tolerance 1E-5, + `margin`) and in height (`|y - predicted y|` above the same limit). Horizontal misses
+  (Speed) do not count.
+- An attack of a tick whose server state is that hop, in the air with a fall above 0, fails CriticalsE once per hop.
+  Weight 2, threshold 2.5: the second confirms. A critical hit after a legit hop removes `decay` (0.05).
+
+Not the same as PredictionA: PredictionA fails the hop itself with or without a hit (its alert says "Fly", "HighJump"
+or "LowHop"); CriticalsE names the hit it bought and only fails when a critical followed. Flag-only criticals
+(NoGround) are GroundSpoofB; tiny offsets are CriticalsA; back at ground height in the air is CriticalsB.
+
+Measured (2026-12-10):
+- **Simulated** (`CriticalsHopTest`, 60 s walking with a hit on every falling tick): legit full jumps, jumps under a
+  2-block ceiling and walking: 0 illegal hops, 0 failures (420 and 235 critical hits). Mini jump 0.1: 196 of 196 hops
+  fail, 0.2: 147/147, packet hop 0.0625/0.01: 117/117, NCP 0.11: 117/117, LowHop (jump cut to 0 after 2 ticks):
+  131/131.
+- **Real traces** (`PredictionTraceTest`, the 119 corpus traces plus the 174 collected traces under `traces/`, with
+  and without recorded blocks): 0 failures, thousands of critical hits judged (up to 709 in one trace). Only 4 hops in
+  all traces had a strict height miss (Blink and KnockbackDelay cheats, a Velocity test), none followed by a hit.
+
+Needs traces: a client's Criticals in MiniJump/LowHop/Jump mode (Vape, Drip, Slinky), and legit fights with jumping on
+slabs, stairs and in water with blocks recorded.
 
 ## TimerA / TimerB overlap
 

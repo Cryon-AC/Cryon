@@ -1500,6 +1500,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.CRITICALS_B, "Tilbage i jordhøjde i luften uden at lande, ved et slag.");
         CHECK_TEXT.put(CheckType.CRITICALS_C, "Klienten tikker langsommere på vej ned efter et hop under kamp.");
         CHECK_TEXT.put(CheckType.CRITICALS_D, "Slag sendt, mens bevægelsen blev holdt tilbage i luften.");
+        CHECK_TEXT.put(CheckType.CRITICALS_E, "Kritisk slag efter et mini-hop, ingen 1.8.9-tast giver (MiniJump, LowHop, pakke-hop).");
         CHECK_TEXT.put(CheckType.FASTBREAK_A, "Brød en blok hurtigere end hårdhed og værktøj tillader.");
         CHECK_TEXT.put(CheckType.FASTPLACE_A, "Klikkede hvert tick mange gange i træk (holdt knap: hvert 4.).");
         CHECK_TEXT.put(CheckType.PHASE_A, "Gik ind i en hel blok, den ikke stod i før (vanilla-kollision stopper altid).");

@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.check.criticals.CriticalsHop;
 import com.rajozost.anticheat.core.movement.ClientFlight;
 import com.rajozost.anticheat.core.movement.ClientSpeed;
 import com.rajozost.anticheat.core.movement.MoveFixTracker;
@@ -228,7 +229,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 || type == CheckType.SPRINT_B
                 || type == CheckType.KILLAURA_H
                 || type == CheckType.GROUNDSPOOF_A
-                || type == CheckType.GROUNDSPOOF_B;
+                || type == CheckType.GROUNDSPOOF_B
+                || type == CheckType.CRITICALS_E;
     }
 
     // ---- network thread ---------------------------------------------------------------------------------------------
@@ -589,6 +591,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         CheckSettings sprintSettings = config.get().get(CheckType.SPRINT_A);
         CheckSettings sprintB = config.get().get(CheckType.SPRINT_B);
         CheckSettings fix = config.get().get(CheckType.KILLAURA_H);
+        CheckSettings critE = config.get().get(CheckType.CRITICALS_E);
         CheckSettings noSlowB = config.get().get(CheckType.NOSLOW_B);
         while (true) {
             synchronized (lock) {
@@ -600,7 +603,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             }
             holdTick();
             if (!s.enabled && !jumpSettings.enabled && !ground && !kb.enabled && !sprintSettings.enabled
-                    && !sprintB.enabled && !fix.enabled && !noSlowB.enabled) {
+                    && !sprintB.enabled && !fix.enabled && !critE.enabled && !noSlowB.enabled) {
                 predictor.forget();
                 continue;
             }
@@ -630,6 +633,11 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 resetFall();
             } else if (ground) {
                 groundTick(world, groundA, groundB);
+            }
+            if (mayFly) {
+                hop.reset();
+            } else if (critE.enabled) {
+                hop.tick(predictor, tick, critE, sink, uuid, name, pingNanos);
             }
             // Flight is predicted (ClientFlight): PredictionA judges while the player may fly.
             if (!s.enabled || !predictor.judged()) {
@@ -852,6 +860,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     }
 
     private final MoveFixTracker moveFix = new MoveFixTracker();
+    /** CriticalsE (main thread): critical hits after hops the prediction proves no 1.8.9 input makes. */
+    private final CriticalsHop hop = new CriticalsHop();
     private double moveFixBuffer;
     private long moveFixFailures;
     private int moveFixViolations;
@@ -898,6 +908,10 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     /** KillAuraH: most fitting key changes among any 16 in a row so far, and fitting/all key changes. */
     public MoveFixTracker moveFix() {
         return moveFix;
+    }
+
+    public CriticalsHop criticalsHop() {
+        return hop;
     }
 
     private double sprintBBuffer;

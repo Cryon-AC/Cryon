@@ -57,7 +57,16 @@ class PredictionTraceTest {
             }
         }
         for (String[] t : traces) {
-            run(t[0], t[1], t[2]);
+            if (t[0].startsWith("/corpus/")) {
+                run(t[0], t[1], t[2]);
+                continue;
+            }
+            try {
+                run(t[0], t[1], t[2]);
+            } catch (java.io.EOFException e) {
+                // A cut-off recording in the opt-in folder (server crash): report and go on.
+                System.out.println("PRED skipped, cut off: " + t[0]);
+            }
         }
     }
 
@@ -116,10 +125,16 @@ class PredictionTraceTest {
         System.out.println(String.format("SPRT %-52s %-6s %s failed %4d flags %3d; SprintB failed %4d flags %3d", name,
                 label, world.recorded() ? "blocks" : "infer ", prediction.sprintFailures(),
                 prediction.sprintViolations(), prediction.sprintBFailures(), prediction.sprintBViolations()));
+        System.out.println(String.format("CRTE %-52s %-6s %s hops %5d missed %4d criticals %5d failed %3d flags %3d",
+                name, label, world.recorded() ? "blocks" : "infer ", prediction.criticalsHop().hops(),
+                prediction.criticalsHop().missedHops(), prediction.criticalsHop().criticals(),
+                prediction.criticalsHop().failures(), prediction.criticalsHop().violations()));
         System.out.println(String.format("NSLB %-52s %-6s %s judged %5d failed %4d flags %3d most %.4f", name, label,
                 world.recorded() ? "blocks" : "infer ", prediction.noSlowJudged(), prediction.noSlowFailures(),
                 prediction.noSlowViolations(), prediction.noSlowMax()));
         if (label.equals("legit")) {
+            // A critical after a hop the prediction proves illegal: on any world (a miss must be strict).
+            assertEquals(0, prediction.criticalsHop().failures(), "CriticalsE failed legit " + name);
             assertEquals(0, prediction.jumpFailures(), "JumpA failed legit " + name);
             // Exact: a tick surely in use that the prediction reached, but no input with the item's slowdown reaches.
             assertEquals(0, prediction.noSlowFailures(), "NoSlowB failed legit " + name);

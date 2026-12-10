@@ -130,6 +130,7 @@ public final class BanRules {
             case KILLAURA_N:
             case GROUNDSPOOF_A:
             case GROUNDSPOOF_B:
+            case CRITICALS_E:
             case FASTPLACE_A:
             case FASTPLACE_C:
             case AUTOCLICKER_D:

@@ -774,6 +774,20 @@ checks:
     mitigate: true
     ban-vl: 20
     ban-weight: 15
+  # CriticalsE: PredictionA's physics on the hop before a critical hit. A hop (in the air after on ground) whose
+  # height in its first 12 ticks misses every 1.8.9 input strictly (state known, 1e-5: mini jumps of 0.1 or 0.0625,
+  # low hops, packet hops), followed by an attack while it falls, fails once. A failure adds 2, a critical hit
+  # without such a hop removes `decay`: the second failure confirms. `margin`: blocks beyond the tolerance a height may
+  # miss and still pass. New check: alerts only.
+  CriticalsE:  # critical hit after a hop no 1.8.9 input makes (MiniJump, LowHop, packet hop)
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
   # KeepSprintA: a 1.8.9 client that hits a player while sprinting loses 40 % of its horizontal motion in that tick
   # (x0.6). Judged per sprinting hit in open air on a plain floor (not ice or slime); hits right after the server may
   # have echoed a stopped sprint back to the client are skipped, and so are hits after a move that did not follow from

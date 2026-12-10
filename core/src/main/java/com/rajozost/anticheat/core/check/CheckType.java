@@ -136,6 +136,8 @@ public enum CheckType {
     CRITICALS_C("Criticals", "C", "client ticks slower on the way down while fighting"),
     /** An attack in the air let through ahead of its tick, or a client that answered but did not tick (lag crits). */
     CRITICALS_D("Criticals", "D", "attack sent while its own movement was held back"),
+    /** A critical hit after a hop the prediction proves no 1.8.9 input makes (mini jump, low hop, packet hop). */
+    CRITICALS_E("Criticals", "E", "critical hit after a hop no 1.8.9 input makes"),
     /** After a sprinting hit on a player, the move kept more than the vanilla 60% of the horizontal motion. */
     KEEPSPRINT_A("KeepSprint", "A", "kept its speed after a sprinting hit"),
     KEEPSPRINT_B("KeepSprint", "B", "lost more speed than vanilla after a sprinting hit"),
