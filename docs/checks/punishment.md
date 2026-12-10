@@ -1,104 +1,105 @@
-# Punishment: annullér slag, setback og auto-ban
+# Punishment: cancel hits, setback and auto-ban
 
-Kun **bekræftede** overtrædelser (buffer ≥ threshold) straffes. Koden ligger i `CheckService.punish` (netværks-tråd,
-O(1), ingen allokering før et ban), `WallService.guard` (setback på main-tråden) og `Punishments` (indstillinger pr.
+Only **confirmed** violations (buffer ≥ threshold) are punished. The code is in `CheckService.punish` (network thread,
+O(1), no allocation before a ban), `WallService.guard` (setback on the main thread) and `Punishments` (settings per
 check).
 
-## Pr. check (`checks.<id>`)
+## Per check (`checks.<id>`)
 
-| Nøgle | Standard | Virkning |
+| Key | Default | Effect |
 |---|---|---|
-| `mitigate` | `true` | Kamp-checks: spillerens slag droppes i `mitigation.cancel-hits-ms`. Bevægelses-checks: setback. |
-| `ban-vl` | `20` | Simpel mode: bekræftede overtrædelser (eller alle flags med `punishment.simple.count-flags`) af checket før ban. 0 = aldrig. |
-| `ban-weight` | `25`/`15`/`0` | Avanceret mode: point pr. bekræftet overtrædelse. 25 for eksakte checks (Reach, HitboxA, KillAuraA/B, CriticalsA/B, FlyA, PingSpoof, BadPacketsA, FastPlaceB, TimerA), 0 for log-only/uden ban (KnockbackDisplace, BlinkA, Step, FastPlaceA, Scaffold), ellers 15. |
+| `mitigate` | `true` | Combat checks: the player's hits are dropped for `mitigation.cancel-hits-ms`. Movement checks: setback. |
+| `ban-vl` | `20` | Simple mode: confirmed violations (or all flags with `punishment.simple.count-flags`) of the check before a ban. 0 = never. |
+| `ban-weight` | `25`/`15`/`0` | Advanced mode: points per confirmed violation. 25 for exact checks (Reach, HitboxA, KillAuraA/B, CriticalsA/B, FlyA, PingSpoof, BadPacketsA, FastPlaceB, TimerA), 0 for log-only/no ban (KnockbackDisplace, BlinkA, Step, FastPlaceA, Scaffold), otherwise 15. |
 
-Setback: TimerA, SpeedA/B, FlyA/B, NoSlowA, InventoryWalkA, BlinkA/B. Ingen mitigation: FastBreakA (bruddet er sket).
-Alle andre (Reach, Hitbox, KillAura, Wall, Backtrack, FakeLag, TimerB, Velocity, AutoClicker, Criticals, KeepSprint,
-KnockbackDelay/Displace, PingSpoof, BadPackets): annullér slag.
+Setback: TimerA, SpeedA/B, FlyA/B, NoSlowA, InventoryWalkA, BlinkA/B. No mitigation: FastBreakA (the break has
+happened). All others (Reach, Hitbox, KillAura, Wall, Backtrack, FakeLag, TimerB, Velocity, AutoClicker, Criticals,
+KeepSprint, KnockbackDelay/Displace, PingSpoof, BadPackets): cancel hits.
 
-## Globalt
+## Global
 
-| Nøgle | Standard | |
+| Key | Default | |
 |---|---|---|
-| `mitigation.cancel-hits` | `true` | Slå slag-annullering til/fra for alle checks. |
-| `mitigation.cancel-hits-ms` | `2000` | Hvor længe slag droppes efter seneste bekræftede kamp-check. |
-| `mitigation.cps-cap` | `false` | CPS-grænse: et slag, der er klik nr. `cps-cap-limit`+1 eller mere inden for det seneste sekund klient-tid (20 klient-ticks, så lag og pakke-bursts aldrig hæver tallet), droppes, og spilleren får "Dine hits tæller ikke over N CPS - klik under N CPS" i chatten (højst hvert 3. s). Ikke et check: intet flag. Kun 1.8-klienter. Rammer legit spillere, der klikker hurtigere end grænsen (legit corpus max 18,6 klik/s over 5 s) - det er meningen. |
-| `mitigation.cps-cap-limit` | `17` | Grænsen (5-40). Menu: Indstillinger → CPS-grænse (klik til/fra, højreklik +1, shift-klik -1). |
-| `mitigation.setback` | `true` | Slå setback til/fra for alle checks. |
-| `punishment.auto-ban` | `false` | Auto-ban til/fra. |
-| `punishment.mode` | `simple` | `simple` eller `advanced` (se nedenfor). |
-| `punishment.simple.count-flags` | `false` | `true`: hvert flag (hver alert) tæller mod `ban-vl`, ikke kun bekræftede. |
-| `punishment.advanced.ban-score` | `100` | Ban ved denne score. |
-| `punishment.advanced.half-life-minutes` | `10` | Scoren halveres så ofte. |
-| `punishment.advanced.flag-factor` | `0.0` | Andel af `ban-weight` et ubekræftet flag giver. |
-| `punishment.advanced.combo-bonus` | `0.25` | Ekstra pr. anden check-familie i scoren (højst 3). |
-| `punishment.memory-minutes` | `30` | Tællere og score huskes på tværs af rejoins, til spilleren har været uden flag så længe. |
-| `punishment.ban-minutes` | `15` | Auto-ban varer så mange minutter (Bukkits banliste med udløb). 0 = permanent via `ban-command`. Bruges når `escalation` er tom. |
-| `punishment.escalation` | `[]` | Minutter for 1., 2., 3. ... auto-ban af samme spiller; sidste værdi gælder alle senere, 0 = permanent. Tidligere bans tælles fra historikken (ellers denne oppetid). Fx `[60, 1440, 10080, 0]`. |
-| `punishment.ban-command` | `ban {player} [AntiCheat] Unfair advantage ({check})` | Permanent ban. `{player}`, `{check}`, `{vl}` (antal eller score), `{detail}` (seneste bevis, fx `ray 3.412 > 3.0`), `{reason}` (fx `score 104: ReachA 60, KillAuraD 44`). |
+| `mitigation.cancel-hits` | `true` | Turn hit cancelling on/off for all checks. |
+| `mitigation.cancel-hits-ms` | `2000` | How long hits are dropped after the latest confirmed combat check. |
+| `mitigation.cps-cap` | `false` | CPS limit: a hit that is click number `cps-cap-limit`+1 or more within the last second of client time (20 client ticks, so lag and packet bursts never raise the count) is dropped, and the player gets "Your hits do not count above N CPS - click below N CPS" in chat (at most every 3 s). Not a check: no flag. 1.8 clients only. Hits legit players who click faster than the limit (legit corpus max 18.6 clicks/s over 5 s) - that is the point. |
+| `mitigation.cps-cap-limit` | `17` | The limit (5-40). Menu: Settings → CPS limit (click on/off, right-click +1, shift-click -1). |
+| `mitigation.setback` | `true` | Turn setback on/off for all checks. |
+| `punishment.auto-ban` | `false` | Auto-ban on/off. |
+| `punishment.mode` | `simple` | `simple` or `advanced` (see below). |
+| `punishment.simple.count-flags` | `false` | `true`: every flag (every alert) counts towards `ban-vl`, not only confirmed ones. |
+| `punishment.advanced.ban-score` | `100` | Ban at this score. |
+| `punishment.advanced.half-life-minutes` | `10` | The score halves this often. |
+| `punishment.advanced.flag-factor` | `0.0` | Share of `ban-weight` an unconfirmed flag gives. |
+| `punishment.advanced.combo-bonus` | `0.25` | Extra per other check family in the score (at most 3). |
+| `punishment.memory-minutes` | `30` | Counters and score are kept across rejoins until the player has been without flags this long. |
+| `punishment.ban-minutes` | `15` | An auto-ban lasts this many minutes (Bukkit's ban list with expiry). 0 = permanent via `ban-command`. Used when `escalation` is empty. |
+| `punishment.escalation` | `[]` | Minutes for the 1st, 2nd, 3rd ... auto-ban of the same player; the last value applies to all later ones, 0 = permanent. Earlier bans are counted from the history (otherwise this uptime). E.g. `[60, 1440, 10080, 0]`. |
+| `punishment.ban-command` | `ban {player} [AntiCheat] Unfair advantage ({check})` | Permanent ban. `{player}`, `{check}`, `{vl}` (count or score), `{detail}` (latest evidence, e.g. `ray 3.412 > 3.0`), `{reason}` (e.g. `score 104: ReachA 60, KillAuraD 44`). |
 
-## Auto-ban: simpel og avanceret (`BanTracker`, core)
+## Auto-ban: simple and advanced (`BanTracker`, core)
 
-- **Simpel:** et check, der når sin `ban-vl`, banner. Fx ReachA `ban-vl: 10` = ban ved 10. bekræftede Reach (eller
-  10. Reach-flag med `count-flags: true`).
-- **Avanceret:** én score pr. spiller. Bekræftet overtrædelse: `+ban-weight`; ubekræftet flag:
-  `+ban-weight * flag-factor`. Scoren halveres hver `half-life-minutes`, så spredte flag aldrig bliver til et ban,
-  mens et udbrud gør. Et flag fra en anden familie end dem, der allerede er i scoren (≥ 1 point), tæller
-  `1 + combo-bonus` pr. anden familie (højst 3): snyd rammer sjældent kun én familie. Standard: 4 bekræftede Reach
-  inden for sekunder = ban; 7 statistiske (fx Velocity) = ban, men kun 5, hvis de kommer fra tre familier.
-- Begge: tællere/score huskes pr. UUID på tværs af rejoins (`memory-minutes`) og nulstilles efter et ban. Kun når
-  auto-ban er til. O(1) pr. flag i simpel, O(antal checks) i avanceret, ingen allokering før et ban; trackere for
-  spillere uden flag i `memory-minutes` fjernes, når nogen logger ud.
-- Eskalering: ved ban slås spillerens tidligere bans op i historikken (off main-thread), og længden vælges fra
-  `escalation`. `anticheat.bypass` tjekkes først.
-- Ban-beskeden viser modens årsag (`ReachA 10 VL` eller `score 104: ReachA 60, KillAuraD 44`), nummer
-  (`2. auto-ban`) og seneste bevis. `/ac info <spiller>` viser score/tællere og eskalering.
+- **Simple:** a check that reaches its `ban-vl` bans. E.g. ReachA `ban-vl: 10` = ban at the 10th confirmed Reach (or
+  the 10th Reach flag with `count-flags: true`).
+- **Advanced:** one score per player. Confirmed violation: `+ban-weight`; unconfirmed flag: `+ban-weight * flag-factor`.
+  The score halves every `half-life-minutes`, so scattered flags never become a ban, while an outburst does. A flag
+  from a family other than those already in the score (≥ 1 point) counts `1 + combo-bonus` per other family (at most
+  3): cheating rarely hits only one family. Default: 4 confirmed Reach within seconds = ban; 7 statistical ones (e.g.
+  Velocity) = ban, but only 5 if they come from three families.
+- Both: counters/score are kept per UUID across rejoins (`memory-minutes`) and reset after a ban. Only while auto-ban is
+  on. O(1) per flag in simple, O(number of checks) in advanced, no allocation before a ban; trackers for players without
+  flags in `memory-minutes` are removed when someone logs out.
+- Escalation: on a ban, the player's earlier bans are looked up in the history (off the main thread), and the length is
+  picked from `escalation`. `anticheat.bypass` is checked first.
+- The ban message shows the mode's reason (`ReachA 10 VL` or `score 104: ReachA 60, KillAuraD 44`), number
+  (`2. auto-ban`) and latest evidence. `/ac info <player>` shows score/counters and escalation.
 
-`anticheat.bypass` (standard ingen): aldrig ban eller setback; slag annulleres stadig.
+`anticheat.bypass` (default nobody): never banned or set back; hits are still cancelled.
 
-## Ban-waves
+## Ban waves
 
-`punishment.ban-wave.enabled` (standard fra). En auto-ban-dom udføres ikke med det samme, men sættes i kø; alle i køen
-bannes samlet ved næste wave. Snyderen kan ikke se, hvilket check eller hvilket øjeblik der fangede dem, og samler mere
-bevis indtil da. Mitigation (annullerede slag, setback) kører som normalt i ventetiden.
+`punishment.ban-wave.enabled` (default off). An auto-ban verdict is not carried out at once, but queued; everyone in the
+queue is banned together at the next wave. The cheater cannot see which check or which moment caught them, and collects
+more evidence until then. Mitigation (cancelled hits, setback) runs as normal while waiting.
 
-- Tidsplan: næste wave = forrige + `interval-minutes` (60) + tilfældig 0..`random-minutes` (30). Et ban, der kom i kø
-  under `min-queue-minutes` (10) før wavet, venter til det næste.
-- Én post pr. spiller: en ny dom, mens spilleren står i kø, opdaterer kun grunden (ikke kø-tiden).
-- Eskalering (antal tidligere bans) og `anticheat.bypass` læses ved selve wavet.
-- Køen og tiden for næste wave gemmes i `plugins/AntiCheat189/banwave.txt` (skrives på log-tråden, temp-fil + rename)
-  og overlever genstart. Slås ban-waves fra, beholdes køen og køres stadig ved næste wave. Højst 1000 i kø; derover
-  bannes med det samme.
-- `/ac banwave` (kø og næste wave), `run` (alle nu), `cancel <spiller>`, `add <spiller> [grund]` (manuelt, kører ved
-  næste wave), `clear`, `on|off`. Menu: Indstillinger → Ban-waves (klik til/fra, shift-klik kør nu).
+- Schedule: next wave = previous + `interval-minutes` (60) + random 0..`random-minutes` (30). A ban queued less than
+  `min-queue-minutes` (10) before the wave waits for the next one.
+- One entry per player: a new verdict while the player is queued only updates the reason (not the queue time).
+- Escalation (number of earlier bans) and `anticheat.bypass` are read at the wave itself.
+- The queue and the time of the next wave are stored in `plugins/AntiCheat189/banwave.txt` (written on the log thread,
+  temp file + rename) and survive a restart. If ban waves are turned off, the queue is kept and still runs at the next
+  wave. At most 1000 queued; beyond that, bans happen at once.
+- `/ac banwave` (queue and next wave), `run` (everyone now), `cancel <player>`, `add <player> [reason]` (manual, runs at
+  the next wave), `clear`, `on|off`. Menu: Settings → Ban waves (click on/off, shift-click run now).
 
-## Discord-webhook
+## Discord webhook
 
-`discord.enabled` + `discord.webhook-url` (standard fra). Én daemon-tråd poster; spil- og netværkstråde lægger kun en
-streng i en begrænset kø (40 alerts, 32 ban-beskeder; overløb tælles og nævnes).
+`discord.enabled` + `discord.webhook-url` (default off). One daemon thread posts; game and network threads only put a
+string in a bounded queue (40 alerts, 32 ban messages; overflow is counted and mentioned).
 
-- Alerts: samme linje som chat-alerten (efter `alerts.cooldown-ms`), samlet i én besked hver `batch-seconds` (10).
-  `confirmed-only` (standard til) og `min-player-percent` filtrerer. Vurderings-stigninger sendes også.
-- Bans: embed ved kø-sætning, ved hvert ban (grund, sidste flag, ban nr.) og ved hver wave (navne).
-- Rate-limit: højst én post pr. 2 s; HTTP 429 pauser i `retry_after`. 401/403/404 stopper posting til `/ac reload`.
-- `allowed_mentions` er tom: et spillernavn kan aldrig pinge @everyone. Kun https-URL'er.
-- `/ac discord` (status), `test`, `on|off`. Menu: Indstillinger → Discord-webhook.
+- Alerts: the same line as the chat alert (after `alerts.cooldown-ms`), batched into one message every `batch-seconds`
+  (10). `confirmed-only` (default on) and `min-player-percent` filter. Rating rises are sent too.
+- Bans: an embed when queued, at every ban (reason, last flag, ban no.) and at every wave (names).
+- Rate limit: at most one post per 2 s; HTTP 429 pauses for `retry_after`. 401/403/404 stop posting until `/ac reload`.
+- `allowed_mentions` is empty: a player name can never ping @everyone. https URLs only.
+- `/ac discord` (status), `test`, `on|off`. Menu: Settings → Discord webhook.
 
 ## Setback
 
-- Sikker position: hvert server-tick, når spilleren står på jorden (klientens onGround), ikke flyver, ikke rider, og
-  intet bevægelses-check har fejlet (bekræftet eller ej) i 1 s. Bevægelses-checks dømmes i samme tick før positionen
-  flyttes, så en fejlet bevægelse aldrig bliver sikker. Et onGround-spoof fejler FlyB og holder positionen.
-- Setback: teleport til den sikre position med spillerens nuværende yaw/pitch (S08 med absolutte koordinater nulstiller
-  klientens motion). Kun i samme verden; uden sikker position sker intet.
-- Én genbrugt `Location` pr. tick; et setback allokerer én.
+- Safe position: every server tick when the player stands on the ground (the client's onGround), is not flying, not
+  riding, and no movement check has failed (confirmed or not) for 1 s. Movement checks are judged in the same tick
+  before the position is moved, so a failed movement never becomes safe. An onGround spoof fails FlyB and holds the
+  position.
+- Setback: teleport to the safe position with the player's current yaw/pitch (S08 with absolute coordinates resets the
+  client's motion). Only in the same world; without a safe position nothing happens.
+- One reused `Location` per tick; a setback allocates one.
 
-## Kendte falske positiver og test
+## Known false positives and testing
 
-- Corpus (`CorpusTest`): 0 fejlede (og derfor 0 bekræftede) overtrædelser på alle legit-traces (ping 0-340 ms, jitter,
-  Clumsy-tab) for alle checks undtagen TimerA/B, WallA og WallC, som ikke afspilles på legit-traces. SpeedB og FlyB
-  kræver blokke og er kun testet med simulator: start med `mitigate` fra på dem, hvis live viser fejl.
-- Auto-ban er fra som standard. Testspillere med cheats skal have `anticheat.bypass` eller have auto-ban slået fra.
-- Avanceret mode med `flag-factor > 0` tæller også ubekræftede flag; corpus har 0 legit-flag på alle checks, der
-  afspilles (Timer, WallA/C, SpeedB og FlyB afspilles ikke på legit).
-- Mangler live-test.
+- Corpus (`CorpusTest`): 0 failed (and so 0 confirmed) violations on all legit traces (ping 0-340 ms, jitter, Clumsy
+  loss) for all checks except TimerA/B, WallA and WallC, which are not replayed on legit traces. SpeedB and FlyB need
+  blocks and are only tested with the simulator: start with `mitigate` off on them if live shows failures.
+- Auto-ban is off by default. Test players with cheats must have `anticheat.bypass` or have auto-ban turned off.
+- Advanced mode with `flag-factor > 0` also counts unconfirmed flags; the corpus has 0 legit flags on all checks that
+  are replayed (Timer, WallA/C, SpeedB and FlyB are not replayed on legit).
+- Needs a live test.

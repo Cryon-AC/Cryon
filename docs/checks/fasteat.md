@@ -1,19 +1,19 @@
 # FastEat
 
-## FastEatA: spisning med ticks ud over realtid
+## FastEatA: eating with ticks beyond real time
 
-**Hvorfor timer.** En 1.8-server tæller en item-brug ned i `EntityPlayer.onUpdate`, som `PlayerConnection` kører én gang
-pr. flying-pakke (`EntityPlayerMP.onUpdateEntity`), ikke én gang pr. server-tick. 32 ticks spisning er altså 32
-flying-pakker, og FastEat på 1.8 er at sende ekstra flying-pakker under spisningen: et timer-burst.
+**Why timer.** A 1.8 server counts an item use down in `EntityPlayer.onUpdate`, which `PlayerConnection` runs once
+per flying packet (`EntityPlayerMP.onUpdateEntity`), not once per server tick. 32 ticks of eating are therefore 32
+flying packets, and FastEat on 1.8 means sending extra flying packets while eating: a timer burst.
 
-**Regel.** TimerA beviser hvert ekstra tick mod klientens ur (transaktioner), og `mitigation.timer-drop` dropper dem,
-før serveren tæller dem (så FastEat virker ikke, når timer-drop er til). FastEatA navngiver modulet: en brug af mad,
-drik eller mælk (`traceItemUse` CONSUME/UNCLEAR), som serveren afslutter (S2F), fejler, hvis mindst ét af dens ticks
-fejlede TimerA (plus `margin`). Kræver TimerA slået til. Brug, klienten selv stopper (slip, slot-skift), vinder intet
-og dømmes ikke.
+**Rule.** TimerA proves every extra tick against the client's clock (transactions), and `mitigation.timer-drop` drops
+them before the server counts them (so FastEat does not work while timer-drop is on). FastEatA names the module: a use
+of food, drink or milk (`traceItemUse` CONSUME/UNCLEAR) that the server finishes (S2F) fails if at least one of its
+ticks failed TimerA (plus `margin`). Requires TimerA to be on. A use the client stops itself (release, slot switch)
+gains nothing and is not judged.
 
-**Buffer.** En fejl vejer 2, en ren spisning trækker 0,5 fra; tærskel 3,5: anden FastEat inden for få spisninger
-bekræftes. Ban-vl 0: TimerA selv kan banne.
+**Buffer.** A failure weighs 2, a clean meal subtracts 0.5; threshold 3.5: a second FastEat within a few meals is
+confirmed. Ban-vl 0: TimerA itself can ban.
 
-**Falske positiver.** Arver TimerA's model (0 legit-fejl på corpus). 0 fejl på 54 spisninger i alle project-traces.
-Ingen FastEat-cheat-traces endnu; simuleret i `FastEatChecksTest` (25 ekstra pakker fanges, normal spisning passerer).
+**False positives.** Inherits TimerA's model (0 legit failures on the corpus). 0 failures on 54 meals in all project
+traces. No FastEat cheat traces yet; simulated in `FastEatChecksTest` (25 extra packets are caught, normal eating passes).

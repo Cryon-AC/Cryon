@@ -1,16 +1,16 @@
 # Regen
 
-## RegenA: helbred tilbage med ticks ud over realtid
+## RegenA: health back with ticks beyond real time
 
-**Hvorfor timer.** 1.8 naturlig regeneration (`FoodStats.onUpdate`: 1 helbred pr. 80 opdateringer ved mad 18+) og
-Regeneration-effekten kører begge i `EntityPlayer.onUpdate`, som serveren kører én gang pr. flying-pakke. Regen på 1.8
-sender ekstra flying-pakker, mens spilleren er skadet: et timer-burst.
+**Why timer.** 1.8 natural regeneration (`FoodStats.onUpdate`: 1 health per 80 updates at food 18+) and the
+Regeneration effect both run in `EntityPlayer.onUpdate`, which the server runs once per flying packet. Regen on 1.8
+sends extra flying packets while the player is hurt: a timer burst.
 
-**Regel.** Platformen skriver `serverHealth` for hver `S06 UpdateHealth` (trace-record 50, fra 2026-11-19). Et heal på
-højst 1,0 (ét regenerations-trin) fejler, hvis mindst ét af de sidste 80 klient-ticks fejlede TimerA (plus `margin`).
-Større heals (instant health, /heal) dømmes ikke. Kræver TimerA. `mitigation.timer-drop` dropper de ekstra ticks.
+**Rule.** The platform writes `serverHealth` for every `S06 UpdateHealth` (trace record 50, from 2026-11-19). A heal of
+at most 1.0 (one regeneration step) fails if at least one of the last 80 client ticks failed TimerA (plus `margin`).
+Bigger heals (instant health, /heal) are not judged. Requires TimerA. `mitigation.timer-drop` drops the extra ticks.
 
-**Buffer.** Som FastEatA. Ban-vl 0.
+**Buffer.** Like FastEatA. Ban-vl 0.
 
-**Falske positiver.** Ældre traces har ingen S06, så RegenA er kun simuleret (`RegenChecksTest`: naturlig regen
-passerer, 60 ekstra pakker pr. hjerte fanges). Mangler legit- og Regen-traces optaget efter 2026-11-19.
+**False positives.** Older traces have no S06, so RegenA is only simulated (`RegenChecksTest`: natural regen
+passes, 60 extra packets per heart are caught). Needs legit and Regen traces recorded after 2026-11-19.

@@ -1,37 +1,41 @@
 # ChestStealer
 
-## ChestStealerA: første klik efter kisten åbnede
+## ChestStealerA: first click after the chest opened
 
-**Regel.** Platformen skriver en transaktion lige efter `S2D OpenWindow`. Klienten håndterer vinduet og svarer på
-transaktionen i samme frame og læser musen i `runTick` bagefter (som AutoFishA). Første klik (`C0E`) i vinduet højst
-1 klient-tick og højst 110 ms efter svaret fejler: et menneske skal se vinduet og flytte musen til et felt (150 ms+).
+**Rule.** The platform writes a transaction right after `S2D OpenWindow`. The client handles the window and answers the
+transaction in the same frame and reads the mouse in `runTick` afterwards (like AutoFishA). A first click (`C0E`) in the
+window at most 1 client tick and at most 110 ms after the answer fails: a human has to see the window and move the
+mouse to a slot (150 ms+).
 
-**Buffer.** Et hurtigt første klik lægger 1 til, et langsommere trækker 1 fra. Tærskel 2,5: tredje hurtige vindue i
-træk bekræftes. Ét enkelt hurtigt klik kan være et klik trykket lige før vinduet kom frem (LWJGL gemmer det).
+**Buffer.** A fast first click adds 1, a slower one subtracts 1. Threshold 2.5: the third fast window in a row is
+confirmed. One single fast click can be a click pressed right before the window appeared (LWJGL keeps it).
 
-**Kun container-blokke.** Kun et vindue, serveren åbner højst 1 s efter et blokklik (`C08` med side: kiste, ovn, hopper ...), dømmes. Plugin-menuer fra NPC'er (`C02` interact), kommandoer eller items i luften har intet blokklik og åbner straks, så et hurtigt første klik dér er intet bevis (falsk flag på en NPC-menu, the owner 2026-11-22).
+**Container blocks only.** Only a window the server opens at most 1 s after a block click (`C08` with a face: chest,
+furnace, hopper ...) is judged. Plugin menus from NPCs (`C02` interact), commands or items in the air have no block
+click and open at once, so a fast first click there is no proof (false flag on an NPC menu, the owner 2026-11-22).
 
-**Ikke dømt:** klik før klienten beviseligt håndterede vinduet (svaret kom en frame senere), egen inventory (vindue 0), vinduer uden blokklik lige før.
+**Not judged:** clicks before the client provably handled the window (the answer came a frame later), own inventory
+(window 0), windows without a block click right before.
 
-**Kendt rest:** en plugin-menu åbnet ved højreklik på en blok (fx et skilt) dømmes stadig.
+**Known remainder:** a plugin menu opened by right-clicking a block (e.g. a sign) is still judged.
 
-## ChestStealerB: shift-klik-burst
+## ChestStealerB: shift-click burst
 
-**Regel.** 4 eller flere shift-klik (`mode 1`) på forskellige felter i ét klient-tick. En hånd flytter musen mellem
-felterne; butterfly-klik giver højst to tryk i et tick (legit-trace: maks 2 forskellige felter). Den eneste vanilla-burst
-er shift + dobbeltklik (`GuiContainer.mouseReleased`: alle felter med samme item i samme inventory, i én frame, når andet
-tryk slippes). To shift-klik på samme felt inden for 6 ticks undskylder derfor næste burst (én gang). `margin` lægger
-felter til de 4.
+**Rule.** 4 or more shift clicks (`mode 1`) on different slots in one client tick. A hand moves the mouse between the
+slots; butterfly clicking gives at most two presses in a tick (legit trace: max 2 different slots). The only vanilla
+burst is shift + double click (`GuiContainer.mouseReleased`: all slots with the same item in the same inventory, in one
+frame, when the second press is released). Two shift clicks on the same slot within 6 ticks therefore excuse the next
+burst (once). `margin` adds slots to the 4.
 
-**Buffer.** En fejl vejer 2, tærskel 3,5: anden burst bekræftes.
+**Buffer.** A failure weighs 2, threshold 3.5: the second burst is confirmed.
 
-## Falske positiver og traces
+## False positives and traces
 
-Ingen kendte. Ingen af de 257 traces har en kiste åbnet (ingen `S2D`), så ChestStealerA er kun unit-testet
-(`ChestStealerChecksTest`: reaktioner 3-6 ticks, dobbeltklik-burst, butterfly). ChestStealerB: 0 fejl på 135 klik i
-egen inventory i traces. Kun alerts (ban-vl 0).
+None known. None of the 257 traces has a chest opened (no `S2D`), so ChestStealerA is only unit tested
+(`ChestStealerChecksTest`: reactions 3-6 ticks, double-click burst, butterfly). ChestStealerB: 0 failures on 135 clicks
+in the own inventory in traces. Alerts only (ban-vl 0).
 
-**Mangler:** legit-trace af hurtig kiste-tømning (shift-klik så hurtigt som muligt, også shift-dobbeltklik) og
-ChestStealer-traces (Vape/Drip/Slinky, delay 0 og fx 50-100 ms).
+**Missing:** a legit trace of fast chest emptying (shift-click as fast as possible, also shift double click) and
+ChestStealer traces (Vape/Drip/Slinky, delay 0 and e.g. 50-100 ms).
 
-**Kendte huller.** En ChestStealer med 150 ms+ start-forsinkelse og ét klik pr. tick eller langsommere fanges ikke.
+**Known gaps.** A ChestStealer with a 150 ms+ start delay and one click per tick or slower is not caught.

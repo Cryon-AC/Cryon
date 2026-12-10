@@ -1,114 +1,117 @@
 # Client (ClientA-I)
 
-Hvad klienten selv siger om sig selv i plugin-beskeder (`C17 CustomPayload`). Alt kan forfalskes af en cheat, så et
-fund er et **indicium, ikke et bevis**: hvert fund rapporteres én gang (alert + `violations.log`), intet bekræftes
-alene, ingen ban (`ban-vl 0`), ingen mitigation.
+What the client itself says about itself in plugin messages (`C17 CustomPayload`). Everything can be forged by a cheat,
+so a finding is **a hint, not proof**: each finding is reported once (alert + `violations.log`), nothing is confirmed
+alone, no ban (`ban-vl 0`), no mitigation.
 
-| Check | Hvad | Kilde |
+| Check | What | Source |
 |---|---|---|
-| ClientA | Brandet indeholder et forbudt navn (`client.forbidden-brands`). | `MC\|Brand`, sendes én gang af `NetHandlerPlayClient.handleJoinGame`. Vanilla/OptiFine: `vanilla`, Forge: `fml,forge`. |
-| ClientB | Forge-modlisten har en forbudt mod (`client.forbidden-mods`, del af mod-id). | `FML\|HS` ModList (discriminator 2), svar på vores probe. |
-| ClientC | En forbudt kanal registreret (`REGISTER`) eller brugt (`client.forbidden-channels`). | `REGISTER` (NUL-adskilt) og kanalnavnet på hver besked. |
-| ClientD | Brandet passer ikke til klienten. | Se nedenfor. |
-| ClientE | Klienten joinede med en anden protokol end 1.8 (47) gennem ViaVersion/ViaRewind. Rapporteres én gang pr. join. | PacketEvents' klientversion ved login. |
-| ClientF | Forge-versionen i modlisten hører til en anden Minecraft-version end protokollen, klienten joinede med. | `Forge <version>` i `FML\|HS` ModList mod protokollen. |
-| ClientG | Indstillingspakken er ikke skrevet af 1.8.9, eller kom aldrig. | `C15 ClientSettings`, se nedenfor. |
-| ClientH | Brandet nævner en klient (Lunar), hvis egen kanal aldrig kom: lånt brand. | `client.brand-channels` mod `REGISTER`. |
-| ClientI | Fundene A-H tilsammen når `client.score-threshold` point: én alert med alle grunde, også til Discord. | Sum af point. |
+| ClientA | The brand contains a banned name (`client.forbidden-brands`). | `MC\|Brand`, sent once by `NetHandlerPlayClient.handleJoinGame`. Vanilla/OptiFine: `vanilla`, Forge: `fml,forge`. |
+| ClientB | The Forge mod list has a banned mod (`client.forbidden-mods`, part of the mod id). | `FML\|HS` ModList (discriminator 2), an answer to our probe. |
+| ClientC | A banned channel registered (`REGISTER`) or used (`client.forbidden-channels`). | `REGISTER` (NUL-separated) and the channel name of every message. |
+| ClientD | The brand does not match the client. | See below. |
+| ClientE | The client joined with a protocol other than 1.8 (47) through ViaVersion/ViaRewind. Reported once per join. | PacketEvents' client version at login. |
+| ClientF | The Forge version in the mod list belongs to another Minecraft version than the protocol the client joined with. | `Forge <version>` in the `FML\|HS` ModList against the protocol. |
+| ClientG | The settings packet is not written by 1.8.9, or never came. | `C15 ClientSettings`, see below. |
+| ClientH | The brand names a client (Lunar) whose own channel never came: a borrowed brand. | `client.brand-channels` against `REGISTER`. |
+| ClientI | Findings A-H together reach `client.score-threshold` points: one alert with every reason, also to Discord. | Sum of points. |
 
-ClientD-grunde (hver højst én gang pr. session):
-- `vanilla` som brand, men `FML|HS` registreret (Forge, der skjuler sig).
-- `fml,...` som brand, men `FML|HS` aldrig registreret 100 ticks efter brandet (falsk Forge-brand, fx ClientSpoofer).
-  Forge 1.8.9 registrerer kanalen ved login success, altså før brandet.
-- Vanilla stavet anderledes (`Vanilla`, `vanilla `): vanilla sender præcis `vanilla`.
-- To forskellige brands i samme forbindelse. Klienten sender brandet ved hver JoinGame; en proxy (Velocity) sender
-  JoinGame igen ved serverskift, så samme brand gentaget er legit og dømmes ikke (rettet 2026-11-28, Lunar bag proxy).
-- Tomt, over 128 tegn, kontrol- eller farvetegn (`§`), eller ikke en gyldig 1.8-streng.
-- Ingen brand 100 ticks efter første tick, kun for native 1.8-klienter (Via-klienter dømmes ikke).
-- Ødelagt Forge-modliste (VarInt/strenge passer ikke, over 512 mods).
+ClientD reasons (each at most once per session):
+- `vanilla` as the brand, but `FML|HS` registered (Forge hiding itself).
+- `fml,...` as the brand, but `FML|HS` never registered 100 ticks after the brand (fake Forge brand, e.g.
+  ClientSpoofer). Forge 1.8.9 registers the channel at login success, i.e. before the brand.
+- Vanilla spelled differently (`Vanilla`, `vanilla `): vanilla sends exactly `vanilla`.
+- Two different brands in the same connection. The client sends the brand on every JoinGame; a proxy (Velocity) sends
+  JoinGame again on server switch, so the same brand repeated is legit and not judged (fixed 2026-11-28, Lunar behind a
+  proxy).
+- Empty, over 128 characters, control or colour characters (`§`), or not a valid 1.8 string.
+- No brand 100 ticks after the first tick, native 1.8 clients only (Via clients are not judged).
+- Broken Forge mod list (VarInt/strings do not fit, over 512 mods).
 
-## Skjulte og forfalskede klienter (ClientG, ClientH, ClientI)
-En cheat, der vil gemme sig for staff, sender et legit brand (`vanilla`, `lunarclient:...`) og ingen forbudte kanaler.
-Det, den sjældent rammer præcis, er resten af det, den rigtige klient sender ved join. Kun 1.8-klienter (protokol 47)
-dømmes af G og H; en Via-oversættelse skriver sine egne værdier.
+## Hidden and forged clients (ClientG, ClientH, ClientI)
+A cheat that wants to hide from staff sends a legit brand (`vanilla`, `lunarclient:...`) and no banned channels. What
+it rarely gets exactly right is the rest of what the real client sends on join. Only 1.8 clients (protocol 47) are
+judged by G and H; a Via translation writes its own values.
 
-ClientG-grunde (hver højst én gang pr. session):
-- Locale er ikke en sprogkode: 2-3 bogstaver, `_`, 2-3 bogstaver (`en_US`, `fil_PH`, `qya_AA`; store/små ligegyldigt).
-  1.8.9 sender koden fra sproglisten; tom eller fri tekst kommer kun fra en pakke, klienten ikke selv har bygget.
-- View distance uden for slideren 2-32 (`GameSettings.Options.RENDER_DISTANCE`, 32 på 64-bit Java og OptiFine).
-- Skin-parts med bit 7 sat: `EnumPlayerModelParts` har 7 dele (bit 0-6). Pluginet gemmer nu den rå byte.
-- Ingen `C15` 100 ticks efter join: `NetHandlerPlayClient.handleJoinGame` sender altid indstillingerne lige før
-  brandet. Pakker før sessionen findes, gemmes som plugin-beskederne.
+ClientG reasons (each at most once per session):
+- The locale is not a language code: 2-3 letters, `_`, 2-3 letters (`en_US`, `fil_PH`, `qya_AA`; case does not
+  matter). 1.8.9 sends the code from the language list; empty or free text only comes from a packet the client did not
+  build itself.
+- View distance outside the slider 2-32 (`GameSettings.Options.RENDER_DISTANCE`, 32 on 64-bit Java and OptiFine).
+- Skin parts with bit 7 set: `EnumPlayerModelParts` has 7 parts (bits 0-6). The plugin now stores the raw byte.
+- No `C15` 100 ticks after join: `NetHandlerPlayClient.handleJoinGame` always sends the settings right before the
+  brand. Packets before the session exists are stored like the plugin messages.
 
-ClientH: brand indeholder venstre side af et par i `client.brand-channels` (standard `lunarclient=lunar`), men ingen
-registreret kanal indeholder højre side 100 ticks efter brandet. Lunar registrerer `lunar:apollo` (ældre
-`Lunar-Client`/`lunarclient:pm`) ved hvert join; en cheat, der låner Lunars brand for at se legit ud, gør det ikke.
+ClientH: the brand contains the left side of a pair in `client.brand-channels` (default `lunarclient=lunar`), but no
+registered channel contains the right side 100 ticks after the brand. Lunar registers `lunar:apollo` (older
+`Lunar-Client`/`lunarclient:pm`) on every join; a cheat borrowing Lunar's brand to look legit does not.
 
-ClientI: point pr. fund (A/B/C/F 3, H 2, hver D- og G-grund 1, E 0). Ved `client.score-threshold` (standard 3) én
-alert pr. session med alle grunde indtil da (højst 8). Den sendes til Discord (`discord.alerts`), også når
-`discord.confirmed-only` er slået til. Ingen ban, ingen mitigation. `score-threshold: 0` slår ClientI fra.
+ClientI: points per finding (A/B/C/F 3, H 2, each D and G reason 1, E 0). At `client.score-threshold` (default 3) one
+alert per session with every reason so far (at most 8). It is sent to Discord (`discord.alerts`), also when
+`discord.confirmed-only` is on. No ban, no mitigation. `score-threshold: 0` turns ClientI off.
 
-Ikke med: GCD/sensitivitet som fingeraftryk af bestemte cheat-klienter (ingen målte data at sammenligne med; Aim-checksene
-dækker selve rotationerne), og alt, der kræver at se klientens skærm eller proces. Injicerede cheats i en legit klient
-sender præcis den legit klients pakker og fanges kun af adfærds-checksene.
+Not included: GCD/sensitivity as a fingerprint of specific cheat clients (no measured data to compare with; the Aim
+checks cover the rotations themselves), and anything that requires seeing the client's screen or process. Injected
+cheats in a legit client send exactly the legit client's packets and are only caught by the behaviour checks.
 
 ## Version (ClientE, ClientF, `client-version.kick`)
-Via-klienter (1.7 via ViaRewind, 1.9+ via ViaVersion) dømmes kun af ReachA/B og HitboxA/B, fordi resten bygger på
-1.8.9-fysik og -pakker. Det er et hul: en cheat-klient med indbygget versionsskifter (ViaMCP i fx Rise, LiquidBounce og
-Raven-forks) kan joine som 1.7 eller 1.9+ og slippe for alle andre checks.
-- **ClientE** viser staff hver sådan join (alert + `violations.log`), så de kan se, hvem der spiller uden om checksene.
-- **ClientF** fanger versionsskifteren på Forge-klienter: Forge sender sin egen version i modlisten (10.12/10.13 =
-  1.7, 11.14/11.15 = 1.8, 12-14 = 1.9-1.12). En 1.8.9-Forge (11.15) på en 1.7- eller 1.9+-forbindelse er en
-  1.8.9-klient, der udgiver sig for at være en anden version. Ukendt eller manglende Forge-version dømmes ikke.
-  Kræver `client.forge-mod-list: true`.
-- **`client-version.kick`** (standard fra): kicker alle klienter, der ikke er 1.8.x, med `client-version.kick-message`
-  (`anticheat.bypass` undtaget). Det lukker hullet helt på en server, der kun er til 1.8.9.
+Via clients (1.7 through ViaRewind, 1.9+ through ViaVersion) are only judged by ReachA/B and HitboxA/B, because the
+rest builds on 1.8.9 physics and packets. That is a gap: a cheat client with a built-in version switcher (ViaMCP in e.g.
+Rise, LiquidBounce and Raven forks) can join as 1.7 or 1.9+ and escape all other checks.
+- **ClientE** shows staff every such join (alert + `violations.log`), so they can see who plays around the checks.
+- **ClientF** catches the version switcher on Forge clients: Forge sends its own version in the mod list (10.12/10.13 =
+  1.7, 11.14/11.15 = 1.8, 12-14 = 1.9-1.12). A 1.8.9 Forge (11.15) on a 1.7 or 1.9+ connection is a 1.8.9 client
+  posing as another version. An unknown or missing Forge version is not judged. Requires
+  `client.forge-mod-list: true`.
+- **`client-version.kick`** (default off): kicks every client that is not 1.8.x with `client-version.kick-message`
+  (`anticheat.bypass` exempt). That closes the gap completely on a server that is only for 1.8.9.
 
-Kendte falske positiver: ClientE er ikke snyd i sig selv (en legit 1.7- eller 1.20-spiller giver også ClientE); derfor
-kun alert og ban-vl 0. ClientF kræver en modliste fra en anden version end forbindelsen, hvilket en legit klient ikke
-sender.
+Known false positives: ClientE is not cheating in itself (a legit 1.7 or 1.20 player also gives ClientE); hence alert
+only and ban-vl 0. ClientF requires a mod list from another version than the connection, which a legit client does not
+send.
 
-## Forge-modlisten
-Serveren starter aldrig Forge-handshaket, så Forge-klienten kører i vanilla-mode. Efter klientens første tick (join
-game er håndteret) sender pluginnet `HandshakeReset` (-2) og `ServerHello` (0, protokol 2, dimension 0) på `FML|HS`,
-kun til klienter, der registrerede `FML|HS`. Forge svarer med `ClientHello` og `ModList`. Ingen server-modliste
-sendes bagefter, så FML sammenligner aldrig mods og kicker ikke; klienten venter bare på et handshake, der ikke
-fortsætter. Slås fra med `client.forge-mod-list: false`. Kun beskedformatet fra Forge 1.8.9 `FMLHandshakeMessage`
-(protokolfakta), ingen kode kopieret.
+## The Forge mod list
+The server never starts the Forge handshake, so the Forge client runs in vanilla mode. After the client's first tick
+(join game is handled) the plugin sends `HandshakeReset` (-2) and `ServerHello` (0, protocol 2, dimension 0) on
+`FML|HS`, only to clients that registered `FML|HS`. Forge answers with `ClientHello` and `ModList`. No server mod list
+is sent afterwards, so FML never compares mods and does not kick; the client just waits for a handshake that does not
+continue. Turned off with `client.forge-mod-list: false`. Only the message format from Forge 1.8.9
+`FMLHandshakeMessage` (protocol facts), no code copied.
 
-Beskeder, der kommer før spillerens session findes (Forge `REGISTER` ved login), gemmes (højst 16 pr. forbindelse) og
-gives til checket med første pakke.
+Messages that arrive before the player's session exists (Forge `REGISTER` at login) are stored (at most 16 per
+connection) and handed to the check with the first packet.
 
-## Visning
-- `/ac info <spiller>`: linjen `client:` med gæt (Vanilla/OptiFine, Forge, Lunar Client, LabyMod, Badlion, 5zig,
-  Hyperium), brand, antal Forge-mods, kanaler og antal fund pr. check.
-- Konsollen: `<spiller> client: ...` når brandet og når modlisten kommer.
-- Alerts: hvert fund har hele klient-linjen med.
+## Display
+- `/ac info <player>`: the `client:` line with a guess (Vanilla/OptiFine, Forge, Lunar Client, LabyMod, Badlion, 5zig,
+  Hyperium), brand, number of Forge mods, channels and number of findings per check.
+- The console: `<player> client: ...` when the brand and when the mod list arrive.
+- Alerts: every finding carries the whole client line.
 
-## Standardlister
-Brands og mods er navne på kendte 1.8 cheat-klienter/-mods (wurst, liquidbounce, sigma, vape, xray, freecam, ...).
-Kanaler: `wdl|` (World Downloader) og de samme cheat-navne. Injicerede cheats (Vape i Lunar/Forge) ændrer hverken
-brand, mods eller kanaler, så de fanges af de andre checks, ikke her. Listerne er en start; tilføj det, serveren vil
-forbyde.
+## Default lists
+Brands and mods are names of known 1.8 cheat clients/mods (wurst, liquidbounce, sigma, vape, xray, freecam, ...).
+Channels: `wdl|` (World Downloader) and the same cheat names. Injected cheats (Vape in Lunar/Forge) change neither brand,
+mods nor channels, so they are caught by the other checks, not here. The lists are a start; add what the server wants
+to ban.
 
-## Kendte falske positiver
-- ClientG view distance: en hånd-redigeret `options.txt` med `renderDistance:64` (klienten klemmer ikke værdien ved
-  indlæsning). ClientG locale: en klient-mod, der sender sit eget sprogformat. Ikke set.
-- ClientH: en Lunar-version, der ikke registrerer en kanal med "lunar", eller en proxy, der sluger `REGISTER`. Ret
-  `client.brand-channels` eller fjern parret.
-- En legit klient med et brand/mod-id, der indeholder et mønster (fx en mod med "cheat" i navnet). Ret listen.
-- ClientD "ingen brand": hvis en proxy (BungeeCord) sluger brandet. Ikke set; slå ClientD fra, hvis det sker.
-- Bag BungeeCord med `forge_support` håndterer proxyen selv Forge-handshaket; probe-svaret kan udeblive (ingen
-  dom, kun "Forge mod list not answered" i info).
+## Known false positives
+- ClientG view distance: a hand-edited `options.txt` with `renderDistance:64` (the client does not clamp the value on
+  load). ClientG locale: a client mod sending its own language format. Not seen.
+- ClientH: a Lunar version that does not register a channel with "lunar", or a proxy that swallows `REGISTER`. Fix
+  `client.brand-channels` or remove the pair.
+- A legit client with a brand/mod id containing a pattern (e.g. a mod with "cheat" in its name). Fix the list.
+- ClientD "no brand": if a proxy (BungeeCord) swallows the brand. Not seen; turn ClientD off if it happens.
+- Behind BungeeCord with `forge_support` the proxy handles the Forge handshake itself; the probe answer may not come (no
+  verdict, only "Forge mod list not answered" in info).
 
-## Testet
-- `ClientChecksTest`: ClientE (Via-klient én gang, 1.8 og ukendt version aldrig), ClientF (1.8.9-Forge som 1.7 og
-  1.9.4, 1.7-Forge på 1.8, Forge af egen version 1.7/1.8/1.12 og ukendte versioner giver 0), vanilla, Forge med modliste, forbudt mod/kanal/brand, spoof-grundene, Via-klient uden brand,
-  ødelagt modliste, Lunar-label.
-- `ClientChecksTest` (2026-12-04): ægte sprogkoder, 2 og 32 chunks og alle 7 skin-dele giver 0; tom/fri locale,
-  0/64 chunks og bit 7 giver hver én ClientG; manglende C15 kun for 1.8-klienter; Lunar med `lunar:apollo` 0, uden
-  ClientH efter præcis 100 ticks; score (G+H, tre G-grunde, forbudt brand) giver én ClientI, aldrig to; Via-version
-  alene giver 0 point; `score-threshold: 0` slår den fra.
-- Traces gemmer ikke plugin-beskeder, så corpus kan ikke afspille checket. **Mangler live-test** med vanilla,
-  OptiFine, Forge (med og uden mods), Lunar og Badlion: især at Forge-proben giver modlisten og ikke forstyrrer
-  klienten.
+## Tested
+- `ClientChecksTest`: ClientE (a Via client once, 1.8 and unknown versions never), ClientF (1.8.9 Forge as 1.7 and
+  1.9.4, 1.7 Forge on 1.8, Forge of its own version 1.7/1.8/1.12 and unknown versions give 0), vanilla, Forge with a
+  mod list, banned mod/channel/brand, the spoof reasons, a Via client without a brand, a broken mod list, the Lunar
+  label.
+- `ClientChecksTest` (2026-12-04): real language codes, 2 and 32 chunks and all 7 skin parts give 0; empty/free locale,
+  0/64 chunks and bit 7 each give one ClientG; missing C15 only for 1.8 clients; Lunar with `lunar:apollo` 0, without
+  it ClientH after exactly 100 ticks; score (G+H, three G reasons, banned brand) gives one ClientI, never two; a Via
+  version alone gives 0 points; `score-threshold: 0` turns it off.
+- Traces do not store plugin messages, so the corpus cannot replay the check. **Needs a live test** with vanilla,
+  OptiFine, Forge (with and without mods), Lunar and Badlion: especially that the Forge probe gives the mod list and
+  does not disturb the client.

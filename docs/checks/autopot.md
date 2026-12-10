@@ -1,41 +1,43 @@
 # AutoPot / AutoSoup
 
-AutoPot, AutoSoup og AutoPearl skifter til itemet, bruger det og skifter tilbage (eller smider skålen) uden at
-spilleren ser det, ofte med et kort "silent" kig ned eller væk. To regler, begge eksakte for en 1.8.9-klient.
+AutoPot, AutoSoup and AutoPearl switch to the item, use it and switch back (or drop the bowl) without the player seeing
+it, often with a short "silent" look down or away. Two rules, both exact for a 1.8.9 client.
 
-## AutoPotA: slot-skift eller drop efter en brug i samme tick
+## AutoPotA: slot switch or drop after a use in the same tick
 
-**Regel.** `Minecraft.runTick` læser hotbar-tasterne, scrollhjulet og drop-tasten (`Q`), før den kører angreb- og
-brug-løkkerne, og `syncCurrentPlayItem` sender `C09` før den `C08`/`C02`, der skal bruge slottet. Et slot valgt senere i
-tick'et (pick block) sendes først af næste ticks `updateController`, efter flying-pakken. En vanilla-klient sender derfor
-aldrig `C09` eller `C07 DROP_ITEM/DROP_ALL_ITEMS` efter en `C08` (item-brug eller blok-klik) eller `C02` (angreb) i samme
-tick. AutoPot/AutoSoup gør netop: `C09 pot` → `C08` → `C09 sværd` (eller `C08 suppe` → `C07 drop skål`) i ét tick.
+**Rule.** `Minecraft.runTick` reads the hotbar keys, the scroll wheel and the drop key (`Q`) before it runs the attack
+and use loops, and `syncCurrentPlayItem` sends `C09` before the `C08`/`C02` that is to use the slot. A slot picked later
+in the tick (pick block) is only sent by the next tick's `updateController`, after the flying packet. A vanilla client
+therefore never sends `C09` or `C07 DROP_ITEM/DROP_ALL_ITEMS` after a `C08` (item use or block click) or `C02` (attack)
+in the same tick. AutoPot/AutoSoup does exactly that: `C09 pot` → `C08` → `C09 sword` (or `C08 soup` → `C07 drop bowl`)
+in one tick.
 
-**Buffer.** Én fejl pr. tick, vægt 2. Tærskel 2,5: anden fejl bekræftes.
+**Buffer.** One failure per tick, weight 2. Threshold 2.5: the second failure is confirmed.
 
-**Ikke dømt:** ticks hvor kameraet kan være på en anden entity (ticks er ikke afgrænsede), creative/spectator.
+**Not judged:** ticks where the camera may be on another entity (ticks are not delimited), creative/spectator.
 
-## AutoPotB: silent rotation for en item-brug
+## AutoPotB: silent rotation for an item use
 
-**Regel.** En item-brug (`C08` face 255) efter et tick, hvor rotationen sprang 20° eller mere fra tick'et før, og næste
-ticks rotation er tilbage inden for `margin` (2°) af den gamle. Serveren bruger sidste flying-pakkes rotation til kastet,
-så potten ryger, hvor cheaten kiggede, mens kameraet aldrig var der. En hånd, der flikker ned og op igen på to ticks,
-lander et andet sted end den startede (mere end 2° fra).
+**Rule.** An item use (`C08` face 255) after a tick where the rotation jumped 20° or more from the tick before, and the
+next tick's rotation is back within `margin` (2°) of the old one. The server uses the last flying packet's rotation for
+the throw, so the pot goes where the cheat looked, while the camera was never there. A hand flicking down and up again
+over two ticks lands somewhere other than where it started (more than 2° away).
 
-**Buffer.** En fejl vejer 2, en dømt brug uden fejl (spring ≥ 20°, men ikke tilbage) trækker 0,5. Tærskel 2,5: anden
-fejl bekræftes.
+**Buffer.** A failure weighs 2, a judged use without failure (jump ≥ 20°, but not back) subtracts 0.5. Threshold 2.5:
+the second failure is confirmed.
 
-**Ikke dømt:** når serveren tvang en rotation (teleport) i dette eller forrige tick, kamera væk, creative/spectator.
+**Not judged:** when the server forced a rotation (teleport) in this or the previous tick, camera away,
+creative/spectator.
 
-## Falske positiver og traces
+## False positives and traces
 
-Ingen kendte. Kørt mod alle corpus-traces (`CorpusTest`, ping 0-300 ms, jitter og packet loss fra de eksisterende
-legit-traces): AutoPotA 0 fejl på 18.368 ticks med brug, blok-klik eller angreb; AutoPotB 0 fejl på 1.111 item-brug
-(ingen udflugt med præcis tilbagevenden). Unit-tests: `AutoPotChecksTest`. Kun alerts (ban-vl 0).
+None known. Run against all corpus traces (`CorpusTest`, ping 0-300 ms, jitter and packet loss from the existing legit
+traces): AutoPotA 0 failures on 18,368 ticks with use, block click or attack; AutoPotB 0 failures on 1,111 item uses
+(no excursion with an exact return). Unit tests: `AutoPotChecksTest`. Alerts only (ban-vl 0).
 
-**Mangler:** cheat-traces med AutoPot/AutoSoup (Vape, Drip, Slinky) med og uden "silent rotation", og en legit-trace med
-hurtig manuel pot-PvP (scroll + højreklik så hurtigt som muligt).
+**Missing:** cheat traces with AutoPot/AutoSoup (Vape, Drip, Slinky) with and without "silent rotation", and a legit
+trace with fast manual pot PvP (scroll + right-click as fast as possible).
 
-**Kendte huller.** En AutoPot, der fordeler skift, brug og skift tilbage over tre ticks og drejer synligt (eller slet
-ikke), ligner en hurtig spiller og fanges ikke her. Den kan fanges af den langsigtede profil (reaktionstid fra skade til
-pot) senere.
+**Known gaps.** An AutoPot that spreads switch, use and switch back over three ticks and turns visibly (or not at all)
+looks like a fast player and is not caught here. The long-term profile (reaction time from damage to pot) may catch it
+later.

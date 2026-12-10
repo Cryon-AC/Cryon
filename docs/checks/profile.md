@@ -1,63 +1,63 @@
-# Kampprofil (`/ac profile <spiller>`)
+# Combat profile (`/ac profile <player>`)
 
-Ikke et check: en langtidsprofil pr. spiller til staff, samlet over alle sessioner og sammenlignet med serverens andre
-spillere. Den giver aldrig alerts, kicks eller bans. En closet-cheat, der holder sig under alle grænser i hver enkelt
-session, flytter stadig sine andele væk fra resten af serveren over tid.
+Not a check: a long-term profile per player for staff, collected over all sessions and compared with the server's
+other players. It never gives alerts, kicks or bans. A closet cheat that stays under every limit in each session still
+moves its shares away from the rest of the server over time.
 
-## Hvad tælles (pr. session, `CombatProfile`)
+## What is counted (per session, `CombatProfile`)
 
-- **Træf og rækkevidde:** hvert dømt slag i survival (`AttackResult` OK) med den korteste legitime ray-afstand, i
-  spandene <2,0, 2,0-2,5, 2,5-2,8, 2,8-2,9, 2,9-3,0 og >3,0. Hovedtallet er **andel træf på 2,8+ blokke**.
-- **Træfsikkerhed i kamp:** slag-pakker pr. venstreklik (uden grave- og place-sving) i op til 40 ticks efter et slag.
-  En aura rammer næsten hvert klik.
+- **Hits and range:** every judged hit in survival (`AttackResult` OK) with the shortest legitimate ray distance, in
+  the buckets <2.0, 2.0-2.5, 2.5-2.8, 2.8-2.9, 2.9-3.0 and >3.0. The headline number is the **share of hits at 2.8+
+  blocks**.
+- **Accuracy in combat:** hit packets per left click (without digging and placing swings) in up to 40 ticks after a
+  hit. An aura hits almost every click.
+- **Aim at hit:** the angle between the hit's yaw and the direction to the target's centre (measured at 1.5-6 blocks),
+  in the buckets <1°, 1-3°, 3-10° and 10°+. The headline number is the **share under 1°**.
+- **Clicks in combat:** left clicks per second in the 40 ticks after a hit.
+- **Knockback taken:** for every settled horizontal knockback (VelocityChecks), how large a part of it the client moved
+  along it in the best-fitting tick (0-150 %). The average over all knockbacks.
 
-- **Sigte ved træf:** vinklen mellem slagets yaw og retningen til målets midte (målt på 1,5-6 blokke), i spandene
-  <1°, 1-3°, 3-10° og 10°+. Hovedtallet er **andel under 1°**.
-- **Klik i kamp:** venstreklik pr. sekund i de 40 ticks efter et slag.
-- **Knockback taget:** for hver afgjort vandret knockback (VelocityChecks) hvor stor en del af den, klienten flyttede sig
-  langs den i det bedst passende tick (0-150 %). Gennemsnittet over alle knockbacks.
+When the session ends, the numbers are added to the player's totals in `plugins/AntiCheat189/profiles.dat` (one file,
+about 160 bytes per player, version 3 since 2026-11-23; version 1 and 2 files are still read, written by the history
+thread every 30 s and on stop). Players older than `history.retention-days` are deleted.
 
-Når sessionen slutter, lægges tallene til spillerens totaler i `plugins/AntiCheat189/profiles.dat` (én fil, ca. 160 bytes
-pr. spiller, version 3 siden 2026-11-23; version 1- og 2-filer læses stadig, skrevet af historik-tråden hver 30. s og ved stop). Spillere ældre end `history.retention-days` slettes.
+**Normal ping (from 2026-11-23):** every session with at least 600 transaction answers (about a minute) stores its
+median ping. The average over the player's sessions is loaded on join and shown in alerts from Backtrack, FakeLag,
+Blink, PingSpoof and KnockbackDelay as `ping 240ms ±12 (normally 45ms)`: a player suddenly far above their own normal is
+suspicious; one who always has high ping is not. Sessions without combat are now stored too (only the ping).
 
-**Normal ping (fra 2026-11-23):** hver session med mindst 600 transaction-svar (ca. et minut) gemmer sin median-ping.
-Gennemsnittet over spillerens sessioner hentes ved join og står i alerts fra Backtrack, FakeLag, Blink, PingSpoof og
-KnockbackDelay som `ping 240ms ±12 (normalt 45ms)`: en spiller, der pludselig ligger langt over sin egen normal, er
-mistænkelig; en, der altid har høj ping, er det ikke. Sessioner uden kamp gemmes nu også (kun pingen).
+**Even fast clicks (from 2026-11-23, version 4):** the number of click windows (100 intervals) at 12.5+ CPS and how
+many of them have at most 2 deviating gaps. AutoClickerF judges the share over all sessions (see `autoclicker.md`);
+`/ac profile` shows it red above the limit (from 600 windows).
 
-**Jævne hurtige klik (fra 2026-11-23, version 4):** antal klikvinduer (100 intervaller) på 12,5+ CPS og hvor mange
-af dem der højst har 2 afvigende huller. AutoClickerF dømmer andelen over alle sessioner (se `autoclicker.md`);
-`/ac profile` viser den rød over grænsen (fra 600 vinduer).
+## Comparison
 
-## Sammenligning
+`/ac profile` shows the distribution, the share at 2.8+ and the accuracy, and what percentage of the server's other
+players (with at least 300 hits) is lower. 95 %+ is shown yellow, 99 %+ red. Under 300 hits the numbers are marked as
+uncertain. An online player's current session counts too.
 
-`/ac profile` viser fordelingen, andelen på 2,8+ og træfsikkerheden og hvor mange procent af serverens andre spillere
-(med mindst 300 træf) der ligger lavere. 95 %+ vises gult, 99 %+ rødt. Under 300 træf står tallene som usikre. En online
-spillers nuværende session tæller med.
+## Measured on the corpus
 
-## Målt på corpus
+Share of hits at 2.8+ blocks per trace with at least 100 hits:
 
-Andel træf på 2,8+ blokke pr. trace med mindst 100 træf:
-
-| Gruppe | Andel 2,8+ |
+| Group | Share 2.8+ |
 |---|---|
-| Legit (28 traces, 4.201 træf) | 10 % samlet, 6-25 % pr. trace (25 % ved 200 ms ping) |
-| Reach-cheats (6 traces) | 29 % samlet; 3,25-reach 17-24 %, 3,36+ 28-59 % |
+| Legit (28 traces, 4,201 hits) | 10 % overall, 6-25 % per trace (25 % at 200 ms ping) |
+| Reach cheats (6 traces) | 29 % overall; 3.25 reach 17-24 %, 3.36+ 28-59 % |
 | KillAura 360 / Hitbox | 66-72 % |
 
-Andelen på 2,9-3,0 alene skiller ikke (legit med 200 ms ping 22 %), derfor bruges 2,8+. Closet-reach (3,1-3,25) ligger
-i samme område som legit med høj ping: profilen er et indicium til at vælge, hvem staff skal se på eller trace, aldrig et
-bevis. Høj ping giver længere træf, så sammenlign med pingen i `/ac lookup`.
+The share at 2.9-3.0 alone does not separate (legit at 200 ms ping 22 %), so 2.8+ is used. Closet reach (3.1-3.25) sits
+in the same range as legit with high ping: the profile is a hint for choosing whom staff should look at or trace, never
+proof. High ping gives longer hits, so compare with the ping in `/ac lookup`.
 
-### Sigte, klik og knockback (2026-11-22, alle 144 traces, `ProfileStatsTest`)
+### Aim, clicks and knockback (2026-11-22, all 144 traces, `ProfileStatsTest`)
 
-| Tal | Legit | Cheats |
+| Number | Legit | Cheats |
 |---|---|---|
-| Træf under 1° fra midten | 11-27 % (68-99 % mod et mål, der står stille) | Vape KillAura 360 6 %, Drip/Vape reach 9-27 % |
-| Klik i kamp | 9-12,5 CPS | autoclickere 14-24 CPS, Vape fakelag 15 |
-| Knockback taget | 60-73 % (spilleren går mod modstanderen); ~100 % når man står stille | velocity-cheats 1-28 % |
+| Hits under 1° from the centre | 11-27 % (68-99 % against a target standing still) | Vape KillAura 360 6 %, Drip/Vape reach 9-27 % |
+| Clicks in combat | 9-12.5 CPS | autoclickers 14-24 CPS, Vape fakelag 15 |
+| Knockback taken | 60-73 % (the player walks towards the opponent); ~100 % when standing still | velocity cheats 1-28 % |
 
-Sigtet skiller ikke alene: Vapes aura sigter ikke på midten. Det vises, fordi en aura uden randomisering ligger tæt på
-100 %, men er det svageste af tallene. Knockback-andelen er den stærkeste: under 40 % over 50+ knockbacks er ikke set
-legit. Kun de 15 traces med knockback har et tal (ældre traces har ingen S12).
-
+Aim does not separate alone: Vape's aura does not aim at the centre. It is shown because an aura without randomisation
+sits close to 100 %, but it is the weakest of the numbers. The knockback share is the strongest: under 40 % over 50+
+knockbacks has not been seen legit. Only the 15 traces with knockback have a number (older traces have no S12).

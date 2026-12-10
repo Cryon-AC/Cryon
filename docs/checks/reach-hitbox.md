@@ -162,7 +162,7 @@ check's margin and is off while the check is disabled. One failed attack is enou
 cannot be evaluated (status not OK, spectator) pass. Via-translated clients are not held (1.9+ skip idle flying
 packets); for them only `cancel-impossible-hits` applies. A packet another plugin rewrote (`markForReEncode`) is not
 copied: what is held goes on first and that packet passes unchanged. More than 64 packets without a flying packet
-release the hold and drop attacks without a verdict. `/ac info <spiller>` shows passed and refused hits.
+release the hold and drop attacks without a verdict. `/ac info <player>` shows passed and refused hits.
 
 Corpus (refused / attacks): Vape Reach 3.25 19/189, Drip 3.36 24/147, Vape 4.0 106/239, Drip 4.09 27/107, Vape
 KillAura 360 629/708, Vape KillAura through a wall 32/117, two targets 94/144 and 249/472, low angle 259/425 and

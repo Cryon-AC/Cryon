@@ -5,12 +5,12 @@ and `core/.../check/prediction/PredictionChecks` (the check: ticks recorded on t
 main thread by `WallService` against `BukkitPredictionWorld`). Native 1.8.x clients only. No ban (`ban-vl: 0`) until
 live play has measured it.
 
-**Setback** (`mitigate`, on from 2026-12-04; toggle per check in `/ac menu`, globally with "Setback ved snyd" /
-`mitigation.setback`, and "Setback ved første fejl" / `mitigation.setback-first-fail`): every failure (or only a
+**Setback** (`mitigate`, on from 2026-12-04; toggle per check in `/ac menu`, globally with "Setback on cheating" /
+`mitigation.setback`, and "Setback on first failure" / `mitigation.setback-first-fail`): every failure (or only a
 confirmed one, with setback-first-fail off) teleports the player to where the closest 1.8.9 input ends that tick, and
 the motion that input leaves is sent as `S12` right after the `S08`. Ticks the prediction is unsure of (positions not
 sent, knockback that may not have arrived, blocks not settled on the client, pushing, flight) are not judged, so lag and
-velocity do not set a player back. See "Setback ved forkert bevægelse" below.
+velocity do not set a player back. See "Setback on wrong movement" below.
 
 The approach is Grim's (predict every input, follow the client); the code is written from the 1.8.9 client, except the
 OptiFine Fast Math tables, which follow GrimAC's `LegacyFastMath` and `OptifineFastMath` (GPL-3.0, see CREDITS.md).
@@ -42,30 +42,30 @@ of 1.8.9 with the client's float and double arithmetic:
 `PlayerPhysicsTest` checks known values: sprint 0.2806 and walk 0.21585 per tick, the jump arc (0.42, 0.3332, ... and
 0 in the 6th tick: 1.8 zeroes motion under 0.005), the slab step, sneaking at an edge, the water sink speed and cobweb.
 
-## Navn på fejlen i alerten (2026-11-22)
+## Failure name in the alert (2026-11-22)
 
-PredictionA's alert og log begynder nu med, hvad fejlen ligner (`MovementPredictor.missKind`, kun i det tick der
-fejler, så det koster intet ellers):
+PredictionA's alert and log now start with what the failure looks like (`MovementPredictor.missKind`, only in the
+failing tick, so it costs nothing otherwise):
 
-| Navn | Når |
+| Name | When |
 |---|---|
-| NoWeb | tickket startede i spindelvæv |
-| Jesus / WaterSpeed / Liquid | i vand eller lava: højere end muligt / hurtigere / andet |
-| FastLadder | på stige, højere end muligt |
-| Spider | mod en væg, i luften, højere end muligt |
-| Step / HighJump / Fly | højere end muligt: på jorden / i hoppets første tick / ellers i luften (også Glide) |
-| LowHop / FastFall | lavere end muligt: inden for 12 ticks efter et hop fra jorden (LowHop, Y-port) / ellers |
-| Bhop / Speed | længere vandret end muligt: i et hop eller inden for 12 ticks efter (Bhop, Strafe-speed) / ellers |
-| Slow / Velocity | kortere vandret end muligt / kortere efter knockback (AntiKB) |
-| FlyUp / FlySpeed / FlyMove | tilladt flyvning (fra 2026-12-04): højere / hurtigere / andet end fly speed tillader |
-| Movement | positionen var ikke sendt (ingen præcis afvigelse) |
+| NoWeb | the tick started in cobweb |
+| Jesus / WaterSpeed / Liquid | in water or lava: higher than possible / faster / other |
+| FastLadder | on a ladder, higher than possible |
+| Spider | against a wall, in the air, higher than possible |
+| Step / HighJump / Fly | higher than possible: on the ground / in the first tick of the jump / otherwise in the air (also Glide) |
+| LowHop / FastFall | lower than possible: within 12 ticks after a jump from the ground (LowHop, Y-port) / otherwise |
+| Bhop / Speed | further horizontally than possible: in a jump or within 12 ticks after (Bhop, Strafe speed) / otherwise |
+| Slow / Velocity | shorter horizontally than possible / shorter after knockback (AntiKB) |
+| FlyUp / FlySpeed / FlyMove | allowed flight (from 2026-12-04): higher / faster / other than the fly speed allows |
+| Movement | the position was not sent (no exact offset) |
 
-Det er kun et navn til staff. Dommen, bufferen og indstillingerne er PredictionA's. Simulator
-(`missesAreNamed`): Speed-cheat mest "Speed" (3.728 af 4.451), Fly mest "Fly" (5.110 af 5.516), Step mest "Step"
-(312 af 381). Fra 2026-11-22 også Bhop (hopper hele tiden og får 8 % fart i hvert luft-tick): 11.391 fejl af
-26.704 ticks, mest "Bhop" (9.515 af 11.391); LowHop (70 % af hoppets højde): 2.163 fejl, mest "LowHop" (1.430). At
-holde mellemrum nede og hoppe hele tiden er vanilla og fejler aldrig: kun fart eller højde ud over 1.8.9-hoppet gør.
-Ticks lige efter et miss kan få et andet navn, fordi motoren følger klienten videre.
+It is only a name for staff. The verdict, buffer and settings are PredictionA's. Simulator
+(`missesAreNamed`): Speed cheat mostly "Speed" (3,728 of 4,451), Fly mostly "Fly" (5,110 of 5,516), Step mostly "Step"
+(312 of 381). From 2026-11-22 also Bhop (jumps all the time and gains 8 % speed in every air tick): 11,391 failures of
+26,704 ticks, mostly "Bhop" (9,515 of 11,391); LowHop (70 % of the jump height): 2,163 failures, mostly "LowHop" (1,430).
+Holding space and jumping all the time is vanilla and never fails: only speed or height beyond the 1.8.9 jump does.
+Ticks right after a miss can get another name, because the engine keeps following the client.
 
 ## Prediction
 
@@ -192,39 +192,39 @@ the packet arrives until the server's answer has been processed, whatever checks
   for every player near them, because the door or water changes in the world at once while the block change packet
   only goes out at the end of the server tick.
 
-## Flyvning (2026-12-04)
+## Flight (2026-12-04)
 
-Før: PredictionA dømte intet, så længe serveren tillod flyvning (`/fly`, creative-lignende lobbyer, double-jump-plugins
-med `setAllowFlight(true)`) og 5 s efter. På en server med double jump var hele spawnen fritaget. Nu forudsiges
-flyvningen og dømmes som al anden bevægelse.
+Before: PredictionA judged nothing while the server allowed flight (`/fly`, creative-like lobbies, double-jump plugins
+with `setAllowFlight(true)`) and for 5 s after. On a server with double jump the whole spawn was exempt. Now flight is
+predicted and judged like all other movement.
 
-| Del | Hvordan (1.8.9-klienten) |
+| Part | How (the 1.8.9 client) |
 |---|---|
-| Flyver klienten? (`ClientFlight`) | `isFlying` ændres kun af `S39` (når klienten har behandlet den: sikkert efter transaktionen efter den, måske ved den før), en ny entity (`S01`/`S07`: survival flyver ikke) og klientens egen `C13`, som kommer før tickets flying-pakke. En `C13` der starter flyvningen: tikket fløj (double jump før flytningen). En der stopper den: double jump (gik) eller landing (fløj og endte på jorden, `EntityPlayerSP.onLivingUpdate` efter flytningen); en flyvende flytning i det tick tæller kun, hvis den landede. En Fly-modul, der sætter `isFlying` uden `C13`, forudsiges gående og fejler. |
-| Fysik (`PlayerPhysics.flying`) | Før `super.onLivingUpdate` (altså før 0,005-afskæringen): sneak -flySpeed x 3, hop +flySpeed x 3. `EntityPlayer.moveEntityWithHeading`: `jumpMovementFactor` = flySpeed (x 2 ved sprint i dette tick), og den lodrette fart efter flytningen er farten før x 0,6, uanset hvad flytningen, væsken, spindelvævet eller tyngdekraften gjorde. Fly speed fra `S39` (standard 0,05). |
-| Vand og lava | En flyvende spiller bruger hverken vand- eller lava-grenen i `moveEntityWithHeading` (begge er `|| isFlying` i 1.8.9); før 2026-12-06 tog modellen vandgrenen og fejlede ved flyvning over vand. |
-| Kendte tal | Svæv står stille; hop holdt: 0,15 / 0,24 / ... mod 0,375 blok pr. tick (7,5 blok/s); vandret 10,9 og med sprint 21,8 blok/s (`FlightPhysicsTest`). |
-| Usikkerhed | Flyvende mod et loft (ved start eller slut) viser positionen ikke den lodrette fart, som fortsætter: motion-slack. I spindelvæv er flytningen 0,05 af farten: rettelsen sigtes gennem vævet, og en udeladt position skjuler op til hele løftet. Begge tilstande mulige (`S39` måske behandlet, eller stop i luften med hop+sneak, hvor gang og flyvning ender samme sted): den nærmeste af hver prøves, og forskellen i fart bliver slack. En fly speed, klienten måske ikke har fået endnu, dømmes ikke. |
+| Is the client flying? (`ClientFlight`) | `isFlying` is changed only by `S39` (once the client has processed it: surely after the transaction after it, maybe at the one before), a new entity (`S01`/`S07`: survival does not fly) and the client's own `C13`, which comes before the tick's flying packet. A `C13` that starts flight: the tick flew (double jump before the move). One that stops it: double jump (walked) or landing (flew and ended on the ground, `EntityPlayerSP.onLivingUpdate` after the move); a flying move in that tick only counts if it landed. A Fly module that sets `isFlying` without `C13` is predicted as walking and fails. |
+| Physics (`PlayerPhysics.flying`) | Before `super.onLivingUpdate` (so before the 0.005 cutoff): sneak -flySpeed x 3, jump +flySpeed x 3. `EntityPlayer.moveEntityWithHeading`: `jumpMovementFactor` = flySpeed (x 2 when sprinting this tick), and the vertical motion after the move is the motion before x 0.6, whatever the move, the liquid, the cobweb or gravity did. Fly speed from `S39` (default 0.05). |
+| Water and lava | A flying player uses neither the water nor the lava branch in `moveEntityWithHeading` (both are `|| isFlying` in 1.8.9); before 2026-12-06 the model took the water branch and failed when flying over water. |
+| Known numbers | Hovering stands still; jump held: 0.15 / 0.24 / ... towards 0.375 blocks per tick (7.5 blocks/s); horizontal 10.9 and with sprint 21.8 blocks/s (`FlightPhysicsTest`). |
+| Uncertainty | Flying against a ceiling (at start or end), the position does not show the vertical motion, which continues: motion slack. In cobweb the move is 0.05 of the motion: the correction is aimed through the web, and an omitted position hides up to the whole lift. Both states possible (`S39` maybe processed, or a stop in the air with jump+sneak, where walking and flying end in the same place): the closest of each is tried, and the difference in motion becomes slack. A fly speed the client may not have received yet is not judged. |
 
-Simulator (`FlightPredictionTest`, 1.8.9-klient bag 1-5 ticks lag med jitter, arenaen med trapper, slabs, hegn,
-spindelvæv, is, vand og lave lofter, to servere: `/fly` og et double-jump-plugin der annullerer flyvningen med `S39`):
+Simulator (`FlightPredictionTest`, 1.8.9 client behind 1-5 ticks of lag with jitter, the arena with stairs, slabs, fences,
+cobweb, ice, water and low ceilings, two servers: `/fly` and a double-jump plugin that cancels flight with `S39`):
 
-| Scenarie | Resultat |
+| Scenario | Result |
 |---|---|
-| Legit, 800 kørsler x 3000 ticks (stresstest) | 0 fejl; 2.151.029 dømte ticks, heraf 453.220 flyvende |
-| Legit, 80 kørsler (i hvert build) | 0 fejl; 212.784 dømte, 45.870 flyvende |
-| Fly uden `C13` (isFlying sat lokalt) | 17.038 fejl af 29.025 flyvende ticks |
-| Flyver 40 % hurtigere | 5.760 af 11.056 |
-| Ignorerer serverens `S39`-stop (bliver ved med at flyve efter annulleret double jump) | 13.673 af 23.545 |
-| Stiger 0,25 hurtigere pr. tick | 4.508 af 14.589 |
+| Legit, 800 runs x 3000 ticks (stress test) | 0 failures; 2,151,029 judged ticks, of which 453,220 flying |
+| Legit, 80 runs (in every build) | 0 failures; 212,784 judged, 45,870 flying |
+| Fly without `C13` (isFlying set locally) | 17,038 failures of 29,025 flying ticks |
+| Flies 40 % faster | 5,760 of 11,056 |
+| Ignores the server's `S39` stop (keeps flying after a cancelled double jump) | 13,673 of 23,545 |
+| Rises 0.25 faster per tick | 4,508 of 14,589 |
 
-Stresstesten fandt også fire gamle kanttilfælde i gang-motoren, som nu giver slack i stedet for et falsk flag: i
-spindelvæv kan en udeladt position være i eller uden for vævet (begge prøves); i vand kan et input mod en væg
-klatre op (0,3) inden for de 0,03 en udeladt position må flytte sig; fra en udeladt start ved et trin kan et hop være
-fulgt forkert (også når klienten sniger ved en kant). Corpus og alle andre tests uændrede, `sims.prediction` 45,50
-(baseline 45,85).
+The stress test also found four old edge cases in the walking engine, which now give slack instead of a false flag: in
+cobweb an omitted position can be inside or outside the web (both are tried); in water an input against a wall can
+climb up (0.3) within the 0.03 an omitted position may move; from an omitted start at a step a jump can be
+followed wrongly (also when the client sneaks at an edge). Corpus and all other tests unchanged, `sims.prediction` 45.50
+(baseline 45.85).
 
-VelocityD, SprintA/B og GroundSpoofA/B springer stadig over, mens flyvning er tilladt (de er ikke målt med flyvning).
+VelocityD, SprintA/B and GroundSpoofA/B still skip while flight is allowed (they are not measured with flight).
 
 ## Not judged (followed, not compared)
 
@@ -324,7 +324,7 @@ also explained a 1.8.9 detail live data showed at once: the air acceleration use
   wall (50.69999998807908 + 0.3F = 51.00000000000001). Vanilla's offset code ignores a wall the box already overlaps,
   so the prediction walked through it. Boxes within 1E-9 of a block now count as touching.
 
-- Fixed 2026-11-22 (alfa, "ud af vand / strømmende vand"): out of water, `moveEntity` tests the water again on the
+- Fixed 2026-11-22 (alfa, "out of water / flowing water"): out of water, `moveEntity` tests the water again on the
   moved box (`EntityLivingBase.updateFallState` calls `handleWaterMovement`), so a fall into flowing water is pushed
   0.014 along the flow after the move, before the air friction, and again at the start of the next tick. Without it
   the tick after the entry missed by 0.014 x 0.91 along the flow (5 failures of 0.0018-0.0086 in
@@ -401,42 +401,41 @@ Network thread: one ring write per tick. Main thread: 8-15 one-tick simulations 
 hundred for a cheater or around unknown blocks), a block cache per player and tick (no allocation per lookup), one
 entity scan per player per server tick.
 
-## SafeWalk og Eagle
+## SafeWalk and Eagle
 
-**SafeWalk** (stopper ved blokkanter uden at snige) fanges af PredictionA: serveren kender sneak-tilstanden fra `C0B`, og
-uden sneak har 1.8.9's `moveEntity` ingen kant-stop, så en spiller, der står stille ved kanten med fart på, er ikke en
-position nogen input når. `MovementPredictorTest.safeWalkIsSeen`: 40 gåture mod kanten af en 5x5-søjle, SafeWalk fejler
-1.252 af 3.040 dømte ticks (alle 32 gåture, der nåede en kant), ægte sneak (rapporteret) 0 af 1.868. Intet eget check.
+**SafeWalk** (stops at block edges without sneaking) is caught by PredictionA: the server knows the sneak state from `C0B`, and
+without sneak 1.8.9's `moveEntity` has no edge stop, so a player who stands still at the edge with motion is not a
+position any input reaches. `MovementPredictorTest.safeWalkIsSeen`: 40 walks towards the edge of a 5x5 pillar, SafeWalk fails
+1,252 of 3,040 judged ticks (all 32 walks that reached an edge), real sneak (reported) 0 of 1,868. No check of its own.
 
-**Eagle** (trykker sneak automatisk ved kanten) laver bevægelse, en hånd også kan lave (ninja-bridge), så den er ikke en
-fysikfejl. Et timing-check (sneak starter netop i det tick, hvor spilleren ellers ville gå ud over kanten, og slippes
-lige efter blokken er sat) kræver legit-traces med ninja/speed-bridging og Eagle-traces for at sætte en grænse uden falske
-positiver. Ikke bygget endnu.
+**Eagle** (presses sneak automatically at the edge) produces movement a hand can also produce (ninja bridge), so it is not a
+physics failure. A timing check (sneak starts exactly in the tick where the player would otherwise walk over the edge, and is released
+right after the block is placed) needs legit traces with ninja/speed bridging and Eagle traces to set a limit without false
+positives. Not built yet.
 
-## Setback ved forkert bevægelse (2026-12-04)
+## Setback on wrong movement (2026-12-04)
 
-Før: kun en bekræftet fejl (buffer 3) satte tilbage, til sidste position på jorden uden fejl, med farten nulstillet
-(en teleport nulstiller den), og PredictionA's `mitigate` var fra. Nu (`PredictionChecks.hold`, `WallService.predictionSetback`):
+Before: only a confirmed failure (buffer 3) set back, to the last position on the ground without failures, with the motion reset
+(a teleport resets it), and PredictionA's `mitigate` was off. Now (`PredictionChecks.hold`, `WallService.predictionSetback`):
 
-| Del | Hvordan |
+| Part | How |
 |---|---|
-| Hvornår | Hver PredictionA-fejl (`mitigation.setback-first-fail: true`), så snyd aldrig får et tick mere end ventetiden. Kræver `mitigation.setback` og `checks.PredictionA.mitigate` (nu `true`; en gammel `false` migreres én gang, `migrations.prediction-a-setback`). |
-| Hvorhen | Der, hvor det nærmeste 1.8.9-input ender i det fejlede tick (motorens `best`). En legit spiller med de taster ville stå der, så setbacken tager præcis det, snyden vandt, og intet mere. Positionen er regnet gennem kollisionerne, så den er aldrig inde i en blok. |
-| Fart | Inputtets fart efter flytningen sendes som `S12` lige efter `S08` (PacketEvents, ikke `setVelocity`), komponenter under 0,005 som 0. Et fald falder videre, knockback, klienten nægtede, skal tages. |
-| Hold | Målet holdes fra første fejl, til klienten svarer på teleporten (højst 40 ticks): de ticks, klienten nåede at sende før `S08`, er regnet fra den snydte tilstand og må ikke flytte målet. Flere fejl imens sender ingen ny teleport. |
-| Svaret | Tikket efter svaret på egen setback dømmes (før: aldrig). Positionen og farten er kendt; klientens on-ground er dens egen (en teleport rører den ikke): mål på jorden prøver begge (og hop), mål i luften kun luft, så en setback aldrig giver et luft-hop. |
-| Andre checks | Speed, Fly, NoSlow, TimerA m.fl. bruger PredictionA's mål, når det holdes; ellers som før sidste sikre position. |
+| When | Every PredictionA failure (`mitigation.setback-first-fail: true`), so cheating never gets one tick more than the wait. Needs `mitigation.setback` and `checks.PredictionA.mitigate` (now `true`; an old `false` is migrated once, `migrations.prediction-a-setback`). |
+| Where to | Where the closest 1.8.9 input ends in the failed tick (the engine's `best`). A legit player with those keys would stand there, so the setback takes exactly what the cheat gained, and nothing more. The position is computed through the collisions, so it is never inside a block. |
+| Motion | The input's motion after the move is sent as `S12` right after `S08` (PacketEvents, not `setVelocity`), components below 0.005 as 0. A fall keeps falling; knockback the client refused must be taken. |
+| Hold | The target is held from the first failure until the client answers the teleport (at most 40 ticks): the ticks the client managed to send before `S08` are computed from the cheated state and must not move the target. More failures meanwhile send no new teleport. |
+| The answer | The tick after the answer to its own setback is judged (before: never). The position and motion are known; the client's on-ground is its own (a teleport does not touch it): a target on the ground tries both (and a jump), a target in the air only air, so a setback never gives an air jump. |
+| Other checks | Speed, Fly, NoSlow, TimerA and others use PredictionA's target while it is held; otherwise the last safe position as before. |
 
-Simulator (`PredictionSetbackTest`, server der sætter tilbage og 1.8.9-klient med 0-5 ticks forsinkelse):
+Simulator (`PredictionSetbackTest`, a server that sets back and a 1.8.9 client with 0-5 ticks of delay):
 
-| Scenarie | Resultat |
+| Scenario | Result |
 |---|---|
-| Legit med sprint, hop, drej og knockback hvert 3. s, forsinkelse 0-5 | 0 fejl, 0 setbacks (over 900 dømte ticks hver) |
-| Speed 1,3x | uden setback 12-15 % længere end legit; med: 54-70 % af legit (aldrig længere) |
-| Fly (glide) og HighJump (+0,3) | ingen højde over et legit hop (HighJump højst de ticks, der var på vej før setbacken) |
-| AntiKB (ignorerer alle `S12`, også setbackens) | trækkes langs knockback-buen et tick pr. setback og kan ikke selv gå: 39-48 % af skubbet en klient uden taster får; resten er det, det nærmeste legit input (bremse med taster) forklarer |
+| Legit with sprint, jumps, turns and knockback every 3 s, delay 0-5 | 0 failures, 0 setbacks (over 900 judged ticks each) |
+| Speed 1.3x | without setback 12-15 % further than legit; with: 54-70 % of legit (never further) |
+| Fly (glide) and HighJump (+0.3) | no height above a legit jump (HighJump at most the ticks that were under way before the setback) |
+| AntiKB (ignores all `S12`, also the setback's) | is pulled along the knockback arc one tick per setback and cannot walk by itself: 39-48 % of the push a client without keys gets; the rest is what the closest legit input (braking with keys) explains |
 
-Traces: 0 PredictionA-fejl på alle legit-traces (corpus og de 175 i projektmappen), altså 0 setbacks. Fejl findes kun på
-cheat-traces og testserver-replays fra før de skjulte slag blev optaget. Kendt: en klient der ignorerer `S12` (AntiKB)
-kan ikke tvinges til farten, kun trækkes; VelocityA-D fanger den samtidig. Mangler live-test med lag og teleports.
-
+Traces: 0 PredictionA failures on all legit traces (corpus and the 175 in the project folder), so 0 setbacks. Failures only occur on
+cheat traces and test server replays from before the hidden hits were recorded. Known: a client that ignores `S12` (AntiKB)
+cannot be forced to take the motion, only pulled; VelocityA-D catch it at the same time. Missing a live test with lag and teleports.

@@ -1,40 +1,41 @@
 # FastBow
 
-## FastBowA: bue spændt med ticks ud over realtid
+## FastBowA: bow drawn with ticks beyond real time
 
-**Hvorfor timer.** 1.8-serveren tager buens spænding fra sin egen brugstæller (`ItemBow.onPlayerStoppedUsing`: 72000
-minus det resterende), som tælles ned én gang pr. flying-pakke. FastBow på 1.8 sender ekstra flying-pakker mellem `C08`
-og `C07 RELEASE_USE_ITEM` for at skyde en fuldt spændt pil med det samme: et timer-burst.
+**Why timer.** The 1.8 server takes the bow's draw from its own use counter (`ItemBow.onPlayerStoppedUsing`: 72000
+minus the remainder), which counts down once per flying packet. FastBow on 1.8 sends extra flying packets between `C08`
+and `C07 RELEASE_USE_ITEM` to shoot a fully drawn arrow at once: a timer burst.
 
-**Regel.** En slip af buen (`USE_BOW`) fejler, hvis mindst ét tick under spændingen fejlede TimerA (plus `margin`).
-Kræver TimerA. `mitigation.timer-drop` dropper de ekstra ticks, så pilen får vanilla-kraft.
+**Rule.** A bow release (`USE_BOW`) fails if at least one tick during the draw failed TimerA (plus `margin`). Requires
+TimerA. `mitigation.timer-drop` drops the extra ticks, so the arrow gets vanilla power.
 
-**Buffer.** Som FastEatA: fejl vejer 2, ren slip −0,5, tærskel 3,5. Ban-vl 0.
+**Buffer.** Like FastEatA: a failure weighs 2, a clean release −0.5, threshold 3.5. Ban-vl 0.
 
-**Falske positiver.** 0 fejl på 37 skud i alle project-traces. Ingen FastBow-traces; simuleret i `FastBowChecksTest`.
+**False positives.** 0 failures on 37 shots in all project traces. No FastBow traces; simulated in `FastBowChecksTest`.
 
-## FastBowB: silent bue-aimbot
+## FastBowB: silent bow aimbot
 
-**Hvorfor det er eksakt.** I 1.8.9 sender `Minecraft.runTick` `C07 RELEASE_USE_ITEM`, før tickets flying-pakke. Serveren
-skyder derfor pilen med rotationen fra den forrige flying-pakke. En silent bow aimbot (BowAimbot/Silent i Vape, Drip,
-Raven m.fl.) sender ét tick med sigtet på målet og slipper buen, mens kameraet bliver, hvor det var: næste ticks
-rotation er tilbage, hvor den var tickket før.
+**Why it is exact.** In 1.8.9, `Minecraft.runTick` sends `C07 RELEASE_USE_ITEM` before the tick's flying packet. The
+server therefore shoots the arrow with the rotation from the previous flying packet. A silent bow aimbot (BowAimbot/
+Silent in Vape, Drip, Raven etc.) sends one tick with the aim on the target and releases the bow while the camera stays
+where it was: the next tick's rotation is back where it was the tick before.
 
-**Regel.** En slip af buen (`USE_BOW`) fejler, når rotationen i tickket før slippet sprang mindst 20° (største af yaw-
-og pitch-ændring, yaw wrappet) fra tickket før det, og rotationen i slip-tickket er højst `margin` (2°) fra den
-oprindelige. Tilbagevejen måles på rå yaw (klientens yaw wrappes aldrig), så en kamera-spin på 180° pr. tick lander
-360° væk og ikke "tilbage". Samme regel som AutoPotB, bare for slippet. Ikke dømt, mens kameraet kan være på en anden
-entity, efter en server-rotation (S08) eller i creative/spectator.
+**Rule.** A bow release (`USE_BOW`) fails when the rotation in the tick before the release jumped at least 20° (the
+larger of the yaw and pitch change, yaw wrapped) from the tick before that, and the rotation in the release tick is at
+most `margin` (2°) from the original. The way back is measured on raw yaw (the client's yaw is never wrapped), so a
+camera spin of 180° per tick lands 360° away and not "back". Same rule as AutoPotB, just for the release. Not judged
+while the camera may be on another entity, after a server rotation (S08) or in creative/spectator.
 
-**Buffer.** Fejl vejer 2, tærskel 2,5, så anden fejl bekræftes; et slip med spring ≥20° uden fejl giver −0,5. Ban-vl 0.
+**Buffer.** A failure weighs 2, threshold 2.5, so the second failure is confirmed; a release with a jump ≥20° without
+failure gives −0.5. Ban-vl 0.
 
-**Målt.** 49 forskellige slip med buen i alle project-traces og corpus (alfa water/fall, bow-switch, blink-eat, legit-bow-switch):
-ingen af dem havde et spring på 20° i tickket før, så 0 fejl. Over hele trace-samlingen (146 traces) er der 5.099
-ticks med et spring ≥20°; to menneskelige vendte tilbage inden for 2° tickket efter (0,33° i
-`legit-highping-200ms-25min`, 1,30° i `backtrack-drip-delay100`), fire var en 180°/tick-spin i
-`autoclicker-held-alfa-01`, som rå yaw udelukker. Et legit flick-og-tilbage skal altså ramme lige præcis tickket før
-et slip, og to gange, før det bekræftes.
+**Measured.** 49 different bow releases in all project traces and the corpus (alfa water/fall, bow switch, blink eat,
+legit bow switch): none of them had a 20° jump in the tick before, so 0 failures. Over the whole trace collection (146
+traces) there are 5,099 ticks with a jump ≥20°; two human ones came back within 2° the tick after (0.33° in
+`legit-highping-200ms-25min`, 1.30° in `backtrack-drip-delay100`), four were a 180°/tick spin in
+`autoclicker-held-alfa-01`, which raw yaw rules out. A legit flick-and-back must therefore land exactly on the tick
+before a release, and twice, before it is confirmed.
 
-**Falske positiver.** Et menneske, der flicker ≥20° og tilbage inden for 2° i præcis tickket før slippet (sjældent, se
-ovenfor). Ingen silent-bow-traces endnu; simuleret i `FastBowAimTest`. Ikke-silent bue-aim (kameraet følger målet)
-fanges ikke her.
+**False positives.** A human flicking ≥20° and back within 2° in exactly the tick before the release (rare, see
+above). No silent bow traces yet; simulated in `FastBowAimTest`. Non-silent bow aim (the camera follows the target) is
+not caught here.

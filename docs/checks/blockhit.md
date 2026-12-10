@@ -1,30 +1,31 @@
 # BlockHit
 
-## BlockHitA: blokering holdt på serveren via tilbageholdte pakker
+## BlockHitA: block held on the server through held-back packets
 
-**Snydet.** Serveren halverer skaden på en spiller, der blokerer med sværd, og afgør det, når slaget lander. En klient
-der blokerer og så holder sine egne pakker tilbage (Blink/FakeLag timet til blokeringen), står som "blokerende" på
-serveren hele holdet, mens den slår videre på egen skærm. Når pakkerne kommer ud, kommer release og slag i ét burst.
-En vanilla 1.8.9-klient kan ikke slå, mens den blokerer (angrebstasten ignoreres, mens brug-tasten holdes), så den
-skal altid slippe først.
+**The cheat.** The server halves the damage on a player blocking with a sword, and decides it when the hit lands. A
+client that blocks and then holds back its own packets (Blink/FakeLag timed to the block) stands as "blocking" on the
+server for the whole hold, while it keeps hitting on its own screen. When the packets come out, release and hit come in
+one burst. A vanilla 1.8.9 client cannot hit while blocking (the attack key is ignored while the use key is held), so it
+must always release first.
 
 **Episode.**
-1. Serverens view: klienten blokerer (`C08` med sværd, ingen release endnu), da dens flying-pakker stopper i 150 ms-2 s.
-2. Serverens knockback for mindst ét slag på spilleren blev skrevet i det hul.
-3. Transaktions-svarene i burstet ligger over 150 ms over den hurtigste nylige round trip, og den er højst 80 ms (en
-   stabil forbindelse, ellers dømmes ikke).
-4. Inden for 3 ticks efter hullet kommer release og derefter et slag.
+1. The server's view: the client is blocking (`C08` with a sword, no release yet) when its flying packets stop for
+   150 ms-2 s.
+2. The server's knockback for at least one hit on the player was written in that gap.
+3. The transaction answers in the burst are more than 150 ms above the fastest recent round trip, and that is at most
+   80 ms (a stable connection, otherwise not judged).
+4. Within 3 ticks after the gap come a release and then a hit.
 
-Hver episode lægger 1 til; hvert tick trækker 0,002 fra (0,04 i sekundet). Tærskel 2,5: den tredje episode inden for
-cirka 25 s bekræftes.
+Each episode adds 1; every tick subtracts 0.002 (0.04 per second). Threshold 2.5: the third episode within about 25 s
+is confirmed.
 
-**Målt (2026-11-17).** 0 fejl på alle 136 project-traces og corpus. Kun få traces har blokeringer med kendt item
-(`traceItemUse`), og ingen har snydet, så checket er kun simuleret (`BlockHitChecksTest`: holdt blokering gennem slag
-bekræftes; lag-spike uden release+slag og vanilla blockhitting passerer).
+**Measured (2026-11-17).** 0 failures on all 136 project traces and the corpus. Only a few traces have blocks with a
+known item (`traceItemUse`), and none cheat, so the check is only simulated (`BlockHitChecksTest`: a block held through
+hits is confirmed; a lag spike without release+hit and vanilla blockhitting pass).
 
-**Kendte falske positiver (teoretisk).** En legit blockhitter på en forbindelse, der stopper begge veje i 150 ms+ tre
-gange inden for ~25 s, lige mens han blokerer og bliver slået, og som slipper og slår lige bagefter. Kravet om en
-stabil floor (≤ 80 ms) og tre episoder gør det sjældent; derfor kun alerts (ban-vl 0, `mitigate: false`).
+**Known false positives (theoretical).** A legit blockhitter on a connection that stops both ways for 150 ms+ three
+times within ~25 s, right while blocking and getting hit, who releases and hits right after. The demand for a stable
+floor (≤ 80 ms) and three episodes makes it rare; hence alerts only (ban-vl 0, `mitigate: false`).
 
-**Trace-tip.** En trace med klienten, der gør det (`/ac trace <spiller>` mens du bliver slået og blokerer), kan
-validere grænserne og afgøre, om checket kan stå alene.
+**Trace tip.** A trace with a client doing it (`/ac trace <player>` while you get hit and block) can validate the
+limits and decide whether the check can stand alone.

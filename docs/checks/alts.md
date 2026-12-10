@@ -1,61 +1,65 @@
-# Alt-konti (kobling til bannede spillere)
+# Alt accounts (link to banned players)
 
-Ikke et check: en staff-alarm. Hver kontos fingeraftryk gemmes i `plugins/AntiCheat189/alts.dat`, og en ny eller
-ændret konto sammenlignes med alle bannede konti. Når en konto bannes, sammenlignes den omvendt med alle konti, der
-ikke er bannet. Et match på `alts.alert-score` point (standard 60) giver en besked til staff (chat med
-`anticheat.alerts`, konsol, `violations.log` med `ALT`/`ALT-SCAN`, Discord). Ingen bliver bannet for et match.
+Not a check: a staff alert. Every account's fingerprint is stored in `plugins/AntiCheat189/alts.dat`, and a new or
+changed account is compared with all banned accounts. When an account is banned, it is compared the other way with all
+accounts that are not banned. A match of `alts.alert-score` points (default 60) gives a message to staff (chat with
+`anticheat.alerts`, console, `violations.log` with `ALT`/`ALT-SCAN`, Discord). Nobody is banned for a match.
 
-## Fingeraftrykket
+## The fingerprint
 
-| Spor | Kilde | Point |
+| Trace | Source | Points |
 |---|---|---|
-| Samme IP (en af de 4 seneste) | Bukkit `getAddress()` (rigtig IP bag BungeeCord med ip-forward), HMAC-SHA256 med `alts.key` | +60 |
-| Samme /24 (IPv4) eller /48 (IPv6), ellers | samme | +20 |
-| Samme sensitivity (museskridt inden for 0,3 %) | `MouseStep` fra pitch-ændringer uden for kamp (KillAuraD's estimat) | +25 (100 %: +6); over 2 % forskel: -20 |
-| Samme Forge-modliste | `FML\|HS` ModList, sorteret | +15 |
-| Samme brand | `MC\|Brand` | +8 (`vanilla`: +1) |
-| Samme sprog | `C15` locale | +8 (`en_us`/`en_gb`: +2); forskelligt: -10 |
-| Samme ping (±5 ms / ±15 ms) | median transaction-RTT | +6 / +3 |
-| Samme protokol, ikke 1.8 | ViaVersion | +4 |
-| Samme skin-dele | `C15` | +4 (alle dele: +1) |
-| Samme view distance | `C15` | +3 |
-| Samme chat-indstillinger (ikke standard) | `C15` | +3 |
+| Same IP (one of the 4 latest) | Bukkit `getAddress()` (real IP behind BungeeCord with ip-forward), HMAC-SHA256 with `alts.key` | +60 |
+| Same /24 (IPv4) or /48 (IPv6), otherwise | same | +20 |
+| Same sensitivity (mouse step within 0.3 %) | `MouseStep` from pitch changes out of combat (KillAuraD's estimate) | +25 (100 %: +6); over 2 % difference: -20 |
+| Same Forge mod list | `FML\|HS` ModList, sorted | +15 |
+| Same brand | `MC\|Brand` | +8 (`vanilla`: +1) |
+| Same language | `C15` locale | +8 (`en_us`/`en_gb`: +2); different: -10 |
+| Same ping (±5 ms / ±15 ms) | median transaction RTT | +6 / +3 |
+| Same protocol, not 1.8 | ViaVersion | +4 |
+| Same skin parts | `C15` | +4 (all parts: +1) |
+| Same view distance | `C15` | +3 |
+| Same chat settings (not default) | `C15` | +3 |
 
-Fra `alts.strong-score` (85) står der "meget sandsynlig": typisk samme IP plus samme mus eller indstillinger. En
-spiller fra en adresse på serverens IP-ban-liste får sin egen besked.
+From `alts.strong-score` (85) it says "very likely": typically the same IP plus the same mouse or settings. A player
+from an address on the server's IP ban list gets a message of its own.
 
-## Bannede konti
+## Banned accounts
 
-- AntiCheats egne auto-bans (straks ved ban).
-- Serverens ban-liste (`/ban`, `banned-players.json`) og IP-ban-liste, læst hvert 2. minut. En konto fjernet fra
-  ban-listen er ikke længere bannet her. Bans fra andre plugins (fx LiteBans) ses kun, hvis de også står i Bukkits
-  ban-liste.
-- Kun konti, der har spillet efter opdateringen, har et fingeraftryk.
+- AntiCheat's own auto-bans (at once on ban).
+- The server's ban list (`/ban`, `banned-players.json`) and IP ban list, read every 2 minutes. An account removed from
+  the ban list is no longer banned here. Bans from other plugins (e.g. LiteBans) are only seen if they are also in
+  Bukkit's ban list.
+- Only accounts that have played after the update have a fingerprint.
 
-## Privatliv
+## Privacy
 
-- IP'er gemmes aldrig, kun 64-bit HMAC-hashes med en tilfældig nøgle (`alts.key`, laves én gang). Uden nøglen kan en
-  hash ikke laves tilbage til en IP, heller ikke ved at prøve alle IPv4-adresser. Slettes nøglen, matcher gamle hashes
-  ikke længere.
-- Konti glemmes efter `alts.retention-days` (90) uden at være set, bannede efter `alts.banned-retention-days` (365).
+- IPs are never stored, only 64-bit HMAC hashes with a random key (`alts.key`, made once). Without the key a hash
+  cannot be turned back into an IP, not even by trying all IPv4 addresses. If the key is deleted, old hashes no longer
+  match.
+- Accounts are forgotten after `alts.retention-days` (90) without being seen, banned ones after
+  `alts.banned-retention-days` (365).
 
-## Falske positiver
+## False positives
 
-- Søskende og venner på samme net deler IP (60 point = alarm). Beskeden viser sporene; tjek selv sensitivity, sprog og
-  ping, før du handler.
-- En adresse brugt af mere end 10 konti (proxy uden ip-forward, skole, café) eller et /24 med mere end 30 tæller ikke.
-  Private og loopback-adresser (proxy på samme maskine, LAN) hashes slet ikke.
-- Sensitivity kendes først efter et stykke tid med musebevægelse uden for kamp; indtil da vurderes kontoen uden den.
+- Siblings and friends on the same network share an IP (60 points = alert). The message shows the traces; check
+  sensitivity, language and ping yourself before acting.
+- An address used by more than 10 accounts (proxy without ip-forward, school, café) or a /24 with more than 30 does not
+  count. Private and loopback addresses (proxy on the same machine, LAN) are not hashed at all.
+- Sensitivity is only known after a while of mouse movement out of combat; until then the account is assessed without
+  it.
 
-## Ydelse
+## Performance
 
-Main thread: hvert 10. sekund nogle feltlæsninger pr. spiller; kun ændrede fingeraftryk sendes videre. Hashing,
-sammenligning (kun mod bannede konti, O(1) pr. par) og filen ligger på egen tråd. Højst 50.000 konti i hukommelsen.
+Main thread: every 10 seconds a few field reads per player; only changed fingerprints are passed on. Hashing,
+comparison (only against banned accounts, O(1) per pair) and the file are on their own thread. At most 50,000 accounts
+in memory.
 
-## Kommando
+## Command
 
-`/ac alts <spiller>`: de 8 konti, der ligner mest (fra 25 point), med point, fælles spor og om de er bannet.
+`/ac alts <player>`: the 8 most similar accounts (from 25 points), with points, shared traces and whether they are
+banned.
 
 ## Test
 
-Unit-tests: `AltStoreTest` (hash, match, genstart, IP-ban, delt adresse). Mangler live-test med rigtige alts.
+Unit tests: `AltStoreTest` (hash, match, restart, IP ban, shared address). A live test with real alts is missing.

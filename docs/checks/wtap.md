@@ -1,80 +1,80 @@
 # WTap / NoStop
 
-Sprint-reset-moduler (WTap, SprintReset, NoStop) nulstiller sprinten efter hvert slag, så næste slag giver ekstra
-knockback. En 1.8-server giver kun sprint-bonussen på det første slag efter `START_SPRINTING` (slaget slukker serverens
-sprint-flag), så spillere slipper W og trykker igen. Fire checks dækker det:
+Sprint reset modules (WTap, SprintReset, NoStop) reset the sprint after every hit, so the next hit gives extra
+knockback. A 1.8 server only gives the sprint bonus on the first hit after `START_SPRINTING` (the hit turns off the
+server's sprint flag), so players release W and press it again. Four checks cover it:
 
-| Check | Fanger | Regel |
+| Check | Catches | Rule |
 |---|---|---|
-| BadPacketsF | NoStop der sender STOP+START på én gang | To sprint- (eller to sneak-) pakker i samme tick. `onUpdateWalkingPlayer` sammenligner `isSprinting()` med sidst sendte tilstand én gang pr. tick og sender højst én. Eksakt. |
-| SpeedC | NoStop der sender STOP og beholder sprintfarten | Et tick, klienten meldte "ikke sprint", bevægede sig med mere input end gang. Se `speed.md`. |
-| WTapB | NoStop der holder sprint på og sender START igen efter slag | Samme sprint-pakke to gange i træk (START efter START). Eksakt. |
-| WTapA | WTap-moduler der faktisk stopper i ét tick | 6 af de sidste 10 resets efter et sprint-slag stoppede højst 1 tick efter slaget og startede igen tick'et efter. |
+| BadPacketsF | NoStop that sends STOP+START at once | Two sprint (or two sneak) packets in the same tick. `onUpdateWalkingPlayer` compares `isSprinting()` with the last sent state once per tick and sends at most one. Exact. |
+| SpeedC | NoStop that sends STOP and keeps the sprint speed | A tick the client reported as "not sprinting" moved with more input than walking. See `speed.md`. |
+| WTapB | NoStop that keeps sprint on and sends START again after hits | The same sprint packet twice in a row (START after START). Exact. |
+| WTapA | WTap modules that really stop for one tick | 6 of the last 10 resets after a sprint hit stopped at most 1 tick after the hit and started again the tick after. |
 
-## SpeedC: detaljer
+## SpeedC: details
 
-`EntityPlayerSP.onLivingUpdate` sætter sprint-tilstanden (og dermed speed-attributten) før bevægelsen, og
-`onUpdateWalkingPlayer` melder den efter. På jorden er tickets egne sprint-pakker altså den tilstand, bevægelsen brugte:
-input højst `0.1 x (1 + 0.2 x Speed) x 0.16277136 / 0.546^3` i stedet for sprintens `0.13 x ...`. I luften er input
-`jumpMovementFactor`, som `EntityPlayer.onLivingUpdate` sætter *efter* bevægelsen: der gælder forrige ticks tilstand
-(første version uden det fejlede 1 tick efter hvert STOP i luften på legit-traces; rettet). Sprint-hop-boost tillades
-ikke i et ikke-sprint-tick. Samme model, kollisionsregler og undtagelser som SpeedA; dømmes først, når en sprint-pakke
-har vist tilstanden (ikke ved trace-start midt i en session).
+`EntityPlayerSP.onLivingUpdate` sets the sprint state (and so the speed attribute) before the movement, and
+`onUpdateWalkingPlayer` reports it after. On the ground, the tick's own sprint packets are therefore the state the
+movement used: input at most `0.1 x (1 + 0.2 x Speed) x 0.16277136 / 0.546^3` instead of sprint's `0.13 x ...`. In the
+air the input is `jumpMovementFactor`, which `EntityPlayer.onLivingUpdate` sets *after* the movement: there the
+previous tick's state applies (the first version without that failed 1 tick after every STOP in the air on legit
+traces; fixed). The sprint jump boost is not allowed in a non-sprint tick. Same model, collision rules and exceptions as
+SpeedA; only judged once a sprint packet has shown the state (not when a trace starts in the middle of a session).
 
-## WTapB: detaljer (NoStop)
+## WTapB: details (NoStop)
 
-`EntityPlayerSP.onUpdateWalkingPlayer` sender `START_SPRINTING` kun når `isSprinting() != serverSprintState` og sætter
-derefter `serverSprintState`; det samme for STOP. Én player-entity skifter altså altid START, STOP, START. Slaget
-(`attackTargetEntityWithCurrentItem`) slukker serverens sprint; en NoStop-klient holder sin egen sprint på og sender
-START igen (efter slaget, før næste), så serveren giver sprint-knockback på hvert slag uden at der kommer en STOP, som
-WTapA, BadPacketsF eller SpeedC kan se. Hver gentagen sprint-pakke fejler (+1, tærskel 2,5: tredje bekræftes); en
-skiftende trækker 0,05 fra.
+`EntityPlayerSP.onUpdateWalkingPlayer` only sends `START_SPRINTING` when `isSprinting() != serverSprintState` and then
+sets `serverSprintState`; the same for STOP. One player entity therefore always alternates START, STOP, START. The hit
+(`attackTargetEntityWithCurrentItem`) turns off the server's sprint; a NoStop client keeps its own sprint on and sends
+START again (after the hit, before the next), so the server gives sprint knockback on every hit without a STOP coming
+that WTapA, BadPacketsF or SpeedC can see. Every repeated sprint packet fails (+1, threshold 2.5: the third is
+confirmed); an alternating one subtracts 0.05.
 
-En ny entity (`S01` join, `S07` respawn/dimension, proxy-serverskift) starter med `serverSprintState = false`, og
-pakker fra den gamle kan stadig være på vej. Derfor glemmes sidste pakke, indtil klienten har svaret en transaction
-skrevet efter join/respawn; den første kendte pakke derefter dømmes ikke. Sprint-pakker sendes ikke mens man rider,
-men `serverSprintState` består, så rækkefølgen holder. Kun native 1.8-klienter (som WTapA).
+A new entity (`S01` join, `S07` respawn/dimension, proxy server switch) starts with `serverSprintState = false`, and
+packets from the old one may still be on the way. So the last packet is forgotten until the client has answered a
+transaction written after the join/respawn; the first known packet after that is not judged. Sprint packets are not
+sent while riding, but `serverSprintState` persists, so the order holds. Native 1.8 clients only (like WTapA).
 
-Målt 2026-11-28 (`SprintRepeatStatsTest`, `-Dsprintrepeat=<mappe>`): 146 project-traces + 120 corpus-traces, 23.963
-sprint-pakker, **0 gentagne** (heller ikke omkring de 2 respawns). Ingen NoStop-trace endnu.
+Measured 2026-11-28 (`SprintRepeatStatsTest`, `-Dsprintrepeat=<folder>`): 146 project traces + 120 corpus traces,
+23,963 sprint packets, **0 repeated** (not around the 2 respawns either). No NoStop trace yet.
 
-## WTapA: detaljer
+## WTapA: details
 
-Klient-ticks tælles fra tick-afsluttende flying-pakker, så ping og jitter flytter dem ikke. Et reset = STOP efter
-mindst ét slag mens klienten sprintede, så START. *Hurtigt* = STOP højst 1 tick efter første sprint-slag og START tick'et
-efter STOP. Når 6+ (7+ før 2026-12-04) af de sidste 10 resets er hurtige, fejler hvert nyt hurtigt reset (+1); et langsomt trækker 1 fra;
-tærskel 2,5.
+Client ticks are counted from tick-ending flying packets, so ping and jitter do not move them. A reset = STOP after at
+least one hit while the client was sprinting, then START. *Fast* = STOP at most 1 tick after the first sprint hit and
+START the tick after STOP. When 6+ (7+ before 2026-12-04) of the last 10 resets are fast, every new fast reset fails
+(+1); a slow one subtracts 1; threshold 2.5.
 
-Blockhit dømmes ikke (fra 2026-11-29): kommer der en `C08` (item-brug, fx sværdblokering) efter sprint-slaget og før
-START, er resettet blokeringens. `EntityPlayerSP.onLivingUpdate` ganger input med 0,2, mens et item bruges, så sprinten
-stopper i blokerings-tick'et, og START kommer, når blokeringen slippes. Det er hurtigt og regelmæssigt hos enhver
-blockhitter (Vape BlockHit 100 % gav mange WTapA-flag i test-replay 24/25), men det er ikke et W-tap. Resettet tælles
-hverken som hurtigt eller langsomt. En vanilla-klient kan ikke slå, mens den blokerer, så blokeringen kommer altid efter
-slaget.
+Blockhit is not judged (from 2026-11-29): if a `C08` (item use, e.g. sword block) comes after the sprint hit and before
+START, the reset is the block's. `EntityPlayerSP.onLivingUpdate` multiplies input by 0.2 while an item is used, so the
+sprint stops in the blocking tick, and START comes when the block is released. That is fast and regular for any
+blockhitter (Vape BlockHit 100 % gave many WTapA flags in test replay 24/25), but it is not a W-tap. The reset is
+counted neither as fast nor as slow. A vanilla client cannot hit while blocking, so the block always comes after the
+hit.
 
-## Målt (2026-11-17, alle 136 project-traces + corpus)
+## Measured (2026-11-17, all 136 project traces + corpus)
 
-| Trace | Hurtige af 10 (maks) | WTapA | SpeedC | BadPacketsF |
+| Trace | Fast of 10 (max) | WTapA | SpeedC | BadPacketsF |
 |---|---|---|---|---|
 | Legit (pvp-a/b, player-*, highping, vel-legit, noslow-legit, keepsprint-slinky-trace6) | ≤ 4 | 0 | 0 | 0 |
-| Cheat-traces spillet af mennesker (backtrack/fakelag/reach, Drip/Vape) | ≤ 5 | 0 | 0 | 0 |
-| Vape KeepSprint, Reset sprint ON (retain 0.6 / 0.65-live2 / 0.7 / 0.8) | 9-10 | 9/7, 14/10, 10/6, 17/14 (fra 2026-11-29: 14/12, 14/10, 10/6, 19/17) | 0 | 0 |
+| Cheat traces played by humans (backtrack/fakelag/reach, Drip/Vape) | ≤ 5 | 0 | 0 | 0 |
+| Vape KeepSprint, Reset sprint ON (retain 0.6 / 0.65-live2 / 0.7 / 0.8) | 9-10 | 9/7, 14/10, 10/6, 17/14 (from 2026-11-29: 14/12, 14/10, 10/6, 19/17) | 0 | 0 |
 | Vape KeepSprint retain 0.65 / 1.0 | 7 / 5 | 1/0, 0 | 0 | 0 |
-| Velocity-cheat-traces test3, test8.1 (alfa/Charli) | - | 0 | 2/1 hver | 0 |
+| Velocity cheat traces test3, test8.1 (alfa/Charli) | - | 0 | 2/1 each | 0 |
 
-Ingen legit-trace har to sprint-pakker i ét tick. SpeedC: simulator (`SpeedChecksTest`) 160 legit-runs med tilfældig
-sprint, sneak, hop, sprint-slag og Speed-effekter: 0 fejl; NoStop-klient bekræftes (28/24 og 26/21 på 60 s).
+No legit trace has two sprint packets in one tick. SpeedC: simulator (`SpeedChecksTest`) 160 legit runs with random
+sprint, sneak, jump, sprint hits and Speed effects: 0 failures; a NoStop client is confirmed (28/24 and 26/21 in 60 s).
 
-## Kendte huller og falske positiver
+## Known gaps and false positives
 
-- WTap med tilfældig forsinkelse (2-4 ticks) eller pauser ligner en hurtig menneskelig W-tapper og fanges ikke.
-- En legit spiller, der W-tapper 1 tick lige efter 6 af 10 slag, ville flagge; højeste målte legit er 4 af 10, mennesker
-  med andre cheats 5 af 10.
+- WTap with a random delay (2-4 ticks) or pauses looks like a fast human W-tapper and is not caught.
+- A legit player who W-taps 1 tick right after 6 of 10 hits would flag; the highest measured legit is 4 of 10, humans
+  with other cheats 5 of 10.
 
-**Strammet 2026-12-04 (7 -> 6 af 10).** 0 nye flag på nogen trace. Vape Reset sprint første bekræftelse: retain 0.7
-44,6 -> 28,2 s, 0.65-live2 29,3 -> 11,7 s, 0.6 17,0 -> 16,0 s, 0.8 12,4 -> 11,9 s.
-- Et WTap-modul, der også blokerer efter hvert slag, dømmes ikke af WTapA; blokeringen giver selv sprint-resettet.
-- SpeedC: ingen kendte. Plugins der hæver walk-speed er ikke kendt af modellen (som SpeedA).
-- WTapB: ingen kendte falske positiver. En NoStop, der i stedet sender STOP+START i samme tick, fanges af BadPacketsF;
-  en der kun holder sprint lokalt uden at sende START giver ingen ekstra knockback (serverens sprint er slukket).
-- Kun alerts (ban-vl 0); SpeedC, WTapA og WTapB har `mitigate: false`.
+**Tightened 2026-12-04 (7 -> 6 of 10).** 0 new flags on any trace. Vape Reset sprint first confirmation: retain 0.7
+44.6 -> 28.2 s, 0.65-live2 29.3 -> 11.7 s, 0.6 17.0 -> 16.0 s, 0.8 12.4 -> 11.9 s.
+- A WTap module that also blocks after every hit is not judged by WTapA; the block itself gives the sprint reset.
+- SpeedC: none known. Plugins that raise walk speed are not known to the model (like SpeedA).
+- WTapB: no known false positives. A NoStop that sends STOP+START in the same tick instead is caught by BadPacketsF;
+  one that only keeps sprint locally without sending START gives no extra knockback (the server's sprint is off).
+- Alerts only (ban-vl 0); SpeedC, WTapA and WTapB have `mitigate: false`.

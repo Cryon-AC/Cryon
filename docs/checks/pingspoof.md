@@ -91,215 +91,219 @@ every answer) could come close. Alerts only, ban-vl 0, until a live test.
 **Measured.** Traces carry no kernel samples, so only unit tests (`PingSpoofChecksTest`: constant 200 ms hold fails
 and confirms; 250 ms real ping, delayed ACKs, 30 fps and a 15 s hold pass; `TcpRttTest`, `ProbeProtocolTest`). Needs a
 live test behind the proxy: 2 min legit (also on wifi), then Drip FakeLag Static 200 and Vape FakeLag Latency 300.
+## PingSpoofC without a proxy (2026-11-22)
 
-## PingSpoofC uden proxy (2026-11-22)
+A standalone Linux server (no BungeeCord) now reads an upper bound for the kernel's ping to the client itself, without
+native code and without `ss`: the `rto` column of `/proc/net/tcp`. Linux sets `RTO = srtt + rttvar`, and
+`tcp_rtt_estimator` never lets `rttvar` fall below `tcp_rto_min` (200 ms; `tcp_rto_min_us` is read if the kernel has it,
+6.11+). The column is in 10 ms units, rounded down. So `srtt < (rto + 1) * 10 ms - 200 ms` (`KernelRto`). The bound is
+at most ~10 ms above the real ping when the connection is calm. Jitter, retransmission and a new socket only make it
+bigger, and that can only hide a cheat, never give a false alarm.
 
-En standalone Linux-server (ingen BungeeCord) læser nu selv en øvre grænse for kernens ping til klienten, uden native
-kode og uden `ss`: `/proc/net/tcp`'s `rto`-kolonne. Linux sætter `RTO = srtt + rttvar`, og `tcp_rtt_estimator`
-lader aldrig `rttvar` falde under `tcp_rto_min` (200 ms; `tcp_rto_min_us` læses, hvis kernen har den, 6.11+).
-Kolonnen er i 10 ms-enheder, rundet ned. Så `srtt < (rto + 1) * 10 ms - 200 ms` (`KernelRto`). Grænsen er højst
-~10 ms over den rigtige ping, når forbindelsen er rolig. Jitter, retransmission og en ny socket gør den kun større,
-og det kan kun skjule en cheat, aldrig give en falsk alarm.
+Same rule as before (`kernelRtt`, backend hop 0). `TcpQueueProbe` (which BlinkG already uses) decides which players have
+their own socket: not loopback, the same IP as the player's game address (not TCPShield/HAProxy with IP forwarding in
+front) and not two players on one IP. One read of the table per second, only while such players are online.
 
-Samme regel som før (`kernelRtt`, backend-hop 0). `TcpQueueProbe` (som BlinkG allerede bruger) afgør, hvilke spillere
-der har deres egen socket: ikke loopback, samme IP som spillerens spil-adresse (ikke TCPShield/HAProxy med
-IP-forwarding foran) og ikke to spillere på én IP. Én læsning af tabellen i sekundet, kun mens sådanne spillere er
-online.
+**Risk:** a route with `rto_min` under 200 ms (`ip route ... rto_min`) would underestimate ping. If a client socket
+shows an RTO below the minimum, PingSpoofC gives up until restart with a warning in the log. If it is not seen (because
+all players have high ping), the risk is still there, but such a route is rare on Minecraft hosts.
 
-**Risiko:** en route med `rto_min` under 200 ms (`ip route ... rto_min`) ville undervurdere ping. Viser en klient-
-socket en RTO under minimum, opgives PingSpoofC til genstart med en advarsel i loggen. Ses det ikke (fordi alle
-spillere har høj ping), er risikoen der stadig, men sådan en route er sjælden på Minecraft-hosts.
+**Measured:** `KernelRtoTest` (the bound is never below srtt for 0.5-400 ms and at most +14 ms on a calm connection),
+`PingSpoofChecksTest.standaloneBoundStillCatchesAConstantHold` (legit 20/80 ms passes, a constant 200 ms hold fails and
+is confirmed). Missing: a live test on a standalone server (2 min legit, then Drip FakeLag Static 200).
 
-**Målt:** `KernelRtoTest` (grænsen er aldrig under srtt for 0,5-400 ms og højst +14 ms ved rolig forbindelse),
-`PingSpoofChecksTest.standaloneBoundStillCatchesAConstantHold` (legit 20/80 ms passerer, et konstant 200 ms-hold
-fejler og bekræftes). Mangler: et live-test på en standalone server (2 min legit, så Drip FakeLag Static 200).
+## PingSpoofD: hold time per transaction (2026-11-22)
 
-## PingSpoofD: holdetid pr. transaktion (2026-11-22)
+**Gap it closes.** PingSpoofC judges on the fastest transaction over ~3 s. A FakeLag that is only on in fights
+(Vape/Drip "only while fighting", dynamic Backtrack) therefore slips through.
 
-**Hul den lukker.** PingSpoofC dømmer på den hurtigste transaktion over ~3 s. En FakeLag, der kun er tændt i kampe
-(Vape/Drip "only while fighting", dynamisk Backtrack), slipper derfor igennem.
+**The proof.** While a transaction has waited 100 ms (`D_PENDING_MS`), the server reads its TCP table every 100 ms.
+Standalone that happens in `/proc/net/tcp` (the same read as BlinkG). Behind a proxy the server asks AntiCheat189-Proxy,
+and it is the same question as BlinkG. If the send queue is empty, the client's kernel has acknowledged everything
+written before the read (or before the question, for proxy answers), minus 50 ms for flush.
 
-**Beviset.** Mens en transaktion har ventet 100 ms (`D_PENDING_MS`), læser serveren sin TCP-tabel hver 100 ms.
-Standalone sker det i `/proc/net/tcp` (samme læsning som BlinkG). Bag en proxy spørger serveren AntiCheat189-Proxy,
-og det er samme spørgsmål som BlinkG. Er sendekøen tom, har klientens kernel kvitteret for alt, der blev skrevet før
-læsningen (eller før spørgsmålet, for proxy-svar), minus 50 ms til flush.
+The first such moment after a transaction cannot lie before the transaction's arrival plus the ACK's way back. The
+answer takes the same uplink, so `answer - proof` is at least the time the game held it, minus one frame and uplink
+jitter. Delayed ACK and a later read make the proof later and the hold time smaller. So it can only hide, not accuse.
 
-Det første sådanne tidspunkt efter en transaktion kan ikke ligge før transaktionens ankomst plus ACK'ens vej tilbage.
-Svaret går samme uplink, så `svar - bevis` er mindst den tid, spillet holdt den, minus ét frame og uplink-jitter.
-Delayed ACK og et senere læsetidspunkt gør beviset senere og holdetiden mindre. Det kan altså kun skjule, ikke
-anklage.
+**Rule.** A transaction counts as held if `answer - proof > margin` (100 ms: one frame at 10 fps plus jitter). A second
+with at least 2 judged transactions counts as held when at least half of them are held. 6 held seconds among the latest
+10 judged give a failure, and every held second after that gives one more. Every failure adds 1, and every clean second
+subtracts 0.1. It is confirmed at 2.5. Alerts only.
 
-**Regel.** En transaktion tæller som holdt, hvis `svar - bevis > margin` (100 ms: et frame ved 10 fps plus jitter).
-Et sekund med mindst 2 dømte transaktioner tæller som holdt, når mindst halvdelen af dem er holdt. 6 holdte sekunder
-blandt de seneste 10 dømte giver en fejl, og hvert holdt sekund derefter giver én til. Hver fejl lægger 1 til, og
-hvert rent sekund trækker 0,1 fra. Det bekræftes ved 2,5. Kun alerts.
+**Limitation.** The queue is only empty when there is a pause between the server's packets. At ping above ~40-50 ms
+there is always something on the way, so PingSpoofD does not judge those players (it is silent, not false). Holds under
+~250 ms are seen poorly, because the proof comes at the earliest 100 ms after the write.
 
-**Begrænsning.** Køen er kun tom, når der er pause mellem serverens pakker. Ved ping over ~40-50 ms er der altid
-noget undervejs, så PingSpoofD dømmer ikke de spillere (den er tavs, ikke falsk). Holdninger under ~250 ms ses
-dårligt, fordi beviset tidligst kommer 100 ms efter skrivningen.
+**Known false positive risks.** A client that answers transactions late while its ticks flow (only possible outside
+vanilla, e.g. a client answering from another thread and stuttering). Freezes no longer fail (see 2026-11-28).
 
-**Kendte falske-positiv-risici.** En klient, der svarer transaktioner sent, mens dens ticks flyder (kun mulig uden
-for vanilla, fx en client, der svarer fra en anden tråd og hakker). Frysninger fejler ikke længere (se 2026-11-28).
+**Measured.** Unit tests only: `PingSpoofChecksTest`.
+- Legit at 20 ms with frame wait, one 400 ms freeze and Windows delayed ACK (200 ms): 0 failures.
+- FakeLag 350 ms for 15 s: fails and is confirmed.
+- At 80 ms ping nothing is judged.
 
-**Målt.** Kun unit-tests: `PingSpoofChecksTest`.
-- Legit ved 20 ms med frame-ventetid, én frysning på 400 ms og Windows delayed ACK (200 ms): 0 fejl.
-- FakeLag 350 ms i 15 s: fejler og bekræftes.
-- Ved 80 ms ping dømmes intet.
+Traces have no kernel data. A live test with Vape/Drip FakeLag "only while fighting" at low ping is missing.
 
-Traces har ingen kerneldata. Der mangler en live-test med Vape/Drip FakeLag "only while fighting" ved lav ping.
+**Freezes and server pauses (2026-11-28).** the owner got PingSpoofD x5 legit on mc-test (Oracle E2.1.Micro, 1 GB with
+swap). The trace `traces/oracle-lag/001_alfa-20261128-162056_legit_oracle-micro.actrace` shows that the game froze
+~300 ms several times: keep-alives were answered during the freeze (the client's network thread), but transactions and
+ticks only came afterwards, the answers before the frame's ticks. The kernel has acknowledged the transaction, the game
+has not handled it, and that is exactly what PingSpoofD measures. The server was only running ~10 TPS at the same time
+(one transaction per 100 ms).
 
-**Frysninger og serverpauser (2026-11-28).** the owner fik PingSpoofD x5 legit på mc-test (Oracle E2.1.Micro, 1 GB med
-swap). Tracen `traces/oracle-lag/001_alfa-20261128-162056_legit_oracle-micro.actrace` viser, at spillet frøs ~300 ms
-flere gange: keep-alives blev besvaret under frysningen (klientens netværkstråd), men transaktioner og ticks kom først
-bagefter, svarene før frame'ets ticks. Kernen har kvitteret for transaktionen, spillet har ikke håndteret den, og det
-er netop det, PingSpoofD måler. Serveren kørte samtidig kun ~10 TPS (én transaktion pr. 100 ms).
+- A transaction is now only judged when a tick has come after the proof and before the answer. If the whole uplink
+  stands still (freeze, tabbed out with few fps, or outgoing FakeLag/Blink), BlinkA-F and FakeLagA judge it. PingSpoofD
+  judges what it is for: answers held while movement flows (ping spoof, FakeLag on incoming).
+- The hold time subtracts the server's own standstill: gaps of 150 ms+ between the server's own transactions
+  (timestamped on the netty thread when they are encoded) minus one tick (`LatencyTracker.serverPausedNanos`). Meanwhile
+  the answer has been lying unread on the server.
+- `repeatedClientFreezesPassPingSpoofD` (freeze 300 ms every 1.3 s for 20 s) gave 10 failures before, now 0.
+  `serverPausesPassPingSpoofD` 0, `fakeLagDuringServerPausesStillFailsPingSpoofD` still fails. FakeLag 350 ms for 15 s
+  still fails.
 
-- En transaktion dømmes nu kun, når der er kommet en tick efter beviset og før svaret. Står hele uplinken stille
-  (frysning, tabbet ud med få fps, eller udgående FakeLag/Blink), er det BlinkA-F og FakeLagA, der dømmer. PingSpoofD
-  dømmer det, den er til: svar holdt, mens bevægelsen flyder (ping spoof, FakeLag på indgående).
-- Holdetiden trækker serverens egen stilstand fra: huller på 150 ms+ mellem serverens egne transaktioner (tidsstemplet
-  på netty-tråden, når de kodes) minus én tick (`LatencyTracker.serverPausedNanos`). Imens har svaret ligget ulæst på
-  serveren.
-- `repeatedClientFreezesPassPingSpoofD` (frys 300 ms hver 1,3 s i 20 s) gav 10 fejl før, nu 0.
-  `serverPausesPassPingSpoofD` 0, `fakeLagDuringServerPausesStillFailsPingSpoofD` fejler stadig. FakeLag 350 ms i 15 s
-  fejler stadig.
+## Every kind of server: which is the player's own connection? (2026-11-22)
 
-## Alle slags servere: hvem er spillerens egen forbindelse? (2026-11-22)
+**Gap it closes.** BlinkG, PingSpoofC and PingSpoofD read the kernel's TCP data for the player's socket. If a machine
+stands in front of the server that terminates TCP (a host's DDoS proxy, TCPShield/HAProxy, a BungeeCord without IP
+forwarding), the socket's peer is that machine: it acknowledges for the client, and its ping is a few ms. Before, such a
+connection was only filtered out when two players were online from the same IP at once. A server behind a host with one
+player online (e.g. a test) was read as direct, and PingSpoofC could then fail on ordinary ping.
 
-**Hul den lukker.** BlinkG, PingSpoofC og PingSpoofD læser kernens TCP-data for spillerens socket. Står der en maskine
-foran serveren, som afslutter TCP (en hosts DDoS-proxy, TCPShield/HAProxy, en BungeeCord uden IP-forwarding), er
-socketens modpart den maskine: den kvitterer for klienten, og dens ping er få ms. Før blev en sådan forbindelse kun
-sorteret fra, når to spillere var online fra samme IP samtidig. En server bag en host med én spiller online (fx en
-test) blev læst som direkte, og PingSpoofC kunne så fejle på almindelig ping.
+**Rule (`PeerGuard`, shared by server and proxy).** A connection is only read when all of this holds:
+- the game address is the socket's address (otherwise IP forwarding: TCPShield/HAProxy);
+- the address is not loopback, private (10/8, 172.16/12, 192.168/16, fc00::/7), link-local or CGNAT (100.64/10);
+- the address has not been seen with two different accounts, now or earlier. That is remembered across restarts in
+  `plugins/AntiCheat189/shared-addresses.txt` as salted SHA-256 hashes (no IPs in the file, at most 4,096);
+- on the proxy: the kernel's ping to the client is at least 1 ms. Under 1 ms is a machine in the same data centre, not a
+  player, and the address is not read again;
+- the server has proven that players reach it directly: two accounts online at once (within 10 s) from different public
+  addresses. A TCP proxy in front without forwarding makes every player come from its address, so it cannot give that.
+  The proof is remembered (`direct` in the file). Until then nobody is judged, e.g. one person testing alone behind a
+  host.
 
-**Regel (`PeerGuard`, delt af server og proxy).** En forbindelse læses kun, når alt dette holder:
-- spil-adressen er socketens adresse (ellers IP-forwarding: TCPShield/HAProxy);
-- adressen er ikke loopback, privat (10/8, 172.16/12, 192.168/16, fc00::/7), link-local eller CGNAT (100.64/10);
-- adressen er ikke set med to forskellige konti, nu eller tidligere. Det huskes på tværs af genstarter i
-  `plugins/AntiCheat189/shared-addresses.txt` som saltede SHA-256-hashes (ingen IP'er i filen, højst 4.096);
-- på proxyen: kernens ping til klienten er mindst 1 ms. Under 1 ms er en maskine i samme datacenter, ikke en spiller,
-  og adressen læses ikke igen;
-- serveren har bevist, at spillere når den direkte: to konti online samtidig (inden for 10 s) fra hver sin offentlige
-  adresse. En TCP-proxy foran uden forwarding får alle spillere til at komme fra dens adresse, så det kan den ikke
-  give. Beviset huskes (`direct` i filen). Indtil da dømmes ingen, fx én person, der tester alene bag en host.
+Each rule can only remove players from judging, never add. A household with two accounts on one IP loses BlinkG and
+PingSpoofC/D, everything else works. `kernel-tcp: off` turns all reading off.
+`local-network-test: true` (test server only, e.g. locally in WSL) skips all these guards for BlinkG and PingSpoofC-F:
+private addresses are measured, and the proof with two IPs is not required. Nothing is stored in the files during the
+test.
 
-Hver regel kan kun fjerne spillere fra dømning, aldrig tilføje. En husstand med to konti på én IP mister BlinkG og
-PingSpoofC/D, alt andet virker. `kernel-tcp: off` slår al læsning fra.
-`local-network-test: true` (kun testserver, fx lokalt i WSL) springer alle disse værn over for BlinkG og PingSpoofC-F:
-private adresser måles, og beviset med to IP'er kræves ikke. Intet gemmes i filerne under testen.
+**Remaining risk.** A host with several proxy addresses where two players land on different ones looks like direct
+connections until an address gets its second account. A TCP-terminating "gaming accelerator" (WTFast-like) with one
+user on a node looks like a direct player until another user of the same node joins. Standalone, the RTO bound only
+gives ~10 ms resolution, so the 1 ms rule only works on the proxy. `/ac net` shows for every player whether the
+connection is read, and why not. If an admin sees "direct" for a player who goes through a host, set `kernel-tcp: off`.
 
-**Rest-risiko.** En host med flere proxy-adresser, hvor to spillere lander på hver sin, ligner direkte forbindelser,
-indtil en adresse får sin anden konto. En TCP-afsluttende "gaming accelerator" (WTFast-lignende) med én bruger på en
-node ligner en direkte spiller, indtil en anden bruger af samme node joiner. Standalone giver RTO-grænsen kun ~10 ms
-opløsning, så 1 ms-reglen virker kun på proxyen. `/ac net` viser for hver spiller, om forbindelsen læses, og hvorfor ikke. Ser en admin "direkte" for en
-spiller, der går gennem en host, sættes `kernel-tcp: off`.
+**Cost.** One lookup in a `HashMap` per player every 5 seconds (proxy: per question, at most ~1/s). An address is only
+hashed the first time it is seen and when it is marked shared. At most 8,192 addresses in memory and 4,096 hashes in the
+file.
 
-**Pris.** Én opslag i et `HashMap` pr. spiller hvert 5. sekund (proxy: pr. spørgsmål, højst ~1/s). En adresse hashes
-kun første gang, den ses, og når den markeres delt. Højst 8.192 adresser i hukommelsen og 4.096 hashes i filen.
+**Measured.** `PeerGuardTest` (address classes, no judging before two players from different IPs, two accounts behind
+one proxy never confirm, shared IP and the proof are remembered after restart, the file holds no IP, a broken file
+starts over) and `ProbeServiceTest` (a second account on the same IP makes both unknown, ping under 1 ms is answered
+unknown). A live test behind a host is missing.
 
-**Målt.** `PeerGuardTest` (adresseklasser, ingen dømning før to spillere fra hver sin IP, to konti bag én proxy
-bekræfter aldrig, delt IP og beviset huskes efter genstart, filen holder ingen IP, ødelagt fil starter forfra) og `ProbeServiceTest` (anden konto på samme IP gør begge ukendte, ping under 1 ms svares ukendt). Mangler en
-live-test bag en host.
+## PingSpoofE: server list ping against game ping, without kernel data (2026-11-23)
 
-## PingSpoofE: serverliste-ping mod spil-ping, uden kernedata (2026-11-23)
+**Gap it closes.** Constant FakeLag/Backtrack from login looks like high ping. PingSpoofC can only see it when the
+server can read the kernel's TCP data, and it cannot behind TCPShield or a host proxy in front.
 
-**Hul den lukker.** Konstant FakeLag/Backtrack fra login ligner høj ping. PingSpoofC kan kun se det, når serveren kan
-læse kernens TCP-data, og det kan den ikke bag TCPShield eller en host-proxy foran.
+**The proof.** The multiplayer menu pings the server on its own connection: the server writes the `S00` answer, and
+1.8.9 (`ServerPinger.handleServerInfo`) sends a `C01` ping on the network thread as soon as the answer is read. That
+happens before the player is in a world, and lag modules only hold the game connection's packets. The round trip goes
+all the way to the player's PC, also through TCPShield or a host proxy, because a proxy cannot answer `C01` for the
+client. The server measures it from `S00` written to `C01` read. A huge favicon, TCP slow start and queues can only make
+it bigger, and that only hides a cheat.
 
-**Beviset.** Multiplayer-menuen pinger serveren på sin egen forbindelse: serveren skriver `S00`-svaret, og 1.8.9
-(`ServerPinger.handleServerInfo`) sender `C01` ping på netværkstråden, så snart svaret er læst. Det sker, før spilleren
-er i en verden, og lag-moduler holder kun spilforbindelsens pakker. Turen går hele vejen til spillerens pc, også
-gennem TCPShield eller en host-proxy, for en proxy kan ikke svare `C01` for klienten. Serveren måler den fra `S00`
-skrevet til `C01` læst. Kæmpe-favicon, TCP slow start og køer kan kun gøre den større, og det skjuler kun en cheat.
+**Link to the player.** The measurement is stored per address as the server sees it. That is the `NetworkManager`'s
+address, which the TCPShield plugin sets. The smallest measurement within 2 minutes is kept (from 2026-12-06; before,
+the largest, which a client could inflate with many simultaneous server list pings queued behind each other). On join it
+is handed to the player, but only if `PeerGuard` says the player's address is the player's own. It must not be private,
+not used by two accounts, and two players must once have been online from different IPs. Behind a host proxy without
+forwarding everyone comes from the same IP, and then nothing is used. The state is stored in
+`shared-game-addresses.txt` (salted hashes).
 
-**Kobling til spilleren.** Målingen gemmes pr. adresse, som serveren ser den. Det er `NetworkManager`s adresse, som
-TCPShield-pluginet sætter. Den mindste måling i 2 minutter gemmes (fra 2026-12-06; før den største, som en klient
-kunne puste op med mange samtidige serverliste-pings, der står i kø bag hinanden). Ved join gives den til spilleren, men kun hvis
-`PeerGuard` siger, at spillerens adresse er spillerens egen. Den må ikke være privat, ikke brugt af to konti, og to
-spillere skal én gang have været online fra hver sin IP. Bag en host-proxy uden forwarding kommer alle fra samme IP,
-og så bruges intet. Tilstanden gemmes i `shared-game-addresses.txt` (saltede hashes).
+**Rule.** From the first answer after join the fastest transaction answer is kept. After 60 s and at least 600 answers,
+and again every 30 s until 180 s, a fastest answer more than `margin` (60 ms) above the server list ping fails. The
+weight is 1-2 (2 at 160 ms above), threshold 2.5, so a constant FakeLag 200 is confirmed at the second verdict (90 s).
+The fastest of over a thousand answers has neither frame wait nor queue in it. A download or chunk loading comes and
+goes, and the fastest answer finds the gaps.
 
-**Regel.** Fra første svar efter join gemmes det hurtigste transaktionssvar. Efter 60 s og mindst 600 svar, og igen
-hvert 30. s til 180 s, fejler et hurtigste svar mere end `margin` (60 ms) over serverliste-pingen. Vægten er 1-2
-(2 ved 160 ms over), threshold 2,5, så en konstant FakeLag 200 bekræftes ved anden dom (90 s). Det hurtigste af over
-tusind svar har hverken frame-ventetid eller kø i sig. Et download eller chunk-loading kommer og går, og det hurtigste
-svar finder hullerne.
+**Where it does not judge.** Players who join with "Direct Connect" or from Lunar's launcher (no ping from Minecraft).
+Behind BungeeCord/Velocity (the proxy answers the server list). After 180 s (the measurement gets old), so a cheat that
+is only turned on later is BacktrackD's/PingSpoofC's business.
 
-**Hvor den ikke dømmer.** Spillere, der joiner med "Direct Connect" eller fra Lunars launcher (ingen ping fra
-Minecraft). Bag BungeeCord/Velocity (proxyen svarer på serverlisten). Efter 180 s (målingen bliver gammel), så en
-cheat, der først tændes senere, er BacktrackD/PingSpoofC's sag.
+**Known false positive risks.** The player switches network between the server list and join (e.g. Wi-Fi to a mobile
+hotspot within 2 minutes). Or a line that is loaded for the *whole* first minute after join without a single calm second
+(e.g. a big download started right after the server list). Alerts only, ban-vl 0, until a live test.
 
-**Kendte falske-positiv-risici.** Spilleren skifter netværk mellem serverlisten og join (fx wifi til mobil-hotspot
-inden for 2 minutter). Eller en linje, der er belastet *hele* første minut efter join uden et eneste roligt sekund
-(fx en stor download startet lige efter serverlisten). Kun alerts, ban-vl 0, indtil live-test.
+**Measured.** Unit tests (`PingSpoofChecksTest`): legit 30 ms with 30 fps and a 40 s download queue of 50-300 ms passes.
+Constant FakeLag 200 fails 5 times and is confirmed. Without a server list ping nothing is judged. Traces before
+2026-11-23 have no server list ping (record 55). Missing: a live test with a legit join from the server list (also
+behind TCPShield) and Drip FakeLag Static 200 / Vape FakeLag Latency 300 turned on in the menu before join.
 
-**Målt.** Unit-tests (`PingSpoofChecksTest`): legit 30 ms med 30 fps og 40 s download-kø på 50-300 ms passerer.
-Konstant FakeLag 200 fejler 5 gange og bekræftes. Uden serverliste-ping dømmes intet. Traces før 2026-11-23 har ingen
-serverliste-ping (record 55). Mangler: live-test med legit join fra serverlisten (også bag TCPShield) og
-Drip FakeLag Static 200 / Vape FakeLag Latency 300 tændt i menuen før join.
+## PingSpoofF: login ping against game ping, without kernel data and without a server list (2026-11-23)
 
-## PingSpoofF: login-ping mod spil-ping, uden kernedata og uden serverliste (2026-11-23)
+**Gap it closes.** PingSpoofE requires a server list ping right before join. A player who joins with Direct Connect or
+from a launcher (Lunar) and has constant FakeLag/Backtrack from login was not judged behind TCPShield or a host proxy,
+because there is no kernel data either (PingSpoofC/D).
 
-**Hul den lukker.** PingSpoofE kræver en serverliste-ping lige før join. En spiller, der joiner med Direct Connect
-eller fra en launcher (Lunar), og som har konstant FakeLag/Backtrack fra login, blev ikke dømt bag TCPShield eller en
-host-proxy, for der er heller ingen kernedata (PingSpoofC/D).
+**The proof.** Right after `JoinGame` is written, the server writes one keep-alive with its own id. 1.8.9 does not pass
+`handleKeepAlive` on to the main thread: the answer is written on the network thread as soon as the packet is read.
+`JoinGame` is at that moment only queued for the main thread, so the client has neither a world nor a player yet. Lag
+modules that only work in a world (`thePlayer != null`) therefore hold nothing. Write to answer is one round trip on the
+game connection's own path, also through TCPShield. Queues and TCP slow start can only make it bigger, and that only
+hides a cheat. The answer is removed before the server or PingSpoofB sees it.
 
-**Beviset.** Lige efter at `JoinGame` er skrevet, skriver serveren én keep-alive med eget id. 1.8.9 sender
-`handleKeepAlive` ikke videre til main-tråden: svaret skrives på netværkstråden, så snart pakken er læst. `JoinGame`
-er på det tidspunkt kun lagt i main-trådens kø, så klienten har hverken verden eller spiller endnu. Lag-moduler, der
-kun virker i en verden (`thePlayer != null`), holder derfor intet. Skrevet til svaret er én tur på spilforbindelsens
-egen vej, også gennem TCPShield. Køer og TCP slow start kan kun gøre den større, og det skjuler kun en cheat. Svaret
-fjernes, før serveren eller PingSpoofB ser det.
+**Rule.** Same as PingSpoofE with the login ping as the reference: the fastest transaction answer after 60 s and 600
+answers, and again every 30 s until 180 s. It fails if the answer is more than `margin` (60 ms) above the login ping.
+The weight is 1-2, threshold 2.5, and alerts only.
 
-**Regel.** Samme som PingSpoofE med login-pingen som reference: hurtigste transaktionssvar efter 60 s og 600 svar, og
-igen hvert 30. s til 180 s. Den fejler, hvis svaret ligger mere end `margin` (60 ms) over login-pingen. Vægten er 1-2,
-threshold 2,5, og kun alerts.
+**Where it does not judge.**
+- Behind BungeeCord/Velocity (`bungeecord: true`), where the probe is off. There the proxy answers, not the client.
+- For Via clients (protocol 47 only).
+- When `PeerGuard` does not call the address the player's own (like E).
+- When a cheat also holds packets without a world. Then the reference itself carries the hold, and there is nothing to
+  see. It is silent, not false.
 
-**Hvor den ikke dømmer.**
-- Bag BungeeCord/Velocity (`bungeecord: true`), hvor proben er slået fra. Der svarer proxyen, ikke klienten.
-- Ved Via-klienter (kun protokol 47).
-- Når `PeerGuard` ikke kalder adressen spillerens egen (som E).
-- Når en cheat også holder pakker uden verden. Så bærer referencen selv holdet, og der er intet at se. Den er tavs,
-  ikke falsk.
+**Known false positive risks.** Like E: the network gets lastingly worse right after join (e.g. a switch to a mobile
+hotspot) or a line that is loaded the whole first minute without a single calm second.
 
-**Kendte falske-positiv-risici.** Som E: netværket bliver varigt værre lige efter join (fx skift til mobil-hotspot)
-eller en linje, der er belastet hele første minut uden et eneste roligt sekund.
+**Measured.** Unit tests (`PingSpoofChecksTest`):
+- Legit 30 ms with 20 fps and a 40 s download queue of 50-300 ms passes.
+- Constant FakeLag 200 fails 5 times and is confirmed.
+- A login ping that is itself held gives 0.
 
-**Målt.** Unit-tests (`PingSpoofChecksTest`):
-- Legit 30 ms med 20 fps og 40 s download-kø på 50-300 ms passerer.
-- Konstant FakeLag 200 fejler 5 gange og bekræftes.
-- En login-ping, der selv er holdt, giver 0.
+Traces from before 2026-11-23 have no login ping (record 57), so the corpus gives 0. A live test is missing:
+1. Legit join with Direct Connect, preferably behind TCPShield.
+2. Drip FakeLag Static 200 / Vape FakeLag Latency 300, turned on before Direct Connect. Decides whether the module holds
+   the keep-alive before the world.
 
-Traces fra før 2026-11-23 har ingen login-ping (record 57), så corpus giver 0. Mangler en live-test:
-1. Legit join med Direct Connect, gerne bag TCPShield.
-2. Drip FakeLag Static 200 / Vape FakeLag Latency 300, tændt før Direct Connect. Afgør om modulet holder keep-alive'en
-   før verdenen.
+## PingSpoofG: transaction answers held while keep-alives get through (2026-12-06)
 
-## PingSpoofG: transaktionssvar holdt, mens keep-alives går igennem (2026-12-06)
+**Gap it closes.** External review (B2): a client that only delays its `C0F` answers (e.g. 100 ms) and leaves `C03` and
+`C00` alone inflates the floor. The lag checks and the hit validation's window use it. Above 80 ms the floor gate turns
+off the whole Backtrack/FakeLag/Blink suite, and hits are judged against a world that is 100 ms old: free backtrack
+without lag in the game. PingSpoofC only saw it with kernel data, PingSpoofE/F only in the first 3 minutes.
 
-**Hul den lukker.** Eksternt review (B2): en klient, der kun forsinker sine `C0F`-svar (fx 100 ms) og lader `C03` og
-`C00` være, puster floor'en op. Lag-checks og hit-valideringens vindue bruger den. Over 80 ms slår floor-gaten hele
-Backtrack/FakeLag/Blink-suiten fra, og slag dømmes mod en verden, der er 100 ms gammel: gratis backtrack uden lag i
-spillet. PingSpoofC så det kun med kernedata, PingSpoofE/F kun i de første 3 minutter.
+**The proof.** 1.8.9 answers keep-alives on the network thread as soon as the packet is read (`handleKeepAlive` does not
+wait for the main thread). Transactions are answered at the start of the next frame. Of hundreds of answers some arrive
+right before a frame, so the fastest transaction answer and the fastest keep-alive answer over 30 s are the same round
+trip. Queues, loss and Wi-Fi hit both.
 
-**Beviset.** 1.8.9 svarer på keep-alives på netværkstråden, så snart pakken er læst (`handleKeepAlive` venter ikke på
-main-tråden). Transaktioner svares i starten af næste frame. Af hundreder af svar ankommer nogle lige før en frame, så
-det hurtigste transaktionssvar og det hurtigste keep-alive-svar over 30 s er den samme tur. Køer, tab og wifi rammer
-begge.
+**Rule.** Every 5 seconds: the fastest transaction answer in the last 30 s minus the fastest keep-alive answer in the
+same 30 s (at least 200 transactions and keep-alives in at least 5 seconds). Above `margin` (20 ms) fails. Weight 1-2
+(2 at 120 ms), threshold 2.5, a passed verdict subtracts 1, so three failures in a row (15 s) confirm. O(30) every 5 s,
+no allocation unless it reports.
 
-**Regel.** Hvert 5. sekund: hurtigste transaktionssvar i de sidste 30 s minus hurtigste keep-alive-svar i de samme
-30 s (mindst 200 transaktioner og keep-alives i mindst 5 sekunder). Over `margin` (20 ms) fejler. Vægt 1-2 (2 ved
-120 ms), threshold 2,5, en bestået dom trækker 1 fra, så tre fejl i træk (15 s) bekræfter. O(30) hvert 5. s, ingen
-allokering, medmindre den rapporterer.
+**Where it does not judge.** A lag module that holds keep-alives too (constant FakeLag/Backtrack): that looks like ping
+and is PingSpoofC/E/F's business. Delays under 20 ms. When the server sends fewer than 5 keep-alives in 30 s.
 
-**Hvor den ikke dømmer.** En lag-modul, der holder keep-alives med (konstant FakeLag/Backtrack): det ligner ping og er
-PingSpoofC/E/F's sag. Forsinkelser under 20 ms. Når serveren sender færre end 5 keep-alives på 30 s.
+**Measured.** All 174 project traces (incl. Clumsy lag/loss, 150-340 ms ping, Vape/Drip FakeLag and Backtrack): at most
+3.7 ms on legit, at most 8.7 ms in total (Vape FakeLag Dynamic 300, which holds both). 0 failures. Unit tests: a 30 ms
+line with 20 fps frame wait and a 40 s download queue 0 failures; tabbed out at 4 fps 0 failures; only `C0F` delayed
+100 ms fails and is confirmed; both held 0 failures. `CorpusTest` requires 0 on all traces. `AnswerGapStatsTest`
+(`-Danswergap=<folder>`) measures the gap per trace.
 
-**Målt.** Alle 174 project-traces (inkl. Clumsy lag/tab, 150-340 ms ping, Vape/Drip FakeLag og Backtrack): højst
-3,7 ms på legit, højst 8,7 ms i alt (Vape FakeLag Dynamic 300, som holder begge). 0 fejl. Unit-tests: 30 ms linje med
-20 fps frame-ventetid og 40 s download-kø 0 fejl; tabbet ud ved 4 fps 0 fejl; kun `C0F` forsinket 100 ms fejler og
-bekræftes; begge holdt 0 fejl. `CorpusTest` kræver 0 på alle traces. `AnswerGapStatsTest` (`-Danswergap=<mappe>`)
-måler afstanden pr. trace.
-
-**Kendte falske-positiv-risici.** En klient, hvis frames er låst i fase med serverens ticks ved lav FPS, så hver
-transaktion venter lige længe. Ikke set i nogen trace. Kun alerts, ban-vl 0, indtil live-test.
+**Known false positive risks.** A client whose frames are locked in phase with the server's ticks at low FPS, so every
+transaction waits equally long. Not seen in any trace. Alerts only, ban-vl 0, until a live test.

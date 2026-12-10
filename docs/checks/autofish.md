@@ -1,141 +1,143 @@
 # AutoFish
 
-## AutoFishA: reaktion på et bid
+## AutoFishA: reaction to a bite
 
-**Regel.** I 1.8 spiller krogen lyden `random.splash` i det tick, fisken bider (`EntityFishHook.onUpdate`), og biddet
-kan derefter fanges i 10-30 server-ticks. Platformen genkender den lyd ved spillerens egen krog (position inden for 1,5
-blok af krogen fra `PlayerFishEvent` FISHING) og skriver `serverFishBite` (trace-record 49) plus en transaktion lige
-efter. Klienten hører biddet, når den svarer på den transaktion. Musen læses i `runTick`, som sender `C08` (brug item)
-før tickets flying-pakke, så antallet af klient-ticks fra svaret til `C08` er reaktionstiden: 0 = næste tick, 1 = tick
-derefter.
+**Rule.** In 1.8 the hook plays the sound `random.splash` in the tick the fish bites (`EntityFishHook.onUpdate`), and
+the bite can then be caught for 10-30 server ticks. The platform recognises that sound at the player's own hook
+(position within 1.5 blocks of the hook from `PlayerFishEvent` FISHING) and writes `serverFishBite` (trace record 49)
+plus a transaction right after. The client hears the bite when it answers that transaction. The mouse is read in
+`runTick`, which sends `C08` (use item) before the tick's flying packet, so the number of client ticks from the answer
+to `C08` is the reaction time: 0 = the next tick, 1 = the tick after.
 
-Et menneske reagerer på en lyd på 150 ms eller mere (plus lydkortets forsinkelse). At hive stangen ind højst 1 tick efter svaret,
-og hvor tick-pakken også kom højst 110 ms efter svaret, er en bot, der læser lydpakken eller krogens bevægelse.
+A human reacts to a sound in 150 ms or more (plus the sound card's delay). Reeling in the rod at most 1 tick after the
+answer, where the tick packet also came at most 110 ms after the answer, is a bot reading the sound packet or the hook's
+movement.
 
-**Buffer.** Hver hurtig indhivning lægger 1 til, hver langsommere trækker `decay` (1,0) fra. Tærskel 2,5: den tredje
-hurtige i træk bliver bekræftet.
+**Buffer.** Every fast reel-in adds 1, every slower one subtracts `decay` (1.0). Threshold 2.5: the third fast one in a
+row is confirmed.
 
-**Ikke dømt:** indhivning før klienten svarede (klikket før biddet blev hørt), slot-skift (krogen forsvinder), et andet item
-i brug (sværd, bue, mad), og bid der ikke hales ind inden 40 ticks.
+**Not judged:** reeling in before the client answered (the click before the bite was heard), slot switch (the hook
+disappears), another item in use (sword, bow, food), and bites not reeled in within 40 ticks.
 
-**Kendte huller.** AutoFish med tilfældig forsinkelse på 150 ms+ ligner et menneske og fanges ikke. En klient, der
-fryser lige efter biddet, kører flere ticks på én gang; tidskravet (≤ 110 ms) holder den ude.
+**Known gaps.** AutoFish with a random delay of 150 ms+ looks like a human and is not caught. A client that freezes
+right after the bite runs several ticks at once; the time requirement (≤ 110 ms) keeps it out.
 
-**Falske positiver.** Ingen kendte. Ingen traces med fiskeri endnu, så checket er kun simuleret
-(`AutoFishChecksTest`): menneskelige reaktioner 3-8 ticks, frysninger, slot-skift og klik før biddet passerer. 0 fejl på
-alle corpus- og project-traces (ingen af dem har bid). Kun alerts (ban-vl 0), indtil der findes legit- og
-cheat-traces med fiskeri.
+**False positives.** None known. No traces with fishing yet, so the check is only simulated (`AutoFishChecksTest`):
+human reactions 3-8 ticks, freezes, slot switches and clicks before the bite pass. 0 failures on all corpus and project
+traces (none of them have bites). Alerts only (ban-vl 0) until legit and cheat traces with fishing exist.
 
-**Trace-tip.** `/ac trace <spiller>` under fiskeri med og uden AutoFish giver de traces, der kan stramme eller
-validere grænsen.
+**Trace tip.** `/ac trace <player>` while fishing with and without AutoFish gives the traces that can tighten or
+validate the limit.
 
-## AutoFishB: lokkemad (et lydløst falsk bid)
+## AutoFishB: bait (a silent fake bite)
 
-**Regel.** 2-5 s efter et kast (højst hvert 20-40 s, tilfældigt), når krogen ligger stille i vand og spilleren holder
-stangen, skriver serveren kun til den spiller et bid, som intet menneske kan opfatte:
+**Rule.** 2-5 s after a cast (at most every 20-40 s, random), when the hook lies still in water and the player holds
+the rod, the server writes, to that player only, a bite no human can perceive:
 
-- `S29 random.splash` ved krogen med **volumen 0**. 1.8.9's `SoundManager.playSound` springer en lyd med normaliseret
-  volumen 0 over ("Skipped playing sound ..., volume was zero"), så intet høres. En AutoFish, der lytter på
-  splash-pakken, ser den som et bid.
-- `S12` for krogen med fart **(0; -1/8000; 0)**, det mindste trin pakken kan bære. Det flytter krogen under en tiendedel
-  af en pixel. En AutoFish, der kigger på krogens bevægelse (fx "vandret fart 0 og lodret fart ikke 0"), ser et bid.
+- `S29 random.splash` at the hook with **volume 0**. 1.8.9's `SoundManager.playSound` skips a sound with normalised
+  volume 0 ("Skipped playing sound ..., volume was zero"), so nothing is heard. An AutoFish listening for the splash
+  packet sees it as a bite.
+- `S12` for the hook with velocity **(0; -1/8000; 0)**, the smallest step the packet can carry. It moves the hook less
+  than a tenth of a pixel. An AutoFish watching the hook's movement (e.g. "horizontal velocity 0 and vertical velocity
+  not 0") sees a bite.
 
-Bagefter en transaktion: når klienten svarer på den, har den behandlet lokkemaddet. Hives stangen ind (`C08` med
-stangen) højst 10 klient-ticks efter, fejler det (+1). Lader den det ligge i 10 ticks, trækkes `decay` (1,0) fra.
-Tærskel 2,5: tre taget i træk bekræftes.
+Afterwards a transaction: when the client answers it, it has processed the bait. If the rod is reeled in (`C08` with the
+rod) at most 10 client ticks after, it fails (+1). If it is left alone for 10 ticks, `decay` (1.0) is subtracted.
+Threshold 2.5: three taken in a row are confirmed.
 
-**Hvorfor det er sikkert for legit.** Et menneske hiver ind på grund af noget, det ser eller hører. Lokkemaddet ses og
-høres ikke, så et menneske kan kun ramme vinduet ved et tilfælde (fx et utålmodigt genkast). Med et genkast hvert
-~30 s er chancen ~1-2 % pr. lokkemad, og tre i træk uden et ubesvaret imellem er ~1 ud af 100.000+. Ingen lokkemad
-sendes, mens et ægte bid venter, og et ægte bid efter lokkemaddet annullerer det (indhivningen kan svare på det ægte).
-Spilleren mister intet: en indhivning uden bid giver bare ingen fisk.
+**Why it is safe for legit players.** A human reels in because of something they see or hear. The bait is neither seen
+nor heard, so a human can only hit the window by chance (e.g. an impatient recast). With a recast every ~30 s the chance
+is ~1-2 % per bait, and three in a row without an unanswered one in between is ~1 in 100,000+. No bait is sent while a
+real bite is pending, and a real bite after the bait cancels it (the reel-in may answer the real one). The player loses
+nothing: a reel-in without a bite just gives no fish.
 
-**Ikke dømt:** indhivning før klienten svarede på transaktionen, slot-skift, et andet item i brug og et ægte bid inden
-indhivningen. Kun native 1.8-klienter (som AutoFishA).
+**Not judged:** reeling in before the client answered the transaction, slot switch, another item in use and a real bite
+before the reel-in. Native 1.8 clients only (like AutoFishA).
 
-**Kendte huller.** En AutoFish, der kræver lydstyrke over 0 eller en tydelig dyk-bevægelse (fx lodret fart under
--0,02), bider ikke på maddet; AutoFishA kan stadig tage den på reaktionstiden. En fiske-"notifier"-mod, der reagerer på
-splash-pakken og selv viser et bid, bider også, og spilleren klikker på det: det er en hjælpe-mod, ikke vanilla.
+**Known gaps.** An AutoFish that requires volume above 0 or a clear dip movement (e.g. vertical velocity below -0.02)
+does not take the bait; AutoFishA can still catch it on the reaction time. A fishing "notifier" mod that reacts to the
+splash packet and shows a bite itself also bites, and the player clicks on it: that is a helper mod, not vanilla.
 
-**Falske positiver.** Ingen kendte; kun simuleret (`AutoFishChecksTest`). Ingen trace indeholder et lokkemad, så corpus
-kan ikke måle det. Slået fra som standard (som KillAuraK), alerts og ban-vl 0.
+**False positives.** None known; only simulated (`AutoFishChecksTest`). No trace contains a bait, so the corpus cannot
+measure it. Off by default (like KillAuraK), alerts and ban-vl 0.
 
-**Live-test.** `/ac menu` → AutoFish → AutoFishB til, fisk med og uden AutoFish. `/ac info <spiller>` viser
+**Live test.** `/ac menu` → AutoFish → AutoFishB on, fish with and without AutoFish. `/ac info <player>` shows
 `AutoFishB N baits sent, N judged, N taken`.
 
-**Staff-test.** `/ac probe <spiller> autofish` sender ét lokkemad med det samme (når krogen ligger stille i vand) eller
-2-5 s efter spillerens næste kast (venter 120 s), også når AutoFishB er slået fra. Resultatet kommer i chatten: TAGET
-(med reaktionen i ticks), IKKE taget eller ugyldigt (ægte bid, slot-skift o.l.). Højst én pr. spiller hvert 15. sekund.
-Et tvunget lokkemad giver kun et flag, hvis AutoFishB er slået til.
+**Staff test.** `/ac probe <player> autofish` sends one bait at once (when the hook lies still in water) or 2-5 s after
+the player's next cast (waits 120 s), also when AutoFishB is off. The result comes in chat: TAKEN (with the reaction in
+ticks), NOT taken or void (real bite, slot switch and the like). At most one per player every 15 seconds. A forced bait
+only gives a flag if AutoFishB is on.
 
-**Hvilket signal bruger AutoFish?** Lukkede klienter (Vape, Drip, Slinky) kan ikke læses; derfor sender lokkemaddet
-begge signaler. De åbne 1.8-baser (Wurst-stil, LiquidBounce legacy) tjekker krogens fart: vandret præcis 0 og lodret
-ikke 0, som 1/8000-nudget rammer. Forge-AutoFish-mods lytter typisk på `random.splash`. En klient med en tærskel på
-krogens lodrette fart (fx under -0,02) bider ikke; det må en live-test med `/ac probe` vise.
+**Which signal does AutoFish use?** Closed clients (Vape, Drip, Slinky) cannot be read; hence the bait sends both
+signals. The open 1.8 bases (Wurst style, LiquidBounce legacy) check the hook's velocity: horizontal exactly 0 and
+vertical not 0, which the 1/8000 nudge hits. Forge AutoFish mods typically listen for `random.splash`. A client with a
+threshold on the hook's vertical velocity (e.g. below -0.02) does not bite; a live test with `/ac probe` must show it.
 
-**Varianter (fra 2026-11-24).** Vape V4's AutoFish bed ikke på det første lokkemad (lyd med volumen 0 + 1/8000-ryk).
-Det automatiske lokkemad (`silent`) sender nu også et dyk (fart -0,12), som overskrives af rykket i samme flush: klienten
-behandler begge pakker i samme frame, så intet tick ser dykket, men en AutoFish, der læser `S12`-pakken direkte, ser det.
-Staff kan teste, hvilket signal en klient reagerer på, med `/ac probe <spiller> autofish <variant>`:
+**Variants (from 2026-11-24).** Vape V4's AutoFish did not take the first bait (sound at volume 0 + 1/8000 nudge). The
+automatic bait (`silent`) now also sends a dip (velocity -0.12), which is overwritten by the nudge in the same flush: the
+client processes both packets in the same frame, so no tick sees the dip, but an AutoFish reading the `S12` packet
+directly sees it. Staff can test which signal a client reacts to with `/ac probe <player> autofish <variant>`:
 
-| Variant | Sender | Synlig | Tæller i AutoFishB |
+| Variant | Sends | Visible | Counts in AutoFishB |
 |---|---|---|---|
-| `silent` | splash vol. 0 + dyk på 0,06 holdt i ét tick + 1/8000-ryk (før 2026-11-24 aften: dyk -0,12 rettet i samme flush) | nej | ja |
-| `move` | krogen 1/32 blok ned og op igen i samme flush (`S15`) | nej | ja |
-| `dip` | krogens fart -0,12 (bliver stående) | ja | nej, kun svar |
-| `splash` | splash med volumen 0,25 | ja (lyd) | nej, kun svar |
-| `particles` | bobler og kølvand (6 + 6) | ja | nej, kun svar |
-| `real` | splash + partikler + dyk | ja | nej, kun svar |
-| `pulse [størrelse]` | krogens fart -størrelse i ét server-tick, så 1/8000-rykket | næsten ikke (afhænger af størrelsen) | nej, kun svar |
+| `silent` | splash vol. 0 + dip of 0.06 held for one tick + 1/8000 nudge (before the evening of 2026-11-24: dip -0.12 corrected in the same flush) | no | yes |
+| `move` | the hook 1/32 block down and back up in the same flush (`S15`) | no | yes |
+| `dip` | the hook's velocity -0.12 (stays) | yes | no, answer only |
+| `splash` | splash at volume 0.25 | yes (sound) | no, answer only |
+| `particles` | bubbles and wake (6 + 6) | yes | no, answer only |
+| `real` | splash + particles + dip | yes | no, answer only |
+| `pulse [size]` | the hook's velocity -size for one server tick, then the 1/8000 nudge | barely (depends on the size) | no, answer only |
 
-**Trace.** Traces fra 2026-11-24 indeholder record 60 (`serverFishSignal`): alle lyde og partikler inden for 3 blokke af
-egen krog, krogens `S12` og hvert lokkemad. Med krogens bevægelser (entity-moves) og `C08` viser en trace, hvilken pakke
-der kom lige før en AutoFish hev ind.
+**Trace.** Traces from 2026-11-24 contain record 60 (`serverFishSignal`): all sounds and particles within 3 blocks of
+the own hook, the hook's `S12` and every bait. With the hook's movements (entity moves) and `C08`, a trace shows which
+packet came right before an AutoFish reeled in.
 
-**Målt 2026-11-24 med Vape V4 AutoFish** (`/ac probe`, live): `silent` TAGET (0 ticks), `dip` TAGET (0 ticks), `real`
-TAGET (0 ticks), `move` og `particles` IKKE taget. Det første lokkemad (kun lyd med volumen 0 + 1/8000-ryk) blev ikke
-taget. Vape V4 reagerer altså på selve `S12`-dykket på krogen, ikke på lyd, partikler eller krogens position. Det dyk,
-der rettes i samme flush (`silent`), ses ikke af et menneske, men Vape læser pakken og bider. Det automatiske lokkemad
-er `silent`, så AutoFishB fanger Vape V4.
+**Measured 2026-11-24 with Vape V4 AutoFish** (`/ac probe`, live): `silent` TAKEN (0 ticks), `dip` TAKEN (0 ticks),
+`real` TAKEN (0 ticks), `move` and `particles` NOT taken. The first bait (only sound at volume 0 + 1/8000 nudge) was not
+taken. So Vape V4 reacts to the `S12` dip of the hook itself, not to sound, particles or the hook's position. The dip
+corrected in the same flush (`silent`) is not seen by a human, but Vape reads the packet and bites. The automatic bait is
+`silent`, so AutoFishB catches Vape V4.
 
-**Niveau-test (standard).** `/ac probe <spiller> autofish` (eller `... autofish levels`) prøver varianterne i rækkefølgen
-`silent`, `move`, `pulse 0,08`, `pulse 0,06 i 2 ticks`, `pulse 0,10`, `splash`, `particles`, `dip`, `real` (fra 2026-11-24
-aften; før kun seks niveauer uden pulse) med 2 s pause og stopper ved den første, der bliver taget.
-Svaret er "fanget på niveau N (variant, synligt/usynligt)", altså det svageste signal klientens AutoFish bider på. Et
-ugyldigt lokkemad (ægte bid, slot-skift) prøves igen op til 2 gange. En legit spiller kommer igennem alle seks niveauer;
-de fire sidste kan ses eller høres. Kun de usynlige niveauer (`silent`, `move`) tæller i AutoFishB. `/ac probe <spiller>
-autofish silent` sender kun det usynlige lokkemad.
+**Level test (default).** `/ac probe <player> autofish` (or `... autofish levels`) tries the variants in the order
+`silent`, `move`, `pulse 0.08`, `pulse 0.06 for 2 ticks`, `pulse 0.10`, `splash`, `particles`, `dip`, `real` (from the
+evening of 2026-11-24; before, only six levels without pulse) with a 2 s pause and stops at the first one taken. The
+answer is "caught at level N (variant, visible/invisible)", i.e. the weakest signal the client's AutoFish bites on. A
+void bait (real bite, slot switch) is retried up to 2 times. A legit player gets through all levels; the last four can
+be seen or heard. Only the invisible levels (`silent`, `move`) count in AutoFishB. `/ac probe <player> autofish silent`
+sends only the invisible bait.
 
-**Silent er et kapløb (målt 2026-11-24).** Med Vape V4 blev `silent` taget i nogle forsøg og ikke i andre: i én
-niveau-test gik den igennem `silent` og blev først fanget på `dip`, i den næste blev den fanget på `silent`, og AutoFishB
-viste "1 of 7 baits taken". Dyk og ryk sendes i samme flush, men klientens netty-tråd lægger pakkerne i kø én ad gangen;
-tømmer render-tråden køen mellem de to, kører et tick med dykket. Vape tjekker altså krogens fart pr. tick (ikke pakken),
-og `silent` bliver kun set, når kapløbet falder ud til dykket.
+**Silent is a race (measured 2026-11-24).** With Vape V4, `silent` was taken in some attempts and not in others: in one
+level test it got through `silent` and was only caught at `dip`, in the next it was caught at `silent`, and AutoFishB
+showed "1 of 7 baits taken". Dip and nudge are sent in the same flush, but the client's netty thread queues the packets
+one at a time; if the render thread empties the queue between the two, a tick runs with the dip. So Vape checks the
+hook's velocity per tick (not the packet), and `silent` is only seen when the race goes to the dip.
 
-**Pulse (fra 2026-11-24).** `/ac probe <spiller> autofish pulse 0,03` sætter krogens lodrette fart til -0,03, og ét
-server-tick senere 1/8000-rykket: omtrent ét klient-tick ser dykket, uden kapløb. `... autofish pulse` uden størrelse
-prøver 0,01, 0,02, 0,04, 0,05, 0,06, 0,08 og 0,12 (mindst først) og stopper ved den første, der bliver taget. Den mindste størrelse,
-Vape bider på, afgør, om et ét-ticks dyk kan lægges i det automatiske lokkemad uden at kunne ses. Pulse tæller ikke i
-AutoFishB.
+**Pulse (from 2026-11-24).** `/ac probe <player> autofish pulse 0.03` sets the hook's vertical velocity to -0.03, and
+one server tick later the 1/8000 nudge: about one client tick sees the dip, without a race. `... autofish pulse` without
+a size tries 0.01, 0.02, 0.04, 0.05, 0.06, 0.08 and 0.12 (smallest first) and stops at the first one taken. The smallest
+size Vape bites on decides whether a one-tick dip can go into the automatic bait without being visible. Pulse does not
+count in AutoFishB.
 
-**Andre klienter.** LiquidBounce legacy og FDPClient (læst i kilden 2026-11-24) hever ind, når krogens fart vandret er
-præcis 0 og lodret ikke 0, tjekket hvert tick (`UpdateEvent`). Både `silent` og `pulse` slutter med 1/8000-rykket
-(`S12` med x = z = 0), som opfylder det i alle følgende ticks. Et kommende `silent` med pulse beholder rykket, så de
-åbne klienter fortsat bider.
+**Other clients.** LiquidBounce legacy and FDPClient (read in the source 2026-11-24) reel in when the hook's horizontal
+velocity is exactly 0 and the vertical not 0, checked every tick (`UpdateEvent`). Both `silent` and `pulse` end with the
+1/8000 nudge (`S12` with x = z = 0), which satisfies that in all following ticks. A future `silent` with pulse keeps the
+nudge, so the open clients keep biting.
 
-**Vapes grænse og det nye `silent` (målt 2026-11-24).** Med Vape V4 og `pulse`: 0,04 og 0,045 IKKE taget; 0,05 og 0,08
-TAGET (0,08 to gange, 0 ticks). Vape hiver altså ind, når krogens lodrette fart i et tick er under ca. -0,05. Et dyk på
-0,05 i ét tick var "næsten umuligt at spotte" (the owner, live). `silent` sender derfor nu splash med volumen 0 og et dyk på
-0,06 (lidt over grænsen), holdt i ét server-tick, og så 1/8000-rykket. Uden kapløb ser hvert klient-tick dykket, så Vape
-bliver fanget hver gang; dykkets `S12` og rykket har begge x = z = 0, så LiquidBounce legacy og FDPClient bider stadig.
+**Vape's limit and the new `silent` (measured 2026-11-24).** With Vape V4 and `pulse`: 0.04 and 0.045 NOT taken; 0.05 and
+0.08 TAKEN (0.08 twice, 0 ticks). So Vape reels in when the hook's vertical velocity in a tick is below about -0.05. A dip
+of 0.05 for one tick was "almost impossible to spot" (the owner, live). `silent` therefore now sends a splash at volume 0
+and a dip of 0.06 (a bit above the limit), held for one server tick, and then the 1/8000 nudge. Without a race every
+client tick sees the dip, so Vape is caught every time; the dip's `S12` and the nudge both have x = z = 0, so
+LiquidBounce legacy and FDPClient still bite.
 
-**Pulse over flere ticks (fra 2026-11-24).** `/ac probe <spiller> autofish pulse 0,08 2` holder dykket i 2 server-ticks
-(1-5): dykket sendes igen hvert tick, så kommer 1/8000-rykket. Bruges til at finde, hvor stort og langt et dyk kan være,
-før en spiller kan se det, så det automatiske lokkemad kan gå op i styrke inden for den grænse og fange klienter med en
-højere grænse end Vape.
+**Pulse over several ticks (from 2026-11-24).** `/ac probe <player> autofish pulse 0.08 2` holds the dip for 2 server
+ticks (1-5): the dip is sent again every tick, then the 1/8000 nudge comes. Used to find how big and long a dip can be
+before a player can see it, so the automatic bait can go up in strength within that limit and catch clients with a
+higher limit than Vape.
 
-**Staff-test uden værdier (fra 2026-11-24).** Én kommando dækker det hele:
-- `/ac probe <spiller> autofish` (niveau-test): ni niveauer fra usynligt (`silent`, `move`), over stærkere ét- og
-  to-ticks dyk, til et helt ægte bid. Svaret er det første niveau, klientens AutoFish bider på.
-Synlighedstesten (`... autofish synlig`) blev fjernet igen samme dag: the owner kunne ikke se nogen af dens dyk (op til 0,08
-i 3 ticks).
+**Staff test without values (from 2026-11-24).** One command covers it all:
+- `/ac probe <player> autofish` (level test): nine levels from invisible (`silent`, `move`), via stronger one- and
+  two-tick dips, to a fully real bite. The answer is the first level the client's AutoFish bites on.
+The visibility test (`... autofish synlig`) was removed again the same day: the owner could not see any of its dips (up to
+0.08 for 3 ticks).

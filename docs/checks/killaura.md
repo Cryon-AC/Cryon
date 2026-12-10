@@ -244,41 +244,41 @@ AimAssist traces (other clients, Simple/Center modes, moving targets) are needed
 
 ## KillAuraH: Movement fix (2026-11-22)
 
-En silent aura sender rotationer, kameraet ikke har. For at spilleren stadig går derhen, hvor kameraet peger,
-drejer "Movement fix" (MoveFix, LiquidBounce/Vape m.fl.) WASD-inputtet med forskellen og tager den nærmeste af de 8
-taste-retninger. Serveren ser tasterne (PredictionA beviser dem relativt til den sendte yaw), og i hvert tick er
-gangens verdensretning (`yaw + tastevinkel`) inden for 22,5° af én retning I, kameraets, som en mus kun drejer
-gradvist.
+A silent aura sends rotations the camera does not have. So that the player still walks where the camera points,
+"Movement fix" (MoveFix, LiquidBounce/Vape and others) rotates the WASD input by the difference and takes the closest of the 8
+key directions. The server sees the keys (PredictionA proves them relative to the sent yaw), and in every tick the
+world direction of the walk (`yaw + key angle`) is within 22.5° of one direction I, the camera's, which a mouse only turns
+gradually.
 
 `MoveFixTracker`:
-- Taster bruges kun fra strenge ticks, der landede præcist uden blok-kontakt, uden uafgjort og uden væske eller
-  stige (`MovementPredictor.certainKeys`).
-- Mellem to tasteskift indsnævrer hvert tick intervallet af mulige I (`verdensretning ±22,5°`, udvidet 1° pr. tick
-  for kameraet).
-- Et tasteskift **passer**, når et I i intervallet ligger inden for 22,5° af de nye tasters retning og mindst
-  26,5° (22,5 + 4) fra de gamle tasters retning efter dette ticks yaw. Det betyder, at yaw'en har drejet de gamle
-  taster ud af deres sektor.
-- En spiller, der skifter taster med stille yaw, står præcis på kanten og passer derfor ikke. Det gør et
-  strafe-skift (A↔D) heller ikke, og det samme gælder taster, der holdes, mens yaw'en drejer mere end 45°.
-- 9 passende ud af de seneste 16 tasteskift giver en fejl (12 indtil 2026-12-04). Hver fejl lægger 1 til, og hvert skift, der ikke
-  passer, trækker 0,1 fra. Det bekræftes ved 2,5, dvs. efter tre fejl. Kun alerts (ban-vl 0).
+- Keys are only used from strict ticks that landed exactly without block contact, without a tie and without liquid or
+  ladder (`MovementPredictor.certainKeys`).
+- Between two key changes every tick narrows the interval of possible I (`world direction ±22.5°`, widened 1° per tick
+  for the camera).
+- A key change **fits** when an I in the interval lies within 22.5° of the new keys' direction and at least
+  26.5° (22.5 + 4) from the old keys' direction after this tick's yaw. This means the yaw has turned the old
+  keys out of their sector.
+- A player who changes keys with a still yaw stands exactly on the edge and therefore does not fit. Neither does a
+  strafe change (A↔D), and the same goes for keys held while the yaw turns more than 45°.
+- 9 fitting out of the last 16 key changes give a failure (12 until 2026-12-04). Each failure adds 1, and each change that does not
+  fit subtracts 0.1. It is confirmed at 2.5, i.e. after three failures. Alerts only (ban-vl 0).
 
-**Målt:**
-- Simulator (`MovementPredictorTest.moveFixIsSeen`): aura-yaw med sweeps og snaps, MoveFix-taster, spillerens egne
-  tasteskift hvert ~8. tick. Resultat: 83 fejl over 10 seeds, op til 14 af 16 passende.
-- Legit-klient i simulatoren (40 seeds, yaw-random-walk 15°/tick, tilfældige taster): højst 5 af 16 og 0 fejl.
-- Traces: kun ticks med blokke giver sikre taster, så tallene er små. 56 legit-traces gav 55 tasteskift, hvoraf 5
-  passede, og højst 2 af 16. Alle 255 traces giver 0 fejl, og ingen trace er over 6 af 16.
+**Measured:**
+- Simulator (`MovementPredictorTest.moveFixIsSeen`): aura yaw with sweeps and snaps, MoveFix keys, the player's own
+  key changes every ~8 ticks. Result: 83 failures over 10 seeds, up to 14 of 16 fitting.
+- Legit client in the simulator (40 seeds, yaw random walk 15°/tick, random keys): at most 5 of 16 and 0 failures.
+- Traces: only ticks with blocks give certain keys, so the numbers are small. 56 legit traces gave 55 key changes, of which 5
+  fit, and at most 2 of 16. All 255 traces give 0 failures, and no trace is above 6 of 16.
 
-**Kendte begrænsninger og falske-positiv-risici:**
-- Ingen MoveFix-trace endnu. Ønsket: Vape/LiquidBounce/Raven KillAura med "Movement fix"/"Move fix" slået til og
-  WASD-strafing i en kamp (helst over 2 minutter med blokke i tracen), plus en legit PvP-trace med blokke.
-- En legit spiller, der systematisk skifter taster præcis imod sine egne hurtige drej, ville passe. Det ses ikke i
-  data, men er grunden til de 9 af 16.
+**Known limitations and false positive risks:**
+- No MoveFix trace yet. Wanted: Vape/LiquidBounce/Raven KillAura with "Movement fix"/"Move fix" enabled and
+  WASD strafing in a fight (preferably over 2 minutes with blocks in the trace), plus a legit PvP trace with blocks.
+- A legit player who systematically changes keys exactly against their own fast turns would fit. This is not seen in
+  data, but is the reason for the 9 of 16.
 
-**Strammet 2026-12-04 (12 -> 9 af 16).** Legit maks er 4/16 i simulatoren (40 seeds) og 6/16 på alle traces, så 9
-ligger 3 over. Simulator MoveFix: 83 -> 594 fejl over 10 seeds. 0 nye flag på nogen trace.
-- En aura, der også drejer kameraet (ikke silent), har intet at skjule og fanges ikke her.
+**Tightened 2026-12-04 (12 -> 9 of 16).** Legit max is 4/16 in the simulator (40 seeds) and 6/16 on all traces, so 9
+is 3 above. Simulator MoveFix: 83 -> 594 failures over 10 seeds. 0 new flags on any trace.
+- An aura that also turns the camera (not silent) has nothing to hide and is not caught here.
 
 ## KillAuraI: triggerbot (2026-11-22)
 
@@ -509,19 +509,19 @@ borrowed guard's prefix for the attacker while the clone stands.
 from every possible eye point, for every position the client may have shown both at, and a vanilla client then picks
 the guard (strictly nearer). Rendering does not matter (the click follows the ray, not the picture).
 
-**Staff-test af KillAuraL (alene).** `/ac probe <spiller> lasthit [sekunder]` (standard 20, højst 120) viser kun
-spilleren en falsk vagt 2,8 blokke foran (tab-linje, realistisk navn, spillerens skin, jern-rustning og -sværd, 20 liv,
-går 1,5 blok frem og tilbage) og KillAuraL-klonen bag den, bygget præcis som til en rigtig vagt (falsk identitet, 19
-liv, skjult navneskilt). Slag på dem når aldrig serveren. Bagefter fem korte linjer: slag på attrappen, slag på klonen
-og hvor mange der var bevist gennem attrappen, klonens ping/skin/navneskilt og nederst en konklusion (VIRKER, DELVIST,
-IKKE FANGET eller INGEN SLAG med én linjes grund). Virker også med KillAuraL slået fra og giver ingen violations.
+**Staff test of KillAuraL (alone).** `/ac probe <player> lasthit [seconds]` (default 20, at most 120) shows only
+the player a fake guard 2.8 blocks ahead (tab line, realistic name, the player's skin, iron armour and sword, 20 health,
+walks 1.5 blocks back and forth) and the KillAuraL clone behind it, built exactly as for a real guard (fake identity, 19
+health, hidden name tag). Hits on them never reach the server. Afterwards five short lines: hits on the dummy, hits on the clone
+and how many were proven through the dummy, the clone's ping/skin/name tag and at the bottom a conclusion (WORKS, PARTIAL,
+NOT CAUGHT or NO HITS with a one-line reason). Also works with KillAuraL disabled and gives no violations.
 
-**Beskeder til staff i en rigtig kamp** (`guard-clone.staff-messages`, standard til; staff med `anticheat.alerts` og
-konsollen): når en klon vises (vagt, angriber, klonens navn og liv), ved første slag på klonen (gennem vagten eller ikke
-bevist skjult) og når en vagt dør: én konklusion pr. angriber i kampen (kloner vist, slag, bevist skjulte og en dom:
-KILLAURA BEKRÆFTET når KillAuraL flaggede, mistænkelig ved skjulte slag uden flag, ingen snyd set, eller ikke testet
-med grunden: KillAuraL slået fra, angriberen er selv vagt, alle pladser optaget). En kamp glemmes 2 min efter den sidste
-klon, hvis vagten ikke døde. Koster kun et opslag pr. død og to tal pr. klon-slag.
+**Messages to staff in a real fight** (`guard-clone.staff-messages`, on by default; staff with `anticheat.alerts` and
+the console): when a clone is shown (guard, attacker, the clone's name and health), at the first hit on the clone (through the guard or not
+proven hidden) and when a guard dies: one conclusion per attacker in the fight (clones shown, hits, proven hidden and a verdict:
+KILLAURA CONFIRMED when KillAuraL flagged, suspicious on hidden hits without a flag, no cheat seen, or not tested
+with the reason: KillAuraL disabled, the attacker is a guard itself, all slots taken). A fight is forgotten 2 min after the last
+clone if the guard did not die. Costs only one lookup per death and two numbers per clone hit.
 
 **Measured:** unit tests only (`GuardCloneChecksTest`): a hit on the hidden clone fails and the second confirms, a
 clone beside the guard passes, the clone follows a sideways step and stays proven at an angle, late hits after the
@@ -640,8 +640,8 @@ occlusion checks. GrimAC (GPLv3): packet-order checks (`PacketOrder`, `Post`; th
 tick) and the aim processor's sensitivity estimate from the greatest common divisor of rotation changes, which KillAuraD
 replaces with a fit of the vanilla step formula over calm pitch changes only.
 
-**Staff-test af KillAuraK.** `/ac probe <spiller> killaura` viser lokkemaddet (falsk spiller bag ryggen i 3 ticks) med
-det samme, også uden for kamp og med KillAuraK slået fra. Resultatet kommer efter 2 s: RAMT bagfra/med snap (med
-vinkler), RAMT men ikke dømt, eller IKKE ramt. Højst én pr. spiller hvert 15. sekund. Uden for kamp er lokkemaddet ofte
-det eneste mål i nærheden, så en aura rammer det endnu sikrere. `/ac probe <spiller> velocity` sender ét velocity-probe
-(lille synligt hop, kræver VelocityA) og melder, om klienten tog hoppet.
+**Staff test of KillAuraK.** `/ac probe <player> killaura` shows the bait (a fake player behind the back for 3 ticks)
+at once, also outside combat and with KillAuraK disabled. The result comes after 2 s: HIT from behind/with a snap (with
+angles), HIT but not judged, or NOT hit. At most one per player every 15 seconds. Outside combat the bait is often
+the only target nearby, so an aura hits it even more surely. `/ac probe <player> velocity` sends one velocity probe
+(small visible jump, needs VelocityA) and reports whether the client took the jump.

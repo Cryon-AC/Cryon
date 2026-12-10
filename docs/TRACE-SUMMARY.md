@@ -1,32 +1,33 @@
-# Trace-summary (læs traces billigt)
+# Trace summary (read traces cheaply)
 
-Fix-threads læser **altid summaryen først** og åbner kun den fulde trace (dumps, egne tests, rå records), hvis
-summaryen ikke svarer på spørgsmålet. En summary er typisk 15-25 KB og laves på under et sekund; at afspille og
-analysere hele traces fra bunden i hver thread koster langt mere.
+Fix threads **always read the summary first** and only open the full trace (dumps, own tests, raw records) if the
+summary does not answer the question. A summary is typically 15-25 KB and is made in under a second; replaying and
+analysing whole traces from scratch in every thread costs far more.
 
-## Kør
+## Run
 ```
-./gradlew :replay:traceSummary -Dsummary=<fil.actrace eller mappe> [-Dsummary.check=ReachA,Timer] \
-    [-Dsummary.window=10] [-Dsummary.windows=6] [-Dsummary.out=<fil eller mappe>]
+./gradlew :replay:traceSummary -Dsummary=<file.actrace or folder> [-Dsummary.check=ReachA,Timer] \
+    [-Dsummary.window=10] [-Dsummary.windows=6] [-Dsummary.out=<file or folder>]
 ```
-- Uden `summary.out` skrives `<trace>.actrace.summary.txt` ved siden af tracen. En mappe (fx en udpakket
-  `/ac test zip` eller `replays/`) giver én summary pr. `.actrace`.
-- `summary.check`: kun flag fra checks, hvis ID starter med en af værdierne (`Reach` = ReachA+ReachB). Uden filter
-  vises alle.
-- Brug absolutte stier (Gradle kører i `replay/`).
+- Without `summary.out`, `<trace>.actrace.summary.txt` is written next to the trace. A folder (e.g. an unpacked
+  `/ac test zip` or `replays/`) gives one summary per `.actrace`.
+- `summary.check`: only flags from checks whose ID starts with one of the values (`Reach` = ReachA+ReachB). Without a
+  filter all are shown.
+- Use absolute paths (Gradle runs in `replay/`).
 
-## Indhold
-1. Header: spiller, kommentar, varighed, ticks, angreb, transactions ud/ind, om tracen har blokke, median-RTT.
-2. `stats:` corpus-linjen for tracen (samme afspilning som `CorpusTest`, standardindstillinger), kun checks med
-   noget at sige (`ID fejl/violations (detaljer)`), plus cheat-rating.
-3. `flags:` antal flag pr. check (og bekræftede). PredictionA springes over uden blokke.
-4. `## flags`: op til 40 flag med tick, sekunder, buffer, magnitude, ping og checkets egen detalje.
-5. `## ticks around flags`: kun tickene ±`window` om hvert flag (overlappende vinduer slås sammen, højst
-   `windows`). Én linje pr. Flying: tick, ms siden sidste, `P`/`L` (position/look sendt), position, delta, yaw/pitch,
-   `G` (onGround) og pakkerne siden sidste tick (`A<id>` slag, `S` swing, `tx>4` 4 transactions ud, `vel(...)` egen
-   velocity, `TP(...)` server-teleport, `ea3` sprint start, ...). `FLAG <ID>` står på det tick, checket flaggede.
+## Contents
+1. Header: player, comment, duration, ticks, attacks, transactions out/in, whether the trace has blocks, median RTT.
+2. `stats:` the corpus line for the trace (same replay as `CorpusTest`, default settings), only checks with something
+   to say (`ID failures/violations (details)`), plus the cheat rating.
+3. `flags:` number of flags per check (and confirmed). PredictionA is skipped without blocks.
+4. `## flags`: up to 40 flags with tick, seconds, buffer, magnitude, ping and the check's own detail.
+5. `## ticks around flags`: only the ticks ±`window` around each flag (overlapping windows are merged, at most
+   `windows`). One line per Flying: tick, ms since the last, `P`/`L` (position/look sent), position, delta, yaw/pitch,
+   `G` (onGround) and the packets since the last tick (`A<id>` hit, `S` swing, `tx>4` 4 transactions out, `vel(...)`
+   own velocity, `TP(...)` server teleport, `ea3` sprint start, ...). `FLAG <ID>` stands on the tick the check flagged.
 
-## Grænser
-- Afspilningen er corpus-afspilningen: checks, der kræver serverens verden (InteractA, SpeedB), dømmes ikke. WallA, WallC
-  og hit-validerings væg-regel dømmes kun på traces med blokke (`walls (blocks recorded): ...` i stats-linjen).
-- Der er ingen klientversion/brand i traces; den står i filnavnet/kommentaren.
+## Limits
+- The replay is the corpus replay: checks that need the server's world (InteractA, SpeedB) are not judged. WallA, WallC
+  and hit validation's wall rule are only judged on traces with blocks (`walls (blocks recorded): ...` in the stats
+  line).
+- There is no client version/brand in traces; it is in the file name/comment.

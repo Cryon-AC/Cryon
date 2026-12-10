@@ -1,90 +1,90 @@
 # Performance
 
-## Live på serveren: `/ac perf`
-- `/ac perf`: anticheatets eget forbrug siden sidste nulstilling: pakker ind og ud på netværkstrådene (antal/s,
-  gennemsnit i µs, maks, andel af én CPU-kerne) og main-thread-arbejdet pr. server-tick (gennemsnit i ms, andel af
-  50 ms-tickket, maks, og KB det allokerer pr. tick). Altid slået til: ét `System.nanoTime`-par pr. pakke og pr. tick
-  i stribede tællere (`LongAdder`), ingen allokering, ingen lås. Main-tickets allokering måles med trådens
-  allokeringstæller (to opslag pr. server-tick, ikke pr. pakke). Sidste linje viser heap og hvor mange GC'er (og ms)
-  hele JVM'en har kørt i perioden.
-- `/ac perf reset`: starter et nyt målevindue.
-- `/ac perf detail [sekunder]` (standard 30, 5-300): tager tid på hvert check (tick- og slag-listeners på
-  netværkstrådene, drains på main thread) i den periode og viser de 15 dyreste med ms, andel, antal kald og µs pr.
-  kald. Kun slået til i perioden; ellers koster det én volatile læsning pr. tick.
+## Live on the server: `/ac perf`
+- `/ac perf`: the anticheat's own usage since the last reset: packets in and out on the network threads (count/s,
+  average in µs, max, share of one CPU core) and the main-thread work per server tick (average in ms, share of the
+  50 ms tick, max, and KB it allocates per tick). Always on: one `System.nanoTime` pair per packet and per tick in
+  striped counters (`LongAdder`), no allocation, no lock. The main tick's allocation is measured with the thread's
+  allocation counter (two lookups per server tick, not per packet). The last line shows the heap and how many GCs (and
+  ms) the whole JVM has run in the period.
+- `/ac perf reset`: starts a new measuring window.
+- `/ac perf detail [seconds]` (default 30, 5-300): times every check (tick and hit listeners on the network threads,
+  drains on the main thread) in that period and shows the 15 most expensive with ms, share, number of calls and µs per
+  call. Only on during the period; otherwise it costs one volatile read per tick.
 
-## CI-vagt: `PerfGuardTest`
-Kører ved hvert build (`./gradlew build`) og afspiller hele corpus med checksene og PredictionA. Buildet fejler, hvis
-en omkostning pr. klient-tick stiger mere end tolerancen over `replay/src/test/resources/perf-baseline.properties`:
+## CI guard: `PerfGuardTest`
+Runs on every build (`./gradlew build`) and replays the whole corpus with the checks and PredictionA. The build fails
+if a cost per client tick rises more than the tolerance above `replay/src/test/resources/perf-baseline.properties`:
 
-| Nøgle | Hvad | Tolerance |
+| Key | What | Tolerance |
 |---|---|---|
-| `alloc.checks` | bytes checksene allokerer pr. tick | 25 % + 16 B |
-| `alloc.prediction` | bytes PredictionA allokerer pr. tick | 25 % + 16 B |
-| `sims.prediction` | fysik-simuleringer pr. tick (eksakt tal) | 15 % |
-| `cpu.ratio` | CPU for checks + PredictionA divideret med CPU for kun at læse tracen | kun rapporteret: svingede 15-40 mellem to CI-kørsler af samme kode |
+| `alloc.checks` | bytes the checks allocate per tick | 25 % + 16 B |
+| `alloc.prediction` | bytes PredictionA allocates per tick | 25 % + 16 B |
+| `sims.prediction` | physics simulations per tick (exact number) | 15 % |
+| `cpu.ratio` | CPU for checks + PredictionA divided by CPU for only reading the trace | only reported: swung 15-40 between two CI runs of the same code |
 
-Baseline gemmes pr. Java-version (`17.*` er CI's JDK 17, `21.*` lokalt JDK 21): JIT'en allokerer forskelligt (CI: 806
-B/tick, JDK 21: 447), og CPU-forholdet afhænger af maskinen. Allokering og simuleringer var ens til sidste byte mellem CI-kørsler. En version uden baseline bliver kun rapporteret.
-Et fald er altid i orden. Efter en bevidst ændring: `PERF_GUARD_UPDATE=1 ./gradlew :replay:test --tests
-'*PerfGuardTest*' --rerun` skriver en ny baseline for den kørende JDK, som committes med ændringen. Tallene står i
-`replay/build/perf-guard.txt` og i CI-loggen. Målt 2026-11-22 (JDK 21): checks 447 B/tick, PredictionA 8 B/tick og
-38 simuleringer pr. tick. `TraceWorld` bruger nu et primitivt hash-map, så testverdenen ikke allokerer ved opslag.
+The baseline is stored per Java version (`17.*` is CI's JDK 17, `21.*` local JDK 21): the JIT allocates differently
+(CI: 806 B/tick, JDK 21: 447), and the CPU ratio depends on the machine. Allocation and simulations were identical to
+the last byte between CI runs. A version without a baseline is only reported. A drop is always fine. After a deliberate
+change: `PERF_GUARD_UPDATE=1 ./gradlew :replay:test --tests '*PerfGuardTest*' --rerun` writes a new baseline for the
+running JDK, which is committed with the change. The numbers are in `replay/build/perf-guard.txt` and in the CI log.
+Measured 2026-11-22 (JDK 21): checks 447 B/tick, PredictionA 8 B/tick and 38 simulations per tick. `TraceWorld` now uses
+a primitive hash map, so the test world does not allocate on lookups.
 
-## Corpus-bench (opt-in)
+## Corpus bench (opt-in)
 
-Målt med `CorpusBench` (opt-in test): hele corpus afspilles gennem alle checks, som pluginet kobler dem.
+Measured with `CorpusBench` (opt-in test): the whole corpus is replayed through all checks, as the plugin wires them.
 
 ```
 CORPUS_BENCH=1 ./gradlew :replay:test --tests '*CorpusBench*'
 ```
 
-Skriver i `replay/build/`:
-- `corpus-bench.txt`: CPU-tid og heap-allokering pr. klient-tick (læser alene, kontekst uden checks, alle checks),
-  plus `checks alone, legit`: kun legit-traces, altså hvad en server med ærlige spillere betaler.
-- `corpus-memory.txt`: heap pr. forbindelse (kontekst + alle checks) efter den tungeste trace.
-- `corpus-fingerprint.txt`: hver violation i hver trace, i rækkefølge. En ren performance-ændring skal give en
-  byte-identisk fil før og efter (`cmp`).
+Writes in `replay/build/`:
+- `corpus-bench.txt`: CPU time and heap allocation per client tick (reader alone, context without checks, all checks),
+  plus `checks alone, legit`: only legit traces, i.e. what a server with honest players pays.
+- `corpus-memory.txt`: heap per connection (context + all checks) after the heaviest trace.
+- `corpus-fingerprint.txt`: every violation in every trace, in order. A pure performance change must give a
+  byte-identical file before and after (`cmp`).
 
-`CORPUS_BENCH_ROUNDS=<n>` styrer antal målerunder (standard 5). `CORPUS_BENCH_HISTO=<fil>` gemmer et heap-histogram
-(`jcmd GC.class_histogram`) fra hukommelsesmålingen. Profilering: tilføj
-`-XX:StartFlightRecording=filename=rec.jfr,settings=profile` til `JAVA_TOOL_OPTIONS` og læs med `jfr print`.
+`CORPUS_BENCH_ROUNDS=<n>` sets the number of measuring rounds (default 5). `CORPUS_BENCH_HISTO=<file>` stores a heap
+histogram (`jcmd GC.class_histogram`) from the memory measurement. Profiling: add
+`-XX:StartFlightRecording=filename=rec.jfr,settings=profile` to `JAVA_TOOL_OPTIONS` and read with `jfr print`.
 
-## Målinger (101 traces, 178.405 ticks, JDK 21)
+## Measurements (101 traces, 178,405 ticks, JDK 21)
 
-| | CPU pr. tick | Allokering pr. tick | Heap pr. forbindelse |
+| | CPU per tick | Allocation per tick | Heap per connection |
 |---|---|---|---|
-| Før (main @ cece596) | 4,0 µs | 722 B | 106 KB |
-| Efter PR 1 | 3,3 µs | 443 B | 97 KB |
+| Before (main @ cece596) | 4.0 µs | 722 B | 106 KB |
+| After PR 1 | 3.3 µs | 443 B | 97 KB |
 
-Pr. synlig anden spiller (`TrackedPlayer`, én pr. seer og synlig spiller, altså N² på en fuld server): ca. 10 KB før,
-ca. 1 KB efter.
+Per visible other player (`TrackedPlayer`, one per viewer and visible player, i.e. N² on a full server): about 10 KB
+before, about 1 KB after.
 
-## Gennemgang 2026-12-04 (119 traces, 196.954 ticks, JDK 21)
+## Review 2026-12-04 (119 traces, 196,954 ticks, JDK 21)
 
-Profileret med JFR over hele corpus; kun ændringer uden adfærdsændring (`corpus-fingerprint.txt` byte-identisk før
-og efter, alle tests grønne).
+Profiled with JFR over the whole corpus; only changes without behaviour change (`corpus-fingerprint.txt` byte-identical
+before and after, all tests green).
 
-| Checks alene, pr. klient-tick | CPU | Allokering |
+| Checks alone, per client tick | CPU | Allocation |
 |---|---|---|
-| Hele corpus, før (main @ 87416c5) | 2,39 µs | 495 B |
-| Hele corpus, efter | 1,93 µs | 208 B |
-| Kun legit-traces, før | 1,92 µs | 240 B |
-| Kun legit-traces, efter | 1,63 µs | 84 B |
+| Whole corpus, before (main @ 87416c5) | 2.39 µs | 495 B |
+| Whole corpus, after | 1.93 µs | 208 B |
+| Legit traces only, before | 1.92 µs | 240 B |
+| Legit traces only, after | 1.63 µs | 84 B |
 
-`PerfGuardTest`: `alloc.checks` 495 → 200 B/tick på JDK 21 og 806 → 339 B/tick på CI's JDK 17;
-`alloc.prediction` 11,8 → 3,4 (JDK 21) og 10,9 → 8,9 (JDK 17). Begge baselines er sænket, så gevinsten holdes. Heap pr.
-forbindelse uændret (ca. 130 KB).
+`PerfGuardTest`: `alloc.checks` 495 → 200 B/tick on JDK 21 and 806 → 339 B/tick on CI's JDK 17; `alloc.prediction`
+11.8 → 3.4 (JDK 21) and 10.9 → 8.9 (JDK 17). Both baselines are lowered, so the gain is kept. Heap per connection
+unchanged (about 130 KB).
 
-Hvad der blev ændret:
-- KeepSprintA/B, VelocityA/B/C/F: detaljeteksten (`String.format`) laves først, når en dom bliver til en violation.
-  Før blev den formateret ved hvert slag og hver knockback-kandidat, også når spilleren bestod (over halvdelen af al
-  allokering).
-- SpeedA/B/C og FlyA/B: dommene fra netværkstråden til main thread genbruges (pulje, der højst vokser til det, der
-  var i kø på én gang), og boksen ligger i dommen: ingen allokering pr. tick ved normal bevægelse.
-- KeepSprint: de 8 input-retninger beregnes én gang pr. dom i stedet for i hvert af ca. 30 `miss`-kald (samme
-  udtryk, så bit-identiske tal); `axisCut` laver ingen arrays.
-- `LatencyTracker.medianRttNanos`: vinduet holdes sorteret ved hvert svar (binær søgning + flyt ≤ 64) i stedet for at
-  sortere 64 tal hver gang et check spørger efter en ny rundtur.
-- WallB (`PlayerCovers`, `EntityWallChecks`): øje- og målbokse og dækbokse genbruges; ingen lambda pr. slag.
-- KillAura `MouseStep`: genbrugt scratch-array.
-
+What was changed:
+- KeepSprintA/B, VelocityA/B/C/F: the detail text (`String.format`) is only made when a verdict becomes a violation.
+  Before, it was formatted at every hit and every knockback candidate, also when the player passed (over half of all
+  allocation).
+- SpeedA/B/C and FlyA/B: the verdicts from the network thread to the main thread are reused (a pool that grows at most
+  to what was queued at once), and the box sits in the verdict: no allocation per tick during normal movement.
+- KeepSprint: the 8 input directions are computed once per verdict instead of in each of about 30 `miss` calls (same
+  expression, so bit-identical numbers); `axisCut` makes no arrays.
+- `LatencyTracker.medianRttNanos`: the window is kept sorted on every answer (binary search + move ≤ 64) instead of
+  sorting 64 numbers every time a check asks for a new round trip.
+- WallB (`PlayerCovers`, `EntityWallChecks`): eye and target boxes and cover boxes are reused; no lambda per hit.
+- KillAura `MouseStep`: reused scratch array.

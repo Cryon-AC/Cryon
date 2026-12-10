@@ -1,57 +1,57 @@
 # Refill / InventoryFill
 
-Refill-moduler flytter potions eller suppe fra inventory til hotbaren (shift-klik eller hotbar-swap, `C0E` i vindue 0),
-enten uden at åbne inventory eller lynhurtigt efter det åbnede.
+Refill modules move potions or soup from the inventory to the hotbar (shift click or hotbar swap, `C0E` in window 0),
+either without opening the inventory or lightning fast after it opened.
 
-## RefillA: klik i inventory uden at åbne det
+## RefillA: click in the inventory without opening it
 
-**Regel.** `Minecraft.runTick` sender `C16 OPEN_INVENTORY_ACHIEVEMENT` lige før `displayGuiScreen(new GuiInventory)`
-(også i creative; på hest åbnes hestens vindue via `C0B` i stedet, som er et andet vindue-id). Et klik (`C0E`) i vindue 0
-uden `C16` siden inventory sidst blev lukket (`C0D`, serverens `S2E`, et andet vindue åbnet med `S2D`) kan derfor ikke
-komme fra en 1.8.9-klient.
+**Rule.** `Minecraft.runTick` sends `C16 OPEN_INVENTORY_ACHIEVEMENT` right before `displayGuiScreen(new GuiInventory)`
+(also in creative; on a horse the horse's window is opened through `C0B` instead, which is another window id). A click
+(`C0E`) in window 0 without a `C16` since the inventory was last closed (`C0D`, the server's `S2E`, another window
+opened with `S2D`) can therefore not come from a 1.8.9 client.
 
-En lukning fra serveren tæller først, når klienten har svaret på transaktionen skrevet efter den: et klik, der krydser
-`S2E` på vejen, dømmes ikke.
+A close from the server only counts once the client has answered the transaction written after it: a click that crosses
+`S2E` on the way is not judged.
 
-**Buffer.** Én fejl pr. lukket periode, vægt 2. Tærskel 2,5: anden periode bekræftes.
+**Buffer.** One failure per closed period, weight 2. Threshold 2.5: the second period is confirmed.
 
-**Ikke dømt:** før den første `C16` eller lukning i sessionen (en trace eller en reload kan starte med inventory åbent),
+**Not judged:** before the first `C16` or close in the session (a trace or a reload can start with the inventory open),
 creative.
 
-## RefillB: første klik for hurtigt efter åbning
+## RefillB: first click too soon after opening
 
-**Regel.** Første klik højst 1 klient-tick og højst 110 ms efter `C16` (som ChestStealerA): skærmen åbner i C16-tick'et,
-musen starter i midten, og et menneske skal bruge 150 ms+ på at se og ramme et felt.
+**Rule.** First click at most 1 client tick and at most 110 ms after `C16` (like ChestStealerA): the screen opens in the
+C16 tick, the mouse starts in the middle, and a human needs 150 ms+ to see and hit a slot.
 
-**Buffer.** En fejl lægger 1 til, et langsommere første klik trækker 1 fra. Tærskel 2,5: tredje hurtige åbning i træk
-bekræftes. Ét klik trykket lige før skærmen kom frem lander én gang.
+**Buffer.** A failure adds 1, a slower first click subtracts 1. Threshold 2.5: the third fast opening in a row is
+confirmed. A click pressed right before the screen appeared lands once.
 
-## Navn i alerten (AutoArmor, Refill, InvManager)
+## Name in the alert (AutoArmor, Refill, InvManager)
 
-Fra 2026-11-23 sender broen det item, `C0E` bærer (i 1.8 stakken i det klikkede felt), som 1.8-item-id før klikket
-(`clientClickedItem`, trace-record 56). Alerten for RefillA og RefillB starter med modulet:
+From 2026-11-23 the bridge sends the item `C0E` carries (in 1.8 the stack in the clicked slot) as the 1.8 item id
+before the click (`clientClickedItem`, trace record 56). The alert for RefillA and RefillB starts with the module:
 
-| Klik | Navn |
+| Click | Name |
 |---|---|
-| Rustning (id 298-317) eller et rustningsfelt (5-8) | `AutoArmor` (fx `AutoArmor: shift-click on iron chestplate in slot 15`) |
-| Potion (373) eller suppe (282) | `Refill` |
-| Andet item | `InvManager` |
-| Intet item kendt (traces før 2026-11-23) | `Refill/AutoArmor` |
+| Armour (id 298-317) or an armour slot (5-8) | `AutoArmor` (e.g. `AutoArmor: shift-click on iron chestplate in slot 15`) |
+| Potion (373) or soup (282) | `Refill` |
+| Other item | `InvManager` |
+| No item known (traces before 2026-11-23) | `Refill/AutoArmor` |
 
-Dømningen er uændret; kun teksten er ny. AutoArmor-moduler (Vape, Drip, Slinky) shift-klikker rustningen fra inventory
-uden at åbne det eller lynhurtigt efter `C16`, præcis som Refill.
+The judgement is unchanged; only the text is new. AutoArmor modules (Vape, Drip, Slinky) shift-click the armour from
+the inventory without opening it or lightning fast after `C16`, exactly like Refill.
 
-## Falske positiver og traces
+## False positives and traces
 
-Ingen kendte. Kørt mod alle corpus-traces (`CorpusTest`): RefillA 0 fejl på 27 klik i vindue 0. RefillB 0 fejl på
-legit-traces; 2 fejl (ubekræftet) på 8 åbninger i alt, begge i `backtrack-peterpleb-...` (live cheater): shift-klik på
-fortløbende felter 14-16 og 17-20, første klik 51-52 ms efter `C16`, to klik i samme tick. Det ligner en Refill/InvManager
-og er netop, hvad RefillB skal fange; tredje åbning var langsom, så bufferen nåede ikke tærsklen. Corpus kræver 0
-RefillB-fejl på alle traces, der ikke er cheat.
-Unit-tests: `RefillChecksTest`. Kun alerts (ban-vl 0).
+None known. Run against all corpus traces (`CorpusTest`): RefillA 0 failures on 27 clicks in window 0. RefillB 0
+failures on legit traces; 2 failures (unconfirmed) on 8 openings in total, both in `backtrack-peterpleb-...` (live
+cheater): shift clicks on consecutive slots 14-16 and 17-20, first click 51-52 ms after `C16`, two clicks in the same
+tick. That looks like a Refill/InvManager and is exactly what RefillB should catch; the third opening was slow, so the
+buffer did not reach the threshold. The corpus demands 0 RefillB failures on all traces that are not cheats.
+Unit tests: `RefillChecksTest`. Alerts only (ban-vl 0).
 
-**Mangler:** cheat-traces med Refill/InventoryFill (Vape "Refill", Drip "AutoRefill") og en legit-trace med hurtig
-manuel refill (E + shift-klik så hurtigt som muligt).
+**Missing:** cheat traces with Refill/InventoryFill (Vape "Refill", Drip "AutoRefill") and a legit trace with fast
+manual refill (E + shift click as fast as possible).
 
-**Kendte huller.** En Refill, der sender `C16` først og venter 150 ms+, fanges kun af InventoryWalk (bevægelse og
-rotation mens inventory er åbent), ikke her.
+**Known gaps.** A Refill that sends `C16` first and waits 150 ms+ is only caught by InventoryWalk (movement and
+rotation while the inventory is open), not here.

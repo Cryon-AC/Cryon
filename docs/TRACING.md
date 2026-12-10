@@ -1,88 +1,91 @@
-# Sådan tester du et check og sender en trace
+# How to test a check and send a trace
 
-En **trace** er en optagelse af alt, hvad én spiller sender og modtager. Claude kan afspille den og se præcis, hvad
-checket ville have gjort. Du behøver ikke kunne Java eller GitHub.
+A **trace** is a recording of everything one player sends and receives. Claude can replay it and see exactly what the
+check would have done. You do not need to know Java or GitHub.
 
-## 1. Hent den nyeste plugin-fil
+## 1. Get the newest plugin file
 
-1. Gå til <https://github.com/RajoZOst/anticheat-189/actions>.
-2. Klik på det øverste byg med **grønt flueben**. Har Claude givet dig en bestemt branch, så vælg den i listen
-   "Branch" til venstre først.
-3. Rul ned til **Artifacts**. Hvert byg har sit eget nummer, fx **AntiCheat189-build42-1a2b3c4** (42 = byg-nummeret,
-   1a2b3c4 = commit). Klik på det, og du får `AntiCheat189-build42-1a2b3c4.zip`.
-4. Pak zip-filen ud. Indeni ligger `AntiCheat189-0.1.0-build42-1a2b3c4.jar` med samme nummer.
+1. Go to <https://github.com/RajoZOst/anticheat-189/actions>.
+2. Click the top build with a **green tick**. If Claude has given you a specific branch, pick it in the "Branch" list
+   on the left first.
+3. Scroll down to **Artifacts**. Each build has its own number, e.g. **AntiCheat189-build42-1a2b3c4** (42 = the build
+   number, 1a2b3c4 = commit). Click it, and you get `AntiCheat189-build42-1a2b3c4.zip`.
+4. Unpack the zip file. Inside is `AntiCheat189-0.1.0-build42-1a2b3c4.jar` with the same number.
 
-## 2. Installér på testserveren
+## 2. Install on the test server
 
-1. Stop serveren.
-2. Tjek, at **PacketEvents** (2.14.0 eller nyere) ligger i mappen `plugins/`.
-3. Slet den gamle `AntiCheat189-...jar` i `plugins/`, og læg den nye ind. Der må kun ligge **én**.
-4. Start serveren. Konsollen skriver `Build: 0.1.0-build42-1a2b3c4` og `Checks active: ...`. Tjek, at nummeret
-   passer med filen, du downloadede. I spillet viser `/ac version` (og "Version" i `/ac`-menuen) det samme.
+1. Stop the server.
+2. Check that **PacketEvents** (2.14.0 or newer) is in the `plugins/` folder.
+3. Delete the old `AntiCheat189-...jar` in `plugins/` and put the new one in. There must be only **one**.
+4. Start the server. The console writes `Build: 0.1.0-build42-1a2b3c4` and `Checks active: ...`. Check that the number
+   matches the file you downloaded. In game, `/ac version` (and "Version" in the `/ac` menu) shows the same.
 
-## 3. Gør klar i spillet
+## 3. Get ready in game
 
-1. Log ind som op (du skal have `anticheat.admin`).
-2. Skriv `/ac alerts`, så du ser alarmer i chatten.
-3. Skriv `/ac` (eller `/ac menu`), og tjek at det check, du vil teste, er slået til (grøn).
-4. Stil dig, hvor testen siger. Fra 2026-11-17 gemmer traces blokkene omkring spilleren (ca. 4 blokke til hver
-   side, hvert tick), så movement-checks kan afspilles med vægge, trapper, vand og stiger. Ældre traces har ingen
-   blokke: dér er fladt, åbent terræn bedst.
+1. Log in as op (you need `anticheat.admin`).
+2. Type `/ac alerts`, so you see alerts in chat.
+3. Type `/ac` (or `/ac menu`) and check that the check you want to test is on (green).
+4. Stand where the test says. From 2026-11-17 traces store the blocks around the player (about 4 blocks to each side,
+   every tick), so movement checks can be replayed with walls, stairs, water and ladders. Older traces have no blocks:
+   there, flat open ground is best.
 
-## 4. Optag traces
+## 4. Record traces
 
-1. Skriv `/ac trace <spillernavn>` for den spiller, der tester (fx dig selv). Chatten bekræfter, at optagelsen kører.
-2. Spil legit i ca. 10 sekunder først, så checket kender spilleren.
-3. Slå hacket til i hack-klienten med **én** indstilling, og spil 1-2 minutter (kamp, klik, bevæg dig, alt efter check).
-4. Skriv `/ac trace <spillernavn>` igen. Chatten skriver `Trace stopped for ...: 62 s, 1240 ticks, 310 swings, 95 digging, ...`.
-   Tjek tallene: viser de 0 swings eller 0 digging, selvom du har klikket eller minet, er optagelsen tom. Det sker,
-   hvis du har skrevet kommandoen to gange (så blev den stoppet) eller har optaget den forkerte spiller.
-5. Vil du teste en anden indstilling, så start en ny trace. Én indstilling pr. trace.
+1. Type `/ac trace <playername>` for the player who is testing (e.g. yourself). Chat confirms that the recording runs.
+2. Play legit for about 10 seconds first, so the check knows the player.
+3. Turn the hack on in the hack client with **one** setting, and play 1-2 minutes (combat, clicking, moving, depending
+   on the check).
+4. Type `/ac trace <playername>` again. Chat writes `Trace stopped for ...: 62 s, 1240 ticks, 310 swings, 95 digging, ...`.
+   Check the numbers: if they show 0 swings or 0 digging although you clicked or mined, the recording is empty. That
+   happens if you typed the command twice (so it was stopped) or recorded the wrong player.
+5. To test another setting, start a new trace. One setting per trace.
 
-**Trace fra join:** Er spilleren ikke online, så arm tracen med `/ac trace <spillernavn>`. Den starter med
-spillerens næste join, fra den første pakke (login-teleport, chunks og de første ticks). Stop den som normalt med
-`/ac trace <spillernavn>`, eller når spilleren logger ud. Kommandoen igen, før spilleren joiner, annullerer den.
+**Trace from join:** if the player is not online, arm the trace with `/ac trace <playername>`. It starts with the
+player's next join, from the first packet (login teleport, chunks and the first ticks). Stop it as usual with
+`/ac trace <playername>`, or when the player logs out. The command again before the player joins cancels it.
 
-Legit-traces (uden hack) er lige så vigtige: de viser, om checket giver **falske flag**. Brug kun spillere, du ved
-spiller legit, og gerne med høj ping (Clumsy lag 150-300 ms, lidt packet drop).
+Legit traces (without hacks) are just as important: they show whether the check gives **false flags**. Only use
+players you know play legit, preferably with high ping (Clumsy lag 150-300 ms, a little packet drop).
 
-Tag gerne et skærmbillede af alarmerne i chatten, eller skriv ned hvad du så.
+Feel free to take a screenshot of the alerts in chat, or write down what you saw.
 
-## 5. Find filen
+## 5. Find the file
 
-Filerne ligger på serveren i:
+The files are on the server in:
 
 ```
 plugins/AntiCheat189/traces/
 ```
 
-De hedder fx `012_Bravo1-20261024-183000.actrace`. Hent dem med din FTP/filhåndtering fra hosten.
+They are named e.g. `012_Bravo1-20261024-183000.actrace`. Fetch them with your FTP/file manager from the host.
 
-## 6. Omdøb filen
+## 6. Rename the file
 
-Sæt en kort forklaring foran navnet, så Claude ved, hvad der skete:
+Put a short explanation in front of the name, so Claude knows what happened:
 
 ```
 (cheat-vape-reach-3.25)012_Bravo1-20261024-183000.actrace
 (legit-delta002-lag150)013_delta002-20261024-184500.actrace
 ```
 
-Skriv altid: **legit** eller **cheat**, klientens navn, modulet og indstillingerne. Uden indstillinger kan Claude ikke
-vide, hvad der måles.
+Always write: **legit** or **cheat**, the client's name, the module and the settings. Without settings Claude cannot
+know what is being measured.
 
-## 7. Send til Claude
+## 7. Send to Claude
 
-1. Markér filerne, højreklik og vælg **Komprimér til ZIP** (Windows: "Send til > Komprimeret mappe").
-2. Åbn projektet **AntiCheat 1.8.9** i Claude, og træk zip-filen ind i chatten.
-3. Skriv i samme besked, hvilket check det gjaldt, og hvad du så (fx "ReachA gav 3 røde alarmer, Vape reach 3.25").
+1. Select the files, right-click and choose **Compress to ZIP** (Windows: "Send to > Compressed folder").
+2. Open the project **AntiCheat 1.8.9** in Claude and drag the zip file into the chat.
+3. Write in the same message which check it was about and what you saw (e.g. "ReachA gave 3 red alerts, Vape reach
+   3.25").
 
-Claude svarer med, hvad checket fangede, og om der var falske flag.
+Claude answers with what the check caught and whether there were false flags.
 
-## Hvis noget går galt
+## If something goes wrong
 
-- **Filen er 0 KB:** traceen blev ikke stoppet. Stop den altid med `/ac trace <spiller>` før serveren lukkes.
-- **"No anti-cheat session for ...":** spilleren er ikke online, eller navnet er stavet forkert.
-- **Ingen alarmer:** tjek `/ac alerts` og `/ac menu`. Send traceen alligevel; den viser, hvorfor checket ikke slog til.
+- **The file is 0 KB:** the trace was not stopped. Always stop it with `/ac trace <player>` before the server shuts
+  down.
+- **"No anti-cheat session for ...":** the player is not online, or the name is misspelled.
+- **No alerts:** check `/ac alerts` and `/ac menu`. Send the trace anyway; it shows why the check did not trigger.
 
 ## For Claude
-Læs en trace med summaryen først: `docs/TRACE-SUMMARY.md`.
+Read a trace with the summary first: `docs/TRACE-SUMMARY.md`.

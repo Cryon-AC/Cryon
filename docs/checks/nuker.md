@@ -1,26 +1,26 @@
 # Nuker
 
-## NukerA: flere blokke i ét tick
+## NukerA: several blocks in one tick
 
-**Regel.** 1.8.9-klienten graver kun den blok, sigtekornet valgte i starten af tick'et (`objectMouseOver` i
-`Minecraft.runTick`). Et nyt venstreklik (`clickMouse`) og den holdte knap (`sendClickBlockToController`) bruger
-samme valg: `PlayerControllerMP.clickBlock` sender ABORT for den gamle blok og START for den valgte (instant break sker
-her, uden FINISH), og `onPlayerDamageBlock` sender FINISH, når skaden når 1, og venter så 5 ticks. Derfor nævner alle
-START- og FINISH-pakker i ét tick samme blokposition. To eller flere forskellige positioner i ét tick fejler (eksakt,
-ingen margin). ABORT tælles ikke. Positionen kommer fra `digTarget` (trace-record 41).
+**Rule.** The 1.8.9 client only digs the block the crosshair picked at the start of the tick (`objectMouseOver` in
+`Minecraft.runTick`). A new left click (`clickMouse`) and the held button (`sendClickBlockToController`) use the same
+pick: `PlayerControllerMP.clickBlock` sends ABORT for the old block and START for the picked one (instant break happens
+here, without FINISH), and `onPlayerDamageBlock` sends FINISH when the damage reaches 1 and then waits 5 ticks. So all
+START and FINISH packets in one tick name the same block position. Two or more different positions in one tick fail
+(exact, no margin). ABORT is not counted. The position comes from `digTarget` (trace record 41).
 
-**Overlap med Interact.** InteractC (gravning over 4,5) og InteractD (ingen stråle rammer blokken) fanger en Nuker, der
-graver uden for rækkevidde eller uden at dreje. NukerA fanger den, der drejer pr. blok og holder sig inden for 4,5, men
-graver flere blokke pr. tick.
+**Overlap with Interact.** InteractC (digging beyond 4.5) and InteractD (no ray hits the block) catch a Nuker that
+digs out of reach or without turning. NukerA catches the one that turns per block and stays within 4.5, but digs
+several blocks per tick.
 
-**Buffer.** En fejl vejer 2, tærskel 3,5: anden Nuker-tick inden for få dømte ticks bekræftes.
+**Buffer.** A failure weighs 2, threshold 3.5: a second Nuker tick within a few judged ticks is confirmed.
 
-**Ikke dømt:** ticks hvor kameraet kan have været på en anden entity (`S43`, ingen flying-pakker, så flere ticks
-smelter sammen).
+**Not judged:** ticks where the camera may have been on another entity (`S43`, no flying packets, so several ticks
+merge).
 
-**Kendte huller.** En Nuker, der graver én blok pr. tick (20 blokke/s instant-break), ligner en spiller, der fejer
-over højt græs. FastBreakA dømmer ikke-instant blokke.
+**Known gaps.** A Nuker that digs one block per tick (20 blocks/s instant break) looks like a player sweeping over tall
+grass. FastBreakA judges non-instant blocks.
 
-**Falske positiver.** Ingen kendte. 0 fejl på alle 257 traces (corpus + project-traces, 1.700+ ticks med gravning,
-inkl. FastMine, Haste, Efficiency V, værktøjsskift, Clumsy-lag). Unit-tests: græs pr. tick, ABORT+START, FINISH.
-Ingen Nuker-cheat-traces endnu. Kun alerts (ban-vl 0).
+**False positives.** None known. 0 failures on all 257 traces (corpus + project traces, 1,700+ ticks with digging,
+incl. FastMine, Haste, Efficiency V, tool switches, Clumsy lag). Unit tests: grass per tick, ABORT+START, FINISH.
+No Nuker cheat traces yet. Alerts only (ban-vl 0).

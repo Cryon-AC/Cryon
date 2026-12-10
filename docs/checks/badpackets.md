@@ -302,164 +302,164 @@ from a Fly module that set `isFlying` itself. Such a module sends the packet whe
 Traces record `C13` from 2026-11-22 (record 54); older traces have none. Wanted: `cheat-fly-<client>` (Fly in vanilla
 or creative mode, take off and land 5 times) and a legit trace using `/fly` on and off.
 
-## BadPacketsP: styring, ingen taster kan give (2026-11-22)
+## BadPacketsP: steering no keys can give (2026-11-22)
 
-**Hul den lukker.** Mens spilleren rider (hest, gris, båd), sender 1.8.9 `C0C` hvert tick med `moveStrafing` og
-`moveForward`. En vehicle-speed- eller boat-fly-modul, der skalerer input, eller en klient, der sender NaN/∞, var ikke
-dømt.
+**Gap it closes.** While the player rides (horse, pig, boat), 1.8.9 sends `C0C` every tick with `moveStrafing` and
+`moveForward`. A vehicle speed or boat fly module that scales the input, or a client sending NaN/∞, was not judged.
 
-**Beviset.** `MovementInputFromOptions` sætter hver akse til 0 eller ±1 (to taster samtidig giver 0), ved sneak
-`(float) (v * 0.3D)`. `EntityLivingBase.onLivingUpdate` ganger med `0.98F`, før `EntityPlayerSP.onUpdate` sender
-pakken. Tilladte værdier er altså 0, ±0,98 og ±0,294 i klientens float-regning. Item-brug (`×0.2F`) gælder ikke under
-ridning i 1.8.9, men er tilladt alligevel, så reglen kun er strengere end nødvendigt i spillerens favør. Alt andet
-fejler. Sammenligningen er eksakt (bit for bit), og der er ingen margin.
+**The proof.** `MovementInputFromOptions` sets each axis to 0 or ±1 (two keys at once give 0), when sneaking
+`(float) (v * 0.3D)`. `EntityLivingBase.onLivingUpdate` multiplies by `0.98F` before `EntityPlayerSP.onUpdate` sends the
+packet. The allowed values are therefore 0, ±0.98 and ±0.294 in the client's float arithmetic. Item use (`×0.2F`) does
+not apply while riding in 1.8.9, but is allowed anyway, so the rule is only stricter than necessary in the player's
+favour. Everything else fails. The comparison is exact (bit for bit), and there is no margin.
 
-**Buffer.** Hver fejl lægger 2 til (threshold 2,5: anden fejl bekræftes), hver gyldig pakke trækker 0,05 fra. Kun
-alerts, ban-vl 0.
+**Buffer.** Every failure adds 2 (threshold 2.5: the second failure is confirmed), every valid packet subtracts 0.05.
+Alerts only, ban-vl 0.
 
-**Kendte falske positiver.** Ingen kendte i vanilla, Lunar eller Badlion (samme input-kode). En mod med analog
-controller-input ville fejle. Det er ikke 1.8.9-vanilla.
+**Known false positives.** None known in vanilla, Lunar or Badlion (same input code). A mod with analog controller
+input would fail. That is not 1.8.9 vanilla.
 
-**Målt.** Unit-tests (`BadPacketsChecksTest`: alle tastekombinationer passerer; ×2, NaN og 0,5 fejler). Corpus: traces
-før 2026-11-22 har ingen `C0C`, så intet dømt. Mangler en legit ride-trace (hest, gris med gulerod, båd) og en med
-vehicle speed / boat fly.
+**Measured.** Unit tests (`BadPacketsChecksTest`: all key combinations pass; ×2, NaN and 0.5 fail). Corpus: traces
+before 2026-11-22 have no `C0C`, so nothing is judged. Missing a legit riding trace (horse, pig with carrot, boat) and
+one with vehicle speed / boat fly.
 
-## BadPacketsQ: lokke-transaktion, klienten laver selv sine svar (2026-11-23)
+## BadPacketsQ: decoy transaction, the client makes its own answers (2026-11-23)
 
-**Hul den lukker.** Hele lag-kompensationen (Reach, Velocity, KnockbackDelay, lag-checks) stoler på, at klienten
-svarer på transaktioner, når den har læst dem. En klient, der selv laver svarene (disabler, ping spoof, backtrack/blink,
-der svarer straks og holder resten tilbage), gør transaktionerne blinde. Det svar, den laver, ser ud som et rigtigt svar.
+**Gap it closes.** All the lag compensation (Reach, Velocity, KnockbackDelay, lag checks) trusts that the client
+answers transactions when it has read them. A client that makes the answers itself (disabler, ping spoof,
+backtrack/blink that answers at once and holds the rest back) makes the transactions blind. The answer it makes looks
+like a real answer.
 
-**Beviset.** `NetHandlerPlayClient.handleConfirmTransaction` svarer kun på en `S32` med `accepted = false` for vindue 0
-eller det åbne vindue, og svaret har altid `accepted = true`. Pluginnet skriver hvert 2.-6. sekund (tilfældigt) en
-*lokke-transaktion*: vindue 0 og det næste id i pluginnets egen id-række (umulig at skelne fra en ping), men med
-`accepted = true`. En 1.8.9-klient læser og ignorerer den. En klient, der svarer på alt, svarer også på den. Det samme
-gælder serverens egne bekræftelser af vindues-klik (`accepted = true`). Fejler også:
-- et svar med `accepted = false` (1.8.9 sender altid `true`),
-- et svar på en server-transaktion, der var accepteret eller aldrig skrevet.
+**The proof.** `NetHandlerPlayClient.handleConfirmTransaction` only answers an `S32` with `accepted = false` for window 0
+or the open window, and the answer always has `accepted = true`. Every 2-6 seconds (random) the plugin writes a *decoy
+transaction*: window 0 and the next id in the plugin's own id sequence (impossible to tell from a ping), but with
+`accepted = true`. A 1.8.9 client reads and ignores it. A client that answers everything answers it too. The same goes
+for the server's own confirmations of window clicks (`accepted = true`). Also fails:
+- an answer with `accepted = false` (1.8.9 always sends `true`),
+- an answer to a server transaction that was accepted or never written.
 
-En lokke-transaktion dømmes kun, så længe klienten ikke har læst forbi den (en senere egen transaktion er ikke
-besvaret endnu), så et svar på den kan aldrig være et sent svar på noget andet. Svar på serverens afviste klik
-(`accepted = false`) matches på vindue og id. Et ukendt svar før det første svar på en egen transaktion dømmes ikke
-(trace startet midt i en session). Lokke-transaktioner sendes kun til 1.8-klienter (ViaVersion laver `S32` om til ping
-for 1.17+), og kun når `BadPacketsQ` er slået til. Svaret droppes, før serveren ser det.
+A decoy transaction is only judged as long as the client has not read past it (a later own transaction is not answered
+yet), so an answer to it can never be a late answer to something else. Answers to the server's rejected clicks
+(`accepted = false`) are matched on window and id. An unknown answer before the first answer to an own transaction is
+not judged (trace started in the middle of a session). Decoy transactions are only sent to 1.8 clients (ViaVersion turns
+`S32` into a ping for 1.17+), and only when `BadPacketsQ` is on. The answer is dropped before the server sees it.
 
-**Buffer.** Hver fejl lægger 2 til (threshold 2,5: anden fejl bekræftes). En auto-svarer svarer på hver lokke-transaktion,
-så den bekræftes efter 4-12 s. Kun alerts, ban-vl 0.
+**Buffer.** Every failure adds 2 (threshold 2.5: the second failure is confirmed). An auto-answerer answers every decoy
+transaction, so it is confirmed after 4-12 s. Alerts only, ban-vl 0.
 
-**Kendte falske positiver.** Ingen i vanilla, Lunar, Badlion eller Forge (samme handler). En anden plugin, der selv
-sender `S32` med vindue 0 og negativt id og `accepted = true`, ville blive talt som lokkemad. Det gør ingen kendte.
+**Known false positives.** None in vanilla, Lunar, Badlion or Forge (same handler). Another plugin that sends `S32` with
+window 0, a negative id and `accepted = true` itself would be counted as bait. No known plugin does.
 
-**Målt.** 258 traces (corpus og alle project-traces, inkl. Clumsy, backtrack, fakelag og blink): 0 fejl. De legit
-klienter ignorerede alle 671 af serverens accepterede klik-bekræftelser og svarede korrekt på alle 4 afviste klik. Unit
-tests i `BadPacketsChecksTest`. Lokke-transaktionerne findes ikke i ældre traces, så de mangler en live-test (fx Vape
-Disabler eller en ping spoof, der svarer selv).
+**Measured.** 258 traces (corpus and all project traces, incl. Clumsy, backtrack, fakelag and blink): 0 failures. The
+legit clients ignored all 671 of the server's accepted click confirmations and answered all 4 rejected clicks
+correctly. Unit tests in `BadPacketsChecksTest`. The decoy transactions do not exist in older traces, so a live test is
+missing (e.g. Vape Disabler or a ping spoof that answers itself).
 
-## BadPacketsR: ride-pakker uden at ride (2026-11-23)
+## BadPacketsR: riding packets without riding (2026-11-23)
 
-**Hul den lukker.** Disablers sender `C0C` (styring), hestehop eller hesteinventory for at forvirre andre anticheats,
-uden at spilleren sidder på noget.
+**Gap it closes.** Disablers send `C0C` (steering), horse jumps or horse inventory to confuse other anticheats, without
+the player sitting on anything.
 
-**Beviset.** `EntityPlayerSP.onUpdate` sender `C0C` kun mens `isRiding()`, og `C0B RIDING_JUMP`/`OPEN_INVENTORY` kun
-mens `isRidingHorse()`. Klienten sætter sig kun op, når serveren sender `S1B` med dens entity (en klient-side
-`interactFirst` sætter sig aldrig op i `isRemote`). Så klientens ridning er en delmængde af serverens. En ride-pakke,
-mens alle `S1B` og respawns skrevet til spilleren er behandlet (en senere transaktion er besvaret) og ingen af dem
-efterlod den på et dyr/køretøj, fejler. Eksakt; dømmes først, når spillerens egen entity er kendt.
+**The proof.** `EntityPlayerSP.onUpdate` only sends `C0C` while `isRiding()`, and `C0B RIDING_JUMP`/`OPEN_INVENTORY`
+only while `isRidingHorse()`. The client only mounts when the server sends `S1B` with its entity (a client-side
+`interactFirst` never mounts in `isRemote`). So the client's riding is a subset of the server's. A riding packet while
+every `S1B` and respawn written to the player has been processed (a later transaction is answered) and none of them left
+it on an animal/vehicle fails. Exact; only judged once the player's own entity is known.
 
-**Buffer.** Som P. Kun alerts, ban-vl 0.
+**Buffer.** Like P. Alerts only, ban-vl 0.
 
-**Kendte falske positiver.** Ingen kendte. Spillere, der rider ved joinet, får deres `S1B` efter loginnet, som pluginnet
-ser. Ved respawn er tilstanden usikker, til respawnen er behandlet.
+**Known false positives.** None known. Players riding at join get their `S1B` after the login, which the plugin sees.
+On respawn the state is uncertain until the respawn is processed.
 
-**Målt.** Unit-tests (pakker før en attach/dismount er behandlet, respawn mens den rider). Ingen traces har `C0C` endnu
-(optages fra 2026-11-22). `C0B OPEN_INVENTORY` optages fra nu af (entity action 6). Mangler en legit ride-trace og en
-disabler-trace.
+**Measured.** Unit tests (packets before an attach/dismount is processed, respawn while riding). No traces have `C0C`
+yet (recorded from 2026-11-22). `C0B OPEN_INVENTORY` is recorded from now on (entity action 6). Missing a legit riding
+trace and a disabler trace.
 
-## BadPacketsS: klik-nummer, klientens tæller ikke kan give (2026-11-23)
+## BadPacketsS: click number the client's counter cannot give (2026-11-23)
 
-**Hul den lukker.** InvManager, ChestStealer og AutoArmor, der bygger deres egne `C0E`-pakker i stedet for at klikke
-gennem `PlayerControllerMP`, var kun dømt på timing (ChestStealerA/B, RefillA/B).
+**Gap it closes.** InvManager, ChestStealer and AutoArmor that build their own `C0E` packets instead of clicking through
+`PlayerControllerMP` were only judged on timing (ChestStealerA/B, RefillA/B).
 
-**Beviset.** `PlayerControllerMP.windowClick` tager klik-nummeret fra `openContainer.getNextTransactionID()`, som er
-`++transactionID` på en `short` i containeren. En ny container starter på 0. Vindue 0 (spillerens egen container) lever
-lige så længe som spiller-entityen, altså til næste respawn (`S07`). Hvert `S2D` laver en ny container til sit vindue.
-Hvert klik har derfor nummeret fra det forrige klik i samme container + 1, og det første har nummer 1. Indtil klienten
-har læst en respawn eller et `S2D` (en transaktion skrevet efter er besvaret), er den gamle containers næste nummer
-også tilladt. Tælleren går rundt ved 32767 som i klienten.
+**The proof.** `PlayerControllerMP.windowClick` takes the click number from `openContainer.getNextTransactionID()`,
+which is `++transactionID` on a `short` in the container. A new container starts at 0. Window 0 (the player's own
+container) lives as long as the player entity, i.e. until the next respawn (`S07`). Every `S2D` makes a new container
+for its window. Every click therefore has the number of the previous click in the same container + 1, and the first has
+number 1. Until the client has read a respawn or an `S2D` (a transaction written after it is answered), the old
+container's next number is also allowed. The counter wraps at 32767 as in the client.
 
-**Ikke dømt.**
-- Første klik efter et join eller en trace-start. Det lærer bare tælleren.
-- Et vindue, hvis `S2D` ikke blev set.
-- Når creative er mulig: `GuiContainerCreative` klikker vindue 0 med sin egen containers tæller.
+**Not judged.**
+- The first click after a join or a trace start. It just teaches the counter.
+- A window whose `S2D` was not seen.
+- When creative is possible: `GuiContainerCreative` clicks window 0 with its own container's counter.
 
-**Buffer.** Som P. Et indskudt klik giver to fejl (sit eget nummer og det næste rigtige), så det bekræftes med det samme.
-Kun alerts, ban-vl 0.
+**Buffer.** Like P. An inserted click gives two failures (its own number and the next real one), so it is confirmed at
+once. Alerts only, ban-vl 0.
 
-**Kendte falske positiver.** Ingen i vanilla, Forge, Lunar eller Badlion. Mods som Inventory Tweaks og Mouse Tweaks
-klikker gennem `windowClick`. En mod, der sender `C0E` direkte, fejler, men det er automatisering.
+**Known false positives.** None in vanilla, Forge, Lunar or Badlion. Mods like Inventory Tweaks and Mouse Tweaks click
+through `windowClick`. A mod that sends `C0E` directly fails, but that is automation.
 
-**Målt.** Unit-tests (`BadPacketsChecksTest`: kiste, eget inventory, respawn med klik før og efter den er læst,
-overløb, creative og håndbyggede klik). Traces gemte ikke klik-nummeret før nu (ny record 58), så checket er ikke målt
-på traces. Mangler en legit inventory-trace (kister, crafting, respawn, Inventory Tweaks) og en trace med InvManager
-eller ChestStealer.
+**Measured.** Unit tests (`BadPacketsChecksTest`: chest, own inventory, respawn with clicks before and after it is read,
+overflow, creative and hand-built clicks). Traces did not store the click number until now (new record 58), so the check
+is not measured on traces. Missing a legit inventory trace (chests, crafting, respawn, Inventory Tweaks) and a trace
+with InvManager or ChestStealer.
 
-## BadPacketsT: felter 1.8.9 altid udfylder ens (2026-11-23)
+## BadPacketsT: fields 1.8.9 always fills the same way (2026-11-23)
 
-**Hul den lukker.** Moduler, der bygger `C07`, `C08` og `C0B` selv (NoSlow, AutoBlock, AutoPot, disablers), udfylder
-ofte felter, som vanilla-klienten sætter til faste værdier, anderledes. Typisk sender de `RELEASE_USE_ITEM` ved
+**Gap it closes.** Modules that build `C07`, `C08` and `C0B` themselves (NoSlow, AutoBlock, AutoPot, disablers) often
+fill fields that the vanilla client sets to fixed values differently. Typically they send `RELEASE_USE_ITEM` at
 -1, -1, -1.
 
-**Beviset (1.8.9-kilden).**
-- `C07` drop og drop-alle (`EntityPlayerSP.dropOneItem`) og release (`PlayerControllerMP.onStoppedUsingItem`) sendes
-  altid med `BlockPos.ORIGIN` (0, 0, 0) og `EnumFacing.DOWN`. Start, abort og stop har en side 0-5.
-- `C08` brug af item (`new C08PacketPlayerBlockPlacement(stack)`) sendes altid ved -1, -1, -1 med cursor 0. Et
-  blokklik har side 0-5 og cursor `(int) (f * 16)` for et punkt inde i blokkens kasse, altså højst 16.
-- `C0B` sendes altid for spillerens egen entity. Kun hestehop har en værdi (`aux`), alle andre har 0.
+**The proof (1.8.9 source).**
+- `C07` drop and drop-all (`EntityPlayerSP.dropOneItem`) and release (`PlayerControllerMP.onStoppedUsingItem`) are
+  always sent with `BlockPos.ORIGIN` (0, 0, 0) and `EnumFacing.DOWN`. Start, abort and stop have a face 0-5.
+- `C08` item use (`new C08PacketPlayerBlockPlacement(stack)`) is always sent at -1, -1, -1 with cursor 0. A block click
+  has face 0-5 and cursor `(int) (f * 16)` for a point inside the block's box, i.e. at most 16.
+- `C0B` is always sent for the player's own entity. Only the horse jump has a value (`aux`), all others have 0.
 
-Eksakt, ingen margin.
+Exact, no margin.
 
-**Buffer.** Som P. Kun alerts, ban-vl 0.
+**Buffer.** Like P. Alerts only, ban-vl 0.
 
-**Kendte falske positiver.** Ingen kendte (Forge, Lunar og Badlion bruger samme pakke-konstruktører).
+**Known false positives.** None known (Forge, Lunar and Badlion use the same packet constructors).
 
-**Målt.** Unit-tests. Rå felter gemmes i traces fra nu (record 59), så checket er ikke målt på traces endnu. Mangler
-legit-traces (spis, bue, sværd-block, drop, byg) og NoSlow/AutoBlock-traces.
+**Measured.** Unit tests. Raw fields are stored in traces from now on (record 59), so the check is not measured on
+traces yet. Missing legit traces (eat, bow, sword block, drop, build) and NoSlow/AutoBlock traces.
 
-## BadPacketsU: slag på en spiller, klienten har fjernet (2026-11-23)
+## BadPacketsU: hit on a player the client has removed (2026-11-23)
 
-**Hul den lukker.** En aura, der gemmer sit mål-id, eller en backtrack, der holder fjernede entities i live, kan slå
-en spiller, som klienten ikke længere har.
+**Gap it closes.** An aura that stores its target id, or a backtrack that keeps removed entities alive, can hit a
+player the client no longer has.
 
-**Beviset.** `handleDestroyEntities` fjerner entityen fra verdenen. Pakker behandles før tick'ets `getMouseOver`, og
-entity-id'er genbruges aldrig i 1.8. Når en transaktion skrevet efter `S13` er besvaret, og der ikke er kommet en ny
-spawn (`S0C`), kan intet klik ramme spilleren. Kun spillere, pluginnet har set spawne, tælles. Op til 64 fjernede
-spillere huskes ad gangen. Eksakt.
+**The proof.** `handleDestroyEntities` removes the entity from the world. Packets are processed before the tick's
+`getMouseOver`, and entity ids are never reused in 1.8. When a transaction written after `S13` is answered and no new
+spawn (`S0C`) has come, no click can hit the player. Only players the plugin has seen spawn are counted. Up to 64
+removed players are remembered at a time. Exact.
 
-**Buffer.** Som P. Kun alerts, ban-vl 0.
+**Buffer.** Like P. Alerts only, ban-vl 0.
 
-**Kendte falske positiver.** Ingen.
+**Known false positives.** None.
 
-**Målt.** 263 traces (corpus og project-traces) med 46.342 slag og 64.494 fjernede entities gav 0 fejl. Unit-tests.
-Mangler en cheat-trace.
+**Measured.** 263 traces (corpus and project traces) with 46,342 hits and 64,494 removed entities gave 0 failures. Unit
+tests. Missing a cheat trace.
 
-## BadPacketsV: yaw rundet til ±180 (2026-11-28)
+## BadPacketsV: yaw wrapped to ±180 (2026-11-28)
 
-**Hul den lukker.** En aura eller silent rotation, der regner sin yaw med `atan2` (-180 til 180) og sender den uden at
-lægge den oven på klientens egen yaw. Klientens yaw er typisk 3.000+ efter lidt spil, så den sendte yaw springer hele
-omgange. Samme idé som Grims AimModulo360 (kun idé, egen kode), her med kravet om, at springet lander inden for 30° af
-en hel omgang.
+**Gap it closes.** An aura or silent rotation that computes its yaw with `atan2` (-180 to 180) and sends it without
+adding it on top of the client's own yaw. The client's yaw is typically 3,000+ after a bit of play, so the sent yaw jumps
+whole turns. Same idea as Grim's AimModulo360 (idea only, own code), here with the requirement that the jump lands within
+30° of a whole turn.
 
-**Beviset.** `EntityPlayerSP.setAngles` lægger musens drej til `rotationYaw` uden grænse, og kun en teleport (`S08`)
-sætter den til `yaw % 360`. Checket fejler, når én tick-afsluttende rotation drejer mere end 320° og højst 30° fra et
-helt antal omgange (fx 179 til -179, eller 3.000 til 120), tikket før drejede under 30°, og den nye yaw ligger inden for
-±360. Ikke dømt under ridning, i et teleport- eller respawn-tick eller mens kameraet kan være et andet sted.
+**The proof.** `EntityPlayerSP.setAngles` adds the mouse's turn to `rotationYaw` without a limit, and only a teleport
+(`S08`) sets it to `yaw % 360`. The check fails when one tick-ending rotation turns more than 320° and at most 30° from a
+whole number of turns (e.g. 179 to -179, or 3,000 to 120), the tick before turned under 30°, and the new yaw lies within
+±360. Not judged while riding, in a teleport or respawn tick or while the camera may be elsewhere.
 
-**Buffer.** Vægt 2, threshold 2,5, decay 0,05: anden fejl bekræfter. Kun alerts, ban-vl 0.
+**Buffer.** Weight 2, threshold 2.5, decay 0.05: the second failure confirms. Alerts only, ban-vl 0.
 
-**Kendte falske positiver.** Ingen. En hånd kan dreje 320°+ på ét tick med meget høj sensitivity, men ikke fra et roligt
-tick og præcis til en hel omgang.
+**Known false positives.** None. A hand can turn 320°+ in one tick with very high sensitivity, but not from a calm tick
+and exactly to a whole turn.
 
-**Målt (2026-11-28).** 266 traces (121 corpus, 145 project-traces, legit og cheat): 0 fejl. Største drej på ét tick
-nogensinde: 178° (180°-flicks, 182 drej over 150°, ingen over 210°). Ingen af vores aura-traces (Vape, Drip, alfa)
-runder yaw, så ingen cheat-trace fanges endnu: checket tager klienter, der gør (typisk hjemmelavede/billige auras og
-rotations-moduler uden "yaw fix"). Unit-tests i `BadPacketsChecksTest`.
+**Measured (2026-11-28).** 266 traces (121 corpus, 145 project traces, legit and cheat): 0 failures. The largest turn in
+one tick ever: 178° (180° flicks, 182 turns over 150°, none over 210°). None of our aura traces (Vape, Drip, alfa) wrap
+yaw, so no cheat trace is caught yet: the check takes clients that do (typically home-made/cheap auras and rotation
+modules without "yaw fix"). Unit tests in `BadPacketsChecksTest`.
