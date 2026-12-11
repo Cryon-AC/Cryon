@@ -73,6 +73,8 @@ public final class MovementSimulation {
     /** Ticks the client spent in water and on the ladder. */
     public int waterTicks;
     public int ladderTicks;
+    /** Teleports the client took. */
+    public int teleports;
     /** Ticks the client blocked with its sword. */
     public int usingTicks;
     private final int[] cells = new int[(2 * SIZE) * (2 * SIZE) * (MAX_Y - MIN_Y + 1)];
@@ -185,6 +187,8 @@ public final class MovementSimulation {
         long nanos = 1_000_000_000L;
         sink.serverJoinGame(nanos, SELF);
         sink.serverGameMode(nanos, ConnectionEvents.GAME_MODE_SURVIVAL);
+        // Hungry enough to eat, full enough to sprint.
+        sink.serverHealth(nanos, 20.0F, 12);
         for (int x = -SIZE; x < SIZE; x++) {
             for (int z = -SIZE; z < SIZE; z++) {
                 // Air too: a cell the trace never named is unknown to the replay.
@@ -250,6 +254,23 @@ public final class MovementSimulation {
                     } else {
                         p.jumpBoost = qB[qHead] + 1;
                     }
+                } else if (qKind[qHead] == KIND_EAT_END) {
+                    // The server finished the food: S19 status 9 (onItemUseFinish), then the S2F of the eaten stack.
+                    eatingClient = false;
+                } else if (qKind[qHead] == KIND_TP) {
+                    // NetHandlerPlayClient.handlePlayerPosLook (absolute): the position, no motion, and the answer
+                    // at once (on-ground false); lastReportedPos stays, so the next tick sends its position again.
+                    int t = qA[qHead] * 3;
+                    p.x = TELEPORTS[t];
+                    p.y = TELEPORTS[t + 1];
+                    p.z = TELEPORTS[t + 2];
+                    p.motionX = 0.0D;
+                    p.motionY = 0.0D;
+                    p.motionZ = 0.0D;
+                    yaw = qB[qHead];
+                    pitch = 0.0F;
+                    sink.clientFlying(at, true, p.x, p.y, p.z, true, yaw, pitch, false);
+                    teleports++;
                 } else if (qKind[qHead] == KIND_S20) {
                     // NetHandlerPlayClient.handleEntityProperties: the modifiers become the server's, sprint included.
                     modSprint = qA[qHead] == 1;
@@ -323,16 +344,29 @@ public final class MovementSimulation {
                 yaw += (float) (r.nextGaussian() * 12.0);
                 pitch = Math.max(-30, Math.min(60, pitch + (float) (r.nextGaussian() * 3.0)));
             }
-            // The sword in hand: blocked now and then for 0.5-2 s (C08 use, C07 release), never with a screen open.
+            // An item in use now and then, never with a screen open: the sword blocked for 0.5-2 s (C08 use, C07
+            // release), or food eaten until the server says it is done (EntityPlayer.onUpdate finishes the use only on
+            // the server; the client stops at its S19 status 9 / S2F), now and then let go before.
             if (blocking && (screen || --blockLeft <= 0)) {
                 blocking = false;
+                eating = false;
+                srvEatLeft = 0;
                 sink.clientDigging(at, ConnectionEvents.DIG_RELEASE_USE_ITEM);
             } else if (!blocking && !screen && r.nextInt(150) == 0) {
                 blocking = true;
-                blockLeft = 10 + r.nextInt(30);
-                sink.traceItemUse(at, ConnectionEvents.USE_BLOCK);
+                eating = r.nextBoolean();
+                blockLeft = eating ? (r.nextInt(3) == 0 ? 5 + r.nextInt(25) : Integer.MAX_VALUE) : 10 + r.nextInt(30);
+                sink.traceItemUse(at, eating ? ConnectionEvents.USE_CONSUME : ConnectionEvents.USE_BLOCK);
                 sink.clientBlockPlace(at, ConnectionEvents.PLACE_FACE_USE_ITEM);
+                if (eating) {
+                    // ItemFood.getMaxItemUseDuration: 32 server ticks from the one that reads the C08.
+                    srvEatLeft = 33;
+                }
+            } else if (blocking && eating && !eatingClient) {
+                blocking = false;
+                eating = false;
             }
+            eatingClient = eating;
             if (blocking) {
                 usingTicks++;
             }
@@ -350,7 +384,7 @@ public final class MovementSimulation {
                 modSprint = sprint;
             }
             p.moveSpeed = moveSpeed();
-            p.jumpTicks = 0;
+            // jumpTicks carries over: holding the jump key waits 10 ticks between jumps (EntityLivingBase.onLivingUpdate).
             double bx = p.x;
             double by = p.y;
             double bz = p.z;
@@ -473,6 +507,16 @@ public final class MovementSimulation {
     private static final int KIND_VELOCITY = 1;
     private static final int KIND_EFFECT = 2;
     private static final int KIND_S20 = 3;
+    private static final int KIND_TP = 4;
+    private static final int KIND_EAT_END = 5;
+    /** Food in use on the client; set false when the server's end arrives. */
+    private boolean eating;
+    private boolean eatingClient;
+    /** Server ticks until the server finishes the food (0 none). */
+    private int srvEatLeft;
+    /** Where the server teleports the player now and then: the spawn, the plateau, the open floor. */
+    private static final double[] TELEPORTS = {0.5D, 64.0D, 0.5D, 12.5D, 67.0D, 12.5D, 3.5D, 64.0D, -3.5D};
+    private int nextTeleport = 600;
     private static final long SPRINT_MOST = 0x662A6B8DDA3E4C1CL;
     private static final long SPRINT_LEAST = 0x881396EA6097278DL;
     private static final long SPEED_MOST = 0x91AEAA56376B4498L;
@@ -513,6 +557,18 @@ public final class MovementSimulation {
 
     /** One server tick after its transaction: Speed, Slowness or Jump Boost now and then, and the tracker's S20. */
     private void serverTick(long nanos, long half) {
+        if (srvEatLeft > 0 && --srvEatLeft == 0) {
+            sink.serverSetSlot(nanos + 3, 0, 36);
+            lastDelivery = queue(KIND_EAT_END, Math.max(lastDelivery, nanos + 3 + half), 0, 0, 0);
+        }
+        if (--nextTeleport <= 0) {
+            nextTeleport = 600 + r.nextInt(1200);
+            int t = r.nextInt(TELEPORTS.length / 3);
+            int yaw = r.nextInt(360) - 180;
+            sink.serverPlayerPosLook(nanos + 2, TELEPORTS[t * 3], TELEPORTS[t * 3 + 1], TELEPORTS[t * 3 + 2], yaw, 0.0F,
+                    0);
+            lastDelivery = queue(KIND_TP, Math.max(lastDelivery, nanos + 2 + half), t, yaw, 0);
+        }
         if (effectLeft > 0 && --effectLeft == 0) {
             sink.serverRemoveEntityEffect(nanos, SELF, srvEffect);
             setServerEffect(srvEffect, -1);
