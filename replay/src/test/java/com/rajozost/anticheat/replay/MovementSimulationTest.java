@@ -17,7 +17,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -63,7 +62,8 @@ class MovementSimulationTest {
             seen += flags.getOrDefault(type, 0);
             if (cheat == Cheat.TIMER || cheat == Cheat.TIMER_SLOW) {
                 // A timer moves like a legit client, tick for tick: the movement checks have nothing to see.
-                assertEquals(0, flags.getOrDefault(CheckType.PREDICTION_A, 0), cheat + " seed " + seed + " " + flags);
+                assertTrue(!flags.containsKey(CheckType.PREDICTION_A) && !flags.containsKey(CheckType.VELOCITY_D),
+                        cheat + " seed " + seed + " " + flags);
             }
         }
         assertTrue(seen > 0, cheat + " not flagged by " + type);

@@ -240,6 +240,21 @@ public final class MovementSimulation {
             while (qSize > 0 && qTick[qHead] <= now) {
                 if (qKind[qHead] == KIND_TX) {
                     sink.clientTransaction(at, 0, (short) qA[qHead], true);
+                } else if (qKind[qHead] == KIND_EFFECT) {
+                    // Potion.applyAttributesModifiersToEntity / removeAttributesModifiersFromEntity; Jump Boost is read
+                    // from the active effect at the jump.
+                    if (qA[qHead] == SPEED) {
+                        modAmp = qB[qHead];
+                    } else if (qA[qHead] == SLOWNESS) {
+                        modSlow = qB[qHead];
+                    } else {
+                        p.jumpBoost = qB[qHead] + 1;
+                    }
+                } else if (qKind[qHead] == KIND_S20) {
+                    // NetHandlerPlayClient.handleEntityProperties: the modifiers become the server's, sprint included.
+                    modSprint = qA[qHead] == 1;
+                    modAmp = qB[qHead];
+                    modSlow = qC[qHead];
                 } else if (cheat != Cheat.VELOCITY) {
                     p.motionX = qA[qHead] / 8000.0D;
                     p.motionY = qB[qHead] / 8000.0D;
@@ -330,7 +345,11 @@ public final class MovementSimulation {
             p.airSprinting = p.sprinting;
             p.sprinting = sprint;
             p.sneaking = keySneak;
-            p.moveSpeed = sprint ? (float) (0.1D * 1.3D) : 0.1F;
+            if (sprint != p.airSprinting) {
+                // EntityLivingBase.setSprinting adds or removes the sprint modifier only on a change.
+                modSprint = sprint;
+            }
+            p.moveSpeed = moveSpeed();
             p.jumpTicks = 0;
             double bx = p.x;
             double by = p.y;
@@ -389,6 +408,9 @@ public final class MovementSimulation {
                 sink.clientEntityAction(at, sprint ? ConnectionEvents.ACTION_START_SPRINTING
                         : ConnectionEvents.ACTION_STOP_SPRINTING);
                 sentSprint = sprint;
+                // The server's setSprinting marks the attribute: its tracker sends the S20 at the end of the tick.
+                srvSprint = sprint;
+                s20Dirty = true;
             }
             if (keySneak != sentSneak) {
                 sink.clientEntityAction(at, keySneak ? ConnectionEvents.ACTION_START_SNEAKING
@@ -442,12 +464,109 @@ public final class MovementSimulation {
             sink.serverTransaction(next, 0, tx, false);
             lastDelivery = queue(KIND_TX, Math.max(lastDelivery, next + half + JITTER_STEP * r.nextInt(4)), tx, 0, 0);
             tx = (short) (tx == -30_000 ? -1 : tx - 1);
+            serverTick(next, half);
             next += TICK;
         }
         return next;
     }
     private static final int KIND_TX = 0;
     private static final int KIND_VELOCITY = 1;
+    private static final int KIND_EFFECT = 2;
+    private static final int KIND_S20 = 3;
+    private static final long SPRINT_MOST = 0x662A6B8DDA3E4C1CL;
+    private static final long SPRINT_LEAST = 0x881396EA6097278DL;
+    private static final long SPEED_MOST = 0x91AEAA56376B4498L;
+    private static final long SPEED_LEAST = 0x935B2F7F68070635L;
+    /** The client's movement-speed modifiers: sprint, and the Speed effect's amplifier (-1 none). */
+    private boolean modSprint;
+    private int modAmp = -1;
+    private int modSlow = -1;
+    private static final int SPEED = 1;
+    private static final int SLOWNESS = 2;
+    private static final int JUMP_BOOST = 8;
+    private static final int[] EFFECTS = {SPEED, SLOWNESS, JUMP_BOOST};
+    private static final long SLOW_MOST = 0x7107DE5E7CE84030L;
+    private static final long SLOW_LEAST = 0x940E514C1F160890L;
+    private int srvEffect;
+    private int srvSlow = -1;
+    /** What the server holds: the sprint it was told, its Speed effect, an attribute change to send. */
+    private boolean srvSprint;
+    private int srvAmp = -1;
+    private boolean s20Dirty;
+    private int effectLeft;
+    private int nextEffect = 300;
+
+    /** {@code ModifiableAttributeInstance.computeValue} for the client's modifiers, as {@code getAIMoveSpeed}. */
+    private float moveSpeed() {
+        double d1 = 0.10000000149011612D;
+        if (modAmp >= 0) {
+            d1 *= 1.0D + 0.20000000298023224D * (modAmp + 1);
+        }
+        if (modSlow >= 0) {
+            d1 *= 1.0D - 0.15000000596046448D * (modSlow + 1);
+        }
+        if (modSprint) {
+            d1 *= 1.0D + 0.30000001192092896D;
+        }
+        return (float) d1;
+    }
+
+    /** One server tick after its transaction: Speed, Slowness or Jump Boost now and then, and the tracker's S20. */
+    private void serverTick(long nanos, long half) {
+        if (effectLeft > 0 && --effectLeft == 0) {
+            sink.serverRemoveEntityEffect(nanos, SELF, srvEffect);
+            setServerEffect(srvEffect, -1);
+            lastDelivery = queue(KIND_EFFECT, Math.max(lastDelivery, nanos + half), srvEffect, -1, 0);
+        } else if (effectLeft == 0 && --nextEffect <= 0) {
+            nextEffect = 400 + r.nextInt(600);
+            effectLeft = 100 + r.nextInt(200);
+            srvEffect = EFFECTS[r.nextInt(EFFECTS.length)];
+            int amp = r.nextInt(2);
+            sink.serverEntityEffect(nanos, SELF, srvEffect, amp);
+            setServerEffect(srvEffect, amp);
+            lastDelivery = queue(KIND_EFFECT, Math.max(lastDelivery, nanos + half), srvEffect, amp, 0);
+        }
+        if (s20Dirty) {
+            s20Dirty = false;
+            int n = (srvSprint ? 1 : 0) + (srvAmp >= 0 ? 1 : 0) + (srvSlow >= 0 ? 1 : 0);
+            long[] most = new long[n];
+            long[] least = new long[n];
+            double[] amounts = new double[n];
+            int[] ops = new int[n];
+            int k = 0;
+            if (srvAmp >= 0) {
+                most[k] = SPEED_MOST;
+                least[k] = SPEED_LEAST;
+                amounts[k] = 0.20000000298023224D * (srvAmp + 1);
+                ops[k++] = 2;
+            }
+            if (srvSlow >= 0) {
+                most[k] = SLOW_MOST;
+                least[k] = SLOW_LEAST;
+                amounts[k] = -0.15000000596046448D * (srvSlow + 1);
+                ops[k++] = 2;
+            }
+            if (srvSprint) {
+                most[k] = SPRINT_MOST;
+                least[k] = SPRINT_LEAST;
+                amounts[k] = 0.30000001192092896D;
+                ops[k] = 2;
+            }
+            sink.serverMovementSpeed(nanos + 1, 0.10000000149011612D, most, least, amounts, ops);
+            lastDelivery = queue(KIND_S20, Math.max(lastDelivery, nanos + 1 + half), srvSprint ? 1 : 0, srvAmp,
+                    srvSlow);
+        }
+    }
+
+    private void setServerEffect(int id, int amp) {
+        if (id == SPEED) {
+            srvAmp = amp;
+            s20Dirty = true;
+        } else if (id == SLOWNESS) {
+            srvSlow = amp;
+            s20Dirty = true;
+        }
+    }
     private final int[] qKind = new int[QUEUE];
     private final long[] qTick = new long[QUEUE];
     private final int[] qA = new int[QUEUE];

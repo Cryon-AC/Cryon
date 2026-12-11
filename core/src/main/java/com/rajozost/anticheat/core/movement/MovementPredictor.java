@@ -202,6 +202,8 @@ public final class MovementPredictor {
     private double offset;
     private double tolerance;
     private boolean usedVelocity;
+    /** A tick with the knockback ended where the chosen one without it did ({@link #velocityTie}). */
+    private boolean velocityTie;
     /** The chosen tick applied {@link Tick#velAlt}'s velocity, not the newest. */
     private boolean usedAlt;
     /** The trial being run applies {@link Tick#velAlt}'s velocity. */
@@ -396,6 +398,7 @@ public final class MovementPredictor {
         groundOffset = Double.MAX_VALUE;
         spread = 0.0D;
         found = false;
+        velocityTie = false;
         anyUncertain = false;
         bestAir = false;
         bestEffAlt = false;
@@ -797,8 +800,14 @@ public final class MovementPredictor {
                                         // Same place, maybe not the same state (keys against a wall decide a
                                         // climb out of water; a jump and a step can end alike).
                                         spread = Math.max(spread, divergence(best, trial));
+                                        if (vel != usedVelocity) {
+                                            // With the knockback and without it alike (walls took its push, a
+                                            // jump its lift): the client may have taken it in this tick.
+                                            velocityTie = true;
+                                        }
                                     } else if (score < bestScore) {
                                         spread = 0.0D;
+                                        velocityTie = false;
                                     }
                                     if (score < bestScore) {
                                         bestScore = score;
@@ -1336,6 +1345,14 @@ public final class MovementPredictor {
     }
 
     /** True if the chosen prediction applied the tick's velocity (the caller drops it from its queue). */
+    /**
+     * The last tick, followed without the knockback it was offered (not forced), ended alike with it: the client may
+     * have taken it then, so it is not owed in the next tick.
+     */
+    public boolean velocityTie() {
+        return velocityTie && !usedVelocity && found;
+    }
+
     public boolean usedVelocity() {
         return usedVelocity;
     }

@@ -618,8 +618,11 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 continue;
             }
             predictor.tick(world, tick);
-            if (predictor.usedVelocity()) {
+            if (predictor.usedVelocity() || tieDue) {
+                // Taken now, or (owed now, not taken) unseen in the tick that ended alike with it and without it.
                 consumeVelocity();
+            } else if (predictor.velocityTie() && velocityEligible >= 0) {
+                tieSeq = pSeq[velocityEligible];
             }
             if (kb.enabled && !mayFly) {
                 knockbackTick(kb);
@@ -1129,6 +1132,15 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 t.altAdds = pAdds[older];
             }
         }
+        tieDue = false;
+        if (eligible >= 0 && t.velocity == 2 && !t.velAlt && pSeq[eligible] == tieSeq) {
+            // Offered in an earlier tick that ended alike with it and without it: maybe taken then, not owed now.
+            t.velocity = 1;
+            tieDue = true;
+        }
+        if (eligible < 0 || pSeq[eligible] != tieSeq) {
+            tieSeq = Long.MIN_VALUE;
+        }
         velocityEligible = eligible;
     }
 
@@ -1137,6 +1149,10 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private int lastStrider = -1;
     private long striderChanged = Long.MIN_VALUE / 2;
     private int velocityEligible = -1;
+    /** The velocity the last tick may have taken unseen ({@link MovementPredictor#velocityTie}). */
+    private long tieSeq = Long.MIN_VALUE;
+    /** This tick owes {@link #tieSeq}'s velocity: not taken now, it was taken in the tied tick. */
+    private boolean tieDue;
     /** The older velocity offered with the newest ({@code Tick.velAlt}), or -1. */
     private int velocityAlt = -1;
 

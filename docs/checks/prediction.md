@@ -461,7 +461,9 @@ the simulated client (10 seeds x 3000 ticks each) on every build; each must fail
 `MovementSimulationTest` (replay) runs a simulated 1.8.9 client (`core/src/testFixtures/.../sim/MovementSimulation.java`,
 `PlayerPhysics` with random keys, jumps, sprint, sneak, sword blocking and the inventory now and then; it walks to a 3-deep pool, a
 ladder, a staircase and a patch of ice, packed ice, soul sand and slime with cobwebs, slabs, stairs, fences and
-snow on it now and then; the server's knockback every 4-10 s; its packets reach the client, and the client's the server, after half a
+snow on it now and then; the server's knockback every 4-10 s; Speed, Slowness or Jump Boost (I/II)
+now and then; the server's `S20` after every sprint change and effect, which replaces the client's modifiers (the 1.8
+sprint desync); its packets reach the client, and the client's the server, after half a
 round trip of 50-200 ms plus up to 30 ms of jitter each, and now and then a 0.3-1.5 s stall
 on the way to the server) through `PlayerContext`, PredictionA's queue and drain and the timer checks, as on a server. Corpus and
 simulator traces do not run PredictionChecks; this test does on every build. Odd seeds know the boots (Depth Strider
@@ -469,21 +471,21 @@ simulator traces do not run PredictionChecks; this test does on every build. Odd
 
 | Client (6,000 ticks per walk) | Walks | Water / ladder / blocking ticks | Judged ticks | Knockbacks / blocking ticks judged | Flags |
 |---|---|---|---|---|---|
-| Legit | 16 | 21,715 / 867 / 8,330 | 63,415 | 303 / 3,601 | 0 |
-| Speed 110 % on ground | 3 | 5,809 / 189 / 1,834 | 11,498 | 37 / 449 | PredictionA 1,873 |
-| Fly (hover) | 3 | 0 / 7 / 1,706 | 1,581 | 2 / 4 | PredictionA 387, GroundSpoofB 18 |
-| Step 1.0 | 3 | 4,699 / 142 / 1,886 | 12,365 | 52 / 873 | PredictionA 243 |
-| NoFall spoof | 3 | 4,025 / 205 / 1,467 | 10,688 | 61 / 682 | GroundSpoofA 2,303 |
-| InvMove | 3 | 5,205 / 213 / 1,859 | 14,536 | 82 / 953 | InventoryWalkC 2,473 |
-| OmniSprint | 3 | 3,830 / 128 / 1,846 | 12,733 | 66 / 808 | SprintB 984, SprintA 416 |
-| HighJump 0.5 | 3 | 5,158 / 188 / 1,495 | 12,713 | 57 / 704 | PredictionA 253 |
-| Spider 0.2 | 3 | 2,715 / 85 / 1,821 | 13,774 | 65 / 689 | PredictionA 348 |
-| Jesus (water as floor) | 3 | 2 / 95 / 1,455 | 13,372 | 64 / 769 | PredictionA 357 |
-| Velocity 0 % | 3 | 5,324 / 207 / 1,502 | 11,363 | 65 / 679 | PredictionA 97, VelocityD 65, NoSlowB 1 |
-| Timer 1.1 | 3 | 5,829 / 236 / 1,625 | 12,690 | 74 / 736 | TimerA 1,610 |
-| NoSlow (sword block) | 3 | 3,904 / 219 / 1,865 | 12,405 | 63 / 1,088 | NoSlowB 1,057 |
-| Timer 1.01 | 3 | 2,710 / 132 / 1,844 | 10,732 | 38 / 570 | TimerA 153, TimerC 9 |
-| FastLadder 0.3 | 3 | 2,736 / 131 / 1,496 | 11,175 | 60 / 652 | PredictionA 23 |
+| Legit | 16 | 17,952 / 1,045 / 8,742 | 64,093 | 306 / 3,230 | 0 |
+| Speed 110 % on ground | 3 | 3,935 / 213 / 1,274 | 11,519 | 45 / 233 | PredictionA 2,100, VelocityD 1 |
+| Fly (hover) | 3 | 0 / 14 / 1,654 | 1,439 | 0 / 3 | PredictionA 414, GroundSpoofB 18 |
+| Step 1.0 | 3 | 3,157 / 109 / 1,520 | 12,686 | 51 / 573 | PredictionA 248 |
+| NoFall spoof | 3 | 3,275 / 331 / 1,544 | 10,813 | 53 / 425 | GroundSpoofA 2,354, PredictionA 2 |
+| InvMove | 3 | 1,727 / 359 / 1,889 | 14,312 | 94 / 973 | InventoryWalkC 2,612 |
+| OmniSprint | 3 | 2,985 / 134 / 1,412 | 12,201 | 73 / 732 | SprintB 1,076, SprintA 415 |
+| HighJump 0.5 | 3 | 5,466 / 107 / 1,684 | 11,322 | 50 / 627 | PredictionA 183 |
+| Spider 0.2 | 3 | 2,559 / 51 / 1,779 | 13,157 | 66 / 784 | PredictionA 278 |
+| Jesus (water as floor) | 3 | 3 / 271 / 1,386 | 11,920 | 52 / 439 | PredictionA 168 |
+| Velocity 0 % | 3 | 7,841 / 125 / 1,517 | 10,692 | 47 / 622 | PredictionA 80, VelocityD 47 |
+| Timer 1.1 | 3 | 4,822 / 149 / 1,355 | 12,229 | 61 / 594 | TimerA 1,611, KillauraH 2 |
+| NoSlow (sword block) | 3 | 2,362 / 268 / 1,673 | 12,518 | 59 / 993 | NoSlowB 920 |
+| Timer 1.01 | 3 | 3,853 / 476 / 1,683 | 12,516 | 62 / 848 | TimerA 153, TimerC 9 |
+| FastLadder 0.3 | 3 | 3,560 / 204 / 1,479 | 13,264 | 60 / 731 | PredictionA 24 |
 
 Found by it (1): with the boots not known (a trace, or right after a boots change on a server) a Depth Strider level that
 landed on the position in water was followed, and its friction (0.546 to 0.8) left another motion than the client's;
@@ -497,3 +499,9 @@ other friction (slime 0.8 on the ground, 0.91 in the air), and fail a legit clie
 while still learning, a followed tick whose on-ground differs from the client's is run again from the other standing
 motion (none, or one tick of gravity) and that one is followed if it lands on the client's position with the client's
 on-ground. A client that lies about its on-ground gains nothing: a start that does not land exactly is never taken.
+
+Found by it (3): knockback that reaches a player jumping in a corner leaves no trace: the walls take its push, the jump
+replaces its lift. PredictionA followed the tick without it and then, once a later transaction proved the client had
+the velocity, owed it in the next tick and VelocityD failed "ignored the knockback". Now a tick that ends alike with the
+offered velocity and without it marks that velocity as maybe taken: when it falls due it is tried, not owed, and
+dropped if not taken then.
