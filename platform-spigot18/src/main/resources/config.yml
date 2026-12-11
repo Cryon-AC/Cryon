@@ -1739,6 +1739,19 @@ checks:
     mitigate: false
     ban-vl: 0
     ban-weight: 0
+  # PacketOrderC: a C09 slot change a 1.8.9 client never sends. syncCurrentPlayItem sends it only at the start of the
+  # tick (updateController) or directly before the attack, right click, dig, release or block click that synced it.
+  # NoSlow/AutoBlock "switch" modes send C09 to another slot and straight back, which keeps the server's item use.
+  # Not judged while the button may be held on a block (onPlayerDamageBlock), in adventure or spectator mode.
+  PacketOrderC:  # switched slot where a 1.8.9 client never sends it (NoSlow/AutoBlock switch)
+    enabled: true
+    alerts: true
+    threshold: 3.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
   # AutoBlock: the order of block (C08) and unblock (C07 release) a 1.8.9 client can send. A = a C08 while a sword
   # block or bow draw from an earlier tick surely still goes on (vanilla never right-clicks while using an item).
   # B = a release and a C08 in the same tick, either order. Exact, alerts only.

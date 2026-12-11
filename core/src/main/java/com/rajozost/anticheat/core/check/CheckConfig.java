@@ -513,6 +513,7 @@ public final class CheckConfig {
                 return NUKER_A_SETTINGS;
             case PACKETORDER_A:
             case PACKETORDER_B:
+            case PACKETORDER_C:
                 return PACKETORDER_SETTINGS;
             case AUTOBLOCK_A:
             case AUTOBLOCK_B:

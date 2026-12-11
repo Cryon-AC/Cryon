@@ -627,10 +627,12 @@ final class InfoCommand {
         PacketOrderChecks order = session.check(PacketOrderChecks.class);
         if (order != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" PacketOrderA %d ticks with clicks, %d failed / %d flags;"
-                    + " PacketOrderB %d ticks with digs, %d failed / %d flags", order.judgedTargetTicks(),
+                    + " PacketOrderB %d ticks with digs, %d failed / %d flags; PacketOrderC %d ticks with slot changes,"
+                    + " %d failed / %d flags", order.judgedTargetTicks(),
                     order.failures(CheckType.PACKETORDER_A), order.violations(CheckType.PACKETORDER_A),
                     order.judgedDigTicks(), order.failures(CheckType.PACKETORDER_B),
-                    order.violations(CheckType.PACKETORDER_B)));
+                    order.violations(CheckType.PACKETORDER_B), order.judgedSlotTicks(),
+                    order.failures(CheckType.PACKETORDER_C), order.violations(CheckType.PACKETORDER_C)));
         }
         AutoBlockChecks autoBlock = session.check(AutoBlockChecks.class);
         if (autoBlock != null) {

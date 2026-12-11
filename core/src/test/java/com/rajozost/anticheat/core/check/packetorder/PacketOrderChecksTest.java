@@ -162,4 +162,95 @@ class PacketOrderChecksTest {
         tick();
         assertEquals(3, checks.judgedDigTicks());
     }
+
+    private void slot(int slot) {
+        ctx.clientHeldItemChange(t, slot);
+    }
+
+    @Test
+    void vanillaSlotSyncsPass() {
+        for (int i = 0; i < 30; i++) {
+            // updateController at the tick start, then the syncs of a swing+attack, a use, a release.
+            slot(i % 9);
+            attack(2);
+            tick();
+            swing();
+            slot((i + 1) % 9);
+            ctx.clientAttack(t, 2);
+            slot((i + 2) % 9);
+            use();
+            tick();
+            slot((i + 3) % 9);
+            use();
+            tick();
+            slot((i + 4) % 9);
+            ctx.clientDigging(t, ConnectionEvents.DIG_RELEASE_USE_ITEM);
+            tick();
+            // Right click on an entity: sync, INTERACT_AT, INTERACT.
+            swing();
+            slot((i + 5) % 9);
+            ctx.clientInteractEntity(t, 2, true, 0F, 1F, 0.4F);
+            ctx.clientInteractEntity(t, 2, false, 0F, 0F, 0F);
+            tick();
+        }
+        assertEquals(0, count(CheckType.PACKETORDER_C), raised.toString());
+        assertTrue(checks.judgedSlotTicks() > 0);
+    }
+
+    @Test
+    void switchAndBackFails() {
+        // NoSlow switch: C09 to the next slot and straight back every tick while eating.
+        use();
+        tick();
+        for (int i = 0; i < 4; i++) {
+            slot(1);
+            slot(0);
+            tick();
+        }
+        assertEquals(4, checks.failures(CheckType.PACKETORDER_C));
+        assertTrue(count(CheckType.PACKETORDER_C) > 0);
+    }
+
+    @Test
+    void swapAfterSwingFails() {
+        // AutoBlock swap after the hit: swing, attack, C09 other, C09 back, C08.
+        attack(2);
+        slot(3);
+        slot(0);
+        use();
+        tick();
+        assertEquals(1, checks.failures(CheckType.PACKETORDER_C));
+    }
+
+    @Test
+    void slotBeforeDropFails() {
+        swing();
+        slot(4);
+        ctx.clientDigging(t, ConnectionEvents.DIG_DROP_ITEM);
+        tick();
+        assertEquals(1, checks.failures(CheckType.PACKETORDER_C));
+    }
+
+    @Test
+    void heldButtonOnABlockIsNotJudged() {
+        // onPlayerDamageBlock syncs without a packet while mining (and 5 ticks after a break).
+        swing();
+        dig(ConnectionEvents.DIG_START, 1, 63, 1);
+        swing();
+        tick();
+        for (int i = 0; i < 3; i++) {
+            swing();
+            slot(i + 1);
+            swing();
+            tick();
+        }
+        dig(ConnectionEvents.DIG_FINISH, 1, 63, 1);
+        swing();
+        tick();
+        swing();
+        slot(6);
+        swing();
+        tick();
+        assertEquals(0, checks.failures(CheckType.PACKETORDER_C));
+    }
 }

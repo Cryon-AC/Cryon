@@ -1,4 +1,4 @@
-# PacketOrderA, PacketOrderB
+# PacketOrderA, PacketOrderB, PacketOrderC
 
 What one 1.8.9 client tick can hold. Exact rules from `Minecraft.runTick`, judged at each tick-ending flying packet.
 Code: `core/.../check/packetorder/PacketOrderChecks.java`; unit tests `PacketOrderChecksTest`. Alerts and
@@ -9,6 +9,7 @@ Code: `core/.../check/packetorder/PacketOrderChecks.java`; unit tests `PacketOrd
 |---|---|---|
 | PacketOrderA | one tick names two different things the crosshair can point at: an entity (attack, `C02` right click) and a block (`C07` START/FINISH, `C08` with a position), or two different entities across attack and right click, or two different blocks across dig and block click | multi-aura, aura + Scaffold/Nuker/ChestAura in the same tick, AutoBlock that clicks a block while hitting |
 | PacketOrderB | a `C07` START or FINISH in a tick without a `C0A` arm swing | packet Nuker/FastBreak/GhostHand that send digs without the click |
+| PacketOrderC | a `C09` slot change after other actions of its tick that is not directly followed by the attack, right click, dig, release or `C08` it synced for | NoSlow and AutoBlock "switch" modes (`C09` to another slot and straight back) |
 
 ## Rules
 
@@ -26,6 +27,26 @@ button sends START (new block) or FINISH from `onPlayerDamageBlock`, which retur
 after. So every START/FINISH tick holds a swing, before or after it. Adventure mode without `CanDestroy` and
 spectators send no START at all. ABORT and RELEASE are not judged.
 
+**C** (2026-12-11). `PlayerControllerMP.syncCurrentPlayItem` sends `C09` only when the held slot differs from the last
+one it sent, and it is called only from `updateController` (the start of `runTick`, before the mouse and key input,
+so before any other action of the tick) and as the first line of `attackEntity`, `interactWithEntitySendPacket`,
+`isPlayerRightClickingOnEntity` (`C02`), `sendUseItem`, `onPlayerRightClick` (`C08`, also when it returns early: then
+`rightClickMouse` falls back to `sendUseItem`), `onStoppedUsingItem` (`C07` RELEASE) and `onPlayerDamageBlock`. So a
+`C09` is either the first action packet of its tick or the packet right before its action (a keep-alive answer, sent
+from the network thread, may sit between). The one sync without a packet after it is `onPlayerDamageBlock` while the
+attack button is held on a block (damage in progress, the 5-tick `blockHitDelay` after a break, a block turned to
+air), and `clickBlock` refusing the dig in adventure mode. A drop (`C07` DROP) does not sync.
+
+A `C09` fails when an action packet (C0A, C07, C08, C0B, C0E, C02, attack) came before it in the tick and the next
+client packet is not `C02`, `C07` START/ABORT/FINISH/RELEASE or `C08`. Not judged while a dig START is open or a dig
+packet is at most 6 ticks old, and while adventure or spectator mode is possible. One failure per tick.
+
+Why it matters: the server (1.8.8 `PlayerConnection`) only sets the held index on `C09`; `EntityHuman.t_` ends an item
+use only if the held stack differs when the player ticks. A switch to another slot and straight back in one tick keeps
+the server's sword block or eating, while this plugin's NoSlow model (and the client cheat) treat the use as ended,
+so NoSlowA skipped those ticks. Typical sends: `C09(slot+1) C09(slot)` before the flying packet every tick of an item
+use, or after a hit `C02, C09(other), C09(back), C08`.
+
 Not judged: ticks where the camera may have been another entity (no flying packets then) and ticks where spectator
 mode is possible. A failure weighs 2, a judged tick removes 0.05, threshold 3.5: the second failure within ~30 judged
 ticks is confirmed.
@@ -38,6 +59,12 @@ ticks is confirmed.
 | `/mnt/project-files/traces` (175 traces, `PacketOrderStatsTest`) | 26,738 | 0 | 1,910 | 0 |
 
 No trace holds a cheat that does either, so the cheat side is unit tests only.
+
+**PacketOrderC (2026-12-11):** 537 `C09` on the 178 corpus and archive traces, almost all at the tick start;
+7 judged ticks with a slot change after other actions, 0 failures; `/mnt/project-files/traces` (175 traces) the same
+7 judged ticks, 0 failures. Unit tests: vanilla syncs before attack, right click, use and release pass; switch-and-back
+every tick while eating, a swap after a hit and a `C09` before a drop fail; slot changes while mining and after a break
+are not judged. Wanted: legit traces with fast hotbar scrolling in fights, and NoSlow/AutoBlock "switch" traces.
 
 ## Known false positives and risks
 

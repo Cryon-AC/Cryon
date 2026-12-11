@@ -27,6 +27,12 @@ import java.util.function.Supplier;
  *       swings before {@code clickBlock} sends START; the held button sends START or FINISH from
  *       {@code onPlayerDamageBlock}, which returns true and swings right after; {@code EntityPlayerSP.swingItem} always
  *       sends {@code C0A}. Packet Nuker/FastBreak/GhostHand that send digs without the click.</li>
+ *   <li><b>PacketOrderC</b>: a {@code C09} slot change that {@code syncCurrentPlayItem} cannot send. It sends only from
+ *       {@code updateController} at the start of {@code runTick} (before any other action of the tick) and directly
+ *       before the action that called it ({@code C02} attack/right click, {@code C07} release/dig, {@code C08}); the
+ *       one exception is {@code onPlayerDamageBlock} while the attack button is held on a block. NoSlow and AutoBlock
+ *       "switch" modes that send {@code C09} to another slot and straight back keep the server's item use and
+ *       bypass the slowdown.</li>
  * </ul>
  * Exact: no margin. Not judged in a tick the camera may have been on another entity or spectator mode is possible.
  * O(1) per packet, no allocation unless it reports.
@@ -46,6 +52,20 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
     private final ViolationSink sink;
     private final SubCheck target = new SubCheck(CheckType.PACKETORDER_A);
     private final SubCheck swing = new SubCheck(CheckType.PACKETORDER_B);
+    private final SubCheck slot = new SubCheck(CheckType.PACKETORDER_C);
+
+    // C: the latest C09 that must be followed directly by its action (client packet number), else -1.
+    private long loneSlotPacket = -1;
+    private int loneSlot;
+    private boolean attackedThisTick;
+    private int slotChecks;
+    private String slotFailure;
+    private long judgedSlotTicks;
+    /** A dig START not ended by ABORT or FINISH; client ticks since the latest of the three. */
+    private boolean digging;
+    private int ticksSinceDig = Integer.MAX_VALUE;
+    /** onPlayerDamageBlock's blockHitDelay after a break is 5 ticks; one more for the tick of the break. */
+    private static final int DIG_HOLD_TICKS = 6;
 
     // A: the first entity and block of the tick, and the first conflict found.
     private int entityKind;
@@ -74,17 +94,63 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
     @Override
     public void onFlagPacket(PlayerContext player, PlayerContext.FlagCause cause, int id) {
         if (cause == PlayerContext.FlagCause.ATTACK) {
+            syncAction(player, "an attack");
+            attackedThisTick = true;
             entity(ATTACK, id);
+        } else if (cause == PlayerContext.FlagCause.USE_ITEM) {
+            syncAction(player, "an item use");
+        } else if (cause == PlayerContext.FlagCause.HELD_ITEM) {
+            closeLoneSlot("another slot change");
+            if (player.actionsThisTick() > 1 || attackedThisTick) {
+                // Not updateController's: must be the sync of the action right after it.
+                loneSlotPacket = player.clientPackets();
+                loneSlot = player.heldSlot();
+            }
         }
+    }
+
+    /** An action that syncs the slot first: a C09 directly before it is that sync. */
+    private void syncAction(PlayerContext player, String what) {
+        if (loneSlotPacket >= 0) {
+            if (player.clientPackets() == loneSlotPacket + 1) {
+                slotChecks++;
+                loneSlotPacket = -1;
+            } else {
+                closeLoneSlot(what + " with other packets between");
+            }
+        }
+    }
+
+    private void closeLoneSlot(String next) {
+        if (loneSlotPacket < 0) {
+            return;
+        }
+        slotChecks++;
+        if (slotFailure == null) {
+            slotFailure = String.format("switched to slot %d after other actions of its tick, followed by %s (vanilla"
+                    + " sends C09 only at the tick start or directly before its attack, dig or use)", loneSlot, next);
+        }
+        loneSlotPacket = -1;
     }
 
     @Override
     public void onInteract(PlayerContext player, long nanos, int id, boolean at, float x, float y, float z) {
+        syncAction(player, "a right click");
         entity(INTERACT, id);
     }
 
     @Override
     public void onDig(PlayerContext player, int action, long nanos) {
+        if (action == ConnectionEvents.DIG_DROP_ITEM || action == ConnectionEvents.DIG_DROP_STACK) {
+            closeLoneSlot("a drop (dropOneItem does not sync the slot)");
+        } else {
+            syncAction(player, "a dig");
+        }
+        if (action == ConnectionEvents.DIG_START || action == ConnectionEvents.DIG_ABORT
+                || action == ConnectionEvents.DIG_FINISH) {
+            digging = action == ConnectionEvents.DIG_START;
+            ticksSinceDig = 0;
+        }
         pendingDig = -1;
         if (action == ConnectionEvents.DIG_START || action == ConnectionEvents.DIG_FINISH) {
             digs++;
@@ -106,6 +172,7 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
 
     @Override
     public void onBlockPlace(PlayerContext player, int face, long nanos) {
+        syncAction(player, "a block click");
         pendingDig = -1;
         block(PLACE, false, 0, 0, 0);
     }
@@ -161,6 +228,8 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
+        closeLoneSlot("the tick's movement packet");
+        judgeSlot(player);
         boolean hadTarget = entityKind != NONE || blockKind != NONE;
         String failedTarget = conflict;
         int dug = digs;
@@ -197,14 +266,47 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
         }
     }
 
+    private void judgeSlot(PlayerContext player) {
+        int checks = slotChecks;
+        String failure = slotFailure;
+        slotChecks = 0;
+        slotFailure = null;
+        attackedThisTick = false;
+        // onPlayerDamageBlock syncs without a packet while the button is held on a block; adventure mode may refuse
+        // the dig after the sync (clickBlock), spectator mode has no hotbar.
+        boolean holdOnBlock = digging || ticksSinceDig <= DIG_HOLD_TICKS;
+        if (ticksSinceDig < Integer.MAX_VALUE) {
+            ticksSinceDig++;
+        }
+        if (checks == 0 || holdOnBlock || player.gameMode().possibly(GameModeTracker.ADVENTURE)
+                || player.gameMode().possibly(GameModeTracker.SPECTATOR)) {
+            return;
+        }
+        CheckSettings c = config.get().get(CheckType.PACKETORDER_C);
+        if (!c.enabled) {
+            return;
+        }
+        judgedSlotTicks++;
+        if (failure != null) {
+            slot.fail(player, c, sink, 1.0D, failure);
+        } else {
+            slot.pass(c);
+        }
+    }
+
     // ---- results ---------------------------------------------------------------------------------------------------
 
     public static boolean judges(CheckType type) {
-        return type == CheckType.PACKETORDER_A || type == CheckType.PACKETORDER_B;
+        return type == CheckType.PACKETORDER_A || type == CheckType.PACKETORDER_B || type == CheckType.PACKETORDER_C;
     }
 
     private SubCheck check(CheckType type) {
-        return type == CheckType.PACKETORDER_A ? target : swing;
+        return type == CheckType.PACKETORDER_A ? target : type == CheckType.PACKETORDER_B ? swing : slot;
+    }
+
+    /** Ticks with a slot change after other actions judged by PacketOrderC. */
+    public long judgedSlotTicks() {
+        return judgedSlotTicks;
     }
 
     /** Ticks with an attack, entity right click, dig or block click judged by PacketOrderA. */

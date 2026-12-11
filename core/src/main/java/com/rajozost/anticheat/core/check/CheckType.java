@@ -382,6 +382,8 @@ public enum CheckType {
     AIM_J("Aim", "J", "aim reacted to the target's moves without a human reaction time (aim assist)"),
     PACKETORDER_A("PacketOrder", "A", "clicked an entity and a block, or two different things, in one tick"),
     PACKETORDER_B("PacketOrder", "B", "dug a block without swinging its arm in that tick"),
+    /** A C09 neither at the tick start nor directly before its action: slot switched and back (NoSlow/AutoBlock). */
+    PACKETORDER_C("PacketOrder", "C", "switched slot where a 1.8.9 client never sends it (NoSlow/AutoBlock switch)"),
     /** A C08 block/use click while a sword block or bow draw from an earlier tick surely still goes on (AutoBlock). */
     AUTOBLOCK_A("AutoBlock", "A", "blocked again without unblocking (C08 while still blocking)"),
     /** A C07 release and a C08 block/use click in one tick, either order; runTick does only one of the two. */

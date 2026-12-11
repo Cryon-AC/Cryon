@@ -167,6 +167,8 @@ public final class PlayerContext implements ConnectionEvents {
      * that turned out to be sent after its tick's flying packet ({@link #postActionThisTick()}).
      */
     private int orderKind = -1;
+    /** Action packets ({@code ORDER_*}) since the previous tick-ending flying packet. */
+    private int actionsThisTick;
     private long orderAcked;
     private long orderAnswers;
     private int postActionThisTick = -1;
@@ -606,6 +608,7 @@ public final class PlayerContext implements ConnectionEvents {
             postActionThisTick = orderKind >= 0
                     && (latency.ackedSequence() != orderAcked || teleports.answers() != orderAnswers) ? orderKind : -1;
             orderKind = -1;
+            actionsThisTick = 0;
             self.endTick();
             entityActionThisTick = false;
             serverRotations.endTick(latency.ackedSequence());
@@ -647,6 +650,7 @@ public final class PlayerContext implements ConnectionEvents {
     public static final int ORDER_INTERACT = 6;
 
     private void orderAction(int kind) {
+        actionsThisTick++;
         if (orderKind < 0) {
             orderKind = kind;
             orderAcked = latency.ackedSequence();
@@ -663,6 +667,14 @@ public final class PlayerContext implements ConnectionEvents {
      */
     public int postActionThisTick() {
         return postActionThisTick;
+    }
+
+    /**
+     * Action packets ({@code ORDER_*}: C0A, C07, C08, C0B, C09, C0E, C02 interact; attacks not counted) since the
+     * previous tick-ending flying packet, the one being handled included.
+     */
+    public int actionsThisTick() {
+        return actionsThisTick;
     }
 
     /** The window is proven open on the client by a proof sent after it processed the last server close. */
