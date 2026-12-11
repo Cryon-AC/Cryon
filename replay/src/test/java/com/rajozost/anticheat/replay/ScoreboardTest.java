@@ -171,6 +171,7 @@ class ScoreboardTest {
             PlayerContext ctx = new PlayerContext(reader.uuid(), reader.playerName());
             ctx.addAttackListener((p, a) -> attacks[0]++);
             ctx.addAttackListener(checks);
+            ctx.addInteractListener(checks);
             ctx.addTickListener(timer);
             ctx.addAttackListener(killAura);
             ctx.addTickListener(killAura);

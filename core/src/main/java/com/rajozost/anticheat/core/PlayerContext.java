@@ -67,6 +67,7 @@ public final class PlayerContext implements ConnectionEvents {
     private final RidingTracker riding = new RidingTracker();
     private int selfEntityId = -1;
     private double lastAttackPointExcess = Double.NaN;
+    private double lastInteractExcess = Double.NaN;
     private final CombatEvidence evidence = new CombatEvidence();
     private final ContextListeners listeners = new ContextListeners();
     private final AttackQueue attacks = new AttackQueue(this, latency, self, entities, mobs, gameMode, listeners);
@@ -501,6 +502,7 @@ public final class PlayerContext implements ConnectionEvents {
         if (deadActionThisTick < 0 && certainlyDead()) {
             deadActionThisTick = WORLD_INTERACT;
         }
+        lastInteractExcess = attacks.interactExcessNow(entityId, at, x, y, z);
         for (InteractListener listener : listeners.interact) {
             listener.onInteract(this, nanos, entityId, at, x, y, z);
         }
@@ -1431,6 +1433,14 @@ public final class PlayerContext implements ConnectionEvents {
     public boolean answersStalled(long nanos) {
         long floor = latency.floorNanos(nanos);
         return latency.oldestPendingAgeNanos(nanos) > ANSWER_STALL_NANOS + Math.max(0L, floor);
+    }
+
+    /**
+     * How far the latest right click on an entity lay beyond the entity reach when it arrived (positive = impossible),
+     * or NaN when it could not be judged. Set before the interact listeners run.
+     */
+    public double lastInteractExcess() {
+        return lastInteractExcess;
     }
 
     /**

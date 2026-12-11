@@ -63,6 +63,7 @@ public final class TraceReport {
                 }
             });
             ctx.addAttackListener(checks);
+            ctx.addInteractListener(checks);
             TimerChecks timer = new TimerChecks(CheckConfig::defaults, v -> {
                 if (listAttacks) {
                     System.out.println("  VIOLATION " + v);

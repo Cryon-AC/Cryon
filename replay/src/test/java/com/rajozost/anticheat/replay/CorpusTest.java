@@ -357,6 +357,7 @@ class CorpusTest {
             });
             ctx.addTickListener((p, nanos) -> stateKnown[0] |= p.self().hasPosition() && p.self().hasLook());
             ctx.addAttackListener(checks);
+            ctx.addInteractListener(checks);
             ctx.addAttackListener(validator);
             ctx.addTickListener(timer);
             ctx.addAttackListener(killAura);

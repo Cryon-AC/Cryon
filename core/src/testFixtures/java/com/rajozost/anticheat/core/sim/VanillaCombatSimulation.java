@@ -46,6 +46,10 @@ public final class VanillaCombatSimulation {
         public boolean postTransaction = true;
         /** The target is a mob of this {@code MobSizes} type (spawned with {@code S0F}, hit on its box); -1: a player. */
         public int mobType = -1;
+        /** Probability per tick of a right click (block-hit) when the mouse-over ray hits within {@link #interactReach}. */
+        public double rightClickChance = 0.0;
+        /** Reach of right clicks: 3.0 for a vanilla client, larger for an aura AutoBlock range. */
+        public double interactReach = 3.0;
     }
 
     /** One attack the simulated client made, with the distance its own mouse-over measured. */
@@ -282,6 +286,14 @@ public final class VanillaCombatSimulation {
                 attacks.add(new TrueAttack(clientTick, d));
                 toServerAt(frameTime, (s, n) -> s.clientSwing(n));
                 toServerAt(frameTime, (s, n) -> s.clientAttack(n, TARGET_ID));
+            }
+            if (cfg.rightClickChance > 0 && d <= cfg.interactReach && random.nextDouble() < cfg.rightClickChance) {
+                // rightClickMouse: INTERACT_AT with the mouse-over hit point relative to the entity, then INTERACT.
+                float hx = (float) (ex + look.x * d - eX);
+                float hy = (float) (ey + look.y * d - eY);
+                float hz = (float) (ez + look.z * d - eZ);
+                toServerAt(frameTime, (s, n) -> s.clientInteractEntity(n, TARGET_ID, true, hx, hy, hz));
+                toServerAt(frameTime, (s, n) -> s.clientInteractEntity(n, TARGET_ID, false, 0F, 0F, 0F));
             }
         }
         // Entity update: other player interpolation.

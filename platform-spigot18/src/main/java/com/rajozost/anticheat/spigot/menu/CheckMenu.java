@@ -1434,6 +1434,7 @@ public final class CheckMenu implements Listener {
 
         CHECK_TEXT.put(CheckType.REACH_A, "The aim line's distance to the target is over reach.");
         CHECK_TEXT.put(CheckType.REACH_B, "Even the target's closest point is over reach.");
+        CHECK_TEXT.put(CheckType.REACH_C, "Right-clicked a player or mob further away than reach (aura AutoBlock range).");
         CHECK_TEXT.put(CheckType.HITBOX_A, "The aim line does not hit the hitbox.");
         CHECK_TEXT.put(CheckType.HITBOX_B, "The aim line only hits within reach if the hitbox is bigger.");
         CHECK_TEXT.put(CheckType.HITBOX_C, "Repeated edge hits that only land with a slightly bigger hitbox.");

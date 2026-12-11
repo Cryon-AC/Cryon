@@ -126,6 +126,7 @@ public final class BanRules {
             case KILLAURA_H:
             case KILLAURA_I:
             case KILLAURA_J:
+            case REACH_C:
             case KILLAURA_M:
             case KILLAURA_N:
             case GROUNDSPOOF_A:

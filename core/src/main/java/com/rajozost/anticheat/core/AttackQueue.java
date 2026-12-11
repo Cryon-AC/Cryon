@@ -250,6 +250,30 @@ final class AttackQueue {
                 - limit;
     }
 
+    /**
+     * How far a right click on {@code entityId} lies beyond the entity reach, judged when it arrives, or NaN when that
+     * cannot be judged (the same cases as {@link #pointExcessNow}; players and tracked mobs). An INTERACT_AT is judged
+     * on its hit point, an INTERACT on the nearest point of the box grown by the collision border.
+     */
+    double interactExcessNow(int entityId, boolean at, float x, float y, float z) {
+        TrackedPlayer target = entities.get(entityId);
+        if (target == null) {
+            target = mobs.get(entityId);
+        }
+        long acked = latency.ackedSequence();
+        if (target == null || !target.spawnedOnClient(acked) || !self.hasPosition() || owner.pendingTeleports() > 0
+                || target.degraded() || owner.anyRiding(entityId) || gameMode.possibly(GameModeTracker.SPECTATOR)) {
+            return Double.NaN;
+        }
+        double limit = gameMode.possibly(GameModeTracker.CREATIVE)
+                ? AttackResult.CREATIVE_REACH : AttackResult.SURVIVAL_REACH;
+        double distance = at
+                ? geometry.minHitPointDistance(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(), target,
+                x, y, z)
+                : geometry.minPointDistance(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(), target);
+        return distance - limit;
+    }
+
     long attackSerial() {
         return attackSerial;
     }

@@ -333,6 +333,11 @@ public final class CheckConfig {
      * second within a fight is confirmed.
      */
     public static final CheckSettings KILLAURA_M_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 0.0D);
+    /**
+     * ReachC: exact distance of the right click's hit point; weight 1-2 like ReachA, decay per right click within
+     * reach; the second is confirmed.
+     */
+    public static final CheckSettings REACH_C_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 0.0D);
     /** KillAuraJ: exact packet rules, no margin; the second failure is confirmed. */
     public static final CheckSettings KILLAURA_J_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 0.0D);
     /**
@@ -369,6 +374,8 @@ public final class CheckConfig {
             case HITBOX_B:
             case HITBOX_C:
                 return REACH_SETTINGS;
+            case REACH_C:
+                return REACH_C_SETTINGS;
             case BACKTRACK_E:
                 return BACKTRACK_E_SETTINGS;
             case LAGSCORE_A:

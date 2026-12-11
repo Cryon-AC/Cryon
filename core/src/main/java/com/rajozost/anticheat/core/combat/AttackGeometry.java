@@ -93,6 +93,32 @@ public final class AttackGeometry {
     }
 
     /**
+     * Smallest distance from either eye height to a right click's hit point ({@code C02 INTERACT_AT}, relative to the
+     * target's position on the client) over every target candidate, less each candidate's radius, the omission slack,
+     * {@link #reachSlack} and {@link #HIT_POINT_SLACK}. The client's mouse-over puts the hit point on its look ray at
+     * most the entity reach from the eye, so a legitimate value never exceeds it.
+     */
+    public double minHitPointDistance(double eyeBaseX, double eyeBaseY, double eyeBaseZ, boolean positionExact,
+                                      TrackedPlayer target, float hitX, float hitY, float hitZ) {
+        double slack = (positionExact ? 0.0D : SelfState.OMITTED_POSITION_RADIUS) + reachSlack + HIT_POINT_SLACK;
+        double best = Double.POSITIVE_INFINITY;
+        for (int c = 0; c < target.branchCount(); c++) {
+            double dx = target.branchX(c) + hitX - eyeBaseX;
+            double dz = target.branchZ(c) + hitZ - eyeBaseZ;
+            double py = target.branchY(c) + hitY - eyeBaseY;
+            double dLow = py - SelfState.EYE_HEIGHT_SNEAKING;
+            double dHigh = py - SelfState.EYE_HEIGHT;
+            double flat = dx * dx + dz * dz;
+            double d = Math.sqrt(flat + Math.min(dLow * dLow, dHigh * dHigh)) - target.branchRadius(c);
+            best = Math.min(best, d - slack);
+        }
+        return Math.max(0.0D, best);
+    }
+
+    /** Float rounding of a right click's relative hit point (a float of a value up to the reach, about 3e-7). */
+    public static final double HIT_POINT_SLACK = 1.0e-5D;
+
+    /**
      * Fills {@code out} for an attack on {@code target}.
      *
      * @param prevYaw   yaw reported at the end of the previous tick (vanilla interpretation)

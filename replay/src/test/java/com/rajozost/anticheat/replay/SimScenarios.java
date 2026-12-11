@@ -298,6 +298,26 @@ final class SimScenarios {
                 74, 3.4, 40, 15, 0.6, 3.05, 52));
         s.add(combat("sim-bypass-reach-3.1", "cheat", "ReachA", "closet reach 3.1, only hits beyond 3.0, 40 ms", 53, 3.1,
                 40, 15, 0.6, 3.0));
+        // Right clicks (block-hit, aura AutoBlock "interact"): ReachC.
+        s.add(combat("sim-legit-blockhit-40ms", "legit", "-", "vanilla reach 3.0, right click on the target in 40 % of"
+                + " ticks, 40 ms", 80, 40, 15, c -> c.rightClickChance = 0.4));
+        s.add(combat("sim-legit-blockhit-300ms", "legit", "-", "vanilla right clicks, 300 ms, jitter 40", 81, 300, 40,
+                c -> c.rightClickChance = 0.4));
+        s.add(combat("sim-legit-blockhit-mob-spider-150ms", "legit", "-", "vanilla right clicks on a spider, 150 ms,"
+                + " jitter 80", 82, 150, 80, c -> {
+                    c.rightClickChance = 0.4;
+                    c.mobType = 52;
+                }));
+        s.add(combat("sim-autoblock-range-6", "cheat", "ReachC", "hits within 3.0, right clicks up to 6.0 (aura"
+                + " AutoBlock range), 40 ms", 83, 40, 15, c -> {
+                    c.rightClickChance = 0.4;
+                    c.interactReach = 6.0;
+                }));
+        s.add(combat("sim-bypass-autoblock-range-3.3", "cheat", "ReachC", "hits within 3.0, right clicks up to 3.3,"
+                + " 120 ms", 84, 120, 30, c -> {
+                    c.rightClickChance = 0.4;
+                    c.interactReach = 3.3;
+                }));
         return s;
     }
 
@@ -318,6 +338,20 @@ final class SimScenarios {
             c.clickChance = clickChance;
             c.minHitDistance = minHit;
             c.mobType = mobType;
+            new VanillaCombatSimulation(c).run(sink);
+        });
+    }
+
+    /** Vanilla reach 3.0, click chance 0.6, then {@code tweak}. */
+    private static Scenario combat(String name, String label, String expected, String notes, long seed, double pingMs,
+                                   double jitterMs, Consumer<VanillaCombatSimulation.Config> tweak) {
+        return new Scenario(name, label, expected, "-", notes, COMBAT_SCOPE, sink -> {
+            VanillaCombatSimulation.Config c = new VanillaCombatSimulation.Config();
+            c.seed = seed;
+            c.ticks = 2400;
+            c.baseLatencyMs = pingMs;
+            c.jitterMs = jitterMs;
+            tweak.accept(c);
             new VanillaCombatSimulation(c).run(sink);
         });
     }

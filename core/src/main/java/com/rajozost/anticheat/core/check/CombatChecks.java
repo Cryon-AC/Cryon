@@ -10,7 +10,7 @@ import java.util.Arrays;
 import java.util.function.Supplier;
 
 /**
- * ReachA, ReachB, HitboxA, HitboxB and BacktrackE for one player. Runs on the player's network thread as an {@link AttackListener}.
+ * ReachA, ReachB, ReachC, HitboxA, HitboxB and BacktrackE for one player. Runs on the player's network thread as an {@link AttackListener}.
  *
  * <p>All four use {@link AttackResult}, which already holds the most favourable legitimate interpretation of the
  * attack, so a legitimate client fails none of them; any legitimate failure is a model bug, not a threshold to raise.
@@ -35,7 +35,7 @@ import java.util.function.Supplier;
  * interpretation, so a legitimate player's hits always share one; the block lets a client that switches (OptiFine fast
  * math toggled) settle again. All legit traces: 0 edge hits of either kind.
  */
-public final class CombatChecks implements AttackListener {
+public final class CombatChecks implements AttackListener, PlayerContext.InteractListener {
 
     /** Magnitude at which a failed attack gets the full weight of 2. */
     private static final double FULL_WEIGHT_AT = 0.25D;
@@ -48,7 +48,7 @@ public final class CombatChecks implements AttackListener {
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
     private static final CheckType[] TYPES = {CheckType.REACH_A, CheckType.REACH_B, CheckType.HITBOX_A,
-            CheckType.HITBOX_B, CheckType.HITBOX_C, CheckType.BACKTRACK_E};
+            CheckType.HITBOX_B, CheckType.HITBOX_C, CheckType.BACKTRACK_E, CheckType.REACH_C};
     /** Index into {@link #checks} by {@link CheckType#ordinal()}; -1 for a check this class does not judge. */
     private static final int[] INDEX = new int[CheckType.values().length];
 
@@ -196,6 +196,43 @@ public final class CombatChecks implements AttackListener {
         c.failWeighted(player, s, sink, 1.0D, magnitude, detail);
     }
 
+    /** Entity of the latest INTERACT_AT and its packet number, so the INTERACT of the same click is not judged twice. */
+    private int lastAtEntity = -1;
+    private long judgedRightClicks;
+    private long lastAtPacket = Long.MIN_VALUE;
+
+    /**
+     * ReachC: a right click on an entity (aura AutoBlock "interact") beyond the entity reach. The client's mouse-over
+     * finds the entity only within 3.0 (6.0 in creative) of the eye, and INTERACT_AT carries the hit point on its ray,
+     * so the distance is exact; the server itself accepts right clicks up to 6 blocks.
+     */
+    @Override
+    public void onInteract(PlayerContext player, long nanos, int entityId, boolean at, float x, float y, float z) {
+        long packet = player.clientPackets();
+        boolean pairedInteract = !at && entityId == lastAtEntity && packet == lastAtPacket + 1;
+        lastAtEntity = at ? entityId : -1;
+        lastAtPacket = packet;
+        double excess = player.lastInteractExcess();
+        if (pairedInteract || excess != excess) {
+            return; // the second packet of a judged click, or not judgeable
+        }
+        CheckSettings s = config.get().get(CheckType.REACH_C);
+        if (!s.enabled) {
+            return;
+        }
+        SubCheck c = checks[INDEX[CheckType.REACH_C.ordinal()]];
+        judgedRightClicks++;
+        if (!(excess > s.margin)) {
+            c.pass(s);
+            return;
+        }
+        com.rajozost.anticheat.core.tracking.TrackedPlayer mob = player.mobs().get(entityId);
+        String detail = String.format("right click %.3f beyond reach (%s)%s", excess,
+                at ? "hit point" : "INTERACT without hit point",
+                mob == null ? "" : " on a " + MobSizes.name(mob.mobType()));
+        c.failWeighted(player, s, sink, 1.0D + Math.min(1.0D, excess / FULL_WEIGHT_AT), excess, detail);
+    }
+
     /** A Reach or Hitbox alert names Backtrack too when the client's view was held back at least this long. */
     static final long HELD_NOTE_NANOS = 50_000_000L;
 
@@ -243,6 +280,11 @@ public final class CombatChecks implements AttackListener {
     public long failedAttacks(CheckType type) {
         int i = INDEX[type.ordinal()];
         return i < 0 ? 0L : checks[i].failures();
+    }
+
+    /** Right clicks on entities ReachC judged. */
+    public long judgedRightClicks() {
+        return judgedRightClicks;
     }
 
     public long evaluatedAttacks() {

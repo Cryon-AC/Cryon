@@ -10,6 +10,8 @@ public enum CheckType {
     REACH_A("Reach", "A", "ray distance beyond reach"),
     /** The attack's target was beyond reach from the eye in any direction (rotation-free lower bound). */
     REACH_B("Reach", "B", "nearest-point distance beyond reach"),
+    /** A right click on an entity (C02 INTERACT_AT hit point) beyond reach: the mouse-over finds no entity there. */
+    REACH_C("Reach", "C", "right-clicked an entity beyond reach (aura AutoBlock range)"),
     /** No legitimate look ray hits the target's vanilla hitbox. */
     HITBOX_A("Hitbox", "A", "look ray misses the hitbox"),
     /**

@@ -166,6 +166,7 @@ final class InfoCommand {
             line.append(String.format(" %s %d failed / %d flags (buffer %.2f);", type.id(),
                     combat.failedAttacks(type), combat.violations(type), combat.buffer(type)));
         }
+        line.append(" ").append(combat.judgedRightClicks()).append(" right clicks checked (ReachC)");
         sender.sendMessage(ChatColor.GRAY + line.toString());
         TimerChecks timer = session.check(TimerChecks.class);
         if (timer != null) {

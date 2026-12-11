@@ -39,6 +39,19 @@ checks:
     mitigate: true
     ban-vl: 20
     ban-weight: 25
+  # ReachC: a right click on a player or mob (C02 INTERACT_AT) whose hit point lies beyond 3.0 blocks from the eye
+  # (6.0 in creative). The 1.8.9 mouse-over finds entities only within reach, but the server accepts right clicks up
+  # to 6 blocks, so aura AutoBlock "interact" modes with a long block range send them. Exact: +1-2 per such click,
+  # `decay` per right click within reach; the second is confirmed.
+  ReachC:   # right-clicked an entity beyond reach (aura AutoBlock range)
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    mitigate: true
+    ban-vl: 0
+    ban-weight: 0
   HitboxA:  # no legitimate look ray touches the target's hitbox
     enabled: true
     alerts: true

@@ -282,6 +282,7 @@ class CorpusBench {
         EntityWallChecks entityWalls = new EntityWallChecks(cfg, sink);
         InventoryChecks inventory = new InventoryChecks(cfg, sink);
         ctx.addAttackListener(checks);
+        ctx.addInteractListener(checks);
         ctx.addTickListener(timer);
         ctx.addAttackListener(killAura);
         ctx.addTickListener(killAura);

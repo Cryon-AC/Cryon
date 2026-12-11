@@ -1,4 +1,4 @@
-# ReachA, ReachB, HitboxA, HitboxB, HitboxC
+# ReachA, ReachB, ReachC, HitboxA, HitboxB, HitboxC
 
 All three read the same `AttackResult` (`core/.../combat/AttackGeometry.java`): for every attack, the most
 favourable legitimate interpretation of where the attacker's 1.8.9 client looked from, where it looked and where it
@@ -258,6 +258,38 @@ unchanged.
 hits), a spider at 150 ms with jitter 80 (1226) and an iron golem at 300 ms (1412): 0 failures. Reach 3.4 (only hits
 beyond 3.05): zombie ReachA 150 of 151, spider 105 of 122 (+ HitboxB 9). Needs a live test on mobs (`/ac trace` now
 records them).
+
+## ReachC: right clicks beyond reach (2026-12-11)
+
+Aura AutoBlock "interact" modes right-click the target before blocking (KillAuraJ). The vanilla server accepts a
+right click on an entity up to 6 blocks while it is in line of sight (`PlayerConnection`: squared distance below 36, 9 without sight), so an aura with a long
+block range (OpenMyau `AutoBlockRange` 6.0) sends them far beyond the hit range, and KillAuraJ passes them when the
+aura ray-traces its own hit point and sends both packets in order.
+
+A 1.8.9 client right-clicks only `objectMouseOver` (`rightClickMouse`), which `getMouseOver(1.0F)` sets at the start
+of the tick: an entity only when the look ray enters its box (grown by the border) within 3.0 of the eye (6.0 in
+creative, `extendedReach`). `C02 INTERACT_AT` carries that hit point relative to the entity's client position
+(`PlayerControllerMP.isPlayerRightClickingOnEntity`). So the eye-to-hit-point distance is the ray's entry distance,
+exact and independent of the rotation.
+
+**Rule** (judged when the packet arrives, `AttackQueue.interactExcessNow`, the same state as the arrival-time cancel):
+for every client view of the target (branch), the distance from the eye of the last sent position (both eye heights,
++0.03 if the position was omitted) to branch position + hit point, less the branch radius, `REACH_SLACK` and
+1e-5 for the float hit point. The click fails when the smallest is beyond 3.0 (6.0 if the client may be in creative).
+An INTERACT without INTERACT_AT directly before it has no hit point and is judged on the nearest point of the grown
+box. The INTERACT that follows its INTERACT_AT is not judged again. Players and tracked mobs (`MobSizes`); skipped
+like ReachB: unknown or untracked target, target not yet on the client, pending teleport, degraded tracking, riding,
+spectator. Native 1.8 clients only.
+
+Magnitude = blocks beyond reach, weight 1-2 like ReachA (full at 0.25), threshold 2.5, decay 0.05: the second click
+beyond reach is confirmed. Alerts only, ban-vl 0.
+
+**Measured:** unit tests (`ReachCTest`): right clicks at 2.9125 pass ten times, 3.0375 and 4.1 fail, INTERACT alone at
+4.1 fails, creative 5.1 passes, a spider's near face 2.8 passes, a zombie at 4.1 fails. Simulator
+(`VanillaCombatSimulation`, right click on 40 % of ticks with the vanilla hit point): legit at 40 ms, 300 ms and on a
+spider at 150 ms with jitter 80: 0 failures; AutoBlock range 6.0: ReachC 158, closet range 3.3 at 120 ms: ReachC 71.
+Real traces: 134 right-click packets in 7 traces, all on mobs recorded before mob spawns were traced, so none could
+be judged. Wanted: a legit block-hit trace on players and mobs, and AutoBlock traces with a long block range.
 
 ## Limitations
 
