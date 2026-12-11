@@ -62,8 +62,6 @@ import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.punish.BanRules;
 import com.rajozost.anticheat.core.punish.BanTracker;
 import com.rajozost.anticheat.core.punish.BanWave;
-import com.rajozost.anticheat.core.notify.DiscordPayload;
-import com.rajozost.anticheat.core.punish.Escalation;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.rating.CheatRating;
 import com.rajozost.anticheat.core.rating.CheckProfile;
@@ -72,7 +70,6 @@ import com.rajozost.anticheat.core.rating.Severity;
 import com.rajozost.anticheat.core.shield.Pseudonyms;
 import com.rajozost.anticheat.core.shield.ShieldOption;
 import com.rajozost.anticheat.core.shield.ShieldSettings;
-import org.bukkit.BanList;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.configuration.ConfigurationSection;
@@ -164,13 +161,8 @@ public final class CheckService implements ViolationSink {
     private volatile long[] escalation = new long[0];
     /** Auto-ban counters and score per player, kept across rejoins until idle ({@link BanRules#memoryMinutes}). */
     private final ConcurrentHashMap<UUID, BanTracker> banTrackers = new ConcurrentHashMap<>();
-    /** {@code punishment.ban-wave}: verdicts are queued and executed together at the next wave. */
-    private final BanWave banWave = new BanWave();
-    private volatile boolean banWaveEnabled;
-    private final java.util.concurrent.atomic.AtomicBoolean banWaveSavePending =
-            new java.util.concurrent.atomic.AtomicBoolean();
-    private org.bukkit.scheduler.BukkitTask banWaveTask;
     private final DiscordWebhook discord;
+    private final BanService bans;
     private volatile ShieldSettings shield = ShieldSettings.defaults();
     private final byte[] pseudonymKey;
     // Since server start, per CheckType ordinal; read by the menu.
@@ -207,6 +199,7 @@ public final class CheckService implements ViolationSink {
         this.history = new HistoryService(plugin);
         this.alts = new AltService(plugin, this);
         this.discord = new DiscordWebhook(plugin.getLogger());
+        this.bans = new BanService(plugin, this);
         this.pseudonymKey = loadPseudonymKey(new File(plugin.getDataFolder(), "pseudonym.key"));
     }
 
@@ -499,8 +492,8 @@ public final class CheckService implements ViolationSink {
         String command = file.getString("punishment.ban-command", DEFAULT_BAN_COMMAND);
         banCommand = command == null || command.trim().isEmpty() ? DEFAULT_BAN_COMMAND : command.trim();
         banMinutes = Math.max(0L, file.getLong("punishment.ban-minutes", DEFAULT_BAN_MINUTES));
-        banWaveEnabled = file.getBoolean("punishment.ban-wave.enabled", false);
-        banWave.configure(file.getLong("punishment.ban-wave.interval-minutes", BanWave.DEFAULT_INTERVAL_MINUTES),
+        bans.setEnabled(file.getBoolean("punishment.ban-wave.enabled", false));
+        bans.banWave().configure(file.getLong("punishment.ban-wave.interval-minutes", BanWave.DEFAULT_INTERVAL_MINUTES),
                 file.getLong("punishment.ban-wave.random-minutes", BanWave.DEFAULT_JITTER_MINUTES),
                 file.getLong("punishment.ban-wave.min-queue-minutes", BanWave.DEFAULT_MIN_QUEUE_MINUTES),
                 System.currentTimeMillis(), java.util.concurrent.ThreadLocalRandom.current().nextDouble());
@@ -1405,115 +1398,12 @@ public final class CheckService implements ViolationSink {
         }
         BanTracker.Verdict verdict = tracker.record(v.check, v.confirmed, now, rules);
         if (verdict != null) {
-            ban(v, verdict, tracker.bans());
+            bans.ban(v, verdict, tracker.bans());
         }
-    }
-
-    /**
-     * Network thread: the verdict's ban. On the main thread: players with {@link #BYPASS_PERMISSION} are skipped; with
-     * ban waves on the ban is queued for the next wave ({@link #runBanWave}), otherwise it runs now ({@link #enforce}).
-     */
-    private void ban(Violation v, BanTracker.Verdict verdict, int bansThisUptime) {
-        String last = v.check.id() + ": " + v.detail + ", ping " + (v.pingNanos < 0 ? "-"
-                : Math.round(v.pingNanos / 1e6) + "ms");
-        BanWave.Entry entry = new BanWave.Entry(v.player, v.playerName, verdict.trigger.id(), verdict.vl,
-                verdict.summary, v.detail, last, Math.max(0, bansThisUptime - 1), System.currentTimeMillis(),
-                "AntiCheat");
-        Bukkit.getScheduler().runTask(plugin, () -> {
-            Player target = Bukkit.getPlayer(v.player);
-            if (target != null && target.hasPermission(BYPASS_PERMISSION)) {
-                plugin.getLogger().info(v.playerName + " reached auto-ban (" + verdict.summary + ") but has "
-                        + BYPASS_PERMISSION + "; not banned");
-                return;
-            }
-            if (banWaveEnabled && queueBan(entry)) {
-                return;
-            }
-            enforce(entry);
-        });
-    }
-
-    /**
-     * Main thread: puts the ban in the wave queue, saves it and tells staff (never the player). False when the queue
-     * is full: the caller bans at once.
-     */
-    boolean queueBan(BanWave.Entry entry) {
-        boolean again = banWave.contains(entry.player);
-        if (!banWave.add(entry)) {
-            plugin.getLogger().warning("Ban-wave queue full (" + BanWave.MAX_ENTRIES + "); banning " + entry.name
-                    + " now.");
-            return false;
-        }
-        saveBanWave();
-        String when = BanWave.duration(banWave.nextWave() - System.currentTimeMillis());
-        writeLine(System.currentTimeMillis(), null, entry.name + " " + entry.player + " " + entry.trigger
-                + " BAN-WAVE-QUEUED " + entry.summary + " by=" + entry.by + " last=" + entry.last);
-        staff(ChatColor.DARK_GRAY + "[" + ChatColor.RED + "AC" + ChatColor.DARK_GRAY + "] " + ChatColor.WHITE
-                + entry.name + ChatColor.GOLD + (again ? " still in ban wave" : " added to ban wave") + ChatColor.GRAY
-                + " (" + entry.summary + "), next wave in " + when + ChatColor.DARK_GRAY + " (" + entry.last + ")");
-        if (!again) {
-            discord.embed(entry.name + " added to ban wave", "Banned at the next wave (in about " + when + ").",
-                    DiscordPayload.ORANGE, "Reason", entry.summary, "Last flag", entry.last, "By", entry.by);
-        }
-        return true;
-    }
-
-    /**
-     * Main thread: bans now, with the length from {@code punishment.escalation} and the player's earlier auto-bans
-     * (history, read off the main thread; this uptime's count if the history is off).
-     */
-    private void enforce(BanWave.Entry entry) {
-        long[] steps = escalation;
-        if (steps.length == 0 || !history.enabled()) {
-            execute(entry, Escalation.minutes(steps, entry.priorBans, banMinutes), entry.priorBans);
-            return;
-        }
-        history.find(entry.player, h -> {
-            int prior = Math.max(entry.priorBans, h == null ? 0 : h.bans());
-            execute(entry, Escalation.minutes(steps, prior, banMinutes), prior);
-        });
-    }
-
-    /** Main thread: bans for {@code minutes} (0 = the ban command, permanent), logs it and tells staff. */
-    private void execute(BanWave.Entry entry, long minutes, int priorBans) {
-        String command = minutes > 0 ? "temp-ban " + minutes + " min" : banCommand.replace("{player}", entry.name)
-                .replace("{check}", entry.trigger).replace("{vl}", String.valueOf(entry.vl))
-                .replace("{detail}", entry.detail).replace("{reason}", entry.summary);
-        String nth = (priorBans + 1) + ". auto-ban";
-        String length = minutes > 0 ? minutes + " min" : "permanent";
-        String message = ChatColor.DARK_GRAY + "[" + ChatColor.RED + "AC" + ChatColor.DARK_GRAY + "] "
-                + ChatColor.WHITE + entry.name + ChatColor.RED + " auto-banned " + length + ChatColor.GRAY + " ("
-                + nth + ") for " + ChatColor.RED + entry.summary + ChatColor.GRAY + " (last " + entry.last + ")";
-        writeLine(System.currentTimeMillis(), null, entry.name + " " + entry.player + " " + entry.trigger
-                + " AUTO-BAN " + entry.summary + " (" + nth + ") last=" + entry.last + " command=" + command);
-        history.recordBan(entry.player, entry.name, entry.summary + (minutes > 0 ? ", " + minutes + " min"
-                : ", permanent") + ": " + entry.detail);
-        alts.banned(entry.player, entry.name, "auto-ban " + entry.trigger);
-        Player target = Bukkit.getPlayer(entry.player);
-        if (minutes > 0) {
-            // Bukkit's own ban list with an expiry: the player may join again once it has passed.
-            String reason = "[AntiCheat] Unfair advantage (" + entry.trigger + "), " + minutes + " min";
-            Bukkit.getBanList(BanList.Type.NAME).addBan(entry.name, reason,
-                    new Date(System.currentTimeMillis() + TimeUnit.MINUTES.toMillis(minutes)), "AntiCheat");
-            if (target != null) {
-                target.kickPlayer(reason);
-            }
-        } else {
-            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command);
-        }
-        staff(message);
-        discord.embed(entry.name + " banned (" + (minutes > 0 ? banLengthText(minutes) : "permanent") + ")", null,
-                DiscordPayload.RED, "Reason", entry.summary, "Last flag", entry.last, "Ban no.",
-                String.valueOf(priorBans + 1), "By", entry.by);
-    }
-
-    private static String banLengthText(long minutes) {
-        return minutes % 1440L == 0L ? (minutes / 1440L) + " d" : minutes % 60L == 0L ? (minutes / 60L) + " h"
-                : minutes + " min";
     }
 
     /** Main thread: to everyone with alert permission (also with alerts muted) and the console. */
-    private void staff(String message) {
+    void staff(String message) {
         for (Player p : Bukkit.getOnlinePlayers()) {
             if (p.hasPermission(ALERT_PERMISSION)) {
                 p.sendMessage(message);
@@ -1524,80 +1414,45 @@ public final class CheckService implements ViolationSink {
 
     // ---- ban waves (main thread) -------------------------------------------------------------------------------------
 
-    /** Loads the saved queue and starts the wave clock (checked every 30 s) and the Discord thread. */
+    /** Loads the saved ban-wave queue and starts the wave clock and the Discord thread. */
     void startServices() {
-        File file = banWaveFile();
-        if (file.isFile()) {
-            try {
-                int n = banWave.decode(new String(java.nio.file.Files.readAllBytes(file.toPath()),
-                        StandardCharsets.UTF_8));
-                if (n > 0) {
-                    plugin.getLogger().info("Ban-wave: " + n + " queued bans loaded, next wave in "
-                            + BanWave.duration(banWave.nextWave() - System.currentTimeMillis()) + ".");
-                }
-            } catch (IOException e) {
-                plugin.getLogger().warning("Cannot read banwave.txt: " + e);
-            }
-        }
-        // configure() ran before the file was read: re-apply so a saved next wave beyond the interval is pulled in.
-        FileConfiguration file2 = plugin.getConfig();
-        banWave.configure(file2.getLong("punishment.ban-wave.interval-minutes", BanWave.DEFAULT_INTERVAL_MINUTES),
-                file2.getLong("punishment.ban-wave.random-minutes", BanWave.DEFAULT_JITTER_MINUTES),
-                file2.getLong("punishment.ban-wave.min-queue-minutes", BanWave.DEFAULT_MIN_QUEUE_MINUTES),
-                System.currentTimeMillis(), java.util.concurrent.ThreadLocalRandom.current().nextDouble());
-        banWaveTask = Bukkit.getScheduler().runTaskTimer(plugin, this::banWaveTick, 600L, 600L);
+        bans.start();
         discord.start();
     }
 
-    private void banWaveTick() {
-        List<BanWave.Entry> due = banWave.poll(System.currentTimeMillis(),
-                java.util.concurrent.ThreadLocalRandom.current().nextDouble());
-        if (due == null) {
-            return;
-        }
-        saveBanWave();
-        if (!due.isEmpty()) {
-            runBanWave(due, "plan");
-        }
+    /** See {@link BanService#queueBan}. */
+    boolean queueBan(BanWave.Entry entry) {
+        return bans.queueBan(entry);
     }
 
-    /** Main thread: executes these queued bans now (bypass is checked again) and announces the wave. */
+    /** See {@link BanService#runBanWave}. */
     public void runBanWave(List<BanWave.Entry> due, String actor) {
-        List<String> names = new ArrayList<>();
-        for (BanWave.Entry e : due) {
-            Player target = Bukkit.getPlayer(e.player);
-            if (target != null && target.hasPermission(BYPASS_PERMISSION)) {
-                plugin.getLogger().info(e.name + " skipped in ban wave: has " + BYPASS_PERMISSION);
-                continue;
-            }
-            names.add(e.name);
-            enforce(e);
-        }
-        saveBanWave();
-        plugin.getLogger().info("Ban-wave (" + actor + "): " + names.size() + " banned " + names);
-        if (names.isEmpty()) {
-            return;
-        }
-        staff(ChatColor.DARK_GRAY + "[" + ChatColor.RED + "AC" + ChatColor.DARK_GRAY + "] " + ChatColor.RED
-                + "Ban wave: " + ChatColor.WHITE + names.size() + ChatColor.GRAY + " player(s) banned: "
-                + ChatColor.WHITE + String.join(", ", names));
-        discord.embed("Ban wave: " + names.size() + " player(s) banned", String.join(", ", names),
-                DiscordPayload.RED);
+        bans.runBanWave(due, actor);
     }
 
     public BanWave banWave() {
-        return banWave;
+        return bans.banWave();
     }
 
     public boolean banWaveEnabled() {
-        return banWaveEnabled;
+        return bans.enabled();
     }
 
     public void setBanWaveEnabled(boolean value, String actor) {
         plugin.getConfig().set("punishment.ban-wave.enabled", value);
         plugin.saveConfig();
-        banWaveEnabled = value;
+        bans.setEnabled(value);
         plugin.getLogger().info(actor + " set ban-wave " + (value ? "on" : "off"));
+    }
+
+    /** See {@link BanService#save}. */
+    void saveBanWave() {
+        bans.save();
+    }
+
+    /** The violations.log writer thread (one thread: tasks run in order). */
+    void runOnWriter(Runnable task) {
+        logWriter.execute(task);
     }
 
     DiscordWebhook discord() {
@@ -1624,34 +1479,6 @@ public final class CheckService implements ViolationSink {
         return discord.settings().usable() || !discord.settings().url.isEmpty();
     }
 
-    private File banWaveFile() {
-        return new File(plugin.getDataFolder(), "banwave.txt");
-    }
-
-    /** Any thread: written on the writer thread (temp file, then rename); bursts of changes coalesce into one write. */
-    void saveBanWave() {
-        if (!banWaveSavePending.compareAndSet(false, true)) {
-            return;
-        }
-        logWriter.execute(this::writeBanWave);
-    }
-
-    private void writeBanWave() {
-        banWaveSavePending.set(false);
-        File file = banWaveFile();
-        File tmp = new File(file.getParentFile(), "banwave.txt.tmp");
-        try {
-            if (!file.getParentFile().isDirectory() && !file.getParentFile().mkdirs()) {
-                throw new IOException("cannot create " + file.getParentFile());
-            }
-            java.nio.file.Files.write(tmp.toPath(), banWave.encode().getBytes(StandardCharsets.UTF_8));
-            java.nio.file.Files.move(tmp.toPath(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                    java.nio.file.StandardCopyOption.ATOMIC_MOVE);
-        } catch (IOException e) {
-            plugin.getLogger().warning("Cannot write banwave.txt: " + e);
-        }
-    }
-
     /** Any thread: the line is formatted and written on the writer thread, never on a network thread. */
     private void writeLog(Violation v, String note) {
         writeLine(System.currentTimeMillis(), v, note);
@@ -1667,7 +1494,7 @@ public final class CheckService implements ViolationSink {
      * Queues one line ({@code v} formatted with {@code text} as a note, or {@code text}). The file is flushed once the queue is empty, not per
      * line, so a burst of violations costs one write. A full queue drops lines and says how many in the next line.
      */
-    private void writeLine(long millis, Violation v, String text) {
+    void writeLine(long millis, Violation v, String text) {
         logWriter.execute(() -> {
             try {
                 if (log == null) {
@@ -1709,12 +1536,10 @@ public final class CheckService implements ViolationSink {
 
     void close() {
         alts.close();
-        if (banWaveTask != null) {
-            banWaveTask.cancel();
-        }
+        bans.stopClock();
         discord.stop();
         // The queue is written once more after every other line (also when a save is already pending).
-        logWriter.execute(this::writeBanWave);
+        logWriter.execute(bans::write);
         // Every queued line runs first; the log is closed after the writer thread has stopped.
         logWriter.shutdown();
         try {
