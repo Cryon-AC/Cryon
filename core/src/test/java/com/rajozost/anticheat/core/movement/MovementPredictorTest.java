@@ -142,7 +142,11 @@ class MovementPredictorTest {
         /** Turns its ground move to any of the four sides (ground Strafe). */
         GROUND_STRAFE,
         /** Sprint's air acceleration (+0.006) without sprinting. */
-        AIR_ACCEL
+        AIR_ACCEL,
+        /** Legit, with the inventory opened now and then (no keys, no jump while it is open). */
+        INV_LEGIT,
+        /** InvMove: keeps walking and jumping with the inventory open. */
+        INV_MOVE
     }
 
     static final class Outcome {
@@ -154,6 +158,9 @@ class MovementPredictorTest {
         long exposed;
         long exposedFailed;
         long exposedJudged;
+        /** InventoryWalkC: ticks with a screen open the whole tick, and those the predictor found keys in. */
+        long screenTicks;
+        long invWalk;
         long exposedStrict;
         double maxLegit;
         long claimedGround;
@@ -212,6 +219,9 @@ class MovementPredictorTest {
         boolean explosions = cheat == Cheat.EXPLOSION || cheat == Cheat.EXPLO_IGNORE || cheat == Cheat.EXPLO_HALF;
         int lateCut = -1;
         int kbAge = -1;
+        Random wr = new Random(seed * 31 + 7);
+        int screenLeft = 0;
+        boolean screenBefore = false;
         boolean spoofedThisFall = false;
         Outcome out = new Outcome();
         MoveFixTracker moveFix = new MoveFixTracker();
@@ -230,6 +240,25 @@ class MovementPredictorTest {
             }
             if (r.nextInt(25) == 0) {
                 item = !item;
+            }
+            boolean windows = cheat == Cheat.INV_LEGIT || cheat == Cheat.INV_MOVE;
+            if (windows) {
+                if (screenLeft > 0) {
+                    screenLeft--;
+                } else if (wr.nextInt(80) == 0) {
+                    screenLeft = 10 + wr.nextInt(40);
+                }
+            }
+            boolean screenNow = screenLeft > 0;
+            boolean screenSure = screenNow && screenBefore;
+            screenBefore = screenNow;
+            if (screenNow && cheat != Cheat.INV_MOVE) {
+                // displayGuiScreen releases every key.
+                forward = 0;
+                strafe = 0;
+                jump = false;
+                sneak = false;
+                item = false;
             }
             float turnNow = (float) (r.nextGaussian() * 15.0);
             yaw += turnNow;
@@ -525,9 +554,20 @@ class MovementPredictorTest {
             t.sprinting = sprint;
             t.sneaking = sneak;
             t.itemUse = item != prevItem ? 2 : item ? 1 : 0;
+            t.windowSure = screenSure;
             prevItem = item;
             t.attacks = attacks;
             predictor.tick(w, t);
+            if (screenSure) {
+                out.screenTicks++;
+                if (predictor.invWalk()) {
+                    out.invWalk++;
+                    if (cheat == Cheat.INV_LEGIT) {
+                        System.out.println("legit inventory walk: seed " + seed + " tick " + i + " off "
+                                + predictor.invWalkOffset());
+                    }
+                }
+            }
             // The ticks a cheat that acts only now and then changes: in a web, the knockback's first ticks.
             boolean exposedNow = cheat == Cheat.NOWEB ? client.webAt(w) == 1
                     : cheat == Cheat.KB_BOOST && applyNow;
@@ -722,6 +762,30 @@ class MovementPredictorTest {
                     + (exposed > 0 ? " (" + exposedFailed + " of " + exposed + " judged ticks where it acts)" : ""));
             assertTrue(failed > (c == Cheat.NOWEB ? 30 : 200), c + " failed " + failed);
         }
+    }
+
+    /**
+     * InventoryWalkC: with a screen open the legit client coasts (knockback, ice, water, falls) and is never taken
+     * for walking; InvMove that keeps its keys is.
+     */
+    @Test
+    void inventoryWalkIsSeen() {
+        long legitScreen = 0;
+        long cheatScreen = 0;
+        long cheatSeen = 0;
+        for (long seed = 1; seed <= 20; seed++) {
+            Outcome legit = run(seed, 3000, Cheat.INV_LEGIT);
+            assertEquals(0, legit.invWalk, "seed " + seed);
+            assertEquals(0, legit.failed, "seed " + seed);
+            legitScreen += legit.screenTicks;
+            Outcome cheat = run(seed, 3000, Cheat.INV_MOVE);
+            cheatScreen += cheat.screenTicks;
+            cheatSeen += cheat.invWalk;
+        }
+        System.out.println("InventoryWalkC: legit 0 of " + legitScreen + " screen ticks, InvMove " + cheatSeen + " of "
+                + cheatScreen);
+        assertTrue(legitScreen > 5000, "legit screen ticks " + legitScreen);
+        assertTrue(cheatSeen > cheatScreen / 3, "InvMove " + cheatSeen + " of " + cheatScreen);
     }
 
     /** SprintA: OmniSprint's sideways and backwards sprint ticks fail; the legit client never does. */

@@ -152,6 +152,8 @@ public final class CheckConfig {
     public static final CheckSettings PINGSPOOF_G_SETTINGS = new CheckSettings(true, true, 2.5D, 1.0D, 20.0D);
 
     public static final CheckSettings INVENTORY_WALK_B_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 0.0D);
+    /** InventoryWalkC: a failure weighs 1-2 (2 at 0.05 blocks); decay per judged tick; margin = blocks. */
+    public static final CheckSettings INVENTORY_WALK_C_SETTINGS = new CheckSettings(true, true, 3.0D, 0.05D, 0.0D);
 
     /**
      * CriticalsC judges every combat jump once 10 are measured: margin is the share by which the median fall must run
@@ -427,6 +429,8 @@ public final class CheckConfig {
                 return INVENTORY_WALK_A_SETTINGS;
             case INVENTORY_WALK_B:
                 return INVENTORY_WALK_B_SETTINGS;
+            case INVENTORY_WALK_C:
+                return INVENTORY_WALK_C_SETTINGS;
             case PINGSPOOF_C:
                 return PINGSPOOF_C_SETTINGS;
             case PINGSPOOF_D:

@@ -1,4 +1,4 @@
-# Inventory: InventoryWalkA, InventoryWalkB and the sword block fix
+# Inventory: InventoryWalkA-C and the sword block fix
 
 Code: `core/.../check/inventory/InventoryChecks`; window state in `PlayerContext` (`openWindow()`, `windowProven()`);
 sword fix in `platform-spigot18/.../SwordBlockFix`.
@@ -41,6 +41,29 @@ the camera while a window is open. Alerts only, ban-vl 0.
 Measured: 0 failures on all corpus and project traces (~860 judged ticks with a window open, mostly short inventory
 use). Known false-positive risks: none in the client code; a mod that turns the camera inside a GUI would flag. Needs
 a legit trace with much inventory and chest use while running, being hit and teleported, and an InvMove trace.
+
+## InventoryWalkC (2026-12-11)
+
+`GuiScreen` opening (`Minecraft.displayGuiScreen`) calls `KeyBinding.unPressAllKeys`, and while a screen is open key
+events go to the screen, so `MovementInputFromOptions` reads forward 0, strafe 0, no jump and no sneak. A tick a
+proven window was on screen for its whole span (InventoryWalkB's rule: open at the end of the last tick and of this
+one, proven by `C16` or a click since it opened) can therefore only coast. PredictionA's engine judges it: when the
+strict, exact tick was explained with keys or a jump, `MovementPredictor.noKeys` runs every start the search tries
+(Depth Strider, on-ground, velocity, its alternative, attack slowdowns, effect alternatives) without input; if none
+ends within the tolerance, it fails. Knockback, ice, water, falling and coasting after a sprint pass, since they need
+no keys. Catches InvMove/GuiMove (walking, strafing, jumping in the inventory or a chest), also with a timer or speed
+on top. A cheat that only turns the camera is InventoryWalkB.
+
+Weight 1-2 (2 at 0.05 block), threshold 3.0, `decay` 0.05 per judged tick. Alerts only, ban-vl 0. Not judged: possibly
+flying, riding, creative/spectator, or any tick PredictionA does not judge strictly (positions left out, unknown
+blocks). Cost: only in judged ticks with a window open, one more search without input (at most a few dozen runs).
+
+**Measured.** `MovementPredictorTest.inventoryWalkIsSeen` (simulated 1.8.9 client, 20 seeds x 3000 ticks, inventory
+opened now and then for 10-50 ticks, with knockback, slabs, stairs, ice, soul sand, webs, water): legit 0 of 15,022
+screen ticks; InvMove 8,240 of 15,022 (the rest are ticks the cheat's keys were up anyway). Real traces: only a few
+ticks with a window open while the move was strict (`legit-hitflick-delta002` 2, `blink-eat-alfa-03` 2,
+`backtrack-peterpleb` 7), 0 failures; `PredictionTraceTest` asserts 0 on every legit trace. Needs an InvMove trace and
+a legit trace with much chest/inventory use while moving.
 
 ## Sword block fix (`mitigation.sword-block-fix`)
 

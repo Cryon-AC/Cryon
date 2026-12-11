@@ -118,6 +118,11 @@ public final class MovementPredictor {
          * switch after the move, no window open). Only read for NoSlowB; the search still tries {@link #itemUse}.
          */
         public boolean itemSure;
+        /**
+         * InventoryWalkC: a window was certainly on the client's screen for the whole tick, so it read no movement key
+         * (displayGuiScreen releases them all). Only read for InventoryWalkC.
+         */
+        public boolean windowSure;
         public int attacks;
         /** The movement speed attribute without and with the sprint modifier. */
         public float walkSpeed = 0.1F;
@@ -246,6 +251,8 @@ public final class MovementPredictor {
     // NoSlowB: the last tick was surely in use, and no input with the item's slowdown ends within the tolerance.
     private boolean noSlow;
     private double noSlowOffset;
+    private boolean invWalk;
+    private double invWalkOffset;
     // SprintB: the last tick reported sprinting right after a move a wall clipped (1.8.9 stops the sprint then).
     private boolean wallSprint;
     private double wallClip;
@@ -493,6 +500,17 @@ public final class MovementPredictor {
             if (used > tolerance) {
                 noSlow = true;
                 noSlowOffset = used;
+            }
+        }
+        invWalk = false;
+        if (judged && strict && t.exact && t.windowSure && (bestKeys != 0 || bestJump) && bestScore <= tolerance
+                && !mayFly) {
+            // InventoryWalkC: with a screen open the client reads no movement key and no jump. Only when no input
+            // without them explains the tick as well (every start, velocity and attack is tried).
+            double still = noKeys(w, t, striderFrom, striderTo, otherGround, stateGround);
+            if (still > tolerance) {
+                invWalk = true;
+                invWalkOffset = still;
             }
         }
         if (t.exact) {
@@ -879,6 +897,47 @@ public final class MovementPredictor {
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+            }
+        }
+        start.onGround = ground;
+        start.depthStrider = strider;
+        effAlt = eff;
+        alt = false;
+        return min;
+    }
+
+    /**
+     * InventoryWalkC: the closest a tick with no movement key and no jump ends to the sent position, over every start
+     * {@link #search} tries. Without input the sine table, sprint speed and item slowdown change nothing.
+     */
+    private double noKeys(BlockStates w, Tick t, int striderFrom, int striderTo, boolean otherGround,
+            boolean stateGround) {
+        double min = Double.MAX_VALUE;
+        boolean ground = start.onGround;
+        int strider = start.depthStrider;
+        boolean eff = effAlt;
+        for (int ds = striderFrom; ds <= striderTo; ds++) {
+            start.depthStrider = ds;
+            for (int g = 0; g <= (otherGround ? 1 : 0); g++) {
+                start.onGround = g == 0 ? stateGround
+                        : t.setbackGround == SETBACK_GROUND ? !stateGround : lastReportedGround;
+                for (int v = 0; v <= (t.velAlt ? 2 : 1); v++) {
+                    boolean vel = v >= 1;
+                    if (vel ? t.velocity == 0 : t.velocity == 2) {
+                        continue;
+                    }
+                    alt = v == 2;
+                    for (int k = 0; k <= Math.min(t.attacks, MAX_SLOWDOWNS); k++) {
+                        for (int e = 0; e <= (t.effectAlt ? 1 : 0); e++) {
+                            effAlt = e == 1;
+                            run(w, t, trial, vel, k, preferTrig, t.sprinting, false, false, 0);
+                            double dx = t.x - trial.x;
+                            double dy = t.y - trial.y;
+                            double dz = t.z - trial.z;
+                            min = Math.min(min, Math.sqrt(dx * dx + dy * dy + dz * dz));
                         }
                     }
                 }
@@ -1354,6 +1413,16 @@ public final class MovementPredictor {
     /** With {@link #noSlow}: how far the closest input with the item in use ends from the sent position. */
     public double noSlowOffset() {
         return noSlowOffset;
+    }
+
+    /** InventoryWalkC: the last tick had a window on screen and moved where no input without keys or jump leads. */
+    public boolean invWalk() {
+        return invWalk;
+    }
+
+    /** With {@link #invWalk}: how far the closest input without keys or jump ends from the sent position. */
+    public double invWalkOffset() {
+        return invWalkOffset;
     }
 
     /** The chosen keys: forward (-1..1). */

@@ -1487,6 +1487,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.AUTOCLICKER_F, "Fast clicks too even over all the player's sessions (long-term profile).");
         CHECK_TEXT.put(CheckType.INVENTORY_WALK_A, "Moved as if walking with an inventory open.");
         CHECK_TEXT.put(CheckType.INVENTORY_WALK_B, "Turned the camera with an inventory open (the mouse does not steer the camera in a GUI).");
+        CHECK_TEXT.put(CheckType.INVENTORY_WALK_C, "Walked or jumped with an inventory open: the movement needs keys, which a GUI releases (InvMove).");
         CHECK_TEXT.put(CheckType.KEEPSPRINT_A, "Kept its speed after a sprint hit.");
         CHECK_TEXT.put(CheckType.KEEPSPRINT_B, "Lost more speed than vanilla after a sprint hit.");
         CHECK_TEXT.put(CheckType.NOSLOW_A, "Not slowed down while using an item.");

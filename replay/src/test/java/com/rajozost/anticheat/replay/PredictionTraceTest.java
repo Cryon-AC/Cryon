@@ -132,7 +132,12 @@ class PredictionTraceTest {
         System.out.println(String.format("NSLB %-52s %-6s %s judged %5d failed %4d flags %3d most %.4f", name, label,
                 world.recorded() ? "blocks" : "infer ", prediction.noSlowJudged(), prediction.noSlowFailures(),
                 prediction.noSlowViolations(), prediction.noSlowMax()));
+        System.out.println(String.format("INVC %-52s %-6s %s judged %5d failed %4d flags %3d", name, label,
+                world.recorded() ? "blocks" : "infer ", prediction.invWalkJudged(), prediction.invWalkFailures(),
+                prediction.invWalkViolations()));
         if (label.equals("legit")) {
+            // Exact: a tick with a window on screen the prediction reached only with keys or a jump.
+            assertEquals(0, prediction.invWalkFailures(), "InventoryWalkC failed legit " + name);
             // A critical after a hop the prediction proves illegal: on any world (a miss must be strict).
             assertEquals(0, prediction.criticalsHop().failures(), "CriticalsE failed legit " + name);
             assertEquals(0, prediction.jumpFailures(), "JumpA failed legit " + name);

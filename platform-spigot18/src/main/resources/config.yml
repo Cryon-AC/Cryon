@@ -732,6 +732,18 @@ checks:
     mitigate: true
     ban-vl: 0
     ban-weight: 0
+  # InventoryWalkC: a 1.8.9 client reads no movement key and no jump while a screen is open (displayGuiScreen releases
+  # them). A tick a proven window was open for its whole span (as B) that the movement engine (PredictionA's) explains
+  # only with keys or a jump fails; every start, knockback, block and liquid is tried without input, so coasting, ice
+  # and knockback pass. Adds 1-2 (2 at 0.05 block); `decay` per judged tick; `margin` = blocks allowed. Alerts only.
+  InventoryWalkC:  # walked or jumped while an inventory was open
+    enabled: true
+    alerts: true
+    threshold: 3.0
+    decay: 0.05
+    margin: 0.0
+    ban-vl: 0
+    ban-weight: 0
   # Criticals (see docs/checks/criticals.md). A and B judge the packets around each attack: a failed attack adds 2,
   # an attack without such packets removes `decay`; `margin` is not used. C judges every jump with an attack once 10
   # are measured: `margin` is how much slower (0.04 = 4 %) the median fall (way down) must run than real time and

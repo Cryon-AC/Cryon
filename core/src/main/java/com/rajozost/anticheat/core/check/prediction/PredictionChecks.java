@@ -84,6 +84,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private static final int EFFECT_ALT = 1 << 13;
     /** NoSlowB: the client surely uses its item in this tick (see {@link #surelyUsing}). */
     private static final int ITEM_SURE = 1 << 14;
+    /** InventoryWalkC: a proven window was on the client's screen for the whole tick (as InventoryWalkB decides it). */
+    private static final int WINDOW_SURE = 1 << 15;
     /**
      * NoSlowB: transactions past the one written before a food/potion {@code C08} the client may answer while it surely
      * still eats or drinks (the server finishes 32 ticks after it, as in NoSlowA).
@@ -220,6 +222,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         return type == CheckType.PREDICTION_A || type == CheckType.VELOCITY_D || type == CheckType.JUMP_A
                 || type == CheckType.SPRINT_A
                 || type == CheckType.NOSLOW_B
+                || type == CheckType.INVENTORY_WALK_C
                 || type == CheckType.SPRINT_B
                 || type == CheckType.KILLAURA_H
                 || type == CheckType.GROUNDSPOOF_A
@@ -513,6 +516,18 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         if (foodConfirmed <= SPRINT_FOOD && (foodSeq < 0 || foodPendingMax <= SPRINT_FOOD)) {
             flags |= HUNGRY;
         }
+        // InventoryWalkC: open at the end of the last tick and of this one, proven (C16 or a click) since it opened.
+        boolean windowOpen = player.windowCertainlyOpen();
+        if (player.windowProofsThisTick() > 0) {
+            windowArmed = true;
+        }
+        if (windowOpen && windowOpenLast && windowArmed) {
+            flags |= WINDOW_SURE;
+        }
+        if (!windowOpen) {
+            windowArmed = false;
+        }
+        windowOpenLast = windowOpen;
         int item = itemPossible ? 2 : 0;
         if (itemPossible && surelyUsing(player, acked)) {
             flags |= ITEM_SURE;
@@ -587,6 +602,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         CheckSettings fix = config.get().get(CheckType.KILLAURA_H);
         CheckSettings critE = config.get().get(CheckType.CRITICALS_E);
         CheckSettings noSlowB = config.get().get(CheckType.NOSLOW_B);
+        CheckSettings invWalk = config.get().get(CheckType.INVENTORY_WALK_C);
         while (true) {
             synchronized (lock) {
                 if (written - read <= LOOKAHEAD) {
@@ -597,7 +613,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             }
             holdTick();
             if (!s.enabled && !jumpSettings.enabled && !ground && !kb.enabled && !sprintSettings.enabled
-                    && !sprintB.enabled && !fix.enabled && !critE.enabled && !noSlowB.enabled) {
+                    && !sprintB.enabled && !fix.enabled && !critE.enabled && !noSlowB.enabled && !invWalk.enabled) {
                 predictor.forget();
                 continue;
             }
@@ -622,6 +638,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             }
             if (noSlowB.enabled && !mayFly) {
                 noSlowTick(noSlowB);
+            }
+            if (invWalk.enabled && !mayFly) {
+                invWalkTick(invWalk);
             }
             if (ground && mayFly) {
                 resetFall();
@@ -763,6 +782,53 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             return;
         }
         sprintA.failWeighted(uuid, name, pingNanos, s, sink, 1.0D, amount, detail);
+    }
+
+    private final SubCheck invWalkC = new SubCheck(CheckType.INVENTORY_WALK_C);
+    private long invWalkJudged;
+    // Network thread: InventoryWalkC's window proof (see WINDOW_SURE).
+    private boolean windowOpenLast;
+    private boolean windowArmed;
+
+    /**
+     * InventoryWalkC: a tick a proven window was on screen for (the client reads no movement key and no jump then)
+     * that the prediction reached only with keys or a jump. Every start, velocity, block, liquid and attack the
+     * prediction knows is tried without input, so coasting, knockback, ice and water pass.
+     */
+    private void invWalkTick(CheckSettings s) {
+        MovementPredictor.Tick t = tick;
+        if (t.unknown || !t.windowSure || !predictor.judged() || !predictor.strict() || !t.exact
+                || predictor.offset() > predictor.tolerance()) {
+            return;
+        }
+        invWalkJudged++;
+        if (!predictor.invWalk() || predictor.invWalkOffset() <= predictor.tolerance() + s.margin) {
+            invWalkC.pass(s);
+            return;
+        }
+        double amount = predictor.invWalkOffset();
+        double weight = 1.0D + Math.min(1.0D, amount / NOSLOW_FULL_WEIGHT_AT);
+        String detail = String.format("moved with keys %d/%d%s at %.4f %.4f %.4f with a window open; the closest move "
+                        + "without keys ends %.5f away (tolerance %.5f)", predictor.forward(), predictor.strafe(),
+                predictor.jumped() ? " and a jump" : "", t.x, t.y, t.z, amount, predictor.tolerance());
+        invWalkC.failWeighted(uuid, name, pingNanos, s, sink, weight, amount, detail);
+    }
+
+    public long invWalkFailures() {
+        return invWalkC.failures();
+    }
+
+    public int invWalkViolations() {
+        return invWalkC.violations();
+    }
+
+    public double invWalkBuffer() {
+        return invWalkC.buffer();
+    }
+
+    /** InventoryWalkC: ticks judged (a window on screen the whole tick, the move explained strictly). */
+    public long invWalkJudged() {
+        return invWalkJudged;
     }
 
     private final SubCheck noSlowB = new SubCheck(CheckType.NOSLOW_B);
@@ -954,6 +1020,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         t.sneaking = (flags & SNEAK) != 0;
         t.itemUse = qItem[i];
         t.itemSure = (flags & ITEM_SURE) != 0;
+        t.windowSure = (flags & WINDOW_SURE) != 0;
         t.attacks = qAttacks[i];
         t.walkSpeed = qWalk[i];
         t.sprintSpeed = qSprint[i];
