@@ -14,7 +14,6 @@ import com.rajozost.anticheat.core.tracking.RidingTracker;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 
 import java.util.UUID;
-import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Everything the anti-cheat knows about one connection. Single writer: every {@link ConnectionEvents} method must be
@@ -71,40 +70,9 @@ public final class PlayerContext implements ConnectionEvents {
     private final AttackGeometry geometry = new AttackGeometry();
     private final AttackResult attackResult = new AttackResult();
     private final CombatEvidence evidence = new CombatEvidence();
-    private final CopyOnWriteArrayList<AttackListener> attackListeners = new CopyOnWriteArrayList<>();
-    private final CopyOnWriteArrayList<TickListener> tickListeners = new CopyOnWriteArrayList<>();
-    private final CopyOnWriteArrayList<TransactionListener> transactionListeners = new CopyOnWriteArrayList<>();
-    private final CopyOnWriteArrayList<KeepAliveListener> keepAliveListeners = new CopyOnWriteArrayList<>();
-    private final CopyOnWriteArrayList<FlagListener> flagListeners = new CopyOnWriteArrayList<>();
-    private final CopyOnWriteArrayList<MotionListener> motionListeners = new CopyOnWriteArrayList<>();
-    private final CopyOnWriteArrayList<ItemUseListener> itemUseListeners = new CopyOnWriteArrayList<>();
-    private final CopyOnWriteArrayList<DigListener> digListeners = new CopyOnWriteArrayList<>();
-    private final CopyOnWriteArrayList<PlaceListener> placeListeners = new CopyOnWriteArrayList<>();
-    private final CopyOnWriteArrayList<FishListener> fishListeners = new CopyOnWriteArrayList<>();
-    private final CopyOnWriteArrayList<WindowListener> windowListeners = new CopyOnWriteArrayList<>();
-    private final CopyOnWriteArrayList<HealthListener> healthListeners = new CopyOnWriteArrayList<>();
-    private final CopyOnWriteArrayList<DeathListener> deathListeners = new CopyOnWriteArrayList<>();
-    private final CopyOnWriteArrayList<TeleportAnswerListener> teleportAnswerListeners = new CopyOnWriteArrayList<>();
-    private final CopyOnWriteArrayList<VehicleListener> vehicleListeners = new CopyOnWriteArrayList<>();
-    private final CopyOnWriteArrayList<StatusListener> statusListeners = new CopyOnWriteArrayList<>();
-    private final CopyOnWriteArrayList<InteractListener> interactListeners = new CopyOnWriteArrayList<>();
+    private final ContextListeners listeners = new ContextListeners();
     private long clientPackets;
-    // Own canaries (S32 window 0, own id, accepted = true) the client may still be processing: id and the sequence
-    // written before each. The client processes them in order, so once a later own transaction is acknowledged a
-    // canary can no longer be answered by a client that read it.
-    private static final int CANARY_CAPACITY = 8;
-    private final short[] canaryIds = new short[CANARY_CAPACITY];
-    private final long[] canarySeqs = new long[CANARY_CAPACITY];
-    private int canaryCount;
-    private long canariesSent;
-    // The server's own S32 with accepted = false (a rejected window click) the client may still answer.
-    private static final int ASKED_CAPACITY = 16;
-    private final int[] askedWindows = new int[ASKED_CAPACITY];
-    private final short[] askedIds = new short[ASKED_CAPACITY];
-    private final long[] askedSeqs = new long[ASKED_CAPACITY];
-    private int askedCount;
-    private boolean askedOverflowed;
-    private long foreignAnswers;
+    private final TransactionAnswers answers = new TransactionAnswers();
     /** Own transaction written before the last respawn: until a later one is answered, the client may still ride. */
     private long ridingResetSeq = -1;
 
@@ -166,13 +134,7 @@ public final class PlayerContext implements ConnectionEvents {
     private int pendingCount;
     private long droppedAttacks;
 
-    // Server-set rotations (S08 of any kind, S07) the client may not have applied yet, as transaction sequence written
-    // before each.
-    private final long[] rotationSeqs = new long[ROTATION_CAPACITY];
-    private int rotationCount;
-    private boolean rotationOverflow;
-    private long ackedAtLastTick;
-    private boolean rotationForcedThisTick;
+    private final ServerRotations serverRotations = new ServerRotations();
 
     // Camera packets (S43) onto another entity: transaction sequence written before the latest one.
     private long cameraAwaySeq = Long.MIN_VALUE;
@@ -346,7 +308,7 @@ public final class PlayerContext implements ConnectionEvents {
     public static final int ANSWER_UNASKED = 3;
 
     public void addTransactionListener(TransactionListener listener) {
-        transactionListeners.add(listener);
+        listeners.transaction.add(listener);
     }
 
     /**
@@ -362,7 +324,7 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     public void addKeepAliveListener(KeepAliveListener listener) {
-        keepAliveListeners.add(listener);
+        listeners.keepAlive.add(listener);
     }
 
     /**
@@ -422,11 +384,11 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     public void addFlagListener(FlagListener listener) {
-        flagListeners.add(listener);
+        listeners.flag.add(listener);
     }
 
     private void flagPacket(FlagCause cause, int target) {
-        for (FlagListener listener : flagListeners) {
+        for (FlagListener listener : listeners.flag) {
             listener.onFlagPacket(this, cause, target);
         }
     }
@@ -451,11 +413,11 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     public void addItemUseListener(ItemUseListener listener) {
-        itemUseListeners.add(listener);
+        listeners.itemUse.add(listener);
     }
 
     private void itemUseEnd(boolean fromServer) {
-        for (ItemUseListener listener : itemUseListeners) {
+        for (ItemUseListener listener : listeners.itemUse) {
             listener.onItemUseEnd(this, fromServer);
         }
     }
@@ -470,7 +432,7 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     public void addDigListener(DigListener listener) {
-        digListeners.add(listener);
+        listeners.dig.add(listener);
     }
 
     /**
@@ -486,7 +448,7 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     public void addPlaceListener(PlaceListener listener) {
-        placeListeners.add(listener);
+        listeners.place.add(listener);
     }
 
     /**
@@ -498,7 +460,7 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     public void addFishListener(FishListener listener) {
-        fishListeners.add(listener);
+        listeners.fish.add(listener);
     }
 
     /**
@@ -522,7 +484,7 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     public void addWindowListener(WindowListener listener) {
-        windowListeners.add(listener);
+        listeners.window.add(listener);
     }
 
     /** Receives {@link ConnectionEvents#serverHealth} on the network thread when the {@code S06} is written. */
@@ -531,7 +493,7 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     public void addHealthListener(HealthListener listener) {
-        healthListeners.add(listener);
+        listeners.health.add(listener);
     }
 
     /**
@@ -544,7 +506,7 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     public void addDeathListener(DeathListener listener) {
-        deathListeners.add(listener);
+        listeners.death.add(listener);
     }
 
     /**
@@ -558,7 +520,7 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     public void addTeleportAnswerListener(TeleportAnswerListener listener) {
-        teleportAnswerListeners.add(listener);
+        listeners.teleportAnswer.add(listener);
     }
 
     /** Receives every {@code C16 ClientStatus} action on the network thread, after the context applied it. */
@@ -567,7 +529,7 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     public void addStatusListener(StatusListener listener) {
-        statusListeners.add(listener);
+        listeners.status.add(listener);
     }
 
     /**
@@ -579,7 +541,7 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     public void addInteractListener(InteractListener listener) {
-        interactListeners.add(listener);
+        listeners.interact.add(listener);
     }
 
     /** Raw packet fields ({@link ConnectionEvents#clientRawFields}) and attacks on players the client has removed. */
@@ -590,63 +552,27 @@ public final class PlayerContext implements ConnectionEvents {
         void onRemovedTarget(PlayerContext player, int entityId, boolean attack, long nanos);
     }
 
-    private final CopyOnWriteArrayList<PacketFieldListener> packetFieldListeners = new CopyOnWriteArrayList<>();
-
     public void addPacketFieldListener(PacketFieldListener listener) {
-        packetFieldListeners.add(listener);
+        listeners.packetField.add(listener);
     }
 
     @Override
     public void clientRawFields(long nanos, int kind, int a, int b, int c, int d, int e) {
-        for (PacketFieldListener listener : packetFieldListeners) {
+        for (PacketFieldListener listener : listeners.packetField) {
             listener.onRawFields(this, kind, a, b, c, d, e, nanos);
         }
     }
 
-    // Players the server removed from this client (S13), with the own transaction written before: once a later one
-    // is answered, the client's world has no such entity (entity ids are never reused; a new spawn removes it here).
-    private static final int GONE_CAPACITY = 64;
-    private final int[] goneIds = new int[GONE_CAPACITY];
-    private final long[] goneSeqs = new long[GONE_CAPACITY];
-    private int goneCount;
-
-    private void addGone(int id, long seq) {
-        removeGone(id);
-        if (goneCount == GONE_CAPACITY) {
-            System.arraycopy(goneIds, 1, goneIds, 0, GONE_CAPACITY - 1);
-            System.arraycopy(goneSeqs, 1, goneSeqs, 0, GONE_CAPACITY - 1);
-            goneCount--;
-        }
-        goneIds[goneCount] = id;
-        goneSeqs[goneCount] = seq;
-        goneCount++;
-    }
-
-    private void removeGone(int id) {
-        for (int i = 0; i < goneCount; i++) {
-            if (goneIds[i] == id) {
-                System.arraycopy(goneIds, i + 1, goneIds, i, goneCount - i - 1);
-                System.arraycopy(goneSeqs, i + 1, goneSeqs, i, goneCount - i - 1);
-                goneCount--;
-                return;
-            }
-        }
-    }
+    private final RemovedPlayers removed = new RemovedPlayers();
 
     /** True if the client has certainly removed player {@code id} from its world. */
     public boolean certainlyRemoved(int id) {
-        long acked = latency.ackedSequence();
-        for (int i = 0; i < goneCount; i++) {
-            if (goneIds[i] == id) {
-                return acked > goneSeqs[i];
-            }
-        }
-        return false;
+        return removed.certainlyRemoved(id, latency.ackedSequence());
     }
 
     private void removedTarget(int id, boolean attack, long nanos) {
-        if (goneCount > 0 && certainlyRemoved(id)) {
-            for (PacketFieldListener listener : packetFieldListeners) {
+        if (!removed.isEmpty() && certainlyRemoved(id)) {
+            for (PacketFieldListener listener : listeners.packetField) {
                 listener.onRemovedTarget(this, id, attack, nanos);
             }
         }
@@ -659,7 +585,7 @@ public final class PlayerContext implements ConnectionEvents {
         if (deadActionThisTick < 0 && certainlyDead()) {
             deadActionThisTick = WORLD_INTERACT;
         }
-        for (InteractListener listener : interactListeners) {
+        for (InteractListener listener : listeners.interact) {
             listener.onInteract(this, nanos, entityId, at, x, y, z);
         }
         removedTarget(entityId, false, nanos);
@@ -687,13 +613,13 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     public void addVehicleListener(VehicleListener listener) {
-        vehicleListeners.add(listener);
+        listeners.vehicle.add(listener);
     }
 
     @Override
     public void clientRidingJump(long nanos, int boost) {
         clientPackets++;
-        for (VehicleListener listener : vehicleListeners) {
+        for (VehicleListener listener : listeners.vehicle) {
             listener.onRidingJump(this, nanos, boost);
         }
     }
@@ -701,28 +627,28 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void clientSteerVehicle(long nanos, float strafe, float forward, boolean jump, boolean unmount) {
         clientPackets++;
-        for (VehicleListener listener : vehicleListeners) {
+        for (VehicleListener listener : listeners.vehicle) {
             listener.onSteerVehicle(this, nanos, strafe, forward, jump, unmount);
         }
     }
 
     @Override
     public void serverHealth(long nanos, float health, int food) {
-        for (HealthListener listener : healthListeners) {
+        for (HealthListener listener : listeners.health) {
             listener.onHealth(this, health, food, nanos);
         }
     }
 
     public void addMotionListener(MotionListener listener) {
-        motionListeners.add(listener);
+        listeners.motion.add(listener);
     }
 
     public void addAttackListener(AttackListener listener) {
-        attackListeners.add(listener);
+        listeners.attack.add(listener);
     }
 
     public void addTickListener(TickListener listener) {
-        tickListeners.add(listener);
+        listeners.tick.add(listener);
     }
 
     /**
@@ -730,60 +656,7 @@ public final class PlayerContext implements ConnectionEvents {
      * declares. Each list keeps the order of these calls (a check registered later hears an event later).
      */
     public void addListeners(Object listener) {
-        if (listener instanceof AttackListener) {
-            attackListeners.add((AttackListener) listener);
-        }
-        if (listener instanceof TickListener) {
-            tickListeners.add((TickListener) listener);
-        }
-        if (listener instanceof TransactionListener) {
-            transactionListeners.add((TransactionListener) listener);
-        }
-        if (listener instanceof KeepAliveListener) {
-            keepAliveListeners.add((KeepAliveListener) listener);
-        }
-        if (listener instanceof MotionListener) {
-            motionListeners.add((MotionListener) listener);
-        }
-        if (listener instanceof FlagListener) {
-            flagListeners.add((FlagListener) listener);
-        }
-        if (listener instanceof ItemUseListener) {
-            itemUseListeners.add((ItemUseListener) listener);
-        }
-        if (listener instanceof DigListener) {
-            digListeners.add((DigListener) listener);
-        }
-        if (listener instanceof PlaceListener) {
-            placeListeners.add((PlaceListener) listener);
-        }
-        if (listener instanceof FishListener) {
-            fishListeners.add((FishListener) listener);
-        }
-        if (listener instanceof WindowListener) {
-            windowListeners.add((WindowListener) listener);
-        }
-        if (listener instanceof HealthListener) {
-            healthListeners.add((HealthListener) listener);
-        }
-        if (listener instanceof DeathListener) {
-            deathListeners.add((DeathListener) listener);
-        }
-        if (listener instanceof TeleportAnswerListener) {
-            teleportAnswerListeners.add((TeleportAnswerListener) listener);
-        }
-        if (listener instanceof StatusListener) {
-            statusListeners.add((StatusListener) listener);
-        }
-        if (listener instanceof InteractListener) {
-            interactListeners.add((InteractListener) listener);
-        }
-        if (listener instanceof PacketFieldListener) {
-            packetFieldListeners.add((PacketFieldListener) listener);
-        }
-        if (listener instanceof VehicleListener) {
-            vehicleListeners.add((VehicleListener) listener);
-        }
+        listeners.addAll(listener);
     }
 
     // ---- inbound -----------------------------------------------------------------------------------------------
@@ -843,7 +716,7 @@ public final class PlayerContext implements ConnectionEvents {
         } else {
             // The flying packet proves the camera is back on the player; the span since the previous one may have
             // been spent looking through another entity if such a camera packet was not certainly processed then.
-            cameraAwayThisTick = cameraAwaySeq != Long.MIN_VALUE && cameraAwaySeq >= ackedAtLastTick;
+            cameraAwayThisTick = cameraAwaySeq != Long.MIN_VALUE && cameraAwaySeq >= serverRotations.ackedAtLastTick();
             tickHadLook = hasLook;
             resolveAttacks(hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch());
             entities.tick(latency.ackedSequence());
@@ -863,16 +736,16 @@ public final class PlayerContext implements ConnectionEvents {
             orderKind = -1;
             self.endTick();
             entityActionThisTick = false;
-            updateForcedRotation();
+            serverRotations.endTick(latency.ackedSequence());
             java.util.concurrent.ConcurrentHashMap<Class<?>, java.util.concurrent.atomic.LongAdder[]> perf =
                     Perf.detail();
             if (perf == null) {
-                for (TickListener listener : tickListeners) {
+                for (TickListener listener : listeners.tick) {
                     listener.onClientTick(this, nanos);
                 }
             } else {
                 // /ac perf detail: each check's share of the tick (only while the breakdown runs).
-                for (TickListener listener : tickListeners) {
+                for (TickListener listener : listeners.tick) {
                     long t0 = System.nanoTime();
                     listener.onClientTick(this, nanos);
                     Perf.detail(perf, listener.getClass(), System.nanoTime() - t0);
@@ -1048,21 +921,21 @@ public final class PlayerContext implements ConnectionEvents {
         // A drop (Q) does not end the use on the client: EntityPlayerSP.dropOneItem only sends the C07. The use ends
         // when the server's S2F replaces the stack in hand (EntityPlayer.onUpdate: itemInUse != current item), which
         // serverSetSlot reports as a server end. Eat + jump + drop is legit full speed only from that tick on.
-        for (DigListener listener : digListeners) {
+        for (DigListener listener : listeners.dig) {
             listener.onDig(this, action, nanos);
         }
     }
 
     @Override
     public void digTarget(long nanos, int x, int y, int z, int blockId, int itemId, int efficiency) {
-        for (DigListener listener : digListeners) {
+        for (DigListener listener : listeners.dig) {
             listener.onDigTarget(this, x, y, z, blockId, itemId, efficiency);
         }
     }
 
     @Override
     public void placeTarget(long nanos, int x, int y, int z, int cursorX, int cursorY, int cursorZ) {
-        for (PlaceListener listener : placeListeners) {
+        for (PlaceListener listener : listeners.place) {
             listener.onPlaceTarget(this, x, y, z, cursorX, cursorY, cursorZ);
         }
     }
@@ -1074,14 +947,14 @@ public final class PlayerContext implements ConnectionEvents {
         worldAction(WORLD_USE);
         if (face != USE_ITEM_FACE) {
             placeSwingPending = true;
-            for (PlaceListener listener : placeListeners) {
+            for (PlaceListener listener : listeners.place) {
                 listener.onBlockPlace(this, face, nanos);
             }
         } else {
             int kind = nextUseKind;
             nextUseKind = USE_UNKNOWN;
             flagPacket(FlagCause.USE_ITEM, -1);
-            for (ItemUseListener listener : itemUseListeners) {
+            for (ItemUseListener listener : listeners.itemUse) {
                 listener.onItemUse(this, kind);
             }
         }
@@ -1100,7 +973,7 @@ public final class PlayerContext implements ConnectionEvents {
         self.onEntityAction(action, ACTION_START_SNEAKING, ACTION_STOP_SNEAKING,
                 ACTION_START_SPRINTING, ACTION_STOP_SPRINTING);
         if (action == ACTION_OPEN_HORSE_INVENTORY) {
-            for (VehicleListener listener : vehicleListeners) {
+            for (VehicleListener listener : listeners.vehicle) {
                 listener.onHorseInventory(this, nanos);
             }
         }
@@ -1120,20 +993,20 @@ public final class PlayerContext implements ConnectionEvents {
             impossibleAnswer(ANSWER_NOT_ACCEPTED, windowId, actionId, nanos);
         }
         if (LatencyTracker.isOwnTransaction(windowId, actionId, accepted)) {
-            if (takeCanary(actionId)) {
+            if (answers.takeCanary(actionId, latency.ackedSequence())) {
                 impossibleAnswer(ANSWER_CANARY, windowId, actionId, nanos);
                 return;
             }
             long ackedBefore = latency.ackedSequence();
             int anomaly = latency.onTransactionAck(actionId, nanos);
             if (anomaly != 0) {
-                for (TransactionListener listener : transactionListeners) {
+                for (TransactionListener listener : listeners.transaction) {
                     listener.onTransactionAnomaly(this, anomaly, actionId, nanos);
                 }
             }
             if (latency.ackedSequence() != ackedBefore) {
                 calmJitter.onAnswer(latency.lastRttNanos(), nanos);
-                for (TransactionListener listener : transactionListeners) {
+                for (TransactionListener listener : listeners.transaction) {
                     listener.onTransactionAck(this, latency.ackedSequence(), latency.lastRttNanos(), nanos);
                 }
             }
@@ -1154,8 +1027,9 @@ public final class PlayerContext implements ConnectionEvents {
                 removeFirstTeleport();
             }
         } else {
-            foreignAnswers++;
-            if (!takeAsked(windowId, actionId) && accepted && !askedOverflowed && latency.ackedSequence() > 0) {
+            answers.foreignAnswer();
+            if (!answers.takeAsked(windowId, actionId, latency.ackedSequence()) && accepted && !answers.askedOverflowed()
+                    && latency.ackedSequence() > 0) {
                 // Before the first own answer, the S32 it answers may predate tracking (a trace started mid-session).
                 impossibleAnswer(ANSWER_UNASKED, windowId, actionId, nanos);
             }
@@ -1163,63 +1037,20 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     private void impossibleAnswer(int kind, int windowId, short actionId, long nanos) {
-        for (TransactionListener listener : transactionListeners) {
+        for (TransactionListener listener : listeners.transaction) {
             listener.onImpossibleAnswer(this, kind, windowId, actionId, nanos);
         }
-    }
-
-    /** Removes canaries the client has certainly read past; returns true (and removes it) if {@code id} is one. */
-    private boolean takeCanary(short id) {
-        long acked = latency.ackedSequence();
-        int n = 0;
-        boolean found = false;
-        for (int i = 0; i < canaryCount; i++) {
-            if (!found && canaryIds[i] == id) {
-                found = true;
-                continue;
-            }
-            if (canarySeqs[i] < acked) {
-                continue;
-            }
-            canaryIds[n] = canaryIds[i];
-            canarySeqs[n] = canarySeqs[i];
-            n++;
-        }
-        canaryCount = n;
-        return found;
-    }
-
-    /** Matches an answer to a pending rejected-click {@code S32}; drops the ones the client has read past. */
-    private boolean takeAsked(int windowId, short id) {
-        long acked = latency.ackedSequence();
-        int n = 0;
-        boolean found = false;
-        for (int i = 0; i < askedCount; i++) {
-            if (!found && askedWindows[i] == windowId && askedIds[i] == id) {
-                found = true;
-                continue;
-            }
-            if (askedSeqs[i] < acked) {
-                continue;
-            }
-            askedWindows[n] = askedWindows[i];
-            askedIds[n] = askedIds[i];
-            askedSeqs[n] = askedSeqs[i];
-            n++;
-        }
-        askedCount = n;
-        return found;
     }
 
     @Override
     public void clientKeepAlive(long nanos, long id) {
         long rtt = latency.onKeepAliveAck(id, nanos);
         if (rtt >= 0) {
-            for (KeepAliveListener listener : keepAliveListeners) {
+            for (KeepAliveListener listener : listeners.keepAlive) {
                 listener.onKeepAliveAck(this, rtt, nanos);
             }
         } else {
-            for (KeepAliveListener listener : keepAliveListeners) {
+            for (KeepAliveListener listener : listeners.keepAlive) {
                 listener.onUnknownKeepAlive(this, id, nanos);
             }
         }
@@ -1232,42 +1063,23 @@ public final class PlayerContext implements ConnectionEvents {
         if (LatencyTracker.isOwnTransaction(windowId, actionId, accepted)) {
             if (accepted) {
                 // An own canary: the client never answers an accepted S32, so it is not a pending ping.
-                if (canaryCount == CANARY_CAPACITY) {
-                    System.arraycopy(canaryIds, 1, canaryIds, 0, CANARY_CAPACITY - 1);
-                    System.arraycopy(canarySeqs, 1, canarySeqs, 0, CANARY_CAPACITY - 1);
-                    canaryCount--;
-                }
-                canaryIds[canaryCount] = actionId;
-                canarySeqs[canaryCount] = latency.sentSequence();
-                canaryCount++;
-                canariesSent++;
+                answers.canarySent(actionId, latency.sentSequence());
                 return;
             }
             latency.onTransactionSent(actionId, nanos);
         } else if (!accepted) {
-            if (askedCount == ASKED_CAPACITY) {
-                takeAsked(Integer.MIN_VALUE, (short) 0);
-                if (askedCount == ASKED_CAPACITY) {
-                    // Sixteen rejected clicks unanswered within one round trip: stop judging unasked answers.
-                    askedOverflowed = true;
-                    return;
-                }
-            }
-            askedWindows[askedCount] = windowId;
-            askedIds[askedCount] = actionId;
-            askedSeqs[askedCount] = latency.sentSequence();
-            askedCount++;
+            answers.askedSent(windowId, actionId, latency.sentSequence(), latency.ackedSequence());
         }
     }
 
     /** Own canary transactions written to the client ({@code S32} with accepted = true). */
     public long canariesSent() {
-        return canariesSent;
+        return answers.canariesSent();
     }
 
     /** Answers to transactions that are not the anti-cheat's own (rejected window clicks, or impossible ones). */
     public long foreignAnswers() {
-        return foreignAnswers;
+        return answers.foreignAnswers();
     }
 
     @Override
@@ -1277,8 +1089,8 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void serverSpawnPlayer(long nanos, int entityId, int fixedX, int fixedY, int fixedZ) {
-        if (goneCount > 0) {
-            removeGone(entityId);
+        if (!removed.isEmpty()) {
+            removed.remove(entityId);
         }
         entities.onSpawn(entityId, fixedX, fixedY, fixedZ, latency.sentSequence());
     }
@@ -1298,7 +1110,7 @@ public final class PlayerContext implements ConnectionEvents {
         long seq = latency.sentSequence();
         for (int id : entityIds) {
             if (entities.get(id) != null) {
-                addGone(id, seq);
+                removed.add(id, seq);
             }
             entities.onDestroy(id, seq);
         }
@@ -1346,14 +1158,14 @@ public final class PlayerContext implements ConnectionEvents {
             deathSeq = latency.sentSequence();
             deathRespawnSeq = -1;
         }
-        for (DeathListener listener : deathListeners) {
+        for (DeathListener listener : listeners.death) {
             listener.onSelfDeath(this, nanos);
         }
     }
 
     @Override
     public void serverFishBite(long nanos) {
-        for (FishListener listener : fishListeners) {
+        for (FishListener listener : listeners.fish) {
             listener.onFishBite(this, nanos);
         }
     }
@@ -1458,7 +1270,7 @@ public final class PlayerContext implements ConnectionEvents {
         }
         serverMotionSeq = latency.sentSequence();
         // NetHandlerPlayClient.handleEntityVelocity: setVelocity(vel / 8000.0D).
-        for (MotionListener listener : motionListeners) {
+        for (MotionListener listener : listeners.motion) {
             listener.onServerVelocity(this, velX / 8000.0D, velY / 8000.0D, velZ / 8000.0D);
         }
     }
@@ -1466,7 +1278,7 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void serverExplosion(long nanos, float motionX, float motionY, float motionZ) {
         serverMotionSeq = latency.sentSequence();
-        for (MotionListener listener : motionListeners) {
+        for (MotionListener listener : listeners.motion) {
             listener.onServerExplosion(this, motionX, motionY, motionZ);
         }
     }
@@ -1474,7 +1286,7 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void serverEntityEffect(long nanos, int entityId, int effectId, int amplifier) {
         if (selfEntityId != -1 && entityId == selfEntityId) {
-            for (MotionListener listener : motionListeners) {
+            for (MotionListener listener : listeners.motion) {
                 listener.onServerEffect(this, effectId, amplifier);
             }
         }
@@ -1483,7 +1295,7 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void serverMovementSpeed(long nanos, double base, long[] uuidMost, long[] uuidLeast, double[] amounts,
                                     int[] operations) {
-        for (MotionListener listener : motionListeners) {
+        for (MotionListener listener : listeners.motion) {
             listener.onServerMovementSpeed(this, base, uuidMost, uuidLeast, amounts, operations);
         }
     }
@@ -1491,7 +1303,7 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void serverRemoveEntityEffect(long nanos, int entityId, int effectId) {
         if (selfEntityId != -1 && entityId == selfEntityId) {
-            for (MotionListener listener : motionListeners) {
+            for (MotionListener listener : listeners.motion) {
                 listener.onServerEffect(this, effectId, -1);
             }
         }
@@ -1556,11 +1368,11 @@ public final class PlayerContext implements ConnectionEvents {
             java.util.concurrent.ConcurrentHashMap<Class<?>, java.util.concurrent.atomic.LongAdder[]> perf =
                     Perf.detail();
             if (perf == null) {
-                for (AttackListener listener : attackListeners) {
+                for (AttackListener listener : listeners.attack) {
                     listener.onAttack(this, r);
                 }
             } else {
-                for (AttackListener listener : attackListeners) {
+                for (AttackListener listener : listeners.attack) {
                     long t0 = System.nanoTime();
                     listener.onAttack(this, r);
                     Perf.detail(perf, listener.getClass(), System.nanoTime() - t0);
@@ -1627,39 +1439,7 @@ public final class PlayerContext implements ConnectionEvents {
     // ---- server-set rotations ----------------------------------------------------------------------------------
 
     private void recordServerRotation() {
-        if (rotationCount == ROTATION_CAPACITY) {
-            // The client is far behind; treat every tick as forced until it has caught up.
-            rotationOverflow = true;
-            System.arraycopy(rotationSeqs, 1, rotationSeqs, 0, rotationCount - 1);
-            rotationCount--;
-        }
-        rotationSeqs[rotationCount++] = latency.sentSequence();
-    }
-
-    /**
-     * A rotation written after transaction s is certainly applied once a later transaction is acknowledged and
-     * certainly not applied while s is not, so it may have been applied between two tick-ending flying packets exactly
-     * when s lies between the acknowledged sequences at those two packets (inclusive).
-     */
-    private void updateForcedRotation() {
-        long acked = latency.ackedSequence();
-        boolean forced = rotationOverflow;
-        int keep = 0;
-        for (int i = 0; i < rotationCount; i++) {
-            long s = rotationSeqs[i];
-            if (s >= ackedAtLastTick && s <= acked) {
-                forced = true;
-            }
-            if (s >= acked) {
-                rotationSeqs[keep++] = s;
-            }
-        }
-        rotationCount = keep;
-        if (rotationCount == 0) {
-            rotationOverflow = false;
-        }
-        ackedAtLastTick = acked;
-        rotationForcedThisTick = forced;
+        serverRotations.record(latency.sentSequence());
     }
 
     private void removeFirstTeleport() {
@@ -1734,7 +1514,7 @@ public final class PlayerContext implements ConnectionEvents {
 
     /** The first pending teleport is answered with this rotation: tells the listeners whether it is one it set. */
     private void answerRotation(long nanos, float yaw, float pitch) {
-        if (teleportAnswerListeners.isEmpty()) {
+        if (listeners.teleportAnswer.isEmpty()) {
             return;
         }
         int n = teleportRotations[0];
@@ -1743,7 +1523,7 @@ public final class PlayerContext implements ConnectionEvents {
         boolean matched = teleportRotationMatches(yaw, pitch);
         float expectedYaw = n > 0 ? teleportYaws[0] : Float.NaN;
         float expectedPitch = n > 0 ? teleportPitches[0] : Float.NaN;
-        for (TeleportAnswerListener listener : teleportAnswerListeners) {
+        for (TeleportAnswerListener listener : listeners.teleportAnswer) {
             listener.onTeleportAnswer(this, nanos, judged, matched, yaw, pitch, expectedYaw, expectedPitch, flags);
         }
     }
@@ -1816,7 +1596,7 @@ public final class PlayerContext implements ConnectionEvents {
         windowProofAcked = latency.ackedSequence();
         windowProofsThisTick++;
         windowClicksThisTick++;
-        for (WindowListener listener : windowListeners) {
+        for (WindowListener listener : listeners.window) {
             listener.onWindowClick(this, windowId, slot, button, mode, nanos);
         }
         clickedItem = NO_ITEM;
@@ -1828,7 +1608,7 @@ public final class PlayerContext implements ConnectionEvents {
         clientPackets++;
         openWindow = -1;
         windowProven = false;
-        for (WindowListener listener : windowListeners) {
+        for (WindowListener listener : listeners.window) {
             listener.onWindowClose(this, false);
         }
     }
@@ -1842,11 +1622,11 @@ public final class PlayerContext implements ConnectionEvents {
             windowProven = true;
             windowProofAcked = latency.ackedSequence();
             windowProofsThisTick++;
-            for (WindowListener listener : windowListeners) {
+            for (WindowListener listener : listeners.window) {
                 listener.onOpenInventory(this, nanos);
             }
         }
-        for (StatusListener listener : statusListeners) {
+        for (StatusListener listener : listeners.status) {
             listener.onClientStatus(this, nanos, action);
         }
     }
@@ -1856,7 +1636,7 @@ public final class PlayerContext implements ConnectionEvents {
         // Open on the client only once it processed the packet: proven by the first click.
         openWindow = windowId;
         windowProven = false;
-        for (WindowListener listener : windowListeners) {
+        for (WindowListener listener : listeners.window) {
             listener.onServerOpenWindow(this, windowId, nanos);
         }
     }
@@ -1866,7 +1646,7 @@ public final class PlayerContext implements ConnectionEvents {
         openWindow = -1;
         windowProven = false;
         serverWindowCloseSeq = latency.sentSequence();
-        for (WindowListener listener : windowListeners) {
+        for (WindowListener listener : listeners.window) {
             listener.onWindowClose(this, true);
         }
     }
@@ -2119,7 +1899,7 @@ public final class PlayerContext implements ConnectionEvents {
      * come from the mouse.
      */
     public boolean rotationForcedThisTick() {
-        return rotationForcedThisTick;
+        return serverRotations.forcedThisTick();
     }
 
     /**
@@ -2174,7 +1954,7 @@ public final class PlayerContext implements ConnectionEvents {
         if (abilitySeq != -1 && !possiblyMayFly() && illegalAbilitiesThisTick < 0) {
             illegalAbilitiesThisTick = flags;
         }
-        for (MotionListener listener : motionListeners) {
+        for (MotionListener listener : listeners.motion) {
             listener.onClientAbilities(this, flags);
         }
     }
@@ -2192,7 +1972,7 @@ public final class PlayerContext implements ConnectionEvents {
         abilityFlagsBefore = latency.ackedSequence() > abilitySeq ? abilityFlags : abilityFlags | abilityFlagsBefore;
         abilityFlags = flags;
         abilitySeq = latency.sentSequence();
-        for (MotionListener listener : motionListeners) {
+        for (MotionListener listener : listeners.motion) {
             listener.onServerAbilities(this, flags, flySpeed);
         }
     }
