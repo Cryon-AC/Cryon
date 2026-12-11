@@ -280,6 +280,12 @@ gradually.
 is 3 above. Simulator MoveFix: 83 -> 594 failures over 10 seeds. 0 new flags on any trace.
 - An aura that also turns the camera (not silent) has nothing to hide and is not caught here.
 
+**Only in fights (2026-12-11).** Key changes count only within 40 client ticks (2 s) of an attack; outside that the
+keys are treated as unknown. A silent aura's rotations differ from the camera only while it has a target, so this loses
+nothing it is meant for. The simulated legit 1.8.9 client (`MovementSimulationTest`, 6000 ticks, no combat) reached
+9 of 16 in 1 of 200 seeds (seed 133): W+strafe to W while turning the camera toward the walk, repeated. With the gate:
+0 of 200 (regression test `walkingWithoutFightsIsNoMoveFix`).
+
 ## KillAuraI: triggerbot (2026-11-22)
 
 A triggerbot (or an aura without rotations) clicks only while the crosshair is on a player. A human keeps clicking

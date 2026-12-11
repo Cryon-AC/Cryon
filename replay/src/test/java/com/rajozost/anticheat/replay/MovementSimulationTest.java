@@ -37,6 +37,13 @@ class MovementSimulationTest {
     }
 
     @Test
+    void walkingWithoutFightsIsNoMoveFix() {
+        // Seed 133 switched W+strafe to W while turning toward the walk often enough for 9 of 16 fitting key changes.
+        Map<CheckType, Integer> flags = run(133, Cheat.NONE);
+        assertTrue(!flags.containsKey(CheckType.KILLAURA_H), "seed 133 flagged " + flags);
+    }
+
+    @Test
     void cheatsAreFlagged() {
         expect(Cheat.SPEED, CheckType.PREDICTION_A);
         expect(Cheat.FLY, CheckType.PREDICTION_A);

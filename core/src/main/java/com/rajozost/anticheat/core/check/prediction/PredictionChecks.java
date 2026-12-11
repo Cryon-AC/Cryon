@@ -86,6 +86,15 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private static final int ITEM_SURE = 1 << 14;
     /** InventoryWalkC: a proven window was on the client's screen for the whole tick (as InventoryWalkB decides it). */
     private static final int WINDOW_SURE = 1 << 15;
+    /** KillAuraH: the player attacked within the last {@link #FIGHT_TICKS} client ticks (a silent aura rotates then). */
+    private static final int FIGHT = 1 << 16;
+    /**
+     * KillAuraH judges key changes only this many ticks after an attack: a silent aura's rotations differ from the
+     * camera only while it has a target, and outside fights a legit client's W+strafe to W while turning toward the
+     * walk fits now and then (simulated legit client, 1 in 80 runs of 6000 ticks).
+     */
+    static final int FIGHT_TICKS = 40;
+    private int ticksSinceAttack = Integer.MAX_VALUE;
     /**
      * NoSlowB: transactions past the one written before a food/potion {@code C08} the client may answer while it surely
      * still eats or drinks (the server finishes 32 ticks after it, as in NoSlowA).
@@ -467,6 +476,14 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         if (self.sneaking()) {
             flags |= SNEAK;
         }
+        if (player.attacksThisTick() > 0) {
+            ticksSinceAttack = 0;
+        } else if (ticksSinceAttack < Integer.MAX_VALUE) {
+            ticksSinceAttack++;
+        }
+        if (ticksSinceAttack <= FIGHT_TICKS) {
+            flags |= FIGHT;
+        }
         // No crowding test: the 1.8.9 client never pushes its own player away from other players or mobs
         // (EntityLivingBase.collideWithNearbyEntities runs only on the server, which sends no velocity for it), so a
         // fight at close range moves the client exactly as alone. Ticks there are judged.
@@ -750,6 +767,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     }
 
     private boolean hungry;
+    /** KillAuraH: this tick is within {@link #FIGHT_TICKS} of an attack. */
+    private boolean fight;
     private boolean blindStart;
     private final SubCheck sprintA = new SubCheck(CheckType.SPRINT_A);
 
@@ -899,7 +918,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         if (t.reset) {
             moveFix.reset();
         }
-        int keys = t.unknown || mayFly || !t.exact ? -1 : predictor.certainKeys();
+        int keys = t.unknown || mayFly || !t.exact || !fight ? -1 : predictor.certainKeys();
         int r = moveFix.tick(t.yaw, keys, predictor.forward(), predictor.strafe());
         if (r == MoveFixTracker.OTHER) {
             killAuraH.pass(s);
@@ -1005,6 +1024,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         world.at(acked, qNanos[i]);
         t.unknown = (flags & UNKNOWN) != 0 || world.flying();
         hungry = (flags & HUNGRY) != 0;
+        fight = (flags & FIGHT) != 0;
         blindStart = (flags & BLIND_START) != 0;
         mayFly = world.mayFly();
         t.reset = (flags & RESET) != 0;
