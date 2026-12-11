@@ -372,4 +372,178 @@ class ClientChecksTest {
         assertEquals(ClientChecks.FAMILY_NEWER, ClientChecks.protocolFamily(763));
         assertEquals(0, ClientChecks.protocolFamily(3));
     }
+
+    // ---- edge cases of the wire format and bookkeeping ----------------------------------------------------------
+
+    @Test
+    void nullAndUnregisterMessagesAreIgnored() {
+        checks.onPluginMessage(ctx, null, new byte[]{1});
+        checks.onPluginMessage(ctx, "UNREGISTER", "WDL|INIT".getBytes(StandardCharsets.UTF_8));
+        checks.onPluginMessage(ctx, "REGISTER", null);
+        register("\0\0");
+        assertTrue(raised.isEmpty(), raised.toString());
+        assertEquals("no brand yet", checks.summary());
+    }
+
+    @Test
+    void unregisteredChannelInUseCountsAndRepeatsOnce() {
+        checks.onPluginMessage(ctx, "WDL|INIT", new byte[0]);
+        checks.onPluginMessage(ctx, "WDL|INIT", new byte[0]);
+        register("WDL|INIT");
+        assertEquals(1, count(CheckType.CLIENT_C));
+    }
+
+    @Test
+    void channelListIsBounded() {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < ClientChecks.MAX_CHANNELS + 10; i++) {
+            b.append("ch").append(i).append('\0');
+        }
+        register(b.toString());
+        register("WDL|INIT");
+        assertEquals(0, count(CheckType.CLIENT_C), "past the cap a channel is not read");
+    }
+
+    @Test
+    void forgeChannelAfterVanillaBrandIsSpoofed() {
+        brand("vanilla");
+        register("FML|HS");
+        assertEquals(1, count(CheckType.CLIENT_D));
+        register("FML|HS");
+        assertEquals(1, count(CheckType.CLIENT_D));
+    }
+
+    @Test
+    void brandThatIsNoStringIsSpoofed() {
+        checks.onPluginMessage(ctx, "MC|Brand", new byte[]{(byte) 0x80});
+        assertEquals(1, count(CheckType.CLIENT_D));
+        assertEquals("?", checks.brand());
+        checks = new ClientChecks(CheckConfig::defaults, () -> ClientRules.DEFAULTS, raised::add, true);
+        checks.onPluginMessage(ctx, "MC|Brand", null);
+        assertEquals(2, count(CheckType.CLIENT_D));
+        checks = new ClientChecks(CheckConfig::defaults, () -> ClientRules.DEFAULTS, raised::add, true);
+        checks.onPluginMessage(ctx, "MC|Brand", new byte[]{5, 'a'});
+        assertEquals(3, count(CheckType.CLIENT_D), "length past the data");
+    }
+
+    @Test
+    void emptyAndTooLongBrands() {
+        brand("");
+        assertEquals(1, count(CheckType.CLIENT_D));
+        checks = new ClientChecks(CheckConfig::defaults, () -> ClientRules.DEFAULTS, raised::add, true);
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i <= ClientChecks.MAX_BRAND_LENGTH; i++) {
+            b.append('x');
+        }
+        brand(b.toString());
+        assertEquals(2, count(CheckType.CLIENT_D));
+        assertTrue(checks.brand().endsWith("..."), "cut to " + ClientChecks.MAX_NAME);
+        checks = new ClientChecks(CheckConfig::defaults, () -> ClientRules.DEFAULTS, raised::add, true);
+        brand("vani\u007Flla");
+        assertEquals(3, count(CheckType.CLIENT_D));
+    }
+
+    @Test
+    void modListIsReadOnceAndTruncatedEntriesAreSpoofed() {
+        register("FML|HS");
+        brand("fml,forge");
+        byte[] cut = modList("mcp", "9.19", "Forge", "11.15.1.2318");
+        checks.onPluginMessage(ctx, "FML|HS", java.util.Arrays.copyOf(cut, cut.length - 3));
+        assertEquals(1, count(CheckType.CLIENT_D));
+        assertEquals(null, checks.mods());
+        checks.onPluginMessage(ctx, "FML|HS", modList("mcp", "9.19"));
+        assertEquals(1, checks.mods().size());
+        checks.onPluginMessage(ctx, "FML|HS", modList("XRayMod", "1"));
+        assertEquals(1, checks.mods().size(), "only the first full list counts");
+        assertEquals(0, count(CheckType.CLIENT_B));
+        checks.onPluginMessage(ctx, "FML|HS", new byte[0]);
+        checks.onPluginMessage(ctx, "FML|HS", null);
+        assertTrue(checks.summary().contains("1 Forge mods"), checks.summary());
+    }
+
+    @Test
+    void unansweredProbeIsInTheSummaryAndRuleOffSkipsIt() {
+        register("FML|HS");
+        assertTrue(checks.takeForgeProbe());
+        assertTrue(checks.summary().contains("Forge mod list not answered"), checks.summary());
+        ClientRules noProbe = new ClientRules(ClientRules.DEFAULT_BRANDS, ClientRules.DEFAULT_MODS,
+                ClientRules.DEFAULT_CHANNELS, false);
+        checks = new ClientChecks(CheckConfig::defaults, () -> noProbe, raised::add, true);
+        register("FML|HS");
+        assertFalse(checks.takeForgeProbe());
+    }
+
+    @Test
+    void clientLabels() {
+        String[][] cases = {
+                {"LMC", "vanilla", "LabyMod"},
+                {"", "LabyMod", "LabyMod"},
+                {"badlion:mods", "vanilla", "Badlion"},
+                {"5zig_Set", "vanilla", "5zig"},
+                {"", "Hyperium", "Hyperium"},
+                {"", "fml,forge", "Forge"},
+                {"", "somebrand", "other"},
+                {"", "lunarclient:abc", "Lunar Client"},
+        };
+        for (String[] c : cases) {
+            checks = new ClientChecks(CheckConfig::defaults, () -> ClientRules.DEFAULTS, raised::add, true);
+            if (!c[0].isEmpty()) {
+                register(c[0]);
+            }
+            brand(c[1]);
+            assertTrue(checks.summary().startsWith(c[2]), c[1] + ": " + checks.summary());
+        }
+    }
+
+    @Test
+    void disabledChecksAreSilentAndScoreOffWhenClientIDisabled() {
+        CheckConfig off = CheckConfig.defaults().with(CheckType.CLIENT_A,
+                new com.rajozost.anticheat.core.check.CheckSettings(false, false, 2.5D, 0.05D, 0.0D));
+        checks = new ClientChecks(() -> off, () -> ClientRules.DEFAULTS, raised::add, true);
+        brand("Vape v4");
+        assertTrue(raised.isEmpty(), raised.toString());
+        assertEquals(0, checks.score());
+
+        CheckConfig noScore = CheckConfig.defaults().with(CheckType.CLIENT_I,
+                new com.rajozost.anticheat.core.check.CheckSettings(false, false, 2.5D, 0.05D, 0.0D));
+        checks = new ClientChecks(() -> noScore, () -> ClientRules.DEFAULTS, raised::add, true);
+        brand("Vape v4");
+        assertEquals(1, count(CheckType.CLIENT_A));
+        assertEquals(0, count(CheckType.CLIENT_I));
+        assertEquals(ClientChecks.POINTS_FORBIDDEN, checks.score());
+    }
+
+    @Test
+    void failuresAndViolationsPerCheck() {
+        brand("Vape v4");
+        assertEquals(1, checks.failures(CheckType.CLIENT_A));
+        assertEquals(1, checks.failures(CheckType.CLIENT_I));
+        for (CheckType t : CheckType.values()) {
+            if (ClientChecks.judges(t)) {
+                assertTrue(checks.failures(t) >= 0);
+                assertTrue(checks.violations(t) >= 0);
+            }
+        }
+        assertFalse(ClientChecks.judges(CheckType.REACH_A));
+        assertEquals(0, ClientChecks.points(CheckType.CLIENT_E));
+        assertEquals(ClientChecks.POINTS_TAMPERED, ClientChecks.points(CheckType.CLIENT_G));
+    }
+
+    @Test
+    void wireFormatHelpers() {
+        assertEquals(-1, ClientChecks.readVarInt(new byte[]{(byte) 0x80, (byte) 0x80, (byte) 0x80, (byte) 0x80,
+                (byte) 0x80, 1}, new int[]{0}));
+        assertEquals(-1, ClientChecks.readVarInt(new byte[]{(byte) 0x80}, new int[]{0}));
+        assertEquals(300, ClientChecks.readVarInt(new byte[]{(byte) 0xAC, 0x02}, new int[]{0}));
+        assertEquals(null, ClientChecks.readString(null, new int[]{0}, 10));
+        assertEquals(null, ClientChecks.readString(string("toolong"), new int[]{0}, 3));
+        assertEquals("ok", ClientChecks.readString(string("ok"), new int[]{0}, 3));
+        assertEquals(0, ClientChecks.forgeFamily("11"));
+        assertEquals(0, ClientChecks.forgeFamily(".5"));
+        assertEquals(0, ClientChecks.forgeFamily("11.x.1"));
+        assertEquals(0, ClientChecks.forgeFamily("10.11"));
+        assertEquals(0, ClientChecks.forgeFamily("11.13"));
+        assertEquals(0, ClientChecks.forgeFamily("15.0"));
+        assertEquals(ClientChecks.FAMILY_1_7, ClientChecks.protocolFamily(5));
+    }
 }

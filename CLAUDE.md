@@ -19,6 +19,8 @@ samt Anti-ESP.
   detektioner mod `replay/src/test/resources/simulator/baseline.tsv` (også arkiv-traces). På en PR poster CI en kommentar med
   alle flag, der har flyttet sig mod `main`. Ændrer et check bevidst sine flag, eller kommer
   en ny trace i corpus: `./gradlew :replay:test --tests '*SimulatorTest*' -Dsimulator.update=true` og commit baselinen.
+  Testdækning: `./gradlew test jacocoReport` (JaCoCo, alle moduler samlet) → `build/reports/jacoco/`; CI viser
+  tabellen pr. pakke i build-summaryen og uploader rapporten som artifact `coverage-build<run>`.
   `RegistrationConsistencyTest` (platform-spigot18) fejler, hvis `CheckType`, `CheckConfig.defaultSettings`, `config.yml`,
   `NO_BAN`/`LOG_ONLY`, `RETIRED_DEFAULTS` og menuen (Tile, `FAMILY_TEXT`, `CHECK_TEXT`) ikke stemmer overens.
 

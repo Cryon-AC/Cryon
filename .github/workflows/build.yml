@@ -33,7 +33,10 @@ jobs:
           git fetch --depth=1 origin "${{ github.base_ref }}" \
             && git show FETCH_HEAD:replay/src/test/resources/simulator/baseline.tsv > "$RUNNER_TEMP/base-baseline.tsv" \
             && echo "SIM_BASE=-Dsimulator.base=$RUNNER_TEMP/base-baseline.tsv" >> "$GITHUB_ENV" || true
-      - run: ./gradlew build --no-daemon $SIM_BASE
+      - run: ./gradlew build jacocoReport --no-daemon $SIM_BASE
+      - name: Testdækning (JaCoCo)
+        if: always()
+        run: cat build/reports/jacoco/coverage-summary.md >> "$GITHUB_STEP_SUMMARY" || true
       - name: Performance (PerfGuardTest)
         if: always()
         run: cat replay/build/perf-guard.txt || true
@@ -65,3 +68,9 @@ jobs:
           path: |
             platform-spigot18/build/libs/*.jar
             platform-proxy/build/libs/*.jar
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage-build${{ github.run_number }}
+          path: build/reports/jacoco/
+          if-no-files-found: ignore

@@ -116,4 +116,68 @@ class CrasherChecksTest {
         assertTrue(checks.onFlying(player, false, 0, 0, 0, true, Float.NaN, 0F));
         assertEquals(4, checks.failures(CheckType.CRASHER_D));
     }
+
+    @Test
+    void disabledChecksLetEverythingThrough() {
+        CheckConfig off = CheckConfig.defaults();
+        for (CheckType t : CheckType.values()) {
+            if (CrasherChecks.judges(t)) {
+                off = off.with(t, new com.rajozost.anticheat.core.check.CheckSettings(false, false, 2.5D, 0.05D, 0.0D));
+            }
+        }
+        CheckConfig cfg = off;
+        CrasherChecks c = new CrasherChecks(() -> cfg, violations::add);
+        for (int i = 0; i < 5000; i++) {
+            assertFalse(c.onPacket(player, 0L));
+            assertFalse(c.onPayload(player, 0L, CrasherChecks.PAYLOAD_BOOK));
+        }
+        assertFalse(c.onWindowClick(player, 5, 40, 2, false));
+        assertFalse(c.onBook(player, 999, 999, 999));
+        assertFalse(c.onFlying(player, true, Double.NaN, 0, 0, true, Float.NaN, 0F));
+        assertTrue(violations.isEmpty());
+        assertEquals(5000, c.packets(), "packets are counted even with CrasherA off");
+        assertEquals(0, c.clicksJudged());
+        assertEquals(0, c.payloadsJudged());
+    }
+
+    @Test
+    void floodReportsAgainAfterASecondAndCounts() {
+        for (int i = 0; i < 3000; i++) {
+            checks.onPacket(player, 0L);
+        }
+        long failed = checks.failedFlood();
+        assertTrue(failed > 0);
+        for (int i = 0; i < 3000; i++) {
+            checks.onPacket(player, 1_100 * MS);
+        }
+        assertEquals(2, checks.failures(CheckType.CRASHER_A), "one report per second");
+        assertTrue(checks.failedFlood() > failed);
+        assertEquals(6000, checks.packets());
+    }
+
+    @Test
+    void spamDetailNamesTheKind() {
+        for (int i = 0; i < 20; i++) {
+            checks.onPayload(player, 0L, CrasherChecks.PAYLOAD_BOOK);
+        }
+        for (int i = 0; i < 100; i++) {
+            checks.onPayload(player, 0L, CrasherChecks.PAYLOAD_OTHER);
+        }
+        assertTrue(violations.get(0).detail.startsWith("book edit spam"), violations.get(0).detail);
+        assertTrue(violations.get(1).detail.startsWith("plugin message spam"), violations.get(1).detail);
+        assertEquals(120, checks.payloadsJudged());
+        assertTrue(checks.failedOther() > 0);
+    }
+
+    @Test
+    void validClickCountsAndResults() {
+        assertFalse(checks.onWindowClick(player, 5, 0, 0, false));
+        assertEquals(1, checks.clicksJudged());
+        assertEquals(0, checks.failures(CheckType.CRASHER_B));
+        assertEquals(0.0D, checks.buffer(CheckType.CRASHER_D));
+        assertEquals(0, checks.violations(CheckType.CRASHER_C));
+        assertFalse(CrasherChecks.judges(CheckType.REACH_A));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> checks.failures(CheckType.REACH_A));
+    }
 }
