@@ -459,7 +459,7 @@ the simulated client (10 seeds x 3000 ticks each) on every build; each must fail
 ## End-to-end simulation (2026-12-11)
 
 `MovementSimulationTest` (replay) runs a simulated 1.8.9 client (`core/src/testFixtures/.../sim/MovementSimulation.java`,
-`PlayerPhysics` with random keys, jumps, sprint, sneak and the inventory now and then; it walks to a 3-deep pool, a
+`PlayerPhysics` with random keys, jumps, sprint, sneak, sword blocking and the inventory now and then; it walks to a 3-deep pool, a
 ladder, a staircase and a patch of ice, packed ice, soul sand and slime with cobwebs, slabs, stairs, fences and
 snow on it now and then; the server's knockback every 4-10 s; its packets reach the client, and the client's the server, after half a
 round trip of 50-200 ms plus up to 30 ms of jitter each, and now and then a 0.3-1.5 s stall
@@ -467,23 +467,33 @@ on the way to the server) through `PlayerContext`, PredictionA's queue and drain
 simulator traces do not run PredictionChecks; this test does on every build. Odd seeds know the boots (Depth Strider
 0, as on a server), even seeds do not (as in a trace).
 
-| Client (6,000 ticks per walk) | Walks | Water / ladder ticks | Judged ticks | Knockbacks judged | Flags |
+| Client (6,000 ticks per walk) | Walks | Water / ladder / blocking ticks | Judged ticks | Knockbacks / blocking ticks judged | Flags |
 |---|---|---|---|---|---|
-| Legit | 8 | 12,594 / 720 | 33,783 | 160 | 0 |
-| Speed 110 % on ground | 3 | 2,414 / 1,213 | 12,593 | 53 | PredictionA 2,567 |
-| Fly (hover) | 3 | 0 / 18 | 1,525 | 2 | PredictionA 549, GroundSpoofB 2 |
-| Step 1.0 | 3 | 6,866 / 208 | 12,788 | 70 | PredictionA 265 |
-| NoFall spoof | 3 | 1,652 / 52 | 10,860 | 53 | GroundSpoofA 2,489 |
-| InvMove | 3 | 3,485 / 225 | 12,560 | 61 | InventoryWalkC 1,757 |
-| OmniSprint | 3 | 5,761 / 209 | 13,248 | 61 | SprintB 1,001, SprintA 410 |
-| HighJump 0.5 | 3 | 2,669 / 526 | 12,814 | 79 | PredictionA 257 |
-| Spider 0.2 | 3 | 2,804 / 113 | 14,325 | 62 | PredictionA 355, VelocityD 1 |
-| Jesus (water as floor) | 3 | 4 / 164 | 13,495 | 75 | PredictionA 245 |
-| Velocity 0 % | 3 | 2,868 / 128 | 12,722 | 79 | PredictionA 96, VelocityD 79 |
-| Timer 1.1 | 3 | 3,617 / 254 | 12,451 | 60 | TimerA 1,610 |
-| FastLadder 0.3 | 3 | 3,156 / 148 | 12,196 | 56 | PredictionA 31 |
+| Legit | 16 | 21,715 / 867 / 8,330 | 63,415 | 303 / 3,601 | 0 |
+| Speed 110 % on ground | 3 | 5,809 / 189 / 1,834 | 11,498 | 37 / 449 | PredictionA 1,873 |
+| Fly (hover) | 3 | 0 / 7 / 1,706 | 1,581 | 2 / 4 | PredictionA 387, GroundSpoofB 18 |
+| Step 1.0 | 3 | 4,699 / 142 / 1,886 | 12,365 | 52 / 873 | PredictionA 243 |
+| NoFall spoof | 3 | 4,025 / 205 / 1,467 | 10,688 | 61 / 682 | GroundSpoofA 2,303 |
+| InvMove | 3 | 5,205 / 213 / 1,859 | 14,536 | 82 / 953 | InventoryWalkC 2,473 |
+| OmniSprint | 3 | 3,830 / 128 / 1,846 | 12,733 | 66 / 808 | SprintB 984, SprintA 416 |
+| HighJump 0.5 | 3 | 5,158 / 188 / 1,495 | 12,713 | 57 / 704 | PredictionA 253 |
+| Spider 0.2 | 3 | 2,715 / 85 / 1,821 | 13,774 | 65 / 689 | PredictionA 348 |
+| Jesus (water as floor) | 3 | 2 / 95 / 1,455 | 13,372 | 64 / 769 | PredictionA 357 |
+| Velocity 0 % | 3 | 5,324 / 207 / 1,502 | 11,363 | 65 / 679 | PredictionA 97, VelocityD 65, NoSlowB 1 |
+| Timer 1.1 | 3 | 5,829 / 236 / 1,625 | 12,690 | 74 / 736 | TimerA 1,610 |
+| NoSlow (sword block) | 3 | 3,904 / 219 / 1,865 | 12,405 | 63 / 1,088 | NoSlowB 1,057 |
+| Timer 1.01 | 3 | 2,710 / 132 / 1,844 | 10,732 | 38 / 570 | TimerA 153, TimerC 9 |
+| FastLadder 0.3 | 3 | 2,736 / 131 / 1,496 | 11,175 | 60 / 652 | PredictionA 23 |
 
-Found by it: with the boots not known (a trace, or right after a boots change on a server) a Depth Strider level that
+Found by it (1): with the boots not known (a trace, or right after a boots change on a server) a Depth Strider level that
 landed on the position in water was followed, and its friction (0.546 to 0.8) left another motion than the client's;
 after three settled ticks PredictionA failed a legit swimmer against a pool wall (12 ticks, up to 0.005). Now a water
 tick with the level not known keeps the motion unsettled (`STRIDER_SLACK` 0.2): judged loosely, never strictly.
+
+Found by it (2): walking on slime the client is on the ground every other tick (a landing bounces 0.0784 up, which
+gravity eats; the next tick starts with no vertical motion, moves 0 and is in the air). The position never shows which
+of the two a tick is. Relearning the motion there (after an uncertain tick) could follow the wrong one, which keeps the
+other friction (slime 0.8 on the ground, 0.91 in the air), and fail a legit client by up to 0.003 once settled. Now,
+while still learning, a followed tick whose on-ground differs from the client's is run again from the other standing
+motion (none, or one tick of gravity) and that one is followed if it lands on the client's position with the client's
+on-ground. A client that lies about its on-ground gains nothing: a start that does not land exactly is never taken.

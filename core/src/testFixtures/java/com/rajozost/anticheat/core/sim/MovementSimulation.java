@@ -46,6 +46,10 @@ public final class MovementSimulation {
         VELOCITY,
         /** Runs its ticks 10 % fast (Timer 1.1). */
         TIMER,
+        /** Runs its ticks 1 % fast (a slow timer). */
+        TIMER_SLOW,
+        /** Blocks with the sword at full speed and sprinting (NoSlow). */
+        NOSLOW,
         /** Climbs walls at 0.2 per tick (Spider). */
         SPIDER
     }
@@ -69,6 +73,8 @@ public final class MovementSimulation {
     /** Ticks the client spent in water and on the ladder. */
     public int waterTicks;
     public int ladderTicks;
+    /** Ticks the client blocked with its sword. */
+    public int usingTicks;
     private final int[] cells = new int[(2 * SIZE) * (2 * SIZE) * (MAX_Y - MIN_Y + 1)];
 
     public MovementSimulation(long seed, int ticks, Cheat cheat, ConnectionEvents sink) {
@@ -125,6 +131,10 @@ public final class MovementSimulation {
                     int kind = ((x - 6) / 3) + 3 * ((z + 14) / 3);
                     int[] floors = {79 << 4, 174 << 4, 88 << 4, 165 << 4, 1 << 4, 79 << 4, 88 << 4, 1 << 4, 1 << 4};
                     set(x, 63, z, floors[kind]);
+                    if (z <= -12 && x % 2 == 0) {
+                        // Head-hitters: a ceiling two blocks above the floor.
+                        set(x, 66, z, 1 << 4);
+                    }
                     double q = w.nextDouble();
                     if (q < 0.05) {
                         set(x, 64, z, 30 << 4);
@@ -202,12 +212,14 @@ public final class MovementSimulation {
         boolean sentSneak = false;
         // Ping: half of a round trip of 50-200 ms each way, plus up to 30 ms of jitter per packet (kept in order).
         long half = (1 + r.nextInt(4)) * TICK / 2;
-        double step = cheat == Cheat.TIMER ? TICK / 1.1D : TICK;
+        double step = cheat == Cheat.TIMER ? TICK / 1.1D : cheat == Cheat.TIMER_SLOW ? TICK / 1.01D : TICK;
         double clientT = nanos;
         long nextServer = nanos + TICK;
         long lastArrival = nanos;
         long stallUntil = 0;
         int nextHit = 80 + r.nextInt(120);
+        boolean blocking = false;
+        int blockLeft = 0;
         int goal = 0;
         int goalLeft = 0;
         int screenLeft = 0;
@@ -296,9 +308,24 @@ public final class MovementSimulation {
                 yaw += (float) (r.nextGaussian() * 12.0);
                 pitch = Math.max(-30, Math.min(60, pitch + (float) (r.nextGaussian() * 3.0)));
             }
+            // The sword in hand: blocked now and then for 0.5-2 s (C08 use, C07 release), never with a screen open.
+            if (blocking && (screen || --blockLeft <= 0)) {
+                blocking = false;
+                sink.clientDigging(at, ConnectionEvents.DIG_RELEASE_USE_ITEM);
+            } else if (!blocking && !screen && r.nextInt(150) == 0) {
+                blocking = true;
+                blockLeft = 10 + r.nextInt(30);
+                sink.traceItemUse(at, ConnectionEvents.USE_BLOCK);
+                sink.clientBlockPlace(at, ConnectionEvents.PLACE_FACE_USE_ITEM);
+            }
+            if (blocking) {
+                usingTicks++;
+            }
+            boolean slowed = blocking && cheat != Cheat.NOSLOW;
             boolean wall = p.collidedHorizontally;
+            // EntityPlayerSP.onLivingUpdate: an item in use makes moveForward < 0.8, which stops the sprint.
             boolean sprint = cheat == Cheat.OMNI_SPRINT ? (keyForward != 0 || keyStrafe != 0) && !keySneak
-                    : keyForward > 0 && !keySneak && !wall && r.nextInt(30) != 0;
+                    : keyForward > 0 && !keySneak && !wall && !slowed && r.nextInt(30) != 0;
             p.yaw = yaw;
             p.airSprinting = p.sprinting;
             p.sprinting = sprint;
@@ -308,7 +335,7 @@ public final class MovementSimulation {
             double bx = p.x;
             double by = p.y;
             double bz = p.z;
-            p.tick(world, keyForward, keyStrafe, keyJump, false);
+            p.tick(world, keyForward, keyStrafe, keyJump, slowed);
             switch (cheat) {
                 case SPEED:
                     if (p.onGround) {

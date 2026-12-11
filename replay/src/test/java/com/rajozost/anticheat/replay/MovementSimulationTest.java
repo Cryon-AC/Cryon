@@ -31,7 +31,7 @@ class MovementSimulationTest {
 
     @Test
     void legitFailsNothing() {
-        for (long seed = 1; seed <= 8; seed++) {
+        for (long seed = 1; seed <= 16; seed++) {
             Map<CheckType, Integer> flags = run(seed, Cheat.NONE);
             assertTrue(flags.isEmpty(), "legit seed " + seed + " flagged " + flags);
         }
@@ -50,6 +50,8 @@ class MovementSimulationTest {
         expect(Cheat.JESUS, CheckType.PREDICTION_A);
         expect(Cheat.VELOCITY, CheckType.VELOCITY_D);
         expect(Cheat.TIMER, CheckType.TIMER_A);
+        expect(Cheat.NOSLOW, CheckType.NOSLOW_B);
+        expect(Cheat.TIMER_SLOW, CheckType.TIMER_C);
         expect(Cheat.FASTLADDER, CheckType.PREDICTION_A);
     }
 
@@ -57,7 +59,12 @@ class MovementSimulationTest {
         // Three walks: a cheat for one place (the ladder, the pool) needs the walk to get there.
         int seen = 0;
         for (long seed = 11; seed <= 13; seed++) {
-            seen += run(seed, cheat).getOrDefault(type, 0);
+            Map<CheckType, Integer> flags = run(seed, cheat);
+            seen += flags.getOrDefault(type, 0);
+            if (cheat == Cheat.TIMER || cheat == Cheat.TIMER_SLOW) {
+                // A timer moves like a legit client, tick for tick: the movement checks have nothing to see.
+                assertEquals(0, flags.getOrDefault(CheckType.PREDICTION_A, 0), cheat + " seed " + seed + " " + flags);
+            }
         }
         assertTrue(seen > 0, cheat + " not flagged by " + type);
     }
@@ -91,9 +98,9 @@ class MovementSimulationTest {
             }
         }));
         sim.run();
-        System.out.println(String.format("SIM %-12s seed %3d water %4d ladder %4d judged %6d strict %6d failed %4d kb %4d/%3d flags %s %s", cheat, seed,
-                sim.waterTicks, sim.ladderTicks, prediction.judged(), prediction.strict(), prediction.failures(), prediction.knockbackJudged(),
-                prediction.knockbackFailures(), flags, details));
+        System.out.println(String.format("SIM %-12s seed %3d water %4d ladder %4d block %4d judged %6d strict %6d failed %4d kb %4d/%3d noslow %4d flags %s %s", cheat, seed,
+                sim.waterTicks, sim.ladderTicks, sim.usingTicks, prediction.judged(), prediction.strict(), prediction.failures(), prediction.knockbackJudged(),
+                prediction.knockbackFailures(), prediction.noSlowJudged(), flags, details));
         return flags;
     }
 }

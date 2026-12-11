@@ -31,6 +31,8 @@ public final class MovementPredictor {
     public static final double OMIT_RADIUS = 0.03D;
     /** A correction landed on the sent position when it is this close. */
     private static final double LANDED = 1.0E-9D;
+    /** The vertical motions a player standing still on a floor starts a tick with: none, or one tick of gravity. */
+    private static final double[] GROUND_PHASES = {0.0D, -0.0784000015258789D};
     /** A jump's 0.42 is far beyond this: a tick this close to its jump prediction certainly jumped. */
     static final double JUMP_LANDED = 1.0E-5D;
     /** Farther than this from the client, a start not yet settled is not decided by the sine table (its error per tick
@@ -166,6 +168,7 @@ public final class MovementPredictor {
     private final PlayerPhysics state = new PlayerPhysics();
     private final PlayerPhysics start = new PlayerPhysics();
     private final PlayerPhysics trial = new PlayerPhysics();
+    private final PlayerPhysics phase = new PlayerPhysics();
     private final PlayerPhysics best = new PlayerPhysics();
     private final PlayerPhysics explained = new PlayerPhysics();
     // Flying or not both possible: the closest tick of each (see tick()).
@@ -584,6 +587,12 @@ public final class MovementPredictor {
                     motionSlack = MAX_SLACK;
                 }
             } else if (Math.sqrt(ex * ex + ey * ey + ez * ez) <= LANDED) {
+                if (settle < SETTLED && trial.onGround != t.onGround && !best.flying) {
+                    // Still learning, and the followed tick ends with the other on-ground than the client's: its
+                    // vertical motion may be the wrong one of two that end alike (on slime the client is on the
+                    // ground every other tick, after a bounce of 0.0784 or after none).
+                    groundPhase(w, t);
+                }
                 state.copyFrom(trial);
                 settle = exactStart ? settle + 1 : 1;
                 if (settle >= SETTLED) {
@@ -1227,6 +1236,36 @@ public final class MovementPredictor {
         double dy = t.y - p.y;
         double dz = t.z - p.z;
         return Math.sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
+    /**
+     * The chosen tick from a start with the other vertical motion a standing player can have (none, or one tick of
+     * gravity): if it lands on the client's position with the client's on-ground, it replaces {@link #trial}.
+     */
+    private void groundPhase(BlockStates w, Tick t) {
+        double motionY = start.motionY;
+        for (int i = 0; i < GROUND_PHASES.length; i++) {
+            if (GROUND_PHASES[i] == motionY) {
+                continue;
+            }
+            start.motionY = GROUND_PHASES[i];
+            phase.corrX = 0.0D;
+            phase.corrY = 0.0D;
+            phase.corrZ = 0.0D;
+            runChosen(w, t, phase);
+            phase.corrX = t.x - phase.x;
+            phase.corrY = t.y - phase.y;
+            phase.corrZ = t.z - phase.z;
+            runChosen(w, t, phase);
+            double ex = t.x - phase.x;
+            double ey = t.y - phase.y;
+            double ez = t.z - phase.z;
+            if (Math.sqrt(ex * ex + ey * ey + ez * ez) <= LANDED && phase.onGround == t.onGround && !phase.uncertain) {
+                trial.copyFrom(phase);
+                break;
+            }
+        }
+        start.motionY = motionY;
     }
 
     private void runChosen(BlockStates w, Tick t, PlayerPhysics p) {
