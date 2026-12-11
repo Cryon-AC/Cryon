@@ -310,6 +310,8 @@ public final class CheckConfig {
     public static final CheckSettings SCAFFOLD_D_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 0.0D);
     /** ScaffoldE: +1 per click on the same cell, decay per click that moved its aim to a new cell; margin = blocks. */
     public static final CheckSettings SCAFFOLD_E_SETTINGS = new CheckSettings(true, true, 4.5D, 1.0D, 0.0D);
+    /** ScaffoldF: exact, a failure weighs 2, decay per click on a block that was there; the second is confirmed. */
+    public static final CheckSettings SCAFFOLD_F_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 0.0D);
     /** TowerA: exact tick count, a failure weighs 2; the second fast level is confirmed. margin = ticks forgiven. */
     public static final CheckSettings TOWER_A_SETTINGS = new CheckSettings(true, true, 3.5D, 0.25D, 0.0D);
     /** TickBaseA: a failure weighs 1.4-2 (proof lead 100-250 ms); decay per tick; margin = ms added to the lead. */
@@ -528,6 +530,8 @@ public final class CheckConfig {
                 return SCAFFOLD_D_SETTINGS;
             case SCAFFOLD_E:
                 return SCAFFOLD_E_SETTINGS;
+            case SCAFFOLD_F:
+                return SCAFFOLD_F_SETTINGS;
             case HORSEJUMP_A:
                 return HORSEJUMP_A_SETTINGS;
             case AUTORESPAWN_A:

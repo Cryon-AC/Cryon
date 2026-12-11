@@ -172,6 +172,8 @@ public enum CheckType {
     SCAFFOLD_D("Scaffold", "D", "turned to the block only for the click and straight back"),
     /** Clicks on the same 1/16 point of each new block although the last look would land elsewhere (computed aim). */
     SCAFFOLD_E("Scaffold", "E", "aimed at the same point of every new block"),
+    /** A block click on air, a liquid or fire as the client held it: the look ray never stops there. */
+    SCAFFOLD_F("Scaffold", "F", "clicked air or a liquid (no block there to click)"),
     /** A block click (open, use, place) or dig whose every line of sight from the eye crosses full blocks first. */
     INTERACT_A("Interact", "A", "used or dug a block through a wall"),
     /** A block click or dig whose every line of sight from the eye enters another player's box first. */

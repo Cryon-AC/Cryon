@@ -1048,6 +1048,17 @@ checks:
     margin: 0.0
     ban-vl: 0
     ban-weight: 0
+  # ScaffoldF: a block click on air, water, lava or fire as the client held it (the block settled on its screen, no
+  # change since but the click's own echo). The 1.8.9 look ray never stops there: AirPlace, LiquidPlace, place packets
+  # built by hand. Exact: +2 per such click, `decay` per click on a real block; the second within 30 clicks is confirmed.
+  ScaffoldF:  # clicked air or a liquid (no block there to click)
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.05
+    margin: 0.0
+    ban-vl: 0
+    ban-weight: 0
   # Interact: every block interaction (open a chest, press a button, place, dig) comes from the block under the
   # crosshair: a ray from the eye along the look that stops at the first block, and at another player's box before it.
   # A passed interaction removes `decay`. New, no cheat traces: no ban by default. See docs/checks/interact.md.

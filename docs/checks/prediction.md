@@ -439,3 +439,19 @@ Simulator (`PredictionSetbackTest`, a server that sets back and a 1.8.9 client w
 Traces: 0 PredictionA failures on all legit traces (corpus and the 175 in the project folder), so 0 setbacks. Failures only occur on
 cheat traces and test server replays from before the hidden hits were recorded. Known: a client that ignores `S12` (AntiKB)
 cannot be forced to take the motion, only pulled; VelocityA-D catch it at the same time. Missing a live test with lag and teleports.
+
+## Closet bypass modes (2026-12-11)
+
+`MovementPredictorTest.closetBypassesAreSeen` runs modes made to stay under a prediction anticheat's tolerance through
+the simulated client (10 seeds x 3000 ticks each) on every build; each must fail PredictionA:
+
+| Mode | PredictionA failures (judged ticks) |
+|---|---|
+| Speed 1 % on the ground / in the air | 4,538 (21,512) / 5,820 (20,659) |
+| Glide 0.005 per tick, HighJump +0.01, FastFall 0.02 | 2,471 / 1,022 / 2,601 |
+| Speed 10 % with the position left out every 2nd / sent every 3rd packet | 3,537 / 2,741 |
+| Hover with the position left out | 2,393 |
+| Sneak reported, moving at full speed | 2,763 |
+| NoWeb | 64 (60 of 141 judged ticks in a web) |
+| Knockback 130 % | 253 (249 of 410 judged ticks the knockback arrived in; the rest were loose ticks) |
+| Ground strafe, sprint air acceleration without sprint | 3,580 / 6,052 |

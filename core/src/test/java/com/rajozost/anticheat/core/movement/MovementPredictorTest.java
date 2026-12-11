@@ -116,7 +116,33 @@ class MovementPredictorTest {
          * Silent aura with Movement fix: sends an aura yaw (snaps and sweeps) and turns the keys so the world
          * direction follows the camera (the random yaw), rounded to the nearest of the 8 key directions.
          */
-        MOVE_FIX
+        MOVE_FIX,
+        /** 1 % more on the ground. */
+        SPEED_TINY,
+        /** 1 % more in every air tick (motion too). */
+        SPEED_AIR_TINY,
+        /** Falls 0.005 slower per tick. */
+        GLIDE_TINY,
+        /** Jumps 0.01 higher. */
+        HIGHJUMP_TINY,
+        /** 10 % speed, the position left out of every second packet even when it moved. */
+        OMIT_SPEED,
+        /** 10 % speed, the position sent only every third packet. */
+        OMIT_ALL_SPEED,
+        /** Hangs in the air while falling (2 of 3 ticks) and sends no position then. */
+        HOVER_OMIT,
+        /** Reports sneaking but moves at full speed (keeps the hidden nametag). */
+        SNEAK_NOSLOW,
+        /** Moves through cobwebs as through air. */
+        NOWEB,
+        /** Takes 130 % of the knockback (velocity boost). */
+        KB_BOOST,
+        /** Falls 0.02 faster per tick (FastFall). */
+        FAST_FALL,
+        /** Turns its ground move to any of the four sides (ground Strafe). */
+        GROUND_STRAFE,
+        /** Sprint's air acceleration (+0.006) without sprinting. */
+        AIR_ACCEL
     }
 
     static final class Outcome {
@@ -125,6 +151,10 @@ class MovementPredictorTest {
         long sims;
         double maxStrict;
         long failed;
+        long exposed;
+        long exposedFailed;
+        long exposedJudged;
+        long exposedStrict;
         double maxLegit;
         long claimedGround;
         long claimedAir;
@@ -181,6 +211,7 @@ class MovementPredictorTest {
         boolean forceNext = false;
         boolean explosions = cheat == Cheat.EXPLOSION || cheat == Cheat.EXPLO_IGNORE || cheat == Cheat.EXPLO_HALF;
         int lateCut = -1;
+        int kbAge = -1;
         boolean spoofedThisFall = false;
         Outcome out = new Outcome();
         MoveFixTracker moveFix = new MoveFixTracker();
@@ -251,7 +282,7 @@ class MovementPredictorTest {
             if (applyNow) {
                 out.knockbacks++;
                 double h = cheat == Cheat.KB_SCALE || cheat == Cheat.EXPLO_HALF ? 0.5 : cheat == Cheat.KB_FLAT ? 0.8
-                        : 1.0;
+                        : cheat == Cheat.KB_BOOST ? 1.3 : 1.0;
                 double v = cheat == Cheat.KB_FLAT ? 0.0 : 1.0;
                 if (cheat == Cheat.KB_IGNORE || cheat == Cheat.EXPLO_IGNORE) {
                     forceNext = true;
@@ -317,7 +348,19 @@ class MovementPredictorTest {
             if (cheat == Cheat.BHOP || cheat == Cheat.LOWHOP) {
                 jump = forward != 0 || strafe != 0;
             }
-            client.tick(w, keyForward, keyStrafe, jump, item);
+            boolean clientSneak = sneak;
+            if (cheat == Cheat.SNEAK_NOSLOW) {
+                client.sneaking = false;
+            }
+            BlockStates cw = w;
+            if (cheat == Cheat.NOWEB) {
+                cw = (x, y, z) -> {
+                    int s0 = w.state(x, y, z);
+                    return s0 >>> 4 == 30 ? 0 : s0;
+                };
+            }
+            client.tick(cw, keyForward, keyStrafe, jump, item);
+            client.sneaking = clientSneak;
             if (client.uncertain) {
                 t.noJudge = true;
             }
@@ -361,6 +404,68 @@ class MovementPredictorTest {
                         client.motionZ = Math.sin(a) * h;
                     }
                     break;
+                case SPEED_TINY:
+                    if (client.onGround) {
+                        client.x = bx + (client.x - bx) * 1.01;
+                        client.z = bz + (client.z - bz) * 1.01;
+                    }
+                    break;
+                case SPEED_AIR_TINY:
+                    if (!client.onGround && !wasGround) {
+                        client.x = bx + (client.x - bx) * 1.01;
+                        client.z = bz + (client.z - bz) * 1.01;
+                        client.motionX *= 1.01;
+                        client.motionZ *= 1.01;
+                    }
+                    break;
+                case OMIT_SPEED:
+                case OMIT_ALL_SPEED:
+                    client.x = bx + (client.x - bx) * 1.1;
+                    client.z = bz + (client.z - bz) * 1.1;
+                    break;
+                case GLIDE_TINY:
+                    if (!client.onGround && client.motionY < 0) {
+                        client.y += 0.005;
+                        client.motionY += 0.005;
+                    }
+                    break;
+                case FAST_FALL:
+                    if (!client.onGround && client.motionY < 0 && !client.collidedHorizontally) {
+                        client.y -= 0.02;
+                        client.motionY -= 0.02;
+                    }
+                    break;
+                case HIGHJUMP_TINY:
+                    if (wasGround && !client.onGround && client.motionY > 0.3) {
+                        client.y += 0.01;
+                        client.motionY += 0.01;
+                    }
+                    break;
+                case HOVER_OMIT:
+                    if (!client.onGround && client.motionY < 0 && r.nextInt(3) != 0) {
+                        client.x = bx;
+                        client.y = by;
+                        client.z = bz;
+                        client.motionY = 0;
+                    }
+                    break;
+                case KB_BOOST:
+                    break;
+                case GROUND_STRAFE:
+                    if (client.onGround && wasGround) {
+                        double h = Math.hypot(client.x - bx, client.z - bz);
+                        double a = Math.toRadians(yaw + 90 + r.nextInt(4) * 90);
+                        client.x = bx + Math.cos(a) * h;
+                        client.z = bz + Math.sin(a) * h;
+                    }
+                    break;
+                case AIR_ACCEL:
+                    if (!client.onGround && !wasGround && !client.sprinting && (forward != 0 || strafe != 0)) {
+                        double a = Math.toRadians(yaw);
+                        client.x += -Math.sin(a) * 0.006 * forward;
+                        client.z += Math.cos(a) * 0.006 * forward;
+                    }
+                    break;
                 default:
                     break;
             }
@@ -370,6 +475,15 @@ class MovementPredictorTest {
             double dy = client.y - sentY;
             double dz = client.z - sentZ;
             boolean exact = Double.isNaN(sentX) || dx * dx + dy * dy + dz * dz > 9.0E-4D || sinceSent >= 20;
+            if (cheat == Cheat.OMIT_SPEED && i % 2 == 0 && !Double.isNaN(sentX) && sinceSent < 19) {
+                exact = false;
+            }
+            if (cheat == Cheat.OMIT_ALL_SPEED && i % 3 != 0 && !Double.isNaN(sentX) && sinceSent < 19) {
+                exact = false;
+            }
+            if (cheat == Cheat.HOVER_OMIT && !client.onGround && dx * dx + dy * dy + dz * dz < 0.01 && sinceSent < 19) {
+                exact = false;
+            }
             if (exact) {
                 sentX = client.x;
                 sentY = client.y;
@@ -414,6 +528,26 @@ class MovementPredictorTest {
             prevItem = item;
             t.attacks = attacks;
             predictor.tick(w, t);
+            // The ticks a cheat that acts only now and then changes: in a web, the knockback's first ticks.
+            boolean exposedNow = cheat == Cheat.NOWEB ? client.webAt(w) == 1
+                    : cheat == Cheat.KB_BOOST && applyNow;
+            if (applyNow) {
+                kbAge = 0;
+            } else if (kbAge >= 0) {
+                kbAge++;
+            }
+            if (exposedNow) {
+                out.exposed++;
+                if (predictor.judged()) {
+                    out.exposedJudged++;
+                    if (predictor.strict()) {
+                        out.exposedStrict++;
+                    }
+                }
+                if (predictor.judged() && predictor.offset() > predictor.tolerance()) {
+                    out.exposedFailed++;
+                }
+            }
             if (moveFix.tick(t.yaw, predictor.certainKeys(), predictor.forward(), predictor.strafe())
                     == MoveFixTracker.FAIL) {
                 out.moveFix++;
@@ -562,6 +696,34 @@ class MovementPredictorTest {
             assertTrue(failed > 20, c + " failed " + failed);
         }
     }
+    /**
+     * Closet modes made to stay under a prediction anticheat's tolerance (1 % speed, a tiny glide or jump boost,
+     * positions left out to hide speed, hover, sneak without the slowdown, NoWeb, a boosted knockback, fast fall,
+     * ground strafe, sprint air acceleration without sprinting): PredictionA fails each of them. NoWeb and the boosted
+     * knockback only act in a few ticks (webs, knockback), the rest in most.
+     */
+    @Test
+    void closetBypassesAreSeen() {
+        for (Cheat c : new Cheat[] {Cheat.SPEED_TINY, Cheat.SPEED_AIR_TINY, Cheat.GLIDE_TINY, Cheat.HIGHJUMP_TINY,
+            Cheat.OMIT_SPEED, Cheat.OMIT_ALL_SPEED, Cheat.HOVER_OMIT, Cheat.SNEAK_NOSLOW, Cheat.NOWEB,
+            Cheat.KB_BOOST, Cheat.FAST_FALL, Cheat.GROUND_STRAFE, Cheat.AIR_ACCEL}) {
+            long failed = 0;
+            long judged = 0;
+            long exposed = 0;
+            long exposedFailed = 0;
+            for (long seed = 1; seed <= 10; seed++) {
+                Outcome o = run(seed, 3000, c);
+                failed += o.failed;
+                judged += o.judged;
+                exposed += o.exposedJudged;
+                exposedFailed += o.exposedFailed;
+            }
+            System.out.println("closet " + c + ": PredictionA failed " + failed + " of " + judged + " judged ticks"
+                    + (exposed > 0 ? " (" + exposedFailed + " of " + exposed + " judged ticks where it acts)" : ""));
+            assertTrue(failed > (c == Cheat.NOWEB ? 30 : 200), c + " failed " + failed);
+        }
+    }
+
     /** SprintA: OmniSprint's sideways and backwards sprint ticks fail; the legit client never does. */
     @Test
     void omniSprintIsSeen() {

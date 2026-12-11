@@ -9,6 +9,7 @@ import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
 import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
+import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
 import com.rajozost.anticheat.core.check.speed.SpeedChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
@@ -180,6 +181,11 @@ final class WallService implements Listener {
                 // Before anything reads the blocks: blocks sent that the world does not hold become ghosts.
                 worldStates.world = online.getWorld();
                 session.blockSync().reconcile(worldStates);
+                ScaffoldChecks scaffold = session.check(ScaffoldChecks.class);
+                if (scaffold != null && session.blockSync().hasClickTargets()) {
+                    clickDrain.use(session, online, scaffold, now);
+                    session.blockSync().drainClickTargets(worldStates, clickDrain, clickDrain);
+                }
             }
             if (online != null && (online.getAllowFlight() || online.isFlying())) {
                 // The client keeps flying until it has processed the abilities change: see BukkitMotionView.
@@ -285,6 +291,33 @@ final class WallService implements Listener {
         }
         if (fly != null) {
             fly.drain(motionView);
+        }
+    }
+
+    /** ScaffoldF's view of one session's clicks, main thread; reused for every session. */
+    private final ClickDrain clickDrain = new ClickDrain();
+
+    private final class ClickDrain implements BlockSync.MainThreadChanges, BlockSync.ClickJudge {
+        private Session session;
+        private Player player;
+        private ScaffoldChecks scaffold;
+        private long now;
+
+        void use(Session session, Player player, ScaffoldChecks scaffold, long now) {
+            this.session = session;
+            this.player = player;
+            this.scaffold = scaffold;
+            this.now = now;
+        }
+
+        @Override
+        public boolean changed(int x, int y, int z) {
+            return recent.changedByOther(player.getWorld(), x, y, z, now, player.getUniqueId());
+        }
+
+        @Override
+        public void clicked(int x, int y, int z, int state) {
+            scaffold.clickedBlock(session.context(), x, y, z, state);
         }
     }
 
@@ -450,8 +483,9 @@ final class WallService implements Listener {
             int replaced = event.getBlockReplacedState().getTypeId();
             recent.markBy(placed, event.getPlayer().getUniqueId(), System.nanoTime(),
                     ClickEffects.airLike(replaced) ? 0 : -1);
+            BlockState was = event.getBlockReplacedState();
             placer.blockSync().placeConfirmed(placed.getX(), placed.getY(), placed.getZ(),
-                    ClickEffects.airLike(replaced));
+                    ClickEffects.airLike(replaced), replaced << 4 | (was.getRawData() & 0xF));
             return;
         }
         mark(placed);

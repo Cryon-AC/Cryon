@@ -36,6 +36,8 @@ import java.util.function.Supplier;
  *   <li><b>ScaffoldD</b>: around the click the look turned at least {@value #SNAP_MIN} degrees to a look held 1 to 3
  *       ticks and turned back as far the next tick (silent rotations that face the block only for the click).
  *       Judged 4 ticks after the click, when the return can be seen; skipped while the server sets the look.</li>
+ *   <li><b>ScaffoldF</b>: the clicked block was air, a liquid or fire on the client's screen ({@link #clickedBlock},
+ *       main thread): the ray never stops there (AirPlace, LiquidPlace, place packets built by hand).</li>
  *   <li><b>ScaffoldE</b>: a click lands on the same 1/16 cell of the same face as the previous click although the
  *       previous look, cast from the new eye, misses that cell by {@value #ANCHOR_SHIFT} or more (aim computed to a
  *       fixed point of the block: centre, corner, edge).</li>
@@ -54,11 +56,14 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
     static final double NUMERIC_SLACK = 0.01D;
     private static final double CUBE = 1.0D / 16.0D;
     private static final double MAX_EXPANSION = 3.0D;
-    private static final double[] FULL_WEIGHT_AT = {0.5D, 0.5D, 1.0D, 0.0D, 0.0D};
+    private static final double[] FULL_WEIGHT_AT = {0.5D, 0.5D, 1.0D, 0.0D, 0.0D, 0.0D};
     private static final CheckType[] TYPES = {CheckType.SCAFFOLD_A, CheckType.SCAFFOLD_B, CheckType.SCAFFOLD_C,
-            CheckType.SCAFFOLD_D, CheckType.SCAFFOLD_E};
+            CheckType.SCAFFOLD_D, CheckType.SCAFFOLD_E, CheckType.SCAFFOLD_F};
     private static final int D = 3;
     private static final int E = 4;
+    private static final int F = 5;
+    /** ScaffoldF: a failure weighs this much (exact: the second within the decay is confirmed). */
+    static final double F_WEIGHT = 2.0D;
 
     /** ScaffoldD: smallest turn (degrees) into and out of the held look; {@code margin} adds to it. */
     public static final double SNAP_MIN = 20.0D;
@@ -133,6 +138,7 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
     private long judged;
     private long snapsJudged;
     private long anchorsJudged;
+    private volatile long clicksJudged;
 
     public ScaffoldChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
@@ -532,6 +538,43 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
         checks[i].failWeighted(player, s, sink, weight, magnitude, detail);
     }
 
+    // ---- ScaffoldF (main thread) -----------------------------------------------------------------------------------
+
+    /**
+     * True if the 1.8.9 look ray can never stop at a block with this id ({@code World.rayTraceBlocks} with
+     * {@code stopOnLiquid} false: {@code canCollideCheck} is false for air, fire and every liquid).
+     */
+    public static boolean unpickable(int blockId) {
+        return blockId == 0 || blockId == 8 || blockId == 9 || blockId == 10 || blockId == 11 || blockId == 51;
+    }
+
+    /**
+     * ScaffoldF, main thread: the client clicked ({@code C08} with a face) the block at {@code x, y, z}, which held
+     * {@code state} ({@code id << 4 | data}) on its screen at the click for certain (the platform's {@code BlockSync}
+     * decides that). A click on a block the look ray cannot pick (air, liquid, fire) is AirPlace/LiquidPlace or a
+     * place module that builds its own packet. Only called from one thread; ScaffoldA-E run on the network thread with
+     * their own state.
+     */
+    public void clickedBlock(PlayerContext player, int x, int y, int z, int state) {
+        CheckSettings s = config.get().get(CheckType.SCAFFOLD_F);
+        if (!s.enabled || player.gameMode().possibly(GameModeTracker.SPECTATOR)) {
+            return;
+        }
+        clicksJudged++;
+        int id = state >>> 4;
+        if (!unpickable(id)) {
+            checks[F].pass(s);
+            return;
+        }
+        fail(player, F, s, 0.0D, F_WEIGHT, "clicked " + (id == 0 ? "air" : id == 51 ? "fire" : id <= 9 ? "water"
+                : "lava") + " at " + x + " " + y + " " + z + " (the look ray cannot stop there)");
+    }
+
+    /** ScaffoldF: block clicks whose block was certain on the client. */
+    public long clicksJudged() {
+        return clicksJudged;
+    }
+
     // ---- results ---------------------------------------------------------------------------------------------------
 
     private static int index(CheckType type) {
@@ -546,7 +589,7 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
     /** True for the checks this class judges. */
     public static boolean judges(CheckType type) {
         return type == CheckType.SCAFFOLD_A || type == CheckType.SCAFFOLD_B || type == CheckType.SCAFFOLD_C
-                || type == CheckType.SCAFFOLD_D || type == CheckType.SCAFFOLD_E;
+                || type == CheckType.SCAFFOLD_D || type == CheckType.SCAFFOLD_E || type == CheckType.SCAFFOLD_F;
     }
 
     /** Block clicks judged. */

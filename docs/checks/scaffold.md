@@ -1,4 +1,4 @@
-# ScaffoldA-ScaffoldE
+# ScaffoldA-ScaffoldF
 
 Code: `core/.../check/scaffold/ScaffoldChecks` (`PlayerContext.PlaceListener`, `TickListener`). Native 1.8.x clients
 only. Uses the platform's `placeTarget` record (block position and cursor bytes of every `C08` with a face, added with
@@ -11,6 +11,7 @@ FastPlace). New checks: alert and `violations.log` only, `ban-vl: 0`, nothing ca
 | ScaffoldC | the hit point is farther from the eye than 4.5 (5.0 creative) | BlockReach, far place |
 | ScaffoldD | the look turned 20+ degrees in one tick into a look held 1-3 ticks around the click and as far back the next tick | Scaffold/Tower with silent rotations that face the block only for the click |
 | ScaffoldE | the click hits the same 1/16 cell as the last click although the last look, from the new eye, lands 3/16+ away | rotations computed to a fixed point of the block (face centre, corner, edge) |
+| ScaffoldF | the clicked block was air, water, lava or fire on the client's screen | AirPlace, LiquidPlace (bridging over water/lava), place packets built by hand with a wrong block |
 
 ## Model (1.8.9 client)
 
@@ -98,6 +99,41 @@ the aim has a chance of a few percent per click; five in a row is the confirmati
 **Not caught.** Aim to the nearest edge point while moving along the edge (the cell changes along the edge), and
 computed aim with random offsets of 1/16 or more. Needs Scaffold traces to measure (B17).
 
+## ScaffoldF: clicked air or a liquid (2026-12-11)
+
+`Minecraft.runTick` sends a `C08` with a face only for `objectMouseOver.typeOfHit == BLOCK`, and the pick
+(`Entity.rayTrace` -> `World.rayTraceBlocks(start, end, false, false, true)`) only stops at a block whose
+`canCollideCheck(state, false)` is true: never air (`BlockAir`), fire (`isCollidable` false) or a liquid
+(`BlockLiquid.canCollideCheck` needs `hitIfLiquid`). A miss is sent as an item use (face 255). So a block click on a
+cell that held air, water, lava or fire on the client is a module that builds the packet itself: AirPlace, LiquidPlace
+(Liquids/LiquidInteract: placing against water or lava to bridge over it; CraftBukkit places into the clicked liquid,
+it is replaceable) or a scaffold that computes a wrong neighbour. Exact, no margin.
+
+**What the client held.** The verdict needs the block as it was on the client's screen at the click, not as it is
+when the main thread looks. `BlockSync.clickTarget` (network thread, before the click marks the block) keeps the
+click only if the chunk and the block were settled at the client's acknowledged sequence (no block change, dig or
+click the client may not have processed, nothing within 3 s). `drainClickTargets` (main thread, next server tick)
+then reports the block only if nothing but the click itself touched it since: the record started with this click,
+only the click's own marks (`CLICK_ONLY`/`PLACE_ONLY`) and at most the echo of one state; no block event by anyone
+else (`RecentChanges.changedByOther`), no ghost, chunk loaded. The state is the world's (which must equal the echo,
+if one was sent), or, if the server placed into the clicked block, the state the placement replaced
+(`BlockPlaceEvent.getBlockReplacedState`). CraftBukkit ignores clicks on air (`PlayerInteractManager.interact`
+returns at `Blocks.AIR`), so an air click leaves the world as it was.
+
+**Legit cases ruled out.** A click on the client's own block that the server refused (placed in the previous tick,
+the air echo not processed yet): the block was marked by that placement, so it is not settled. Another player
+breaking the clicked block in the same tick: a block event. Ghost blocks a plugin sent with `sendBlockChange`: ghosts.
+Not covered: a plugin that sets a block to air without an event (TNT-run style) within the ~50 ms between the
+click's arrival and the server tick; one such click is one unconfirmed failure.
+
+**Measured.** All traces with blocks (corpus, archive, project folder; `ClickedAirStatsTest`, opt-in
+`-Dairstats=<dirs>`): 192 block clicks whose block was known and untouched for 3 s (traces in both the corpus and the project folder count twice), 0 on air or a liquid. No
+AirPlace/LiquidPlace trace. Unit tests: `BlockSyncTest` (air with a sword and a block, a block, the own refused
+block, a liquid the placement replaced, every foreign change), `ScaffoldChecksTest.clickOnAirOrLiquidFailsScaffoldF`.
+Live only (the replay has no chunk/block packet record for `BlockSync`). +2 per failure, `decay` 0.05 per click on a
+real block, threshold 2.5: the second within 30 clicks is confirmed. Alerts, ban-vl 0. Cost: the click and one map
+lookup on the network thread, one block read per click on the main thread; fixed arrays (16 clicks per tick).
+
 ## Game mode at join (fixed 2026-12-10)
 
 The session registers after the server wrote `JOIN_GAME`, so the join's game mode was never seen: a player who joined
@@ -111,4 +147,5 @@ Older traces of creative players that start at join still replay as survival.
 - `place-legit-<person>`: bridging (ninja, speed, god-bridge, breezily), tower, building normally, placing while
   sneaking and jumping, with 0 and 150 ms lag.
 - `scaffold-<client>-<mode>`: normal, tower, keep-y, sprint, "legit"/eagle, with and without rotations.
+- `liquidplace-<client>` / `airplace-<client>`: bridging over water and lava, placing in the air (ScaffoldF).
 - `blockreach-<client>`: place reach 5-6 if the client has it.

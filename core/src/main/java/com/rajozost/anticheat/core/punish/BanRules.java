@@ -141,6 +141,7 @@ public final class BanRules {
             case SCAFFOLD_C:
             case SCAFFOLD_D:
             case SCAFFOLD_E:
+            case SCAFFOLD_F:
             case INTERACT_A:
             case INTERACT_B:
             case INTERACT_C:

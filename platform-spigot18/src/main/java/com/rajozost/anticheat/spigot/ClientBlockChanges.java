@@ -45,6 +45,8 @@ final class ClientBlockChanges {
             if (face < 0 || face > 5) {
                 return;
             }
+            // ScaffoldF: what the client held at the clicked block, before this click marks it.
+            sync.clickTarget(x, y, z, now, acked);
             if (ClickEffects.inert(held) && ClickEffects.inert(packetItem)) {
                 int ex = x + (face == 4 ? -1 : face == 5 ? 1 : 0);
                 int ey = y + (face == 0 ? -1 : face == 1 ? 1 : 0);

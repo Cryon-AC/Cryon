@@ -48,6 +48,15 @@ public final class BlockSync {
     private final Map<Long, long[]> chunks = new HashMap<>();
     // Block key -> record (see SEQ..SENT_STATE) of the last change sent or dug.
     private final Map<Long, long[]> blocks = new HashMap<>();
+    /** {@link #clickTarget}: clicks waiting for the main thread. */
+    static final int CLICK_TARGETS = 16;
+    private final long[] clickKeys = new long[CLICK_TARGETS];
+    private final long[] clickNanos = new long[CLICK_TARGETS];
+    private int clickCount;
+    // Main thread copies of the drained clicks.
+    private final long[] drainedKeys = new long[CLICK_TARGETS];
+    private final long[] drainedState = new long[CLICK_TARGETS];
+    private final int[] drainedSent = new int[CLICK_TARGETS];
     private int changesSincePrune;
     private boolean overflowed;
     private long overflowSequence;
@@ -93,6 +102,10 @@ public final class BlockSync {
     private static final int SENT_STATE = 4;
     private static final int LAST_CLICK = 5;
     private static final int LAST_STATE = 6;
+    /** The state the server's placement replaced ({@link #placeConfirmed}), -1 if not known. */
+    private static final int PRIOR_STATE = 7;
+    /** When the record started (created, or anew after it had settled). */
+    private static final int START = 8;
     /** Every change since the block was last settled is the client's own digging or the server's answer to it. */
     private static final long DIG_ONLY = 1;
     /** Air was sent for the block (the server let the dig through, or an explosion removed it). */
@@ -237,9 +250,20 @@ public final class BlockSync {
      * that was {@link ClickEffects#airLike} ({@code priorAir}) or not.
      */
     public synchronized void placeConfirmed(int x, int y, int z, boolean priorAir) {
+        placeConfirmed(x, y, z, priorAir, -1);
+    }
+
+    /**
+     * As {@link #placeConfirmed(int, int, int, boolean)}; {@code priorState} is the state the placement replaced
+     * ({@code id << 4 | data}, -1 if not known), for {@link #drainClickTargets}.
+     */
+    public synchronized void placeConfirmed(int x, int y, int z, boolean priorAir, int priorState) {
         long[] b = blocks.get(blockKey(x, y, z));
         if (b == null) {
             return;
+        }
+        if ((b[FLAGS] & (PLACE_ONLY | PLACED)) == PLACE_ONLY) {
+            b[PRIOR_STATE] = priorState;
         }
         if ((b[FLAGS] & PLACE_ONLY) == 0) {
             b[FLAGS] &= ~CLICK_ONLY;
@@ -270,17 +294,139 @@ public final class BlockSync {
         b[LAST_CLICK] = nanos;
     }
 
+    /**
+     * The block a {@code C08} with a face clicked, before {@link #blockPlaced}, {@link #blockClicked} or
+     * {@link #blockChanged} mark it: if its chunk and the block itself were settled at the click (as {@link #stable}
+     * at the client's acknowledged sequence {@code ackedNow}), the client held the world's state there, and the click
+     * waits for {@link #drainClickTargets} on the main thread (at most {@value #CLICK_TARGETS} per drain).
+     */
+    public synchronized void clickTarget(int x, int y, int z, long nanos, long ackedNow) {
+        long[] c = chunks.get(chunkKey(x >> 4, z >> 4));
+        if (c == null || c[0] >= ackedNow || nanos - c[1] < WINDOW_NANOS) {
+            return;
+        }
+        if (overflowed && (overflowSequence >= ackedNow || nanos - overflowNanos < WINDOW_NANOS)) {
+            return;
+        }
+        long[] b = blocks.get(blockKey(x, y, z));
+        if (b != null && !settled(b, ackedNow, nanos)) {
+            return;
+        }
+        if (clickCount == CLICK_TARGETS) {
+            return;
+        }
+        clickKeys[clickCount] = blockKey(x, y, z);
+        clickNanos[clickCount] = nanos;
+        clickCount++;
+    }
+
+    /** What {@link #drainClickTargets} reports for each click. */
+    public interface ClickJudge {
+        /**
+         * The block at {@code x, y, z} that the client clicked held {@code state} ({@code id << 4 | data}) on its
+         * screen at the click; called only when that is certain.
+         */
+        void clicked(int x, int y, int z, int state);
+    }
+
+    /** Block changes the platform saw on the main thread (block events), which no packet may have shown yet. */
+    public interface MainThreadChanges {
+        /** True if the block changed in the last {@link #WINDOW_NANOS} by anything else than the click's own placement. */
+        boolean changed(int x, int y, int z);
+    }
+
+    /** True if clicks wait for {@link #drainClickTargets}. */
+    public synchronized boolean hasClickTargets() {
+        return clickCount > 0;
+    }
+
+    /**
+     * Main thread: for every click {@link #clickTarget} kept, the state the client held at the clicked block, if it is
+     * still certain: no packet, dig or other click changed the block since except the click itself and the server's
+     * echo of the same state (or, after the server placed a block into the clicked one, the state it replaced), no
+     * block event ({@code changes}), no ghost, and the world ({@code world}) loaded there.
+     */
+    public void drainClickTargets(WorldStates world, MainThreadChanges changes, ClickJudge judge) {
+        int n;
+        synchronized (this) {
+            n = clickCount;
+            for (int i = 0; i < n; i++) {
+                long key = clickKeys[i];
+                long[] b = blocks.get(key);
+                drainedState[i] = b == null ? CLICK_UNKNOWN : clickState(b, clickNanos[i]);
+                drainedSent[i] = b == null ? -1 : clickSent(b);
+                drainedKeys[i] = key;
+            }
+            clickCount = 0;
+        }
+        for (int i = 0; i < n; i++) {
+            long key = drainedKeys[i];
+            int x = (int) (key >> 38);
+            int y = (int) (key << 26 >> 52);
+            int z = (int) (key << 38 >> 38);
+            long known = drainedState[i];
+            if (known == CLICK_UNKNOWN || ghost(x, y, z) || changes.changed(x, y, z)) {
+                continue;
+            }
+            if (known >= 0) {
+                judge.clicked(x, y, z, (int) known);
+                continue;
+            }
+            int now = world.state(x, y, z);
+            int sent = drainedSent[i];
+            if (now >= 0 && (sent < 0 || sent == now)) {
+                judge.clicked(x, y, z, now);
+            }
+        }
+    }
+
+    /** {@link #clickState}: not certain. */
+    private static final long CLICK_UNKNOWN = Long.MIN_VALUE;
+    /** {@link #clickState}: the client held the world's state (any state sent since must be it). */
+    private static final long CLICK_WORLD = -1L;
+
+    /**
+     * The state the client held at the click at {@code nanos} on a block whose record {@code b} started with that
+     * click: the state the server's placement replaced (0 or more), {@link #CLICK_WORLD} (the state sent since, if
+     * any, is {@link #clickSent}) or {@link #CLICK_UNKNOWN}.
+     */
+    private static long clickState(long[] b, long nanos) {
+        long flags = b[FLAGS];
+        if (b[START] != nanos || (flags & (CLICK_ONLY | PLACE_ONLY)) == 0 || (flags & SENT_MIXED) != 0) {
+            return CLICK_UNKNOWN;
+        }
+        if ((flags & PLACED) != 0) {
+            // The server placed into the clicked block (it was replaceable): the client held what it replaced. Only
+            // if no later click marked the block (its placement could be the one confirmed).
+            return b[LAST_CLICK] == nanos && b[PRIOR_STATE] >= 0 ? b[PRIOR_STATE] : CLICK_UNKNOWN;
+        }
+        boolean air = (flags & SENT_AIR) != 0;
+        boolean solid = (flags & SENT_SOLID) != 0;
+        if (air && solid) {
+            return CLICK_UNKNOWN;
+        }
+        return CLICK_WORLD;
+    }
+
+    /** The one state sent for the block since its record started, -1 if none. */
+    private static int clickSent(long[] b) {
+        long flags = b[FLAGS];
+        return (flags & SENT_SOLID) != 0 ? (int) b[SENT_STATE] : (flags & SENT_AIR) != 0 ? 0 : -1;
+    }
+
     /** The block's record, started anew if the last one had settled; never null (an overflow leaves a loose one). */
     private long[] mark(int x, int y, int z, long sequence, long nanos, long ackedNow) {
         long key = blockKey(x, y, z);
         long[] b = blocks.get(key);
         if (b == null) {
-            b = new long[]{sequence, nanos, 0, 0, 0, 0, 0};
+            b = new long[]{sequence, nanos, 0, 0, 0, 0, 0, -1, nanos};
             blocks.put(key, b);
         } else if (settled(b, ackedNow, nanos)) {
             b[SEQ] = sequence;
             b[NANOS] = nanos;
             b[FLAGS] = 0;
+            b[PRIOR_STATE] = -1;
+            b[START] = nanos;
         } else {
             b[SEQ] = Math.max(b[SEQ], sequence);
             b[NANOS] = nanos;
@@ -374,6 +520,7 @@ public final class BlockSync {
         pistonCount = 0;
         chunks.clear();
         blocks.clear();
+        clickCount = 0;
         overflowed = false;
         changesSincePrune = 0;
         queued = 0;

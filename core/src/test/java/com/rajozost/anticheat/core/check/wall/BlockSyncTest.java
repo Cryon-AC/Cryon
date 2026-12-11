@@ -478,4 +478,113 @@ class BlockSyncTest {
         sync.blockClicked(5, 64, 5, 7, LATER, 2);
         assertFalse(sync.pistonSettled(5, 64, 5, STONE, 8));
     }
+
+    // ---- ScaffoldF click targets ---------------------------------------------------------------------------------
+
+    private final java.util.List<int[]> judged = new java.util.ArrayList<>();
+    private final java.util.Map<Long, Integer> world = new java.util.HashMap<>();
+    private final java.util.Set<Long> eventChanged = new java.util.HashSet<>();
+
+    private static long k(int x, int y, int z) {
+        return ((long) x << 40) ^ ((long) y << 20) ^ z;
+    }
+
+    private void drainClicks() {
+        sync.drainClickTargets((x, y, z) -> world.getOrDefault(k(x, y, z), 0),
+                (x, y, z) -> eventChanged.contains(k(x, y, z)), (x, y, z, s) -> judged.add(new int[] {x, y, z, s}));
+    }
+
+    /** A click with an inert item, as ClientBlockChanges marks it, and the server's echo. */
+    private void inertClick(int x, int y, int z, long seq, long now, long acked) {
+        sync.clickTarget(x, y, z, now, acked);
+        for (int dy = -1; dy <= 1; dy++) {
+            sync.blockClicked(x, y + dy, z, seq, now, acked);
+        }
+        sync.blockClicked(x, y + 1, z, seq, now, acked);
+    }
+
+    private void placeClick(int x, int y, int z, long seq, long now, long acked) {
+        sync.clickTarget(x, y, z, now, acked);
+        sync.blockClicked(x, y - 1, z, seq, now, acked);
+        sync.blockClicked(x, y + 1, z, seq, now, acked);
+        sync.blockPlaced(x, y, z, seq, now, acked);
+        sync.blockPlaced(x, y + 1, z, seq, now, acked);
+    }
+
+    @Test
+    void anAirClickOnASettledBlockIsReportedAsAir() {
+        sync.chunkLoaded(0, 0, 4, 0);
+        inertClick(3, 64, 5, 9, LATER, 5);
+        sync.blockSent(3, 64, 5, 0, 9, LATER + 1, 5);
+        drainClicks();
+        assertEquals(1, judged.size());
+        assertEquals(0, judged.get(0)[3]);
+        // Drained once.
+        drainClicks();
+        assertEquals(1, judged.size());
+    }
+
+    @Test
+    void aBlockClickReportsTheWorldsBlock() {
+        sync.chunkLoaded(0, 0, 4, 0);
+        world.put(k(3, 63, 5), 1 << 4);
+        placeClick(3, 63, 5, 9, LATER, 5);
+        sync.blockSent(3, 63, 5, 1 << 4, 9, LATER + 1, 5);
+        drainClicks();
+        assertEquals(1, judged.size());
+        assertEquals(1 << 4, judged.get(0)[3]);
+    }
+
+    @Test
+    void aClickOnItsOwnUnconfirmedBlockIsNotJudged() {
+        sync.chunkLoaded(0, 0, 4, 0);
+        world.put(k(3, 63, 5), 1 << 4);
+        // Places on top of 3,63,5 into 3,64,5; the server refuses (air echo), the client clicks its ghost block.
+        placeClick(3, 63, 5, 9, LATER, 5);
+        drainClicks();
+        judged.clear();
+        sync.blockSent(3, 64, 5, 0, 9, LATER + 1, 5);
+        placeClick(3, 64, 5, 10, LATER + 50_000_000L, 6);
+        drainClicks();
+        assertEquals(0, judged.size());
+    }
+
+    @Test
+    void aLiquidThePlacementReplacedIsReported() {
+        sync.chunkLoaded(0, 0, 4, 0);
+        world.put(k(3, 64, 5), 1 << 4);
+        placeClick(3, 64, 5, 9, LATER, 5);
+        sync.placeConfirmed(3, 64, 5, false, 9 << 4);
+        sync.blockSent(3, 64, 5, 1 << 4, 9, LATER + 1, 5);
+        drainClicks();
+        assertEquals(1, judged.size());
+        assertEquals(9 << 4, judged.get(0)[3]);
+    }
+
+    @Test
+    void anythingElseOnTheBlockLeavesTheClickUnjudged() {
+        sync.chunkLoaded(0, 0, 4, 0);
+        // A block change the client had not processed at the click.
+        sync.blockChanged(3, 64, 5, 8, LATER - 100, 5);
+        inertClick(3, 64, 5, 9, LATER, 5);
+        // A dig after the click.
+        inertClick(4, 64, 5, 9, LATER, 5);
+        sync.blockDug(4, 64, 5, 9, LATER + 1, 5);
+        // A block event on the main thread.
+        inertClick(5, 64, 5, 9, LATER, 5);
+        eventChanged.add(k(5, 64, 5));
+        // Two different states sent.
+        inertClick(6, 64, 5, 9, LATER, 5);
+        sync.blockSent(6, 64, 5, 0, 9, LATER + 1, 5);
+        sync.blockSent(6, 64, 5, 1 << 4, 9, LATER + 2, 5);
+        // The world no longer holds the state the echo sent.
+        inertClick(7, 64, 5, 9, LATER, 5);
+        sync.blockSent(7, 64, 5, 0, 9, LATER + 1, 5);
+        world.put(k(7, 64, 5), 1 << 4);
+        // A chunk the client has not settled.
+        sync.chunkLoaded(1, 0, 4, LATER - S);
+        inertClick(17, 64, 5, 9, LATER, 5);
+        drainClicks();
+        assertEquals(0, judged.size(), () -> java.util.Arrays.deepToString(judged.toArray()));
+    }
 }
