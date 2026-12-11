@@ -53,6 +53,8 @@ public final class MovementPredictor {
      * 0.16277136 / 0.546^3 over 1 - 0.546, with room for a Speed effect.
      */
     private static final double EDGE_SLACK = 0.15D;
+    /** Motion a wrong Depth Strider level can leave in one water tick: friction 0.8 to 0.546, speed 0.02 to 0.13. */
+    private static final double STRIDER_SLACK = 0.2D;
     /** 0.91 - 0.6 x 0.91: how much a wrong on-ground changes the friction of a move. */
     private static final double GROUND_FRICTION_GAP = 0.91D - 0.6D * 0.91D;
     /** Motion slack decay per tick (the largest friction or drag that keeps a motion error alive). */
@@ -609,6 +611,12 @@ public final class MovementPredictor {
             if (spread > 0.0D) {
                 settle = 0;
                 motionSlack = Math.max(motionSlack, Math.min(spread, MAX_SLACK));
+            }
+            if (anyStrider && best.inWater && !best.flying) {
+                // Boots not known in water: each Depth Strider level has its own friction, so a level that lands on
+                // the position (the correction absorbs the rest) may leave another motion than the client's.
+                settle = 0;
+                motionSlack = Math.max(motionSlack, STRIDER_SLACK);
             }
             if (best.uncertain) {
                 // Something the model does not reproduce touched the tick (a moving piston, a block not known): it may

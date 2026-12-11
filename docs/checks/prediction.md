@@ -455,3 +455,35 @@ the simulated client (10 seeds x 3000 ticks each) on every build; each must fail
 | NoWeb | 64 (60 of 141 judged ticks in a web) |
 | Knockback 130 % | 253 (249 of 410 judged ticks the knockback arrived in; the rest were loose ticks) |
 | Ground strafe, sprint air acceleration without sprint | 3,580 / 6,052 |
+
+## End-to-end simulation (2026-12-11)
+
+`MovementSimulationTest` (replay) runs a simulated 1.8.9 client (`core/src/testFixtures/.../sim/MovementSimulation.java`,
+`PlayerPhysics` with random keys, jumps, sprint, sneak and the inventory now and then; it walks to a 3-deep pool, a
+ladder, a staircase and a patch of ice, packed ice, soul sand and slime with cobwebs, slabs, stairs, fences and
+snow on it now and then; the server's knockback every 4-10 s; its packets reach the client, and the client's the server, after half a
+round trip of 50-200 ms plus up to 30 ms of jitter each, and now and then a 0.3-1.5 s stall
+on the way to the server) through `PlayerContext`, PredictionA's queue and drain and the timer checks, as on a server. Corpus and
+simulator traces do not run PredictionChecks; this test does on every build. Odd seeds know the boots (Depth Strider
+0, as on a server), even seeds do not (as in a trace).
+
+| Client (6,000 ticks per walk) | Walks | Water / ladder ticks | Judged ticks | Knockbacks judged | Flags |
+|---|---|---|---|---|---|
+| Legit | 8 | 12,594 / 720 | 33,783 | 160 | 0 |
+| Speed 110 % on ground | 3 | 2,414 / 1,213 | 12,593 | 53 | PredictionA 2,567 |
+| Fly (hover) | 3 | 0 / 18 | 1,525 | 2 | PredictionA 549, GroundSpoofB 2 |
+| Step 1.0 | 3 | 6,866 / 208 | 12,788 | 70 | PredictionA 265 |
+| NoFall spoof | 3 | 1,652 / 52 | 10,860 | 53 | GroundSpoofA 2,489 |
+| InvMove | 3 | 3,485 / 225 | 12,560 | 61 | InventoryWalkC 1,757 |
+| OmniSprint | 3 | 5,761 / 209 | 13,248 | 61 | SprintB 1,001, SprintA 410 |
+| HighJump 0.5 | 3 | 2,669 / 526 | 12,814 | 79 | PredictionA 257 |
+| Spider 0.2 | 3 | 2,804 / 113 | 14,325 | 62 | PredictionA 355, VelocityD 1 |
+| Jesus (water as floor) | 3 | 4 / 164 | 13,495 | 75 | PredictionA 245 |
+| Velocity 0 % | 3 | 2,868 / 128 | 12,722 | 79 | PredictionA 96, VelocityD 79 |
+| Timer 1.1 | 3 | 3,617 / 254 | 12,451 | 60 | TimerA 1,610 |
+| FastLadder 0.3 | 3 | 3,156 / 148 | 12,196 | 56 | PredictionA 31 |
+
+Found by it: with the boots not known (a trace, or right after a boots change on a server) a Depth Strider level that
+landed on the position in water was followed, and its friction (0.546 to 0.8) left another motion than the client's;
+after three settled ticks PredictionA failed a legit swimmer against a pool wall (12 ticks, up to 0.005). Now a water
+tick with the level not known keeps the motion unsettled (`STRIDER_SLACK` 0.2): judged loosely, never strictly.

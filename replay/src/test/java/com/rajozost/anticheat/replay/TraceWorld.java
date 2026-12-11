@@ -17,6 +17,8 @@ final class TraceWorld implements PredictionWorld {
     private final LongIntMap covered = new LongIntMap();
     private final LongIntMap unknown = new LongIntMap();
     private boolean recorded;
+    /** The boots' Depth Strider level if known (a test's server-side world), else -1 as in a trace. */
+    int depthStrider = -1;
 
     void block(int x, int y, int z, int state) {
         recorded = true;
@@ -96,6 +98,11 @@ final class TraceWorld implements PredictionWorld {
 
     @Override
     public void at(long ackedSequence) {
+    }
+
+    @Override
+    public int depthStrider() {
+        return depthStrider;
     }
 
     @Override

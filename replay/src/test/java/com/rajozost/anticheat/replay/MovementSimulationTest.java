@@ -1,0 +1,99 @@
+package com.rajozost.anticheat.replay;
+
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
+import com.rajozost.anticheat.core.check.timer.TimerChecks;
+import com.rajozost.anticheat.core.sim.MovementSimulation;
+import com.rajozost.anticheat.core.sim.MovementSimulation.Cheat;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * The movement checks end to end on a simulated 1.8.9 client ({@link MovementSimulation}): the packets go through
+ * {@link PlayerContext} into PredictionA's queue and drain and the timer checks as on a server. A legit client fails nothing; each cheat is
+ * flagged by the check meant for it.
+ */
+class MovementSimulationTest {
+
+    private static final int TICKS = 6_000;
+
+    @Test
+    void legitFailsNothing() {
+        for (long seed = 1; seed <= 8; seed++) {
+            Map<CheckType, Integer> flags = run(seed, Cheat.NONE);
+            assertTrue(flags.isEmpty(), "legit seed " + seed + " flagged " + flags);
+        }
+    }
+
+    @Test
+    void cheatsAreFlagged() {
+        expect(Cheat.SPEED, CheckType.PREDICTION_A);
+        expect(Cheat.FLY, CheckType.PREDICTION_A);
+        expect(Cheat.STEP, CheckType.PREDICTION_A);
+        expect(Cheat.NOFALL, CheckType.GROUNDSPOOF_A);
+        expect(Cheat.INVMOVE, CheckType.INVENTORY_WALK_C);
+        expect(Cheat.OMNI_SPRINT, CheckType.SPRINT_A);
+        expect(Cheat.HIGHJUMP, CheckType.PREDICTION_A);
+        expect(Cheat.SPIDER, CheckType.PREDICTION_A);
+        expect(Cheat.JESUS, CheckType.PREDICTION_A);
+        expect(Cheat.VELOCITY, CheckType.VELOCITY_D);
+        expect(Cheat.TIMER, CheckType.TIMER_A);
+        expect(Cheat.FASTLADDER, CheckType.PREDICTION_A);
+    }
+
+    private static void expect(Cheat cheat, CheckType type) {
+        // Three walks: a cheat for one place (the ladder, the pool) needs the walk to get there.
+        int seen = 0;
+        for (long seed = 11; seed <= 13; seed++) {
+            seen += run(seed, cheat).getOrDefault(type, 0);
+        }
+        assertTrue(seen > 0, cheat + " not flagged by " + type);
+    }
+
+    static Map<CheckType, Integer> run(long seed, Cheat cheat) {
+        CheckConfig cfg = CheckConfig.defaults();
+        Map<CheckType, Integer> flags = new EnumMap<>(CheckType.class);
+        List<String> details = new ArrayList<>();
+        ViolationSink sink = v -> {
+            flags.merge(v.check, 1, Integer::sum);
+            if (details.size() < 4) {
+                details.add(v.check + " " + v.detail);
+            }
+        };
+        PredictionChecks prediction = new PredictionChecks(() -> cfg, sink);
+        // Odd seeds: the boots known, as on a server (no Depth Strider); even ones: not known, as in a trace.
+        TraceWorld world = new TraceWorld();
+        world.depthStrider = seed % 2 == 1 ? 0 : -1;
+        PlayerContext ctx = new PlayerContext(new UUID(0, seed), "sim");
+        ctx.addTickListener(new TimerChecks(() -> cfg, sink));
+        ctx.addTickListener(prediction);
+        ctx.addMotionListener(prediction);
+        ctx.addItemUseListener(prediction);
+        ctx.addFlagListener(prediction);
+        ctx.addHealthListener(prediction);
+        ctx.addTickListener((p, nanos) -> prediction.drain(world));
+        MovementSimulation sim = new MovementSimulation(seed, TICKS, cheat, new ConnectionEventsTee(ctx, new NoOpConnectionEvents() {
+            @Override
+            public void traceBlock(long nanos, int x, int y, int z, int state) {
+                world.block(x, y, z, state);
+            }
+        }));
+        sim.run();
+        System.out.println(String.format("SIM %-12s seed %3d water %4d ladder %4d judged %6d strict %6d failed %4d kb %4d/%3d flags %s %s", cheat, seed,
+                sim.waterTicks, sim.ladderTicks, prediction.judged(), prediction.strict(), prediction.failures(), prediction.knockbackJudged(),
+                prediction.knockbackFailures(), flags, details));
+        return flags;
+    }
+}

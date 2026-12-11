@@ -1,0 +1,447 @@
+package com.rajozost.anticheat.core.sim;
+
+import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.movement.BlockStates;
+import com.rajozost.anticheat.core.movement.PlayerPhysics;
+
+import java.util.Random;
+
+/**
+ * Tick-stepped simulation of one 1.8.9 client walking around a small world, for the movement checks end to end
+ * (trace format, {@code PlayerContext}, PredictionA's queue and drain): the client's movement is {@link PlayerPhysics}
+ * (the 1.8.9 movement code the predictor also uses) with random keys, jumps, sprint, sneak and now and then the
+ * inventory open (no keys then); it sends what {@code EntityPlayerSP.onUpdateWalkingPlayer} sends (sprint and sneak
+ * actions, the position only after a move over 0.03 or every 20 ticks, the look every tick). The server writes one
+ * transaction per tick, which reaches the client after a ping of 50-200 ms with jitter (as does its knockback; the client's packets
+ * reach the server after the same), and every cell of the world (air too) as a
+ * {@code traceBlock} record.
+ * A {@link Cheat} changes what the client does. Deterministic for a seed.
+ *
+ * <p>The world: a stone floor (y 63) of 48 x 48 blocks with single blocks and low walls on it (y 64), and a raised
+ * plateau (y 64-66) with a one-block staircase up to it, so the player falls three blocks when it walks off.
+ */
+public final class MovementSimulation {
+
+    public enum Cheat {
+        NONE,
+        /** 10 % more on the ground (Speed "Ground"). */
+        SPEED,
+        /** Hovers instead of falling (Fly "AirWalk"/"Glide 0"). */
+        FLY,
+        /** Reports on-ground in every falling tick (NoFall "Spoof"). */
+        NOFALL,
+        /** Steps up a full block without a jump (Step 1.0). */
+        STEP,
+        /** Keeps walking and jumping with the inventory open (InvMove). */
+        INVMOVE,
+        /** Sprints in every direction (OmniSprint). */
+        OMNI_SPRINT,
+        /** Jumps 0.5 instead of 0.42 (HighJump). */
+        HIGHJUMP,
+        /** Walks on water as on a floor (Jesus "Solid"). */
+        JESUS,
+        /** Climbs ladders at 0.3 per tick instead of 0.2 (FastLadder). */
+        FASTLADDER,
+        /** Takes no knockback (Velocity 0 %). */
+        VELOCITY,
+        /** Runs its ticks 10 % fast (Timer 1.1). */
+        TIMER,
+        /** Climbs walls at 0.2 per tick (Spider). */
+        SPIDER
+    }
+
+    public static final int SELF = 1;
+    /** Places the client walks to now and then: the pool, the ladder, the stairs, the patch of floors. */
+    private static final double[] GOALS = {-10.0, -10.0, 8.5, 10.5, 8.5, 12.5, 10.0, -10.0};
+    private static final long TICK = 50_000_000L;
+    private static final int SIZE = 24;
+    private static final int STONE = 1 << 4;
+    private static final int WATER = 9 << 4;
+    /** A ladder facing west (on the plateau's west face). */
+    private static final int LADDER = 65 << 4 | 4;
+    private static final int MIN_Y = 60;
+    private static final int MAX_Y = 66;
+
+    private final ConnectionEvents sink;
+    private final Cheat cheat;
+    private final Random r;
+    private final int ticks;
+    /** Ticks the client spent in water and on the ladder. */
+    public int waterTicks;
+    public int ladderTicks;
+    private final int[] cells = new int[(2 * SIZE) * (2 * SIZE) * (MAX_Y - MIN_Y + 1)];
+
+    public MovementSimulation(long seed, int ticks, Cheat cheat, ConnectionEvents sink) {
+        this.sink = sink;
+        this.cheat = cheat;
+        this.ticks = ticks;
+        this.r = new Random(seed);
+        build(new Random(seed * 7 + 3));
+    }
+
+    private void build(Random w) {
+        for (int x = -SIZE; x < SIZE; x++) {
+            for (int z = -SIZE; z < SIZE; z++) {
+                for (int y = MIN_Y; y <= 63; y++) {
+                    set(x, y, z, STONE);
+                }
+                if (x >= -14 && x <= -6 && z >= -14 && z <= -6) {
+                    // A pool three blocks deep.
+                    for (int y = 61; y <= 63; y++) {
+                        set(x, y, z, WATER);
+                    }
+                    continue;
+                }
+                boolean edge = x == -SIZE || z == -SIZE || x == SIZE - 1 || z == SIZE - 1;
+                if (edge) {
+                    for (int y = 64; y <= 66; y++) {
+                        set(x, y, z, STONE);
+                    }
+                    continue;
+                }
+                if (x >= 8 && x <= 16 && z >= 8 && z <= 16) {
+                    // The plateau, three blocks high.
+                    for (int y = 64; y <= 66; y++) {
+                        set(x, y, z, STONE);
+                    }
+                    continue;
+                }
+                if (x == 7 && z == 10) {
+                    // A ladder up the plateau.
+                    for (int y = 64; y <= 66; y++) {
+                        set(x, y, z, LADDER);
+                    }
+                    continue;
+                }
+                if (z == 12 && x >= 5 && x <= 7) {
+                    // A staircase up to it.
+                    for (int y = 64; y <= 64 + (x - 5); y++) {
+                        set(x, y, z, STONE);
+                    }
+                    continue;
+                }
+                if (x >= 6 && x <= 14 && z >= -14 && z <= -6) {
+                    // A patch of floors: ice, packed ice, soul sand, slime, and single cobwebs, slabs, stairs, fences.
+                    int kind = ((x - 6) / 3) + 3 * ((z + 14) / 3);
+                    int[] floors = {79 << 4, 174 << 4, 88 << 4, 165 << 4, 1 << 4, 79 << 4, 88 << 4, 1 << 4, 1 << 4};
+                    set(x, 63, z, floors[kind]);
+                    double q = w.nextDouble();
+                    if (q < 0.05) {
+                        set(x, 64, z, 30 << 4);
+                    } else if (q < 0.12) {
+                        set(x, 64, z, 44 << 4);
+                    } else if (q < 0.17) {
+                        set(x, 64, z, 53 << 4 | w.nextInt(4));
+                    } else if (q < 0.20) {
+                        set(x, 64, z, 85 << 4);
+                    } else if (q < 0.23) {
+                        set(x, 64, z, 78 << 4 | w.nextInt(3));
+                    }
+                    continue;
+                }
+                if (Math.abs(x) <= 2 && Math.abs(z) <= 2) {
+                    continue; // the spawn
+                }
+                double p = w.nextDouble();
+                if (p < 0.04) {
+                    set(x, 64, z, STONE);
+                } else if (p < 0.05) {
+                    set(x, 64, z, STONE);
+                    set(x, 65, z, STONE);
+                }
+            }
+        }
+    }
+
+    private void set(int x, int y, int z, int s) {
+        cells[index(x, y, z)] = s;
+    }
+
+    private static int index(int x, int y, int z) {
+        return (((y - MIN_Y) * 2 * SIZE + (z + SIZE)) * 2 * SIZE) + (x + SIZE);
+    }
+
+    private final BlockStates world = (x, y, z) -> {
+        if (x < -SIZE || z < -SIZE || x >= SIZE || z >= SIZE || y < MIN_Y) {
+            return STONE;
+        }
+        if (y > MAX_Y) {
+            return 0;
+        }
+        return cells[index(x, y, z)];
+    };
+
+    public void run() {
+        long nanos = 1_000_000_000L;
+        sink.serverJoinGame(nanos, SELF);
+        sink.serverGameMode(nanos, ConnectionEvents.GAME_MODE_SURVIVAL);
+        for (int x = -SIZE; x < SIZE; x++) {
+            for (int z = -SIZE; z < SIZE; z++) {
+                // Air too: a cell the trace never named is unknown to the replay.
+                for (int y = MIN_Y - 1; y <= MAX_Y + 4; y++) {
+                    sink.traceBlock(nanos, x, y, z, world.state(x, y, z));
+                }
+            }
+        }
+        PlayerPhysics p = new PlayerPhysics();
+        p.x = 0.5;
+        p.y = 64.0;
+        p.z = 0.5;
+        p.onGround = true;
+        double sentX = Double.NaN;
+        double sentY = 0;
+        double sentZ = 0;
+        int sinceSent = 0;
+        int forward = 0;
+        int strafe = 0;
+        boolean jump = false;
+        boolean sneak = false;
+        float yaw = 0;
+        float pitch = 10;
+        boolean sentSprint = false;
+        boolean sentSneak = false;
+        // Ping: half of a round trip of 50-200 ms each way, plus up to 30 ms of jitter per packet (kept in order).
+        long half = (1 + r.nextInt(4)) * TICK / 2;
+        double step = cheat == Cheat.TIMER ? TICK / 1.1D : TICK;
+        double clientT = nanos;
+        long nextServer = nanos + TICK;
+        long lastArrival = nanos;
+        long stallUntil = 0;
+        int nextHit = 80 + r.nextInt(120);
+        int goal = 0;
+        int goalLeft = 0;
+        int screenLeft = 0;
+        int nextScreen = 60 + r.nextInt(80);
+        for (int i = 0; i < ticks; i++) {
+            clientT += step;
+            long now = (long) clientT;
+            // What the client sends this tick reaches the server then; the server's ticks up to it run first.
+            if (now >= stallUntil && r.nextInt(1500) == 0) {
+                // A stall on the way to the server (a lost TCP segment, Wi-Fi): 0.3-1.5 s of packets arrive at once.
+                stallUntil = now + half + (300 + r.nextInt(1200)) * 1_000_000L;
+            }
+            long at = Math.max(Math.max(lastArrival + 4, now + half + JITTER_STEP * r.nextInt(4)), stallUntil);
+            lastArrival = at;
+            nextServer = serverUntil(nextServer, at, half);
+            // Minecraft.runTick: the packets that arrived are processed before the player's update (a transaction is
+            // answered at once, a velocity sets the motion).
+            while (qSize > 0 && qTick[qHead] <= now) {
+                if (qKind[qHead] == KIND_TX) {
+                    sink.clientTransaction(at, 0, (short) qA[qHead], true);
+                } else if (cheat != Cheat.VELOCITY) {
+                    p.motionX = qA[qHead] / 8000.0D;
+                    p.motionY = qB[qHead] / 8000.0D;
+                    p.motionZ = qC[qHead] / 8000.0D;
+                }
+                qHead = (qHead + 1) % QUEUE;
+                qSize--;
+            }
+            if (r.nextInt(8) == 0) {
+                forward = r.nextInt(3) - 1;
+                strafe = r.nextInt(3) - 1;
+                if (r.nextInt(3) > 0) {
+                    forward = 1;
+                }
+            }
+            if (r.nextInt(10) == 0) {
+                jump = r.nextInt(3) == 0;
+            }
+            if (r.nextInt(40) == 0) {
+                sneak = !sneak;
+            }
+            // The inventory: opened every few seconds for 1-2 s.
+            boolean opened = false;
+            if (screenLeft > 0) {
+                screenLeft--;
+                if (screenLeft == 0) {
+                    sink.clientCloseWindow(at, 0);
+                    nextScreen = 60 + r.nextInt(80);
+                }
+            } else if (--nextScreen <= 0) {
+                screenLeft = 20 + r.nextInt(20);
+                opened = true;
+            }
+            boolean screen = screenLeft > 0;
+            int keyForward = forward;
+            int keyStrafe = strafe;
+            boolean keyJump = jump;
+            boolean keySneak = sneak;
+            if (screen && cheat != Cheat.INVMOVE) {
+                // displayGuiScreen releases every key.
+                keyForward = 0;
+                keyStrafe = 0;
+                keyJump = false;
+                keySneak = false;
+            }
+            if (opened) {
+                sink.clientStatus(at, ConnectionEvents.STATUS_OPEN_INVENTORY);
+            }
+            if (--goalLeft <= 0) {
+                goal = r.nextInt(GOALS.length / 2 + 2);
+                goalLeft = 100 + r.nextInt(200);
+            }
+            if (!screen && goal < GOALS.length / 2) {
+                // Walks towards a place (the pool, the ladder, the stairs), with some wobble.
+                double gx = GOALS[goal * 2] - p.x;
+                double gz = GOALS[goal * 2 + 1] - p.z;
+                float want = (float) Math.toDegrees(Math.atan2(-gx, gz));
+                float diff = want - yaw;
+                diff -= 360.0F * Math.round(diff / 360.0F);
+                yaw += diff * 0.3F + (float) (r.nextGaussian() * 4.0);
+                if (r.nextInt(4) > 0) {
+                    forward = 1;
+                    strafe = 0;
+                }
+            } else if (!screen) {
+                yaw += (float) (r.nextGaussian() * 12.0);
+                pitch = Math.max(-30, Math.min(60, pitch + (float) (r.nextGaussian() * 3.0)));
+            }
+            boolean wall = p.collidedHorizontally;
+            boolean sprint = cheat == Cheat.OMNI_SPRINT ? (keyForward != 0 || keyStrafe != 0) && !keySneak
+                    : keyForward > 0 && !keySneak && !wall && r.nextInt(30) != 0;
+            p.yaw = yaw;
+            p.airSprinting = p.sprinting;
+            p.sprinting = sprint;
+            p.sneaking = keySneak;
+            p.moveSpeed = sprint ? (float) (0.1D * 1.3D) : 0.1F;
+            p.jumpTicks = 0;
+            double bx = p.x;
+            double by = p.y;
+            double bz = p.z;
+            p.tick(world, keyForward, keyStrafe, keyJump, false);
+            switch (cheat) {
+                case SPEED:
+                    if (p.onGround) {
+                        p.x = bx + (p.x - bx) * 1.1;
+                        p.z = bz + (p.z - bz) * 1.1;
+                    }
+                    break;
+                case FLY:
+                    if (!p.onGround && p.motionY < 0) {
+                        p.y = by;
+                        p.motionY = 0;
+                    }
+                    break;
+                case STEP:
+                    if (p.collidedHorizontally && p.onGround && world.state(fl(p.x + Math.signum(p.x - bx)),
+                            fl(p.y) + 1, fl(p.z + Math.signum(p.z - bz))) == 0
+                            && world.state(fl(p.x), fl(p.y) + 2,
+                            fl(p.z)) == 0) {
+                        p.y += 1.0;
+                    }
+                    break;
+                case HIGHJUMP:
+                    if (p.onGround == false && by == fl(by) && p.motionY > 0.3 && p.y - by > 0.41) {
+                        p.y = by + 0.5;
+                        p.motionY = (0.5 - 0.08) * 0.98;
+                    }
+                    break;
+                case JESUS:
+                    if (world.state(fl(p.x), fl(p.y - 0.01), fl(p.z)) == WATER && p.y < 64.0) {
+                        p.y = 64.0;
+                        p.motionY = 0.0;
+                        p.onGround = true;
+                    }
+                    break;
+                case FASTLADDER:
+                    if (p.onLadder && p.y - by > 0.1) {
+                        p.y = by + 0.3;
+                    }
+                    break;
+                case SPIDER:
+                    if (p.collidedHorizontally && keyForward != 0) {
+                        p.y = by + 0.2;
+                        p.motionY = 0.0;
+                        p.onGround = false;
+                    }
+                    break;
+                default:
+                    break;
+            }
+            if (sprint != sentSprint) {
+                sink.clientEntityAction(at, sprint ? ConnectionEvents.ACTION_START_SPRINTING
+                        : ConnectionEvents.ACTION_STOP_SPRINTING);
+                sentSprint = sprint;
+            }
+            if (keySneak != sentSneak) {
+                sink.clientEntityAction(at, keySneak ? ConnectionEvents.ACTION_START_SNEAKING
+                        : ConnectionEvents.ACTION_STOP_SNEAKING);
+                sentSneak = keySneak;
+            }
+            sinceSent++;
+            double dx = p.x - sentX;
+            double dy = p.y - sentY;
+            double dz = p.z - sentZ;
+            boolean hasPos = Double.isNaN(sentX) || dx * dx + dy * dy + dz * dz > 9.0E-4D || sinceSent >= 20;
+            if (hasPos) {
+                sentX = p.x;
+                sentY = p.y;
+                sentZ = p.z;
+                sinceSent = 0;
+            }
+            if (p.inWater) {
+                waterTicks++;
+            }
+            if (p.onLadder) {
+                ladderTicks++;
+            }
+            boolean ground = p.onGround;
+            if (cheat == Cheat.NOFALL && !p.onGround && p.motionY < 0) {
+                ground = true;
+            }
+            sink.clientFlying(at + 1, hasPos, sentX, sentY, sentZ, true, yaw, pitch, ground);
+            if (--nextHit <= 0) {
+                // A hit from a random side: the server's knockback (0.4 away, 0.4 up, half the motion kept).
+                nextHit = 80 + r.nextInt(120);
+                double a = r.nextDouble() * Math.PI * 2.0D;
+                int velX = (int) ((p.motionX / 2.0D + Math.cos(a) * 0.4D) * 8000.0D);
+                int velY = (int) (Math.min(0.4D, p.motionY / 2.0D + 0.4D) * 8000.0D);
+                int velZ = (int) ((p.motionZ / 2.0D + Math.sin(a) * 0.4D) * 8000.0D);
+                nextServer = serverUntil(nextServer, at + 2, half);
+                sink.serverEntityVelocity(at + 2, SELF, velX, velY, velZ);
+                lastDelivery = queue(KIND_VELOCITY, Math.max(lastDelivery, at + 2 + half), velX, velY, velZ);
+            }
+        }
+    }
+
+    private static final int QUEUE = 64;
+    private static final long JITTER_STEP = 10_000_000L;
+    private long lastDelivery;
+    private short tx = -1;
+
+    /** The server's ticks up to {@code until}: one transaction each, delivered to the client after the ping. */
+    private long serverUntil(long next, long until, long half) {
+        while (next <= until) {
+            sink.serverTransaction(next, 0, tx, false);
+            lastDelivery = queue(KIND_TX, Math.max(lastDelivery, next + half + JITTER_STEP * r.nextInt(4)), tx, 0, 0);
+            tx = (short) (tx == -30_000 ? -1 : tx - 1);
+            next += TICK;
+        }
+        return next;
+    }
+    private static final int KIND_TX = 0;
+    private static final int KIND_VELOCITY = 1;
+    private final int[] qKind = new int[QUEUE];
+    private final long[] qTick = new long[QUEUE];
+    private final int[] qA = new int[QUEUE];
+    private final int[] qB = new int[QUEUE];
+    private final int[] qC = new int[QUEUE];
+    private int qHead;
+    private int qSize;
+
+    private long queue(int kind, long tick, int a, int b, int c) {
+        int k = (qHead + qSize) % QUEUE;
+        qKind[k] = kind;
+        qTick[k] = tick;
+        qA[k] = a;
+        qB[k] = b;
+        qC[k] = c;
+        qSize++;
+        return tick;
+    }
+
+    private static int fl(double v) {
+        int i = (int) v;
+        return v < i ? i - 1 : i;
+    }
+}
