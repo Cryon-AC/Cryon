@@ -19,7 +19,12 @@ public final class CombatEvidence {
         /** VelocityG: log10 chance of the hits timed into the knockback tick. Low = attack-reduce. */
         KB_HIT_TIMING,
         /** CombatScoreA itself: attacks per click over the last 100 clicks in fights. High = aura/triggerbot. */
-        ACCURACY;
+        ACCURACY,
+        /**
+         * CombatScoreA itself: share of the last 20 hits that would deal damage (client's own model) after which the
+         * client stayed silent through the damage pause and clicked in its tick 10-12. High = hit select.
+         */
+        HIT_SELECT;
 
         public static final Signal[] ALL = values();
     }

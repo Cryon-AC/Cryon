@@ -82,4 +82,41 @@ class CombatScoreChecksTest {
         offer(190, Signal.CLICK_EVEN, 0.83D);
         assertTrue(out.isEmpty());
     }
+
+    private void nearMiss(CheckType type, double buffer, boolean confirmed) {
+        score.onViolation(new Violation(type, ctx.uuid(), "p", 1, confirmed, buffer, 0.1D, "", 0L));
+    }
+
+    @Test
+    void nearMissOfAReachCheckJoinsAnAimMeasurement() {
+        // ReachA failed once without confirming (buffer 2 of 2.5 = 0.8) while AimI passes at 1.3 deg (0.85).
+        double threshold = CheckConfig.defaults().get(CheckType.REACH_A).threshold;
+        offer(10, Signal.AIM_SPREAD, 1.3D);
+        nearMiss(CheckType.REACH_A, 0.8D * threshold, false);
+        score.onClientTick(ctx, 11 * S);
+        assertEquals(1, out.size());
+        assertTrue(out.get(0).detail.contains("ReachA near miss (0.80)"), out.get(0).detail);
+    }
+
+    @Test
+    void nearMissesOfOneGroupCountOnce() {
+        // KillAura and Aim are the same hand as the aim measurements: one group, never a failure alone.
+        offer(10, Signal.AIM_SPREAD, 1.1D);
+        nearMiss(CheckType.AIM_I, 100.0D, true);
+        nearMiss(CheckType.KILLAURA_A, 100.0D, true);
+        score.onClientTick(ctx, 11 * S);
+        assertTrue(out.isEmpty());
+        assertFalse(CombatScoreChecks.counts(CheckType.COMBATSCORE_A));
+        assertFalse(CombatScoreChecks.counts(CheckType.LAGSCORE_A));
+        assertFalse(CombatScoreChecks.counts(CheckType.TIMER_A));
+        assertTrue(CombatScoreChecks.counts(CheckType.HITBOX_C));
+    }
+
+    @Test
+    void hitSelectShareRunsFromAQuarterToHitSelectA() {
+        assertEquals(0.0D, CombatScoreChecks.level(Signal.HIT_SELECT, 0.15D), 1e-9);
+        assertEquals(1.0D, CombatScoreChecks.level(Signal.HIT_SELECT, 0.90D), 1e-9);
+        // A deliberate hand timing one hit per knockback (keepsprint traces, 0.45 at most): 0.31.
+        assertEquals(0.31D, CombatScoreChecks.level(Signal.HIT_SELECT, 0.45D), 0.01D);
+    }
 }

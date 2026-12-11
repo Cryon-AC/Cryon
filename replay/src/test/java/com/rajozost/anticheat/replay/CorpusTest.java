@@ -221,6 +221,7 @@ class CorpusTest {
         double[] maxTrust = new double[1];
         double[] fastest = {1.0D, 1.0D};
         LagScoreChecks[] lagScoreHolder = new LagScoreChecks[1];
+        CombatScoreChecks[] combatScoreHolder = new CombatScoreChecks[1];
         ViolationSink rate = v -> {
             if (probe != null) {
                 probe.onViolation(v);
@@ -237,6 +238,9 @@ class CorpusTest {
             peak[0] = Math.max(peak[0], rating.record(v.check, v.confirmed, trust, now, halfLife));
             if (lagScoreHolder[0] != null && LagScoreChecks.counts(v.check)) {
                 lagScoreHolder[0].onViolation(v);
+            }
+            if (combatScoreHolder[0] != null && CombatScoreChecks.counts(v.check)) {
+                combatScoreHolder[0].onViolation(v);
             }
         };
         CombatChecks[] holder = new CombatChecks[1];
@@ -321,6 +325,7 @@ class CorpusTest {
         HitSelectChecks hitSelect = new HitSelectChecks(cfg, rate);
         VelocityHitChecks velocityHit = new VelocityHitChecks(cfg, rate);
         CombatScoreChecks combatScore = new CombatScoreChecks(cfg, rate);
+        combatScoreHolder[0] = combatScore;
         BlockHitChecks blockHit = new BlockHitChecks(cfg, rate);
         // Traces carry no deaths, game modes or mobs: every other player counts as cover.
         EntityWallChecks entityWalls = new EntityWallChecks(cfg, rate);

@@ -20,6 +20,15 @@ allocation), and CombatScoreA turns it into a level, 0 at a typical player, 1 at
 | Click intervals of 100 that are exactly 1 tick | AutoClickerD | 55 % | 83 % (AutoClickerD's margin) | clicks |
 | Attacks per click over the last 100 clicks in fights | CombatScoreA itself | 70 % | 100 % | accuracy |
 | log10 chance of the hits in the knockback tick | VelocityG | -2 | -6 (VelocityG's margin) | kb timing |
+| Landed hits of the last 20 followed by silence through ticks 1-9 and a click in tick 10-12 | CombatScoreA itself | 25 % | 90 % (HitSelectA's 18 of 20) | hit select |
+
+**Near misses** (from 2026-12-11). A failure of a combat check that its buffer did not confirm is a sub-threshold
+signal as well: it gives the check's group the level buffer / threshold (1 when confirmed), decayed like the
+measurements. Groups: Aim and KillAura join *aim*, AutoClicker *clicks*, HitSelect *hit select*, Reach and Hitbox
+*reach*, Velocity, KeepSprint, WTap, KnockbackDelay and KnockbackDisplace *knockback*. A group counts with its highest
+level of any kind, so a near miss never adds to a measurement of the same hand. Fed every violation of those families
+(`CheckService` and `CorpusTest`, like LagScoreA) from any thread; judged on the player's next client tick, so it
+costs nothing until one of them fails. The alert names it (`ReachA near miss (0.80)`).
 
 A level is halved every 60 s after its measurement. The two aim signals measure the same hand, so a group counts with
 its highest level. On each new measurement CombatScoreA adds up the groups at 0.25 or more:
@@ -40,6 +49,14 @@ packet.
 | Vape KillAura 360, AimAssist (angle 25, lag 75), Drip LagRange, Drip Backtrack 100, Vape Reach 3.25, Hitbox lag 75, WallB aura, Drip velocity H0, alfa snap aura, held autoclicker, 3 Charli/alfa velocity traces | 1.56-3.00 | 1-9 failures, confirmed on 12 |
 | Simulator (21 synthetic, incl. 3 legit combat and 5 legit network patterns) | - | 0 on legit |
 
+**2026-12-11 (near misses + hit select), same 295 traces:** no legit trace changed (highest 1.09, vel-legit-lag75,
+unchanged and without a failure; margin 0.41). CombatScoreA now also fails on 13 cheat traces it missed before, among
+them `velocity-drip-legit-alfa` (Drip Velocity "Legit": VelocityE near misses + hit timing), `keepsprint-slinky-trace3/5`,
+`keepsprint-vape-retain0.65/0.7/0.8`, `walla-slinky-piercing` (only AimI=2 alone), `killaura-vape-lowangle-16ms`,
+`killaura-vape-2targets`, `reach-vape-3.25-lag75`, `reach-vape-4.0` and `hitbox-vape-2x`, and confirms on 9 more.
+Hit select reaches at most 15 % on legit (`legit-drop4-alfa`, 82 cycles) and 45 % on the owner's deliberately timed hits
+in the KeepSprint traces (level 0.31).
+
 Every cheat trace above is also caught by a single check: no trace yet holds a closet cheat that passes all of them.
 CombatScoreA is the net for that case. Margin to legit: 0.57 (1.5 against 0.93).
 
@@ -47,6 +64,10 @@ CombatScoreA is the net for that case. Margin to legit: 0.57 (1.5 against 0.93).
 
 - **Mean reach of the last 20 hits:** legit reaches 2.93-2.94 (200 ms ping, legit-player-02), Vape Reach 3.25 only
   2.76 (ReachA takes its long hits). No separation; closet reach is already judged exactly by ReachA/HitboxC.
+- **Share of the last 20 hits beyond 2.9 blocks (2026-12-11):** legit 200 ms reaches 100 %, legit-player-02 75 %,
+  Vape Reach 3.25 65 %. Reversed by ping.
+- **Share of the last 20 hits on a held view (`heldNanos` > 30 ms):** legit lag75-drop3 100 %, lag-340ms 95 %, Vape
+  FakeLag 90 %, Backtrack 100 ms 60 %. Legit lag dominates; BacktrackE judges the held hits exactly.
 - **AutoClickerB rhythm ratio:** legit as low as 0.13 (200 ms) and 0.38, cheats 0.43-0.88. Reversed, useless here.
 
 ## Known false positives

@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
+import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
@@ -28,11 +29,18 @@ import java.util.function.Supplier;
  * {@code margin}. One group alone never fails it, however high (that is its own check's job). A failure every
  * {@value #COOLDOWN_SECONDS} s at most.
  *
- * <p>The accuracy (attacks per click over the last {@value #ACCURACY_CLICKS} clicks in fights) is measured here; the
- * others come from AimI, AimF, AutoClickerD and VelocityG, whether those are enabled or not. O(signals) per
- * measurement, fixed arrays, no allocation except the report.
+ * <p>The accuracy (attacks per click over the last {@value #ACCURACY_CLICKS} clicks in fights) and the hit-select
+ * share (landed hits followed by silence until the damage pause ended) are measured here; the others come from AimI,
+ * AimF, AutoClickerD and VelocityG, whether those are enabled or not. O(signals) per measurement, fixed arrays, no
+ * allocation except the report.
+ *
+ * <p>Near misses: a failure of a combat check ({@link #counts}) that its buffer did not confirm is a sub-threshold
+ * signal too. It gives the check's group (Reach/Hitbox their own, Aim/KillAura aim, AutoClicker clicks, HitSelect hit
+ * select, Velocity/KeepSprint/WTap/Knockback knockback) the level buffer / threshold, decayed like the measurements;
+ * a group counts with its highest level of any kind. Fed the session's violations ({@link #onViolation}) from any
+ * thread; judged on the next client tick.
  */
-public final class CombatScoreChecks implements AttackListener, PlayerContext.TickListener {
+public final class CombatScoreChecks implements AttackListener, PlayerContext.TickListener, ViolationSink {
 
     static final int HALF_LIFE_SECONDS = 60;
     static final double MIN_LEVEL = 0.25D;
@@ -44,13 +52,26 @@ public final class CombatScoreChecks implements AttackListener, PlayerContext.Ti
      * the highest of them counts.
      */
     static final int[] GROUP = new int[Signal.ALL.length];
-    static final String[] GROUP_NAME = {"aim", "clicks", "accuracy", "kb timing"};
+    static final String[] GROUP_NAME = {"aim", "clicks", "accuracy", "kb timing", "hit select", "reach", "knockback"};
+    static final int AIM = 0;
+    static final int CLICKS = 1;
+    static final int HIT_SELECT = 4;
+    static final int REACH = 5;
+    static final int KNOCKBACK = 6;
+    /** Group of each check type's near misses (index = {@link CheckType#ordinal()}), -1 if it does not count. */
+    private static final int[] NEAR_GROUP = nearGroups();
     static final int COOLDOWN_SECONDS = 5;
     static final int ACCURACY_CLICKS = 100;
     /** Clicks between two accuracy measurements. */
     static final int ACCURACY_STEP = 10;
     /** Ticks after a hit whose clicks count as fight clicks. */
     static final int FIGHT_TICKS = 40;
+    /** Landed-hit cycles the hit-select share is measured over. */
+    static final int CYCLES = 20;
+    /** {@code hurtResistantTime} 20, damage again at 10: client ticks after a landed hit until the next one lands. */
+    static final int DAMAGE_PAUSE = 10;
+    /** Last tick of the window a hit-select module clicks in (HitSelectA's window). */
+    static final int SELECT_LATE = 12;
     private static final long SECOND = 1_000_000_000L;
     private static final double LN2 = Math.log(2.0D);
 
@@ -65,6 +86,7 @@ public final class CombatScoreChecks implements AttackListener, PlayerContext.Ti
         set(Signal.CLICK_EVEN, 0.55D, 0.83D);
         set(Signal.KB_HIT_TIMING, -2.0D, -6.0D);
         set(Signal.ACCURACY, 0.70D, 1.0D);
+        set(Signal.HIT_SELECT, 0.25D, 0.90D);
     }
 
     static {
@@ -73,6 +95,7 @@ public final class CombatScoreChecks implements AttackListener, PlayerContext.Ti
         GROUP[Signal.CLICK_EVEN.ordinal()] = 1;
         GROUP[Signal.ACCURACY.ordinal()] = 2;
         GROUP[Signal.KB_HIT_TIMING.ordinal()] = 3;
+        GROUP[Signal.HIT_SELECT.ordinal()] = HIT_SELECT;
     }
 
     private static void set(Signal s, double zero, double full) {
@@ -96,6 +119,25 @@ public final class CombatScoreChecks implements AttackListener, PlayerContext.Ti
     private int sinceMeasure;
     private int ticksSinceAttack = Integer.MAX_VALUE;
 
+    private final boolean[] selected = new boolean[CYCLES];
+    private int cycleCount;
+    private int cycleNext;
+    private int selectedCount;
+    /** Client ticks seen: the tick being built while an attack arrives. */
+    private long tick;
+    private int lastTarget = Integer.MIN_VALUE;
+    private long landedTick;
+    /** True while the latest landed hit waits for its first click. */
+    private boolean cycleOpen;
+
+    /** Near misses per group: level at the failure, when, and which check (guarded by {@code this}). */
+    private final double[] nearLevel = new double[GROUP_NAME.length];
+    private final long[] nearAt = new long[GROUP_NAME.length];
+    private final CheckType[] nearCheck = new CheckType[GROUP_NAME.length];
+    private final double[] pendingNear = new double[GROUP_NAME.length];
+    private final CheckType[] pendingCheck = new CheckType[GROUP_NAME.length];
+    private volatile boolean nearPending;
+
     private long now;
     private long lastFailure = Long.MIN_VALUE;
     private double maxScore;
@@ -116,6 +158,72 @@ public final class CombatScoreChecks implements AttackListener, PlayerContext.Ti
             return;
         }
         ticksSinceAttack = 0;
+        if (a.targetId != lastTarget || tick - landedTick >= DAMAGE_PAUSE) {
+            lastTarget = a.targetId;
+            landedTick = tick;
+            cycleOpen = true;
+        }
+    }
+
+    /** True for the checks whose unconfirmed failures count as near misses. */
+    public static boolean counts(CheckType type) {
+        return NEAR_GROUP[type.ordinal()] >= 0;
+    }
+
+    /** A combat check's failure ({@link #counts}; others are ignored), from any thread. Judged on the next tick. */
+    @Override
+    public void onViolation(Violation v) {
+        int g = NEAR_GROUP[v.check.ordinal()];
+        if (g < 0) {
+            return;
+        }
+        double threshold = config.get().get(v.check).threshold;
+        double l = v.confirmed || threshold <= 0.0D ? 1.0D : Math.min(1.0D, Math.max(0.0D, v.buffer / threshold));
+        synchronized (this) {
+            if (l >= pendingNear[g]) {
+                pendingNear[g] = l;
+                pendingCheck[g] = v.check;
+            }
+        }
+        nearPending = true;
+    }
+
+    private synchronized void takeNearMisses(long nanos) {
+        nearPending = false;
+        for (int g = 0; g < pendingNear.length; g++) {
+            CheckType c = pendingCheck[g];
+            if (c == null) {
+                continue;
+            }
+            if (pendingNear[g] >= decayedNear(g)) {
+                nearLevel[g] = pendingNear[g];
+                nearAt[g] = nanos;
+                nearCheck[g] = c;
+            }
+            pendingNear[g] = 0.0D;
+            pendingCheck[g] = null;
+        }
+    }
+
+    /** Judges the open landed-hit cycle with this tick's clicks: the first click after the hit decides it. */
+    private void cycle(PlayerContext player, int clicks) {
+        long d = tick - landedTick;
+        if (!cycleOpen || d <= 0 || (clicks == 0 && d <= SELECT_LATE)) {
+            return;
+        }
+        cycleOpen = false;
+        boolean sel = clicks > 0 && d >= DAMAGE_PAUSE;
+        if (cycleCount == CYCLES) {
+            selectedCount -= selected[cycleNext] ? 1 : 0;
+        } else {
+            cycleCount++;
+        }
+        selected[cycleNext] = sel;
+        selectedCount += sel ? 1 : 0;
+        cycleNext = (cycleNext + 1) % CYCLES;
+        if (cycleCount == CYCLES) {
+            player.evidence().offer(Signal.HIT_SELECT, (double) selectedCount / CYCLES);
+        }
     }
 
     @Override
@@ -131,8 +239,14 @@ public final class CombatScoreChecks implements AttackListener, PlayerContext.Ti
         if (ticksSinceAttack < Integer.MAX_VALUE) {
             ticksSinceAttack++;
         }
+        cycle(player, Math.max(player.clicksThisTick(), player.attacksThisTick()));
+        tick++;
         CombatEvidence e = player.evidence();
         boolean fresh = false;
+        if (nearPending) {
+            takeNearMisses(nanos);
+            fresh = true;
+        }
         for (Signal s : Signal.ALL) {
             if (e.take(s)) {
                 int i = s.ordinal();
@@ -176,6 +290,11 @@ public final class CombatScoreChecks implements AttackListener, PlayerContext.Ti
         for (int i = 0; i < level.length; i++) {
             groupLevel[GROUP[i]] = Math.max(groupLevel[GROUP[i]], decayed(i));
         }
+        synchronized (this) {
+            for (int g = 0; g < groupLevel.length; g++) {
+                groupLevel[g] = Math.max(groupLevel[g], decayedNear(g));
+            }
+        }
         double score = 0.0D;
         int groups = 0;
         for (double l : groupLevel) {
@@ -213,6 +332,14 @@ public final class CombatScoreChecks implements AttackListener, PlayerContext.Ti
                         .append(String.format(" (%.2f)", l));
             }
         }
+        synchronized (this) {
+            for (int g = 0; g < nearLevel.length; g++) {
+                double l = decayedNear(g);
+                if (l >= MIN_LEVEL) {
+                    b.append(' ').append(nearCheck[g].id()).append(String.format(" near miss (%.2f)", l));
+                }
+            }
+        }
         return b.toString();
     }
 
@@ -226,6 +353,8 @@ public final class CombatScoreChecks implements AttackListener, PlayerContext.Ti
                 return "aim crossed through";
             case KB_HIT_TIMING:
                 return "hits in kb tick";
+            case HIT_SELECT:
+                return "silent until damage";
             default:
                 return "accuracy";
         }
@@ -250,6 +379,46 @@ public final class CombatScoreChecks implements AttackListener, PlayerContext.Ti
         }
         long age = now - levelAt[i];
         return age <= 0 ? level[i] : level[i] * Math.exp(-LN2 * age / (double) (HALF_LIFE_SECONDS * SECOND));
+    }
+
+    private double decayedNear(int g) {
+        if (nearCheck[g] == null || nearLevel[g] <= 0.0D) {
+            return 0.0D;
+        }
+        long age = now - nearAt[g];
+        return age <= 0 ? nearLevel[g] : nearLevel[g] * Math.exp(-LN2 * age / (double) (HALF_LIFE_SECONDS * SECOND));
+    }
+
+    private static int[] nearGroups() {
+        CheckType[] types = CheckType.values();
+        int[] groups = new int[types.length];
+        for (int i = 0; i < types.length; i++) {
+            groups[i] = nearGroup(types[i].family());
+        }
+        return groups;
+    }
+
+    private static int nearGroup(String family) {
+        switch (family) {
+            case "Aim":
+            case "KillAura":
+                return AIM;
+            case "AutoClicker":
+                return CLICKS;
+            case "HitSelect":
+                return HIT_SELECT;
+            case "Reach":
+            case "Hitbox":
+                return REACH;
+            case "Velocity":
+            case "KeepSprint":
+            case "WTap":
+            case "KnockbackDelay":
+            case "KnockbackDisplace":
+                return KNOCKBACK;
+            default:
+                return -1;
+        }
     }
 
     /** Score that fails with the current margin. */

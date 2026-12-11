@@ -1236,6 +1236,10 @@ public final class CheckService implements ViolationSink {
             if (lagScore != null && LagScoreChecks.counts(v.check)) {
                 lagScore.onViolation(v);
             }
+            CombatScoreChecks combatScore = session.check(CombatScoreChecks.class);
+            if (combatScore != null && CombatScoreChecks.counts(v.check)) {
+                combatScore.onViolation(v);
+            }
         }
         failedCount.incrementAndGet(v.check.ordinal());
         if (v.confirmed) {
