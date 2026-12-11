@@ -1,0 +1,248 @@
+package com.rajozost.anticheat.core;
+
+import com.rajozost.anticheat.core.combat.AttackGeometry;
+import com.rajozost.anticheat.core.combat.AttackListener;
+import com.rajozost.anticheat.core.combat.AttackResult;
+import com.rajozost.anticheat.core.latency.CalmJitter;
+import com.rajozost.anticheat.core.latency.LatencyTracker;
+import com.rajozost.anticheat.core.perf.Perf;
+import com.rajozost.anticheat.core.self.GameModeTracker;
+import com.rajozost.anticheat.core.self.SelfState;
+import com.rajozost.anticheat.core.tracking.EntityTracker;
+import com.rajozost.anticheat.core.tracking.TrackedPlayer;
+
+/**
+ * Attacks of one {@link PlayerContext} waiting for the flying packet that ends their tick, with their packet order
+ * facts and fresh view, and their resolution into {@link AttackResult}s for the {@link AttackListener}s.
+ */
+final class AttackQueue {
+
+    /** Attacks one client tick may hold; more are dropped ({@link #droppedAttacks()}). */
+    static final int MAX_PENDING_ATTACKS = 16;
+    /** Points of a fresh view; a view that needs more is not judged. */
+    private static final int MAX_FRESH_POINTS = 24;
+    private static final long TICK_NANOS = 50_000_000L;
+
+    private final PlayerContext owner;
+    private final LatencyTracker latency;
+    private final SelfState self;
+    private final EntityTracker entities;
+    private final GameModeTracker gameMode;
+    private final ContextListeners listeners;
+    private final AttackGeometry geometry = new AttackGeometry();
+    private final AttackResult attackResult = new AttackResult();
+    private final CalmJitter calmJitter = new CalmJitter();
+
+    // Attacks waiting for the end of their tick, with their packet order facts.
+    private final int[] pendingTargets = new int[MAX_PENDING_ATTACKS];
+    private final long[] pendingNanos = new long[MAX_PENDING_ATTACKS];
+    private final boolean[] pendingSwung = new boolean[MAX_PENDING_ATTACKS];
+    private final boolean[] pendingAfterAction = new boolean[MAX_PENDING_ATTACKS];
+    private final long[] pendingAcked = new long[MAX_PENDING_ATTACKS];
+    private final long[] pendingAnswers = new long[MAX_PENDING_ATTACKS];
+    private final long[] pendingSerials = new long[MAX_PENDING_ATTACKS];
+    // Fresh view per pending attack (see AttackResult.freshRayDistance): x, y, z, radius per point.
+    private final long[] pendingHeld = new long[MAX_PENDING_ATTACKS];
+    private final boolean[] pendingStalled = new boolean[MAX_PENDING_ATTACKS];
+    private final long[] pendingFloor = new long[MAX_PENDING_ATTACKS];
+    private final long[] pendingWindow = new long[MAX_PENDING_ATTACKS];
+    private final int[] pendingFreshCount = new int[MAX_PENDING_ATTACKS];
+    private final double[] pendingFresh = new double[MAX_PENDING_ATTACKS * MAX_FRESH_POINTS * 4];
+    private int pendingCount;
+    private long droppedAttacks;
+    /** Attacks seen so far. */
+    private long attackSerial;
+    /** {@link #attackSerial} when the pending attacks were last resolved or discarded. */
+    private long attacksSettledThrough;
+
+    AttackQueue(PlayerContext owner, LatencyTracker latency, SelfState self, EntityTracker entities,
+                GameModeTracker gameMode, ContextListeners listeners) {
+        this.owner = owner;
+        this.latency = latency;
+        this.self = self;
+        this.entities = entities;
+        this.gameMode = gameMode;
+        this.listeners = listeners;
+    }
+
+    /** A {@code C02} attack arrived: numbers it. */
+    void onArrival(long nanos) {
+        attackSerial++;
+        calmJitter.onAttack(nanos);
+    }
+
+    /** An own transaction was answered with this round trip. */
+    void onAnswer(long rttNanos, long nanos) {
+        calmJitter.onAnswer(rttNanos, nanos);
+    }
+
+    /** Queues the attack that just arrived ({@link #onArrival}) until the flying packet that ends its tick. */
+    void enqueue(long nanos, int entityId, boolean swung, boolean afterEntityAction, long teleportAnswers) {
+        if (pendingCount == MAX_PENDING_ATTACKS) {
+            droppedAttacks++;
+            return;
+        }
+        pendingTargets[pendingCount] = entityId;
+        pendingNanos[pendingCount] = nanos;
+        pendingSwung[pendingCount] = swung;
+        pendingAfterAction[pendingCount] = afterEntityAction;
+        pendingAcked[pendingCount] = latency.ackedSequence();
+        pendingAnswers[pendingCount] = teleportAnswers;
+        pendingSerials[pendingCount] = attackSerial;
+        pendingStalled[pendingCount] = owner.answersStalled(nanos);
+        freshView(nanos, entityId, pendingCount);
+        pendingCount++;
+    }
+
+    /** Drops the pending attacks unresolved (a respawn). */
+    void discard() {
+        pendingCount = 0;
+        attacksSettledThrough = attackSerial;
+    }
+
+    /**
+     * Records how far the client's view was held back when attack {@code slot} arrived, and where a client with the
+     * connection's floor round trip would have shown the target (see {@link AttackResult#freshRayDistance}).
+     */
+    private void freshView(long nanos, int entityId, int slot) {
+        pendingFreshCount[slot] = 0;
+        pendingWindow[slot] = -1;
+        long floor = latency.floorNanos(nanos);
+        pendingFloor[slot] = floor;
+        if (floor < 0) {
+            pendingHeld[slot] = -1;
+            return;
+        }
+        pendingHeld[slot] = Math.max(0L, latency.oldestPendingAgeNanos(nanos) - floor - TICK_NANOS);
+        TrackedPlayer target = entities.get(entityId);
+        if (target == null || target.degraded()) {
+            return;
+        }
+        long calm = calmJitter.allowanceNanos(nanos, floor);
+        boolean slowLine = floor > PlayerContext.highFloorNanos;
+        if (slowLine && calm < 0) {
+            return;
+        }
+        long window = Math.max(PlayerContext.freshToleranceNanos, calm < 0
+                ? PlayerContext.unknownWindowNanos : Math.min(PlayerContext.maxCalmAllowanceNanos, calm));
+        if (slowLine) {
+            window = Math.max(window, (long) (floor * PlayerContext.highFloorWindowPerFloor));
+        }
+        long cutoff = nanos - floor - window;
+        long acked = latency.ackedSequence();
+        long freshSeq = latency.sequenceSentBy(cutoff);
+        if (freshSeq <= acked) {
+            return;
+        }
+        long oldSeq = latency.sequenceSentBy(cutoff - PlayerContext.interpolationNanos);
+        int n = target.freshView(freshSeq, oldSeq, oldSeq <= acked, pendingFresh,
+                slot * MAX_FRESH_POINTS * 4, MAX_FRESH_POINTS);
+        pendingFreshCount[slot] = n;
+        pendingWindow[slot] = window;
+    }
+
+    /** Resolves every pending attack with the rotation of the flying packet that ended their tick. */
+    void resolve(float curYaw, float curPitch) {
+        for (int i = 0; i < pendingCount; i++) {
+            AttackResult r = attackResult;
+            // 1.8.9 getMouseOver: 6.0 in creative (PlayerControllerMP.extendedReach), otherwise 3.0.
+            double reachLimit = gameMode.possibly(GameModeTracker.CREATIVE)
+                    ? AttackResult.CREATIVE_REACH : AttackResult.SURVIVAL_REACH;
+            r.targetId = pendingTargets[i];
+            r.serial = pendingSerials[i];
+            r.arrivalNanos = pendingNanos[i];
+            r.clientTick = self.tick();
+            TrackedPlayer target = entities.get(pendingTargets[i]);
+            if (target == null) {
+                r.status = AttackResult.Status.UNKNOWN_TARGET;
+            } else if (!target.spawnedOnClient(latency.ackedSequence())) {
+                r.status = AttackResult.Status.NOT_ON_CLIENT;
+            } else if (!self.hasPosition() || !self.hasLook() || owner.pendingTeleports() > 0) {
+                r.status = AttackResult.Status.NO_ATTACKER_STATE;
+            } else if (target.degraded()) {
+                r.status = AttackResult.Status.DEGRADED;
+            } else if (owner.anyRiding(pendingTargets[i])) {
+                r.status = AttackResult.Status.VEHICLE;
+            } else if (owner.cameraAwayThisTick()) {
+                r.status = AttackResult.Status.CAMERA;
+            } else {
+                geometry.evaluate(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(),
+                        self.sneaking(), self.sneakChangedWithin(1),
+                        self.yaw(), self.pitch(), curYaw, curPitch, self.tickYaw(), self.tickPitch(), target, reachLimit, r);
+                r.targetId = pendingTargets[i];
+                r.serial = pendingSerials[i];
+                r.arrivalNanos = pendingNanos[i];
+                r.clientTick = self.tick();
+            }
+            r.reachLimit = reachLimit;
+            r.spectatorPossible = gameMode.possibly(GameModeTracker.SPECTATOR);
+            r.swung = pendingSwung[i];
+            r.afterEntityAction = pendingAfterAction[i];
+            r.ackedSequenceAtArrival = pendingAcked[i];
+            r.teleportAnswersAtArrival = pendingAnswers[i];
+            r.heldNanos = pendingHeld[i];
+            r.answersStalled = pendingStalled[i];
+            r.floorNanos = pendingFloor[i];
+            r.windowNanos = pendingWindow[i];
+            r.freshRayDistance = Double.NaN;
+            r.freshPointDistance = Double.NaN;
+            int fresh = pendingFreshCount[i];
+            if (fresh > 0 && r.status == AttackResult.Status.OK) {
+                int offset = i * MAX_FRESH_POINTS * 4;
+                r.freshRayDistance = geometry.rayDistanceToPoints(self.x(), self.y(), self.z(), self.positionExact(),
+                        self.sneaking(), self.sneakChangedWithin(1),
+                        self.yaw(), self.pitch(), curYaw, curPitch, self.tickYaw(), self.tickPitch(),
+                        pendingFresh, offset, fresh);
+                r.freshPointDistance = geometry.pointDistanceToPoints(self.x(), self.y(), self.z(),
+                        self.positionExact(), pendingFresh, offset, fresh);
+            }
+            java.util.concurrent.ConcurrentHashMap<Class<?>, java.util.concurrent.atomic.LongAdder[]> perf =
+                    Perf.detail();
+            if (perf == null) {
+                for (AttackListener listener : listeners.attack) {
+                    listener.onAttack(owner, r);
+                }
+            } else {
+                for (AttackListener listener : listeners.attack) {
+                    long t0 = System.nanoTime();
+                    listener.onAttack(owner, r);
+                    Perf.detail(perf, listener.getClass(), System.nanoTime() - t0);
+                }
+            }
+        }
+        pendingCount = 0;
+        attacksSettledThrough = attackSerial;
+    }
+
+    /**
+     * How far the target is beyond reach from the attacker's eye in any direction, judged when the attack arrives,
+     * or NaN when that cannot be judged. Uses only state that is final at arrival (the eye of the previous tick, the
+     * client's view of the target before this tick), both eye heights and the most lenient game mode, so a positive
+     * value is impossible for a legitimate client. This is what lets an impossible hit be cancelled before the
+     * server processes it.
+     */
+    double pointExcessNow(int entityId) {
+        TrackedPlayer target = entities.get(entityId);
+        long acked = latency.ackedSequence();
+        if (target == null || !target.spawnedOnClient(acked) || !self.hasPosition() || owner.pendingTeleports() > 0
+                || target.degraded() || owner.anyRiding(entityId) || gameMode.possibly(GameModeTracker.SPECTATOR)) {
+            return Double.NaN;
+        }
+        double limit = gameMode.possibly(GameModeTracker.CREATIVE)
+                ? AttackResult.CREATIVE_REACH : AttackResult.SURVIVAL_REACH;
+        return geometry.minPointDistance(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(), target)
+                - limit;
+    }
+
+    long attackSerial() {
+        return attackSerial;
+    }
+
+    long attacksSettledThrough() {
+        return attacksSettledThrough;
+    }
+
+    long droppedAttacks() {
+        return droppedAttacks;
+    }
+}

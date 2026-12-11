@@ -1,0 +1,275 @@
+package com.rajozost.anticheat.core;
+
+import com.rajozost.anticheat.core.PlayerContext.TeleportAnswerListener;
+import com.rajozost.anticheat.core.latency.LatencyTracker;
+import com.rajozost.anticheat.core.self.SelfState;
+
+/**
+ * Teleports ({@code S08}) of one {@link PlayerContext} the client has not confirmed yet, as the transaction sequence
+ * written before each, and the matching of the client's {@code C06} answers to them.
+ */
+final class TeleportQueue {
+
+    private static final int CAPACITY = 16;
+    private static final int ROTATIONS = 4;
+    private static final int RELATIVE_ROTATION = PlayerContext.RELATIVE_YAW | PlayerContext.RELATIVE_PITCH;
+
+    private final PlayerContext owner;
+    private final LatencyTracker latency;
+    private final SelfState self;
+    private final ContextListeners listeners;
+
+    private final long[] seqs = new long[CAPACITY];
+    private final double[] xs = new double[CAPACITY];
+    private final double[] ys = new double[CAPACITY];
+    private final double[] zs = new double[CAPACITY];
+    // Further identical teleports (same position, no transaction between) folded into an entry; each gets an answer.
+    private final int[] repeats = new int[CAPACITY];
+    // The rotations an S08 (and its merged repeats) set: up to ROTATIONS distinct ones, -1 when more or when the
+    // repeats' relative flags differ. Flags are the S08's relative rotation bits.
+    private final float[] yaws = new float[CAPACITY * ROTATIONS];
+    private final float[] pitches = new float[CAPACITY * ROTATIONS];
+    private final int[] rotations = new int[CAPACITY];
+    private final int[] rotationFlags = new int[CAPACITY];
+    private int count;
+
+    private long unanswered;
+    /** A C06 at the first pending teleport's position, in another rotation, from where the client already stood. */
+    private boolean answerDeferred;
+    /**
+     * The last teleport matched to an answer, until the transaction written after it is answered: its sequence (-1
+     * none), position and the answer's rotation ({@link #lateAnswer}).
+     */
+    private long answeredSeq = -1;
+    private double answeredX;
+    private double answeredY;
+    private double answeredZ;
+    private float answeredYaw;
+    private float answeredPitch;
+    private long deferredAnswerNanos;
+    private float deferredAnswerYaw;
+    private float deferredAnswerPitch;
+    /** Position of the last teleport answer (the server's own position, where the client stood after it). */
+    private double answerX;
+    private double answerY;
+    private double answerZ;
+    private long answers;
+
+    TeleportQueue(PlayerContext owner, LatencyTracker latency, SelfState self, ContextListeners listeners) {
+        this.owner = owner;
+        this.latency = latency;
+        this.self = self;
+        this.listeners = listeners;
+    }
+
+    /**
+     * A flying packet arrived (before {@code self} saw it): true if it answers a teleport, which then counts in
+     * {@link #answers()}.
+     */
+    boolean onFlying(long nanos, boolean hasPos, double x, double y, double z,
+                     boolean hasLook, float yaw, float pitch, boolean onGround) {
+        boolean teleportAnswer = false;
+        if (answeredSeq >= 0 && hasPos && hasLook && !onGround && lateAnswer(x, y, z, yaw, pitch)) {
+            teleportAnswer = true;
+            answeredSeq = -1;
+        } else if (count > 0 && hasPos && hasLook && !onGround) {
+            // The client answers a processed teleport immediately from the packet handler with a C06 at exactly the
+            // teleport position and onGround=false (NetHandlerPlayClient.handlePlayerPosLook). It can only do so after
+            // processing the transaction written before the teleport; the one written after it is answered later.
+            if (latency.ackedSequence() >= seqs[0]
+                    && x == xs[0] && y == ys[0] && z == zs[0]) {
+                if (self.hasPosition() && self.x() == x && self.y() == y && self.z() == z
+                        && !rotationMatches(yaw, pitch)) {
+                    // The client already stood at the teleport position: a tick with no movement and no ground
+                    // (the first tick after its chunk loads at join) sends this same C06 in its current rotation,
+                    // between the frame that processed the transaction before the S08 and the frame that processes
+                    // the S08. The answer follows; judge this one only if none does before the next transaction.
+                    if (!answerDeferred) {
+                        answerDeferred = true;
+                        deferredAnswerNanos = nanos;
+                        deferredAnswerYaw = yaw;
+                        deferredAnswerPitch = pitch;
+                    }
+                } else {
+                    teleportAnswer = true;
+                }
+            }
+            if (teleportAnswer) {
+                answerDeferred = false;
+                answerRotation(nanos, yaw, pitch);
+                if (repeats[0] > 0) {
+                    repeats[0]--;
+                } else {
+                    answeredSeq = seqs[0];
+                    answeredX = x;
+                    answeredY = y;
+                    answeredZ = z;
+                    answeredYaw = yaw;
+                    answeredPitch = pitch;
+                    removeFirst();
+                }
+            }
+        }
+
+        if (teleportAnswer) {
+            answers++;
+            answerX = x;
+            answerY = y;
+            answerZ = z;
+        }
+        return teleportAnswer;
+    }
+
+    /** An own transaction was answered: {@code acked} is the new acknowledged sequence. */
+    void onAcked(long acked) {
+        if (answeredSeq >= 0 && acked > answeredSeq) {
+            answeredSeq = -1;
+        }
+        // A transaction written after a teleport is answered after the teleport answer (TCP keeps the order).
+        // If that answer never matched, the client did not answer as vanilla does; stop waiting for it.
+        while (count > 0 && acked > seqs[0]) {
+            if (answerDeferred) {
+                // No answer in the teleport's rotation followed: that C06 was the answer, in the client's own.
+                answerRotation(deferredAnswerNanos, deferredAnswerYaw, deferredAnswerPitch);
+                unanswered += repeats[0];
+            } else {
+                unanswered += 1 + repeats[0];
+            }
+            removeFirst();
+        }
+    }
+
+    /** An {@code S08} with an absolute position, written after transaction {@code seq}. */
+    void add(long seq, double x, double y, double z, float yaw, float pitch, int relativeFlags) {
+        int last = count - 1;
+        if (last >= 0 && seqs[last] == seq
+                && xs[last] == x && ys[last] == y && zs[last] == z) {
+            // A plugin that keeps setting the player back can send dozens in one burst (a player stuck in a block);
+            // the client answers every one, and none of those answers may count as a tick.
+            repeats[last]++;
+            addRotation(last, yaw, pitch, relativeFlags);
+            return;
+        }
+        if (count == CAPACITY) {
+            removeFirst();
+        }
+        repeats[count] = 0;
+        rotations[count] = 0;
+        rotationFlags[count] = relativeFlags & RELATIVE_ROTATION;
+        addRotation(count, yaw, pitch, relativeFlags);
+        seqs[count] = seq;
+        xs[count] = x;
+        ys[count] = y;
+        zs[count] = z;
+        count++;
+    }
+
+    private void removeFirst() {
+        answerDeferred = false;
+        System.arraycopy(seqs, 1, seqs, 0, count - 1);
+        System.arraycopy(xs, 1, xs, 0, count - 1);
+        System.arraycopy(ys, 1, ys, 0, count - 1);
+        System.arraycopy(zs, 1, zs, 0, count - 1);
+        System.arraycopy(repeats, 1, repeats, 0, count - 1);
+        System.arraycopy(rotations, 1, rotations, 0, count - 1);
+        System.arraycopy(rotationFlags, 1, rotationFlags, 0, count - 1);
+        System.arraycopy(yaws, ROTATIONS, yaws, 0, (count - 1) * ROTATIONS);
+        System.arraycopy(pitches, ROTATIONS, pitches, 0, (count - 1) * ROTATIONS);
+        count--;
+    }
+
+    /**
+     * Records the rotation the client will hold after this S08: {@code Entity.setPositionAndRotation} stores
+     * {@code yaw % 360} and {@code pitch % 360} (absolute axes; a relative axis adds the client's own rotation, which
+     * the server cannot know to the bit).
+     */
+    private void addRotation(int index, float yaw, float pitch, int relativeFlags) {
+        int n = rotations[index];
+        if (n < 0) {
+            return;
+        }
+        if ((relativeFlags & RELATIVE_ROTATION) != rotationFlags[index]) {
+            rotations[index] = -1;
+            return;
+        }
+        float y = yaw % 360.0F;
+        float p = pitch % 360.0F;
+        int base = index * ROTATIONS;
+        for (int i = 0; i < n; i++) {
+            if (yaws[base + i] == y && pitches[base + i] == p) {
+                return;
+            }
+        }
+        if (n == ROTATIONS) {
+            rotations[index] = -1;
+            return;
+        }
+        yaws[base + n] = y;
+        pitches[base + n] = p;
+        rotations[index] = n + 1;
+    }
+
+    /**
+     * A C06 at the last answered teleport's position, in its rotation, after the client moved away from it, before the
+     * transaction written after that teleport: the real answer to it, late. The C06 matched before was the client's
+     * first tick after the answer to an earlier teleport to the same place (the S08 zeroed the motion, so that tick
+     * does not move, and the handler's C06 left lastReportedPos behind, so it is sent; replay #26 on mc-test).
+     */
+    private boolean lateAnswer(double x, double y, double z, float yaw, float pitch) {
+        return x == answeredX && y == answeredY && z == answeredZ && yaw == answeredYaw && pitch == answeredPitch
+                && latency.ackedSequence() <= answeredSeq
+                && self.hasPosition() && (self.x() != x || self.y() != y || self.z() != z);
+    }
+
+    /** True if the first pending teleport cannot be judged by rotation, or this rotation is one it set. */
+    private boolean rotationMatches(float yaw, float pitch) {
+        int n = rotations[0];
+        int flags = rotationFlags[0];
+        boolean matched = n <= 0 || flags == RELATIVE_ROTATION;
+        for (int i = 0; i < n && !matched; i++) {
+            matched = ((flags & PlayerContext.RELATIVE_YAW) != 0 || yaws[i] == yaw)
+                    && ((flags & PlayerContext.RELATIVE_PITCH) != 0 || pitches[i] == pitch);
+        }
+        return matched;
+    }
+
+    /** The first pending teleport is answered with this rotation: tells the listeners whether it is one it set. */
+    private void answerRotation(long nanos, float yaw, float pitch) {
+        if (listeners.teleportAnswer.isEmpty()) {
+            return;
+        }
+        int n = rotations[0];
+        int flags = rotationFlags[0];
+        boolean judged = n > 0 && flags != RELATIVE_ROTATION;
+        boolean matched = rotationMatches(yaw, pitch);
+        float expectedYaw = n > 0 ? yaws[0] : Float.NaN;
+        float expectedPitch = n > 0 ? pitches[0] : Float.NaN;
+        for (TeleportAnswerListener listener : listeners.teleportAnswer) {
+            listener.onTeleportAnswer(owner, nanos, judged, matched, yaw, pitch, expectedYaw, expectedPitch, flags);
+        }
+    }
+
+    int pending() {
+        return count;
+    }
+
+    long unanswered() {
+        return unanswered;
+    }
+
+    long answers() {
+        return answers;
+    }
+
+    double answerX() {
+        return answerX;
+    }
+
+    double answerY() {
+        return answerY;
+    }
+
+    double answerZ() {
+        return answerZ;
+    }
+}

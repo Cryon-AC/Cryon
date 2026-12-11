@@ -1,6 +1,5 @@
 package com.rajozost.anticheat.core;
 
-import com.rajozost.anticheat.core.combat.AttackGeometry;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.combat.CombatEvidence;
@@ -11,7 +10,6 @@ import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.EntityTracker;
 import com.rajozost.anticheat.core.tracking.RidingTracker;
-import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 
 import java.util.UUID;
 
@@ -34,13 +32,9 @@ import java.util.UUID;
  */
 public final class PlayerContext implements ConnectionEvents {
 
-    private static final int MAX_PENDING_ATTACKS = 16;
-    private static final int TELEPORT_CAPACITY = 16;
-    private static final int TELEPORT_ROTATIONS = 4;
     /** {@code S08} relative flags of yaw and pitch (1.8: Y_ROT 0x08, X_ROT 0x10). */
     public static final int RELATIVE_YAW = 0x08;
     public static final int RELATIVE_PITCH = 0x10;
-    private static final int ROTATION_CAPACITY = 16;
     /** X, Y and Z bits of the S08 relative-flags field. */
     private static final int RELATIVE_POSITION_FLAGS = 0x07;
     /** C07 actions START_DESTROY_BLOCK, ABORT_DESTROY_BLOCK, STOP_DESTROY_BLOCK. */
@@ -67,31 +61,15 @@ public final class PlayerContext implements ConnectionEvents {
     private final RidingTracker riding = new RidingTracker();
     private int selfEntityId = -1;
     private double lastAttackPointExcess = Double.NaN;
-    private final AttackGeometry geometry = new AttackGeometry();
-    private final AttackResult attackResult = new AttackResult();
     private final CombatEvidence evidence = new CombatEvidence();
     private final ContextListeners listeners = new ContextListeners();
+    private final AttackQueue attacks = new AttackQueue(this, latency, self, entities, gameMode, listeners);
+    private final TeleportQueue teleports = new TeleportQueue(this, latency, self, listeners);
     private long clientPackets;
     private final TransactionAnswers answers = new TransactionAnswers();
     /** Own transaction written before the last respawn: until a later one is answered, the client may still ride. */
     private long ridingResetSeq = -1;
 
-    // Attacks waiting for the end of their tick, with their packet order facts.
-    private final int[] pendingTargets = new int[MAX_PENDING_ATTACKS];
-    private final long[] pendingNanos = new long[MAX_PENDING_ATTACKS];
-    private final boolean[] pendingSwung = new boolean[MAX_PENDING_ATTACKS];
-    private final boolean[] pendingAfterAction = new boolean[MAX_PENDING_ATTACKS];
-    private final long[] pendingAcked = new long[MAX_PENDING_ATTACKS];
-    private final long[] pendingAnswers = new long[MAX_PENDING_ATTACKS];
-    private final long[] pendingSerials = new long[MAX_PENDING_ATTACKS];
-    /** Attacks seen so far ({@link #attackSerial()}). */
-    private long attackSerial;
-    /** {@link #attackSerial} when the pending attacks were last resolved or discarded. */
-    private long attacksSettledThrough;
-
-    // Fresh view per pending attack (see AttackResult.freshRayDistance): x, y, z, radius per point.
-    /** Points of a fresh view; a view that needs more is not judged. */
-    private static final int MAX_FRESH_POINTS = 24;
     /**
      * Downlink jitter a fresh view allows on top of the floor at least: only updates written longer ago than floor +
      * this (or the player's own calm jitter, if larger) count as ones the client should already have shown.
@@ -121,19 +99,8 @@ public final class PlayerContext implements ConnectionEvents {
      * delta002 on Clumsy lag 75 (floor 160 ms, calm jitter 48 ms, held 98 ms).
      */
     public static double highFloorWindowPerFloor = 0.5D;
-    private final CalmJitter calmJitter = new CalmJitter();
     /** A fresh client may still be interpolating towards targets written this long before its cutoff. */
     public static long interpolationNanos = 100_000_000L;
-    private static final long TICK_NANOS = 50_000_000L;
-    private final long[] pendingHeld = new long[MAX_PENDING_ATTACKS];
-    private final boolean[] pendingStalled = new boolean[MAX_PENDING_ATTACKS];
-    private final long[] pendingFloor = new long[MAX_PENDING_ATTACKS];
-    private final long[] pendingWindow = new long[MAX_PENDING_ATTACKS];
-    private final int[] pendingFreshCount = new int[MAX_PENDING_ATTACKS];
-    private final double[] pendingFresh = new double[MAX_PENDING_ATTACKS * MAX_FRESH_POINTS * 4];
-    private int pendingCount;
-    private long droppedAttacks;
-
     private final ServerRotations serverRotations = new ServerRotations();
 
     // Camera packets (S43) onto another entity: transaction sequence written before the latest one.
@@ -150,67 +117,10 @@ public final class PlayerContext implements ConnectionEvents {
     private int cameraEntityId = -1;
     private boolean cameraAwayThisTick;
 
-    // Teleports (S08) the client has not confirmed yet, as transaction sequence written before each.
-    private final long[] teleportSeqs = new long[TELEPORT_CAPACITY];
-    private final double[] teleportX = new double[TELEPORT_CAPACITY];
-    private final double[] teleportY = new double[TELEPORT_CAPACITY];
-    private final double[] teleportZ = new double[TELEPORT_CAPACITY];
-    // Further identical teleports (same position, no transaction between) folded into an entry; each gets an answer.
-    private final int[] teleportRepeats = new int[TELEPORT_CAPACITY];
-    // The rotations an S08 (and its merged repeats) set: up to TELEPORT_ROTATIONS distinct ones, -1 when more or when
-    // the repeats' relative flags differ. Flags are the S08's relative rotation bits.
-    private final float[] teleportYaws = new float[TELEPORT_CAPACITY * TELEPORT_ROTATIONS];
-    private final float[] teleportPitches = new float[TELEPORT_CAPACITY * TELEPORT_ROTATIONS];
-    private final int[] teleportRotations = new int[TELEPORT_CAPACITY];
-    private final int[] teleportRotationFlags = new int[TELEPORT_CAPACITY];
-    private int teleportCount;
-
-    private long unansweredTeleports;
-    /** A C06 at the first pending teleport's position, in another rotation, from where the client already stood. */
-    private boolean teleportAnswerDeferred;
-    /**
-     * The last teleport matched to an answer, until the transaction written after it is answered: its sequence (-1
-     * none), position and the answer's rotation ({@link #lateAnswer}).
-     */
-    private long answeredSeq = -1;
-    private double answeredX;
-    private double answeredY;
-    private double answeredZ;
-    private float answeredYaw;
-    private float answeredPitch;
-    private long deferredAnswerNanos;
-    private float deferredAnswerYaw;
-    private float deferredAnswerPitch;
-    /** Position of the last teleport answer (the server's own position, where the client stood after it). */
-    private double teleportAnswerX;
-    private double teleportAnswerY;
-    private double teleportAnswerZ;
-    private long teleportAnswers;
-    /** Window the client has open (0 = its own inventory), or -1. See {@link #openWindow()}. */
-    private int openWindow = -1;
-    /** The open window is proven open on the client: it sent C16 for it or clicked in it. */
-    private boolean windowProven;
-    private int windowClicksThisTick;
-    /** The 1.8 item id the current {@code C0E} carries (-1 empty), {@link #NO_ITEM} when the platform sent none. */
-    private int clickedItem = NO_ITEM;
-    /**
-     * Acked sequence when the open window was last proven (C16 or a click), and the sequence written before the last
-     * server close ({@code S2E}) or respawn. A proof sent before the client processed that close (a click already in
-     * flight) does not show a window that is still open; one with {@code acked > close} does.
-     */
-    private long windowProofAcked = Long.MIN_VALUE;
-    private long serverWindowCloseSeq = Long.MIN_VALUE;
-    /** World actions (see {@link #WORLD_ATTACK} ...) that arrived this tick while the window was certainly open. */
-    private int windowWorldActionsThisTick;
-    private int windowWorldAction;
-    /** Window proofs (C16, clicks) that arrived this tick. */
-    private int windowProofsThisTick;
+    private final WindowState window = new WindowState();
     /** Sequence written before the last packet that moved the player from the server (velocity, explosion, S08). */
     private long serverMotionSeq = Long.MIN_VALUE;
-    /** Sequence written before this player's death ({@link #serverSelfDeath}), or -1 while alive. */
-    private long deathSeq = -1;
-    /** Sequence written before the respawn that follows {@link #deathSeq}, or -1 before it was sent. */
-    private long deathRespawnSeq = -1;
+    private final LifeState life = new LifeState();
     private long attacksWithoutSwing;
     /** A C0A arrived and nothing has broken the vanilla C0A, C02 order since (flying, C0B, another C02). */
     private boolean swingArmed;
@@ -665,60 +575,13 @@ public final class PlayerContext implements ConnectionEvents {
     public void clientFlying(long nanos, boolean hasPos, double x, double y, double z,
                              boolean hasLook, float yaw, float pitch, boolean onGround) {
         clientPackets++;
-        boolean teleportAnswer = false;
-        if (answeredSeq >= 0 && hasPos && hasLook && !onGround && lateAnswer(x, y, z, yaw, pitch)) {
-            teleportAnswer = true;
-            answeredSeq = -1;
-        } else if (teleportCount > 0 && hasPos && hasLook && !onGround) {
-            // The client answers a processed teleport immediately from the packet handler with a C06 at exactly the
-            // teleport position and onGround=false (NetHandlerPlayClient.handlePlayerPosLook). It can only do so after
-            // processing the transaction written before the teleport; the one written after it is answered later.
-            if (latency.ackedSequence() >= teleportSeqs[0]
-                    && x == teleportX[0] && y == teleportY[0] && z == teleportZ[0]) {
-                if (self.hasPosition() && self.x() == x && self.y() == y && self.z() == z
-                        && !teleportRotationMatches(yaw, pitch)) {
-                    // The client already stood at the teleport position: a tick with no movement and no ground
-                    // (the first tick after its chunk loads at join) sends this same C06 in its current rotation,
-                    // between the frame that processed the transaction before the S08 and the frame that processes
-                    // the S08. The answer follows; judge this one only if none does before the next transaction.
-                    if (!teleportAnswerDeferred) {
-                        teleportAnswerDeferred = true;
-                        deferredAnswerNanos = nanos;
-                        deferredAnswerYaw = yaw;
-                        deferredAnswerPitch = pitch;
-                    }
-                } else {
-                    teleportAnswer = true;
-                }
-            }
-            if (teleportAnswer) {
-                teleportAnswerDeferred = false;
-                answerRotation(nanos, yaw, pitch);
-                if (teleportRepeats[0] > 0) {
-                    teleportRepeats[0]--;
-                } else {
-                    answeredSeq = teleportSeqs[0];
-                    answeredX = x;
-                    answeredY = y;
-                    answeredZ = z;
-                    answeredYaw = yaw;
-                    answeredPitch = pitch;
-                    removeFirstTeleport();
-                }
-            }
-        }
-
-        if (teleportAnswer) {
-            teleportAnswers++;
-            teleportAnswerX = x;
-            teleportAnswerY = y;
-            teleportAnswerZ = z;
-        } else {
+        boolean teleportAnswer = teleports.onFlying(nanos, hasPos, x, y, z, hasLook, yaw, pitch, onGround);
+        if (!teleportAnswer) {
             // The flying packet proves the camera is back on the player; the span since the previous one may have
             // been spent looking through another entity if such a camera packet was not certainly processed then.
             cameraAwayThisTick = cameraAwaySeq != Long.MIN_VALUE && cameraAwaySeq >= serverRotations.ackedAtLastTick();
             tickHadLook = hasLook;
-            resolveAttacks(hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch());
+            attacks.resolve(hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch());
             entities.tick(latency.ackedSequence());
         }
         // A teleport answer is sent from the packet handler, not from a tick, so it does not end a tick.
@@ -732,7 +595,7 @@ public final class PlayerContext implements ConnectionEvents {
             // A transaction or teleport answer after an action of this span: the client handles server packets only
             // at the start of a frame, before its ticks, so the action came after the previous tick's flying packet.
             postActionThisTick = orderKind >= 0
-                    && (latency.ackedSequence() != orderAcked || teleportAnswers != orderAnswers) ? orderKind : -1;
+                    && (latency.ackedSequence() != orderAcked || teleports.answers() != orderAnswers) ? orderKind : -1;
             orderKind = -1;
             self.endTick();
             entityActionThisTick = false;
@@ -758,12 +621,10 @@ public final class PlayerContext implements ConnectionEvents {
             if (ticksSinceDig < Integer.MAX_VALUE) {
                 ticksSinceDig++;
             }
-            windowClicksThisTick = 0;
             postActionThisTick = -1;
             deadActionThisTick = -1;
             illegalAbilitiesThisTick = -1;
-            windowWorldActionsThisTick = 0;
-            windowProofsThisTick = 0;
+            window.endTick();
         }
     }
 
@@ -780,7 +641,7 @@ public final class PlayerContext implements ConnectionEvents {
         if (orderKind < 0) {
             orderKind = kind;
             orderAcked = latency.ackedSequence();
-            orderAnswers = teleportAnswers;
+            orderAnswers = teleports.answers();
         }
     }
 
@@ -797,17 +658,14 @@ public final class PlayerContext implements ConnectionEvents {
 
     /** The window is proven open on the client by a proof sent after it processed the last server close. */
     public boolean windowCertainlyOpen() {
-        return openWindow >= 0 && windowProven && windowProofAcked > serverWindowCloseSeq;
+        return window.certainlyOpen();
     }
 
     private void worldAction(int kind) {
         if (deadActionThisTick < 0 && certainlyDead()) {
             deadActionThisTick = kind;
         }
-        if (windowCertainlyOpen()) {
-            windowWorldActionsThisTick++;
-            windowWorldAction = kind;
-        }
+        window.worldAction(kind);
     }
 
     @Override
@@ -818,10 +676,9 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void clientAttack(long nanos, int entityId) {
         clientPackets++;
-        attackSerial++;
-        calmJitter.onAttack(nanos);
+        attacks.onArrival(nanos);
         removedTarget(entityId, true, nanos);
-        lastAttackPointExcess = pointExcessNow(entityId);
+        lastAttackPointExcess = attacks.pointExcessNow(entityId);
         worldAction(WORLD_ATTACK);
         boolean swung = swingArmed;
         swingArmed = false;
@@ -831,60 +688,7 @@ public final class PlayerContext implements ConnectionEvents {
             // 1.8.9 clickMouse() sends C0A directly before every C02. Recorded as a fact for KillAura checks.
             attacksWithoutSwing++;
         }
-        if (pendingCount == MAX_PENDING_ATTACKS) {
-            droppedAttacks++;
-            return;
-        }
-        pendingTargets[pendingCount] = entityId;
-        pendingNanos[pendingCount] = nanos;
-        pendingSwung[pendingCount] = swung;
-        pendingAfterAction[pendingCount] = entityActionThisTick;
-        pendingAcked[pendingCount] = latency.ackedSequence();
-        pendingAnswers[pendingCount] = teleportAnswers;
-        pendingSerials[pendingCount] = attackSerial;
-        pendingStalled[pendingCount] = answersStalled(nanos);
-        freshView(nanos, entityId, pendingCount);
-        pendingCount++;
-    }
-
-    /**
-     * Records how far the client's view was held back when attack {@code slot} arrived, and where a client with the
-     * connection's floor round trip would have shown the target (see {@link AttackResult#freshRayDistance}).
-     */
-    private void freshView(long nanos, int entityId, int slot) {
-        pendingFreshCount[slot] = 0;
-        pendingWindow[slot] = -1;
-        long floor = latency.floorNanos(nanos);
-        pendingFloor[slot] = floor;
-        if (floor < 0) {
-            pendingHeld[slot] = -1;
-            return;
-        }
-        pendingHeld[slot] = Math.max(0L, latency.oldestPendingAgeNanos(nanos) - floor - TICK_NANOS);
-        TrackedPlayer target = entities.get(entityId);
-        if (target == null || target.degraded()) {
-            return;
-        }
-        long calm = calmJitter.allowanceNanos(nanos, floor);
-        boolean slowLine = floor > highFloorNanos;
-        if (slowLine && calm < 0) {
-            return;
-        }
-        long window = Math.max(freshToleranceNanos, calm < 0 ? unknownWindowNanos : Math.min(maxCalmAllowanceNanos, calm));
-        if (slowLine) {
-            window = Math.max(window, (long) (floor * highFloorWindowPerFloor));
-        }
-        long cutoff = nanos - floor - window;
-        long acked = latency.ackedSequence();
-        long freshSeq = latency.sequenceSentBy(cutoff);
-        if (freshSeq <= acked) {
-            return;
-        }
-        long oldSeq = latency.sequenceSentBy(cutoff - interpolationNanos);
-        int n = target.freshView(freshSeq, oldSeq, oldSeq <= acked, pendingFresh,
-                slot * MAX_FRESH_POINTS * 4, MAX_FRESH_POINTS);
-        pendingFreshCount[slot] = n;
-        pendingWindow[slot] = window;
+        attacks.enqueue(nanos, entityId, swung, entityActionThisTick, teleports.answers());
     }
 
     @Override
@@ -1005,27 +809,13 @@ public final class PlayerContext implements ConnectionEvents {
                 }
             }
             if (latency.ackedSequence() != ackedBefore) {
-                calmJitter.onAnswer(latency.lastRttNanos(), nanos);
+                attacks.onAnswer(latency.lastRttNanos(), nanos);
                 for (TransactionListener listener : listeners.transaction) {
                     listener.onTransactionAck(this, latency.ackedSequence(), latency.lastRttNanos(), nanos);
                 }
             }
             gameMode.onAcked(latency.ackedSequence());
-            if (answeredSeq >= 0 && latency.ackedSequence() > answeredSeq) {
-                answeredSeq = -1;
-            }
-            // A transaction written after a teleport is answered after the teleport answer (TCP keeps the order).
-            // If that answer never matched, the client did not answer as vanilla does; stop waiting for it.
-            while (teleportCount > 0 && latency.ackedSequence() > teleportSeqs[0]) {
-                if (teleportAnswerDeferred) {
-                    // No answer in the teleport's rotation followed: that C06 was the answer, in the client's own.
-                    answerRotation(deferredAnswerNanos, deferredAnswerYaw, deferredAnswerPitch);
-                    unansweredTeleports += teleportRepeats[0];
-                } else {
-                    unansweredTeleports += 1 + teleportRepeats[0];
-                }
-                removeFirstTeleport();
-            }
+            teleports.onAcked(latency.ackedSequence());
         } else {
             answers.foreignAnswer();
             if (!answers.takeAsked(windowId, actionId, latency.ackedSequence()) && accepted && !answers.askedOverflowed()
@@ -1127,37 +917,14 @@ public final class PlayerContext implements ConnectionEvents {
             self.reset();
             return;
         }
-        int last = teleportCount - 1;
-        if (last >= 0 && teleportSeqs[last] == latency.sentSequence()
-                && teleportX[last] == x && teleportY[last] == y && teleportZ[last] == z) {
-            // A plugin that keeps setting the player back can send dozens in one burst (a player stuck in a block);
-            // the client answers every one, and none of those answers may count as a tick.
-            teleportRepeats[last]++;
-            addTeleportRotation(last, yaw, pitch, relativeFlags);
-            return;
-        }
-        if (teleportCount == TELEPORT_CAPACITY) {
-            removeFirstTeleport();
-        }
-        teleportRepeats[teleportCount] = 0;
-        teleportRotations[teleportCount] = 0;
-        teleportRotationFlags[teleportCount] = relativeFlags & (RELATIVE_YAW | RELATIVE_PITCH);
-        addTeleportRotation(teleportCount, yaw, pitch, relativeFlags);
-        teleportSeqs[teleportCount] = latency.sentSequence();
-        teleportX[teleportCount] = x;
-        teleportY[teleportCount] = y;
-        teleportZ[teleportCount] = z;
-        teleportCount++;
+        teleports.add(latency.sentSequence(), x, y, z, yaw, pitch, relativeFlags);
     }
 
     @Override
     public void serverSelfDeath(long nanos) {
         // The first death packet counts (S19 or S1C, then S06); onDeath sets the motion.
         serverMotionSeq = latency.sentSequence();
-        if (deathSeq == -1 || deathRespawnSeq != -1) {
-            deathSeq = latency.sentSequence();
-            deathRespawnSeq = -1;
-        }
+        life.death(latency.sentSequence());
         for (DeathListener listener : listeners.death) {
             listener.onSelfDeath(this, nanos);
         }
@@ -1170,57 +937,39 @@ public final class PlayerContext implements ConnectionEvents {
         }
     }
 
-    /** Respawns and join games written so far (each gives the client a new player entity). Network thread. */
-    private int respawns;
-    /** {@code S07} respawns only (not joins), and the own transaction written before the last one. */
-    private int respawnsOnly;
-    private long lastRespawnSeq = -1;
-
     /** Respawns and join games written so far; a change means the client gets a new player (fresh food, 20). */
     /** {@code S07} respawns (a new player entity), not counting joins. */
     public int respawnsOnly() {
-        return respawnsOnly;
+        return life.respawnsOnly();
     }
 
     /** The own transaction written right before the last {@code S07}: answered after it once acknowledged past it. */
     public long lastRespawnSeq() {
-        return lastRespawnSeq;
+        return life.lastRespawnSeq();
     }
 
     public int respawns() {
-        return respawns;
+        return life.respawns();
     }
-
-    /** The own transaction written right before the last {@code S01} or {@code S07}; -1 before the first. */
-    private long newEntitySeq = -1;
 
     /**
      * The own transaction written right before the last join or respawn. Until the client answers a later one, its
      * packets may still come from the player entity before it (a proxy server switch, a respawn in flight).
      */
     public long newEntitySeq() {
-        return newEntitySeq;
+        return life.newEntitySeq();
     }
 
     @Override
     public void serverRespawn(long nanos) {
-        respawns++;
-        respawnsOnly++;
-        lastRespawnSeq = latency.sentSequence();
-        newEntitySeq = lastRespawnSeq;
-        if (deathSeq != -1 && deathRespawnSeq == -1) {
-            deathRespawnSeq = latency.sentSequence();
-        }
-        openWindow = -1;
-        windowProven = false;
-        serverWindowCloseSeq = latency.sentSequence();
+        life.respawn(latency.sentSequence());
+        window.serverClose(latency.sentSequence());
         serverMotionSeq = latency.sentSequence();
         entities.clear();
         riding.clear();
         ridingResetSeq = latency.sentSequence();
         self.reset();
-        pendingCount = 0;
-        attacksSettledThrough = attackSerial;
+        attacks.discard();
         recordServerRotation();
         // Respawning gives the client a new player entity, which becomes the camera.
         cameraEntityId = -1;
@@ -1242,14 +991,11 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void serverJoinGame(long nanos, int entityId) {
-        respawns++;
-        newEntitySeq = latency.sentSequence();
+        life.join(latency.sentSequence());
         selfEntityId = entityId;
         // handleJoinGame makes a new PlayerControllerMP (currentPlayerItem 0), but traces and late registrations see a
         // join written mid-session: the controller's slot is unknown until the next C09.
         lastSlotPacket = -1;
-        deathSeq = -1;
-        deathRespawnSeq = -1;
         cameraEntityId = -1;
     }
 
@@ -1311,89 +1057,17 @@ public final class PlayerContext implements ConnectionEvents {
 
     // ---- attack resolution -------------------------------------------------------------------------------------
 
-    private void resolveAttacks(float curYaw, float curPitch) {
-        for (int i = 0; i < pendingCount; i++) {
-            AttackResult r = attackResult;
-            // 1.8.9 getMouseOver: 6.0 in creative (PlayerControllerMP.extendedReach), otherwise 3.0.
-            double reachLimit = gameMode.possibly(GameModeTracker.CREATIVE)
-                    ? AttackResult.CREATIVE_REACH : AttackResult.SURVIVAL_REACH;
-            r.targetId = pendingTargets[i];
-            r.serial = pendingSerials[i];
-            r.arrivalNanos = pendingNanos[i];
-            r.clientTick = self.tick();
-            TrackedPlayer target = entities.get(pendingTargets[i]);
-            if (target == null) {
-                r.status = AttackResult.Status.UNKNOWN_TARGET;
-            } else if (!target.spawnedOnClient(latency.ackedSequence())) {
-                r.status = AttackResult.Status.NOT_ON_CLIENT;
-            } else if (!self.hasPosition() || !self.hasLook() || teleportCount > 0) {
-                r.status = AttackResult.Status.NO_ATTACKER_STATE;
-            } else if (target.degraded()) {
-                r.status = AttackResult.Status.DEGRADED;
-            } else if (anyRiding(pendingTargets[i])) {
-                r.status = AttackResult.Status.VEHICLE;
-            } else if (cameraAwayThisTick) {
-                r.status = AttackResult.Status.CAMERA;
-            } else {
-                geometry.evaluate(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(),
-                        self.sneaking(), self.sneakChangedWithin(1),
-                        self.yaw(), self.pitch(), curYaw, curPitch, self.tickYaw(), self.tickPitch(), target, reachLimit, r);
-                r.targetId = pendingTargets[i];
-                r.serial = pendingSerials[i];
-                r.arrivalNanos = pendingNanos[i];
-                r.clientTick = self.tick();
-            }
-            r.reachLimit = reachLimit;
-            r.spectatorPossible = gameMode.possibly(GameModeTracker.SPECTATOR);
-            r.swung = pendingSwung[i];
-            r.afterEntityAction = pendingAfterAction[i];
-            r.ackedSequenceAtArrival = pendingAcked[i];
-            r.teleportAnswersAtArrival = pendingAnswers[i];
-            r.heldNanos = pendingHeld[i];
-            r.answersStalled = pendingStalled[i];
-            r.floorNanos = pendingFloor[i];
-            r.windowNanos = pendingWindow[i];
-            r.freshRayDistance = Double.NaN;
-            r.freshPointDistance = Double.NaN;
-            int fresh = pendingFreshCount[i];
-            if (fresh > 0 && r.status == AttackResult.Status.OK) {
-                int offset = i * MAX_FRESH_POINTS * 4;
-                r.freshRayDistance = geometry.rayDistanceToPoints(self.x(), self.y(), self.z(), self.positionExact(),
-                        self.sneaking(), self.sneakChangedWithin(1),
-                        self.yaw(), self.pitch(), curYaw, curPitch, self.tickYaw(), self.tickPitch(),
-                        pendingFresh, offset, fresh);
-                r.freshPointDistance = geometry.pointDistanceToPoints(self.x(), self.y(), self.z(),
-                        self.positionExact(), pendingFresh, offset, fresh);
-            }
-            java.util.concurrent.ConcurrentHashMap<Class<?>, java.util.concurrent.atomic.LongAdder[]> perf =
-                    Perf.detail();
-            if (perf == null) {
-                for (AttackListener listener : listeners.attack) {
-                    listener.onAttack(this, r);
-                }
-            } else {
-                for (AttackListener listener : listeners.attack) {
-                    long t0 = System.nanoTime();
-                    listener.onAttack(this, r);
-                    Perf.detail(perf, listener.getClass(), System.nanoTime() - t0);
-                }
-            }
-        }
-        pendingCount = 0;
-        attacksSettledThrough = attackSerial;
-    }
-
     /** Attacks seen so far; the latest attack has this number ({@link AttackResult#serial}). */
     public long attackSerial() {
-        return attackSerial;
+        return attacks.attackSerial();
     }
 
     /**
      * Every attack up to this {@link #attackSerial()} has been resolved (its {@link AttackListener}s have run) or
-     * discarded (respawn, or more than {@value #MAX_PENDING_ATTACKS} in one tick).
+     * discarded (respawn, or more than 16 in one tick).
      */
     public long attacksSettledThrough() {
-        return attacksSettledThrough;
+        return attacks.attacksSettledThrough();
     }
 
     /**
@@ -1411,121 +1085,15 @@ public final class PlayerContext implements ConnectionEvents {
         return selfEntityId != -1 && riding.possiblyRiding(selfEntityId, latency.ackedSequence());
     }
 
-    private boolean anyRiding(int targetId) {
+    boolean anyRiding(int targetId) {
         long acked = latency.ackedSequence();
         return riding.possiblyRiding(targetId, acked) || (selfEntityId != -1 && riding.possiblyRiding(selfEntityId, acked));
-    }
-
-    /**
-     * How far the target is beyond reach from the attacker's eye in any direction, judged when the attack arrives,
-     * or NaN when that cannot be judged. Uses only state that is final at arrival (the eye of the previous tick, the
-     * client's view of the target before this tick), both eye heights and the most lenient game mode, so a positive
-     * value is impossible for a legitimate client. This is what lets an impossible hit be cancelled before the
-     * server processes it.
-     */
-    private double pointExcessNow(int entityId) {
-        TrackedPlayer target = entities.get(entityId);
-        long acked = latency.ackedSequence();
-        if (target == null || !target.spawnedOnClient(acked) || !self.hasPosition() || teleportCount > 0
-                || target.degraded() || anyRiding(entityId) || gameMode.possibly(GameModeTracker.SPECTATOR)) {
-            return Double.NaN;
-        }
-        double limit = gameMode.possibly(GameModeTracker.CREATIVE)
-                ? AttackResult.CREATIVE_REACH : AttackResult.SURVIVAL_REACH;
-        return geometry.minPointDistance(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(), target)
-                - limit;
     }
 
     // ---- server-set rotations ----------------------------------------------------------------------------------
 
     private void recordServerRotation() {
         serverRotations.record(latency.sentSequence());
-    }
-
-    private void removeFirstTeleport() {
-        teleportAnswerDeferred = false;
-        System.arraycopy(teleportSeqs, 1, teleportSeqs, 0, teleportCount - 1);
-        System.arraycopy(teleportX, 1, teleportX, 0, teleportCount - 1);
-        System.arraycopy(teleportY, 1, teleportY, 0, teleportCount - 1);
-        System.arraycopy(teleportZ, 1, teleportZ, 0, teleportCount - 1);
-        System.arraycopy(teleportRepeats, 1, teleportRepeats, 0, teleportCount - 1);
-        System.arraycopy(teleportRotations, 1, teleportRotations, 0, teleportCount - 1);
-        System.arraycopy(teleportRotationFlags, 1, teleportRotationFlags, 0, teleportCount - 1);
-        System.arraycopy(teleportYaws, TELEPORT_ROTATIONS, teleportYaws, 0, (teleportCount - 1) * TELEPORT_ROTATIONS);
-        System.arraycopy(teleportPitches, TELEPORT_ROTATIONS, teleportPitches, 0,
-                (teleportCount - 1) * TELEPORT_ROTATIONS);
-        teleportCount--;
-    }
-
-    /**
-     * Records the rotation the client will hold after this S08: {@code Entity.setPositionAndRotation} stores
-     * {@code yaw % 360} and {@code pitch % 360} (absolute axes; a relative axis adds the client's own rotation, which
-     * the server cannot know to the bit).
-     */
-    private void addTeleportRotation(int index, float yaw, float pitch, int relativeFlags) {
-        int n = teleportRotations[index];
-        if (n < 0) {
-            return;
-        }
-        if ((relativeFlags & (RELATIVE_YAW | RELATIVE_PITCH)) != teleportRotationFlags[index]) {
-            teleportRotations[index] = -1;
-            return;
-        }
-        float y = yaw % 360.0F;
-        float p = pitch % 360.0F;
-        int base = index * TELEPORT_ROTATIONS;
-        for (int i = 0; i < n; i++) {
-            if (teleportYaws[base + i] == y && teleportPitches[base + i] == p) {
-                return;
-            }
-        }
-        if (n == TELEPORT_ROTATIONS) {
-            teleportRotations[index] = -1;
-            return;
-        }
-        teleportYaws[base + n] = y;
-        teleportPitches[base + n] = p;
-        teleportRotations[index] = n + 1;
-    }
-
-    /** True if the first pending teleport cannot be judged by rotation, or this rotation is one it set. */
-    /**
-     * A C06 at the last answered teleport's position, in its rotation, after the client moved away from it, before the
-     * transaction written after that teleport: the real answer to it, late. The C06 matched before was the client's
-     * first tick after the answer to an earlier teleport to the same place (the S08 zeroed the motion, so that tick
-     * does not move, and the handler's C06 left lastReportedPos behind, so it is sent; replay #26 on mc-test).
-     */
-    private boolean lateAnswer(double x, double y, double z, float yaw, float pitch) {
-        return x == answeredX && y == answeredY && z == answeredZ && yaw == answeredYaw && pitch == answeredPitch
-                && latency.ackedSequence() <= answeredSeq
-                && self.hasPosition() && (self.x() != x || self.y() != y || self.z() != z);
-    }
-
-    private boolean teleportRotationMatches(float yaw, float pitch) {
-        int n = teleportRotations[0];
-        int flags = teleportRotationFlags[0];
-        boolean matched = n <= 0 || flags == (RELATIVE_YAW | RELATIVE_PITCH);
-        for (int i = 0; i < n && !matched; i++) {
-            matched = ((flags & RELATIVE_YAW) != 0 || teleportYaws[i] == yaw)
-                    && ((flags & RELATIVE_PITCH) != 0 || teleportPitches[i] == pitch);
-        }
-        return matched;
-    }
-
-    /** The first pending teleport is answered with this rotation: tells the listeners whether it is one it set. */
-    private void answerRotation(long nanos, float yaw, float pitch) {
-        if (listeners.teleportAnswer.isEmpty()) {
-            return;
-        }
-        int n = teleportRotations[0];
-        int flags = teleportRotationFlags[0];
-        boolean judged = n > 0 && flags != (RELATIVE_YAW | RELATIVE_PITCH);
-        boolean matched = teleportRotationMatches(yaw, pitch);
-        float expectedYaw = n > 0 ? teleportYaws[0] : Float.NaN;
-        float expectedPitch = n > 0 ? teleportPitches[0] : Float.NaN;
-        for (TeleportAnswerListener listener : listeners.teleportAnswer) {
-            listener.onTeleportAnswer(this, nanos, judged, matched, yaw, pitch, expectedYaw, expectedPitch, flags);
-        }
     }
 
     // ---- accessors ---------------------------------------------------------------------------------------------
@@ -1555,16 +1123,15 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void clientClickedItem(long nanos, int itemId) {
-        clickedItem = itemId;
+        window.clickedItem(itemId);
     }
 
     /** {@link #clickAction()} when the click carried no action record (traces before 2026-11-23). */
     public static final int NO_ACTION = Integer.MIN_VALUE;
-    private int clickAction = NO_ACTION;
 
     @Override
     public void clientClickAction(long nanos, int actionNumber) {
-        clickAction = (short) actionNumber;
+        window.clickAction(actionNumber);
     }
 
     /**
@@ -1572,7 +1139,7 @@ public final class PlayerContext implements ConnectionEvents {
      * {@link WindowListener#onWindowClick}.
      */
     public int clickAction() {
-        return clickAction;
+        return window.clickAction();
     }
 
     /**
@@ -1580,34 +1147,24 @@ public final class PlayerContext implements ConnectionEvents {
      * inside {@link WindowListener#onWindowClick}.
      */
     public int clickedItem() {
-        return clickedItem;
+        return window.clickedItem();
     }
 
     @Override
     public void clientWindowClick(long nanos, int windowId, int slot, int button, int mode) {
         clientPackets++;
         orderAction(ORDER_WINDOW_CLICK);
-        if (windowId != openWindow) {
-            // A click proves the window is open on the client, also when the server never opened it (own inventory
-            // without C16) or the S2D was not seen.
-            openWindow = windowId;
-        }
-        windowProven = true;
-        windowProofAcked = latency.ackedSequence();
-        windowProofsThisTick++;
-        windowClicksThisTick++;
+        window.click(windowId, latency.ackedSequence());
         for (WindowListener listener : listeners.window) {
             listener.onWindowClick(this, windowId, slot, button, mode, nanos);
         }
-        clickedItem = NO_ITEM;
-        clickAction = NO_ACTION;
+        window.clickDispatched();
     }
 
     @Override
     public void clientCloseWindow(long nanos, int windowId) {
         clientPackets++;
-        openWindow = -1;
-        windowProven = false;
+        window.clientClose();
         for (WindowListener listener : listeners.window) {
             listener.onWindowClose(this, false);
         }
@@ -1618,10 +1175,7 @@ public final class PlayerContext implements ConnectionEvents {
         clientPackets++;
         if (action == STATUS_OPEN_INVENTORY) {
             // Minecraft.runTick sends C16 right before displayGuiScreen(new GuiInventory).
-            openWindow = 0;
-            windowProven = true;
-            windowProofAcked = latency.ackedSequence();
-            windowProofsThisTick++;
+            window.openInventory(latency.ackedSequence());
             for (WindowListener listener : listeners.window) {
                 listener.onOpenInventory(this, nanos);
             }
@@ -1634,8 +1188,7 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void serverOpenWindow(long nanos, int windowId) {
         // Open on the client only once it processed the packet: proven by the first click.
-        openWindow = windowId;
-        windowProven = false;
+        window.serverOpen(windowId);
         for (WindowListener listener : listeners.window) {
             listener.onServerOpenWindow(this, windowId, nanos);
         }
@@ -1643,9 +1196,7 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void serverCloseWindow(long nanos, int windowId) {
-        openWindow = -1;
-        windowProven = false;
-        serverWindowCloseSeq = latency.sentSequence();
+        window.serverClose(latency.sentSequence());
         for (WindowListener listener : listeners.window) {
             listener.onWindowClose(this, true);
         }
@@ -1754,12 +1305,12 @@ public final class PlayerContext implements ConnectionEvents {
 
     /** Window the client claims to have open (0 = its own inventory), or -1 when none is. */
     public int openWindow() {
-        return openWindow;
+        return window.openWindow();
     }
 
     /** True when the open window is certainly open on the client (it sent C16 for it, or clicked in it). */
     public boolean windowProven() {
-        return openWindow >= 0 && windowProven;
+        return window.proven();
     }
 
     /** Valid during {@link TickListener} callbacks: C0E clicks of this tick. */
@@ -1769,21 +1320,21 @@ public final class PlayerContext implements ConnectionEvents {
      * screen, so a 1.8.9 client sends none of them until it closed the window (C0D) or the server closed it.
      */
     public int windowWorldActionsThisTick() {
-        return windowWorldActionsThisTick;
+        return window.worldActionsThisTick();
     }
 
     /** The last of {@link #windowWorldActionsThisTick()}: {@link #WORLD_ATTACK} ... {@link #WORLD_USE}. */
     public int windowWorldAction() {
-        return windowWorldAction;
+        return window.worldAction();
     }
 
     /** C16 and window clicks that arrived this tick. */
     public int windowProofsThisTick() {
-        return windowProofsThisTick;
+        return window.proofsThisTick();
     }
 
     public int windowClicksThisTick() {
-        return windowClicksThisTick;
+        return window.clicksThisTick();
     }
 
     /**
@@ -1805,8 +1356,7 @@ public final class PlayerContext implements ConnectionEvents {
      * just before its respawn ({@code S07}), so it processed the death and not yet the respawn.
      */
     public boolean certainlyDead() {
-        long acked = latency.ackedSequence();
-        return deathSeq != -1 && acked > deathSeq && (deathRespawnSeq == -1 || acked < deathRespawnSeq);
+        return life.certainlyDead(latency.ackedSequence());
     }
 
     /**
@@ -1820,15 +1370,7 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     public boolean possiblyDead(long acked) {
-        if (deathSeq == -1 || acked < deathSeq) {
-            return false;
-        }
-        if (deathRespawnSeq != -1 && acked > deathRespawnSeq) {
-            deathSeq = -1;
-            deathRespawnSeq = -1;
-            return false;
-        }
-        return true;
+        return life.possiblyDead(acked);
     }
 
     public RidingTracker riding() {
@@ -1862,9 +1404,9 @@ public final class PlayerContext implements ConnectionEvents {
         return lastAttackPointExcess;
     }
 
-    /** Attacks dropped because more than {@value #MAX_PENDING_ATTACKS} arrived in one client tick. */
+    /** Attacks dropped because more than 16 arrived in one client tick. */
     public long droppedAttacks() {
-        return droppedAttacks;
+        return attacks.droppedAttacks();
     }
 
     /**
@@ -1877,20 +1419,20 @@ public final class PlayerContext implements ConnectionEvents {
 
     /** Teleport answers matched so far: each is a frame-start packet, sent from the client's packet handler. */
     public long teleportAnswers() {
-        return teleportAnswers;
+        return teleports.answers();
     }
 
     /** x of the last teleport answer; see {@link #teleportAnswers()}. */
     public double teleportAnswerX() {
-        return teleportAnswerX;
+        return teleports.answerX();
     }
 
     public double teleportAnswerY() {
-        return teleportAnswerY;
+        return teleports.answerY();
     }
 
     public double teleportAnswerZ() {
-        return teleportAnswerZ;
+        return teleports.answerZ();
     }
 
     /**
@@ -2006,11 +1548,11 @@ public final class PlayerContext implements ConnectionEvents {
 
     /** Teleports the client processed without the exact vanilla answer (a protocol anomaly). */
     public long unansweredTeleports() {
-        return unansweredTeleports;
+        return teleports.unanswered();
     }
 
     /** Teleports sent but not yet answered by the client. */
     public int pendingTeleports() {
-        return teleportCount;
+        return teleports.pending();
     }
 }
