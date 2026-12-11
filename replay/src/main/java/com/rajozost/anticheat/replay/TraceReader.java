@@ -62,6 +62,48 @@ public final class TraceReader {
         }
     }
 
+    /** Header of the next record, read by {@link #peekNanos}; -1 when none is buffered. */
+    private int nextType = -1;
+    private long nextNanos;
+    private boolean ended;
+
+    /**
+     * Time of the next record, without replaying it ({@link Long#MAX_VALUE} at the end), so a caller can feed many traces
+     * side by side, one server tick at a time. Do not mix with {@link #replay}.
+     */
+    public long peekNanos() throws IOException {
+        if (nextType < 0 && !ended) {
+            try {
+                byte type = in.readByte();
+                if (type == TraceFormat.TYPE_END) {
+                    ended = true;
+                } else {
+                    nextNanos = in.readLong();
+                    nextType = type & 0xFF;
+                }
+            } catch (EOFException e) {
+                ended = true;
+            }
+        }
+        return ended ? Long.MAX_VALUE : nextNanos;
+    }
+
+    /** Replays the next record into {@code sink}; false at the end (also after a truncated last record). */
+    public boolean step(ConnectionEvents sink) throws IOException {
+        if (peekNanos() == Long.MAX_VALUE) {
+            return false;
+        }
+        byte type = (byte) nextType;
+        nextType = -1;
+        try {
+            dispatch(type, nextNanos, sink);
+        } catch (EOFException e) {
+            ended = true;
+            return false;
+        }
+        return true;
+    }
+
     private void dispatch(byte type, long nanos, ConnectionEvents sink) throws IOException {
         switch (type) {
             case TraceFormat.CLIENT_FLYING: {

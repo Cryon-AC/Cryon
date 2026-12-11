@@ -19,6 +19,8 @@ samt Anti-ESP.
   detektioner mod `replay/src/test/resources/simulator/baseline.tsv` (også arkiv-traces). På en PR poster CI en kommentar med
   alle flag, der har flyttet sig mod `main`. Ændrer et check bevidst sine flag, eller kommer
   en ny trace i corpus: `./gradlew :replay:test --tests '*SimulatorTest*' -Dsimulator.update=true` og commit baselinen.
+  `ServerLoadTest` (eget CI-trin, `SERVER_LOAD=1`) kører 200 simulerede spillere side om side og måler CPU pr. server-tick,
+  allokering og heap (`docs/PERFORMANCE.md`).
   Testdækning: `./gradlew test jacocoReport` (JaCoCo, alle moduler samlet) → `build/reports/jacoco/`; CI viser
   tabellen pr. pakke i build-summaryen og uploader rapporten som artifact `coverage-build<run>`.
   `RegistrationConsistencyTest` (platform-spigot18) fejler, hvis `CheckType`, `CheckConfig.defaultSettings`, `config.yml`,

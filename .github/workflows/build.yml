@@ -74,3 +74,14 @@ jobs:
           name: coverage-build${{ github.run_number }}
           path: build/reports/jacoco/
           if-no-files-found: ignore
+      # 200 simulated players side by side (corpus traces + 20 or 199 visible players each): CPU per server tick,
+      # allocation and heap; fails only far above today's cost (docs/PERFORMANCE.md). After the jar is uploaded.
+      - name: Belastningstest (ServerLoadTest, 200 spillere)
+        env:
+          SERVER_LOAD: '1'
+        run: ./gradlew :replay:test --no-daemon --tests '*ServerLoadTest*' -Dload.ticks=600
+      - name: Belastningstest-rapport
+        if: always()
+        run: |
+          cat replay/build/server-load.txt || true
+          { echo '### Belastningstest (ServerLoadTest)'; echo '```'; cat replay/build/server-load.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || true

@@ -127,7 +127,7 @@ class CorpusTest {
     }
 
     /** {@code base}, except that a box holding a recorded block that changes the motion is not clear or calm. */
-    private static MotionView recorded(MotionView base, TraceWorld blocks) {
+    static MotionView recorded(MotionView base, TraceWorld blocks) {
         return new MotionView() {
             @Override
             public boolean clear(double a, double b, double c, double d, double e, double f, long acked) {

@@ -373,6 +373,7 @@ public final class TrackedPlayer {
 
         int nearest = -1;
         double nearestDistance = Double.POSITIVE_INFINITY;
+        double nearestSquared = Double.POSITIVE_INFINITY;
         for (int n = 0; n < nextCount; n++) {
             if (nApplied[n] != count || nIncrements[n] != inc
                     || nTgtX[n] != tx || nTgtY[n] != ty || nTgtZ[n] != tz) {
@@ -381,10 +382,16 @@ public final class TrackedPlayer {
             double dx = nPosX[n] - px;
             double dy = nPosY[n] - py;
             double dz = nPosZ[n] - pz;
-            double d = Math.sqrt(dx * dx + dy * dy + dz * dz);
-            if (d < nearestDistance) {
-                nearestDistance = d;
-                nearest = n;
+            double squared = dx * dx + dy * dy + dz * dz;
+            // sqrt is monotonic: a candidate no closer in squares cannot be strictly nearer, so the root (the costly
+            // part of this scan) is only taken when the square improves; the winner is the same as with a root each.
+            if (squared < nearestSquared) {
+                nearestSquared = squared;
+                double d = Math.sqrt(squared);
+                if (d < nearestDistance) {
+                    nearestDistance = d;
+                    nearest = n;
+                }
             }
         }
         if (nearest >= 0 && (nearestDistance <= MERGE_DISTANCE || nextCount == MAX_BRANCHES)) {
