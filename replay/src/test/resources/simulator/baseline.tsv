@@ -217,4 +217,15 @@ sim-bypass-tickbase-past	cheat	TickBaseA=51
 sim-bypass-tickbase-future	cheat	TimerA=162
 sim-bypass-timerrange	cheat	TimerB=14
 sim-bypass-autoclicker-lognormal	cheat	-
+sim-legit-wide-strafe	legit	-
+sim-legit-wide-strafe-edge	legit	-
+sim-legit-wide-strafe-80ms	legit	-
+sim-bypass-selective-backtrack-100	cheat	HitboxB=8
+sim-bypass-selective-backtrack-250	cheat	HitboxA=75 HitboxB=3 ReachA=38 ReachB=27
+sim-bypass-selective-backtrack-250-80ms	cheat	HitboxA=80 HitboxB=7 ReachA=44 ReachB=33
+sim-legit-mob-zombie-40ms	legit	-
+sim-legit-mob-spider-150ms	legit	-
+sim-legit-mob-golem-300ms	legit	-
+sim-reach-3.4-mob-zombie	cheat	ReachA=150 ReachB=122
+sim-reach-3.4-mob-spider	cheat	HitboxB=9 ReachA=105 ReachB=19
 sim-bypass-reach-3.1	cheat	HitboxB=25 ReachA=10 ReachB=2

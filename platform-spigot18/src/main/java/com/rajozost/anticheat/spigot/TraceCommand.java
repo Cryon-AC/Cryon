@@ -171,6 +171,13 @@ final class TraceCommand {
                         writer.serverAttachEntity(now, p.entityId(), 0);
                     }
                 });
+                ctx.mobs().forEach(m -> {
+                    writer.serverSpawnMob(now, m.entityId(), m.mobType(), m.serverFixedX(), m.serverFixedY(),
+                            m.serverFixedZ());
+                    if (ctx.riding().riding(m.entityId())) {
+                        writer.serverAttachEntity(now, m.entityId(), 0);
+                    }
+                });
                 if (ctx.cameraEntityId() != -1 && ctx.cameraEntityId() != ctx.selfEntityId()) {
                     writer.serverCamera(now, ctx.cameraEntityId());
                 }

@@ -157,6 +157,9 @@ public final class TraceReader {
             case TraceFormat.JOIN_PING:
                 sink.joinPing(nanos, in.readLong());
                 break;
+            case TraceFormat.SERVER_SPAWN_MOB:
+                sink.serverSpawnMob(nanos, in.readInt(), in.readShort(), in.readInt(), in.readInt(), in.readInt());
+                break;
             case TraceFormat.CLIENT_HIDDEN_ATTACK:
                 sink.clientHiddenAttack(nanos, in.readInt());
                 break;

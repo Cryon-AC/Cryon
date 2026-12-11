@@ -95,6 +95,8 @@ public final class TraceFormat {
     public static final byte SERVER_FISH_SIGNAL = 60;
     /** {@code int entityId}: a cancelled attack on an entity only this client has (from 2026-11-29). */
     public static final byte CLIENT_HIDDEN_ATTACK = 61;
+    /** {@code int entityId, short type, int x, y, z}: {@code S0F} spawn of a mob, 1.8 type id (from 2026-12-11). */
+    public static final byte SERVER_SPAWN_MOB = 62;
 
     private TraceFormat() {
     }

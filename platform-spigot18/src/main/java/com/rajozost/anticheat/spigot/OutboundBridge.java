@@ -40,6 +40,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerRe
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerRespawn;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerParticle;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSoundEffect;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnLivingEntity;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnPlayer;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateHealth;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWindowConfirmation;
@@ -131,6 +132,13 @@ final class OutboundBridge implements PacketListener {
             WrapperPlayServerSpawnPlayer spawn = new WrapperPlayServerSpawnPlayer(event);
             Vector3d pos = spawn.getPosition();
             sink.serverSpawnPlayer(now, spawn.getEntityId(), fixed(pos.getX()), fixed(pos.getY()), fixed(pos.getZ()));
+            schedulePostTransaction(event, session);
+        } else if (type == PacketType.Play.Server.SPAWN_LIVING_ENTITY) {
+            // Mobs: Reach/Hitbox judge hits on them with their 1.8.9 box (MobSizes); the rest are ignored in the core.
+            WrapperPlayServerSpawnLivingEntity spawn = new WrapperPlayServerSpawnLivingEntity(event);
+            Vector3d pos = spawn.getPosition();
+            sink.serverSpawnMob(now, spawn.getEntityId(), spawn.getEntityType().getLegacyId(ClientVersion.V_1_8),
+                    fixed(pos.getX()), fixed(pos.getY()), fixed(pos.getZ()));
             schedulePostTransaction(event, session);
         } else if (type == PacketType.Play.Server.DESTROY_ENTITIES) {
             sink.serverDestroyEntities(now, new WrapperPlayServerDestroyEntities(event).getEntityIds());

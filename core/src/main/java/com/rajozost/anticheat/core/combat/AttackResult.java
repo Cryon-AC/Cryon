@@ -30,6 +30,12 @@ public final class AttackResult {
 
     public Status status = Status.OK;
     public int targetId;
+    /**
+     * True if the target is a mob ({@code MobSizes}), not a player. Only listeners that accept mobs
+     * ({@link AttackListener#acceptsMobs}) see such an attack with {@link Status#OK}; the others get
+     * {@link Status#UNKNOWN_TARGET}, as for any entity that is not tracked.
+     */
+    public boolean mob;
     /** Number of this attack among the player's attacks ({@code PlayerContext.attackSerial()} when it arrived). */
     public long serial;
     public long arrivalNanos;

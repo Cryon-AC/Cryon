@@ -62,6 +62,10 @@ git diff replay/src/test/resources/simulator/baseline.tsv
 The diff is the review: every line that changes is a trace whose flags moved. Replays are deterministic (fixed seeds,
 trace time only), so an unchanged build always matches.
 
+To read a synthetic pattern like a real trace, write it out and summarise it:
+`-Dsimulator.dump=<dir> [-Dsimulator.dump.match=<regex on the name>]` writes `<name>.actrace` per pattern, then
+`./gradlew :replay:traceSummary -Dsummary=<dir>`.
+
 ## Synthetic patterns
 
 Generated with fixed seeds by the core's ground-truth simulations (`core/src/testFixtures/.../sim/`), written as

@@ -254,6 +254,48 @@ final class SimScenarios {
         s.add(network("sim-bypass-autoclicker-lognormal", "cheat", "-",
                 "Human clicker: log-normal intervals around 11-14 CPS, max 2 per tick (not caught yet)", 52, c ->
                         c.clicker = NetworkSimulation.Clicker.LOGNORMAL));
+        s.add(network("sim-legit-wide-strafe", "legit", "-", "target strafes 3 blocks each way (out of reach at the ends), 20 ms",
+                60, c -> c.strafeHalfWidth = 3.0D));
+        s.add(network("sim-legit-wide-strafe-edge", "legit", "-", "as above, attacks up to the 3.0 edge", 65, c -> {
+            c.strafeHalfWidth = 3.0D;
+            c.attackReach = 3.0D;
+        }));
+        s.add(network("sim-legit-wide-strafe-80ms", "legit", "-", "as above on an 80 ms line (jitter 15)", 61, c -> {
+            c.strafeHalfWidth = 3.0D;
+            c.down.baseMs = c.up.baseMs = 40;
+            c.down.jitterMs = c.up.jitterMs = 15;
+        }));
+        s.add(network("sim-bypass-selective-backtrack-100", "cheat", "-",
+                "holds only the target's moves 100 ms while it moves away (OpenMyau/Raven default), answers pass", 62, c -> {
+                    c.strafeHalfWidth = 3.0D;
+                    c.cheat = NetworkSimulation.Cheat.SELECTIVE_BACKTRACK;
+                    c.cheatMs = 100;
+                    c.attackReach = 3.0D;
+                }));
+        s.add(network("sim-bypass-selective-backtrack-250", "cheat", "-",
+                "as above, 250 ms (Drip Delay 250)", 63, c -> {
+                    c.strafeHalfWidth = 3.0D;
+                    c.cheat = NetworkSimulation.Cheat.SELECTIVE_BACKTRACK;
+                    c.cheatMs = 250;
+                }));
+        s.add(network("sim-bypass-selective-backtrack-250-80ms", "cheat", "-",
+                "as above on an 80 ms line (jitter 15)", 64, c -> {
+                    c.strafeHalfWidth = 3.0D;
+                    c.cheat = NetworkSimulation.Cheat.SELECTIVE_BACKTRACK;
+                    c.cheatMs = 250;
+                    c.down.baseMs = c.up.baseMs = 40;
+                    c.down.jitterMs = c.up.jitterMs = 15;
+                }));
+        s.add(combat("sim-legit-mob-zombie-40ms", "legit", "-", "vanilla reach 3.0 on a zombie (S0F), 40 ms", 70, 3.0,
+                40, 15, 0.6, 0.0, 54));
+        s.add(combat("sim-legit-mob-spider-150ms", "legit", "-", "vanilla reach 3.0 on a spider (1.4 wide, 0.9 high), 150 ms,"
+                + " jitter 80", 71, 3.0, 150, 80, 0.6, 0.0, 52));
+        s.add(combat("sim-legit-mob-golem-300ms", "legit", "-", "vanilla reach 3.0 on an iron golem, 300 ms", 72, 3.0,
+                300, 40, 0.6, 0.0, 99));
+        s.add(combat("sim-reach-3.4-mob-zombie", "cheat", "ReachA", "reach 3.4 on a zombie, only hits beyond 3.05, 40 ms",
+                73, 3.4, 40, 15, 0.6, 3.05, 54));
+        s.add(combat("sim-reach-3.4-mob-spider", "cheat", "ReachA", "reach 3.4 on a spider, only hits beyond 3.05, 40 ms",
+                74, 3.4, 40, 15, 0.6, 3.05, 52));
         s.add(combat("sim-bypass-reach-3.1", "cheat", "ReachA", "closet reach 3.1, only hits beyond 3.0, 40 ms", 53, 3.1,
                 40, 15, 0.6, 3.0));
         return s;
@@ -261,6 +303,11 @@ final class SimScenarios {
 
     private static Scenario combat(String name, String label, String expected, String notes, long seed, double reach,
                                    double pingMs, double jitterMs, double clickChance, double minHit) {
+        return combat(name, label, expected, notes, seed, reach, pingMs, jitterMs, clickChance, minHit, -1);
+    }
+
+    private static Scenario combat(String name, String label, String expected, String notes, long seed, double reach,
+                                   double pingMs, double jitterMs, double clickChance, double minHit, int mobType) {
         return new Scenario(name, label, expected, "-", notes, COMBAT_SCOPE, sink -> {
             VanillaCombatSimulation.Config c = new VanillaCombatSimulation.Config();
             c.seed = seed;
@@ -270,6 +317,7 @@ final class SimScenarios {
             c.jitterMs = jitterMs;
             c.clickChance = clickChance;
             c.minHitDistance = minHit;
+            c.mobType = mobType;
             new VanillaCombatSimulation(c).run(sink);
         });
     }

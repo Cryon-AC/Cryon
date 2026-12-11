@@ -9,6 +9,7 @@ import com.rajozost.anticheat.core.perf.Perf;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.EntityTracker;
+import com.rajozost.anticheat.core.tracking.MobSizes;
 import com.rajozost.anticheat.core.tracking.RidingTracker;
 
 import java.util.UUID;
@@ -57,13 +58,18 @@ public final class PlayerContext implements ConnectionEvents {
     private final LatencyTracker latency = new LatencyTracker();
     private final SelfState self = new SelfState();
     private final EntityTracker entities = new EntityTracker();
+    /** Mobs of a {@link MobSizes#tracked} type, for Reach/Hitbox on mobs (players stay in {@link #entities}). */
+    private final EntityTracker mobs = new EntityTracker();
+    /** Most mobs tracked at once per viewer; spawns beyond it are not tracked (their hits are not judged). */
+    static final int MAX_MOBS = 96;
+    private boolean trackMobs = true;
     private final GameModeTracker gameMode = new GameModeTracker();
     private final RidingTracker riding = new RidingTracker();
     private int selfEntityId = -1;
     private double lastAttackPointExcess = Double.NaN;
     private final CombatEvidence evidence = new CombatEvidence();
     private final ContextListeners listeners = new ContextListeners();
-    private final AttackQueue attacks = new AttackQueue(this, latency, self, entities, gameMode, listeners);
+    private final AttackQueue attacks = new AttackQueue(this, latency, self, entities, mobs, gameMode, listeners);
     private final TeleportQueue teleports = new TeleportQueue(this, latency, self, listeners);
     private long clientPackets;
     private final TransactionAnswers answers = new TransactionAnswers();
@@ -583,6 +589,7 @@ public final class PlayerContext implements ConnectionEvents {
             tickHadLook = hasLook;
             attacks.resolve(hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch());
             entities.tick(latency.ackedSequence());
+            mobs.tick(latency.ackedSequence());
         }
         // A teleport answer is sent from the packet handler, not from a tick, so it does not end a tick.
         self.onFlying(nanos, hasPos, x, y, z, hasLook, yaw, pitch, onGround, teleportAnswer);
@@ -882,17 +889,29 @@ public final class PlayerContext implements ConnectionEvents {
         if (!removed.isEmpty()) {
             removed.remove(entityId);
         }
+        mobs.forget(entityId);
         entities.onSpawn(entityId, fixedX, fixedY, fixedZ, latency.sentSequence());
+    }
+
+    @Override
+    public void serverSpawnMob(long nanos, int entityId, int type, int fixedX, int fixedY, int fixedZ) {
+        mobs.forget(entityId);
+        if (!trackMobs || !MobSizes.tracked(type) || mobs.size() >= MAX_MOBS) {
+            return;
+        }
+        mobs.onSpawnMob(entityId, type, fixedX, fixedY, fixedZ, latency.sentSequence());
     }
 
     @Override
     public void serverEntityRelativeMove(long nanos, int entityId, int deltaX, int deltaY, int deltaZ, boolean onGround) {
         entities.onRelativeMove(entityId, deltaX, deltaY, deltaZ, latency.sentSequence());
+        mobs.onRelativeMove(entityId, deltaX, deltaY, deltaZ, latency.sentSequence());
     }
 
     @Override
     public void serverEntityTeleport(long nanos, int entityId, int fixedX, int fixedY, int fixedZ, boolean onGround) {
         entities.onTeleport(entityId, fixedX, fixedY, fixedZ, latency.sentSequence());
+        mobs.onTeleport(entityId, fixedX, fixedY, fixedZ, latency.sentSequence());
     }
 
     @Override
@@ -903,6 +922,7 @@ public final class PlayerContext implements ConnectionEvents {
                 removed.add(id, seq);
             }
             entities.onDestroy(id, seq);
+            mobs.onDestroy(id, seq);
         }
     }
 
@@ -966,6 +986,7 @@ public final class PlayerContext implements ConnectionEvents {
         window.serverClose(latency.sentSequence());
         serverMotionSeq = latency.sentSequence();
         entities.clear();
+        mobs.clear();
         riding.clear();
         ridingResetSeq = latency.sentSequence();
         self.reset();
@@ -1297,6 +1318,22 @@ public final class PlayerContext implements ConnectionEvents {
 
     public EntityTracker entities() {
         return entities;
+    }
+
+    /** Mobs this client knows about (see {@link MobSizes}); separate from the players in {@link #entities()}. */
+    public EntityTracker mobs() {
+        return mobs;
+    }
+
+    /**
+     * Whether mobs are tracked and attacks on them judged. Off for clients translated by Via: other versions give the
+     * same mob other sizes.
+     */
+    public void setTrackMobs(boolean track) {
+        trackMobs = track;
+        if (!track) {
+            mobs.clear();
+        }
     }
 
     public GameModeTracker gameMode() {

@@ -22,6 +22,16 @@ public final class EntityTracker {
         players.put(entityId, new TrackedPlayer(entityId, fixedX, fixedY, fixedZ, seqBefore));
     }
 
+    /** A mob of a {@link MobSizes#tracked} type. */
+    public void onSpawnMob(int entityId, int type, int fixedX, int fixedY, int fixedZ, long seqBefore) {
+        players.put(entityId, new TrackedPlayer(entityId, type, fixedX, fixedY, fixedZ, seqBefore));
+    }
+
+    /** Forgets an entity at once (its id was taken by another spawn). */
+    public void forget(int entityId) {
+        players.remove(entityId);
+    }
+
     public void onRelativeMove(int entityId, int dx, int dy, int dz, long seqBefore) {
         TrackedPlayer p = players.get(entityId);
         if (p != null) {

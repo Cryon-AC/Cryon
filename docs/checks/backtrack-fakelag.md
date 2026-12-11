@@ -867,3 +867,18 @@ every lag cheat caught before is caught again.
   checks (FakeLagC, BadPacketsB).
 - **Simulator misses:** FakeLag 100 ms and Blink under 1 s. BlinkD and FakeLagB can flag (unconfirmed) at 5-8 % loss.
 - **Bad wifi only while fighting** is the same signal as a lag cheat and cannot be told apart.
+
+## Selective Backtrack (target moves only, 2026-12-11)
+
+Current open-source clients (OpenMyau/Raven "BackTrack", likely Drip) hold only the target's own `S14`/`S18`/`S19`
+packets while it moves away, and let transactions, keep-alives and everything else through. Every timing check
+(BacktrackA-E, FakeLag, Blink) sees an honest connection. What stops it is the branch model: a transaction written
+after the target's move was answered, so the client must have applied that move, and a hit on the box it left fails
+ReachA/HitboxA (and is refused by hit validation).
+
+Simulator (`NetworkSimulation.Cheat.SELECTIVE_BACKTRACK`, target strafing 3 blocks each way, attacks up to the shown
+3.0 edge): 250 ms holds HitboxA 75 / ReachA 38 at 20 ms, HitboxA 80 / ReachA 44 at 80 ms; 100 ms (OpenMyau default)
+only HitboxB 8. Legit on the same pattern: 0. Below ~100 ms the held box stays within the interpolation and the 0.1
+border of the box the server expects, so a single hit cannot prove it; Drip Delay 250 in the corpus never gained a hit
+that needed the old position (its target walked straight at the player).
+

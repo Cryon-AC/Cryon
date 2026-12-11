@@ -227,6 +227,38 @@ Measured (2026-12-08, `HitboxEdgeStatsTest` over the corpus and all 175 traces i
 Known false positives: none on the traces. A client that switches interpretation mid-session can raise edge hits until the
 following block ends (not seen in any trace). New check: alerts only (`ban-vl 0`, `mitigate` false).
 
+## Mobs (2026-12-11)
+
+Until now a hit on anything but a player was `UNKNOWN_TARGET` and never judged: Reach, Hitboxes and KillAura with
+"mobs" on (zombies, golems, villagers, animals) went through. Mobs spawned with `S0F` are now tracked like players
+(`PlayerContext.mobs()`, a separate `EntityTracker`, the same branch model) and ReachA/B, HitboxA/B and hit validation
+judge hits on them with the mob's own 1.8.9 box. Every other check still sees such a hit as `UNKNOWN_TARGET`
+(`AttackListener.acceptsMobs`), so nothing else changes.
+
+Why the player model fits: the 1.8.9 client moves a mob only by the server's updates, 3 interpolation increments like
+a player (`EntityLivingBase.setPositionAndRotation2` / `onLivingUpdate`); `moveEntityWithHeading` runs physics only
+when `isServerWorld()`, which is false on the client. Spawn sets the position directly (`handleSpawnMob`). The
+collision border is 0.1 for every entity.
+
+Boxes (`MobSizes`, checked against the MCP 1.8.9 sources): the largest a type can have on a 1.8.9 client, so a judged
+box is never smaller than the client's. Children only shrink (`EntityAgeable.setScale`, `EntityZombie.multiplySize`),
+the skeleton uses the wither skeleton's 0.72 x 2.535. Tracked: creeper, skeleton, spider, zombie, pig zombie,
+enderman, cave spider, silverfish, blaze, witch, endermite, pig, sheep, cow, chicken, wolf, mooshroom, snow golem,
+ocelot, iron golem, horse, rabbit, villager. Not tracked: slime and magma cube (size from metadata), giant, ender
+dragon (parts), and mobs with client-side movement (ghast, bat, squid, guardian, wither). Armor stands are objects
+(`S0E`). At most 96 mobs per player are tracked (`PlayerContext.MAX_MOBS`); beyond that new ones are not judged.
+Via clients (1.7, 1.9+) do not track mobs: 1.9+ gives some mobs other boxes (villager 1.95 high).
+
+Not judged for mobs: HitboxC (aim interpretations, players only), BacktrackE (no fresh view of mobs) and the
+arrival-time cancel; the tick-end hit validation does refuse impossible hits on mobs. Alerts name the mob
+("... on a Zombie"). Traces record mob spawns from now on (record 62); older traces have none, so the corpus is
+unchanged.
+
+**Measured** (simulator, `VanillaCombatSimulation` with a mob target): legit reach 3.0 on a zombie at 40 ms (1182
+hits), a spider at 150 ms with jitter 80 (1226) and an iron golem at 300 ms (1412): 0 failures. Reach 3.4 (only hits
+beyond 3.05): zombie ReachA 150 of 151, spider 105 of 122 (+ HitboxB 9). Needs a live test on mobs (`/ac trace` now
+records them).
+
 ## Limitations
 
 - The legit corpus is still small: one 25-minute trace at ~200 ms ping (447 hits, 0 failures), the rest low ping.

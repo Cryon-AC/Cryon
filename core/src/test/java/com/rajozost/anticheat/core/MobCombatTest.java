@@ -1,0 +1,110 @@
+package com.rajozost.anticheat.core;
+
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.HitValidator;
+import com.rajozost.anticheat.core.combat.AttackListener;
+import com.rajozost.anticheat.core.combat.AttackResult;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** Hits on mobs are judged with the mob's 1.8.9 box by listeners that accept mobs, and stay unknown to the rest. */
+class MobCombatTest {
+
+    private final PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
+    private final List<Integer> verdicts = new ArrayList<>();
+    private final List<Double> rays = new ArrayList<>();
+    private final List<Boolean> mobFlags = new ArrayList<>();
+    private final List<AttackResult.Status> others = new ArrayList<>();
+    private final CheckConfig cfg = CheckConfig.defaults();
+    private short nextTx = -1;
+
+    MobCombatTest() {
+        ctx.addAttackListener(new AttackListener() {
+            @Override
+            public void onAttack(PlayerContext player, AttackResult a) {
+                verdicts.add(a.status == AttackResult.Status.OK ? HitValidator.verdict(cfg, a) : -2);
+                rays.add(a.minRayDistance);
+                mobFlags.add(a.mob);
+            }
+
+            @Override
+            public boolean acceptsMobs() {
+                return true;
+            }
+        });
+        ctx.addAttackListener((p, a) -> others.add(a.status));
+        ctx.serverJoinGame(0, 1);
+    }
+
+    private void sync(long t) {
+        short id = nextTx--;
+        ctx.serverTransaction(t, 0, id, false);
+        ctx.clientTransaction(t, 0, id, true);
+    }
+
+    /** Mob of {@code type} with its feet at x = {@code blocks}; the attacker at the origin looks along +x. */
+    private void attack(int type, double blocks, float pitch) {
+        ctx.serverSpawnMob(10, 7, type, (int) Math.round(blocks * 32), 64 * 32, 0);
+        sync(11);
+        ctx.clientFlying(12, true, 0, 64, 0, true, -90F, pitch, true);
+        sync(13);
+        ctx.clientFlying(14, true, 0, 64, 0, true, -90F, pitch, true);
+        ctx.clientSwing(15);
+        ctx.clientAttack(15, 7);
+        ctx.clientFlying(16, false, 0, 0, 0, true, -90F, pitch, true);
+    }
+
+    @Test
+    void zombieWithinReachConnects() {
+        attack(54, 3.3, 0F);
+        assertEquals(HitValidator.ALLOW, (int) verdicts.get(0));
+        assertTrue(mobFlags.get(0));
+        // 3.3 is sent as 106/32 = 3.3125; half width 0.3 + border 0.1.
+        assertEquals(2.9125, rays.get(0), 1e-5);
+        assertEquals(AttackResult.Status.UNKNOWN_TARGET, others.get(0), "listeners that do not judge mobs");
+    }
+
+    @Test
+    void zombieBeyondReachIsRefused() {
+        attack(54, 3.5, 0F);
+        assertEquals(HitValidator.REACH, (int) verdicts.get(0));
+        assertEquals(3.1, rays.get(0), 1e-5);
+    }
+
+    @Test
+    void wideMobUsesItsOwnBox() {
+        // Spider: half width 0.7 + border 0.1, so a spider 3.6 away is within reach (a player's box would be 3.2 away);
+        // the look 20 degrees down enters its top at 2.97.
+        attack(52, 3.6, 20F);
+        assertEquals(HitValidator.ALLOW, (int) verdicts.get(0));
+        assertTrue(rays.get(0) < 3.0, "ray " + rays.get(0));
+    }
+
+    @Test
+    void lowMobIsMissedAboveIt() {
+        // Silverfish 0.3 high: a level look at eye height passes far above it.
+        attack(60, 2.0, 0F);
+        assertEquals(HitValidator.HITBOX, (int) verdicts.get(0));
+    }
+
+    @Test
+    void untrackedTypeIsUnknown() {
+        attack(55, 5.0, 0F); // Slime: size from metadata, not tracked.
+        assertEquals(-2, (int) verdicts.get(0));
+        assertFalse(mobFlags.get(0));
+    }
+
+    @Test
+    void viaClientsDoNotTrackMobs() {
+        ctx.setTrackMobs(false);
+        attack(54, 5.0, 0F);
+        assertEquals(-2, (int) verdicts.get(0));
+    }
+}

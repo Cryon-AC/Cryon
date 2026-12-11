@@ -103,7 +103,14 @@ public final class NetworkSimulation {
          * attacks, then skips as many. */
         TICKBASE_FUTURE,
         /** TimerRange (FDPClient "Modern"): every 30-60 ticks in a fight, 2 ticks normal, 3 at 0.45x, 5 at 1.5x. */
-        TIMER_RANGE
+        TIMER_RANGE,
+        /**
+         * Backtrack that holds only the target's own movement packets (OpenMyau/Raven "BackTrack", Drip): transactions,
+         * keep-alives and everything else pass at once, so the client's answers show no hold. Within 1 s of an own
+         * attack, a target update that would show the target farther than it is shown is held (the first held one at
+         * most {@code cheatMs}); one that would show it closer flushes the held ones.
+         */
+        SELECTIVE_BACKTRACK
     }
 
     /** How the client decides to attack while fighting and in reach. */
@@ -173,6 +180,8 @@ public final class NetworkSimulation {
         public Clicker clicker = Clicker.CHANCE;
         public double cpsMin = 11;
         public double cpsMax = 14;
+        /** movingTarget: the client attacks while the shown box is nearer than this (vanilla needs below 3.0). */
+        public double attackReach = 2.9D;
     }
 
     private static final int SELF = 1;
@@ -379,7 +388,7 @@ public final class NetworkSimulation {
     }
 
     private boolean gatesIncoming() {
-        return cfg.cheat == Cheat.SMART_BACKTRACK || cfg.cheat == Cheat.PINGSPOOF
+        return cfg.cheat == Cheat.SMART_BACKTRACK || cfg.cheat == Cheat.SELECTIVE_BACKTRACK || cfg.cheat == Cheat.PINGSPOOF
                 || cfg.cheat == Cheat.PINGSPOOF_KEEPALIVE;
     }
 
@@ -414,6 +423,20 @@ public final class NetworkSimulation {
 
     /** A packet reached the client at {@code t} while a cheat that holds incoming packets is on. */
     private void gateIn(long[] p, long t) {
+        if (cfg.cheat == Cheat.SELECTIVE_BACKTRACK) {
+            if (p[1] != MOVE) {
+                deliver(p, t);
+                return;
+            }
+            if (fighting(t) && t - lastAttack < 1_000 && boxDistance(p[2] / 32.0D) > boxDistance(clientTargetX)) {
+                p[0] = t;
+                inGate.add(p);
+                return;
+            }
+            flushIn(t);
+            deliver(p, t);
+            return;
+        }
         if (cfg.cheat == Cheat.SMART_BACKTRACK) {
             if (!smartHolding(t)) {
                 flushIn(t);
@@ -443,6 +466,12 @@ public final class NetworkSimulation {
 
     /** Lets held incoming packets through as the cheat's rule allows at {@code t}. */
     private void gateRelease(long t) {
+        if (cfg.cheat == Cheat.SELECTIVE_BACKTRACK) {
+            if (!inGate.isEmpty() && t - inGate.peek()[0] >= cfg.cheatMs) {
+                flushIn(t);
+            }
+            return;
+        }
         if (cfg.cheat == Cheat.SMART_BACKTRACK) {
             if (!inGate.isEmpty() && !smartHolding(t)) {
                 flushIn(t);
@@ -615,7 +644,7 @@ public final class NetworkSimulation {
             // Nearest point of the shown box (0.6 wide, 1.8 high) within reach of the eye.
             double ex = Math.max(0, Math.abs(dx) - 0.3D);
             double ez = dz - 0.3D;
-            inReach = Math.sqrt(ex * ex + ez * ez) < 2.9D;
+            inReach = Math.sqrt(ex * ex + ez * ez) < cfg.attackReach;
         }
         inReachNow = inReach;
         int attacks = 0;

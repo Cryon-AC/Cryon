@@ -27,6 +27,7 @@ final class AttackQueue {
     private final LatencyTracker latency;
     private final SelfState self;
     private final EntityTracker entities;
+    private final EntityTracker mobs;
     private final GameModeTracker gameMode;
     private final ContextListeners listeners;
     private final AttackGeometry geometry = new AttackGeometry();
@@ -56,11 +57,12 @@ final class AttackQueue {
     private long attacksSettledThrough;
 
     AttackQueue(PlayerContext owner, LatencyTracker latency, SelfState self, EntityTracker entities,
-                GameModeTracker gameMode, ContextListeners listeners) {
+                EntityTracker mobs, GameModeTracker gameMode, ContextListeners listeners) {
         this.owner = owner;
         this.latency = latency;
         this.self = self;
         this.entities = entities;
+        this.mobs = mobs;
         this.gameMode = gameMode;
         this.listeners = listeners;
     }
@@ -153,6 +155,11 @@ final class AttackQueue {
             r.arrivalNanos = pendingNanos[i];
             r.clientTick = self.tick();
             TrackedPlayer target = entities.get(pendingTargets[i]);
+            r.mob = false;
+            if (target == null) {
+                target = mobs.get(pendingTargets[i]);
+                r.mob = target != null;
+            }
             if (target == null) {
                 r.status = AttackResult.Status.UNKNOWN_TARGET;
             } else if (!target.spawnedOnClient(latency.ackedSequence())) {
@@ -198,12 +205,21 @@ final class AttackQueue {
             }
             java.util.concurrent.ConcurrentHashMap<Class<?>, java.util.concurrent.atomic.LongAdder[]> perf =
                     Perf.detail();
+            // A mob's attack is UNKNOWN_TARGET (as before mobs were tracked) to every listener that does not judge mobs.
+            boolean mobAttack = r.mob;
+            AttackResult.Status mobStatus = r.status;
             if (perf == null) {
                 for (AttackListener listener : listeners.attack) {
+                    if (mobAttack) {
+                        r.status = listener.acceptsMobs() ? mobStatus : AttackResult.Status.UNKNOWN_TARGET;
+                    }
                     listener.onAttack(owner, r);
                 }
             } else {
                 for (AttackListener listener : listeners.attack) {
+                    if (mobAttack) {
+                        r.status = listener.acceptsMobs() ? mobStatus : AttackResult.Status.UNKNOWN_TARGET;
+                    }
                     long t0 = System.nanoTime();
                     listener.onAttack(owner, r);
                     Perf.detail(perf, listener.getClass(), System.nanoTime() - t0);

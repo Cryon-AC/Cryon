@@ -49,6 +49,11 @@ public final class TrackedPlayer {
     private static final byte KIND_TELEPORT = 1;
 
     private final int entityId;
+    /** {@code S0F} type of a tracked mob, or -1 for a player. */
+    private final int mobType;
+    /** Box half width and height as the client's {@code Entity.setPosition} builds it. */
+    private final double halfWidth;
+    private final double height;
 
     // Server-side fixed-point position in outbound order (the client's serverPosX/Y/Z after processing everything).
     private int serverX;
@@ -121,7 +126,15 @@ public final class TrackedPlayer {
      * spawn; until the client has processed it, the entity is not in the client's world.
      */
     public TrackedPlayer(int entityId, int fixedX, int fixedY, int fixedZ, long spawnSeqBefore) {
+        this(entityId, -1, fixedX, fixedY, fixedZ, spawnSeqBefore);
+    }
+
+    /** A mob of {@link MobSizes} type {@code mobType} (-1: a player), from its spawn packet. */
+    public TrackedPlayer(int entityId, int mobType, int fixedX, int fixedY, int fixedZ, long spawnSeqBefore) {
         this.entityId = entityId;
+        this.mobType = mobType;
+        this.halfWidth = mobType < 0 ? Aabb.PLAYER_HALF_WIDTH : MobSizes.halfWidth(mobType);
+        this.height = mobType < 0 ? Aabb.PLAYER_HEIGHT : MobSizes.height(mobType);
         this.serverX = fixedX;
         this.serverY = fixedY;
         this.serverZ = fixedZ;
@@ -143,6 +156,11 @@ public final class TrackedPlayer {
 
     public int entityId() {
         return entityId;
+    }
+
+    /** {@code S0F} type if this is a mob, -1 for a player. */
+    public int mobType() {
+        return mobType;
     }
 
     /** True once the client has certainly processed the spawn packet. */
@@ -557,7 +575,10 @@ public final class TrackedPlayer {
 
     /** Writes the (unexpanded) hitbox of candidate {@code index} into {@code out}. */
     public Aabb branchBox(int index, Aabb out) {
-        return out.setPlayer(posX[index], posY[index], posZ[index]);
+        double x = posX[index];
+        double y = posY[index];
+        double z = posZ[index];
+        return out.set(x - halfWidth, y, z - halfWidth, x + halfWidth, y + height, z + halfWidth);
     }
 
     public double branchX(int index) {

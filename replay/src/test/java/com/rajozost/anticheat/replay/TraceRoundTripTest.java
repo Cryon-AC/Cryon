@@ -83,6 +83,23 @@ class TraceRoundTripTest {
     }
 
     @Test
+    void mobSpawnRecordRoundTrips() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (TraceWriter writer = new TraceWriter(bytes, "mob", uuid, "")) {
+            writer.serverSpawnMob(1L, 4242, 120, -3200, 2048, 99);
+        }
+        List<String> seen = new ArrayList<>();
+        new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
+            @Override
+            public void serverSpawnMob(long nanos, int entityId, int type, int x, int y, int z) {
+                seen.add(nanos + " " + entityId + " " + type + " " + x + " " + y + " " + z);
+            }
+        });
+        assertEquals(java.util.Collections.singletonList("1 4242 120 -3200 2048 99"), seen);
+    }
+
+    @Test
     void interactRecordsRoundTrip() throws Exception {
         UUID uuid = UUID.randomUUID();
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();

@@ -101,8 +101,13 @@ class SimulatorTest {
                         () -> CorpusTest.class.getResourceAsStream("/archive/" + f[0])));
             }
         }
+        String dump = System.getProperty("simulator.dump");
         for (SimScenarios.Scenario s : SimScenarios.all()) {
             byte[] trace = s.trace();
+            if (dump != null && s.name.matches(System.getProperty("simulator.dump.match", ".*"))) {
+                java.nio.file.Files.createDirectories(java.nio.file.Paths.get(dump));
+                java.nio.file.Files.write(java.nio.file.Paths.get(dump, s.name + ".actrace"), trace);
+            }
             results.add(replay(s.name, s.label, s.expected, s.known, s.scope, defaults,
                     () -> new ByteArrayInputStream(trace)));
         }

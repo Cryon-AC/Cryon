@@ -54,6 +54,12 @@ public final class HitValidator implements AttackListener {
         java.util.Arrays.fill(serials, -1L);
     }
 
+    /** Hits on mobs are validated like hits on players (Reach/Hitbox rules; BacktrackE has no view of mobs). */
+    @Override
+    public boolean acceptsMobs() {
+        return true;
+    }
+
     @Override
     public void onAttack(PlayerContext player, AttackResult a) {
         int v = verdict(config.get(), a);

@@ -95,6 +95,10 @@ public interface ConnectionEvents {
     /** {@code S0C SpawnPlayer}. */
     void serverSpawnPlayer(long nanos, int entityId, int fixedX, int fixedY, int fixedZ);
 
+    /** {@code S0F SpawnMob}: {@code type} is the 1.8 {@code EntityList} id (recorded from 2026-12-11). */
+    default void serverSpawnMob(long nanos, int entityId, int type, int fixedX, int fixedY, int fixedZ) {
+    }
+
     /**
      * {@code S15}/{@code S16}/{@code S17} entity relative move and/or look. Deltas are in 1/32 block (zero for a
      * look-only packet, which still restarts the client's interpolation).

@@ -141,6 +141,12 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void serverSpawnMob(long nanos, int entityId, int type, int fixedX, int fixedY, int fixedZ) {
+        first.serverSpawnMob(nanos, entityId, type, fixedX, fixedY, fixedZ);
+        second.serverSpawnMob(nanos, entityId, type, fixedX, fixedY, fixedZ);
+    }
+
+    @Override
     public void clientHiddenAttack(long nanos, int entityId) {
         first.clientHiddenAttack(nanos, entityId);
         second.clientHiddenAttack(nanos, entityId);

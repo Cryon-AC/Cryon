@@ -6,4 +6,12 @@ import com.rajozost.anticheat.core.PlayerContext;
 public interface AttackListener {
 
     void onAttack(PlayerContext player, AttackResult attack);
+
+    /**
+     * True if this listener judges attacks on mobs ({@link AttackResult#mob}) like attacks on players. False (the
+     * default): such attacks reach it with {@link AttackResult.Status#UNKNOWN_TARGET}.
+     */
+    default boolean acceptsMobs() {
+        return false;
+    }
 }

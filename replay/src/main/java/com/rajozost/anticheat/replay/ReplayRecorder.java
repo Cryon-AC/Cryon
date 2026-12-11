@@ -300,6 +300,12 @@ public final class ReplayRecorder implements ConnectionEvents {
                 w.serverAttachEntity(now, p.entityId(), 0);
             }
         });
+        ctx.mobs().forEach(m -> {
+            w.serverSpawnMob(now, m.entityId(), m.mobType(), m.serverFixedX(), m.serverFixedY(), m.serverFixedZ());
+            if (ctx.riding().riding(m.entityId())) {
+                w.serverAttachEntity(now, m.entityId(), 0);
+            }
+        });
         if (ctx.cameraEntityId() != -1 && ctx.cameraEntityId() != self) {
             w.serverCamera(now, ctx.cameraEntityId());
         }
@@ -684,6 +690,15 @@ public final class ReplayRecorder implements ConnectionEvents {
             return;
         }
         writer.clientHeldItemChange(nanos, slot);
+        end(nanos);
+    }
+
+    @Override
+    public void serverSpawnMob(long nanos, int entityId, int type, int fixedX, int fixedY, int fixedZ) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverSpawnMob(nanos, entityId, type, fixedX, fixedY, fixedZ);
         end(nanos);
     }
 

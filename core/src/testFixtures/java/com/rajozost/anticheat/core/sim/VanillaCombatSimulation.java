@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core.sim;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.tracking.MobSizes;
 import com.rajozost.anticheat.geometry.Aabb;
 import com.rajozost.anticheat.geometry.Intersections;
 import com.rajozost.anticheat.geometry.LookVector;
@@ -43,6 +44,8 @@ public final class VanillaCombatSimulation {
         public double minHitDistance = 0.0;
         /** Send a transaction right after each burst of entity updates, as the platform adapter does. */
         public boolean postTransaction = true;
+        /** The target is a mob of this {@code MobSizes} type (spawned with {@code S0F}, hit on its box); -1: a player. */
+        public int mobType = -1;
     }
 
     /** One attack the simulated client made, with the distance its own mouse-over measured. */
@@ -127,7 +130,13 @@ public final class VanillaCombatSimulation {
         sentFy = floor32(targetY);
         sentFz = floor32(targetZ);
         final int sx = sentFx, sy = sentFy, sz = sentFz;
-        toClient(serverTime, (s, n) -> s.serverSpawnPlayer(n, TARGET_ID, sx, sy, sz), () -> {
+        toClient(serverTime, (s, n) -> {
+            if (cfg.mobType >= 0) {
+                s.serverSpawnMob(n, TARGET_ID, cfg.mobType, sx, sy, sz);
+            } else {
+                s.serverSpawnPlayer(n, TARGET_ID, sx, sy, sz);
+            }
+        }, () -> {
             eServerX = sx;
             eServerY = sy;
             eServerZ = sz;
@@ -263,7 +272,11 @@ public final class VanillaCombatSimulation {
         if (eSpawned) {
             double ex = cPosX, ey = cPosY + eyeHeight(), ez = cPosZ;
             Vec3 look = LookVector.vanilla(headYaw, cPitch, new Vec3());
-            Aabb box = new Aabb().setPlayer(eX, eY, eZ).expand(Aabb.COLLISION_BORDER);
+            Aabb box = (cfg.mobType >= 0
+                    ? new Aabb().set(eX - MobSizes.halfWidth(cfg.mobType), eY, eZ - MobSizes.halfWidth(cfg.mobType),
+                    eX + MobSizes.halfWidth(cfg.mobType), eY + MobSizes.height(cfg.mobType),
+                    eZ + MobSizes.halfWidth(cfg.mobType))
+                    : new Aabb().setPlayer(eX, eY, eZ)).expand(Aabb.COLLISION_BORDER);
             double d = Intersections.rayEntryDistance(ex, ey, ez, look.x, look.y, look.z, box);
             if (d <= cfg.reach && d >= cfg.minHitDistance && random.nextDouble() < cfg.clickChance) {
                 attacks.add(new TrueAttack(clientTick, d));

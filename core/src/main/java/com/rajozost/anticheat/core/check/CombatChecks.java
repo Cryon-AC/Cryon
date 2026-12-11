@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.combat.AttackGeometry;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
+import com.rajozost.anticheat.core.tracking.MobSizes;
 
 import java.util.Arrays;
 import java.util.function.Supplier;
@@ -84,6 +85,12 @@ public final class CombatChecks implements AttackListener {
         this.judgeEdges = judgeEdges;
     }
 
+    /** ReachA/B and HitboxA/B judge hits on mobs too (their 1.8.9 box, {@code MobSizes}); HitboxC only players. */
+    @Override
+    public boolean acceptsMobs() {
+        return true;
+    }
+
     @Override
     public void onAttack(PlayerContext player, AttackResult a) {
         if (a.status != AttackResult.Status.OK || a.spectatorPossible) {
@@ -125,7 +132,7 @@ public final class CombatChecks implements AttackListener {
                 a.minRayDistance == Double.POSITIVE_INFINITY ? "misses" : String.format("%.3f", a.minRayDistance))
                 : null);
 
-        if (judgeEdges) {
+        if (judgeEdges && !a.mob) {
             judgeEdge(player, cfg, a, rayHits, ambiguous, reachShown);
         }
 
@@ -210,6 +217,10 @@ public final class CombatChecks implements AttackListener {
                     a.heldNanos / 1e6, a.freshRayDistance == Double.POSITIVE_INFINITY ? "misses"
                             : String.format("%.3f", a.freshRayDistance))
                     : String.format(" + Backtrack: view held %.0fms", a.heldNanos / 1e6);
+        }
+        if (detail != null && a.mob) {
+            com.rajozost.anticheat.core.tracking.TrackedPlayer mob = player.mobs().get(a.targetId);
+            detail += " on a " + MobSizes.name(mob == null ? -1 : mob.mobType());
         }
         double weight = 1.0D + Math.min(1.0D, magnitude / FULL_WEIGHT_AT);
         // Every failed attack is reported (owner requirement: each reach hit is shown); only confirmed ones count
