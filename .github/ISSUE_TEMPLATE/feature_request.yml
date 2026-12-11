@@ -1,0 +1,16 @@
+name: Feature or check request
+description: Suggest a new check, a stronger check or a feature.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What should be detected or added
+      description: For a cheat, name the client and module and describe what it does on the wire (packets, timing). For a bypass of an existing check, use the private report instead (see SECURITY.md).
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why it can be detected on 1.8.9
+      description: Optional. Which packet order, physics rule or timing gives it away.

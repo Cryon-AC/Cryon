@@ -1,0 +1,54 @@
+name: False positive
+description: A legitimate player was flagged.
+labels: ["false positive"]
+body:
+  - type: input
+    id: check
+    attributes:
+      label: Check
+      description: The check ID from the alert, e.g. ReachA or TimerB.
+    validations:
+      required: true
+  - type: input
+    id: build
+    attributes:
+      label: Build
+      description: Output of `/ac version`.
+    validations:
+      required: true
+  - type: input
+    id: client
+    attributes:
+      label: Client
+      description: Vanilla 1.8.9, OptiFine (Fast Math on/off), Lunar, Badlion, Forge + mods, ...
+    validations:
+      required: true
+  - type: textarea
+    id: alert
+    attributes:
+      label: Alert lines
+      description: The lines from `plugins/AntiCheat189/violations.log`.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What the player was doing
+      description: Ping, connection (wifi, packet loss), movement, blocks around, combat situation.
+    validations:
+      required: true
+  - type: textarea
+    id: trace
+    attributes:
+      label: Trace
+      description: >-
+        Attach a trace (`/ac trace <player>`, zipped) if you can; it is the fastest way to a fix. A trace contains the
+        player's name and UUID, so only attach traces of players who agreed. See docs/TRACING.md.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Server
+      options:
+        - label: The server runs PaperSpigot/Spigot 1.8.8 and the player used a 1.8.9 client.
+          required: true

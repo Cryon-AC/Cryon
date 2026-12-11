@@ -68,17 +68,63 @@ Requires JDK 17 (bytecode targets Java 8) and network access to Maven Central, `
 3. Optional, for BlinkG behind a proxy: drop `AntiCheat189-Proxy-<version>.jar` into the proxy's `plugins/` folder.
 4. Edit `plugins/AntiCheat189/config.yml` if needed and run `/ac reload`. New checks only alert and log; automatic
    bans are off unless `punishment.auto-ban` is turned on.
-5. Commands (permission `anticheat.admin`):
-   - `/ac checks` lists every check with its settings; `/ac toggle <check>` turns one on or off (saved to
-     `config.yml`); `/ac reload` reloads `config.yml`.
-   - `/ac alerts` turns your own alerts on or off (alerts need `anticheat.alerts`).
-   - `/ac info <player>`, `/ac debug <player>` (live attack geometry), `/ac trace <player>` (record a replayable trace
-     to `plugins/AntiCheat189/traces/`).
-   - `/ac lookup <player> [entries]` shows what a player was flagged for, also offline: totals per check (highest VL,
-     furthest beyond the limit) and the newest flags with evidence (e.g. the reach distance). Also under Spillere in
-     `/ac menu`. Stored per UUID in `plugins/AntiCheat189/history/` (section `history` in `config.yml`).
-   - `/ac alts <player>` lists the accounts most like a player (client, settings, sensitivity, ping, hashed IP); staff
-     are told when a new account looks like a banned one ([`docs/checks/alts.md`](docs/checks/alts.md)).
+5. Run `/ac menu` in game to see every check, its live numbers and its settings.
+
+## Commands
+
+Every command needs `anticheat.admin` (default: op). Plain `/ac` opens the menu.
+
+| Command | What it does |
+|---|---|
+| `/ac menu` | Chest menu with every check by category (Combat, Movement, Lag, Players), toggles and settings. |
+| `/ac checks` | Lists every check with its settings. |
+| `/ac toggle <check>` | Turns one check on or off (saved to `config.yml`). |
+| `/ac alerts` | Turns your own chat alerts on or off (receiving alerts needs `anticheat.alerts`). |
+| `/ac reload` | Reloads `config.yml`. |
+| `/ac version` | Shows the build (also in the startup log). |
+| `/ac preset ClaudeConfig` | Writes the strictest settings the trace corpus allows ([`docs/checks/claudeconfig.md`](docs/checks/claudeconfig.md)). |
+| `/ac info <player>` | Live numbers of every check for one player. |
+| `/ac debug <player>` | Live attack geometry (reach, hitbox, look rays) in chat. |
+| `/ac trace <player>` | Starts/stops a replayable trace in `plugins/AntiCheat189/traces/` ([`docs/TRACING.md`](docs/TRACING.md)). Arms it for the next join if the player is offline. |
+| `/ac lookup <player> [entries]` | Flag history, also for offline players: totals per check and the newest flags with evidence. |
+| `/ac profile <player>` | Long-term combat profile over all stored sessions. |
+| `/ac alts <player>` | Accounts most like this one (client, settings, sensitivity, ping, hashed IP) ([`docs/checks/alts.md`](docs/checks/alts.md)). |
+| `/ac replays [player\|keep <nr>]` | Automatic replays saved around confirmed flags; `keep` stores one for good. |
+| `/ac test [on\|off\|list [player]\|zip\|clear]` | Test mode: every flag of every player saves a replay. |
+| `/ac probe <player> autofish\|killaura\|lasthit\|velocity` | Forces one decoy probe on a suspect, also with its check off. |
+| `/ac banwave [run\|cancel <player>\|add <player> [reason]\|clear\|on\|off]` | The ban wave queue ([`docs/checks/punishment.md`](docs/checks/punishment.md)). |
+| `/ac discord [test\|on\|off]` | The Discord webhook for alerts and bans. |
+| `/ac perf [reset\|detail [seconds]]` | CPU and memory the anticheat uses, in total or per check. |
+| `/ac margins [reset]` | The closest any legit player came to each limit. |
+| `/ac net [player]` | How each connection is classified and whether kernel TCP data can be read (BlinkG, PingSpoof). |
+
+| Permission | Default | Meaning |
+|---|---|---|
+| `anticheat.admin` | op | All `/ac` commands. |
+| `anticheat.alerts` | op | Receive alerts in chat. |
+| `anticheat.bypass` | false | Never auto-banned or set back (hits are still cancelled). |
+| `anticheat.lasthit` | false | Marks a guard for KillAuraL's clone (`guard-clone.guard-permissions`). |
+
+## Configuration
+
+`plugins/AntiCheat189/config.yml` is written on first start and documents every key in comments. Change it and run
+`/ac reload`, or change values in `/ac menu` (which rewrites the file). The main sections:
+
+| Section | Purpose |
+|---|---|
+| `checks.<Check>` | Per check: `enabled`, `alerts`, `threshold` (buffer for a confirmed violation), `decay`, `margin` (extra tolerance beyond vanilla, default 0), `mitigate` (cancel hits or set back), `ban-vl`, `ban-weight`, plus check-specific keys. |
+| `client`, `client-version` | Forbidden brands, Forge mods and channels; what to do with non-1.8 clients joining through ViaVersion. |
+| `alerts`, `rating` | Alert cooldown in chat; the cheat rating (0-100 %) shown to staff. |
+| `mitigation` | Server-side hit validation, hit cancelling, Timer packet dropping, CPS cap. |
+| `anti-esp` | Hides other players' health, effects, gear details and (optionally) names from cheat clients. |
+| `guard-clone`, `velocity-probe` | Decoy probes for KillAura and Velocity. |
+| `blinkg-proxy`, `kernel-tcp` | BlinkG behind BungeeCord/Velocity (shared secret from the proxy plugin) and kernel TCP reading. |
+| `replay`, `history`, `alts` | Automatic replays, flag history and alt tracking storage. |
+| `punishment` | Auto-ban (off by default), simple or weighted mode, ban command, ban waves. |
+| `discord` | Webhook URL (https only) for alerts and bans. |
+
+Defaults are as strict as the trace corpus allows with zero legit false positives. A new check only alerts and logs
+until it has been proven on live servers.
 
 Checks raise alerts and write `plugins/AntiCheat189/violations.log`. Confirmed violations cancel hits or set the player
 back, and with `punishment.auto-ban` on a check's `ban-vl` runs the ban command
@@ -95,6 +141,11 @@ Real traces from the test server live in `replay/src/test/resources/corpus/` wit
 java -cp replay/build/classes/java/main:core/build/classes/java/main:geometry/build/classes/java/main \
   com.rajozost.anticheat.replay.TraceReport <file.actrace> [--attacks]
 ```
+
+## Contributing
+
+Bug reports, false positives and traces are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first. Report bypasses
+privately, as described in [SECURITY.md](SECURITY.md).
 
 ## License and credits
 

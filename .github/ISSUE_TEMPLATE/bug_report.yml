@@ -1,0 +1,30 @@
+name: Bug report
+description: A crash, error in the console, broken command or menu.
+labels: ["bug"]
+body:
+  - type: input
+    id: build
+    attributes:
+      label: Build
+      description: Output of `/ac version` or the `Build:` line from the startup log.
+    validations:
+      required: true
+  - type: input
+    id: server
+    attributes:
+      label: Server and PacketEvents version
+      description: e.g. PaperSpigot 1.8.8 build 445, PacketEvents 2.14.0, Java 8.
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log / stack trace
+      render: text
