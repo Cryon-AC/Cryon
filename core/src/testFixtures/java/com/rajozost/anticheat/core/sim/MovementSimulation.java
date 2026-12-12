@@ -50,6 +50,14 @@ public final class MovementSimulation {
         TIMER_SLOW,
         /** Blocks with the sword at full speed and sprinting (NoSlow). */
         NOSLOW,
+        /** Ignores cobwebs (NoWeb). */
+        NOWEB,
+        /** Falls at most 0.05 per tick (Glide). */
+        GLIDE,
+        /** Jumps again in the air (AirJump). */
+        AIRJUMP,
+        /** Walks through walls on the ground (Phase). */
+        PHASE,
         /** Climbs walls at 0.2 per tick (Spider). */
         SPIDER
     }
@@ -388,6 +396,12 @@ public final class MovementSimulation {
             double bx = p.x;
             double by = p.y;
             double bz = p.z;
+            if (cheat == Cheat.NOWEB) {
+                p.inWeb = false;
+            }
+            if (cheat == Cheat.AIRJUMP && keyJump && !p.onGround && p.motionY < -0.1D) {
+                p.motionY = 0.42D;
+            }
             p.tick(world, keyForward, keyStrafe, keyJump, slowed);
             switch (cheat) {
                 case SPEED:
@@ -426,6 +440,19 @@ public final class MovementSimulation {
                 case FASTLADDER:
                     if (p.onLadder && p.y - by > 0.1) {
                         p.y = by + 0.3;
+                    }
+                    break;
+                case GLIDE:
+                    if (!p.onGround && p.y - by < -0.05D) {
+                        p.y = by - 0.05D;
+                        p.motionY = -0.05D;
+                    }
+                    break;
+                case PHASE:
+                    if (p.collidedHorizontally && p.onGround) {
+                        // Walks into the wall as if it were not there.
+                        p.x = bx + p.wantedX;
+                        p.z = bz + p.wantedZ;
                     }
                     break;
                 case SPIDER:

@@ -469,23 +469,27 @@ on the way to the server) through `PlayerContext`, PredictionA's queue and drain
 simulator traces do not run PredictionChecks; this test does on every build. Odd seeds know the boots (Depth Strider
 0, as on a server), even seeds do not (as in a trace).
 
-| Client (6,000 ticks per walk) | Walks | Water / ladder / blocking ticks, teleports | Judged ticks | Knockbacks / blocking ticks judged | Flags |
+| Client (6,000 ticks per walk) | Walks | Water / ladder / item-use ticks, teleports | Judged ticks | Knockbacks / item-use ticks judged | Flags |
 |---|---|---|---|---|---|
-| Legit | 16 | 16,818 / 791 / 9,190, 80 | 66,176 | 355 / 4,096 | 0 |
-| Speed 110 % on ground | 3 | 1,961 / 702 / 1,682, 14 | 11,767 | 53 / 417 | PredictionA 2,608, VelocityD 3, KillAuraH 1 |
-| Fly (hover) | 3 | 0 / 14 / 1,764, 14 | 6,884 | 9 / 7 | PredictionA 2,406, GroundSpoofB 58 |
-| Step 1.0 | 3 | 3,174 / 412 / 1,962, 16 | 13,379 | 70 / 1,108 | PredictionA 342 |
-| NoFall spoof | 3 | 684 / 328 / 1,912, 15 | 12,933 | 62 / 1,050 | GroundSpoofA 2,860, PredictionA 1 |
-| InvMove | 3 | 2,997 / 74 / 1,781, 14 | 14,553 | 78 / 793 | InventoryWalkC 2,328 |
-| OmniSprint | 3 | 2,210 / 93 / 1,903, 12 | 12,812 | 69 / 955 | SprintB 687, SprintA 379 |
-| HighJump 0.5 | 3 | 3,810 / 68 / 1,920, 15 | 12,455 | 57 / 770 | PredictionA 230 |
-| Spider 0.2 | 3 | 971 / 68 / 1,651, 14 | 14,359 | 62 / 856 | PredictionA 357 |
-| Jesus (water as floor) | 3 | 1 / 287 / 1,878, 15 | 13,168 | 68 / 949 | PredictionA 92 |
-| Velocity 0 % | 3 | 2,765 / 283 / 1,637, 16 | 12,743 | 53 / 795 | PredictionA 87, VelocityD 53, NoSlowB 4 |
-| Timer 1.1 | 3 | 3,606 / 100 / 1,802, 14 | 12,741 | 56 / 675 | TimerA 1,611 |
-| NoSlow (sword block) | 3 | 2,487 / 304 / 1,549, 16 | 12,649 | 59 / 1,069 | NoSlowB 1,013 |
-| Timer 1.01 | 3 | 2,630 / 241 / 1,759, 13 | 12,499 | 64 / 887 | TimerA 153, TimerC 9 |
-| FastLadder 0.3 | 3 | 1,191 / 172 / 1,813, 16 | 13,329 | 64 / 1,000 | PredictionA 24 |
+| Legit | 16 | 17,190 / 954 / 9,965, 79 | 68,191 | 306 / 4,226 | 0 |
+| Speed 110 % on ground | 3 | 4,808 / 644 / 2,070, 16 | 11,562 | 44 / 550 | PredictionA 2,403, VelocityD 1, NoSlowB 1 |
+| Fly (hover) | 3 | 0 / 21 / 1,583, 15 | 8,383 | 6 / 4 | PredictionA 2,461, GroundSpoofB 59 |
+| Step 1.0 | 3 | 1,573 / 243 / 1,561, 14 | 12,277 | 47 / 648 | PredictionA 422 |
+| NoFall spoof | 3 | 1,539 / 163 / 1,762, 14 | 12,626 | 65 / 846 | GroundSpoofA 2,750, PredictionA 5 |
+| InvMove | 3 | 3,032 / 164 / 1,749, 14 | 14,420 | 80 / 737 | InventoryWalkC 2,591 |
+| OmniSprint | 3 | 2,115 / 230 / 1,728, 15 | 12,944 | 74 / 1,063 | SprintB 1,022, SprintA 278 |
+| HighJump 0.5 | 3 | 4,525 / 103 / 1,901, 15 | 13,261 | 65 / 911 | PredictionA 253 |
+| Spider 0.2 | 3 | 2,468 / 127 / 1,989, 14 | 13,930 | 65 / 856 | PredictionA 306 |
+| Jesus (water as floor) | 3 | 0 / 231 / 1,828, 14 | 13,464 | 63 / 949 | PredictionA 116 |
+| Velocity 0 % | 3 | 1,536 / 173 / 1,810, 15 | 11,869 | 51 / 729 | PredictionA 84, VelocityD 51 |
+| Timer 1.1 | 3 | 4,100 / 241 / 1,842, 15 | 12,282 | 71 / 867 | TimerA 1,611 |
+| NoSlow (sword block, food) | 3 | 4,707 / 130 / 1,732, 17 | 13,025 | 62 / 1,087 | NoSlowB 1,052 |
+| Timer 1.01 | 3 | 4,147 / 95 / 1,859, 15 | 12,610 | 69 / 748 | TimerA 153, TimerC 9 |
+| NoWeb | 3 | 1,671 / 204 / 1,591, 12 | 13,567 | 72 / 921 | PredictionA 91 |
+| Glide (fall 0.05) | 3 | 3,650 / 153 / 1,810, 13 | 13,572 | 46 / 245 | PredictionA 3,268 |
+| AirJump | 3 | 1,706 / 230 / 1,730, 14 | 12,335 | 57 / 609 | PredictionA 301 |
+| Phase (walls on the ground) | 3 | 3,784 / 732 / 1,791, 17 | 12,879 | 52 / 778 | PredictionA 212 |
+| FastLadder 0.3 | 3 | 2,804 / 81 / 1,961, 15 | 13,358 | 72 / 850 | PredictionA 21 |
 
 Found by it (1): with the boots not known (a trace, or right after a boots change on a server) a Depth Strider level that
 landed on the position in water was followed, and its friction (0.546 to 0.8) left another motion than the client's;
