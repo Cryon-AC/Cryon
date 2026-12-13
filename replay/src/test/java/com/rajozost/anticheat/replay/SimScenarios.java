@@ -7,6 +7,8 @@ import com.rajozost.anticheat.core.sim.VanillaCombatSimulation;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -318,7 +320,55 @@ final class SimScenarios {
                     c.rightClickChance = 0.4;
                     c.interactReach = 3.3;
                 }));
+
+        // 1.7.10 clients through ViaRewind (protocol 5, no INTERACT_AT): every check judges them.
+        List<Scenario> legacy = new ArrayList<>();
+        for (Scenario base : s) {
+            switch (base.name) {
+                case "sim-legit-combat-40ms":
+                case "sim-legit-combat-150ms-jitter":
+                case "sim-legit-blockhit-40ms":
+                case "sim-legit-blockhit-300ms":
+                case "sim-legit-net-clean":
+                case "sim-legit-net-80ms":
+                case "sim-legit-wide-strafe-edge":
+                case "sim-reach-3.4":
+                case "sim-autoblock-range-6":
+                case "sim-backtrack-150":
+                case "sim-timer-1.1":
+                    legacy.add(as17(base));
+                    break;
+                default:
+                    break;
+            }
+        }
+        s.addAll(legacy);
         return s;
+    }
+
+    /** {@code base} from a 1.7.10 client: a {@code clientVersion} record first, and no INTERACT_AT (ViaRewind). */
+    private static Scenario as17(Scenario base) {
+        return new Scenario(base.name.replaceFirst("^sim-", "sim17-"), base.label, base.expected, base.known,
+                "1.7.10 via ViaRewind: " + base.notes, base.scope, sink -> base.generator.accept(legacy17(sink)));
+    }
+
+    private static ConnectionEvents legacy17(ConnectionEvents sink) {
+        boolean[] started = {false};
+        return (ConnectionEvents) Proxy.newProxyInstance(ConnectionEvents.class.getClassLoader(),
+                new Class<?>[]{ConnectionEvents.class}, (proxy, method, args) -> {
+                    if (!started[0] && args != null && args.length > 0 && args[0] instanceof Long) {
+                        started[0] = true;
+                        sink.clientVersion((Long) args[0], 5);
+                    }
+                    if (method.getName().equals("clientInteractEntity") && (Boolean) args[2]) {
+                        return null;
+                    }
+                    try {
+                        return method.invoke(sink, args);
+                    } catch (InvocationTargetException e) {
+                        throw e.getCause();
+                    }
+                });
     }
 
     private static Scenario combat(String name, String label, String expected, String notes, long seed, double reach,

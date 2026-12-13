@@ -46,6 +46,7 @@ Ideas, detection approaches or packet rules learned from other anticheats and re
 | KillAuraJ | BadPackets checks on `INTERACT_AT` | Hit vector inside the hitbox. Ours is stricter: the point must lie on the surface of the expanded box, `INTERACT_AT` and `INTERACT` must come as a pair, and no right click while an item is in use. |
 | AimA-E, KillAuraF (snap) | Aim processor | Rotation heuristics on combat rotations and how exactly a large turn ends on the target. Own statistics and limits from our trace corpus. |
 | Platform | — | Using PacketEvents alongside ProtocolLib, as Grim does. |
+| 1.7 clients (`LegacyBlocks`, `PlayerPhysics.legacy`, `SelfState.eyeHeightUncertain`, KillAuraJ) | `ClientVersion.V_1_7_10` branches (`Collisions` step, `CollisionData` cake/carpet, `MultiActionsB/E`, `PacketOrderC`) | The list of places where a 1.7 client behaves differently. Each was checked against the decompiled 1.7.10 client and written from that (the 0.5 step with its `ySize` sneak gate and full-height step down, the 1.7 cake and carpet boxes, no `INTERACT_AT`); ViaRewind's own mappings for the blocks it replaces. See `docs/CLIENT-1.7.md`. |
 
 ### NoCheatPlus ([Updated-NoCheatPlus](https://github.com/Updated-NoCheatPlus/NoCheatPlus), GPL-3.0)
 

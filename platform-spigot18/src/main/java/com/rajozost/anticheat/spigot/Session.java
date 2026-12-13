@@ -94,6 +94,7 @@ public final class Session {
     private final User user;
     private final PlayerContext context;
     private final boolean nativeClient;
+    private final boolean fullChecks;
     private final AtomicInteger transactionCounter = new AtomicInteger();
     static final int CANARY_MIN_TICKS = 40;
     static final int CANARY_MAX_TICKS = 120;
@@ -194,6 +195,11 @@ public final class Session {
         this.nativeClient = version != null && version.getProtocolVersion() == ClientVersion.V_1_8.getProtocolVersion();
         this.protocol = version == null ? -1 : version.getProtocolVersion();
         this.versionName = version == null ? null : version.getReleaseName();
+        if (protocol != ClientVersion.V_1_8.getProtocolVersion()) {
+            // Before any packet: the checks read it (1.7 movement, eye, INTERACT); a trace writes it first.
+            context.clientVersion(System.nanoTime(), protocol);
+        }
+        this.fullChecks = nativeClient || context.legacyClient();
     }
 
     private final int protocol;
@@ -259,9 +265,17 @@ public final class Session {
         return context;
     }
 
-    /** True for 1.8.x clients, the only ones the combat model is built for. */
+    /** True for 1.8.x clients (protocol 47). */
     public boolean nativeClient() {
         return nativeClient;
+    }
+
+    /**
+     * True for the clients every check is built for: 1.8.x, and 1.7 through ViaRewind (the checks follow 1.7.10 where
+     * it differs, {@link PlayerContext#legacyClient}). 1.9+ through ViaVersion get only Reach/Hitbox.
+     */
+    public boolean fullChecks() {
+        return fullChecks;
     }
 
     HitHold hitHold() {
@@ -679,11 +693,11 @@ public final class Session {
     /**
      * Main thread, every tick: now and then (every {@value #CANARY_MIN_TICKS}-{@value #CANARY_MAX_TICKS} ticks, at
      * random) writes a canary for BadPacketsQ: an {@code S32} with the next own id, but accepted. The 1.8.9 client
-     * reads and ignores it; a client that makes its own transaction answers answers it. 1.8 clients only (ViaVersion
-     * turns {@code S32} into pings for 1.17+).
+     * reads and ignores it (1.7.10 too); a client that makes its own transaction answers answers it. 1.7 and 1.8
+     * clients only (ViaVersion turns {@code S32} into pings for 1.17+).
      */
     void sendCanary() {
-        if (!inWorld || !nativeClient || --canaryCountdown > 0) {
+        if (!inWorld || !fullChecks || --canaryCountdown > 0) {
             return;
         }
         canaryCountdown = CANARY_MIN_TICKS

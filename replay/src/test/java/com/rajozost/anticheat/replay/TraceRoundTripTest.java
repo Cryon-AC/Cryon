@@ -100,6 +100,20 @@ class TraceRoundTripTest {
     }
 
     @Test
+    void clientVersionRecordRoundTripsAndMakesALegacyClient() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (TraceWriter writer = new TraceWriter(bytes, "v17", uuid, "")) {
+            writer.clientVersion(1L, 5);
+        }
+        com.rajozost.anticheat.core.PlayerContext ctx = new com.rajozost.anticheat.core.PlayerContext(uuid, "v17");
+        assertEquals(47, ctx.protocol());
+        new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(ctx);
+        assertEquals(5, ctx.protocol());
+        org.junit.jupiter.api.Assertions.assertTrue(ctx.legacyClient());
+    }
+
+    @Test
     void interactRecordsRoundTrip() throws Exception {
         UUID uuid = UUID.randomUUID();
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();

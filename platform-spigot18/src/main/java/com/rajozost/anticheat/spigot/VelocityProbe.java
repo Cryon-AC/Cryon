@@ -156,7 +156,7 @@ final class VelocityProbe implements Listener {
 
     private boolean probeable(Player player, long now) {
         Session session = sessions.get(player.getUniqueId());
-        if (session == null || !session.nativeClient() || player.hasPermission("anticheat.bypass")) {
+        if (session == null || !session.fullChecks() || player.hasPermission("anticheat.bypass")) {
             return false;
         }
         GameMode mode = player.getGameMode();

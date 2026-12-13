@@ -1,7 +1,8 @@
 # CLAUDE.md
 
 ## Formål
-Server-side anticheat-plugin til Minecraft 1.8.8-servere med 1.8.9-klienter (protokol 47): Reach, Hitbox, KillAura,
+Server-side anticheat-plugin til Minecraft 1.8.8-servere med 1.8.9-klienter (protokol 47) og 1.7.10-klienter via
+ViaRewind (protokol 4/5, alle checks med 1.7.10's regler, se `docs/CLIENT-1.7.md`): Reach, Hitbox, KillAura,
 Backtrack/FakeLag/Blink, Timer, Velocity, KeepSprint, KnockbackDelay, KnockbackDisplace, AutoClicker, InventoryWalk
 samt Anti-ESP.
 
@@ -65,7 +66,7 @@ Nye checks: `core/src/main/java/com/rajozost/anticheat/core/check/<familie>/<Fam
   synlige spillere ved start midt i en session, blok-id og værktøj for hvert START/FINISH-brud
   (`digTarget`) og blokposition + cursor for hvert blokklik (`placeTarget`). Fra 2026-11-17 også blokkene omkring
   spilleren (`traceBlock`: serverens blok-state i ±4 vandret, -3..+4 lodret, hvert tick; kun nye/ændrede celler),
-  egne `S39`-abilities og `S20` movement speed. Fra 2026-11-19 også `S06` helbred og mad (`serverHealth`). Fra 2026-11-22 også hestehop (`C0B` RIDING_JUMP), styring (`C0C`) og højreklik på entities (`C02` INTERACT/INTERACT_AT med hit-punkt) samt respawn (`C16` PERFORM_RESPAWN) og abilities (`C13`). Fra 2026-11-23 også serverliste-pingen før join (`statusPing`, record 55) og det item, hvert inventory-klik bærer (`clientClickedItem`, record 56) og login-pingen (`joinPing`, record 57, keep-alive lige efter JoinGame) og klik-nummeret på hvert inventory-klik (`clientClickAction`, record 58) og de rå felter i `C07`/`C08`/`C0B` (`clientRawFields`, record 59). Fra 2026-11-24 også hvad serveren sender om spillerens egen fiskekrog: lyde og partikler inden for 3 blokke, krogens `S12` og hvert lokkemad (`serverFishSignal`, record 60). Fra 2026-11-29 også slag på entities, kun klienten har (agn, vagtklon, probe-vagt; `clientHiddenAttack`, record 61). Fra 2026-12-11 også mobs' spawn (`S0F`, `serverSpawnMob`, record 62), så Reach/Hitbox på mobs kan afspilles. Ældre traces har ingen blokke.
+  egne `S39`-abilities og `S20` movement speed. Fra 2026-11-19 også `S06` helbred og mad (`serverHealth`). Fra 2026-11-22 også hestehop (`C0B` RIDING_JUMP), styring (`C0C`) og højreklik på entities (`C02` INTERACT/INTERACT_AT med hit-punkt) samt respawn (`C16` PERFORM_RESPAWN) og abilities (`C13`). Fra 2026-11-23 også serverliste-pingen før join (`statusPing`, record 55) og det item, hvert inventory-klik bærer (`clientClickedItem`, record 56) og login-pingen (`joinPing`, record 57, keep-alive lige efter JoinGame) og klik-nummeret på hvert inventory-klik (`clientClickAction`, record 58) og de rå felter i `C07`/`C08`/`C0B` (`clientRawFields`, record 59). Fra 2026-11-24 også hvad serveren sender om spillerens egen fiskekrog: lyde og partikler inden for 3 blokke, krogens `S12` og hvert lokkemad (`serverFishSignal`, record 60). Fra 2026-11-29 også slag på entities, kun klienten har (agn, vagtklon, probe-vagt; `clientHiddenAttack`, record 61). Fra 2026-12-11 også mobs' spawn (`S0F`, `serverSpawnMob`, record 62), så Reach/Hitbox på mobs kan afspilles. Fra 2026-12-13 klientens protokol, når den ikke er 47 (`clientVersion`, record 63, første record), så 1.7-traces afspilles med 1.7-reglerne. Ældre traces har ingen blokke.
 - Format: binært `.actrace`, se `replay/.../TraceFormat.java` (magic `ACTR`, version 1, big-endian).
 - Placering: `plugins/AntiCheat189/traces/<nr>_<spiller>-<tidspunkt>.actrace`.
 - Tilbage til Claude: omdøb filen (`legit`/`cheat`, klient, settings), zip og upload i projekt-chatten. Se
@@ -76,6 +77,7 @@ Nye checks: `core/src/main/java/com/rajozost/anticheat/core/check/<familie>/<Fam
 
 ## Regler
 - Kun 1.8.9-protokol og -fysik (Flying, Position, Look, Transaction, KeepAlive). Ingen logik fra nyere versioner.
+  Undtagelse: 1.7-klienter (`PlayerContext.legacyClient()`) følger 1.7.10-klientens kode, hvor den afviger.
 - Nye checks starter som flag/log (alert + `violations.log`) uden auto-kick eller ban. `punishment` er ikke aktiv.
 - Standard er utroligt strict: margins så tæt på vanilla-fysikken, som corpus tillader (0 legit-fejl), ikke med
   sikkerhedsluft. Skift du en standard efter udgivelse, så migrér den gamle værdi i eksisterende `config.yml`

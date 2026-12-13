@@ -160,7 +160,7 @@ final class WallService implements Listener {
         Player attacker = (Player) event.getDamager();
         Session session = sessions.get(attacker.getUniqueId());
         WallChecks checks = session == null ? null : session.check(WallChecks.class);
-        if (checks == null || !session.nativeClient()) {
+        if (checks == null || !session.fullChecks()) {
             return;
         }
         long now = System.nanoTime();

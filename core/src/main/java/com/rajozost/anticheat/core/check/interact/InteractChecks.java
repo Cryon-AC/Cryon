@@ -246,7 +246,7 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
         eyeX[i] = self.x();
         eyeBaseY[i] = self.y();
         eyeZ[i] = self.z();
-        if (self.sneakChangedWithin(1)) {
+        if (self.eyeHeightUncertain()) {
             eyeLow[i] = SelfState.EYE_HEIGHT_SNEAKING;
             eyeHigh[i] = SelfState.EYE_HEIGHT;
         } else {

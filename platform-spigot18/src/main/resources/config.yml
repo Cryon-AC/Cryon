@@ -2002,7 +2002,7 @@ checks:
     mitigate: false
     ban-vl: 0
     ban-weight: 0
-  ClientE:  # joined with another version than 1.8 (ViaVersion/ViaRewind): only ReachA/B and HitboxA/B judge it. See client-version.kick
+  ClientE:  # joined as 1.9+ (ViaVersion): only ReachA/B and HitboxA/B judge it (1.7 via ViaRewind gets every check). See client-version.kick
     enabled: true
     alerts: true
     threshold: 2.5
@@ -2095,9 +2095,9 @@ client:
 # them (the rest of the anti-cheat is 1.8.9 physics and packets), so a cheat client with a built-in version switcher
 # (ViaMCP) can join as 1.7 or 1.9+ to leave every other check behind. ClientE reports each such join.
 client-version:
-  # Kick every client that is not 1.8.x (anticheat.bypass excepted). Turn on if the server is meant for 1.8.9 only.
+  # Kick every client that not every check judges: 1.9+ (anticheat.bypass excepted). 1.7 (ViaRewind) and 1.8.x pass.
   kick: false
-  kick-message: "&cThis server requires Minecraft 1.8.9."
+  kick-message: "&cThis server requires Minecraft 1.7.10 or 1.8.9."
 
 alerts:
   # Minimum time between two chat alerts for the same player and check; 0 = every failed attack is shown.

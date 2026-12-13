@@ -19,6 +19,8 @@ public final class PlayerPhysics {
     public static final double HALF_WIDTH = (double) (0.6F / 2.0F);
     public static final double HEIGHT = (double) 1.8F;
     static final double STEP_HEIGHT = (double) 0.6F;
+    /** 1.7.10's {@code EntityPlayer.stepHeight}. */
+    static final double LEGACY_STEP_HEIGHT = (double) 0.5F;
     static final float SPEED_IN_AIR = 0.02F;
     static final float JUMP_MOTION = 0.42F;
     static final double DRAG = 0.9800000190734863D;
@@ -81,6 +83,11 @@ public final class PlayerPhysics {
     public static final int TRIG_MODERN = 2;
     /** The sine table the client uses: {@link #TRIG_VANILLA}, {@link #TRIG_FAST} or {@link #TRIG_MODERN}. */
     public int trig;
+    /**
+     * A 1.7.10 client (ViaRewind), from the world ({@link BlockStates#legacy}): step height 0.5, one step variant that
+     * steps down by the full height, no step while sneaking in the air ({@code ySize} gate).
+     */
+    public boolean legacy;
     /** Added to the motion right before the move: the predictor's correction to the position the client sent. */
     public double corrX;
     public double corrY;
@@ -121,6 +128,7 @@ public final class PlayerPhysics {
         floorOnly = o.floorOnly;
         ceilingHeld = o.ceilingHeld;
         trig = o.trig;
+        legacy = o.legacy;
         corrX = o.corrX;
         corrY = o.corrY;
         corrZ = o.corrZ;
@@ -131,6 +139,7 @@ public final class PlayerPhysics {
      * {@code usingItem} an item in use (sword block, eating, bow).
      */
     public void tick(BlockStates w, int forward, int strafe, boolean jump, boolean usingItem) {
+        legacy = w.legacy();
         uncertain = false;
         bumped = false;
         edged = false;
@@ -512,7 +521,9 @@ public final class PlayerPhysics {
         }
         bMinZ += dz;
         bMaxZ += dz;
-        boolean stepTried = stepOk && (ox != dx || oz != dz);
+        // 1.7.10: EntityPlayerSP sets ySize to 0.2 while the sneak key is held, moveEntity first multiplies it by 0.4,
+        // and the step needs ySize < 0.05 unless the player sneaks on the ground.
+        boolean stepTried = stepOk && (!legacy || !sneaking || onGround) && (ox != dx || oz != dz);
         if (stepTried) {
             double keepX = dx;
             double keepY = dy;
@@ -523,7 +534,8 @@ public final class PlayerPhysics {
             double kMaxX = bMaxX;
             double kMaxY = bMaxY;
             double kMaxZ = bMaxZ;
-            dy = STEP_HEIGHT;
+            double stepHeight = legacy ? LEGACY_STEP_HEIGHT : STEP_HEIGHT;
+            dy = stepHeight;
             collide(w, sMinX + Math.min(0, ox), sMinY, sMinZ + Math.min(0, oz), sMaxX + Math.max(0, ox),
                     sMaxY + dy, sMaxZ + Math.max(0, oz));
             // Variant 1: the lift is found for the box swept by the horizontal move.
@@ -576,7 +588,8 @@ public final class PlayerPhysics {
             }
             cMinZ += d19;
             cMaxZ += d19;
-            if (d15 * d15 + d16 * d16 > d18 * d18 + d19 * d19) {
+            // 1.7.10 has only the second variant and steps down by the full step height, not by the lift.
+            if (!legacy && d15 * d15 + d16 * d16 > d18 * d18 + d19 * d19) {
                 dx = d15;
                 dz = d16;
                 dy = -d9;
@@ -589,7 +602,7 @@ public final class PlayerPhysics {
             } else {
                 dx = d18;
                 dz = d19;
-                dy = -d17;
+                dy = legacy ? -stepHeight : -d17;
                 bMinX = cMinX;
                 bMinY = cMinY;
                 bMinZ = cMinZ;

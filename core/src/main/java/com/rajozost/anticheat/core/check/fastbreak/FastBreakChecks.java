@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.movement.LegacyBlocks;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 
 import java.util.function.Supplier;
@@ -105,6 +106,10 @@ public final class FastBreakChecks implements PlayerContext.DigListener, PlayerC
 
     @Override
     public void onDigTarget(PlayerContext player, int x, int y, int z, int blockId, int itemId, int efficiency) {
+        if (player.legacyClient() && blockId > 0 && blockId < 4096) {
+            // A 1.7 client digs the block ViaRewind shows it (an iron trapdoor is a wooden one): its time is 1.7's.
+            blockId = LegacyBlocks.map(blockId << 4) >>> 4;
+        }
         if (awaitingStart) {
             awaitingStart = false;
             this.x = x;

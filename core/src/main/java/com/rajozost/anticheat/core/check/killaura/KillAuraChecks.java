@@ -224,7 +224,8 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         }
         int i = jCount++;
         boolean playerTarget = player.entities().get(entityId) != null;
-        int flags = at ? 0 : J_NO_AT;
+        // 1.7 sends no INTERACT_AT (ViaRewind passes its INTERACT on as it is).
+        int flags = at || player.legacyClient() ? 0 : J_NO_AT;
         if (at && playerTarget && !InteractVector.onPlayerBox(x, y, z)) {
             flags |= J_POINT;
         }

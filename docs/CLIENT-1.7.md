@@ -1,0 +1,57 @@
+# 1.7 clients (ViaRewind)
+
+From 2026-12-13 a 1.7.2-1.7.10 client (protocol 4/5) that joins through ViaRewind (with ViaVersion on the 1.8.8
+server) gets every check, like a 1.8.9 client. ViaRewind turns its packets into 1.8 packets, so the checks see the
+1.8 protocol; where the 1.7.10 client itself behaves differently, the checks follow the 1.7.10 client. Each rule
+below was read from the decompiled 1.7.10 client (`client.jar` e80d9b3b, Vineflower) and compared with 1.8.9.
+1.9+ clients (ViaVersion) still get only ReachA/B and HitboxA/B (ClientE reports them; `client-version.kick` kicks
+them).
+
+The protocol is known at join (`Session`, PacketEvents' client version), passed to `PlayerContext.clientVersion` and
+written as the first record of every trace (record 63), so `PlayerContext.legacyClient()` holds for the whole session
+and its replays.
+
+## Movement (PredictionA, JumpA, GroundSpoof, VelocityD, SprintA/B, NoSlowB, InventoryWalkC, KillAuraH, CriticalsE)
+
+`PredictionChecks` predicts a 1.7 client in `LegacyBlocks`, a view of the server's world as the client sees it:
+
+| 1.7.10 | 1.8.9 | Where |
+|---|---|---|
+| Step height 0.5 (`EntityPlayer.stepHeight`) | 0.6 | `PlayerPhysics` |
+| One step variant (lift found where the box stands), then down by the full step height | Two variants, the better one; down by the lift | `PlayerPhysics.move` |
+| No step while the sneak key is held in the air: `EntityPlayerSP` sets `ySize` to 0.2, `moveEntity` multiplies it by 0.4 and steps only if `ySize < 0.05` or the player sneaks on the ground | No such gate | `PlayerPhysics.move` |
+| Cake 0.4375 high, carpet 0 high | 0.5, 0.0625 | `BlockShapes` (`BlockStates.legacy`) |
+| Slime is lime stained glass, barrier is glass (ViaRewind): no bounce, no slowdown, glass friction, panes join them | Slime bounces and slows | `LegacyBlocks.map` |
+| 1.8 woods' fences, gates, doors are oak; iron trapdoor is a trapdoor; red sandstone stairs/slab are sandstone | — | `LegacyBlocks.map` (same boxes, mapped for the joins) |
+| No Depth Strider (1.7 has no such enchantment) | Boots' level | `LegacyBlocks.depthStrider` |
+
+The rest of the movement code is the same in both (moveFlying, jump, friction, water, lava, ladders, webs, soul sand,
+sneaking at edges, the 0.005 motion cut, the 0.03 / 20-tick position send rule, the sprint and sneak `C0B` order).
+
+The other movement checks (FlyA, SpeedA-C, PhaseA, NoSlowA) keep their 1.8 bounds: 1.7 moves are a subset there
+(lower step, no slime bounce), so they can only be more lenient, never stricter.
+
+## Eye height (Reach, Hitbox, ReachC, Scaffold, Interact, Wall)
+
+1.7.10's eye is `posY = minY + 1.62 - ySize`: 1.54 while sneaking (like 1.8), but after the key is released `ySize`
+decays by 0.4 per tick (0.032, 0.0128, ...), so the eye is between 1.54 and 1.62 for some ticks.
+`SelfState.eyeHeightUncertain()` tries both heights for 12 ticks after a sneak change (1.8: the tick of the change).
+1.7 always aims along the current look (no MC-67665); the 1.8 look interpretations include it.
+
+## Packets
+
+| 1.7.10 | Check |
+|---|---|
+| Right click on an entity sends only `INTERACT` (no `INTERACT_AT`; ViaRewind passes it on) | KillAuraJ does not require `INTERACT_AT`; ReachC judges the nearest point instead of the hit point |
+| `sendClickBlockToController` has no `isUsingItem()` guard: holding attack on a block digs and swings while a sword blocks or food is eaten | No check flags a dig or swing during an item use (checked) |
+| `rightClickMouse` has no `getIsHittingBlock()` guard: a block click while digging | PacketOrderA only flags two *different* blocks (same pick: passes) |
+| Face 255 on `ABORT`/release digs; use-in-air at y 255 | ViaRewind rewrites them to the 1.8 values (face 0, y -1): BadPacketsT passes |
+| Digs the block ViaRewind shows (an iron trapdoor as a wooden one) | FastBreak times the 1.7 block (`LegacyBlocks.map`) |
+| Swing before attack, `syncCurrentPlayItem` before attack/dig/use/release, transaction answers to `S32` accepted=false only | Same as 1.8.9 |
+
+## Known gaps
+
+- No legit 1.7 trace yet: the rules are from the client's code and 11 synthetic 1.7 patterns (`sim17-*` in
+  `SimScenarios`). Needed: 1.7.10 legit traces (PvP, stairs and slabs, sneaking, water, ladders).
+- Block hit boxes for aiming at blocks (Scaffold, Interact) are 1.8's (1.7 differs for a few rare blocks: ascending
+  activator rails, buttons on floors and ceilings shown as levers, wall banners shown as signs).

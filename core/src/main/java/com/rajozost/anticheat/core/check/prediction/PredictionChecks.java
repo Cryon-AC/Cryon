@@ -10,6 +10,7 @@ import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.criticals.CriticalsHop;
 import com.rajozost.anticheat.core.movement.ClientFlight;
 import com.rajozost.anticheat.core.movement.ClientSpeed;
+import com.rajozost.anticheat.core.movement.LegacyBlocks;
 import com.rajozost.anticheat.core.movement.MoveFixTracker;
 import com.rajozost.anticheat.core.movement.MovementPredictor;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
@@ -187,6 +188,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
 
     // ---- main thread ------------------------------------------------------------------------------------------------
     private final MovementPredictor predictor = new MovementPredictor();
+    /** A 1.7 client (ViaRewind): ticks are predicted in {@link #legacyWorld}, the blocks and moves 1.7.10 has. */
+    private volatile boolean legacy;
+    private final LegacyBlocks legacyWorld = new LegacyBlocks();
     private final MovementPredictor.Tick tick = new MovementPredictor.Tick();
     private final long[] pSeq = new long[MAX_VELOCITIES];
     private final double[] pX = new double[MAX_VELOCITIES];
@@ -441,6 +445,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
+        legacy = player.legacyClient();
         SelfState self = player.self();
         long acked = player.latency().ackedSequence();
         if (uuid == null) {
@@ -607,7 +612,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     }
 
     /** Main thread: predicts every queued tick but the newest {@link #LOOKAHEAD} against {@code world}. */
-    public void drain(PredictionWorld world) {
+    public void drain(PredictionWorld serverWorld) {
+        PredictionWorld world = legacy ? legacyWorld.of(serverWorld) : serverWorld;
         CheckSettings s = config.get().get(CheckType.PREDICTION_A);
         CheckSettings jumpSettings = config.get().get(CheckType.JUMP_A);
         CheckSettings groundA = config.get().get(CheckType.GROUNDSPOOF_A);

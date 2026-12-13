@@ -9,14 +9,14 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.plugin.Plugin;
 
 /**
- * {@code client-version.kick}: keeps clients that join with another protocol than 1.8's (through ViaVersion or
- * ViaRewind) off the server. Such clients are judged only by ReachA/B and HitboxA/B, so a cheat client with a built-in
- * version switcher (ViaMCP) could otherwise join as 1.7 or 1.9+ and leave every other check behind. ClientE reports
+ * {@code client-version.kick}: keeps clients that not every check judges (1.9+ through ViaVersion) off the server.
+ * Such clients are judged only by ReachA/B and HitboxA/B, so a cheat client with a built-in version switcher (ViaMCP)
+ * could otherwise join as 1.9+ and leave every other check behind. 1.8.x and 1.7 (ViaRewind) pass. ClientE reports
  * them whether or not they are kicked. Main thread, once per join.
  */
 final class VersionGate implements Listener {
 
-    static final String DEFAULT_MESSAGE = "&cThis server requires Minecraft 1.8.9.";
+    static final String DEFAULT_MESSAGE = "&cThis server requires Minecraft 1.7.10 or 1.8.9.";
 
     private final Plugin plugin;
     private final SessionRegistry sessions;
@@ -34,7 +34,7 @@ final class VersionGate implements Listener {
         Player player = event.getPlayer();
         Session session = sessions.get(player.getUniqueId());
         // No session: the anti-cheat does not know the version (not judged). 1.8.x clients pass.
-        if (session == null || session.nativeClient() || player.hasPermission("anticheat.bypass")) {
+        if (session == null || session.fullChecks() || player.hasPermission("anticheat.bypass")) {
             return;
         }
         String version = session.versionName() == null ? "protocol " + session.protocol() : session.versionName();

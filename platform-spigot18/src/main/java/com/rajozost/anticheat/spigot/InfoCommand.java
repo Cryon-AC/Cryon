@@ -75,7 +75,8 @@ final class InfoCommand {
         PlayerContext ctx = session.context();
         LatencyTracker lat = ctx.latency();
         sender.sendMessage(ChatColor.AQUA + ctx.name() + ChatColor.GRAY + " (client "
-                + (session.nativeClient() ? "1.8.x" : (session.versionName() == null ? "protocol " + session.protocol()
+                + (session.nativeClient() ? "1.8.x" : session.fullChecks() ? "1.7 via ViaRewind, all checks"
+                : (session.versionName() == null ? "protocol " + session.protocol()
                 : session.versionName()) + ", via-translated, only Reach/Hitbox") + ")");
         ClientChecks client = session.check(ClientChecks.class);
         if (client != null) {

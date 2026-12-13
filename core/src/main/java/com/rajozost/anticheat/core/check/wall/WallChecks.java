@@ -293,7 +293,7 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
     /** As {@link #eyeBox(SelfState)}, with the last reported position taken as exact if {@code exact}. */
     static double[] eyeBox(SelfState self, boolean exact) {
         double slack = (exact ? 0.0D : SelfState.OMITTED_POSITION_RADIUS) + EYE_SLACK;
-        boolean sneakUncertain = self.sneakChangedWithin(1);
+        boolean sneakUncertain = self.eyeHeightUncertain();
         double lowEye = sneakUncertain || self.sneaking() ? SelfState.EYE_HEIGHT_SNEAKING : SelfState.EYE_HEIGHT;
         double highEye = sneakUncertain || !self.sneaking() ? SelfState.EYE_HEIGHT : SelfState.EYE_HEIGHT_SNEAKING;
         return new double[]{self.x() - slack, self.y() + lowEye - slack, self.z() - slack,
@@ -303,7 +303,7 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
     /** As {@link #eyeBox(SelfState, boolean)}, written into {@code out} (no allocation). */
     static double[] eyeBox(SelfState self, boolean exact, double[] out) {
         double slack = (exact ? 0.0D : SelfState.OMITTED_POSITION_RADIUS) + EYE_SLACK;
-        boolean sneakUncertain = self.sneakChangedWithin(1);
+        boolean sneakUncertain = self.eyeHeightUncertain();
         double lowEye = sneakUncertain || self.sneaking() ? SelfState.EYE_HEIGHT_SNEAKING : SelfState.EYE_HEIGHT;
         double highEye = sneakUncertain || !self.sneaking() ? SelfState.EYE_HEIGHT : SelfState.EYE_HEIGHT_SNEAKING;
         out[0] = self.x() - slack;

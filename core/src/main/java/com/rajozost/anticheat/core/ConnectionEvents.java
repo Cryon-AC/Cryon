@@ -95,6 +95,13 @@ public interface ConnectionEvents {
     /** {@code S0C SpawnPlayer}. */
     void serverSpawnPlayer(long nanos, int entityId, int fixedX, int fixedY, int fixedZ);
 
+    /**
+     * The protocol the client joined with, when it is not 1.8's 47 (ViaRewind: 4 or 5 for 1.7). Before every other
+     * record of a session or trace; a trace without it is a 1.8 client (recorded from 2026-12-13).
+     */
+    default void clientVersion(long nanos, int protocol) {
+    }
+
     /** {@code S0F SpawnMob}: {@code type} is the 1.8 {@code EntityList} id (recorded from 2026-12-11). */
     default void serverSpawnMob(long nanos, int entityId, int type, int fixedX, int fixedY, int fixedZ) {
     }

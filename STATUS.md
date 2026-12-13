@@ -187,9 +187,11 @@ legit traces in the corpus. *Needs traces* = only unit tests/simulator, or the c
 | Margins | (this PR) | PR | Info | Not a check: `/ac margins` shows for ReachA, HitboxA, PredictionA, FlyA, KnockbackDelayA, AutoClickerA, PingSpoofC/D and KillAuraH the highest value from a player who never failed the check, against the limit (green/yellow/red). Stored in `margins.properties` across restarts. See `docs/checks/margins.md`. |
 | TickBaseA | (this PR) | PR | Needs traces | Ticks paused while frames provably ran (two transaction answers after the last tick, the last one to a transaction written 100+ ms after the first arrived), then ≥80 % of the ticks at once and a hit in or right after the burst (TickBase). TimerA/B do not see it (the burst only uses time the transactions have proven). 0 failures on 256 traces; legit has pauses with proof up to 191 ms, but never with hits. No TickBase traces. Alerts, ban-vl 0. |
 
-**Via clients (1.7 via ViaRewind, 1.9+ via ViaVersion):** only get ReachA/B and HitboxA/B (behind `SteadyTickGate`).
-All other checks are skipped for them. Foxtrotplayer trace (1.9+, 2026-10-26): ReachA 213 flags. Needs legit
-1.7 and 1.9+ traces.
+**1.7 clients (ViaRewind, protocol 4/5):** from 2026-12-13 every check, with the 1.7.10 movement and packet rules
+(`docs/CLIENT-1.7.md`). 11 synthetic 1.7 patterns in the simulator (0 false flags in scope). Needs legit 1.7.10 traces.
+
+**1.9+ clients (ViaVersion):** only get ReachA/B and HitboxA/B (behind `SteadyTickGate`). All other checks are skipped
+for them. Foxtrotplayer trace (1.9+, 2026-10-26): ReachA 213 flags. Needs legit 1.9+ traces.
 
 Not checks, but in `main`:
 

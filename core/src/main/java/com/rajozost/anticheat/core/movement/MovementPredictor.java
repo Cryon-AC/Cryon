@@ -1608,6 +1608,11 @@ public final class MovementPredictor {
         private int firstZ;
 
         @Override
+        public boolean legacy() {
+            return world.legacy();
+        }
+
+        @Override
         public int state(int x, int y, int z) {
             int s = world.state(x, y, z);
             if (s == UNKNOWN || (s & OR_AIR) == 0) {

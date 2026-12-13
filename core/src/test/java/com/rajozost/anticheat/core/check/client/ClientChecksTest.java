@@ -310,12 +310,23 @@ class ClientChecksTest {
 
     @Test
     void viaClientIsReportedOnce() {
-        join(5, "1.7.10");
+        join(340, "1.12.2");
         for (int i = 0; i < 300; i++) {
             checks.onClientTick(ctx, 0L);
         }
         assertEquals(1, count(CheckType.CLIENT_E));
         // Via clients are not judged for a missing brand.
+        assertEquals(0, count(CheckType.CLIENT_D));
+    }
+
+    @Test
+    void legacyClientIsNotClientE() {
+        // 1.7 through ViaRewind gets every check (1.7.10 movement and packets): nothing left behind to report.
+        join(5, "1.7.10");
+        for (int i = 0; i < 300; i++) {
+            checks.onClientTick(ctx, 0L);
+        }
+        assertEquals(0, count(CheckType.CLIENT_E));
         assertEquals(0, count(CheckType.CLIENT_D));
     }
 

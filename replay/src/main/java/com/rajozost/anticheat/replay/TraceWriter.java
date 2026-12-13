@@ -289,6 +289,16 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
     }
 
     @Override
+    public void clientVersion(long nanos, int protocol) {
+        try {
+            head(TraceFormat.CLIENT_VERSION, nanos);
+            out.writeShort(protocol);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
     public void serverSpawnMob(long nanos, int entityId, int type, int fixedX, int fixedY, int fixedZ) {
         try {
             head(TraceFormat.SERVER_SPAWN_MOB, nanos);

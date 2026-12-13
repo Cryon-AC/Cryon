@@ -199,6 +199,9 @@ public final class TraceReader {
             case TraceFormat.JOIN_PING:
                 sink.joinPing(nanos, in.readLong());
                 break;
+            case TraceFormat.CLIENT_VERSION:
+                sink.clientVersion(nanos, in.readShort());
+                break;
             case TraceFormat.SERVER_SPAWN_MOB:
                 sink.serverSpawnMob(nanos, in.readInt(), in.readShort(), in.readInt(), in.readInt(), in.readInt());
                 break;

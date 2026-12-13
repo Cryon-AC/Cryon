@@ -146,6 +146,9 @@ final class TraceCommand {
                 // current server positions as synthetic spawns so the replay knows every target.
                 long now = System.nanoTime();
                 PlayerContext ctx = session.context();
+                if (ctx.protocol() != 47) {
+                    writer.clientVersion(now, ctx.protocol());
+                }
                 if (ctx.self().hasPosition() && ctx.self().hasLook()) {
                     writer.traceSelfState(now, ctx.self().x(), ctx.self().y(), ctx.self().z(), ctx.self().yaw(),
                             ctx.self().pitch(), ctx.self().onGround());

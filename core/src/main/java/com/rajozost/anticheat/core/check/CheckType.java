@@ -265,7 +265,7 @@ public enum CheckType {
     SPRINT_A("Sprint", "A", "sprinted without the forward key or while hungry (OmniSprint)"),
     SPRINT_B("Sprint", "B", "kept sprinting after hitting a wall or started sprinting while blind"),
     /** Joined with another protocol than 1.8's through ViaVersion/ViaRewind; only Reach/Hitbox judge it. */
-    CLIENT_E("Client", "E", "joined with another version than 1.8 (only Reach/Hitbox judge it)"),
+    CLIENT_E("Client", "E", "joined with a version only Reach/Hitbox judge (1.9+)"),
     /** The Forge version in the mod list belongs to another Minecraft version than the protocol (ViaMCP spoof). */
     CLIENT_F("Client", "F", "Forge version does not fit the joined version (version switcher)"),
     /** The settings packet (C15) is not one 1.8.9 writes (locale, view distance, skin bits) or never came. */

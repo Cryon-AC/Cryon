@@ -28,9 +28,9 @@ import java.util.function.Supplier;
  *   <li>ClientD: the brand does not fit the client: {@code vanilla} with Forge's channels registered, {@code fml,forge}
  *       without them, vanilla in another spelling, two brands, unprintable text, a malformed mod list, or no brand at
  *       all from a 1.8 client (vanilla, Forge, OptiFine always send one).</li>
- *   <li>ClientE: the client joined with another protocol than 1.8's (47), through ViaVersion/ViaRewind. Only
- *       ReachA/B and HitboxA/B judge such a client, so staff see every one; {@code client-version.kick} keeps them
- *       out instead.</li>
+ *   <li>ClientE: the client joined with a protocol only ReachA/B and HitboxA/B judge: 1.9+ through ViaVersion (1.8
+ *       and, from 2026-12-13, 1.7 through ViaRewind get every check), so staff see every one;
+ *       {@code client-version.kick} keeps them out instead.</li>
  *   <li>ClientF: the Forge in the mod list belongs to another Minecraft version than the protocol the client joined
  *       with: a 1.8.9 Forge client that a built-in version switcher (ViaMCP) sends in as 1.7 or 1.9+ to escape the
  *       1.8 checks, or a mod list copied from another version.</li>
@@ -390,9 +390,9 @@ public final class ClientChecks implements PlayerContext.TickListener {
         }
         if (!versionReported) {
             versionReported = true;
-            if (protocol >= 0 && protocol != PROTOCOL_1_8) {
+            if (protocol >= 0 && protocol != PROTOCOL_1_8 && protocolFamily(protocol) != FAMILY_1_7) {
                 report(player, versionCheck, "joined as " + versionName + " (protocol " + protocol
-                        + ") through ViaVersion/ViaRewind: only ReachA/B and HitboxA/B judge this client");
+                        + ") through ViaVersion: only ReachA/B and HitboxA/B judge this client");
             }
         }
         ticks++;

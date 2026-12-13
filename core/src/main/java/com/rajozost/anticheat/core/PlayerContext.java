@@ -168,6 +168,7 @@ public final class PlayerContext implements ConnectionEvents {
      */
     private int orderKind = -1;
     /** Action packets ({@code ORDER_*}) since the previous tick-ending flying packet. */
+    private volatile int protocol = 47;
     private int actionsThisTick;
     private long orderAcked;
     private long orderAnswers;
@@ -905,6 +906,25 @@ public final class PlayerContext implements ConnectionEvents {
         }
         mobs.forget(entityId);
         entities.onSpawn(entityId, fixedX, fixedY, fixedZ, latency.sentSequence());
+    }
+
+    @Override
+    public void clientVersion(long nanos, int protocol) {
+        this.protocol = protocol;
+        self.setLegacyEye(legacyClient());
+    }
+
+    /** The protocol the client joined with (47 = 1.8.x, 4/5 = 1.7 through ViaRewind). */
+    public int protocol() {
+        return protocol;
+    }
+
+    /**
+     * A 1.7 client (protocol 4 or 5, translated by ViaRewind): 1.7.10 movement (step 0.5, 1.7 block shapes), no
+     * {@code INTERACT_AT}, and digging and swinging while an item is in use.
+     */
+    public boolean legacyClient() {
+        return protocol == 4 || protocol == 5;
     }
 
     @Override

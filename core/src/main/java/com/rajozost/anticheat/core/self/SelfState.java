@@ -40,6 +40,7 @@ public final class SelfState {
 
     private boolean sneaking;
     private long sneakChangedTick = Long.MIN_VALUE;
+    private volatile boolean legacyEye;
     private boolean sprinting;
     /** True once a sprint action since the last reset showed the client's sprint state. */
     private boolean sprintKnown;
@@ -205,6 +206,20 @@ public final class SelfState {
 
     public boolean sneaking() {
         return sneaking;
+    }
+
+    /**
+     * True if the eye may be anywhere between the sneaking and the standing height: the sneak state changed this tick
+     * (1.8), or in the last 12 ticks for a 1.7 client, whose {@code ySize} (0.2 while sneaking, times 0.4 per move)
+     * lowers the eye and decays over the ticks after the key is released.
+     */
+    public boolean eyeHeightUncertain() {
+        return sneakChangedWithin(legacyEye ? 12 : 1);
+    }
+
+    /** 1.7 client: see {@link #eyeHeightUncertain}. */
+    public void setLegacyEye(boolean legacyEye) {
+        this.legacyEye = legacyEye;
     }
 
     /** True if the sneak state changed in the last {@code ticks} ticks, so both eye heights are plausible. */

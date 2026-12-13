@@ -207,8 +207,8 @@ public final class BlockShapes {
                 a.box(0, 0, 0, 1, (layers - 1) * (double) 0.125F, 1);
                 return;
             }
-            case 171:
-                a.box(0, 0, 0, 1, (double) 0.0625F, 1);
+            case 171: // 1.7.10's BlockCarpet box is 0 high
+                a.box(0, 0, 0, 1, w.legacy() ? 0.0D : (double) 0.0625F, 1);
                 return;
             case 81: // BlockCactus.getCollisionBoundingBox, float arithmetic on the position
                 a.abs((double) ((float) x + 0.0625F), y, (double) ((float) z + 0.0625F),
@@ -221,7 +221,8 @@ public final class BlockShapes {
             case 92: { // BlockCake.getCollisionBoundingBox, float arithmetic on the position
                 float f1 = (float) (1 + (meta & 7) * 2) / 16.0F;
                 a.abs((double) ((float) x + f1), y, (double) ((float) z + 0.0625F), (double) ((float) (x + 1) - 0.0625F),
-                        (double) ((float) y + 0.5F), (double) ((float) (z + 1) - 0.0625F));
+                        (double) (w.legacy() ? (float) y + 0.5F - 0.0625F : (float) y + 0.5F),
+                        (double) ((float) (z + 1) - 0.0625F));
                 return;
             }
             case 111:

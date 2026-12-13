@@ -174,7 +174,7 @@ final class AttackQueue {
                 r.status = AttackResult.Status.CAMERA;
             } else {
                 geometry.evaluate(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(),
-                        self.sneaking(), self.sneakChangedWithin(1),
+                        self.sneaking(), self.eyeHeightUncertain(),
                         self.yaw(), self.pitch(), curYaw, curPitch, self.tickYaw(), self.tickPitch(), target, reachLimit, r);
                 r.targetId = pendingTargets[i];
                 r.serial = pendingSerials[i];
@@ -197,7 +197,7 @@ final class AttackQueue {
             if (fresh > 0 && r.status == AttackResult.Status.OK) {
                 int offset = i * MAX_FRESH_POINTS * 4;
                 r.freshRayDistance = geometry.rayDistanceToPoints(self.x(), self.y(), self.z(), self.positionExact(),
-                        self.sneaking(), self.sneakChangedWithin(1),
+                        self.sneaking(), self.eyeHeightUncertain(),
                         self.yaw(), self.pitch(), curYaw, curPitch, self.tickYaw(), self.tickPitch(),
                         pendingFresh, offset, fresh);
                 r.freshPointDistance = geometry.pointDistanceToPoints(self.x(), self.y(), self.z(),

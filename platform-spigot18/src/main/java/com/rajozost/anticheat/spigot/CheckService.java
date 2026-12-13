@@ -611,7 +611,7 @@ public final class CheckService implements ViolationSink {
             // chose to stop updating.
             return true;
         }
-        if (session.check(CombatChecks.class) == null || !session.nativeClient()) {
+        if (session.check(CombatChecks.class) == null || !session.fullChecks()) {
             // At arrival a Via client's targets may be modelled ticks behind (skipped idle ticks); only flag those.
             return false;
         }
@@ -1071,8 +1071,8 @@ public final class CheckService implements ViolationSink {
         // Brand, Forge mod list and plugin channels: every client; a missing brand is judged for 1.8 clients only.
         session.register(new ClientChecks(this::config, this::clientRules, sink, session.protocol(),
                 session.versionName()));
-        if (!session.nativeClient()) {
-            // Via-translated clients (1.7, 1.9+) get only Reach/Hitbox: the 1.8 hitbox and reach are at least as wide
+        if (!session.fullChecks()) {
+            // 1.9+ clients (ViaVersion) get only Reach/Hitbox: the 1.8 hitbox and reach are at least as wide
             // as theirs, and the gate drops attacks after a tick without flying (1.9+ skip idle ticks). The rest of
             // the model (swing order, tick cadence, clicks, HitboxC's aim interpretations) is 1.8-specific.
             // Other versions give mobs other boxes (1.9+ villagers are taller): their hits on mobs are not judged.

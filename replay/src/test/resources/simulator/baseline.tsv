@@ -234,3 +234,14 @@ sim-legit-blockhit-300ms	legit	-
 sim-legit-blockhit-mob-spider-150ms	legit	-
 sim-autoblock-range-6	cheat	ReachC=158
 sim-bypass-autoblock-range-3.3	cheat	ReachC=71
+sim17-legit-combat-40ms	legit	-
+sim17-legit-combat-150ms-jitter	legit	-
+sim17-reach-3.4	cheat	ReachA=168 ReachB=143
+sim17-legit-net-clean	legit	-
+sim17-legit-net-80ms	legit	-
+sim17-backtrack-150	cheat	BacktrackD=2 BacktrackE=151 LagScoreA=6
+sim17-timer-1.1	cheat	TimerA=236
+sim17-legit-wide-strafe-edge	legit	-
+sim17-legit-blockhit-40ms	legit	-
+sim17-legit-blockhit-300ms	legit	-
+sim17-autoblock-range-6	cheat	ReachC=132
