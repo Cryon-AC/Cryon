@@ -9,6 +9,7 @@ import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
 import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
+import com.rajozost.anticheat.core.perf.ParallelDrain;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
 import com.rajozost.anticheat.core.check.speed.SpeedChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
@@ -65,6 +66,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
+import java.util.logging.Level;
 
 /**
  * The main-thread half of WallA and InteractA (and the server facts WallB needs, see {@link PlayerObstacles}; and of VelocityA/B, see {@link #drainVelocity}): every tick it judges the attacks each session's {@link WallChecks} captured, with
@@ -82,8 +84,17 @@ final class WallService implements Listener {
     private final RecentChanges recent = new RecentChanges();
     private final PistonCells pistonCells = new PistonCells();
     private final BukkitBlockView view = new BukkitBlockView(recent);
-    private final BukkitMotionView motionView = new BukkitMotionView(recent);
-    private final BukkitPredictionWorld predictionWorld = new BukkitPredictionWorld(recent, pistonCells);
+    /** When each player was last outside the world border (shared by every lane's {@link BukkitPredictionWorld}). */
+    private final Map<UUID, Long> outsideBorder = new ConcurrentHashMap<>();
+    /** Per lane of {@link #pool}: the views one thread's drains use; lane 0 is the main thread's (and {@link #view}). */
+    private final Lane[] lanes;
+    private final ParallelDrain pool;
+    // One tick's sessions and their online players (null if offline), for the parallel drains; cleared after.
+    private Session[] tickSessions = new Session[64];
+    private Player[] tickPlayers = new Player[64];
+    private long tickNow;
+    private ConcurrentHashMap<Class<?>, LongAdder[]> tickPerf;
+    private final ParallelDrain.Job drainJob = this::drainItem;
     private final WorldStates worldStates = new WorldStates();
     private final BooleanSupplier validateHits;
     private BukkitTask task;
@@ -99,11 +110,39 @@ final class WallService implements Listener {
      */
     private static final long BED_GRACE_NANOS = 2_000_000_000L;
 
-    WallService(JavaPlugin plugin, SessionRegistry sessions, PlayerObstacles obstacles, BooleanSupplier validateHits) {
+    WallService(JavaPlugin plugin, SessionRegistry sessions, PlayerObstacles obstacles, BooleanSupplier validateHits,
+                int drainThreads) {
         this.plugin = plugin;
         this.sessions = sessions;
         this.obstacles = obstacles;
         this.validateHits = validateHits;
+        this.pool = new ParallelDrain(drainThreads, "AntiCheat189-drain",
+                t -> plugin.getLogger().log(Level.SEVERE, "Drain failed", t));
+        this.lanes = new Lane[pool.lanes()];
+        lanes[0] = new Lane(view, new BukkitMotionView(recent),
+                new BukkitPredictionWorld(recent, pistonCells, outsideBorder));
+        for (int i = 1; i < lanes.length; i++) {
+            lanes[i] = new Lane(new BukkitBlockView(recent), new BukkitMotionView(recent),
+                    new BukkitPredictionWorld(recent, pistonCells, outsideBorder));
+        }
+    }
+
+    /** Lanes besides the main thread that drain in parallel (0: all on the main thread). */
+    int drainThreads() {
+        return lanes.length - 1;
+    }
+
+    /** One thread's views for the drains (each reads the world only while the main thread waits for the run). */
+    private static final class Lane {
+        final BukkitBlockView view;
+        final BukkitMotionView motionView;
+        final BukkitPredictionWorld predictionWorld;
+
+        Lane(BukkitBlockView view, BukkitMotionView motionView, BukkitPredictionWorld predictionWorld) {
+            this.view = view;
+            this.motionView = motionView;
+            this.predictionWorld = predictionWorld;
+        }
     }
 
     /**
@@ -149,6 +188,7 @@ final class WallService implements Listener {
     }
 
     void stop() {
+        pool.stop();
         if (task != null) {
             task.cancel();
         }
@@ -163,7 +203,7 @@ final class WallService implements Listener {
         } finally {
             Perf.record(Perf.Section.MAIN, System.nanoTime() - t0);
             if (a0 >= 0L) {
-                Perf.recordAlloc(Perf.Section.MAIN, Perf.threadAllocatedBytes() - a0);
+                Perf.recordAlloc(Perf.Section.MAIN, Perf.threadAllocatedBytes() - a0 + pool.takeWorkerAlloc());
             }
         }
     }
@@ -174,6 +214,7 @@ final class WallService implements Listener {
         recent.prune(now);
         pistonCells.prune(now);
         obstacles.scan(plugin.getServer().getOnlinePlayers(), now);
+        int n = 0;
         for (Session session : sessions.all()) {
             UUID who = session.user().getUUID();
             Player online = who == null ? null : plugin.getServer().getPlayer(who);
@@ -194,84 +235,112 @@ final class WallService implements Listener {
             if (session.check(EntityWallChecks.class) != null && online != null) {
                 obstacles.scanAround(session, online, now);
             }
-            VelocityChecks velocity = session.check(VelocityChecks.class);
-            KeepSprintChecks keepSprint = session.check(KeepSprintChecks.class);
-            NoSlowChecks noSlow = session.check(NoSlowChecks.class);
-            SpeedChecks speed = session.check(SpeedChecks.class);
-            FlyChecks fly = session.check(FlyChecks.class);
-            if ((velocity != null && velocity.hasQueued()) || (keepSprint != null && keepSprint.hasQueued())
-                    || (noSlow != null && noSlow.hasQueued()) || (speed != null && speed.hasQueued())
-                    || (fly != null && fly.hasQueued())) {
-                long p0 = perf == null ? 0L : System.nanoTime();
-                drainMotion(session, online, velocity, keepSprint, noSlow, speed, fly, now);
-                if (perf != null) {
-                    Perf.detail(perf, VelocityChecks.class, System.nanoTime() - p0);
-                }
-            }
-            PhaseChecks phase = session.check(PhaseChecks.class);
-            if (phase != null && online != null && online.isSleeping()) {
+            if (online != null && online.isSleeping() && session.check(PhaseChecks.class) != null) {
                 session.markBed(now);
             }
-            if (phase != null && phase.hasQueued()) {
-                long bed = session.bedNanos();
-                boolean frozen = online == null || (bed != Long.MIN_VALUE && now - bed < BED_GRACE_NANOS);
-                if (!frozen) {
-                    view.use(online.getWorld(), session.blockSync(), now);
-                }
-                long p0 = perf == null ? 0L : System.nanoTime();
-                phase.drain(view, frozen);
-                if (perf != null) {
-                    Perf.detail(perf, PhaseChecks.class, System.nanoTime() - p0);
-                }
+            if (n == tickSessions.length) {
+                tickSessions = java.util.Arrays.copyOf(tickSessions, n * 2);
+                tickPlayers = java.util.Arrays.copyOf(tickPlayers, n * 2);
             }
-            PredictionChecks prediction = session.check(PredictionChecks.class);
-            if (prediction != null && online != null && prediction.hasQueued()) {
-                predictionWorld.use(online, session.blockSync(), now, session.flightNanos());
-                long p0 = perf == null ? 0L : System.nanoTime();
-                prediction.drain(predictionWorld);
-                if (perf != null) {
-                    Perf.detail(perf, PredictionChecks.class, System.nanoTime() - p0);
-                }
-            }
-            if (speed != null && online != null) {
-                // After the drain: this tick's movement failures are known before the safe position may move on.
+            tickSessions[n] = session;
+            tickPlayers[n] = online;
+            n++;
+        }
+        // The drains read the world and their own session only: in parallel while this thread waits (and helps).
+        tickNow = now;
+        tickPerf = perf;
+        pool.run(drainJob, n);
+        for (int i = 0; i < n; i++) {
+            Session session = tickSessions[i];
+            Player online = tickPlayers[i];
+            if (online != null && session.check(SpeedChecks.class) != null) {
+                // After the drains: this tick's movement failures are known before the safe position may move on.
                 guard(session, online, now);
             }
-            WallChecks checks = session.check(WallChecks.class);
-            InteractChecks interact = session.check(InteractChecks.class);
-            boolean walls = checks != null && checks.hasQueued();
-            boolean uses = interact != null && interact.hasQueued();
-            if (!walls && !uses) {
-                continue;
-            }
-            if (online == null) {
-                if (walls) {
-                    checks.clear();
-                }
-                if (uses) {
-                    interact.clear();
-                }
-                continue;
-            }
-            // One mark for both: it tells when every block packet written so far has been recorded.
-            long mark = session.queueMark();
-            long markDone = session.markDone();
-            view.use(online.getWorld(), session.blockSync(), now);
+            tickSessions[i] = null;
+            tickPlayers[i] = null;
+        }
+    }
+
+    private void drainItem(int lane, int i) {
+        drainSession(lanes[lane], tickSessions[i], tickPlayers[i]);
+    }
+
+    /** One session's drains of this tick ({@link #pool}, any lane): no Bukkit writes, no state shared between sessions. */
+    private void drainSession(Lane lane, Session session, Player online) {
+        long now = tickNow;
+        ConcurrentHashMap<Class<?>, LongAdder[]> perf = tickPerf;
+        VelocityChecks velocity = session.check(VelocityChecks.class);
+        KeepSprintChecks keepSprint = session.check(KeepSprintChecks.class);
+        NoSlowChecks noSlow = session.check(NoSlowChecks.class);
+        SpeedChecks speed = session.check(SpeedChecks.class);
+        FlyChecks fly = session.check(FlyChecks.class);
+        if ((velocity != null && velocity.hasQueued()) || (keepSprint != null && keepSprint.hasQueued())
+                || (noSlow != null && noSlow.hasQueued()) || (speed != null && speed.hasQueued())
+                || (fly != null && fly.hasQueued())) {
             long p0 = perf == null ? 0L : System.nanoTime();
+            drainMotion(lane.motionView, session, online, velocity, keepSprint, noSlow, speed, fly, now);
+            if (perf != null) {
+                Perf.detail(perf, VelocityChecks.class, System.nanoTime() - p0);
+            }
+        }
+        PhaseChecks phase = session.check(PhaseChecks.class);
+        if (phase != null && phase.hasQueued()) {
+            long bed = session.bedNanos();
+            boolean frozen = online == null || (bed != Long.MIN_VALUE && now - bed < BED_GRACE_NANOS);
+            if (!frozen) {
+                lane.view.use(online.getWorld(), session.blockSync(), now);
+            }
+            long p0 = perf == null ? 0L : System.nanoTime();
+            phase.drain(lane.view, frozen);
+            if (perf != null) {
+                Perf.detail(perf, PhaseChecks.class, System.nanoTime() - p0);
+            }
+        }
+        PredictionChecks prediction = session.check(PredictionChecks.class);
+        if (prediction != null && online != null && prediction.hasQueued()) {
+            lane.predictionWorld.use(online, session.blockSync(), now, session.flightNanos());
+            long p0 = perf == null ? 0L : System.nanoTime();
+            prediction.drain(lane.predictionWorld);
+            if (perf != null) {
+                Perf.detail(perf, PredictionChecks.class, System.nanoTime() - p0);
+            }
+        }
+        WallChecks checks = session.check(WallChecks.class);
+        InteractChecks interact = session.check(InteractChecks.class);
+        boolean walls = checks != null && checks.hasQueued();
+        boolean uses = interact != null && interact.hasQueued();
+        if (!walls && !uses) {
+            return;
+        }
+        if (online == null) {
             if (walls) {
-                checks.drain(view, now, session.serverTeleportNanos(), mark, markDone);
+                checks.clear();
             }
             if (uses) {
-                interact.drain(view, now, session.serverTeleportNanos(), mark, markDone);
+                interact.clear();
             }
-            if (perf != null) {
-                Perf.detail(perf, WallChecks.class, System.nanoTime() - p0);
-            }
+            return;
+        }
+        // One mark for both: it tells when every block packet written so far has been recorded.
+        long mark = session.queueMark();
+        long markDone = session.markDone();
+        lane.view.use(online.getWorld(), session.blockSync(), now);
+        long p0 = perf == null ? 0L : System.nanoTime();
+        if (walls) {
+            checks.drain(lane.view, now, session.serverTeleportNanos(), mark, markDone);
+        }
+        if (uses) {
+            interact.drain(lane.view, now, session.serverTeleportNanos(), mark, markDone);
+        }
+        if (perf != null) {
+            Perf.detail(perf, WallChecks.class, System.nanoTime() - p0);
         }
     }
 
     /** {@code player}: the session's online player this tick, or null. */
-    private void drainMotion(Session session, Player player, VelocityChecks velocity, KeepSprintChecks keepSprint,
+    private void drainMotion(BukkitMotionView motionView, Session session, Player player, VelocityChecks velocity,
+                             KeepSprintChecks keepSprint,
                              NoSlowChecks noSlow, SpeedChecks speed, FlyChecks fly, long now) {
         if (player == null) {
             return;

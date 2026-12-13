@@ -16,7 +16,7 @@ import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 
 /**
- * The server's blocks for PredictionA, main thread only: {@code id << 4 | data}, or {@link #UNKNOWN} where the chunk is
+ * The server's blocks for PredictionA, read while the main thread waits for the drains (one instance per drain lane): {@code id << 4 | data}, or {@link #UNKNOWN} where the chunk is
  * not loaded or the client may not hold the server's state ({@link BlockSync}, a recent block event). A predicted
  * tick reads a few hundred cells, mostly the same ones for every input tried: each cell is looked up once per client
  * tick in a window around the player ({@link #WINDOW}), without allocating, and only blocks whose shape depends on
@@ -53,8 +53,11 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
     private final BorderCells border = new BorderCells();
     /** Blocks outside the world border are stone to this player's client ({@link BorderCells#walled}). */
     private boolean walled;
-    /** When each player was last outside the world border: its client may count it outside for a while after. */
-    private final java.util.Map<java.util.UUID, Long> outsideBorder = new java.util.HashMap<>();
+    /**
+     * When each player was last outside the world border: its client may count it outside for a while after. Shared
+     * by every drain lane (a player may be drained on any of them).
+     */
+    private final java.util.Map<java.util.UUID, Long> outsideBorder;
     private static final long OUTSIDE_NANOS = 10_000_000_000L;
     /** Depth Strider of the armor, read once per drain ({@code -1} unread). */
     private int strider = -1;
@@ -76,9 +79,11 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
 
     private final PistonCells pistons;
 
-    BukkitPredictionWorld(WallService.RecentChanges recent, PistonCells pistons) {
+    BukkitPredictionWorld(WallService.RecentChanges recent, PistonCells pistons,
+                          java.util.Map<java.util.UUID, Long> outsideBorder) {
         this.recent = recent;
         this.pistons = pistons;
+        this.outsideBorder = outsideBorder;
     }
 
     void use(Player player, BlockSync sync, long now, long flightNanos) {

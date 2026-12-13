@@ -71,9 +71,11 @@ public final class AntiCheatPlugin extends JavaPlugin {
                 }
             }
         }, 1L, 1L);
-        // WallA needs blocks, which only the main thread may read.
-        walls = new WallService(this, sessions, checks.obstacles(), checks::validateHits);
+        // WallA, PredictionA and the motion checks read blocks: drained once per tick while the main thread waits.
+        walls = new WallService(this, sessions, checks.obstacles(), checks::validateHits, drainThreads());
         walls.start();
+        getLogger().info("Main-thread drains: " + (walls.drainThreads() == 0 ? "main thread only"
+                : "main thread + " + walls.drainThreads() + " worker threads"));
         velocityProbe = new VelocityProbe(this, sessions, checks);
         velocityProbe.start();
         tcpProbe = new TcpQueueProbe(this, sessions, checks);
@@ -119,6 +121,20 @@ public final class AntiCheatPlugin extends JavaPlugin {
                 + "Auto-ban: " + checks.autoBan() + ", cancel hits: " + checks.cancelHits() + ", setback: "
                 + checks.setback() + ", timer drop: " + checks.timerDrop() + ", velocity probe: " + checks.velocityProbe() + ", auto-replay: " + checks.replayEnabled()
                 + ". Anti-ESP: " + checks.shield() + ". Sword block fix: " + checks.swordBlockFix() + ".");
+    }
+
+    /** {@code drain-threads} in config.yml: {@code auto}, or a number of workers (0: main thread only), at most 16. */
+    private int drainThreads() {
+        String v = getConfig().getString("drain-threads", "auto").trim();
+        if ("auto".equalsIgnoreCase(v)) {
+            return com.rajozost.anticheat.core.perf.ParallelDrain.autoThreads(Runtime.getRuntime().availableProcessors());
+        }
+        try {
+            return Math.max(0, Math.min(16, Integer.parseInt(v)));
+        } catch (NumberFormatException e) {
+            getLogger().warning("drain-threads: '" + v + "' is not auto or a number; using auto");
+            return com.rajozost.anticheat.core.perf.ParallelDrain.autoThreads(Runtime.getRuntime().availableProcessors());
+        }
     }
 
     @Override

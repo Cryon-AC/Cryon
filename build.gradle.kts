@@ -40,6 +40,11 @@ subprojects {
 
     tasks.withType<Test>().configureEach {
         useJUnitPlatform()
+        // Load measurements (ServerLoadTest, CorpusBench) without JaCoCo: its probes are shared per class, so every
+        // thread writing them would measure cache contention instead of the checks (and the serial cost is inflated).
+        if (System.getenv("SERVER_LOAD") == "1" || System.getenv("CORPUS_BENCH") == "1") {
+            extensions.configure<JacocoTaskExtension> { isEnabled = false }
+        }
         listOf("sim.debug", "sim.seed").forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
         testLogging {
             events("failed")

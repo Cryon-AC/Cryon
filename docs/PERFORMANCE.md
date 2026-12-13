@@ -77,6 +77,33 @@ What it showed:
 - Tried and dropped (slower): swapping the branch generations by reference instead of copying, and hashing the
   next generation by merge key.
 
+## Parallel drains (`drain-threads`, 2026-12-13)
+
+The main-thread drains (PredictionA, Velocity/KeepSprint/NoSlow/Speed/Fly, Phase, WallA, InteractA) run once per
+server tick on a small pool (`ParallelDrain`): the main thread hands out the players, takes its own share and waits
+until all are done. While it waits the server does nothing else, so the world does not change and every drain reads
+exactly what it read on the main thread alone; each player is still drained by one thread at a time. What happens
+after the drains and changes the world (setbacks, safe positions: `guard`) stays on the main thread, after the run.
+Per thread a lane holds its own block/motion/prediction views; the shared state they read (recent block changes,
+piston cells) is only written by the main thread between runs. `drain-threads: auto` is half the cores, at most 3;
+`0` turns it off.
+
+`ServerLoadTest` drains through the same pool (`-Dload.drainThreads`, default auto) and reports both the CPU of the
+drains and what the main thread waits. The flags' fingerprint is per player and folded in player order, so it is the
+same with 0 and 3 threads (checked: `a251e94f7e514df4` / `26c6ceeb773d432e` both ways).
+
+The load test now runs without JaCoCo (`SERVER_LOAD=1` or `CORPUS_BENCH=1` turn it off): its probe arrays are shared
+per class, and with several threads writing them the parallel run measured cache contention (10x slower with one
+worker). The earlier numbers above included JaCoCo's serial overhead too.
+
+Measured 2026-12-13 (JDK 21, 4 cores, 300 ticks after 100 warm-up, no JaCoCo; this container is slower than the one
+above):
+
+| 200 players | Drains, CPU | Main thread waits, 0 workers | Main thread waits, 3 workers |
+|---|---|---|---|
+| 20 visible each | 12.5-14.4 ms | 13.7 ms (p99 24.8) | 4.7 ms (p99 12.8) |
+| 199 visible each | 10.4-13.1 ms | 11.5 ms (p99 20.7) | 3.9 ms (p99 9.5) |
+
 ## Corpus bench (opt-in)
 
 Measured with `CorpusBench` (opt-in test): the whole corpus is replayed through all checks, as the plugin wires them.

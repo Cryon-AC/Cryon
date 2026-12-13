@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CameraWatch;
+import com.rajozost.anticheat.core.perf.ParallelDrain;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.HitValidator;
@@ -115,6 +116,13 @@ class ServerLoadTest {
     private static final double MAX_RETAINED_KB_BASE = 400.0D;
     private static final double MAX_RETAINED_KB_PER_VISIBLE = 16.0D;
 
+    /** The plugin's drain pool ({@code drain-threads}): {@code -Dload.drainThreads}, default auto for the machine. */
+    private static final int DRAIN_THREADS = Integer.getInteger("load.drainThreads",
+            ParallelDrain.autoThreads(Runtime.getRuntime().availableProcessors()));
+    private static final ParallelDrain POOL = new ParallelDrain(DRAIN_THREADS, "load-drain", t -> {
+        throw new AssertionError(t);
+    });
+
     private static final CheckConfig CONFIG = CheckConfig.defaults();
     private static final Supplier<CheckConfig> CFG = () -> CONFIG;
 
@@ -158,6 +166,8 @@ class ServerLoadTest {
     private static final class Result {
         final long[] networkNanos;
         final long[] mainNanos;
+        /** Wall time of the drains with {@link #POOL}: what the main thread waits per server tick. */
+        final long[] wallNanos;
         long networkAlloc;
         long mainAlloc;
         long clientTicks;
@@ -171,11 +181,13 @@ class ServerLoadTest {
         Result(int ticks) {
             networkNanos = new long[ticks];
             mainNanos = new long[ticks];
+            wallNanos = new long[ticks];
         }
 
         void write(StringBuilder out, Result base, int players, int visible, int ticks, List<String> over) {
             double netMs = (sum(networkNanos) - sum(base.networkNanos)) / 1e6D / ticks;
             double mainMs = sum(mainNanos) / 1e6D / ticks;
+            double wallMs = sum(wallNanos) / 1e6D / ticks;
             double perPlayerUs = (netMs + mainMs) * 1000.0D / players;
             double allocKb = (networkAlloc - base.networkAlloc + mainAlloc) / 1024.0D / ticks;
             out.append(String.format(Locale.ROOT, "%n== %d spillere, %d synlige andre spillere hver ==%n", players,
@@ -190,6 +202,10 @@ class ServerLoadTest {
                     "main thread (drains):   %7.3f ms pr. server-tick = %5.2f %% af 50 ms-ticket"
                             + " (p50 %.3f, p99 %.3f, max %.3f ms)%n", mainMs, mainMs / 50.0D * 100.0D,
                     pct(mainNanos, 0.50D), pct(mainNanos, 0.99D), pct(mainNanos, 1.0D)));
+            out.append(String.format(Locale.ROOT,
+                    "main thread venter:     %7.3f ms pr. server-tick = %5.2f %% af 50 ms-ticket med %d drain-tråde"
+                            + " (p50 %.3f, p99 %.3f, max %.3f ms)%n", wallMs, wallMs / 50.0D * 100.0D, DRAIN_THREADS,
+                    pct(wallNanos, 0.50D), pct(wallNanos, 0.99D), pct(wallNanos, 1.0D)));
             out.append(String.format(Locale.ROOT, "pr. spiller: %.2f µs CPU pr. server-tick i alt; pakker %.2f µs pr. "
                     + "spiller pr. fulgt spiller (sig selv + synlige)%n", perPlayerUs,
                     netMs * 1000.0D / players / (visible + 1)));
@@ -201,6 +217,9 @@ class ServerLoadTest {
             String tag = players + "/" + visible + ": ";
             if (mainMs > MAX_MAIN_MS_PER_TICK) {
                 over.add(tag + String.format(Locale.ROOT, "main %.2f ms > %.1f", mainMs, MAX_MAIN_MS_PER_TICK));
+            }
+            if (wallMs > MAX_MAIN_MS_PER_TICK) {
+                over.add(tag + String.format(Locale.ROOT, "main wait %.2f ms > %.1f", wallMs, MAX_MAIN_MS_PER_TICK));
             }
             double netUs = netMs * 1000.0D / players / (visible + 1);
             if (netUs > MAX_NETWORK_US_PER_TRACKED) {
@@ -241,6 +260,11 @@ class ServerLoadTest {
         InteractChecks interact;
         long mark;
         boolean spawned;
+        long flags;
+        long fingerprint;
+        long clientTicks;
+        /** CPU (wall clock on its thread) of this player's last drain. */
+        long drainNanos;
         int[] fakeX;
         int[] fakeY;
         int[] fakeZ;
@@ -277,6 +301,7 @@ class ServerLoadTest {
         com.sun.management.ThreadMXBean mx = (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
         long tid = Thread.currentThread().getId();
         Result r = new Result(ticks);
+        ParallelDrain.Job drainJob = (lane, i) -> players[i].drainNanos = drain(players[i]);
         long gcCount0 = 0;
         long gcMillis0 = 0;
         long clientTicks0 = 0;
@@ -286,8 +311,8 @@ class ServerLoadTest {
             if (tick == 0) {
                 gcCount0 = gcCount();
                 gcMillis0 = gcMillis();
-                clientTicks0 = clientTicks[0];
-                violations0 = violations[0];
+                clientTicks0 = clientTicks(players);
+                violations0 = flags(players);
                 joins0 = joins[0];
             }
             long c0 = mx.getCurrentThreadCpuTime();
@@ -298,24 +323,29 @@ class ServerLoadTest {
             long c1 = mx.getCurrentThreadCpuTime();
             long a1 = mx.getThreadAllocatedBytes(tid);
             long mainNanos = 0;
+            long wall = 0;
             if (withChecks) {
+                long w0 = System.nanoTime();
+                POOL.run(drainJob, count);
+                wall = System.nanoTime() - w0;
                 for (Player p : players) {
-                    mainNanos += drain(p);
+                    mainNanos += p.drainNanos;
                 }
             }
-            long a2 = mx.getThreadAllocatedBytes(tid);
+            long a2 = mx.getThreadAllocatedBytes(tid) + POOL.takeWorkerAlloc();
             if (tick >= 0) {
                 r.networkNanos[tick] = c1 - c0;
                 r.mainNanos[tick] = mainNanos;
+                r.wallNanos[tick] = wall;
                 r.networkAlloc += a1 - a0;
                 r.mainAlloc += a2 - a1;
             }
         }
         r.gcCount = gcCount() - gcCount0;
         r.gcMillis = gcMillis() - gcMillis0;
-        r.clientTicks = clientTicks[0] - clientTicks0;
-        r.violations = violations[0] - violations0;
-        r.fingerprint = violations[1];
+        r.clientTicks = clientTicks(players) - clientTicks0;
+        r.violations = flags(players) - violations0;
+        r.fingerprint = fingerprint(players);
         r.joins = joins[0] - joins0;
         if (withChecks) {
             // Retained: the contexts and checks alone (the trace readers and test worlds are dropped first).
@@ -398,6 +428,30 @@ class ServerLoadTest {
         }
     }
 
+    private static long clientTicks(Player[] players) {
+        long n = 0;
+        for (Player p : players) {
+            n += p.clientTicks;
+        }
+        return n;
+    }
+
+    private static long flags(Player[] players) {
+        long n = 0;
+        for (Player p : players) {
+            n += p.flags;
+        }
+        return n;
+    }
+
+    private static long fingerprint(Player[] players) {
+        long f = 0;
+        for (Player p : players) {
+            f = f * 1_000_000_007L + p.fingerprint;
+        }
+        return f;
+    }
+
     /** The main-thread half, as WallService runs it once per server tick; returns its CPU (wall clock) nanos. */
     private static long drain(Player p) {
         if (p.ctx == null) {
@@ -439,12 +493,13 @@ class ServerLoadTest {
         }
         PlayerContext ctx = new PlayerContext(p.reader.uuid(), p.reader.playerName());
         p.ctx = ctx;
-        ctx.addTickListener((pl, nanos) -> clientTicks[0]++);
+        ctx.addTickListener((pl, nanos) -> p.clientTicks++);
         LagScoreChecks[] lagScore = new LagScoreChecks[1];
         ViolationSink sink = v -> {
-            violations[0]++;
-            // Order-sensitive fingerprint of every flag: a pure performance change must leave it as it was.
-            violations[1] = violations[1] * 31L + v.check.ordinal() * 1_000_003L
+            // Per player (its drains may run on any thread): order-sensitive fingerprint of every flag of this
+            // player, folded over the players in order by fingerprint(); a pure performance change must keep it.
+            p.flags++;
+            p.fingerprint = p.fingerprint * 31L + v.check.ordinal() * 1_000_003L
                     + Double.doubleToLongBits(v.magnitude) + (v.confirmed ? 7L : 0L);
             if (lagScore[0] != null && LagScoreChecks.counts(v.check)) {
                 lagScore[0].onViolation(v);
