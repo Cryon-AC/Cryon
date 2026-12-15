@@ -114,7 +114,7 @@ legit-eat-jump-drop-alfa-02.actrace	legit	-
 blink-eat-alfa-03.actrace	cheat	BlinkE=3 BlinkF=13 LagScoreA=5
 killaura-snap-alfa-01.actrace	cheat	AimE=1 AimI=4 AutoClickerD=3 CombatScoreA=1 KillAuraF=3 KillAuraI=7
 legit-water-fall-alfa-01.actrace	legit	-
-velocity-drip-legit-alfa.actrace	cheat	AimF=2 CombatScoreA=12 VelocityE=21
+velocity-drip-legit-alfa.actrace	cheat	AimF=2 AutoClickerH=1 CombatScoreA=12 VelocityE=21
 velocity-drip-h0-alfa.actrace	cheat	AimF=1 CombatScoreA=17 VelocityB=89 VelocityF=102
 velocity-drip-h0-delay3-alfa.actrace	cheat	AimF=1 CombatScoreA=24 VelocityC=63
 velocity-vape-kite-charli.actrace	cheat	VelocityA=8 VelocityB=75 VelocityF=74
@@ -131,14 +131,14 @@ archive/autoclicker-drip-008_Bravo1-20261021-202209.actrace	cheat	AutoClickerD=1
 archive/autoclicker-drip-010_Bravo1-20261021-202432.actrace	cheat	AutoClickerD=24 AutoClickerE=10
 archive/autoclicker-drip-011_Bravo1-20261021-202526.actrace	cheat	AutoClickerB=6 AutoClickerE=14
 archive/autoclicker-human-019_Bravo1-20261021-204602.actrace	legit	-
-archive/autoclicker-slinky-ac-slinky-butterfly-14.actrace	cheat	-
+archive/autoclicker-slinky-ac-slinky-butterfly-14.actrace	cheat	AutoClickerH=1
 archive/autoclicker-slinky-ac-slinky-jitter-14-ren.actrace	cheat	AutoClickerB=4 AutoClickerE=11
-archive/autoclicker-slinky-ac-slinky-jitter-14.actrace	cheat	AutoClickerE=4
+archive/autoclicker-slinky-ac-slinky-jitter-14.actrace	cheat	AutoClickerE=4 AutoClickerH=2
 archive/autoclicker-vape-002_Bravo1-20261021-203442.actrace	cheat	AutoClickerD=35
 archive/autoclicker-vape-003_Bravo1-20261021-203544.actrace	cheat	-
-archive/autoclicker-vape-004_Bravo1-20261021-203641.actrace	cheat	-
+archive/autoclicker-vape-004_Bravo1-20261021-203641.actrace	cheat	AutoClickerH=4
 archive/autoclicker-vape-005_Bravo1-20261021-203739.actrace	cheat	AutoClickerB=6 AutoClickerE=27
-archive/autoclicker-vape-006_Bravo1-20261021-203827.actrace	cheat	-
+archive/autoclicker-vape-006_Bravo1-20261021-203827.actrace	cheat	AutoClickerH=2
 archive/autoclicker-vape-007_Bravo1-20261021-203945.actrace	cheat	-
 archive/autoclicker-vape-blockhit-wtapa-0023_alfa-20261129-105422-FakeLagA_SpeedB_PredictionA.actrace	pending	-
 archive/autoclicker-vape-blockhit-wtapa-0024_alfa-20261129-110002-WTapA.actrace	pending	-
@@ -217,6 +217,9 @@ sim-bypass-tickbase-past	cheat	TickBaseA=51
 sim-bypass-tickbase-future	cheat	TimerA=162
 sim-bypass-timerrange	cheat	TimerB=14
 sim-bypass-autoclicker-lognormal	cheat	-
+sim-autoclicker-fixed-10cps	cheat	AutoClickerG=8
+sim-autoclicker-fixed-7cps	cheat	AutoClickerG=2
+sim-autoclicker-bounded-60-150ms	cheat	AutoClickerH=2
 sim-legit-wide-strafe	legit	-
 sim-legit-wide-strafe-edge	legit	-
 sim-legit-wide-strafe-80ms	legit	-

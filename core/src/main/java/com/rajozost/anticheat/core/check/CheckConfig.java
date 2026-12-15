@@ -91,6 +91,18 @@ public final class CheckConfig {
     public static final CheckSettings AUTOCLICKER_F_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 0.12D);
 
     /**
+     * AutoClickerG judges every 10 click intervals (decay per judgement). Margin is the highest variance (ticks²) of the
+     * last 100 intervals above the whole-tick minimum that still counts as steady (legit corpus at least 0.34).
+     */
+    public static final CheckSettings AUTOCLICKER_G_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 0.15D);
+
+    /**
+     * AutoClickerH judges every block of 50 click intervals (decay per block). Margin is the number of blocks in a row
+     * with the same bounds that fails (legit corpus at most 4).
+     */
+    public static final CheckSettings AUTOCLICKER_H_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 5.0D);
+
+    /**
      * PhaseA and PhaseB: the client's own movement can never enter a full cube it was not in, so a failure adds
      * {@code PhaseChecks.FAIL_WEIGHT} (2.5) and is confirmed at once (one tick inside a wall is enough to pass it).
      * margin (PhaseA) is blocks of depth that still pass. See {@code docs/checks/phase.md}.
@@ -432,6 +444,10 @@ public final class CheckConfig {
                 return AUTOCLICKER_E_SETTINGS;
             case AUTOCLICKER_F:
                 return AUTOCLICKER_F_SETTINGS;
+            case AUTOCLICKER_G:
+                return AUTOCLICKER_G_SETTINGS;
+            case AUTOCLICKER_H:
+                return AUTOCLICKER_H_SETTINGS;
             case INVENTORY_WALK_A:
                 return INVENTORY_WALK_A_SETTINGS;
             case INVENTORY_WALK_B:

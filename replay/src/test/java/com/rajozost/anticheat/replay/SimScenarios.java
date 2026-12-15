@@ -256,6 +256,25 @@ final class SimScenarios {
         s.add(network("sim-bypass-autoclicker-lognormal", "cheat", "-",
                 "Human clicker: log-normal intervals around 11-14 CPS, max 2 per tick (not caught yet)", 52, c ->
                         c.clicker = NetworkSimulation.Clicker.LOGNORMAL));
+        s.add(network("sim-autoclicker-fixed-10cps", "cheat", "AutoClickerG",
+                "Clicker on a fixed 100 ms delay with 10 ms jitter (cheap clickers, KillAura APS 10)", 53, c -> {
+                    c.clicker = NetworkSimulation.Clicker.FIXED;
+                    c.cpsMin = 10;
+                }));
+        s.add(network("sim-autoclicker-fixed-7cps", "cheat", "AutoClickerG",
+                "Clicker on a fixed 140 ms delay with 15 ms jitter", 54, c -> {
+                    c.clicker = NetworkSimulation.Clicker.FIXED;
+                    c.cpsMin = 7;
+                    c.clickJitterMs = 15;
+                }));
+        s.add(network("sim-autoclicker-bounded-60-150ms", "cheat", "AutoClickerH",
+                "Clicker drawing each delay uniformly from 60-150 ms (Vape Extra-like bounds), fights of 60 and 35 s", 55,
+                c -> {
+                    c.clicker = NetworkSimulation.Clicker.BOUNDED;
+                    c.fights = new long[][]{{10_000, 70_000}, {80_000, 115_000}};
+                    c.cpsMin = 1000.0D / 150;
+                    c.cpsMax = 1000.0D / 60;
+                }));
         s.add(network("sim-legit-wide-strafe", "legit", "-", "target strafes 3 blocks each way (out of reach at the ends), 20 ms",
                 60, c -> c.strafeHalfWidth = 3.0D));
         s.add(network("sim-legit-wide-strafe-edge", "legit", "-", "as above, attacks up to the 3.0 edge", 65, c -> {

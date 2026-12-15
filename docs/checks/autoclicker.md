@@ -1,4 +1,4 @@
-# AutoClicker: AutoClickerA, AutoClickerB, AutoClickerC, AutoClickerD, AutoClickerE, AutoClickerF
+# AutoClicker: AutoClickerA, AutoClickerB, AutoClickerC, AutoClickerD, AutoClickerE, AutoClickerF, AutoClickerG, AutoClickerH
 
 Code: `core/.../check/autoclicker/AutoClickerChecks`; clicks are counted in `PlayerContext.clicksThisTick()`.
 
@@ -213,3 +213,65 @@ sessions on a live server. Not caught: Vape Extra settings with frequent 3-4 tic
 13+ CPS with almost no double clicks or pauses for many sessions is untested; raise `margin` if one shows up. alfa's
 "legit" traces use a light autoclicker, so on a live server AutoClickerF would flag him after enough sessions: that is the
 clicker it is meant to catch. Log and alert only (ban-vl 0).
+
+## Other anticheats' AutoClicker checks (2026-12-15)
+
+Read before AutoClickerG and H (licences checked; see `CREDITS.md`): Karhu (MIT, 19 checks), Nemesis and Medusa
+(GPL-3.0), MX (public domain). Grim has no AutoClicker check; Intave's source is PolyForm Perimeter and was not used.
+
+| Their idea | Checks | Here |
+|---|---|---|
+| CPS cap | Karhu A, Medusa A, Nemesis A | AutoClickerA/C |
+| Low standard deviation of tick delays at any rate | Karhu L/I, Nemesis B/C | **AutoClickerG** (below 10.5 CPS; above it E) |
+| Max minus min of 50 delays too stable | Karhu P | **AutoClickerH** |
+| Only two adjacent delays in 27 | Karhu G | AutoClickerE (12.5+ CPS) |
+| Few outliers / kurtosis < 0 / skewness / entropy / semivariance | Karhu B-F, H, K, M, O, U, W; Nemesis D; MX | Reduce to E's outlier count at tick resolution (measured 2026-11-22) |
+| Window statistics (std, skewness, kurtosis, entropy) that barely change between windows | Medusa B, Karhu D/E, MX | Not added: an iid clicker and an iid hand have the same window-to-window noise; only drift separates, and Vape Extra+ adds drift on purpose |
+| CPS over 50 clicks a whole number; many duplicate delays | Medusa C/D | Covered by D/E/G (constant delay) |
+| Hits per swing near a moving target | Karhu Q | Aim/KillAura domain (CombatScoreA counts hits per click) |
+
+## AutoClickerG (steady clicks at 5-10.5 CPS; 2026-12-15)
+
+E only judges 12.5+ CPS. A clicker on a fixed delay below that (100 ms ± 10 ms, a KillAura with APS 10) passed every
+check: D needs 1-tick gaps, B 1- and 2-tick pairs, E the rate. G uses E's 100-interval window (same cadence, same 3 s
+pause reset) and judges, at 5-10.5 CPS, the variance of the intervals minus `f(1-f)`, the least variance any
+whole-tick intervals with that mean can have (mean 2.3 ticks: at best 70 % 2-tick and 30 % 3-tick gaps, variance
+0.21). The excess is the clicker's real jitter at tick resolution, so one margin holds at every rate. At most
+`margin` (0.15 ticks²) for 8 judgements in a row (170 intervals) fails: weight 1, threshold 2.5, a passed judgement
+removes 0.5. O(1) per interval (sum and sum of squares of the window), no allocation.
+
+Why only up to 10.5 CPS: at 11-12.5 CPS a hand's gaps fall on 1 and 2 ticks just as a clicker's do (delta002's
+`LEGITCPS` trace: 100 gaps with no outlier at 11.9 CPS, excess 0.00).
+
+| Traces | Lowest excess at 5-10.5 CPS (one window / worst of 5 in a row) | AutoClickerG |
+|---|---|---|
+| Legit corpus and archive (delta002, Charli, alfa, Bravo1 hand) | 0.34 / 0.60 (delta002 at 8-9 CPS) | 0 |
+| Vape Extra 007, Slinky butterfly 14 (randomised) | 0.48 / 0.52-0.60 | 0 |
+| Simulated fixed delay: 10 CPS ± 10 ms, 7 CPS ± 15 ms | 0-0.1 | fail (8 / 2 flags) |
+
+Simulated hand clicks with Gaussian jitter: 10 CPS with sd 20 ms gives a median excess of 0.28, sd 10 ms 0.14.
+**Known false-positive risk:** a metronomic hand (sd under ~12 ms) clicking 5-10 CPS for 17+ s without a pause. No legit
+trace comes near; raise `margin` if one shows up. Log and alert only (ban-vl 0).
+
+## AutoClickerH (gaps between fixed bounds; 2026-12-15)
+
+Vape Extra/Extra+ and Slinky butterfly randomise each delay independently between a fixed shortest and longest delay,
+so at tick level they look like a hand in every per-window statistic (see "Investigated, not caught"). What they do
+not have is a hand's tail: their longest gap is the same in every block. Per block of 50 click intervals (within
+series, gaps up to 20 ticks, 0 for several clicks in one tick) H keeps the shortest and longest interval. A block with
+at least 2 ticks between them and the same pair as the block before extends the run; `margin` (5) blocks in a row
+(250 intervals) fail, and every further block too: weight 1, threshold 2.5, a passed block removes 0.5. A spread of
+0-1 (only 1- and 2-tick gaps) is D and E's case and resets the run. The 3 s pause resets it like E. O(1) per interval.
+
+| Traces | Most equal-bound blocks in a row | AutoClickerH |
+|---|---|---|
+| Legit corpus and archive | 4 (`legit-player-02`, 1-3 ticks at 11.6 CPS), others 0-3 | 0 |
+| Vape Extra+ 004 (1-4 ticks) / 006 (1-4) | 8 / 6 | fail (4 / 2 flags), **new** |
+| Slinky butterfly 14 (1-3) / jitter 14 (1-3) | 5 / 6 | fail (1 / 2 flags), butterfly **new** |
+| `velocity-drip-legit-alfa` (Drip, cheat) | 5 | fail (1 flag) |
+| Vape Extra 003, 007; Drip 001-011; Vape Normal | 0-4 | 0 (caught by B/D/E or not at all) |
+| Simulated uniform 60-150 ms clicker (fights of 60 and 35 s) | - | fail (2 flags) |
+
+**Known false-positive risk:** a hand at 11-13 CPS that for 250 clicks never double-clicks, never pauses 4+ ticks and
+always reaches a 3-tick gap. The closest legit trace has 4 blocks (and is alfa's, who used a light clicker). Raise
+`margin` if one shows up. Log and alert only (ban-vl 0).

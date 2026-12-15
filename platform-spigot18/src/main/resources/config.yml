@@ -720,6 +720,30 @@ checks:
     mitigate: true
     ban-vl: 0
     ban-weight: 0
+  # AutoClickerG is AutoClickerE at 5-10.5 clicks/s: every 10 intervals, the variance of the last 100 (ticks²) above
+  # the least that whole ticks allow; at most `margin` for 8 judgements in a row (170 intervals) fails. A fixed delay
+  # with a few ms of jitter is ~0-0.1; legit traces at least 0.34. New check: log and alert only (ban-vl 0).
+  AutoClickerG:  # slower clicks with a fixed delay
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.5
+    margin: 0.15
+    mitigate: true
+    ban-vl: 0
+    ban-weight: 0
+  # AutoClickerH: per block of 50 click intervals the shortest and longest gap (at least 2 ticks apart); `margin`
+  # blocks in a row with the same pair fail (a random delay between fixed bounds reaches both in every block). Catches
+  # Vape Extra+ and Slinky jitter/butterfly; legit traces at most 4 in a row. New check: log and alert only (ban-vl 0).
+  AutoClickerH:  # click gaps always between the same bounds
+    enabled: true
+    alerts: true
+    threshold: 2.5
+    decay: 0.5
+    margin: 5.0
+    mitigate: true
+    ban-vl: 0
+    ban-weight: 0
   # InventoryWalkA: while a window is open the 1.8.9 client reads no movement keys, so the player only coasts and
   # loses at least 9 % of the speed each tick. A tick at walking speed (0.15+ blocks) that keeps more than that is a
   # walking tick; `margin` walking ticks in one window fail it, then every 10 more. A window closed without failing

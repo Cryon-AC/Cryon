@@ -121,7 +121,11 @@ public final class NetworkSimulation {
          * LiquidBounce nextgen clicker ("Human"): log-normal press intervals (sigma 0.45) around a CPS drawn per combo
          * from [{@code cpsMin}, {@code cpsMax}], at most 2 per tick.
          */
-        LOGNORMAL
+        LOGNORMAL,
+        /** A fixed delay of {@code 1000 / cpsMin} ms with uniform jitter of {@code clickJitterMs} either way. */
+        FIXED,
+        /** Uniform random delays between {@code 1000 / cpsMax} and {@code 1000 / cpsMin} ms (bounded randomisation). */
+        BOUNDED
     }
 
     public static final class Config {
@@ -180,6 +184,8 @@ public final class NetworkSimulation {
         public Clicker clicker = Clicker.CHANCE;
         public double cpsMin = 11;
         public double cpsMax = 14;
+        /** FIXED clicker: jitter either way around the delay, ms. */
+        public double clickJitterMs = 10;
         /** movingTarget: the client attacks while the shown box is nearer than this (vanilla needs below 3.0). */
         public double attackReach = 2.9D;
     }
@@ -208,6 +214,7 @@ public final class NetworkSimulation {
     private static final int KEEPALIVE_ANSWER = 5;
     private static final int OTHER = 6;
     private static final int MOVE = 7;
+    private static final int SWING = 8;
     private final ArrayDeque<long[]> downQueue = new ArrayDeque<>();
     private final ArrayDeque<long[]> upQueue = new ArrayDeque<>();
     /** Arrived at the client, not yet handled by a frame. */
@@ -556,6 +563,9 @@ public final class NetworkSimulation {
                         sink.clientSwing(nanos);
                         sink.clientAttack(nanos, TARGET);
                         break;
+                    case SWING:
+                        sink.clientSwing(nanos);
+                        break;
                     case TX_ANSWER:
                         sink.clientTransaction(nanos, 0, (short) p[2], true);
                         break;
@@ -648,8 +658,17 @@ public final class NetworkSimulation {
         }
         inReachNow = inReach;
         int attacks = 0;
+        int misses = 0;
         if (cfg.clicker == Clicker.LOGNORMAL) {
             attacks = presses(t, inReach && fighting(t) && !inside(cfg.slowFrames, t));
+        } else if (cfg.clicker != Clicker.CHANCE) {
+            // A held clicker clicks for the whole fight: an attack in reach, a missed swing out of it.
+            int n = presses(t, fighting(t) && !inside(cfg.slowFrames, t));
+            if (inReach) {
+                attacks = n;
+            } else {
+                misses = n;
+            }
         } else if (inReach && fighting(t) && !inside(cfg.slowFrames, t)
                 && random.nextDouble() < cfg.attackChance) {
             attacks = 1;
@@ -657,6 +676,9 @@ public final class NetworkSimulation {
         if (forceAttack && inReach && fighting(t)) {
             attacks = Math.max(attacks, 1);
             forceAttack = false;
+        }
+        for (int i = 0; i < misses; i++) {
+            send(t, SWING, 0);
         }
         for (int i = 0; i < attacks; i++) {
             send(t, ATTACK, 0);
@@ -702,9 +724,15 @@ public final class NetworkSimulation {
             if (n < 2) {
                 n++;
             }
-            double sigma = 0.45D;
-            double mu = Math.log(1000.0D / comboCps) - sigma * sigma / 2;
-            nextPress += Math.max(10, Math.min(1000, Math.round(Math.exp(mu + sigma * cheatRandom.nextGaussian()))));
+            if (cfg.clicker == Clicker.FIXED) {
+                nextPress += 1000.0D / cfg.cpsMin + (cheatRandom.nextDouble() * 2 - 1) * cfg.clickJitterMs;
+            } else if (cfg.clicker == Clicker.BOUNDED) {
+                nextPress += 1000.0D / cfg.cpsMax + cheatRandom.nextDouble() * (1000.0D / cfg.cpsMin - 1000.0D / cfg.cpsMax);
+            } else {
+                double sigma = 0.45D;
+                double mu = Math.log(1000.0D / comboCps) - sigma * sigma / 2;
+                nextPress += Math.max(10, Math.min(1000, Math.round(Math.exp(mu + sigma * cheatRandom.nextGaussian()))));
+            }
         }
         return n;
     }

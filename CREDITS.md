@@ -61,6 +61,13 @@ Ideas, detection approaches or packet rules learned from other anticheats and re
 |---|---|---|
 | KillAuraB, KillAuraA, WallA-C | `FightMulti`, `FightSynchronized`, occlusion checks | Several entities in one tick; attacks timed with movement packets; hits on hidden targets. |
 
+### Karhu ([Karhu-Anticheat/KarhuAC](https://github.com/Karhu-Anticheat/KarhuAC), MIT), Nemesis ([sim0n/Nemesis](https://github.com/sim0n/Nemesis), GPL-3.0), Medusa ([infinitesm/Medusa](https://github.com/infinitesm/Medusa), GPL-3.0)
+
+| Our check | Their check | What we took |
+|---|---|---|
+| AutoClickerG | Karhu `AutoClickerL`/`AutoClickerI`, Nemesis `AutoClickerB`/`C` (standard deviation of click delays below 0.45 ticks, any rate) | The idea that a low spread of tick delays shows a fixed-delay clicker. Ours subtracts the least variance whole ticks force at the mean (`f(1-f)`), so one margin means the same at every rate, judges only 5-10.5 CPS (above that a hand's gaps are as tight, measured on corpus), and needs 8 sliding judgements in a row. Own O(1) code. |
+| AutoClickerH | Karhu `AutoClickerP` (oscillation, max minus min of 50 delays, too stable over 8 samples) | Comparing the bounds of 50-delay blocks. Ours compares the exact shortest and longest gap of consecutive blocks, counts pauses up to 20 ticks (Karhu drops delays of 10+), requires a 2+ tick spread (D/E cover spread 1) and judges every block. Own code. |
+
 ### Closed-source anticheats (public descriptions only)
 
 | Our check / feature | Source | What we took |

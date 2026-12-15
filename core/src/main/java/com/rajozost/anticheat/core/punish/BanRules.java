@@ -137,6 +137,8 @@ public final class BanRules {
             case AUTOCLICKER_D:
             case AUTOCLICKER_E:
             case AUTOCLICKER_F:
+            case AUTOCLICKER_G:
+            case AUTOCLICKER_H:
             case SCAFFOLD_A:
             case SCAFFOLD_B:
             case SCAFFOLD_C:

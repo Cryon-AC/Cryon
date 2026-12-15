@@ -127,6 +127,16 @@ public enum CheckType {
      * windows have at most 2 outlier intervals: a randomised clicker that never stays tight long enough for E.
      */
     AUTOCLICKER_F("AutoClicker", "F", "fast clicks too regular over many sessions"),
+    /**
+     * 5-10.5 clicks per second whose 100 click intervals vary at most {@code margin} ticks² more than whole ticks force,
+     * for 8 judgements in a row (170 intervals): a fixed delay with a few milliseconds of jitter.
+     */
+    AUTOCLICKER_G("AutoClicker", "G", "slower clicks with a fixed delay"),
+    /**
+     * {@code margin} blocks of 50 click intervals in a row with the same shortest and longest interval (2+ ticks apart):
+     * a random delay between fixed bounds.
+     */
+    AUTOCLICKER_H("AutoClicker", "H", "click gaps always between the same bounds"),
     INVENTORY_WALK_A("InventoryWalk", "A", "moved as if walking while an inventory was open"),
     /** The camera turned while a window was on screen for the whole tick (no mouse look with a screen open). */
     INVENTORY_WALK_B("InventoryWalk", "B", "turned the camera while an inventory was open"),

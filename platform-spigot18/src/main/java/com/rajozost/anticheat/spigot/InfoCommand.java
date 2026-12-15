@@ -231,7 +231,8 @@ final class InfoCommand {
                             + " AutoClickerD most 1-tick gaps %d of 100, %d failed / %d flags (buffer %.2f);"
                             + " AutoClickerE most tight in a row %d, %d failed / %d flags (buffer %.2f);"
                             + " AutoClickerF %d of %d fast windows near-tight (+%d of %d earlier), %d failed / %d flags"
-                            + " (buffer %.2f)",
+                            + " (buffer %.2f); AutoClickerG most steady in a row %d, %d failed / %d flags;"
+                            + " AutoClickerH most equal-bound blocks in a row %d, %d failed / %d flags",
                     clicker.clicks(), clicker.maxSecondClicks(), clicker.maxWindowCps(),
                     clicker.failures(CheckType.AUTOCLICKER_A), clicker.violations(CheckType.AUTOCLICKER_A),
                     clicker.buffer(CheckType.AUTOCLICKER_A), clicker.minRhythmRatio(),
@@ -244,7 +245,10 @@ final class InfoCommand {
                     clicker.violations(CheckType.AUTOCLICKER_E), clicker.buffer(CheckType.AUTOCLICKER_E),
                     clicker.nearTightWindows(), clicker.fastWindows(), session.priorNearTightClickWindows(),
                     session.priorFastClickWindows(), clicker.failures(CheckType.AUTOCLICKER_F),
-                    clicker.violations(CheckType.AUTOCLICKER_F), clicker.buffer(CheckType.AUTOCLICKER_F)));
+                    clicker.violations(CheckType.AUTOCLICKER_F), clicker.buffer(CheckType.AUTOCLICKER_F),
+                    clicker.maxSteadyRun(), clicker.failures(CheckType.AUTOCLICKER_G),
+                    clicker.violations(CheckType.AUTOCLICKER_G), clicker.maxBoundRun(),
+                    clicker.failures(CheckType.AUTOCLICKER_H), clicker.violations(CheckType.AUTOCLICKER_H)));
         }
         InventoryChecks inventory = session.check(InventoryChecks.class);
         if (inventory != null) {

@@ -367,4 +367,72 @@ class AutoClickerChecksTest {
         assertEquals(0, c.nearTightWindows());
         assertEquals(0, c.failures(CheckType.AUTOCLICKER_F));
     }
+
+    /** Human-like clicks: Gaussian gaps around {@code meanMs} with {@code sdMs}, plus a pause of 6-15 ticks per 30. */
+    private void handClicker(Random r, double meanMs, double sdMs, int clicks) {
+        double t = 0;
+        int lastTick = 0;
+        for (int k = 0; k < clicks; k++) {
+            t += Math.max(15.0D, meanMs + sdMs * r.nextGaussian());
+            if (r.nextInt(30) == 0) {
+                t += 300 + r.nextInt(450);
+            }
+            int tick = (int) (t / 50.0D);
+            click(new int[]{0}, tick - lastTick);
+            ctx.clientSwing(nanos);
+            lastTick = tick;
+        }
+        tick();
+    }
+
+    @Test
+    void fixedDelayTenClicksPerSecondFailsG() {
+        // 100 ms with 10 ms of jitter: E, D and B never see it (all gaps 1-3 ticks around 2).
+        randomDelayClicker(new Random(11), 90, 110, 400);
+        assertEquals(0, checks.failures(CheckType.AUTOCLICKER_E));
+        assertEquals(0, checks.failures(CheckType.AUTOCLICKER_D));
+        assertTrue(checks.maxSteadyRun() >= AutoClickerChecks.STEADY_RUN, "run " + checks.maxSteadyRun());
+        assertTrue(checks.violations(CheckType.AUTOCLICKER_G) > 0);
+    }
+
+    @Test
+    void fixedDelaySevenClicksPerSecondFailsG() {
+        randomDelayClicker(new Random(12), 140, 150, 400);
+        assertTrue(checks.violations(CheckType.AUTOCLICKER_G) > 0);
+    }
+
+    @Test
+    void handAtTenClicksPerSecondPassesG() {
+        handClicker(new Random(13), 100, 30, 2_000);
+        assertEquals(0, checks.failures(CheckType.AUTOCLICKER_G), "run " + checks.maxSteadyRun());
+    }
+
+    @Test
+    void fastTightClickingIsNotJudgedByG() {
+        // 13-15 clicks per second is E's band: G leaves it alone.
+        randomDelayClicker(new Random(7), 65, 80, 400);
+        assertEquals(0, checks.maxSteadyRun());
+    }
+
+    @Test
+    void boundedRandomDelayFailsH() {
+        // Uniform 60-170 ms (Vape Extra-like): every block of 50 reaches both 1 and 3 ticks, never 0 or 4+.
+        randomDelayClicker(new Random(21), 60, 150, 600);
+        assertTrue(checks.maxBoundRun() >= 5, "run " + checks.maxBoundRun());
+        assertTrue(checks.violations(CheckType.AUTOCLICKER_H) > 0);
+    }
+
+    @Test
+    void handWithPausesPassesH() {
+        handClicker(new Random(22), 80, 25, 3_000);
+        assertTrue(checks.maxBoundRun() < 5, "run " + checks.maxBoundRun());
+        assertEquals(0, checks.failures(CheckType.AUTOCLICKER_H));
+    }
+
+    @Test
+    void evenClickingWithoutSpreadIsNotJudgedByH() {
+        // Only 1- and 2-tick gaps: spread 1, D and E's ground.
+        click(new int[]{1, 1, 0}, 3_000);
+        assertEquals(0, checks.maxBoundRun());
+    }
 }

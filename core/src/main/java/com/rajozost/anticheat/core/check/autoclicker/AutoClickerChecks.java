@@ -13,7 +13,8 @@ import java.util.function.Supplier;
 
 /**
  * AutoClickerA (sustained click rate above a cap), AutoClickerB (click rhythm), AutoClickerC (short bursts) and
- * AutoClickerD (fast, even clicking) and AutoClickerE (fast clicking with no outlier gaps) for one player.
+ * AutoClickerD (fast, even clicking), AutoClickerE (fast clicking with no outlier gaps), AutoClickerF (E over all
+ * sessions), AutoClickerG (steady clicking below 10.5 clicks/s) and AutoClickerH (gaps between fixed bounds).
  * Counts {@link PlayerContext#clicksThisTick()} per client tick, so lag, packet bursts and frozen clients never change
  * the rate: a client tick is 50 ms of the client's own time. See {@code docs/checks/autoclicker.md}.
  *
@@ -48,6 +49,16 @@ import java.util.function.Supplier;
  * The counts of earlier sessions come from the long-term profile ({@link #setLongTermClicks}); once
  * {@link #LONG_TERM_MIN_WINDOWS} windows are known, every {@link #LONG_TERM_STEP} new fast windows of this session judge
  * the share against {@code margin}.
+ *
+ * <p>AutoClickerG is AutoClickerE below its rate: at {@link #STEADY_MIN_CPS}-{@link #STEADY_MAX_CPS} clicks per
+ * second, the variance of the last 100 intervals above the least that whole ticks allow ({@code f(1 - f)} for a mean
+ * with fraction {@code f}) is at most {@code margin} for {@link #STEADY_RUN} judgements in a row: a clicker with a
+ * fixed delay and a few milliseconds of jitter. Above {@link #STEADY_MAX_CPS} a hand puts all gaps on 1 or 2 ticks.
+ *
+ * <p>AutoClickerH catches clickers that draw each delay between fixed bounds: of consecutive blocks of
+ * {@link #BOUND_BLOCK} intervals, {@code margin} in a row have the same shortest and longest interval, at least 2
+ * ticks apart. A hand's longest gap differs from block to block; a bounded random delay reaches both bounds in every
+ * block (Vape Extra/Extra+, Slinky jitter and butterfly).
  */
 public final class AutoClickerChecks implements PlayerContext.TickListener {
 
@@ -86,6 +97,14 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
     public static final long LONG_TERM_MIN_WINDOWS = 600L;
     /** AutoClickerF: new fast windows of this session between two judgements. */
     static final int LONG_TERM_STEP = 50;
+    /** AutoClickerG: rate band (clicks per second) of a judged window; above it a hand is as steady at tick level. */
+    static final double STEADY_MIN_CPS = 5.0D;
+    static final double STEADY_MAX_CPS = 10.5D;
+    /** AutoClickerG: steady judgements in a row before a failure (170 intervals). */
+    static final int STEADY_RUN = 8;
+    /** AutoClickerH: intervals per block, and the fewest ticks between a block's shortest and longest interval. */
+    static final int BOUND_BLOCK = 50;
+    static final int BOUND_MIN_SPREAD = 2;
 
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
@@ -123,6 +142,18 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
     private final byte[] tightWindow = new byte[EVEN_INTERVALS];
     private final int[] tightHistogram = new int[MAX_INTERVAL_TICKS + 2];
     private int tightSum;
+    /** AutoClickerG: sum of the squared intervals of the AutoClickerE window. */
+    private int tightSquares;
+    private int steadyRun;
+    private int maxSteadyRun;
+    /** AutoClickerH: the open block's count, shortest and longest interval; the last closed block's; blocks in a row. */
+    private int boundCount;
+    private int boundMin = Integer.MAX_VALUE;
+    private int boundMax;
+    private int lastBoundMin = -1;
+    private int lastBoundMax = -1;
+    private int boundRun;
+    private int maxBoundRun;
     private long tightIntervals;
     private int tightRun;
     private int maxTightRun;
@@ -139,7 +170,8 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
     private long nearTightWindows;
 
     private final SubCheck[] checks = SubCheck.of(CheckType.AUTOCLICKER_A, CheckType.AUTOCLICKER_B,
-            CheckType.AUTOCLICKER_C, CheckType.AUTOCLICKER_D, CheckType.AUTOCLICKER_E, CheckType.AUTOCLICKER_F);
+            CheckType.AUTOCLICKER_C, CheckType.AUTOCLICKER_D, CheckType.AUTOCLICKER_E, CheckType.AUTOCLICKER_F,
+            CheckType.AUTOCLICKER_G, CheckType.AUTOCLICKER_H);
 
     public AutoClickerChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
@@ -285,7 +317,15 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         Arrays.fill(tightWindow, (byte) 0);
         Arrays.fill(tightHistogram, 0);
         tightSum = 0;
+        tightSquares = 0;
         tightRun = 0;
+        steadyRun = 0;
+        boundCount = 0;
+        boundMin = Integer.MAX_VALUE;
+        boundMax = 0;
+        lastBoundMin = -1;
+        lastBoundMax = -1;
+        boundRun = 0;
     }
 
     /** AutoClickerD and AutoClickerE: one click interval within a series, in ticks (0..20). */
@@ -298,10 +338,13 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         if (tightIntervals >= EVEN_INTERVALS) {
             tightHistogram[tightWindow[tightSlot]]--;
             tightSum -= tightWindow[tightSlot];
+            tightSquares -= tightWindow[tightSlot] * tightWindow[tightSlot];
         }
         tightWindow[tightSlot] = (byte) interval;
         tightHistogram[interval]++;
         tightSum += interval;
+        tightSquares += interval * interval;
+        bound(player, interval);
         tightIntervals++;
         evenIntervals++;
         evenSincePause = Math.min(EVEN_STEP, evenSincePause + 1);
@@ -354,6 +397,7 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         if (fast) {
             longTerm(player, outliers <= NEAR_TIGHT_OUTLIERS);
         }
+        steady(player);
         if (!s.enabled) {
             return;
         }
@@ -364,6 +408,73 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
                     tightSum == 0 ? 20.0D : 20.0D * EVEN_INTERVALS / tightSum));
         } else {
             pass(CheckType.AUTOCLICKER_E, s);
+        }
+    }
+
+    /**
+     * AutoClickerG, with every AutoClickerE judgement: at {@link #STEADY_MIN_CPS}-{@link #STEADY_MAX_CPS} clicks/s the
+     * variance of the 100 intervals minus {@code f(1 - f)}, the least any whole-tick intervals with that mean have.
+     * O(1): sum and sum of squares are kept as intervals come and go.
+     */
+    private void steady(PlayerContext player) {
+        // Mean m = sum / 100 ticks; the band is 20 / m clicks per second.
+        boolean inBand = tightSum * STEADY_MAX_CPS >= 20.0D * EVEN_INTERVALS
+                && tightSum * STEADY_MIN_CPS <= 20.0D * EVEN_INTERVALS;
+        CheckSettings s = config.get().get(CheckType.AUTOCLICKER_G);
+        double excess = Double.NaN;
+        if (inBand) {
+            double mean = (double) tightSum / EVEN_INTERVALS;
+            double fraction = mean - Math.floor(mean);
+            excess = (double) tightSquares / EVEN_INTERVALS - mean * mean - fraction * (1.0D - fraction);
+        }
+        if (inBand && excess <= s.margin) {
+            steadyRun++;
+        } else {
+            steadyRun = 0;
+        }
+        maxSteadyRun = Math.max(maxSteadyRun, steadyRun);
+        if (!s.enabled) {
+            return;
+        }
+        if (steadyRun >= STEADY_RUN) {
+            fail(player, CheckType.AUTOCLICKER_G, s, 1.0D, s.margin - excess, String.format(
+                    "%d click intervals in a row with variance %.2f over the whole-tick minimum (%.1f clicks/s)",
+                    EVEN_INTERVALS + (steadyRun - 1) * EVEN_STEP, excess, 20.0D * EVEN_INTERVALS / tightSum));
+        } else {
+            pass(CheckType.AUTOCLICKER_G, s);
+        }
+    }
+
+    /** AutoClickerH: one interval within a series (0..20 ticks); judged when a block of {@link #BOUND_BLOCK} closes. */
+    private void bound(PlayerContext player, int interval) {
+        boundMin = Math.min(boundMin, interval);
+        boundMax = Math.max(boundMax, interval);
+        if (++boundCount < BOUND_BLOCK) {
+            return;
+        }
+        boolean same = boundMax - boundMin >= BOUND_MIN_SPREAD && boundMin == lastBoundMin
+                && boundMax == lastBoundMax;
+        if (boundMax - boundMin < BOUND_MIN_SPREAD) {
+            boundRun = 0;
+        } else {
+            boundRun = same ? boundRun + 1 : 1;
+        }
+        maxBoundRun = Math.max(maxBoundRun, boundRun);
+        lastBoundMin = boundMin;
+        lastBoundMax = boundMax;
+        boundCount = 0;
+        boundMin = Integer.MAX_VALUE;
+        boundMax = 0;
+        CheckSettings s = config.get().get(CheckType.AUTOCLICKER_H);
+        if (!s.enabled) {
+            return;
+        }
+        if (boundRun >= s.margin) {
+            fail(player, CheckType.AUTOCLICKER_H, s, 1.0D, boundRun - s.margin + 1, String.format(
+                    "%d blocks of %d click intervals in a row all between %d and %d ticks, both reached in each",
+                    boundRun, BOUND_BLOCK, lastBoundMin, lastBoundMax));
+        } else {
+            pass(CheckType.AUTOCLICKER_H, s);
         }
     }
 
@@ -424,7 +535,8 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
     public static boolean judges(CheckType type) {
         return type == CheckType.AUTOCLICKER_A || type == CheckType.AUTOCLICKER_B || type == CheckType.AUTOCLICKER_C
                 || type == CheckType.AUTOCLICKER_D || type == CheckType.AUTOCLICKER_E
-                || type == CheckType.AUTOCLICKER_F;
+                || type == CheckType.AUTOCLICKER_F || type == CheckType.AUTOCLICKER_G
+                || type == CheckType.AUTOCLICKER_H;
     }
 
     private static void require(CheckType type) {
@@ -486,6 +598,16 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
     /** AutoClickerE: most tight judgements in a row so far. */
     public int maxTightRun() {
         return maxTightRun;
+    }
+
+    /** AutoClickerG: most steady judgements in a row so far. */
+    public int maxSteadyRun() {
+        return maxSteadyRun;
+    }
+
+    /** AutoClickerH: most blocks in a row with the same bounds so far. */
+    public int maxBoundRun() {
+        return maxBoundRun;
     }
 
     /** Highest average rate over a judged window (clicks per second). */
