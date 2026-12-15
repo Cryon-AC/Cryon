@@ -180,4 +180,52 @@ class TrackedPlayerTest {
             assertTrue(covered, "x " + x);
         }
     }
+
+    @Test
+    void coarseTrackingCoversEveryExactCandidateAndBecomesExactNear() {
+        TrackedPlayer exact = new TrackedPlayer(1, 0, 0, 0, 0);
+        TrackedPlayer coarse = new TrackedPlayer(1, 0, 0, 0, 0);
+        java.util.Random random = new java.util.Random(7);
+        long seq = 0;
+        long acked = 0;
+        int coarseMax = 0;
+        int exactMax = 0;
+        for (int i = 0; i < 400; i++) {
+            int dx = random.nextInt(19) - 9;
+            int dz = random.nextInt(19) - 9;
+            boolean moving = i < 360;
+            if (moving) {
+                exact.onRelativeMove(dx, 0, dz, seq);
+                coarse.onRelativeMove(dx, 0, dz, seq);
+            }
+            seq++;
+            // Jittery acknowledgements: up to 3 updates in flight, so candidates fork every tick.
+            acked = Math.max(acked, seq - 1 - random.nextInt(3));
+            exact.tick(acked);
+            coarse.tick(acked, i < 200);
+            assertFalse(coarse.degraded());
+            for (int e = 0; e < exact.branchCount(); e++) {
+                boolean covered = false;
+                for (int c = 0; c < coarse.branchCount() && !covered; c++) {
+                    double ex = exact.branchX(e) - coarse.branchX(c);
+                    double ez = exact.branchZ(e) - coarse.branchZ(c);
+                    covered = Math.sqrt(ex * ex + ez * ez) <= coarse.branchRadius(c) + exact.branchRadius(e) + 1e-9;
+                }
+                assertTrue(covered, "tick " + i + ": exact candidate " + e + " outside every coarse one");
+            }
+            if (i < 200) {
+                coarseMax = Math.max(coarseMax, coarse.branchCount());
+                exactMax = Math.max(exactMax, exact.branchCount());
+            }
+            if (i == 240) {
+                // 40 exact ticks after coming near: the coarse spread is gone, it is no wider than the exact view.
+                assertTrue(coarse.maxRadius() <= exact.maxRadius() + TrackedPlayer.MERGE_DISTANCE,
+                        coarse.maxRadius() + " coarse vs " + exact.maxRadius() + " exact");
+            }
+        }
+        assertTrue(coarseMax * 4 <= exactMax, coarseMax + " coarse vs " + exactMax + " exact candidates");
+        // At rest the client has reached the last target either way: both views are the same point.
+        assertArrayEquals(xs(exact), xs(coarse), 0);
+        assertEquals(0.0D, coarse.maxRadius(), 0);
+    }
 }

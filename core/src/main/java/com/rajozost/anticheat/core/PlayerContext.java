@@ -602,8 +602,10 @@ public final class PlayerContext implements ConnectionEvents {
             cameraAwayThisTick = cameraAwaySeq != Long.MIN_VALUE && cameraAwaySeq >= serverRotations.ackedAtLastTick();
             tickHadLook = hasLook;
             attacks.resolve(hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch());
-            entities.tick(latency.ackedSequence());
-            mobs.tick(latency.ackedSequence());
+            double viewerX = self.hasPosition() ? self.x() : Double.NaN;
+            double viewerZ = self.hasPosition() ? self.z() : Double.NaN;
+            entities.tick(latency.ackedSequence(), viewerX, viewerZ);
+            mobs.tick(latency.ackedSequence(), viewerX, viewerZ);
         }
         // A teleport answer is sent from the packet handler, not from a tick, so it does not end a tick.
         self.onFlying(nanos, hasPos, x, y, z, hasLook, yaw, pitch, onGround, teleportAnswer);

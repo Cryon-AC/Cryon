@@ -95,7 +95,7 @@ import java.util.function.Supplier;
  * {@code docs/PERFORMANCE.md}.
  *
  * <p>Opt-in (CI runs it as its own step): {@code SERVER_LOAD=1 ./gradlew :replay:test --tests '*ServerLoadTest*'}.
- * Size: {@code -Dload.players=200 -Dload.visible=20,199 -Dload.ticks=1200 -Dload.warmup=200} (defaults).
+ * Size: {@code -Dload.players=200 -Dload.visible=20,199 -Dload.ticks=1200 -Dload.warmup=200 -Dload.spread=16} (defaults).
  */
 @EnabledIfEnvironmentVariable(named = "SERVER_LOAD", matches = "1")
 class ServerLoadTest {
@@ -396,6 +396,9 @@ class ServerLoadTest {
         }
     }
 
+    /** Blocks on each axis the visible players spawn from the viewer ({@code -Dload.spread}, default 16). */
+    private static final int SPREAD = Integer.getInteger("load.spread", 16);
+
     /** Spawns the visible players around {@code p} once its position is known, then moves each a little per tick. */
     private static void fakePlayers(Player p, int visible, long tickStart) {
         long nanos = p.origin + tickStart;
@@ -409,9 +412,9 @@ class ServerLoadTest {
             int by = p.ctx == null ? 0 : (int) Math.floor(p.ctx.self().y() * 32.0D);
             int bz = p.ctx == null ? 0 : (int) Math.floor(p.ctx.self().z() * 32.0D);
             for (int i = 0; i < visible; i++) {
-                p.fakeX[i] = bx + (p.random.nextInt(33) - 16) * 32;
+                p.fakeX[i] = bx + (p.random.nextInt(2 * SPREAD + 1) - SPREAD) * 32;
                 p.fakeY[i] = by;
-                p.fakeZ[i] = bz + (p.random.nextInt(33) - 16) * 32;
+                p.fakeZ[i] = bz + (p.random.nextInt(2 * SPREAD + 1) - SPREAD) * 32;
                 p.feed.serverSpawnPlayer(nanos, FAKE_ID + i, p.fakeX[i], p.fakeY[i], p.fakeZ[i]);
             }
             return;

@@ -42,7 +42,7 @@ tracking (`TrackedPlayer`) costs what it costs on a crowded server. Runs as its 
 (report in the log and the step summary) and opt-in locally:
 
 ```
-SERVER_LOAD=1 ./gradlew :replay:test --tests '*ServerLoadTest*' [-Dload.players=200 -Dload.visible=20,199 -Dload.ticks=1200]
+SERVER_LOAD=1 ./gradlew :replay:test --tests '*ServerLoadTest*' [-Dload.players=200 -Dload.visible=20,199 -Dload.ticks=1200 -Dload.spread=16]
 ```
 
 Reports per scenario: packet CPU per server tick (the network threads; trace decoding subtracted by a second run with a
@@ -76,6 +76,26 @@ What it showed:
   physics simulations per client tick): 6 ms per tick at 200 players.
 - Tried and dropped (slower): swapping the branch generations by reference instead of copying, and hashing the
   next generation by merge key.
+
+## Coarse tracking of far players (2026-12-15)
+
+An entity more than `EntityTracker.COARSE_DISTANCE` (24 blocks, four times the longest reach a check uses) from the
+viewer horizontally merges every compatible branch (same update count, steps left and target) into one, however far
+apart, with a radius covering both (`TrackedPlayer.tick(acked, coarse)`). The reconstruction stays complete (sound), so
+nothing it could show is lost; it is only wider. Branches of one kind share target and step, so the extra radius shrinks
+by a third every tick once the entity is within 24 blocks again: walking or running into reach takes dozens of ticks,
+by which time it is far below the merge tolerance (`TrackedPlayerTest.coarseTrackingCoversEveryExactCandidate...`).
+Every reader of branches (Reach/Hitbox, KillAura scans, HitSelect, Wall covers) only looks within about 6 blocks.
+
+`-Dload.spread=N` spawns the visible players within N blocks on each axis (default 16, as before; Spigot's player
+tracking range is 48). 200 players, 199 visible, 200 ticks, JDK 21, 4 cores, packet CPU per server tick:
+
+| Spread | Before | After | Fingerprint |
+|---|---|---|---|
+| 16 blocks | 224 ms | 194 ms (-13 %) | 8f3b7d44379cb88d, unchanged |
+| 48 blocks | 209 ms | 80 ms (-62 %) | f90a9c463bb9afb6, unchanged |
+
+Corpus and simulator baseline unchanged.
 
 ## Parallel drains (`drain-threads`, 2026-12-13)
 

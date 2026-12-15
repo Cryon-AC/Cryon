@@ -95,6 +95,8 @@ public final class TrackedPlayer {
     private double[] nRadius = new double[INITIAL_BRANCHES];
 
     private boolean degraded;
+    /** The tick being simulated merges every compatible candidate (see {@link #tick(long, boolean)}). */
+    private boolean coarse;
     /**
      * While degraded: a box holding every position the client can show, so the reconstruction can resume. The client
      * only ever moves towards a target (a convex step), so it stays within the box of the branches (with their radius)
@@ -226,6 +228,17 @@ public final class TrackedPlayer {
      * Simulates one client tick of this entity, given the acknowledged transaction sequence at the end of that tick.
      */
     public void tick(long ackedSeq) {
+        tick(ackedSeq, false);
+    }
+
+    /**
+     * As {@link #tick(long)}; {@code coarse} (the entity is far from the viewer) merges every candidate into a
+     * compatible one (same update count, steps left and target) however far apart they are, widening its radius to
+     * cover both. Still a complete reconstruction, only less exact; candidates of one kind share target and step, so
+     * the radius shrinks by a third each tick back near and the view is exact long before the entity is in reach.
+     */
+    public void tick(long ackedSeq, boolean coarse) {
+        this.coarse = coarse;
         // Updates are queued in wire order, so seqBefore is non-decreasing along the queue.
         long must = queueHead;
         while (must < queueTail && seqBefore[(int) must & queueMask] < ackedSeq) {
@@ -394,7 +407,7 @@ public final class TrackedPlayer {
                 }
             }
         }
-        if (nearest >= 0 && (nearestDistance <= MERGE_DISTANCE || nextCount == MAX_BRANCHES)) {
+        if (nearest >= 0 && (coarse || nearestDistance <= MERGE_DISTANCE || nextCount == MAX_BRANCHES)) {
             nRadius[nearest] = Math.max(nRadius[nearest], nearestDistance + r);
             return;
         }

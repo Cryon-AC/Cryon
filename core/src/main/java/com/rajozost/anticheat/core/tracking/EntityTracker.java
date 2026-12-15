@@ -53,8 +53,24 @@ public final class EntityTracker {
         }
     }
 
+    /**
+     * Horizontal distance beyond which an entity is tracked coarsely ({@link TrackedPlayer#tick(long, boolean)}): four
+     * times the longest reach any check uses, so an entity walking or running into reach has spent dozens of exact
+     * ticks shrinking its radius to nothing first.
+     */
+    public static final double COARSE_DISTANCE = 24.0D;
+
     /** Advances every tracked player by one client tick and forgets the ones the client has certainly removed. */
     public void tick(long ackedSeq) {
+        tick(ackedSeq, Double.NaN, Double.NaN);
+    }
+
+    /**
+     * As {@link #tick(long)}, with the viewer at ({@code viewerX}, {@code viewerZ}) (NaN: unknown, everything exact);
+     * entities more than {@link #COARSE_DISTANCE} away horizontally are tracked coarsely.
+     */
+    public void tick(long ackedSeq, double viewerX, double viewerZ) {
+        double coarseSquared = COARSE_DISTANCE * COARSE_DISTANCE;
         int removals = 0;
         for (int slot = 0; slot < players.capacity(); slot++) {
             TrackedPlayer p = players.valueAt(slot);
@@ -67,7 +83,9 @@ public final class EntityTracker {
                 }
                 continue;
             }
-            p.tick(ackedSeq);
+            double dx = p.serverX() - viewerX;
+            double dz = p.serverZ() - viewerZ;
+            p.tick(ackedSeq, dx * dx + dz * dz > coarseSquared);
         }
         for (int i = 0; i < removals; i++) {
             players.remove(removalScratch[i]);
