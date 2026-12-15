@@ -248,6 +248,23 @@ final class SimScenarios {
                     c.cheat = NetworkSimulation.Cheat.TICKBASE_FUTURE;
                     c.strafeHalfWidth = 3.0D;
                 }));
+        for (int shift = 1; shift <= 2; shift++) {
+            int n = shift;
+            s.add(network("sim-bypass-tickbase-past-" + n, "cheat", n == 2 ? "TickBaseB" : "-",
+                    "TickBase Past, " + n + " tick(s): below TickBaseA's 100 ms lead"
+                            + (n == 1 ? "; not caught (a 50 ms gain, inside one tick plus a frame)" : ""), 60 + n, c -> {
+                        c.cheat = NetworkSimulation.Cheat.TICKBASE_PAST;
+                        c.tickShift = n;
+                        c.strafeHalfWidth = 3.0D;
+                    }));
+            s.add(network("sim-bypass-tickbase-future-" + n, "cheat", n == 2 ? "TimerA" : "-",
+                    "TickBase Future, " + n + " tick(s)" + (n == 1 ? ": not caught, below TimerA's margin" : ""),
+                    62 + n, c -> {
+                        c.cheat = NetworkSimulation.Cheat.TICKBASE_FUTURE;
+                        c.tickShift = n;
+                        c.strafeHalfWidth = 3.0D;
+                    }));
+        }
         s.add(network("sim-bypass-timerrange", "cheat", "TimerB",
                 "TimerRange: every 30-60 ticks in reach 2 normal, 3 at 0.45x, 5 at 1.5x", 51, c -> {
                     c.cheat = NetworkSimulation.Cheat.TIMER_RANGE;

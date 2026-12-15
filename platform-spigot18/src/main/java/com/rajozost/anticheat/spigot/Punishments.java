@@ -108,6 +108,7 @@ public final class Punishments {
             case HORSEJUMP_A:
             case AUTORESPAWN_A:
             case TICKBASE_A:
+            case TICKBASE_B:
             case VELOCITY_D:
             case VELOCITY_E:
             case VELOCITY_F:

@@ -330,6 +330,7 @@ public final class CheckConfig {
     public static final CheckSettings TOWER_A_SETTINGS = new CheckSettings(true, true, 3.5D, 0.25D, 0.0D);
     /** TickBaseA: a failure weighs 1.4-2 (proof lead 100-250 ms); decay per tick; margin = ms added to the lead. */
     public static final CheckSettings TICKBASE_A_SETTINGS = new CheckSettings(true, true, 3.0D, 0.002D, 0.0D);
+    public static final CheckSettings TICKBASE_B_SETTINGS = new CheckSettings(true, true, 3.0D, 0.002D, 0.0D);
 
     /** KillAuraG: margin = degrees allowed between the return and the rotation before the jump; the second is confirmed. */
     /** KillAuraH: a failure is already 11 of 16 fitting key changes; the third in a row confirms. */
@@ -566,6 +567,8 @@ public final class CheckConfig {
                 return AUTORESPAWN_A_SETTINGS;
             case TICKBASE_A:
                 return TICKBASE_A_SETTINGS;
+            case TICKBASE_B:
+                return TICKBASE_B_SETTINGS;
             case KILLAURA_G:
                 return KILLAURA_G_SETTINGS;
             case KILLAURA_I:

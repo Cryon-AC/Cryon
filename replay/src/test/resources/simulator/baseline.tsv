@@ -215,6 +215,10 @@ sim-bypass-timer-pulse-mild	cheat	TimerA=60 TimerB=11
 sim-bypass-tickbase-charge	cheat	TimerA=12 TimerC=1
 sim-bypass-tickbase-past	cheat	TickBaseA=51
 sim-bypass-tickbase-future	cheat	TimerA=162
+sim-bypass-tickbase-past-1	cheat	-
+sim-bypass-tickbase-future-1	cheat	-
+sim-bypass-tickbase-past-2	cheat	TickBaseB=25
+sim-bypass-tickbase-future-2	cheat	TimerA=51
 sim-bypass-timerrange	cheat	TimerB=14
 sim-bypass-autoclicker-lognormal	cheat	-
 sim-autoclicker-fixed-10cps	cheat	AutoClickerG=8

@@ -19,7 +19,7 @@ class TickBaseChecksTest {
     private static final long RTT = 20 * MS;
 
     private final List<Violation> violations = new ArrayList<>();
-    private final TickBaseChecks checks = new TickBaseChecks(CheckConfig::defaults, violations::add);
+    private final TickBaseChecks checks = new TickBaseChecks(CheckConfig::defaults, violations::add, (p, now) -> RTT);
     private final PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
     private long seq;
     private long now;
@@ -42,10 +42,17 @@ class TickBaseChecksTest {
      * {@code burst} ticks within a millisecond, with an attack before the last one when {@code hit}.
      */
     private void pause(int paused, boolean framesRun, int burst, boolean hit) {
+        pause(paused, framesRun, burst, hit, 1);
+    }
+
+    /** As above; with frames running, the server writes {@code perTick} transactions per 50 ms, all answered promptly. */
+    private void pause(int paused, boolean framesRun, int burst, boolean hit, int perTick) {
         long start = now;
         if (framesRun) {
-            for (int i = 1; i <= paused; i++) {
-                checks.onTransactionAck(ctx, seq++, RTT, start + i * 50 * MS - 1 * MS);
+            long step = 50 * MS / perTick;
+            int answers = perTick == 1 ? paused : (paused + 1) * perTick - 1;
+            for (int i = 1; i <= answers; i++) {
+                checks.onTransactionAck(ctx, seq++, RTT, start + i * step - 1 * MS);
             }
         } else {
             // A frozen game answers everything at once in its first frame after the freeze.
@@ -100,5 +107,43 @@ class TickBaseChecksTest {
         pause(1, true, 2, true); // one missing tick: lead under 100 ms
         assertEquals(0, violations.size());
         assertTrue(checks.episodes() >= 2);
+    }
+
+    /** A 2-tick pause with a transaction every ~17 ms, all answered promptly: lead ~97 ms, TickBaseB, not A. */
+    @Test
+    void shortResponsivePauseFailsB() {
+        warm();
+        for (int i = 0; i < 3; i++) {
+            pause(2, true, 3, true, 3);
+        }
+        assertEquals(3, violations.size());
+        assertEquals(com.rajozost.anticheat.core.check.CheckType.TICKBASE_B, violations.get(0).check);
+        assertTrue(violations.get(2).confirmed);
+    }
+
+    /** The same pause where the frames stalled (the first answer of the pause late): no proof. */
+    @Test
+    void hitchIsNotResponsive() {
+        warm();
+        for (int k = 0; k < 4; k++) {
+            long start = now;
+            checks.onTransactionAck(ctx, seq++, RTT, start + 24 * MS);
+            // Written at +30, +55, +80 and +105, all answered in the frame after a hitch, at +129 (lead 81 ms).
+            for (int w = 30; w <= 105; w += 25) {
+                checks.onTransactionAck(ctx, seq++, (129 - w) * MS, start + 129 * MS);
+            }
+            now = start + 130 * MS;
+            for (int i = 0; i < 3; i++) {
+                if (i == 2) {
+                    attack(now);
+                }
+                checks.onClientTick(ctx, now);
+                now += 300_000L;
+            }
+            for (int i = 0; i < 10; i++) {
+                tick();
+            }
+        }
+        assertEquals(0, violations.size());
     }
 }

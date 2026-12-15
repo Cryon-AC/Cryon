@@ -28,11 +28,24 @@ import java.util.function.Supplier;
  * {@value #ATTACK_AFTER_MS} ms after it. Legit traces do show such pauses (leads up to 191 ms, likely clients that
  * answer transactions off the game thread while a frame hitches), but never with an attack. O(1) per packet, no
  * allocation unless it reports.
+ *
+ * <p>TickBaseB: the same pause, burst and hit, proven with a shorter span when every answer in the pause came
+ * promptly (at most {@value #RESPONSIVE_EXCESS_MS} ms over the floor) and the server wrote a transaction at least every
+ * {@value #MAX_WRITE_GAP_MS} ms. Vanilla processes packets at the start of a frame, before that frame's ticks, and runs
+ * a tick in the first frame after one is due (every 50 ms). The two answering frames of the proof lie after the frame
+ * of the last tick and at the latest in the frame of the next one, so they are at most 50 ms apart, and the proof's
+ * lead plus the round trip ({@code lead + floor}) is at most 50 ms. A frame hitch that stretches this delays the
+ * transactions written during it (the frame after the hitch answers them), which the prompt rule excludes. Fails at
+ * {@code lead + floor >= }{@value #RESPONSIVE_SPAN_MS} ms: TickBase "Past" of 2 ticks, which TickBaseA's 100 ms lead
+ * misses. Measured: legit 44 ms at most (corpus, archive, simulator), TickBase Past 2 up to 95.
  */
 public final class TickBaseChecks implements PlayerContext.TickListener, PlayerContext.TransactionListener,
         AttackListener {
 
     static final int LEAD_MS = 100;
+    static final int RESPONSIVE_SPAN_MS = 75;
+    static final int RESPONSIVE_EXCESS_MS = 20;
+    static final int MAX_WRITE_GAP_MS = 55;
     /** Ticks arriving at most this far apart belong to one burst. */
     static final long BURST_GAP_NANOS = 10_000_000L;
     static final double FULL_BURST = 0.8D;
@@ -44,16 +57,25 @@ public final class TickBaseChecks implements PlayerContext.TickListener, PlayerC
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
     private final SubCheck check = new SubCheck(CheckType.TICKBASE_A);
+    private final SubCheck responsive = new SubCheck(CheckType.TICKBASE_B);
 
     // The current outbound gap: last flying packet, earliest answer since, best proof lead since.
     private long lastFlying = NONE;
     private long firstAnswer = Long.MAX_VALUE;
     private long lead;
+    // Since the last flying packet: the largest answer delay over the floor, and whether the server wrote often enough.
+    private long maxExcess;
+    private long fastest = -1;
+    private boolean writesDense;
+    private long lastSent = NONE;
+    private long lastSequence = Long.MIN_VALUE;
 
     // A proven pause and its burst.
     private boolean episode;
     private long episodeGap;
     private long episodeLead;
+    /** The episode is TickBaseB's (responsive proof) rather than TickBaseA's. */
+    private boolean episodeResponsive;
     private long burstStart;
     private long lastBurstTick;
     private int burstTicks;
@@ -61,17 +83,40 @@ public final class TickBaseChecks implements PlayerContext.TickListener, PlayerC
     private boolean attacked;
     private long episodes;
 
+    /** The fastest round trip of the last seconds (a seam for tests). */
+    interface Floor {
+        long nanos(PlayerContext player, long now);
+    }
+
+    private final Floor floor;
+
     public TickBaseChecks(Supplier<CheckConfig> config, ViolationSink sink) {
+        this(config, sink, (player, now) -> player.latency().floorNanos(now));
+    }
+
+    TickBaseChecks(Supplier<CheckConfig> config, ViolationSink sink, Floor floor) {
         this.config = config;
         this.sink = sink;
+        this.floor = floor;
     }
 
     @Override
     public void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos) {
+        long sent = nanos - rttNanos;
+        boolean consecutive = sequence == lastSequence + 1 && sent - lastSent <= MAX_WRITE_GAP_MS * MS;
+        lastSequence = sequence;
+        lastSent = sent;
         if (lastFlying == NONE) {
             return;
         }
-        long sent = nanos - rttNanos;
+        if (!consecutive) {
+            writesDense = false;
+        }
+        fastest = floor.nanos(player, nanos);
+        long excess = fastest < 0 ? Long.MAX_VALUE : rttNanos - fastest;
+        if (excess > maxExcess) {
+            maxExcess = excess;
+        }
         if (firstAnswer != Long.MAX_VALUE && sent - firstAnswer > lead) {
             lead = sent - firstAnswer;
         }
@@ -95,9 +140,15 @@ public final class TickBaseChecks implements PlayerContext.TickListener, PlayerC
             }
         } else {
             check.pass(s);
+            responsive.pass(config.get().get(CheckType.TICKBASE_B));
         }
-        if (!episode && lastFlying != NONE && lead >= LEAD_MS * MS + Math.round(s.margin * MS)) {
+        boolean proofA = lead >= LEAD_MS * MS + Math.round(s.margin * MS);
+        boolean proofB = !proofA && lead > 0 && writesDense && fastest >= 0 && maxExcess <= RESPONSIVE_EXCESS_MS * MS
+                && lead + fastest >= RESPONSIVE_SPAN_MS * MS
+                + Math.round(config.get().get(CheckType.TICKBASE_B).margin * MS);
+        if (!episode && lastFlying != NONE && (proofA || proofB)) {
             episode = true;
+            episodeResponsive = proofB;
             episodeGap = nanos - lastFlying;
             episodeLead = lead;
             burstStart = nanos;
@@ -109,6 +160,8 @@ public final class TickBaseChecks implements PlayerContext.TickListener, PlayerC
         lastFlying = nanos;
         firstAnswer = Long.MAX_VALUE;
         lead = 0;
+        maxExcess = 0;
+        writesDense = true;
     }
 
     @Override
@@ -126,16 +179,17 @@ public final class TickBaseChecks implements PlayerContext.TickListener, PlayerC
         }
     }
 
-    private void finish(PlayerContext player, CheckSettings s) {
+    private void finish(PlayerContext player, CheckSettings a) {
         episode = false;
         episodes++;
+        CheckSettings s = episodeResponsive ? config.get().get(CheckType.TICKBASE_B) : a;
         long skipped = episodeGap / TICK_NANOS;
         if (!attacked || !s.enabled || burstTicks < Math.max(2.0D, FULL_BURST * skipped)) {
             return;
         }
-        check.fail(player, s, sink, episodeLead / 1e9, String.format(
-                "no ticks for %.0fms while frames ran %.0fms apart (answers), then %d ticks at once and a hit",
-                episodeGap / 1e6, episodeLead / 1e6, burstTicks));
+        (episodeResponsive ? responsive : check).fail(player, s, sink, episodeLead / 1e9, String.format(
+                "no ticks for %.0fms while frames ran %.0fms apart (answers%s), then %d ticks at once and a hit",
+                episodeGap / 1e6, episodeLead / 1e6, episodeResponsive ? ", all prompt" : "", burstTicks));
     }
 
     /** Pauses with proof that frames ran, judged or not. */
@@ -143,19 +197,23 @@ public final class TickBaseChecks implements PlayerContext.TickListener, PlayerC
         return episodes;
     }
 
-    public long failures() {
-        return check.failures();
+    public long failures(CheckType type) {
+        return sub(type).failures();
     }
 
-    public int violations() {
-        return check.violations();
+    public int violations(CheckType type) {
+        return sub(type).violations();
     }
 
-    public double buffer() {
-        return check.buffer();
+    public double buffer(CheckType type) {
+        return sub(type).buffer();
+    }
+
+    private SubCheck sub(CheckType type) {
+        return type == CheckType.TICKBASE_B ? responsive : check;
     }
 
     public static boolean judges(CheckType type) {
-        return type == CheckType.TICKBASE_A;
+        return type == CheckType.TICKBASE_A || type == CheckType.TICKBASE_B;
     }
 }

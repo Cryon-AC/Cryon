@@ -1946,6 +1946,18 @@ checks:
     mitigate: false
     ban-vl: 0
     ban-weight: 0
+  # TickBaseB: the same pause proven by prompt answers (all within 20 ms of the floor, a transaction written at least
+  # every 55 ms): proof lead + floor ping >= 75 ms, which a client that keeps rendering cannot reach (at most 50).
+  # margin = ms added to 75.
+  TickBaseB:  # paused ticks while answering promptly, then burst them out and hit
+    enabled: true
+    alerts: true
+    threshold: 3.0
+    decay: 0.002
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
   # Crasher: packets that only exist to lag or crash the server. mitigate: true drops the failing packet before the
   # server handles it (no kick, no ban). A: more than 200 packets a second beyond a burst of 2000 (margin = packets a
   # second added). B: a window click mode/button/slot the 1.8.9 client never sends. C: book edits or sign updates over

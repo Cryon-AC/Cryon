@@ -108,6 +108,8 @@ their own generator, so the older scenarios replay unchanged. NetworkSimulation'
 | `tickbase-charge` | TickBase "Timer": 0.9x out of reach up to 3 ticks, spent at 5x | TimerA 12/10 |
 | `tickbase-past` | TickBase Past, 4 ticks | TickBaseA 51/50 |
 | `tickbase-future` | TickBase Future, 4 ticks | TimerA 162/161 |
+| `tickbase-past-2`, `-future-2` (2026-12-15) | TickBase Past/Future, 2 ticks | TickBaseB 25, TimerA 51 |
+| `tickbase-past-1`, `-future-1` (2026-12-15) | TickBase Past/Future, 1 tick | **nothing** |
 | `timerrange` | TimerRange Modern: 2 normal, 3 at 0.45x, 5 at 1.5x every 30-60 ticks | TimerB 14/13 |
 | `autoclicker-lognormal` | Clicker "Human": log-normal intervals around 11-14 CPS | **nothing** |
 | `reach-3.1` | closet reach 3.1 | ReachA 10/9, HitboxB 25/24 |
@@ -124,8 +126,8 @@ BacktrackA at 20 ms; TickBase Past 3 ticks (TickBaseA) and Future 2-3 ticks (Tim
   runs). Smart Backtrack reached t 4.5-6, but the legit `VanillaCombatSimulation` reaches t 4-8 with no lag cheat
   (also with zero jitter and with positions taken at the server's own write time), so the statistic is confounded
   and was not shipped. Wanted: a real LiquidBounce Backtrack trace at 80 ms+.
-- TickBase that shifts 1-2 ticks (Past 1-2, Future 1): below TickBaseA's 100 ms lead and TimerA's margin. The gain
-  is 50-100 ms.
+- TickBase that shifts 1 tick (Past 1, Future 1): the gain is 50 ms, one tick plus a frame, which a rendering
+  client's own tick timing covers. Past 2 is TickBaseB's (2026-12-15), Future 2 TimerA's.
 - A log-normal "human" clicker: no AutoClicker check fires; telling it from a hand needs per-player statistics
   (AutoClickerF's long-term profile is the place), not a fixed rule.
 

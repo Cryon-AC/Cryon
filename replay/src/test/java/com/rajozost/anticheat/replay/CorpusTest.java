@@ -704,7 +704,7 @@ class CorpusTest {
                 summary.append(String.format(" %s %d/%d (%d packets, %d clicks)", t.id(), crasher.failures(t),
                         crasher.violations(t), crasher.packets(), crasher.clicksJudged()));
             } else if (TickBaseChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d pauses)", t.id(), tickBase.failures(), tickBase.violations(),
+                summary.append(String.format(" %s %d/%d (%d pauses)", t.id(), tickBase.failures(t), tickBase.violations(t),
                         tickBase.episodes()));
             } else if (TowerChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d placements)", t.id(), tower.failures(), tower.violations(),
@@ -826,7 +826,8 @@ class CorpusTest {
             assertEquals(0, refill.failures(CheckType.REFILL_B), "RefillB failed a trace without a cheat client");
         }
         assertEquals(0, tower.failures(), "TowerA failed a trace");
-        assertEquals(0, tickBase.failures(), "TickBaseA failed a trace");
+        assertEquals(0, tickBase.failures(CheckType.TICKBASE_A), "TickBaseA failed a trace");
+        assertEquals(0, tickBase.failures(CheckType.TICKBASE_B), "TickBaseB failed a trace");
         // No trace released an item it was not using, aimed silently, or crashed (exact or far beyond any client).
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_I), "BadPacketsI failed a trace");
         assertEquals(0, killAura.failures(CheckType.KILLAURA_G), "KillAuraG failed a trace");
@@ -916,7 +917,7 @@ class CorpusTest {
                         : FastBowChecks.judges(t) ? fastBow.failures(t)
                         : RegenChecks.judges(t) ? regen.failures()
                         : TowerChecks.judges(t) ? tower.failures()
-                        : TickBaseChecks.judges(t) ? tickBase.failures()
+                        : TickBaseChecks.judges(t) ? tickBase.failures(t)
                         : CrasherChecks.judges(t) ? crasher.failures(t)
                         : WTapChecks.judges(t) ? wtap.failures()
                         : HitSelectChecks.judges(t) ? hitSelect.failures(t)
@@ -972,7 +973,7 @@ class CorpusTest {
                         : FastBowChecks.judges(t) ? fastBow.violations(t)
                         : RegenChecks.judges(t) ? regen.violations()
                         : TowerChecks.judges(t) ? tower.violations()
-                        : TickBaseChecks.judges(t) ? tickBase.violations()
+                        : TickBaseChecks.judges(t) ? tickBase.violations(t)
                         : CrasherChecks.judges(t) ? crasher.violations(t)
                         : WTapChecks.judges(t) ? wtap.violations()
                         : HitSelectChecks.judges(t) ? hitSelect.violations(t)

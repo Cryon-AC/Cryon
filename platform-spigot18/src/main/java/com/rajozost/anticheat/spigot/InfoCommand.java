@@ -712,7 +712,11 @@ final class InfoCommand {
         TickBaseChecks tickBase = session.check(TickBaseChecks.class);
         if (tickBase != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" TickBaseA %d proven tick pauses, %d failed / %d flags"
-                    + " (buffer %.2f)", tickBase.episodes(), tickBase.failures(), tickBase.violations(), tickBase.buffer()));
+                    + " (buffer %.2f)", tickBase.episodes(), tickBase.failures(CheckType.TICKBASE_A),
+                    tickBase.violations(CheckType.TICKBASE_A), tickBase.buffer(CheckType.TICKBASE_A)));
+            sender.sendMessage(ChatColor.GRAY + String.format(" TickBaseB (prompt answers) %d failed / %d flags"
+                    + " (buffer %.2f)", tickBase.failures(CheckType.TICKBASE_B),
+                    tickBase.violations(CheckType.TICKBASE_B), tickBase.buffer(CheckType.TICKBASE_B)));
         }
         WallChecks walls = session.check(WallChecks.class);
         if (walls != null) {

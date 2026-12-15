@@ -314,6 +314,8 @@ public enum CheckType {
     TOWER_A("Tower", "A", "towered up faster than a jump rises"),
     /** Paused its ticks while frames kept running, then ran them all at once and hit (TickBase). */
     TICKBASE_A("TickBase", "A", "paused ticks while running, then burst them out and hit"),
+    /** TickBaseA's pause proven by prompt answers with a shorter lead (TickBase Past of 2+ ticks). */
+    TICKBASE_B("TickBase", "B", "paused ticks while answering promptly, then burst them out and hit"),
     /** Rotation jumped onto the attacked player only for the attack and straight back (silent aura). */
     KILLAURA_G("KillAura", "G", "turned onto its target only for the attack and straight back"),
     /** Keys turned against every turn of the sent yaw: the walk follows a hidden camera (Movement fix). */

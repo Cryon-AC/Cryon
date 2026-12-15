@@ -171,6 +171,7 @@ public final class BanRules {
             case REGEN_A:
             case TOWER_A:
             case TICKBASE_A:
+            case TICKBASE_B:
             case KILLAURA_G:
             case BADPACKETS_I:
             case BADPACKETS_J:

@@ -1,10 +1,11 @@
-# TickBaseA
+# TickBaseA, TickBaseB
 
 `core/.../check/tickbase/TickBaseChecks.java`. Native 1.8.x clients only. Alerts, no ban (`ban-vl: 0`), no mitigation.
 
 | Check | Cheat it targets | Fails when |
 |---|---|---|
 | TickBaseA | TickBase / "tick shift": the client pauses its ticks while it keeps running, then runs the banked ticks at once to close in and hit first | a pause with proof that frames ran (lead ≥ 100 ms + `margin`) ends in a burst with ≥ 80 % of the paused ticks, and an attack arrives in the burst or ≤ 150 ms after it |
+| TickBaseB | TickBase "Past" of 2 ticks (and longer pauses with a short proof) | the same pause, burst and hit, proven by prompt answers: every answer in the pause ≤ 20 ms over the floor, transactions written ≤ 55 ms apart, and the proof's lead + floor ≥ 75 ms (+ `margin`) |
 
 ## Why TimerA/TimerB do not see it
 
@@ -48,3 +49,27 @@ hitch; it has to happen twice within ~4 minutes (decay 0.002 per tick) to confir
   were measured and rejected on 2026-11-16 (`backtrack-fakelag.md`).
 - **Knockback acknowledged but the movement delayed**: KnockbackDelayA/B (all 6 KB-delay traces confirmed).
 - **FakeLag released in fixed bundles**: BlinkC/BlinkD (same-length holds), FakeLagB (pulsing).
+
+## TickBaseB: the short pause (2026-12-15)
+
+TickBaseA needs a lead of 100 ms because a frame hitch can give large leads (the 185-191 ms legit pauses above). A
+pause of 2 ticks gives leads of 60-75 ms at a 20 ms line, under that. TickBaseB proves it another way.
+
+**Why vanilla cannot reach 75 ms.** 1.8.9 handles packets at the start of a frame (`scheduledTasks`), before that
+frame's ticks, and runs a tick in the first frame after one is due (every 50 ms of the timer). Two answers with no tick
+between them come from a frame after the last tick's frame and at the latest from the next tick's frame, so the frames
+are at most 50 ms apart (one tick, the frame the last tick ran in subtracted). The proof gives `f_b - f_a >= lead +
+round trip >= lead + floor`, so a vanilla client has `lead + floor <= 50 ms`. A hitch stretches the frame of the next
+tick, but every transaction written during the hitch waits for the frame after it; with transactions written at least
+every 55 ms and every answer in the pause at most 20 ms over the floor, no hitch longer than that is possible.
+
+| Traces | Largest `lead + floor` (prompt, dense) | TickBaseB |
+|---|---|---|
+| Corpus + archive (all legit and cheat traces) | 44 ms (`legit-pvp-a-01`) | 0 |
+| Simulator legit (clean, 80/150/300 ms, wifi bursts, loss, freeze, combat) | 48 ms | 0 |
+| Simulator TickBase Past 2 / Future 2 / Past 4 | 95 / 98 / 195 ms | 25 / (TimerA 51) / (TickBaseA 51) |
+| Simulator Timer pulse / TimerRange | 93-96 ms | 0 (no burst with a hit) |
+
+Not caught: Past 1 and Future 1. They move one tick by up to 50 ms, inside what one tick plus a frame allows.
+Known risk: a client whose network thread answers transactions while the game thread is stalled would look
+prompt during a hitch (the reason TickBaseA keeps 100 ms). None of the traces shows it with the gates above.
