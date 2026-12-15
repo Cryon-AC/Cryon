@@ -31,6 +31,7 @@ import com.rajozost.anticheat.core.check.tower.TowerChecks;
 import com.rajozost.anticheat.core.check.horsejump.HorseJumpChecks;
 import com.rajozost.anticheat.core.check.autorespawn.AutoRespawnChecks;
 import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
+import com.rajozost.anticheat.core.check.lag.BacktrackWaitChecks;
 import com.rajozost.anticheat.core.check.wtap.WTapChecks;
 import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
 import com.rajozost.anticheat.core.check.hitselect.HitSelectChecks;
@@ -158,7 +159,7 @@ final class InfoCommand {
                     || InteractChecks.judges(type) || ClientChecks.judges(type) || NukerChecks.judges(type) || PacketOrderChecks.judges(type) || AutoBlockChecks.judges(type)
                     || ChestStealerChecks.judges(type) || AutoPotChecks.judges(type) || RefillChecks.judges(type)
                     || FastEatChecks.judges(type) || FastBowChecks.judges(type)
-                    || RegenChecks.judges(type) || TowerChecks.judges(type) || TickBaseChecks.judges(type)
+                    || RegenChecks.judges(type) || TowerChecks.judges(type) || TickBaseChecks.judges(type) || BacktrackWaitChecks.judges(type)
                     || HorseJumpChecks.judges(type)
                     || AutoRespawnChecks.judges(type)
                     || CrasherChecks.judges(type)) {
@@ -708,6 +709,12 @@ final class InfoCommand {
             sender.sendMessage(ChatColor.GRAY + String.format(" AutoRespawnA %d respawns judged (fewest %d ticks dead),"
                     + " %d failed / %d flags", autoRespawn.judged(), autoRespawn.fewestTicks(), autoRespawn.failures(),
                     autoRespawn.violations()));
+        }
+        BacktrackWaitChecks backtrackWait = session.check(BacktrackWaitChecks.class);
+        if (backtrackWait != null) {
+            sender.sendMessage(ChatColor.GRAY + String.format(" BacktrackF %d pairs (t %.1f), %d failed / %d flags"
+                    + " (buffer %.2f)", backtrackWait.pairs(), backtrackWait.lastZ(), backtrackWait.failures(),
+                    backtrackWait.violations(), backtrackWait.buffer()));
         }
         TickBaseChecks tickBase = session.check(TickBaseChecks.class);
         if (tickBase != null) {

@@ -516,6 +516,7 @@ class ServerLoadTest {
         TimerChecks timer = new TimerChecks(CFG, sink);
         ctx.addListeners(timer);
         ctx.addListeners(new TickBaseChecks(CFG, sink));
+        ctx.addListeners(new com.rajozost.anticheat.core.check.lag.BacktrackWaitChecks(CFG, sink));
         ctx.addListeners(new KillAuraChecks(CFG, sink, camera));
         ctx.addListeners(new AuraBaitChecks(CFG, sink));
         ctx.addListeners(new InventoryChecks(CFG, sink));

@@ -27,6 +27,7 @@ import com.rajozost.anticheat.core.check.fasteat.FastEatChecks;
 import com.rajozost.anticheat.core.check.regen.RegenChecks;
 import com.rajozost.anticheat.core.check.tower.TowerChecks;
 import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
+import com.rajozost.anticheat.core.check.lag.BacktrackWaitChecks;
 import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
 import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
 import com.rajozost.anticheat.core.check.wtap.WTapChecks;
@@ -320,6 +321,7 @@ class CorpusTest {
         RegenChecks regen = new RegenChecks(cfg, rate, timer);
         TowerChecks tower = new TowerChecks(cfg, rate);
         TickBaseChecks tickBase = new TickBaseChecks(cfg, rate);
+        BacktrackWaitChecks backtrackWait = new BacktrackWaitChecks(cfg, rate);
         CrasherChecks crasher = new CrasherChecks(cfg, rate);
         WTapChecks wtap = new WTapChecks(cfg, rate);
         HitSelectChecks hitSelect = new HitSelectChecks(cfg, rate);
@@ -507,6 +509,7 @@ class CorpusTest {
             ctx.addTransactionListener(tickBase);
             ctx.addTickListener(tickBase);
             ctx.addAttackListener(tickBase);
+            ctx.addListeners(backtrackWait);
             ctx.addFlagListener(wtap);
             ctx.addTickListener(wtap);
             ctx.addFlagListener(hitSelect);
@@ -703,6 +706,9 @@ class CorpusTest {
             } else if (CrasherChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d packets, %d clicks)", t.id(), crasher.failures(t),
                         crasher.violations(t), crasher.packets(), crasher.clicksJudged()));
+            } else if (BacktrackWaitChecks.judges(t)) {
+                summary.append(String.format(" %s %d/%d (%d pairs, max t %.1f)", t.id(), backtrackWait.failures(),
+                        backtrackWait.violations(), backtrackWait.pairs(), backtrackWait.maxZ()));
             } else if (TickBaseChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d pauses)", t.id(), tickBase.failures(t), tickBase.violations(t),
                         tickBase.episodes()));
@@ -828,6 +834,9 @@ class CorpusTest {
         assertEquals(0, tower.failures(), "TowerA failed a trace");
         assertEquals(0, tickBase.failures(CheckType.TICKBASE_A), "TickBaseA failed a trace");
         assertEquals(0, tickBase.failures(CheckType.TICKBASE_B), "TickBaseB failed a trace");
+        if (label.equals("legit")) {
+            assertEquals(0, backtrackWait.failures(), "BacktrackF failed a legit trace");
+        }
         // No trace released an item it was not using, aimed silently, or crashed (exact or far beyond any client).
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_I), "BadPacketsI failed a trace");
         assertEquals(0, killAura.failures(CheckType.KILLAURA_G), "KillAuraG failed a trace");
@@ -917,6 +926,7 @@ class CorpusTest {
                         : FastBowChecks.judges(t) ? fastBow.failures(t)
                         : RegenChecks.judges(t) ? regen.failures()
                         : TowerChecks.judges(t) ? tower.failures()
+                        : BacktrackWaitChecks.judges(t) ? backtrackWait.failures()
                         : TickBaseChecks.judges(t) ? tickBase.failures(t)
                         : CrasherChecks.judges(t) ? crasher.failures(t)
                         : WTapChecks.judges(t) ? wtap.failures()
@@ -973,6 +983,7 @@ class CorpusTest {
                         : FastBowChecks.judges(t) ? fastBow.violations(t)
                         : RegenChecks.judges(t) ? regen.violations()
                         : TowerChecks.judges(t) ? tower.violations()
+                        : BacktrackWaitChecks.judges(t) ? backtrackWait.violations()
                         : TickBaseChecks.judges(t) ? tickBase.violations(t)
                         : CrasherChecks.judges(t) ? crasher.violations(t)
                         : WTapChecks.judges(t) ? wtap.violations()

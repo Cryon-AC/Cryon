@@ -1,0 +1,126 @@
+package com.rajozost.anticheat.core.check.lag;
+
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.Violation;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class BacktrackWaitChecksTest {
+
+    private static final long MS = 1_000_000L;
+    private static final int TARGET = 7;
+
+    /** Kinds of timed events, replayed in time order (server writes before client packets at the same time). */
+    private static final int WRITE_TX = 0;
+    private static final int WRITE_MOVE = 1;
+    private static final int ANSWER = 2;
+    private static final int FLYING = 3;
+    private static final int ATTACK = 4;
+
+    private final List<long[]> events = new ArrayList<>();
+
+    /**
+     * 60 s of fighting at a {@code floorMs} line: a transaction and a target move every 50 ms, the target walking away
+     * and back in runs of 4-12 moves, an attack every 250 ms. With {@code cheat}, answers to transactions written
+     * while the next move goes away are held until a move that comes closer arrives (at most 150 ms).
+     */
+    private List<Violation> run(long floorMs, int jitterMs, boolean cheat, long seed) {
+        Random r = new Random(seed);
+        events.clear();
+        int ticks = 1200;
+        int[] dir = new int[ticks + 1];
+        int d = 0;
+        int x = 80;
+        for (int k = 0; k <= ticks; k++) {
+            if (x >= 4 * 32) {
+                d = 1;
+            } else if (x <= 48) {
+                d = 0;
+            } else if (r.nextDouble() < 0.15D) {
+                d = 1 - d;
+            }
+            dir[k] = d; // 0 away, 1 closer
+            x += d == 1 ? -6 : 6;
+        }
+        long half = floorMs / 2;
+        long lastArrival = 0;
+        for (int k = 0; k < ticks; k++) {
+            long w = 1000 * MS + k * 50 * MS;
+            events.add(new long[]{w, WRITE_TX, k});
+            events.add(new long[]{w + MS, WRITE_MOVE, dir[k] == 1 ? -6 : 6});
+            long answer = w + floorMs * MS + (long) (r.nextDouble() * jitterMs * MS);
+            if (cheat && dir[k] == 0) {
+                // Held until the next closer move reaches the client, at most 150 ms.
+                int j = k;
+                while (j < ticks && dir[j] == 0) {
+                    j++;
+                }
+                long release = 1000 * MS + j * 50 * MS + MS + half * MS;
+                answer = Math.max(answer, Math.min(release, w + half * MS + 150 * MS) + half * MS);
+            }
+            lastArrival = Math.max(lastArrival + 1, answer);
+            events.add(new long[]{lastArrival, ANSWER, k});
+            events.add(new long[]{w + 25 * MS, FLYING, 0});
+            if (k % 5 == 0) {
+                events.add(new long[]{w + 24 * MS, ATTACK, 0});
+            }
+        }
+        events.sort((a, b) -> a[0] != b[0] ? Long.compare(a[0], b[0]) : Long.compare(a[1], b[1]));
+
+        List<Violation> violations = new ArrayList<>();
+        PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
+        BacktrackWaitChecks checks = new BacktrackWaitChecks(CheckConfig::defaults, violations::add);
+        ctx.addListeners(checks);
+        ctx.serverJoinGame(0, 1);
+        ctx.serverPlayerPosLook(0, 0.5, 64, 0.5, -90F, 0F, 0);
+        ctx.clientFlying(1, true, 0.5, 64, 0.5, true, -90F, 0F, false);
+        ctx.serverSpawnPlayer(2, TARGET, 80, 64 * 32, 16);
+        for (long[] e : events) {
+            switch ((int) e[1]) {
+                case WRITE_TX:
+                    ctx.serverTransaction(e[0], 0, (short) (-1 - e[2]), false);
+                    break;
+                case WRITE_MOVE:
+                    ctx.serverEntityRelativeMove(e[0], TARGET, (int) e[2], 0, 0, true);
+                    break;
+                case ANSWER:
+                    ctx.clientTransaction(e[0], 0, (short) (-1 - e[2]), true);
+                    break;
+                case FLYING:
+                    ctx.clientFlying(e[0], true, 0.5, 64, 0.5, true, -90F, 0F, true);
+                    break;
+                default:
+                    ctx.clientAttack(e[0], TARGET);
+                    break;
+            }
+        }
+        assertTrue(checks.pairs() > 500, "pairs " + checks.pairs());
+        return violations;
+    }
+
+    @Test
+    void smartBacktrackFailsAtAnyPing() {
+        for (long floor : new long[]{20, 80, 200}) {
+            List<Violation> v = run(floor, 20, true, floor);
+            assertTrue(v.size() >= 2, floor + " ms: " + v.size());
+            assertTrue(v.get(v.size() - 1).confirmed, floor + " ms");
+        }
+    }
+
+    @Test
+    void jitterAloneNeverFails() {
+        for (int seed = 0; seed < 20; seed++) {
+            for (long floor : new long[]{20, 80, 200}) {
+                assertEquals(0, run(floor, 120, false, seed).size(), floor + " ms, seed " + seed);
+            }
+        }
+    }
+}

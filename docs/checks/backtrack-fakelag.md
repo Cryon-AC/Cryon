@@ -882,3 +882,42 @@ only HitboxB 8. Legit on the same pattern: 0. Below ~100 ms the held box stays w
 border of the box the server expects, so a single hit cannot prove it; Drip Delay 250 in the corpus never gained a hit
 that needed the old position (its target walked straight at the player).
 
+
+## BacktrackF: answers that wait for the target's next move (2026-12-15)
+
+`core/.../check/lag/BacktrackWaitChecks.java`. Smart Backtrack (LiquidBounce nextgen / FDPClient, read as research)
+holds every incoming packet after the player's own hits while the target moves away, and lets them all through as soon
+as a move arrives that shows the target closer. BacktrackA-C abstain above an 80 ms floor and BacktrackE's window
+covers a 100-150 ms hold, so on an 80 ms+ line it was not seen.
+
+**Signal.** The transactions held with the moves are answered late when the target's next move went away and early
+when it came closer. The delay of an answer then depends on a packet the server wrote *after* the transaction. TCP
+delivers in order and a later packet can neither speed up nor slow down an earlier one, so no connection, at any
+ping, jitter or loss, produces that; only a client that decides when to process packets by their content.
+
+**Rule.** Every transaction written while fighting (within 1 s of a hit on the target) is paired with the first move
+(`S15-S18`) of the last attacked player written after it, classified as farther or closer than the move before
+(horizontal distance to the player, within 6 blocks). The answer's delay over the floor (capped at 500 ms) is compared
+between "next farther" and "next closer", separately for the direction of the move before (the target's motion
+carries on, so this keeps the current direction, which the 2026-12-08 attempt was confounded by, out of the
+comparison). Welch t per stratum, combined (Stouffer), over an exponentially weighted window of ~600 pairs. Fails
+from the 400th pair at t ≥ 4.0 (+ `margin`) with a mean difference of at least 20 ms, at most once per 200 pairs;
+buffer threshold 2.5, so the second failure confirms. O(1) per packet, a ring of 128 transactions, no allocation.
+
+| Traces | Largest t / difference | BacktrackF |
+|---|---|---|
+| Simulator smart Backtrack 20 / 80 / 150 ms line (chance 50 %) | 6.4 / 6.2 (20, 80 ms), 30-36 ms | 5 / 5 / 3 |
+| Simulator smart Backtrack, chance 100 % | 17.9, 67 ms | 5 |
+| Vape Backtrack 0-100 / Latency 100 | 7.1 / 6.0, 45 / 29 ms | 7 / 2 |
+| Drip LagRange 100 (alfa) / 300 (crashed) | 5.5 / 4.9, 31 / 53 ms | 2 / 2 |
+| Vape HitFlick + Blink | 6.0, 33 ms | 4 |
+| Legit (corpus, archive, simulator incl. bad wifi, Clumsy 75-330 ms, loss) | t up to 6.5, difference at most 12.7 ms | 0 |
+
+Legit play reaches high t with a small difference (`velocity-drip-legit-alfa` 6.5 at 10.7 ms, `legit-lag75-delta002-02`
+5.7 at 12.7 ms): with thousands of pairs a few ms of systematic difference is significant. The 20 ms difference is
+the rule that separates; an early version without the warm-up failed `legit-lag75-delta002-02` once at 289 pairs.
+
+Not caught: Backtrack that holds a constant delay whatever the target does (BacktrackA-D's), and a Backtrack that holds
+only the target's own moves and lets transactions through (Selective Backtrack, judged by the branch model of
+Reach/Hitbox). Known risk: a downlink whose delay really follows the target's movement, e.g. a server that sends far
+more for a player moving away; none of the traces shows it.

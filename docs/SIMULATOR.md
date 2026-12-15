@@ -100,7 +100,8 @@ their own generator, so the older scenarios replay unchanged. NetworkSimulation'
 |---|---|---|
 | `smart-backtrack` | Backtrack: 100-150 ms after own hits, chance 50 %, flush when the target would show closer | BacktrackA 159/158 |
 | `smart-backtrack-always` | same, chance 100 % | BacktrackA 202/201 |
-| `smart-backtrack-80ms` | same on an 80 ms line | **nothing** (see below) |
+| `smart-backtrack-80ms` | same on an 80 ms line | BacktrackF 5 (nothing before 2026-12-15) |
+| `smart-backtrack-150ms` | same on a 150 ms line, jitter 25 | BacktrackF 3 |
 | `random-fakelag` | FakeLag: 300-600 ms holds, flush + 250 ms pause on own hits, answers held too | FakeLagA 12/11 (0-7 on other seeds; nothing at 80 ms) |
 | `pingspoof-500` | PingSpoof: keep-alives and transactions held 500 ms | HitboxA 310/309 (hits on positions the server thinks the client has not seen) |
 | `pingspoof-keepalive-500` | PingSpoof PingOnly | PingSpoofA 478/477 |
@@ -120,12 +121,10 @@ BacktrackA at 20 ms; TickBase Past 3 ticks (TickBaseA) and Future 2-3 ticks (Tim
 
 **Holes left open:**
 
-- Smart Backtrack and random FakeLag at an 80 ms+ floor: BacktrackA-C and FakeLagA abstain above 80 ms, BacktrackD
-  needs a steady rise, and BacktrackE's window (floor + jitter + 100 ms interpolation) covers a 100-150 ms hold.
-  Tried: a check on answers being later while the target moves away (the smart hold's own condition, Welch t over
-  runs). Smart Backtrack reached t 4.5-6, but the legit `VanillaCombatSimulation` reaches t 4-8 with no lag cheat
-  (also with zero jitter and with positions taken at the server's own write time), so the statistic is confounded
-  and was not shipped. Wanted: a real LiquidBounce Backtrack trace at 80 ms+.
+- Random FakeLag at an 80 ms+ floor: BacktrackA-C and FakeLagA abstain above 80 ms. Smart Backtrack there is
+  BacktrackF's since 2026-12-15: the earlier attempt compared answers while the target *moves* away (confounded in
+  the legit combat simulation); BacktrackF compares them by the target's *next* move, stratified by the current one,
+  which no network can correlate with.
 - TickBase that shifts 1 tick (Past 1, Future 1): the gain is 50 ms, one tick plus a frame, which a rendering
   client's own tick timing covers. Past 2 is TickBaseB's (2026-12-15), Future 2 TimerA's.
 - A log-normal "human" clicker: no AutoClicker check fires; telling it from a hand needs per-player statistics

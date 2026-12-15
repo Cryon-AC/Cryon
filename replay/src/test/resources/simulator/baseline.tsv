@@ -23,10 +23,10 @@ killaura-vape-lowangle-16ms.actrace	cheat	CombatScoreA=8 HitboxA=132 HitboxB=17 
 legit-player-lag-340ms.actrace	legit	-
 legit-player-02.actrace	legit	-
 reach-vape-3.25-lag-180ms-short.actrace	cheat	HitboxA=3 ReachB=3
-backtrack-vape-latency100.actrace	cheat	AutoClickerE=4 BacktrackA=102 BacktrackB=53 BacktrackE=11 LagScoreA=17
+backtrack-vape-latency100.actrace	cheat	AutoClickerE=4 BacktrackA=102 BacktrackB=53 BacktrackE=11 BacktrackF=2 LagScoreA=17
 backtrack-drip-delay100.actrace	cheat	BacktrackA=8
 backtrack-drip-delay250.actrace	cheat	AimF=1
-lagrange-drip-delay300-crashed.actrace	cheat	BacktrackE=24 CriticalsD=2 FakeLagB=9 LagScoreA=8
+lagrange-drip-delay300-crashed.actrace	cheat	BacktrackE=24 BacktrackF=2 CriticalsD=2 FakeLagB=9 LagScoreA=9
 fakelag-vape-latency300.actrace	pending	CriticalsD=11 TimerC=1
 fakelag-vape-dynamic300.actrace	cheat	AutoClickerE=3 BacktrackA=2 BacktrackE=11 CriticalsC=9 CriticalsD=22 FakeLagB=2 FakeLagC=32 LagScoreA=13 TimerC=2
 fakelag-drip-static200.actrace	pending	TimerC=1
@@ -39,7 +39,7 @@ reach-vape-3.25-lag75.actrace	cheat	AimI=1 AutoClickerA=3 CombatScoreA=14 Hitbox
 hitbox-vape-lag75.actrace	cheat	AimF=1 CombatScoreA=4 HitboxA=173 HitboxC=1 KillAuraI=3 ReachA=103 ReachB=161
 timer-vape-1.01-200ms.actrace	cheat	TimerA=11 TimerC=4
 killaura-aimassist-lag75.actrace	cheat	AutoClickerD=24 CombatScoreA=8 HitboxA=26 KillAuraI=8
-backtrack-vape-latency0-100.actrace	cheat	BacktrackA=1
+backtrack-vape-latency0-100.actrace	cheat	BacktrackA=1 BacktrackF=7 LagScoreA=7
 lagrange-drip-delay302.actrace	cheat	BacktrackA=3 BacktrackE=5 CriticalsC=8 FakeLagA=5 FakeLagB=2 LagScoreA=7
 legit-drop4-alfa.actrace	legit	-
 legit-lag75-alfa-02.actrace	legit	-
@@ -52,7 +52,7 @@ backtrack-drip-delay100-newkb-alfa-04.actrace	cheat	BacktrackA=27 CombatScoreA=1
 backtrack-peterpleb-delay100-range2.01-3.25.actrace	cheat	BacktrackC=7 CombatScoreA=1 RefillB=2
 blink-vape-outgoing-alfa.actrace	cheat	BlinkB=8 BlinkF=3 FakeLagB=1 FakeLagC=5 LagScoreA=7
 blink-vape-bidirectional-alfa.actrace	cheat	BlinkB=9 BlinkF=1 FakeLagC=9 LagScoreA=7
-lagrange-drip-delay100-alfa.actrace	cheat	AimF=1 AutoClickerD=54 CombatScoreA=15 FakeLagB=23
+lagrange-drip-delay100-alfa.actrace	cheat	AimF=1 AutoClickerD=54 BacktrackF=2 CombatScoreA=15 FakeLagB=23 LagScoreA=13
 keepsprint-slinky-trace1.actrace	cheat	KeepSprintA=101
 keepsprint-slinky-trace2.actrace	cheat	KeepSprintA=68
 keepsprint-slinky-trace3.actrace	cheat	CombatScoreA=1 KeepSprintA=20
@@ -65,7 +65,7 @@ knockbackdelay-slinky-25ms.actrace	cheat	KnockbackDelayA=38 KnockbackDelayB=59
 noslow-bow-switch-legit.actrace	legit	-
 hitflick-vape-angle90.actrace	cheat	KnockbackDisplaceB=34 KnockbackDisplaceC=29
 hitflick-vape-angle90-delay200.actrace	cheat	KnockbackDisplaceB=37 KnockbackDisplaceC=36
-hitflick-vape-angle90-blink.actrace	cheat	BlinkD=5 KnockbackDisplaceB=51 KnockbackDisplaceC=16
+hitflick-vape-angle90-blink.actrace	cheat	BacktrackF=4 BlinkD=5 KnockbackDisplaceB=51 KnockbackDisplaceC=16 LagScoreA=3
 hitflick-vape-angle180.actrace	cheat	KnockbackDisplaceB=29 KnockbackDisplaceC=25
 knockbackdelay-vape-200-250.actrace	cheat	KnockbackDelayA=17 KnockbackDelayB=15
 knockbackdelay-vape-25-75.actrace	cheat	KnockbackDelayA=28 KnockbackDelayB=27
@@ -203,9 +203,10 @@ sim-timer-1.03	cheat	TimerA=69
 sim-timer-1.1	cheat	TimerA=236
 sim-timer-0.8	cheat	TimerB=435
 sim-autoclicker-20cps	cheat	AutoClickerD=108 AutoClickerE=78
-sim-bypass-smart-backtrack	cheat	BacktrackA=159 BacktrackE=5 LagScoreA=12
-sim-bypass-smart-backtrack-always	cheat	BacktrackA=202 BacktrackE=9 FakeLagB=6 LagScoreA=11
-sim-bypass-smart-backtrack-80ms	cheat	-
+sim-bypass-smart-backtrack	cheat	BacktrackA=159 BacktrackE=5 BacktrackF=5 LagScoreA=12
+sim-bypass-smart-backtrack-always	cheat	BacktrackA=202 BacktrackE=9 BacktrackF=5 FakeLagB=6 LagScoreA=11
+sim-bypass-smart-backtrack-80ms	cheat	BacktrackF=5
+sim-bypass-smart-backtrack-150ms	cheat	BacktrackF=3
 sim-bypass-random-fakelag	cheat	FakeLagA=12
 sim-bypass-pingspoof-500	cheat	HitboxA=310 HitboxB=1 HitboxC=11
 sim-bypass-pingspoof-keepalive-500	cheat	PingSpoofA=478

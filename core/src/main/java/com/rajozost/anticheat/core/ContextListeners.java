@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core;
 
 import com.rajozost.anticheat.core.PlayerContext.DeathListener;
 import com.rajozost.anticheat.core.PlayerContext.DigListener;
+import com.rajozost.anticheat.core.PlayerContext.EntityMoveListener;
 import com.rajozost.anticheat.core.PlayerContext.FishListener;
 import com.rajozost.anticheat.core.PlayerContext.FlagListener;
 import com.rajozost.anticheat.core.PlayerContext.HealthListener;
@@ -42,6 +43,7 @@ final class ContextListeners {
     final CopyOnWriteArrayList<StatusListener> status = new CopyOnWriteArrayList<>();
     final CopyOnWriteArrayList<InteractListener> interact = new CopyOnWriteArrayList<>();
     final CopyOnWriteArrayList<PacketFieldListener> packetField = new CopyOnWriteArrayList<>();
+    final CopyOnWriteArrayList<EntityMoveListener> entityMove = new CopyOnWriteArrayList<>();
 
     /** Adds {@code listener} to the list of every listener interface it implements. */
     void addAll(Object listener) {
@@ -95,6 +97,9 @@ final class ContextListeners {
         }
         if (listener instanceof PacketFieldListener) {
             packetField.add((PacketFieldListener) listener);
+        }
+        if (listener instanceof EntityMoveListener) {
+            entityMove.add((EntityMoveListener) listener);
         }
         if (listener instanceof VehicleListener) {
             vehicle.add((VehicleListener) listener);

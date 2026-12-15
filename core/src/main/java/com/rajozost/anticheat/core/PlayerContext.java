@@ -227,6 +227,15 @@ public final class PlayerContext implements ConnectionEvents {
     /** {@link TransactionListener#onImpossibleAnswer}: answered a server transaction it was never asked to answer. */
     public static final int ANSWER_UNASKED = 3;
 
+    /**
+     * Receives every {@code S15-S18} move and {@code S18} teleport of a tracked player, on the thread that writes it,
+     * after the tracker has applied it ({@code entities().get(entityId).serverX()} is the new position).
+     * {@code seqBefore} is the last own transaction written before the packet.
+     */
+    public interface EntityMoveListener {
+        void onEntityMove(PlayerContext player, int entityId, long seqBefore, long nanos);
+    }
+
     public void addTransactionListener(TransactionListener listener) {
         listeners.transaction.add(listener);
     }
@@ -940,12 +949,25 @@ public final class PlayerContext implements ConnectionEvents {
     public void serverEntityRelativeMove(long nanos, int entityId, int deltaX, int deltaY, int deltaZ, boolean onGround) {
         entities.onRelativeMove(entityId, deltaX, deltaY, deltaZ, latency.sentSequence());
         mobs.onRelativeMove(entityId, deltaX, deltaY, deltaZ, latency.sentSequence());
+        entityMoved(entityId, nanos);
+    }
+
+    private void entityMoved(int entityId, long nanos) {
+        if (listeners.entityMove.isEmpty() || entities.get(entityId) == null) {
+            return;
+        }
+        long seq = latency.sentSequence();
+        java.util.List<EntityMoveListener> list = listeners.entityMove;
+        for (int i = 0, n = list.size(); i < n; i++) {
+            list.get(i).onEntityMove(this, entityId, seq, nanos);
+        }
     }
 
     @Override
     public void serverEntityTeleport(long nanos, int entityId, int fixedX, int fixedY, int fixedZ, boolean onGround) {
         entities.onTeleport(entityId, fixedX, fixedY, fixedZ, latency.sentSequence());
         mobs.onTeleport(entityId, fixedX, fixedY, fixedZ, latency.sentSequence());
+        entityMoved(entityId, nanos);
     }
 
     @Override

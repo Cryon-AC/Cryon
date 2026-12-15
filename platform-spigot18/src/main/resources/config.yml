@@ -466,6 +466,15 @@ checks:
     mitigate: true
     ban-vl: 0
     ban-weight: 0
+  BacktrackF:   # answers to transactions wait for the target's next move: late when it moves away next, early when it
+    enabled: true   # comes closer (smart Backtrack). Causal, so any ping. Fails at t 4.5 (+ margin) with 15 ms+ difference
+    alerts: true
+    threshold: 2.5
+    decay: 0.002
+    margin: 0.0
+    mitigate: false
+    ban-vl: 0
+    ban-weight: 0
   FakeLagA:     # own packets held back and released in bursts again and again while fighting (FakeLag, LagRange)
     enabled: true
     alerts: true

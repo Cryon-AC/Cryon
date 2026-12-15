@@ -192,8 +192,8 @@ final class SimScenarios {
                     c.cheatMinMs = 100;
                     c.cheatMs = 150;
                 }));
-        s.add(network("sim-bypass-smart-backtrack-80ms", "cheat", "-",
-                "as sim-bypass-smart-backtrack on an 80 ms line (jitter 15): not caught yet, hold-shape checks abstain", 54,
+        s.add(network("sim-bypass-smart-backtrack-80ms", "cheat", "BacktrackF",
+                "as sim-bypass-smart-backtrack on an 80 ms line (jitter 15): hold-shape checks abstain, BacktrackF", 54,
                 c -> {
                     c.cheat = NetworkSimulation.Cheat.SMART_BACKTRACK;
                     c.cheatMinMs = 100;
@@ -201,6 +201,15 @@ final class SimScenarios {
                     c.cheatChance = 0.5D;
                     c.down.baseMs = c.up.baseMs = 40;
                     c.down.jitterMs = c.up.jitterMs = 15;
+                }));
+        s.add(network("sim-bypass-smart-backtrack-150ms", "cheat", "BacktrackF",
+                "as sim-bypass-smart-backtrack on a 150 ms line (jitter 25)", 55, c -> {
+                    c.cheat = NetworkSimulation.Cheat.SMART_BACKTRACK;
+                    c.cheatMinMs = 100;
+                    c.cheatMs = 150;
+                    c.cheatChance = 0.5D;
+                    c.down.baseMs = c.up.baseMs = 75;
+                    c.down.jitterMs = c.up.jitterMs = 25;
                 }));
         s.add(network("sim-bypass-random-fakelag", "cheat", "FakeLagA",
                 "FakeLag 300-600 ms holds while fighting, flush and 250 ms pause on own hits", 42, c -> {
