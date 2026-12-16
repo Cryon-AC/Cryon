@@ -63,8 +63,13 @@ Rise, LiquidBounce and Raven forks) can join as 1.7 or 1.9+ and escape all other
   1.7, 11.14/11.15 = 1.8, 12-14 = 1.9-1.12). A 1.8.9 Forge (11.15) on a 1.7 or 1.9+ connection is a 1.8.9 client
   posing as another version. An unknown or missing Forge version is not judged. Requires
   `client.forge-mod-list: true`.
-- **`client-version.kick`** (default off): kicks every client that is not 1.8.x with `client-version.kick-message`
-  (`anticheat.bypass` exempt). That closes the gap completely on a server that is only for 1.8.9.
+- **`client-version.kick`** (default on from 2026-12-16): kicks every 1.9+ client (known protocol above 47) a tick
+  after it joins, with `client-version.kick-message` (`%version%` = the version it joined with; `anticheat.bypass`
+  exempt). 1.8.x, 1.7 (ViaRewind, every check judges it) and clients whose version PacketEvents does not know pass.
+  That closes the version-switcher gap for 1.9+. An existing `config.yml` with `kick: false` (the old default) is set
+  to `true` once (`migrations.client-version-kick`); set it to `false` afterwards to let 1.9+ in, and ClientE still
+  reports each of them. With ViaVersion on the proxy instead of the backend, the backend sees protocol 47 and cannot
+  tell the version; ClientF still catches a Forge version switcher.
 
 Known false positives: ClientE is not cheating in itself (a legit 1.7 or 1.20 player also gives ClientE); hence alert
 only and ban-vl 0. ClientF requires a mod list from another version than the connection, which a legit client does not

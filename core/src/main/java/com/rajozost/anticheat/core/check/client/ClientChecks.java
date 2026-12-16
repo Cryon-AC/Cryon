@@ -30,7 +30,7 @@ import java.util.function.Supplier;
  *       all from a 1.8 client (vanilla, Forge, OptiFine always send one).</li>
  *   <li>ClientE: the client joined with a protocol only ReachA/B and HitboxA/B judge: 1.9+ through ViaVersion (1.8
  *       and, from 2026-12-13, 1.7 through ViaRewind get every check), so staff see every one;
- *       {@code client-version.kick} keeps them out instead.</li>
+ *       {@code client-version.kick} (on by default from 2026-12-16) keeps them out.</li>
  *   <li>ClientF: the Forge in the mod list belongs to another Minecraft version than the protocol the client joined
  *       with: a 1.8.9 Forge client that a built-in version switcher (ViaMCP) sends in as 1.7 or 1.9+ to escape the
  *       1.8 checks, or a mod list copied from another version.</li>

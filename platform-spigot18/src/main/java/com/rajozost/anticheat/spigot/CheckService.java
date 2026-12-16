@@ -248,7 +248,14 @@ public final class CheckService implements ViolationSink {
     /** Set in config.yml once guard-clone.max-clones 5 (the first default) has become 16. */
     static final String CLONE_CAP_MIGRATION = "migrations.guard-clone-max-clones";
 
+    /** Set in config.yml once client-version.kick has been switched on (it was off until 2026-12-16). */
+    static final String VERSION_KICK_MIGRATION = "migrations.client-version-kick";
+
     private static final String KICK_MESSAGE_PATH = "client-version.kick-message";
+
+    /** Earlier defaults of client-version.kick-message (Danish, then English without the version). */
+    private static final String[] OLD_KICK_MESSAGES = {
+            "&cDenne server kr\u00e6ver Minecraft 1.8.9.", "&cThis server requires Minecraft 1.7.10 or 1.8.9."};
 
     private static final Object[][] RETIRED_DEFAULTS = {
             // Reach/Hitbox 2026-12-04: exact model, two failed hits confirm, a failure is remembered ~100 hits.
@@ -370,11 +377,24 @@ public final class CheckService implements ViolationSink {
                 plugin.getLogger().info("config.yml: " + path + " was the old default " + retired[2] + ", now " + now);
             }
         }
-        // The kick message was Danish until the English release; the old default becomes the new one.
-        if ("&cDenne server kr\u00e6ver Minecraft 1.8.9.".equals(file.getString(KICK_MESSAGE_PATH))) {
-            file.set(KICK_MESSAGE_PATH, VersionGate.DEFAULT_MESSAGE);
+        // An old default kick message becomes the new one (which names the version the client joined with).
+        for (String old : OLD_KICK_MESSAGES) {
+            if (old.equals(file.getString(KICK_MESSAGE_PATH))) {
+                file.set(KICK_MESSAGE_PATH, VersionGate.DEFAULT_MESSAGE);
+                migrated = true;
+                plugin.getLogger().info("config.yml: " + KICK_MESSAGE_PATH + " was an old default, now the new one");
+            }
+        }
+        // 1.9+ clients were let in (judged by Reach/Hitbox only) until 2026-12-16; once, the old default false becomes
+        // true, so an owner who sets it false again afterwards keeps it.
+        if (!file.getBoolean(VERSION_KICK_MIGRATION)) {
+            if (file.isSet("client-version.kick") && !file.getBoolean("client-version.kick")) {
+                file.set("client-version.kick", true);
+                plugin.getLogger().info("config.yml: client-version.kick was the old default false, now true"
+                        + " (1.9+ clients are kicked; set it to false to let them in)");
+            }
+            file.set(VERSION_KICK_MIGRATION, true);
             migrated = true;
-            plugin.getLogger().info("config.yml: " + KICK_MESSAGE_PATH + " was the old Danish default, now English");
         }
         // PredictionA's setback was off until legit traces with blocks had measured the check; once, it goes on.
         if (!file.getBoolean(PREDICTION_SETBACK_MIGRATION)) {
