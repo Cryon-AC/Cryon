@@ -1,8 +1,9 @@
 # AntiCheat189
 
-Server-authoritative anticheat for **Minecraft 1.8.9 clients** (protocol 47) on **PaperSpigot 1.8.8**. Every check
-models the exact 1.8.9 client (packet order, physics, float rounding) and is tuned against a corpus of real legit and
-cheat traces, so the defaults are strict without flagging legitimate players.
+Server-authoritative anticheat for **Minecraft 1.8.9 clients** (protocol 47) on **PaperSpigot 1.8.8**, with 1.7.10
+clients through ViaRewind judged by 1.7.10's own rules. Every check models the exact client (packet order, physics,
+float rounding) and is tuned against a corpus of real legit and cheat traces, so the defaults are strict without
+flagging legitimate players.
 
 Design: [`docs/design/phase0-architecture.md`](docs/design/phase0-architecture.md) ·
 Client facts: [`docs/reference/client-1.8.9.md`](docs/reference/client-1.8.9.md) ·
@@ -20,12 +21,30 @@ Progress: [`STATUS.md`](STATUS.md) · Checks: [`docs/checks/`](docs/checks/)
   Tower, FastEat, FastBow, Regen, AutoFish, AutoRespawn, Interact, BadPackets, Crasher, client brand checks.
 - **Anti-ESP:** hides other players' health, effects, gear details and (optionally) names from cheat clients.
 
+## Project status
+
+AntiCheat189 is not yet proven on a live server with real players. Read this before you rely on it:
+
+- **Alerts only by default.** Every check alerts and writes `violations.log`; automatic bans are off
+  (`punishment.auto-ban: false`, and new checks have `ban-vl: 0`). A confirmed violation (several failures in a row,
+  never a single flag) cancels the player's hits or sets them back.
+- **What is tested.** 44 rows of [`STATUS.md`](STATUS.md) catch real cheat traces with 0 failures on every legit
+  trace (about 180 traces from a handful of players, replayed by `SimulatorTest` on every build). 95 are tested on unit tests and the
+  replay simulator only and wait for cheat traces; 22 need a live test (they depend on the live server's world or
+  network); 11 cannot be measured on traces at all. Live tested so far: Anti-ESP, the menu and AutoFishB.
+- **Where false positives may still show up.** Every check document in [`docs/checks/`](docs/checks/) lists its known
+  false-positive risks and the legit traces it has been run on (ping, jitter, packet loss). [`STATUS.md`](STATUS.md)
+  has one row per check.
+
+If a legit player flags, record a trace (`/ac trace <player>`) and open an issue with it
+([`docs/TRACING.md`](docs/TRACING.md)).
+
 ## Requirements
 
 | | |
 |---|---|
 | Server | PaperSpigot/Spigot 1.8.8, Java 8 or newer |
-| Clients | 1.8.9 (protocol 47); the checks model this client only |
+| Clients | 1.8.9 (protocol 47). 1.7.10 through ViaRewind gets every check with 1.7.10's rules ([`docs/CLIENT-1.7.md`](docs/CLIENT-1.7.md)). 1.9+ through ViaVersion is kicked by default (`client-version.kick`); let in, it only gets Reach and Hitbox |
 | Dependency | [PacketEvents](https://modrinth.com/plugin/packetevents) 2.14.0 or newer, installed as its own plugin |
 | Proxy (optional) | BungeeCord/Waterfall (Java 8) or Velocity (Java 11+), only for BlinkG |
 
@@ -69,6 +88,16 @@ Requires JDK 17 (bytecode targets Java 8) and network access to Maven Central, `
 4. Edit `plugins/AntiCheat189/config.yml` if needed and run `/ac reload`. New checks only alert and log; automatic
    bans are off unless `punishment.auto-ban` is turned on.
 5. Run `/ac menu` in game to see every check, its live numbers and its settings.
+
+### First week on a server
+
+1. Keep the defaults: alerts on, auto-ban off. Give staff `anticheat.alerts`.
+2. Play normally and watch `/ac margins`: it shows how close legit players came to each limit. A check that flags a
+   player you trust: record `/ac trace <player>` and report it before you raise its `margin`.
+3. 1.9+ clients are kicked by default, because they slip past most checks. Set `client-version.kick: false` only if
+   you need them.
+4. Only then consider `punishment.auto-ban` and per-check `ban-vl`, starting with the exact checks (the ones whose
+   document says "Exact"). `/ac preset ClaudeConfig` writes the strictest margins the corpus allows.
 
 ## Commands
 
@@ -128,9 +157,7 @@ until it has been proven on live servers.
 
 Checks raise alerts and write `plugins/AntiCheat189/violations.log`. Confirmed violations cancel hits or set the player
 back, and with `punishment.auto-ban` on a check's `ban-vl` runs the ban command
-([`docs/checks/punishment.md`](docs/checks/punishment.md)). The `anti-esp` section of
-`config.yml` hides other players' health, effects, gear details and (optionally) names from cheat clients
-([`docs/checks/anti-esp.md`](docs/checks/anti-esp.md)).
+([`docs/checks/punishment.md`](docs/checks/punishment.md)). Anti-ESP: [`docs/checks/anti-esp.md`](docs/checks/anti-esp.md).
 
 ## Trace corpus
 
