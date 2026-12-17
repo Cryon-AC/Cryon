@@ -34,4 +34,6 @@ dependencies {
     "testImplementation"("org.yaml:snakeyaml:1.33")
     "testImplementation"("org.spigotmc:spigot-api:1.8.8-R0.1-SNAPSHOT") { isTransitive = false }
     "testRuntimeOnly"("com.google.guava:guava:17.0")
+    // Bukkit's YamlConfiguration (CheckFileValuesTest) needs commons-lang, which the server bundles.
+    "testRuntimeOnly"("commons-lang:commons-lang:2.6")
 }

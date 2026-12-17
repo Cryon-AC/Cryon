@@ -137,11 +137,14 @@ Every command needs `anticheat.admin` (default: op). Plain `/ac` opens the menu.
 ## Configuration
 
 `plugins/AntiCheat189/config.yml` is written on first start and documents every key in comments. Change it and run
-`/ac reload`, or change values in `/ac menu` (which rewrites the file). The main sections:
+`/ac reload`, or change values in `/ac menu` (which rewrites the file). Checks run with built-in defaults, so the file
+only holds the per-check values you change; a default improved in a later build reaches every value you left alone.
+A config.yml from before this (every check listed) is cut down to your own changes once, at the first start. The
+main sections:
 
 | Section | Purpose |
 |---|---|
-| `checks.<Check>` | Per check: `enabled`, `alerts`, `threshold` (buffer for a confirmed violation), `decay`, `margin` (extra tolerance beyond vanilla, default 0), `mitigate` (cancel hits or set back), `ban-vl`, `ban-weight`, plus check-specific keys. |
+| `checks.<Check>` | Only what you change, per check: `enabled`, `alerts`, `threshold` (buffer for a confirmed violation), `decay`, `margin` (extra tolerance beyond vanilla, default 0), `mitigate` (cancel hits or set back), `ban-vl`, `ban-weight`. `/ac checks` lists every check with its current values. |
 | `client`, `client-version` | Forbidden brands, Forge mods and channels; what to do with non-1.8 clients joining through ViaVersion. |
 | `alerts`, `rating` | Alert cooldown in chat; the cheat rating (0-100 %) shown to staff. |
 | `mitigation` | Server-side hit validation, hit cancelling, Timer packet dropping, CPS cap. |

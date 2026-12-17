@@ -234,11 +234,6 @@ public final class CheckService implements ViolationSink {
 
     // ---- configuration (main thread) ------------------------------------------------------------------------------
 
-    /**
-     * Defaults changed after release ({check, key, old default} for threshold/decay/margin, {check, key, old default,
-     * new default} for any key). saveDefaultConfig never overwrites an existing config.yml, so a file still holding the
-     * old default gets the new one.
-     */
     /** Set in config.yml once the one-time switch-off of KnockbackDisplace has run. */
     static final String DISPLACE_OFF_MIGRATION = "migrations.knockback-displace-off";
 
@@ -257,6 +252,11 @@ public final class CheckService implements ViolationSink {
     private static final String[] OLD_KICK_MESSAGES = {
             "&cDenne server kr\u00e6ver Minecraft 1.8.9.", "&cThis server requires Minecraft 1.7.10 or 1.8.9."};
 
+    /**
+     * Defaults changed after release ({check, key, old default}). config.yml leaves out what the owner did not change
+     * ({@link CheckFileValues}), so a new default reaches those servers by itself; this list removes an old default
+     * that a config.yml from before the short file (or the menu, which wrote every key until then) still holds.
+     */
     private static final Object[][] RETIRED_DEFAULTS = {
             // Reach/Hitbox 2026-12-04: exact model, two failed hits confirm, a failure is remembered ~100 hits.
             {CheckType.REACH_A, "threshold", 2.5D},
@@ -276,20 +276,22 @@ public final class CheckService implements ViolationSink {
             {CheckType.KNOCKBACK_DISPLACE_B, "margin", 40.0D},
             // The CriticalsC test jar (PR #22) wrote 0.15.
             {CheckType.CRITICALS_C, "margin", 0.15D},
-            {CheckType.KNOCKBACK_DISPLACE_A, "alerts", true, false},
-            {CheckType.KNOCKBACK_DISPLACE_A, "mitigate", true, false},
-            {CheckType.KNOCKBACK_DISPLACE_A, "ban-vl", 20, 0},
-            {CheckType.KNOCKBACK_DISPLACE_B, "alerts", true, false},
-            {CheckType.KNOCKBACK_DISPLACE_B, "mitigate", true, false},
-            {CheckType.KNOCKBACK_DISPLACE_B, "ban-vl", 20, 0},
+            {CheckType.KNOCKBACK_DISPLACE_A, "alerts", true},
+            {CheckType.KNOCKBACK_DISPLACE_A, "mitigate", true},
+            {CheckType.KNOCKBACK_DISPLACE_A, "ban-vl", 20},
+            {CheckType.KNOCKBACK_DISPLACE_B, "alerts", true},
+            {CheckType.KNOCKBACK_DISPLACE_B, "mitigate", true},
+            {CheckType.KNOCKBACK_DISPLACE_B, "ban-vl", 20},
             // BlinkA flagged legit players on lossy connections (uplink TCP retransmission looks the same): log only.
-            {CheckType.BLINK_A, "alerts", true, false},
-            {CheckType.BLINK_A, "mitigate", true, false},
-            {CheckType.BLINK_A, "ban-vl", 20, 0},
+            {CheckType.BLINK_A, "alerts", true},
+            {CheckType.BLINK_A, "mitigate", true},
+            {CheckType.BLINK_A, "ban-vl", 20},
             // config.yml shipped 0.25 for these while the code default was 0.05 (found by RegistrationConsistencyTest).
             {CheckType.BADPACKETS_M, "decay", 0.25D},
             {CheckType.BADPACKETS_N, "decay", 0.25D},
             {CheckType.BADPACKETS_O, "decay", 0.25D},
+            // config.yml shipped ban-weight 15 next to ban-vl 0 ("no ban yet"); BacktrackD is now in NO_BAN.
+            {CheckType.BACKTRACK_D, "ban-weight", 15.0D},
     };
 
     /**
@@ -320,7 +322,7 @@ public final class CheckService implements ViolationSink {
      * exact (no traces of them yet); KillAuraJ is new and exact (no trace holds entity right clicks yet); KillAuraK
      * (the bait) is new and off by default (no bait has been tested live); KillAuraL (the guard clone) is new and off by
      * default (not tested live); VelocityE is new (one jump-reset trace, no
-     * legit jump-reset trace yet); VelocityF is new (simulated closet anti-knockback only, not live-tested); VelocityG is new (simulated attack-reduce only, no cheat trace yet); FastBowB is new and exact (no silent bow aimbot trace yet); WTapB is new and exact (no NoStop trace yet); HitSelectA/B are new (no HitSelect trace yet); PacketOrderA/B are new and exact (no cheat trace yet); AutoBlockA/B are new and exact (no cheat trace yet); BacktrackE is new (simulated Backtrack only, a bad downlink in fights fails it too; its hits are refused either way); LagScoreA is new (adds up the lag checks; no cheat trace stays below all of them yet); CombatScoreA is new (adds up combat measurements below their limits; no closet-cheat trace yet).
+     * legit jump-reset trace yet); VelocityF is new (simulated closet anti-knockback only, not live-tested); VelocityG is new (simulated attack-reduce only, no cheat trace yet); FastBowB is new and exact (no silent bow aimbot trace yet); WTapB is new and exact (no NoStop trace yet); HitSelectA/B are new (no HitSelect trace yet); PacketOrderA/B are new and exact (no cheat trace yet); AutoBlockA/B are new and exact (no cheat trace yet); BacktrackE is new (simulated Backtrack only, a bad downlink in fights fails it too; its hits are refused either way); LagScoreA is new (adds up the lag checks; no cheat trace stays below all of them yet); CombatScoreA is new (adds up combat measurements below their limits; no closet-cheat trace yet); HitboxC, NoSlowB and BacktrackD shipped ban-vl 0 in config.yml (no ban yet).
      */
     /** Families whose alerts also show the player's usual ping from earlier sessions. */
     private static final Set<String> LAG_FAMILIES = new java.util.HashSet<>(java.util.Arrays.asList("Backtrack",
@@ -340,7 +342,49 @@ public final class CheckService implements ViolationSink {
             CheckType.FASTEAT_A, CheckType.FASTBOW_A, CheckType.FASTBOW_B, CheckType.REGEN_A, CheckType.TOWER_A, CheckType.TICKBASE_A, CheckType.TICKBASE_B, CheckType.BACKTRACK_F,
             CheckType.VELOCITY_D, CheckType.VELOCITY_F, CheckType.VELOCITY_G, CheckType.KILLAURA_G, CheckType.AIM_A, CheckType.AIM_B, CheckType.AIM_C, CheckType.AIM_D,
             CheckType.AIM_E, CheckType.AIM_F, CheckType.AIM_G, CheckType.AIM_H, CheckType.AIM_I, CheckType.AIM_J, CheckType.TIMER_C, CheckType.KILLAURA_N, CheckType.BADPACKETS_I, CheckType.BADPACKETS_J, CheckType.BADPACKETS_K, CheckType.BADPACKETS_L, CheckType.BADPACKETS_M, CheckType.BADPACKETS_N, CheckType.BADPACKETS_O, CheckType.BADPACKETS_P, CheckType.BADPACKETS_Q, CheckType.BADPACKETS_R, CheckType.BADPACKETS_S, CheckType.BADPACKETS_T, CheckType.BADPACKETS_U, CheckType.BADPACKETS_V, CheckType.WTAP_B, CheckType.HORSEJUMP_A, CheckType.AUTORESPAWN_A, CheckType.CRASHER_A, CheckType.CRASHER_B,
-            CheckType.CRASHER_C, CheckType.CRASHER_D, CheckType.PACKETORDER_A, CheckType.PACKETORDER_B, CheckType.PACKETORDER_C, CheckType.AUTOBLOCK_A, CheckType.AUTOBLOCK_B);
+            CheckType.CRASHER_C, CheckType.CRASHER_D, CheckType.PACKETORDER_A, CheckType.PACKETORDER_B, CheckType.PACKETORDER_C, CheckType.AUTOBLOCK_A, CheckType.AUTOBLOCK_B,
+            CheckType.HITBOX_C, CheckType.NOSLOW_B, CheckType.BACKTRACK_D);
+
+    /**
+     * No mitigation by default ({@code mitigate: false}): a confirmed violation only alerts and logs. These shipped
+     * with mitigate false in config.yml before the file was cut down to the owner's own changes (2026-12-16).
+     */
+    private static final Set<CheckType> NO_MITIGATE = EnumSet.of(
+            CheckType.HITBOX_C, CheckType.KILLAURA_H, CheckType.BACKTRACK_F, CheckType.VELOCITY_D,
+            CheckType.VELOCITY_E, CheckType.VELOCITY_F, CheckType.VELOCITY_G, CheckType.CRITICALS_E,
+            CheckType.NOSLOW_B, CheckType.SPEED_C, CheckType.JUMP_A, CheckType.SPRINT_A, CheckType.SPRINT_B,
+            CheckType.GROUNDSPOOF_A, CheckType.GROUNDSPOOF_B, CheckType.PINGSPOOF_D, CheckType.PINGSPOOF_E,
+            CheckType.PINGSPOOF_F, CheckType.PINGSPOOF_G, CheckType.LAGSCORE_A, CheckType.COMBATSCORE_A,
+            CheckType.BADPACKETS_L, CheckType.BADPACKETS_M, CheckType.BADPACKETS_N, CheckType.BADPACKETS_O,
+            CheckType.BADPACKETS_P, CheckType.BADPACKETS_Q, CheckType.BADPACKETS_R, CheckType.BADPACKETS_S,
+            CheckType.BADPACKETS_T, CheckType.BADPACKETS_U, CheckType.BADPACKETS_V, CheckType.WTAP_A,
+            CheckType.WTAP_B, CheckType.BLOCKHIT_A, CheckType.HITSELECT_A, CheckType.HITSELECT_B,
+            CheckType.AUTOFISH_B, CheckType.NUKER_A, CheckType.PACKETORDER_A, CheckType.PACKETORDER_B,
+            CheckType.PACKETORDER_C, CheckType.AUTOBLOCK_A, CheckType.AUTOBLOCK_B, CheckType.CHESTSTEALER_A,
+            CheckType.CHESTSTEALER_B, CheckType.AUTOPOT_A, CheckType.AUTOPOT_B, CheckType.REFILL_A,
+            CheckType.REFILL_B, CheckType.FASTEAT_A, CheckType.FASTBOW_A, CheckType.FASTBOW_B, CheckType.REGEN_A,
+            CheckType.TOWER_A, CheckType.HORSEJUMP_A, CheckType.AUTORESPAWN_A, CheckType.TICKBASE_A,
+            CheckType.TICKBASE_B, CheckType.CLIENT_A, CheckType.CLIENT_B, CheckType.CLIENT_C, CheckType.CLIENT_D,
+            CheckType.CLIENT_E, CheckType.CLIENT_F, CheckType.CLIENT_G, CheckType.CLIENT_H, CheckType.CLIENT_I);
+
+    /** Mitigation unless the check is log only or in {@link #NO_MITIGATE}. */
+    static boolean defaultMitigate(CheckType type) {
+        return !LOG_ONLY.contains(type) && !NO_MITIGATE.contains(type);
+    }
+
+    /** No auto-ban by default (ban-vl and ban-weight 0). */
+    static boolean defaultNoBan(CheckType type) {
+        return LOG_ONLY.contains(type) || NO_BAN.contains(type);
+    }
+
+    /** Writes the five {@link CheckSettings} values of one check; defaults are left out of the file. */
+    private static void writeSettings(FileConfiguration file, CheckType type, CheckSettings value) {
+        CheckFileValues.set(file, type, "enabled", value.enabled);
+        CheckFileValues.set(file, type, "alerts", value.alerts);
+        CheckFileValues.set(file, type, "threshold", value.threshold);
+        CheckFileValues.set(file, type, "decay", value.decay);
+        CheckFileValues.set(file, type, "margin", value.margin);
+    }
 
     void load() {
         plugin.saveDefaultConfig();
@@ -361,21 +405,8 @@ public final class CheckService implements ViolationSink {
             file.set(DISPLACE_OFF_MIGRATION, true);
             migrated = true;
         }
-        for (Object[] retired : RETIRED_DEFAULTS) {
-            CheckType type = (CheckType) retired[0];
-            String key = (String) retired[1];
-            String path = "checks." + type.id() + "." + key;
-            Object old = retired[2];
-            boolean stale = file.isSet(path) && (old instanceof Boolean ? file.getBoolean(path) == (Boolean) old
-                    : old instanceof Integer ? file.getInt(path) == (Integer) old : file.getDouble(path) == (Double) old);
-            if (stale) {
-                CheckSettings d = CheckConfig.defaultSettings(type);
-                Object now = retired.length > 3 ? retired[3]
-                        : key.equals("threshold") ? d.threshold : key.equals("decay") ? d.decay : d.margin;
-                file.set(path, now);
-                migrated = true;
-                plugin.getLogger().info("config.yml: " + path + " was the old default " + retired[2] + ", now " + now);
-            }
+        if (CheckFileValues.migrate(file, RETIRED_DEFAULTS, plugin.getLogger()::info)) {
+            migrated = true;
         }
         // An old default kick message becomes the new one (which names the version the client joined with).
         for (String old : OLD_KICK_MESSAGES) {
@@ -450,12 +481,12 @@ public final class CheckService implements ViolationSink {
                         file.getLong("punishment.memory-minutes", BanRules.DEFAULT_MEMORY_MINUTES));
         for (CheckType type : CheckType.values()) {
             String path = "checks." + type.id() + ".";
-            boolean logOnly = LOG_ONLY.contains(type);
-            boolean noBan = logOnly || NO_BAN.contains(type);
-            nextPunishments = nextPunishments.withMitigate(type, file.getBoolean(path + "mitigate", !logOnly));
+            nextPunishments = nextPunishments.withMitigate(type, file.getBoolean(path + "mitigate",
+                    (Boolean) CheckFileValues.defaultValue(type, "mitigate")));
             nextRules = nextRules
-                    .withBanVl(type, file.getInt(path + "ban-vl", noBan ? 0 : BanRules.defaultBanVl(type)))
-                    .withWeight(type, file.getDouble(path + "ban-weight", noBan ? 0.0D : BanRules.defaultWeight(type)));
+                    .withBanVl(type, file.getInt(path + "ban-vl", (Integer) CheckFileValues.defaultValue(type, "ban-vl")))
+                    .withWeight(type, file.getDouble(path + "ban-weight",
+                            (Double) CheckFileValues.defaultValue(type, "ban-weight")));
         }
         punishments = nextPunishments;
         banRules = nextRules;
@@ -572,13 +603,7 @@ public final class CheckService implements ViolationSink {
 
     /** Replaces all settings of one check, saves {@code config.yml} and applies them (immutable swap). */
     public void update(CheckType type, CheckSettings value, String actor) {
-        String path = "checks." + type.id() + ".";
-        FileConfiguration file = plugin.getConfig();
-        file.set(path + "enabled", value.enabled);
-        file.set(path + "alerts", value.alerts);
-        file.set(path + "threshold", value.threshold);
-        file.set(path + "decay", value.decay);
-        file.set(path + "margin", value.margin);
+        writeSettings(plugin.getConfig(), type, value);
         save();
         config = config.with(type, value);
         plugin.getLogger().info(actor + " changed " + type.id() + ": " + value);
@@ -589,14 +614,8 @@ public final class CheckService implements ViolationSink {
         FileConfiguration file = plugin.getConfig();
         CheckConfig next = config;
         for (Map.Entry<CheckType, CheckSettings> e : values.entrySet()) {
-            String path = "checks." + e.getKey().id() + ".";
-            CheckSettings value = e.getValue();
-            file.set(path + "enabled", value.enabled);
-            file.set(path + "alerts", value.alerts);
-            file.set(path + "threshold", value.threshold);
-            file.set(path + "decay", value.decay);
-            file.set(path + "margin", value.margin);
-            next = next.with(e.getKey(), value);
+            writeSettings(file, e.getKey(), e.getValue());
+            next = next.with(e.getKey(), e.getValue());
         }
         save();
         config = next;
@@ -895,7 +914,7 @@ public final class CheckService implements ViolationSink {
 
     /** Sets whether a confirmed violation of {@code type} cancels hits or sets back ({@link Punishments#kind}). */
     public void setMitigate(CheckType type, boolean value, String actor) {
-        plugin.getConfig().set("checks." + type.id() + ".mitigate", value);
+        CheckFileValues.set(plugin.getConfig(), type, "mitigate", value);
         save();
         punishments = punishments.withMitigate(type, value);
         plugin.getLogger().info(actor + " set " + type.id() + " mitigate " + (value ? "on" : "off"));
@@ -909,7 +928,7 @@ public final class CheckService implements ViolationSink {
     /** Simple mode: the count of {@code type} (confirmed or flags) before auto-ban (0 = never). */
     public void setBanVl(CheckType type, int value, String actor) {
         value = Math.max(0, value);
-        plugin.getConfig().set("checks." + type.id() + ".ban-vl", value);
+        CheckFileValues.set(plugin.getConfig(), type, "ban-vl", value);
         save();
         banRules = banRules.withBanVl(type, value);
         plugin.getLogger().info(actor + " set " + type.id() + " ban-vl " + value);
@@ -918,7 +937,7 @@ public final class CheckService implements ViolationSink {
     /** Advanced mode: points per confirmed violation of {@code type} (0 = never counts). */
     public void setBanWeight(CheckType type, double value, String actor) {
         value = Math.max(0.0D, value);
-        plugin.getConfig().set("checks." + type.id() + ".ban-weight", value);
+        CheckFileValues.set(plugin.getConfig(), type, "ban-weight", value);
         save();
         banRules = banRules.withWeight(type, value);
         plugin.getLogger().info(actor + " set " + type.id() + " ban-weight " + value);
@@ -959,15 +978,9 @@ public final class CheckService implements ViolationSink {
     public void applyClaudeConfig(String actor) {
         FileConfiguration file = plugin.getConfig();
         for (CheckType type : CheckType.values()) {
-            CheckSettings s = ClaudeConfig.settings(type);
-            String path = "checks." + type.id() + ".";
-            file.set(path + "enabled", s.enabled);
-            file.set(path + "alerts", s.alerts);
-            file.set(path + "threshold", s.threshold);
-            file.set(path + "decay", s.decay);
-            file.set(path + "margin", s.margin);
-            file.set(path + "ban-vl", ClaudeConfig.banVl(type));
-            file.set(path + "ban-weight", BanRules.defaultWeight(type));
+            writeSettings(file, type, ClaudeConfig.settings(type));
+            CheckFileValues.set(file, type, "ban-vl", ClaudeConfig.banVl(type));
+            CheckFileValues.set(file, type, "ban-weight", BanRules.defaultWeight(type));
         }
         BanRules r = ClaudeConfig.banRules();
         file.set("punishment.mode", "advanced");

@@ -24,8 +24,10 @@ samt Anti-ESP.
   allokering og heap (`docs/PERFORMANCE.md`).
   Testdækning: `./gradlew test jacocoReport` (JaCoCo, alle moduler samlet) → `build/reports/jacoco/`; CI viser
   tabellen pr. pakke i build-summaryen og uploader rapporten som artifact `coverage-build<run>`.
-  `RegistrationConsistencyTest` (platform-spigot18) fejler, hvis `CheckType`, `CheckConfig.defaultSettings`, `config.yml`,
-  `NO_BAN`/`LOG_ONLY`, `RETIRED_DEFAULTS` og menuen (Tile, `FAMILY_TEXT`, `CHECK_TEXT`) ikke stemmer overens.
+  `RegistrationConsistencyTest` (platform-spigot18) fejler, hvis `config.yml` indeholder check-værdier, en
+  `RETIRED_DEFAULTS`-værdi er den nuværende standard, eller menuen (Tile, `FAMILY_TEXT`, `CHECK_TEXT`) mangler en familie.
+  `CheckFileValuesTest` beviser, at den sidste lange `config.yml` (`src/test/resources/migration/`) migreres til nul
+  check-værdier, altså samme opførsel.
 
 ## Mappestruktur
 | Modul | Indhold |
@@ -49,10 +51,11 @@ Nye checks: `core/src/main/java/com/rajozost/anticheat/core/check/<familie>/<Fam
 - Registrering af et nyt check:
   1. Tilføj en konstant i `core/.../check/CheckType.java` (`FAMILIE_X("Familie", "X", "beskrivelse")`).
   2. Implementér i `<Familie>Checks`; buffer, tællere og rapportering via `SubCheck` (`pass`/`fail`/`failWeighted`,
-     ingen egen buffer-kode); standardværdier i `CheckConfig.defaultSettings`.
+     ingen egen buffer-kode); standardværdier i `CheckConfig.defaultSettings`, ingen ban i `CheckService.NO_BAN`,
+     ingen mitigation i `CheckService.NO_MITIGATE`. Standarder står kun i koden (se `CheckFileValues`).
   3. Opret i `CheckService.attach(Session)` med `session.register(new XChecks(...))`: den tilknytter checket til hver
      listener-liste, klassen implementerer (i kaldenes rækkefølge); resten af pluginet læser det med `session.check(XChecks.class)`.
-  4. Tilføj afsnit i `platform-spigot18/src/main/resources/config.yml`; vis tal i `InfoCommand.show` (`/ac info`); ikon i en `Tile`
+  4. Ingen afsnit i `config.yml` (den indeholder kun serverejerens egne ændringer); vis tal i `InfoCommand.show` (`/ac info`); ikon i en `Tile`
      i den rigtige kategori i `CheckMenu.CATEGORIES` (Combat, Movement, Lag, Spiller) og dansk tekst i
      `FAMILY_TEXT`/`CHECK_TEXT` for en ny familie.
   5. Dokumentér i `docs/checks/<familie>.md` og opdatér `STATUS.md`.
@@ -80,8 +83,9 @@ Nye checks: `core/src/main/java/com/rajozost/anticheat/core/check/<familie>/<Fam
   Undtagelse: 1.7-klienter (`PlayerContext.legacyClient()`) følger 1.7.10-klientens kode, hvor den afviger.
 - Nye checks starter som flag/log (alert + `violations.log`) uden auto-kick eller ban. `punishment` er ikke aktiv.
 - Standard er utroligt strict: margins så tæt på vanilla-fysikken, som corpus tillader (0 legit-fejl), ikke med
-  sikkerhedsluft. Skift du en standard efter udgivelse, så migrér den gamle værdi i eksisterende `config.yml`
-  (`CheckService.RETIRED_DEFAULTS`), ellers kører serveren videre med den gamle.
+  sikkerhedsluft. Skift du en check-standard, gælder den automatisk alle servere, der ikke selv har sat
+  værdien (`config.yml` gemmer kun afvigelser, `CheckFileValues`). Tilføj den gamle værdi til
+  `CheckService.RETIRED_DEFAULTS`, så en ældre fil, der stadig har den, også følger med.
 - Hvert check-dokument nævner kendte falske positiver og hvilke legit-traces der er kørt (ping, jitter, packet loss).
 - Nye checks startes fra opdateret `main` på egen branch med egen PR.
 - Kode fra GPL-kompatible anticheats (fx Grim) må kopieres som base og forbedres. Kredit og forklaring (hvad er taget,
