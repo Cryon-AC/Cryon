@@ -277,10 +277,11 @@ blinkg-proxy:
 
 # BlinkG and PingSpoofC/D read the kernel's TCP data for the player's connection (send queue, network ping). auto:
 # only for connections that are the player's own. Players behind a proxy or a host's DDoS proxy in front of this server
-# are found automatically and not judged: IP forwarding (TCPShield/HAProxy), private addresses, one IP used by two
+# are found automatically and not judged: IP forwarding (classic TCPShield/HAProxy), private addresses, one IP used by two
 # accounts (remembered as salted hashes in shared-addresses.txt), under 1 ms away (proxy side). Nobody is judged until
 # two players were online together from their own public addresses (proof that sockets are the players' own; also
-# remembered). /ac net shows the result per player. off: never read (the checks stay silent; every other check is unaffected). Read at startup.
+# remembered). TCPShield Sentry Tunnel keeps the player's own connection and is judged (docs/NETWORK.md).
+# /ac net shows the result per player. off: never read (the checks stay silent; every other check is unaffected). Read at startup.
 kernel-tcp: auto
 
 # PredictionA, the motion checks (Velocity, KeepSprint, NoSlow, Speed, Fly), Phase, WallA and InteractA read the

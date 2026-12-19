@@ -192,7 +192,8 @@ test.
 connections until an address gets its second account. A TCP-terminating "gaming accelerator" (WTFast-like) with one
 user on a node looks like a direct player until another user of the same node joins. Standalone, the RTO bound only
 gives ~10 ms resolution, so the 1 ms rule only works on the proxy. `/ac net` shows for every player whether the
-connection is read, and why not. If an admin sees "direct" for a player who goes through a host, set `kernel-tcp: off`.
+connection is read, and why not. Which setup keeps which check (direct, own proxy, classic TCPShield, TCPShield Sentry Tunnel):
+`docs/NETWORK.md`. If an admin sees "direct" for a player who goes through a host, set `kernel-tcp: off`.
 
 **Cost.** One lookup in a `HashMap` per player every 5 seconds (proxy: per question, at most ~1/s). An address is only
 hashed the first time it is seen and when it is marked shared. At most 8,192 addresses in memory and 4,096 hashes in the

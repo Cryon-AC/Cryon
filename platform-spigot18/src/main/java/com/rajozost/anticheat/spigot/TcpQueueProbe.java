@@ -50,6 +50,17 @@ import java.util.Map;
 final class TcpQueueProbe {
 
     static final int PENDING_MS = 400;
+    static final String FORWARDED_PATH = "IP forwarding (TCPShield/HAProxy in front): not measured";
+    /**
+     * Logged once per start when a player's socket belongs to a proxy that forwards the player's IP. Such a proxy
+     * terminates TCP and acknowledges for the client, so nothing on this server can see the client's own TCP.
+     */
+    static final String FORWARD_WARNING = "A TCP proxy with IP forwarding stands in front of this server (classic"
+            + " TCPShield, HAProxy/PROXY protocol, a host's DDoS proxy). It acknowledges TCP for the players, so"
+            + " BlinkG, PingSpoofC and PingSpoofD cannot judge them, and PingSpoofE only sees server list pings the"
+            + " proxy passes on (TCPShield answers them from its cache). All other lag checks still run. A tunnel"
+            + " that does not terminate TCP (TCPShield Sentry Tunnel) or a direct connection keeps all of them."
+            + " /ac net shows it per player; see docs/NETWORK.md.";
     private static final long CLASSIFY_NANOS = 5_000_000_000L;
     private static final String[] TABLES = {"/proc/net/tcp", "/proc/net/tcp6"};
 
@@ -68,6 +79,9 @@ final class TcpQueueProbe {
     private PeerGuard guard;
     /** Server-wide: why nobody is judged by kernel data, or null when sockets are classified per player. */
     private volatile String serverMode;
+    /** Players online at the last classification whose socket is a TCP proxy's (IP forwarding). */
+    private volatile int forwarded;
+    private boolean forwardWarned;
 
     TcpQueueProbe(JavaPlugin plugin, SessionRegistry sessions, CheckService checks) {
         this.plugin = plugin;
@@ -170,6 +184,11 @@ final class TcpQueueProbe {
         return serverMode;
     }
 
+    /** Players behind a TCP proxy with IP forwarding at the last classification (every 5 s). */
+    int forwarded() {
+        return forwarded;
+    }
+
     /** Addresses remembered as shared, or -1 when not classified here. */
     int sharedAddresses() {
         PeerGuard g = guard;
@@ -266,6 +285,7 @@ final class TcpQueueProbe {
                 sharedNow.merge(raw.getAddress(), 1, Integer::sum);
             }
         }
+        int forwardedNow = 0;
         for (Session session : sessions.all()) {
             InetSocketAddress raw = socketAddress(session);
             String[] keys = null;
@@ -280,7 +300,10 @@ final class TcpQueueProbe {
                 }
                 PeerGuard.Verdict verdict = guard.judge(raw.getAddress(), session.context().uuid(), now);
                 if (game == null || !raw.getAddress().equals(game.getAddress())) {
-                    path = "IP forwarding (TCPShield/HAProxy in front): not measured";
+                    path = FORWARDED_PATH;
+                    if (game != null) {
+                        forwardedNow++;
+                    }
                 } else if (verdict != PeerGuard.Verdict.OWN) {
                     path = verdict.text + ": not measured";
                 } else {
@@ -290,6 +313,11 @@ final class TcpQueueProbe {
             }
             session.setTcpKeys(keys);
             session.setNetPath(path);
+        }
+        forwarded = forwardedNow;
+        if (forwardedNow > 0 && !forwardWarned) {
+            forwardWarned = true;
+            plugin.getLogger().warning(FORWARD_WARNING);
         }
         if (guard.takeDirty()) {
             List<String> lines = guard.save();

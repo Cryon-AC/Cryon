@@ -780,7 +780,8 @@ secret. `acked` calls `kernelAcked` at the time the question was *sent*, so the 
 the rest of BlinkG is unchanged (two proofs ≥150 ms apart, ≥500 ms beyond the floor, ticks coming). The proxy never
 forwards the channel: a client cannot answer for it, and could not sign. No answer to the first 50 questions (plugin
 missing) stops the asking until restart, with a warning; a wrong signature and only-`unknown` answers are logged once.
-Not behind TCPShield/HAProxy (the proxy's socket is the protection proxy's: no row matches, `unknown`), not for clients
+Not behind classic TCPShield/HAProxy (the proxy's socket is the protection proxy's: no row matches, `unknown`;
+TCPShield Sentry Tunnel keeps the player's own socket, `docs/NETWORK.md`), not for clients
 on the proxy's loopback (a local tunnel acknowledges for them).
 
 **Measured:** traces carry no kernel samples, so BlinkG is 0 on every trace by construction; the unit tests

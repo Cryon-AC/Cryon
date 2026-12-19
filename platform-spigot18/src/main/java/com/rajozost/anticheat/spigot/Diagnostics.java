@@ -701,6 +701,11 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         String mode = probe == null ? "not started" : probe.serverMode();
         sender.sendMessage(ChatColor.GOLD + "Network (BlinkG, PingSpoofC/D): " + p
                 + (mode != null ? mode : "each player is assessed on its own"));
+        if (probe != null && probe.forwarded() > 0) {
+            sender.sendMessage(ChatColor.RED + " " + probe.forwarded() + " player(s) behind a TCP proxy with IP"
+                    + " forwarding (classic TCPShield/HAProxy): it acknowledges TCP for them, so BlinkG and"
+                    + " PingSpoofC/D/E cannot judge them. TCPShield Sentry Tunnel or a direct connection keeps them.");
+        }
         StatusPingProbe status = statusProbe;
         sender.sendMessage(ChatColor.GOLD + "Server list ping (PingSpoofE): " + p
                 + (status == null ? "not started" : status.describe()));
