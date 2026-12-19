@@ -520,6 +520,7 @@ class ServerLoadTest {
         ctx.addListeners(timer);
         ctx.addListeners(new TickBaseChecks(CFG, sink));
         ctx.addListeners(new com.rajozost.anticheat.core.check.lag.BacktrackWaitChecks(CFG, sink));
+        ctx.addListeners(new com.rajozost.anticheat.core.check.lag.BacktrackStepChecks(CFG, sink));
         ctx.addListeners(new KillAuraChecks(CFG, sink, camera));
         ctx.addListeners(new AuraBaitChecks(CFG, sink));
         ctx.addListeners(new InventoryChecks(CFG, sink));

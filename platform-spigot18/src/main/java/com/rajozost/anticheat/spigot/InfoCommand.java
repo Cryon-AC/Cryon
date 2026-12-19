@@ -32,6 +32,7 @@ import com.rajozost.anticheat.core.check.tower.TowerChecks;
 import com.rajozost.anticheat.core.check.horsejump.HorseJumpChecks;
 import com.rajozost.anticheat.core.check.autorespawn.AutoRespawnChecks;
 import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
+import com.rajozost.anticheat.core.check.lag.BacktrackStepChecks;
 import com.rajozost.anticheat.core.check.lag.BacktrackWaitChecks;
 import com.rajozost.anticheat.core.check.wtap.WTapChecks;
 import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
@@ -160,7 +161,7 @@ final class InfoCommand {
                     || InteractChecks.judges(type) || ClientChecks.judges(type) || NukerChecks.judges(type) || PacketOrderChecks.judges(type) || AutoBlockChecks.judges(type)
                     || ChestStealerChecks.judges(type) || AutoPotChecks.judges(type) || RefillChecks.judges(type)
                     || FastEatChecks.judges(type) || FastBowChecks.judges(type)
-                    || RegenChecks.judges(type) || TowerChecks.judges(type) || TickBaseChecks.judges(type) || BacktrackWaitChecks.judges(type)
+                    || RegenChecks.judges(type) || TowerChecks.judges(type) || TickBaseChecks.judges(type) || BacktrackWaitChecks.judges(type) || BacktrackStepChecks.judges(type)
                     || HorseJumpChecks.judges(type) || AutoToolChecks.judges(type)
                     || AutoRespawnChecks.judges(type)
                     || CrasherChecks.judges(type)) {
@@ -746,6 +747,14 @@ final class InfoCommand {
             sender.sendMessage(ChatColor.GRAY + String.format(" BacktrackF %d pairs (t %.1f), %d failed / %d flags"
                     + " (buffer %.2f)", backtrackWait.pairs(), backtrackWait.lastZ(), backtrackWait.failures(),
                     backtrackWait.violations(), backtrackWait.buffer()));
+        }
+        BacktrackStepChecks backtrackStep = session.check(BacktrackStepChecks.class);
+        if (backtrackStep != null) {
+            long last = backtrackStep.lastStepNanos();
+            sender.sendMessage(ChatColor.GRAY + String.format(" BacktrackG %d fights judged, %d stepped (last %s),"
+                    + " %d failed / %d flags", backtrackStep.judgedFights(), backtrackStep.steppedFights(),
+                    last == Long.MIN_VALUE ? "-" : String.format("%+.0fms", last / 1e6), backtrackStep.failures(),
+                    backtrackStep.violations()));
         }
         TickBaseChecks tickBase = session.check(TickBaseChecks.class);
         if (tickBase != null) {

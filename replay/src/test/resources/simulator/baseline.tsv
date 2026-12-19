@@ -192,7 +192,10 @@ sim-legit-net-300ms-loss	legit	BacktrackE=5
 sim-legit-net-80ms	legit	-
 sim-legit-net-150ms-bursts	legit	-
 sim-constant-delay-200	pending	-
-sim-backtrack-150	cheat	BacktrackD=2 BacktrackE=151 LagScoreA=6
+sim-backtrack-150	cheat	BacktrackD=2 BacktrackE=151 BacktrackG=1 LagScoreA=7
+sim-legit-net-long-fights	legit	-
+sim-backtrack-30-long	cheat	BacktrackG=5
+sim-backtrack-50-long	cheat	BacktrackA=1 BacktrackG=5 LagScoreA=3
 sim-backtrack-on-hit-300	cheat	BacktrackA=9 BacktrackB=7 BacktrackE=185 LagScoreA=11
 sim-fakelag-300	cheat	BacktrackE=176 BlinkD=184 FakeLagA=194 LagScoreA=13
 sim-blink-600	cheat	BlinkD=23
@@ -248,7 +251,7 @@ sim17-legit-combat-150ms-jitter	legit	-
 sim17-reach-3.4	cheat	ReachA=168 ReachB=143
 sim17-legit-net-clean	legit	-
 sim17-legit-net-80ms	legit	-
-sim17-backtrack-150	cheat	BacktrackD=2 BacktrackE=151 LagScoreA=6
+sim17-backtrack-150	cheat	BacktrackD=2 BacktrackE=151 BacktrackG=1 LagScoreA=7
 sim17-timer-1.1	cheat	TimerA=236
 sim17-legit-wide-strafe-edge	legit	-
 sim17-legit-blockhit-40ms	legit	-

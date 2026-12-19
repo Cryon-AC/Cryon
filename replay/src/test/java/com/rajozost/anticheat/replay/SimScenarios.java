@@ -138,6 +138,26 @@ final class SimScenarios {
                     c.cheat = NetworkSimulation.Cheat.BACKTRACK;
                     c.cheatMs = 150;
                 }));
+        // Five minutes with seven fights: BacktrackG judges the fastest answer per fight against the calm before it.
+        s.add(network("sim-legit-net-long-fights", "legit", "-", "300 s, seven fights, 40 ms, jitter 20, 2 % loss", 27,
+                c -> {
+                    longFights(c);
+                    c.down.baseMs = c.up.baseMs = 20;
+                    c.down.jitterMs = c.up.jitterMs = 20;
+                    c.down.loss = c.up.loss = 0.02;
+                }));
+        s.add(network("sim-backtrack-30-long", "cheat", "BacktrackG",
+                "holds incoming packets 30 ms while fighting, 300 s with seven fights", 28, c -> {
+                    longFights(c);
+                    c.cheat = NetworkSimulation.Cheat.BACKTRACK;
+                    c.cheatMs = 30;
+                }));
+        s.add(network("sim-backtrack-50-long", "cheat", "BacktrackG",
+                "holds incoming packets 50 ms while fighting, 300 s with seven fights", 29, c -> {
+                    longFights(c);
+                    c.cheat = NetworkSimulation.Cheat.BACKTRACK;
+                    c.cheatMs = 50;
+                }));
         s.add(network("sim-backtrack-on-hit-300", "cheat", "BacktrackA,BacktrackE",
                 "holds incoming packets from a hit to the next, max 300 ms",
                 26, c -> {
@@ -460,6 +480,12 @@ final class SimScenarios {
             tweak.accept(c);
             new VanillaCombatSimulation(c).run(sink);
         });
+    }
+
+    private static void longFights(NetworkSimulation.Config c) {
+        c.durationMs = 300_000;
+        c.fights = new long[][]{{20_000, 45_000}, {65_000, 90_000}, {105_000, 115_000}, {140_000, 170_000},
+                {190_000, 205_000}, {230_000, 260_000}, {275_000, 290_000}};
     }
 
     private static Scenario network(String name, String label, String expected, String notes, long seed,

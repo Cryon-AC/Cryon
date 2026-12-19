@@ -1,0 +1,93 @@
+package com.rajozost.anticheat.core.check.lag;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.sim.NetworkSimulation;
+import java.util.UUID;
+import java.util.function.Consumer;
+import org.junit.jupiter.api.Test;
+
+/** BacktrackG over five minutes with seven fights: legit lines never fail, a small constant Backtrack always does. */
+class BacktrackStepChecksTest {
+
+    private static final long[] SEEDS = {1, 2, 3};
+
+    private static BacktrackStepChecks run(long seed, double lineMs, Consumer<NetworkSimulation.Config> tweak) {
+        NetworkSimulation.Config c = new NetworkSimulation.Config();
+        c.seed = seed;
+        c.movingTarget = true;
+        c.durationMs = 300_000;
+        c.fights = new long[][]{{20_000, 45_000}, {65_000, 90_000}, {105_000, 115_000}, {140_000, 170_000},
+                {190_000, 205_000}, {230_000, 260_000}, {275_000, 290_000}};
+        c.down.baseMs = c.up.baseMs = lineMs / 2;
+        tweak.accept(c);
+        PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
+        BacktrackStepChecks checks = new BacktrackStepChecks(CheckConfig::defaults, v -> {
+            assertEquals(CheckType.BACKTRACK_G, v.check);
+        });
+        ctx.addListeners(checks);
+        new NetworkSimulation(c, ctx).run();
+        return checks;
+    }
+
+    private static void legit(String name, Consumer<NetworkSimulation.Config> tweak) {
+        for (double line : new double[]{20, 80}) {
+            for (long seed : SEEDS) {
+                BacktrackStepChecks g = run(seed, line, tweak);
+                assertEquals(0, g.failures(), name + " at " + line + " ms, seed " + seed + ": "
+                        + g.steppedFights() + " of " + g.judgedFights() + " fights stepped");
+            }
+        }
+    }
+
+    @Test
+    void legitLinesNeverFail() {
+        legit("clean", c -> { });
+        legit("jitter 40", c -> c.down.jitterMs = c.up.jitterMs = 40);
+        legit("2 % loss", c -> c.down.loss = c.up.loss = 0.02);
+        legit("Wi-Fi bursts", c -> {
+            c.down.burstsPerSecond = c.up.burstsPerSecond = 1;
+            c.down.burstMaxMs = c.up.burstMaxMs = 500;
+        });
+        legit("15 fps", c -> c.fps = 15);
+    }
+
+    @Test
+    void smallConstantBacktrackFailsEverySeed() {
+        for (int ms : new int[]{20, 30, 50, 70, 100}) {
+            for (long seed : SEEDS) {
+                BacktrackStepChecks g = run(seed, 20, c -> {
+                    c.cheat = NetworkSimulation.Cheat.BACKTRACK;
+                    c.cheatMs = ms;
+                });
+                assertTrue(g.failures() > 0, "Backtrack " + ms + " ms, seed " + seed + ": "
+                        + g.steppedFights() + " of " + g.judgedFights() + " fights stepped");
+                assertTrue(g.lastStepNanos() >= (ms - 10) * 1_000_000L, "step " + g.lastStepNanos() / 1e6 + " ms");
+            }
+        }
+    }
+
+    @Test
+    void oneFightIsNotEnough() {
+        BacktrackStepChecks g = run(1, 20, c -> {
+            c.durationMs = 120_000;
+            c.fights = new long[][]{{20_000, 110_000}};
+            c.cheat = NetworkSimulation.Cheat.BACKTRACK;
+            c.cheatMs = 50;
+        });
+        assertEquals(0, g.failures());
+    }
+
+    @Test
+    void highFloorIsNotJudged() {
+        BacktrackStepChecks g = run(1, 150, c -> {
+            c.cheat = NetworkSimulation.Cheat.BACKTRACK;
+            c.cheatMs = 50;
+        });
+        assertEquals(0, g.judgedFights());
+    }
+}

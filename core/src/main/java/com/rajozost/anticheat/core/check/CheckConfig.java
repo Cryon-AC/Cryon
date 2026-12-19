@@ -439,6 +439,7 @@ public final class CheckConfig {
             case BACKTRACK_B:
             case BACKTRACK_C:
             case BACKTRACK_D:
+            case BACKTRACK_G:
             case FAKELAG_A:
             case BLINK_B:
             case BLINK_C:

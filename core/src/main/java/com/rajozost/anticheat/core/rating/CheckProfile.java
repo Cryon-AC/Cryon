@@ -46,6 +46,7 @@ public final class CheckProfile {
                 CheckType.KNOCKBACK_DELAY_A, CheckType.KNOCKBACK_DELAY_B);
         clear(2000.0D, CheckType.BLINK_A, CheckType.BLINK_B, CheckType.BADPACKETS_B);
         clear(20.0D, CheckType.FAKELAG_C, CheckType.PINGSPOOF_A);
+        clear(50.0D, CheckType.BACKTRACK_G);
         clear(0.2D, CheckType.VELOCITY_A, CheckType.VELOCITY_B, CheckType.VELOCITY_C, CheckType.VELOCITY_F,
                 CheckType.VELOCITY_H, CheckType.FLY_A,
                 CheckType.FLY_B, CheckType.STEP_A, CheckType.STEP_B);
@@ -71,7 +72,7 @@ public final class CheckProfile {
                 // Incoming holds: a bad downlink (Wi-Fi) holds them too (legit-charli/alfa 2026-11-17).
                 CheckType.BACKTRACK_A, CheckType.BACKTRACK_C, CheckType.BACKTRACK_E,
                 // A ping that rises only in fights can also be a line that gets worse under load.
-                CheckType.BACKTRACK_D,
+                CheckType.BACKTRACK_D, CheckType.BACKTRACK_G,
                 // The lag checks added up: as lag-sensitive as the checks it adds.
                 CheckType.LAGSCORE_A);
         for (int i = 0; i < CHECKS; i++) {

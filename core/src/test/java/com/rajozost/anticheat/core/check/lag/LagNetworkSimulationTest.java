@@ -53,6 +53,7 @@ class LagNetworkSimulationTest {
         ctx.addKeepAliveListener(ping);
         TimerChecks timer = new TimerChecks(CheckConfig::defaults, count::accept);
         ctx.addTickListener(timer);
+        ctx.addListeners(new BacktrackStepChecks(CheckConfig::defaults, count::accept));
         new NetworkSimulation(cfg, ctx).run();
         return failures;
     }

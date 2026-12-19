@@ -1,4 +1,4 @@
-# BacktrackA, BacktrackB, BacktrackC, BacktrackD, BacktrackE, FakeLagA, FakeLagB, FakeLagC, BlinkA, BlinkB, BlinkC, BlinkD, BlinkE, BlinkF, BlinkG
+# BacktrackA, BacktrackB, BacktrackC, BacktrackD, BacktrackE, BacktrackF, BacktrackG, FakeLagA, FakeLagB, FakeLagC, BlinkA, BlinkB, BlinkC, BlinkD, BlinkE, BlinkF, BlinkG
 
 Both checks live in `core/.../check/lag/LagChecks.java` and judge *hold episodes*, not single packets. They read every
 answer to an own transaction (`PlayerContext.TransactionListener`, with its round trip), every client tick and every
@@ -8,6 +8,7 @@ attack. Only native 1.8.x clients are checked.
 |---|---|---|
 | BacktrackA | Backtrack (client sits on the server's packets, so it sees and hits the target at an old position) | the 3rd *inbound* combat hold within 20 s, at 4x the player's calm hold rate |
 | BacktrackD | Backtrack with a constant delay that is only on while fighting | the fastest round trip of each fighting second stays 60 ms+ above the calm level for 3 s, in 2 separate fights within 5 min |
+| BacktrackG | Small constant Backtrack (20-60 ms) that BacktrackD's 60 ms step does not reach | the median of each fight's per-second fastest round trip is 10 ms+ above the calm median before it, in 3 fights (and half of all judged fights) within 5 min |
 | FakeLagA | FakeLag, LagRange, Blink (client sits on its own packets and releases them in a burst) | the 3rd *outbound* combat hold within 20 s, at 3x the player's calm hold rate |
 
 ## Model
@@ -922,3 +923,39 @@ Not caught: Backtrack that holds a constant delay whatever the target does (Back
 only the target's own moves and lets transactions through (Selective Backtrack, judged by the branch model of
 Reach/Hitbox). Known risk: a downlink whose delay really follows the target's movement, e.g. a server that sends far
 more for a player moving away; none of the traces shows it.
+
+## BacktrackG: a small step in fight after fight (2026-12-19)
+
+`core/.../check/lag/BacktrackStepChecks.java`. A Backtrack of 20-50 ms at low ping was caught by nothing:
+BacktrackD needs a 60 ms step, BacktrackA-C see no hold (the delay is constant, not a hold episode), BacktrackE's
+window is wider than the delay and BacktrackF needs a hold that follows the target.
+
+**Signal.** The fastest answer in a second is the line's floor plus what the client adds; jitter, loss and Wi-Fi only
+ever make the other answers of that second slower. A constant Backtrack raises that minimum by its delay exactly while
+fighting. One fight proves nothing (a route can change), but the same step in fight after fight, and not out of
+combat between them, is the cheat switching on and off.
+
+**Rule.** Answers are bucketed by the second their transaction was sent: fighting (sent within 1 s after an own hit)
+or calm (more than 3 s after, or before the first hit); a second with a client tick gap over 150 ms is dropped, and
+nothing is counted while the 30 s floor is above 80 ms. A fight starts at a hit after 3 s without one and ends 5 s after
+the last hit. Its step is the median of its seconds' minima (at least 3) minus the median of the last 20 calm seconds
+(at least 10, none older than 180 s). A fight with a step of 10 ms (+ `margin`) or more counts; the check fails when 3
+such fights fall within 5 min and they are at least half of the fights judged there. Buffer threshold 2.5, weighted
+so the first failure confirms (it already rests on 3 fights). O(1) per answer, rings of 64 seconds, 20 calm seconds
+and 8 fights, no allocation.
+
+| Traces (300 s, 7 fights, 3 seeds unless named) | Step per fight | BacktrackG |
+|---|---|---|
+| Simulator Backtrack 20 / 30 / 50 / 70 / 100 ms, 20 ms line | ≈ the delay | fails every seed (first at ~105 s) |
+| Simulator Backtrack 150 ms (120 s, 3 fights) | ≈ 150 ms | 1 (also BacktrackD/E) |
+| Simulator FakeLag 100 ms, 20 ms line | 39 ms | fails |
+| Simulator Backtrack 50 ms, 80 ms line | ≈ 50 ms | partly: answers above the 80 ms floor gate are skipped |
+| Legit simulator: clean, jitter 40/150, 2-3 % loss, Wi-Fi bursts and power save, downlink holds, 15 fps, all at once, Wi-Fi only while fighting (20 and 80 ms lines) | largest single fight 20 ms, otherwise ≤ 8 ms | 0 |
+| Legit corpus and archive, also after the 40 s calm warm-up | third largest step within 5 min at most 4 ms | 0 |
+| Real Backtrack traces (Vape 0-100 / Latency 100, Drip LagRange, PeterPleb 40-105) | intermittent holds, short fights | 0 (BacktrackA/C/F catch them) |
+
+Known false positives: a line that gets slower only while fighting (e.g. a router that shapes the player's own
+uploads during fights) in three fights within 5 min; none of the legit traces shows it. Not judged: floors above
+80 ms, fights shorter than 3 s, play without calm seconds between fights (FFA), and Backtrack only on own hits or only
+while the target moves away (BacktrackA and F).
+

@@ -70,6 +70,8 @@ public enum CheckType {
     BACKTRACK_E("Backtrack", "E", "hit on a position the target left beyond the ping window"),
     /** Answers to own transactions wait for the target's next move: held while it moves away (smart Backtrack). */
     BACKTRACK_F("Backtrack", "F", "answers waited for the target's next move (smart Backtrack)"),
+    /** The fastest answer rises by the same few milliseconds in fight after fight (a small constant Backtrack). */
+    BACKTRACK_G("Backtrack", "G", "fastest answer a little slower in fight after fight"),
     /** Outbound packets held back and released in bursts again and again while attacking. */
     FAKELAG_A("FakeLag", "A", "own packets held back while fighting"),
     /** Own packets held back again and again for seconds, flushed every few ticks (LagRange, short FakeLag). */
