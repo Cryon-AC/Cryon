@@ -1,103 +1,145 @@
 # CLAUDE.md
 
-## Formål
-Server-side anticheat-plugin til Minecraft 1.8.8-servere med 1.8.9-klienter (protokol 47) og 1.7.10-klienter via
-ViaRewind (protokol 4/5, alle checks med 1.7.10's regler, se `docs/CLIENT-1.7.md`): Reach, Hitbox, KillAura,
-Backtrack/FakeLag/Blink, Timer, Velocity, KeepSprint, KnockbackDelay, KnockbackDisplace, AutoClicker, InventoryWalk
-samt Anti-ESP.
+Server-side anticheat til PaperSpigot 1.8.8 med 1.8.9-klienter (protokol 47) og 1.7.10 via ViaRewind (protokol 4/5,
+1.7.10's regler, `docs/CLIENT-1.7.md`). 1.9+ via ViaVersion får kun Reach/Hitbox (`Session.fullChecks()`). GPL-3.0.
+Læs dette kort i stedet for at læse kernefilerne i fuld længde; find resten med `rg` og læs kun linjeintervaller.
 
-## Teknisk ramme
-- Server: PaperSpigot 1.8.8 (`spigot-api:1.8.8-R0.1-SNAPSHOT`, compileOnly).
-- Pakker: PacketEvents 2.14.0 (installeres som eget plugin, `depend: [packetevents]`).
-- Java: alt kompileres til Java 8-bytecode (`options.release = 8`); serveren kører Java 8. CI bygger med JDK 17.
-- Build: Gradle Kotlin DSL (`./gradlew build`). CI: `.github/workflows/build.yml` uploader jarren som artifact
-  `AntiCheat189-build<run>-<sha7>` (fil `AntiCheat189-0.1.0-build<run>-<sha7>.jar`, plus proxy-pluginet
-  `AntiCheat189-Proxy-0.1.0-build<run>-<sha7>.jar`; lokalt `0.1.0-SNAPSHOT`).
-  Versionen ses i startup-loggen (`Build: ...`), `/ac version` og menuen. Installationsvejledninger nævner den
-  præcise fil.
-- Tests: JUnit 5. `CorpusTest` afspiller alle rigtige traces ved hvert build. `SimulatorTest` (replay-simulator,
-  `docs/SIMULATOR.md`) afspiller corpus + syntetiske legit/cheat-mønstre og fejler ved nye falske flag eller tabte
-  detektioner mod `replay/src/test/resources/simulator/baseline.tsv` (også arkiv-traces). På en PR poster CI en kommentar med
-  alle flag, der har flyttet sig mod `main`. Ændrer et check bevidst sine flag, eller kommer
-  en ny trace i corpus: `./gradlew :replay:test --tests '*SimulatorTest*' -Dsimulator.update=true` og commit baselinen.
-  `ServerLoadTest` (eget CI-trin, `SERVER_LOAD=1`) kører 200 simulerede spillere side om side og måler CPU pr. server-tick,
-  allokering og heap (`docs/PERFORMANCE.md`).
-  Testdækning: `./gradlew test jacocoReport` (JaCoCo, alle moduler samlet) → `build/reports/jacoco/`; CI viser
-  tabellen pr. pakke i build-summaryen og uploader rapporten som artifact `coverage-build<run>`.
-  `RegistrationConsistencyTest` (platform-spigot18) fejler, hvis `config.yml` indeholder check-værdier, en
-  `RETIRED_DEFAULTS`-værdi er den nuværende standard, eller menuen (Tile, `FAMILY_TEXT`, `CHECK_TEXT`) mangler en familie.
-  `CheckFileValuesTest` beviser, at den sidste lange `config.yml` (`src/test/resources/migration/`) migreres til nul
-  check-værdier, altså samme opførsel.
+## Byggeramme
+- `spigot-api:1.8.8-R0.1-SNAPSHOT` (compileOnly), PacketEvents 2.14.0 som eget plugin (`depend: [packetevents]`).
+- Java 8-bytecode (`options.release = 8`), server på Java 8, CI på JDK 17. Gradle Kotlin DSL, `./gradlew build`.
+- Moduler (`settings.gradle.kts`): `geometry`, `core`, `replay`, `platform-spigot18`, `proxy-protocol`, `platform-proxy`.
 
-## Mappestruktur
+## Moduler
 | Modul | Indhold |
 |---|---|
 | `geometry/` | Vanilla-matematik: sinustabel, look-vektor, AABB, ray-afstand. |
-| `core/` | Platform-uafhængig model og alle checks. `ConnectionEvents` er pakke-kontrakten. |
-| `core/.../core/check/<familie>/` | Checks pr. familie, fx `timer/TimerChecks.java`, `fastbreak/FastBreakChecks.java`. Reach/Hitbox ligger i `check/CombatChecks.java`. |
-| `core/.../core/movement/` | 1.8.9-bevægelsesmotor: `PlayerPhysics` (ét tick), `BlockShapes` (kollisionsbokse), `MovementPredictor` (alle input, følger klienten). Bruges af PredictionA. |
-| `replay/` | Trace-format, writer, reader, `TraceReport`. Corpus: `replay/src/test/resources/corpus/` + `corpus.tsv`. |
-| `platform-spigot18/` | Bukkit-plugin: PacketEvents-bro, `/ac`-kommandoer, menu, `config.yml`. |
-| `proxy-protocol/` | BlinkG-proxyspørgsmålets wire-format og HMAC (`ProbeProtocol`), delt af backend og proxy. |
-| `platform-proxy/` | `AntiCheat189-Proxy`: ét jar til BungeeCord (Java 8) og Velocity (source set `velocity`, Java 11). Velocity-API'et ligger på repo.papermc.io, som kun CI når: lokalt bygges Velocity-delen kun med `-Pvelocity`. |
-| `docs/checks/` | Ét dokument pr. checkfamilie med målte resultater. |
+| `core/` | Platform-uafhængig model + alle checks. Ingen Bukkit. |
+| `replay/` | Trace-format/writer/reader, `ConnectionEventsTee`, `ReplayRecorder`, `TraceReport`, corpus + alle replay-tests. |
+| `platform-spigot18/` | Bukkit-plugin: PacketEvents-bro, `CheckService`, `/ac`, menu, `config.yml`, viewer. |
+| `proxy-protocol/` | BlinkG-proxyens wire-format + HMAC (`ProbeProtocol`). |
+| `platform-proxy/` | `AntiCheat189-Proxy`: BungeeCord (Java 8) + Velocity (source set `velocity`, Java 11; lokalt kun med `-Pvelocity`, API'et ligger på repo.papermc.io). |
 
-Nye checks: `core/src/main/java/com/rajozost/anticheat/core/check/<familie>/<Familie>Checks.java`, tests i
-`core/src/test/java/.../check/<familie>/`.
+Stier: `C = core/src/main/java/com/rajozost/anticheat/core`, `P = platform-spigot18/src/main/java/com/rajozost/anticheat/spigot`.
 
-## Navngivning og registrering
-- ID = familie + bogstav: `ReachA`, `TimerB`, `AutoClickerC`, `InventoryWalkA`. Et udgivet ID skifter aldrig betydning;
-  en ny algoritme får et nyt bogstav.
-- Registrering af et nyt check:
-  1. Tilføj en konstant i `core/.../check/CheckType.java` (`FAMILIE_X("Familie", "X", "beskrivelse")`).
-  2. Implementér i `<Familie>Checks`; buffer, tællere og rapportering via `SubCheck` (`pass`/`fail`/`failWeighted`,
-     ingen egen buffer-kode); standardværdier i `CheckConfig.defaultSettings`, ingen ban i `CheckService.NO_BAN`,
-     ingen mitigation i `CheckService.NO_MITIGATE`. Standarder står kun i koden (se `CheckFileValues`).
-  3. Opret i `CheckService.attach(Session)` med `session.register(new XChecks(...))`: den tilknytter checket til hver
-     listener-liste, klassen implementerer (i kaldenes rækkefølge); resten af pluginet læser det med `session.check(XChecks.class)`.
-  4. Ingen afsnit i `config.yml` (den indeholder kun serverejerens egne ændringer); vis tal i `InfoCommand.show` (`/ac info`); ikon i en `Tile`
-     i den rigtige kategori i `CheckMenu.CATEGORIES` (Combat, Movement, Lag, Spiller) og dansk tekst i
-     `FAMILY_TEXT`/`CHECK_TEXT` for en ny familie.
-  5. Dokumentér i `docs/checks/<familie>.md` og opdatér `STATUS.md`.
+## Pakke-pipeline og tråde
+```
+PacketEvents (netty-tråd)
+  P/InboundBridge (C→S) ─┐
+  P/OutboundBridge (S→C) ┴─> Session (én pr. forbindelse) ─> ConnectionEventsTee ─> PlayerContext ─> listeners ─> checks
+                                                                 └─> ReplayRecorder (.actrace)     violations ─> ViolationSink
+P/WallService (main-tråd, hvert tick, P/ParallelDrain over lanes): drain() af Phase, Prediction, Wall, Interact,
+  Velocity, KeepSprint, NoSlow mod Bukkit-verdenen (BukkitBlockView, BukkitPredictionWorld, BukkitMotionView).
+```
+- `C/ConnectionEvents`: pakke-kontrakten. `client*` = inbound, `server*` = outbound, `trace*` = kun til traces.
+  Positioner i fixed-point (1/32). `nanos` = `System.nanoTime()` ved læsning/skrivning. Alt, et check skal bruge,
+  skal komme ind her (samme kontrakt optages og afspilles). Nye metoder: `default` + ny record i trace-formatet.
+- Single writer: alle `ConnectionEvents`-kald på forbindelsens netty-tråd i wire-rækkefølge. Andre tråde må kun læse
+  felter dokumenteret som sikre (atomic/volatile). `SubCheck` er ikke trådsikker.
+- Checks, der kræver verdenen: fang data på netty-tråden, dom i `drain(...)` på main-tråden, mens main venter på
+  `ParallelDrain` (verden ændrer sig ikke; scratch pr. lane, ingen allokering).
+- `ViolationSink.onViolation` kaldes på netty-tråden og må ikke blokere. `CheckService.onViolation` → alerts,
+  `violations.log` (egen skrivertråd, bounded kø, flood droppes), mitigation, ban; alt Bukkit via `runTask`.
+- `Session.check(XChecks.class)` henter en sessions check-instans (null hvis ikke registreret).
 
-## Trace-systemet
-- Start/stop: `/ac trace <spiller>` (samme kommando slår til og fra, kræver `anticheat.admin`). For en spiller, der
-  ikke er online, arms tracen og starter ved næste join fra første pakke (fra 2026-11-18).
-- Gemmes: den normaliserede pakkestrøm for spilleren (Flying, Attack, Swing, EntityAction, Transaction, KeepAlive,
-  Digging, BlockPlace, egen død (S19 status 3 / egen S1C helbred 0 fra 2026-11-29 / S06 helbred 0), bid på egen fiskekrog (`serverFishBite`) + hvad det holdte item gør (`traceItemUse`), inventory-pakker inkl. S2F/S30 og serverens
-  spawn/move/teleport/velocity/effekt-pakker) plus et snapshot af
-  synlige spillere ved start midt i en session, blok-id og værktøj for hvert START/FINISH-brud
-  (`digTarget`) og blokposition + cursor for hvert blokklik (`placeTarget`). Fra 2026-11-17 også blokkene omkring
-  spilleren (`traceBlock`: serverens blok-state i ±4 vandret, -3..+4 lodret, hvert tick; kun nye/ændrede celler),
-  egne `S39`-abilities og `S20` movement speed. Fra 2026-11-19 også `S06` helbred og mad (`serverHealth`). Fra 2026-11-22 også hestehop (`C0B` RIDING_JUMP), styring (`C0C`) og højreklik på entities (`C02` INTERACT/INTERACT_AT med hit-punkt) samt respawn (`C16` PERFORM_RESPAWN) og abilities (`C13`). Fra 2026-11-23 også serverliste-pingen før join (`statusPing`, record 55) og det item, hvert inventory-klik bærer (`clientClickedItem`, record 56) og login-pingen (`joinPing`, record 57, keep-alive lige efter JoinGame) og klik-nummeret på hvert inventory-klik (`clientClickAction`, record 58) og de rå felter i `C07`/`C08`/`C0B` (`clientRawFields`, record 59). Fra 2026-11-24 også hvad serveren sender om spillerens egen fiskekrog: lyde og partikler inden for 3 blokke, krogens `S12` og hvert lokkemad (`serverFishSignal`, record 60). Fra 2026-11-29 også slag på entities, kun klienten har (agn, vagtklon, probe-vagt; `clientHiddenAttack`, record 61). Fra 2026-12-11 også mobs' spawn (`S0F`, `serverSpawnMob`, record 62), så Reach/Hitbox på mobs kan afspilles. Fra 2026-12-13 klientens protokol, når den ikke er 47 (`clientVersion`, record 63, første record), så 1.7-traces afspilles med 1.7-reglerne. Fra 2026-12-16 også spillerens flag, mens tracen/auto-replayen optager (`traceFlag`, record 64; checks ignorerer den ved afspilning), så staff-afspilleren viser dem. Ældre traces har ingen blokke.
-- Format: binært `.actrace`, se `replay/.../TraceFormat.java` (magic `ACTR`, version 1, big-endian).
-- Placering: `plugins/AntiCheat189/traces/<nr>_<spiller>-<tidspunkt>.actrace`.
-- Tilbage til Claude: omdøb filen (`legit`/`cheat`, klient, settings), zip og upload i projekt-chatten. Se
-  `docs/TRACING.md`. Claude sorterer dem i `/mnt/project-files/traces/` og lægger brugbare i corpus, resten i
-  `replay/src/test/resources/archive/` (`archive.tsv`), så alle indsamlede traces køres af `SimulatorTest` på hver PR.
-- Automatisk upload (fra 2026-12-16, `upload.*`, `docs/TELEMETRY.md`): færdige traces, replays (også test-mode) og
-  telemetri-dage sendes gzippet til det private repo `rajozost/anticheat-189-data` (`<server>/traces/...`). The owner
-  skriver blot i chatten, hvad en trace var.
-- Telemetri (`docs/TELEMETRY.md`): `plugins/AntiCheat189/telemetry/<dag>.tsv` pr. check fejl, flag, flag pr. 1.000
-  spillerminutter, andel flaggede sessioner og halen af legit-maksima; `./gradlew :replay:thresholds
-  -Dtelemetry=<mappe>` foreslår grænser ved et valgt FP-niveau (F6).
-- Staff-afspiller: `platform-spigot18/src/main/resources/viewer/viewer.html` (én offline HTML-side, 3D, tidslinje,
-  reach-linjer, klientens syn af målet). `/ac view <nr>` / `/ac view trace <nr>` skriver en side med tracen indeni til
-  `plugins/AntiCheat189/viewer/`. Ny record-type: tilføj den i viewerens `REC`-tabel og parser (`TraceViewerTest`
-  fejler ellers). Se `docs/VIEWER.md`.
-- Læsning: fix-threads kører først `./gradlew :replay:traceSummary -Dsummary=<trace eller mappe>` (flag + ±10 ticks
-  pr. flag, se `docs/TRACE-SUMMARY.md`) og åbner kun den fulde trace, hvis summaryen ikke er nok.
+## PlayerContext (`C/PlayerContext.java`, ~1660 linjer: læs ikke i fuld længde)
+Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle `final`, én pr. kontekst):
+| Felt | Klasse | Indhold |
+|---|---|---|
+| `latency` | `C/latency/LatencyTracker` | Transaction/KeepAlive-ping, acked sekvens, jitter (`CalmJitter`, `KernelRto`). |
+| `self` | `C/self/SelfState` | Egen position, rotation, onGround, sprint/sneak. |
+| `gameMode` | `C/self/GameModeTracker` | Spiltilstand med transaction-skift. |
+| `entities`, `mobs` | `C/tracking/EntityTracker` | Klientens syn af spillere/mobs (`TrackedPlayer`, `MobSizes`) pr. transaction. |
+| `riding` | `C/tracking/RidingTracker` | Køretøj/hest. |
+| `attacks` | `C/AttackQueue` | C02 køes og løses ved næste Flying (rotationen fra den), før entities rykkes. |
+| `teleports` | `C/TeleportQueue` | S08 og svarene på dem. |
+| `answers` | `C/TransactionAnswers` | Transaction-svar set i strømmen. |
+| `evidence` | `C/combat/CombatEvidence` | `AttackResult` (geometri, swung, afterEntityAction, pakkeorden). |
+| `serverRotations`, `window`, `life`, `removed` | `ServerRotations`, `WindowState`, `LifeState`, `RemovedPlayers` | S08-rotationer, åbne vinduer, død/respawn, fjernede spillere. |
+| `listeners` | `C/ContextListeners` | Én `CopyOnWriteArrayList` pr. listener-interface, i registreringsrækkefølge. |
+- Listener-interfaces (indre i `PlayerContext` + `C/combat/AttackListener`): Attack, Tick (`onClientTick`),
+  Transaction, KeepAlive, Flag, Motion, ItemUse, Dig, Place, Fish, Window, Health, Death, TeleportAnswer, Vehicle,
+  Status, Interact, PacketField, EntityMove.
+- `legacyClient()` = 1.7-klient. Pakkeorden-fakta (C0A før C02, C0B senere i ticket, svar kun i starten af en
+  frame) står i `docs/reference/client-1.8.9.md`; de er fakta til checks, ikke domme.
+- Øvrige kernepakker: `C/movement/` (1.8.9-fysik: `PlayerPhysics`, `BlockShapes`, `MovementPredictor`, bruges af
+  PredictionA), `C/rating/` (CheatRating, Severity), `C/profile/` (CombatProfile, MarginBoard), `C/punish/`
+  (BanRules, Escalation, BanWave), `C/shield/` (Anti-ESP: Pseudonyms, Equipment/MetadataSpoof), `C/history/`,
+  `C/alt/`, `C/perf/` (`ParallelDrain`, `Perf`), `C/util/IntObjectMap`.
+
+## Et check
+- Placering: `C/check/<familie>/<Familie>Checks.java`, tests i `core/src/test/java/.../check/<familie>/`.
+  Reach/Hitbox: `C/check/CombatChecks.java` + `HitValidator`. Dokument: `docs/checks/<familie>.md`.
+- ID = familie + bogstav (`ReachA`, `TimerB`). Et udgivet ID skifter aldrig betydning; ny algoritme = nyt bogstav.
+- Skabelon (fx `C/check/timer/TimerChecks.java`):
+  ```java
+  public final class TimerChecks implements PlayerContext.TickListener {
+      private final SubCheck[] checks = SubCheck.of(CheckType.TIMER_A, CheckType.TIMER_B, CheckType.TIMER_C);
+      public TimerChecks(Supplier<CheckConfig> config, ViolationSink sink) { ... }
+      public void onClientTick(PlayerContext player, long nanos) { ... checks[i].pass(s) / .fail(...) / .failWeighted(...) }
+  }
+  ```
+- `C/check/SubCheck`: al buffer-logik. Fejl lægger `1 + min(1, magnitude/0.25)` (eller egen vægt) til, cap
+  `2*threshold`, pass trækker `decay` fra (pr. hændelse, ikke tid), bekræftet ved `buffer >= threshold`. Ingen egen
+  buffer-kode i checks. `C/check/CheckSettings` = immutable værdier for ét check.
+- Registrering:
+  1. Konstant i `C/check/CheckType.java`: `FAMILIE_X("Familie", "X", "beskrivelse")`.
+  2. Standarder i `CheckConfig.defaultSettings(CheckType)`. Nyt check: med i `CheckService.NO_BAN` og `NO_MITIGATE`
+     (evt. `LOG_ONLY`).
+  3. `session.register(new XChecks(...))` i `CheckService.attach(Session)` (P/CheckService.java ~l. 1115); kobles på
+     alle listener-lister, klassen implementerer, i kaldsrækkefølge.
+  4. Tal i `InfoCommand.show` (`/ac info`); `Tile` i rigtig kategori i `P/menu/CheckMenu.CATEGORIES` (Combat,
+     Movement, Lag, Spiller) + dansk tekst i `FAMILY_TEXT`/`CHECK_TEXT` for en ny familie.
+  5. `docs/checks/<familie>.md` (målte resultater, kendte falske positiver, kørte legit-traces med ping/jitter/loss)
+     + `STATUS.md`.
+- Nye checks: kun flag/log (alert + `violations.log`), ingen kick/ban. `punishment` er ikke aktiv.
+
+## Config
+- `platform-spigot18/src/main/resources/config.yml`: `checks: {}` + sektioner (client, alerts, rating, mitigation,
+  anti-esp, guard-clone, blinkg-proxy, drain-threads, history, alts, punishment, discord, migrations, ...).
+- `config.yml` gemmer kun serverejerens afvigelser (`P/CheckFileValues`, `checks.<id>.<key>`); standarder står kun i
+  koden. `C/check/CheckConfig` er immutable og udskiftes samlet ved reload.
+- Skift af en standard: gammel værdi i `CheckService.RETIRED_DEFAULTS`. Presets: `P/menu/Preset`, `C/check/ClaudeConfig`.
+- Strenghed: margins så tæt på vanilla, som corpus tillader (0 legit-fejl); løsn kun ved legit-traces med FP.
+
+## Traces
+- `/ac trace <spiller>` slår til/fra (`anticheat.admin`; offline spiller: starter ved næste join).
+- Format: binært `.actrace`, `replay/.../TraceFormat.java` (magic `ACTR`, v1, big-endian). Record-listen og hvornår
+  hver kom til står dér. Ny record: også i viewerens `REC`-tabel + parser (`TraceViewerTest`).
+- Fil: `plugins/AntiCheat189/traces/<nr>_<spiller>-<tid>.actrace`. Ejeren omdøber (`legit`/`cheat`, klient,
+  settings), zipper og uploader; Claude sorterer i `/mnt/project-files/traces/` → corpus
+  (`replay/src/test/resources/corpus/` + `corpus.tsv`) eller arkiv (`.../archive/` + `archive.tsv`). `docs/TRACING.md`.
+- Automatisk upload (`upload.*`, `docs/TELEMETRY.md`): færdige traces, replays og telemetri-dage gzippet til det
+  private repo `rajozost/anticheat-189-data` (`<server>/traces/...`); ejeren skriver i chatten, hvad en trace var.
+- Telemetri: `plugins/AntiCheat189/telemetry/<dag>.tsv` (pr. check: fejl, flag, flag/1.000 spillerminutter, andel
+  flaggede sessioner, hale af legit-maksima); `./gradlew :replay:thresholds -Dtelemetry=<mappe>` foreslår grænser.
+- Læsning i fix-threads: først `./gradlew :replay:traceSummary -Dsummary=<fil|mappe> [-Dsummary.check=ReachA]`
+  (flag ±10 ticks, `docs/TRACE-SUMMARY.md`); fuld trace kun hvis nødvendigt.
+- Staff-afspiller: `platform-spigot18/src/main/resources/viewer/viewer.html`, `/ac view <nr>` (`docs/VIEWER.md`).
+
+## Tests
+- JUnit 5. Kør lokalt kun relevante tests (`./gradlew :core:test --tests '*TimerChecks*'`); CI kører alt.
+- `CorpusTest`: afspiller alle rigtige traces (også under ClaudeConfig-preset).
+- `SimulatorTest` (`docs/SIMULATOR.md`): corpus + arkiv + syntetiske mønstre mod
+  `replay/src/test/resources/simulator/baseline.tsv`; fejler ved nye FP eller tabte detektioner. Bevidst ændring
+  eller ny trace: `./gradlew :replay:test --tests '*SimulatorTest*' -Dsimulator.update=true` og commit baselinen.
+- `PerfGuardTest`, `ServerLoadTest` (`SERVER_LOAD=1`, 200 spillere, CPU/tick, allokering, heap; `docs/PERFORMANCE.md`).
+- `RegistrationConsistencyTest`: fejler ved check-værdier i `config.yml`, en `RETIRED_DEFAULTS` = nuværende standard,
+  eller manglende familie i menuen. `CheckFileValuesTest`: gammel lang config (`src/test/resources/migration/`) → nul
+  check-værdier.
+- Dækning: `./gradlew test jacocoReport` → `build/reports/jacoco/`.
+
+## CI og levering
+- `.github/workflows/build.yml`: `build jacocoReport` → summary (dækning, PerfGuard, simulator) → PR-kommentar med
+  flyttede flag mod `main` → artifact `AntiCheat189-build<run>-<sha7>` (jar `AntiCheat189-0.1.0-build<run>-<sha7>.jar`
+  + `AntiCheat189-Proxy-0.1.0-build<run>-<sha7>.jar`; lokalt `0.1.0-SNAPSHOT`) → `coverage-build<run>` → ServerLoadTest.
+- Versionen vises i startup-log (`Build: ...`), `/ac version` og menuen. Installationsvejledninger (dansk) nævner
+  den præcise fil; ligger i `/mnt/project-files/builds/<emne>/INSTALLATION.md`.
+- Hver ændring: egen branch fra opdateret `main`, egen PR; merges selv, når buildet er grønt.
 
 ## Regler
-- Kun 1.8.9-protokol og -fysik (Flying, Position, Look, Transaction, KeepAlive). Ingen logik fra nyere versioner.
-  Undtagelse: 1.7-klienter (`PlayerContext.legacyClient()`) følger 1.7.10-klientens kode, hvor den afviger.
-- Nye checks starter som flag/log (alert + `violations.log`) uden auto-kick eller ban. `punishment` er ikke aktiv.
-- Standard er utroligt strict: margins så tæt på vanilla-fysikken, som corpus tillader (0 legit-fejl), ikke med
-  sikkerhedsluft. Skift du en check-standard, gælder den automatisk alle servere, der ikke selv har sat
-  værdien (`config.yml` gemmer kun afvigelser, `CheckFileValues`). Tilføj den gamle værdi til
-  `CheckService.RETIRED_DEFAULTS`, så en ældre fil, der stadig har den, også følger med.
-- Hvert check-dokument nævner kendte falske positiver og hvilke legit-traces der er kørt (ping, jitter, packet loss).
-- Nye checks startes fra opdateret `main` på egen branch med egen PR.
-- Kode fra GPL-kompatible anticheats (fx Grim) må kopieres som base og forbedres. Kredit og forklaring (hvad er taget,
-  hvad er inspireret af) står kun i `CREDITS.md` (linket fra README); i koden kun den oprindelige copyright-linje i
-  filer med kopieret kode, ingen andre kredit-kommentarer. Pluginet udgives som GPL-3.0.
+- Kun 1.8.9-protokol og -fysik; ingen logik fra nyere versioner. Undtagelse: 1.7-klienter følger 1.7.10-koden.
+- Performance: ingen allokering pr. tick/pakke i hot paths, bounded buffere, billig matematik, aldrig blokering af
+  main- eller netty-tråd.
+- Kopieret kode fra GPL-kompatible anticheats (fx Grim) er ok som base: kun den oprindelige copyright-linje i filen,
+  al kredit og forklaring i `CREDITS.md` (linket fra README).
+- Øvrige docs: `docs/design/phase0-architecture.md`, `docs/REPLAY.md`, `docs/reference/client-1.8.9.md`, `docs/research/`.
