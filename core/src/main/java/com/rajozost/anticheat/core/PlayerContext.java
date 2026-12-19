@@ -11,6 +11,7 @@ import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.EntityTracker;
 import com.rajozost.anticheat.core.tracking.MobSizes;
 import com.rajozost.anticheat.core.tracking.RidingTracker;
+import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 
 import java.util.UUID;
 
@@ -57,9 +58,11 @@ public final class PlayerContext implements ConnectionEvents {
     private final String name;
     private final LatencyTracker latency = new LatencyTracker();
     private final SelfState self = new SelfState();
-    private final EntityTracker entities = new EntityTracker();
+    /** Both trackers are ticked one after the other on the connection thread, so they build branches in one place. */
+    private final TrackedPlayer.Generation branchScratch = new TrackedPlayer.Generation();
+    private final EntityTracker entities = new EntityTracker(branchScratch);
     /** Mobs of a {@link MobSizes#tracked} type, for Reach/Hitbox on mobs (players stay in {@link #entities}). */
-    private final EntityTracker mobs = new EntityTracker();
+    private final EntityTracker mobs = new EntityTracker(branchScratch);
     /** Most mobs tracked at once per viewer; spawns beyond it are not tracked (their hits are not judged). */
     static final int MAX_MOBS = 96;
     private boolean trackMobs = true;

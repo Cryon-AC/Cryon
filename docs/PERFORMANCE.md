@@ -97,6 +97,41 @@ tracking range is 48). 200 players, 199 visible, 200 ticks, JDK 21, 4 cores, pac
 
 Corpus and simulator baseline unchanged.
 
+## Compact branch store (2026-12-19)
+
+`TrackedPlayer.emit` was 71 % of all packet CPU in the load test with 199 visible players (JFR). Three changes, none
+of which changes a single bit a check reads:
+- Branches live in one `double[]` (7 per branch: position, target, radius) and one `long[]` (updates applied and
+  interpolation steps left) instead of 18 arrays. The next generation is built in one `TrackedPlayer.Generation` per
+  viewer, shared by its player and mob trackers (they tick one after the other), instead of a second set of arrays in
+  every tracked entity.
+- The nearest-compatible scan only visits successors with the same update count, steps left and target: they are
+  chained per merge group in the order they were made, so the winner (the first nearest) is the same. Before, every
+  successor was compared (23 on average at the branch limit) to find the about 9 compatible ones.
+- The interpolation step divides only when 3 steps are left. Dividing by 1 or 2 is exact, so those take `+ (t - p)`
+  and `* 0.5`, which give the same double.
+
+Same results, checked four ways: `TrackedPlayerGoldenTest` folds every value a check can read (branches, radii,
+flags, fresh views) over 600 random scenarios (branch limit, lost tracking, near and far teleports, coarse ticks,
+shared generation) into one fingerprint, the same with the old class. During development a copy of the old class
+was compared bit for bit after every tick over 3,000 such scenarios. The corpus fingerprint
+(`corpus-fingerprint.txt`, 16,593 lines) is byte-identical, the simulator baseline is unchanged, and so are the load
+test's fingerprints below.
+
+Isolated, at the branch limit (31.6 branches): 3.75 → 2.55 µs per entity tick (-32 %). Load test, 200 players, 600
+ticks after 200 warm-up, spread 16, JDK 21, 4 cores, same machine and run:
+
+| 200 players | Packets before | Packets after | Heap per player before | Heap per player after | Fingerprint |
+|---|---|---|---|---|---|
+| 20 visible each | 14.7 ms | 12.5 ms (-15 %) | 478 KB | 430 KB (-10 %) | af15af6af6a0ce1c, unchanged |
+| 199 visible each | 127.6 ms | 93.2 ms (-27 %) | 1,447 KB = 283 MB | 940 KB = 184 MB (-35 %) | 8696ab5a886d4835, unchanged |
+
+Not done, because it would change results: exact tracking only within about 8 blocks and for recent opponents. A
+coarse (merged) view only becomes exact again as its extra radius shrinks by a third per tick, and from 8 blocks a
+running or knocked-back player is in reach long before that; Reach/Hitbox would judge against a wider box. The 24
+blocks of coarse tracking above stay. Sharing the update queue between viewers was not done either: it is about 15 %
+of an entity's memory, its transaction numbers are per viewer, and viewers run on different network threads.
+
 ## Parallel drains (`drain-threads`, 2026-12-13)
 
 The main-thread drains (PredictionA, Velocity/KeepSprint/NoSlow/Speed/Fly, Phase, WallA, InteractA) run once per

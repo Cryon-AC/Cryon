@@ -45,6 +45,19 @@ public final class TrackedPlayer {
     private static final int INITIAL_QUEUE = 16;
     private static final int INITIAL_BRANCHES = 4;
 
+    /** Doubles per branch in {@link #state}: x, y, z, target x, y, z, radius. */
+    static final int STRIDE = 7;
+    private static final int X = 0;
+    private static final int Y = 1;
+    private static final int Z = 2;
+    private static final int TX = 3;
+    private static final int TY = 4;
+    private static final int TZ = 5;
+    private static final int R = 6;
+    /** {@code 1 - 1/inc}: the radius factor of an interpolation step with {@code inc} steps left. */
+    private static final double KEEP_2 = 1.0D - 1.0D / 2.0D;
+    private static final double KEEP_3 = 1.0D - 1.0D / 3.0D;
+
     private static final byte KIND_MOVE = 0;
     private static final byte KIND_TELEPORT = 1;
 
@@ -70,33 +83,20 @@ public final class TrackedPlayer {
     private long queueHead; // lowest retained absolute index
     private long queueTail; // next absolute index
 
-    // Branches: candidate client-side states at the end of the last simulated tick.
+    /**
+     * Branches: candidate client-side states at the end of the last simulated tick, {@link #STRIDE} doubles each in
+     * one array (position, target, radius) plus one long each (updates applied and interpolation steps left).
+     */
     private int branchCount;
-    private double[] posX = new double[INITIAL_BRANCHES];
-    private double[] posY = new double[INITIAL_BRANCHES];
-    private double[] posZ = new double[INITIAL_BRANCHES];
-    private double[] tgtX = new double[INITIAL_BRANCHES];
-    private double[] tgtY = new double[INITIAL_BRANCHES];
-    private double[] tgtZ = new double[INITIAL_BRANCHES];
-    private int[] increments = new int[INITIAL_BRANCHES];
-    private long[] applied = new long[INITIAL_BRANCHES];
-    private double[] radius = new double[INITIAL_BRANCHES];
-
-    // Scratch for the next generation of branches.
-    private int nextCount;
-    private double[] nPosX = new double[INITIAL_BRANCHES];
-    private double[] nPosY = new double[INITIAL_BRANCHES];
-    private double[] nPosZ = new double[INITIAL_BRANCHES];
-    private double[] nTgtX = new double[INITIAL_BRANCHES];
-    private double[] nTgtY = new double[INITIAL_BRANCHES];
-    private double[] nTgtZ = new double[INITIAL_BRANCHES];
-    private int[] nIncrements = new int[INITIAL_BRANCHES];
-    private long[] nApplied = new long[INITIAL_BRANCHES];
-    private double[] nRadius = new double[INITIAL_BRANCHES];
+    private double[] state = new double[INITIAL_BRANCHES * STRIDE];
+    private long[] key = new long[INITIAL_BRANCHES];
+    /**
+     * Where the next generation is built when ticked alone ({@link #tick(long, boolean)}); an {@link EntityTracker}
+     * builds every entity's in one shared {@link Generation} instead, so this stays null there.
+     */
+    private Generation ownScratch;
 
     private boolean degraded;
-    /** The tick being simulated merges every compatible candidate (see {@link #tick(long, boolean)}). */
-    private boolean coarse;
     /**
      * While degraded: a box holding every position the client can show, so the reconstruction can resume. The client
      * only ever moves towards a target (a convex step), so it stays within the box of the branches (with their radius)
@@ -144,15 +144,14 @@ public final class TrackedPlayer {
         double y = fixedY / 32.0D;
         double z = fixedZ / 32.0D;
         branchCount = 1;
-        posX[0] = x;
-        posY[0] = y;
-        posZ[0] = z;
-        tgtX[0] = x;
-        tgtY[0] = y;
-        tgtZ[0] = z;
-        increments[0] = 0;
-        applied[0] = 0;
-        radius[0] = 0.0D;
+        state[X] = x;
+        state[Y] = y;
+        state[Z] = z;
+        state[TX] = x;
+        state[TY] = y;
+        state[TZ] = z;
+        state[R] = 0.0D;
+        key[0] = 0L;
         this.spawnSeq = spawnSeqBefore;
     }
 
@@ -207,8 +206,8 @@ public final class TrackedPlayer {
             markDegraded();
             queueHead++;
             for (int b = 0; b < branchCount; b++) {
-                if (applied[b] < queueHead) {
-                    applied[b] = queueHead;
+                if (key[b] >> 2 < queueHead) {
+                    key[b] = queueHead << 2 | (key[b] & 3L);
                 }
             }
         }
@@ -238,7 +237,14 @@ public final class TrackedPlayer {
      * the radius shrinks by a third each tick back near and the view is exact long before the entity is in reach.
      */
     public void tick(long ackedSeq, boolean coarse) {
-        this.coarse = coarse;
+        if (ownScratch == null) {
+            ownScratch = new Generation();
+        }
+        tick(ackedSeq, coarse, ownScratch);
+    }
+
+    /** As {@link #tick(long, boolean)}, building the next generation in {@code next} (not used by anyone else now). */
+    void tick(long ackedSeq, boolean coarse, Generation next) {
         // Updates are queued in wire order, so seqBefore is non-decreasing along the queue.
         long must = queueHead;
         while (must < queueTail && seqBefore[(int) must & queueMask] < ackedSeq) {
@@ -249,50 +255,47 @@ public final class TrackedPlayer {
             may++;
         }
 
-        nextCount = 0;
+        next.count = 0;
+        next.groups = 0;
         for (int b = 0; b < branchCount; b++) {
-            long lo = Math.max(applied[b], must);
-            long hi = Math.max(applied[b], may);
+            long applied = key[b] >> 2;
+            long lo = Math.max(applied, must);
+            long hi = Math.max(applied, may);
             for (long count = lo; count <= hi; count++) {
-                emit(b, count);
+                emit(next, coarse, b, count);
             }
         }
 
-        // Swap generations.
-        System.arraycopy(nPosX, 0, posX, 0, nextCount);
-        System.arraycopy(nPosY, 0, posY, 0, nextCount);
-        System.arraycopy(nPosZ, 0, posZ, 0, nextCount);
-        System.arraycopy(nTgtX, 0, tgtX, 0, nextCount);
-        System.arraycopy(nTgtY, 0, tgtY, 0, nextCount);
-        System.arraycopy(nTgtZ, 0, tgtZ, 0, nextCount);
-        System.arraycopy(nIncrements, 0, increments, 0, nextCount);
-        System.arraycopy(nApplied, 0, applied, 0, nextCount);
-        System.arraycopy(nRadius, 0, radius, 0, nextCount);
-        branchCount = nextCount;
+        // The next generation becomes the current one.
+        int n = next.count;
+        if (n > key.length) {
+            growBranches(n);
+        }
+        System.arraycopy(next.state, 0, state, 0, n * STRIDE);
+        System.arraycopy(next.key, 0, key, 0, n);
+        branchCount = n;
         maxRadius = 0.0D;
-        for (int b = 0; b < branchCount; b++) {
-            maxRadius = Math.max(maxRadius, radius[b]);
+        long minApplied = Long.MAX_VALUE;
+        for (int b = 0; b < n; b++) {
+            maxRadius = Math.max(maxRadius, state[b * STRIDE + R]);
+            minApplied = Math.min(minApplied, key[b] >> 2);
         }
 
         // Drop updates every branch has applied.
-        long minApplied = Long.MAX_VALUE;
-        for (int b = 0; b < branchCount; b++) {
-            minApplied = Math.min(minApplied, applied[b]);
-        }
         if (minApplied != Long.MAX_VALUE && minApplied > queueHead) {
             queueHead = minApplied;
         }
-        if (degraded && hullActive && branchCount == 1 && applied[0] == queueTail) {
+        if (degraded && hullActive && branchCount == 1 && key[0] >> 2 == queueTail) {
             if (++cleanTicks >= RESYNC_TICKS) {
                 // The client is somewhere in the box; from here on the distance shrinks with the interpolation.
                 double dx = hullMaxX - hullMinX;
                 double dy = hullMaxY - hullMinY;
                 double dz = hullMaxZ - hullMinZ;
                 // (At rest both have reached the shared target: nothing to add.)
-                if (increments[0] > 0) {
-                    radius[0] = Math.max(radius[0], Math.sqrt(dx * dx + dy * dy + dz * dz));
+                if ((key[0] & 3L) > 0) {
+                    state[R] = Math.max(state[R], Math.sqrt(dx * dx + dy * dy + dz * dz));
                 }
-                maxRadius = radius[0];
+                maxRadius = state[R];
                 degraded = false;
                 hullActive = false;
                 cleanTicks = 0;
@@ -317,8 +320,9 @@ public final class TrackedPlayer {
         hullMinX = hullMinY = hullMinZ = Double.POSITIVE_INFINITY;
         hullMaxX = hullMaxY = hullMaxZ = Double.NEGATIVE_INFINITY;
         for (int b = 0; b < branchCount; b++) {
-            include(posX[b], posY[b], posZ[b], radius[b]);
-            include(tgtX[b], tgtY[b], tgtZ[b], 0.0D);
+            int o = b * STRIDE;
+            include(state[o + X], state[o + Y], state[o + Z], state[o + R]);
+            include(state[o + TX], state[o + TY], state[o + TZ], 0.0D);
         }
         for (long u = queueHead; u < queueTail; u++) {
             int slot = (int) u & queueMask;
@@ -335,17 +339,21 @@ public final class TrackedPlayer {
         hullMaxZ = Math.max(hullMaxZ, z + r);
     }
 
-    /** Builds the successor of branch {@code b} with updates applied up to {@code count}, merging where possible. */
-    private void emit(int b, long count) {
-        double px = posX[b];
-        double py = posY[b];
-        double pz = posZ[b];
-        double tx = tgtX[b];
-        double ty = tgtY[b];
-        double tz = tgtZ[b];
-        double r = radius[b];
-        int inc = increments[b];
-        for (long u = applied[b]; u < count; u++) {
+    /**
+     * Builds the successor of branch {@code b} with updates applied up to {@code count} into {@code next}, merging
+     * where possible.
+     */
+    private void emit(Generation next, boolean coarse, int b, long count) {
+        int o = b * STRIDE;
+        double px = state[o + X];
+        double py = state[o + Y];
+        double pz = state[o + Z];
+        double tx = state[o + TX];
+        double ty = state[o + TY];
+        double tz = state[o + TZ];
+        double r = state[o + R];
+        int inc = (int) (key[b] & 3L);
+        for (long u = key[b] >> 2; u < count; u++) {
             int slot = (int) u & queueMask;
             double ux = targetX[slot] / 32.0D;
             double uy = targetY[slot] / 32.0D;
@@ -376,59 +384,96 @@ public final class TrackedPlayer {
             }
             inc = 3;
         }
-        if (inc > 0) {
-            px = px + (tx - px) / (double) inc;
-            py = py + (ty - py) / (double) inc;
-            pz = pz + (tz - pz) / (double) inc;
-            r = r * (1.0D - 1.0D / (double) inc);
-            inc--;
+        // One interpolation step: p + (t - p) / inc and r * (1 - 1 / inc). Dividing by 1 or 2 is exact and so is
+        // multiplying by 1/2, so those take the cheap form with the same result; only a third needs the division.
+        if (inc == 3) {
+            px = px + (tx - px) / 3.0D;
+            py = py + (ty - py) / 3.0D;
+            pz = pz + (tz - pz) / 3.0D;
+            r = r * KEEP_3;
+            inc = 2;
+        } else if (inc == 2) {
+            px = px + (tx - px) * 0.5D;
+            py = py + (ty - py) * 0.5D;
+            pz = pz + (tz - pz) * 0.5D;
+            r = r * KEEP_2;
+            inc = 1;
+        } else if (inc == 1) {
+            px = px + (tx - px);
+            py = py + (ty - py);
+            pz = pz + (tz - pz);
+            r = r * 0.0D;
+            inc = 0;
         }
+        long k = count << 2 | inc;
 
+        // Only successors with the same update count, steps left and target can merge: they are chained per such
+        // group in the order they were made, so the scan visits exactly the compatible ones, in index order.
+        double[] ns = next.state;
+        int group = -1;
+        for (int g = 0; g < next.groups; g++) {
+            if (next.groupKey[g] == k && next.groupTx[g] == tx && next.groupTy[g] == ty && next.groupTz[g] == tz) {
+                group = g;
+                break;
+            }
+        }
         int nearest = -1;
         double nearestDistance = Double.POSITIVE_INFINITY;
-        double nearestSquared = Double.POSITIVE_INFINITY;
-        for (int n = 0; n < nextCount; n++) {
-            if (nApplied[n] != count || nIncrements[n] != inc
-                    || nTgtX[n] != tx || nTgtY[n] != ty || nTgtZ[n] != tz) {
-                continue;
-            }
-            double dx = nPosX[n] - px;
-            double dy = nPosY[n] - py;
-            double dz = nPosZ[n] - pz;
-            double squared = dx * dx + dy * dy + dz * dz;
-            // sqrt is monotonic: a candidate no closer in squares cannot be strictly nearer, so the root (the costly
-            // part of this scan) is only taken when the square improves; the winner is the same as with a root each.
-            if (squared < nearestSquared) {
-                nearestSquared = squared;
-                double d = Math.sqrt(squared);
-                if (d < nearestDistance) {
-                    nearestDistance = d;
-                    nearest = n;
+        if (group >= 0) {
+            int[] link = next.link;
+            double nearestSquared = Double.POSITIVE_INFINITY;
+            for (int m = next.head[group]; m >= 0; m = link[m]) {
+                int no = m * STRIDE;
+                double dx = ns[no + X] - px;
+                double dy = ns[no + Y] - py;
+                double dz = ns[no + Z] - pz;
+                double squared = dx * dx + dy * dy + dz * dz;
+                // sqrt is monotonic: a candidate no closer in squares cannot be strictly nearer, so the root (the
+                // costly part of this scan) is only taken when the square improves; the winner is the same as with
+                // a root each.
+                if (squared < nearestSquared) {
+                    nearestSquared = squared;
+                    double d = Math.sqrt(squared);
+                    if (d < nearestDistance) {
+                        nearestDistance = d;
+                        nearest = m;
+                    }
                 }
             }
         }
-        if (nearest >= 0 && (coarse || nearestDistance <= MERGE_DISTANCE || nextCount == MAX_BRANCHES)) {
-            nRadius[nearest] = Math.max(nRadius[nearest], nearestDistance + r);
+        int count0 = next.count;
+        if (nearest >= 0 && (coarse || nearestDistance <= MERGE_DISTANCE || count0 == MAX_BRANCHES)) {
+            int ro = nearest * STRIDE + R;
+            ns[ro] = Math.max(ns[ro], nearestDistance + r);
             return;
         }
-        if (nextCount == MAX_BRANCHES) {
+        if (count0 == MAX_BRANCHES) {
             // Nothing compatible to merge into: the reconstruction is no longer complete.
             markDegraded();
             return;
         }
-        if (nextCount == nPosX.length) {
-            growBranches();
+        int no = count0 * STRIDE;
+        ns[no + X] = px;
+        ns[no + Y] = py;
+        ns[no + Z] = pz;
+        ns[no + TX] = tx;
+        ns[no + TY] = ty;
+        ns[no + TZ] = tz;
+        ns[no + R] = r;
+        next.key[count0] = k;
+        if (group < 0) {
+            group = next.groups++;
+            next.groupKey[group] = k;
+            next.groupTx[group] = tx;
+            next.groupTy[group] = ty;
+            next.groupTz[group] = tz;
+            next.head[group] = count0;
+        } else {
+            next.link[next.tail[group]] = count0;
         }
-        nPosX[nextCount] = px;
-        nPosY[nextCount] = py;
-        nPosZ[nextCount] = pz;
-        nTgtX[nextCount] = tx;
-        nTgtY[nextCount] = ty;
-        nTgtZ[nextCount] = tz;
-        nIncrements[nextCount] = inc;
-        nApplied[nextCount] = count;
-        nRadius[nextCount] = r;
-        nextCount++;
+        next.tail[group] = count0;
+        next.link[count0] = -1;
+        next.count = count0 + 1;
     }
 
     /** Doubles the queue; every retained update moves to its slot under the new mask. */
@@ -457,27 +502,35 @@ public final class TrackedPlayer {
         queueMask = mask;
     }
 
-    /** Doubles both generations of branch arrays (never beyond {@link #MAX_BRANCHES}). */
-    private void growBranches() {
-        int capacity = Math.min(MAX_BRANCHES, nPosX.length * 2);
-        posX = Arrays.copyOf(posX, capacity);
-        posY = Arrays.copyOf(posY, capacity);
-        posZ = Arrays.copyOf(posZ, capacity);
-        tgtX = Arrays.copyOf(tgtX, capacity);
-        tgtY = Arrays.copyOf(tgtY, capacity);
-        tgtZ = Arrays.copyOf(tgtZ, capacity);
-        increments = Arrays.copyOf(increments, capacity);
-        applied = Arrays.copyOf(applied, capacity);
-        radius = Arrays.copyOf(radius, capacity);
-        nPosX = Arrays.copyOf(nPosX, capacity);
-        nPosY = Arrays.copyOf(nPosY, capacity);
-        nPosZ = Arrays.copyOf(nPosZ, capacity);
-        nTgtX = Arrays.copyOf(nTgtX, capacity);
-        nTgtY = Arrays.copyOf(nTgtY, capacity);
-        nTgtZ = Arrays.copyOf(nTgtZ, capacity);
-        nIncrements = Arrays.copyOf(nIncrements, capacity);
-        nApplied = Arrays.copyOf(nApplied, capacity);
-        nRadius = Arrays.copyOf(nRadius, capacity);
+    /** Grows the branch arrays to hold {@code needed} branches: doubling, never beyond {@link #MAX_BRANCHES}. */
+    private void growBranches(int needed) {
+        int capacity = key.length;
+        while (capacity < needed) {
+            capacity = Math.min(MAX_BRANCHES, capacity * 2);
+        }
+        state = Arrays.copyOf(state, capacity * STRIDE);
+        key = Arrays.copyOf(key, capacity);
+    }
+
+    /**
+     * A generation of branches being built by {@link #tick(long, boolean, Generation)}, with the successors chained per
+     * merge group (same update count, steps left and target). Holds {@link #MAX_BRANCHES} branches; a viewer's trackers
+     * ({@link EntityTracker}) share one for all their entities, since only one is ticked at a time.
+     */
+    public static final class Generation {
+        final double[] state = new double[MAX_BRANCHES * STRIDE];
+        final long[] key = new long[MAX_BRANCHES];
+        /** Per merge group: its update count and steps left ({@link #key}), its target, first and last member. */
+        final long[] groupKey = new long[MAX_BRANCHES];
+        final double[] groupTx = new double[MAX_BRANCHES];
+        final double[] groupTy = new double[MAX_BRANCHES];
+        final double[] groupTz = new double[MAX_BRANCHES];
+        final int[] head = new int[MAX_BRANCHES];
+        final int[] tail = new int[MAX_BRANCHES];
+        /** Per successor: the next one of its merge group (made later), or -1. */
+        final int[] link = new int[MAX_BRANCHES];
+        int count;
+        int groups;
     }
 
     /**
@@ -500,7 +553,7 @@ public final class TrackedPlayer {
         }
         long minApplied = Long.MAX_VALUE;
         for (int b = 0; b < branchCount; b++) {
-            minApplied = Math.min(minApplied, applied[b]);
+            minApplied = Math.min(minApplied, key[b] >> 2);
         }
         if (end <= minApplied || end == queueHead) {
             return 0;
@@ -524,10 +577,11 @@ public final class TrackedPlayer {
                     return -1;
                 }
                 int o = offset + 4 * n++;
-                out[o] = posX[b];
-                out[o + 1] = posY[b];
-                out[o + 2] = posZ[b];
-                out[o + 3] = radius[b];
+                int so = b * STRIDE;
+                out[o] = state[so + X];
+                out[o + 1] = state[so + Y];
+                out[o + 2] = state[so + Z];
+                out[o + 3] = state[so + R];
             }
             if (branchCount > 0) {
                 // The path towards the first target starts at whichever branch the fresh client shows: sample it from
@@ -536,18 +590,20 @@ public final class TrackedPlayer {
                 double cy = 0.0D;
                 double cz = 0.0D;
                 for (int b = 0; b < branchCount; b++) {
-                    cx += posX[b];
-                    cy += posY[b];
-                    cz += posZ[b];
+                    int so = b * STRIDE;
+                    cx += state[so + X];
+                    cy += state[so + Y];
+                    cz += state[so + Z];
                 }
                 lx = cx / branchCount;
                 ly = cy / branchCount;
                 lz = cz / branchCount;
                 for (int b = 0; b < branchCount; b++) {
-                    double dx = posX[b] - lx;
-                    double dy = posY[b] - ly;
-                    double dz = posZ[b] - lz;
-                    spread = Math.max(spread, Math.sqrt(dx * dx + dy * dy + dz * dz) + radius[b]);
+                    int so = b * STRIDE;
+                    double dx = state[so + X] - lx;
+                    double dy = state[so + Y] - ly;
+                    double dz = state[so + Z] - lz;
+                    spread = Math.max(spread, Math.sqrt(dx * dx + dy * dy + dz * dz) + state[so + R]);
                 }
             }
         }
@@ -595,27 +651,28 @@ public final class TrackedPlayer {
 
     /** Writes the (unexpanded) hitbox of candidate {@code index} into {@code out}. */
     public Aabb branchBox(int index, Aabb out) {
-        double x = posX[index];
-        double y = posY[index];
-        double z = posZ[index];
+        int o = index * STRIDE;
+        double x = state[o + X];
+        double y = state[o + Y];
+        double z = state[o + Z];
         return out.set(x - halfWidth, y, z - halfWidth, x + halfWidth, y + height, z + halfWidth);
     }
 
     public double branchX(int index) {
-        return posX[index];
+        return state[index * STRIDE + X];
     }
 
     public double branchY(int index) {
-        return posY[index];
+        return state[index * STRIDE + Y];
     }
 
     public double branchZ(int index) {
-        return posZ[index];
+        return state[index * STRIDE + Z];
     }
 
     /** Radius of candidate {@code index}: every position it stands for is within this distance of its center. */
     public double branchRadius(int index) {
-        return radius[index];
+        return state[index * STRIDE + R];
     }
 
     /** True if some candidate stands for a spread of positions larger than the merge tolerance. */

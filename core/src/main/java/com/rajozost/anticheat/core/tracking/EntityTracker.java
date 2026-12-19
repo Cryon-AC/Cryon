@@ -9,6 +9,20 @@ public final class EntityTracker {
 
     private final IntObjectMap<TrackedPlayer> players = new IntObjectMap<>(64);
     private final int[] removalScratch = new int[64];
+    /** Where each entity's next generation of branches is built in turn. */
+    private final TrackedPlayer.Generation generation;
+
+    public EntityTracker() {
+        this(new TrackedPlayer.Generation());
+    }
+
+    /**
+     * A tracker that builds its entities' branches in {@code generation}, which other trackers ticked on the same
+     * thread (never at the same time) may share.
+     */
+    public EntityTracker(TrackedPlayer.Generation generation) {
+        this.generation = generation;
+    }
 
     public TrackedPlayer get(int entityId) {
         return players.get(entityId);
@@ -85,7 +99,7 @@ public final class EntityTracker {
             }
             double dx = p.serverX() - viewerX;
             double dz = p.serverZ() - viewerZ;
-            p.tick(ackedSeq, dx * dx + dz * dz > coarseSquared);
+            p.tick(ackedSeq, dx * dx + dz * dz > coarseSquared, generation);
         }
         for (int i = 0; i < removals; i++) {
             players.remove(removalScratch[i]);
