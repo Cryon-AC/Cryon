@@ -99,6 +99,11 @@ public final class TraceFormat {
     public static final byte SERVER_SPAWN_MOB = 62;
     /** {@code short protocol}: the client's protocol when it is not 47 (1.7 = 4/5); first record (from 2026-12-13). */
     public static final byte CLIENT_VERSION = 63;
+    /**
+     * Trace-only record (not a packet): {@code utf check, byte confirmed, int count, float magnitude, int pingMillis,
+     * utf detail}, a live flag for the staff viewer (from 2026-12-16). See {@code ConnectionEvents.traceFlag}.
+     */
+    public static final byte TRACE_FLAG = 64;
 
     private TraceFormat() {
     }

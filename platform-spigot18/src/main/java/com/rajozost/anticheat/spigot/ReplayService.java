@@ -52,6 +52,8 @@ final class ReplayService {
     private final SessionRegistry sessions;
     private final CheckService checks;
     private final File dir;
+    /** The staff viewer pages ({@code plugins/AntiCheat189/viewer/}). */
+    private final TraceViewer viewer;
     private final ThreadPoolExecutor writer;
     /** Main thread: blocks written so far per sampled player. */
     private final Map<UUID, TraceBlocks> blocks = new HashMap<>();
@@ -65,6 +67,7 @@ final class ReplayService {
         this.sessions = sessions;
         this.checks = checks;
         this.dir = dir;
+        this.viewer = new TraceViewer(new File(dir.getParentFile(), "viewer"));
         File old = new File(dir, OLD_SAVED);
         if (old.isDirectory() && !new File(dir, SAVED).exists() && !old.renameTo(new File(dir, SAVED))) {
             plugin.getLogger().warning("Could not rename replays/" + OLD_SAVED + " to replays/" + SAVED);
@@ -87,6 +90,13 @@ final class ReplayService {
         }
         task = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 1L, 1L);
         writer.execute(this::prune);
+        writer.execute(() -> {
+            try {
+                viewer.installBlank();
+            } catch (IOException e) {
+                plugin.getLogger().warning("Trace viewer: " + e.getMessage());
+            }
+        });
     }
 
     void stop() {
@@ -369,6 +379,52 @@ final class ReplayService {
         }
         out.sort(Comparator.comparingInt((File f) -> number(f.getName())).reversed());
         return out;
+    }
+
+    /**
+     * Background thread: writes {@code viewer/<name>.html}, the staff viewer with replay {@code number} inside (with
+     * {@code traceDir}: the {@code /ac trace} file with that number). {@code done} gets the page, or null and why, on the
+     * main thread.
+     */
+    void view(int number, File traceDir, java.util.function.BiConsumer<File, String> done) {
+        writer.execute(() -> {
+            File page = null;
+            String error = null;
+            File trace = traceDir == null ? replayFile(number) : numbered(traceDir, number);
+            if (trace == null) {
+                error = (traceDir == null ? "No replay #" : "No trace #") + number;
+            } else {
+                try {
+                    page = viewer.export(trace);
+                } catch (IOException | RuntimeException e) {
+                    error = "Could not write the viewer page: " + e.getMessage();
+                }
+            }
+            File p = page;
+            String err = error;
+            if (plugin.isEnabled()) {
+                Bukkit.getScheduler().runTask(plugin, () -> done.accept(p, err));
+            }
+        });
+    }
+
+    File viewerDir() {
+        return viewer.dir();
+    }
+
+    private File replayFile(int number) {
+        for (File d : new File[]{dir, new File(dir, SAVED), testDir()}) {
+            File f = numbered(d, number);
+            if (f != null) {
+                return f;
+            }
+        }
+        return null;
+    }
+
+    private static File numbered(File d, int number) {
+        File[] files = d.listFiles((x, n) -> n.endsWith(".actrace") && number(n) == number);
+        return files == null || files.length == 0 ? null : files[0];
     }
 
     /** Moves replay {@code number} (also a test replay) to {@code replays/kept/}, where retention never deletes it. */

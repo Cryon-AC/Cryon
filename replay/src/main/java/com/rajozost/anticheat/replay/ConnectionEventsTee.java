@@ -153,6 +153,13 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void traceFlag(long nanos, String check, boolean confirmed, int count, float magnitude, int pingMillis,
+                          String detail) {
+        first.traceFlag(nanos, check, confirmed, count, magnitude, pingMillis, detail);
+        second.traceFlag(nanos, check, confirmed, count, magnitude, pingMillis, detail);
+    }
+
+    @Override
     public void clientHiddenAttack(long nanos, int entityId) {
         first.clientHiddenAttack(nanos, entityId);
         second.clientHiddenAttack(nanos, entityId);

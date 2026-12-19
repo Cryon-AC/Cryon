@@ -706,6 +706,16 @@ public final class ReplayRecorder implements ConnectionEvents {
     }
 
     @Override
+    public void traceFlag(long nanos, String check, boolean confirmed, int count, float magnitude, int pingMillis,
+                          String detail) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.traceFlag(nanos, check, confirmed, count, magnitude, pingMillis, detail);
+        end(nanos);
+    }
+
+    @Override
     public void clientHiddenAttack(long nanos, int entityId) {
         if (!begin(nanos)) {
             return;

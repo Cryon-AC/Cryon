@@ -114,6 +114,36 @@ class TraceRoundTripTest {
     }
 
     @Test
+    void flagRecordRoundTripsAndLeavesTheChecksAlone() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        StringBuilder longDetail = new StringBuilder();
+        for (int i = 0; i < 300; i++) {
+            longDetail.append('x');
+        }
+        try (TraceWriter writer = new TraceWriter(bytes, "flag", uuid, "")) {
+            writer.traceFlag(1L, "ReachA", true, 3, 3.25F, 87, "reach 3.250 > 3.000");
+            writer.traceFlag(2L, "TimerB", false, 1, 0.5F, -1, longDetail.toString());
+            writer.clientVersion(3L, 5);
+        }
+        List<String> seen = new ArrayList<>();
+        new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
+            @Override
+            public void traceFlag(long nanos, String check, boolean confirmed, int count, float magnitude,
+                                  int pingMillis, String detail) {
+                seen.add(nanos + " " + check + " " + confirmed + " " + count + " " + magnitude + " " + pingMillis
+                        + " " + detail.length());
+            }
+        });
+        assertEquals(java.util.Arrays.asList("1 ReachA true 3 3.25 87 19",
+                "2 TimerB false 1 0.5 -1 " + TraceWriter.MAX_FLAG_DETAIL), seen);
+        // The record after the flags is still read: the context replays the trace as if the flags were not there.
+        PlayerContext ctx = new PlayerContext(uuid, "flag");
+        new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(ctx);
+        assertEquals(5, ctx.protocol());
+    }
+
+    @Test
     void interactRecordsRoundTrip() throws Exception {
         UUID uuid = UUID.randomUUID();
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();

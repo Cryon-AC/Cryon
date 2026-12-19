@@ -359,4 +359,13 @@ public interface ConnectionEvents {
     default void serverMovementSpeed(long nanos, double base, long[] uuidMost, long[] uuidLeast, double[] amounts,
                                      int[] operations) {
     }
+
+    /**
+     * Not a packet: a check flagged this player while a trace or an auto-replay was recording, so the staff viewer can
+     * show it at the right moment (from 2026-12-16). Never called from the wire; the checks ignore it on replay.
+     * {@code pingMillis} is -1 when unknown.
+     */
+    default void traceFlag(long nanos, String check, boolean confirmed, int count, float magnitude, int pingMillis,
+                           String detail) {
+    }
 }

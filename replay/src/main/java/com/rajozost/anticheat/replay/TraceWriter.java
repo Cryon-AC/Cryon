@@ -700,6 +700,26 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
         }
     }
 
+    /** Longest flag detail written; longer ones are cut (the full text is in {@code violations.log}). */
+    public static final int MAX_FLAG_DETAIL = 240;
+
+    @Override
+    public void traceFlag(long nanos, String check, boolean confirmed, int count, float magnitude, int pingMillis,
+                          String detail) {
+        try {
+            head(TraceFormat.TRACE_FLAG, nanos);
+            out.writeUTF(check);
+            out.writeBoolean(confirmed);
+            out.writeInt(count);
+            out.writeFloat(magnitude);
+            out.writeInt(pingMillis);
+            String d = detail == null ? "" : detail;
+            out.writeUTF(d.length() > MAX_FLAG_DETAIL ? d.substring(0, MAX_FLAG_DETAIL) : d);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
     public void flush() throws IOException {
         out.flush();
     }

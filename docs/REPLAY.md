@@ -10,6 +10,7 @@ When a player flags **confirmed** (red `!`) and the player's cheat rating is at 
 - Staff with `anticheat.alerts` get a chat message when a replay is saved.
 - `/ac replays [player]`: the 10 newest. `/ac replays keep <nr>`: moves it to `replays/kept/`, which is never cleaned.
   (Before the English release the folder was `replays/gemt/`; it is renamed on startup.)
+- `/ac view <nr>`: a web page that replays it in 3D ([VIEWER.md](VIEWER.md)).
 - On/off: `/ac` → Settings → *Auto-replay on flag*, or `replay.enabled` in `config.yml`.
 
 ## Test mode (`/ac test`)

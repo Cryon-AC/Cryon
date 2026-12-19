@@ -115,6 +115,7 @@ Every command needs `anticheat.admin` (default: op). Plain `/ac` opens the menu.
 | `/ac info <player>` | Live numbers of every check for one player. |
 | `/ac debug <player>` | Live attack geometry (reach, hitbox, look rays) in chat. |
 | `/ac trace <player>` | Starts/stops a replayable trace in `plugins/AntiCheat189/traces/` ([`docs/TRACING.md`](docs/TRACING.md)). Arms it for the next join if the player is offline. |
+| `/ac view <nr>` / `/ac view trace <nr>` | Writes a web page that replays that auto-replay or trace in 3D with flags and reach lines, for staff and appeals ([`docs/VIEWER.md`](docs/VIEWER.md)). Works from the console. |
 | `/ac lookup <player> [entries]` | Flag history, also for offline players: totals per check and the newest flags with evidence. |
 | `/ac profile <player>` | Long-term combat profile over all stored sessions. |
 | `/ac alts <player>` | Accounts most like this one (client, settings, sensitivity, ping, hashed IP) ([`docs/checks/alts.md`](docs/checks/alts.md)). |

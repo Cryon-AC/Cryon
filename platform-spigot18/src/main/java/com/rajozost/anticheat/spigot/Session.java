@@ -662,6 +662,28 @@ public final class Session {
         lastFlagNanos = nanos;
     }
 
+    /**
+     * Any thread: writes the flag into a running {@code /ac trace} and the auto-replay buffer (on the network thread,
+     * where both are written), so the staff viewer shows it. Nothing happens when neither records.
+     */
+    void recordFlag(com.rajozost.anticheat.core.check.Violation v, long nanos) {
+        if (replay == null && traceSink == null) {
+            return;
+        }
+        ChannelHelper.runInEventLoop(user.getChannel(), () -> {
+            // Read again here: a trace closed in between must not be written to.
+            ReplayRecorder r = replay;
+            ConnectionEvents t = traceSink;
+            int ping = v.pingNanos < 0 ? -1 : (int) Math.min(Integer.MAX_VALUE, v.pingNanos / 1_000_000L);
+            if (r != null) {
+                r.traceFlag(nanos, v.check.id(), v.confirmed, v.count, (float) v.magnitude, ping, v.detail);
+            }
+            if (t != null) {
+                t.traceFlag(nanos, v.check.id(), v.confirmed, v.count, (float) v.magnitude, ping, v.detail);
+            }
+        });
+    }
+
     long lastFlagNanos() {
         return lastFlagNanos;
     }

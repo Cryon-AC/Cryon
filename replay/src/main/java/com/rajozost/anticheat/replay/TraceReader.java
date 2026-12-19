@@ -199,6 +199,10 @@ public final class TraceReader {
             case TraceFormat.JOIN_PING:
                 sink.joinPing(nanos, in.readLong());
                 break;
+            case TraceFormat.TRACE_FLAG:
+                sink.traceFlag(nanos, in.readUTF(), in.readBoolean(), in.readInt(), in.readFloat(), in.readInt(),
+                        in.readUTF());
+                break;
             case TraceFormat.CLIENT_VERSION:
                 sink.clientVersion(nanos, in.readShort());
                 break;

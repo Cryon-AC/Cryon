@@ -1,0 +1,1226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AntiCheat189 trace viewer</title>
+<style>
+:root {
+  --bg: #111418; --panel: #1a1f26; --line: #2a313b; --text: #d9dee5; --dim: #8a94a3;
+  --red: #ff5c5c; --orange: #ffa94d; --yellow: #ffe066; --green: #69db7c; --blue: #4dabf7; --violet: #b197fc;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+  font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+#app { display: grid; grid-template-rows: auto 1fr auto; height: 100vh; }
+header { display: flex; align-items: center; gap: 12px; padding: 8px 12px; background: var(--panel);
+  border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+header h1 { font-size: 15px; margin: 0; font-weight: 600; }
+header .file { color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 46vw; }
+header .spacer { flex: 1; }
+button, select, label.btn { background: #252c36; color: var(--text); border: 1px solid var(--line); border-radius: 5px;
+  padding: 4px 9px; font: inherit; cursor: pointer; }
+button:hover, select:hover, label.btn:hover { border-color: #46505e; }
+button.on { background: #2f4a66; border-color: var(--blue); }
+main { display: grid; grid-template-columns: 1fr 380px; min-height: 0; }
+#view { position: relative; min-width: 0; min-height: 0; }
+#scene { width: 100%; height: 100%; display: block; cursor: grab; }
+#scene.dragging { cursor: grabbing; }
+#banner { position: absolute; left: 12px; top: 12px; right: 12px; pointer-events: none; display: flex;
+  flex-direction: column; gap: 6px; }
+#banner .flag { background: rgba(40, 12, 12, 0.88); border: 1px solid var(--red); border-radius: 6px; padding: 6px 10px;
+  max-width: 760px; }
+#banner .flag.unconf { border-color: var(--orange); background: rgba(40, 28, 10, 0.88); }
+#banner .flag b { color: var(--red); }
+#banner .flag.unconf b { color: var(--orange); }
+#legend { position: absolute; left: 12px; bottom: 10px; color: var(--dim); font-size: 12px; pointer-events: none;
+  background: rgba(17, 20, 24, 0.7); padding: 4px 8px; border-radius: 5px; }
+#legend i { display: inline-block; width: 10px; height: 10px; margin: 0 4px 0 10px; vertical-align: -1px; }
+#drop { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center;
+  color: var(--dim); font-size: 15px; }
+#drop.hover { background: rgba(77, 171, 247, 0.08); outline: 2px dashed var(--blue); outline-offset: -12px; }
+aside { border-left: 1px solid var(--line); background: var(--panel); overflow-y: auto; min-height: 0; }
+aside section { padding: 10px 12px; border-bottom: 1px solid var(--line); }
+aside h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--dim); margin: 0 0 6px;
+  font-weight: 600; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; }
+.kv span:nth-child(odd) { color: var(--dim); }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.chip { border: 1px solid var(--line); border-radius: 10px; padding: 1px 8px; cursor: pointer; }
+.chip.conf { border-color: var(--red); }
+.list { max-height: 240px; overflow-y: auto; }
+.row { padding: 2px 4px; border-radius: 4px; cursor: pointer; display: flex; gap: 8px; }
+.row:hover { background: #232a33; }
+.row.now { background: #2a3442; }
+.row .w { white-space: nowrap; }
+.row .t { color: var(--dim); font-variant-numeric: tabular-nums; min-width: 52px; }
+.row.flag-conf .w { color: var(--red); }
+.row.flag-unconf .w { color: var(--orange); }
+.row.hit .w { color: var(--yellow); }
+.row.bad .w { color: var(--red); }
+.row .d { color: var(--dim); overflow: hidden; text-overflow: ellipsis; }
+.good { color: var(--green); } .warn { color: var(--yellow); } .bad { color: var(--red); } .dim { color: var(--dim); }
+footer { background: var(--panel); border-top: 1px solid var(--line); padding: 6px 12px 8px; }
+.controls { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
+.controls .time { font-variant-numeric: tabular-nums; min-width: 190px; }
+#timeline { width: 100%; height: 74px; display: block; cursor: pointer; }
+.note { color: var(--dim); font-size: 12px; }
+@media (max-width: 900px) { main { grid-template-columns: 1fr; grid-template-rows: 1fr 40vh; }
+  aside { border-left: 0; border-top: 1px solid var(--line); } }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>AntiCheat189 trace viewer</h1>
+    <span class="file" id="fileName">no trace loaded</span>
+    <span class="spacer"></span>
+    <label class="btn" title="Open an .actrace file (or drop it on the page)">Open trace<input type="file" id="fileInput" accept=".actrace" hidden></label>
+    <select id="camera" title="Camera (1, 2, 3)">
+      <option value="follow">Camera: follow</option>
+      <option value="eyes">Camera: player's eyes</option>
+      <option value="top">Camera: from above</option>
+    </select>
+    <button id="tBlocks" class="on" title="Blocks recorded around the player (B)">Blocks</button>
+    <button id="tServer" class="on" title="Where the server had the other players (grey frames) (S)">Server pos.</button>
+    <button id="tHistory" title="The target's positions over the last second, as the server sent them (G)">Target history</button>
+    <button id="tLabels" class="on" title="Entity ids and hit distances (L)">Labels</button>
+  </header>
+  <main>
+    <div id="view">
+      <canvas id="scene"></canvas>
+      <div id="banner"></div>
+      <div id="legend">
+        <i style="background:#4dabf7"></i>player
+        <i style="background:#ffa94d"></i>others as the client saw them
+        <i style="border:1px dashed #9aa4b2"></i>server position
+        <i style="background:#69db7c"></i>hit ≤ 3.0
+        <i style="background:#ff5c5c"></i>hit &gt; 3.0
+      </div>
+      <div id="drop">Drop an <b>&nbsp;.actrace&nbsp;</b> file here, or use “Open trace”.<br><br>
+        Files: plugins/AntiCheat189/replays/ and traces/. <code>/ac view &lt;nr&gt;</code> makes a ready page with the trace inside.</div>
+    </div>
+    <aside>
+      <section><h2>Trace</h2><div class="kv" id="summary"></div><div class="chips" id="flagChips" style="margin-top:6px"></div></section>
+      <section><h2>Now</h2><div class="kv" id="now"></div></section>
+      <section><h2>Last hit</h2><div id="hit" class="kv"><span>-</span><span></span></div></section>
+      <section><h2>Flags</h2><div class="list" id="flags"></div></section>
+      <section><h2>Events around now</h2><div class="list" id="events"></div></section>
+    </aside>
+  </main>
+  <footer>
+    <div class="controls">
+      <button id="prevFlag" title="Previous flag (P)">⏮ flag</button>
+      <button id="prevHit" title="Previous hit (Shift+H)">◀ hit</button>
+      <button id="back" title="One tick back (←), 1 s with Shift">◀</button>
+      <button id="play" title="Play / pause (space)">▶ play</button>
+      <button id="fwd" title="One tick forward (→), 1 s with Shift">▶</button>
+      <button id="nextHit" title="Next hit (H)">hit ▶</button>
+      <button id="nextFlag" title="Next flag (N)">flag ⏭</button>
+      <select id="speed" title="Speed">
+        <option value="0.1">0.1×</option><option value="0.25">0.25×</option><option value="0.5">0.5×</option>
+        <option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option>
+      </select>
+      <span class="time" id="time">0.00 s</span>
+      <span class="note" id="hint">Drag to turn the camera, wheel to zoom. Top bar: whole trace; bottom bar: ±5 s.</span>
+    </div>
+    <canvas id="timeline"></canvas>
+  </footer>
+</div>
+
+<!-- /ac view puts the trace here (base64). Kept empty in the plain viewer. -->
+<script id="actrace-data" type="application/octet-stream" data-name=""></script>
+
+<script id="actrace-core">
+"use strict";
+// ---- trace format (replay/.../TraceFormat.java; ViewerFormatTest keeps this table in step) ----
+const REC = {
+  TYPE_END: 0, CLIENT_FLYING: 1, CLIENT_ATTACK: 2, CLIENT_SWING: 3, CLIENT_ENTITY_ACTION: 4, CLIENT_TRANSACTION: 5,
+  CLIENT_KEEP_ALIVE: 6, CLIENT_DIGGING: 7, CLIENT_BLOCK_PLACE: 8, CLIENT_HELD_ITEM_CHANGE: 9, CLIENT_WINDOW_CLICK: 10,
+  CLIENT_CLOSE_WINDOW: 11, CLIENT_STATUS: 12, SERVER_TRANSACTION: 20, SERVER_KEEP_ALIVE: 21, SERVER_SPAWN_PLAYER: 22,
+  SERVER_ENTITY_RELATIVE_MOVE: 23, SERVER_ENTITY_TELEPORT: 24, SERVER_DESTROY_ENTITIES: 25, SERVER_PLAYER_POS_LOOK: 26,
+  SERVER_RESPAWN: 27, SERVER_GAME_MODE: 28, SERVER_JOIN_GAME: 29, SERVER_ATTACH_ENTITY: 30, SERVER_CAMERA: 31,
+  SERVER_ENTITY_VELOCITY: 32, SERVER_EXPLOSION: 33, SERVER_ENTITY_EFFECT: 34, SERVER_REMOVE_ENTITY_EFFECT: 35,
+  SERVER_OPEN_WINDOW: 36, SERVER_CLOSE_WINDOW: 37, SERVER_HELD_ITEM_CHANGE: 38, SERVER_SET_SLOT: 39,
+  TRACE_SELF_STATE: 40, DIG_TARGET: 41, TRACE_ITEM_USE: 42, SERVER_WINDOW_ITEMS: 43, PLACE_TARGET: 44,
+  SERVER_SELF_DEATH: 45, TRACE_BLOCK: 46, SERVER_ABILITIES: 47, SERVER_MOVEMENT_SPEED: 48, SERVER_FISH_BITE: 49,
+  SERVER_HEALTH: 50, CLIENT_RIDING_JUMP: 51, CLIENT_STEER_VEHICLE: 52, CLIENT_INTERACT_ENTITY: 53,
+  CLIENT_ABILITIES: 54, STATUS_PING: 55, CLIENT_CLICKED_ITEM: 56, JOIN_PING: 57, CLIENT_CLICK_ACTION: 58,
+  CLIENT_RAW_FIELDS: 59, SERVER_FISH_SIGNAL: 60, CLIENT_HIDDEN_ATTACK: 61, SERVER_SPAWN_MOB: 62, CLIENT_VERSION: 63,
+  TRACE_FLAG: 64
+};
+const MAGIC = 0x41435452;
+
+// core/.../tracking/MobSizes.java: [width, height, name]
+const MOBS = {
+  50: [0.6, 1.8, "Creeper"], 51: [0.72, 2.535, "Skeleton"], 52: [1.4, 0.9, "Spider"], 54: [0.6, 1.95, "Zombie"],
+  57: [0.6, 1.95, "PigZombie"], 58: [0.6, 2.9, "Enderman"], 59: [0.7, 0.5, "CaveSpider"], 60: [0.4, 0.3, "Silverfish"],
+  61: [0.6, 1.8, "Blaze"], 66: [0.6, 1.95, "Witch"], 67: [0.4, 0.3, "Endermite"], 90: [0.9, 0.9, "Pig"],
+  91: [0.9, 1.3, "Sheep"], 92: [0.9, 1.3, "Cow"], 93: [0.4, 0.7, "Chicken"], 95: [0.6, 0.8, "Wolf"],
+  96: [0.9, 1.3, "MushroomCow"], 97: [0.7, 1.9, "SnowMan"], 98: [0.6, 0.7, "Ozelot"], 99: [1.4, 2.9, "VillagerGolem"],
+  100: [1.4, 1.6, "Horse"], 101: [0.6, 0.7, "Rabbit"], 120: [0.6, 1.8, "Villager"]
+};
+
+const EYE = 1.62, EYE_SNEAK = 1.54, BORDER = 0.1, REACH = 3.0;
+
+class Rd {
+  constructor(buf) { this.v = new DataView(buf); this.p = 0; this.dec = new TextDecoder("utf-8"); }
+  get left() { return this.v.byteLength - this.p; }
+  need(n) { if (this.p + n > this.v.byteLength) throw new RangeError("eof"); }
+  u8() { this.need(1); return this.v.getUint8(this.p++); }
+  i8() { this.need(1); return this.v.getInt8(this.p++); }
+  bool() { return this.u8() !== 0; }
+  i16() { this.need(2); const x = this.v.getInt16(this.p); this.p += 2; return x; }
+  u16() { this.need(2); const x = this.v.getUint16(this.p); this.p += 2; return x; }
+  i32() { this.need(4); const x = this.v.getInt32(this.p); this.p += 4; return x; }
+  i64() { this.need(8); const x = this.v.getBigInt64(this.p); this.p += 8; return x; }
+  f32() { this.need(4); const x = this.v.getFloat32(this.p); this.p += 4; return x; }
+  f64() { this.need(8); const x = this.v.getFloat64(this.p); this.p += 8; return x; }
+  utf() { const n = this.u16(); this.need(n); const s = this.dec.decode(new Uint8Array(this.v.buffer, this.v.byteOffset + this.p, n)); this.p += n; return s; }
+}
+
+function eyeHeight(sneak) { return sneak ? EYE_SNEAK : EYE; }
+
+function look(yaw, pitch) {
+  const y = yaw * Math.PI / 180, p = pitch * Math.PI / 180;
+  return [-Math.sin(y) * Math.cos(p), -Math.sin(p), Math.cos(y) * Math.cos(p)];
+}
+
+/** Box of an entity at feet (x, y, z), grown by the 1.8 hit border (0.1). */
+function hitBox(e, x, y, z) {
+  const hw = e.w / 2 + BORDER;
+  return [x - hw, y - BORDER, z - hw, x + hw, y + e.h + BORDER, z + hw];
+}
+
+function pointDistance(ex, ey, ez, b) {
+  const dx = Math.max(b[0] - ex, 0, ex - b[3]);
+  const dy = Math.max(b[1] - ey, 0, ey - b[4]);
+  const dz = Math.max(b[2] - ez, 0, ez - b[5]);
+  return Math.sqrt(dx * dx + dy * dy + dz * dz);
+}
+
+function closestPoint(ex, ey, ez, b) {
+  return [Math.min(Math.max(ex, b[0]), b[3]), Math.min(Math.max(ey, b[1]), b[4]), Math.min(Math.max(ez, b[2]), b[5])];
+}
+
+/** Distance along the ray to where it enters the box; 0 inside; Infinity on a miss. */
+function rayDistance(ex, ey, ez, d, b) {
+  let near = 0, far = Infinity;
+  const o = [ex, ey, ez];
+  for (let i = 0; i < 3; i++) {
+    const lo = b[i], hi = b[i + 3];
+    if (Math.abs(d[i]) < 1e-12) {
+      if (o[i] < lo || o[i] > hi) return Infinity;
+      continue;
+    }
+    let t1 = (lo - o[i]) / d[i], t2 = (hi - o[i]) / d[i];
+    if (t1 > t2) { const s = t1; t1 = t2; t2 = s; }
+    if (t1 > near) near = t1;
+    if (t2 < far) far = t2;
+    if (near > far) return Infinity;
+  }
+  return near;
+}
+
+function lowerBound(arr, x) {
+  let lo = 0, hi = arr.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (arr[mid] < x) lo = mid + 1; else hi = mid; }
+  return lo;
+}
+
+/** Index of the last element <= x, or -1. */
+function lastAtOrBefore(arr, x) {
+  let lo = 0, hi = arr.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (arr[mid] <= x) lo = mid + 1; else hi = mid; }
+  return lo - 1;
+}
+
+const ACTIONS = ["sneak on", "sneak off", "leave bed", "sprint on", "sprint off", "horse jump", "open inventory"];
+const DIGS = ["dig start", "dig abort", "dig finish", "drop stack", "drop item", "release use item"];
+const USES = ["use: nothing", "use: sword block", "use: bow", "use: eat/drink", "use: eat (unclear)"];
+const MODES = ["survival", "creative", "adventure", "spectator"];
+
+/**
+ * Reads a whole trace into a time line. Times are milliseconds from the first record. What the client saw of other
+ * entities follows 1.8: a move counts from the client's answer to the next transaction or keep-alive sent after it,
+ * and then slides over 3 client ticks (EntityOtherPlayerMP / EntityLivingBase position increments).
+ */
+function parseTrace(buf, fileName) {
+  const r = new Rd(buf);
+  if (r.i32() !== MAGIC) throw new Error("not an AntiCheat189 trace (.actrace)");
+  const version = r.i16();
+  if (version !== 1) throw new Error("unsupported trace version " + version);
+  const m = {
+    fileName: fileName || "", player: r.utf(), uuid: (r.i64(), r.i64(), ""), comment: r.utf(), protocol: 47,
+    duration: 0, records: 0, truncated: false, unknownType: -1,
+    ticks: { t: [], x: [], y: [], z: [], yaw: [], pitch: [], bits: [] },
+    entities: new Map(), attacks: [], swings: [], flags: [], events: [], blocks: [], rtt: [], health: [],
+    selfId: -1, hasBlocks: false, hasFlagRecords: false
+  };
+  const T = m.ticks;
+  let t0 = null;
+  let x = 0, y = 0, z = 0, yaw = 0, pitch = 0, ground = false, known = false, sneak = false, sprint = false;
+  const samples = [];   // every entity sample in send order (for the acks)
+  let acked = 0;
+  const pending = new Map(); // "t<action>" / "k<id>" -> [{t, seq}]
+  let anyAck = false;
+  const ev = (t, kind, text, extra) => { const e = { t, kind, text }; if (extra) Object.assign(e, extra); m.events.push(e); return e; };
+  const entity = (id, mob, type, t) => {
+    let e = m.entities.get(id);
+    if (!e) {
+      const size = mob ? (MOBS[type] || [0.6, 1.8, "mob " + type]) : [0.6, 1.8, "player"];
+      e = { id, mob, type, w: size[0], h: size[1], name: size[2], s: [], st: [], first: t };
+      m.entities.set(id, e);
+    }
+    return e;
+  };
+  const sample = (e, t, fx, fy, fz, gone) => {
+    const s = { e, t, fx, fy, fz, gone, ack: undefined };
+    e.s.push(s); e.st.push(t);
+    samples.push(s);
+  };
+  const sent = (key, t) => {
+    let q = pending.get(key);
+    if (!q) { q = []; pending.set(key, q); }
+    q.push({ t, seq: samples.length });
+    if (q.length > 64) q.shift();
+  };
+  const answered = (key, t, rtt) => {
+    const q = pending.get(key);
+    if (!q || q.length === 0) return;
+    const s = q.shift();
+    anyAck = true;
+    while (acked < s.seq) samples[acked++].ack = t;
+    if (rtt) m.rtt.push({ t, ms: t - s.t });
+  };
+  const tick = (t, bits) => {
+    T.t.push(t); T.x.push(x); T.y.push(y); T.z.push(z); T.yaw.push(yaw); T.pitch.push(pitch);
+    T.bits.push(bits | (ground ? 4 : 0) | (sneak ? 8 : 0) | (sprint ? 16 : 0) | (known ? 32 : 0));
+  };
+
+  while (r.left > 0) {
+    const start = r.p;
+    let type, t;
+    try {
+      type = r.u8();
+      if (type === REC.TYPE_END) break;
+      const nanos = r.i64();
+      if (t0 === null) t0 = nanos;
+      t = Number(nanos - t0) / 1e6;
+      switch (type) {
+        case REC.CLIENT_FLYING: {
+          const f = r.u8();
+          if (f & 1) { x = r.f64(); y = r.f64(); z = r.f64(); known = true; }
+          if (f & 2) { yaw = r.f32(); pitch = r.f32(); }
+          ground = (f & 4) !== 0;
+          tick(t, f & 3);
+          break;
+        }
+        case REC.CLIENT_ATTACK: m.attacks.push({ t, target: r.i32(), tick: T.t.length - 1, sneak }); break;
+        case REC.CLIENT_SWING: m.swings.push(t); break;
+        case REC.CLIENT_ENTITY_ACTION: {
+          const a = r.i32();
+          if (a === 0) sneak = true; else if (a === 1) sneak = false;
+          else if (a === 3) sprint = true; else if (a === 4) sprint = false;
+          ev(t, "action", ACTIONS[a] || "entity action " + a);
+          break;
+        }
+        case REC.CLIENT_TRANSACTION: { r.i32(); const a = r.i16(); r.bool(); answered("t" + a, t, true); break; }
+        case REC.CLIENT_KEEP_ALIVE: { const id = r.i64(); answered("k" + id, t, false); break; }
+        case REC.CLIENT_DIGGING: { const a = r.u8(); ev(t, "dig", DIGS[a] || "digging " + a); break; }
+        case REC.CLIENT_BLOCK_PLACE: { const f = r.u8(); ev(t, "place", f === 255 ? "right click (use item)" : "place on face " + f); break; }
+        case REC.CLIENT_HELD_ITEM_CHANGE: ev(t, "slot", "hotbar slot " + (r.u8() + 1)); break;
+        case REC.CLIENT_WINDOW_CLICK: { const w = r.u8(), slot = r.i16(), b = r.u8(), mode = r.u8(); ev(t, "inv", "inventory click slot " + slot + " (window " + w + ", button " + b + ", mode " + mode + ")"); break; }
+        case REC.CLIENT_CLOSE_WINDOW: ev(t, "inv", "closed window " + r.u8()); break;
+        case REC.CLIENT_STATUS: { const s = r.u8(); ev(t, "status", s === 0 ? "respawn clicked" : s === 2 ? "opened inventory (achievement)" : "client status " + s); break; }
+        case REC.SERVER_TRANSACTION: { r.i32(); const a = r.i16(); r.bool(); sent("t" + a, t); break; }
+        case REC.SERVER_KEEP_ALIVE: sent("k" + r.i64(), t); break;
+        case REC.SERVER_SPAWN_PLAYER: { const id = r.i32(), fx = r.i32(), fy = r.i32(), fz = r.i32(); sample(entity(id, false, 0, t), t, fx, fy, fz, false); break; }
+        case REC.SERVER_SPAWN_MOB: { const id = r.i32(), ty = r.i16(), fx = r.i32(), fy = r.i32(), fz = r.i32(); sample(entity(id, true, ty, t), t, fx, fy, fz, false); break; }
+        case REC.SERVER_ENTITY_RELATIVE_MOVE: {
+          const id = r.i32(), dx = r.i8(), dy = r.i8(), dz = r.i8(); r.bool();
+          const e = m.entities.get(id);
+          if (e && e.s.length) { const p = e.s[e.s.length - 1]; if (!p.gone) sample(e, t, p.fx + dx, p.fy + dy, p.fz + dz, false); }
+          break;
+        }
+        case REC.SERVER_ENTITY_TELEPORT: {
+          const id = r.i32(), fx = r.i32(), fy = r.i32(), fz = r.i32(); r.bool();
+          const e = m.entities.get(id);
+          if (e && e.s.length && !e.s[e.s.length - 1].gone) sample(e, t, fx, fy, fz, false);
+          break;
+        }
+        case REC.SERVER_DESTROY_ENTITIES: {
+          const n = r.i32();
+          for (let i = 0; i < n; i++) {
+            const e = m.entities.get(r.i32());
+            if (e && e.s.length) { const p = e.s[e.s.length - 1]; if (!p.gone) sample(e, t, p.fx, p.fy, p.fz, true); }
+          }
+          break;
+        }
+        case REC.SERVER_PLAYER_POS_LOOK: {
+          const px = r.f64(), py = r.f64(), pz = r.f64(), pyaw = r.f32(), ppitch = r.f32(), rel = r.u8();
+          ev(t, "tp", "server teleport to " + [rel & 1 ? x + px : px, rel & 2 ? y + py : py, rel & 4 ? z + pz : pz].map(v => v.toFixed(2)).join(" "),
+             { to: [rel & 1 ? x + px : px, rel & 2 ? y + py : py, rel & 4 ? z + pz : pz] });
+          void pyaw; void ppitch;
+          break;
+        }
+        case REC.SERVER_RESPAWN: ev(t, "respawn", "respawn / world change"); break;
+        case REC.SERVER_GAME_MODE: ev(t, "mode", "game mode " + (MODES[r.u8()] || "?")); break;
+        case REC.SERVER_JOIN_GAME: m.selfId = r.i32(); break;
+        case REC.SERVER_ATTACH_ENTITY: { const a = r.i32(), v = r.i32(); if (a === m.selfId) ev(t, "ride", v === -1 ? "dismounted" : "riding entity " + v); break; }
+        case REC.SERVER_CAMERA: { const id = r.i32(); ev(t, "camera", "camera on entity " + id); break; }
+        case REC.SERVER_ENTITY_VELOCITY: {
+          const id = r.i32(), vx = r.i16() / 8000, vy = r.i16() / 8000, vz = r.i16() / 8000;
+          if (id === m.selfId) ev(t, "kb", "knockback " + Math.hypot(vx, vz).toFixed(3) + " / " + vy.toFixed(3) + " up", { v: [vx, vy, vz] });
+          break;
+        }
+        case REC.SERVER_EXPLOSION: { const a = r.f32(), b = r.f32(), c = r.f32(); ev(t, "kb", "explosion push " + [a, b, c].map(v => v.toFixed(2)).join(" ")); break; }
+        case REC.SERVER_ENTITY_EFFECT: { const id = r.i32(), eff = r.u8(), amp = r.i8(); if (id === m.selfId) ev(t, "effect", "effect " + eff + " level " + (amp + 1)); break; }
+        case REC.SERVER_REMOVE_ENTITY_EFFECT: { const id = r.i32(), eff = r.u8(); if (id === m.selfId) ev(t, "effect", "effect " + eff + " removed"); break; }
+        case REC.SERVER_OPEN_WINDOW: ev(t, "inv", "server opened window " + r.u8()); break;
+        case REC.SERVER_CLOSE_WINDOW: ev(t, "inv", "server closed window " + r.u8()); break;
+        case REC.SERVER_HELD_ITEM_CHANGE: r.u8(); break;
+        case REC.SERVER_SET_SLOT: r.i8(); r.i16(); break;
+        case REC.TRACE_SELF_STATE: {
+          x = r.f64(); y = r.f64(); z = r.f64(); yaw = r.f32(); pitch = r.f32(); ground = r.bool(); known = true;
+          tick(t, 64);
+          break;
+        }
+        case REC.DIG_TARGET: { const bx = r.i32(), by = r.i32(), bz = r.i32(), id = r.i16(); r.i16(); r.i16(); ev(t, "dig", "block " + id + " at " + bx + " " + by + " " + bz); break; }
+        case REC.TRACE_ITEM_USE: { const k = r.i8(); ev(t, "use", USES[k] || "use item"); break; }
+        case REC.SERVER_WINDOW_ITEMS: r.u8(); break;
+        case REC.PLACE_TARGET: { const bx = r.i32(), by = r.i32(), bz = r.i32(); r.u8(); r.u8(); r.u8(); ev(t, "place", "clicked block " + bx + " " + by + " " + bz); break; }
+        case REC.SERVER_SELF_DEATH: ev(t, "death", "died"); break;
+        case REC.TRACE_BLOCK: { const bx = r.i32(), by = r.i16(), bz = r.i32(), st = r.u16(); m.blocks.push({ t, x: bx, y: by, z: bz, s: st }); m.hasBlocks = true; break; }
+        case REC.SERVER_ABILITIES: { const f = r.u8(); r.f32(); r.f32(); ev(t, "mode", "abilities" + (f & 2 ? " flying" : "") + (f & 4 ? " may fly" : "") + (f & 8 ? " creative" : "")); break; }
+        case REC.SERVER_MOVEMENT_SPEED: { r.f64(); const n = r.u16(); for (let i = 0; i < n; i++) { r.i64(); r.i64(); r.f64(); r.u8(); } break; }
+        case REC.SERVER_FISH_BITE: ev(t, "fish", "fish bites"); break;
+        case REC.SERVER_HEALTH: { const h = r.f32(); r.u8(); m.health.push({ t, h }); break; }
+        case REC.CLIENT_RIDING_JUMP: r.i32(); break;
+        case REC.CLIENT_STEER_VEHICLE: r.f32(); r.f32(); r.u8(); break;
+        case REC.CLIENT_INTERACT_ENTITY: { const id = r.i32(); if (r.u8()) { r.f32(); r.f32(); r.f32(); } ev(t, "interact", "right-clicked entity " + id); break; }
+        case REC.CLIENT_ABILITIES: r.u8(); break;
+        case REC.STATUS_PING: { const rtt = r.i64(); r.i64(); ev(t, "ping", "server-list ping " + Math.round(Number(rtt) / 1e6) + " ms"); break; }
+        case REC.CLIENT_CLICKED_ITEM: r.i16(); break;
+        case REC.JOIN_PING: ev(t, "ping", "login ping " + Math.round(Number(r.i64()) / 1e6) + " ms"); break;
+        case REC.CLIENT_CLICK_ACTION: r.i16(); break;
+        case REC.CLIENT_RAW_FIELDS: r.i8(); r.i32(); r.i32(); r.i32(); r.i32(); r.i32(); break;
+        case REC.SERVER_FISH_SIGNAL: r.i8(); r.i32(); r.i32(); r.i32(); r.i32(); break;
+        case REC.CLIENT_HIDDEN_ATTACK: m.attacks.push({ t, target: r.i32(), tick: T.t.length - 1, sneak, hidden: true }); break;
+        case REC.CLIENT_VERSION: m.protocol = r.i16(); break;
+        case REC.TRACE_FLAG: {
+          const check = r.utf(), confirmed = r.bool(), count = r.i32(), magnitude = r.f32(), ping = r.i32(), detail = r.utf();
+          m.flags.push({ t, check, confirmed, count, magnitude, ping, detail });
+          m.hasFlagRecords = true;
+          break;
+        }
+        default:
+          m.unknownType = type;
+          throw new Error("unknown record " + type);
+      }
+      m.records++;
+      if (t > m.duration) m.duration = t;
+    } catch (e) {
+      if (e instanceof RangeError) { m.truncated = true; r.p = start; break; }
+      if (m.unknownType >= 0) { m.truncated = true; break; } // newer trace: show what we could read
+      throw e;
+    }
+  }
+  if (!anyAck) for (const s of samples) s.ack = s.t;        // no pings recorded: the client view is the server view
+  for (const s of samples) if (s.ack === undefined) s.ack = Infinity;
+  m.flags.sort((a, b) => a.t - b.t);
+  m.events.sort((a, b) => a.t - b.t);
+  m.blocks.sort((a, b) => a.t - b.t);
+  clientView(m, samples);
+  for (const a of m.attacks) judge(m, a);
+  for (const a of m.attacks) {
+    const e = a.hidden ? ev(a.t, "hit", "hit on a decoy #" + a.target) : ev(a.t, "hit", hitText(m, a));
+    e.attack = a;
+  }
+  for (const f of m.flags) {
+    const e = ev(f.t, "flag", f.check + " x" + f.count + (f.confirmed ? " CONFIRMED" : "") + " " + f.detail);
+    e.flag = f;
+  }
+  m.events.sort((a, b) => a.t - b.t);
+  m.eventT = m.events.map(e => e.t);
+  m.flagT = m.flags.map(f => f.t);
+  m.attackT = m.attacks.map(a => a.t);
+  m.rttT = m.rtt.map(p => p.t);
+  m.healthT = m.health.map(p => p.t);
+  return m;
+}
+
+/** Per client tick: where every other entity was on the player's screen (1.8 interpolation, 3 increments). */
+function clientView(m, samples) {
+  const T = m.ticks;
+  const byAck = samples.slice().sort((a, b) => a.ack - b.ack);
+  let k = 0;
+  const live = new Set();
+  for (const e of m.entities.values()) {
+    e.ct = []; e.cx = []; e.cy = []; e.cz = [];
+    e.vis = false; e.inc = 0; e.px = 0; e.py = 0; e.pz = 0; e.tx = 0; e.ty = 0; e.tz = 0;
+  }
+  for (let i = 0; i < T.t.length; i++) {
+    const now = T.t[i];
+    while (k < byAck.length && byAck[k].ack <= now) {
+      const s = byAck[k++], e = s.e;
+      if (s.gone) { e.vis = false; live.delete(e); continue; }
+      const sx = s.fx / 32, sy = s.fy / 32, sz = s.fz / 32;
+      if (!e.vis) { e.vis = true; e.px = e.tx = sx; e.py = e.ty = sy; e.pz = e.tz = sz; e.inc = 0; live.add(e); }
+      else { e.tx = sx; e.ty = sy; e.tz = sz; e.inc = 3; }
+    }
+    for (const e of live) {
+      if (e.inc > 0) {
+        e.px += (e.tx - e.px) / e.inc; e.py += (e.ty - e.py) / e.inc; e.pz += (e.tz - e.pz) / e.inc; e.inc--;
+      }
+      e.ct.push(i); e.cx.push(e.px); e.cy.push(e.py); e.cz.push(e.pz);
+    }
+  }
+}
+
+/** Where the client had entity e after client tick i (null if it was not shown then). */
+function clientPos(e, i) {
+  const j = lastAtOrBefore(e.ct, i);
+  if (j < 0 || e.ct[j] !== i) return null;
+  return [e.cx[j], e.cy[j], e.cz[j]];
+}
+
+/** Where the server last sent entity e at time t (null if not spawned or removed). */
+function serverPos(e, t) {
+  const j = lastAtOrBefore(e.st, t);
+  if (j < 0 || e.s[j].gone) return null;
+  const s = e.s[j];
+  return [s.fx / 32, s.fy / 32, s.fz / 32, s];
+}
+
+/**
+ * The viewer's own look at a hit (an estimate; the checks' numbers are in the flags): the eye of the last client tick,
+ * the look of that tick and of the next (the attack is sent inside the next tick), the target where the client had it
+ * in the last two ticks (render interpolation), and the server's positions over the last 1.5 s.
+ */
+function judge(m, a) {
+  const T = m.ticks;
+  const e = m.entities.get(a.target);
+  a.entity = e || null;
+  a.ok = false;
+  const i = a.tick;
+  if (!e || i < 0 || !(T.bits[i] & 32)) { a.reason = !e ? "unknown entity" : "player position not known yet"; return; }
+  const eye = [T.x[i], T.y[i] + eyeHeight(a.sneak), T.z[i]];
+  a.eye = eye;
+  // The client aims from a frame between the last two ticks (partial ticks): both eyes count.
+  const eyes = [eye];
+  if (i > 0 && (T.bits[i - 1] & 32)) eyes.push([T.x[i - 1], T.y[i - 1] + eyeHeight(a.sneak), T.z[i - 1]]);
+  const looks = [look(T.yaw[i], T.pitch[i])];
+  if (i + 1 < T.t.length && T.t[i + 1] - a.t < 100 && (T.bits[i + 1] & 2)) looks.push(look(T.yaw[i + 1], T.pitch[i + 1]));
+  a.look = looks[looks.length - 1];
+  let best = Infinity, ray = Infinity, box = null;
+  for (const k of [i, i - 1]) {
+    const p = k >= 0 ? clientPos(e, k) : null;
+    if (!p) continue;
+    const b = hitBox(e, p[0], p[1], p[2]);
+    if (!box) { box = b; a.target3 = p; }
+    for (const o of eyes) {
+      best = Math.min(best, pointDistance(o[0], o[1], o[2], b));
+      for (const l of looks) ray = Math.min(ray, rayDistance(o[0], o[1], o[2], l, b));
+    }
+  }
+  if (!box) { a.reason = "target not on the player's screen"; return; }
+  a.ok = true;
+  a.point = best;
+  a.ray = ray;
+  a.box = box;
+  a.closest = closestPoint(eye[0], eye[1], eye[2], box);
+  const sp = serverPos(e, a.t);
+  a.server = sp ? pointDistance(eye[0], eye[1], eye[2], hitBox(e, sp[0], sp[1], sp[2])) : NaN;
+  // Backtrack: the server position (last 1.5 s) the hit fits best, and how old it was against what the client had.
+  // Only positions the client had already been sent past count: a newer one would be a prediction, not a backtrack.
+  let fit = Infinity, fitT = NaN, latestShown = -Infinity;
+  for (let j = lastAtOrBefore(e.st, a.t); j >= 0 && a.t - e.s[j].t <= 1500; j--) {
+    const s = e.s[j];
+    if (s.gone) break;
+    if (latestShown === -Infinity) { if (s.ack <= a.t) latestShown = s.t; else continue; }
+    for (const o of eyes) {
+      const d = pointDistance(o[0], o[1], o[2], hitBox(e, s.fx / 32, s.fy / 32, s.fz / 32));
+      if (d < fit - 1e-9) { fit = d; fitT = s.t; }
+    }
+  }
+  a.fit = fit;
+  a.fitAge = latestShown > -Infinity && fitT < latestShown ? latestShown - fitT : 0;
+}
+
+function hitText(m, a) {
+  const who = a.entity ? (a.entity.mob ? a.entity.name : "player") + " #" + a.target : "#" + a.target;
+  if (!a.ok) return "hit " + who + " (" + a.reason + ")";
+  let s = "hit " + who + " " + a.point.toFixed(2) + " m" + (a.ray === Infinity ? ", look misses the box" : "");
+  return s;
+}
+
+if (typeof module !== "undefined") module.exports = { parseTrace, REC, clientPos, serverPos, lastAtOrBefore };
+</script>
+
+<script>
+"use strict";
+(function () {
+  const $ = id => document.getElementById(id);
+  const scene = $("scene"), sctx = scene.getContext("2d");
+  const tl = $("timeline"), tctx = tl.getContext("2d");
+  let M = null;                  // the parsed trace
+  let now = 0;                   // cursor, ms from the start
+  let playing = false, lastFrame = 0;
+  const opt = { blocks: true, server: true, history: false, labels: true, camera: "follow" };
+  const orbit = { yaw: 0, pitch: 22, dist: 4.5, set: false };
+
+  // ---------------------------------------------------------------- loading
+  function load(buf, name) {
+    try {
+      M = parseTrace(buf, name);
+    } catch (e) {
+      $("drop").style.display = "flex";
+      $("drop").innerHTML = "Could not read " + esc(name) + ": " + esc(e.message);
+      return;
+    }
+    $("drop").style.display = "none";
+    $("fileName").textContent = name + " · " + M.player;
+    document.title = M.player + " · trace viewer";
+    world.reset();
+    orbit.set = false;
+    now = M.flags.length ? Math.max(0, M.flags[0].t - 1500) : 0;
+    buildSummary();
+    buildFlags();
+    render();
+  }
+  $("fileInput").addEventListener("change", ev => {
+    const f = ev.target.files[0];
+    if (f) f.arrayBuffer().then(b => load(b, f.name));
+  });
+  const view = $("view");
+  view.addEventListener("dragover", ev => { ev.preventDefault(); $("drop").classList.add("hover"); $("drop").style.display = "flex"; });
+  view.addEventListener("dragleave", () => { $("drop").classList.remove("hover"); if (M) $("drop").style.display = "none"; });
+  view.addEventListener("drop", ev => {
+    ev.preventDefault();
+    $("drop").classList.remove("hover");
+    const f = ev.dataTransfer.files[0];
+    if (f) f.arrayBuffer().then(b => load(b, f.name)); else if (M) $("drop").style.display = "none";
+  });
+  function embedded() {
+    const el = $("actrace-data");
+    const text = el.textContent.trim();
+    if (!text) return;
+    const bin = atob(text);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    load(bytes.buffer, el.dataset.name || "embedded trace");
+  }
+
+  // ---------------------------------------------------------------- helpers
+  function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]); }
+  function fmtT(ms) { return (ms / 1000).toFixed(2) + " s"; }
+  function distClass(d) { return !isFinite(d) ? "dim" : d > REACH + 1e-9 ? "bad" : d > REACH - 0.1 ? "warn" : "good"; }
+  function tickAt(t) { return M ? lastAtOrBefore(M.ticks.t, t) : -1; }
+  function selfAt(t) {
+    const T = M.ticks, i = tickAt(t);
+    if (i < 0) return null;
+    let x = T.x[i], y = T.y[i], z = T.z[i], yaw = T.yaw[i], pitch = T.pitch[i];
+    if (playing && i + 1 < T.t.length && T.t[i + 1] - T.t[i] < 200) {
+      const f = (t - T.t[i]) / (T.t[i + 1] - T.t[i]);
+      x += (T.x[i + 1] - x) * f; y += (T.y[i + 1] - y) * f; z += (T.z[i + 1] - z) * f;
+    }
+    return { i, x, y, z, yaw, pitch, bits: T.bits[i] };
+  }
+
+  // ---------------------------------------------------------------- blocks at the cursor
+  const world = {
+    map: new Map(), idx: 0, at: -Infinity,
+    reset() { this.map.clear(); this.idx = 0; this.at = -Infinity; },
+    key(x, y, z) { return x + "," + y + "," + z; },
+    advance(t) {
+      if (t < this.at) this.reset();
+      const B = M.blocks;
+      while (this.idx < B.length && B[this.idx].t <= t) {
+        const b = B[this.idx++];
+        if (b.s === 0) this.map.delete(this.key(b.x, b.y, b.z)); else this.map.set(this.key(b.x, b.y, b.z), b);
+      }
+      this.at = t;
+    },
+    get(x, y, z) { return this.map.get(this.key(x, y, z)); }
+  };
+
+  // Block shapes and colours (1.8 ids). Only what helps reading a fight: walls, floors, steps, water.
+  const PLANTS = new Set([6, 27, 28, 31, 32, 37, 38, 39, 40, 50, 51, 55, 59, 63, 66, 68, 69, 70, 72, 75, 76, 77, 83, 90,
+    93, 94, 104, 105, 115, 119, 131, 132, 141, 142, 143, 147, 148, 149, 150, 157, 175, 176, 177]);
+  const LIQUID = new Set([8, 9, 10, 11]);
+  const SEE = new Set([8, 9, 10, 11, 18, 20, 79, 95, 102, 160, 161, 165, 30, 65, 106, 101]);
+  const SLABS = new Set([44, 126, 182]);
+  const FENCES = new Set([85, 113, 139, 188, 189, 190, 191, 192, 101, 102, 160]);
+  const COLORS = {
+    1: "#7d7d7d", 2: "#6aa84f", 3: "#8b5a2b", 4: "#6e6e6e", 5: "#b08850", 7: "#3a3a3a", 8: "#3f76e4", 9: "#3f76e4",
+    10: "#e5641c", 11: "#e5641c", 12: "#dbd3a0", 13: "#857f7e", 14: "#8f8c7d", 15: "#8f8c7d", 16: "#5e5e5e",
+    17: "#6b5131", 18: "#3f7f2f", 19: "#c9c94f", 20: "#cfe8f0", 24: "#d6cb8e", 35: "#e9ecec", 41: "#f9d849",
+    42: "#dcdcdc", 43: "#a8a8a8", 44: "#a8a8a8", 45: "#975442", 46: "#c33b2a", 47: "#6b5131", 48: "#5a6b5a",
+    49: "#14121d", 53: "#b08850", 54: "#a0722f", 56: "#80a0a8", 57: "#7de3e1", 58: "#7a4e2a", 60: "#6b4024",
+    61: "#5e5e5e", 62: "#5e5e5e", 65: "#a0814a", 67: "#6e6e6e", 78: "#f4fbfb", 79: "#9dbcf3", 80: "#f4fbfb",
+    81: "#0f6b1a", 82: "#9fa4b0", 85: "#b08850", 86: "#c47a1a", 87: "#6f3534", 88: "#544033", 89: "#f9d49c",
+    98: "#7a7a7a", 99: "#8d6a4f", 100: "#b42c2a", 101: "#6d6d6d", 102: "#cfe8f0", 103: "#97a92a", 106: "#3d7a1f",
+    108: "#975442", 109: "#7a7a7a", 110: "#6f6370", 112: "#2c161a", 113: "#2c161a", 114: "#2c161a", 121: "#dddea6",
+    125: "#b08850", 126: "#b08850", 128: "#d6cb8e", 133: "#4fd27a", 134: "#6b5131", 135: "#c9b678", 136: "#a0814a",
+    139: "#6e6e6e", 152: "#ab1b09", 155: "#ece6df", 156: "#ece6df", 159: "#a15a3e", 161: "#3f7f2f", 162: "#6b5131",
+    165: "#78c865", 168: "#63a294", 169: "#acc7be", 170: "#a88b12", 171: "#e9ecec", 172: "#965c42", 173: "#191919",
+    174: "#a5c3f5", 179: "#a6552a", 180: "#a6552a", 181: "#a6552a", 182: "#a6552a"
+  };
+  const DYES = ["#e9ecec", "#f07613", "#bd44b3", "#3aafd9", "#f8c627", "#70b919", "#ed8dac", "#3e4447", "#8e8e86",
+    "#158991", "#792aac", "#35399d", "#724728", "#546d1b", "#a12722", "#141519"];
+  function blockShape(s) {
+    const id = s >> 4, meta = s & 15;
+    if (id === 0 || PLANTS.has(id)) return null;
+    let y0 = 0, y1 = 1, inset = 0;
+    if (SLABS.has(id)) { if (meta & 8) y0 = 0.5; else y1 = 0.5; }
+    else if (id === 78) y1 = ((meta & 7) + 1) / 8;
+    else if (id === 171) y1 = 1 / 16;
+    else if (id === 88) y1 = 0.875;
+    else if (id === 60) y1 = 0.9375;
+    else if (id === 26) y1 = 0.5625;
+    else if (id === 92 || id === 116) y1 = 0.75;
+    else if (id === 151 || id === 178) y1 = 0.375;
+    else if (id === 54 || id === 130 || id === 146) { y1 = 0.875; inset = 0.0625; }
+    else if (FENCES.has(id)) { inset = 0.375; if (id !== 101 && id !== 102 && id !== 160) y1 = 1.5; }
+    else if (id === 65 || id === 106) inset = 0.42;
+    else if (LIQUID.has(id)) y1 = 0.875;
+    let color = COLORS[id];
+    if (id === 35 || id === 159 || id === 171 || id === 95 || id === 160) color = DYES[meta];
+    if (!color) color = "hsl(" + ((id * 47) % 360) + ",18%,48%)";
+    return { y0, y1, inset, color, see: SEE.has(id), full: y0 === 0 && y1 === 1 && inset === 0 && !SEE.has(id) };
+  }
+
+  // ---------------------------------------------------------------- 3D projection (canvas 2D)
+  const cam = { x: 0, y: 0, z: 0, f: [0, 0, 1], r: [-1, 0, 0], u: [0, 1, 0], focal: 500, w: 0, h: 0 };
+  function setCamera(px, py, pz, yaw, pitch, fov) {
+    cam.x = px; cam.y = py; cam.z = pz;
+    const f = look(yaw, pitch);
+    cam.f = f;
+    let r = [f[1] * 0 - f[2] * 1, f[2] * 0 - f[0] * 0, f[0] * 1 - f[1] * 0]; // f × up
+    const rl = Math.hypot(r[0], r[1], r[2]) || 1;
+    r = [r[0] / rl, r[1] / rl, r[2] / rl];
+    cam.r = r;
+    cam.u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+    cam.focal = (cam.h / 2) / Math.tan(fov * Math.PI / 360);
+  }
+  const NEAR = 0.05;
+  function toCam(x, y, z) {
+    const dx = x - cam.x, dy = y - cam.y, dz = z - cam.z;
+    return [dx * cam.r[0] + dy * cam.r[1] + dz * cam.r[2], dx * cam.u[0] + dy * cam.u[1] + dz * cam.u[2],
+      dx * cam.f[0] + dy * cam.f[1] + dz * cam.f[2]];
+  }
+  function scr(c) { return [cam.w / 2 + c[0] / c[2] * cam.focal, cam.h / 2 - c[1] / c[2] * cam.focal]; }
+  function project(x, y, z) { const c = toCam(x, y, z); return c[2] < NEAR ? null : scr(c); }
+  function line3(a, b, color, width, dash) {
+    let p = toCam(a[0], a[1], a[2]), q = toCam(b[0], b[1], b[2]);
+    if (p[2] < NEAR && q[2] < NEAR) return;
+    if (p[2] < NEAR || q[2] < NEAR) {
+      const k = (NEAR - p[2]) / (q[2] - p[2]);
+      const m = [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k, NEAR];
+      if (p[2] < NEAR) p = m; else q = m;
+    }
+    const s = scr(p), e = scr(q);
+    sctx.strokeStyle = color; sctx.lineWidth = width || 1;
+    sctx.setLineDash(dash || []);
+    sctx.beginPath(); sctx.moveTo(s[0], s[1]); sctx.lineTo(e[0], e[1]); sctx.stroke();
+  }
+  function poly3(pts, fill, stroke) {
+    let c = pts.map(p => toCam(p[0], p[1], p[2]));
+    if (c.some(p => p[2] < NEAR)) {
+      const out = [];
+      for (let i = 0; i < c.length; i++) {
+        const a = c[i], b = c[(i + 1) % c.length];
+        if (a[2] >= NEAR) out.push(a);
+        if ((a[2] >= NEAR) !== (b[2] >= NEAR)) {
+          const k = (NEAR - a[2]) / (b[2] - a[2]);
+          out.push([a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, NEAR]);
+        }
+      }
+      c = out;
+      if (c.length < 3) return;
+    }
+    const s = c.map(scr);
+    sctx.beginPath();
+    sctx.moveTo(s[0][0], s[0][1]);
+    for (let i = 1; i < s.length; i++) sctx.lineTo(s[i][0], s[i][1]);
+    sctx.closePath();
+    if (fill) { sctx.fillStyle = fill; sctx.fill(); }
+    if (stroke) { sctx.strokeStyle = stroke; sctx.lineWidth = 1; sctx.setLineDash([]); sctx.stroke(); }
+  }
+  const EDGES = [[0, 1], [1, 3], [3, 2], [2, 0], [4, 5], [5, 7], [7, 6], [6, 4], [0, 4], [1, 5], [2, 6], [3, 7]];
+  function boxCorners(b) {
+    const c = [];
+    for (const y of [b[1], b[4]]) for (const z of [b[2], b[5]]) for (const x of [b[0], b[3]]) c.push([x, y, z]);
+    return c;
+  }
+  function wireBox(b, color, width, dash) {
+    const c = boxCorners(b);
+    for (const [i, j] of EDGES) line3(c[i], c[j], color, width, dash);
+  }
+  function solidBox(b, fill, stroke) {
+    const faces = boxFaces(b);
+    const camIn = [cam.x, cam.y, cam.z];
+    for (const f of faces) {
+      if (dot3(sub3(camIn, f.c), f.n) <= 0) continue;
+      poly3(f.p, fill, stroke);
+    }
+  }
+  function boxFaces(b) {
+    const [x0, y0, z0, x1, y1, z1] = b;
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, cz = (z0 + z1) / 2;
+    return [
+      { n: [0, 1, 0], c: [cx, y1, cz], p: [[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]], shade: 1, dir: [0, 1, 0] },
+      { n: [0, -1, 0], c: [cx, y0, cz], p: [[x0, y0, z0], [x0, y0, z1], [x1, y0, z1], [x1, y0, z0]], shade: 0.45, dir: [0, -1, 0] },
+      { n: [1, 0, 0], c: [x1, cy, cz], p: [[x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0]], shade: 0.72, dir: [1, 0, 0] },
+      { n: [-1, 0, 0], c: [x0, cy, cz], p: [[x0, y0, z0], [x0, y1, z0], [x0, y1, z1], [x0, y0, z1]], shade: 0.72, dir: [-1, 0, 0] },
+      { n: [0, 0, 1], c: [cx, cy, z1], p: [[x0, y0, z1], [x0, y1, z1], [x1, y1, z1], [x1, y0, z1]], shade: 0.85, dir: [0, 0, 1] },
+      { n: [0, 0, -1], c: [cx, cy, z0], p: [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]], shade: 0.85, dir: [0, 0, -1] }
+    ];
+  }
+  function sub3(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
+  function dot3(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+  function shadeColor(hex, k) {
+    let r, g, b;
+    if (hex[0] === "#") { r = parseInt(hex.substr(1, 2), 16); g = parseInt(hex.substr(3, 2), 16); b = parseInt(hex.substr(5, 2), 16); }
+    else { const t = document.createElement("i"); t.style.color = hex; document.body.appendChild(t); const m = getComputedStyle(t).color.match(/\d+/g); t.remove(); [r, g, b] = m.map(Number); }
+    return [Math.round(r * k), Math.round(g * k), Math.round(b * k)];
+  }
+  const shadeCache = new Map();
+  function faceColor(color, k, alpha) {
+    const key = color + k + alpha;
+    let v = shadeCache.get(key);
+    if (!v) { const c = shadeColor(color, k); v = "rgba(" + c[0] + "," + c[1] + "," + c[2] + "," + alpha + ")"; shadeCache.set(key, v); }
+    return v;
+  }
+  function text3(p, s, color, font) {
+    const q = project(p[0], p[1], p[2]);
+    if (!q) return;
+    sctx.font = font || "12px system-ui, sans-serif";
+    sctx.textAlign = "center";
+    sctx.lineWidth = 3; sctx.strokeStyle = "rgba(0,0,0,0.75)"; sctx.setLineDash([]);
+    sctx.strokeText(s, q[0], q[1]);
+    sctx.fillStyle = color; sctx.fillText(s, q[0], q[1]);
+  }
+
+  // ---------------------------------------------------------------- scene
+  function drawBlocks(cx, cy, cz) {
+    world.advance(now);
+    const faces = [];
+    const R = 12, camP = [cam.x, cam.y, cam.z];
+    for (const b of world.map.values()) {
+      if (Math.abs(b.x + 0.5 - cx) > R || Math.abs(b.z + 0.5 - cz) > R || Math.abs(b.y - cy) > 10) continue;
+      const sh = blockShape(b.s);
+      if (!sh) continue;
+      const box = [b.x + sh.inset, b.y + sh.y0, b.z + sh.inset, b.x + 1 - sh.inset, b.y + sh.y1, b.z + 1 - sh.inset];
+      for (const f of boxFaces(box)) {
+        if (dot3(sub3(camP, f.c), f.n) <= 0) continue;
+        if (sh.full) {
+          const nb = world.get(b.x + f.dir[0], b.y + f.dir[1], b.z + f.dir[2]);
+          const ns = nb && blockShape(nb.s);
+          if (ns && ns.full) continue;
+        }
+        const c = toCam(f.c[0], f.c[1], f.c[2]);
+        faces.push({ d: c[2], f, sh });
+      }
+    }
+    faces.sort((a, b) => b.d - a.d);
+    for (const it of faces) {
+      if (it.d < -1) continue;
+      poly3(it.f.p, faceColor(it.sh.color, it.f.shade, it.sh.see ? 0.38 : 0.93), it.sh.see ? null : "rgba(0,0,0,0.25)");
+    }
+  }
+  function drawGrid(cx, cy, cz) {
+    const gx = Math.floor(cx), gz = Math.floor(cz), R = 10;
+    for (let i = -R; i <= R; i++) {
+      line3([gx + i, cy, gz - R], [gx + i, cy, gz + R], "rgba(255,255,255,0.07)");
+      line3([gx - R, cy, gz + i], [gx + R, cy, gz + i], "rgba(255,255,255,0.07)");
+    }
+  }
+
+  function render() {
+    resize();
+    sctx.clearRect(0, 0, cam.w, cam.h);
+    if (!M) { drawTimeline(); return; }
+    const me = selfAt(now);
+    const T = M.ticks;
+    const px = me ? me.x : 0, py = me ? me.y : 0, pz = me ? me.z : 0;
+    const sneak = me ? (me.bits & 8) !== 0 : false;
+    const eyeY = py + eyeHeight(sneak);
+    if (!orbit.set && me) { orbit.yaw = me.yaw; orbit.set = true; }
+    if (opt.camera === "eyes" && me) setCamera(px, eyeY, pz, me.yaw, me.pitch, 70);
+    else if (opt.camera === "top") setCamera(px, py + 18, pz - 0.001, 0, 89.9, 60);
+    else {
+      const f = look(orbit.yaw, orbit.pitch);
+      setCamera(px - f[0] * orbit.dist, py + 1.2 - f[1] * orbit.dist, pz - f[2] * orbit.dist, orbit.yaw, orbit.pitch, 70);
+    }
+    // Sky / ground tint
+    const g = sctx.createLinearGradient(0, 0, 0, cam.h);
+    g.addColorStop(0, "#16202c"); g.addColorStop(1, "#0e1116");
+    sctx.fillStyle = g; sctx.fillRect(0, 0, cam.w, cam.h);
+
+    if (opt.blocks && M.hasBlocks) drawBlocks(px, py, pz); else drawGrid(px, Math.floor(py + 1e-6) === py ? py : py, pz);
+
+    const i = me ? me.i : -1;
+    // Hits shortly before the cursor: box where the client had the target, and the reach line.
+    const hits = [];
+    for (let k = lastAtOrBefore(M.attackT, now); k >= 0 && now - M.attacks[k].t <= 800 && hits.length < 2; k--) hits.push(M.attacks[k]);
+    const focus = hits.length ? hits[0].entity : lastTarget();
+
+    // Other entities
+    for (const e of M.entities.values()) {
+      const cp = i >= 0 ? clientPos(e, i) : null;
+      const sp = serverPos(e, now);
+      if (!cp && !sp) continue;
+      const ref = cp || sp;
+      if (me && Math.hypot(ref[0] - px, ref[2] - pz) > 48) continue;
+      if (opt.history && e === focus) {
+        for (let j = lastAtOrBefore(e.st, now); j >= 0 && now - e.s[j].t <= 1000; j--) {
+          const s = e.s[j];
+          if (s.gone) break;
+          const a = 1 - (now - s.t) / 1000;
+          wireBox(hitBox(e, s.fx / 32, s.fy / 32, s.fz / 32), "rgba(177,151,252," + (0.15 + 0.45 * a).toFixed(2) + ")", 1);
+        }
+      }
+      if (opt.server && sp && (!cp || Math.hypot(sp[0] - cp[0], sp[1] - cp[1], sp[2] - cp[2]) > 0.01)) {
+        wireBox([sp[0] - e.w / 2, sp[1], sp[2] - e.w / 2, sp[0] + e.w / 2, sp[1] + e.h, sp[2] + e.w / 2], "rgba(154,164,178,0.8)", 1, [4, 3]);
+      }
+      if (cp) {
+        // Trail over the last second on the client's screen
+        let prev = null;
+        for (let k = Math.max(0, i - 20); k <= i; k++) {
+          const p = clientPos(e, k);
+          if (p && prev) line3([prev[0], prev[1] + 0.05, prev[2]], [p[0], p[1] + 0.05, p[2]], "rgba(255,169,77,0.35)");
+          prev = p;
+        }
+        const b = [cp[0] - e.w / 2, cp[1], cp[2] - e.w / 2, cp[0] + e.w / 2, cp[1] + e.h, cp[2] + e.w / 2];
+        solidBox(b, e === focus ? "rgba(255,169,77,0.30)" : "rgba(255,169,77,0.16)", "rgba(255,169,77,0.95)");
+        if (opt.labels) text3([cp[0], cp[1] + e.h + 0.35, cp[2]], (e.mob ? e.name + " " : "") + "#" + e.id, "#ffd8a8");
+      }
+    }
+
+    // The player
+    if (me && opt.camera !== "eyes") {
+      const b = [px - 0.3, py, pz - 0.3, px + 0.3, py + (sneak ? 1.65 : 1.8), pz + 0.3];
+      solidBox(b, "rgba(77,171,247,0.22)", "rgba(77,171,247,0.95)");
+      const l = look(me.yaw, me.pitch);
+      line3([px, eyeY, pz], [px + l[0] * 4, eyeY + l[1] * 4, pz + l[2] * 4], "rgba(255,224,102,0.9)", 1.5);
+      if (opt.labels) text3([px, py + 2.15, pz], M.player, "#a5d8ff");
+    }
+
+    // Reach lines
+    for (const a of hits) {
+      if (!a.ok) continue;
+      const age = (now - a.t) / 800, alpha = Math.max(0.15, 1 - age);
+      const col = a.point > REACH + 1e-9 ? "255,92,92" : a.point > REACH - 0.1 ? "255,224,102" : "105,219,124";
+      wireBox(a.box, "rgba(" + col + "," + (alpha * 0.9).toFixed(2) + ")", 1.5);
+      if (opt.camera === "eyes") {
+        // The line would start in the camera: mark the closest point of the box instead.
+        const q = project(a.closest[0], a.closest[1], a.closest[2]);
+        if (q) { sctx.fillStyle = "rgba(" + col + "," + alpha.toFixed(2) + ")"; sctx.beginPath(); sctx.arc(q[0], q[1], 5, 0, 7); sctx.fill(); }
+        continue;
+      }
+      line3(a.eye, a.closest, "rgba(" + col + "," + alpha.toFixed(2) + ")", 2.5);
+      if (isFinite(a.ray)) {
+        const hp = [a.eye[0] + a.look[0] * a.ray, a.eye[1] + a.look[1] * a.ray, a.eye[2] + a.look[2] * a.ray];
+        line3(a.eye, hp, "rgba(255,255,255," + (alpha * 0.5).toFixed(2) + ")", 1, [3, 3]);
+      }
+      if (opt.labels && a === hits[0]) {
+        const mid = [(a.eye[0] + a.closest[0]) / 2, (a.eye[1] + a.closest[1]) / 2 + 0.25, (a.eye[2] + a.closest[2]) / 2];
+        text3(mid, a.point.toFixed(2) + " m", "rgb(" + col + ")", "bold 14px system-ui, sans-serif");
+      }
+    }
+
+    if (opt.camera === "eyes") {
+      sctx.strokeStyle = "rgba(255,255,255,0.8)"; sctx.lineWidth = 1.5; sctx.setLineDash([]);
+      sctx.beginPath(); sctx.moveTo(cam.w / 2 - 8, cam.h / 2); sctx.lineTo(cam.w / 2 + 8, cam.h / 2);
+      sctx.moveTo(cam.w / 2, cam.h / 2 - 8); sctx.lineTo(cam.w / 2, cam.h / 2 + 8); sctx.stroke();
+    }
+    drawBanner();
+    drawNow(me);
+    drawHit(hits[0] || lastHitBefore(now));
+    drawEvents();
+    drawTimeline();
+    $("time").textContent = fmtT(now) + " / " + fmtT(M.duration) + (i >= 0 ? "  ·  tick " + i : "");
+  }
+
+  function lastTarget() {
+    const a = lastHitBefore(now);
+    return a && now - a.t < 3000 ? a.entity : null;
+  }
+  function lastHitBefore(t) {
+    const k = lastAtOrBefore(M.attackT, t);
+    return k >= 0 ? M.attacks[k] : null;
+  }
+
+  // ---------------------------------------------------------------- side panels
+  function kv(el, pairs) {
+    el.innerHTML = pairs.map(([k, v]) => "<span>" + esc(k) + "</span><span>" + v + "</span>").join("");
+  }
+  function buildSummary() {
+    const clientVer = M.protocol === 47 ? "1.8.x" : M.protocol === 5 || M.protocol === 4 ? "1.7.x (protocol " + M.protocol + ")" : "protocol " + M.protocol;
+    const real = M.attacks.filter(a => !a.hidden && a.ok);
+    const far = real.filter(a => a.point > REACH + 1e-9).length;
+    kv($("summary"), [
+      ["Player", esc(M.player)], ["Client", clientVer], ["Length", fmtT(M.duration) + ", " + M.ticks.t.length + " ticks"],
+      ["Note", esc(M.comment || "-")],
+      ["Hits", real.length + (far ? ' <span class="bad">(' + far + " over 3.0 by the viewer's estimate)</span>" : "")],
+      ["Blocks", M.hasBlocks ? "recorded" : '<span class="dim">not recorded (grid only)</span>'],
+      ["Flags", M.hasFlagRecords ? M.flags.length + "" : '<span class="dim">this file has no flags (recorded before 2026-12-16, or nothing flagged)</span>']
+    ].concat(M.truncated ? [["File", '<span class="warn">cut off; showing what could be read</span>']] : []));
+    const per = new Map();
+    for (const f of M.flags) { const c = per.get(f.check) || { n: 0, conf: 0 }; c.n++; if (f.confirmed) c.conf++; per.set(f.check, c); }
+    $("flagChips").innerHTML = [...per.entries()].sort((a, b) => b[1].n - a[1].n).map(([id, c]) =>
+      '<span class="chip' + (c.conf ? " conf" : "") + '" data-check="' + esc(id) + '">' + esc(id) + " " + c.n + (c.conf ? " (" + c.conf + " conf.)" : "") + "</span>").join("");
+  }
+  $("flagChips").addEventListener("click", ev => {
+    const id = ev.target.dataset && ev.target.dataset.check;
+    if (!id) return;
+    const f = M.flags.find(f => f.check === id && f.t > now + 1) || M.flags.find(f => f.check === id);
+    if (f) seek(f.t - 1000);
+  });
+  function buildFlags() {
+    $("flags").innerHTML = M.flags.length ? M.flags.map((f, n) =>
+      '<div class="row ' + (f.confirmed ? "flag-conf" : "flag-unconf") + '" data-n="' + n + '"><span class="t">' + fmtT(f.t) +
+      '</span><span class="w">' + esc(f.check) + " x" + f.count + (f.confirmed ? " !" : "") + '</span><span class="d" title="' +
+      esc(f.detail) + '">' + esc(f.detail) + (f.ping >= 0 ? " · " + f.ping + " ms" : "") + "</span></div>").join("")
+      : '<span class="dim">none</span>';
+  }
+  $("flags").addEventListener("click", ev => {
+    const row = ev.target.closest(".row");
+    if (row) seek(M.flags[+row.dataset.n].t - 1000);
+  });
+  function drawNow(me) {
+    if (!me) { kv($("now"), [["Position", "not known yet"]]); return; }
+    const T = M.ticks, i = me.i;
+    let speed = "-";
+    if (i > 0 && (T.bits[i] & 1)) {
+      const dt = T.t[i] - T.t[i - 1];
+      speed = Math.hypot(T.x[i] - T.x[i - 1], T.z[i] - T.z[i - 1]).toFixed(3) + " /tick" + (dt > 0 ? ", +" + Math.round(dt) + " ms" : "");
+    }
+    const ri = lastAtOrBefore(M.rttT, now);
+    const ping = ri >= 0 ? Math.round(M.rtt[ri].ms) + " ms" : "-";
+    let cps = 0;
+    for (let k = lastAtOrBefore(M.swings, now); k >= 0 && now - M.swings[k] < 1000; k--) cps++;
+    const hi = lastAtOrBefore(M.healthT, now);
+    const b = me.bits;
+    kv($("now"), [
+      ["Position", me.x.toFixed(3) + " " + me.y.toFixed(3) + " " + me.z.toFixed(3)],
+      ["Yaw / pitch", me.yaw.toFixed(1) + " / " + me.pitch.toFixed(1)],
+      ["Move", speed], ["State", [(b & 4) ? "on ground" : "in air", (b & 16) ? "sprinting" : "", (b & 8) ? "sneaking" : ""].filter(Boolean).join(", ")],
+      ["Ping", ping + ' <span class="dim">(transaction answer)</span>'], ["Clicks", cps + " /s"],
+      ["Health", hi >= 0 ? M.health[hi].h.toFixed(1) : "-"]
+    ]);
+  }
+  function drawHit(a) {
+    if (!a) { kv($("hit"), [["-", '<span class="dim">no hit yet</span>']]); return; }
+    if (a.hidden) { kv($("hit"), [["Time", fmtT(a.t)], ["Target", "#" + a.target + ' <span class="bad">decoy only this client had</span>']]); return; }
+    const who = a.entity ? (a.entity.mob ? a.entity.name : "player") + " #" + a.target : "#" + a.target;
+    if (!a.ok) { kv($("hit"), [["Time", fmtT(a.t)], ["Target", esc(who)], ["Note", esc(a.reason)]]); return; }
+    const rows = [
+      ["Time", fmtT(a.t) + ' <span class="dim">(' + Math.round(now - a.t) + " ms ago)</span>"], ["Target", esc(who)],
+      ["Eye → box", '<b class="' + distClass(a.point) + '">' + a.point.toFixed(3) + " m</b> <span class=\"dim\">where the client had it</span>"],
+      ["Along the look", isFinite(a.ray) ? '<span class="' + distClass(a.ray) + '">' + a.ray.toFixed(3) + " m</span>" : '<span class="warn">look misses the box</span>'],
+      ["Server position", isFinite(a.server) ? '<span class="' + distClass(a.server) + '">' + a.server.toFixed(3) + " m</span>" : "-"]
+    ];
+    // Neutral on purpose: a target walking away also was closer earlier. Staff compare it with the flags.
+    if (a.fitAge > 0 && a.fit < a.point - 0.05) rows.push(["Earlier position", '<span class="' + distClass(a.fit) + '">' + a.fit.toFixed(3) + " m</span> " +
+      '<span class="dim">where the server had it ' + Math.round(a.fitAge) + " ms before what the client was shown (backtrack hits land there)</span>"]);
+    rows.push(["", '<span class="dim">Viewer estimate. The checks\' exact numbers are in the flags.</span>']);
+    kv($("hit"), rows);
+  }
+  let lastEventsKey = "";
+  function drawEvents() {
+    const from = lowerBound(M.eventT, now - 2500), to = lowerBound(M.eventT, now + 2500);
+    const key = from + ":" + to + ":" + lastAtOrBefore(M.eventT, now);
+    if (key === lastEventsKey) return;
+    lastEventsKey = key;
+    const cur = lastAtOrBefore(M.eventT, now);
+    const rows = [];
+    for (let k = from; k < to && rows.length < 160; k++) {
+      const e = M.events[k];
+      let cls = e.kind;
+      if (e.kind === "flag") cls = e.flag.confirmed ? "flag-conf" : "flag-unconf";
+      if (e.kind === "hit" && e.attack && e.attack.ok && e.attack.point > REACH + 1e-9) cls = "bad";
+      rows.push('<div class="row ' + cls + (k === cur ? " now" : "") + '" data-t="' + e.t + '"><span class="t">' + fmtT(e.t) +
+        '</span><span class="w">' + esc(e.text) + "</span></div>");
+    }
+    const el = $("events");
+    el.innerHTML = rows.join("") || '<span class="dim">nothing within ±2.5 s</span>';
+    const nowRow = el.querySelector(".now");
+    if (nowRow) el.scrollTop = Math.max(0, nowRow.offsetTop - el.offsetTop - el.clientHeight / 2);
+  }
+  $("events").addEventListener("click", ev => {
+    const row = ev.target.closest(".row");
+    if (row) seek(+row.dataset.t - 200);
+  });
+  function drawBanner() {
+    const out = [];
+    for (let k = lastAtOrBefore(M.flagT, now); k >= 0 && now - M.flags[k].t <= 1500 && out.length < 4; k--) {
+      const f = M.flags[k];
+      out.push('<div class="flag' + (f.confirmed ? "" : " unconf") + '"><b>' + esc(f.check) + " x" + f.count + (f.confirmed ? " confirmed" : "") +
+        "</b> " + esc(f.detail) + (f.ping >= 0 ? ' <span class="dim">ping ' + f.ping + " ms</span>" : "") + "</div>");
+    }
+    $("banner").innerHTML = out.join("");
+  }
+
+  // ---------------------------------------------------------------- timeline
+  const ZOOM = 5000;
+  function drawTimeline() {
+    const dpr = window.devicePixelRatio || 1;
+    const w = tl.clientWidth, h = tl.clientHeight;
+    if (tl.width !== Math.round(w * dpr)) { tl.width = Math.round(w * dpr); tl.height = Math.round(h * dpr); }
+    tctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    tctx.clearRect(0, 0, w, h);
+    if (!M) return;
+    const rows = [{ y: 2, h: 30, from: 0, to: Math.max(1, M.duration) }, { y: 38, h: 34, from: now - ZOOM, to: now + ZOOM }];
+    for (const r of rows) {
+      tctx.fillStyle = "#11161c"; tctx.fillRect(0, r.y, w, r.h);
+      const X = t => (t - r.from) / (r.to - r.from) * w;
+      if (r === rows[1]) {
+        tctx.fillStyle = "rgba(255,255,255,0.05)";
+        for (let s = Math.ceil(r.from / 1000) * 1000; s < r.to; s += 1000) tctx.fillRect(X(s), r.y, 1, r.h);
+        tctx.fillStyle = "rgba(77,171,247,0.25)";
+        for (let k = Math.max(0, lowerBound(M.ticks.t, r.from)); k < M.ticks.t.length && M.ticks.t[k] < r.to; k++) tctx.fillRect(X(M.ticks.t[k]), r.y + r.h - 5, 1, 5);
+        tctx.fillStyle = "rgba(255,255,255,0.35)";
+        for (let k = Math.max(0, lowerBound(M.swings, r.from)); k < M.swings.length && M.swings[k] < r.to; k++) tctx.fillRect(X(M.swings[k]), r.y + r.h - 12, 1, 6);
+      } else {
+        tctx.fillStyle = "rgba(255,255,255,0.08)";
+        tctx.fillRect(X(now - ZOOM), r.y, Math.max(2, X(now + ZOOM) - X(now - ZOOM)), r.h);
+      }
+      for (const e of M.events) {
+        if (e.t < r.from || e.t > r.to) continue;
+        const x = X(e.t);
+        if (e.kind === "tp") { tctx.fillStyle = "#4dabf7"; tctx.fillRect(x, r.y, 1, r.h * 0.4); }
+        else if (e.kind === "death") { tctx.fillStyle = "#e9ecef"; tctx.fillRect(x - 1, r.y, 3, r.h); }
+        else if (e.kind === "kb") { tctx.fillStyle = "#b197fc"; tctx.fillRect(x, r.y + r.h * 0.4, 1, r.h * 0.3); }
+      }
+      for (const a of M.attacks) {
+        if (a.t < r.from || a.t > r.to) continue;
+        tctx.fillStyle = a.hidden ? "#ff5c5c" : !a.ok ? "#868e96" : a.point > REACH + 1e-9 ? "#ff5c5c" : "#ffe066";
+        tctx.fillRect(X(a.t), r.y + r.h * 0.45, 1.5, r.h * 0.3);
+      }
+      for (const f of M.flags) {
+        if (f.t < r.from || f.t > r.to) continue;
+        const x = X(f.t);
+        tctx.fillStyle = f.confirmed ? "#ff5c5c" : "#ffa94d";
+        tctx.beginPath(); tctx.moveTo(x - 4, r.y); tctx.lineTo(x + 4, r.y); tctx.lineTo(x, r.y + 8); tctx.closePath(); tctx.fill();
+        tctx.fillRect(x - 0.5, r.y, 1.5, r.h);
+      }
+      tctx.fillStyle = "#fff"; tctx.fillRect(X(now) - 1, r.y, 2, r.h);
+    }
+  }
+  let scrubRow = -1;
+  function timeFromTimeline(ev) {
+    const rect = tl.getBoundingClientRect();
+    const x = (ev.clientX - rect.left) / rect.width, y = ev.clientY - rect.top;
+    if (scrubRow < 0) scrubRow = y < 35 ? 0 : 1;
+    return scrubRow === 0 ? x * M.duration : (scrubStart - ZOOM) + x * 2 * ZOOM;
+  }
+  let scrubStart = 0;
+  tl.addEventListener("pointerdown", ev => {
+    if (!M) return;
+    scrubRow = -1; scrubStart = now;
+    tl.setPointerCapture(ev.pointerId);
+    seek(timeFromTimeline(ev));
+  });
+  tl.addEventListener("pointermove", ev => { if (M && ev.buttons) seek(timeFromTimeline(ev)); });
+  tl.addEventListener("pointerup", () => { scrubRow = -1; });
+
+  // ---------------------------------------------------------------- playback & input
+  function seek(t) {
+    if (!M) return;
+    now = Math.min(Math.max(0, t), M.duration);
+    render();
+  }
+  function step(n) {
+    if (!M) return;
+    const i = tickAt(now);
+    const j = Math.min(Math.max(0, i + n), M.ticks.t.length - 1);
+    if (j >= 0) seek(M.ticks.t[j]);
+  }
+  function jump(times, dir) {
+    if (!M || !times.length) return;
+    if (dir > 0) { const k = lowerBound(times, now + 1001); if (k < times.length) seek(times[k] - 1000); }
+    else { const k = lowerBound(times, now + 999) - 1; if (k >= 0) seek(times[k] - 1000); }
+  }
+  function jumpHit(dir) {
+    if (!M || !M.attackT.length) return;
+    if (dir > 0) { const k = lowerBound(M.attackT, now + 1); if (k < M.attackT.length) seek(M.attackT[k]); }
+    else { const k = lowerBound(M.attackT, now - 1) - 1; if (k >= 0) seek(M.attackT[k]); }
+  }
+  function setPlaying(p) {
+    playing = p && !!M;
+    $("play").textContent = playing ? "⏸ pause" : "▶ play";
+    lastFrame = performance.now();
+    if (playing) requestAnimationFrame(frame); else render();
+  }
+  function frame(ts) {
+    if (!playing) return;
+    const dt = ts - lastFrame;
+    lastFrame = ts;
+    now += dt * parseFloat($("speed").value);
+    if (now >= M.duration) { now = M.duration; setPlaying(false); return; }
+    render();
+    requestAnimationFrame(frame);
+  }
+  $("play").onclick = () => setPlaying(!playing);
+  $("back").onclick = ev => ev.shiftKey ? seek(now - 1000) : step(-1);
+  $("fwd").onclick = ev => ev.shiftKey ? seek(now + 1000) : step(1);
+  $("prevFlag").onclick = () => jump(M ? M.flagT : [], -1);
+  $("nextFlag").onclick = () => jump(M ? M.flagT : [], 1);
+  $("prevHit").onclick = () => jumpHit(-1);
+  $("nextHit").onclick = () => jumpHit(1);
+  $("camera").onchange = ev => { opt.camera = ev.target.value; render(); };
+  for (const [id, key] of [["tBlocks", "blocks"], ["tServer", "server"], ["tHistory", "history"], ["tLabels", "labels"]]) {
+    $(id).onclick = () => { opt[key] = !opt[key]; $(id).classList.toggle("on", opt[key]); render(); };
+  }
+  document.addEventListener("keydown", ev => {
+    if (ev.target.tagName === "SELECT" || ev.target.tagName === "INPUT") return;
+    const k = ev.key.toLowerCase();
+    if (k === " ") { setPlaying(!playing); ev.preventDefault(); }
+    else if (ev.key === "ArrowLeft") { ev.shiftKey ? seek(now - 1000) : step(-1); ev.preventDefault(); }
+    else if (ev.key === "ArrowRight") { ev.shiftKey ? seek(now + 1000) : step(1); ev.preventDefault(); }
+    else if (k === "n") jump(M ? M.flagT : [], 1);
+    else if (k === "p") jump(M ? M.flagT : [], -1);
+    else if (k === "h") jumpHit(ev.shiftKey ? -1 : 1);
+    else if (k === "1" || k === "2" || k === "3") { opt.camera = ["follow", "eyes", "top"][+k - 1]; $("camera").value = opt.camera; render(); }
+    else if (k === "b") $("tBlocks").click();
+    else if (k === "s") $("tServer").click();
+    else if (k === "g") $("tHistory").click();
+    else if (k === "l") $("tLabels").click();
+  });
+  let drag = null;
+  scene.addEventListener("pointerdown", ev => { drag = { x: ev.clientX, y: ev.clientY }; scene.setPointerCapture(ev.pointerId); scene.classList.add("dragging"); });
+  scene.addEventListener("pointermove", ev => {
+    if (!drag) return;
+    if (opt.camera === "eyes" || opt.camera === "top") { opt.camera = "follow"; $("camera").value = "follow"; }
+    orbit.yaw -= (ev.clientX - drag.x) * 0.4;
+    orbit.pitch = Math.max(-89, Math.min(89, orbit.pitch + (ev.clientY - drag.y) * 0.4));
+    drag = { x: ev.clientX, y: ev.clientY };
+    orbit.set = true;
+    if (!playing) render();
+  });
+  scene.addEventListener("pointerup", () => { drag = null; scene.classList.remove("dragging"); });
+  scene.addEventListener("wheel", ev => {
+    ev.preventDefault();
+    orbit.dist = Math.max(1.5, Math.min(40, orbit.dist * Math.exp(ev.deltaY * 0.001)));
+    if (!playing) render();
+  }, { passive: false });
+
+  function resize() {
+    const dpr = window.devicePixelRatio || 1;
+    const w = scene.clientWidth, h = scene.clientHeight;
+    if (scene.width !== Math.round(w * dpr) || scene.height !== Math.round(h * dpr)) {
+      scene.width = Math.round(w * dpr); scene.height = Math.round(h * dpr);
+    }
+    sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    cam.w = w; cam.h = h;
+  }
+  window.addEventListener("resize", () => { if (!playing) render(); });
+  embedded();
+  render();
+})();
+</script>
+</body>
+</html>

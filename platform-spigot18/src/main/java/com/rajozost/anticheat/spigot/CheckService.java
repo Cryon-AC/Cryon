@@ -1264,6 +1264,7 @@ public final class CheckService implements ViolationSink {
         ReplayService r = replays;
         if (session != null) {
             session.markFlag(now);
+            session.recordFlag(v, now);
             if (r != null) {
                 r.onViolation(session, v, percent, now);
             }

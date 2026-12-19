@@ -190,6 +190,8 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
     /** Transaction answers a session needs before its median ping goes into the profile (about a minute). */
     private static final long MIN_PING_ANSWERS = 600L;
 
+    private final File traceDir;
+
     Diagnostics(Plugin plugin, SessionRegistry sessions, CheckService checks, CheckMenu menu, File traceDir,
                 ReplayService replays, MarginService margins) {
         this.plugin = plugin;
@@ -200,6 +202,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         this.sessions = sessions;
         this.checks = checks;
         this.menu = menu;
+        this.traceDir = traceDir;
         this.traceCommand = new TraceCommand(plugin, sessions, traceDir);
         sessions.onRemove(traceCommand::closeTrace);
         sessions.onRemove(this::keepProfile);
@@ -265,7 +268,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
     private static final String USAGE = "/ac info|debug|trace <player>, /ac probe <player> autofish [variant]|killaura|velocity, "
             + "/ac lookup <player> [entries], /ac alts <player>, "
             + "/ac profile <player>, /ac margins [reset], /ac checks, "
-            + "/ac replays [player|keep <nr>], /ac test [on|off|list [player]|zip|clear], "
+            + "/ac replays [player|keep <nr>], /ac view <replay nr>|trace <nr>, /ac test [on|off|list [player]|zip|clear], "
             + "/ac toggle <check>, /ac alerts, /ac reload, /ac version, /ac or /ac menu, /ac preset ClaudeConfig, "
             + "/ac banwave [run|cancel <player>|add <player> [reason]|clear|on|off], /ac discord [test|on|off], "
             + "/ac perf [reset|detail [seconds]], /ac net [player]";
@@ -455,6 +458,9 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             case "replay":
                 replays(sender, args);
                 return true;
+            case "view":
+                view(sender, args);
+                return true;
             case "test":
                 test(sender, args);
                 return true;
@@ -545,6 +551,17 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("perf")) {
             return startingWith(args[1], java.util.Arrays.asList("reset", "detail"));
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("view")) {
+            List<String> numbers = new ArrayList<>();
+            numbers.add("trace");
+            for (File f : replays.list(null)) {
+                if (numbers.size() > 20) {
+                    break;
+                }
+                numbers.add(String.valueOf(ReplayService.number(f.getName())));
+            }
+            return startingWith(args[1], numbers);
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("test")) {
             return startingWith(args[1], java.util.Arrays.asList("on", "off", "list", "zip", "clear"));
@@ -922,6 +939,28 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                 + plugin.getName() + "/replays (newest first):");
         sender.sendMessage(ChatColor.DARK_GRAY + " /ac replays keep <nr> moves one to replays/" + ReplayService.SAVED
                 + " (never deleted automatically). The files are ordinary traces.");
+    }
+
+    /**
+     * {@code /ac view <nr>} / {@code /ac view trace <nr>}: writes the staff viewer page with that replay or trace inside
+     * (docs/VIEWER.md). Works from the console, so staff without a Minecraft client can make one.
+     */
+    private void view(CommandSender sender, String[] args) {
+        boolean trace = args.length >= 3 && args[1].equalsIgnoreCase("trace");
+        String nr = trace ? args[2] : args.length >= 2 ? args[1] : "";
+        int number;
+        try {
+            number = Integer.parseInt(nr.startsWith("#") ? nr.substring(1) : nr);
+        } catch (NumberFormatException e) {
+            sender.sendMessage(ChatColor.GRAY + "/ac view <replay nr> or /ac view trace <trace nr>: a web page that replays"
+                    + " it in 3D (plain viewer: plugins/" + plugin.getName() + "/viewer/viewer.html)");
+            return;
+        }
+        String folder = "plugins/" + plugin.getName() + "/" + replays.viewerDir().getName() + "/";
+        replays.view(number, trace ? traceDir : null, (page, error) -> sender.sendMessage(page == null
+                ? ChatColor.RED + error
+                : ChatColor.GRAY + "Viewer ready: " + ChatColor.WHITE + folder + page.getName() + ChatColor.GRAY + " ("
+                + (page.length() + 1023) / 1024 + " KB). Open it in a browser; it needs no internet."));
     }
 
     private static void listReplays(CommandSender sender, java.util.List<File> files, String title) {
