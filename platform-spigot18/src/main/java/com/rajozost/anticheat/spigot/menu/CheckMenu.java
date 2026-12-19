@@ -1417,7 +1417,7 @@ public final class CheckMenu implements Listener {
         FAMILY_TEXT.put("HitSelect", "Only clicks when the target can take damage: silent through the whole damage pause after each hit and hits exactly when it ends.");
         FAMILY_TEXT.put("BlockHit", "Blocks through hits while its own packets are held back, then hits in the same burst.");
         FAMILY_TEXT.put("WTap", "Sprint resets after hits that are too fast and even for a hand (WTap/SprintReset modules) and NoStop.");
-        FAMILY_TEXT.put("Nuker", "Digs many blocks at once (Nuker).");
+        FAMILY_TEXT.put("Nuker", "Digs many blocks at once, air or blocks it never started (Nuker, packet mine).");
         FAMILY_TEXT.put("AutoTool", "Switches to the right tool in the tick it starts digging, every time (AutoTool).");
         FAMILY_TEXT.put("FastLadder", "Climbs ladders and vines faster than 1.8.9 can (FastLadder).");
         FAMILY_TEXT.put("AutoBlock", "Blocks/unblocks in an order a 1.8.9 client cannot send (AutoBlock in auras, NoSlow switch).");
@@ -1536,6 +1536,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.SCAFFOLD_D, "Turned towards the block only for the click and straight back (silent rotations).");
         CHECK_TEXT.put(CheckType.SCAFFOLD_E, "Hit the same point on every new block, even though the aim had to move (computed aim).");
         CHECK_TEXT.put(CheckType.SCAFFOLD_F, "Clicked air, water, lava or fire, which the crosshair can never stop on (AirPlace, LiquidPlace).");
+        CHECK_TEXT.put(CheckType.SCAFFOLD_G, "Turned by exactly the same angle for block click after block click (computed rotations).");
         CHECK_TEXT.put(CheckType.CLIENT_A, "The brand (MC|Brand) contains a banned client name.");
         CHECK_TEXT.put(CheckType.CLIENT_B, "The Forge mod list has a banned mod.");
         CHECK_TEXT.put(CheckType.CLIENT_C, "Registered or used a banned plugin channel.");
@@ -1547,10 +1548,13 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.AUTOTOOL_A, "Switched to the tool in the tick digging started, twice or more in a row.");
         CHECK_TEXT.put(CheckType.FASTLADDER_A, "Climbed a ladder or vine faster than 0.1176 blocks per tick.");
         CHECK_TEXT.put(CheckType.NUKER_A, "Dug two or more different blocks in one tick (vanilla: one).");
+        CHECK_TEXT.put(CheckType.NUKER_B, "Started or finished digging air, water, lava or fire, which the crosshair can never stop on.");
+        CHECK_TEXT.put(CheckType.NUKER_C, "Finished or aborted a block other than the one it started (vanilla: always the started block).");
         CHECK_TEXT.put(CheckType.CHESTSTEALER_A, "Clicked in a chest at most one tick after it opened, three times in a row.");
         CHECK_TEXT.put(CheckType.CHESTSTEALER_B, "Shift-clicked four or more different slots in one tick.");
         CHECK_TEXT.put(CheckType.AUTOPOT_A, "Switched slot or dropped an item in the same tick as a hit or an item use.");
         CHECK_TEXT.put(CheckType.AUTOPOT_B, "The aim jumped away for an item use and exactly back, twice.");
+        CHECK_TEXT.put(CheckType.AUTOPOT_C, "Over all sessions, most heals (potion, soup) came within 2 ticks of the hit before them (no human reaction).");
         CHECK_TEXT.put(CheckType.REFILL_A, "Clicked in its inventory without having opened it.");
         CHECK_TEXT.put(CheckType.REFILL_B, "Clicked in the inventory at most one tick after it opened, three times in a row.");
         CHECK_TEXT.put(CheckType.FASTEAT_A, "Ate with more ticks than real time allows (TimerA while eating).");
@@ -1646,6 +1650,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.CRASHER_B, "Window click with a mode, button or slot 1.8.9 never sends.");
         CHECK_TEXT.put(CheckType.CRASHER_C, "Spam with books, signs or plugin messages, or a book over the limits.");
         CHECK_TEXT.put(CheckType.CRASHER_D, "Position or rotation that is not a number or lies outside the world.");
+        CHECK_TEXT.put(CheckType.CRASHER_E, "More chat messages, commands or tab completions than typing or clicking sends (flood).");
         CHECK_TEXT.put(CheckType.BADPACKETS_H, "Hit, swung, dug or clicked with a window open (inventory aura).");
         CHECK_TEXT.put(CheckType.SPEED_C, "Moved at sprint speed while the client said it was not sprinting (NoStop).");
         CHECK_TEXT.put(CheckType.AUTOFISH_A, "Reeled the rod in at most one tick after the bite, three times in a row.");

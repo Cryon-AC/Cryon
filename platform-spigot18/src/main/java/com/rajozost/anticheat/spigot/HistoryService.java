@@ -152,7 +152,7 @@ public final class HistoryService {
     /** Any thread: one session's combat counters, added to the player's long-term profile (kept even if disabled). */
     void recordProfile(UUID player, String name, ProfileTotals session) {
         if (session.hits == 0 && session.combatClicks == 0 && session.pingSessions == 0
-                && session.fastClickWindows == 0) {
+                && session.fastClickWindows == 0 && session.heals == 0) {
             return;
         }
         long now = System.currentTimeMillis();

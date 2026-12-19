@@ -30,7 +30,7 @@ import java.util.UUID;
 public final class ProfileStore {
 
     static final int MAGIC = 0x41435052; // "ACPR"
-    static final int VERSION = 4;
+    static final int VERSION = 5;
     /** Fewest hits before a player's shares are compared with others. */
     public static final long MIN_HITS = 300L;
     /** Knockbacks a player needs before its knockback share is compared. */
@@ -96,6 +96,10 @@ public final class ProfileStore {
                 if (version >= 4) {
                     t.fastClickWindows = in.readLong();
                     t.nearTightClickWindows = in.readLong();
+                }
+                if (version >= 5) {
+                    t.heals = in.readLong();
+                    t.reflexHeals = in.readLong();
                 }
                 put(id, t);
             }
@@ -287,6 +291,8 @@ public final class ProfileStore {
                 out.writeLong(t.pingMillisSum);
                 out.writeLong(t.fastClickWindows);
                 out.writeLong(t.nearTightClickWindows);
+                out.writeLong(t.heals);
+                out.writeLong(t.reflexHeals);
             }
         }
         try {

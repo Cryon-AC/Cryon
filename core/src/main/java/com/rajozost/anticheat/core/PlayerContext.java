@@ -144,6 +144,11 @@ public final class PlayerContext implements ConnectionEvents {
     private boolean placeSwingPending;
     /** What the next C08 item use does ({@link #traceItemUse}), or {@link #USE_UNKNOWN}. */
     private int nextUseKind = USE_UNKNOWN;
+    /** The held item of the next and of the current C08 item use ({@link #traceUsedItem}), -1 if not known. */
+    private int nextUsedItem = -1;
+    private int nextUsedData;
+    private int usedItem = -1;
+    private int usedData;
     /** Hotbar slot the client holds as of the last C09/S09 in wire order, or -1 before the first one. */
     private int heldSlot = -1;
     /**
@@ -790,6 +795,9 @@ public final class PlayerContext implements ConnectionEvents {
         } else {
             int kind = nextUseKind;
             nextUseKind = USE_UNKNOWN;
+            usedItem = nextUsedItem;
+            usedData = nextUsedData;
+            nextUsedItem = -1;
             flagPacket(FlagCause.USE_ITEM, -1);
             for (ItemUseListener listener : listeners.itemUse) {
                 listener.onItemUse(this, kind);
@@ -1292,6 +1300,25 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void traceItemUse(long nanos, int kind) {
         nextUseKind = kind;
+    }
+
+    @Override
+    public void traceUsedItem(long nanos, int itemId, int data) {
+        nextUsedItem = itemId;
+        nextUsedData = data;
+    }
+
+    /**
+     * During {@link ItemUseListener#onItemUse}: the 1.8 item id of the used item ({@link #traceUsedItem}), -1 if not
+     * known (traces before 2026-12-19).
+     */
+    public int usedItemId() {
+        return usedItem;
+    }
+
+    /** During {@link ItemUseListener#onItemUse}: the used item's damage value (potion type). */
+    public int usedItemData() {
+        return usedData;
     }
 
     @Override

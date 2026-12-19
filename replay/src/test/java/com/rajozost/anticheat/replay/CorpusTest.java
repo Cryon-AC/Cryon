@@ -482,6 +482,7 @@ class CorpusTest {
             ctx.addFlagListener(autoFish);
             ctx.addDigListener(nuker);
             ctx.addTickListener(nuker);
+            ctx.addPacketFieldListener(nuker);
             ctx.addDigListener(packetOrder);
             ctx.addPlaceListener(packetOrder);
             ctx.addInteractListener(packetOrder);
@@ -499,6 +500,7 @@ class CorpusTest {
             ctx.addPlaceListener(autoPot);
             ctx.addDigListener(autoPot);
             ctx.addTickListener(autoPot);
+            ctx.addHealthListener(autoPot);
             ctx.addWindowListener(refill);
             ctx.addTickListener(refill);
             ctx.addItemUseListener(fastEat);
@@ -639,8 +641,8 @@ class CorpusTest {
                         fastPlace.failures(t), fastPlace.violations(t), fastPlace.judged(), fastPlace.longestRun(1),
                         fastPlace.longestRun(2), fastPlace.longestRun(3), fastPlace.sameTickClicks()));
             } else if (ScaffoldChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d clicks)", t.id(), scaffold.failures(t),
-                        scaffold.violations(t), scaffold.judged()));
+                summary.append(String.format(" %s %d/%d (%d clicks, %d turns)", t.id(), scaffold.failures(t),
+                        scaffold.violations(t), scaffold.judged(), scaffold.turnsJudged()));
             } else if (InteractChecks.judges(t)) {
                 if (t != CheckType.INTERACT_A) {
                     summary.append(String.format(" %s %d/%d (%d digs, %d with a player near)", t.id(),
@@ -686,8 +688,8 @@ class CorpusTest {
                 summary.append(String.format(" %s %d/%d (%d reel-ins)", t.id(), autoFish.failures(),
                         autoFish.violations(), autoFish.judged()));
             } else if (NukerChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d dig ticks)", t.id(), nuker.failures(),
-                        nuker.violations(), nuker.judgedTicks()));
+                summary.append(String.format(" %s %d/%d (%d dig ticks, %d aborts/finishes)", t.id(),
+                        nuker.failures(t), nuker.violations(t), nuker.judgedTicks(), nuker.wrongJudged()));
             } else if (PacketOrderChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d ticks)", t.id(), packetOrder.failures(t),
                         packetOrder.violations(t), t == CheckType.PACKETORDER_A ? packetOrder.judgedTargetTicks()
@@ -825,6 +827,7 @@ class CorpusTest {
         assertEquals(0, autoFish.failures(), "AutoFishA failed a trace");
         assertEquals(0, autoFish.baitFailures(), "AutoFishB failed a trace");
         assertEquals(0, nuker.failures(), "NukerA failed a trace");
+        assertEquals(0, nuker.failures(CheckType.NUKER_C), "NukerC failed a trace");
         assertEquals(0, packetOrder.failures(CheckType.PACKETORDER_A), "PacketOrderA failed a trace");
         assertEquals(0, packetOrder.failures(CheckType.PACKETORDER_B), "PacketOrderB failed a trace");
         assertEquals(0, autoBlock.failures(CheckType.AUTOBLOCK_A), "AutoBlockA failed a trace");
@@ -833,6 +836,7 @@ class CorpusTest {
         assertEquals(0, stealer.failures(CheckType.CHESTSTEALER_B), "ChestStealerB failed a trace");
         assertEquals(0, autoPot.failures(CheckType.AUTOPOT_A), "AutoPotA failed a trace");
         assertEquals(0, autoPot.failures(CheckType.AUTOPOT_B), "AutoPotB failed a trace");
+        assertEquals(0, autoPot.failures(CheckType.AUTOPOT_C), "AutoPotC failed a trace");
         assertEquals(0, fastBow.failures(CheckType.FASTBOW_B), "FastBowB failed a trace");
         assertEquals(0, refill.failures(CheckType.REFILL_A), "RefillA failed a trace");
         if (!label.equals("cheat")) {
@@ -853,7 +857,7 @@ class CorpusTest {
             assertEquals(0, killAura.failures(CheckType.KILLAURA_I), "KillAuraI failed a legit trace");
         }
         for (CheckType t : new CheckType[]{CheckType.CRASHER_A, CheckType.CRASHER_B, CheckType.CRASHER_C,
-                CheckType.CRASHER_D}) {
+                CheckType.CRASHER_D, CheckType.CRASHER_E}) {
             assertEquals(0, crasher.failures(t), t.id() + " failed a trace");
         }
         if (!expected.contains("Timer")) {
@@ -925,7 +929,7 @@ class CorpusTest {
                         : AutoRespawnChecks.judges(t) ? autoRespawn.failures()
                         : t == CheckType.AUTOFISH_B ? autoFish.baitFailures()
                         : AutoFishChecks.judges(t) ? autoFish.failures()
-                        : NukerChecks.judges(t) ? nuker.failures()
+                        : NukerChecks.judges(t) ? nuker.failures(t)
                         : PacketOrderChecks.judges(t) ? packetOrder.failures(t)
                         : AutoBlockChecks.judges(t) ? autoBlock.failures(t)
                         : ChestStealerChecks.judges(t) ? stealer.failures(t)
@@ -983,7 +987,7 @@ class CorpusTest {
                         : AutoRespawnChecks.judges(t) ? autoRespawn.violations()
                         : t == CheckType.AUTOFISH_B ? autoFish.baitViolations()
                         : AutoFishChecks.judges(t) ? autoFish.violations()
-                        : NukerChecks.judges(t) ? nuker.violations()
+                        : NukerChecks.judges(t) ? nuker.violations(t)
                         : PacketOrderChecks.judges(t) ? packetOrder.violations(t)
                         : AutoBlockChecks.judges(t) ? autoBlock.violations(t)
                         : ChestStealerChecks.judges(t) ? stealer.violations(t)

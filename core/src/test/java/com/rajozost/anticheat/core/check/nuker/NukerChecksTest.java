@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.nuker;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
 import org.junit.jupiter.api.Test;
 
@@ -26,6 +27,7 @@ class NukerChecksTest {
     NukerChecksTest() {
         ctx.addDigListener(checks);
         ctx.addTickListener(checks);
+        ctx.addPacketFieldListener(checks);
         ctx.serverJoinGame(0, 1);
         tick();
     }
@@ -36,6 +38,7 @@ class NukerChecksTest {
     }
 
     private void dig(int action, int x, int y, int z) {
+        ctx.clientRawFields(t, ConnectionEvents.RAW_DIG, action, x, y, z, 1);
         ctx.clientDigging(t, action);
         if (action == ConnectionEvents.DIG_START || action == ConnectionEvents.DIG_FINISH) {
             ctx.digTarget(t, x, y, z, 31, 0, 0);
@@ -82,5 +85,83 @@ class NukerChecksTest {
         dig(ConnectionEvents.DIG_START, 1, 64, 0);
         tick();
         assertEquals(1, raised.size());
+    }
+
+    private long count(CheckType type) {
+        return raised.stream().filter(v -> v.check == type).count();
+    }
+
+    @Test
+    void vanillaDigSequencesPassNukerC() {
+        // Unknown current block until the first ABORT/FINISH reveals it.
+        dig(ConnectionEvents.DIG_ABORT, 9, 9, 9);
+        tick();
+        // Dig, look away (ABORT the dug block), dig another and finish it.
+        dig(ConnectionEvents.DIG_START, 0, 63, 0);
+        tick();
+        dig(ConnectionEvents.DIG_ABORT, 0, 63, 0);
+        dig(ConnectionEvents.DIG_START, 1, 63, 0);
+        tick();
+        dig(ConnectionEvents.DIG_FINISH, 1, 63, 0);
+        tick();
+        // Hitting a block, instant-breaking grass elsewhere (ABORT the old one, START the grass, no new current
+        // block), then back to the first block: FINISH without a new START, as vanilla does.
+        dig(ConnectionEvents.DIG_START, 2, 63, 0);
+        tick();
+        dig(ConnectionEvents.DIG_ABORT, 2, 63, 0);
+        dig(ConnectionEvents.DIG_START, 5, 64, 5);
+        tick();
+        dig(ConnectionEvents.DIG_FINISH, 2, 63, 0);
+        tick();
+        // Hitting a block, instant-breaking grass: onPlayerDestroyBlock set the old block's y to -1, so the next ABORT
+        // (resetBlockRemoving) names it at y -1 (seen in two traces).
+        dig(ConnectionEvents.DIG_START, 3, 63, 0);
+        tick();
+        dig(ConnectionEvents.DIG_ABORT, 3, 63, 0);
+        dig(ConnectionEvents.DIG_START, 6, 64, 6);
+        tick();
+        dig(ConnectionEvents.DIG_ABORT, 3, -1, 0);
+        tick();
+        assertEquals(0, count(CheckType.NUKER_C), raised.toString());
+        assertEquals(6, checks.wrongJudged());
+    }
+
+    @Test
+    void finishOfABlockNeverStartedFailsNukerC() {
+        dig(ConnectionEvents.DIG_START, 0, 63, 0);
+        tick();
+        dig(ConnectionEvents.DIG_FINISH, 0, 63, 0);
+        tick();
+        // Packet mine: FINISH for other blocks without a START.
+        for (int i = 1; i <= 3; i++) {
+            dig(ConnectionEvents.DIG_FINISH, i, 63, 0);
+            tick();
+        }
+        assertEquals(3, count(CheckType.NUKER_C));
+        assertTrue(raised.get(raised.size() - 1).confirmed);
+    }
+
+    @Test
+    void tooManyStartsMakeTheBlockUnknown() {
+        dig(ConnectionEvents.DIG_START, 0, 63, 0);
+        dig(ConnectionEvents.DIG_ABORT, 0, 63, 0);
+        tick();
+        for (int i = 0; i <= NukerChecks.CANDIDATES; i++) {
+            dig(ConnectionEvents.DIG_START, 10 + i, 64, 0);
+            tick();
+        }
+        dig(ConnectionEvents.DIG_FINISH, 50, 63, 0);
+        tick();
+        assertEquals(0, count(CheckType.NUKER_C));
+    }
+
+    @Test
+    void airOrLiquidFailsNukerB() {
+        checks.dugBlock(ctx, 0, 63, 0, 1 << 4, false);
+        checks.dugBlock(ctx, 0, 63, 0, 0, false);
+        checks.dugBlock(ctx, 0, 63, 0, 9 << 4, true);
+        assertEquals(2, count(CheckType.NUKER_B));
+        assertTrue(raised.get(raised.size() - 1).confirmed);
+        assertEquals(3, checks.airJudged());
     }
 }

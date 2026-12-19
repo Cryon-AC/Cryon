@@ -24,3 +24,41 @@ grass. FastBreakA judges non-instant blocks.
 **False positives.** None known. 0 failures on all 257 traces (corpus + project traces, 1,700+ ticks with digging,
 incl. FastMine, Haste, Efficiency V, tool switches, Clumsy lag). Unit tests: grass per tick, ABORT+START, FINISH.
 No Nuker cheat traces yet. Alerts only (ban-vl 0).
+
+## NukerB: digging air or a liquid (2026-12-19)
+
+**Rule.** `clickMouse` and `sendClickBlockToController` only dig the picked block when its material is not air, and the
+look ray (`rayTraceBlocks`, `stopOnLiquid` false) never picks air, water, lava or fire. So a START or FINISH at a block
+that was one of those on the client's screen is never vanilla (packet Nuker, FastBreak that keeps sending after the
+block is gone, GhostHand). Exact.
+
+**Certainty.** Same machinery as ScaffoldF (`BlockSync`): the platform reads the server's block when the `C07` arrives
+(network thread, before the main thread handles it). Only when that is air/liquid/fire is the dig queued, and only if
+the chunk and the block were settled (no change sent or made by the client in the last 3 s, all acknowledged). The main
+thread then confirms: the block's record started with this dig, nothing but the dig and the server's echo of the same
+state touched it, no ghost, no block event by anyone else, and the world still holds the same block. Otherwise the dig
+is not judged. A FINISH is judged only when its START is older than 3 s (the START unsettles the block).
+
+**Buffer.** A failure weighs 2, threshold 2.5: the second is confirmed. Not judged in spectator. Live only: traces hold
+the block id of each dig (`digTarget`) but not the client's own view, so `CorpusTest` cannot replay it.
+
+## NukerC: aborting or finishing a block that was not started (2026-12-19)
+
+**Rule.** `PlayerControllerMP.clickBlock` sets `currentBlock` at every START that does not break at once; ABORT
+(`resetBlockRemoving`, or `clickBlock` before a new START) and FINISH (`onPlayerDamageBlock` when the damage reaches 1,
+only while `isHittingPosition`) always name `currentBlock`. An instant START leaves it as it was, and
+`onPlayerDestroyBlock` sets its y to -1 (x and z kept). So each ABORT/FINISH must name the block of the last
+ABORT/FINISH (which revealed `currentBlock`), a START since, or one of those with y -1 (255 from a 1.7.10 client). We do
+not need to know which STARTs broke at once. Until the first ABORT/FINISH and after more than 8 different STARTs
+without one the block is unknown and nothing is judged. Exact. A packet miner / "instant break" module that sends FINISH
+for blocks it never started fails.
+
+**Found in traces.** Two archive traces (`autoclicker-vape-blockhit-wtapa-0024`, `mc-test-prediction-0015`) hold an
+ABORT at y -1 right after an instant START elsewhere: that is the `onPlayerDestroyBlock` quirk above (Grim exempts the
+same packet in `WrongBreak`), so it passes.
+
+**Buffer.** Weight 2, threshold 2.5. Positions come from the raw `C07` fields (traces from 2026-11-23 on).
+
+**Measured.** 352 trace files (corpus, archive, uploaded traces): 41 ABORT/FINISH judged against a known block,
+0 failures. Unit tests: `NukerChecksTest` (look away and back, instant break in between, y -1 abort, packet mine,
+unknown after many STARTs). No packet-mine cheat trace yet.

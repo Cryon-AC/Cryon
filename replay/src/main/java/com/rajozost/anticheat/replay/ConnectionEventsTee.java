@@ -160,6 +160,12 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void traceUsedItem(long nanos, int itemId, int data) {
+        first.traceUsedItem(nanos, itemId, data);
+        second.traceUsedItem(nanos, itemId, data);
+    }
+
+    @Override
     public void clientHiddenAttack(long nanos, int entityId) {
         first.clientHiddenAttack(nanos, entityId);
         second.clientHiddenAttack(nanos, entityId);

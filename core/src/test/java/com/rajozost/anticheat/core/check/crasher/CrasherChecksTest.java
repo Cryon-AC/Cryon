@@ -180,4 +180,40 @@ class CrasherChecksTest {
         org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
                 () -> checks.failures(CheckType.REACH_A));
     }
+
+    @Test
+    void chatAndTabFloodFailCrasherE() {
+        long now = 0L;
+        // A held Tab key at 30 a second and a command every 250 ms never fail.
+        for (int i = 0; i < 600; i++) {
+            now += 33_333_333L;
+            assertFalse(checks.onChat(player, now, CrasherChecks.CHAT_TAB));
+            if (i % 8 == 0) {
+                assertFalse(checks.onChat(player, now, CrasherChecks.CHAT_COMMAND));
+            }
+        }
+        assertEquals(0, checks.failures(CheckType.CRASHER_E));
+        // A command flood: 100 in one moment.
+        int failed = 0;
+        for (int i = 0; i < 100; i++) {
+            if (checks.onChat(player, now, CrasherChecks.CHAT_COMMAND)) {
+                failed++;
+            }
+        }
+        assertTrue(failed >= 100 - (int) CrasherChecks.CHAT_BURST, "failed " + failed);
+        assertEquals(1, checks.failures(CheckType.CRASHER_E));
+        // A tab-complete flood a second later.
+        now += 1_000_000_000L;
+        for (int i = 0; i < 500; i++) {
+            checks.onChat(player, now, CrasherChecks.CHAT_TAB);
+        }
+        assertEquals(2, checks.failures(CheckType.CRASHER_E));
+        // Still flooding the next second: confirmed.
+        now += 1_000_000_000L;
+        for (int i = 0; i < 500; i++) {
+            checks.onChat(player, now, CrasherChecks.CHAT_TAB);
+        }
+        assertEquals(3, checks.failures(CheckType.CRASHER_E));
+        assertTrue(checks.violations(CheckType.CRASHER_E) > 0);
+    }
 }

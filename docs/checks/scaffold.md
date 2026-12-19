@@ -134,6 +134,24 @@ Live only (the replay has no chunk/block packet record for `BlockSync`). +2 per 
 real block, threshold 2.5: the second within 30 clicks is confirmed. Alerts, ban-vl 0. Cost: the click and one map
 lookup on the network thread, one block read per click on the main thread; fixed arrays (16 clicks per tick).
 
+## ScaffoldG: the same turn for every click (2026-12-19)
+
+**Rule.** For each tick with a block click, the turn of that tick (its look minus the previous tick's look, as floats)
+is compared with the turn of the last click tick, if both are 2° or more (yaw or pitch, `margin` adds to it) and lie at
+most 20 ticks apart. The same yaw and pitch change within 0.0001° (plus the float spacing at the yaw's size) fails: a
+rotation computed to the block each time (Scaffold with rotations, "keep rotation" snapping) turns by the same angle
+while the player walks straight; a hand moves the mouse by another number of steps in at least one axis. Supplements
+ScaffoldD (turn and return) and ScaffoldE (same 1/16 cell). Grim's `DuplicateRotPlace` compares yaw only; ours needs
+both axes equal, which keeps a hand that happens to repeat a yaw count from failing.
+
+**Buffer.** A repeat weighs 1, a different turn removes 0.5, threshold 2.5. Not judged across teleports, camera on
+another entity or riding.
+
+**Measured.** 352 trace files: only 20 click ticks with a turn of 2°+ after another such click (the corpus has little
+bridging), 0 failures. Unit tests: `ScaffoldChecksTest` (same turn fails, same yaw with another pitch passes, small
+turns not judged). **Needs** Scaffold cheat traces and legit bridging traces (god bridge, speed bridge with mouse
+movement) to confirm.
+
 ## Game mode at join (fixed 2026-12-10)
 
 The session registers after the server wrote `JOIN_GAME`, so the join's game mode was never seen: a player who joined

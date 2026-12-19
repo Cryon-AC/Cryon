@@ -10,6 +10,7 @@ import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.perf.ParallelDrain;
+import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
 import com.rajozost.anticheat.core.check.speed.SpeedChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
@@ -223,8 +224,9 @@ final class WallService implements Listener {
                 worldStates.world = online.getWorld();
                 session.blockSync().reconcile(worldStates);
                 ScaffoldChecks scaffold = session.check(ScaffoldChecks.class);
-                if (scaffold != null && session.blockSync().hasClickTargets()) {
-                    clickDrain.use(session, online, scaffold, now);
+                NukerChecks nuker = session.check(NukerChecks.class);
+                if ((scaffold != null || nuker != null) && session.blockSync().hasClickTargets()) {
+                    clickDrain.use(session, online, scaffold, nuker, now);
                     session.blockSync().drainClickTargets(worldStates, clickDrain, clickDrain);
                 }
             }
@@ -363,19 +365,21 @@ final class WallService implements Listener {
         }
     }
 
-    /** ScaffoldF's view of one session's clicks, main thread; reused for every session. */
+    /** ScaffoldF's and NukerB's view of one session's clicks and digs, main thread; reused for every session. */
     private final ClickDrain clickDrain = new ClickDrain();
 
     private final class ClickDrain implements BlockSync.MainThreadChanges, BlockSync.ClickJudge {
         private Session session;
         private Player player;
         private ScaffoldChecks scaffold;
+        private NukerChecks nuker;
         private long now;
 
-        void use(Session session, Player player, ScaffoldChecks scaffold, long now) {
+        void use(Session session, Player player, ScaffoldChecks scaffold, NukerChecks nuker, long now) {
             this.session = session;
             this.player = player;
             this.scaffold = scaffold;
+            this.nuker = nuker;
             this.now = now;
         }
 
@@ -386,7 +390,16 @@ final class WallService implements Listener {
 
         @Override
         public void clicked(int x, int y, int z, int state) {
-            scaffold.clickedBlock(session.context(), x, y, z, state);
+            if (scaffold != null) {
+                scaffold.clickedBlock(session.context(), x, y, z, state);
+            }
+        }
+
+        @Override
+        public void dug(int x, int y, int z, int state, boolean finish) {
+            if (nuker != null) {
+                nuker.dugBlock(session.context(), x, y, z, state, finish);
+            }
         }
     }
 

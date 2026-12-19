@@ -12,7 +12,7 @@ import com.rajozost.anticheat.core.self.GameModeTracker;
 import java.util.function.Supplier;
 
 /**
- * AutoPotA and AutoPotB: silent slot switches and silent rotations around an item use. See
+ * AutoPotA-C: silent slot switches and silent rotations around an item use. See
  * {@code docs/checks/autopot.md}.
  *
  * <ul>
@@ -31,18 +31,43 @@ import java.util.function.Supplier;
  *       else. A failure weighs 2, the second is confirmed. 0 of 1,111 uses in all
  *       traces.</li>
  * </ul>
- * Not judged while the camera may be on another entity (ticks are not delimited), while the client may have applied a
+ * <b>AutoPotC</b> (reaction, long-term): the first heal ({@value #SOUP} soup, or a healing potion, splash or not:
+ * {@code 373} with potion type {@value #HEALING_TYPE}) after each health drop ({@code S06} lower than the last), if it
+ * came within {@value #REACTION_WINDOW} client ticks of the earliest tick the client may have handled that
+ * {@code S06} (the tick the transaction written before it was answered). Within {@value #REFLEX_TICKS} ticks (at most
+ * ~150 ms, also for the earliest handling) is a reflex no hand makes: a heal timed to a hit is a reaction of 200 ms or
+ * more, a heal not timed to it lands that close only by chance (about 3 in 10 when hits come every 10 ticks). The
+ * counts of earlier sessions come from the long-term profile ({@link #setLongTermHeals}); once
+ * {@value #LONG_TERM_MIN} heals are known, every {@value #LONG_TERM_STEP} new ones judge the reflex share against
+ * {@code margin}. Only judges in a session with heals, so a stored share never alerts on its own.
+ *
+ * <p>Not judged while the camera may be on another entity (ticks are not delimited), while the client may have applied a
  * server rotation, or in creative/spectator. O(1) per packet, no allocation unless it reports.
  */
 public final class AutoPotChecks implements PlayerContext.FlagListener, PlayerContext.PlaceListener,
-        PlayerContext.DigListener, PlayerContext.TickListener {
+        PlayerContext.DigListener, PlayerContext.TickListener, PlayerContext.HealthListener {
 
     static final float MIN_JUMP_DEGREES = 20.0F;
+
+    /** AutoPotC: mushroom stew. */
+    static final int SOUP = 282;
+    static final int POTION = 373;
+    /** AutoPotC: the potion type (damage value bits 0-3) of Instant Health. */
+    static final int HEALING_TYPE = 5;
+    /** AutoPotC: a heal this many client ticks or fewer after the drop could be handled is a reflex. */
+    static final int REFLEX_TICKS = 2;
+    /** AutoPotC: a heal later than this after the drop is not timed to it and not counted. */
+    static final int REACTION_WINDOW = 20;
+    /** AutoPotC: heals over all sessions before the share is judged. */
+    public static final long LONG_TERM_MIN = 40;
+    /** AutoPotC: the share is judged every this many heals of all sessions. */
+    static final long LONG_TERM_STEP = 10;
 
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
     private final SubCheck order = new SubCheck(CheckType.AUTOPOT_A);
     private final SubCheck rotation = new SubCheck(CheckType.AUTOPOT_B);
+    private final SubCheck reaction = new SubCheck(CheckType.AUTOPOT_C);
 
     private static final String[] USES = {null, "attack", "item use", "block click"};
     private static final String[] AFTERS = {null, "slot change", "item drop", "stack drop"};
@@ -64,6 +89,16 @@ public final class AutoPotChecks implements PlayerContext.FlagListener, PlayerCo
     private boolean forcedLast;
     private long usesJudged;
 
+    // AutoPotC: the last health drop (transaction written before its S06, earliest client tick it was handled).
+    private float lastHealth = Float.NaN;
+    private long dropSeq = -1;
+    private long dropTick = -1;
+    private long ticks;
+    private long heals;
+    private long reflexHeals;
+    private volatile long priorHeals;
+    private volatile long priorReflexHeals;
+
     public AutoPotChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
         this.sink = sink;
@@ -76,6 +111,9 @@ public final class AutoPotChecks implements PlayerContext.FlagListener, PlayerCo
         } else if (cause == PlayerContext.FlagCause.USE_ITEM) {
             used(2);
             useAfterLast = true;
+            if (heal(player.usedItemId(), player.usedItemData())) {
+                healed(player);
+            }
         } else if (cause == PlayerContext.FlagCause.HELD_ITEM) {
             if (after(1)) {
                 afterSlot = player.heldSlot();
@@ -117,8 +155,86 @@ public final class AutoPotChecks implements PlayerContext.FlagListener, PlayerCo
         return false;
     }
 
+    // ---- AutoPotC: heal reaction over all sessions ------------------------------------------------------------------
+
+    static boolean heal(int itemId, int data) {
+        return itemId == SOUP || itemId == POTION && (data & 0xF) == HEALING_TYPE;
+    }
+
+    @Override
+    public void onHealth(PlayerContext player, float health, int food, long nanos) {
+        float previous = lastHealth;
+        lastHealth = health;
+        if (health <= 0.0F) {
+            dropSeq = -1;
+            dropTick = -1;
+        } else if (health < previous) {
+            dropSeq = player.latency().sentSequence();
+            dropTick = -1;
+        }
+    }
+
+    /** The client may have handled the last drop's S06 from the open tick on. */
+    private void noteDropHandled(PlayerContext player) {
+        if (dropSeq >= 0 && dropTick < 0 && player.latency().ackedSequence() >= dropSeq) {
+            dropTick = ticks;
+        }
+    }
+
+    private void healed(PlayerContext player) {
+        noteDropHandled(player);
+        long since = ticks - dropTick;
+        if (dropTick < 0 || since > REACTION_WINDOW || player.cameraAwayThisTick()
+                || player.gameMode().possibly(GameModeTracker.CREATIVE)) {
+            return;
+        }
+        // Only the first heal after each drop: the next ones follow the first, not the hit.
+        dropSeq = -1;
+        dropTick = -1;
+        heals++;
+        if (since <= REFLEX_TICKS) {
+            reflexHeals++;
+        }
+        long total = priorHeals + heals;
+        if (total % LONG_TERM_STEP != 0 || total < LONG_TERM_MIN) {
+            return;
+        }
+        CheckSettings s = config.get().get(CheckType.AUTOPOT_C);
+        if (!s.enabled) {
+            return;
+        }
+        long reflex = priorReflexHeals + reflexHeals;
+        double share = (double) reflex / total;
+        if (share > s.margin) {
+            double weight = 1.0D + Math.min(1.0D, (share - s.margin) / Math.max(1e-9, 1.0D - s.margin));
+            reaction.failWeighted(player, s, sink, weight, share - s.margin, String.format(
+                    "%.0f%% of %d heals (all sessions) came within %d ticks of the damage; this session %d of %d",
+                    share * 100.0D, total, REFLEX_TICKS, reflexHeals, heals));
+        } else {
+            reaction.pass(s);
+        }
+    }
+
+    /** AutoPotC: the heals and reflex heals of the player's earlier sessions (long-term profile). */
+    public void setLongTermHeals(long healCount, long reflexCount) {
+        priorHeals = Math.max(0L, healCount);
+        priorReflexHeals = Math.max(0L, Math.min(reflexCount, healCount));
+    }
+
+    /** AutoPotC: heals timed to a health drop in this session. */
+    public long heals() {
+        return heals;
+    }
+
+    /** AutoPotC: of {@link #heals()}, those within {@link #REFLEX_TICKS} ticks. */
+    public long reflexHeals() {
+        return reflexHeals;
+    }
+
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
+        noteDropHandled(player);
+        ticks++;
         boolean skip = player.cameraAwayThisTick() || player.gameMode().possibly(GameModeTracker.CREATIVE)
                 || player.gameMode().possibly(GameModeTracker.SPECTATOR);
         judgeOrder(player, skip);
@@ -189,7 +305,7 @@ public final class AutoPotChecks implements PlayerContext.FlagListener, PlayerCo
     // ---- results ---------------------------------------------------------------------------------------------------
 
     public static boolean judges(CheckType type) {
-        return type == CheckType.AUTOPOT_A || type == CheckType.AUTOPOT_B;
+        return type == CheckType.AUTOPOT_A || type == CheckType.AUTOPOT_B || type == CheckType.AUTOPOT_C;
     }
 
     /** Ticks with a use or attack judged by AutoPotA. */
@@ -215,6 +331,6 @@ public final class AutoPotChecks implements PlayerContext.FlagListener, PlayerCo
     }
 
     private SubCheck sub(CheckType type) {
-        return type == CheckType.AUTOPOT_A ? order : rotation;
+        return type == CheckType.AUTOPOT_A ? order : type == CheckType.AUTOPOT_B ? rotation : reaction;
     }
 }

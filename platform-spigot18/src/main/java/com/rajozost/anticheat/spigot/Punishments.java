@@ -74,6 +74,7 @@ public final class Punishments {
             case SCAFFOLD_D:
             case SCAFFOLD_E:
             case SCAFFOLD_F:
+            case SCAFFOLD_G:
             case CLIENT_A:
             case CLIENT_B:
             case CLIENT_C:
@@ -94,10 +95,13 @@ public final class Punishments {
             case SPRINT_B:
             case KILLAURA_H:
             case NUKER_A:
+            case NUKER_B:
+            case NUKER_C:
             case CHESTSTEALER_A:
             case CHESTSTEALER_B:
             case AUTOPOT_A:
             case AUTOPOT_B:
+            case AUTOPOT_C:
             case REFILL_A:
             case REFILL_B:
             case FASTEAT_A:
@@ -118,6 +122,7 @@ public final class Punishments {
             case CRASHER_B:
             case CRASHER_C:
             case CRASHER_D:
+            case CRASHER_E:
             case PACKETORDER_A:
             case PACKETORDER_B:
             case PACKETORDER_C:

@@ -716,6 +716,15 @@ public final class ReplayRecorder implements ConnectionEvents {
     }
 
     @Override
+    public void traceUsedItem(long nanos, int itemId, int data) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.traceUsedItem(nanos, itemId, data);
+        end(nanos);
+    }
+
+    @Override
     public void clientHiddenAttack(long nanos, int entityId) {
         if (!begin(nanos)) {
             return;

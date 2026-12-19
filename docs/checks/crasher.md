@@ -42,6 +42,21 @@ A position or rotation that is NaN or infinite, or a position beyond 30,000,000 
 vertically. Exact. Kept out of the checks' models either way (a NaN would poison the physics).
 Measured: 0 failures on all traces.
 
+## CrasherE: chat, commands and tab completion (2026-12-19)
+
+- `C01` chat messages and commands: one per Enter in `GuiChat` (which closes it, so the next needs the chat key again)
+  or per click on a chat or book component that runs a command. A bucket of 20 refilling 5 a second.
+- `C14` tab completion: one per Tab key event while no completion is shown, so holding Tab sends at the system's key
+  repeat rate (about 30 a second at most). A bucket of 60 refilling 40 a second.
+- Spigot 1.8.8 limits plain chat itself (kick after ~10 in a burst), but neither commands nor tab completion, and both
+  run on the main thread: a command or tab-complete flood is a known way to lag a 1.8 server.
+- A failure reports at most once a second with the count; no decay per message (as CrasherA). Dropped with mitigation
+  (on by default, like A-D). `margin` adds to both rates.
+
+Traces carry no chat, so E is covered by `CrasherChecksTest` only (held Tab at 30/s and a command every 250 ms for 20 s
+pass; 100 commands at once and 500 tab completions at once fail). Wanted: live test with a legit player spamming a
+clickable chat command and holding Tab.
+
 ## Measured
 
 All 145 uploaded traces and the corpus (incl. Clumsy lag, packet loss, Blink/FakeLag bursts): **0 failures** in A, B

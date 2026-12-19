@@ -45,6 +45,10 @@ Ideas, detection approaches or packet rules learned from other anticheats and re
 | KillAuraD | Aim processor (sensitivity from the GCD of rotation changes) | Replaced with a fit of the vanilla sensitivity step formula over calm pitch changes only. |
 | KillAuraJ | BadPackets checks on `INTERACT_AT` | Hit vector inside the hitbox. Ours is stricter: the point must lie on the surface of the expanded box, `INTERACT_AT` and `INTERACT` must come as a pair, and no right click while an item is in use. |
 | AimA-E, KillAuraF (snap) | Aim processor | Rotation heuristics on combat rotations and how exactly a large turn ends on the target. Own statistics and limits from our trace corpus. |
+| NukerB | `breaking/AirLiquidBreak.java` | Idea only, no code copied: digging air or a liquid. Ours judges only a block the client had settled (`BlockSync`) and the click's own START/FINISH. |
+| NukerC | `breaking/WrongBreak.java` | Idea only, no code copied: ABORT/FINISH must name the block that was started. Ours follows the 1.8.9 `PlayerControllerMP` exactly, incl. the y -1 (1.7: 255) abort after an instant break. |
+| ScaffoldG | `scaffolding/DuplicateRotPlace.java` | Idea only, no code copied: the same rotation change for every placed block. Ours compares yaw and pitch to float precision in a click chain. |
+| CrasherE | `chat/` checks | Idea only, no code copied: limit chat and tab-complete. Own token buckets for chat/commands and tab-complete. |
 | Platform | — | Using PacketEvents alongside ProtocolLib, as Grim does. |
 | 1.7 clients (`LegacyBlocks`, `PlayerPhysics.legacy`, `SelfState.eyeHeightUncertain`, KillAuraJ) | `ClientVersion.V_1_7_10` branches (`Collisions` step, `CollisionData` cake/carpet, `MultiActionsB/E`, `PacketOrderC`) | The list of places where a 1.7 client behaves differently. Each was checked against the decompiled 1.7.10 client and written from that (the 0.5 step with its `ySize` sneak gate and full-height step down, the 1.7 cake and carpet boxes, no `INTERACT_AT`); ViaRewind's own mappings for the blocks it replaces. See `docs/CLIENT-1.7.md`. |
 

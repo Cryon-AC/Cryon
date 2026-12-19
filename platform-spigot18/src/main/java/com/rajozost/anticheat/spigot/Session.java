@@ -131,6 +131,8 @@ public final class Session {
     /** AutoClickerF: fast and near-tight click windows of earlier sessions, from the long-term profile. */
     private volatile long priorFastClickWindows;
     private volatile long priorNearTightClickWindows;
+    private volatile long priorHeals;
+    private volatile long priorReflexHeals;
     /** Until when the server last saw no non-player entity near the eye ({@link PlayerObstacles}). */
     private volatile long entitiesClearUntil = Long.MIN_VALUE;
     /** Hotbar slot from the client's last C09 or the server's last S09, or -1 before either (network thread). */
@@ -489,6 +491,23 @@ public final class Session {
 
     long priorNearTightClickWindows() {
         return priorNearTightClickWindows;
+    }
+
+    /** Any thread: earlier sessions' heals; handed to AutoPotC now or when it is attached. */
+    void setLongTermHeals(long heals, long reflex) {
+        priorHeals = heals;
+        priorReflexHeals = reflex;
+        AutoPotChecks pot = check(AutoPotChecks.class);
+        if (pot != null) {
+            pot.setLongTermHeals(heals, reflex);
+        }
+    }
+
+    /** Registers AutoPot like {@link #register} and hands it the heals of earlier sessions. */
+    AutoPotChecks registerAutoPot(AutoPotChecks checks) {
+        register(checks);
+        checks.setLongTermHeals(priorHeals, priorReflexHeals);
+        return checks;
     }
 
     /** Any thread: earlier sessions' click windows; handed to AutoClickerF now or when it is attached. */

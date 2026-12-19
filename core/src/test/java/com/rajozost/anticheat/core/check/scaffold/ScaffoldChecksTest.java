@@ -306,4 +306,37 @@ class ScaffoldChecksTest {
         }
         assertEquals(3, checks.clicksJudged());
     }
+
+    // ---- ScaffoldG -------------------------------------------------------------------------------------------------
+
+    /** Turns by (dy, dp) in the click's tick, then back over three ticks; yaw grows so the floats differ each time. */
+    private void turnAndClick(float base, float dy, float dp) {
+        flying(base, 70.0F);
+        click(0, 63, 1, 1, 0.5, 64.0, 1.5);
+        flying(base + dy, 70.0F + dp);
+        flying(base + dy * 0.5F, 70.0F + dp * 0.5F);
+        flying(base + dy * 0.2F, 70.0F + dp * 0.2F);
+    }
+
+    @Test
+    void sameTurnForEveryClickFailsScaffoldG() {
+        for (int i = 0; i < 6; i++) {
+            turnAndClick(10.0F * i, 7.5F, -3.25F);
+        }
+        assertEquals(5, checks.turnsJudged());
+        assertEquals(5, checks.failures(CheckType.SCAFFOLD_G));
+        assertTrue(checks.violations(CheckType.SCAFFOLD_G) > 0);
+    }
+
+    @Test
+    void handTurnsPassScaffoldG() {
+        // Same yaw count of mouse steps but another pitch, then varying turns, then turns under 2 degrees.
+        float[] dys = {7.5F, 7.5F, 6.9F, 8.25F, 5.1F, 1.5F, 1.5F};
+        float[] dps = {-3.25F, -2.4F, -3.0F, -3.25F, 0.0F, 0.0F, 0.0F};
+        for (int i = 0; i < dys.length; i++) {
+            turnAndClick(10.0F * i, dys[i], dps[i]);
+        }
+        assertEquals(4, checks.turnsJudged());
+        assertEquals(0, checks.failures(CheckType.SCAFFOLD_G));
+    }
 }

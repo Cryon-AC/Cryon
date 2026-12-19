@@ -105,6 +105,9 @@ public final class TraceFormat {
      */
     public static final byte TRACE_FLAG = 64;
 
+    /** {@code short itemId, short data}: the held item of a {@code C08} item use; precedes it (from 2026-12-19). */
+    public static final byte TRACE_USED_ITEM = 65;
+
     private TraceFormat() {
     }
 }

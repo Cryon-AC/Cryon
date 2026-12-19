@@ -195,6 +195,8 @@ public enum CheckType {
     SCAFFOLD_E("Scaffold", "E", "aimed at the same point of every new block"),
     /** A block click on air, a liquid or fire as the client held it: the look ray never stops there. */
     SCAFFOLD_F("Scaffold", "F", "clicked air or a liquid (no block there to click)"),
+    /** Block clicks in a row whose ticks turned the look by the same yaw and pitch change, 2+ degrees each (rotations). */
+    SCAFFOLD_G("Scaffold", "G", "turned by the same angle for every block click"),
     /** A block click (open, use, place) or dig whose every line of sight from the eye crosses full blocks first. */
     INTERACT_A("Interact", "A", "used or dug a block through a wall"),
     /** A block click or dig whose every line of sight from the eye enters another player's box first. */
@@ -297,6 +299,10 @@ public enum CheckType {
     GROUNDSPOOF_B("GroundSpoof", "B", "claimed air while standing on the ground (NoGround/Criticals)"),
     /** Dug (START/FINISH) two or more different blocks in one tick; the 1.8.9 client digs one picked block (Nuker). */
     NUKER_A("Nuker", "A", "dug several blocks in one tick"),
+    /** START or FINISH on a block that was air, a liquid or fire on the client's screen: the look ray never stops there. */
+    NUKER_B("Nuker", "B", "dug air or a liquid (no block there to dig)"),
+    /** FINISH or ABORT at a block other than the one the client's last unfinished START named (packet mine). */
+    NUKER_C("Nuker", "C", "finished or aborted a block it had not started"),
     /** First click in a container window within a tick of the window appearing, again and again (ChestStealer). */
     CHESTSTEALER_A("ChestStealer", "A", "clicked in a chest faster than a human reacts to it opening"),
     /** Shift-clicked 4+ different slots in one tick, not a shift double-click (ChestStealer). */
@@ -305,6 +311,8 @@ public enum CheckType {
     AUTOPOT_A("AutoPot", "A", "switched slot or dropped after using an item in the same tick"),
     /** Rotation that jumps for the tick of an item use and returns to where it was (silent rotation). */
     AUTOPOT_B("AutoPot", "B", "rotation jumped away for an item use and straight back"),
+    /** Over all sessions, most heals (healing potion, soup) came within 2 ticks of the damage before them (AutoPot). */
+    AUTOPOT_C("AutoPot", "C", "healed faster than a human reacts to damage, over many sessions"),
     /** Click in the own inventory that was never opened (no C16). */
     REFILL_A("Refill", "A", "clicked in the inventory without opening it"),
     /** First click in the own inventory faster than a human reacts to it opening. */
@@ -379,6 +387,8 @@ public enum CheckType {
     CRASHER_C("Crasher", "C", "book, sign or plugin message spam or oversized book"),
     /** Position or rotation that is not a finite number or lies outside the world. */
     CRASHER_D("Crasher", "D", "position or rotation not a number or outside the world"),
+    /** Chat messages, commands or tab completions beyond what typing or clicking sends (chat/command flood). */
+    CRASHER_E("Crasher", "E", "chat, command or tab-complete flood"),
     /** Aim heuristic: combat yaw turns with a constant non-zero acceleration (linear easing), 4 ticks in a row. */
     AIM_A("Aim", "A", "aim turned with constant acceleration"),
     /** Aim heuristic: combat yaw turns that shrink or grow by the same factor (exponential easing), 4 in a row. */

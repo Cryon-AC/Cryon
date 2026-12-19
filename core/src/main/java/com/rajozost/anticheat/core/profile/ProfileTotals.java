@@ -22,6 +22,9 @@ public final class ProfileTotals {
     /** AutoClickerF: windows of 100 click intervals at 12.5+ clicks/s, and those with at most 2 outlier gaps. */
     public long fastClickWindows;
     public long nearTightClickWindows;
+    /** AutoPotC: heals timed to a health drop, and those within 2 ticks of it. */
+    public long heals;
+    public long reflexHeals;
 
     public void add(ProfileTotals o) {
         sessions += o.sessions;
@@ -41,6 +44,8 @@ public final class ProfileTotals {
         pingMillisSum += o.pingMillisSum;
         fastClickWindows += o.fastClickWindows;
         nearTightClickWindows += o.nearTightClickWindows;
+        heals += o.heals;
+        reflexHeals += o.reflexHeals;
     }
 
     /** Share of fast click windows that were near-tight, 0-1 (NaN without any); AutoClickerF judges it. */

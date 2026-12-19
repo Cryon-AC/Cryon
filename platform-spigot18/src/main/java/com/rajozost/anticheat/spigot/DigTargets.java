@@ -23,17 +23,24 @@ final class DigTargets {
     private DigTargets() {
     }
 
+    /**
+     * Writes the record; returns the state ({@code id << 4 | data}) the server's world held at the block, -1 if not
+     * known (NukerB).
+     */
     @SuppressWarnings("deprecation")
-    static void write(ConnectionEvents sink, long now, Player player, int wireSlot, Vector3i p) {
+    static int write(ConnectionEvents sink, long now, Player player, int wireSlot, Vector3i p) {
         int x = p.getX();
         int y = p.getY();
         int z = p.getZ();
         int blockId = -1;
+        int state = -1;
         ItemStack item = null;
         try {
             World world = player.getWorld();
             if (y >= 0 && y <= 255 && world.isChunkLoaded(x >> 4, z >> 4)) {
-                blockId = world.getBlockAt(x, y, z).getTypeId();
+                org.bukkit.block.Block block = world.getBlockAt(x, y, z);
+                blockId = block.getTypeId();
+                state = blockId << 4 | (block.getData() & 0xF);
             }
             PlayerInventory inventory = player.getInventory();
             item = inventory.getItemInHand();
@@ -47,8 +54,10 @@ final class DigTargets {
         } catch (RuntimeException e) {
             // A concurrent change on the main thread: unknown, never judged.
             blockId = -1;
+            state = -1;
         }
         sink.digTarget(now, x, y, z, blockId, id(item), efficiency(item));
+        return state;
     }
 
     @SuppressWarnings("deprecation")

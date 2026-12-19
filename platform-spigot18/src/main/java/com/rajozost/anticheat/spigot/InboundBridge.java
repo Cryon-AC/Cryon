@@ -15,6 +15,7 @@ import com.github.retrooper.packetevents.protocol.player.DiggingAction;
 import com.github.retrooper.packetevents.protocol.world.Location;
 import com.github.retrooper.packetevents.util.Vector3i;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientClickWindow;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientChatMessage;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientClientStatus;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientCloseWindow;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientSettings;
@@ -39,6 +40,8 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.killaura.AuraBaitChecks;
 import com.rajozost.anticheat.core.check.killaura.GuardCloneChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
+import com.rajozost.anticheat.core.check.nuker.NukerChecks;
+import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
 import com.rajozost.anticheat.proxyprobe.ProbeProtocol;
 
 import java.util.ArrayList;
@@ -342,6 +345,16 @@ final class InboundBridge implements PacketListener {
                     && checks.punishments().mitigate(CheckType.CRASHER_C)) {
                 event.setCancelled(true);
             }
+        } else if (type == PacketType.Play.Client.CHAT_MESSAGE || type == PacketType.Play.Client.TAB_COMPLETE) {
+            // CrasherE: commands and tab completions run on the main thread; Spigot only limits plain chat.
+            if (crasher != null) {
+                int kind = type == PacketType.Play.Client.TAB_COMPLETE ? CrasherChecks.CHAT_TAB
+                        : new WrapperPlayClientChatMessage(event).getMessage().startsWith("/")
+                        ? CrasherChecks.CHAT_COMMAND : CrasherChecks.CHAT_MESSAGE;
+                if (crasher.onChat(session.context(), now, kind) && checks.punishments().mitigate(CheckType.CRASHER_E)) {
+                    event.setCancelled(true);
+                }
+            }
         } else if (type == PacketType.Play.Client.ANIMATION) {
             sink.clientSwing(now);
         } else if (type == PacketType.Play.Client.ENTITY_ACTION) {
@@ -400,7 +413,9 @@ final class InboundBridge implements PacketListener {
                     (Math.round(rawCursor.getX() * 16.0F) & 0xFF) << 16 | (Math.round(rawCursor.getY() * 16.0F) & 0xFF) << 8
                             | (Math.round(rawCursor.getZ() * 16.0F) & 0xFF));
             if (face == ConnectionEvents.PLACE_FACE_USE_ITEM) {
-                // Before the server handles it: what the held item does when used (NoSlowA).
+                // Before the server handles it: the held item (AutoPotC) and what it does when used (NoSlowA).
+                int used = ItemUseKinds.held(event.getPlayer(), session.heldSlot());
+                sink.traceUsedItem(now, used < 0 ? -1 : used >>> 16, used < 0 ? 0 : used & 0xFFFF);
                 sink.traceItemUse(now, ItemUseKinds.of(event.getPlayer(), session.heldSlot()));
             }
             sink.clientBlockPlace(now, face);
@@ -461,8 +476,16 @@ final class InboundBridge implements PacketListener {
             if (action == DiggingAction.START_DIGGING || action == DiggingAction.FINISHED_DIGGING) {
                 Object player = event.getPlayer();
                 if (player instanceof org.bukkit.entity.Player) {
-                    DigTargets.write(sink, now, (org.bukkit.entity.Player) player, session.context().heldSlot(),
-                            dig.getBlockPosition());
+                    int state = DigTargets.write(sink, now, (org.bukkit.entity.Player) player,
+                            session.context().heldSlot(), dig.getBlockPosition());
+                    if (state >= 0 && ScaffoldChecks.unpickable(state >>> 4)
+                            && session.check(NukerChecks.class) != null) {
+                        // NukerB: the server has no block there; before blockDug marks it, whether the client had one.
+                        Vector3i p = dig.getBlockPosition();
+                        session.blockSync().digTarget(p.getX(), p.getY(), p.getZ(),
+                                action == DiggingAction.FINISHED_DIGGING, state, now,
+                                session.context().latency().ackedSequence());
+                    }
                 }
             }
             if (action == DiggingAction.START_DIGGING || action == DiggingAction.CANCELLED_DIGGING

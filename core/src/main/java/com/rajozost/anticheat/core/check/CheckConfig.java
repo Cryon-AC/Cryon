@@ -317,6 +317,8 @@ public final class CheckConfig {
     public static final CheckSettings AUTOPOT_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 0.0D);
     /** AutoPotB: margin = degrees allowed between the return and the old rotation; a failure weighs 2, the second is confirmed. */
     public static final CheckSettings AUTOPOT_B_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 2.0D);
+    /** AutoPotC: margin = largest legit share of reflex heals (all sessions); a judged share at or under it removes 0.5. */
+    public static final CheckSettings AUTOPOT_C_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 0.6D);
 
     /** FastBowB: margin = degrees allowed between the return and the old rotation; a failure weighs 2, the second is confirmed. */
     public static final CheckSettings FASTBOW_B_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 2.0D);
@@ -340,6 +342,8 @@ public final class CheckConfig {
     public static final CheckSettings SCAFFOLD_E_SETTINGS = new CheckSettings(true, true, 4.5D, 1.0D, 0.0D);
     /** ScaffoldF: exact, a failure weighs 2, decay per click on a block that was there; the second is confirmed. */
     public static final CheckSettings SCAFFOLD_F_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 0.0D);
+    /** ScaffoldG: a repeated turn weighs 1, a different one removes 0.5; margin = degrees added to the 2 degree turn. */
+    public static final CheckSettings SCAFFOLD_G_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 0.0D);
     /** TowerA: exact tick count, a failure weighs 2; the second fast level is confirmed. margin = ticks forgiven. */
     public static final CheckSettings TOWER_A_SETTINGS = new CheckSettings(true, true, 3.5D, 0.25D, 0.0D);
     /** TickBaseA: a failure weighs 1.4-2 (proof lead 100-250 ms); decay per tick; margin = ms added to the lead. */
@@ -564,6 +568,8 @@ public final class CheckConfig {
                 return AUTOPOT_A_SETTINGS;
             case AUTOPOT_B:
                 return AUTOPOT_B_SETTINGS;
+            case AUTOPOT_C:
+                return AUTOPOT_C_SETTINGS;
             case REFILL_A:
                 return REFILL_A_SETTINGS;
             case REFILL_B:
@@ -582,6 +588,8 @@ public final class CheckConfig {
                 return SCAFFOLD_E_SETTINGS;
             case SCAFFOLD_F:
                 return SCAFFOLD_F_SETTINGS;
+            case SCAFFOLD_G:
+                return SCAFFOLD_G_SETTINGS;
             case HORSEJUMP_A:
                 return HORSEJUMP_A_SETTINGS;
             case AUTORESPAWN_A:

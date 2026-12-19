@@ -12,6 +12,7 @@ import com.rajozost.anticheat.core.profile.ProfileStore;
 import com.rajozost.anticheat.core.profile.ProfileTotals;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
+import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
@@ -248,6 +249,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                 if (t != null) {
                     session.setNormalPingMillis(t.normalPingMillis());
                     session.setLongTermClicks(t.fastClickWindows, t.nearTightClickWindows);
+                    session.setLongTermHeals(t.heals, t.reflexHeals);
                 }
             });
         }
@@ -274,6 +276,11 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         if (clicker != null) {
             t.fastClickWindows = clicker.fastWindows();
             t.nearTightClickWindows = clicker.nearTightWindows();
+        }
+        AutoPotChecks pot = session.check(AutoPotChecks.class);
+        if (pot != null) {
+            t.heals = pot.heals();
+            t.reflexHeals = pot.reflexHeals();
         }
         return t;
     }

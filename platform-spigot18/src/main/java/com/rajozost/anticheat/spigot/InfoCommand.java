@@ -396,7 +396,8 @@ final class InfoCommand {
         if (scaffold != null) {
             StringBuilder clicks = new StringBuilder(" " + scaffold.judged() + " block clicks checked ("
                     + scaffold.snapsJudged() + " with calm looks around, " + scaffold.anchorsJudged()
-                    + " with moved aim, " + scaffold.clicksJudged() + " with the block known on the client):");
+                    + " with moved aim, " + scaffold.clicksJudged() + " with the block known on the client, "
+                    + scaffold.turnsJudged() + " turns compared):");
             for (CheckType type : CheckType.values()) {
                 if (ScaffoldChecks.judges(type)) {
                     clicks.append(String.format(" %s %d failed / %d flags (buffer %.2f);", type.id(),
@@ -641,7 +642,11 @@ final class InfoCommand {
         NukerChecks nuker = session.check(NukerChecks.class);
         if (nuker != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" NukerA %d ticks with digs, %d failed / %d flags"
-                    + " (buffer %.2f)", nuker.judgedTicks(), nuker.failures(), nuker.violations(), nuker.buffer()));
+                    + " (buffer %.2f); NukerB %d digs with the block known on the client, %d failed / %d flags;"
+                    + " NukerC %d aborts/finishes, %d failed / %d flags", nuker.judgedTicks(), nuker.failures(),
+                    nuker.violations(), nuker.buffer(), nuker.airJudged(), nuker.failures(CheckType.NUKER_B),
+                    nuker.violations(CheckType.NUKER_B), nuker.wrongJudged(), nuker.failures(CheckType.NUKER_C),
+                    nuker.violations(CheckType.NUKER_C)));
         }
         PacketOrderChecks order = session.check(PacketOrderChecks.class);
         if (order != null) {
@@ -672,12 +677,14 @@ final class InfoCommand {
         CrasherChecks crasher = session.check(CrasherChecks.class);
         if (crasher != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" Crasher %d packets, %d window clicks, %d payloads judged:"
-                    + " A %d failed / %d flags, B %d / %d, C %d / %d, D %d / %d", crasher.packets(),
-                    crasher.clicksJudged(), crasher.payloadsJudged(),
+                    + " A %d failed / %d flags, B %d / %d, C %d / %d, D %d / %d; %d chat/commands/tab: E %d / %d",
+                    crasher.packets(), crasher.clicksJudged(), crasher.payloadsJudged(),
                     crasher.failures(CheckType.CRASHER_A), crasher.violations(CheckType.CRASHER_A),
                     crasher.failures(CheckType.CRASHER_B), crasher.violations(CheckType.CRASHER_B),
                     crasher.failures(CheckType.CRASHER_C), crasher.violations(CheckType.CRASHER_C),
-                    crasher.failures(CheckType.CRASHER_D), crasher.violations(CheckType.CRASHER_D)));
+                    crasher.failures(CheckType.CRASHER_D), crasher.violations(CheckType.CRASHER_D),
+                    crasher.chatsJudged(), crasher.failures(CheckType.CRASHER_E),
+                    crasher.violations(CheckType.CRASHER_E)));
         }
         AutoPotChecks autoPot = session.check(AutoPotChecks.class);
         if (autoPot != null) {
@@ -686,6 +693,10 @@ final class InfoCommand {
                     autoPot.failures(CheckType.AUTOPOT_A), autoPot.violations(CheckType.AUTOPOT_A),
                     autoPot.usesJudged(), autoPot.failures(CheckType.AUTOPOT_B),
                     autoPot.violations(CheckType.AUTOPOT_B), autoPot.buffer(CheckType.AUTOPOT_B)));
+            sender.sendMessage(ChatColor.GRAY + String.format(" AutoPotC %d heals after a hit this session, %d within"
+                    + " %d ticks, %d failed / %d flags (buffer %.2f)", autoPot.heals(), autoPot.reflexHeals(),
+                    2, autoPot.failures(CheckType.AUTOPOT_C), autoPot.violations(CheckType.AUTOPOT_C),
+                    autoPot.buffer(CheckType.AUTOPOT_C)));
         }
         RefillChecks refill = session.check(RefillChecks.class);
         if (refill != null) {

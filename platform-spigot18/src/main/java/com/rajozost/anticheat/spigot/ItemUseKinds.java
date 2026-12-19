@@ -25,6 +25,24 @@ final class ItemUseKinds {
     private ItemUseKinds() {
     }
 
+    /**
+     * The held item as {@code id << 16 | damage} (0 for an empty hand), -1 if not known; {@code heldSlot} as for
+     * {@link #of}.
+     */
+    @SuppressWarnings("deprecation") // 1.8 item ids
+    static int held(Object bukkitPlayer, int heldSlot) {
+        if (!(bukkitPlayer instanceof Player)) {
+            return -1;
+        }
+        try {
+            PlayerInventory inventory = ((Player) bukkitPlayer).getInventory();
+            ItemStack item = inventory.getItem(heldSlot >= 0 ? heldSlot : inventory.getHeldItemSlot());
+            return item == null ? 0 : (item.getTypeId() & 0x7FFF) << 16 | (item.getDurability() & 0xFFFF);
+        } catch (RuntimeException e) {
+            return -1;
+        }
+    }
+
     /** {@code heldSlot}: the hotbar slot from the client's last C09 or the server's last S09, or -1. */
     static int of(Object bukkitPlayer, int heldSlot) {
         if (!(bukkitPlayer instanceof Player)) {

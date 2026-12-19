@@ -349,6 +349,14 @@ public interface ConnectionEvents {
     }
 
     /**
+     * Not a packet: the held item of a {@code C08} item use (face {@link #PLACE_FACE_USE_ITEM}) as the server saw it
+     * when the packet arrived, its 1.8 item id (0 for an empty hand, -1 if not known) and damage value; written right
+     * before {@link #traceItemUse} for the same packet (AutoPotC, from 2026-12-19).
+     */
+    default void traceUsedItem(long nanos, int itemId, int data) {
+    }
+
+    /**
      * A {@code C02} attack on an entity only this client has (an aura bait, the guard clone, the staff test's guard):
      * cancelled and kept from every check, but the client slowed its sprint for it as for any hit
      * ({@code attackTargetEntityWithCurrentItem}), so the movement engine counts it (from 2026-11-29).

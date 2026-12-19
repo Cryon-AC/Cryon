@@ -148,6 +148,7 @@ public final class BanRules {
             case SCAFFOLD_D:
             case SCAFFOLD_E:
             case SCAFFOLD_F:
+            case SCAFFOLD_G:
             case INTERACT_A:
             case INTERACT_B:
             case INTERACT_C:
@@ -162,10 +163,13 @@ public final class BanRules {
             case CLIENT_H:
             case CLIENT_I:
             case NUKER_A:
+            case NUKER_B:
+            case NUKER_C:
             case CHESTSTEALER_A:
             case CHESTSTEALER_B:
             case AUTOPOT_A:
             case AUTOPOT_B:
+            case AUTOPOT_C:
             case REFILL_A:
             case REFILL_B:
             case FASTEAT_A:
@@ -206,6 +210,7 @@ public final class BanRules {
             case CRASHER_B:
             case CRASHER_C:
             case CRASHER_D:
+            case CRASHER_E:
             case PACKETORDER_A:
             case PACKETORDER_B:
             case PACKETORDER_C:

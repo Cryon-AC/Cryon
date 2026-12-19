@@ -39,5 +39,28 @@ traces): AutoPotA 0 failures on 18,368 ticks with use, block click or attack; Au
 trace with fast manual pot PvP (scroll + right-click as fast as possible).
 
 **Known gaps.** An AutoPot that spreads switch, use and switch back over three ticks and turns visibly (or not at all)
-looks like a fast player and is not caught here. The long-term profile (reaction time from damage to pot) may catch it
-later.
+looks like a fast player and is not caught by A or B. AutoPotC (below) judges its timing over many sessions.
+
+## AutoPotC: heals faster than a human reacts, over all sessions (2026-12-19)
+
+**Measure.** The first heal after each health drop: a healing potion (id 373 with potion type 5, splash or drinkable)
+or mushroom stew (282). The drop is an `S06` with lower health than the last; the earliest client tick that may have
+handled it is the tick in which the client answered the transaction written before that `S06` (or the `S06` was
+written, if that came later). That is never later than the real handling, so the measured delay is never shorter than
+the real reaction. A heal more than 20 ticks after it is not timed to the drop and not counted. A heal within 2 ticks
+(at most ~150 ms) is a **reflex**: a hand that times a heal to a hit needs 200 ms or more, and a heal not timed to the
+hit lands that close only by chance (about 3 in 10 when hits come every 10 ticks).
+
+**Long term.** Heals and reflex heals go into the long-term profile (`profiles.dat` version 5, 16 bytes more per
+player) at the end of each session and are loaded at join. Once 40 heals are known (all sessions together), every 10
+new heals judge the reflex share: above `margin` (0.6) fails, weight 1-2, threshold 2.5, a passed judgement removes
+0.5. Only judges in a session with heals.
+
+**Item.** The used item comes from a new trace record (`traceUsedItem`, record 65, from 2026-12-19): the held item's id
+and damage value as the server saw it when the `C08` arrived. Older traces have none, so they are not judged.
+
+**Measured.** No trace with the record exists yet: 0 heals counted on 352 trace files. Unit tests:
+`AutoPotChecksTest` (reflex heals over sessions fail, heals 4-6 ticks after the hit pass, only the first heal after a
+hit counts, other items and old traces are ignored). **Known false-positive risk:** none measured; a human who pots
+mid-combo by chance gets ~30 %. **Not caught:** an AutoPot with a human delay of 150 ms or more. **Needs** traces with
+the new jar: legit pot PvP and soup PvP (several minutes each), and AutoPot/AutoSoup with and without delay.

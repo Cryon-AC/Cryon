@@ -38,6 +38,9 @@ import java.util.function.Supplier;
  *       Judged 4 ticks after the click, when the return can be seen; skipped while the server sets the look.</li>
  *   <li><b>ScaffoldF</b>: the clicked block was air, a liquid or fire on the client's screen ({@link #clickedBlock},
  *       main thread): the ray never stops there (AirPlace, LiquidPlace, place packets built by hand).</li>
+ *   <li><b>ScaffoldG</b>: two click ticks in a row (at most {@value #ANCHOR_GAP} ticks apart) turned the look by the
+ *       same yaw and pitch change of {@value #TURN_MIN} degrees or more, to a ten-thousandth of a degree (rotations
+ *       computed to the block; supplements D and E, which see a turn and return or the same cell).</li>
  *   <li><b>ScaffoldE</b>: a click lands on the same 1/16 cell of the same face as the previous click although the
  *       previous look, cast from the new eye, misses that cell by {@value #ANCHOR_SHIFT} or more (aim computed to a
  *       fixed point of the block: centre, corner, edge).</li>
@@ -56,12 +59,17 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
     static final double NUMERIC_SLACK = 0.01D;
     private static final double CUBE = 1.0D / 16.0D;
     private static final double MAX_EXPANSION = 3.0D;
-    private static final double[] FULL_WEIGHT_AT = {0.5D, 0.5D, 1.0D, 0.0D, 0.0D, 0.0D};
+    private static final double[] FULL_WEIGHT_AT = {0.5D, 0.5D, 1.0D, 0.0D, 0.0D, 0.0D, 0.0D};
     private static final CheckType[] TYPES = {CheckType.SCAFFOLD_A, CheckType.SCAFFOLD_B, CheckType.SCAFFOLD_C,
-            CheckType.SCAFFOLD_D, CheckType.SCAFFOLD_E, CheckType.SCAFFOLD_F};
+            CheckType.SCAFFOLD_D, CheckType.SCAFFOLD_E, CheckType.SCAFFOLD_F, CheckType.SCAFFOLD_G};
     private static final int D = 3;
     private static final int E = 4;
     private static final int F = 5;
+    private static final int G = 6;
+    /** ScaffoldG: smallest turn (degrees, yaw or pitch) of a click tick that is compared; {@code margin} adds to it. */
+    public static final double TURN_MIN = 2.0D;
+    /** ScaffoldG: two turns are the same within this (degrees), plus the float spacing at the yaw's size. */
+    static final double TURN_EPSILON = 1.0e-4D;
     /** ScaffoldF: a failure weighs this much (exact: the second within the decay is confirmed). */
     static final double F_WEIGHT = 2.0D;
 
@@ -138,6 +146,14 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
     private long judged;
     private long snapsJudged;
     private long anchorsJudged;
+
+    // ScaffoldG: the turn of the last click tick.
+    private boolean turnValid;
+    private boolean turnBig;
+    private long turnTick;
+    private float turnYaw;
+    private float turnPitch;
+    private long turnsJudged;
     private volatile long clicksJudged;
 
     public ScaffoldChecks(Supplier<CheckConfig> config, ViolationSink sink) {
@@ -207,6 +223,7 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
         if (n == 0 || player.cameraAwayThisTick()) {
             return;
         }
+        judgeTurn(player, now);
         boolean rotationKnown = !player.rotationForcedThisTick();
         float curYaw = player.self().yaw();
         float curPitch = player.self().pitch();
@@ -303,6 +320,46 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
         }
         double dp = ringPitch[j] - ringPitch[i];
         return Math.sqrt(dy * dy + dp * dp);
+    }
+
+    // ---- ScaffoldG: the same turn for every click ------------------------------------------------------------------
+
+    /**
+     * Compares the turn of this click tick (its look minus the previous tick's) with the last click tick's, when both
+     * turned {@link #TURN_MIN} degrees or more and lie at most {@link #ANCHOR_GAP} ticks apart. The same yaw and pitch
+     * change to a ten-thousandth of a degree is a rotation computed to the block each time; a hand moves the mouse by
+     * another count of steps.
+     */
+    private void judgeTurn(PlayerContext player, long now) {
+        int cur = (int) (now & (RING - 1));
+        int prev = (int) ((now - 1) & (RING - 1));
+        if (now < 2 || ringBlind[cur] || ringBlind[prev]) {
+            turnValid = false;
+            return;
+        }
+        CheckSettings s = config.get().get(CheckType.SCAFFOLD_G);
+        float dy = ringYaw[cur] - ringYaw[prev];
+        float dp = ringPitch[cur] - ringPitch[prev];
+        boolean big = Math.max(Math.abs(dy), Math.abs(dp)) >= TURN_MIN + s.margin;
+        boolean chained = turnValid && turnBig && big && now - turnTick <= ANCHOR_GAP;
+        float lastYaw = turnYaw;
+        float lastPitch = turnPitch;
+        turnValid = true;
+        turnBig = big;
+        turnTick = now;
+        turnYaw = dy;
+        turnPitch = dp;
+        if (!chained) {
+            return;
+        }
+        turnsJudged++;
+        double eps = TURN_EPSILON + 2.0D * Math.ulp(Math.max(Math.abs(ringYaw[cur]), Math.abs(ringYaw[prev])));
+        if (!s.enabled || Math.abs(dy - lastYaw) > eps || Math.abs(dp - lastPitch) > eps) {
+            pass(G, s);
+            return;
+        }
+        fail(player, G, s, 0.0D, 1.0D, String.format("turned %.4f/%.4f deg (yaw/pitch) for this block click, the same"
+                + " as for the last one", dy, dp));
     }
 
     // ---- ScaffoldE: the same point of every new block -------------------------------------------------------------
@@ -570,6 +627,11 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
                 : "lava") + " at " + x + " " + y + " " + z + " (the look ray cannot stop there)");
     }
 
+    /** ScaffoldG: click ticks whose turn was compared with the last click tick's. */
+    public long turnsJudged() {
+        return turnsJudged;
+    }
+
     /** ScaffoldF: block clicks whose block was certain on the client. */
     public long clicksJudged() {
         return clicksJudged;
@@ -589,7 +651,8 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
     /** True for the checks this class judges. */
     public static boolean judges(CheckType type) {
         return type == CheckType.SCAFFOLD_A || type == CheckType.SCAFFOLD_B || type == CheckType.SCAFFOLD_C
-                || type == CheckType.SCAFFOLD_D || type == CheckType.SCAFFOLD_E || type == CheckType.SCAFFOLD_F;
+                || type == CheckType.SCAFFOLD_D || type == CheckType.SCAFFOLD_E || type == CheckType.SCAFFOLD_F
+                || type == CheckType.SCAFFOLD_G;
     }
 
     /** Block clicks judged. */

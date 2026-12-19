@@ -52,7 +52,12 @@ public final class BlockSync {
     static final int CLICK_TARGETS = 16;
     private final long[] clickKeys = new long[CLICK_TARGETS];
     private final long[] clickNanos = new long[CLICK_TARGETS];
+    /** {@link #TARGET_CLICK}, {@link #TARGET_DIG_START} or {@link #TARGET_DIG_FINISH}. */
+    private final int[] clickKinds = new int[CLICK_TARGETS];
+    /** Dig targets: the state the server's world held when the dig arrived. */
+    private final int[] clickPrior = new int[CLICK_TARGETS];
     private int clickCount;
+    private final int[] drainedKinds = new int[CLICK_TARGETS];
     // Main thread copies of the drained clicks.
     private final long[] drainedKeys = new long[CLICK_TARGETS];
     private final long[] drainedState = new long[CLICK_TARGETS];
@@ -331,6 +336,28 @@ public final class BlockSync {
      * waits for {@link #drainClickTargets} on the main thread (at most {@value #CLICK_TARGETS} per drain).
      */
     public synchronized void clickTarget(int x, int y, int z, long nanos, long ackedNow) {
+        target(x, y, z, TARGET_CLICK, -1, nanos, ackedNow);
+    }
+
+    /** A {@code C08} with a face ({@link #clickTarget}). */
+    public static final int TARGET_CLICK = 0;
+    /** A {@code C07} START ({@link #digTarget}). */
+    public static final int TARGET_DIG_START = 1;
+    /** A {@code C07} FINISH ({@link #digTarget}). */
+    public static final int TARGET_DIG_FINISH = 2;
+
+    /**
+     * The block a {@code C07} START or FINISH ({@code finish}) dug, before {@link #blockDug} marks it, when the server's
+     * world held a state the look ray cannot pick there at the dig ({@code priorState}, {@code id << 4 | data}, read on
+     * the network thread as the packet arrived). As {@link #clickTarget}: kept only if the chunk and the block were
+     * settled, so the client held the world's state; {@link #drainClickTargets} confirms it on the main thread.
+     */
+    public synchronized void digTarget(int x, int y, int z, boolean finish, int priorState, long nanos,
+            long ackedNow) {
+        target(x, y, z, finish ? TARGET_DIG_FINISH : TARGET_DIG_START, priorState, nanos, ackedNow);
+    }
+
+    private void target(int x, int y, int z, int kind, int prior, long nanos, long ackedNow) {
         long[] c = chunks.get(chunkKey(x >> 4, z >> 4));
         if (c == null || c[0] >= ackedNow || nanos - c[1] < WINDOW_NANOS) {
             return;
@@ -347,6 +374,8 @@ public final class BlockSync {
         }
         clickKeys[clickCount] = blockKey(x, y, z);
         clickNanos[clickCount] = nanos;
+        clickKinds[clickCount] = kind;
+        clickPrior[clickCount] = prior;
         clickCount++;
     }
 
@@ -357,6 +386,13 @@ public final class BlockSync {
          * screen at the click; called only when that is certain.
          */
         void clicked(int x, int y, int z, int state);
+
+        /**
+         * The block at {@code x, y, z} that the client dug ({@code C07} START, or FINISH with {@code finish}) held
+         * {@code state} on its screen at the dig; called only when that is certain.
+         */
+        default void dug(int x, int y, int z, int state, boolean finish) {
+        }
     }
 
     /** Block changes the platform saw on the main thread (block events), which no packet may have shown yet. */
@@ -383,8 +419,15 @@ public final class BlockSync {
             for (int i = 0; i < n; i++) {
                 long key = clickKeys[i];
                 long[] b = blocks.get(key);
-                drainedState[i] = b == null ? CLICK_UNKNOWN : clickState(b, clickNanos[i]);
-                drainedSent[i] = b == null ? -1 : clickSent(b);
+                int kind = clickKinds[i];
+                drainedKinds[i] = kind;
+                if (kind == TARGET_CLICK) {
+                    drainedState[i] = b == null ? CLICK_UNKNOWN : clickState(b, clickNanos[i]);
+                    drainedSent[i] = b == null ? -1 : clickSent(b);
+                } else {
+                    drainedState[i] = b == null ? CLICK_UNKNOWN : digState(b, clickNanos[i], clickPrior[i]);
+                    drainedSent[i] = -1;
+                }
                 drainedKeys[i] = key;
             }
             clickCount = 0;
@@ -396,6 +439,14 @@ public final class BlockSync {
             int z = (int) (key << 38 >> 38);
             long known = drainedState[i];
             if (known == CLICK_UNKNOWN || ghost(x, y, z) || changes.changed(x, y, z)) {
+                continue;
+            }
+            if (drainedKinds[i] != TARGET_CLICK) {
+                // The world must still hold the block the dig found: the server changed nothing there since.
+                int now = world.state(x, y, z);
+                if (now >= 0 && now >>> 4 == (int) known >>> 4) {
+                    judge.dug(x, y, z, (int) known, drainedKinds[i] == TARGET_DIG_FINISH);
+                }
                 continue;
             }
             if (known >= 0) {
@@ -436,6 +487,25 @@ public final class BlockSync {
             return CLICK_UNKNOWN;
         }
         return CLICK_WORLD;
+    }
+
+    /**
+     * The state the client held at the dig at {@code nanos} on a block whose record {@code b} started with that dig:
+     * {@code prior} (the server's state as the dig arrived) if every change since is that dig and the server's echo of
+     * the same state, else {@link #CLICK_UNKNOWN}.
+     */
+    private static long digState(long[] b, long nanos, int prior) {
+        long flags = b[FLAGS];
+        if (prior < 0 || b[START] != nanos || b[FIRST_DIG] != nanos || (flags & DIG_ONLY) == 0
+                || (flags & (SENT_MIXED | SENT_MOVING | CLICKED)) != 0) {
+            return CLICK_UNKNOWN;
+        }
+        boolean air = (flags & SENT_AIR) != 0;
+        boolean solid = (flags & SENT_SOLID) != 0;
+        if (prior == 0 ? solid : air || solid && b[SENT_STATE] != prior) {
+            return CLICK_UNKNOWN;
+        }
+        return prior;
     }
 
     /** The one state sent for the block since its record started, -1 if none. */

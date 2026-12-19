@@ -32,7 +32,9 @@ class AutoPotChecksTest {
         ctx.addPlaceListener(checks);
         ctx.addDigListener(checks);
         ctx.addTickListener(checks);
+        ctx.addHealthListener(checks);
         ctx.serverJoinGame(0, 1);
+        ctx.serverHealth(0, 20.0F, 20);
         ctx.serverGameMode(0, 0);
         for (int i = 0; i < 3; i++) {
             tick();
@@ -156,5 +158,74 @@ class AutoPotChecksTest {
     void distanceWrapsYaw() {
         assertEquals(2F, AutoPotChecks.distance(179F, 0F, -179F, 0F), 1e-4);
         assertEquals(30F, AutoPotChecks.distance(0F, 30F, 10F, 0F), 1e-4);
+    }
+
+    private short txId;
+    private float health = 20.0F;
+
+    /** A hit: transaction, S06 lower, transaction; the client answers both before its next tick. */
+    private void hit() {
+        ctx.serverTransaction(t, 0, --txId, false);
+        health -= 1.0F;
+        ctx.serverHealth(t, health, 20);
+        ctx.serverTransaction(t, 0, (short) (txId - 1), false);
+        ctx.clientTransaction(t, 0, txId, true);
+        txId--;
+        ctx.clientTransaction(t, 0, txId, true);
+    }
+
+    private void heal(int itemId, int data) {
+        ctx.traceUsedItem(t, itemId, data);
+        ctx.traceItemUse(t, ConnectionEvents.USE_NONE);
+        ctx.clientBlockPlace(t, USE_ITEM_FACE);
+    }
+
+    @Test
+    void reflexHealsOverSessionsFailAutoPotC() {
+        checks.setLongTermHeals(30, 30);
+        for (int i = 0; i < 10; i++) {
+            hit();
+            heal(373, 16421);
+            tick();
+            for (int k = 0; k < 15; k++) {
+                tick();
+            }
+        }
+        assertEquals(10, checks.heals());
+        assertEquals(10, checks.reflexHeals());
+        assertEquals(1, raised.stream().filter(v -> v.check == CheckType.AUTOPOT_C).count());
+    }
+
+    @Test
+    void humanReactionPassesAutoPotC() {
+        checks.setLongTermHeals(30, 5);
+        for (int i = 0; i < 10; i++) {
+            hit();
+            for (int k = 0; k < 2 + (i % 2) * 3 + 1; k++) {
+                tick();
+            }
+            // Soup 4-6 ticks after the hit; a second soup right after counts no more.
+            heal(282, 0);
+            tick();
+            heal(282, 0);
+            tick();
+            for (int k = 0; k < 15; k++) {
+                tick();
+            }
+        }
+        assertEquals(10, checks.heals());
+        assertEquals(0, checks.reflexHeals());
+        assertEquals(0, raised.stream().filter(v -> v.check == CheckType.AUTOPOT_C).count());
+    }
+
+    @Test
+    void otherItemsAndOldTracesAreNotHeals() {
+        checks.setLongTermHeals(39, 39);
+        hit();
+        heal(373, 16388); // splash poison
+        ctx.clientBlockPlace(t, USE_ITEM_FACE); // no item record (older trace)
+        heal(332, 0); // snowball
+        tick();
+        assertEquals(0, checks.heals());
     }
 }

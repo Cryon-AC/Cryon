@@ -7,11 +7,15 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
+import com.rajozost.anticheat.core.self.GameModeTracker;
 
 import java.util.function.Supplier;
 
 /**
- * NukerA: digging ({@code C07} START or FINISH) at two or more different blocks in one client tick. See
+ * NukerA-C: digging that the 1.8.9 client's {@code PlayerControllerMP} never sends. See {@code docs/checks/nuker.md}.
+ *
+ * <p><b>NukerA</b>: digging ({@code C07} START or FINISH) at two or more different blocks in one client tick. See
  * {@code docs/checks/nuker.md}.
  *
  * <p>The 1.8.9 client digs one block at a time, and only the block its crosshair picked at the start of the tick
@@ -27,13 +31,44 @@ import java.util.function.Supplier;
  * So all START and FINISH packets of one tick name one block position. ABORT is not counted (it names the old block
  * next to a START). A Nuker that breaks every block around the player sends them for many. Exact: there is no
  * margin. Ticks in which the camera may have been on another entity hold several real ticks (no flying packets), so
- * they are not judged. O(1) per packet, no allocation unless it reports.
+ * they are not judged.
+ *
+ * <p><b>NukerB</b> ({@link #dugBlock}, main thread): a START or FINISH at a block that was air, a liquid or fire on the
+ * client's screen for certain (the platform's {@code BlockSync} decides that, as for ScaffoldF). {@code clickMouse} and
+ * {@code sendClickBlockToController} only dig a picked block whose material is not air, and the look ray
+ * ({@code rayTraceBlocks}, {@code stopOnLiquid} false) never picks air, a liquid or fire. Exact.
+ *
+ * <p><b>NukerC</b>: an ABORT or FINISH at another block than the client's current one. {@code clickBlock} sets
+ * {@code currentBlock} at every START that does not break at once, and both ABORT ({@code resetBlockRemoving}, or
+ * {@code clickBlock} before a new START) and FINISH ({@code onPlayerDamageBlock} once the damage reaches 1, only while
+ * {@code isHittingPosition}) name {@code currentBlock}. An instant START leaves it as it was. So each ABORT or FINISH
+ * must name the block of the last ABORT/FINISH (which revealed {@code currentBlock}) or of a START since; which STARTs
+ * broke at once is not needed. {@code onPlayerDestroyBlock} (an instant START or a FINISH) sets {@code currentBlock}'s
+ * y to -1 and keeps x and z, so an ABORT at y -1 (255 from a 1.7.10 client) with a known block's x and z is vanilla. Until the first ABORT/FINISH and after more than {@value #CANDIDATES} different STARTs
+ * the block is not known and nothing is judged. Positions come from the raw {@code C07} fields (traces from
+ * 2026-11-23 on). Exact, the 1.7.10 client the same. O(1) per packet, no allocation unless it reports.
  */
-public final class NukerChecks implements PlayerContext.DigListener, PlayerContext.TickListener {
+public final class NukerChecks implements PlayerContext.DigListener, PlayerContext.TickListener,
+        PlayerContext.PacketFieldListener {
+
+    /** NukerC: block positions kept that the client's {@code currentBlock} may be. */
+    static final int CANDIDATES = 8;
+    /** NukerB and NukerC: a failure weighs this much (exact: the second within the decay is confirmed). */
+    static final double EXACT_WEIGHT = 2.0D;
 
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
     private final SubCheck check = new SubCheck(CheckType.NUKER_A);
+    /** NukerB: main thread only. */
+    private final SubCheck air = new SubCheck(CheckType.NUKER_B);
+    private final SubCheck wrong = new SubCheck(CheckType.NUKER_C);
+
+    // NukerC: positions the client's currentBlock may be (packed), valid once an ABORT/FINISH revealed it.
+    private final long[] candidates = new long[CANDIDATES];
+    private int candidateCount;
+    private boolean currentKnown;
+    private long wrongJudged;
+    private volatile long airJudged;
 
     private int pendingAction = -1;
     /** Distinct START/FINISH positions this tick (the first one kept to compare against), capped. */
@@ -102,10 +137,137 @@ public final class NukerChecks implements PlayerContext.DigListener, PlayerConte
         }
     }
 
+    // ---- NukerC (network thread) ----------------------------------------------------------------------------------
+
+    @Override
+    public void onRawFields(PlayerContext player, int kind, int a, int b, int c, int d, int e, long nanos) {
+        if (kind != ConnectionEvents.RAW_DIG) {
+            return;
+        }
+        long pos = pack(b, c, d);
+        if (a == ConnectionEvents.DIG_START) {
+            if (!currentKnown || contains(pos)) {
+                return;
+            }
+            if (candidateCount == CANDIDATES) {
+                // Too many blocks that may have become currentBlock: unknown until the next ABORT/FINISH.
+                currentKnown = false;
+                return;
+            }
+            candidates[candidateCount++] = pos;
+            return;
+        }
+        if (a != ConnectionEvents.DIG_ABORT && a != ConnectionEvents.DIG_FINISH) {
+            return;
+        }
+        boolean judge = currentKnown;
+        boolean match = judge && contains(pos);
+        // The ABORT/FINISH names currentBlock (legit), so it is known from here on.
+        candidates[0] = pos;
+        candidateCount = 1;
+        currentKnown = true;
+        if (!judge) {
+            return;
+        }
+        CheckSettings s = config.get().get(CheckType.NUKER_C);
+        if (!s.enabled) {
+            return;
+        }
+        wrongJudged++;
+        if (match) {
+            wrong.pass(s);
+            return;
+        }
+        wrong.failWeighted(player, s, sink, EXACT_WEIGHT, 0.0D, String.format("%s at %d %d %d, a block it had not "
+                + "started (vanilla: the block of the last unfinished START)", a == ConnectionEvents.DIG_FINISH
+                ? "FINISH" : "ABORT", b, c, d));
+    }
+
+    @Override
+    public void onRemovedTarget(PlayerContext player, int entityId, boolean attack, long nanos) {
+    }
+
+    private boolean contains(long pos) {
+        // onPlayerDestroyBlock sets currentBlock's y to -1 (1.7.10: currentBlockY = -1, 255 as the packet's byte),
+        // keeping its x and z: an ABORT after a break may name that.
+        long y = pos >>> 26 & 0xFFFL;
+        boolean destroyedY = y == 0xFFFL || y == 255L;
+        for (int i = 0; i < candidateCount; i++) {
+            if (candidates[i] == pos || destroyedY && (candidates[i] & XZ_MASK) == (pos & XZ_MASK)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static final long XZ_MASK = 0x3FFFFFFL << 38 | 0x3FFFFFFL;
+
+    private static long pack(int x, int y, int z) {
+        return ((long) x & 0x3FFFFFFL) << 38 | ((long) y & 0xFFFL) << 26 | ((long) z & 0x3FFFFFFL);
+    }
+
+    // ---- NukerB (main thread) -------------------------------------------------------------------------------------
+
+    /**
+     * NukerB, main thread: the client dug ({@code C07} START, or FINISH with {@code finish}) the block at {@code x, y,
+     * z}, which held {@code state} ({@code id << 4 | data}) on its screen at the dig for certain. Only called from one
+     * thread.
+     */
+    public void dugBlock(PlayerContext player, int x, int y, int z, int state, boolean finish) {
+        CheckSettings s = config.get().get(CheckType.NUKER_B);
+        if (!s.enabled || player.gameMode().possibly(GameModeTracker.SPECTATOR)) {
+            return;
+        }
+        airJudged++;
+        int id = state >>> 4;
+        if (!ScaffoldChecks.unpickable(id)) {
+            air.pass(s);
+            return;
+        }
+        air.failWeighted(player, s, sink, EXACT_WEIGHT, 0.0D, String.format("%s on %s at %d %d %d (the look ray "
+                + "cannot stop there)", finish ? "FINISH" : "START", id == 0 ? "air" : id == 51 ? "fire"
+                : id <= 9 ? "water" : "lava", x, y, z));
+    }
+
     // ---- results ---------------------------------------------------------------------------------------------------
 
     public static boolean judges(CheckType type) {
-        return type == CheckType.NUKER_A;
+        return type == CheckType.NUKER_A || type == CheckType.NUKER_B || type == CheckType.NUKER_C;
+    }
+
+    private SubCheck sub(CheckType type) {
+        switch (type) {
+            case NUKER_A:
+                return check;
+            case NUKER_B:
+                return air;
+            case NUKER_C:
+                return wrong;
+            default:
+                throw new IllegalArgumentException(type.id() + " is not a Nuker check");
+        }
+    }
+
+    /** NukerB: digs whose block was certain on the client. */
+    public long airJudged() {
+        return airJudged;
+    }
+
+    /** NukerC: ABORT/FINISH packets judged against a known current block. */
+    public long wrongJudged() {
+        return wrongJudged;
+    }
+
+    public long failures(CheckType type) {
+        return sub(type).failures();
+    }
+
+    public int violations(CheckType type) {
+        return sub(type).violations();
+    }
+
+    public double buffer(CheckType type) {
+        return sub(type).buffer();
     }
 
     /** Ticks with a dig that were judged. */
