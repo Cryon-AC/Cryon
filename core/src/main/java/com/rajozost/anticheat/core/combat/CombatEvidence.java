@@ -12,7 +12,7 @@ public final class CombatEvidence {
     public enum Signal {
         /** AimI: standard deviation (degrees) of the aim error over the last 20 hits on a moving target. Low = aura. */
         AIM_SPREAD,
-        /** AimF: slow approaches of the last 30 that crossed through the target. Low = aim assist. */
+        /** AimF: slow approaches of the last 150 that crossed through the target. Low = aim assist. */
         AIM_OVERSHOOT,
         /** AutoClickerD: share of the last 100 click intervals that are exactly 1 tick. High = clicker. */
         CLICK_EVEN,

@@ -21,11 +21,11 @@ import java.util.function.Consumer;
  * air now and then; a triggerbot (or an aura) only clicks when the crosshair is on a player.
  *
  * <p>A miss is exact: the client sends an attack ({@code C02}) with its swing only when its own mouse-over is a player,
- * so a swing without an attack is a click on nothing. The crosshair state is the server's estimate: at the end of each
- * tick, the tick's look ray (vanilla trig) from the eye against every candidate box of every tracked player (grown by
- * the collision border and the branch radius); a click in a tick is judged with the state of the tick before (the
- * frame's mouse-over is computed before the tick's clicks). "Next to" is the eye within 3 blocks of a box; "on" is the
- * ray entering a box within 3 blocks.
+ * so a swing without an attack is a click on nothing. The crosshair state is the client's mouse-over at the start of a
+ * tick, where that tick's clicks look: from the eye at the end of the tick before, against every candidate box of
+ * every tracked player then (grown by the collision border and the branch radius), with the tick's own pitch and
+ * either yaw (vanilla aims with the previous tick's yaw, a mouse delay fix with the tick's own). "Next to" is the eye
+ * within 3 blocks of a box; "on" is either ray entering a box within 3 blocks, so off is off for both clients.
  *
  * <p>A time off the crosshair counts as an exit only while the player was clicking: a click came while it was off
  * (a hit there is the aura's own evidence; a miss ends the streak anyway), or the last click came at most {@link #GAP}
@@ -66,6 +66,8 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
      * (or started again only after looking back) paused; a triggerbot's clicking stops and starts with the crosshair.
      */
     static final int GAP = 3;
+    /** Candidate boxes kept from one tick's scan for the next tick's rays; more than this counts as on target. */
+    static final int MAX_BOXES = 32;
 
     private final SubCheck check = new SubCheck(CheckType.KILLAURA_I);
 
@@ -103,12 +105,16 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
     private long nextFail;
     private long judged;
 
-    // Scratch for accept().
+    // The scan at the end of the previous tick: eye, look and every candidate box (grown), for the next tick's rays.
     private final Vec3 look = new Vec3();
     private final Aabb box = new Aabb();
+    private final double[] boxes = new double[MAX_BOXES * 6];
+    private int boxCount;
+    private boolean boxOverflow;
     private double eyeX;
     private double eyeY;
     private double eyeZ;
+    private float scanYaw;
     private long scanAcked;
     private double nearest;
     private double ray;
@@ -117,31 +123,44 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
         tick++;
         boolean usable = player.self().hasLook() && player.self().hasPosition() && !unknown
                 && !player.selfPossiblyRiding();
-        if (usable && prevKnown && prevNear) {
-            int c = player.clicksThisTick();
-            if (c > 0) {
-                settle();
-            }
-            int hits = Math.min(c, player.attacksThisTick());
-            for (int k = 0; k < c; k++) {
-                click(player, cfg, sink, k >= hits, !prevOn);
-            }
-        } else {
-            span = NONE;
-        }
         if (!usable || forced) {
             prevKnown = false;
+            prevOn = false;
             span = NONE;
             return;
         }
+        if (prevKnown) {
+            // The previous tick's state, decided now: the mouse-over at the start of this tick (its clicks) looks
+            // from the eye at the end of the previous tick at the boxes then, with this tick's pitch and either yaw.
+            boolean on = prevNear && (crosshairOn(scanYaw, player.self().pitch())
+                    || crosshairOn(player.self().yaw(), player.self().pitch()));
+            track(tick - 1, prevNear, on);
+            if (prevNear) {
+                int c = player.clicksThisTick();
+                if (c > 0) {
+                    settle();
+                }
+                int hits = Math.min(c, player.attacksThisTick());
+                for (int k = 0; k < c; k++) {
+                    click(player, cfg, sink, k >= hits, !on);
+                }
+            }
+        }
         scan(player);
-        boolean near = nearest <= NEAR;
-        boolean on = ray <= NEAR;
+        prevKnown = true;
+        prevNear = nearest <= NEAR;
+    }
+
+    /**
+     * Follows the span off the crosshair with the state of tick {@code t}: a player next to the eye but under no
+     * interpretation of the crosshair opens or extends it.
+     */
+    private void track(long t, boolean near, boolean on) {
         if (near && !on) {
-            if (prevKnown && prevOn) {
+            if (prevOn) {
                 // Left the crosshair: evidence only while the player was clicking.
                 span = OFF;
-                spanClicking = tick - lastClick <= GAP;
+                spanClicking = t - lastClick <= GAP;
                 spanOff = 0;
             }
             if (span == OFF) {
@@ -153,13 +172,27 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
             }
         } else if (on && span == OFF) {
             span = BACK;
-            spanBack = tick;
+            spanBack = t;
         } else if (span != BACK || !on) {
             span = NONE;
         }
-        prevKnown = true;
-        prevNear = near;
         prevOn = on;
+    }
+
+    /** True if the look ray from the scanned eye enters a scanned box within {@link #NEAR}; overflow counts as on. */
+    private boolean crosshairOn(float yaw, float pitch) {
+        if (boxOverflow) {
+            return true;
+        }
+        LookVector.vanilla(yaw, pitch, look);
+        for (int i = 0; i < boxCount; i++) {
+            int o = i * 6;
+            box.set(boxes[o], boxes[o + 1], boxes[o + 2], boxes[o + 3], boxes[o + 4], boxes[o + 5]);
+            if (Intersections.rayEntryDistance(eyeX, eyeY, eyeZ, look.x, look.y, look.z, box) <= NEAR) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -238,9 +271,12 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
         eyeY = player.self().y() + (player.self().sneaking() ? 1.54D : 1.62D);
         eyeZ = player.self().z();
         LookVector.vanilla(player.self().yaw(), player.self().pitch(), look);
+        scanYaw = player.self().yaw();
         scanAcked = player.latency().ackedSequence();
         nearest = Double.POSITIVE_INFINITY;
         ray = Double.POSITIVE_INFINITY;
+        boxCount = 0;
+        boxOverflow = false;
         player.entities().forEach(this);
     }
 
@@ -260,6 +296,17 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
             box.expand(Aabb.COLLISION_BORDER + target.branchRadius(b));
             nearest = Math.min(nearest, Intersections.pointDistance(eyeX, eyeY, eyeZ, box));
             ray = Math.min(ray, Intersections.rayEntryDistance(eyeX, eyeY, eyeZ, look.x, look.y, look.z, box));
+            if (boxCount == MAX_BOXES) {
+                boxOverflow = true;
+                continue;
+            }
+            int o = boxCount++ * 6;
+            boxes[o] = box.minX;
+            boxes[o + 1] = box.minY;
+            boxes[o + 2] = box.minZ;
+            boxes[o + 3] = box.maxX;
+            boxes[o + 4] = box.maxY;
+            boxes[o + 5] = box.maxZ;
         }
     }
 

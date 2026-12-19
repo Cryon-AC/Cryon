@@ -80,6 +80,19 @@ class TriggerTest {
     }
 
     @Test
+    void mouseDelayFixFlickBackPasses() {
+        // 2026-12-19, alfa at 15 CPS (Lunar): the crosshair slips off for one tick and is back in the next, whose click
+        // hits with the live yaw (mouse delay fix). The end of the slipped tick is off, but the next tick's mouse-over
+        // is not, so that hit is no evidence.
+        for (int i = 0; i < 600; i++) {
+            int p = i % 6;
+            float yaw = p == 4 ? OFF : ON;
+            tick(yaw, p != 4, true);
+        }
+        assertEquals(0, checks.failures(CheckType.KILLAURA_I), raised.toString());
+    }
+
+    @Test
     void stillTargetAllHitsPasses() {
         // On target the whole time: 50 hits in a row are a human on a still target, not a triggerbot.
         for (int i = 0; i < 200; i++) {

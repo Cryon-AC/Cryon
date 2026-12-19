@@ -293,9 +293,12 @@ while the target slips out of the crosshair and swings into the air now and then
 
 - **Miss** is exact: the client sends `C02` with its `C0A` only when its own mouse-over is a player, so a click (as
   counted for AutoClicker) without an attack is a click on nothing.
-- **Crosshair state** is the server's estimate at each tick end: the look ray (vanilla trig, sneak eye height) against
-  every candidate box of every tracked player (grown by the collision border and the branch radius). "Next to" = eye
-  within 3.0 of a box, "on" = ray enters a box within 3.0. A click is judged with the previous tick's state.
+- **Crosshair state** is the client's mouse-over at the start of each tick (where that tick's clicks look): from the
+  eye at the end of the previous tick, against every candidate box of every tracked player then (grown by the
+  collision border and the branch radius), with the tick's own pitch and **either yaw** (T6: vanilla aims with the
+  previous tick's yaw, a mouse delay fix with the tick's own). "Next to" = eye within 3.0 of a box, "on" = either ray
+  enters a box within 3.0. Off means off under both, so a crosshair that slips out for one tick and is back in the
+  next is never off (until 2026-12-19: the previous tick's yaw and pitch only).
 - Over the last 50 clicks next to a player (within 20 s): **0 misses** while the crosshair left every player at least
   `margin` (3) times and was off for 5+ ticks fails, at most every 10 clicks. Weight 1, threshold 2.5. Alerts only.
 - Not judged: spectator, camera on another entity, riding, ticks with a server-set rotation.
@@ -313,6 +316,18 @@ Every other human window of 50 clicks has a miss (miss share 15-55 %). Fails: Va
 low angle, the alfa aura batch and snap aura, KillAura AimAssist lag75, Hitbox Vape lag75, Vape AimAssist adaptive
 (pending trace, nothing else catches it), Vape KeepSprint 0.7 traces and Drip backtrack newkb (clicker set to only
 click on target). 0 legit failures.
+
+**Both yaw interpretations (2026-12-19).** Live false positive: alfa (legit, Lunar, 14 ms) at 15-16 CPS, "50 clicks
+next to a player in 3.2 s all hit, while the crosshair left it 3 times (6 ticks off)". With a mouse delay fix the click
+in the tick after a slip aims with that tick's yaw, which is back on the player; the old estimate judged it with the
+previous tick's yaw, so every one-tick slip at high CPS became an exit with an off-target hit. Measured (corpus +
+archive + project traces, margin lowered to 1 to see every all-hit window): alfa's Drip backtrack newkb trace (3 exits,
+11 ticks off) and Vape KeepSprint 0.7 reset-off (3 exits, 20 ticks off) no longer reach a failure; Vape KillAura 360
+(10 -> 8), 2 targets (5 -> 3), low angle 16/180 ms (2, 4), wall (5), KillAura AimAssist lag75 (8 -> 5), Hitbox Vape
+lag75 (3) still fail. Lost: the snap aura (7 -> 0; a snap onto the target in the tick of the hit is what a Lunar
+hand's flick looks like; AimI, KillAuraF, AimE catch it), Vape AimAssist angle 25 and adaptive (1 -> 0, never
+confirmed; the assist pulls the live yaw back on before the click). Red team `aim-smoothing-mouse`: hole unchanged
+(0.826, caught at 0.841 by KillAuraI). Legit: 0 failures before and after.
 
 **Misses on target (2026-12-06, review B7).** A triggerbot can inject misses (swings without an attack) so that no
 window of 50 is miss-free. Its misses still come only while the crosshair is on a player; a human's come when the

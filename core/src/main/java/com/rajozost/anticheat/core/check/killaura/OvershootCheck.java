@@ -11,20 +11,21 @@ import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 
 /**
  * AimF: the crosshair settles on players and never crosses through them (AimAssist). A hand that moves the crosshair
- * towards a player's centre now and then carries on through it and leaves the hitbox through the far edge; an aim
- * assist pulls towards the centre while the crosshair is near, so it slides in and stays.
+ * towards a player's centre now and then carries on past it; an aim assist pulls towards the centre while the
+ * crosshair is near, so it slides in and stays on its own side.
  *
  * <p>An approach: in combat (an attack within {@value #COMBAT_TICKS} ticks) the attacked player is 1-6 blocks away and
  * the yaw is at least {@value #FAR} degrees off its centre (at close range that is still inside the hitbox). It ends
  * within {@value #APPROACH_TICKS} ticks when the yaw is within the hitbox ({@code atan(0.4 / distance)} of the centre)
  * or has crossed the centre. Only slow ends are judged: the yaw turned by less than {@value #SLOW_ENTRY} hitbox
  * half-widths in that tick (a fast flick crosses for anyone, so it tells nothing). The approach crosses through if, in
- * that tick or the {@value #WATCH_TICKS} after it, the yaw lies more than one hitbox half-width past the centre on the
- * other side. A server rotation, another target or an unusable tick drops the approach.
+ * that tick or the {@value #WATCH_TICKS} after it, the yaw lies more than {@value #PAST} hitbox half-widths past the
+ * centre on the other side. A server rotation, another target or an unusable tick drops the approach.
  *
  * <p>Of the last {@value #WINDOW} judged approaches, at most {@value #LIMIT} that cross through fail (then the window
- * starts over); otherwise each new one passes. Measured 2026-11-30: legit traces at least 2 in every 30, Vape
- * AimAssist 0-1 (see {@code docs/checks/aim.md}).
+ * starts over); otherwise each new one passes. Measured 2026-12-19 on 83 traces without aim cheats: a good tracker
+ * (alfa) crosses through in 14.5 % of slow approaches, Vape AimAssist in 2.7-2.8 %. Windows of 30 could not tell them
+ * apart (see {@code docs/checks/aim.md}).
  */
 final class OvershootCheck {
 
@@ -34,9 +35,11 @@ final class OvershootCheck {
     static final int WATCH_TICKS = 7;
     static final double SLOW_ENTRY = 0.5D;
     static final double HALF_WIDTH = 0.4D;
-    static final int WINDOW = 30;
-    /** Legit traces: at least 2 overshoots in every 30 slow acquisitions. */
-    static final int LIMIT = 1;
+    /** How far past the centre, in hitbox half-widths, the yaw must go to cross through. */
+    static final double PAST = 0.5D;
+    static final int WINDOW = 150;
+    /** Legit traces: at least 14.5 % of slow approaches cross through (22 of 150); Vape AimAssist 2.8 % (4 of 150). */
+    static final int LIMIT = 4;
     static final double MIN_DISTANCE = 1.0D;
     static final double MAX_DISTANCE = 6.0D;
 
@@ -106,7 +109,7 @@ final class OvershootCheck {
                 drop();
                 return;
             }
-            if (error * watchSide < -watchHalfWidth) {
+            if (error * watchSide < -PAST * watchHalfWidth) {
                 overshot = true;
             }
             if (--watch == 0) {
@@ -124,7 +127,7 @@ final class OvershootCheck {
                 watchSide = farSide;
                 watchTarget = target;
                 watchHalfWidth = halfWidth;
-                overshot = error * farSide < -halfWidth;
+                overshot = error * farSide < -PAST * halfWidth;
             }
             return;
         }

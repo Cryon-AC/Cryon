@@ -16,7 +16,7 @@ allocation), and CombatScoreA turns it into a level, 0 at a typical player, 1 at
 | Signal | From | Level 0 | Level 1 | Group |
 |---|---|---|---|---|
 | Aim error spread over 20 hits on a moving target | AimI | 3.0° | 1.0° (AimI's limit) | aim |
-| Slow approaches of 30 that crossed through the target | AimF | 6 | 1 (AimF's limit) | aim |
+| Slow approaches of 150 that crossed through the target | AimF | 22 (the lowest legit rate, 14.5 %) | 4 (AimF's limit) | aim |
 | Click intervals of 100 that are exactly 1 tick | AutoClickerD | 55 % | 83 % (AutoClickerD's margin) | clicks |
 | Attacks per click over the last 100 clicks in fights | CombatScoreA itself | 70 % | 100 % | accuracy |
 | log10 chance of the hits in the knockback tick | VelocityG | -2 | -6 (VelocityG's margin) | kb timing |

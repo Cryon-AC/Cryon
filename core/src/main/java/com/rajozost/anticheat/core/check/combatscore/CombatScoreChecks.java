@@ -82,7 +82,7 @@ public final class CombatScoreChecks implements AttackListener, PlayerContext.Ti
 
     static {
         set(Signal.AIM_SPREAD, 3.0D, 1.0D);
-        set(Signal.AIM_OVERSHOOT, 6.0D, 1.0D);
+        set(Signal.AIM_OVERSHOOT, 22.0D, 4.0D);
         set(Signal.CLICK_EVEN, 0.55D, 0.83D);
         set(Signal.KB_HIT_TIMING, -2.0D, -6.0D);
         set(Signal.ACCURACY, 0.70D, 1.0D);
@@ -367,7 +367,7 @@ public final class CombatScoreChecks implements AttackListener, PlayerContext.Ti
             case KB_HIT_TIMING:
                 return String.format("1e%.1f", v);
             case AIM_OVERSHOOT:
-                return String.format("%.0f/30", v);
+                return String.format("%.0f/150", v);
             default:
                 return String.format("%.0f%%", v * 100.0D);
         }
