@@ -53,7 +53,8 @@ import com.rajozost.anticheat.core.check.wall.BlockSync;
  *
  * <p>After every burst of entity packets it schedules one transaction on the connection's event loop, so updates are
  * bracketed tightly: the client can then only disagree with us about an update when a frame boundary falls between
- * the update and that transaction.
+ * the update and that transaction. The player's own velocity also gets one right before it, in the same flush: the
+ * tick-start transaction can be milliseconds older on a busy server (KnockbackDelayB).
  *
  * <p>Chunks and block changes are recorded in the session's {@link BlockSync} for WallA, stamped with the
  * transaction sequence at the time they were written. So are camera packets onto another entity, in the session's
@@ -192,8 +193,11 @@ final class OutboundBridge implements PacketListener {
             }
             if (velocity.getEntityId() == session.context().selfEntityId()) {
                 // Only the player's own velocity matters (others' motion does not move them, client reference P7).
+                // Bracketed by transactions on both sides: v goes into this flush ahead of it (its send is recorded
+                // first), v+1 follows after the send.
+                session.writeTransactionBeforeSend();
                 Vector3d v = velocity.getVelocity();
-                sink.serverEntityVelocity(now, velocity.getEntityId(), velocityShort(v.getX()),
+                sink.serverEntityVelocity(System.nanoTime(), velocity.getEntityId(), velocityShort(v.getX()),
                         velocityShort(v.getY()), velocityShort(v.getZ()));
                 schedulePostTransaction(event, session);
             }

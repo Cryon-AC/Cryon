@@ -739,9 +739,23 @@ public final class Session {
             // handleConfirmTransaction dereferences thePlayer.
             return;
         }
+        user.sendPacket(nextTransaction());
+    }
+
+    /**
+     * Network thread, while the player's own {@code S12} is being written: writes one own transaction ahead of it,
+     * without a flush, so the velocity's flush carries both. Transaction v then sits right before the velocity instead
+     * of at the start of the tick (milliseconds earlier on a busy server, where a frame boundary can fall between).
+     */
+    void writeTransactionBeforeSend() {
+        if (inWorld) {
+            user.writePacket(nextTransaction());
+        }
+    }
+
+    private WrapperPlayServerWindowConfirmation nextTransaction() {
         int n = transactionCounter.getAndIncrement() & 0x7FFFFFFF;
-        short id = (short) -(1 + n % 32767);
-        user.sendPacket(new WrapperPlayServerWindowConfirmation(0, id, false));
+        return new WrapperPlayServerWindowConfirmation(0, (short) -(1 + n % 32767), false);
     }
 
     /**

@@ -27,7 +27,7 @@ Velocities under 0.1 blocks/tick on an axis are not judged on that axis.
 ## Timing
 
 A velocity written after transaction s is applied once s is answered at the earliest, and certainly once a later
-transaction is answered (the plugin sends one right after every `S12` for the player). Every tick in that window is
+transaction is answered (the plugin writes one right before and one right after every `S12` for the player). Every tick in that window is
 tried and the closest one counts. It is settled at the first tick at which it was certainly applied. If a later
 velocity may have replaced it before any tick ran (combos), it is dropped unless it matched on every judged axis.
 
@@ -149,7 +149,7 @@ tick right after; a module reads the packet and presses jump for that tick. A hu
 opponent's hit, and anticipation misses on both sides: some jumps come 1-3 ticks early (the knockback then lands in
 the air), others too late (no jump at all).
 
-- **Placing the knockback**: the plugin writes a transaction right after every `S12`, so a knockback is placed in a
+- **Placing the knockback**: the plugin writes a transaction right before and right after every `S12`, so a knockback is placed in a
   tick only when the transaction before it was not answered before that tick and the one after it was answered by the
   end of it. Knockbacks whose window spans more than one tick, ticks that are not usable (teleport, riding, creative,
   death) and knockbacks whose vertical motion equals a jump's (0.42 + 0.1 per jump boost level) are left out.

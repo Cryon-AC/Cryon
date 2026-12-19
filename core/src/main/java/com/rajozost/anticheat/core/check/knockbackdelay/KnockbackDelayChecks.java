@@ -14,9 +14,10 @@ import java.util.function.Supplier;
  * {@code docs/checks/knockback-delay.md}.
  *
  * <h2>Model</h2>
- * The platform writes a transaction right after every {@code S12} for the player itself, so the velocity sits between
- * transaction v (written before it) and v+1. A client handles both in the same frame or in neighbouring ones: the
- * second answer comes at most a frame and some network jitter later than the first, relative to when each was sent.
+ * The platform writes a transaction right before (same flush) and right after every {@code S12} for the player
+ * itself, so the velocity sits between transaction v and v+1 with nothing else between them. A client handles both in
+ * the same frame or in neighbouring ones: the second answer comes at most a frame and some network jitter later than
+ * the first, relative to when each was sent.
  * Knockback Delay (Slinky: Max delay 50-1000 ms, only in the air near a target) holds every inbound packet from the
  * {@code S12} on, so the client keeps the old motion; holding only the {@code S12} would let v+1 through and fail
  * VelocityA/B. So v is answered on time and v+1 only when the hold ends: the <em>onset</em>

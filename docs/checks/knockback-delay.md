@@ -11,8 +11,9 @@ A client that holds only the `S12` lets the transactions around it through and f
 certainly applied once the next transaction was answered, and the move does not show it). To pass those it has to hold
 **every** inbound packet from the `S12` on, transactions too. That is what KnockbackDelayA measures.
 
-The platform writes a transaction right after every `S12` for the player itself (`OutboundBridge`), so the velocity
-sits between transaction v (written before it) and v+1:
+The platform writes a transaction right before and right after every `S12` for the player itself (`OutboundBridge`):
+v goes out in the same flush as the velocity, ahead of it, and v+1 right after, so nothing but the velocity sits
+between them:
 
 | | v answered | v+1 answered | onset = rtt(v+1) - rtt(v) |
 |---|---|---|---|
@@ -108,6 +109,20 @@ Vape v4 Knockback Delay (Bravo1, 2026-10-25, Chance 100, Air/Ground delay as a r
 
 (failures / confirmed.) Vape draws a delay from the range per knockback, so 0-50 still holds most knockbacks long
 enough for both checks.
+
+## Transaction right before the velocity (2026-12-19)
+
+Until 2026-12-19 v was the tick-start transaction (the pinger), while the own `S12` is written later in the tick
+(attack handling or the tracker). On a busy server they were milliseconds apart, so a legit 60 FPS client answered v
+and v+1 in different frames. Now v goes out in the velocity's own flush. Live test (real Paper 1.8.8 + PacketEvents,
+21 bots, 60 s, bot LegitTarget hit by LegitFighter, local, 60 FPS):
+
+| Run | Knockbacks | Slowed (onset > 8 ms) | KnockbackDelayB flags |
+|-----|-----------:|----------------------:|----------------------:|
+| before (tick-start v) | 35 | 7 | 1 |
+| after, run 1 | 24 | 0 | 0 |
+| after, run 2 | 26 | 0 | 0 |
+| after, run 3 | 30 | 0 | 0 |
 
 ## Known false-positive risks
 
