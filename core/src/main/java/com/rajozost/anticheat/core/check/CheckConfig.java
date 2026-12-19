@@ -364,8 +364,9 @@ public final class CheckConfig {
     public static final CheckSettings AUTORESPAWN_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 0.0D);
     /** ScaffoldD: +1 per snapped click, decay per click with a calm look; margin = degrees added to the snap. */
     public static final CheckSettings SCAFFOLD_D_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 0.0D);
-    /** ScaffoldE: +1 per click on the same cell, decay per click that moved its aim to a new cell; margin = blocks. */
-    public static final CheckSettings SCAFFOLD_E_SETTINGS = new CheckSettings(true, true, 4.5D, 1.0D, 0.0D);
+    /** ScaffoldE: +1 per click on the same cell from the second repeat in a row, decay per click that moved its aim to a
+     *  new cell; confirmed at the fifth repeat as before; margin = blocks. */
+    public static final CheckSettings SCAFFOLD_E_SETTINGS = new CheckSettings(true, true, 3.5D, 1.0D, 0.0D);
     /** ScaffoldF: exact, a failure weighs 2, decay per click on a block that was there; the second is confirmed. */
     public static final CheckSettings SCAFFOLD_F_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 0.0D);
     /** ScaffoldG: a repeated turn weighs 1, a different one removes 0.5; margin = degrees added to the 2 degree turn. */

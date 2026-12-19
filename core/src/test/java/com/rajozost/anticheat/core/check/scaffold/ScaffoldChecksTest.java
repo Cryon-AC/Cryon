@@ -259,7 +259,7 @@ class ScaffoldChecksTest {
             aimAndClick(bx, bx + 8.5 / 16.0, 8.5 / 16.0);
             px -= 0.7 + 0.05 * (i % 3);
         }
-        assertEquals(7, checks.failures(CheckType.SCAFFOLD_E));
+        assertEquals(6, checks.failures(CheckType.SCAFFOLD_E));
         assertTrue(checks.violations(CheckType.SCAFFOLD_E) > 0);
         assertEquals(0, checks.failures(CheckType.SCAFFOLD_B));
     }
@@ -270,6 +270,21 @@ class ScaffoldChecksTest {
         for (int i = 0; i < 8; i++) {
             int bx = -1 - i;
             aimAndClick(bx, bx + (2 + 3 * (i % 4)) / 16.0, (4 + 2 * (i % 5)) / 16.0);
+            px -= 0.7 + 0.05 * (i % 3);
+        }
+        assertTrue(checks.anchorsJudged() >= 2, "judged " + checks.anchorsJudged());
+        assertEquals(0, checks.failures(CheckType.SCAFFOLD_E));
+    }
+
+    @Test
+    void oneRepeatedCellIsChance() {
+        px = 0.3;
+        for (int i = 0; i < 8; i++) {
+            // A hand aiming around the centre lands on the previous click's cell once (clicks 3 and 4).
+            int bx = -1 - i;
+            int c = i == 3 ? 2 + 3 * (2 % 4) : 2 + 3 * (i % 4);
+            int d = i == 3 ? 4 + 2 * (2 % 5) : 4 + 2 * (i % 5);
+            aimAndClick(bx, bx + (c + 0.5) / 16.0, (d + 0.5) / 16.0);
             px -= 0.7 + 0.05 * (i % 3);
         }
         assertTrue(checks.anchorsJudged() >= 2, "judged " + checks.anchorsJudged());

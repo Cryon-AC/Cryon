@@ -42,8 +42,8 @@ import java.util.function.Supplier;
  *       same yaw and pitch change of {@value #TURN_MIN} degrees or more, to a ten-thousandth of a degree (rotations
  *       computed to the block; supplements D and E, which see a turn and return or the same cell).</li>
  *   <li><b>ScaffoldE</b>: a click lands on the same 1/16 cell of the same face as the previous click although the
- *       previous look, cast from the new eye, misses that cell by {@value #ANCHOR_SHIFT} or more (aim computed to a
- *       fixed point of the block: centre, corner, edge).</li>
+ *       previous look, cast from the new eye, misses that cell by {@value #ANCHOR_SHIFT} or more, for the second
+ *       time in a row (aim computed to a fixed point of the block: centre, corner, edge; one repeat is chance).</li>
  * </ul>
  * Slack: 0.03 when the last flying packet omitted the position, plus 0.01 for float rounding and non-vanilla trig.
  * Judged in the flying packet that ends the click's tick (its rotation is needed); nothing is judged while the
@@ -90,6 +90,8 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
     public static final double ANCHOR_SHIFT = 3.0D / 16.0D;
     /** ScaffoldE: clicks further apart than this (ticks) start a new chain. */
     static final int ANCHOR_GAP = 20;
+    /** ScaffoldE: judged repeats in a row before a repeat is evidence (the third click on the same cell). */
+    static final int ANCHOR_RUN = 2;
 
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
@@ -134,6 +136,8 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
     private float hitYaw;
     private float hitPitch;
     private boolean anchorValid;
+    /** Judged clicks in a row (aim moved) that landed on the previous click's cell. */
+    private int anchorRun;
     private long anchorTick;
     private int anchorFace;
     private int anchorCx;
@@ -240,6 +244,7 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
                 judgeAnchor(player, i, now, c.get(CheckType.SCAFFOLD_E));
             } else {
                 anchorValid = false;
+                anchorRun = 0;
             }
         }
     }
@@ -384,20 +389,28 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
         anchorYaw = hitYaw;
         anchorPitch = hitPitch;
         if (!chained) {
+            anchorRun = 0;
             return;
         }
         double shift = cellMiss(i, lastYaw, lastPitch) - slack[i] - s.margin;
         if (shift < ANCHOR_SHIFT) {
+            if (!same) {
+                anchorRun = 0;
+            }
             return; // the old look still lands in or next to this cell: no aim was needed
         }
         anchorsJudged++;
         if (!same || !s.enabled) {
+            anchorRun = 0;
             pass(E, s);
             return;
         }
-        fail(player, E, s, shift, 1.0D, String.format("hit cell %d,%d,%d of %s face again at %d,%d,%d; the last look "
-                + "lands %.2f away from here", cursorX[i], cursorY[i], cursorZ[i], faceName(faces[i]), blockX[i],
-                blockY[i], blockZ[i], shift + slack[i] + s.margin));
+        if (++anchorRun < ANCHOR_RUN) {
+            return; // one repeat of a cell after moving the aim is chance (about 1 in 64 for aim around the centre)
+        }
+        fail(player, E, s, shift, 1.0D, String.format("hit cell %d,%d,%d of %s face again at %d,%d,%d (%d clicks in a "
+                + "row); the last look lands %.2f away from here", cursorX[i], cursorY[i], cursorZ[i],
+                faceName(faces[i]), blockX[i], blockY[i], blockZ[i], anchorRun + 1, shift + slack[i] + s.margin));
     }
 
     /**

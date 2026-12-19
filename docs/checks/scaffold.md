@@ -10,7 +10,7 @@ FastPlace). New checks: alert and `violations.log` only, `ban-vl: 0`, nothing ca
 | ScaffoldB | no ray along the tick's look passes through the hit point | Scaffold without rotations, rotations a tick late, "silent" place packets |
 | ScaffoldC | the hit point is farther from the eye than 4.5 (5.0 creative) | BlockReach, far place |
 | ScaffoldD | the look turned 20+ degrees in one tick into a look held 1-3 ticks around the click and as far back the next tick | Scaffold/Tower with silent rotations that face the block only for the click |
-| ScaffoldE | the click hits the same 1/16 cell as the last click although the last look, from the new eye, lands 3/16+ away | rotations computed to a fixed point of the block (face centre, corner, edge) |
+| ScaffoldE | the click hits the same 1/16 cell as the last click although the last look, from the new eye, lands 3/16+ away, for the second time in a row | rotations computed to a fixed point of the block (face centre, corner, edge) |
 | ScaffoldF | the clicked block was air, water, lava or fire on the client's screen | AirPlace, LiquidPlace (bridging over water/lava), place packets built by hand with a wrong block |
 
 ## Model (1.8.9 client)
@@ -89,12 +89,18 @@ Aim computed to the block hits a fixed point of it: the face centre, a corner, t
 known look (ScaffoldB found a candidate ray through the hit cell) is compared with the previous one (same face, at
 most 20 ticks before, no sneak change): cast the previous click's look from this click's eye onto this face's plane.
 If it lands at least 3/16 block (plus slack and `margin`) from the centre of this click's 1/16 cell along a face axis,
-the aim had to move to hit this cell. Then: the same cell as the previous click is +1, another cell is `decay` (1.0).
-Threshold 4.5: five such clicks in a row. Where the old look still lands on the cell (standing still, towering
+the aim had to move to hit this cell. Then: the same cell as the previous click for the second (or later) time in a
+row is +1, the first repeat counts nothing, another cell is `decay` (1.0). Threshold 3.5: five such clicks in a row
+(confirmed at the same click as before, 2026-12-19). Where the old look still lands on the cell (standing still, towering
 straight down, bridging with a fixed look at the same step) nothing is judged, so the same cell then is no evidence.
 
 **Measured.** 20 clicks judged on real traces, 0 failures. A human landing on the same of about 256 cells after moving
 the aim has a chance of a few percent per click; five in a row is the confirmation.
+
+**Fixed 2026-12-19 (live test, PR 331 run 778).** The legit bot LegitBuilder (aims at a random point of the middle
+8x8 cells of the top face, ~27 chained clicks per run) once hit cell 8,16,8 twice in a row, 2 blocks apart: one
+unconfirmed failure (buffer 1.00 of 4.5). That is chance (about 1 in 64 per click pair, ~10-30 % per run for the bot),
+not computed aim. A single repeat no longer fails; two repeats in a row (about 1 in 4,000) do.
 
 **Not caught.** Aim to the nearest edge point while moving along the edge (the cell changes along the edge), and
 computed aim with random offsets of 1/16 or more. Needs Scaffold traces to measure (B17).

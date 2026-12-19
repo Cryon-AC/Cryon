@@ -311,6 +311,8 @@ public final class CheckService implements ViolationSink {
             {CheckType.BACKTRACK_D, "ban-weight", 15.0D},
             // AutoClickerH 2026-12-19: 5 blocks let alfa's light clicker pass in legit traces; now marked, 3 blocks.
             {CheckType.AUTOCLICKER_H, "margin", 5.0D},
+            // ScaffoldE 2026-12-19: the first repeat of a cell is chance and no longer fails; same confirming click.
+            {CheckType.SCAFFOLD_E, "threshold", 4.5D},
     };
 
     /**
