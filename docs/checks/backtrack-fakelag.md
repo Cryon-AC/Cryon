@@ -329,6 +329,7 @@ its network thread. So a run is judged only if one of these shows packets held, 
 | Drip LagRange Delay 100 | 23 | 23 |
 | Vape Blink outgoing (alfa) | 1 | 1 |
 | every other corpus and archive trace | | no change (simulator baseline) |
+| live test: `LegitTabbedOut10` / `LegitTabbedOut20` (steady 10 / 20 fps, localhost) | 7 / 0 | 0 / 0 (two runs) |
 
 State: five ints and a boolean; O(1) per packet, no allocation.
 
