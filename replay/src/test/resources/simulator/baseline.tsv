@@ -188,6 +188,8 @@ sim-legit-net-clean	legit	-
 sim-legit-net-loss	legit	-
 sim-legit-net-wifi-bursts	legit	-
 sim-legit-net-freeze	legit	-
+sim-legit-tabbed-out-20fps	legit	-
+sim-legit-tabbed-out-10fps-wifi	legit	-
 sim-legit-net-300ms-loss	legit	BacktrackE=5
 sim-legit-net-80ms	legit	-
 sim-legit-net-150ms-bursts	legit	-
@@ -213,6 +215,8 @@ sim-bypass-smart-backtrack-150ms	cheat	BacktrackF=3
 sim-bypass-random-fakelag	cheat	FakeLagA=12
 sim-bypass-pingspoof-500	cheat	HitboxA=310 HitboxB=1 HitboxC=11
 sim-bypass-pingspoof-keepalive-500	cheat	PingSpoofA=478
+sim-bypass-transaction-delay-100	cheat	HitboxA=3 HitboxB=1 PingSpoofG=22
+sim-bypass-transaction-delay-60-tick	cheat	PingSpoofG=22
 sim-bypass-timer-pulse	cheat	TimerA=425 TimerB=588
 sim-bypass-timer-pulse-balanced	cheat	TimerA=750 TimerB=477
 sim-bypass-timer-pulse-mild	cheat	TimerA=79 TimerB=11

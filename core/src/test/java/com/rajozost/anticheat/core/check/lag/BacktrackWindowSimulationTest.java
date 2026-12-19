@@ -58,15 +58,19 @@ class BacktrackWindowSimulationTest {
      * is refused. Some legit cases do lose hits during their holds, by design (the target was not there any more):
      * bad wifi only while fighting and downlink holds only while fighting (the same signal as a cheat), a bad-wifi
      * player who fights from the first second (no calm baseline yet), downlink freezes of 0.8-4.8 s (beyond the
-     * 1 s cap) and a rare 5 % loss retransmission. Those that are not the same as a cheat lose at most 1 in 8.
+     * 1 s cap), a rare 5 % loss retransmission and bad wifi both ways (about 1 in 500 hits at any frame rate over 30
+     * seeds; seeds 1-3 happen to lose none at 60 fps). Those that are not the same as a cheat lose at most 1 in 8.
      */
     @Test
     void legitConnectionsKeepTheirHits() {
         java.util.Set<String> loses = new java.util.HashSet<>(java.util.Arrays.asList(
                 "bad wifi only while fighting (worst case)", "downlink holds only while fighting",
                 "bad wifi, fighting from the first second (duels)", "downlink holds 0.8-4.8 s every 8 s (alfa)",
-                "loss 5% both ways, 40 ms"));
+                "loss 5% both ways, 40 ms", "steady 20 fps, fighting, bad wifi both ways, 1 burst/s 100-500 ms"));
         for (LagNetworkSimulationTest.Scenario s : LagNetworkSimulationTest.legit()) {
+            if (s.config(1).fights.length == 0) {
+                continue; // no fight, no hit to judge (the tabbed-out scenarios)
+            }
             long[] c = sum(s);
             assertTrue(c[0] > 1000, s.name + ": too few hits judged (" + c[0] + ")");
             assertEquals(0, c[2], s.name + ": reach or hitbox refused a legit hit");

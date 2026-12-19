@@ -4,7 +4,7 @@ A real PaperSpigot 1.8.8 server (build 445, Java 8) with PacketEvents 2.14.0 and
 bots over protocol 47. Module `live-test/`. Runs as its own CI job (`Live-test (rigtig server)`) on every push and PR.
 
 ```
-LIVE_TEST=1 ./gradlew :live-test:test -Dlive.java=/path/to/java8/bin/java          # 21 bots, 60 s
+LIVE_TEST=1 ./gradlew :live-test:test -Dlive.java=/path/to/java8/bin/java          # 24 bots, 60 s
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=perf -Dlive.java=...          # B4: platform CPU
 ```
 
@@ -42,6 +42,7 @@ Netty fires them). Bots join with Resistance 255 so fights never end.
 | LegitWalker | `Walker`: sprint, jumps, sneak, inventory open/close | 0 flags |
 | LegitBuilder | `Builder`: towers dirt 3-5 high, clicks once the aim has settled | 0 flags, 5+ blocks |
 | LegitChest | `ChestUser`: opens a full chest, shift-clicks stacks out | 0 flags, 2+ stacks |
+| LegitTabbedOut20, LegitTabbedOut10 | no input, frames capped to a steady 20 / 10 fps (unfocused FPS limit, `Bot.steadyFrames`): locked to the server's ticks | 0 flags (PingSpoofG flagged this live before 2026-12-19) |
 | CheatReach | reach 3.4-3.75 | ReachA/B or Hitbox |
 | CheatKeepSprint | no sprint stop or ×0.6 on hits | KeepSprintA/B |
 | CheatVelocity | ignores own S12 (hit by VeloHitter) | VelocityA-D/F |
@@ -53,6 +54,7 @@ Netty fires them). Bots join with Resistance 255 so fights never end.
 | CheatPhase | HClip through a 1-block wall | PhaseA/B, PredictionA |
 | CheatAirPlace | C08 against an air block | ScaffoldF |
 | CheatScaffold | walks backwards placing under itself, no rotation | ScaffoldA-C/E |
+| CheatPingSpoof | answers transactions 100 ms late (`Bot.transactionDelayNanos`), keep-alives at once | PingSpoofG |
 
 Dummies (ReachDummy, SprintDummy, VeloHitter, AuraDummyA/B) are legit and must stay at 0 too. A creeping phase (0.05 a
 tick into the wall) is no test: vanilla's own check already pulls any box deeper than 0.0625 back.

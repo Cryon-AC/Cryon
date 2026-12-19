@@ -88,6 +88,12 @@ public final class NetworkSimulation {
         PINGSPOOF,
         /** Holds only incoming keep-alives for {@code cheatMs} (PingSpoof "PingOnly"). */
         PINGSPOOF_KEEPALIVE,
+        /**
+         * Holds only incoming transactions for {@code cheatMs}, keep-alives and everything else pass (a ping spoof
+         * that delays {@code C0F} only, PingSpoofG). Released from a timer, or with {@code cheatOnTick} only in a
+         * frame that runs a tick (a queue the cheat flushes in its tick event).
+         */
+        TRANSACTION_DELAY,
         /** Timer that alternates {@code pulseSlowTicks} ticks at {@code pulseSlow} with {@code pulseFastTicks} at
          * {@code pulseFast} (Timer Pulse). */
         TIMER_PULSE,
@@ -139,6 +145,14 @@ public final class NetworkSimulation {
         public Link down = new Link();
         public Link up = new Link();
         public double fps = 60;
+        /**
+         * Frames on a fixed schedule ({@code Display.sync}: a frame cap, e.g. an unfocused FPS limit while tabbed out),
+         * exactly every frame interval instead of 0.8-1.2x of it at random. At 20, 10 or 40 fps the frames are locked
+         * to the server's 50 ms ticks: every transaction waits the same part of a frame.
+         */
+        public boolean steadyFrames;
+        /** TRANSACTION_DELAY: release held transactions only in a frame that runs a tick. */
+        public boolean cheatOnTick;
         /** Windows [from, to) ms with this frame interval instead (tabbed out, a slow PC). */
         public long[][] slowFrames = new long[0][];
         public long slowFrameMs = 250;
@@ -328,6 +342,11 @@ public final class NetworkSimulation {
                     holds.add(ms);
                 }
                 break;
+            case TRANSACTION_DELAY:
+                if (kind == TX) {
+                    holds.add(ms);
+                }
+                break;
             default:
                 break;
         }
@@ -476,7 +495,7 @@ public final class NetworkSimulation {
 
     private boolean gatesIncoming() {
         return cfg.cheat == Cheat.SMART_BACKTRACK || cfg.cheat == Cheat.SELECTIVE_BACKTRACK || cfg.cheat == Cheat.PINGSPOOF
-                || cfg.cheat == Cheat.PINGSPOOF_KEEPALIVE;
+                || cfg.cheat == Cheat.PINGSPOOF_KEEPALIVE || cfg.cheat == Cheat.TRANSACTION_DELAY;
     }
 
     /** Distance from the eye to the nearest point of the target box shown at {@code x} (horizontal: same height). */
@@ -543,7 +562,8 @@ public final class NetworkSimulation {
             inGate.add(p);
             return;
         }
-        boolean held = p[1] == KEEPALIVE || (p[1] == TX && cfg.cheat == Cheat.PINGSPOOF);
+        boolean held = cfg.cheat == Cheat.TRANSACTION_DELAY ? p[1] == TX
+                : p[1] == KEEPALIVE || (p[1] == TX && cfg.cheat == Cheat.PINGSPOOF);
         if (held) {
             p[0] = t;
             inGate.add(p);
@@ -695,7 +715,7 @@ public final class NetworkSimulation {
                 p[0] = through;
                 received.add(p);
             }
-            if (gatesIncoming()) {
+            if (gatesIncoming() && !(cfg.cheat == Cheat.TRANSACTION_DELAY && cfg.cheatOnTick)) {
                 gateRelease(t);
             }
             if (cfg.cheat == Cheat.RANDOM_FAKELAG && !outGate.isEmpty() && t - outGate.peek()[0] >= gateDelay) {
@@ -718,7 +738,11 @@ public final class NetworkSimulation {
                     continue;
                 }
                 double interval = inside(cfg.slowFrames, t) ? cfg.slowFrameMs : 1000.0 / cfg.fps;
-                frameAt = t + interval * (0.8 + 0.4 * random.nextDouble());
+                frameAt = cfg.steadyFrames ? Math.max(frameAt + interval, t + 1)
+                        : t + interval * (0.8 + 0.4 * random.nextDouble());
+                if (cfg.cheat == Cheat.TRANSACTION_DELAY && cfg.cheatOnTick && t - tickBase >= tickMs) {
+                    gateRelease(t);
+                }
                 while (!received.isEmpty() && received.peek()[0] <= t) {
                     long[] p = received.poll();
                     if (p[1] == TX) {

@@ -306,5 +306,44 @@ line with 20 fps frame wait and a 40 s download queue 0 failures; tabbed out at 
 100 ms fails and is confirmed; both held 0 failures. `CorpusTest` requires 0 on all traces. `AnswerGapStatsTest`
 (`-Danswergap=<folder>`) measures the gap per trace.
 
-**Known false positive risks.** A client whose frames are locked in phase with the server's ticks at low FPS, so every
-transaction waits equally long. Not seen in any trace. Alerts only, ban-vl 0, until a live test.
+**Known false positive risks.** ~~A client whose frames are locked in phase with the server's ticks at low FPS~~ (seen
+live, fixed 2026-12-19, below). Alerts only, ban-vl 0, until a live test.
+
+**Frame-locked clients (2026-12-19).** the owner (alfa) got PingSpoofG x2 while tabbed out: fastest of 710 transaction
+answers 30 ms, fastest keep-alive 9 ms, "+21 ms held". An unfocused client with an FPS cap (Lunar/OptiFine) draws its
+frames on a fixed schedule (`Display.sync`), and at 20, 10, 5 or 40 fps that schedule is locked to the server's 50 ms
+ticks. Every transaction is written at the same point of the tick, so it arrives at the same point of the client's
+frame and waits the same, up to a whole frame; the clocks drift too slowly for 30 s to find a short wait. The
+"hundreds of answers, some arrive just before a frame" premise fails.
+
+What a vanilla client can never do: wait longer than one server tick. A transaction still waiting when the next one
+arrives is answered in the same frame as that one. So the gap may now reach `margin` plus one tick (50 ms, or the
+window's mean transaction spacing on a slower server), *unless* a frame was proven skipped. The proof: a keep-alive is
+answered while a transaction written before it waits (it overtook it), and before that transaction's answer a tick
+arrives that is more than 20 ms after the keep-alive's answer and more than 30 ms after the flying packet before it.
+That tick ran in a frame that started after the transaction had arrived, and a vanilla frame answers what has arrived
+before it runs its ticks (the tail of the frame that was running when the keep-alive came is back to back with the
+tick before it). With such ticks in at least 3 overtakes, and 10 % of them, in the window, `margin` alone applies, as
+before. O(1) per packet, two more counters per second in the ring, no allocation.
+
+| Simulated (`NetworkSimulation`, 2 min, 20 ms line) | Gap | Skipped frames | PingSpoofG |
+|---|---|---|---|
+| Legit, steady 20 / 10 / 5 fps (tabbed out) | 40-41 ms | 0 | 0 (before: fails) |
+| Legit, steady 40 / 30 / 25 fps; random 60 / 144 fps | 0-15 ms | 0 | 0 |
+| Legit, steady 20 fps on a 60 ms line, jitter 25, 2 % loss, uplink bursts | | | 0 |
+| `C0F` held 60 / 100 ms (timer or in the cheat's tick, 60 and 144 fps) | 60-140 ms | all overtakes | fails every window |
+| `C0F` held 40 ms | 40 ms | 5-25 % of overtakes | fails (3-6 of 6 seeds confirmed) |
+| `C0F` held 20-30 ms | 20-40 ms | 0 | 0 (new limit) |
+
+`LagNetworkSimulationTest` (6 seeds, every lag check): steady 5-40 fps tabbed out, steady 20 fps fighting (also on bad
+Wi-Fi) give no confirmed violation; `C0F` held 60 and 100 ms confirmed 6/6. `CorpusTest` now replays every trace
+through PingSpoofC-G too (before, only the keep-alive listener was registered, so its PingSpoofE/F/G asserts never
+judged anything): G judges every trace long enough, largest gap 8.7 ms, 0 failures; E and F 0.
+
+**What it costs.** A `C0F`-only delay under one tick is now caught only when it outlasts the client's next tick: a
+held transaction whose next tick comes later than the hold looks exactly like a frame-locked client that waits that
+long. The phase between the server's ticks and the client's is random per player, so a fixed 30-40 ms delay is still
+caught for many players; at most 50 ms (+ `margin`) can pass. PingSpoofC/D see it with kernel data. Known false
+positive risk: a frame-locked client (tabbed out) on a line whose uplink delays one tick by more than 15 ms behind the
+packet before it in 10 % of overtakes, at a phase where keep-alives arrive while the frame runs its tick (the gap is
+then close to a whole frame); not seen.

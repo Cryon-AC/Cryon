@@ -47,6 +47,10 @@ class LiveServerTest {
         final Bot.Script script;
         final Set<String> expected = new LinkedHashSet<>();
         final List<String> setup = new ArrayList<>();
+        /** Frame rate (0: {@code live.fps}), on a fixed schedule; transaction answers delayed (ms, a cheat). */
+        int fps;
+        boolean steadyFrames;
+        long transactionDelayMs;
         Bot bot;
         /** A check the bot's activity must show (e.g. hits sent), or null. */
         String activity;
@@ -62,6 +66,13 @@ class LiveServerTest {
             this.yaw = yaw;
             this.script = script;
             expected.addAll(Arrays.asList(checks));
+        }
+
+        /** Tabbed out with an unfocused FPS cap: frames on a fixed schedule at {@code fps}. */
+        Role frameCap(int fps) {
+            this.fps = fps;
+            this.steadyFrames = true;
+            return this;
         }
 
         Role give(String item, int n) {
@@ -108,6 +119,10 @@ class LiveServerTest {
         Role c = new Role("LegitChest", true, 30.5, GROUND, 30.5, -90.0F, chest);
         c.setup.add(0, "setblock 33 " + GROUND + " 30 chest 0 replace {Items:[" + chestItems() + "]}");
         r.add(c);
+        // Tabbed out (no input) with an unfocused FPS cap: frames locked to the server's ticks (PingSpoofG flagged
+        // The owner like this on 2026-12-19).
+        r.add(new Role("LegitTabbedOut20", true, 0.5, GROUND, 60.5, 0.0F, idle()).frameCap(20));
+        r.add(new Role("LegitTabbedOut10", true, 3.5, GROUND, 60.5, 0.0F, idle()).frameCap(10));
         // ---- cheats, each in its own arena (100 blocks apart: out of each other's tracking range) ----
         r.add(new Role("CheatReach", false, 300.5, GROUND, 0.5, -90.0F, Cheats.reach("ReachDummy"),
                 "ReachA", "ReachB", "HitboxA", "HitboxB", "HitboxC"));
@@ -140,6 +155,9 @@ class LiveServerTest {
                 "ScaffoldA", "ScaffoldB", "ScaffoldC", "ScaffoldE").give("dirt", 64);
         scaffold.setup.add(0, "fill 497 9 200 500 9 200 stone");
         r.add(scaffold);
+        Role pingSpoof = new Role("CheatPingSpoof", false, 500.5, GROUND, 300.5, 0.0F, idle(), "PingSpoofG");
+        pingSpoof.transactionDelayMs = 100;
+        r.add(pingSpoof);
         f.activity = "attacks";
         f.activityCount = () -> f.bot.attacksSent;
         f.activityMin = 10;
@@ -151,6 +169,14 @@ class LiveServerTest {
         c.activityCount = () -> chest.taken;
         c.activityMin = 2;
         return r;
+    }
+
+    /** Stands still with no input (tabbed out, or a cheat that changes only its packets). */
+    private static Bot.Script idle() {
+        return b -> {
+            b.forward = 0;
+            b.strafe = 0;
+        };
     }
 
     private static Walker target(double x, double z) {
@@ -201,7 +227,9 @@ class LiveServerTest {
             for (Role role : roles) {
                 role.bot = new Bot(role.name, seed++, role.script);
                 role.bot.sensitivity = 0.35F + (float) (role.bot.random.nextInt(6)) * 0.05F;
-                role.bot.fps = Integer.getInteger("live.fps", 60);
+                role.bot.fps = role.fps > 0 ? role.fps : Integer.getInteger("live.fps", 60);
+                role.bot.steadyFrames = role.steadyFrames;
+                role.bot.transactionDelayNanos = role.transactionDelayMs * 1_000_000L;
                 role.bot.connect("127.0.0.1", server.port);
                 Thread.sleep(120);
             }

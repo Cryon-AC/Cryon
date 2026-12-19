@@ -75,6 +75,7 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -489,7 +490,7 @@ class CorpusTest {
             ctx.addAttackListener(entityWalls);
             ctx.addTickListener(entityWalls);
             ctx.addTickListener(fly);
-            ctx.addKeepAliveListener(pingSpoof);
+            ctx.addListeners(pingSpoof);
             ctx.addTransactionListener(badPackets);
             ctx.addTickListener(badPackets);
             ctx.addFlagListener(badPackets);
@@ -684,6 +685,10 @@ class CorpusTest {
                             interact.failures(t), interact.violations(t), interact.digsJudged(),
                             interact.playerJudged()));
                 }
+            } else if (t == CheckType.PINGSPOOF_G) {
+                summary.append(String.format(Locale.ROOT, " %s %d/%d (%d windows, largest gap %.1f ms)", t.id(),
+                        pingSpoof.failures(t), pingSpoof.violations(t), pingSpoof.gapJudged(),
+                        pingSpoof.gapJudged() == 0 ? 0.0D : pingSpoof.maxGapNanos() / 1e6));
             } else if (PingSpoofChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d keep-alives)", t.id(), pingSpoof.failures(t),
                         pingSpoof.violations(t), pingSpoof.judged()));

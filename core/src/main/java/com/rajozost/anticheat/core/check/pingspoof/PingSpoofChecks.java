@@ -85,6 +85,18 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
     static final int G_MIN_KEEPALIVE_SECONDS = 5;
     /** PingSpoofG: excess (ms) over the margin at which a failure gets the full weight of 2. */
     private static final double G_FULL_WEIGHT_MS = 100.0D;
+    /**
+     * PingSpoofG: what a frame-locked client can wait at most, on top of {@code margin}, unless frames were proven
+     * skipped: one server tick (a transaction that waits longer is answered in the same frame as the next one).
+     */
+    static final long G_FRAME_BOUND_NANOS = 50_000_000L;
+    /** PingSpoofG: a skipped frame is a tick this long after the overtaking keep-alive's answer... */
+    static final long G_SKIP_AFTER_NANOS = 20_000_000L;
+    /** ...and this long after the flying packet before it (not the tail of the frame running when it arrived). */
+    static final long G_SKIP_GAP_NANOS = 30_000_000L;
+    /** PingSpoofG: overtakes with a skipped frame needed in the window, and their share of all overtakes. */
+    static final int G_MIN_SKIPS = 3;
+    static final double G_SKIP_SHARE = 0.1D;
     /** PingSpoofE: first judgement this long after the first answer with the status ping known, then every step. */
     static final int E_FIRST_SECONDS = 60;
     static final int E_STEP_SECONDS = 30;
@@ -111,6 +123,14 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
     private final long[] gTxMin = new long[G_SECONDS];
     private final int[] gTxCount = new int[G_SECONDS];
     private final long[] gKaMin = new long[G_SECONDS];
+    private final int[] gOvertakes = new int[G_SECONDS];
+    private final int[] gSkips = new int[G_SECONDS];
+    /** PingSpoofG: the transaction a keep-alive answer overtook (-1: none), when, and whether a frame was skipped. */
+    private long gOvSeq = -1;
+    private long gOvAnswered;
+    private boolean gOvSkipped;
+    private int gLastOvertakes;
+    private int gLastSkips;
     private long gLastJudged = Long.MIN_VALUE;
     private long gJudged;
     private long gLastGapNanos = Long.MIN_VALUE;
@@ -160,6 +180,8 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
             gTxMin[slot] = Long.MAX_VALUE;
             gTxCount[slot] = 0;
             gKaMin[slot] = Long.MAX_VALUE;
+            gOvertakes[slot] = 0;
+            gSkips[slot] = 0;
         }
         return slot;
     }
@@ -172,6 +194,17 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
      * apart, also on Clumsy lag and loss). A client that delays only its transaction answers raises the floor every lag
      * check and the hit window use (a free backtrack that also switches the floor-gated checks off above 80 ms) while
      * its keep-alive ping stays. O(G_SECONDS) every 5 s, no allocation unless it reports.
+     *
+     * <p>A client whose frames are capped to a steady rate (an unfocused FPS limit while tabbed out) is locked to the
+     * server's ticks: every transaction arrives at the same point of a frame and waits the same, up to one frame. It
+     * can never wait longer than one server tick, though: a transaction still waiting when the next one arrives is
+     * answered in the same frame as it. So without proof of a skipped frame the gap may reach {@code margin} plus one
+     * tick ({@value #G_FRAME_BOUND_NANOS} ns, or the window's mean transaction spacing if the server is slower). The
+     * proof: a keep-alive answered while a transaction written before it waits (it overtook it), then a tick that is
+     * neither close to that answer nor to the flying packet before it, then the transaction's answer. That tick ran in
+     * a frame that started after the transaction had arrived, and a vanilla frame answers what has arrived before its
+     * ticks. With such ticks in {@value #G_MIN_SKIPS}+ overtakes (and {@value #G_SKIP_SHARE} of them), {@code margin}
+     * alone applies.
      */
     private void gJudge(PlayerContext player, long second) {
         if (gLastJudged != Long.MIN_VALUE && second - gLastJudged < G_STEP_SECONDS) {
@@ -181,12 +214,16 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
         long ka = Long.MAX_VALUE;
         int txCount = 0;
         int kaSeconds = 0;
+        int overtakes = 0;
+        int skips = 0;
         for (int i = 0; i < G_SECONDS; i++) {
             long at = gSecond[i];
             if (at == Long.MIN_VALUE || at > second || second - at >= G_SECONDS) {
                 continue;
             }
             txCount += gTxCount[i];
+            overtakes += gOvertakes[i];
+            skips += gSkips[i];
             tx = Math.min(tx, gTxMin[i]);
             if (gKaMin[i] != Long.MAX_VALUE) {
                 kaSeconds++;
@@ -201,18 +238,25 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
         long gap = tx - ka;
         gLastGapNanos = gap;
         gMaxGapNanos = Math.max(gMaxGapNanos, gap);
+        gLastOvertakes = overtakes;
+        gLastSkips = skips;
         CheckSettings s = config.get().get(CheckType.PINGSPOOF_G);
         if (!s.enabled) {
             return;
         }
+        boolean skipped = skips >= G_MIN_SKIPS && skips >= G_SKIP_SHARE * overtakes;
+        long frame = skipped ? 0L : Math.max(G_FRAME_BOUND_NANOS, G_SECONDS * SECOND / txCount);
         double gapMs = gap / 1e6;
-        if (gapMs <= s.margin) {
+        double limitMs = s.margin + frame / 1e6;
+        if (gapMs <= limitMs) {
             pass(6, s);
             return;
         }
-        fail(player, 6, s, 1.0D + Math.min(1.0D, (gapMs - s.margin) / G_FULL_WEIGHT_MS), gapMs, String.format(
+        fail(player, 6, s, 1.0D + Math.min(1.0D, (gapMs - limitMs) / G_FULL_WEIGHT_MS), gapMs, String.format(
                 "fastest of %d transaction answers in %d s %.0f ms, fastest keep-alive %.0f ms (+%.0f ms held in the"
-                        + " client)", txCount, G_SECONDS, tx / 1e6, ka / 1e6, gapMs));
+                        + " client; %s)", txCount, G_SECONDS, tx / 1e6, ka / 1e6, gapMs, skipped
+                        ? String.format("frames skipped in %d of %d overtakes", skips, overtakes)
+                        : String.format("over a frame-locked wait of %.0f ms", frame / 1e6)));
     }
 
     @Override
@@ -223,6 +267,11 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
         }
         LatencyTracker latency = player.latency();
         long before = latency.lastKeepAliveSequence();
+        if (gOvSeq < 0 && before > 0 && !latency.hasOverflowed() && latency.ackedSequence() < before) {
+            gOvSeq = before;
+            gOvAnswered = nanos;
+            gOvSkipped = false;
+        }
         if (before <= 0 || latency.hasOverflowed()) {
             return;
         }
@@ -285,6 +334,10 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
+        if (gOvSeq >= 0 && nanos - gOvAnswered > G_SKIP_AFTER_NANOS
+                && (lastTickNanos == Long.MIN_VALUE || nanos - lastTickNanos > G_SKIP_GAP_NANOS)) {
+            gOvSkipped = true;
+        }
         lastTickNanos = nanos;
     }
 
@@ -317,6 +370,14 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
     public void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos) {
         referenceAck(player, 0, player.statusRttNanos(), rttNanos, nanos);
         referenceAck(player, 1, player.joinRttNanos(), rttNanos, nanos);
+        if (gOvSeq >= 0 && sequence >= gOvSeq) {
+            int slot = gSlot(Math.floorDiv(nanos, SECOND));
+            gOvertakes[slot]++;
+            if (gOvSkipped) {
+                gSkips[slot]++;
+            }
+            gOvSeq = -1;
+        }
         if (rttNanos > 0) {
             long gs = Math.floorDiv(nanos, SECOND);
             int slot = gSlot(gs);
@@ -478,6 +539,16 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
     /** PingSpoofG: the last fastest-transaction-minus-fastest-keep-alive, or Long.MIN_VALUE before the first. */
     public long lastGapNanos() {
         return gLastGapNanos;
+    }
+
+    /** PingSpoofG: keep-alive answers that overtook a transaction in the last judged window, and those with a frame
+     * proven skipped before the transaction's answer. */
+    public int lastOvertakes() {
+        return gLastOvertakes;
+    }
+
+    public int lastSkips() {
+        return gLastSkips;
     }
 
     /** PingSpoofG: the largest gap judged, or Long.MIN_VALUE. */

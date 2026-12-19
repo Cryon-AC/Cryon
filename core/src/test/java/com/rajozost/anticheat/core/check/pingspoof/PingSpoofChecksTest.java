@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.sim.NetworkSimulation;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -369,6 +370,72 @@ class PingSpoofChecksTest {
         assertTrue(checks.failures(CheckType.PINGSPOOF_G) > 10);
         assertTrue(checks.violations(CheckType.PINGSPOOF_G) > 0);
         assertTrue(checks.lastGapNanos() > 90 * MS);
+    }
+
+    /** {@link NetworkSimulation} without fights (20 ms line unless changed), PingSpoofA-G listening. */
+    private PingSpoofChecks simulate(long seed, java.util.function.Consumer<NetworkSimulation.Config> setup) {
+        NetworkSimulation.Config c = new NetworkSimulation.Config();
+        c.seed = seed;
+        c.fights = new long[0][];
+        setup.accept(c);
+        PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
+        PingSpoofChecks ping = new PingSpoofChecks(CheckConfig::defaults, violations::add);
+        ctx.addListeners(ping);
+        new NetworkSimulation(c, ctx).run();
+        return ping;
+    }
+
+    @Test
+    void frameLockedLowFpsWhileTabbedOutPassesG() {
+        // The owner, 2026-12-19: tabbed out (unfocused FPS cap), "+21 ms held in the client" twice. A capped client's
+        // frames are locked to the server's ticks, so every transaction waits the same part of a frame.
+        for (double fps : new double[]{20, 10, 40, 30, 25, 5}) {
+            for (long seed = 1; seed <= 3; seed++) {
+                PingSpoofChecks ping = simulate(seed, c -> {
+                    c.fps = fps;
+                    c.steadyFrames = true;
+                });
+                assertTrue(ping.gapJudged() > 10, fps + " fps: judged " + ping.gapJudged());
+                assertEquals(0, ping.failures(CheckType.PINGSPOOF_G), fps + " fps, seed " + seed + ": " + violations);
+                if (fps == 20) {
+                    // The case seen live: the wait is well over the old 20 ms margin.
+                    assertTrue(ping.maxGapNanos() > 30 * MS, "20 fps gap " + ping.maxGapNanos() / 1e6);
+                }
+            }
+        }
+    }
+
+    @Test
+    void frameLockedLowFpsOnABadLinePassesG() {
+        for (long seed = 1; seed <= 3; seed++) {
+            PingSpoofChecks ping = simulate(seed, c -> {
+                c.fps = 20;
+                c.steadyFrames = true;
+                c.down.baseMs = c.up.baseMs = 30;
+                c.down.jitterMs = c.up.jitterMs = 25;
+                c.down.loss = c.up.loss = 0.02;
+                c.up.burstsPerSecond = 0.3;
+            });
+            assertEquals(0, ping.failures(CheckType.PINGSPOOF_G), "seed " + seed + ": " + violations);
+        }
+    }
+
+    @Test
+    void transactionsDelayedAtHighFpsFailG() {
+        // Only C0F held; keep-alives and ticks pass. A frame that runs ticks while an arrived transaction waits is no
+        // vanilla frame, so the old 20 ms margin applies, whether the cheat lets them go on a timer or in its tick.
+        for (long delay : new long[]{40, 60, 100}) {
+            for (boolean onTick : new boolean[]{false, true}) {
+                violations.clear();
+                PingSpoofChecks ping = simulate(7, c -> {
+                    c.cheat = NetworkSimulation.Cheat.TRANSACTION_DELAY;
+                    c.cheatMs = delay;
+                    c.cheatOnTick = onTick;
+                });
+                assertTrue(ping.violations(CheckType.PINGSPOOF_G) > 0, delay + " ms, on tick " + onTick + ": gap "
+                        + ping.maxGapNanos() / 1e6 + ", skips " + ping.lastSkips() + "/" + ping.lastOvertakes());
+            }
+        }
     }
 
     @Test

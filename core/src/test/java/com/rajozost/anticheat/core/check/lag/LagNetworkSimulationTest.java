@@ -50,7 +50,7 @@ class LagNetworkSimulationTest {
         ctx.addKeepAliveListener(lag);
         ctx.addMotionListener(lag);
         PingSpoofChecks ping = new PingSpoofChecks(CheckConfig::defaults, count::accept);
-        ctx.addKeepAliveListener(ping);
+        ctx.addListeners(ping);
         TimerChecks timer = new TimerChecks(CheckConfig::defaults, count::accept);
         ctx.addTickListener(timer);
         ctx.addListeners(new BacktrackStepChecks(CheckConfig::defaults, count::accept));
@@ -137,6 +137,27 @@ class LagNetworkSimulationTest {
             c.slowFrames = new long[][]{{45_000, 65_000}, {20_000, 25_000}};
         }));
         list.add(new Scenario("low fps 15 the whole time", c -> c.fps = 15));
+        // Tabbed out with an unfocused FPS cap (Lunar, OptiFine): frames on a fixed schedule, locked to the server's
+        // ticks, so every transaction waits the same part of a frame (PingSpoofG, the owner 2026-12-19).
+        for (int fps : new int[]{20, 10, 5, 30, 40}) {
+            list.add(new Scenario("tabbed out, steady " + fps + " fps the whole time", c -> {
+                c.fps = fps;
+                c.steadyFrames = true;
+                c.fights = new long[0][];
+            }));
+        }
+        list.add(new Scenario("steady 20 fps, fighting", c -> {
+            c.fps = 20;
+            c.steadyFrames = true;
+        }));
+        list.add(new Scenario("steady 20 fps, fighting, bad wifi both ways, 1 burst/s 100-500 ms", c -> {
+            c.fps = 20;
+            c.steadyFrames = true;
+            c.down.burstsPerSecond = 1;
+            c.down.burstMaxMs = 500;
+            c.up.burstsPerSecond = 1;
+            c.up.burstMaxMs = 500;
+        }));
         list.add(new Scenario("freezes 0.3-5 s", c -> c.freezes = new long[][]{{5_000, 5_300}, {15_000, 16_200},
                 {30_000, 35_000}, {50_000, 50_700}, {70_000, 72_000}, {85_000, 85_450}}));
         list.add(new Scenario("wifi power save: holds of 1-3 beacons (102 ms)", c -> {
@@ -191,6 +212,19 @@ class LagNetworkSimulationTest {
             c.cheat = Cheat.BACKTRACK_ON_HIT;
             c.cheatMs = 100;
         }));
+        // Only C0F delayed, keep-alives pass (PingSpoofG), released on a timer or in the cheat's tick.
+        // Under one tick it is caught only when it holds past a tick (a skipped frame): a frame-locked client waits as
+        // long without one.
+        for (long d : new long[]{40, 60, 100}) {
+            for (boolean onTick : new boolean[]{false, true}) {
+                Scenario t = new Scenario("transaction delay " + d + " ms" + (onTick ? " on tick" : ""), c -> {
+                    c.cheat = Cheat.TRANSACTION_DELAY;
+                    c.cheatMs = d;
+                    c.cheatOnTick = onTick;
+                });
+                list.add(d < 50 ? t.notCaught() : t);
+            }
+        }
         for (long d : new long[]{100, 200, 300}) {
             Scenario f = new Scenario("FakeLag " + d + " ms", c -> {
                 c.cheat = Cheat.FAKELAG;

@@ -224,6 +224,7 @@ O(1) per answer, O(60) + the fresh view (at most 24 points) per attack, no alloc
 | legit: bad wifi fighting from the first second | 36 of 2429 |
 | legit: downlink frozen 0.8-4.8 s every 8 s (beyond the 1 s cap) | 77 of 1201 (69 before the stalled-answers rule) |
 | legit: 5 % loss both ways | 1 of 1199 |
+| legit: bad wifi both ways at a steady 20 fps (tabbed out, fighting) | 1 of 1281; over 30 seeds 14 of 12,669, at 60 fps 26 of 12,629 (seeds 1-3 lose none at 60 fps) |
 | legit, same as a cheat: bad wifi / downlink holds only while fighting | 274 / 79 of ~1300 |
 
 | Real traces | Hits refused |

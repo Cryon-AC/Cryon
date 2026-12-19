@@ -105,6 +105,8 @@ their own generator, so the older scenarios replay unchanged. NetworkSimulation'
 | `random-fakelag` | FakeLag: 300-600 ms holds, flush + 250 ms pause on own hits, answers held too | FakeLagA 12/11 (0-7 on other seeds; nothing at 80 ms) |
 | `pingspoof-500` | PingSpoof: keep-alives and transactions held 500 ms | HitboxA 310/309 (hits on positions the server thinks the client has not seen) |
 | `pingspoof-keepalive-500` | PingSpoof PingOnly | PingSpoofA 478/477 |
+| `transaction-delay-100`, `-60-tick` (2026-12-19) | Only `C0F` held 100 ms (timer) / 60 ms (released in the cheat's tick), keep-alives pass | PingSpoofG 22 each |
+| `legit-tabbed-out-20fps`, `-10fps-wifi` (2026-12-19) | Tabbed out with an unfocused FPS cap: frames on a fixed schedule (`steadyFrames`), locked to the server's ticks | 0 (PingSpoofG flagged this live before) |
 | `timer-pulse`, `-balanced`, `-mild` | Timer Pulse 0.5x/2x (also balanced 20/40 ticks), closet 0.9x/1.1x | TimerA + TimerB on all three |
 | `tickbase-charge` | TickBase "Timer": 0.9x out of reach up to 3 ticks, spent at 5x | TimerA 12/10 |
 | `tickbase-past` | TickBase Past, 4 ticks | TickBaseA 51/50 |

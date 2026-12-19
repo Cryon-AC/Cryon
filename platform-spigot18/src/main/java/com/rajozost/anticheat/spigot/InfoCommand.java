@@ -568,9 +568,11 @@ final class InfoCommand {
                         + " client, or its address is not its own)");
             }
             sender.sendMessage(ChatColor.GRAY + String.format(" PingSpoofG fastest transaction minus fastest keep-alive"
-                            + " (30 s) %s, max %s, %d judged, %d failed / %d flags (buffer %.2f)",
+                            + " (30 s) %s, max %s, skipped frames in %d of %d overtakes, %d judged, %d failed / %d flags"
+                            + " (buffer %.2f)",
                     pingSpoof.gapJudged() > 0 ? String.format(Locale.ROOT, "%.1f ms", pingSpoof.lastGapNanos() / 1e6) : "-",
                     pingSpoof.gapJudged() > 0 ? String.format(Locale.ROOT, "%.1f ms", pingSpoof.maxGapNanos() / 1e6) : "-",
+                    pingSpoof.lastSkips(), pingSpoof.lastOvertakes(),
                     pingSpoof.gapJudged(), pingSpoof.failures(CheckType.PINGSPOOF_G),
                     pingSpoof.violations(CheckType.PINGSPOOF_G), pingSpoof.buffer(CheckType.PINGSPOOF_G)));
         }

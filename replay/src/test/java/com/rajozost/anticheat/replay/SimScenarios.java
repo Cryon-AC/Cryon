@@ -110,6 +110,22 @@ final class SimScenarios {
                     c.freezes = new long[][]{{30_000, 31_500}};
                     c.slowFrames = new long[][]{{70_000, 75_000}};
                 }));
+        // Tabbed out with an unfocused FPS cap: frames on a fixed schedule, locked to the server's ticks (PingSpoofG
+        // flagged this live on 2026-12-19).
+        s.add(network("sim-legit-tabbed-out-20fps", "legit", "-", "tabbed out, steady 20 fps, no fights, 20 ms", 19,
+                c -> {
+                    c.fps = 20;
+                    c.steadyFrames = true;
+                    c.fights = new long[0][];
+                }));
+        s.add(network("sim-legit-tabbed-out-10fps-wifi", "legit", "-",
+                "tabbed out, steady 10 fps, no fights, Wi-Fi power save bursts", 20, c -> {
+                    c.fps = 10;
+                    c.steadyFrames = true;
+                    c.fights = new long[0][];
+                    c.down.burstsPerSecond = 0.3;
+                    c.down.burstQuantumMs = 102;
+                }));
         // docs/checks/backtrack-fakelag.md: a lost segment on a slow line holds a round trip plus the resend timeout,
         // beyond any window that still catches Backtrack (hits refused, log only).
         s.add(network("sim-legit-net-300ms-loss", "legit", "-", "BacktrackE", "300 ms, jitter 40, 1 % loss both ways",
@@ -246,6 +262,17 @@ final class SimScenarios {
                 "PingSpoof PingOnly: keep-alives held 500 ms", 44, c -> {
                     c.cheat = NetworkSimulation.Cheat.PINGSPOOF_KEEPALIVE;
                     c.cheatMs = 500;
+                }));
+        s.add(network("sim-bypass-transaction-delay-100", "cheat", "PingSpoofG",
+                "only C0F held 100 ms, keep-alives pass", 151, c -> {
+                    c.cheat = NetworkSimulation.Cheat.TRANSACTION_DELAY;
+                    c.cheatMs = 100;
+                }));
+        s.add(network("sim-bypass-transaction-delay-60-tick", "cheat", "PingSpoofG",
+                "only C0F held 60 ms, released in the cheat's tick", 152, c -> {
+                    c.cheat = NetworkSimulation.Cheat.TRANSACTION_DELAY;
+                    c.cheatMs = 60;
+                    c.cheatOnTick = true;
                 }));
         s.add(network("sim-bypass-timer-pulse", "cheat", "TimerA,TimerB", "Timer Pulse: 20 ticks 0.5x, 20 ticks 2x", 45, c ->
                 c.cheat = NetworkSimulation.Cheat.TIMER_PULSE));

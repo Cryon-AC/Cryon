@@ -172,6 +172,11 @@ public class Bot {
     /** {@code gameSettings.mouseSensitivity} (0.5 = 100 %). */
     public float sensitivity = 0.5F;
     public int fps = 60;
+    /**
+     * Frames on a fixed schedule ({@code Display.sync}: an FPS cap, e.g. an unfocused limit while tabbed out) instead of
+     * the frame time varying by +-15 %. At 20 or 10 fps the frames lock to the server's ticks.
+     */
+    public boolean steadyFrames;
     /** The script runs only while this is on; before, the bot stands still (keys up). */
     public volatile boolean go;
 
@@ -186,6 +191,13 @@ public class Bot {
     public boolean noSlow;
     /** No slowdown and no sprint stop on a sprint hit (KeepSprint). */
     public boolean keepSprint;
+    /**
+     * Answer the server's transactions ({@code C0F}) only this long after the frame that read them, at the start of a
+     * later frame; keep-alives and everything else as usual (a ping spoof that delays only transactions).
+     */
+    public long transactionDelayNanos;
+    /** Delayed transaction answers: {due nanos, window, action}, oldest first. Bot thread only. */
+    private final java.util.ArrayDeque<long[]> delayedTransactions = new java.util.ArrayDeque<>();
     /** Hold every outgoing packet (Blink) until {@link #releaseHeld}. */
     private boolean holdOutgoing;
     private final List<Object[]> held = new ArrayList<>();
@@ -309,11 +321,16 @@ public class Bot {
 
     private void loop() {
         long nextTick = Long.MIN_VALUE;
+        long nextFrame = Long.MIN_VALUE;
         boolean started = false;
         while (running) {
             long frameStart = System.nanoTime();
             try {
                 processInbox();
+                while (!delayedTransactions.isEmpty() && frameStart - delayedTransactions.peek()[0] >= 0) {
+                    long[] tx = delayedTransactions.poll();
+                    send(C_TRANSACTION, new Buf().writeByte((int) tx[1]).writeShort((short) tx[2]).writeBoolean(true));
+                }
                 if (spawned && !world.loaded(floor(p.x), floor(p.z))) {
                     // The client's chunk has not arrived (join, teleport): no ticks until it has (a frame freeze).
                     nextTick = Long.MIN_VALUE;
@@ -342,8 +359,16 @@ public class Bot {
                 break;
             }
             long frame = 1_000_000_000L / fps;
-            frame += (long) ((random.nextDouble() - 0.5D) * frame * 0.3D);
-            long wait = frameStart + frame - System.nanoTime();
+            long wait;
+            if (steadyFrames) {
+                // Display.sync: the next frame at a fixed interval after the last one's due time, not after it ran.
+                nextFrame = nextFrame == Long.MIN_VALUE || System.nanoTime() - nextFrame > frame ? frameStart + frame
+                        : nextFrame + frame;
+                wait = nextFrame - System.nanoTime();
+            } else {
+                frame += (long) ((random.nextDouble() - 0.5D) * frame * 0.3D);
+                wait = frameStart + frame - System.nanoTime();
+            }
             if (wait > 0) {
                 LockSupport.parkNanos(wait);
             }
@@ -1133,7 +1158,11 @@ public class Bot {
                 short action = (short) in.readShort();
                 boolean accepted = in.readBoolean();
                 if (!accepted && (window == 0 || window == openWindow)) {
-                    send(C_TRANSACTION, new Buf().writeByte(window).writeShort(action).writeBoolean(true));
+                    if (transactionDelayNanos > 0) {
+                        delayedTransactions.add(new long[] {System.nanoTime() + transactionDelayNanos, window, action});
+                    } else {
+                        send(C_TRANSACTION, new Buf().writeByte(window).writeShort(action).writeBoolean(true));
+                    }
                 }
                 break;
             }
