@@ -14,6 +14,7 @@ import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
 import com.rajozost.anticheat.core.check.speed.SpeedChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
+import com.rajozost.anticheat.core.check.autotool.AutoToolChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
 import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
@@ -299,6 +300,7 @@ class CorpusTest {
         KnockbackDelayChecks knockbackDelay = new KnockbackDelayChecks(cfg, rate);
         KnockbackDisplaceChecks knockbackDisplace = new KnockbackDisplaceChecks(cfg, rate);
         FastBreakChecks fastBreak = new FastBreakChecks(cfg, rate);
+        AutoToolChecks autoTool = new AutoToolChecks(cfg, rate);
         FastPlaceChecks fastPlace = new FastPlaceChecks(cfg, rate);
         ScaffoldChecks scaffold = new ScaffoldChecks(cfg, rate);
         // InteractA needs blocks and is not replayed; B counts every other player as cover, as WallB.
@@ -443,6 +445,9 @@ class CorpusTest {
             ctx.addTickListener(knockbackDisplace);
             ctx.addDigListener(fastBreak);
             ctx.addTickListener(fastBreak);
+            ctx.addFlagListener(autoTool);
+            ctx.addDigListener(autoTool);
+            ctx.addTickListener(autoTool);
             ctx.addMotionListener(fastBreak);
             ctx.addPlaceListener(fastPlace);
             ctx.addTickListener(fastPlace);
@@ -626,6 +631,9 @@ class CorpusTest {
             } else if (FastBreakChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d breaks, max x%.2f)", t.id(), fastBreak.failures(),
                         fastBreak.violations(), fastBreak.judged(), fastBreak.maxSpeed()));
+            } else if (AutoToolChecks.judges(t)) {
+                summary.append(String.format(" %s %d/%d (%d switched digs, longest same-tick streak %d)", t.id(),
+                        autoTool.failures(), autoTool.violations(), autoTool.judged(), autoTool.longestStreak()));
             } else if (FastPlaceChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d clicks, longest runs %d/%d/%d, %d same-tick)", t.id(),
                         fastPlace.failures(t), fastPlace.violations(t), fastPlace.judged(), fastPlace.longestRun(1),
@@ -904,6 +912,7 @@ class CorpusTest {
                         : KnockbackDelayChecks.judges(t) ? knockbackDelay.failures(t)
                         : KnockbackDisplaceChecks.judges(t) ? knockbackDisplace.failures(t)
                         : FastBreakChecks.judges(t) ? fastBreak.failures()
+                        : AutoToolChecks.judges(t) ? autoTool.failures()
                         : FastPlaceChecks.judges(t) ? fastPlace.failures(t)
                         : ScaffoldChecks.judges(t) ? scaffold.failures(t)
                         : InteractChecks.judges(t) ? interact.failures(t)
@@ -961,6 +970,7 @@ class CorpusTest {
                         : KnockbackDelayChecks.judges(t) ? knockbackDelay.violations(t)
                         : KnockbackDisplaceChecks.judges(t) ? knockbackDisplace.violations(t)
                         : FastBreakChecks.judges(t) ? fastBreak.violations()
+                        : AutoToolChecks.judges(t) ? autoTool.violations()
                         : FastPlaceChecks.judges(t) ? fastPlace.violations(t)
                         : ScaffoldChecks.judges(t) ? scaffold.violations(t)
                         : InteractChecks.judges(t) ? interact.violations(t)

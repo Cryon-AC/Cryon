@@ -25,6 +25,7 @@ import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
 import com.rajozost.anticheat.core.check.speed.SpeedChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
+import com.rajozost.anticheat.core.check.autotool.AutoToolChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
 import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
@@ -369,7 +370,8 @@ public final class CheckService implements ViolationSink {
             CheckType.REFILL_B, CheckType.FASTEAT_A, CheckType.FASTBOW_A, CheckType.FASTBOW_B, CheckType.REGEN_A,
             CheckType.TOWER_A, CheckType.HORSEJUMP_A, CheckType.AUTORESPAWN_A, CheckType.TICKBASE_A,
             CheckType.TICKBASE_B, CheckType.CLIENT_A, CheckType.CLIENT_B, CheckType.CLIENT_C, CheckType.CLIENT_D,
-            CheckType.CLIENT_E, CheckType.CLIENT_F, CheckType.CLIENT_G, CheckType.CLIENT_H, CheckType.CLIENT_I);
+            CheckType.CLIENT_E, CheckType.CLIENT_F, CheckType.CLIENT_G, CheckType.CLIENT_H, CheckType.CLIENT_I,
+            CheckType.AUTOTOOL_A, CheckType.FASTLADDER_A);
 
     /** Mitigation unless the check is log only or in {@link #NO_MITIGATE}. */
     static boolean defaultMitigate(CheckType type) {
@@ -1178,6 +1180,8 @@ public final class CheckService implements ViolationSink {
         session.registerAutoClicker(new AutoClickerChecks(this::config, sink));
         // The platform writes what each START and FINISH dug (InboundBridge, DigTargets).
         session.register(new FastBreakChecks(this::config, sink));
+        // AutoToolA: slot change and fresh dig start in one tick, with the dug item from DigTargets; O(1) per packet.
+        session.register(new AutoToolChecks(this::config, sink));
         // The platform writes where each block click points (InboundBridge); O(1) per click and per tick.
         session.register(new FastPlaceChecks(this::config, sink));
         // Eye, look and reach of each block click, judged in the flying packet that ends its tick.

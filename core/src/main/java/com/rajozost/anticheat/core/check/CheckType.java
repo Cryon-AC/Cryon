@@ -414,7 +414,11 @@ public enum CheckType {
      * Aim, clicks, reach, accuracy and knockback timing measured below each check's own limit, but at the edge of
      * legit in three or more at once (closet cheat).
      */
-    COMBATSCORE_A("CombatScore", "A", "several combat measurements at the edge of legit together");
+    COMBATSCORE_A("CombatScore", "A", "several combat measurements at the edge of legit together"),
+    /** Switched to the tool for the block in the tick digging started, 2 digs in a row (AutoTool). */
+    AUTOTOOL_A("AutoTool", "A", "switched to the right tool in the tick it started digging, dig after dig"),
+    /** Climbed a ladder or vine faster than 1.8.9 climbs (FastLadder). */
+    FASTLADDER_A("FastLadder", "A", "climbed a ladder or vine faster than possible");
 
     private final String family;
     private final String letter;

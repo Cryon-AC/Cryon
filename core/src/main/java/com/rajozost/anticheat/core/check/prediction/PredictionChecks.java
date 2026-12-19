@@ -229,6 +229,12 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private long instantJumps;
     private final SubCheck jumpA = new SubCheck(CheckType.JUMP_A);
 
+    // FastLadderA (drain thread)
+    private final LadderClimb climb = new LadderClimb();
+    private final SubCheck ladder = new SubCheck(CheckType.FASTLADDER_A);
+    private long ladderJudged;
+    private double ladderMaxPassed;
+
     public PredictionChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
         this.sink = sink;
@@ -244,7 +250,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 || type == CheckType.KILLAURA_H
                 || type == CheckType.GROUNDSPOOF_A
                 || type == CheckType.GROUNDSPOOF_B
-                || type == CheckType.CRITICALS_E;
+                || type == CheckType.CRITICALS_E
+                || type == CheckType.FASTLADDER_A;
     }
 
     // ---- network thread ---------------------------------------------------------------------------------------------
@@ -631,6 +638,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         CheckSettings critE = config.get().get(CheckType.CRITICALS_E);
         CheckSettings noSlowB = config.get().get(CheckType.NOSLOW_B);
         CheckSettings invWalk = config.get().get(CheckType.INVENTORY_WALK_C);
+        CheckSettings fastLadder = config.get().get(CheckType.FASTLADDER_A);
         while (true) {
             synchronized (lock) {
                 if (written - read <= LOOKAHEAD) {
@@ -640,6 +648,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 read++;
             }
             holdTick();
+            ladderTick(world, fastLadder);
             if (!s.enabled && !jumpSettings.enabled && !ground && !kb.enabled && !sprintSettings.enabled
                     && !sprintB.enabled && !fix.enabled && !critE.enabled && !noSlowB.enabled && !invWalk.enabled) {
                 predictor.forget();
@@ -698,6 +707,42 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             }
             fail(s, excess);
         }
+    }
+
+    /** FastLadderA: see {@link LadderClimb}. */
+    private void ladderTick(PredictionWorld w, CheckSettings s) {
+        if (!s.enabled) {
+            climb.forget();
+            return;
+        }
+        double excess = climb.tick(w, tick, mayFly);
+        if (Double.isNaN(excess)) {
+            return;
+        }
+        ladderJudged++;
+        if (excess > s.margin) {
+            ladder.failWeighted(uuid, name, pingNanos, s, sink, 1.0D + Math.min(1.0D, excess / 0.25D), excess,
+                    climb.detail());
+        } else {
+            ladderMaxPassed = Math.max(ladderMaxPassed, climb.lastRise());
+            ladder.pass(s);
+        }
+    }
+
+    public long ladderJudged() {
+        return ladderJudged;
+    }
+
+    public double ladderMaxPassed() {
+        return ladderMaxPassed;
+    }
+
+    public long ladderFailures() {
+        return ladder.failures();
+    }
+
+    public int ladderViolations() {
+        return ladder.violations();
     }
 
     /**

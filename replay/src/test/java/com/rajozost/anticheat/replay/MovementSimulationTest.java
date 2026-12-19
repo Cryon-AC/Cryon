@@ -140,9 +140,10 @@ class MovementSimulationTest {
         }));
         sim.run();
         System.out.println(String.format((hub ? "HUB " + sim.doubleJumps + " jumps " + sim.flyingTicks + " flying "
-                + sim.allowedSprintTicks + " allowed sprint " : "") + "SIM %-12s seed %3d water %4d ladder %4d block %4d tp %2d judged %6d strict %6d failed %4d kb %4d/%3d noslow %4d flags %s %s", cheat, seed,
+                + sim.allowedSprintTicks + " allowed sprint " : "") + "SIM %-12s seed %3d water %4d ladder %4d block %4d tp %2d judged %6d strict %6d failed %4d kb %4d/%3d noslow %4d ladder judged %4d max %.6f flags %s %s", cheat, seed,
                 sim.waterTicks, sim.ladderTicks, sim.usingTicks, sim.teleports, prediction.judged(), prediction.strict(), prediction.failures(), prediction.knockbackJudged(),
-                prediction.knockbackFailures(), prediction.noSlowJudged(), flags, details));
+                prediction.knockbackFailures(), prediction.noSlowJudged(), prediction.ladderJudged(), prediction.ladderMaxPassed(),
+                flags, details));
         return flags;
     }
 }

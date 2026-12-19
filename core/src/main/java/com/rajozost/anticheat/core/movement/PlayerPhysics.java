@@ -1157,7 +1157,7 @@ public final class PlayerPhysics {
         return v < lo ? lo : v > hi ? hi : v;
     }
 
-    static int floor(double v) {
+    public static int floor(double v) {
         int i = (int) v;
         return v < i ? i - 1 : i;
     }

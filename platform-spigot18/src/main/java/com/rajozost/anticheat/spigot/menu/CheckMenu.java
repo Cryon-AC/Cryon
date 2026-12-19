@@ -223,7 +223,8 @@ public final class CheckMenu implements Listener {
                     new Tile("Speed", Material.DIAMOND_BOOTS, 0, null),
                     new Tile("NoSlow", Material.COOKED_BEEF, 0, null),
                     new Tile("InventoryWalk", Material.CHEST, 0, null),
-                    new Tile("HorseJump", Material.SADDLE, 0, null)),
+                    new Tile("HorseJump", Material.SADDLE, 0, null),
+                    new Tile("FastLadder", Material.VINE, 0, null)),
             new Category("Lag", Material.REDSTONE_TORCH_ON, 0, "Packet timing: timer, held-back packets and"
                     + " fake ping.", 23,
                     new Tile("Timer", Material.WATCH, 0, null),
@@ -240,6 +241,7 @@ public final class CheckMenu implements Listener {
                     new Tile("Tower", Material.SANDSTONE, 0, null),
                     new Tile("Interact", Material.TRAPPED_CHEST, 0, null),
                     new Tile("Nuker", Material.DIAMOND_PICKAXE, 0, null),
+                    new Tile("AutoTool", Material.IRON_PICKAXE, 0, null),
                     new Tile("ChestStealer", Material.CHEST, 0, null),
                     new Tile("AutoPot", Material.POTION, 16421, null),
                     new Tile("Refill", Material.HOPPER, 0, null),
@@ -1416,6 +1418,8 @@ public final class CheckMenu implements Listener {
         FAMILY_TEXT.put("BlockHit", "Blocks through hits while its own packets are held back, then hits in the same burst.");
         FAMILY_TEXT.put("WTap", "Sprint resets after hits that are too fast and even for a hand (WTap/SprintReset modules) and NoStop.");
         FAMILY_TEXT.put("Nuker", "Digs many blocks at once (Nuker).");
+        FAMILY_TEXT.put("AutoTool", "Switches to the right tool in the tick it starts digging, every time (AutoTool).");
+        FAMILY_TEXT.put("FastLadder", "Climbs ladders and vines faster than 1.8.9 can (FastLadder).");
         FAMILY_TEXT.put("AutoBlock", "Blocks/unblocks in an order a 1.8.9 client cannot send (AutoBlock in auras, NoSlow switch).");
         FAMILY_TEXT.put("PacketOrder", "Packets a 1.8.9 tick cannot contain: two different crosshair targets, digging without an arm swing.");
         FAMILY_TEXT.put("ChestStealer", "Empties chests faster than a hand can (ChestStealer).");
@@ -1540,6 +1544,8 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.PACKETORDER_A, "Hit/right-clicked an entity and a block, or two different things, in the same tick (vanilla: one crosshair target per tick). Aura + Scaffold/Nuker, multi-aura.");
         CHECK_TEXT.put(CheckType.PACKETORDER_C, "Switched hotbar slot where a 1.8.9 client never sends it (only at the tick start or right before an attack, dig or use). NoSlow and AutoBlock switch modes.");
         CHECK_TEXT.put(CheckType.PACKETORDER_B, "Dug (START/FINISH) without an arm swing in the same tick (vanilla always swings). Packet Nuker, FastBreak, GhostHand.");
+        CHECK_TEXT.put(CheckType.AUTOTOOL_A, "Switched to the tool in the tick digging started, twice or more in a row.");
+        CHECK_TEXT.put(CheckType.FASTLADDER_A, "Climbed a ladder or vine faster than 0.1176 blocks per tick.");
         CHECK_TEXT.put(CheckType.NUKER_A, "Dug two or more different blocks in one tick (vanilla: one).");
         CHECK_TEXT.put(CheckType.CHESTSTEALER_A, "Clicked in a chest at most one tick after it opened, three times in a row.");
         CHECK_TEXT.put(CheckType.CHESTSTEALER_B, "Shift-clicked four or more different slots in one tick.");

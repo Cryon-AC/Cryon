@@ -15,6 +15,7 @@ import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
 import com.rajozost.anticheat.core.check.speed.SpeedChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
+import com.rajozost.anticheat.core.check.autotool.AutoToolChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
 import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
@@ -160,7 +161,7 @@ final class InfoCommand {
                     || ChestStealerChecks.judges(type) || AutoPotChecks.judges(type) || RefillChecks.judges(type)
                     || FastEatChecks.judges(type) || FastBowChecks.judges(type)
                     || RegenChecks.judges(type) || TowerChecks.judges(type) || TickBaseChecks.judges(type) || BacktrackWaitChecks.judges(type)
-                    || HorseJumpChecks.judges(type)
+                    || HorseJumpChecks.judges(type) || AutoToolChecks.judges(type)
                     || AutoRespawnChecks.judges(type)
                     || CrasherChecks.judges(type)) {
                 continue;
@@ -372,6 +373,12 @@ final class InfoCommand {
                             + "%d failed / %d flags (buffer %.2f)", fastBreak.judged(), fastBreak.maxSpeed(),
                     fastBreak.failures(), fastBreak.violations(), fastBreak.buffer()));
         }
+        AutoToolChecks autoTool = session.check(AutoToolChecks.class);
+        if (autoTool != null) {
+            sender.sendMessage(ChatColor.GRAY + String.format(" AutoToolA %d switched digs judged, longest same-tick "
+                            + "streak %d; %d failed / %d flags (buffer %.2f)", autoTool.judged(),
+                    autoTool.longestStreak(), autoTool.failures(), autoTool.violations(), autoTool.buffer()));
+        }
         FastPlaceChecks fastPlace = session.check(FastPlaceChecks.class);
         if (fastPlace != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" FastPlaceA %d clicks, longest runs 1/2/3 ticks "
@@ -446,6 +453,9 @@ final class InfoCommand {
                             + "JumpA %d failed / %d flags (buffer %.2f)", prediction.groundJumps(),
                     prediction.instantJumps(), prediction.longestJumpStreak(), prediction.jumpFailures(),
                     prediction.jumpViolations(), prediction.jumpBuffer()));
+            sender.sendMessage(ChatColor.GRAY + String.format(" FastLadderA %d climbing ticks judged, highest legit rise "
+                            + "%.4f; %d failed / %d flags", prediction.ladderJudged(), prediction.ladderMaxPassed(),
+                    prediction.ladderFailures(), prediction.ladderViolations()));
             sender.sendMessage(ChatColor.GRAY + String.format(" SprintA %d failed / %d flags (buffer %.2f)",
                     prediction.sprintFailures(), prediction.sprintViolations(), prediction.sprintBuffer()));
             sender.sendMessage(ChatColor.GRAY + String.format(" SprintB %d failed / %d flags (buffer %.2f)",
