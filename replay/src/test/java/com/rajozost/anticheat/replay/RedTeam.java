@@ -611,6 +611,14 @@ final class RedTeam {
                     c.cheatMs = (long) x[0];
                     c.blinkEveryMs = Math.max((long) x[1], (long) x[0] + 50);
                 }));
+        list.add(network("blink-slinky", "Blink (alle egne pakker holdt, keep-alive-svar med)", "ms", 20,
+                new Param[]{new Param("holdMs", 0, 3000, true), new Param("everyMs", 2000, 20000, true)},
+                new double[]{0, 4000}, new double[]{10, 250}, x -> x[0] + 1e-6 / x[1], (c, x) -> {
+                    c.cheat = x[0] == 0 ? NetworkSimulation.Cheat.NONE : NetworkSimulation.Cheat.BLINK;
+                    c.cheatMs = (long) x[0];
+                    c.blinkEveryMs = Math.max((long) x[1], (long) x[0] + 50);
+                    c.blinkHoldsKeepAlives = true;
+                }));
         list.add(network("pingspoof", "PingSpoof (keep-alives og transactions holdt)", "ms", 20,
                 new Param[]{new Param("holdMs", 0, 1000, true)}, new double[]{0}, new double[]{5}, x -> x[0],
                 (c, x) -> {

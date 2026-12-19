@@ -196,27 +196,36 @@ final class SimScenarios {
                     c.cheat = NetworkSimulation.Cheat.FAKELAG;
                     c.cheatMs = 300;
                 }));
-        s.add(network("sim-blink-600", "cheat", "BlinkD", "holds own packets but keep-alives 600 ms every 4 s", 23,
+        s.add(network("sim-blink-600", "cheat", "BlinkD", "holds all own packets 600 ms every 4 s (Slinky)", 23,
                 c -> {
                     c.cheat = NetworkSimulation.Cheat.BLINK;
                     c.cheatMs = 600;
+                    c.blinkHoldsKeepAlives = true;
                 }));
         s.add(network("sim-blink-600-every-8s", "cheat", "BlinkD",
-                "holds own packets but keep-alives 600 ms every 8 s", 27,
+                "holds all own packets 600 ms every 8 s (Slinky)", 27,
                 c -> {
                     c.cheat = NetworkSimulation.Cheat.BLINK;
                     c.cheatMs = 600;
                     c.blinkEveryMs = 8_000;
+                    c.blinkHoldsKeepAlives = true;
                 }));
-        s.add(network("sim-blink-1000", "cheat", "BlinkC,BlinkF", "holds own packets but keep-alives 1 s every 4 s", 24,
+        s.add(network("sim-blink-1000", "cheat", "BlinkC,BlinkF", "holds all own packets 1 s every 4 s (Slinky)", 24,
                 c -> {
                     c.cheat = NetworkSimulation.Cheat.BLINK;
                     c.cheatMs = 1000;
+                    c.blinkHoldsKeepAlives = true;
                 }));
-        s.add(network("sim-blink-2000", "cheat", "BlinkC,BlinkE", "holds own packets but keep-alives 2 s every 4 s", 25,
+        s.add(network("sim-blink-2000", "cheat", "BlinkC,BlinkE", "holds all own packets 2 s every 4 s (Slinky)", 25,
                 c -> {
                     c.cheat = NetworkSimulation.Cheat.BLINK;
                     c.cheatMs = 2000;
+                    c.blinkHoldsKeepAlives = true;
+                }));
+        s.add(network("sim-blink-vape-300", "cheat", "BlinkB",
+                "holds own packets but keep-alive answers 300 ms every 4 s (Vape)", 26, c -> {
+                    c.cheat = NetworkSimulation.Cheat.BLINK;
+                    c.cheatMs = 300;
                 }));
         s.add(network("sim-timer-1.03", "cheat", "TimerA", "client ticks 3 % fast", 30, c -> c.timerSpeed = 1.03D));
         s.add(network("sim-timer-1.1", "cheat", "TimerA", "client ticks 10 % fast", 31, c -> c.timerSpeed = 1.1D));

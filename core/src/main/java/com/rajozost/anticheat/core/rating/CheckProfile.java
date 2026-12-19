@@ -47,6 +47,7 @@ public final class CheckProfile {
         clear(2000.0D, CheckType.BLINK_A, CheckType.BLINK_B, CheckType.BADPACKETS_B);
         clear(20.0D, CheckType.FAKELAG_C, CheckType.PINGSPOOF_A);
         clear(50.0D, CheckType.BACKTRACK_G);
+        clear(500.0D, CheckType.FAKELAG_D);
         clear(0.2D, CheckType.VELOCITY_A, CheckType.VELOCITY_B, CheckType.VELOCITY_C, CheckType.VELOCITY_F,
                 CheckType.VELOCITY_H, CheckType.FLY_A,
                 CheckType.FLY_B, CheckType.STEP_A, CheckType.STEP_B);

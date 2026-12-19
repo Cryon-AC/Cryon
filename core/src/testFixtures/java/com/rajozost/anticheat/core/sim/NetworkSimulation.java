@@ -168,6 +168,8 @@ public final class NetworkSimulation {
         public long cheatMs = 100;
         /** BLINK: a blink starts this often (ms). */
         public long blinkEveryMs = 4_000;
+        /** BLINK: hold the keep-alive answers too (Slinky); off, they pass ahead of the held packets (Vape). */
+        public boolean blinkHoldsKeepAlives;
         /** Added to every event time (nanos), to run the simulation right before a recorded trace. */
         public long offsetNanos;
         /** Leave out the join and spawn packets (the trace that follows has its own). */
@@ -442,11 +444,6 @@ public final class NetworkSimulation {
                     return (t / cfg.cheatMs + 1) * cfg.cheatMs;
                 }
                 return t;
-            case BLINK:
-                if (kind != KEEPALIVE_ANSWER && t % cfg.blinkEveryMs < cfg.cheatMs && t > 5_000) {
-                    return t - t % cfg.blinkEveryMs + cfg.cheatMs;
-                }
-                return t;
             case CONSTANT_DELAY:
                 return t + cfg.cheatMs;
             default:
@@ -471,10 +468,25 @@ public final class NetworkSimulation {
                 return;
             }
         }
+        if (cfg.cheat == Cheat.BLINK && blinking(t) && (kind != KEEPALIVE_ANSWER || cfg.blinkHoldsKeepAlives)) {
+            // Held in the cheat's queue until the blink ends; a keep-alive answer it lets through goes on the wire
+            // ahead of them (Vape).
+            outGate.add(new long[]{t, kind, id});
+            return;
+        }
         long out = Math.max(outLast, cheatOut(t, kind));
         outLast = out;
         held(kind, out - t);
         upQueue.add(new long[]{upArrival(out), kind, id});
+    }
+
+    private boolean blinking(long t) {
+        return t % cfg.blinkEveryMs < cfg.cheatMs && t > 5_000;
+    }
+
+    /** BLINK: when the blink that holds a packet written at {@code t} ends. */
+    private long blinkEnd(long t) {
+        return t - t % cfg.blinkEveryMs + cfg.cheatMs;
     }
 
     private long randomHold() {
@@ -718,7 +730,8 @@ public final class NetworkSimulation {
             if (gatesIncoming() && !(cfg.cheat == Cheat.TRANSACTION_DELAY && cfg.cheatOnTick)) {
                 gateRelease(t);
             }
-            if (cfg.cheat == Cheat.RANDOM_FAKELAG && !outGate.isEmpty() && t - outGate.peek()[0] >= gateDelay) {
+            if (cfg.cheat == Cheat.RANDOM_FAKELAG && !outGate.isEmpty() && t - outGate.peek()[0] >= gateDelay
+                    || cfg.cheat == Cheat.BLINK && !outGate.isEmpty() && t >= blinkEnd(outGate.peek()[0])) {
                 flushOut(t);
             }
             for (java.util.Iterator<long[]> it = received.iterator(); it.hasNext(); ) {
