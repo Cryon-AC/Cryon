@@ -68,7 +68,9 @@ public final class MovementSimulation {
         /** Climbs walls at 0.2 per tick (Spider). */
         SPIDER,
         /** Keeps sprinting with 6 or less food after a double jump took the flight away (a hub's NoHunger/Sprint). */
-        HUNGRY_SPRINT
+        HUNGRY_SPRINT,
+        /** Turns the sprint off for 1-3 ticks now and then with W held, then on again (Slinky's Sprint Reset NoStop). */
+        NO_STOP
     }
 
     public static final int SELF = 1;
@@ -417,8 +419,24 @@ public final class MovementSimulation {
             boolean wall = p.collidedHorizontally;
             // EntityPlayerSP.onLivingUpdate: an item in use makes moveForward < 0.8, which stops the sprint.
             boolean fed = !hungry || clientAllow || cheat == Cheat.HUNGRY_SPRINT;
+            if (cheat != Cheat.OMNI_SPRINT && keyForward > 0 && !keySneak && !wall && !slowed && fed
+                    && r.nextInt(30) == 0) {
+                // A W-tap: the forward key let go for a tick stops the sprint (with W held 1.8.9 stops it only for a
+                // reason: a hit, a wall, sneaking, an item, hunger, an echo).
+                keyForward = 0;
+            }
             boolean sprint = cheat == Cheat.OMNI_SPRINT ? (keyForward != 0 || keyStrafe != 0) && !keySneak
-                    : keyForward > 0 && !keySneak && !wall && !slowed && fed && r.nextInt(30) != 0;
+                    : keyForward > 0 && !keySneak && !wall && !slowed && fed;
+            if (cheat == Cheat.NO_STOP && sprint) {
+                if (noStopOff > 0) {
+                    noStopOff--;
+                    sprint = false;
+                } else if (--noStopNext <= 0) {
+                    noStopOff = r.nextInt(3);
+                    noStopNext = 30 + r.nextInt(40);
+                    sprint = false;
+                }
+            }
             if (sprint && clientAllow) {
                 allowedSprintTicks++;
             }
@@ -636,6 +654,8 @@ public final class MovementSimulation {
     private static final long SPEED_LEAST = 0x935B2F7F68070635L;
     /** The client's movement-speed modifiers: sprint, and the Speed effect's amplifier (-1 none). */
     private boolean modSprint;
+    private int noStopNext = 40;
+    private int noStopOff;
     private int modAmp = -1;
     private int modSlow = -1;
     private static final int SPEED = 1;

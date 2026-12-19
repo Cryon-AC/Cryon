@@ -135,7 +135,12 @@ class PredictionTraceTest {
         System.out.println(String.format("INVC %-52s %-6s %s judged %5d failed %4d flags %3d", name, label,
                 world.recorded() ? "blocks" : "infer ", prediction.invWalkJudged(), prediction.invWalkFailures(),
                 prediction.invWalkViolations()));
+        System.out.println(String.format("WTPC %-52s %-6s %s stops judged %4d failed %3d flags %3d", name, label,
+                world.recorded() ? "blocks" : "infer ", prediction.stopsJudged(), prediction.stopFailures(),
+                prediction.stopViolations()));
         if (label.equals("legit")) {
+            // Exact: a sprint stop with the forward key down and no hit, wall, sneak, item, hunger or echo.
+            assertEquals(0, prediction.stopFailures(), "WTapC failed legit " + name);
             // Exact: a tick with a window on screen the prediction reached only with keys or a jump.
             assertEquals(0, prediction.invWalkFailures(), "InventoryWalkC failed legit " + name);
             // A critical after a hop the prediction proves illegal: on any world (a miss must be strict).

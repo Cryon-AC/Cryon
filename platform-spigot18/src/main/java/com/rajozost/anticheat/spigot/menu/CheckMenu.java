@@ -1608,6 +1608,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.BLOCKHIT_A, "Held packets back while blocking and getting hit, released and hit in the burst.");
         CHECK_TEXT.put(CheckType.WTAP_B, "NoStop: sent START_SPRINTING again without STOP in between, so every hit gets sprint knockback. 1.8.9 always alternates between START and STOP.");
         CHECK_TEXT.put(CheckType.WTAP_A, "Stopped sprinting at most one tick after the hit and started again the next tick, 6 of 10 times.");
+        CHECK_TEXT.put(CheckType.WTAP_C, "NoStop sprint reset: stopped sprinting while still running forward, with no hit, wall, sneak, item, hunger or server echo to stop it. 1.8.9 never does.");
         CHECK_TEXT.put(CheckType.BADPACKETS_F, "Two sprint or two sneak packets in the same tick (NoStop).");
         CHECK_TEXT.put(CheckType.BADPACKETS_G, "Kept sprinting while blocking with the sword (NoSlow).");
         FAMILY_TEXT.put("Crasher", "Sends packets that only exist to lag or crash the server. The packet is dropped.");

@@ -215,6 +215,9 @@ public final class TraceReader {
             case TraceFormat.CLIENT_HIDDEN_ATTACK:
                 sink.clientHiddenAttack(nanos, in.readInt());
                 break;
+            case TraceFormat.SERVER_SELF_FLAGS:
+                sink.serverSelfFlags(nanos, in.readShort());
+                break;
             case TraceFormat.SERVER_FISH_SIGNAL:
                 sink.serverFishSignal(nanos, in.readByte(), in.readInt(), in.readInt(), in.readInt(), in.readInt());
                 break;

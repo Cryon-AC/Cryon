@@ -172,6 +172,12 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void serverSelfFlags(long nanos, int flags) {
+        first.serverSelfFlags(nanos, flags);
+        second.serverSelfFlags(nanos, flags);
+    }
+
+    @Override
     public void serverFishSignal(long nanos, int kind, int hookId, int b, int c, int d) {
         first.serverFishSignal(nanos, kind, hookId, b, c, d);
         second.serverFishSignal(nanos, kind, hookId, b, c, d);

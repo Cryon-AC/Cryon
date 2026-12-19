@@ -63,6 +63,7 @@ class MovementSimulationTest {
         expect(Cheat.AIRJUMP, CheckType.PREDICTION_A);
         expect(Cheat.PHASE, CheckType.PREDICTION_A);
         expect(Cheat.FASTLADDER, CheckType.PREDICTION_A);
+        expect(Cheat.NO_STOP, CheckType.WTAP_C);
     }
 
     /**

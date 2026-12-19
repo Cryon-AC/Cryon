@@ -364,6 +364,15 @@ public interface ConnectionEvents {
     default void clientHiddenAttack(long nanos, int entityId) {
     }
 
+    /**
+     * {@code S1C EntityMetadata} for the own entity with watcher index 0, the flag byte (2 sneaking, 8 sprinting, 16
+     * eating/blocking): the server's echo of its own flags, which overwrites the client's sprint flag without
+     * {@code setSprinting} (from 2026-12-19). {@code flags} -1 is no packet: a marker that this stream reports them,
+     * written at the start of every connection and every trace.
+     */
+    default void serverSelfFlags(long nanos, int flags) {
+    }
+
     default void serverMovementSpeed(long nanos, double base, long[] uuidMost, long[] uuidLeast, double[] amounts,
                                      int[] operations) {
     }

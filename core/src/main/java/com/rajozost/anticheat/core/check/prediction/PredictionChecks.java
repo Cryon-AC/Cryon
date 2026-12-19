@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
+import com.rajozost.anticheat.core.check.wtap.SprintEchoes;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.criticals.CriticalsHop;
 import com.rajozost.anticheat.core.movement.ClientFlight;
@@ -90,6 +91,19 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     /** KillAuraH: the player attacked within the last {@link #FIGHT_TICKS} client ticks (a silent aura rotates then). */
     private static final int FIGHT = 1 << 16;
     /**
+     * WTapC: the client sent {@code STOP_SPRINTING} in this tick and nothing outside the move explains it: no hit (its
+     * own {@code attackTargetEntityWithCurrentItem} stops the sprint), food certainly above 6, no echo of the server's
+     * flags maybe processed, the sprint younger than {@link #SPRINT_TICKS}, a native 1.8 client, the player entity known.
+     */
+    private static final int STOP_FREE = 1 << 17;
+    /**
+     * 1.8.9 {@code EntityPlayerSP.sprintingTicksLeft}: {@code setSprinting(true)} sets 600 and the sprint stops 600 ticks
+     * later (a player not holding the sprint key then sends the stop). {@link #sinceStart} reads 599 in that tick.
+     */
+    static final int SPRINT_TICKS = 599;
+    /** WTapC is enabled: {@link #load} only asks the prediction for stops then (main thread). */
+    private boolean stopOn;
+    /**
      * KillAuraH judges key changes only this many ticks after an attack: a silent aura's rotations differ from the
      * camera only while it has a target, and outside fights a legit client's W+strafe to W while turning toward the
      * walk fits now and then (simulated legit client, 1 in 80 runs of 6000 ticks).
@@ -120,6 +134,12 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
      * answered a transaction written after the server processed the stop.
      */
     private long sprintStopSeq = -1;
+    // WTapC (network thread).
+    private final SprintEchoes echoes = new SprintEchoes();
+    /** Client ticks since the last {@code START_SPRINTING}; {@link Integer#MAX_VALUE} before the first. */
+    private int sinceStart = Integer.MAX_VALUE;
+    private long prevTickAcked = -1;
+    private int foodPendingMin;
 
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
@@ -251,7 +271,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 || type == CheckType.GROUNDSPOOF_A
                 || type == CheckType.GROUNDSPOOF_B
                 || type == CheckType.CRITICALS_E
-                || type == CheckType.FASTLADDER_A;
+                || type == CheckType.FASTLADDER_A
+                || type == CheckType.WTAP_C;
     }
 
     // ---- network thread ---------------------------------------------------------------------------------------------
@@ -344,6 +365,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         checkRespawn(player);
         settleFood(player.latency().ackedSequence());
         foodPendingMax = foodSeq >= 0 ? Math.max(foodPendingMax, food) : food;
+        foodPendingMin = foodSeq >= 0 ? Math.min(foodPendingMin, food) : food;
         foodPending = food;
         foodSeq = player.latency().sentSequence();
     }
@@ -408,7 +430,13 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     }
 
     @Override
+    public void onServerSelfFlags(PlayerContext player, int flags) {
+        echoes.onSelfFlags(flags, player.latency().sentSequence());
+    }
+
+    @Override
     public void onFlagPacket(PlayerContext player, PlayerContext.FlagCause cause, int target) {
+        echoes.onFlagPacket(cause, target, player.latency().sentSequence());
         if (cause != PlayerContext.FlagCause.HELD_ITEM || player.heldSlot() == sureSlot) {
             return;
         }
@@ -419,6 +447,21 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 qFlags[(int) ((written - 1) % MAX_QUEUED)] &= ~ITEM_SURE;
             }
         }
+    }
+
+    /**
+     * WTapC, network thread: this tick's {@code STOP_SPRINTING} has none of the 1.8.9 reasons the packets show (see
+     * {@link #STOP_FREE}); the move decides the rest (forward key, sneaking, item, wall).
+     */
+    private boolean stopUnexplained(PlayerContext player, long acked) {
+        if (player.legacyClient() || acked <= player.newEntitySeq() || player.movementAttacksThisTick() > 0
+                || sinceStart >= SPRINT_TICKS) {
+            return false;
+        }
+        if (foodConfirmed <= SPRINT_FOOD || foodSeq >= 0 && foodPendingMin <= SPRINT_FOOD) {
+            return false;
+        }
+        return !echoes.possible(player.selfFlagsReported(), acked, prevTickAcked);
     }
 
     private void onItemUsePossible(PlayerContext player, int kind) {
@@ -544,8 +587,18 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 && (sprintStopSeq < 0 || acked > sprintStopSeq)) {
             flags |= BLIND_START;
         }
-        lastSprint = sprint;
         settleFood(acked);
+        if (lastSprint && !sprint && stopUnexplained(player, acked)) {
+            flags |= STOP_FREE;
+        }
+        echoes.tickEnd(sprint, acked);
+        prevTickAcked = acked;
+        if (sprint && !lastSprint) {
+            sinceStart = 0;
+        } else if (sinceStart < Integer.MAX_VALUE) {
+            sinceStart++;
+        }
+        lastSprint = sprint;
         if (foodConfirmed <= SPRINT_FOOD && (foodSeq < 0 || foodPendingMax <= SPRINT_FOOD) && !flight.mayAllow()) {
             // EntityPlayerSP.onLivingUpdate: food > 6 || capabilities.allowFlying (the client's, from S39).
             flags |= HUNGRY;
@@ -639,6 +692,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         CheckSettings noSlowB = config.get().get(CheckType.NOSLOW_B);
         CheckSettings invWalk = config.get().get(CheckType.INVENTORY_WALK_C);
         CheckSettings fastLadder = config.get().get(CheckType.FASTLADDER_A);
+        CheckSettings wtapC = config.get().get(CheckType.WTAP_C);
+        stopOn = wtapC.enabled;
         while (true) {
             synchronized (lock) {
                 if (written - read <= LOOKAHEAD) {
@@ -650,7 +705,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             holdTick();
             ladderTick(world, fastLadder);
             if (!s.enabled && !jumpSettings.enabled && !ground && !kb.enabled && !sprintSettings.enabled
-                    && !sprintB.enabled && !fix.enabled && !critE.enabled && !noSlowB.enabled && !invWalk.enabled) {
+                    && !sprintB.enabled && !fix.enabled && !critE.enabled && !noSlowB.enabled && !invWalk.enabled
+                    && !wtapC.enabled) {
                 predictor.forget();
                 continue;
             }
@@ -682,6 +738,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             }
             if (invWalk.enabled) {
                 invWalkTick(invWalk);
+            }
+            if (wtapC.enabled) {
+                stopTick(wtapC);
             }
             if (ground) {
                 groundTick(world, groundA, groundB);
@@ -859,6 +918,52 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             return;
         }
         sprintA.failWeighted(uuid, name, pingNanos, s, sink, 1.0D, amount, detail);
+    }
+
+    private final SubCheck wtapC = new SubCheck(CheckType.WTAP_C);
+    private long stopsJudged;
+
+    /**
+     * WTapC (NoStop sprint reset): {@code EntityPlayerSP.onLivingUpdate} stops the sprint before the move only when
+     * {@code moveForward < 0.8} (no forward key, sneaking, an item in use), the last move hit a wall, or the food is 6
+     * or less; the client's own hit and the server's echo of its flags stop it too, and so does
+     * {@code sprintingTicksLeft} after 600 ticks. A stop with none of them (the packets rule out the hit, food, echo
+     * and age; the prediction proves the forward key and a wall-free move before) is a module that turns the sprint
+     * off while the player keeps running (Slinky Sprint Reset "NoStop", LiquidBounce SuperKnockback "SprintTap"), so
+     * the server gives the next hit sprint knockback again. Exact: each one fails.
+     */
+    private void stopTick(CheckSettings s) {
+        if (!predictor.stopChecked()) {
+            return;
+        }
+        stopsJudged++;
+        MovementPredictor.Tick t = tick;
+        if (!predictor.forwardStop() || predictor.forwardStopOffset() <= predictor.tolerance() + s.margin) {
+            wtapC.pass(s);
+            return;
+        }
+        String detail = String.format("NoStop: stopped sprinting at %.4f %.4f %.4f with the forward key down (the "
+                        + "closest move without it ends %.5f away, tolerance %.5f) and no hit, wall, sneak, item, "
+                        + "hunger or server echo", t.x, t.y, t.z, predictor.forwardStopOffset(),
+                predictor.tolerance());
+        wtapC.failWeighted(uuid, name, pingNanos, s, sink, 1.0D, predictor.forwardStopOffset(), detail);
+    }
+
+    public long stopFailures() {
+        return wtapC.failures();
+    }
+
+    public int stopViolations() {
+        return wtapC.violations();
+    }
+
+    public double stopBuffer() {
+        return wtapC.buffer();
+    }
+
+    /** WTapC: stops with no reason in the packets that the prediction could judge. */
+    public long stopsJudged() {
+        return stopsJudged;
     }
 
     private final SubCheck invWalkC = new SubCheck(CheckType.INVENTORY_WALK_C);
@@ -1098,6 +1203,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         t.itemUse = qItem[i];
         t.itemSure = (flags & ITEM_SURE) != 0;
         t.windowSure = (flags & WINDOW_SURE) != 0;
+        t.stopJudged = stopOn && (flags & STOP_FREE) != 0;
+        // The next tick is always queued here (drain keeps LOOKAHEAD ticks back).
+        t.nextStop = stopOn && (qFlags[(int) ((read + 1) % MAX_QUEUED)] & STOP_FREE) != 0;
         t.attacks = qAttacks[i];
         t.walkSpeed = qWalk[i];
         t.sprintSpeed = qSprint[i];

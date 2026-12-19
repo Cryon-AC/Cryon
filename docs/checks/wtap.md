@@ -2,13 +2,14 @@
 
 Sprint reset modules (WTap, SprintReset, NoStop) reset the sprint after every hit, so the next hit gives extra
 knockback. A 1.8 server only gives the sprint bonus on the first hit after `START_SPRINTING` (the hit turns off the
-server's sprint flag), so players release W and press it again. Four checks cover it:
+server's sprint flag), so players release W and press it again. Five checks cover it:
 
 | Check | Catches | Rule |
 |---|---|---|
 | BadPacketsF | NoStop that sends STOP+START at once | Two sprint (or two sneak) packets in the same tick. `onUpdateWalkingPlayer` compares `isSprinting()` with the last sent state once per tick and sends at most one. Exact. |
 | SpeedC | NoStop that sends STOP and keeps the sprint speed | A tick the client reported as "not sprinting" moved with more input than walking. See `speed.md`. |
 | WTapB | NoStop that keeps sprint on and sends START again after hits | The same sprint packet twice in a row (START after START). Exact. |
+| WTapC | NoStop that really stops the sprint a few ticks after the hit but keeps W down (Slinky Sprint Reset "NoStop") | A `STOP_SPRINTING` in a tick that the movement prediction proves ran with the forward key down, with no hit, wall, sneak, item, hunger, sprint timer or server echo to stop it. Exact. |
 | WTapA | WTap modules that really stop for one tick | 6 of the last 10 resets after a sprint hit stopped at most 1 tick after the hit and started again the tick after. |
 
 ## SpeedC: details
@@ -37,6 +38,41 @@ sent while riding, but `serverSprintState` persists, so the order holds. Native 
 
 Measured 2026-11-28 (`SprintRepeatStatsTest`, `-Dsprintrepeat=<folder>`): 146 project traces + 120 corpus traces,
 23,963 sprint packets, **0 repeated** (not around the 2 respawns either). No NoStop trace yet.
+
+## WTapC: details (NoStop with W held)
+
+`EntityPlayerSP.onLivingUpdate` turns the sprint off only when `moveForward < 0.8` (no W, sneaking x0.3, an item in use
+x0.2), the last move hit a wall (`isCollidedHorizontally`), the food is 6 or less (without `allowFlying`), or 600 ticks
+after `setSprinting(true)`. The client's own hit on a player also stops it (`attackTargetEntityWithCurrentItem`), and the
+server's echo of the player's own flag byte (`S1C`, index 0) overwrites the flag without `setSprinting`, so a client that
+does not hold the sprint key then sends STOP with W held. Slinky's Sprint Reset "NoStop" calls `setSprinting(false)`
+200-300 ms after the hit while the player keeps running: the STOP is not in the hit tick (WTapA), alternates with START
+(WTapB), comes alone (BadPacketsF) and the player really walks (SpeedC).
+
+- Network thread (`PredictionChecks.stopUnexplained`): a STOP is a candidate unless the client is 1.7, the tick is
+  before the answer to a join/respawn, the tick resolved a hit, the sprint started 599+ ticks ago (`sinceStart`, the
+  600-tick timer), the confirmed or pending food is 6 or less, or a sprint-off echo may have been processed in that
+  tick.
+- Echo, exact (`SprintEchoes`, from 2026-12-19): the plugin reports every own `S1C` flag byte
+  (`ConnectionEvents.serverSelfFlags`, trace record 66; every trace starts with a -1 marker) and writes a transaction
+  right after a sprint-off echo. An echo written after transaction `j` is processed between the answers to `j` and
+  `j + 1`: only the tick with `acked >= j` and the previous tick's `acked <= j` may stop for it.
+- Echo, guessed (older traces without the marker): KeepSprintA's rule. Every flag packet that may change the server's
+  flags while it may sprint (hit, STOP, sneak, item), if the client still sprinted after it, may be echoed within 3
+  transactions.
+- Main thread (`MovementPredictor`): the tick before the stop was judged strict and exact, and the box swept from its
+  start to its end, grown by 1e-4 + slack sideways, holds no block collision box (`PlayerPhysics.sweepFree`: no input
+  that ends there hit a wall). The stop tick is judged strict and exact on land (not water, lava, ladder, flying),
+  without sneaking or an item in use, its best input has the forward key, and no input without it (every start,
+  velocity, slowdown, jump, strafe) lands within the tolerance (`notForward`).
+- Each such stop fails (+1, threshold 2.5: the third is confirmed; a passing judged stop subtracts 0.05; margin 0).
+
+Measured 2026-12-19 (`PredictionTraceTest`, `-Dprediction.traces=<folder>`), all 200 project + corpus traces: 6,597
+sprint stops, 1,883 in a hit tick, 1,591 in a guessed echo window, 159 stops judged by the prediction (42 traces with
+blocks; without recorded blocks the prediction rarely judges a stop), **0 failures** (41 legit traces, 34 judged legit
+stops). Simulator (`MovementSimulationTest`): 16 + 8 hub legit seeds 0 failures; `Cheat.NO_STOP` (sprint off 1-3 ticks
+with W held every 30-70 ticks) flagged 14, 8 and 10 times in 6,000 ticks on seeds 11-13. `SprintStopTest`: every stop
+reason above passes, the stop one tick before the 600-tick timer fails. No NoStop trace yet.
 
 ## WTapA: details
 
@@ -77,4 +113,8 @@ sprint, sneak, jump, sprint hits and Speed effects: 0 failures; a NoStop client 
 - SpeedC: none known. Plugins that raise walk speed are not known to the model (like SpeedA).
 - WTapB: no known false positives. A NoStop that sends STOP+START in the same tick instead is caught by BadPacketsF;
   one that only keeps sprint locally without sending START gives no extra knockback (the server's sprint is off).
-- Alerts only (ban-vl 0); SpeedC, WTapA and WTapB have `mitigate: false`.
+- WTapC: NoStop with no delay (the stop in the hit tick) is excused by the hit; Sprint Reset "Sneak" mode is excused by
+  the sneak. A stop in the one tick an echo of a real sprint hit may land in passes (at 1 transaction per tick that is
+  one tick per hit). Only judged where the prediction is exact on land, so live (real blocks) far more than in traces.
+  A client mod that calls `setSprinting(false)` on its own with W held (none known) would fail.
+- Alerts only (ban-vl 0); SpeedC, WTapA, WTapB and WTapC have `mitigate: false`.

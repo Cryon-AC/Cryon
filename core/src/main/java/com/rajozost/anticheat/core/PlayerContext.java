@@ -141,6 +141,7 @@ public final class PlayerContext implements ConnectionEvents {
     /** Attack packets since the previous tick-ending flying. */
     private int attacksThisTick;
     private int hiddenAttacksThisTick;
+    private boolean selfFlagsReported;
     private boolean digging;
     /** Client ticks since the last digging packet; swings this close to one are block hits, not clicks. */
     private int ticksSinceDig = Integer.MAX_VALUE;
@@ -300,6 +301,14 @@ public final class PlayerContext implements ConnectionEvents {
          * ({@code EntityPlayerSP.sendPlayerAbilities}: a double jump before the move, a landing after it).
          */
         default void onClientAbilities(PlayerContext player, int flags) {
+        }
+
+        /**
+         * {@code S1C} for this player's flag byte ({@link ConnectionEvents#serverSelfFlags}): the client overwrites its
+         * sprint flag with bit 8 when it processes it; {@code latency().sentSequence()} is the transaction written
+         * before it.
+         */
+        default void onServerSelfFlags(PlayerContext player, int flags) {
         }
     }
 
@@ -1017,6 +1026,26 @@ public final class PlayerContext implements ConnectionEvents {
         for (DeathListener listener : listeners.death) {
             listener.onSelfDeath(this, nanos);
         }
+    }
+
+    @Override
+    public void serverSelfFlags(long nanos, int flags) {
+        selfFlagsReported = true;
+        if (flags < 0) {
+            return;
+        }
+        for (MotionListener listener : listeners.motion) {
+            listener.onServerSelfFlags(this, flags);
+        }
+    }
+
+    /**
+     * The stream reports the server's echoes of the own flag byte ({@link ConnectionEvents#serverSelfFlags}): live
+     * from 2026-12-19 and in traces recorded since. Without it, an echo can only be guessed from the client packets
+     * that may have changed the server's flags ({@link FlagListener}).
+     */
+    public boolean selfFlagsReported() {
+        return selfFlagsReported;
     }
 
     @Override

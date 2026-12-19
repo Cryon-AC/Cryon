@@ -108,6 +108,12 @@ public final class TraceFormat {
     /** {@code short itemId, short data}: the held item of a {@code C08} item use; precedes it (from 2026-12-19). */
     public static final byte TRACE_USED_ITEM = 65;
 
+    /**
+     * {@code short flags}: {@code S1C} watcher index 0 for the own entity, the server's echo of its flags (from
+     * 2026-12-19). Every trace starts with one carrying -1 (a marker: the stream reports them).
+     */
+    public static final byte SERVER_SELF_FLAGS = 66;
+
     private TraceFormat() {
     }
 }

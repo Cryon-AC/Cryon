@@ -255,15 +255,25 @@ final class OutboundBridge implements PacketListener {
         } else if (type == PacketType.Play.Server.ENTITY_METADATA) {
             // The tracker's S1C carries the own health (watcher index 6, which getHealth() reads) up to a server tick
             // before the S06 health sync: health 0 there is the client's death. Only own packets are decoded.
+            // Index 0 is the flag byte, which the client takes over as it is (its sprint flag without setSprinting).
             int self = session.context().selfEntityId();
             if (self != -1 && EspShield.peekEntityId(event) == self) {
+                boolean dead = false;
+                boolean sprintOff = false;
                 for (EntityData<?> data : new WrapperPlayServerEntityMetadata(event).getEntityMetadata()) {
                     Object value = data.getValue();
-                    if (data.getIndex() == 6 && value instanceof Float && (Float) value <= 0.0F) {
+                    if (data.getIndex() == 0 && value instanceof Byte) {
+                        int flags = (Byte) value & 0xFF;
+                        sink.serverSelfFlags(now, flags);
+                        sprintOff = (flags & 8) == 0;
+                    } else if (data.getIndex() == 6 && value instanceof Float && (Float) value <= 0.0F && !dead) {
+                        dead = true;
                         sink.serverSelfDeath(now);
-                        schedulePostTransaction(event, session);
-                        break;
                     }
+                }
+                if (dead || sprintOff) {
+                    // A sprint-off echo may stop a sprinting client (WTapC): bound to the tick it is processed in.
+                    schedulePostTransaction(event, session);
                 }
             }
         } else if (type == PacketType.Play.Server.UPDATE_HEALTH) {

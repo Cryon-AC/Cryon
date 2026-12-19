@@ -1122,6 +1122,41 @@ public final class PlayerPhysics {
         return boxes.size() > 0;
     }
 
+    /**
+     * WTapC: true if no block's collision box (and no block not known) lies within {@code margin} sideways of the box
+     * swept from this position to {@code (toX, toY, toZ)}. The floor and ceiling the box only touches do not count
+     * (a hair is taken off the top and bottom). Does not change this object's state but its scratch list.
+     */
+    public boolean sweepFree(BlockStates w, double toX, double toY, double toZ, double margin) {
+        double minX = Math.min(x, toX) - HALF_WIDTH - margin;
+        double maxX = Math.max(x, toX) + HALF_WIDTH + margin;
+        double minZ = Math.min(z, toZ) - HALF_WIDTH - margin;
+        double maxZ = Math.max(z, toZ) + HALF_WIDTH + margin;
+        double minY = Math.min(y, toY) + SWEEP_HAIR;
+        double maxY = Math.max(y, toY) + HEIGHT - SWEEP_HAIR;
+        boxes.clear();
+        int x0 = floor(minX);
+        int x1 = floor(maxX + 1.0D);
+        int y0 = floor(minY) - 1;
+        int y1 = floor(maxY + 1.0D);
+        int z0 = floor(minZ);
+        int z1 = floor(maxZ + 1.0D);
+        for (int i = x0; i < x1; i++) {
+            for (int k = z0; k < z1; k++) {
+                for (int j = y0; j < y1; j++) {
+                    BlockShapes.collect(w, i, j, k, minX, minY, minZ, maxX, maxY, maxZ, boxes);
+                    if (boxes.size() > 0 || boxes.uncertain()) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
+    /** {@link #sweepFree}: taken off the swept box's top and bottom so a floor or ceiling it rests on does not count. */
+    private static final double SWEEP_HAIR = 1.0E-7D;
+
     private boolean offsetFree(BlockStates w, double dx, double dy, double dz) {
         box();
         double minX = bMinX + dx;

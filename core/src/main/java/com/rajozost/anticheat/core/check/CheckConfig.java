@@ -296,6 +296,11 @@ public final class CheckConfig {
     public static final CheckSettings WTAP_A_SETTINGS = new CheckSettings(true, true, 2.5D, 1.0D, 0.0D);
     /** WTapB: exact, every repeated sprint action fails (weight 1, threshold 2.5, decay per alternating action). */
     public static final CheckSettings WTAP_B_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 0.0D);
+    /**
+     * WTapC: exact, every stop with the forward key down and no 1.8.9 reason fails (weight 1, threshold 2.5: the third
+     * is confirmed; decay per judged legit stop). margin 0: the forward key is proven at the strict tolerance.
+     */
+    public static final CheckSettings WTAP_C_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 0.0D);
 
     /**
      * HitSelectA: margin is the on-time samples (of 20, none early) from which a sample fails; legit maximum 16. A failure
@@ -550,6 +555,8 @@ public final class CheckConfig {
                 return WTAP_A_SETTINGS;
             case WTAP_B:
                 return WTAP_B_SETTINGS;
+            case WTAP_C:
+                return WTAP_C_SETTINGS;
             case HITSELECT_A:
                 return HITSELECT_A_SETTINGS;
             case HITSELECT_B:

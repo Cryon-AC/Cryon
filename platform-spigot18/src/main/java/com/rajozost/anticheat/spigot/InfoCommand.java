@@ -469,6 +469,9 @@ final class InfoCommand {
                     prediction.sprintFailures(), prediction.sprintViolations(), prediction.sprintBuffer()));
             sender.sendMessage(ChatColor.GRAY + String.format(" SprintB %d failed / %d flags (buffer %.2f)",
                     prediction.sprintBFailures(), prediction.sprintBViolations(), prediction.sprintBBuffer()));
+            sender.sendMessage(ChatColor.GRAY + String.format(" WTapC %d sprint stops judged, %d without a reason / %d "
+                            + "flags (buffer %.2f) (NoStop sprint reset)", prediction.stopsJudged(),
+                    prediction.stopFailures(), prediction.stopViolations(), prediction.stopBuffer()));
             sender.sendMessage(ChatColor.GRAY + String.format(" NoSlowB %d ticks in use judged, %d failed / %d flags "
                             + "(buffer %.2f), most %.4f", prediction.noSlowJudged(), prediction.noSlowFailures(),
                     prediction.noSlowViolations(), prediction.noSlowBuffer(), prediction.noSlowMax()));

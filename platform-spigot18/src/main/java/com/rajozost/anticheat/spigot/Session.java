@@ -201,6 +201,8 @@ public final class Session {
             // Before any packet: the checks read it (1.7 movement, eye, INTERACT); a trace writes it first.
             context.clientVersion(System.nanoTime(), protocol);
         }
+        // OutboundBridge reports the server's echoes of the own flag byte (S1C index 0) from the first packet on.
+        context.serverSelfFlags(System.nanoTime(), -1);
         this.fullChecks = nativeClient || context.legacyClient();
     }
 

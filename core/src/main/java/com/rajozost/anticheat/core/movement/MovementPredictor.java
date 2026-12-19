@@ -127,6 +127,13 @@ public final class MovementPredictor {
          * (displayGuiScreen releases them all). Only read for InventoryWalkC.
          */
         public boolean windowSure;
+        /**
+         * WTapC: the client sent {@code STOP_SPRINTING} in this tick and nothing outside the move explains it (no hit,
+         * food above 6, no echo of the server's flags, sprint younger than 600 ticks). Only read for WTapC.
+         */
+        public boolean stopJudged;
+        /** WTapC: the next tick is a {@link #stopJudged} one, so this tick's move is checked for walls. */
+        public boolean nextStop;
         public int attacks;
         /** The movement speed attribute without and with the sprint modifier. */
         public float walkSpeed = 0.1F;
@@ -270,6 +277,19 @@ public final class MovementPredictor {
     private double minFreeScore;
     // KillAuraH: the last tick's keys are the only ones that explain it.
     private boolean keysCertain;
+    // WTapC: the last tick (asked for with Tick#nextStop) certainly hit no wall: strict, landed, and no block anywhere
+    // along the box it swept, so isCollidedHorizontally was false for every input that ends there.
+    private boolean wallFree;
+    // WTapC: the last tick stopped sprinting with the forward key down: no input without it ends within the tolerance.
+    private boolean forwardStop;
+    private double forwardStopOffset;
+    /** WTapC: the last tick was a {@link Tick#stopJudged} stop the prediction could judge (strict, landed). */
+    private boolean stopChecked;
+    /**
+     * WTapC: how far beyond the swept box a block still counts as a wall that may have been touched (the sent position
+     * is exact; this covers rounding of the client's box and the tolerance of the inputs that end there).
+     */
+    static final double WALL_MARGIN = 1.0E-4D;
     /**
      * A clip this small is not judged: the 1.8.9 test is {@code x != wanted}, and a clip near rounding could fall
      * either way between the model and the client.
@@ -303,6 +323,11 @@ public final class MovementPredictor {
         wallCertain = false;
         wallSprint = false;
         keysCertain = false;
+        boolean freeBefore = wallFree;
+        wallFree = false;
+        forwardStop = false;
+        stopChecked = false;
+        double startSlack = posSlack;
         knockbackFound = false;
         offset = 0.0D;
         if (sinceVelocity <= KNOCKBACK_TICKS) {
@@ -508,6 +533,21 @@ public final class MovementPredictor {
             if (used > tolerance) {
                 noSlow = true;
                 noSlowOffset = used;
+            }
+        }
+        if (judged && strict && t.exact && t.stopJudged && freeBefore && t.itemUse == 0 && !t.sneaking && !mayFly
+                && bestScore <= tolerance && !best.uncertain && !best.inWater && !best.inLava && !best.onLadder
+                && !mixedDigs) {
+            // WTapC: EntityPlayerSP.onLivingUpdate stops the sprint only when moveForward < 0.8 (no forward key, or
+            // sneaking or an item scaling it), the last move hit a wall, or the food is 6 or less. With the forward key
+            // proven, the tick before wall-free and the rest excluded by the caller, the stop had no 1.8.9 reason.
+            stopChecked = true;
+            if (FORWARD[bestKeys] == 1) {
+                double other = notForward(w, t, striderFrom, striderTo, otherGround, stateGround, mayJump);
+                if (other > tolerance) {
+                    forwardStop = true;
+                    forwardStopOffset = other;
+                }
             }
         }
         invWalk = false;
@@ -728,6 +768,12 @@ public final class MovementPredictor {
         state.corrX = 0.0D;
         state.corrY = 0.0D;
         state.corrZ = 0.0D;
+        if (t.nextStop && judged && strict && t.exact && offset <= tolerance && !best.uncertain && !mixedDigs) {
+            // WTapC: isCollidedHorizontally for the next tick's stop test comes from this move. A clipped input ends
+            // flush against a block inside the box swept from the start to where it ends (y, then x, then z, each
+            // monotone; a step is only tried after a clip), so with no block there no input that ends here hit one.
+            wallFree = start.sweepFree(w, t.x, t.y, t.z, WALL_MARGIN + startSlack + tolerance);
+        }
         lastReportedGround = t.onGround;
         lastSprinting = t.sprinting;
     }
@@ -915,6 +961,61 @@ public final class MovementPredictor {
                                     for (int j = 0; j <= (mayJump ? 1 : 0); j++) {
                                         for (int keys = 0; keys < 9; keys++) {
                                             run(w, t, trial, vel, k, m, sprintSpeed, true, j == 1, keys);
+                                            double dx = t.x - trial.x;
+                                            double dy = t.y - trial.y;
+                                            double dz = t.z - trial.z;
+                                            min = Math.min(min, Math.sqrt(dx * dx + dy * dy + dz * dz));
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        start.onGround = ground;
+        start.depthStrider = strider;
+        effAlt = eff;
+        alt = false;
+        return min;
+    }
+
+    /** Keys without the forward key down (none, a strafe key alone, backward with or without a strafe key). */
+    private static final int[] NOT_FORWARD_KEYS = {0, 4, 5, 6, 7, 8};
+
+    /**
+     * WTapC: the closest any input without the forward key down ends to the sent position, over every start
+     * {@link #search} tries (Depth Strider, on-ground, velocity, attack slowdowns, sine tables, attribute and effect
+     * alternatives, jump). No item is in use (the caller only asks then). {@link #start} is left as the chosen tick set
+     * it. Runs only on a stop the caller found no other reason for (never for a legit client's tick).
+     */
+    private double notForward(BlockStates w, Tick t, int striderFrom, int striderTo, boolean otherGround,
+            boolean stateGround, boolean mayJump) {
+        double min = Double.MAX_VALUE;
+        boolean ground = start.onGround;
+        int strider = start.depthStrider;
+        boolean eff = effAlt;
+        for (int ds = striderFrom; ds <= striderTo; ds++) {
+            start.depthStrider = ds;
+            for (int g = 0; g <= (otherGround ? 1 : 0); g++) {
+                start.onGround = g == 0 ? stateGround
+                        : t.setbackGround == SETBACK_GROUND ? !stateGround : lastReportedGround;
+                for (int v = 0; v <= (t.velAlt ? 2 : 1); v++) {
+                    boolean vel = v >= 1;
+                    if (vel ? t.velocity == 0 : t.velocity == 2) {
+                        continue;
+                    }
+                    alt = v == 2;
+                    for (int k = 0; k <= Math.min(t.attacks, MAX_SLOWDOWNS); k++) {
+                        for (int m = 0; m <= 2; m++) {
+                            for (int sp = 0; sp <= (t.speedEither ? 1 : 0); sp++) {
+                                boolean sprintSpeed = sp == 0 ? t.sprinting : !t.sprinting;
+                                for (int e = 0; e <= (t.effectAlt ? 1 : 0); e++) {
+                                    effAlt = e == 1;
+                                    for (int j = 0; j <= (mayJump ? 1 : 0); j++) {
+                                        for (int keys : NOT_FORWARD_KEYS) {
+                                            run(w, t, trial, vel, k, m, sprintSpeed, false, j == 1, keys);
                                             double dx = t.x - trial.x;
                                             double dy = t.y - trial.y;
                                             double dz = t.z - trial.z;
@@ -1487,6 +1588,32 @@ public final class MovementPredictor {
     /** With {@link #invWalk}: how far the closest input without keys or jump ends from the sent position. */
     public double invWalkOffset() {
         return invWalkOffset;
+    }
+
+    /**
+     * WTapC: the last tick ({@link Tick#stopJudged}) stopped sprinting with the forward key down and after a move that
+     * hit no wall (strict, within the tolerance; no input without the forward key ends there).
+     */
+    public boolean forwardStop() {
+        return forwardStop;
+    }
+
+    /** With {@link #forwardStop}: how far the closest input without the forward key ends from the sent position. */
+    public double forwardStopOffset() {
+        return forwardStopOffset;
+    }
+
+    /**
+     * WTapC: the last tick was a {@link Tick#stopJudged} stop after a wall-free tick, strict and within the tolerance,
+     * with no sneaking, item, flight, liquid or ladder: {@link #forwardStop} tells whether the forward key was down.
+     */
+    public boolean stopChecked() {
+        return stopChecked;
+    }
+
+    /** WTapC: the last tick was asked for ({@link Tick#nextStop}) and certainly hit no wall. */
+    public boolean wallFree() {
+        return wallFree;
     }
 
     /** The chosen keys: forward (-1..1). */

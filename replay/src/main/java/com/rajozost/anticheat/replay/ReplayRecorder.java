@@ -272,6 +272,9 @@ public final class ReplayRecorder implements ConnectionEvents {
         if (ctx.protocol() != 47) {
             w.clientVersion(now, ctx.protocol());
         }
+        if (ctx.selfFlagsReported()) {
+            w.serverSelfFlags(now, -1);
+        }
         if (ctx.self().hasPosition() && ctx.self().hasLook()) {
             w.traceSelfState(now, ctx.self().x(), ctx.self().y(), ctx.self().z(), ctx.self().yaw(),
                     ctx.self().pitch(), ctx.self().onGround());
@@ -730,6 +733,15 @@ public final class ReplayRecorder implements ConnectionEvents {
             return;
         }
         writer.clientHiddenAttack(nanos, entityId);
+        end(nanos);
+    }
+
+    @Override
+    public void serverSelfFlags(long nanos, int flags) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverSelfFlags(nanos, flags);
         end(nanos);
     }
 

@@ -147,7 +147,7 @@ const REC = {
   SERVER_HEALTH: 50, CLIENT_RIDING_JUMP: 51, CLIENT_STEER_VEHICLE: 52, CLIENT_INTERACT_ENTITY: 53,
   CLIENT_ABILITIES: 54, STATUS_PING: 55, CLIENT_CLICKED_ITEM: 56, JOIN_PING: 57, CLIENT_CLICK_ACTION: 58,
   CLIENT_RAW_FIELDS: 59, SERVER_FISH_SIGNAL: 60, CLIENT_HIDDEN_ATTACK: 61, SERVER_SPAWN_MOB: 62, CLIENT_VERSION: 63,
-  TRACE_FLAG: 64, TRACE_USED_ITEM: 65
+  TRACE_FLAG: 64, TRACE_USED_ITEM: 65, SERVER_SELF_FLAGS: 66
 };
 const MAGIC = 0x41435452;
 
@@ -409,6 +409,7 @@ function parseTrace(buf, fileName) {
         case REC.CLIENT_HIDDEN_ATTACK: m.attacks.push({ t, target: r.i32(), tick: T.t.length - 1, sneak, hidden: true }); break;
         case REC.CLIENT_VERSION: m.protocol = r.i16(); break;
         case REC.TRACE_USED_ITEM: r.i16(); r.i16(); break;
+        case REC.SERVER_SELF_FLAGS: r.i16(); break;
         case REC.TRACE_FLAG: {
           const check = r.utf(), confirmed = r.bool(), count = r.i32(), magnitude = r.f32(), ping = r.i32(), detail = r.utf();
           m.flags.push({ t, check, confirmed, count, magnitude, ping, detail });

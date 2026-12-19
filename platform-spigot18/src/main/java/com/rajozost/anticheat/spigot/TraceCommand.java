@@ -160,6 +160,8 @@ final class TraceCommand {
                 if (ctx.protocol() != 47) {
                     writer.clientVersion(now, ctx.protocol());
                 }
+                // The S1C echoes of the own flags are reported from here on (WTapC).
+                writer.serverSelfFlags(now, -1);
                 if (ctx.self().hasPosition() && ctx.self().hasLook()) {
                     writer.traceSelfState(now, ctx.self().x(), ctx.self().y(), ctx.self().z(), ctx.self().yaw(),
                             ctx.self().pitch(), ctx.self().onGround());

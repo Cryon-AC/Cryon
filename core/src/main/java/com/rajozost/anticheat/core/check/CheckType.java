@@ -263,6 +263,11 @@ public enum CheckType {
     WTAP_A("WTap", "A", "sprint reset after hits too fast and regular for a hand"),
     /** The same sprint action twice in a row; the 1.8.9 client alternates START and STOP per player entity (NoStop). */
     WTAP_B("WTap", "B", "started sprinting again without stopping (NoStop)"),
+    /**
+     * Stopped sprinting with the forward key down and no 1.8.9 reason (hit, wall, sneak, item, hunger, server echo),
+     * to reset the sprint without slowing down (Slinky Sprint Reset "NoStop", SprintTap).
+     */
+    WTAP_C("WTap", "C", "stopped sprinting while running forward with no reason (NoStop sprint reset)"),
     /** Blocked through incoming hits while holding its own packets, then released and attacked in the burst. */
     BLOCKHIT_A("BlockHit", "A", "held its packets while blocking through hits, then released and attacked"),
     /** Silent through every hurt-resistance span after its hits, then clicked exactly when the target could be hurt again. */
