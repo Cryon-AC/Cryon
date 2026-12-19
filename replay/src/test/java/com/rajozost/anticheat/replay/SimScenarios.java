@@ -126,6 +126,16 @@ final class SimScenarios {
                     c.down.burstsPerSecond = 0.3;
                     c.down.burstQuantumMs = 102;
                 }));
+        s.add(network("sim-legit-tabbed-out-4fps-lan", "legit", "-",
+                "tabbed out, steady 4 fps, no fights, LAN (answers wait up to 250 ms for their frame)", 21, c -> {
+                    c.fps = 4;
+                    c.steadyFrames = true;
+                    c.fights = new long[0][];
+                    c.down.baseMs = 0.2;
+                    c.up.baseMs = 0.2;
+                    c.down.jitterMs = 0.3;
+                    c.up.jitterMs = 0.3;
+                }));
         // docs/checks/backtrack-fakelag.md: a lost segment on a slow line holds a round trip plus the resend timeout,
         // beyond any window that still catches Backtrack (hits refused, log only).
         s.add(network("sim-legit-net-300ms-loss", "legit", "-", "BacktrackE", "300 ms, jitter 40, 1 % loss both ways",

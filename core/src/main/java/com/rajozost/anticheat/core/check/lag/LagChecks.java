@@ -222,6 +222,27 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     static final int PULSE_REPEAT_SECONDS = 5;
     private static final int PULSE_CAPACITY = 1024;
     /**
+     * FakeLagB and frames. A 1.8.9 client answers a transaction at the start of its next frame, so below ~16 fps (a
+     * tabbed-out client with an unfocused FPS cap) its answers wait up to a whole frame and pulse like a FakeLag: a
+     * frame that starts just after a transaction came answers it at the floor, the others wait up to the frame. Its
+     * keep-alives do not wait: they are answered at once on the network thread. A FakeLag holds them with the rest, so
+     * more than {@value #PULSE_KEEPALIVE_HELD_SHARE} of the keep-alives of the run {@value #PULSE_HELD_MS} ms above the
+     * floor (at least {@value #PULSE_MIN_KEEPALIVES}) keep the run judged. One that lets keep-alives through and holds
+     * the rest shows frames it skipped: a flying packet that comes more than {@value #FRAME_SKIP_AFTER_MS} ms after a
+     * keep-alive answer and more than {@value #FRAME_SKIP_GAP_MS} ms after the flying before it, before the answer to a
+     * transaction that keep-alive overtook. A vanilla client answers that transaction at the start of the next frame,
+     * before its ticks; only the rest of the frame running when it came can come between, written at once. At least
+     * {@value #FRAME_MIN_SKIPS} such and {@value #FRAME_SKIP_SHARE} of the overtakes keep the run judged too, and so
+     * does an answer of the window held more than {@value #FRAME_MAX_WAIT_MS} ms (no frame is that long; a Blink).
+     */
+    static final double PULSE_KEEPALIVE_HELD_SHARE = 0.25D;
+    static final int PULSE_MIN_KEEPALIVES = 2;
+    static final long FRAME_SKIP_AFTER_MS = 20L;
+    static final long FRAME_SKIP_GAP_MS = 30L;
+    static final int FRAME_MIN_SKIPS = 3;
+    static final double FRAME_SKIP_SHARE = 0.1D;
+    static final long FRAME_MAX_WAIT_MS = 1000L;
+    /**
      * BacktrackB adds up the inbound holds of {@value #SHARE_MIN_HOLD_MS} ms or more (excess above the floor, smooth
      * ticks, as BacktrackA) that began in the last {@value #SHARE_WINDOW_SECONDS} s. It fails when they add up to
      * {@value #SHARE_HELD_MS} ms (+ {@code margin}) in at least {@value #SHARE_MIN_HOLDS} holds. A real downlink loses a
@@ -383,8 +404,15 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     private int pulseSize;
     private int pulseHeld;
     private int pulseAtFloor;
+    /** Answers of the window held longer than any frame ({@link #FRAME_MAX_WAIT_MS}). */
+    private int pulseBeyondFrame;
     private long pulseRunStart = -1;
     private long pulseLastFail;
+    // FakeLagB: what the current run shows about frames (keep-alives, overtakes and the frames skipped in them).
+    private int pulseKeepAlives;
+    private int pulseKeepAlivesHeld;
+    private int pulseOvertakes;
+    private int pulseSkips;
 
     // The player's own baseline (decayed): holds per second of fighting vs. per second out of combat, judged time only.
     private final double[] combatRateHolds = new double[2];
@@ -418,6 +446,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     private long overtakeFirstTick;
     private long overtakeLastTick;
     private long overtakeAnswered;
+    private boolean overtakeSkipped;
 
     /** The checks in {@link #index} order. */
     private final SubCheck[] checks = SubCheck.of(CheckType.BACKTRACK_A, CheckType.FAKELAG_A, CheckType.BLINK_A,
@@ -558,6 +587,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
             pulseSize = 0;
             pulseHeld = 0;
             pulseAtFloor = 0;
+            pulseBeyondFrame = 0;
             pulseRunStart = -1;
             return;
         }
@@ -602,12 +632,22 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
             overtakeSeq = before;
             overtakeTicks = 0;
             overtakeAnswered = nanos;
+            overtakeSkipped = false;
+        }
+        if (pulseRunStart >= 0) {
+            long floor = floor(nanos);
+            pulseKeepAlives++;
+            pulseKeepAlivesHeld += floor >= 0 && rttNanos - floor > PULSE_HELD_MS * MS ? 1 : 0;
         }
     }
 
     /** FakeLagC: the transaction a keep-alive overtook is answered; judge the ticks that came in between. */
     private void overtaken(PlayerContext player, long nanos) {
         overtakeSeq = -1;
+        if (pulseRunStart >= 0) {
+            pulseOvertakes++;
+            pulseSkips += overtakeSkipped ? 1 : 0;
+        }
         CheckSettings s = config.get().get(CheckType.FAKELAG_C);
         long spread = overtakeTicks > 1 ? overtakeLastTick - overtakeFirstTick : 0;
         if (overtakeTicks < OVERTAKE_MIN_TICKS + Math.round(s.margin)
@@ -830,6 +870,10 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         }
         proofSent = -1;
         if (overtakeSeq >= 0) {
+            if (nanos - overtakeAnswered > FRAME_SKIP_AFTER_MS * MS
+                    && (lastFlying < 0 || nanos - lastFlying > FRAME_SKIP_GAP_MS * MS)) {
+                overtakeSkipped = true;
+            }
             if (overtakeTicks == 0) {
                 overtakeFirstTick = nanos;
             }
@@ -1078,18 +1122,21 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         while (pulseSize > 0 && (pulseSize == PULSE_CAPACITY
                 || nanos - pulseNanos[pulseHead] > PULSE_WINDOW_SECONDS * 1_000_000_000L)) {
             byte old = pulseKind[pulseHead];
-            pulseHeld -= old == 1 ? 1 : 0;
+            pulseHeld -= old == 1 || old == 3 ? 1 : 0;
             pulseAtFloor -= old == 2 ? 1 : 0;
+            pulseBeyondFrame -= old == 3 ? 1 : 0;
             pulseHead = (pulseHead + 1) % PULSE_CAPACITY;
             pulseSize--;
         }
-        byte kind = excess > PULSE_HELD_MS * MS ? (byte) 1 : excess <= PULSE_FLOOR_MS * MS ? (byte) 2 : (byte) 0;
+        byte kind = excess > FRAME_MAX_WAIT_MS * MS ? (byte) 3 : excess > PULSE_HELD_MS * MS ? (byte) 1
+                : excess <= PULSE_FLOOR_MS * MS ? (byte) 2 : (byte) 0;
         int slot = (pulseHead + pulseSize) % PULSE_CAPACITY;
         pulseNanos[slot] = nanos;
         pulseKind[slot] = kind;
         pulseSize++;
-        pulseHeld += kind == 1 ? 1 : 0;
+        pulseHeld += kind == 1 || kind == 3 ? 1 : 0;
         pulseAtFloor += kind == 2 ? 1 : 0;
+        pulseBeyondFrame += kind == 3 ? 1 : 0;
         boolean pulsing = pulseSize >= PULSE_MIN_ANSWERS && pulseHeld >= PULSE_HELD_SHARE * pulseSize
                 && pulseAtFloor >= PULSE_FLOOR_SHARE * pulseSize;
         if (!pulsing) {
@@ -1098,11 +1145,20 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         }
         if (pulseRunStart < 0) {
             pulseRunStart = nanos;
+            pulseKeepAlives = 0;
+            pulseKeepAlivesHeld = 0;
+            pulseOvertakes = 0;
+            pulseSkips = 0;
         }
         long run = nanos - pulseRunStart;
         if (run < PULSE_RUN_SECONDS * 1_000_000_000L
                 || checks[3].failures() > 0 && nanos - pulseLastFail < PULSE_REPEAT_SECONDS * 1_000_000_000L) {
             return;
+        }
+        if (pulseKeepAlives >= PULSE_MIN_KEEPALIVES && pulseBeyondFrame == 0
+                && pulseKeepAlivesHeld <= PULSE_KEEPALIVE_HELD_SHARE * pulseKeepAlives
+                && (pulseSkips < FRAME_MIN_SKIPS || pulseSkips < FRAME_SKIP_SHARE * pulseOvertakes)) {
+            return; // frame waits: keep-alives answered at once, no frame skipped
         }
         pulseLastFail = nanos;
         combatHolds[3]++;
@@ -1111,8 +1167,10 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
             return;
         }
         checks[3].failWeighted(player, s, sink, 1.5D, run / 1e6, String.format(
-                "%.0fs of held packets: %d of %d answers %dms+ above the %.0fms floor, %d at the floor",
-                run / 1e9, pulseHeld, pulseSize, PULSE_HELD_MS, floor / 1e6, pulseAtFloor));
+                "%.0fs of held packets: %d of %d answers %dms+ above the %.0fms floor, %d at the floor; keep-alives held"
+                        + " in %d of %d, frames skipped in %d of %d overtakes",
+                run / 1e9, pulseHeld, pulseSize, PULSE_HELD_MS, floor / 1e6, pulseAtFloor, pulseKeepAlivesHeld,
+                pulseKeepAlives, pulseSkips, pulseOvertakes));
     }
 
     /** BacktrackB: an inbound hold has ended; fails if the recent long holds add up to a large share of the time. */

@@ -304,6 +304,34 @@ failure adds 1.5, so the second is confirmed. Not tied to combat.
 | Vape FakeLag Dynamic 300 | 2 / 0 |
 | every legit trace, incl. bad wifi, Clumsy lag and drop | 0 |
 
+**Frame-locked clients (2026-12-19).** A tabbed-out client with an unfocused FPS cap (Lunar and others) runs its
+frames on a fixed schedule. It answers a transaction at the start of its next frame, so below ~16 fps its answers wait
+up to a whole frame: the frame that starts just after a transaction came answers at the floor, the rest wait longer
+than 60 ms. That is FakeLagB's pattern (live test: `LegitTabbedOut10`, 10 fps on localhost, FakeLagB 7, "126 of 162
+answers 60ms+ above the 0ms floor, 36 at the floor"). Its keep-alives do not wait: the client answers them at once on
+its network thread. So a run is judged only if one of these shows packets held, not frames:
+- more than a quarter of the run's keep-alives (at least 2) came more than 60 ms above the floor: a FakeLag that holds
+  everything holds them too (Drip LagRange Delay 100: 66 of 98 keep-alives 60 ms+ above the floor);
+- frames skipped in at least 3 and a tenth of the run's overtakes (a keep-alive answered while an older transaction
+  waits, then a flying packet more than 20 ms after that answer and more than 30 ms after the flying before it, before
+  the transaction's answer): a FakeLag that lets keep-alives through flushes ticks it ran before it answered. A vanilla
+  client answers the transaction at the start of its next frame, before that frame's ticks;
+- an answer of the window held more than 1 s: no frame is that long (Vape Blink).
+
+| Simulator, 6 seeds | FakeLagB before | after |
+|---|---|---|
+| legit: tabbed out on a LAN, steady 2 / 4 fps | confirmed in 6/6 / 6/6 | 0 / 0 |
+| legit: tabbed out, steady 2-40 fps; on a LAN, steady 10 fps | 0 | 0 |
+| FakeLag 300 ms that lets keep-alives through | 90 failures, 6/6 confirmed | the same |
+
+| Traces | FakeLagB before | after |
+|---|---|---|
+| Drip LagRange Delay 100 | 23 | 23 |
+| Vape Blink outgoing (alfa) | 1 | 1 |
+| every other corpus and archive trace | | no change (simulator baseline) |
+
+State: five ints and a boolean; O(1) per packet, no allocation.
+
 ## FakeLagC
 
 Added 2026-11-16. Vape FakeLag Dynamic 300 sends its ticks at ~12 per second for up to 15 s while its backlog grows

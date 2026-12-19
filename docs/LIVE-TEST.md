@@ -50,7 +50,7 @@ at `LOWEST` priority of `PlayerJoinEvent` (like a spawn plugin, before the join'
 | LegitWalker | `Walker`: sprint, jumps, sneak, inventory open/close | 0 flags |
 | LegitBuilder | `Builder`: towers dirt 3-5 high, clicks once the aim has settled | 0 flags, 5+ blocks |
 | LegitChest | `ChestUser`: opens a full chest, shift-clicks stacks out | 0 flags, 2+ stacks |
-| LegitTabbedOut20, LegitTabbedOut10 | no input, frames capped to a steady 20 / 10 fps (unfocused FPS limit, `Bot.steadyFrames`): locked to the server's ticks | 0 flags (PingSpoofG flagged this live before 2026-12-19) |
+| LegitTabbedOut20, LegitTabbedOut10 | no input, frames capped to a steady 20 / 10 fps (unfocused FPS limit, `Bot.steadyFrames`): locked to the server's ticks | 0 flags (PingSpoofG flagged this live before 2026-12-19, FakeLagB at 10 fps in run 801) |
 | CheatReach | reach 3.4-3.75 | ReachA/B or Hitbox |
 | CheatKeepSprint | no sprint stop or ×0.6 on hits | KeepSprintA/B |
 | CheatVelocity | ignores own S12 (hit by VeloHitter) | VelocityA-D/F |
