@@ -59,7 +59,6 @@ import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.world.StructureGrowEvent;
 import org.bukkit.plugin.java.JavaPlugin;
-import org.bukkit.scheduler.BukkitTask;
 
 import java.util.ArrayDeque;
 import java.util.HashMap;
@@ -67,7 +66,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
-import java.util.logging.Level;
 
 /**
  * The main-thread half of WallA and InteractA (and the server facts WallB needs, see {@link PlayerObstacles}; and of VelocityA/B, see {@link #drainVelocity}): every tick it judges the attacks each session's {@link WallChecks} captured, with
@@ -98,7 +96,6 @@ final class WallService implements Listener {
     private final ParallelDrain.Job drainJob = this::drainItem;
     private final WorldStates worldStates = new WorldStates();
     private final BooleanSupplier validateHits;
-    private BukkitTask task;
     /** Main thread scratch for {@link #guard}. */
     private final Location here = new Location(null, 0, 0, 0);
     /** Main thread: the target of a Blink setback (Bukkit copies it on teleport). */
@@ -112,13 +109,12 @@ final class WallService implements Listener {
     private static final long BED_GRACE_NANOS = 2_000_000_000L;
 
     WallService(JavaPlugin plugin, SessionRegistry sessions, PlayerObstacles obstacles, BooleanSupplier validateHits,
-                int drainThreads) {
+                ParallelDrain pool) {
         this.plugin = plugin;
         this.sessions = sessions;
         this.obstacles = obstacles;
         this.validateHits = validateHits;
-        this.pool = new ParallelDrain(drainThreads, "AntiCheat189-drain",
-                t -> plugin.getLogger().log(Level.SEVERE, "Drain failed", t));
+        this.pool = pool;
         this.lanes = new Lane[pool.lanes()];
         lanes[0] = new Lane(view, new BukkitMotionView(recent),
                 new BukkitPredictionWorld(recent, pistonCells, outsideBorder));
@@ -171,7 +167,7 @@ final class WallService implements Listener {
             verdict = checks.refuseHit(event.getEntity().getEntityId(), view, now, session.serverTeleportNanos());
         } finally {
             long spent = System.nanoTime() - now;
-            Perf.record(Perf.Section.MAIN, spent);
+            Perf.recordMain(Perf.Part.HITS, spent);
             ConcurrentHashMap<Class<?>, LongAdder[]> perf = Perf.detail();
             if (perf != null) {
                 Perf.detail(perf, WallChecks.class, spent);
@@ -183,32 +179,16 @@ final class WallService implements Listener {
         }
     }
 
-    void start() {
+    void start(MainTick main) {
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
-        task = plugin.getServer().getScheduler().runTaskTimer(plugin, this::tick, 1L, 1L);
+        main.add(Perf.Part.DRAINS, this::drainAll);
     }
 
     void stop() {
-        pool.stop();
-        if (task != null) {
-            task.cancel();
-        }
         HandlerList.unregisterAll(this);
     }
 
-    private void tick() {
-        long a0 = Perf.threadAllocatedBytes();
-        long t0 = System.nanoTime();
-        try {
-            drainAll();
-        } finally {
-            Perf.record(Perf.Section.MAIN, System.nanoTime() - t0);
-            if (a0 >= 0L) {
-                Perf.recordAlloc(Perf.Section.MAIN, Perf.threadAllocatedBytes() - a0 + pool.takeWorkerAlloc());
-            }
-        }
-    }
-
+    /** Main tick: every session's drains, in parallel on the lanes, then the setbacks on the main thread. */
     private void drainAll() {
         long now = System.nanoTime();
         ConcurrentHashMap<Class<?>, LongAdder[]> perf = Perf.detail();

@@ -2,12 +2,13 @@ package com.rajozost.anticheat.spigot;
 
 import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
 import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.perf.ParallelDrain;
+import com.rajozost.anticheat.core.perf.Perf;
 import com.rajozost.anticheat.replay.ReplayRecorder;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
-import org.bukkit.scheduler.BukkitTask;
 
 import java.io.File;
 import java.io.IOException;
@@ -30,9 +31,10 @@ import java.util.concurrent.TimeUnit;
 /**
  * Auto-replay: every connection records into a bounded {@link ReplayRecorder}; a confirmed violation from a player
  * rated at least {@code replay.min-rating} saves the time before and after it as a normal trace in
- * {@code plugins/AntiCheat189/replays/}. Recording runs on the network threads, block sampling on the main thread (only
- * for players flagged in the last {@link #WARM_NANOS}, at most {@link #MAX_BLOCK_PLAYERS} per tick), file writes and
- * retention on one background thread.
+ * {@code plugins/AntiCheat189/replays/}. Recording runs on the network threads, block sampling in the main tick (only
+ * for players flagged in the last {@link #WARM_NANOS}, at most {@link #MAX_BLOCK_PLAYERS} per tick; the chunks are looked
+ * up on the main thread, the cells read on the drain lanes while it waits), file writes and retention on one background
+ * thread.
  */
 final class ReplayService {
 
@@ -57,7 +59,14 @@ final class ReplayService {
     private final ThreadPoolExecutor writer;
     /** Main thread: blocks written so far per sampled player. */
     private final Map<UUID, TraceBlocks> blocks = new HashMap<>();
-    private BukkitTask task;
+    private ParallelDrain pool;
+    // One tick's sampled players for the lanes; cleared after.
+    private final Session[] scanSessions = new Session[MAX_TEST_BLOCK_PLAYERS];
+    private final ReplayRecorder[] scanRecorders = new ReplayRecorder[MAX_TEST_BLOCK_PLAYERS];
+    private final TraceBlocks[] scanBlocks = new TraceBlocks[MAX_TEST_BLOCK_PLAYERS];
+    private final ParallelDrain.Job scanJob = this::scanItem;
+    /** Main thread scratch for the players' positions. */
+    private final org.bukkit.Location at = new org.bukkit.Location(null, 0, 0, 0);
     private int ticks;
     /** Next replay number; background thread only (-1 until the folder was scanned). */
     private int nextNumber = -1;
@@ -83,12 +92,13 @@ final class ReplayService {
         sessions.onRemove(this::detach);
     }
 
-    void start() {
+    void start(MainTick main) {
         checks.setReplays(this);
         for (Session s : sessions.all()) {
             attachLater(s);
         }
-        task = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 1L, 1L);
+        pool = main.pool();
+        main.add(Perf.Part.REPLAY, this::tick);
         writer.execute(this::prune);
         writer.execute(() -> {
             try {
@@ -101,10 +111,6 @@ final class ReplayService {
 
     void stop() {
         checks.setReplays(null);
-        if (task != null) {
-            task.cancel();
-            task = null;
-        }
         // Replays already handed out are written before the plugin goes; captures still running are dropped.
         writer.shutdown();
         try {
@@ -178,7 +184,7 @@ final class ReplayService {
         ChannelHelper.runInEventLoop(session.user().getChannel(), () -> r.trigger(now, what));
     }
 
-    /** Main thread, every tick: blocks for warm players; every second: ends captures of players who went quiet. */
+    /** Main tick: blocks for warm players; every second: ends captures of players who went quiet. */
     private void tick() {
         if (++ticks % 20 == 0) {
             long now = System.nanoTime();
@@ -205,6 +211,7 @@ final class ReplayService {
                 it.remove();
             }
         }
+        int n = 0;
         for (Session s : sessions.all()) {
             ReplayRecorder r = s.replay();
             if (r == null || !warm(s, now, test)) {
@@ -227,22 +234,42 @@ final class ReplayService {
                 // A new segment started: its keyframe holds no blocks, so write the surroundings again.
                 b.reset();
             }
-            org.bukkit.Location at = player.getLocation();
-            int n = b.scan(player.getWorld(), at.getX(), at.getY(), at.getZ());
-            if (n == 0) {
-                continue;
-            }
-            int[] cells = Arrays.copyOf(b.result(), n * 4);
-            ChannelHelper.runInEventLoop(s.user().getChannel(), () -> {
-                if (s.replay() != r) {
-                    return;
-                }
-                long t = System.nanoTime();
-                for (int i = 0; i < cells.length; i += 4) {
-                    r.traceBlock(t, cells[i], cells[i + 1], cells[i + 2], cells[i + 3]);
-                }
-            });
+            player.getLocation(at);
+            b.prepare(player.getWorld(), at.getX(), at.getY(), at.getZ());
+            scanSessions[n] = s;
+            scanRecorders[n] = r;
+            scanBlocks[n] = b;
+            n++;
         }
+        at.setWorld(null);
+        // The cells are read while the main thread waits (the world does not change meanwhile).
+        pool.run(scanJob, n);
+        for (int i = 0; i < n; i++) {
+            scanSessions[i] = null;
+            scanRecorders[i] = null;
+            scanBlocks[i] = null;
+        }
+    }
+
+    /** One sampled player's new or changed cells, written on its network thread ({@link #pool}, any lane). */
+    private void scanItem(int lane, int i) {
+        TraceBlocks b = scanBlocks[i];
+        int n = b.scan();
+        if (n == 0) {
+            return;
+        }
+        Session s = scanSessions[i];
+        ReplayRecorder r = scanRecorders[i];
+        int[] cells = Arrays.copyOf(b.result(), n * 4);
+        ChannelHelper.runInEventLoop(s.user().getChannel(), () -> {
+            if (s.replay() != r) {
+                return;
+            }
+            long t = System.nanoTime();
+            for (int k = 0; k < cells.length; k += 4) {
+                r.traceBlock(t, cells[k], cells[k + 1], cells[k + 2], cells[k + 3]);
+            }
+        });
     }
 
     private static boolean warm(Session s, long now, boolean test) {

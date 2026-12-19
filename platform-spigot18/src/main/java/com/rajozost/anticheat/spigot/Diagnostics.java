@@ -355,11 +355,19 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                 Bukkit.getOnlinePlayers().size()));
         for (Perf.Line l : lines) {
             if (l.section == Perf.Section.MAIN) {
-                // Share of the 50 ms tick budget the anti-cheat's main-thread work takes on average.
+                // Share of the 50 ms tick budget the anti-cheat's main-thread work takes on average: all of it.
                 sender.sendMessage(ChatColor.GRAY + String.format(" %s: avg %.3f ms (%.2f %% of a tick), max %.2f ms",
                         l.section.label, l.averageMicros() / 1000.0D, l.averageMicros() / 500.0D,
                         l.maxNanos / 1.0E6D) + (l.allocBytes <= 0L ? "" : String.format(", allocates avg %.1f KB",
                         l.averageAllocBytes() / 1024.0D)));
+                long[] parts = Perf.partsSinceReset();
+                StringBuilder b = new StringBuilder("  of which");
+                for (Perf.Part part : Perf.Part.values()) {
+                    double ms = l.count == 0 ? 0.0D : parts[part.ordinal()] / 1.0E6D / l.count;
+                    b.append(part.ordinal() == 0 ? " " : ", ").append(part.label)
+                            .append(String.format(" %.3f", ms));
+                }
+                sender.sendMessage(ChatColor.DARK_GRAY + b.append(" ms").toString());
             } else {
                 sender.sendMessage(ChatColor.GRAY + String.format(" %s: %.0f/s, avg %.1f µs, max %.2f ms, "
                                 + "%.2f %% of one CPU core", l.section.label, l.perSecond(), l.averageMicros(),

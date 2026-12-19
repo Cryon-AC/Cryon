@@ -2,6 +2,7 @@ package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
+import com.rajozost.anticheat.core.perf.Perf;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.GameMode;
@@ -61,7 +62,7 @@ final class VelocityProbe implements Listener {
 
     void start() {
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
-        task = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 20L, 20L);
+        task = Bukkit.getScheduler().runTaskTimer(plugin, MainTick.timed(Perf.Part.OTHER, this::tick), 20L, 20L);
     }
 
     void stop() {

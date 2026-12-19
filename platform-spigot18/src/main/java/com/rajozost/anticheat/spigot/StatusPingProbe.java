@@ -10,6 +10,7 @@ import com.github.retrooper.packetevents.protocol.player.User;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerKeepAlive;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.proxyprobe.PeerGuard;
+import com.rajozost.anticheat.core.perf.Perf;
 import org.bukkit.Bukkit;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
@@ -141,7 +142,7 @@ final class StatusPingProbe implements PacketListener, Listener {
                     + " judged and no proof of direct connections is needed. Test servers only.");
         }
         Bukkit.getPluginManager().registerEvents(this, plugin);
-        classifier = Bukkit.getScheduler().runTaskTimer(plugin, this::classify, 100L, 100L);
+        classifier = Bukkit.getScheduler().runTaskTimer(plugin, MainTick.timed(Perf.Part.OTHER, this::classify), 100L, 100L);
     }
 
     void stop() {

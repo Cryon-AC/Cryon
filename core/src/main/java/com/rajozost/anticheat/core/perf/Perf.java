@@ -10,10 +10,12 @@ import java.util.concurrent.atomic.LongAdder;
 
 /**
  * Live cost of the anti-cheat on the running server ({@code /ac perf}). Always on: one {@code System.nanoTime} pair
- * per packet and per main-thread drain, added to striped counters (no allocation, no lock). The per-check breakdown
- * ({@code /ac perf detail}) times every listener call and is only on for a limited time.
+ * per packet and per piece of main-thread work, added to striped counters (no allocation, no lock). The main thread's
+ * cost is everything the plugin runs there ({@link Part}), per server tick ({@link #endMainTick}). The per-check
+ * breakdown ({@code /ac perf detail}) times every listener call and is only on for a limited time.
  *
- * <p>Static: one set per plugin load (a reload makes a new class loader and new counters). Any thread.
+ * <p>Static: one set per plugin load (a reload makes a new class loader and new counters). Any thread, except where a
+ * method says main thread.
  */
 public final class Perf {
 
@@ -23,8 +25,8 @@ public final class Perf {
         INBOUND("packets in (network threads)"),
         /** Server packets, on the connections' network threads. */
         OUTBOUND("packets out (network threads)"),
-        /** The main-thread work per server tick (prediction, walls, motion checks, setbacks). */
-        MAIN("main thread pr. server-tick");
+        /** All the plugin's main-thread work, per server tick ({@link Part}). */
+        MAIN("main thread per server tick");
 
         public final String label;
 
@@ -33,7 +35,36 @@ public final class Perf {
         }
     }
 
+    /** The plugin's main-thread work, each part of {@link Section#MAIN}; the main tick runs the first four in order. */
+    public enum Part {
+        /** Transaction pings, canaries and keep-alive probes written at the start of each tick. */
+        PINGS("transactions"),
+        /** The checks drained against the world (prediction, walls, motion checks, setbacks), lanes included. */
+        DRAINS("checks against the world"),
+        /** Auto-replay's blocks around recently flagged players. */
+        REPLAY("auto-replay blocks"),
+        /** {@code /ac trace}'s blocks around traced players. */
+        TRACE("trace blocks"),
+        /** Server-side hit validation, once per hit. */
+        HITS("hit validation"),
+        /** Alerts to staff and the console. */
+        ALERTS("alerts"),
+        /** Everything else: probes, bans, alts, guards, margins, menus. */
+        OTHER("other");
+
+        public final String label;
+
+        Part(String label) {
+            this.label = label;
+        }
+    }
+
     private static final Section[] SECTIONS = Section.values();
+    private static final Part[] PARTS = Part.values();
+    private static final LongAdder[] PART_NANOS = new LongAdder[PARTS.length];
+    private static final long[] PART_NANOS_AT_RESET = new long[PARTS.length];
+    /** Main thread only: what the plugin spent there since the last {@link #endMainTick}. */
+    private static long mainTickNanos;
     private static final LongAdder[] COUNT = adders();
     private static final LongAdder[] NANOS = adders();
     private static final AtomicLong[] MAX = new AtomicLong[SECTIONS.length];
@@ -55,6 +86,9 @@ public final class Perf {
         for (int i = 0; i < MAX.length; i++) {
             MAX[i] = new AtomicLong();
         }
+        for (int i = 0; i < PART_NANOS.length; i++) {
+            PART_NANOS[i] = new LongAdder();
+        }
     }
 
     private Perf() {
@@ -68,7 +102,7 @@ public final class Perf {
         return a;
     }
 
-    /** One packet or main-thread tick took {@code nanos}. */
+    /** One packet took {@code nanos} ({@link Section#MAIN} goes through {@link #recordMain}). */
     public static void record(Section section, long nanos) {
         int i = section.ordinal();
         COUNT[i].increment();
@@ -77,6 +111,28 @@ public final class Perf {
         long m = max.get();
         while (nanos > m && !max.compareAndSet(m, nanos)) {
             m = max.get();
+        }
+    }
+
+    /**
+     * Main thread: one piece of the plugin's main-thread work took {@code nanos}. Counts towards the server tick that
+     * {@link #endMainTick} closes next.
+     */
+    public static void recordMain(Part part, long nanos) {
+        NANOS[Section.MAIN.ordinal()].add(nanos);
+        PART_NANOS[part.ordinal()].add(nanos);
+        mainTickNanos += nanos;
+    }
+
+    /** Main thread, once per server tick: closes the tick (its count and the most one tick took). */
+    public static void endMainTick() {
+        int i = Section.MAIN.ordinal();
+        COUNT[i].increment();
+        long spent = mainTickNanos;
+        mainTickNanos = 0L;
+        AtomicLong max = MAX[i];
+        if (spent > max.get()) {
+            max.set(spent);
         }
     }
 
@@ -150,6 +206,9 @@ public final class Perf {
             ALLOC_AT_RESET[i] = ALLOC[i].sum();
             MAX[i].set(0L);
         }
+        for (int i = 0; i < PARTS.length; i++) {
+            PART_NANOS_AT_RESET[i] = PART_NANOS[i].sum();
+        }
         gcCountAtReset = gcCount();
         gcMillisAtReset = gcMillis();
         resetAt = System.nanoTime();
@@ -199,6 +258,15 @@ public final class Perf {
         for (int i = 0; i < SECTIONS.length; i++) {
             out.add(new Line(SECTIONS[i], COUNT[i].sum() - COUNT_AT_RESET[i], NANOS[i].sum() - NANOS_AT_RESET[i],
                     MAX[i].get(), seconds, ALLOC[i].sum() - ALLOC_AT_RESET[i]));
+        }
+        return out;
+    }
+
+    /** Nanoseconds each {@link Part} took since the last {@link #reset}, by {@link Part#ordinal()}. */
+    public static synchronized long[] partsSinceReset() {
+        long[] out = new long[PARTS.length];
+        for (int i = 0; i < PARTS.length; i++) {
+            out[i] = PART_NANOS[i].sum() - PART_NANOS_AT_RESET[i];
         }
         return out;
     }

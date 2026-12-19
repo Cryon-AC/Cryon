@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.alt.AltStore;
 import com.rajozost.anticheat.core.check.client.ClientChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.notify.DiscordPayload;
+import com.rajozost.anticheat.core.perf.Perf;
 import org.bukkit.BanEntry;
 import org.bukkit.BanList;
 import org.bukkit.Bukkit;
@@ -159,8 +160,8 @@ public final class AltService {
             long now = System.currentTimeMillis();
             store.purge(now - retentionMillis, now - bannedRetentionMillis);
         }, PURGE_HOURS, PURGE_HOURS, TimeUnit.HOURS);
-        sampler = Bukkit.getScheduler().runTaskTimer(plugin, this::sample, 20L * SAMPLE_SECONDS, 20L * SAMPLE_SECONDS);
-        banSync = Bukkit.getScheduler().runTaskTimer(plugin, this::syncBans, 20L * 15L, 20L * BAN_SYNC_SECONDS);
+        sampler = Bukkit.getScheduler().runTaskTimer(plugin, MainTick.timed(Perf.Part.OTHER, this::sample), 20L * SAMPLE_SECONDS, 20L * SAMPLE_SECONDS);
+        banSync = Bukkit.getScheduler().runTaskTimer(plugin, MainTick.timed(Perf.Part.OTHER, this::syncBans), 20L * 15L, 20L * BAN_SYNC_SECONDS);
     }
 
     /** The server's own random key; made once. Io thread. */

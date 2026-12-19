@@ -31,6 +31,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.killaura.GuardCloneChecks;
 import com.rajozost.anticheat.core.shield.MetadataSpoof;
 import com.rajozost.anticheat.core.shield.ShieldSettings;
+import com.rajozost.anticheat.core.perf.Perf;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.command.CommandSender;
@@ -131,7 +132,7 @@ final class GuardCloneService implements Listener {
     }
 
     void start() {
-        task = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, TICK_PERIOD, TICK_PERIOD);
+        task = Bukkit.getScheduler().runTaskTimer(plugin, MainTick.timed(Perf.Part.OTHER, this::tick), TICK_PERIOD, TICK_PERIOD);
     }
 
     void stop() {

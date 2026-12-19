@@ -12,7 +12,7 @@ tasks.named<Test>("test") {
     inputs.file(pluginJar.flatMap { it.archiveFile })
     systemProperty("live.plugin", pluginJar.get().archiveFile.get().asFile.absolutePath)
     systemProperty("live.dir", layout.buildDirectory.dir("live").get().asFile.absolutePath)
-    listOf("live.java", "live.cache", "live.seconds", "live.scenario", "live.keep", "live.perf.bots", "live.perf.seconds", "live.only", "live.fps")
+    listOf("live.java", "live.cache", "live.seconds", "live.scenario", "live.keep", "live.perf.bots", "live.perf.seconds", "live.perf.baseline", "live.only", "live.fps", "live.serverArgs")
         .forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
     System.getenv("LIVE_JAVA")?.let { systemProperty("live.java", it) }
     enabled = System.getenv("LIVE_TEST") == "1"

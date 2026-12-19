@@ -16,6 +16,8 @@ LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=perf -Dlive.java=...      
 | `live.only` | all | comma list of bot names (a cheat bot and its dummy) |
 | `live.fps` | 60 | bot frame rate |
 | `live.perf.bots`, `live.perf.seconds` | 40, 30 | perf scenario: bots (fighter/target pairs 16 blocks apart), measured window |
+| `live.perf.baseline` | true | perf scenario: `false` skips the plain-Paper run (when profiling the plugin) |
+| `live.serverArgs` | none | extra JVM options for the server, e.g. `-XX:StartFlightRecording=...` |
 
 Output in `live-test/build/live/`: `live-test-report.md` (table per bot, problems, violations.log), `live-perf-report.md`,
 `server/console.log`, `server/plugins/AntiCheat189/` (violations.log, a trace per bot). CI uploads them as artifact
@@ -71,4 +73,8 @@ traces in the corpus.
 
 The same load (40 bots fighting in pairs, most within tracking range of each other) on plain Paper and on Paper +
 PacketEvents + plugin; server CPU per thread group from `/proc/<pid>/task` over the window, `/ac perf` and
-`/ac perf detail` from the same window. See `docs/PERFORMANCE.md`.
+`/ac perf detail` from the same window, and the main thread's measured extra next to what `/ac perf` shows. See
+`docs/PERFORMANCE.md`.
+
+Profiling the server: async-profiler (`asprof -d 28 -e itimer -i 1ms -t -o collapsed -f out.txt <pid>`) attached once
+`Perf measurement reset.` is in `perf-on/console.log`, or a flight recording through `live.serverArgs`.

@@ -4,11 +4,10 @@ import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.event.PacketListenerCommon;
 import com.github.retrooper.packetevents.event.PacketListenerPriority;
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.check.lag.LagChecks;
+import com.rajozost.anticheat.core.perf.Perf;
 import com.rajozost.anticheat.spigot.menu.CheckMenu;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.plugin.java.JavaPlugin;
-import org.bukkit.scheduler.BukkitTask;
 
 import java.io.File;
 
@@ -23,7 +22,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
     private PacketListenerCommon inbound;
     private PacketListenerCommon outbound;
     private PacketListenerCommon hitHold;
-    private BukkitTask pinger;
+    private MainTick mainTick;
     private WallService walls;
     private Diagnostics diagnostics;
     private CheckMenu menu;
@@ -43,9 +42,11 @@ public final class AntiCheatPlugin extends JavaPlugin {
         checks.load();
         checks.history().start();
         checks.startServices();
+        // The plugin's work every tick, in one task and a fixed order (transactions, drains, replay blocks).
+        mainTick = new MainTick(this, drainThreads());
         // Before the packet listeners, so every new session gets its replay buffer.
         replays = new ReplayService(this, sessions, checks, new File(getDataFolder(), "replays"));
-        replays.start();
+        replays.start(mainTick);
         checks.alts().start(sessions);
         InboundBridge inboundBridge = new InboundBridge(sessions, checks);
         inbound = PacketEvents.getAPI().getEventManager()
@@ -58,24 +59,10 @@ public final class AntiCheatPlugin extends JavaPlugin {
                         PacketListenerPriority.MONITOR);
 
         // One transaction per tick at the start of the tick (the scheduler runs before world and tracker updates).
-        pinger = getServer().getScheduler().runTaskTimer(this, () -> {
-            long now = System.nanoTime();
-            boolean silent = checks.config().get(CheckType.BLINK_B).enabled;
-            boolean steady = checks.config().get(CheckType.FAKELAG_C).enabled;
-            boolean canary = checks.config().get(CheckType.BADPACKETS_Q).enabled;
-            for (Session session : sessions.all()) {
-                session.sendTransaction();
-                if (canary) {
-                    session.sendCanary();
-                }
-                if ((silent || steady) && session.check(LagChecks.class) != null) {
-                    session.probe(now, silent, steady);
-                }
-            }
-        }, 1L, 1L);
+        mainTick.add(Perf.Part.PINGS, new Pinger(sessions, checks));
         // WallA, PredictionA and the motion checks read blocks: drained once per tick while the main thread waits.
-        walls = new WallService(this, sessions, checks.obstacles(), checks::validateHits, drainThreads());
-        walls.start();
+        walls = new WallService(this, sessions, checks.obstacles(), checks::validateHits, mainTick.pool());
+        walls.start(mainTick);
         getLogger().info("Main-thread drains: " + (walls.drainThreads() == 0 ? "main thread only"
                 : "main thread + " + walls.drainThreads() + " worker threads"));
         velocityProbe = new VelocityProbe(this, sessions, checks);
@@ -129,6 +116,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
             command.setExecutor(diagnostics);
             command.setTabCompleter(diagnostics);
         }
+        mainTick.start();
         getLogger().info("Checks active: ReachA, ReachB, HitboxA, HitboxB, KillAuraA, KillAuraB, KillAuraD, KillAuraE, KillAuraF, KillAuraG, KillAuraI, KillAuraJ, KillAuraM, KillAuraN, KillAuraK (" + (checks.config().get(CheckType.KILLAURA_K).enabled ? "on" : "off") + "), KillAuraL (" + (checks.config().get(CheckType.KILLAURA_L).enabled ? "on" : "off") + "), AimA, AimB, AimC, AimD, AimE, AimF, AimG, AimH, AimI, AimJ, AimK, WallA, WallB, WallC, TimerA, "
                 + "TimerB, TimerC, BacktrackA, BacktrackB, BacktrackC, BacktrackD, BacktrackE, FakeLagA, FakeLagB, FakeLagC, BlinkA, BlinkB, BlinkC, BlinkD, BlinkE, BlinkF, BlinkG, LagScoreA, CombatScoreA, ShiftA, PingSpoofC, PingSpoofE, PingSpoofF, VelocityA, VelocityB, VelocityC, VelocityE, VelocityF, VelocityG, VelocityH, AutoClickerA, AutoClickerB, AutoClickerC, AutoClickerD, AutoClickerE, AutoClickerF, AutoClickerG, AutoClickerH, AutoClickerI, AutoClickerJ, InventoryWalkA, InventoryWalkB, KeepSprintA, KeepSprintB, NoSlowA, KnockbackDelayA, KnockbackDelayB, KnockbackDisplaceA, KnockbackDisplaceB, KnockbackDisplaceC, FastBreakA, CriticalsA, CriticalsB, CriticalsC, CriticalsD, CriticalsE, SpeedA, SpeedB, SpeedC, FlyA, FlyB, BadPacketsC, BadPacketsD, BadPacketsE, BadPacketsF, BadPacketsG, BadPacketsH, BadPacketsI, BadPacketsJ, BadPacketsK, BadPacketsL, BadPacketsM, BadPacketsN, BadPacketsO, BadPacketsP, BadPacketsQ, BadPacketsR, BadPacketsS, BadPacketsT, BadPacketsU, HorseJumpA, AutoRespawnA, CrasherA, CrasherB, CrasherC, CrasherD, WTapA, WTapB, BlockHitA, HitSelectA, HitSelectB, AutoFishA, AutoFishB (" + (checks.config().get(CheckType.AUTOFISH_B).enabled ? "on" : "off") + "), ClientA, ClientB, ClientC, ClientD, ClientE, ClientF, NukerA, ChestStealerA, ChestStealerB, AutoPotA, AutoPotB, RefillA, RefillB, FastEatA, FastBowA, FastBowB, RegenA, TowerA, PacketOrderA, PacketOrderB, AutoBlockA, AutoBlockB, AutoToolA, FastLadderA. "
                 + "Auto-ban: " + checks.autoBan() + ", cancel hits: " + checks.cancelHits() + ", setback: "
@@ -155,8 +143,8 @@ public final class AntiCheatPlugin extends JavaPlugin {
         if (guardClones != null) {
             guardClones.stop();
         }
-        if (pinger != null) {
-            pinger.cancel();
+        if (mainTick != null) {
+            mainTick.stop();
         }
         if (walls != null) {
             walls.stop();

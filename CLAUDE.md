@@ -29,8 +29,10 @@ PacketEvents (netty-tråd)
   P/InboundBridge (C→S) ─┐
   P/OutboundBridge (S→C) ┴─> Session (én pr. forbindelse) ─> ConnectionEventsTee ─> PlayerContext ─> listeners ─> checks
                                                                  └─> ReplayRecorder (.actrace)     violations ─> ViolationSink
-P/WallService (main-tråd, hvert tick, P/ParallelDrain over lanes): drain() af Phase, Prediction, Wall, Interact,
-  Velocity, KeepSprint, NoSlow mod Bukkit-verdenen (BukkitBlockView, BukkitPredictionWorld, BukkitMotionView).
+P/MainTick (main-tråd, én scheduler-opgave pr. tick, i rækkefølge, P/ParallelDrain over lanes):
+  P/Pinger (transaktioner, én netty-opgave pr. event loop) → P/WallService: drain() af Phase, Prediction, Wall,
+  Interact, Velocity, KeepSprint, NoSlow mod Bukkit-verdenen (BukkitBlockView, BukkitPredictionWorld, BukkitMotionView)
+  → P/ReplayService: blokke om flaggede spillere (P/TraceBlocks, læst i lanes).
 ```
 - `C/ConnectionEvents`: pakke-kontrakten. `client*` = inbound, `server*` = outbound, `trace*` = kun til traces.
   Positioner i fixed-point (1/32). `nanos` = `System.nanoTime()` ved læsning/skrivning. Alt, et check skal bruge,
@@ -39,6 +41,8 @@ P/WallService (main-tråd, hvert tick, P/ParallelDrain over lanes): drain() af P
   felter dokumenteret som sikre (atomic/volatile). `SubCheck` er ikke trådsikker.
 - Checks, der kræver verdenen: fang data på netty-tråden, dom i `drain(...)` på main-tråden, mens main venter på
   `ParallelDrain` (verden ændrer sig ikke; scratch pr. lane, ingen allokering).
+- Al main-tråd-arbejde tælles i `/ac perf` (`C/perf/Perf.Part`): per-tick-arbejde via `MainTick.add`, andre
+  Bukkit-opgaver via `MainTick.timed(Part, Runnable)`. Ny main-tråd-opgave: brug en af dem.
 - `ViolationSink.onViolation` kaldes på netty-tråden og må ikke blokere. `CheckService.onViolation` → alerts,
   `violations.log` (egen skrivertråd, bounded kø, flood droppes), mitigation, ban; alt Bukkit via `runTask`.
 - `Session.check(XChecks.class)` henter en sessions check-instans (null hvis ikke registreret).
@@ -66,7 +70,7 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
 - Øvrige kernepakker: `C/movement/` (1.8.9-fysik: `PlayerPhysics`, `BlockShapes`, `MovementPredictor`, bruges af
   PredictionA), `C/rating/` (CheatRating, Severity), `C/profile/` (CombatProfile, MarginBoard), `C/punish/`
   (BanRules, Escalation, BanWave), `C/shield/` (Anti-ESP: Pseudonyms, Equipment/MetadataSpoof), `C/history/`,
-  `C/alt/`, `C/perf/` (`ParallelDrain`, `Perf`), `C/util/IntObjectMap`.
+  `C/alt/`, `C/perf/` (`ParallelDrain`, `Perf`), `C/util/IntObjectMap`, `C/util/LongIntMap`.
 
 ## Et check
 - Placering: `C/check/<familie>/<Familie>Checks.java`, tests i `core/src/test/java/.../check/<familie>/`.

@@ -2,11 +2,17 @@
 
 ## Live on the server: `/ac perf`
 - `/ac perf`: the anticheat's own usage since the last reset: packets in and out on the network threads (count/s,
-  average in µs, max, share of one CPU core) and the main-thread work per server tick (average in ms, share of the
-  50 ms tick, max, and KB it allocates per tick). Always on: one `System.nanoTime` pair per packet and per tick in
-  striped counters (`LongAdder`), no allocation, no lock. The main tick's allocation is measured with the thread's
-  allocation counter (two lookups per server tick, not per packet). The last line shows the heap and how many GCs (and
-  ms) the whole JVM has run in the period.
+  average in µs, max, share of one CPU core) and all of the plugin's main-thread work per server tick (average in ms,
+  share of the 50 ms tick, the most one tick took, and KB the main tick allocates), split into its parts
+  (`Perf.Part`): transactions, checks against the world (the drains, waiting for their lanes included), auto-replay
+  blocks, trace blocks, hit validation, alerts, other (probes, bans, alts, guards, margins, menus). Main-thread time is
+  wall time: what the plugin holds the tick up, which is what lags a server. Always on: one `System.nanoTime` pair per
+  packet and per piece of main-thread work in striped counters (`LongAdder`), no allocation, no lock. The main tick's
+  allocation is measured with the thread's allocation counter (two lookups per server tick, not per packet). The last
+  line shows the heap and how many GCs (and ms) the whole JVM has run in the period.
+- The per-tick work runs in one scheduler task (`MainTick`) in a fixed order: transactions, drains, auto-replay blocks.
+  Everything else the plugin runs on the main thread goes through `MainTick.timed(part, task)`, so nothing is left out.
+  Before 2026-12-19 only the drains were counted, and divided by ticks plus hits (hit validation added a count per hit).
 - `/ac perf reset`: starts a new measuring window.
 - `/ac perf detail [seconds]` (default 30, 5-300): times every check (tick and hit listeners on the network threads,
   drains on the main thread) in that period and shows the 15 most expensive with ms, share, number of calls and µs per
@@ -238,3 +244,34 @@ Main thread per tick 1.50 → 3.67 ms; RSS 866 → 1032 MB. `/ac perf` in the sa
 main thread and 75 ms/s on the network threads: about half the measured extra is outside its timers (PacketEvents'
 own decoding and wrapping, Bukkit events, the per-tick transactions and their encoding). That gap is the next
 optimisation target.
+
+### Main thread: where the gap was (2026-12-19)
+
+Profiled with async-profiler on the plugin's server during `LivePerfTest` (`docs/LIVE-TEST.md`). The plugin's share of
+the main thread was two thirds auto-replay's block sampling, one third the drains, a little the transactions:
+
+- **Auto-replay blocks** (`ReplayService` → `TraceBlocks.scan`): for every player flagged in the last 30 s (any flag,
+  test checks too: on a fighting server nearly everyone, at most 16 a tick) every cell of a 9x9x8 box was read each
+  tick through `World.getBlockAt` (a chunk lookup that also touches the unload queue, per cell) and written into a
+  boxed `HashMap<Long, Integer>`: 44 % of the main thread's samples, and not in `/ac perf` at all. Now: the chunks
+  are looked up once per scan (at most 2 x 2), a cell that still holds what the last scan read there skips the map (a
+  16x16x16 window by position), and the map is a primitive `LongIntMap`. The same cells in the same order are written
+  (`TraceBlocksTest` checks it against the old scan over 40 random walks with changing blocks, chunks, worlds and
+  segment resets). The chunks are looked up on the main thread and the cells read on the drain lanes while it waits.
+- **Transactions**: 40 `sendPacket` calls a tick from the main thread, each a task on the connection's event loop
+  that wakes it (an `eventfd` write). Now the ids are decided on the main thread as before and the writes go in one
+  task per event loop (`Pinger`): 0.19 → 0.09 ms a tick at 40 players.
+- **`/ac perf`** only timed the drains and divided them by ticks plus hits (hit validation recorded a count per hit),
+  so it showed about half. Now every main-thread part is counted per server tick (above).
+
+Same machine, same load (40 bots, 4 cores, Java 8 server), plain Paper vs. Paper + PacketEvents + plugin:
+
+| | Server thread, plain | + plugin | Extra per tick | `/ac perf` main thread |
+|---|---:|---:|---:|---:|
+| Before (main @ 830b123) | 43 ms/s | 90 ms/s | 2.37 ms | 1.18 ms (drains only, per tick or hit) |
+| After | 42 ms/s | 69 ms/s | 1.35 ms (-43 %) | 2.21 ms (all of it, wall time) |
+
+`/ac perf` now shows more than the main thread's extra CPU: it is wall time, and the main thread waits (parked) while
+the lanes finish their drains. Its parts in that run: drains 1.61 ms, auto-replay blocks 0.46, transactions 0.09,
+other 0.05. What is left is the drains, half of it PredictionA's movement search on the lanes. Flags are unchanged: no
+check code changed (corpus, simulator and live test as before).

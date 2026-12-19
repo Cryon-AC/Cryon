@@ -4,6 +4,7 @@ import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.player.User;
 import com.github.retrooper.packetevents.util.Vector3d;
+import com.github.retrooper.packetevents.wrapper.PacketWrapper;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityVelocity;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerKeepAlive;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWindowConfirmation;
@@ -116,6 +117,9 @@ public final class Session {
     private final long[] probes = new long[PROBE_CAPACITY];
     private int probeNext;
     private long lastProbeNanos;
+    /** Main thread: {@link #eventLoop()}. */
+    private java.util.concurrent.Executor eventLoop;
+    private boolean eventLoopLooked;
     private final AtomicInteger probeCounter = new AtomicInteger();
     /** Attacks and the packets after them, held until the tick's flying packet (network thread only). */
     private final HitHold hitHold = new HitHold();
@@ -753,6 +757,11 @@ public final class Session {
         }
     }
 
+    /** Main tick: the transaction {@link #sendTransaction} would write now (the {@link Pinger} writes it), or null. */
+    PacketWrapper<?> transactionPacket() {
+        return inWorld ? nextTransaction() : null;
+    }
+
     private WrapperPlayServerWindowConfirmation nextTransaction() {
         int n = transactionCounter.getAndIncrement() & 0x7FFFFFFF;
         return new WrapperPlayServerWindowConfirmation(0, (short) -(1 + n % 32767), false);
@@ -762,17 +771,18 @@ public final class Session {
      * Main thread, every tick: now and then (every {@value #CANARY_MIN_TICKS}-{@value #CANARY_MAX_TICKS} ticks, at
      * random) writes a canary for BadPacketsQ: an {@code S32} with the next own id, but accepted. The 1.8.9 client
      * reads and ignores it (1.7.10 too); a client that makes its own transaction answers answers it. 1.7 and 1.8
-     * clients only (ViaVersion turns {@code S32} into pings for 1.17+).
+     * clients only (ViaVersion turns {@code S32} into pings for 1.17+). Returns the canary for the {@link Pinger} to
+     * write, or null.
      */
-    void sendCanary() {
+    PacketWrapper<?> canaryPacket() {
         if (!inWorld || !fullChecks || --canaryCountdown > 0) {
-            return;
+            return null;
         }
         canaryCountdown = CANARY_MIN_TICKS
                 + java.util.concurrent.ThreadLocalRandom.current().nextInt(CANARY_MAX_TICKS - CANARY_MIN_TICKS + 1);
         int n = transactionCounter.getAndIncrement() & 0x7FFFFFFF;
         short id = (short) -(1 + n % 32767);
-        user.sendPacket(new WrapperPlayServerWindowConfirmation(0, id, true));
+        return new WrapperPlayServerWindowConfirmation(0, id, true);
     }
 
     /**
@@ -800,18 +810,19 @@ public final class Session {
      * connection works (BlinkB). If {@code steady}: also one at least every {@value #PROBE_STEADY_MS} ms while the
      * player ticks. A keep-alive the client answers ahead of a transaction written before it, while held ticks keep
      * coming, shows a client that holds its own packets and lets keep-alives through (FakeLagC); the server writes one
-     * only every 2 s. The answers are dropped before the server sees them.
+     * only every 2 s. The answers are dropped before the server sees them. Returns the keep-alive for the
+     * {@link Pinger} to write, or null.
      */
-    void probe(long now, boolean silent, boolean steady) {
+    PacketWrapper<?> probePacket(long now, boolean silent, boolean steady) {
         long last = lastFlyingNanos;
         if (!inWorld || last < 0 || now - last > PROBE_MAX_SILENCE_MS * 1_000_000L) {
-            return;
+            return null;
         }
         long since = now - lastProbeNanos;
         boolean due = silent && now - last >= PROBE_SILENCE_MS * 1_000_000L && since >= PROBE_EVERY_MS * 1_000_000L
                 || steady && since >= PROBE_STEADY_MS * 1_000_000L;
         if (!due) {
-            return;
+            return null;
         }
         lastProbeNanos = now;
         long id = PROBE_ID_BASE - (probeCounter.getAndIncrement() & 0xFFFFF);
@@ -819,7 +830,19 @@ public final class Session {
             probes[probeNext] = id;
             probeNext = (probeNext + 1) % PROBE_CAPACITY;
         }
-        user.sendPacket(new WrapperPlayServerKeepAlive(id));
+        return new WrapperPlayServerKeepAlive(id);
+    }
+
+    /**
+     * Main thread: the connection's network thread (Netty's event loop), or null where it cannot be found. Looked up
+     * once: a channel stays on one event loop for its life.
+     */
+    java.util.concurrent.Executor eventLoop() {
+        if (!eventLoopLooked) {
+            eventLoopLooked = true;
+            eventLoop = Pinger.eventLoopOf(user.getChannel());
+        }
+        return eventLoop;
     }
 
     /** Network thread: true (and forgotten) if {@code id} answers one of our probes. */

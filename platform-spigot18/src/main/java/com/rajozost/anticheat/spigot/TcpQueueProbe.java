@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.latency.KernelRto;
 import com.rajozost.anticheat.proxyprobe.PeerGuard;
 import com.rajozost.anticheat.proxyprobe.ProbeProtocol;
+import com.rajozost.anticheat.core.perf.Perf;
 import org.bukkit.Bukkit;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
@@ -135,7 +136,7 @@ final class TcpQueueProbe {
             plugin.getLogger().warning("BlinkG/PingSpoofC/PingSpoofD: local-network-test is on: private addresses and"
                     + " proxies are judged as direct connections. Test servers only.");
         }
-        classifier = Bukkit.getScheduler().runTaskTimer(plugin, this::classify, 20L, CLASSIFY_NANOS / 50_000_000L);
+        classifier = Bukkit.getScheduler().runTaskTimer(plugin, MainTick.timed(Perf.Part.OTHER, this::classify), 20L, CLASSIFY_NANOS / 50_000_000L);
         sampler = Bukkit.getScheduler().runTaskTimerAsynchronously(plugin, this::sample, 2L, 2L);
         try {
             rtoMinNanos = KernelRto.rtoMinNanos(new String(Files.readAllBytes(

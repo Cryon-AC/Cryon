@@ -77,6 +77,7 @@ import com.rajozost.anticheat.core.rating.Severity;
 import com.rajozost.anticheat.core.shield.Pseudonyms;
 import com.rajozost.anticheat.core.shield.ShieldOption;
 import com.rajozost.anticheat.core.shield.ShieldSettings;
+import com.rajozost.anticheat.core.perf.Perf;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.configuration.ConfigurationSection;
@@ -1444,14 +1445,14 @@ public final class CheckService implements ViolationSink {
 
     /** Any thread: the message goes to staff with alerts on and the console, on the main thread. */
     void broadcast(String message) {
-        Bukkit.getScheduler().runTask(plugin, () -> {
+        Bukkit.getScheduler().runTask(plugin, MainTick.timed(Perf.Part.ALERTS, () -> {
             for (Player p : Bukkit.getOnlinePlayers()) {
                 if (p.hasPermission(ALERT_PERMISSION) && !alertsMuted.contains(p.getUniqueId())) {
                     p.sendMessage(message);
                 }
             }
             Bukkit.getConsoleSender().sendMessage(message);
-        });
+        }));
     }
 
     private CheatRating rating(UUID player) {

@@ -1,5 +1,7 @@
 package com.rajozost.anticheat.spigot;
 
+import com.rajozost.anticheat.core.perf.Perf;
+
 import org.bukkit.Bukkit;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.plugin.Plugin;
@@ -173,8 +175,8 @@ final class UploadService {
     /** Main thread: reads the settings now and every minute (so {@code /ac reload} reaches the uploader). */
     void start() {
         configure(Settings.read(plugin.getConfig()));
-        settingsTask = Bukkit.getScheduler().runTaskTimer(plugin, () -> configure(Settings.read(plugin.getConfig())),
-                1200L, 1200L);
+        settingsTask = Bukkit.getScheduler().runTaskTimer(plugin,
+                MainTick.timed(Perf.Part.OTHER, () -> configure(Settings.read(plugin.getConfig()))), 1200L, 1200L);
         thread.scheduleWithFixedDelay(this::tick, 30L, 60L, TimeUnit.SECONDS);
     }
 

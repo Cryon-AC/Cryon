@@ -49,7 +49,9 @@ class LivePerfTest {
         int bots = Integer.getInteger("live.perf.bots", 40);
         int seconds = Integer.getInteger("live.perf.seconds", 30);
 
-        Run off = run(new TestServer(dir.resolve("perf-off"), cache, java, null), bots, seconds, false);
+        // -Dlive.perf.baseline=false skips the plain-Paper run (profiling the plugin only).
+        Run off = Boolean.parseBoolean(System.getProperty("live.perf.baseline", "true"))
+                ? run(new TestServer(dir.resolve("perf-off"), cache, java, null), bots, seconds, false) : new Run();
         Run on = run(new TestServer(dir.resolve("perf-on"), cache, java, plugin), bots, seconds, true);
 
         StringBuilder r = new StringBuilder();
@@ -67,6 +69,12 @@ class LivePerfTest {
             r.append(String.format(Locale.ROOT, "%nServer thread pr. tick: uden %.2f ms, med %.2f ms. "
                     + "Hukommelse (RSS): uden %d MB, med %d MB.%n", off.mainMsPerTick(), on.mainMsPerTick(),
                     off.rssMb, on.rssMb));
+            double shown = on.perfMainMs();
+            if (shown >= 0.0D && !off.cpu.isEmpty()) {
+                // /ac perf times the plugin's main-thread work as wall time (waiting for its drain lanes included).
+                r.append(String.format(Locale.ROOT, "Main-tråden: målt ekstra %.2f ms pr. tick, `/ac perf` viser "
+                        + "%.2f ms pr. tick.%n", on.mainMsPerTick() - off.mainMsPerTick(), shown));
+            }
         }
         r.append("\n<details><summary>/ac perf og /ac perf detail</summary>\n\n```\n");
         for (String line : on.perf) {
@@ -96,6 +104,18 @@ class LivePerfTest {
 
         double mainMsPerTick() {
             return cpu.getOrDefault("Server thread", 0.0D) / 20.0D;
+        }
+
+        /** The main thread's average per tick in {@code /ac perf}, or -1. */
+        double perfMainMs() {
+            for (String line : perf) {
+                java.util.regex.Matcher m = java.util.regex.Pattern
+                        .compile("main thread per server tick: avg ([0-9.]+) ms").matcher(line);
+                if (m.find()) {
+                    return Double.parseDouble(m.group(1));
+                }
+            }
+            return -1.0D;
         }
     }
 

@@ -1,16 +1,20 @@
 package com.rajozost.anticheat.spigot;
 
+import com.rajozost.anticheat.core.util.LongIntMap;
+import org.bukkit.Chunk;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 
-import java.util.HashMap;
-import java.util.Map;
 import java.util.UUID;
 
 /**
- * The blocks around one traced player, main thread only. Each server tick it reads the cells around the player and
- * returns the ones that are new or changed since they were last written, so a trace holds the collision world the
- * movement checks need without whole chunks. Costs nothing unless a trace runs.
+ * The blocks around one traced player. Each server tick it reads the cells around the player and returns the ones that
+ * are new or changed since they were last written, so a trace holds the collision world the movement checks need
+ * without whole chunks. Costs nothing unless a trace runs.
+ *
+ * <p>{@link #prepare} on the main thread (it looks up the chunks, at most 2 x 2), then {@link #scan()} on the main
+ * thread or a drain lane while the main thread waits (it only reads those chunks' blocks). A cell that holds what the
+ * last scan read there (a window of 16 x 16 x 16 cells by position) skips the map of written cells.
  */
 final class TraceBlocks {
 
@@ -24,52 +28,122 @@ final class TraceBlocks {
     private static final int UP = 4;
     /** Beyond this many remembered cells the memory starts over (and cells are written again). */
     private static final int MAX_CELLS = 1_000_000;
+    private static final int NONE = -1;
+    private static final int WINDOW = 16 * 16 * 16;
 
-    private final Map<Long, Integer> written = new HashMap<>();
+    /** Last written state per cell ({@code id << 4 | data}, never negative). */
+    private final LongIntMap written = new LongIntMap();
+    /** What the scans read last, by {@code (x & 15, z & 15, y & 15)}: valid while the generation matches. */
+    private final long[] windowKey = new long[WINDOW];
+    private final int[] windowState = new int[WINDOW];
+    private final int[] windowGeneration = new int[WINDOW];
+    /** Bumped whenever {@link #written} is emptied: every window cell is then unknown again. */
+    private int generation = 1;
+    /**
+     * The prepared box's chunks, null where not loaded: a box of at most 17 cells per side touches at most 2 x 2,
+     * indexed {@code (chunkX - baseX) * 2 + (chunkZ - baseZ)}.
+     */
+    private final Chunk[] chunks = new Chunk[4];
+    private int baseX;
+    private int baseZ;
+    private int x0;
+    private int x1;
+    private int y0;
+    private int y1;
+    private int z0;
+    private int z1;
     private UUID world;
     private int[] out = new int[256];
     private int count;
 
     /**
      * Cells around {@code x, y, z} whose state ({@code id << 4 | data}) differs from what was last written, as
-     * {x, y, z, state} quadruples in {@link #result()}; returns how many.
+     * {x, y, z, state} quadruples in {@link #result()}; returns how many. Main thread.
      */
-    @SuppressWarnings("deprecation") // 1.8 sends id << 4 | data; Bukkit 1.8 still names blocks by both
     int scan(World w, double x, double y, double z) {
-        count = 0;
+        prepare(w, x, y, z);
+        return scan();
+    }
+
+    /** Main thread: the box around {@code x, y, z} and its loaded chunks (never loads one) for {@link #scan()}. */
+    void prepare(World w, double x, double y, double z) {
         boolean first = !w.getUID().equals(world) || written.size() > MAX_CELLS;
         if (first) {
-            written.clear();
+            forget();
             world = w.getUID();
         }
         int r = first ? FIRST_RADIUS : RADIUS;
         int bx = floor(x);
         int by = floor(y);
         int bz = floor(z);
-        int y0 = Math.max(0, by - (first ? FIRST_DOWN : DOWN));
-        int y1 = Math.min(255, by + (first ? FIRST_UP : UP));
-        for (int cx = bx - r; cx <= bx + r; cx++) {
-            for (int cz = bz - r; cz <= bz + r; cz++) {
-                if (!w.isChunkLoaded(cx >> 4, cz >> 4)) {
+        x0 = bx - r;
+        x1 = bx + r;
+        z0 = bz - r;
+        z1 = bz + r;
+        y0 = Math.max(0, by - (first ? FIRST_DOWN : DOWN));
+        y1 = Math.min(255, by + (first ? FIRST_UP : UP));
+        baseX = x0 >> 4;
+        baseZ = z0 >> 4;
+        for (int i = 0; i < 4; i++) {
+            int cx = baseX + (i >> 1);
+            int cz = baseZ + (i & 1);
+            boolean inBox = cx <= x1 >> 4 && cz <= z1 >> 4;
+            chunks[i] = inBox && w.isChunkLoaded(cx, cz) ? w.getChunkAt(cx, cz) : null;
+        }
+    }
+
+    /**
+     * The prepared box's new or changed cells (see {@link #scan(World, double, double, double)}). Reads only the
+     * prepared chunks' blocks: on a drain lane while the main thread waits, or on the main thread.
+     */
+    @SuppressWarnings("deprecation") // 1.8 sends id << 4 | data; Bukkit 1.8 still names blocks by both
+    int scan() {
+        count = 0;
+        int gen = generation;
+        for (int cx = x0; cx <= x1; cx++) {
+            for (int cz = z0; cz <= z1; cz++) {
+                Chunk chunk = chunks[((cx >> 4) - baseX) * 2 + (cz >> 4) - baseZ];
+                if (chunk == null) {
                     continue;
                 }
+                int lx = cx & 15;
+                int lz = cz & 15;
+                int column = lx << 8 | lz << 4;
                 for (int cy = y0; cy <= y1; cy++) {
-                    Block b = w.getBlockAt(cx, cy, cz);
+                    // The same block World.getBlockAt gives (CraftWorld looks the chunk up again for every call).
+                    Block b = chunk.getBlock(lx, cy, lz);
                     int state = b.getTypeId() << 4 | (b.getData() & 0xF);
-                    Integer old = written.put(key(cx, cy, cz), state);
-                    if (old == null ? state != 0 : old != state) {
+                    long key = key(cx, cy, cz);
+                    int slot = column | cy & 15;
+                    if (windowGeneration[slot] == gen && windowKey[slot] == key && windowState[slot] == state) {
+                        // Read, and written, as this state before: unchanged.
+                        continue;
+                    }
+                    windowGeneration[slot] = gen;
+                    windowKey[slot] = key;
+                    windowState[slot] = state;
+                    int old = written.put(key, state, NONE);
+                    if (old == NONE ? state != 0 : old != state) {
                         // Air is the replay's default: only written when a block there became air.
                         add(cx, cy, cz, state);
                     }
                 }
             }
         }
+        for (int i = 0; i < 4; i++) {
+            chunks[i] = null;
+        }
         return count;
+    }
+
+    private void forget() {
+        written.clear();
+        generation++;
     }
 
     /** Forget what was written: the next scan writes the whole (wider) surroundings again. */
     void reset() {
-        written.clear();
+        forget();
         world = null;
     }
 

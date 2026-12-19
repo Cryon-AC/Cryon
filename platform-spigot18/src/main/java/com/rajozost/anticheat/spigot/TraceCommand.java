@@ -217,7 +217,8 @@ final class TraceCommand {
 
     private void startBlockTask() {
         if (blockTask == null) {
-            blockTask = Bukkit.getScheduler().runTaskTimer(plugin, this::sampleBlocks, 1L, 1L);
+            blockTask = Bukkit.getScheduler().runTaskTimer(plugin,
+                    MainTick.timed(com.rajozost.anticheat.core.perf.Perf.Part.TRACE, this::sampleBlocks), 1L, 1L);
         }
     }
 

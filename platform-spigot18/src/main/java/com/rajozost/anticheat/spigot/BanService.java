@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.notify.DiscordPayload;
 import com.rajozost.anticheat.core.punish.BanTracker;
 import com.rajozost.anticheat.core.punish.BanWave;
 import com.rajozost.anticheat.core.punish.Escalation;
+import com.rajozost.anticheat.core.perf.Perf;
 import org.bukkit.BanList;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
@@ -183,7 +184,7 @@ final class BanService {
                 file2.getLong("punishment.ban-wave.random-minutes", BanWave.DEFAULT_JITTER_MINUTES),
                 file2.getLong("punishment.ban-wave.min-queue-minutes", BanWave.DEFAULT_MIN_QUEUE_MINUTES),
                 System.currentTimeMillis(), java.util.concurrent.ThreadLocalRandom.current().nextDouble());
-        clock = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 600L, 600L);
+        clock = Bukkit.getScheduler().runTaskTimer(plugin, MainTick.timed(Perf.Part.OTHER, this::tick), 600L, 600L);
     }
 
     private void tick() {

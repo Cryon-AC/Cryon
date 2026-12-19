@@ -19,16 +19,42 @@ class PerfTest {
         Perf.reset();
         Perf.record(Perf.Section.INBOUND, 2_000L);
         Perf.record(Perf.Section.INBOUND, 4_000L);
-        Perf.record(Perf.Section.MAIN, 1_000_000L);
+        Perf.recordMain(Perf.Part.DRAINS, 1_000_000L);
         List<Perf.Line> lines = Perf.snapshot();
         Perf.Line in = lines.get(Perf.Section.INBOUND.ordinal());
         assertEquals(2, in.count);
         assertEquals(3.0D, in.averageMicros(), 1.0E-9);
         assertEquals(4_000L, in.maxNanos);
-        assertEquals(1, lines.get(Perf.Section.MAIN.ordinal()).count);
+        Perf.endMainTick();
+        assertEquals(1, Perf.snapshot().get(Perf.Section.MAIN.ordinal()).count);
         Perf.reset();
         assertEquals(0, Perf.snapshot().get(Perf.Section.INBOUND.ordinal()).count);
         assertEquals(0L, Perf.snapshot().get(Perf.Section.INBOUND.ordinal()).maxNanos);
+    }
+
+    @Test
+    void mainThreadCountsEveryPartPerServerTick() {
+        Perf.reset();
+        // Tick 1: drains, replay blocks and two hits; tick 2: drains only. Hits are no ticks of their own.
+        Perf.recordMain(Perf.Part.DRAINS, 3_000_000L);
+        Perf.recordMain(Perf.Part.REPLAY, 1_000_000L);
+        Perf.recordMain(Perf.Part.HITS, 200_000L);
+        Perf.recordMain(Perf.Part.HITS, 300_000L);
+        Perf.endMainTick();
+        Perf.recordMain(Perf.Part.DRAINS, 1_000_000L);
+        Perf.endMainTick();
+        Perf.Line main = Perf.snapshot().get(Perf.Section.MAIN.ordinal());
+        assertEquals(2, main.count);
+        assertEquals(2_750.0D, main.averageMicros(), 1.0E-9);
+        assertEquals(4_500_000L, main.maxNanos);
+        long[] parts = Perf.partsSinceReset();
+        assertEquals(4_000_000L, parts[Perf.Part.DRAINS.ordinal()]);
+        assertEquals(1_000_000L, parts[Perf.Part.REPLAY.ordinal()]);
+        assertEquals(500_000L, parts[Perf.Part.HITS.ordinal()]);
+        assertEquals(0L, parts[Perf.Part.PINGS.ordinal()]);
+        Perf.reset();
+        assertEquals(0L, Perf.partsSinceReset()[Perf.Part.DRAINS.ordinal()]);
+        assertEquals(0L, Perf.snapshot().get(Perf.Section.MAIN.ordinal()).maxNanos);
     }
 
     private static final class Probe implements PlayerContext.TickListener {

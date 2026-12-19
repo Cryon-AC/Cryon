@@ -11,6 +11,8 @@ import com.rajozost.anticheat.core.history.PlayerHistory;
 import com.rajozost.anticheat.spigot.CheckService;
 import com.rajozost.anticheat.spigot.HistoryText;
 import com.rajozost.anticheat.spigot.Punishments;
+import com.rajozost.anticheat.core.perf.Perf;
+import com.rajozost.anticheat.spigot.MainTick;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
@@ -93,14 +95,14 @@ public final class CheckMenu implements Listener {
     public void start() {
         Bukkit.getPluginManager().registerEvents(this, plugin);
         // Keeps flag counts and states live while a menu is open.
-        refresher = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
+        refresher = Bukkit.getScheduler().runTaskTimer(plugin, MainTick.timed(Perf.Part.OTHER, () -> {
             for (Player p : Bukkit.getOnlinePlayers()) {
                 Inventory top = p.getOpenInventory().getTopInventory();
                 if (top != null && top.getHolder() instanceof Page) {
                     render((Page) top.getHolder());
                 }
             }
-        }, 20L, 20L);
+        }), 20L, 20L);
     }
 
     /** Closes every open menu so no menu item can be taken once our click handler is gone. */

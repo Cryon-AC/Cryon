@@ -18,6 +18,7 @@ import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -162,9 +163,15 @@ public final class TestServer implements Closeable {
             write("plugins/AntiCheat189/config.yml", extraPluginConfig);
         }
         outputFile = new PrintWriter(Files.newBufferedWriter(dir.resolve("console.log"), StandardCharsets.UTF_8), true);
-        ProcessBuilder pb = new ProcessBuilder(java.toString(), "-Xms1G", "-Xmx1G", "-XX:+UseG1GC",
-                "-Dfile.encoding=UTF-8", "-jar", serverJar.toString(), "nogui").directory(dir.toFile())
-                .redirectErrorStream(true);
+        List<String> cmd = new ArrayList<>(Arrays.asList(java.toString(), "-Xms1G", "-Xmx1G", "-XX:+UseG1GC",
+                "-Dfile.encoding=UTF-8"));
+        String extra = System.getProperty("live.serverArgs", "").trim();
+        if (!extra.isEmpty()) {
+            // Extra JVM options for the server, e.g. a flight recording: -Dlive.serverArgs=-XX:StartFlightRecording=...
+            cmd.addAll(Arrays.asList(extra.split("\\s+")));
+        }
+        cmd.addAll(Arrays.asList("-jar", serverJar.toString(), "nogui"));
+        ProcessBuilder pb = new ProcessBuilder(cmd).directory(dir.toFile()).redirectErrorStream(true);
         pb.environment().remove("_JAVA_OPTIONS");
         pb.environment().remove("JAVA_TOOL_OPTIONS");
         process = pb.start();
