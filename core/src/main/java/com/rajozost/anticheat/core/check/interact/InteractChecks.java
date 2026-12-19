@@ -232,8 +232,9 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
     /** The state at arrival: the eye of the previous tick and its rotation, before this tick's flying packet. */
     private void capture(PlayerContext player, int kind, int x, int y, int z, double[] target) {
         SelfState self = player.self();
+        boolean legacy = player.legacyClient();
         if (pending == MAX_PENDING || !self.hasPosition() || !self.hasLook() || player.selfPossiblyRiding()
-                || player.gameMode().possibly(GameModeTracker.SPECTATOR)) {
+                || player.gameMode().possiblyAtPick(GameModeTracker.SPECTATOR, legacy)) {
             return;
         }
         int i = pending++;
@@ -258,7 +259,7 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
         prevPitch[i] = self.pitch();
         tickYaw[i] = self.tickYaw();
         tickPitch[i] = self.tickPitch();
-        reach[i] = player.gameMode().possibly(GameModeTracker.CREATIVE) ? CREATIVE_REACH : SURVIVAL_REACH;
+        reach[i] = player.gameMode().possiblyAtPick(GameModeTracker.CREATIVE, legacy) ? CREATIVE_REACH : SURVIVAL_REACH;
         acked[i] = player.latency().ackedSequence();
         arrival[i] = pendingNanos;
         if (config.get().get(CheckType.INTERACT_B).enabled) {
