@@ -243,6 +243,9 @@ public final class CheckService implements ViolationSink {
     /** Set in config.yml once guard-clone.max-clones 5 (the first default) has become 16. */
     static final String CLONE_CAP_MIGRATION = "migrations.guard-clone-max-clones";
 
+    /** Set in config.yml once both hit-cancelling mitigations have been switched on (off until 2026-12-16). */
+    static final String CANCEL_HITS_MIGRATION = "migrations.cancel-hits-on";
+
     /** Set in config.yml once client-version.kick has been switched on (it was off until 2026-12-16). */
     static final String VERSION_KICK_MIGRATION = "migrations.client-version-kick";
 
@@ -437,6 +440,18 @@ public final class CheckService implements ViolationSink {
             file.set(PREDICTION_SETBACK_MIGRATION, true);
             migrated = true;
         }
+        // The owner, 2026-11-17: impossible and lagged hits are dropped by default. Once, so an owner who turns one off
+        // again keeps it off.
+        if (!file.getBoolean(CANCEL_HITS_MIGRATION)) {
+            for (String path : new String[]{"mitigation.cancel-impossible-hits", "mitigation.cancel-lagged-hits"}) {
+                if (file.isSet(path) && !file.getBoolean(path)) {
+                    file.set(path, true);
+                    plugin.getLogger().info("config.yml: " + path + " was the old default false, now true");
+                }
+            }
+            file.set(CANCEL_HITS_MIGRATION, true);
+            migrated = true;
+        }
         // KillAuraL's clone cap was 5 (too few for a Prison mob on one guard); once, the old default becomes 16.
         if (!file.getBoolean(CLONE_CAP_MIGRATION) && file.getConfigurationSection("guard-clone") != null) {
             if (file.getInt("guard-clone.max-clones", -1) == 5) {
@@ -537,9 +552,9 @@ public final class CheckService implements ViolationSink {
                 DEFAULT_RATING_HALF_LIFE_MINUTES)) * 60e9);
         ratingAlerts = file.getBoolean("rating.alerts", true);
         autoBan = file.getBoolean("punishment.auto-ban", false);
-        cancelImpossibleHits = file.getBoolean("mitigation.cancel-impossible-hits", false);
+        cancelImpossibleHits = file.getBoolean("mitigation.cancel-impossible-hits", true);
         validateHits = file.getBoolean("mitigation.validate-hits", true);
-        cancelLaggedHits = file.getBoolean("mitigation.cancel-lagged-hits", false);
+        cancelLaggedHits = file.getBoolean("mitigation.cancel-lagged-hits", true);
         swordBlockFix = file.getBoolean("mitigation.sword-block-fix", true);
         String command = file.getString("punishment.ban-command", DEFAULT_BAN_COMMAND);
         banCommand = command == null || command.trim().isEmpty() ? DEFAULT_BAN_COMMAND : command.trim();

@@ -135,7 +135,7 @@ Old `config.yml` values are migrated (`CheckService.RETIRED_DEFAULTS`). Only con
 
 ## Hit cancellation
 
-`mitigation.cancel-impossible-hits` (default off; owner wants detection only for now) drops an attack before the server processes it when even the
+`mitigation.cancel-impossible-hits` (on by default from 2026-12-16; an existing `config.yml` is switched on once) drops an attack before the server processes it when even the
 nearest point of the target is beyond reach at the moment the attack arrives
 (`PlayerContext.lastAttackPointExcess`). The bound needs no rotation, uses the eye of the previous tick at both eye
 heights, the client's view of the target before this tick and the most lenient game mode, so no legitimate hit can

@@ -206,7 +206,7 @@ Not checks, but in `main`:
 | Anti-ESP / anti-Nametags | #14 | Merged | Live tested, works |
 | `/ac menu` | #3, #5 | Merged | Live tested |
 | Sword block fix | #20 | Merged | Needs traces |
-| Cancel lagged hits (`mitigation.cancel-lagged-hits`, off by default) | #55 | Merged | Replay: 0 legit hits dropped in 224 traces; 5-385 hits dropped per Backtrack/FakeLag/LagRange trace. Needs a live test |
+| Cancel lagged hits (`mitigation.cancel-lagged-hits`, on by default from 2026-12-16) | #55, #310 | Merged | Replay: 0 legit hits dropped in 224 traces; 5-385 hits dropped per Backtrack/FakeLag/LagRange trace. Needs a live test |
 | CPS cap for hits (`mitigation.cps-cap`, off by default, limit 17) with a chat message | #90 | Merged | Unit tests; needs a live test |
 | Auto-ban (ban VL per check, off by default), cancel hits and setback on confirmed cheating (on by default) | #56 | Merged | Confirmed violations only; corpus: 0 confirmed on legit. Needs a live test |
 | Violation history + `/ac lookup <player>` and the Players page in the menu (also offline) | #57 | Merged | Unit tests; needs a live test |

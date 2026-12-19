@@ -496,7 +496,8 @@ began, never for players with `anticheat.bypass`. Every failure, not only confir
 proof or 6 (BlinkD) / 3 (BlinkC) equal stalls in a row, and freezes, tab-outs and lag do not fail them (see BlinkD).
 BlinkA is log only and never sets back.
 
-**Lagged hits (no flag).** With `mitigation.cancel-lagged-hits` on (default off), an attack is dropped when the
+**Lagged hits (no flag).** With `mitigation.cancel-lagged-hits` on (the default from 2026-12-16; an existing `config.yml` is switched on
+once), an attack is dropped when the
 player's BacktrackA, BacktrackB, FakeLagA or FakeLagB is confirmed (buffer at or above its threshold: a hold failed in
 roughly the last minute) and the client is holding packets right now: its oldest unanswered transaction is more than
 50 ms older than the floor, or the attack came in the burst that ends a FakeLag stall (`LagChecks.laggedHit`, O(1)).

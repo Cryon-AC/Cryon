@@ -13,7 +13,7 @@ is not touched. Code: `core/.../check/ClaudeConfig.java`.
 | Auto-ban | advanced: score 100, half-life 15 min, flag factor 0.1, combo 0.25, memory 60 min | simple, ban-vl 20 |
 | Escalation | 1 h, 1 day, 7 days, permanent | 15 min every time |
 | ban-vl (if you switch to simple) | Reach/Hitbox 10, others 20, log-only 0 | 20 |
-| Cancel impossible hits / lag hits | on | off |
+| Cancel impossible hits / lag hits | on | on (from 2026-12-16; off before) |
 
 Margins are not tightened: they already sit at the vanilla limit (Reach exactly 3.0) or at the measured legit maximum.
 Click limits (AutoClicker) are not tightened, because the corpus has no butterfly/jitter clickers (legit max 18.6 cps
