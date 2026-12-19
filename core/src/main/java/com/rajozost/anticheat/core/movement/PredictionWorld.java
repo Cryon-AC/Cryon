@@ -18,12 +18,6 @@ public interface PredictionWorld extends BlockStates {
     }
 
     /**
-     * True if the player may fly, ride or sleep now, or could recently: VelocityD, SprintA/B and GroundSpoof do not
-     * judge then (PredictionA and JumpA do).
-     */
-    boolean mayFly();
-
-    /**
      * True if the player rides or sleeps: the prediction does not follow then. Flight is not part of it: the client's
      * {@code isFlying} comes from its own packets ({@link ClientFlight}) and PredictionA predicts and judges it.
      */

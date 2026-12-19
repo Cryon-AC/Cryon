@@ -34,7 +34,6 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
     private World world;
     private BlockSync sync;
     private long now;
-    private long flightNanos;
     private long acked;
     private long tickNanos;
     private java.util.UUID self;
@@ -86,13 +85,12 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
         this.outsideBorder = outsideBorder;
     }
 
-    void use(Player player, BlockSync sync, long now, long flightNanos) {
+    void use(Player player, BlockSync sync, long now) {
         this.player = player;
         this.self = player.getUniqueId();
         this.world = player.getWorld();
         this.sync = sync;
         this.now = now;
-        this.flightNanos = flightNanos;
         Location l = player.getLocation();
         walled = border.walled(world, l.getX(), l.getZ(), now);
         if (!walled) {
@@ -140,12 +138,6 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
             // Cached cells may hold a dug block's answer for the other level.
             generation++;
         }
-    }
-
-    @Override
-    public boolean mayFly() {
-        return player.getAllowFlight() || player.isFlying() || player.isInsideVehicle() || player.isSleeping()
-                || (flightNanos != Long.MIN_VALUE && now - flightNanos < BukkitMotionView.FLIGHT_GRACE_NANOS);
     }
 
     /**

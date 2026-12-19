@@ -392,6 +392,37 @@ class BlockSyncTest {
     }
 
     @Test
+    void aRefusedPlacementIsTheBlockOrAirFromTheClickUntilItsEchoIsHandled() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        // Refused (protection): the client may stand on its own block until it handles the air echo.
+        sync.blockPlaced(4, 64, 5, STONE, 7, LATER, 2);
+        assertTrue(sync.placing(4, 64, 5));
+        assertEquals(0, sync.clientState(4, 64, 5, 0, 7, LATER + 1, LATER - 1));
+        assertEquals(STONE | BlockSync.OR_AIR, sync.clientState(4, 64, 5, 0, 7, LATER + 1, LATER + 1));
+        sync.blockSent(4, 64, 5, 0, 8, LATER + S / 20, 2);
+        assertEquals(STONE | BlockSync.OR_AIR, sync.clientState(4, 64, 5, 0, 8, LATER + S / 10, LATER + 2));
+        assertEquals(0, sync.clientState(4, 64, 5, 0, 9, LATER + S / 10, LATER + 3));
+        // Clicked again: that click's echo decides.
+        sync.blockPlaced(4, 64, 5, STONE, 9, LATER + S / 5, 9);
+        assertEquals(STONE | BlockSync.OR_AIR, sync.clientState(4, 64, 5, 0, 9, LATER + S / 5, LATER + S / 5));
+        sync.blockSent(4, 64, 5, 0, 10, LATER + S / 4, 9);
+        assertEquals(0, sync.clientState(4, 64, 5, 0, 11, LATER + S / 4, LATER + S / 4 + 1));
+        // Into tall grass (moved through as air).
+        sync.blockPlaced(6, 64, 5, STONE, 7, LATER, 2);
+        sync.blockSent(6, 64, 5, 31 << 4 | 1, 8, LATER + S / 20, 2);
+        assertEquals(STONE | BlockSync.OR_AIR, sync.clientState(6, 64, 5, 31 << 4 | 1, 8, LATER + S / 10, LATER + 1));
+        assertEquals(31 << 4 | 1, sync.clientState(6, 64, 5, 31 << 4 | 1, 9, LATER + S / 10, LATER + 2));
+        // Two different blocks clicked, or another state sent: not known.
+        sync.blockPlaced(7, 64, 5, STONE, 7, LATER, 2);
+        sync.blockPlaced(7, 64, 5, 20 << 4, 7, LATER + 1, 2);
+        assertFalse(sync.placing(7, 64, 5));
+        assertEquals(-1, sync.clientState(7, 64, 5, 0, 7, LATER + 2, LATER + 2));
+        sync.blockPlaced(8, 64, 5, STONE, 7, LATER, 2);
+        sync.blockSent(8, 64, 5, STONE, 8, LATER + S / 20, 2);
+        assertEquals(-1, sync.clientState(8, 64, 5, 0, 9, LATER + S / 10, LATER + 3));
+    }
+
+    @Test
     void placeEffects() {
         assertTrue(ClickEffects.simplePlace(1));
         assertTrue(ClickEffects.simplePlace(35));

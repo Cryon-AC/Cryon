@@ -65,8 +65,9 @@ final class ClientBlockChanges {
                 int ez = z + (face == 2 ? -1 : face == 3 ? 1 : 0);
                 sync.blockClicked(x, y - 1, z, sent, now, acked);
                 sync.blockClicked(x, y + 1, z, sent, now, acked);
-                sync.blockPlaced(x, y, z, sent, now, acked);
-                sync.blockPlaced(ex, ey, ez, sent, now, acked);
+                // Data 0: a simple block's box does not depend on its data.
+                sync.blockPlaced(x, y, z, held << 4, sent, now, acked);
+                sync.blockPlaced(ex, ey, ez, held << 4, sent, now, acked);
                 return;
             }
             // The clicked block and its upper or lower half (doors).

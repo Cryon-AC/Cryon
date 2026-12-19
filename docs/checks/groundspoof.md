@@ -17,7 +17,8 @@ critical. The flag is the client's word; the physics engine decides whether it i
 
 1.8.9 `Entity.moveEntity` sets `onGround = isCollidedVertically && requested motionY < 0` from the same move that
 gives the position. A tick is judged when PredictionA judges it strictly (three sent positions in a row reproduced,
-tolerance 1E-5, all blocks known, not flying, not next to other players or mobs) and the sent position is within the
+tolerance 1E-5, all blocks known, not next to other players or mobs; since 2026-12-19 also while flight is allowed or
+the client flies, see `prediction.md`) and the sent position is within the
 tolerance of the prediction. It fails when the closest prediction's on-ground differs from the client's **and** no
 tried input (keys, jump, sprint, item, hit slowdown, velocity, Fast Math, start on-ground) that ends with the client's
 on-ground comes within the tolerance (+ `margin`) of the sent position (`MovementPredictor.groundOffset`). The

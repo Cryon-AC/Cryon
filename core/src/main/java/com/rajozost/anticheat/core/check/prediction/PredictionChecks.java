@@ -208,7 +208,11 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private long judged;
     private double maxOffset;
     private double maxPassed;
-    /** The drained tick's player may fly ({@link PredictionWorld#mayFly}): VelocityD, SprintA/B, GroundSpoof skip it. */
+    /**
+     * The drained tick may have moved flying ({@link ClientFlight#mayFly}, the client's own {@code isFlying}): the fall,
+     * CriticalsE and KillAuraH skip it. Being allowed to fly is no exemption (a double-jump hub walks like any other
+     * place); the checks that read the prediction judge flying ticks with the flight physics.
+     */
     private boolean mayFly;
     /** The last sent position drained (NaN none): the start of the box {@link PredictionWorld#alone} is asked for. */
     private double aloneX = Double.NaN;
@@ -535,7 +539,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         }
         lastSprint = sprint;
         settleFood(acked);
-        if (foodConfirmed <= SPRINT_FOOD && (foodSeq < 0 || foodPendingMax <= SPRINT_FOOD)) {
+        if (foodConfirmed <= SPRINT_FOOD && (foodSeq < 0 || foodPendingMax <= SPRINT_FOOD) && !flight.mayAllow()) {
+            // EntityPlayerSP.onLivingUpdate: food > 6 || capabilities.allowFlying (the client's, from S39).
             flags |= HUNGRY;
         }
         // InventoryWalkC: open at the end of the last tick and of this one, proven (C16 or a click) since it opened.
@@ -647,30 +652,29 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             } else if (predictor.velocityTie() && velocityEligible >= 0) {
                 tieSeq = pSeq[velocityEligible];
             }
-            if (kb.enabled && !mayFly) {
+            if (kb.enabled) {
                 knockbackTick(kb);
             }
             if (jumpSettings.enabled) {
                 jumpTick(jumpSettings);
             }
-            if (sprintSettings.enabled && !mayFly) {
+            if (sprintSettings.enabled) {
                 sprintTick(sprintSettings);
             }
-            if (sprintB.enabled && !mayFly) {
+            if (sprintB.enabled) {
                 sprintBTick(sprintB);
             }
             if (fix.enabled) {
                 moveFixTick(fix);
             }
-            if (noSlowB.enabled && !mayFly) {
+            // NoSlowB and InventoryWalkC: MovementPredictor tries their slowdown only in ticks that walked.
+            if (noSlowB.enabled) {
                 noSlowTick(noSlowB);
             }
-            if (invWalk.enabled && !mayFly) {
+            if (invWalk.enabled) {
                 invWalkTick(invWalk);
             }
-            if (ground && mayFly) {
-                resetFall();
-            } else if (ground) {
+            if (ground) {
                 groundTick(world, groundA, groundB);
             }
             if (mayFly) {
@@ -1032,7 +1036,6 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         hungry = (flags & HUNGRY) != 0;
         fight = (flags & FIGHT) != 0;
         blindStart = (flags & BLIND_START) != 0;
-        mayFly = world.mayFly();
         t.reset = (flags & RESET) != 0;
         // The teleport answer: the client stood there, its motion cleared (only absolute S08s are answers).
         t.resetMotionZero = true;
@@ -1061,6 +1064,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         t.altJumpBoost = qAltJump[i];
         t.fly = qFly[i];
         t.flySpeed = qFlySpeed[i];
+        mayFly = ClientFlight.mayFly(t.fly);
         // The server's armor now; the client's changes at its own time (an equip it did itself, an S2F it processes):
         // every level is tried for a while after a change.
         int strider = world.depthStrider();
@@ -1231,7 +1235,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
      * in 1.8.9 {@code BlockSlime.onFallenUpon}; water, lava, cobweb and ladders clear the fall on both sides.
      */
     private void fallTick(PredictionWorld world, MovementPredictor.Tick t) {
-        if (t.unknown || t.reset || !predictor.followed()) {
+        if (t.unknown || t.reset || !predictor.followed() || mayFly) {
+            // Flying: the client is let fly only while the server lets it (EntityPlayer.fall deals nothing while
+            // capabilities.allowFlying), so a fall is only counted from where the flight ended.
             resetFall();
             return;
         }

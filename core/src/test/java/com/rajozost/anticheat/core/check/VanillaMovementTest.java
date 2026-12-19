@@ -118,10 +118,6 @@ class VanillaMovementTest {
         public void at(long ackedSequence) {
         }
 
-        @Override
-        public boolean mayFly() {
-            return false;
-        }
 
         @Override
         public int depthStrider() {

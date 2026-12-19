@@ -106,6 +106,10 @@ public final class BlockSync {
     private static final int PRIOR_STATE = 7;
     /** When the record started (created, or anew after it had settled). */
     private static final int START = 8;
+    /** The state every placing click since the record started places ({@link #blockPlaced}), -1 if not one known. */
+    private static final int PLACE_STATE = 9;
+    /** The sequence of the first block change written after the last placing click (its echo), -1 if none yet. */
+    private static final int ECHO_SEQ = 10;
     /** Every change since the block was last settled is the client's own digging or the server's answer to it. */
     private static final long DIG_ONLY = 1;
     /** Air was sent for the block (the server let the dig through, or an explosion removed it). */
@@ -177,6 +181,9 @@ public final class BlockSync {
         if ((b[FLAGS] & (CLICK_ONLY | PLACE_ONLY)) != 0 && nanos - b[LAST_CLICK] > ECHO_NANOS) {
             b[FLAGS] &= ~(CLICK_ONLY | PLACE_ONLY);
         }
+        if (b[ECHO_SEQ] < 0 && nanos - b[LAST_CLICK] >= 0) {
+            b[ECHO_SEQ] = sequence;
+        }
         if (state == 0) {
             b[FLAGS] |= SENT_AIR;
         } else if ((b[FLAGS] & SENT_SOLID) == 0) {
@@ -231,6 +238,15 @@ public final class BlockSync {
      * where the server placed it, and {@link #clientState} decides from that and the echo.
      */
     public synchronized void blockPlaced(int x, int y, int z, long sequence, long nanos, long ackedNow) {
+        blockPlaced(x, y, z, -1, sequence, nanos, ackedNow);
+    }
+
+    /**
+     * As {@link #blockPlaced(int, int, int, long, long, long)}; {@code state} is the block the click places
+     * ({@code id << 4 | data}, -1 if not known): where the server refuses it, {@link #clientState} knows the client
+     * held it or the world's state until it handled the echo.
+     */
+    public synchronized void blockPlaced(int x, int y, int z, int state, long sequence, long nanos, long ackedNow) {
         long[] b = blocks.get(blockKey(x, y, z));
         boolean fresh = b == null || settled(b, ackedNow, nanos);
         b = mark(x, y, z, sequence, nanos, ackedNow);
@@ -238,11 +254,16 @@ public final class BlockSync {
             // An earlier click that set nothing changed nothing.
             b[FLAGS] = PLACE_ONLY | (b[FLAGS] & CLICKED);
             b[FIRST_DIG] = nanos;
+            b[PLACE_STATE] = state;
         } else {
             b[FLAGS] &= ~DIG_ONLY;
+            if (b[PLACE_STATE] != state) {
+                b[PLACE_STATE] = -1;
+            }
         }
         b[FLAGS] |= CLICKED;
         b[LAST_CLICK] = nanos;
+        b[ECHO_SEQ] = -1;
     }
 
     /**
@@ -275,6 +296,15 @@ public final class BlockSync {
             return;
         }
         b[FLAGS] |= PLACED | (priorAir ? PRIOR_AIR : 0);
+    }
+
+    /**
+     * True if only this client's placing clicks ({@link #blockPlaced}) with one known block and their echoes changed
+     * the block since it last settled, and the server placed nothing there: {@link #clientState} decides it alone.
+     */
+    public synchronized boolean placing(int x, int y, int z) {
+        long[] b = blocks.get(blockKey(x, y, z));
+        return b != null && (b[FLAGS] & (PLACE_ONLY | PLACED)) == PLACE_ONLY && b[PLACE_STATE] > 0;
     }
 
     /**
@@ -419,7 +449,7 @@ public final class BlockSync {
         long key = blockKey(x, y, z);
         long[] b = blocks.get(key);
         if (b == null) {
-            b = new long[]{sequence, nanos, 0, 0, 0, 0, 0, -1, nanos};
+            b = new long[]{sequence, nanos, 0, 0, 0, 0, 0, -1, nanos, -1, -1};
             blocks.put(key, b);
         } else if (settled(b, ackedNow, nanos)) {
             b[SEQ] = sequence;
@@ -427,6 +457,8 @@ public final class BlockSync {
             b[FLAGS] = 0;
             b[PRIOR_STATE] = -1;
             b[START] = nanos;
+            b[PLACE_STATE] = -1;
+            b[ECHO_SEQ] = -1;
         } else {
             b[SEQ] = Math.max(b[SEQ], sequence);
             b[NANOS] = nanos;
@@ -699,6 +731,16 @@ public final class BlockSync {
      * have placed there either (not replaceable); else not known.
      */
     private static int placedState(long[] b, long flags, int world, long ackedSequence, long tickNanos) {
+        if ((flags & PLACED) == 0 && b[PLACE_STATE] > 0 && ClickEffects.airLike(world >>> 4)
+                && (flags & SENT_MIXED) == 0 && ((flags & SENT_SOLID) == 0 || b[SENT_STATE] == world)
+                && ((flags & SENT_AIR) == 0 || world == 0)) {
+            // Not placed (refused, or not handled yet) where the client could place: the world's state before the
+            // first click and once the client has handled the echo of the last one, the placed block or that between.
+            if (tickNanos - b[FIRST_DIG] < 0 || b[ECHO_SEQ] >= 0 && ackedSequence > b[ECHO_SEQ]) {
+                return world;
+            }
+            return (int) b[PLACE_STATE] | OR_AIR;
+        }
         if (world == 0 || (flags & SENT_MIXED) != 0 || (flags & SENT_AIR) != 0
                 || (flags & SENT_SOLID) != 0 && b[SENT_STATE] != world) {
             return -1;

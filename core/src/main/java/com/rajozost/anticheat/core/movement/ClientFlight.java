@@ -16,7 +16,14 @@ package com.rajozost.anticheat.core.movement;
  *       flight means the tick moved flying; one that stops it was a double jump (moved walking) or a landing (moved
  *       flying): either.</li>
  * </ul>
- * A Fly module that sets {@code isFlying} without a {@code C13} is predicted as walking, and fails.
+ * A Fly module that sets {@code isFlying} without a {@code C13} is predicted as walking, and fails. So is one that
+ * sends the {@code C13} without being allowed to: {@code EntityPlayerSP.onLivingUpdate} toggles the flight only
+ * {@code if (this.capabilities.allowFlying)}, and stops it (double jump, landing) only while {@code isFlying}. A
+ * {@code C13} that starts the flight while no {@code S39} the client may have processed allowed it, or stops a flight
+ * the client cannot be in, changes nothing here (BadPacketsO flags the packet itself).
+ *
+ * <p>{@code allowFlying} ({@code S39} flag 4) is tracked the same way: SprintA's hunger rule holds only without it
+ * ({@code (float) foodLevel > 6.0F || capabilities.allowFlying}).
  *
  * <p>Network thread. No allocation.
  */
@@ -33,10 +40,18 @@ public final class ClientFlight {
     // What the client certainly holds if none of the pending changes is processed.
     private int base = WALKING;
     private float speed = DEFAULT_SPEED;
+    /**
+     * {@code allowFlying} the client certainly holds if none of the pending changes is processed; true until the first
+     * {@code S39} or new entity (a trace started mid-session does not know it).
+     */
+    private boolean allow = true;
+    /** An {@code S39} or a new entity was seen: before, a {@code C13} is taken as it comes (as {@code allow}). */
+    private boolean seen;
 
     private final long[] pSeq = new long[CAPACITY];
     private final boolean[] pFly = new boolean[CAPACITY];
     private final float[] pSpeed = new float[CAPACITY];
+    private final boolean[] pAllow = new boolean[CAPACITY];
     /** A C13 came while the change may have been processed: after it the client holds either. */
     private final boolean[] pTouched = new boolean[CAPACITY];
     private int head;
@@ -50,19 +65,23 @@ public final class ClientFlight {
     private int mask = WALKING;
     private float tickSpeed = DEFAULT_SPEED;
     private boolean speedUnsure;
+    private boolean mayAllow;
 
-    /** {@code S39} written after transaction {@code seq}: flag 2 is {@code isFlying}. */
+    /** {@code S39} written after transaction {@code seq}: flag 2 is {@code isFlying}, flag 4 {@code allowFlying}. */
     public void server(long seq, int flags, float flySpeed) {
         if (size == CAPACITY) {
             // Never in practice (one per abilities change): the oldest counts as processed.
             base = pFly[head] ? FLYING : WALKING;
             speed = pSpeed[head];
+            allow = pAllow[head];
             head = (head + 1) % CAPACITY;
             size--;
         }
+        seen = true;
         int i = (head + size) % CAPACITY;
         pSeq[i] = seq;
         pFly[i] = (flags & 2) != 0;
+        pAllow[i] = (flags & 4) != 0;
         pSpeed[i] = flySpeed;
         pTouched[i] = false;
         size++;
@@ -79,6 +98,31 @@ public final class ClientFlight {
      * leaves either state once it is processed (the toggle may have come before or after it).
      */
     public void client(int flags, long acked) {
+        // What the client may hold when it sent this: the changes it certainly processed (acked > seq), and either value
+        // of the one it may be processing (acked == seq).
+        int flying = base;
+        boolean allowed = allow;
+        int maybeFlying = 0;
+        boolean maybeAllowed = false;
+        for (int k = 0; k < size; k++) {
+            int i = (head + k) % CAPACITY;
+            if (acked > pSeq[i]) {
+                flying = pTouched[i] ? flying | (pFly[i] ? FLYING : WALKING) : pFly[i] ? FLYING : WALKING;
+                allowed = pAllow[i];
+            } else if (acked == pSeq[i]) {
+                maybeFlying |= pFly[i] ? FLYING : WALKING;
+                maybeAllowed |= pAllow[i];
+            }
+        }
+        if (lastC13 >= 0) {
+            // An earlier toggle in the same span decides what this one starts from.
+            flying = (lastC13 & 2) != 0 ? FLYING : WALKING;
+        }
+        boolean start = (flags & 2) != 0;
+        if (seen && (start ? !allowed && !maybeAllowed : ((flying | maybeFlying) & FLYING) == 0)) {
+            // A start without allowFlying, or a stop of a flight the client cannot be in: not a 1.8.9 toggle.
+            return;
+        }
         for (int k = 0; k < size; k++) {
             int i = (head + k) % CAPACITY;
             if (pSeq[i] == acked) {
@@ -97,15 +141,18 @@ public final class ClientFlight {
             int value = pFly[head] ? FLYING : WALKING;
             base = pTouched[head] ? base | value : value;
             speed = pSpeed[head];
+            allow = pAllow[head];
             head = (head + 1) % CAPACITY;
             size--;
         }
         int m = base;
         speedUnsure = false;
+        mayAllow = allow;
         for (int k = 0; k < size; k++) {
             int i = (head + k) % CAPACITY;
             if (pSeq[i] == acked) {
                 m |= pFly[i] ? FLYING : WALKING;
+                mayAllow |= pAllow[i];
                 if (pSpeed[i] != speed) {
                     speedUnsure = true;
                 }
@@ -136,5 +183,15 @@ public final class ClientFlight {
     /** The client may have held another fly speed in the last tick (an S39 maybe processed). */
     public boolean speedUnsure() {
         return speedUnsure;
+    }
+
+    /** The client may have held {@code allowFlying} in the last tick ({@code S39} flag 4, maybe processed). */
+    public boolean mayAllow() {
+        return mayAllow;
+    }
+
+    /** {@link #mask()} lets the last tick have moved flying ({@link #FLYING} or {@link #LANDING}). */
+    public static boolean mayFly(int mask) {
+        return (mask & (FLYING | LANDING)) != 0;
     }
 }

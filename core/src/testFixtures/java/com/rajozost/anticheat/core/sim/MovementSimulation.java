@@ -19,6 +19,13 @@ import java.util.Random;
  *
  * <p>The world: a stone floor (y 63) of 48 x 48 blocks with single blocks and low walls on it (y 64), and a raised
  * plateau (y 64-66) with a one-block staircase up to it, so the player falls three blocks when it walks off.
+ *
+ * <p>{@link #hub}: the server is a lobby with a double-jump plugin. It lets the player fly ({@code S39} allowFlying)
+ * while it stands on the ground; the client toggles the flight with a double tap of jump ({@code C13}), and the plugin
+ * answers by taking the flight away again ({@code S39} without flying and allowFlying) and launching the player
+ * ({@code S12}). Now and then the client toggles the flight first and flies a while before the plugin's answer arrives,
+ * and lands while still flying ({@code C13} stop). Even seeds are hungry (food 4): the client sprints only while it holds
+ * allowFlying ({@code EntityPlayerSP.onLivingUpdate}: {@code food > 6 || capabilities.allowFlying}).
  */
 public final class MovementSimulation {
 
@@ -59,7 +66,9 @@ public final class MovementSimulation {
         /** Walks through walls on the ground (Phase). */
         PHASE,
         /** Climbs walls at 0.2 per tick (Spider). */
-        SPIDER
+        SPIDER,
+        /** Keeps sprinting with 6 or less food after a double jump took the flight away (a hub's NoHunger/Sprint). */
+        HUNGRY_SPRINT
     }
 
     public static final int SELF = 1;
@@ -88,12 +97,27 @@ public final class MovementSimulation {
     private final int[] cells = new int[(2 * SIZE) * (2 * SIZE) * (MAX_Y - MIN_Y + 1)];
 
     public MovementSimulation(long seed, int ticks, Cheat cheat, ConnectionEvents sink) {
+        this(seed, ticks, cheat, false, sink);
+    }
+
+    /** {@code hub}: a lobby with a double-jump plugin (see the class comment). */
+    public MovementSimulation(long seed, int ticks, Cheat cheat, boolean hub, ConnectionEvents sink) {
         this.sink = sink;
         this.cheat = cheat;
         this.ticks = ticks;
+        this.hub = hub;
+        this.hungry = hub && seed % 2 == 0;
         this.r = new Random(seed);
         build(new Random(seed * 7 + 3));
     }
+
+    private final boolean hub;
+    private final boolean hungry;
+    /** Double jumps the client made (hub), and ticks it flew. */
+    public int doubleJumps;
+    public int flyingTicks;
+    /** Ticks the client sprinted with allowFlying (and 6 or less food when hungry). */
+    public int allowedSprintTicks;
 
     private void build(Random w) {
         for (int x = -SIZE; x < SIZE; x++) {
@@ -195,8 +219,14 @@ public final class MovementSimulation {
         long nanos = 1_000_000_000L;
         sink.serverJoinGame(nanos, SELF);
         sink.serverGameMode(nanos, ConnectionEvents.GAME_MODE_SURVIVAL);
-        // Hungry enough to eat, full enough to sprint.
-        sink.serverHealth(nanos, 20.0F, 12);
+        // Hungry enough to eat, full enough to sprint (a hungry hub: only while allowed to fly).
+        sink.serverHealth(nanos, 20.0F, hungry ? 4 : 12);
+        if (hub) {
+            // The join's S39, handled with the join: may fly.
+            sink.serverAbilities(nanos, ALLOW, 0.05F, 0.1F);
+            clientAllow = true;
+            srvAllow = true;
+        }
         for (int x = -SIZE; x < SIZE; x++) {
             for (int z = -SIZE; z < SIZE; z++) {
                 // Air too: a cell the trace never named is unknown to the replay.
@@ -279,6 +309,10 @@ public final class MovementSimulation {
                     pitch = 0.0F;
                     sink.clientFlying(at, true, p.x, p.y, p.z, true, yaw, pitch, false);
                     teleports++;
+                } else if (qKind[qHead] == KIND_ABILITIES) {
+                    // NetHandlerPlayClient.handlePlayerAbilities.
+                    p.flying = (qA[qHead] & FLYING) != 0;
+                    clientAllow = (qA[qHead] & ALLOW) != 0;
                 } else if (qKind[qHead] == KIND_S20) {
                     // NetHandlerPlayClient.handleEntityProperties: the modifiers become the server's, sprint included.
                     modSprint = qA[qHead] == 1;
@@ -299,6 +333,7 @@ public final class MovementSimulation {
                     forward = 1;
                 }
             }
+            boolean jumpBefore = jump;
             if (r.nextInt(10) == 0) {
                 jump = r.nextInt(3) == 0;
             }
@@ -381,8 +416,25 @@ public final class MovementSimulation {
             boolean slowed = blocking && cheat != Cheat.NOSLOW;
             boolean wall = p.collidedHorizontally;
             // EntityPlayerSP.onLivingUpdate: an item in use makes moveForward < 0.8, which stops the sprint.
+            boolean fed = !hungry || clientAllow || cheat == Cheat.HUNGRY_SPRINT;
             boolean sprint = cheat == Cheat.OMNI_SPRINT ? (keyForward != 0 || keyStrafe != 0) && !keySneak
-                    : keyForward > 0 && !keySneak && !wall && !slowed && r.nextInt(30) != 0;
+                    : keyForward > 0 && !keySneak && !wall && !slowed && fed && r.nextInt(30) != 0;
+            if (sprint && clientAllow) {
+                allowedSprintTicks++;
+            }
+            // EntityPlayerSP.onLivingUpdate: a double tap of jump toggles the flight while allowFlying, before the move
+            // (taken as any fresh press, now and then). The C13 goes out before the tick's flying packet.
+            if (hub && clientAllow && keyJump && !jumpBefore && !screen && r.nextInt(3) == 0) {
+                p.flying = !p.flying;
+                sink.clientAbilities(at, p.flying ? FLYING | ALLOW : ALLOW);
+                if (p.flying) {
+                    doubleJumps++;
+                    toggled = true;
+                }
+            }
+            if (p.flying) {
+                flyingTicks++;
+            }
             p.yaw = yaw;
             p.airSprinting = p.sprinting;
             p.sprinting = sprint;
@@ -403,6 +455,11 @@ public final class MovementSimulation {
                 p.motionY = 0.42D;
             }
             p.tick(world, keyForward, keyStrafe, keyJump, slowed);
+            if (p.flying && p.onGround) {
+                // EntityPlayerSP.onLivingUpdate after the move: landing stops the flight.
+                p.flying = false;
+                sink.clientAbilities(at, clientAllow ? ALLOW : 0);
+            }
             switch (cheat) {
                 case SPEED:
                     if (p.onGround) {
@@ -500,6 +557,27 @@ public final class MovementSimulation {
                 ground = true;
             }
             sink.clientFlying(at + 1, hasPos, sentX, sentY, sentZ, true, yaw, pitch, ground);
+            if (hub && toggled) {
+                // The plugin's PlayerToggleFlightEvent: flight cancelled and taken away, the player launched along
+                // its look.
+                toggled = false;
+                srvAllow = false;
+                nextServer = serverUntil(nextServer, at + 2, half);
+                sink.serverAbilities(at + 2, 0, 0.05F, 0.1F);
+                lastDelivery = queue(KIND_ABILITIES, Math.max(lastDelivery, at + 2 + half), 0, 0, 0);
+                double a = Math.toRadians(yaw);
+                int velX = (int) (-Math.sin(a) * 1.2D * 8000.0D);
+                int velY = (int) (0.9D * 8000.0D);
+                int velZ = (int) (Math.cos(a) * 1.2D * 8000.0D);
+                sink.serverEntityVelocity(at + 2, SELF, velX, velY, velZ);
+                lastDelivery = queue(KIND_VELOCITY, Math.max(lastDelivery, at + 2 + half), velX, velY, velZ);
+            } else if (hub && !srvAllow && ground) {
+                // On the ground again (the server reads the client's on-ground): may fly again.
+                srvAllow = true;
+                nextServer = serverUntil(nextServer, at + 2, half);
+                sink.serverAbilities(at + 2, ALLOW, 0.05F, 0.1F);
+                lastDelivery = queue(KIND_ABILITIES, Math.max(lastDelivery, at + 2 + half), ALLOW, 0, 0);
+            }
             if (--nextHit <= 0) {
                 // A hit from a random side: the server's knockback (0.4 away, 0.4 up, half the motion kept).
                 nextHit = 80 + r.nextInt(120);
@@ -536,6 +614,14 @@ public final class MovementSimulation {
     private static final int KIND_S20 = 3;
     private static final int KIND_TP = 4;
     private static final int KIND_EAT_END = 5;
+    private static final int KIND_ABILITIES = 6;
+    /** S39/C13 flags: flying, allowFlying. */
+    private static final int FLYING = 2;
+    private static final int ALLOW = 4;
+    /** The client's allowFlying (hub), the server's, and a toggle this tick the plugin answers. */
+    private boolean clientAllow;
+    private boolean srvAllow;
+    private boolean toggled;
     /** Food in use on the client; set false when the server's end arrives. */
     private boolean eating;
     private boolean eatingClient;

@@ -172,9 +172,12 @@ the packet arrives until the server's answer has been processed, whatever checks
   next to the face). `BlockPlaceEvent` (not cancelled) confirms where the server put it and what it replaced
   (`placeConfirmed`). A block placed over air (or tall grass, dead bush, fire) is air before the click, the block
   `OR_AIR` from the click until the client has answered a transaction after the echo, then the block. The clicked
-  block is its world state if it is not replaceable. Unknown as before: refused placements (air echoed: the client
-  may stand on its own block until then, tower with lag), placements into water or snow, no echo yet, a dig in the
-  same block before it settled. Bridging and towering are judged now; before, every placed block and the block
+  block is its world state if it is not replaceable. A refused placement (protection, spawn protection, out of reach,
+  cancelled `BlockPlaceEvent`) over air or tall grass is the world's state before the click, the block `OR_AIR` from
+  the click until the client has answered a transaction after the echo of its last click there, then the world's state
+  again (since 2026-12-19; before, unknown for 3 s, so a cheat in a no-build arena could keep the blocks around it
+  unknown by clicking). Unknown as before: placements into water or snow, two different blocks clicked into one block
+  before it settled, a placed block with no echo yet, a dig in the same block before it settled. Bridging and towering are judged now; before, every placed block and the block
   clicked were unknown for 3 seconds, so Scaffold/Tower with extra speed was not judged at all. `OwnPlacementTest`:
   legit towering at echo delay 0-12 ticks, 0 failures, over 300 of 400 ticks judged; a tower that jumps again from the
   air at each placement fails.
@@ -212,11 +215,12 @@ cobweb, ice, water and low ceilings, two servers: `/fly` and a double-jump plugi
 | Scenario | Result |
 |---|---|
 | Legit, 800 runs x 3000 ticks (stress test) | 0 failures; 2,151,029 judged ticks, of which 453,220 flying |
-| Legit, 80 runs (in every build) | 0 failures; 212,784 judged, 45,870 flying |
-| Fly without `C13` (isFlying set locally) | 17,038 failures of 29,025 flying ticks |
+| Legit, 80 runs (in every build) | 0 failures; 212,679 judged, 45,457 flying, 116,992 walking with flight allowed; no GroundSpoof, SprintA or SprintB flag |
+| Fly without `C13` (isFlying set locally) | 17,073 failures of 29,025 flying ticks |
 | Flies 40 % faster | 5,760 of 11,056 |
-| Ignores the server's `S39` stop (keeps flying after a cancelled double jump) | 13,673 of 23,545 |
-| Rises 0.25 faster per tick | 4,508 of 14,589 |
+| Ignores the server's `S39` stop (keeps flying after a cancelled double jump) | 13,689 of 23,545 |
+| Rises 0.25 faster per tick | 4,506 of 14,589 |
+| Sends `C13` to fly where the server never allowed flight | 16,897 of 28,334 |
 
 The stress test also found four old edge cases in the walking engine, which now give slack instead of a false flag: in
 cobweb an omitted position can be inside or outside the web (both are tried); in water an input against a wall can
@@ -224,7 +228,26 @@ climb up (0.3) within the 0.03 an omitted position may move; from an omitted sta
 followed wrongly (also when the client sneaks at an edge). Corpus and all other tests unchanged, `sims.prediction` 45.50
 (baseline 45.85).
 
-VelocityD, SprintA/B and GroundSpoofA/B still skip while flight is allowed (they are not measured with flight).
+### Derived checks while flight is allowed (2026-12-19)
+
+Before: VelocityD, SprintA/B, NoSlowB, InventoryWalkC and GroundSpoofA/B skipped every tick while the server allowed
+flight and 5 s after, so a hub with double jump gave free anti-knockback, omni-sprint and NoFall. Now only the client's
+own flight decides (`ClientFlight`, from `S39`, `C13` and new entities):
+
+- VelocityD, SprintA/B, NoSlowB, InventoryWalkC and GroundSpoofA/B judge every tick the prediction followed, also while
+  flight is allowed or the client flies (the predictor tries the flying physics with the same input search).
+- Fall distance resets while the client may fly (the 1.8.9 server deals no fall damage while `allowFlying`).
+  CriticalsE and KillAuraH still skip ticks the client may have flown.
+- Hunger for SprintA: `food > 6 || capabilities.allowFlying` uses the client's `allowFlying` from `S39` (processed or
+  maybe processed), not the server's.
+- A `C13` that starts flight while the client has certainly not been allowed to fly (no `S39` with flag 4 processed or
+  pending) is ignored, as the 1.8.9 client could not have sent it: the tick is predicted as walking (BadPacketsO also
+  flags the packet).
+
+`MovementSimulationTest.doubleJumpHub` (hub with `S39` allow on landing, double jump cancelled by `S39` + launch `S12`,
+half the seeds hungry with food 4): legit seeds 1-8 have no flags (26-37 double jumps, 100-145 flying ticks, 1000-1400
+sprint ticks with flight allowed each). NoFall: GroundSpoofA 839/771; anti-knockback: VelocityD 24/27; omni-sprint:
+SprintA 464/486; sprint while hungry: SprintA 365/326; Speed: PredictionA 838/1040 (two seeds each).
 
 ## Not judged (followed, not compared)
 

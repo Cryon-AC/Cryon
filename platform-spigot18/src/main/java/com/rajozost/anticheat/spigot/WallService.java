@@ -299,7 +299,7 @@ final class WallService implements Listener {
         }
         PredictionChecks prediction = session.check(PredictionChecks.class);
         if (prediction != null && online != null && prediction.hasQueued()) {
-            lane.predictionWorld.use(online, session.blockSync(), now, session.flightNanos());
+            lane.predictionWorld.use(online, session.blockSync(), now);
             long p0 = perf == null ? 0L : System.nanoTime();
             prediction.drain(lane.predictionWorld);
             if (perf != null) {
@@ -545,8 +545,15 @@ final class WallService implements Listener {
     @SuppressWarnings("deprecation") // 1.8 ids
     public void onPlace(BlockPlaceEvent event) {
         Block placed = event.getBlock();
-        Session placer = event.isCancelled() || event instanceof BlockMultiPlaceEvent ? null
-                : sessions.get(event.getPlayer().getUniqueId());
+        Session placer = event instanceof BlockMultiPlaceEvent ? null : sessions.get(event.getPlayer().getUniqueId());
+        if (placer != null && event.isCancelled()) {
+            if (placer.blockSync().placing(placed.getX(), placed.getY(), placed.getZ())) {
+                // Refused: the placer's client held its block at most until the echo (BlockSync.clientState).
+                recent.markBy(placed, event.getPlayer().getUniqueId(), System.nanoTime(), -1);
+                return;
+            }
+            placer = null;
+        }
         if (placer != null) {
             // The placer's own client predicted this block itself (BlockSync.blockPlaced): PredictionA still knows it.
             int replaced = event.getBlockReplacedState().getTypeId();

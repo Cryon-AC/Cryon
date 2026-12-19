@@ -7,7 +7,7 @@
 
 ## Rule (1.8.9 `EntityPlayerSP.onLivingUpdate`)
 Before the movement in every tick the client stops the sprint if `moveForward < 0.8` (no forward key, or sneaking/using
-an item), if it collided horizontally, or if the food is 6 or less (and it may not fly). The stop (`C0B STOP`) is sent
+an item), if it collided horizontally, or if the food is 6 or less (and the client is not allowed to fly). The stop (`C0B STOP`) is sent
 in the same tick before the flying packet. A tick the client reported as "sprinting" therefore had the forward key down
 and over 6 food.
 
@@ -20,8 +20,9 @@ server's S20 may have changed the sprint modifier (`speedEither`) are not judged
 **Hunger:** the server's `S06` is bound to the transaction written after it. When the client has answered it, it has
 the food (the client lowers the food itself on exhaustion, but never raises it, so it has at most the server's number).
 Sprinting in a tick with confirmed food ≤ 6 fails, but only when no `S06` with more food (eating) is on the way. On
-respawn/join the new player starts with 20, so nothing is judged before its own `S06` is processed. Exempt: may fly
-(`S39`), creative, riding, dead.
+respawn/join the new player starts with 20, so nothing is judged before its own `S06` is processed. The client's own
+`allowFlying` (`S39` flag 4, processed or maybe processed) lifts the limit as in `EntityPlayerSP.onLivingUpdate`; since
+2026-12-19 the server's `setAllowFlight` alone no longer exempts (double-jump hubs). Exempt: creative, riding, dead.
 
 A failure adds 1, a passed sprint tick subtracts 0.02; confirmed at the 3rd. Alerts only (ban-vl 0, no mitigation).
 

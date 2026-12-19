@@ -65,6 +65,32 @@ class MovementSimulationTest {
         expect(Cheat.FASTLADDER, CheckType.PREDICTION_A);
     }
 
+    /**
+     * A lobby with a double-jump plugin (flight allowed on the ground, every double jump cancelled and launched): the
+     * checks on PredictionA's prediction judge there as everywhere (before 2026-12-17 VelocityD, SprintA/B and
+     * GroundSpoofA/B skipped every tick the server allowed flight and 5 s after).
+     */
+    @Test
+    void doubleJumpHub() {
+        for (long seed = 1; seed <= 8; seed++) {
+            Map<CheckType, Integer> flags = run(seed, Cheat.NONE, true);
+            assertTrue(flags.isEmpty(), "legit hub seed " + seed + " flagged " + flags);
+        }
+        expectHub(Cheat.NOFALL, CheckType.GROUNDSPOOF_A);
+        expectHub(Cheat.VELOCITY, CheckType.VELOCITY_D);
+        expectHub(Cheat.OMNI_SPRINT, CheckType.SPRINT_A);
+        expectHub(Cheat.HUNGRY_SPRINT, CheckType.SPRINT_A);
+        expectHub(Cheat.SPEED, CheckType.PREDICTION_A);
+    }
+
+    private static void expectHub(Cheat cheat, CheckType type) {
+        int seen = 0;
+        for (long seed = 12; seed <= 14; seed += 2) {
+            seen += run(seed, cheat, true).getOrDefault(type, 0);
+        }
+        assertTrue(seen > 0, cheat + " in the hub not flagged by " + type);
+    }
+
     private static void expect(Cheat cheat, CheckType type) {
         // Three walks: a cheat for one place (the ladder, the pool) needs the walk to get there.
         int seen = 0;
@@ -81,6 +107,10 @@ class MovementSimulationTest {
     }
 
     static Map<CheckType, Integer> run(long seed, Cheat cheat) {
+        return run(seed, cheat, false);
+    }
+
+    static Map<CheckType, Integer> run(long seed, Cheat cheat, boolean hub) {
         CheckConfig cfg = CheckConfig.defaults();
         Map<CheckType, Integer> flags = new EnumMap<>(CheckType.class);
         List<String> details = new ArrayList<>();
@@ -102,14 +132,15 @@ class MovementSimulationTest {
         ctx.addFlagListener(prediction);
         ctx.addHealthListener(prediction);
         ctx.addTickListener((p, nanos) -> prediction.drain(world));
-        MovementSimulation sim = new MovementSimulation(seed, TICKS, cheat, new ConnectionEventsTee(ctx, new NoOpConnectionEvents() {
+        MovementSimulation sim = new MovementSimulation(seed, TICKS, cheat, hub, new ConnectionEventsTee(ctx, new NoOpConnectionEvents() {
             @Override
             public void traceBlock(long nanos, int x, int y, int z, int state) {
                 world.block(x, y, z, state);
             }
         }));
         sim.run();
-        System.out.println(String.format("SIM %-12s seed %3d water %4d ladder %4d block %4d tp %2d judged %6d strict %6d failed %4d kb %4d/%3d noslow %4d flags %s %s", cheat, seed,
+        System.out.println(String.format((hub ? "HUB " + sim.doubleJumps + " jumps " + sim.flyingTicks + " flying "
+                + sim.allowedSprintTicks + " allowed sprint " : "") + "SIM %-12s seed %3d water %4d ladder %4d block %4d tp %2d judged %6d strict %6d failed %4d kb %4d/%3d noslow %4d flags %s %s", cheat, seed,
                 sim.waterTicks, sim.ladderTicks, sim.usingTicks, sim.teleports, prediction.judged(), prediction.strict(), prediction.failures(), prediction.knockbackJudged(),
                 prediction.knockbackFailures(), prediction.noSlowJudged(), flags, details));
         return flags;

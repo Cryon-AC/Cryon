@@ -81,11 +81,6 @@ public final class LegacyBlocks implements PredictionWorld {
     }
 
     @Override
-    public boolean mayFly() {
-        return world.mayFly();
-    }
-
-    @Override
     public boolean flying() {
         return world.flying();
     }

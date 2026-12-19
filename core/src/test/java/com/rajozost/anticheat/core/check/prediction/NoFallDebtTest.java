@@ -44,10 +44,6 @@ class NoFallDebtTest {
         public void at(long ackedSequence) {
         }
 
-        @Override
-        public boolean mayFly() {
-            return false;
-        }
 
         @Override
         public boolean alone(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {

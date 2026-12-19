@@ -70,7 +70,8 @@ VelocityA/B/C judge only in open air. VelocityD uses PredictionA's 1.8.9 movemen
 knows every block shape, water, lava, ladders, cobweb and the ground, so it judges where A/B/C must stay silent:
 knocked into a wall, along a wall, under a ceiling, in water, on stairs.
 
-- **When**: a tick PredictionA fails with the state fully known (three exact positions in a row, tolerance 1e-5), in
+- **When** (also while flight is allowed or the client flies, since 2026-12-19): a tick PredictionA fails with the
+  state fully known (three exact positions in a row, tolerance 1e-5), in
   which an `S12` for the player may have arrived (or certainly had), or up to 10 ticks after one the client took in
   full. Explosions (`S27`) count too since 2026-12-05 (see below).
 - **How**: the tick is run again with every key, jump and sprint-hit count, but with only a share of the knockback:

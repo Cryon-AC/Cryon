@@ -105,10 +105,6 @@ final class TraceWorld implements PredictionWorld {
         return depthStrider;
     }
 
-    @Override
-    public boolean mayFly() {
-        return false;
-    }
 
     @Override
     public boolean alone(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {

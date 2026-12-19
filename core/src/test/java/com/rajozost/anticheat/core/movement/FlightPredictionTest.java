@@ -25,7 +25,12 @@ class FlightPredictionTest {
         /** Ignores the server's S39 that stops the flight (keeps flying after a cancelled double jump). */
         IGNORE_STOP,
         /** Climbs faster than the fly speed lets the jump key (vertical 0.6 a tick). */
-        FLY_UP
+        FLY_UP,
+        /**
+         * Fly module on a server that never allows flight: sets {@code isFlying} in the air and sends the C13 a toggle
+         * would send, so that the flight physics would explain it.
+         */
+        FLY_C13
     }
 
     static final class Outcome {
@@ -34,6 +39,10 @@ class FlightPredictionTest {
         long failed;
         long flyingTicks;
         double maxLegit;
+        /** Judged ticks the checks on the prediction would fail: GroundSpoofA/B, SprintA (omni), SprintB. */
+        long derived;
+        /** Ticks with flight allowed that walked (a double-jump hub between jumps), judged strictly. */
+        long allowedWalking;
     }
 
     static long DEBUG_SEED = -1;
@@ -58,9 +67,10 @@ class FlightPredictionTest {
         // Abilities the server sent and the client has not processed, in order: seq, flying, allow.
         java.util.ArrayDeque<long[]> pending = new java.util.ArrayDeque<>();
         long pendingSeq = -1;
-        boolean clientAllow = true;
-        boolean serverAllow = true;
-        flight.server(-1, 4, 0.05F);
+        boolean never = cheat == Cheat.FLY_C13;
+        boolean clientAllow = !never;
+        boolean serverAllow = !never;
+        flight.server(-1, never ? 0 : 4, 0.05F);
         double sentX = Double.NaN;
         double sentY = 0;
         double sentZ = 0;
@@ -113,6 +123,11 @@ class FlightPredictionTest {
             }
             if (cheat == Cheat.FLY_NO_PACKET && !client.onGround && !client.flying) {
                 client.flying = true;
+            }
+            if (cheat == Cheat.FLY_C13 && !client.onGround && !client.flying && client.motionY < 0.0D) {
+                client.flying = true;
+                flight.client(6, acked);
+                c13 = true;
             }
             client.yaw = yaw;
             client.airSprinting = client.sprinting;
@@ -202,6 +217,19 @@ class FlightPredictionTest {
                 if (flew) {
                     out.flyingJudged++;
                 }
+                if (cheat == Cheat.NONE && predictor.strict() && exact) {
+                    if (!flew && clientAllow) {
+                        out.allowedWalking++;
+                    }
+                    boolean ground = com.rajozost.anticheat.core.check.prediction.PredictionChecks.groundSpoof(
+                            predictor, t, 0.0D) != com.rajozost.anticheat.core.check.prediction.PredictionChecks.GROUND_OK;
+                    if (ground || predictor.omniSprint() || predictor.wallSprint()) {
+                        out.derived++;
+                        System.out.println("legit flight tick flagged: dj " + doubleJump + " seed " + seed + " tick " + i
+                                + " ground " + ground + " omni " + predictor.omniSprint() + " wall "
+                                + predictor.wallSprint() + " flew " + flew);
+                    }
+                }
                 if (predictor.offset() > predictor.tolerance()) {
                     out.failed++;
                     if (cheat == Cheat.NONE) {
@@ -220,16 +248,21 @@ class FlightPredictionTest {
     void legitFlightIsAlwaysExplained() {
         long judged = 0;
         long flying = 0;
+        long walking = 0;
         for (int dj = 0; dj < 2; dj++) {
             for (long seed = 1; seed <= 40; seed++) {
                 Outcome o = run(seed, 3000, dj == 1, Cheat.NONE);
                 assertEquals(0, o.failed, "seed " + seed + " double jump " + (dj == 1));
+                // GroundSpoofA/B, SprintA and SprintB judge while flight is allowed and while flying (2026-12-17).
+                assertEquals(0, o.derived, "seed " + seed + " double jump " + (dj == 1));
                 judged += o.judged;
                 flying += o.flyingJudged;
+                walking += o.allowedWalking;
             }
         }
-        System.out.println("legit flight: judged " + judged + ", flying " + flying);
+        System.out.println("legit flight: judged " + judged + ", flying " + flying + ", walking allowed " + walking);
         assertTrue(flying > 10_000, "flying ticks judged: " + flying);
+        assertTrue(walking > 10_000, "walking ticks with flight allowed judged: " + walking);
     }
 
     @Test
@@ -246,7 +279,8 @@ class FlightPredictionTest {
 
     @Test
     void flightCheatsAreSeen() {
-        for (Cheat cheat : new Cheat[]{Cheat.FLY_NO_PACKET, Cheat.FLY_SPEED, Cheat.IGNORE_STOP, Cheat.FLY_UP}) {
+        for (Cheat cheat : new Cheat[]{Cheat.FLY_NO_PACKET, Cheat.FLY_SPEED, Cheat.IGNORE_STOP, Cheat.FLY_UP,
+                Cheat.FLY_C13}) {
             long failed = 0;
             long flyingTicks = 0;
             for (long seed = 1; seed <= 10; seed++) {
