@@ -23,8 +23,20 @@ class AutoClickerChecksTest {
         ctx.addTickListener(checks);
     }
 
+    /** Own transactions, one per server tick, with no server tick for {@code pauseTicks} every {@code pauseEvery}. */
+    private boolean serverTicks;
+    private int pauseEvery;
+    private int pauseTicks;
+    private long clientTicks;
+    private short txId = -1;
+
     private void tick() {
         nanos += TICK;
+        if (serverTicks && (pauseEvery == 0 || clientTicks % pauseEvery >= pauseTicks)) {
+            ctx.serverTransaction(nanos - TICK / 2, 0, txId, false);
+            txId = (short) (txId == -30_000 ? -1 : txId - 1);
+        }
+        clientTicks++;
         ctx.clientFlying(nanos, false, 0, 0, 0, false, 0, 0, true);
     }
 
@@ -473,6 +485,26 @@ class AutoClickerChecksTest {
         randomDelayClicker(new Random(21), 60, 150, 600);
         assertTrue(checks.maxBoundRun() >= 3, "run " + checks.maxBoundRun());
         assertTrue(checks.violations(CheckType.AUTOCLICKER_H) > 0);
+    }
+
+    @Test
+    void boundedRandomDelayFailsHWhileTheServerRuns() {
+        serverTicks = true;
+        randomDelayClicker(new Random(21), 60, 150, 600);
+        assertEquals(0, checks.boundPaused());
+        assertTrue(checks.violations(CheckType.AUTOCLICKER_H) > 0);
+    }
+
+    @Test
+    void blocksAroundAServerPauseAreNotJudgedByH() {
+        // The red team's legit player under server lag: a stall every 5 s freezes the target on the client and the
+        // clicks around it can line up the bounds of a few blocks. A block with a server pause is not judged.
+        serverTicks = true;
+        pauseEvery = 100;
+        pauseTicks = 8;
+        randomDelayClicker(new Random(21), 60, 150, 600);
+        assertTrue(checks.boundPaused() > 0);
+        assertEquals(0, checks.failures(CheckType.AUTOCLICKER_H));
     }
 
     @Test

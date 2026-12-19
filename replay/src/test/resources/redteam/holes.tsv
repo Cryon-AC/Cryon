@@ -24,13 +24,13 @@ fakelag-80ms	516.000000	ms længste faktiske hold	maxMs 574, minShare 0.55, reco
 blink	461.000000	ms	holdMs 461, everyMs 5108	5/5	462: BlinkD 1
 pingspoof	60.000000	ms	holdMs 60	5/5	63: AutoClickerH 1
 pingspoof-keepalive	44.000000	ms	holdMs 44	5/5	48: PingSpoofA 1
-clicker-lognormal	15.039448	CPS i snit	cps 15.039, spread 2.278, sigma 0.851	3/5	15.1: AutoClickerA 1 AutoClickerH 1
+clicker-lognormal	13.726948	CPS i snit	cps 13.727, spread 2.278, sigma 0.851	4/5	13.8: AutoClickerH 1
 clicker-fixed	12.294576	CPS	cps 12.295, jitterMs 10.77	5/5	12.4: AutoClickerE 10
 clicker-bounded	12.208973	CPS i snit	minDelayMs 64.183, rangeMs 35.449	4/5	12.2: AutoClickerH 2
 aim-smoothing	0.015625	andel af vinklen pr. tick	share 0.016, spread 0, noiseDeg 0.094	5/5	0.023: AimK 32 HitboxA 45 HitboxC 366
 aim-smoothing-mouse	0.825658	andel af vinklen pr. tick	share 0.826, spread 0.8, noiseDeg 1.704	5/5	0.827: KillAuraI 6
-serverlag-stall	1241.000000	ms stop	stallMs 1241	5/5	1250: AutoClickerH 1
-serverlag-stall-catchup	304.000000	ms stop	stallMs 304	5/5	313: AutoClickerH 1
+serverlag-stall	5000.000000	ms stop	stallMs 5000	5/5	-
+serverlag-stall-catchup	5000.000000	ms stop	stallMs 5000	5/5	-
 serverlag-tps	15.000000	TPS under 20	tps 5	5/5	-
 serverlag-spikes	900.000000	ms stop	stallMs 900	5/5	-
 velocity-horizontal	0.390625	% knockback fjernet	kept 0.996	5/5	0.781: VelocityB 31 VelocityF 33

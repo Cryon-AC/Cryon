@@ -56,7 +56,7 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | FakeLag (random holds, pause after hits), 80 ms line | **516 ms hold** (21 % of flying packets held) | hold 316-574 ms, recoil 90 ms | BlinkD |
 | Blink (own packets, keep-alive answers pass) | **461 ms** every 5.1 s | | BlinkD |
 | FakeLag, 20 ms line | **350 ms hold** (4 of 5 new seeds) | hold 621-890 ms, recoil 332 ms | FakeLagA |
-| Autoclicker, log-normal ("Human") | **15 CPS** (3 of 5 new seeds) | 13.9-16.2 CPS per combo, sigma 0.85 | AutoClickerA, AutoClickerH |
+| Autoclicker, log-normal ("Human") | **13.7 CPS** (4 of 5 new seeds; 15 before #333) | spread 2.3 CPS per combo, sigma 0.85 | AutoClickerH |
 | Autoclicker, fixed delay | **12.3 CPS** | 81 ms ± 10.8 ms | AutoClickerE |
 | Autoclicker, uniform delay | **12.2 CPS** | 64-100 ms | AutoClickerH |
 | PingSpoof (keep-alives + transactions) | **60 ms** | | AutoClickerH |
@@ -99,14 +99,15 @@ still arrive and are judged on the Netty thread, as on a real server. The run fa
 
 | Server lag | Tolerated without a false flag | First false flag |
 |---|---|---|
-| Main thread stalls every 10 s (GC, a slow tick) | **1.24 s** | AutoClickerH |
-| Same, missed ticks caught up afterwards (Paper) | **0.30 s** | AutoClickerH |
+| Main thread stalls every 10 s (GC, a slow tick) | **≥ 5 s** (whole range; 1.24 s before #333) | - (AutoClickerH before #333) |
+| Same, missed ticks caught up afterwards (Paper) | **≥ 5 s** (whole range; 0.30 s before #333) | - (AutoClickerH before #333) |
 | Short stalls every second (lag spikes) | **≥ 0.9 s** (whole range) | - |
 | Low TPS the whole time | **≥ 15 TPS below 20** (5 TPS, whole range) | - |
 
 No lag check (Backtrack, FakeLag, Blink, PingSpoof, Timer, TickBase, LagScore) raises anything on a legit player
-under server lag, even at 5 s stalls every 10 s. The one false flag is AutoClickerH after a stall: the clicks that
-piled up during it arrive as one even burst. KnockbackDelayB, the case #328 fixed on a busy server, is outside this
+under server lag, even at 5 s stalls every 10 s. The one false flag was AutoClickerH after a stall: the target freezes
+and jumps on the client, and the clicks around it lined up the bounds of a few 50-interval blocks. Since #333 a block
+during which the server paused (own transactions 150+ ms apart) is not judged. KnockbackDelayB, the case #328 fixed on a busy server, is outside this
 generator's scope (its player ignores knockback); the live test is the place to run lag against it.
 
 ## Limits

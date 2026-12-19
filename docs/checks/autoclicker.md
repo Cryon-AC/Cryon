@@ -33,6 +33,18 @@ policy. Raise `margin` if drag clicking is allowed.
 
 The highest 1 s count in a legit trace is 25, which is why the cap is averaged over 5 s.
 
+**Every tick, 3 s, and only while it lasts (2026-12-19).** the owner: a blatant 25 CPS clicker toggled off after a few
+seconds alerted only after the switch, on his own clicking. A needed 4+ s of 25 CPS before the 5 s average passed 22,
+judged it at the next whole second and confirmed it a second later, so a clicker used for 3-5 s was flagged after it
+was off or not at all. Now A is evaluated every tick over the last 5 s and the last 3 s (60 ticks), fails at most every
+10 ticks, and only while the last second is above `margin` too; a pass still counts every 20 ticks. The highest 3 s
+average in a legit trace is 21.3 (`legit-highping-200ms-25min`, the next 18.0), so the cap stays 22 with 0 legit
+failures. Synthetic 25 CPS after 10 CPS by hand: confirmed 2.9 s into the clicker (a 3 s burst is confirmed on its last
+tick), and no flag after the switch except the judgement of the switch tick itself (before: confirmed 5-6 s in, i.e.
+after a 3-5 s burst). Simulator: more A flags on Vape KillAura/Reach traces (`hitbox-vape-lag75` 0 → 3), none on legit.
+The other window checks (B, E, H) can fail for up to ~1.5 s after a switch to even clicking by hand at 13+ CPS: those
+judgements are mostly of the clicker's intervals.
+
 ## AutoClickerB (rhythm)
 
 Click intervals are counted in client ticks (0 = a second click in the same tick, a gap over 20 ticks ends a series).
@@ -304,6 +316,13 @@ hotel's Vape traces were read as a fast human reference for B (2026-10-22), but 
 `fakelag-vape-dynamic300`: 11 single clicks in 11 ticks, twice in 20 s) already flagged them, and no hand trace shows
 I's pattern, so Vape's clicker was probably on. **If hotel clicked by hand there, these are false positives**: raise
 `margin` to 5 (margin 4 still flags `backtrack-vape-latency100` and `fakelag-vape-dynamic300` once each).
+
+**Server pauses (2026-12-19).** The red team (`docs/REDTEAM.md`) found H failing a legit player when the server's main
+thread stood still for 1.24 s every 10 s (0.30 s when Paper catches the missed ticks up): the target freezes and jumps
+on the client, and the clicks around it can line up the bounds of a few blocks. A block during which the server itself
+paused (own transactions 150+ ms apart, `LatencyTracker.serverPausedNanos`, the same measure BlinkB and PingSpoof use)
+is not judged and starts the run over. Red team: no flag up to 5 s stalls every 10 s, with and without catch-up, every
+other hole unchanged. Simulator: `killaura-vape-2targets` loses its one H flag (A, Hitbox and KillAura still flag it).
 
 ## AutoClickerI (clicker held down for moments; 2026-12-16)
 
