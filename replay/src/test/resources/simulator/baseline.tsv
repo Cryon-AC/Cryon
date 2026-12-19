@@ -8,13 +8,13 @@ reach-vape-3.25.actrace	cheat	AimI=1 CombatScoreA=9 HitboxB=2 HitboxC=1 ReachA=1
 reach-drip-3.36.actrace	cheat	HitboxA=2 HitboxB=1 HitboxC=1 ReachA=21 ReachB=15
 reach-vape-4.0.actrace	cheat	CombatScoreA=6 HitboxC=2 ReachA=107 ReachB=96
 reach-drip-4.09.actrace	cheat	HitboxA=3 ReachA=24 ReachB=21
-killaura-vape-360.actrace	cheat	AutoClickerD=56 AutoClickerE=21 CombatScoreA=8 HitboxA=525 HitboxB=8 HitboxC=6 KillAuraI=10 ReachA=101 ReachB=245
+killaura-vape-360.actrace	cheat	AutoClickerD=56 AutoClickerE=21 AutoClickerI=31 CombatScoreA=9 HitboxA=525 HitboxB=8 HitboxC=6 KillAuraI=10 ReachA=101 ReachB=245
 hitbox-vape-2x.actrace	cheat	CombatScoreA=7 HitboxA=248 HitboxB=1 ReachA=74 ReachB=159
 legit-highping-200ms-25min.actrace	legit	-
 timer-vape-2.0-to-slow.actrace	cheat	TimerA=452 TimerB=63
 timer-drip-5.0-to-slow-200ms.actrace	cheat	TimerA=2312 TimerB=47
 timer-drip-mixed-pulses.actrace	cheat	TimerA=479 TimerB=36
-timer-vape-slow-to-10.actrace	cheat	TimerA=1037 TimerB=154 TimerC=2
+timer-vape-slow-to-10.actrace	cheat	AutoClickerI=1 TimerA=1037 TimerB=154 TimerC=2
 killaura-vape-wall.actrace	cheat	CombatScoreA=2 HitboxA=33 HitboxC=3 KillAuraI=5
 killaura-vape-2targets-angle90-360.actrace	cheat	AutoClickerA=11 CombatScoreA=5 HitboxA=250 HitboxC=1 KillAuraB=230 KillAuraI=5
 killaura-vape-2targets.actrace	cheat	AutoClickerA=14 CombatScoreA=4 HitboxA=94 HitboxC=1 KillAuraB=24
@@ -28,7 +28,7 @@ backtrack-drip-delay100.actrace	cheat	BacktrackA=8
 backtrack-drip-delay250.actrace	cheat	AimF=1
 lagrange-drip-delay300-crashed.actrace	cheat	BacktrackE=24 BacktrackF=2 CriticalsD=2 FakeLagB=9 LagScoreA=9
 fakelag-vape-latency300.actrace	pending	CriticalsD=11 TimerC=1
-fakelag-vape-dynamic300.actrace	cheat	AutoClickerE=3 BacktrackA=2 BacktrackE=11 CriticalsC=9 CriticalsD=22 FakeLagB=2 FakeLagC=32 LagScoreA=13 TimerC=2
+fakelag-vape-dynamic300.actrace	cheat	AutoClickerE=3 AutoClickerI=2 BacktrackA=2 BacktrackE=11 CriticalsC=9 CriticalsD=22 FakeLagB=2 FakeLagC=32 LagScoreA=13 TimerC=2
 fakelag-drip-static200.actrace	pending	TimerC=1
 fakelag-drip-static200-legit-flush.actrace	cheat	CriticalsC=4 CriticalsD=6
 timer-drip-5.0-steps-200ms.actrace	cheat	TimerA=4713 TimerB=194 TimerC=4
@@ -38,7 +38,7 @@ legit-player-lag150-330ms.actrace	legit	-
 reach-vape-3.25-lag75.actrace	cheat	AimI=1 AutoClickerA=3 CombatScoreA=14 HitboxB=4 HitboxC=23 ReachA=28 ReachB=24
 hitbox-vape-lag75.actrace	cheat	AimF=1 CombatScoreA=4 HitboxA=173 HitboxC=1 KillAuraI=3 ReachA=103 ReachB=161
 timer-vape-1.01-200ms.actrace	cheat	TimerA=11 TimerC=4
-killaura-aimassist-lag75.actrace	cheat	AutoClickerD=24 CombatScoreA=8 HitboxA=26 KillAuraI=8
+killaura-aimassist-lag75.actrace	cheat	AutoClickerD=24 AutoClickerI=10 CombatScoreA=8 HitboxA=26 KillAuraI=8
 backtrack-vape-latency0-100.actrace	cheat	BacktrackA=1 BacktrackF=7 LagScoreA=7
 lagrange-drip-delay302.actrace	cheat	BacktrackA=3 BacktrackE=5 CriticalsC=8 FakeLagA=5 FakeLagB=2 LagScoreA=7
 legit-drop4-alfa.actrace	legit	-
@@ -46,13 +46,13 @@ legit-lag75-alfa-02.actrace	legit	-
 legit-lag75-delta002-02.actrace	legit	-
 legit-drop4-delta002.actrace	legit	-
 aimassist-vape-adaptive-closest.actrace	pending	AimF=1 AimJ=1 KillAuraI=1
-killaura-vape-angle25-aimassist.actrace	cheat	AimF=1 AutoClickerD=49 CombatScoreA=8 HitboxA=4 KillAuraI=1
+killaura-vape-angle25-aimassist.actrace	cheat	AimF=1 AutoClickerD=49 AutoClickerI=31 CombatScoreA=9 HitboxA=4 KillAuraI=1
 backtrack-drip-delay100-alfa-03.actrace	cheat	BacktrackA=39 CombatScoreA=2
 backtrack-drip-delay100-newkb-alfa-04.actrace	cheat	BacktrackA=27 CombatScoreA=1 KillAuraI=1
 backtrack-peterpleb-delay100-range2.01-3.25.actrace	cheat	BacktrackC=7 CombatScoreA=1 RefillB=2
 blink-vape-outgoing-alfa.actrace	cheat	BlinkB=8 BlinkF=3 FakeLagB=1 FakeLagC=5 LagScoreA=7
 blink-vape-bidirectional-alfa.actrace	cheat	BlinkB=9 BlinkF=1 FakeLagC=9 LagScoreA=7
-lagrange-drip-delay100-alfa.actrace	cheat	AimF=1 AutoClickerD=54 BacktrackF=2 CombatScoreA=15 FakeLagB=23 LagScoreA=13
+lagrange-drip-delay100-alfa.actrace	cheat	AimF=1 AutoClickerD=54 AutoClickerI=42 BacktrackF=2 CombatScoreA=15 FakeLagB=23 LagScoreA=13
 keepsprint-slinky-trace1.actrace	cheat	KeepSprintA=101
 keepsprint-slinky-trace2.actrace	cheat	KeepSprintA=68
 keepsprint-slinky-trace3.actrace	cheat	CombatScoreA=1 KeepSprintA=20
@@ -91,7 +91,7 @@ keepsprint-vape-retain0.7-resetoff.actrace	cheat	CombatScoreA=2 KeepSprintA=73 K
 keepsprint-vape-retain0.65-live2.actrace	cheat	AimF=1 CombatScoreA=1 KeepSprintA=20 WTapA=19
 keepsprint-vape-retain0.65-resetoff.actrace	cheat	CombatScoreA=1 KeepSprintA=76
 hitbox-vape-0.07.actrace	cheat	HitboxA=1 HitboxB=34
-wallb-killaura-through-player.actrace	cheat	AutoClickerD=4 CombatScoreA=2 WallB=166
+wallb-killaura-through-player.actrace	cheat	AutoClickerD=4 AutoClickerI=3 CombatScoreA=2 WallB=166
 legit-hitflick-delta002.actrace	legit	-
 blink-slinky-in-0.5s.actrace	pending	-
 blink-slinky-in-2.0s.actrace	cheat	-
@@ -100,9 +100,9 @@ blink-slinky-out-1.95s.actrace	cheat	BlinkA=1 BlinkC=6 BlinkF=12 LagScoreA=6
 blink-slinky-out-0.5s.actrace	cheat	BlinkD=24
 blink-slinky-out-0.25s-disable-attack.actrace	cheat	BlinkD=4
 blink-slinky-both-0.5s.actrace	cheat	BlinkD=6
-autoclicker-drip-009.actrace	cheat	AutoClickerD=60 AutoClickerE=63
-autoclicker-vape-normal-001.actrace	cheat	AutoClickerD=25 AutoClickerE=21
-autoclicker-drip-005.actrace	cheat	AutoClickerD=38 AutoClickerE=17
+autoclicker-drip-009.actrace	cheat	AutoClickerD=60 AutoClickerE=63 AutoClickerI=36
+autoclicker-vape-normal-001.actrace	cheat	AutoClickerD=25 AutoClickerE=21 AutoClickerI=16
+autoclicker-drip-005.actrace	cheat	AutoClickerD=38 AutoClickerE=17 AutoClickerI=24
 legit-charli-walking-downlink-holds.actrace	legit	-
 legit-alfa-standing-downlink-lag.actrace	legit	-
 legit-alfa-after-autoclicker-off.actrace	legit	-
@@ -112,7 +112,7 @@ legit-alfa-wall-corner-04.actrace	legit	-
 legit-eat-jump-drop-alfa-01.actrace	legit	-
 legit-eat-jump-drop-alfa-02.actrace	legit	-
 blink-eat-alfa-03.actrace	cheat	BlinkE=3 BlinkF=13 LagScoreA=5
-killaura-snap-alfa-01.actrace	cheat	AimE=1 AimI=4 AutoClickerD=3 CombatScoreA=1 KillAuraF=3 KillAuraI=7
+killaura-snap-alfa-01.actrace	cheat	AimE=1 AimI=4 AutoClickerD=3 AutoClickerI=3 CombatScoreA=3 KillAuraF=3 KillAuraI=7
 legit-water-fall-alfa-01.actrace	legit	-
 velocity-drip-legit-alfa.actrace	cheat	AimF=2 AutoClickerH=1 CombatScoreA=12 VelocityE=21
 velocity-drip-h0-alfa.actrace	cheat	AimF=1 CombatScoreA=17 VelocityB=89 VelocityF=102
@@ -121,21 +121,21 @@ velocity-vape-kite-charli.actrace	cheat	VelocityA=8 VelocityB=75 VelocityF=74
 velocity-vape-h0-ticks3-charli.actrace	cheat	VelocityC=8
 legit-sneak-ceiling-01.actrace	legit	-
 legit-sneak-ceiling-02.actrace	legit	-
-archive/autoclicker-drip-001_Bravo1-20261021-201517.actrace	cheat	AutoClickerD=17 AutoClickerE=6
-archive/autoclicker-drip-002_Bravo1-20261021-201608.actrace	cheat	AutoClickerD=27 AutoClickerE=13
+archive/autoclicker-drip-001_Bravo1-20261021-201517.actrace	cheat	AutoClickerD=17 AutoClickerE=6 AutoClickerI=14
+archive/autoclicker-drip-002_Bravo1-20261021-201608.actrace	cheat	AutoClickerD=27 AutoClickerE=13 AutoClickerI=18
 archive/autoclicker-drip-003_Bravo1-20261021-201714.actrace	cheat	AutoClickerD=1 AutoClickerE=8
 archive/autoclicker-drip-004_Bravo1-20261021-201756.actrace	cheat	AutoClickerD=1 AutoClickerE=10
-archive/autoclicker-drip-006_Bravo1-20261021-202022.actrace	cheat	AutoClickerD=18 AutoClickerE=22
+archive/autoclicker-drip-006_Bravo1-20261021-202022.actrace	cheat	AutoClickerD=18 AutoClickerE=22 AutoClickerI=11
 archive/autoclicker-drip-007_Bravo1-20261021-202123.actrace	cheat	AutoClickerE=4
-archive/autoclicker-drip-008_Bravo1-20261021-202209.actrace	cheat	AutoClickerD=13 AutoClickerE=22
-archive/autoclicker-drip-010_Bravo1-20261021-202432.actrace	cheat	AutoClickerD=24 AutoClickerE=10
+archive/autoclicker-drip-008_Bravo1-20261021-202209.actrace	cheat	AutoClickerD=13 AutoClickerE=22 AutoClickerI=2
+archive/autoclicker-drip-010_Bravo1-20261021-202432.actrace	cheat	AutoClickerD=24 AutoClickerE=10 AutoClickerI=14
 archive/autoclicker-drip-011_Bravo1-20261021-202526.actrace	cheat	AutoClickerB=6 AutoClickerE=14
 archive/autoclicker-human-019_Bravo1-20261021-204602.actrace	legit	-
 archive/autoclicker-slinky-ac-slinky-butterfly-14.actrace	cheat	AutoClickerH=1
 archive/autoclicker-slinky-ac-slinky-jitter-14-ren.actrace	cheat	AutoClickerB=4 AutoClickerE=11
 archive/autoclicker-slinky-ac-slinky-jitter-14.actrace	cheat	AutoClickerE=4 AutoClickerH=2
-archive/autoclicker-vape-002_Bravo1-20261021-203442.actrace	cheat	AutoClickerD=35
-archive/autoclicker-vape-003_Bravo1-20261021-203544.actrace	cheat	-
+archive/autoclicker-vape-002_Bravo1-20261021-203442.actrace	cheat	AutoClickerD=35 AutoClickerI=23
+archive/autoclicker-vape-003_Bravo1-20261021-203544.actrace	cheat	AutoClickerI=2
 archive/autoclicker-vape-004_Bravo1-20261021-203641.actrace	cheat	AutoClickerH=4
 archive/autoclicker-vape-005_Bravo1-20261021-203739.actrace	cheat	AutoClickerB=6 AutoClickerE=27
 archive/autoclicker-vape-006_Bravo1-20261021-203827.actrace	cheat	AutoClickerH=2
@@ -149,19 +149,19 @@ archive/blink-slinky-blink-slinky-in-alfa-20261118.actrace	cheat	-
 archive/mc-test-join-timer-0002_alfa-20261128-191612-TimerA.actrace	pending	-
 archive/mc-test-prediction-0009_alfa-20261129-102743-PredictionA.actrace	pending	-
 archive/mc-test-prediction-0010_alfa-20261129-102858-AutoRespawnA.actrace	pending	AutoRespawnA=1
-archive/mc-test-prediction-0011_alfa-20261129-104100-SpeedB_PredictionA.actrace	pending	-
+archive/mc-test-prediction-0011_alfa-20261129-104100-SpeedB_PredictionA.actrace	pending	AutoClickerI=1
 archive/mc-test-prediction-0012_alfa-20261129-104115-SpeedB_PredictionA.actrace	pending	-
 archive/mc-test-prediction-0013_alfa-20261129-104231-SpeedB_PredictionA.actrace	pending	-
-archive/mc-test-prediction-0014_alfa-20261129-104310-SpeedB_PredictionA.actrace	pending	-
-archive/mc-test-prediction-0015_alfa-20261129-104326-SpeedB_PredictionA.actrace	pending	-
+archive/mc-test-prediction-0014_alfa-20261129-104310-SpeedB_PredictionA.actrace	pending	AutoClickerI=2
+archive/mc-test-prediction-0015_alfa-20261129-104326-SpeedB_PredictionA.actrace	pending	AutoClickerI=2
 archive/mc-test-prediction-0016_alfa-20261129-104601-AutoRespawnA.actrace	pending	AutoRespawnA=1
 archive/mc-test-prediction-0017_alfa-20261129-104620-AutoRespawnA.actrace	pending	AutoRespawnA=1
 archive/mc-test-prediction-0018_alfa-20261129-104647-AutoRespawnA.actrace	pending	AutoRespawnA=1
 archive/mc-test-prediction-0019_alfa-20261129-105144-SpeedB.actrace	pending	-
-archive/mc-test-prediction-0020_alfa-20261129-105212-SpeedB_PredictionA.actrace	pending	-
-archive/mc-test-prediction-0021_alfa-20261129-105233-SpeedB_PredictionA.actrace	pending	AutoClickerD=3
-archive/mc-test-prediction-0022_alfa-20261129-105313-SpeedB_PredictionA.actrace	pending	-
-archive/mc-test-prediction-0026_alfa-20261129-110621-SpeedA_SpeedB_FlyA_PredictionA.actrace	pending	-
+archive/mc-test-prediction-0020_alfa-20261129-105212-SpeedB_PredictionA.actrace	pending	AutoClickerI=2
+archive/mc-test-prediction-0021_alfa-20261129-105233-SpeedB_PredictionA.actrace	pending	AutoClickerD=3 AutoClickerI=2
+archive/mc-test-prediction-0022_alfa-20261129-105313-SpeedB_PredictionA.actrace	pending	AutoClickerI=1
+archive/mc-test-prediction-0026_alfa-20261129-110621-SpeedA_SpeedB_FlyA_PredictionA.actrace	pending	AutoClickerI=1
 archive/mc-test-prediction-charli-0006_Charli-20261129-162257-PredictionA.actrace	pending	-
 archive/noslow-legit-bow-switch-003.actrace	legit	-
 archive/oracle-lag-001_alfa-20261128-162056_legit_oracle-micro.actrace	legit	-
@@ -202,7 +202,7 @@ sim-blink-2000	cheat	BacktrackE=74 BlinkA=1 BlinkC=26 BlinkE=28 LagScoreA=15
 sim-timer-1.03	cheat	TimerA=69
 sim-timer-1.1	cheat	TimerA=236
 sim-timer-0.8	cheat	TimerB=435
-sim-autoclicker-20cps	cheat	AutoClickerD=108 AutoClickerE=78
+sim-autoclicker-20cps	cheat	AutoClickerD=108 AutoClickerE=78 AutoClickerI=58
 sim-bypass-smart-backtrack	cheat	BacktrackA=159 BacktrackE=5 BacktrackF=5 LagScoreA=12
 sim-bypass-smart-backtrack-always	cheat	BacktrackA=202 BacktrackE=9 BacktrackF=5 FakeLagB=6 LagScoreA=11
 sim-bypass-smart-backtrack-80ms	cheat	BacktrackF=5

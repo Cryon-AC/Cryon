@@ -1,4 +1,4 @@
-# AutoClicker: AutoClickerA, AutoClickerB, AutoClickerC, AutoClickerD, AutoClickerE, AutoClickerF, AutoClickerG, AutoClickerH
+# AutoClicker: AutoClickerA, AutoClickerB, AutoClickerC, AutoClickerD, AutoClickerE, AutoClickerF, AutoClickerG, AutoClickerH, AutoClickerI
 
 Code: `core/.../check/autoclicker/AutoClickerChecks`; clicks are counted in `PlayerContext.clicksThisTick()`.
 
@@ -275,3 +275,29 @@ at least 2 ticks between them and the same pair as the block before extends the 
 **Known false-positive risk:** a hand at 11-13 CPS that for 250 clicks never double-clicks, never pauses 4+ ticks and
 always reaches a 3-tick gap. The closest legit trace has 4 blocks (and is alfa's, who used a light clicker). Raise
 `margin` if one shows up. Log and alert only (ban-vl 0).
+
+## AutoClickerI (clicker held down for moments; 2026-12-16)
+
+A clicker that is only held for half a second at a time (a last hit, a combo) never reaches AutoClickerD's 100
+intervals quickly: D confirmed alfa's 2026-11-18 trace after 15.6 s. I counts a run of more than `margin` (9) single
+clicks in consecutive ticks, i.e. 11+ clicks in 11 ticks at exactly 20 clicks/s; a run that keeps going counts again
+every 20 ticks. A second counted run within 20 s (400 ticks) fails with weight 2.5, so it is confirmed at once; a
+counted run with no other one in the window passes and removes 0.5. A double click (two clicks in a tick) or a skipped
+tick ends a run. O(1) per tick: a ring of 4 tick numbers.
+
+Ported from PR #113 (2026-11-18, never merged; its ID AutoClickerE has since been given to another check). Its margin
+was 7; on today's corpus and archive 7 fails `legit-sneak-ceiling-02` (3 confirmed flags), so 9 is the strictest
+margin with 0 legit failures.
+
+| Traces (corpus + archive, 2026-12-16) | AutoClickerI |
+|---|---|
+| Every legit trace | 0 (longest pair of runs within 20 s: 10 clicks) |
+| Vape 003 (Bravo1) | 2 flags, **new**: no other check flags it |
+| Drip 001/002/005/006/008/009/010, Vape Normal 001, Vape 002 | 2-36 flags; confirmed after 2.0-3.5 s (D: 6-8 s) |
+| Vape KillAura 360, angle 25 + AimAssist, AimAssist lag75, through a player, snap; Drip LagRange; Vape FakeLag | 2-42 flags |
+| `timer-vape-slow-to-10` (cheat) | 1 flag |
+| 7 unlabelled alfa `mc-test-prediction-*` traces (pending) | 1-2 flags each; 0021 also has AutoClickerD=3, so alfa's light clicker was probably on |
+
+**Known false-positive risk:** a hand that twice within 20 s clicks once in each of 11 ticks in a row without a double
+click (jitter clicking at a steady 20/s). No legit trace does; label the pending alfa traces before trusting the
+check. Log and alert only (ban-vl 0).

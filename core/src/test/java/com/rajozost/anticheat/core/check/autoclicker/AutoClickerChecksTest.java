@@ -189,6 +189,59 @@ class AutoClickerChecksTest {
         assertTrue(checks.failures(CheckType.AUTOCLICKER_D) <= failed + 1);
     }
 
+    /** {@code clicks} single clicks in consecutive ticks, then {@code pause} ticks without a click. */
+    private void run(int clicks, int pause) {
+        click(new int[]{1}, clicks);
+        click(new int[]{0}, pause);
+    }
+
+    @Test
+    void clickerHeldForMomentsIsConfirmedOnTheSecondRun() {
+        // alfa 2026-11-18: a clicker held for 0.5-0.8 s at a time, 20 clicks/s, with short pauses between.
+        run(16, 15);
+        assertEquals(0, checks.failures(CheckType.AUTOCLICKER_I));
+        run(13, 20);
+        assertEquals(1, checks.failures(CheckType.AUTOCLICKER_I));
+        assertEquals(1, checks.violations(CheckType.AUTOCLICKER_I));
+        run(11, 20);
+        assertEquals(2, checks.violations(CheckType.AUTOCLICKER_I));
+        assertEquals(15, checks.maxHeldRun());
+        // Far too few intervals for AutoClickerD, which needs 100.
+        assertEquals(0, checks.failures(CheckType.AUTOCLICKER_D));
+    }
+
+    @Test
+    void oneLongRunOrShortRunsPassHeldRuns() {
+        // One long run counts once; runs of 9 intervals (10 clicks, the legit maximum) never count.
+        run(17, 30);
+        click(new int[]{1, 1, 0, 1, 0, 1, 1, 0, 0, 1}, 200);
+        click(new int[]{0}, 5);
+        run(10, 20);
+        run(10, 20);
+        run(10, 20);
+        assertEquals(0, checks.failures(CheckType.AUTOCLICKER_I));
+        // Counted runs more than 20 s apart.
+        click(new int[]{0}, 400);
+        run(11, 410);
+        run(11, 410);
+        assertEquals(0, checks.failures(CheckType.AUTOCLICKER_I));
+        // Two runs of 11 clicks within 20 s fail.
+        run(11, 20);
+        run(11, 20);
+        assertEquals(1, checks.failures(CheckType.AUTOCLICKER_I));
+    }
+
+    @Test
+    void doubleClickBreaksAHeldRun() {
+        // A butterfly double click in the middle: two runs of 7 intervals, not one of 15.
+        for (int i = 0; i < 3; i++) {
+            click(new int[]{1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1}, 16);
+            click(new int[]{0}, 10);
+        }
+        assertEquals(7, checks.maxHeldRun());
+        assertEquals(0, checks.failures(CheckType.AUTOCLICKER_I));
+    }
+
     @Test
     void humanAndButterflyClickingPassEvenness() {
         // ~14 clicks/s with double clicks, then a butterfly at ~20 clicks/s (two fingers: several clicks in a tick).

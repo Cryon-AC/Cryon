@@ -139,6 +139,11 @@ public enum CheckType {
      * a random delay between fixed bounds.
      */
     AUTOCLICKER_H("AutoClicker", "H", "click gaps always between the same bounds"),
+    /**
+     * A run of more than {@code margin} single clicks in consecutive ticks (exactly 20 clicks per second), and a second
+     * such run within 20 s: a clicker held down for moments at a time.
+     */
+    AUTOCLICKER_I("AutoClicker", "I", "clicked in every tick again and again: a clicker held down"),
     INVENTORY_WALK_A("InventoryWalk", "A", "moved as if walking while an inventory was open"),
     /** The camera turned while a window was on screen for the whole tick (no mouse look with a screen open). */
     INVENTORY_WALK_B("InventoryWalk", "B", "turned the camera while an inventory was open"),

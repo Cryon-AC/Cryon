@@ -100,6 +100,14 @@ public final class CheckConfig {
      * AutoClickerH judges every block of 50 click intervals (decay per block). Margin is the number of blocks in a row
      * with the same bounds that fails (legit corpus at most 4).
      */
+    /**
+     * AutoClickerI: margin is the longest run of single clicks in consecutive ticks (1-tick intervals) that does not
+     * count (legit corpus and archive: two runs of 9 within 20 s, never two of 10). A failure needs a second counted
+     * run within 20 s and adds {@code AutoClickerChecks.RUN_FAIL_WEIGHT} (2.5), so it is confirmed at once; decay is per
+     * counted run with no other one in the window.
+     */
+    public static final CheckSettings AUTOCLICKER_I_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 9.0D);
+
     public static final CheckSettings AUTOCLICKER_H_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 5.0D);
 
     /**
@@ -450,6 +458,8 @@ public final class CheckConfig {
                 return AUTOCLICKER_G_SETTINGS;
             case AUTOCLICKER_H:
                 return AUTOCLICKER_H_SETTINGS;
+            case AUTOCLICKER_I:
+                return AUTOCLICKER_I_SETTINGS;
             case INVENTORY_WALK_A:
                 return INVENTORY_WALK_A_SETTINGS;
             case INVENTORY_WALK_B:

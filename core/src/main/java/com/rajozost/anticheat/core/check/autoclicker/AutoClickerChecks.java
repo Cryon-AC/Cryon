@@ -59,6 +59,11 @@ import java.util.function.Supplier;
  * {@link #BOUND_BLOCK} intervals, {@code margin} in a row have the same shortest and longest interval, at least 2
  * ticks apart. A hand's longest gap differs from block to block; a bounded random delay reaches both bounds in every
  * block (Vape Extra/Extra+, Slinky jitter and butterfly).
+ *
+ * <p>AutoClickerI catches a clicker that is only held for a moment at a time: a run of more than {@code margin} single
+ * clicks in consecutive ticks (exactly 20 clicks per second) counts, and a second counted run within
+ * {@link #RUN_WINDOW_TICKS} fails. A hand reaches such a run at most once in a while; a clicker repeats it with every
+ * press. A run that keeps going counts again every {@link #RUN_REPEAT_TICKS} ticks.
  */
 public final class AutoClickerChecks implements PlayerContext.TickListener {
 
@@ -105,6 +110,13 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
     /** AutoClickerH: intervals per block, and the fewest ticks between a block's shortest and longest interval. */
     static final int BOUND_BLOCK = 50;
     static final int BOUND_MIN_SPREAD = 2;
+    /** AutoClickerI: ticks within which a second counted run fails, and ticks of one run that count once more. */
+    static final int RUN_WINDOW_TICKS = 400;
+    static final int RUN_REPEAT_TICKS = 20;
+    /** AutoClickerI: buffer weight of a failure; a second run within the window is the evidence, so it confirms. */
+    static final double RUN_FAIL_WEIGHT = 2.5D;
+    /** AutoClickerI: counted runs remembered (ticks they were counted at). */
+    private static final int RUN_EVENTS = 4;
 
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
@@ -137,6 +149,12 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
     /** AutoClickerD: intervals since the last pause of {@link #PAUSE_RESET_TICKS}+; judged once the newest 10 are. */
     private int evenSincePause;
     private int maxOneTick;
+
+    /** AutoClickerI: single clicks in consecutive ticks so far (intervals), the most, and when runs were counted. */
+    private int run;
+    private int maxRun;
+    private final long[] runEvents = new long[RUN_EVENTS];
+    private int runEventCount;
 
     /** AutoClickerE: the last {@link #EVEN_INTERVALS} intervals (ticks, 0..20), their histogram and sum. */
     private final byte[] tightWindow = new byte[EVEN_INTERVALS];
@@ -171,7 +189,7 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
 
     private final SubCheck[] checks = SubCheck.of(CheckType.AUTOCLICKER_A, CheckType.AUTOCLICKER_B,
             CheckType.AUTOCLICKER_C, CheckType.AUTOCLICKER_D, CheckType.AUTOCLICKER_E, CheckType.AUTOCLICKER_F,
-            CheckType.AUTOCLICKER_G, CheckType.AUTOCLICKER_H);
+            CheckType.AUTOCLICKER_G, CheckType.AUTOCLICKER_H, CheckType.AUTOCLICKER_I);
 
     public AutoClickerChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
@@ -206,6 +224,9 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
                 }
                 rhythm(player, -1);
             }
+            run = n == 1 && lastClickTick >= 0 && ticks - lastClickTick == 1 ? run + 1 : 0;
+            maxRun = Math.max(maxRun, run);
+            heldRun(player);
             // Several clicks in one tick are zero-tick intervals.
             intervals[0] += n - 1;
             for (int k = 1; k < n; k++) {
@@ -521,6 +542,30 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         return nearTightWindows;
     }
 
+    /** AutoClickerI: the current run of single clicks in consecutive ticks grew to {@link #run} intervals. O(1). */
+    private void heldRun(PlayerContext player) {
+        CheckSettings s = config.get().get(CheckType.AUTOCLICKER_I);
+        int counted = (int) s.margin + 1;
+        if (!s.enabled || run < counted || (run - counted) % RUN_REPEAT_TICKS != 0) {
+            return;
+        }
+        int recent = 0;
+        for (int k = 0; k < Math.min(runEventCount, RUN_EVENTS); k++) {
+            recent += ticks - runEvents[k] <= RUN_WINDOW_TICKS ? 1 : 0;
+        }
+        runEvents[runEventCount++ % RUN_EVENTS] = ticks;
+        if (runEventCount == 2 * RUN_EVENTS) {
+            runEventCount = RUN_EVENTS;
+        }
+        if (recent == 0) {
+            pass(CheckType.AUTOCLICKER_I, s);
+            return;
+        }
+        fail(player, CheckType.AUTOCLICKER_I, s, RUN_FAIL_WEIGHT, run - s.margin, String.format(
+                "%d clicks in %d ticks in a row, %d such run(s) before within %d s", run + 1, run + 1, recent,
+                RUN_WINDOW_TICKS / 20));
+    }
+
     private void fail(PlayerContext player, CheckType type, CheckSettings s, double weight, double excess,
             String detail) {
         checks[type.ordinal() - CheckType.AUTOCLICKER_A.ordinal()].failWeighted(player, s, sink, weight, excess,
@@ -536,7 +581,7 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         return type == CheckType.AUTOCLICKER_A || type == CheckType.AUTOCLICKER_B || type == CheckType.AUTOCLICKER_C
                 || type == CheckType.AUTOCLICKER_D || type == CheckType.AUTOCLICKER_E
                 || type == CheckType.AUTOCLICKER_F || type == CheckType.AUTOCLICKER_G
-                || type == CheckType.AUTOCLICKER_H;
+                || type == CheckType.AUTOCLICKER_H || type == CheckType.AUTOCLICKER_I;
     }
 
     private static void require(CheckType type) {
@@ -608,6 +653,11 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
     /** AutoClickerH: most blocks in a row with the same bounds so far. */
     public int maxBoundRun() {
         return maxBoundRun;
+    }
+
+    /** AutoClickerI: longest run of single clicks in consecutive ticks so far (intervals). */
+    public int maxHeldRun() {
+        return maxRun;
     }
 
     /** Highest average rate over a judged window (clicks per second). */
