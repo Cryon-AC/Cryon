@@ -56,6 +56,10 @@ public final class VanillaCombatSimulation {
         public double switchReach = 3.0;
         public double switchAimNoiseDeg = 2.0;
         public double switchClickChance = 0.6;
+        /** Hitbox cheat: the mouse-over ray hits the target box grown by this much on every side (0: vanilla). */
+        public double hitboxExpand = 0.0;
+        /** Reach cheat: chance that a hit farther than 3.0 is taken (drawn only below 1, so 1 keeps the draws). */
+        public double farHitChance = 1.0;
     }
 
     /** One attack the simulated client made, with the distance its own mouse-over measured. */
@@ -291,9 +295,11 @@ public final class VanillaCombatSimulation {
                     ? new Aabb().set(eX - MobSizes.halfWidth(cfg.mobType), eY, eZ - MobSizes.halfWidth(cfg.mobType),
                     eX + MobSizes.halfWidth(cfg.mobType), eY + MobSizes.height(cfg.mobType),
                     eZ + MobSizes.halfWidth(cfg.mobType))
-                    : new Aabb().setPlayer(eX, eY, eZ)).expand(Aabb.COLLISION_BORDER);
+                    : new Aabb().setPlayer(eX, eY, eZ)).expand(Aabb.COLLISION_BORDER + cfg.hitboxExpand);
             double d = Intersections.rayEntryDistance(ex, ey, ez, look.x, look.y, look.z, box);
-            if (d <= cfg.reach && d >= cfg.minHitDistance && random.nextDouble() < cfg.clickChance) {
+            boolean far = d > 3.0 && d <= cfg.reach && cfg.farHitChance < 1.0;
+            if (d <= cfg.reach && d >= cfg.minHitDistance && random.nextDouble() < cfg.clickChance
+                    && (!far || random.nextDouble() < cfg.farHitChance)) {
                 attacks.add(new TrueAttack(clientTick, d));
                 toServerAt(frameTime, (s, n) -> s.clientSwing(n));
                 toServerAt(frameTime, (s, n) -> s.clientAttack(n, TARGET_ID));

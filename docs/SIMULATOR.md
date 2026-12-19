@@ -130,6 +130,9 @@ BacktrackA at 20 ms; TickBase Past 3 ticks (TickBaseA) and Future 2-3 ticks (Tim
 - A log-normal "human" clicker: no AutoClicker check fires; telling it from a hand needs per-player statistics
   (AutoClickerF's long-term profile is the place), not a fixed rule.
 
+The automatic red team (`docs/REDTEAM.md`) searches these generators' cheat settings for the strongest one no check
+flags and keeps the resulting hole map as its own baseline.
+
 ## Adding a pattern
 
 Add it to `SimScenarios.all()` with a fixed seed, a label (`legit`, `cheat`, `pending`), the checks that must raise

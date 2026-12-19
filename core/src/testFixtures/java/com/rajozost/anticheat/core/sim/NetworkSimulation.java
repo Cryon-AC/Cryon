@@ -195,6 +195,14 @@ public final class NetworkSimulation {
         public double dropChance = 0.15D;
         public double dropMinMs = 70;
         public double dropMaxMs = 110;
+        /** LOGNORMAL clicker: spread of the log-normal press intervals. */
+        public double clickSigma = 0.45D;
+        /** Server lag: ms per server tick (50: 20 TPS). */
+        public double serverTickMs = 50;
+        /** Server lag: windows [from, to) ms in which the main thread is stalled (GC, a slow tick): no server writes. */
+        public long[][] serverStalls = new long[0][];
+        /** Server lag: after a stall the missed ticks run back to back, one per ms (Paper's catch-up). */
+        public boolean serverCatchUp;
         /** movingTarget: the client attacks while the shown box is nearer than this (vanilla needs below 3.0). */
         public double attackReach = 2.9D;
     }
@@ -202,6 +210,33 @@ public final class NetworkSimulation {
     private static final int SELF = 1;
     private static final int TARGET = 7;
     private static final long MS = 1_000_000L;
+
+    /**
+     * What a lag cheat actually held (bookkeeping only, no draws): own flying packets for the outgoing cheats, the
+     * target's moves for the incoming ones, keep-alives for PingSpoof. Packets held 0 ms are counted, not summed.
+     */
+    public static final class Holds {
+        public long packets;
+        public long held;
+        public long maxMs;
+        public double sumMs;
+
+        void add(long ms) {
+            packets++;
+            if (ms > 0) {
+                held++;
+                sumMs += ms;
+                maxMs = Math.max(maxMs, ms);
+            }
+        }
+
+        /** Mean hold of the held packets, ms. */
+        public double meanHeldMs() {
+            return held == 0 ? 0.0D : sumMs / held;
+        }
+    }
+
+    private final Holds holds = new Holds();
 
     private final Config cfg;
     private final Random random;
@@ -262,6 +297,40 @@ public final class NetworkSimulation {
         this.sink = sink;
         this.downBursts = bursts(cfg.down);
         this.upBursts = bursts(cfg.up);
+    }
+
+    public Holds holds() {
+        return holds;
+    }
+
+    /** The cheat's own hold of a packet of {@code kind}, if the cheat is about that kind. */
+    private void held(int kind, long ms) {
+        switch (cfg.cheat) {
+            case FAKELAG:
+            case BLINK:
+            case RANDOM_FAKELAG:
+            case CONSTANT_DELAY:
+                if (kind == FLYING) {
+                    holds.add(ms);
+                }
+                break;
+            case BACKTRACK:
+            case BACKTRACK_ON_HIT:
+            case SMART_BACKTRACK:
+            case SELECTIVE_BACKTRACK:
+                if (kind == MOVE) {
+                    holds.add(ms);
+                }
+                break;
+            case PINGSPOOF:
+            case PINGSPOOF_KEEPALIVE:
+                if (kind == KEEPALIVE) {
+                    holds.add(ms);
+                }
+                break;
+            default:
+                break;
+        }
     }
 
     private long[][] bursts(Link link) {
@@ -385,6 +454,7 @@ public final class NetworkSimulation {
         }
         long out = Math.max(outLast, cheatOut(t, kind));
         outLast = out;
+        held(kind, out - t);
         upQueue.add(new long[]{upArrival(out), kind, id});
     }
 
@@ -399,6 +469,7 @@ public final class NetworkSimulation {
             long[] p = outGate.poll();
             long out = Math.max(outLast, t);
             outLast = out;
+            held((int) p[1], out - p[0]);
             upQueue.add(new long[]{upArrival(out), p[1], p[2]});
         }
     }
@@ -426,6 +497,7 @@ public final class NetworkSimulation {
     }
 
     private void deliver(long[] p, long t) {
+        held((int) p[1], Math.max(inLast, t) - p[0]);
         p[0] = Math.max(inLast, t);
         inLast = p[0];
         received.add(p);
@@ -516,6 +588,30 @@ public final class NetworkSimulation {
 
     private long inLast;
 
+    private double nextServerTick;
+    private long serverTicks;
+    private long owedTicks;
+
+    /** A server tick runs at {@code t}: every {@code serverTickMs}, none in a stall, missed ones after it if caught up. */
+    private boolean serverTickDue(long t) {
+        if (inside(cfg.serverStalls, t)) {
+            return false;
+        }
+        if (owedTicks > 0) {
+            owedTicks--;
+            return true;
+        }
+        if (t < nextServerTick) {
+            return false;
+        }
+        long missed = (long) ((t - nextServerTick) / cfg.serverTickMs);
+        if (cfg.serverCatchUp) {
+            owedTicks += missed;
+        }
+        nextServerTick += (missed + 1) * cfg.serverTickMs;
+        return true;
+    }
+
     public void run() {
         if (!cfg.noSetup) {
             sink.serverJoinGame(cfg.offsetNanos, SELF);
@@ -530,11 +626,12 @@ public final class NetworkSimulation {
         for (long t = 0; t < cfg.durationMs; t++) {
             long nanos = cfg.offsetNanos + t * MS + 1;
             // Server writes.
-            if (t % 50 == 0) {
+            if (serverTickDue(t)) {
+                long serverTick = serverTicks++;
                 sink.serverTransaction(nanos, 0, txId, false);
                 downQueue.add(new long[]{downArrival(t), TX, txId});
                 txId = (short) (txId == -30_000 ? -1 : txId - 1);
-                if (cfg.movingTarget && t % 100 == 0) {
+                if (cfg.movingTarget && serverTick % 2 == 0) {
                     long period = Math.round(4 * cfg.strafeHalfWidth / cfg.strafeSpeed) * 50;
                     double phase = (double) (t % period) / period;
                     double x = (phase < 0.5 ? -1 + 4 * phase : 3 - 4 * phase) * cfg.strafeHalfWidth;
@@ -551,7 +648,7 @@ public final class NetworkSimulation {
                 }
             }
             boolean silent = lastFlyingAtServer >= 0 && t - lastFlyingAtServer >= 100;
-            if (t % 250 == 0 || t % 2000 == 0 || (silent && t - lastProbe >= 100)) {
+            if (!inside(cfg.serverStalls, t) && (t % 250 == 0 || t % 2000 == 0 || (silent && t - lastProbe >= 100))) {
                 if (silent) {
                     lastProbe = t;
                 }
@@ -593,6 +690,7 @@ public final class NetworkSimulation {
                     continue;
                 }
                 long through = Math.max(inLast, cheatIn(t));
+                held((int) p[1], through - t);
                 inLast = through;
                 p[0] = through;
                 received.add(p);
@@ -741,7 +839,7 @@ public final class NetworkSimulation {
                     nextPress += cfg.dropMinMs + cheatRandom.nextDouble() * (cfg.dropMaxMs - cfg.dropMinMs);
                 }
             } else {
-                double sigma = 0.45D;
+                double sigma = cfg.clickSigma;
                 double mu = Math.log(1000.0D / comboCps) - sigma * sigma / 2;
                 nextPress += Math.max(10, Math.min(1000, Math.round(Math.exp(mu + sigma * cheatRandom.nextGaussian()))));
             }

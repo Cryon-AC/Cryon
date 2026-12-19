@@ -67,14 +67,14 @@ final class SimScenarios {
      * (gaussian noise per frame) and its open-air walk are not human, so aim, movement and click-pattern checks are
      * out.
      */
-    private static final String[] COMBAT_SCOPE = {"Reach", "Hitbox", "Timer", "Backtrack", "FakeLag", "Blink",
+    static final String[] COMBAT_SCOPE = {"Reach", "Hitbox", "Timer", "Backtrack", "FakeLag", "Blink",
             "PingSpoof", "LagScore", "Crasher", "Shift"};
     /**
      * {@link NetworkSimulation}: packet timing over the line (ping, jitter, loss, bursts, freezes, lag cheats, timer)
      * and the hit geometry are exact; the player stands still, ignores knockback and aims by atan2, so movement,
      * velocity, aim and packet-content checks are out.
      */
-    private static final String[] NETWORK_SCOPE = {"Reach", "Hitbox", "Timer", "Backtrack", "FakeLag", "Blink",
+    static final String[] NETWORK_SCOPE = {"Reach", "Hitbox", "Timer", "Backtrack", "FakeLag", "Blink",
             "PingSpoof", "LagScore", "AutoClicker", "Crasher", "TickBase"};
 
     private SimScenarios() {

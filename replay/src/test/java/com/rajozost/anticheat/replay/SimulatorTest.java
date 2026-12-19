@@ -203,7 +203,7 @@ class SimulatorTest {
     }
 
     /** {@code scope}: the families counted for a synthetic pattern, null for a real trace (every check). */
-    private static Result replay(String name, String label, String expected, String known, String[] scope,
+    static Result replay(String name, String label, String expected, String known, String[] scope,
                                  CheckConfig cfg, CorpusTest.IoSupplier source) throws IOException {
         Result r = new Result(name, label, expected, known, scope != null);
         ConnectionEvents none = new NoOpConnectionEvents();

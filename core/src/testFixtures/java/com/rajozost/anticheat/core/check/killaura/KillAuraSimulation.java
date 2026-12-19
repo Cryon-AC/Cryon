@@ -31,9 +31,9 @@ import java.util.Random;
  * {@link Aura} replaces parts of this the way cheat clients do. The server writes one transaction per tick and the
  * teleports and respawns of the profile.
  */
-final class KillAuraSimulation {
+public final class KillAuraSimulation {
 
-    enum Aura {
+    public enum Aura {
         /** A legitimate client. */
         NONE,
         /** Attacks without the arm swing. */
@@ -54,47 +54,59 @@ final class KillAuraSimulation {
         /** Sends the aim rotation in the flying packet only; the camera stays with the mouse. */
         ROTATE_SILENT,
         /** Like {@link #ROTATE_VISIBLE}, but rounds every turn to whole mouse steps ("GCD fix"). */
-        ROTATE_GCD
+        ROTATE_GCD,
+        /**
+         * Smoothing aim (aim assist, "legit" aura): in every fight tick the camera turns a share of the angle left to
+         * the target, drawn from [{@code smoothMin}, {@code smoothMax}], plus gaussian noise of {@code smoothNoiseDeg},
+         * in whole mouse steps; the hand is off the mouse in fights and the clicks hit what the crosshair hits.
+         */
+        SMOOTH
     }
 
-    static final class Profile {
-        String name = "default";
-        double durationMs = 120_000;
-        double pingMs = 40;
-        double jitterMs = 10;
-        double fps = 120;
-        double fpsJitter = 0.3;
+    public static final class Profile {
+        public String name = "default";
+        public double durationMs = 120_000;
+        public double pingMs = 40;
+        public double jitterMs = 10;
+        public double fps = 120;
+        public double fpsJitter = 0.3;
         /** Chance per second of a frame that takes 100-400 ms (several ticks in one frame). */
-        double stutterPerSecond = 0.05;
-        float sensitivity = 0.5F;
-        double cps = 9;
+        public double stutterPerSecond = 0.05;
+        public float sensitivity = 0.5F;
+        public double cps = 9;
         /** Each fight lasts between these, uniformly. */
-        double fightMinMs = 2000;
-        double fightMaxMs = 6000;
-        float startYaw;
-        boolean sprint = true;
+        public double fightMinMs = 2000;
+        public double fightMaxMs = 6000;
+        public float startYaw;
+        public boolean sprint = true;
         /** Cinematic camera (F8) the whole time. */
-        boolean cinematic;
+        public boolean cinematic;
         /** Chance per second, during fights, of switching the cinematic camera on for 0.5-3 s. */
-        double cinematicInFightPerSecond;
+        public double cinematicInFightPerSecond;
         /** Chance per second of an OptiFine zoom (smoothed camera, filters reset on release) for 0.2-2 s. */
-        double zoomPerSecond;
+        public double zoomPerSecond;
         /** Chance per second of a zoom that scales the mouse by a quarter instead of smoothing it, for 0.2-2 s. */
-        double scaledZoomPerSecond;
+        public double scaledZoomPerSecond;
         /** Chance per minute, outside fights, of opening the options for 1-3 s and picking another sensitivity. */
-        double sensitivityChangesPerMinute;
+        public double sensitivityChangesPerMinute;
         /** Chance per second of a server teleport (S08) with a random rotation, absolute or relative. */
-        double teleportPerSecond;
+        public double teleportPerSecond;
         /** Time of a respawn (S07 then S08), or negative for none. */
-        double respawnAtMs = -1;
-        Aura aura = Aura.NONE;
+        public double respawnAtMs = -1;
+        public Aura aura = Aura.NONE;
+        /** SMOOTH: the share of the angle left turned per tick, and the noise on each turn (degrees). */
+        public double smoothMin = 0.3;
+        public double smoothMax = 0.3;
+        public double smoothNoiseDeg;
+        /** SMOOTH: turn by whole mouse counts through {@code Entity.setAngles}, as the hand does (no "GCD fix"). */
+        public boolean smoothMouseCounts;
 
-        Profile named(String n) {
+        public Profile named(String n) {
             name = n;
             return this;
         }
 
-        Profile aura(Aura a) {
+        public Profile aura(Aura a) {
             aura = a;
             return this;
         }
@@ -106,23 +118,23 @@ final class KillAuraSimulation {
     }
 
     /** What the simulated client did. */
-    static final class Stats {
-        long frames;
-        long ticks;
-        long attacks;
-        long fightTicks;
-        long smoothedFrames;
-        long scaledFrames;
-        long teleports;
-        long sensitivityChanges;
-        long rotatedTicks;
+    public static final class Stats {
+        public long frames;
+        public long ticks;
+        public long attacks;
+        public long fightTicks;
+        public long smoothedFrames;
+        public long scaledFrames;
+        public long teleports;
+        public long sensitivityChanges;
+        public long rotatedTicks;
         /** Start of the first fight, in seconds from the join. */
-        double firstFightSeconds;
+        public double firstFightSeconds;
     }
 
-    static final int SELF_ID = 1;
-    static final int FRONT_ID = 10;
-    static final int BACK_ID = 11;
+    public static final int SELF_ID = 1;
+    public static final int FRONT_ID = 10;
+    public static final int BACK_ID = 11;
 
     private static final double REACH = 3.0D;
     private static final double EYE = (double) 1.62F;
@@ -199,6 +211,8 @@ final class KillAuraSimulation {
 
     private final Profile p;
     private final Random rnd;
+    /** Draws of the SMOOTH aura (keeps the other profiles' draws as they were). */
+    private final Random auraRnd;
     private final Stats stats = new Stats();
     private final List<Timed> wire = new ArrayList<>();
     private final List<Down> down = new ArrayList<>();
@@ -270,18 +284,19 @@ final class KillAuraSimulation {
     private final Aabb box = new Aabb();
     private final Vec3 look = new Vec3();
 
-    KillAuraSimulation(Profile profile, long seed) {
+    public KillAuraSimulation(Profile profile, long seed) {
         this.p = profile;
         this.rnd = new Random(seed);
+        this.auraRnd = new Random(seed * 31L + 5);
         this.sensitivity = profile.sensitivity;
     }
 
-    Stats stats() {
+    public Stats stats() {
         return stats;
     }
 
     /** Runs the simulation and replays the server-side wire log into {@code sink}. */
-    void run(ConnectionEvents sink) {
+    public void run(ConnectionEvents sink) {
         boolean aligned = p.aura == Aura.MULTI_ALIGNED;
         serverPositions[0] = new double[]{0.0D, 64.0D, aligned ? 1.6D : 2.2D};
         serverPositions[1] = new double[]{0.0D, 64.0D, aligned ? 2.5D : -2.2D};
@@ -524,6 +539,7 @@ final class KillAuraSimulation {
         for (int i = 0; i < n; i++) {
             switch (p.aura) {
                 case NONE:
+                case SMOOTH:
                     swing();
                     if (hit != -1) {
                         attack(hit);
@@ -584,13 +600,28 @@ final class KillAuraSimulation {
         float sendYaw = yaw;
         float sendPitch = pitch;
         boolean rotating = fight && view[0] != null && (p.aura == Aura.ROTATE_VISIBLE || p.aura == Aura.ROTATE_SILENT
-                || p.aura == Aura.ROTATE_GCD);
+                || p.aura == Aura.ROTATE_GCD || p.aura == Aura.SMOOTH);
         if (rotating) {
             stats.rotatedTicks++;
             float[] aim = aim();
             if (p.aura == Aura.ROTATE_SILENT) {
                 sendYaw = aim[0];
                 sendPitch = aim[1];
+            } else if (p.aura == Aura.SMOOTH) {
+                float f = sensitivity * 0.6F + 0.2F;
+                float gcd = f * f * f * 1.2F;
+                float share = (float) (p.smoothMin + auraRnd.nextDouble() * (p.smoothMax - p.smoothMin));
+                float dYaw = (aim[0] - yaw) * share + (float) (auraRnd.nextGaussian() * p.smoothNoiseDeg);
+                float dPitch = (aim[1] - pitch) * share + (float) (auraRnd.nextGaussian() * p.smoothNoiseDeg * 0.5D);
+                if (p.smoothMouseCounts) {
+                    float f1 = f * f * f * 8.0F;
+                    setAngles(Math.round(dYaw / (f1 * 0.15F)) * f1, Math.round(-dPitch / (f1 * 0.15F)) * f1);
+                } else {
+                    yaw = yaw + (dYaw - dYaw % gcd);
+                    pitch = Math.max(-90.0F, Math.min(90.0F, pitch + (dPitch - dPitch % gcd)));
+                }
+                sendYaw = yaw;
+                sendPitch = pitch;
             } else if (p.aura == Aura.ROTATE_GCD) {
                 float f = sensitivity * 0.6F + 0.2F;
                 float gcd = f * f * f * 1.2F;
@@ -790,6 +821,9 @@ final class KillAuraSimulation {
      */
     private int[] hand(double t, double dtMs) {
         boolean fight = fighting(t);
+        if (fight && view[0] != null && p.aura == Aura.SMOOTH) {
+            return new int[]{0, 0};
+        }
         if (fight && view[0] != null) {
             double[] target = view[0];
             double dx = target[0] - x;

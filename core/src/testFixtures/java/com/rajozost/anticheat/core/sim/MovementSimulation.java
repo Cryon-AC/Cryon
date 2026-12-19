@@ -96,6 +96,9 @@ public final class MovementSimulation {
     public int teleports;
     /** Ticks the client blocked with its sword. */
     public int usingTicks;
+    /** Velocity cheat: share of the knockback's horizontal and vertical motion the client takes (1: vanilla). */
+    public double velocityHorizontal = 1.0D;
+    public double velocityVertical = 1.0D;
     private final int[] cells = new int[(2 * SIZE) * (2 * SIZE) * (MAX_Y - MIN_Y + 1)];
 
     public MovementSimulation(long seed, int ticks, Cheat cheat, ConnectionEvents sink) {
@@ -321,9 +324,9 @@ public final class MovementSimulation {
                     modAmp = qB[qHead];
                     modSlow = qC[qHead];
                 } else if (cheat != Cheat.VELOCITY) {
-                    p.motionX = qA[qHead] / 8000.0D;
-                    p.motionY = qB[qHead] / 8000.0D;
-                    p.motionZ = qC[qHead] / 8000.0D;
+                    p.motionX = qA[qHead] / 8000.0D * velocityHorizontal;
+                    p.motionY = qB[qHead] / 8000.0D * velocityVertical;
+                    p.motionZ = qC[qHead] / 8000.0D * velocityHorizontal;
                 }
                 qHead = (qHead + 1) % QUEUE;
                 qSize--;

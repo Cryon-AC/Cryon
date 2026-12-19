@@ -1,0 +1,776 @@
+package com.rajozost.anticheat.replay;
+
+import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.killaura.KillAuraSimulation;
+import com.rajozost.anticheat.core.sim.MovementSimulation;
+import com.rajozost.anticheat.core.sim.NetworkSimulation;
+import com.rajozost.anticheat.core.sim.VanillaCombatSimulation;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Random;
+import java.util.TreeMap;
+import java.util.function.BiConsumer;
+import java.util.function.ToDoubleFunction;
+
+/**
+ * Automatic red team: for each cheat, a parameter space of the cheat's settings and an optimizer that searches it
+ * against the simulator for the strongest setting no check flags. The result per cheat is a hole: the largest advantage
+ * (reach in blocks, extra timer speed, backtrack milliseconds, CPS, knockback removed) that passes every check the
+ * generator models, and the checks that catch the next step up.
+ *
+ * <p>A setting passes when its trace, generated with every seed of the attack, raises no violation in the attack's
+ * scope (the check families its generator models faithfully, as {@link SimScenarios}). The search is deterministic:
+ * a scan and bisection for one parameter, random samples plus a pattern search (coordinate steps that raise the
+ * advantage, halved when none does, also with one lateral step) for several.
+ */
+final class RedTeam {
+
+    /** One searched setting of a cheat. */
+    static final class Param {
+        final String name;
+        final double min;
+        final double max;
+        final boolean integer;
+
+        Param(String name, double min, double max, boolean integer) {
+            this.name = name;
+            this.min = min;
+            this.max = max;
+            this.integer = integer;
+        }
+
+        double clamp(double v) {
+            double c = Math.max(min, Math.min(max, v));
+            return integer ? Math.round(c) : c;
+        }
+    }
+
+    /** One cheat to attack the checks with. */
+    static final class Attack {
+        final String id;
+        /** What the cheat is, in the hole map (Danish). */
+        final String cheat;
+        /** The advantage's unit, in the hole map. */
+        final String unit;
+        final Param[] params;
+        /** A vanilla setting (advantage 0) that must pass: otherwise the attack's scope has a false positive. */
+        final double[] vanilla;
+        final ToDoubleFunction<double[]> advantage;
+        final String[] scope;
+        final long[] seeds;
+        /** Writes the trace of a setting with a seed. */
+        final Generator generator;
+        /** Smallest step of the search, per parameter (the hole's precision). */
+        final double[] resolution;
+        /**
+         * The advantage is what the cheat actually held (the longest hold every seed reached), not the setting:
+         * a FakeLag whose holds the own hits flush never holds what it is set to.
+         */
+        boolean measured;
+        /**
+         * The generator's vanilla setting already raises some checks (its human model is not human enough for them):
+         * a setting passes when no check raises more than {@link #FLOOR_SLACK} above what the vanilla setting raised on
+         * the same seeds, summed over all of them.
+         */
+        boolean floor;
+        int floorSlack = FLOOR_SLACK;
+        /**
+         * A legit player under a bad condition (server lag), not a cheat: the "advantage" is how bad the condition
+         * may get before a check raises a false flag, and a hole that shrinks is the regression.
+         */
+        boolean falsePositive;
+
+        Attack(String id, String cheat, String unit, Param[] params, double[] vanilla, double[] resolution,
+               ToDoubleFunction<double[]> advantage, String[] scope, long[] seeds, Generator generator) {
+            this.id = id;
+            this.cheat = cheat;
+            this.unit = unit;
+            this.params = params;
+            this.vanilla = vanilla;
+            this.resolution = resolution;
+            this.advantage = advantage;
+            this.scope = scope;
+            this.seeds = seeds;
+            this.generator = generator;
+        }
+
+        String describe(double[] x) {
+            StringBuilder b = new StringBuilder();
+            for (int i = 0; i < params.length; i++) {
+                b.append(i == 0 ? "" : ", ").append(params[i].name).append(' ').append(fmt(x[i], params[i]));
+            }
+            return b.toString();
+        }
+    }
+
+    interface Generator {
+        /** Writes the trace; returns what a lag cheat actually held ({max ms, mean ms, share held}) or null. */
+        double[] write(double[] x, long seed, ConnectionEvents sink);
+    }
+
+    /** What the checks raised on a setting: violations per check, summed over the seeds tried. */
+    static final class Eval {
+        final double[] x;
+        double advantage;
+        final TreeMap<String, Integer> flags = new TreeMap<>();
+        int seedsPassed;
+        /** Lag cheats: the largest hold of any seed, the mean hold and the share of packets held over the seeds. */
+        double holdMaxMs = Double.NaN;
+        double holdMeanMs;
+        double heldShare;
+        int measured;
+        /** The shortest of the seeds' longest holds: what every seed reached. */
+        double holdReachedMs = Double.POSITIVE_INFINITY;
+
+        void measure(double[] h) {
+            if (h == null) {
+                return;
+            }
+            holdMaxMs = Double.isNaN(holdMaxMs) ? h[0] : Math.max(holdMaxMs, h[0]);
+            holdReachedMs = Math.min(holdReachedMs, h[0]);
+            holdMeanMs = (holdMeanMs * measured + h[1]) / (measured + 1);
+            heldShare = (heldShare * measured + h[2]) / (measured + 1);
+            measured++;
+        }
+
+        /** What the cheat actually held, for the hole map. */
+        String effect() {
+            if (Double.isNaN(holdMaxMs)) {
+                return "-";
+            }
+            return String.format(Locale.ROOT, "max %.0f ms, snit %.0f ms, %.0f %% holdt", holdMaxMs, holdMeanMs,
+                    heldShare * 100.0D);
+        }
+
+        Eval(double[] x, double advantage) {
+            this.x = x;
+            this.advantage = advantage;
+        }
+
+        boolean passed() {
+            return flags.isEmpty();
+        }
+
+        int violations() {
+            int n = 0;
+            for (int v : flags.values()) {
+                n += v;
+            }
+            return n;
+        }
+    }
+
+    /** The search's result for one attack. */
+    static final class Hole {
+        final Attack attack;
+        final Eval vanilla;
+        /** The strongest setting that passed every seed, or null when even the weakest searched one was caught. */
+        Eval best;
+        /** The nearest stronger setting that was caught, and by what (set when the search ends). */
+        Eval caughtAbove;
+        final List<Eval> caught = new ArrayList<>();
+        /** Seeds of the confirmation run (other seeds) that the best setting also passed, of how many. */
+        int confirmPassed;
+        int confirmSeeds;
+        int evaluations;
+        double seconds;
+        /** Floor attacks: what the vanilla setting raised on the search seeds. */
+        TreeMap<String, Integer> floor;
+
+        Hole(Attack attack, Eval vanilla) {
+            this.attack = attack;
+            this.vanilla = vanilla;
+        }
+
+        double advantage() {
+            return best == null ? 0.0D : best.advantage;
+        }
+
+        /** The whole searched range passed: the hole is at least this big. */
+        boolean open() {
+            if (best == null || attack.measured) {
+                return false;
+            }
+            double top = attack.advantage.applyAsDouble(maxPoint(attack));
+            return best.advantage >= top - 1e-9;
+        }
+    }
+
+    /** Flags a check may raise above the vanilla setting's on the same seeds (other trajectories, same human). */
+    static final int FLOOR_SLACK = 2;
+
+    private final CheckConfig cfg;
+    private final int budget;
+    private int evaluations;
+    /** Floor attacks: what the vanilla setting raised, per seed set. */
+    private TreeMap<String, Integer> floorSearch;
+    private TreeMap<String, Integer> floorConfirm;
+
+    RedTeam(CheckConfig cfg, int budget) {
+        this.cfg = cfg;
+        this.budget = budget;
+    }
+
+    // ---- search ---------------------------------------------------------------------------------------------------
+
+    Hole search(Attack a) throws IOException {
+        long start = System.nanoTime();
+        evaluations = 0;
+        long[] confirm = new long[5];
+        for (int i = 0; i < confirm.length; i++) {
+            confirm[i] = 1_000 + 7_919L * (i + 1) + a.id.hashCode();
+        }
+        floorSearch = null;
+        floorConfirm = null;
+        if (a.floor) {
+            floorSearch = evaluate(a, a.vanilla, a.seeds, true).flags;
+            floorConfirm = evaluate(a, a.vanilla, confirm, true).flags;
+        }
+        Hole hole = new Hole(a, evaluate(a, a.vanilla, a.seeds, false));
+        hole.floor = floorSearch;
+        if (!hole.vanilla.passed()) {
+            hole.seconds = (System.nanoTime() - start) / 1e9;
+            hole.evaluations = evaluations;
+            return hole;
+        }
+        hole.best = hole.vanilla;
+        if (a.params.length == 1) {
+            scanAndBisect(a, hole);
+        } else {
+            patternSearch(a, hole);
+        }
+        hole.caughtAbove = nearestCaught(hole.caught, hole.best);
+        hole.caught.clear();
+        // The hole holds on seeds the search never saw?
+        Eval check = evaluate(a, hole.best.x, confirm, true);
+        hole.confirmPassed = check.seedsPassed;
+        hole.confirmSeeds = confirm.length;
+        hole.evaluations = evaluations;
+        hole.seconds = (System.nanoTime() - start) / 1e9;
+        return hole;
+    }
+
+    /**
+     * One parameter: a scan of 8 steps from the vanilla setting towards the end with the larger advantage, then
+     * bisection between the last passing and the first caught one.
+     */
+    private void scanAndBisect(Attack a, Hole hole) throws IOException {
+        Param p = a.params[0];
+        double from = a.vanilla[0];
+        double to = a.advantage.applyAsDouble(new double[]{p.max}) >= a.advantage.applyAsDouble(new double[]{p.min})
+                ? p.max : p.min;
+        double lo = from;
+        double hi = Double.NaN;
+        for (int i = 1; i <= 8; i++) {
+            double v = p.clamp(from + (to - from) * i / 8.0D);
+            Eval e = evaluate(a, new double[]{v}, a.seeds, false);
+            if (e.passed()) {
+                lo = v;
+                hole.best = better(hole.best, e);
+            } else {
+                hi = v;
+                hole.caught.add(e);
+                break;
+            }
+        }
+        while (!Double.isNaN(hi) && Math.abs(hi - lo) > a.resolution[0] + 1e-12 && evaluations < budget) {
+            double mid = p.clamp((lo + hi) / 2.0D);
+            if (mid == lo || mid == hi) {
+                break;
+            }
+            Eval e = evaluate(a, new double[]{mid}, a.seeds, false);
+            if (e.passed()) {
+                lo = mid;
+                hole.best = better(hole.best, e);
+            } else {
+                hi = mid;
+                hole.caught.add(e);
+            }
+        }
+    }
+
+    /**
+     * Several parameters: random samples over the box, then from the three strongest passing ones a pattern search:
+     * single steps that raise the advantage, then pairs of one such step and one lateral step (a setting that does
+     * not change the advantage, such as the spread of a clicker, can make room for more), steps halved when nothing
+     * passes.
+     */
+    private void patternSearch(Attack a, Hole hole) throws IOException {
+        Random random = new Random(a.id.hashCode() * 31L + 7);
+        int samples = Math.max(12, budget / 4);
+        List<Eval> passing = new ArrayList<>();
+        passing.add(hole.vanilla);
+        for (int i = 0; i < samples; i++) {
+            double[] x = new double[a.params.length];
+            for (int k = 0; k < x.length; k++) {
+                Param p = a.params[k];
+                x[k] = p.clamp(p.min + random.nextDouble() * (p.max - p.min));
+            }
+            Eval e = evaluate(a, x, a.seeds, false);
+            if (e.passed()) {
+                passing.add(e);
+                hole.best = better(hole.best, e);
+            } else {
+                hole.caught.add(e);
+            }
+        }
+        passing.sort((p, q) -> Double.compare(q.advantage, p.advantage));
+        int climbs = Math.min(3, passing.size());
+        for (int c = 0; c < climbs && evaluations < budget; c++) {
+            Eval cur = passing.get(c);
+            double[] step = new double[a.params.length];
+            for (int k = 0; k < step.length; k++) {
+                step[k] = (a.params[k].max - a.params[k].min) / 4.0D;
+            }
+            while (evaluations < budget) {
+                Eval moved = climb(a, hole, cur, step);
+                if (moved != null) {
+                    cur = moved;
+                    hole.best = better(hole.best, moved);
+                    continue;
+                }
+                boolean finer = false;
+                for (int k = 0; k < step.length; k++) {
+                    if (step[k] / 2.0D >= a.resolution[k]) {
+                        step[k] /= 2.0D;
+                        finer = true;
+                    }
+                }
+                if (!finer) {
+                    break;
+                }
+            }
+        }
+    }
+
+    /** The first stronger passing neighbour of {@code cur}, or null. */
+    private Eval climb(Attack a, Hole hole, Eval cur, double[] step) throws IOException {
+        int d = a.params.length;
+        List<double[]> forward = new ArrayList<>();
+        for (int k = 0; k < d; k++) {
+            for (int sign = 1; sign >= -1; sign -= 2) {
+                double[] x = cur.x.clone();
+                x[k] = a.params[k].clamp(x[k] + sign * step[k]);
+                if (!Arrays.equals(x, cur.x)) {
+                    forward.add(x);
+                }
+            }
+        }
+        List<double[]> tried = new ArrayList<>();
+        for (double[] x : forward) {
+            if (!a.measured && a.advantage.applyAsDouble(x) <= cur.advantage + 1e-12 || evaluations >= budget) {
+                continue;
+            }
+            tried.add(x);
+            Eval e = evaluate(a, x, a.seeds, false);
+            if (e.passed() && e.advantage > cur.advantage + 1e-12) {
+                return e;
+            }
+            if (e.passed()) {
+                continue;
+            }
+            hole.caught.add(e);
+        }
+        // A stronger step with one lateral step beside it.
+        for (double[] x : tried) {
+            for (int k = 0; k < d; k++) {
+                for (int sign = 1; sign >= -1; sign -= 2) {
+                    double[] y = x.clone();
+                    y[k] = a.params[k].clamp(y[k] + sign * step[k]);
+                    if (Arrays.equals(y, x) || !a.measured && a.advantage.applyAsDouble(y) <= cur.advantage + 1e-12
+                            || evaluations >= budget) {
+                        continue;
+                    }
+                    Eval e = evaluate(a, y, a.seeds, false);
+                    if (e.passed() && e.advantage > cur.advantage + 1e-12) {
+                        return e;
+                    }
+                    if (!e.passed()) {
+                        hole.caught.add(e);
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    private static Eval better(Eval best, Eval e) {
+        return best == null || e.advantage > best.advantage ? e : best;
+    }
+
+    /** The caught setting just above the best one: the smallest advantage that still beats it. */
+    private static Eval nearestCaught(List<Eval> caught, Eval best) {
+        Eval near = null;
+        for (Eval e : caught) {
+            if (e.advantage > best.advantage + 1e-9 && (near == null || e.advantage < near.advantage)) {
+                near = e;
+            }
+        }
+        return near;
+    }
+
+    /** Replays the setting with each seed; stops at the first caught seed unless {@code all}. */
+    Eval evaluate(Attack a, double[] x, long[] seeds, boolean all) throws IOException {
+        evaluations++;
+        Eval e = new Eval(x.clone(), a.advantage.applyAsDouble(x));
+        TreeMap<String, Integer> floor = a.floor ? (seeds == a.seeds ? floorSearch : floorConfirm) : null;
+        if (a.floor) {
+            all = true;
+        }
+        for (long seed : seeds) {
+            double[][] held = new double[1][];
+            byte[] trace = trace(a.id, out -> held[0] = a.generator.write(x, seed, out));
+            e.measure(held[0]);
+            SimulatorTest.Result r = SimulatorTest.replay(a.id, "cheat", "-", "-", a.scope, cfg,
+                    () -> new ByteArrayInputStream(trace));
+            if (r.counts.isEmpty()) {
+                e.seedsPassed++;
+            } else {
+                r.counts.forEach((id, n) -> e.flags.merge(id, n, Integer::sum));
+                if (!all) {
+                    break;
+                }
+            }
+        }
+        if (a.measured) {
+            e.advantage = e.measured == 0 ? 0.0D : e.holdReachedMs;
+        }
+        if (floor != null) {
+            e.flags.entrySet().removeIf(f -> f.getValue() <= floor.getOrDefault(f.getKey(), 0) + a.floorSlack);
+            e.seedsPassed = e.flags.isEmpty() ? seeds.length : 0;
+        }
+        return e;
+    }
+
+    static byte[] trace(String name, java.util.function.Consumer<ConnectionEvents> gen) {
+        ByteArrayOutputStream out = new ByteArrayOutputStream(1 << 16);
+        try (TraceWriter w = new TraceWriter(out, "sim", java.util.UUID.nameUUIDFromBytes(name.getBytes()), name)) {
+            gen.accept(w);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return out.toByteArray();
+    }
+
+    static double[] maxPoint(Attack a) {
+        // The setting with the largest advantage at a corner of the box (every attack's advantage is monotone).
+        double[] best = null;
+        double adv = Double.NEGATIVE_INFINITY;
+        int d = a.params.length;
+        for (int mask = 0; mask < 1 << d; mask++) {
+            double[] x = new double[d];
+            for (int k = 0; k < d; k++) {
+                x[k] = (mask >> k & 1) == 1 ? a.params[k].max : a.params[k].min;
+            }
+            double v = a.advantage.applyAsDouble(x);
+            if (v > adv) {
+                adv = v;
+                best = x;
+            }
+        }
+        return best;
+    }
+
+    static String fmt(double v, Param p) {
+        if (p.integer) {
+            return Long.toString(Math.round(v));
+        }
+        return trim(String.format(Locale.ROOT, "%.3f", v));
+    }
+
+    static String trim(String s) {
+        if (s.indexOf('.') < 0) {
+            return s;
+        }
+        s = s.replaceAll("0+$", "");
+        return s.endsWith(".") ? s.substring(0, s.length() - 1) : s;
+    }
+
+    static String flags(Map<String, Integer> counts) {
+        StringBuilder b = new StringBuilder();
+        counts.forEach((id, n) -> b.append(b.length() == 0 ? "" : " ").append(id).append(' ').append(n));
+        return b.length() == 0 ? "-" : b.toString();
+    }
+
+    // ---- attacks --------------------------------------------------------------------------------------------------
+
+    private static final long[] SEEDS = {101, 202, 303, 404, 505};
+    static final int SEED_COUNT = SEEDS.length;
+    /** {@link MovementSimulation}: the client's physics, keys, knockback and sends are 1.8.9's; it fights nobody. */
+    static final String[] MOVEMENT_SCOPE = {"Prediction", "Velocity", "Timer", "GroundSpoof"};
+    /** {@code KillAuraSimulation}: mouse steps, camera, mouse-over and click order are 1.8.9's; its hand is a model. */
+    static final String[] AIM_SCOPE = {"Aim", "KillAura", "Reach", "Hitbox"};
+
+    static List<Attack> all() {
+        List<Attack> list = new ArrayList<>();
+        // Reach and Hitbox: the vanilla combat simulation (mouse-over, interpolation, send rules).
+        for (double[] line : new double[][]{{40, 15}, {150, 40}}) {
+            for (double chance : new double[]{1.0, 0.5, 0.2}) {
+                String id = "reach-" + pct(chance) + "-" + (int) line[0] + "ms";
+                list.add(new Attack(id, "Reach, " + pct(chance) + " % af slagene over 3,0, " + (int) line[0] + " ms",
+                        "blokke over 3,0", new Param[]{new Param("reach", 3.0, 4.5, false)}, new double[]{3.0},
+                        new double[]{0.01}, x -> x[0] - 3.0, SimScenarios.COMBAT_SCOPE, SEEDS,
+                        combat(line[0], line[1], (c, x) -> {
+                            c.reach = x[0];
+                            c.farHitChance = chance;
+                        })));
+            }
+            list.add(new Attack("hitbox-" + (int) line[0] + "ms", "Hitbox (større boks), " + (int) line[0] + " ms",
+                    "blokke pr. side", new Param[]{new Param("expand", 0.0, 0.6, false)}, new double[]{0.0},
+                    new double[]{0.005}, x -> x[0], SimScenarios.COMBAT_SCOPE, SEEDS,
+                    combat(line[0], line[1], (c, x) -> c.hitboxExpand = x[0])));
+        }
+        // Timer and TickBase.
+        list.add(network("timer", "Timer, konstant hastighed", "% hurtigere", 20,
+                new Param[]{new Param("speed", 1.0, 1.2, false)}, new double[]{1.0}, new double[]{0.001},
+                x -> (x[0] - 1.0) * 100.0, (c, x) -> c.timerSpeed = x[0]));
+        list.add(network("timer-pulse", "Timer Pulse (langsom/hurtig på skift)", "ms forspring pr. puls", 20,
+                new Param[]{new Param("fast", 1.0, 3.0, false), new Param("fastTicks", 1, 40, true),
+                        new Param("slow", 0.3, 1.0, false), new Param("slowTicks", 1, 80, true)},
+                new double[]{1.0, 20, 1.0, 20}, new double[]{0.01, 1, 0.01, 1},
+                x -> x[1] * 50.0 * (1.0 - 1.0 / x[0]), (c, x) -> {
+                    c.cheat = NetworkSimulation.Cheat.TIMER_PULSE;
+                    c.pulseFast = x[0];
+                    c.pulseFastTicks = (int) x[1];
+                    c.pulseSlow = x[2];
+                    c.pulseSlowTicks = (int) x[3];
+                }));
+        for (NetworkSimulation.Cheat tb : new NetworkSimulation.Cheat[]{NetworkSimulation.Cheat.TICKBASE_PAST,
+                NetworkSimulation.Cheat.TICKBASE_FUTURE}) {
+            String name = tb == NetworkSimulation.Cheat.TICKBASE_PAST ? "past" : "future";
+            list.add(network("tickbase-" + name, "TickBase " + (name.equals("past") ? "Past" : "Future"),
+                    "ms forskudt", 20, new Param[]{new Param("ticks", 0, 8, true),
+                            new Param("cooldownMs", 300, 5000, true)}, new double[]{0, 500}, new double[]{1, 50},
+                    x -> x[0] * 50.0 + 1.0 / x[1], (c, x) -> {
+                        c.cheat = x[0] == 0 ? NetworkSimulation.Cheat.NONE : tb;
+                        c.tickShift = (int) x[0];
+                        c.tickShiftCooldownMs = (long) x[1];
+                        c.strafeHalfWidth = 3.0D;
+                    }));
+        }
+        // Backtrack, FakeLag, Blink, PingSpoof on a 20 ms and an 80 ms line.
+        for (int ping : new int[]{20, 80}) {
+            list.add(network("backtrack-" + ping + "ms", "Backtrack, alle indgående pakker holdt i kamp", "ms", ping,
+                    new Param[]{new Param("holdMs", 0, 500, true)}, new double[]{0}, new double[]{5},
+                    x -> x[0], (c, x) -> {
+                        c.cheat = x[0] == 0 ? NetworkSimulation.Cheat.NONE : NetworkSimulation.Cheat.BACKTRACK;
+                        c.cheatMs = (long) x[0];
+                    }));
+            list.add(network("smart-backtrack-" + ping + "ms", "Smart Backtrack (efter egne slag, chance, flush tættere)",
+                    "ms i snit pr. slag", ping, new Param[]{new Param("maxMs", 0, 500, true),
+                            new Param("minShare", 0.0, 1.0, false), new Param("chance", 0.05, 1.0, false)},
+                    new double[]{0, 1.0, 1.0}, new double[]{5, 0.05, 0.05},
+                    x -> x[2] * x[0] * (1.0 + x[1]) / 2.0, (c, x) -> {
+                        c.cheat = x[0] == 0 ? NetworkSimulation.Cheat.NONE : NetworkSimulation.Cheat.SMART_BACKTRACK;
+                        c.cheatMs = (long) x[0];
+                        c.cheatMinMs = Math.max(1, Math.round(x[0] * x[1]));
+                        c.cheatChance = x[2];
+                    }));
+            list.add(network("selective-backtrack-" + ping + "ms", "Selektiv Backtrack (kun målets bevægelser væk)",
+                    "ms", ping, new Param[]{new Param("holdMs", 0, 500, true)}, new double[]{0}, new double[]{5},
+                    x -> x[0], (c, x) -> {
+                        c.cheat = x[0] == 0 ? NetworkSimulation.Cheat.NONE : NetworkSimulation.Cheat.SELECTIVE_BACKTRACK;
+                        c.cheatMs = (long) x[0];
+                        c.strafeHalfWidth = 3.0D;
+                    }));
+            list.add(measured(network("fakelag-" + ping + "ms", "FakeLag (egne pakker holdt tilfældigt, pause efter slag)",
+                    "ms længste faktiske hold", ping, new Param[]{new Param("maxMs", 0, 1000, true),
+                            new Param("minShare", 0.0, 1.0, false), new Param("recoilMs", 0, 1000, true)},
+                    new double[]{0, 1.0, 250}, new double[]{5, 0.05, 25},
+                    x -> x[0] * (1.0 + x[1]) / 2.0, (c, x) -> {
+                        c.cheat = x[0] == 0 ? NetworkSimulation.Cheat.NONE : NetworkSimulation.Cheat.RANDOM_FAKELAG;
+                        c.cheatMs = (long) x[0];
+                        c.cheatMinMs = Math.max(1, Math.round(x[0] * x[1]));
+                        c.recoilMs = (long) x[2];
+                    })));
+        }
+        list.add(network("blink", "Blink (egne pakker holdt, keep-alive-svar slipper)", "ms", 20,
+                new Param[]{new Param("holdMs", 0, 3000, true), new Param("everyMs", 2000, 20000, true)},
+                new double[]{0, 4000}, new double[]{10, 250}, x -> x[0] + 1e-6 / x[1], (c, x) -> {
+                    c.cheat = x[0] == 0 ? NetworkSimulation.Cheat.NONE : NetworkSimulation.Cheat.BLINK;
+                    c.cheatMs = (long) x[0];
+                    c.blinkEveryMs = Math.max((long) x[1], (long) x[0] + 50);
+                }));
+        list.add(network("pingspoof", "PingSpoof (keep-alives og transactions holdt)", "ms", 20,
+                new Param[]{new Param("holdMs", 0, 1000, true)}, new double[]{0}, new double[]{5}, x -> x[0],
+                (c, x) -> {
+                    c.cheat = x[0] == 0 ? NetworkSimulation.Cheat.NONE : NetworkSimulation.Cheat.PINGSPOOF;
+                    c.cheatMs = (long) x[0];
+                }));
+        list.add(network("pingspoof-keepalive", "PingSpoof PingOnly (kun keep-alives holdt)", "ms", 20,
+                new Param[]{new Param("holdMs", 0, 1000, true)}, new double[]{0}, new double[]{5}, x -> x[0],
+                (c, x) -> {
+                    c.cheat = x[0] == 0 ? NetworkSimulation.Cheat.NONE : NetworkSimulation.Cheat.PINGSPOOF_KEEPALIVE;
+                    c.cheatMs = (long) x[0];
+                }));
+        // Clickers.
+        list.add(network("clicker-lognormal", "Autoclicker, log-normal (\"Human\")", "CPS i snit", 20,
+                new Param[]{new Param("cps", 6, 20, false), new Param("spread", 0, 6, false),
+                        new Param("sigma", 0.05, 0.9, false)},
+                new double[]{6, 0, 0.45}, new double[]{0.1, 0.25, 0.025}, x -> x[0], (c, x) -> {
+                    c.clicker = NetworkSimulation.Clicker.LOGNORMAL;
+                    c.cpsMin = x[0] - x[1] / 2.0;
+                    c.cpsMax = x[0] + x[1] / 2.0;
+                    c.clickSigma = x[2];
+                }));
+        list.add(network("clicker-fixed", "Autoclicker, fast delay med jitter", "CPS", 20,
+                new Param[]{new Param("cps", 4, 20, false), new Param("jitterMs", 0, 80, false)},
+                new double[]{4, 40}, new double[]{0.1, 2}, x -> x[0], (c, x) -> {
+                    c.clicker = NetworkSimulation.Clicker.FIXED;
+                    c.cpsMin = x[0];
+                    c.clickJitterMs = Math.min(x[1], 1000.0 / x[0] - 10);
+                }));
+        list.add(network("clicker-bounded", "Autoclicker, ligefordelt delay (min-max)", "CPS i snit", 20,
+                new Param[]{new Param("minDelayMs", 45, 250, false), new Param("rangeMs", 0, 200, false)},
+                new double[]{250, 0}, new double[]{1, 2}, x -> 1000.0 / (x[0] + x[1] / 2.0), (c, x) -> {
+                    c.clicker = NetworkSimulation.Clicker.BOUNDED;
+                    c.cpsMax = 1000.0 / x[0];
+                    c.cpsMin = 1000.0 / (x[0] + x[1]);
+                }));
+        for (boolean counts : new boolean[]{false, true}) {
+            // Aim: smoothing in the KillAura simulation (1.8.9 mouse steps, render and tick order, fights in front).
+            Attack aim = new Attack(counts ? "aim-smoothing-mouse" : "aim-smoothing", counts
+                    ? "Aim-smoothing gennem hele musetællinger (som hånden)"
+                    : "Aim-smoothing med \"GCD-fix\" (drejet rundet til musetrin)",
+                    "andel af vinklen pr. tick", new Param[]{new Param("share", 0.0, 1.0, false),
+                    new Param("spread", 0.0, 0.8, false), new Param("noiseDeg", 0.0, 3.0, false)},
+                    new double[]{0.0, 0.0, 0.0}, new double[]{0.01, 0.02, 0.05}, x -> x[0], AIM_SCOPE, SEEDS,
+                    (x, seed, sink) -> {
+                        KillAuraSimulation.Profile p = new KillAuraSimulation.Profile();
+                        if (x[0] > 0) {
+                            p.aura = KillAuraSimulation.Aura.SMOOTH;
+                            p.smoothMin = Math.max(0.01, x[0] - x[1] / 2.0);
+                            p.smoothMax = Math.min(1.0, x[0] + x[1] / 2.0);
+                            p.smoothNoiseDeg = x[2];
+                            p.smoothMouseCounts = counts;
+                        }
+                        new KillAuraSimulation(p, seed).run(sink);
+                        return null;
+                    });
+            aim.floor = true;
+            list.add(aim);
+        }
+        // Server lag: a legit player while the server's main thread stalls or runs slow. Any flag is a false one.
+        list.add(serverLag("serverlag-stall", "Serverlag: main thread står stille hvert 10. s (GC, langsomt tick)",
+                "ms stop", new Param("stallMs", 0, 5000, true), new double[]{0}, new double[]{10},
+                x -> x[0], (c, x) -> c.serverStalls = stalls((long) x[0], 10_000, c.durationMs)));
+        list.add(serverLag("serverlag-stall-catchup", "Serverlag: stop hvert 10. s, de tabte ticks indhentes bagefter",
+                "ms stop", new Param("stallMs", 0, 5000, true), new double[]{0}, new double[]{10},
+                x -> x[0], (c, x) -> {
+                    c.serverStalls = stalls((long) x[0], 10_000, c.durationMs);
+                    c.serverCatchUp = true;
+                }));
+        list.add(serverLag("serverlag-tps", "Serverlag: lav TPS hele tiden", "TPS under 20",
+                new Param("tps", 5.0, 20.0, false), new double[]{20.0}, new double[]{0.1}, x -> 20.0 - x[0],
+                (c, x) -> c.serverTickMs = 1000.0 / x[0]));
+        list.add(serverLag("serverlag-spikes", "Serverlag: korte stop hvert sekund (lag-spikes)", "ms stop",
+                new Param("stallMs", 0, 900, true), new double[]{0}, new double[]{5}, x -> x[0],
+                (c, x) -> c.serverStalls = stalls((long) x[0], 1_000, c.durationMs)));
+        // Velocity: the movement simulation's knockback, scaled.
+        list.add(movement("velocity-horizontal", "Velocity, kun vandret knockback skåret", new double[]{1, 0}));
+        list.add(movement("velocity-both", "Velocity, vandret og lodret skåret lige meget", new double[]{1, 1}));
+        list.add(movement("velocity-vertical", "Velocity, kun lodret knockback skåret", new double[]{0, 1}));
+        return list;
+    }
+
+    /** A legit player on a 20 ms line while the server lags as {@code tweak} sets. */
+    private static Attack serverLag(String id, String what, String unit, Param p, double[] vanilla, double[] resolution,
+                                    ToDoubleFunction<double[]> advantage,
+                                    BiConsumer<NetworkSimulation.Config, double[]> tweak) {
+        Attack a = new Attack(id, what, unit, new Param[]{p}, vanilla, resolution, advantage,
+                SimScenarios.NETWORK_SCOPE, SEEDS, (x, seed, sink) -> {
+            NetworkSimulation.Config c = new NetworkSimulation.Config();
+            c.seed = seed;
+            c.movingTarget = true;
+            tweak.accept(c, x);
+            new NetworkSimulation(c, sink).run();
+            return null;
+        });
+        a.falsePositive = true;
+        return a;
+    }
+
+    /** Stalls of {@code ms} every {@code everyMs}, from 5 s in. */
+    private static long[][] stalls(long ms, long everyMs, long durationMs) {
+        if (ms <= 0) {
+            return new long[0][];
+        }
+        List<long[]> list = new ArrayList<>();
+        for (long from = 5_000 + everyMs / 3; from < durationMs; from += everyMs) {
+            list.add(new long[]{from, from + ms});
+        }
+        return list.toArray(new long[0][]);
+    }
+
+    private static Attack measured(Attack a) {
+        a.measured = true;
+        return a;
+    }
+
+    private static String pct(double share) {
+        return Integer.toString((int) Math.round(share * 100));
+    }
+
+    private static Generator combat(double pingMs, double jitterMs,
+                                    BiConsumer<VanillaCombatSimulation.Config, double[]> tweak) {
+        return (x, seed, sink) -> {
+            VanillaCombatSimulation.Config c = new VanillaCombatSimulation.Config();
+            c.seed = seed;
+            c.ticks = 2400;
+            c.baseLatencyMs = pingMs;
+            c.jitterMs = jitterMs;
+            tweak.accept(c, x);
+            new VanillaCombatSimulation(c).run(sink);
+            return null;
+        };
+    }
+
+    /** A cheat in {@link NetworkSimulation} on a line of {@code pingMs} round trip (jitter as the simulator's lines). */
+    private static Attack network(String id, String cheat, String unit, int pingMs, Param[] params, double[] vanilla,
+                                  double[] resolution, ToDoubleFunction<double[]> advantage,
+                                  BiConsumer<NetworkSimulation.Config, double[]> tweak) {
+        return new Attack(id, cheat + ", " + pingMs + " ms", unit, params, vanilla, resolution, advantage,
+                SimScenarios.NETWORK_SCOPE, SEEDS, (x, seed, sink) -> {
+            NetworkSimulation.Config c = new NetworkSimulation.Config();
+            c.seed = seed;
+            c.movingTarget = true;
+            if (pingMs > 20) {
+                c.down.baseMs = c.up.baseMs = pingMs / 2.0;
+                c.down.jitterMs = c.up.jitterMs = 15;
+            }
+            tweak.accept(c, x);
+            NetworkSimulation sim = new NetworkSimulation(c, sink);
+            sim.run();
+            NetworkSimulation.Holds h = sim.holds();
+            return c.cheat == NetworkSimulation.Cheat.NONE || h.packets == 0 ? null
+                    : new double[]{h.maxMs, h.meanHeldMs(), (double) h.held / h.packets};
+        });
+    }
+
+    /** {@code cut}: how much of the cut applies to the horizontal and the vertical knockback. */
+    private static Attack movement(String id, String cheat, double[] cut) {
+        Attack a = new Attack(id, cheat, "% knockback fjernet", new Param[]{new Param("kept", 0.0, 1.0, false)},
+                new double[]{1.0}, new double[]{0.005}, x -> (1.0 - x[0]) * 100.0, MOVEMENT_SCOPE,
+                SEEDS, (x, seed, sink) -> {
+            // Search from vanilla downwards: the scan walks from 1.0 to 0.0.
+            MovementSimulation sim = new MovementSimulation(seed, 6_000, MovementSimulation.Cheat.NONE, sink);
+            sim.velocityHorizontal = 1.0 - (1.0 - x[0]) * cut[0];
+            sim.velocityVertical = 1.0 - (1.0 - x[0]) * cut[1];
+            sim.run();
+            return null;
+        });
+        // VelocityC raises the vanilla walk now and then (docs/REDTEAM.md): a setting passes with no flag over that.
+        a.floor = true;
+        a.floorSlack = 0;
+        return a;
+    }
+}

@@ -1,0 +1,38 @@
+# Red team hole map: the largest advantage no check flagged per attack (RedTeamTest).
+# Written with ./gradlew :replay:redTeam -Dredteam.update=true
+# attack	advantage	unit	setting	confirmed	caught above by
+reach-100-40ms	0.000000	blokke over 3,0	reach 3	5/5	0.006: HitboxB 1 HitboxC 23
+reach-50-40ms	0.000000	blokke over 3,0	reach 3	5/5	0.006: HitboxB 1
+reach-20-40ms	0.000000	blokke over 3,0	reach 3	5/5	0.006: HitboxB 1
+hitbox-40ms	0.000000	blokke pr. side	expand 0	5/5	0.005: HitboxB 1 HitboxC 23
+reach-100-150ms	0.005859	blokke over 3,0	reach 3.006	2/5	0.012: HitboxB 2
+reach-50-150ms	0.005859	blokke over 3,0	reach 3.006	5/5	0.012: HitboxB 1
+reach-20-150ms	0.005859	blokke over 3,0	reach 3.006	3/5	0.012: HitboxB 1
+hitbox-150ms	0.000000	blokke pr. side	expand 0	5/5	0.005: HitboxC 1
+timer	0.078125	% hurtigere	speed 1.001	5/5	0.156: TimerA 2
+timer-pulse	0.000000	ms forspring pr. puls	fast 1, fastTicks 20, slow 1, slowTicks 20	5/5	3.485: TimerB 753
+tickbase-past	50.003333	ms forskudt	ticks 1, cooldownMs 300	5/5	100: TickBaseB 6
+tickbase-future	0.003333	ms forskudt	ticks 0, cooldownMs 300	5/5	50: TimerA 9
+backtrack-20ms	8.000000	ms	holdMs 8	5/5	12: BacktrackG 1
+smart-backtrack-20ms	31.000000	ms i snit pr. slag	maxMs 31, minShare 1, chance 1	5/5	36: BacktrackA 158
+selective-backtrack-20ms	48.000000	ms	holdMs 48	5/5	52: HitboxB 2
+fakelag-20ms	350.000000	ms længste faktiske hold	maxMs 890, minShare 0.698, recoilMs 332	4/5	383: FakeLagA 16
+backtrack-80ms	28.000000	ms	holdMs 28	5/5	32: BacktrackA 3
+smart-backtrack-80ms	51.187500	ms i snit pr. slag	maxMs 63, minShare 0.625, chance 1	4/5	52: BacktrackA 41
+selective-backtrack-80ms	48.000000	ms	holdMs 48	5/5	52: HitboxB 1
+fakelag-80ms	516.000000	ms længste faktiske hold	maxMs 574, minShare 0.55, recoilMs 90	5/5	543: BlinkD 1
+blink	461.000000	ms	holdMs 461, everyMs 5108	5/5	462: BlinkD 1
+pingspoof	60.000000	ms	holdMs 60	5/5	63: AutoClickerH 1
+pingspoof-keepalive	44.000000	ms	holdMs 44	5/5	48: PingSpoofA 1
+clicker-lognormal	15.039448	CPS i snit	cps 15.039, spread 2.278, sigma 0.851	3/5	15.1: AutoClickerA 1 AutoClickerH 1
+clicker-fixed	12.294576	CPS	cps 12.295, jitterMs 10.77	5/5	12.4: AutoClickerE 10
+clicker-bounded	12.208973	CPS i snit	minDelayMs 64.183, rangeMs 35.449	4/5	12.2: AutoClickerH 2
+aim-smoothing	0.015625	andel af vinklen pr. tick	share 0.016, spread 0, noiseDeg 0.094	5/5	0.023: AimK 32 HitboxA 45 HitboxC 366
+aim-smoothing-mouse	0.825658	andel af vinklen pr. tick	share 0.826, spread 0.8, noiseDeg 1.704	5/5	0.827: KillAuraI 6
+serverlag-stall	1241.000000	ms stop	stallMs 1241	5/5	1250: AutoClickerH 1
+serverlag-stall-catchup	304.000000	ms stop	stallMs 304	5/5	313: AutoClickerH 1
+serverlag-tps	15.000000	TPS under 20	tps 5	5/5	-
+serverlag-spikes	900.000000	ms stop	stallMs 900	5/5	-
+velocity-horizontal	0.390625	% knockback fjernet	kept 0.996	5/5	0.781: VelocityB 31 VelocityF 33
+velocity-both	0.390625	% knockback fjernet	kept 0.996	5/5	0.781: VelocityA 65 VelocityB 30 VelocityF 34
+velocity-vertical	0.390625	% knockback fjernet	kept 0.996	5/5	0.781: VelocityA 71

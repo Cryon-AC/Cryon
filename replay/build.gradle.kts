@@ -36,3 +36,19 @@ tasks.register<JavaExec>("thresholds") {
         System.getProperty(k)?.let { systemProperty(k, it) }
     }
 }
+
+// Automatic red team (docs/REDTEAM.md): searches each cheat's settings for the strongest one no check flags.
+// ./gradlew :replay:redTeam [-Dredteam.match=<regex on the attack id>] [-Dredteam.update=true] [-Dredteam.budget=150]
+tasks.register<Test>("redTeam") {
+    description = "Writes build/redteam/hulkort.md: the largest undetected advantage per cheat."
+    val test = project.the<SourceSetContainer>()["test"]
+    testClassesDirs = test.output.classesDirs
+    classpath = test.runtimeClasspath
+    filter { includeTestsMatching("*RedTeamTest") }
+    systemProperty("redteam", "true")
+    listOf("redteam.match", "redteam.update", "redteam.budget").forEach { k ->
+        System.getProperty(k)?.let { systemProperty(k, it) }
+    }
+    testLogging { showStandardStreams = true }
+    outputs.upToDateWhen { false }
+}

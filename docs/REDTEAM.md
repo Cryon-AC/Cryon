@@ -1,0 +1,117 @@
+# Automatic red team (hole map)
+
+`RedTeamTest` (`replay/src/test/java/.../replay/RedTeam.java`) searches each cheat's settings against the simulator for
+the strongest setting no check flags. The result per cheat is a hole: the largest advantage that passes every check
+its generator models, the setting that reaches it, and what catches the next step up. Instead of waiting for someone
+to find a bypass, the red team finds it first and says how much advantage is left.
+
+```
+./gradlew :replay:redTeam                                  # all 35 attacks, about 2.5 min
+./gradlew :replay:redTeam -Dredteam.match='fakelag.*'      # some of them
+./gradlew :replay:redTeam -Dredteam.update=true            # rewrite the baseline after an intended change
+```
+
+Output: `replay/build/redteam/hulkort.md` (table, Danish) and `holes.tsv`. CI runs it as its own step after the build
+and appends the table to the job summary.
+
+## How it searches
+
+- **Generators** (core `testFixtures`, same as `SimulatorTest`): `VanillaCombatSimulation` (reach, hitbox),
+  `NetworkSimulation` (timer, TickBase, backtrack, FakeLag, Blink, PingSpoof, clickers), `KillAuraSimulation` (aim
+  smoothing, moved from the core tests to `testFixtures`), `MovementSimulation` (velocity). New knobs, all defaulting
+  to the old behaviour (the simulator baseline is unchanged): `VanillaCombatSimulation.hitboxExpand` and
+  `farHitChance`, `NetworkSimulation.clickSigma` and `holds()` (what a lag cheat actually held),
+  `KillAuraSimulation.Aura.SMOOTH` (`smoothMin`/`smoothMax`/`smoothNoiseDeg`/`smoothMouseCounts`), `NetworkSimulation.serverTickMs` / `serverStalls` / `serverCatchUp` (server lag), `MovementSimulation.velocityHorizontal`
+  / `velocityVertical`.
+- **Pass**: the setting's trace raises no violation in the attack's scope (the families its generator models, as in
+  `SimScenarios`) on all 5 search seeds. The vanilla setting must pass first, otherwise the attack reports a false
+  positive. 5 other seeds confirm the hole ("nye seeds rene"); a hole that holds on fewer of them is seed luck at the
+  edge.
+- **One parameter**: 8 steps from vanilla towards the strong end, then bisection between the last pass and the first
+  catch down to the resolution.
+- **Several parameters**: random samples over the box (budget/4), then a pattern search from the 3 strongest passing
+  ones: single steps that raise the advantage, then such a step plus one lateral step (a clicker's spread, a FakeLag's
+  recoil can make room for more), steps halved when nothing passes. Budget 150 evaluations per attack
+  (`-Dredteam.budget`). Deterministic: same code, same holes.
+- **Measured advantage** (FakeLag): the hits flush a FakeLag's buffer, so the setting overstates the hold. The
+  advantage is the longest hold every seed actually reached (`NetworkSimulation.holds()`).
+- **Floor** (aim, velocity): `KillAuraSimulation`'s hand is a model, and its vanilla profile already raises AimD/F/H/I
+  a few times; a setting passes when no check raises more than 2 above the vanilla profile on the same seeds
+  (summed). The vanilla `MovementSimulation` walk raises VelocityC once in 5 seeds (on main after #328),
+  so velocity uses the same floor with 0 slack.
+
+## Baseline
+
+`replay/src/test/resources/redteam/holes.tsv`. The run fails when a hole grows more than 5 % over it (a check got
+weaker) or a vanilla setting is flagged. A hole that shrinks passes and shows in the table. After a check change that
+moves a hole on purpose, rewrite it with `-Dredteam.update=true` and commit it with the change.
+
+## Hole map, 2026-12-19 (main after #328)
+
+Ordered by how much is left. "Next step" is the smallest stronger setting the search saw caught.
+
+| Cheat | Max advantage without a flag | Setting | Next step caught by |
+|---|---|---|---|
+| Aim smoothing through whole mouse counts | **83 % of the angle per tick** | share 0.43-1.0 per tick, 1.7° noise | KillAuraI |
+| FakeLag (random holds, pause after hits), 80 ms line | **516 ms hold** (21 % of flying packets held) | hold 316-574 ms, recoil 90 ms | BlinkD |
+| Blink (own packets, keep-alive answers pass) | **461 ms** every 5.1 s | | BlinkD |
+| FakeLag, 20 ms line | **350 ms hold** (4 of 5 new seeds) | hold 621-890 ms, recoil 332 ms | FakeLagA |
+| Autoclicker, log-normal ("Human") | **15 CPS** (3 of 5 new seeds) | 13.9-16.2 CPS per combo, sigma 0.85 | AutoClickerA, AutoClickerH |
+| Autoclicker, fixed delay | **12.3 CPS** | 81 ms ± 10.8 ms | AutoClickerE |
+| Autoclicker, uniform delay | **12.2 CPS** | 64-100 ms | AutoClickerH |
+| PingSpoof (keep-alives + transactions) | **60 ms** | | AutoClickerH |
+| Smart Backtrack, 80 ms line | **51 ms** per hit | hold 39-63 ms, every hit | BacktrackA |
+| Selective Backtrack (target's moves away), 20/80 ms | **48 ms** | | HitboxB |
+| TickBase Past | **1 tick (50 ms)** | | TickBaseB |
+| PingSpoof PingOnly (keep-alives) | **44 ms** | | PingSpoofA |
+| Smart Backtrack, 20 ms line | **31 ms** per hit | | BacktrackA |
+| Backtrack (all incoming held in fights), 80 ms / 20 ms | **28 ms / 8 ms** | | BacktrackA / BacktrackG |
+| Reach, 150 ms line | 0.006 blocks (2-5 of 5 new seeds) | reach 3.006 | HitboxB |
+| Timer, constant | 0.08 % | speed 1.001 | TimerA |
+| Velocity (horizontal, vertical or both) | 0.4 % knockback removed | | VelocityA/B/F |
+| Aim smoothing with a "GCD fix" | **closed** (share 0.023 caught) | | AimK |
+| TickBase Future | **closed** (1 tick caught) | | TimerA |
+| Reach and Hitbox, 40 ms line | **closed** (3.006 / +0.005 caught) | | HitboxB, HitboxC |
+| Timer Pulse | **closed** (any pulse caught) | | TimerA, TimerB |
+
+What it means:
+
+- **Aim smoothing through mouse counts is the biggest hole.** An aura that turns a drawn share of the angle per tick
+  and sends it as whole mouse counts through `setAngles` (what the hand does) passes every Aim check; only a
+  near-instant lock (share 0.83+) raises KillAuraI. The same aura with the usual "GCD fix" (`d - d % gcd`) is caught
+  at once by AimK. Next: a check on the *distribution* of turn shares near a target (a hand's share depends on the
+  angle left and the reaction time; a drawn share does not), and the KillAura simulation's hand made human enough
+  that the floor can go.
+- **FakeLag** holds of 0.35-0.5 s pass when the hold is long and the own hits flush it: FakeLagA needs the regular
+  hold-and-flush shape, BlinkD a stall of 500 ms+. At 80 ms the lag checks abstain (known, `SIMULATOR.md`).
+  **Blink** passes just under BlinkD's 500 ms.
+- **Clickers**: anything that draws its delays at random passes below about 15 CPS (log-normal) or 12 CPS
+  (fixed/uniform). As `SIMULATOR.md` says, telling a random clicker from a hand needs per-player statistics.
+- **PingSpoof** under 60 ms, **Backtrack** at 8-51 ms: about one tick of advantage.
+- **Reach, Hitbox, Timer, Timer Pulse, TickBase Future, Velocity, GCD-fixed aim** are closed to rounding.
+
+## False flags under server lag
+
+`serverlag-*` turn the search around: a legit player (the `NetworkSimulation` client on a 20 ms line) while the
+server lags, and the "advantage" is how bad the lag may get before any check raises a flag. A stall stops every
+server write (transactions, the target's moves, knockback, vanilla and plugin keep-alives); the client's packets
+still arrive and are judged on the Netty thread, as on a real server. The run fails when the tolerance shrinks.
+
+| Server lag | Tolerated without a false flag | First false flag |
+|---|---|---|
+| Main thread stalls every 10 s (GC, a slow tick) | **1.24 s** | AutoClickerH |
+| Same, missed ticks caught up afterwards (Paper) | **0.30 s** | AutoClickerH |
+| Short stalls every second (lag spikes) | **≥ 0.9 s** (whole range) | - |
+| Low TPS the whole time | **≥ 15 TPS below 20** (5 TPS, whole range) | - |
+
+No lag check (Backtrack, FakeLag, Blink, PingSpoof, Timer, TickBase, LagScore) raises anything on a legit player
+under server lag, even at 5 s stalls every 10 s. The one false flag is AutoClickerH after a stall: the clicks that
+piled up during it arrive as one even burst. KnockbackDelayB, the case #328 fixed on a busy server, is outside this
+generator's scope (its player ignores knockback); the live test is the place to run lag against it.
+
+## Limits
+
+- Holes are as good as the generators. Each attack counts only its generator's families (the rest of its packets
+  are not human); a hole outside the scope (say, a Reach cheat that also trips a movement check) is not seen.
+- One line per attack (20 or 80 ms, 40 or 150 ms for reach). A cheater on a worse line may get more.
+- The search finds a local optimum within its budget; a hole is a lower bound on what is left.
