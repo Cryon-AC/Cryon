@@ -235,7 +235,9 @@ final class InfoCommand {
                             + " AutoClickerF %d of %d fast windows near-tight (+%d of %d earlier), %d failed / %d flags"
                             + " (buffer %.2f); AutoClickerG most steady in a row %d, %d failed / %d flags;"
                             + " AutoClickerH most equal-bound blocks in a row %d, %d failed / %d flags;"
-                            + " AutoClickerI longest run of clicks in every tick %d, %d failed / %d flags",
+                            + " AutoClickerI longest run of clicks in every tick %d, %d failed / %d flags;"
+                            + " AutoClickerJ most shelf-and-cliff judgements in a row %d (shelf %d ticks), %d failed"
+                            + " / %d flags",
                     clicker.clicks(), clicker.maxSecondClicks(), clicker.maxWindowCps(),
                     clicker.failures(CheckType.AUTOCLICKER_A), clicker.violations(CheckType.AUTOCLICKER_A),
                     clicker.buffer(CheckType.AUTOCLICKER_A), clicker.minRhythmRatio(),
@@ -253,7 +255,8 @@ final class InfoCommand {
                     clicker.violations(CheckType.AUTOCLICKER_G), clicker.maxBoundRun(),
                     clicker.failures(CheckType.AUTOCLICKER_H), clicker.violations(CheckType.AUTOCLICKER_H),
                     clicker.maxHeldRun() + 1, clicker.failures(CheckType.AUTOCLICKER_I),
-                    clicker.violations(CheckType.AUTOCLICKER_I)));
+                    clicker.violations(CheckType.AUTOCLICKER_I), clicker.maxShelfRun(), clicker.lastShelfTick(),
+                    clicker.failures(CheckType.AUTOCLICKER_J), clicker.violations(CheckType.AUTOCLICKER_J)));
         }
         InventoryChecks inventory = session.check(InventoryChecks.class);
         if (inventory != null) {

@@ -125,7 +125,12 @@ public final class NetworkSimulation {
         /** A fixed delay of {@code 1000 / cpsMin} ms with uniform jitter of {@code clickJitterMs} either way. */
         FIXED,
         /** Uniform random delays between {@code 1000 / cpsMax} and {@code 1000 / cpsMin} ms (bounded randomisation). */
-        BOUNDED
+        BOUNDED,
+        /**
+         * BOUNDED plus, with {@code dropChance}, a drop of {@code dropMinMs}-{@code dropMaxMs} ms added to the delay
+         * (Vape Extra/Extra+ "drops").
+         */
+        DROP
     }
 
     public static final class Config {
@@ -186,6 +191,10 @@ public final class NetworkSimulation {
         public double cpsMax = 14;
         /** FIXED clicker: jitter either way around the delay, ms. */
         public double clickJitterMs = 10;
+        /** DROP clicker: chance of a drop per click, and its bounds (ms). */
+        public double dropChance = 0.15D;
+        public double dropMinMs = 70;
+        public double dropMaxMs = 110;
         /** movingTarget: the client attacks while the shown box is nearer than this (vanilla needs below 3.0). */
         public double attackReach = 2.9D;
     }
@@ -726,8 +735,11 @@ public final class NetworkSimulation {
             }
             if (cfg.clicker == Clicker.FIXED) {
                 nextPress += 1000.0D / cfg.cpsMin + (cheatRandom.nextDouble() * 2 - 1) * cfg.clickJitterMs;
-            } else if (cfg.clicker == Clicker.BOUNDED) {
+            } else if (cfg.clicker == Clicker.BOUNDED || cfg.clicker == Clicker.DROP) {
                 nextPress += 1000.0D / cfg.cpsMax + cheatRandom.nextDouble() * (1000.0D / cfg.cpsMin - 1000.0D / cfg.cpsMax);
+                if (cfg.clicker == Clicker.DROP && cheatRandom.nextDouble() < cfg.dropChance) {
+                    nextPress += cfg.dropMinMs + cheatRandom.nextDouble() * (cfg.dropMaxMs - cfg.dropMinMs);
+                }
             } else {
                 double sigma = 0.45D;
                 double mu = Math.log(1000.0D / comboCps) - sigma * sigma / 2;

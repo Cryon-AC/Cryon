@@ -301,6 +301,17 @@ final class SimScenarios {
                     c.cpsMin = 1000.0D / 150;
                     c.cpsMax = 1000.0D / 60;
                 }));
+        s.add(network("sim-autoclicker-drop-15-20cps", "cheat", "AutoClickerJ",
+                "Clicker drawing 50-67 ms plus a 75-130 ms drop on 12 % of the clicks (Vape Extra+ 15-20 CPS), fights of 60 and 35 s",
+                56, c -> {
+                    c.clicker = NetworkSimulation.Clicker.DROP;
+                    c.fights = new long[][]{{10_000, 70_000}, {80_000, 115_000}};
+                    c.cpsMin = 15;
+                    c.cpsMax = 20;
+                    c.dropChance = 0.12D;
+                    c.dropMinMs = 75;
+                    c.dropMaxMs = 130;
+                }));
         s.add(network("sim-legit-wide-strafe", "legit", "-", "target strafes 3 blocks each way (out of reach at the ends), 20 ms",
                 60, c -> c.strafeHalfWidth = 3.0D));
         s.add(network("sim-legit-wide-strafe-edge", "legit", "-", "as above, attacks up to the 3.0 edge", 65, c -> {

@@ -371,7 +371,7 @@ public final class CheckService implements ViolationSink {
             CheckType.TOWER_A, CheckType.HORSEJUMP_A, CheckType.AUTORESPAWN_A, CheckType.TICKBASE_A,
             CheckType.TICKBASE_B, CheckType.CLIENT_A, CheckType.CLIENT_B, CheckType.CLIENT_C, CheckType.CLIENT_D,
             CheckType.CLIENT_E, CheckType.CLIENT_F, CheckType.CLIENT_G, CheckType.CLIENT_H, CheckType.CLIENT_I,
-            CheckType.AUTOTOOL_A, CheckType.FASTLADDER_A);
+            CheckType.AUTOTOOL_A, CheckType.FASTLADDER_A, CheckType.AUTOCLICKER_J);
 
     /** Mitigation unless the check is log only or in {@link #NO_MITIGATE}. */
     static boolean defaultMitigate(CheckType type) {

@@ -1,4 +1,4 @@
-# AutoClicker: AutoClickerA, AutoClickerB, AutoClickerC, AutoClickerD, AutoClickerE, AutoClickerF, AutoClickerG, AutoClickerH, AutoClickerI
+# AutoClicker: AutoClickerA, AutoClickerB, AutoClickerC, AutoClickerD, AutoClickerE, AutoClickerF, AutoClickerG, AutoClickerH, AutoClickerI, AutoClickerJ
 
 Code: `core/.../check/autoclicker/AutoClickerChecks`; clicks are counted in `PlayerContext.clicksThisTick()`.
 
@@ -307,3 +307,46 @@ margin with 0 legit failures.
 **Known false-positive risk:** a hand that twice within 20 s clicks once in each of 11 ticks in a row without a double
 click (jitter clicking at a steady 20/s). No legit trace does; label the pending alfa traces before trusting the
 check. Log and alert only (ban-vl 0).
+
+## AutoClickerJ (a fast delay with a bounded drop; 2026-12-19)
+
+Vape Extra/Extra+ draw a fast delay and add a "drop" to some clicks. At tick resolution that is one or two common
+gaps (1-2 ticks at 12-20 CPS) plus a shelf at 3-4 ticks that stops dead: Vape Extra+ 004 has 26 gaps of 3 ticks, 20
+of 4 and none of 5-20 in 415. A hand's slow gaps are hesitations that thin out tick by tick (delta002: 71, 38, 12, 17,
+8, 18 gaps of 3-8 ticks). Every 10 intervals the last 200 (within series, as for B and D; cleared after a 30 s pause)
+are judged at 10+ CPS: a gap `g` of 3-6 ticks, at least 2 above the most common gap, with at least 8 intervals and at
+least half the count of `g - 1` (the shelf), and not one interval of `g + 1` to `g + 3` ticks (the cliff). `margin` (4)
+such judgements in a row fail, and every further one: weight 1, threshold 2.5, a passed judgement removes 0.5. O(1) per
+interval (a histogram of the window), O(21) per judgement, no allocation. Log and alert only (ban-vl 0, no
+mitigation).
+
+The shelf rule is what keeps a hand out: a smooth distribution (Gaussian or log-normal) has its last populated gaps
+far below the count one tick shorter, so a cliff after a full shelf two ticks above the mode is a second, bounded
+component.
+
+| Traces (Java replay, 2026-12-19) | Most judgements in a row | AutoClickerJ |
+|---|---|---|
+| Every legit corpus and archive trace, incl. the ones recorded with a light autoclicker (`legit-player-*`, `legit-pvp-*`) | 0 | 0 |
+| Human references (delta002, Charli `LEGITCPS`, Bravo1 `autoclicker-human-019`, hotel `backtrack-vape-latency100`) | 0 | 0 |
+| Vape Extra+ 003 (18-20 CPS) / 004 (15-20) / 006 (12-16) | 7 / 21 / 14 | 4 / 18 / 11 flags; confirmed after 360 / 250 / 280 intervals (23-31 s) |
+| alfa's `backtrack-drip-delay100` / `-delay250` (his light clicker, shelf at 4) | 5 / 10 | 2 / 7 flags |
+| Synthetic `sim-autoclicker-drop-15-20cps` (50-67 ms, 12 % drops of 75-130 ms) | - | 29 flags |
+| Vape Extra+ 007 (8-12 CPS), Slinky butterfly/jitter, Drip, Vape Normal, LiquidBounce log-normal (simulated) | 0 | 0 (no shelf above the mode, or below 10 CPS) |
+
+Simulated hands (50-100 ms mean, Gaussian or log-normal, 0-10 % hesitations, 2 x 5,000 clicks per cell): no failure up
+to a coefficient of variation of 0.4. **Known false-positive risk:** a hand whose click gaps vary by 40 %+ of the mean
+(sloppy, irregular clicking) and yet never hesitates 1-3 ticks longer than its longest gap for 240+ clicks; log-normal
+models at CV 0.41-0.5 without hesitations fail a few windows. No real trace comes near. Raise `margin` if one shows up.
+
+### Labels behind the AutoClicker tuning
+
+Seven legit corpus traces were recorded with an autoclicker on (their notes say `light autoclicker`/`autoclicker`:
+`legit-pvp-a-01`, `legit-pvp-b-01`, `legit-player-02`, `legit-player-lag-340ms`, `legit-player-lag75-190ms`,
+`legit-player-lag75-drop3`, `legit-player-lag150-330ms`), and their gap histograms stop dead at 3 ticks like a clicker
+(`legit-player-02`: 34 gaps of 3 ticks, 0 of 4-5). They are legit for every other family, but D's margin (0.83,
+`legit-pvp-a-01` 80 of 100) and H's (5 blocks, `legit-player-02` 4) were set so that they pass; E's run of 5 and I's
+9 come from `legit-highping-200ms-25min` (recorded as a Drip timer test) and `legit-sneak-ceiling-02` (16.7 CPS in a
+parkour trace), whose clicking is not known either. The only sure hand references are delta002, Charli `LEGITCPS`,
+The owner's `autoclicker-human-019` and hotel, all below 11 CPS. Tightening D, E, H and I needs these traces marked
+"autoclicker on" for the AutoClicker family and hand traces at 11-16 CPS to replace them.
+

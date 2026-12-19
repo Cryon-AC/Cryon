@@ -482,6 +482,59 @@ class AutoClickerChecksTest {
         assertEquals(0, checks.failures(CheckType.AUTOCLICKER_H));
     }
 
+    /** A fast random delay with a bounded drop added to some clicks (Vape Extra/Extra+). */
+    private void dropClicker(Random r, int minMs, int maxMs, double dropChance, int dropMinMs, int dropMaxMs,
+                             int clicks) {
+        double t = 0;
+        int lastTick = 0;
+        for (int k = 0; k < clicks; k++) {
+            t += minMs + r.nextDouble() * (maxMs - minMs);
+            if (r.nextDouble() < dropChance) {
+                t += dropMinMs + r.nextDouble() * (dropMaxMs - dropMinMs);
+            }
+            int tick = (int) (t / 50.0D);
+            click(new int[]{0}, tick - lastTick);
+            ctx.clientSwing(nanos);
+            lastTick = tick;
+        }
+        tick();
+    }
+
+    @Test
+    void boundedDropFailsJ() {
+        // 55-85 ms, and on 15 % of the clicks 70-110 ms more: 1-2 tick gaps plus a shelf at 3-4 ticks, never 5+.
+        dropClicker(new Random(31), 55, 85, 0.15D, 70, 110, 800);
+        assertTrue(checks.maxShelfRun() >= 4, "run " + checks.maxShelfRun());
+        assertTrue(checks.violations(CheckType.AUTOCLICKER_J) > 0);
+    }
+
+    @Test
+    void handWithHesitationsPassesJ() {
+        // 12.5 clicks per second; slow gaps are hesitations of 50-400 ms that thin out tick by tick.
+        Random r = new Random(32);
+        double t = 0;
+        int lastTick = 0;
+        for (int k = 0; k < 4_000; k++) {
+            t += Math.max(15.0D, 70 + 15 * r.nextGaussian());
+            if (r.nextInt(12) == 0) {
+                t += 50 + -120 * Math.log(1 - r.nextDouble());
+            }
+            int tick = (int) (t / 50.0D);
+            click(new int[]{0}, tick - lastTick);
+            ctx.clientSwing(nanos);
+            lastTick = tick;
+        }
+        tick();
+        assertEquals(0, checks.failures(CheckType.AUTOCLICKER_J), "run " + checks.maxShelfRun());
+    }
+
+    @Test
+    void slowBoundedDropIsNotJudgedByJ() {
+        // Below 10 clicks per second J leaves it to G and H.
+        dropClicker(new Random(33), 100, 130, 0.15D, 70, 110, 800);
+        assertEquals(0, checks.maxShelfRun());
+    }
+
     @Test
     void evenClickingWithoutSpreadIsNotJudgedByH() {
         // Only 1- and 2-tick gaps: spread 1, D and E's ground.

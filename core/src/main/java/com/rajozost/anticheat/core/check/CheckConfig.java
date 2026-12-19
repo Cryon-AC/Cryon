@@ -108,6 +108,12 @@ public final class CheckConfig {
      */
     public static final CheckSettings AUTOCLICKER_I_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 9.0D);
 
+    /**
+     * AutoClickerJ judges every 10 click intervals (decay per judgement). Margin is the number of shelf-and-cliff
+     * judgements in a row from which each one fails (legit corpus and archive: 0; Vape Extra+ 7-21).
+     */
+    public static final CheckSettings AUTOCLICKER_J_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 4.0D);
+
     /** AutoToolA: every dig past the streak fails (weight 1), the third confirmed; margin = digs added to the streak. */
     public static final CheckSettings AUTOTOOL_A_SETTINGS = new CheckSettings(true, true, 2.5D, 1.0D, 0.0D);
 
@@ -477,6 +483,8 @@ public final class CheckConfig {
                 return AUTOCLICKER_H_SETTINGS;
             case AUTOCLICKER_I:
                 return AUTOCLICKER_I_SETTINGS;
+            case AUTOCLICKER_J:
+                return AUTOCLICKER_J_SETTINGS;
             case AUTOTOOL_A:
                 return AUTOTOOL_A_SETTINGS;
             case FASTLADDER_A:

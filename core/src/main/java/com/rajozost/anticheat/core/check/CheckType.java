@@ -149,6 +149,11 @@ public enum CheckType {
      * such run within 20 s: a clicker held down for moments at a time.
      */
     AUTOCLICKER_I("AutoClicker", "I", "clicked in every tick again and again: a clicker held down"),
+    /**
+     * At 10+ clicks per second, a slow click gap two or more ticks above the usual one is as common as the gap a tick
+     * shorter, and not one gap is 1-3 ticks longer: a random delay with a bounded drop (Vape Extra/Extra+).
+     */
+    AUTOCLICKER_J("AutoClicker", "J", "slow click gaps that stop dead at a fixed longest gap"),
     INVENTORY_WALK_A("InventoryWalk", "A", "moved as if walking while an inventory was open"),
     /** The camera turned while a window was on screen for the whole tick (no mouse look with a screen open). */
     INVENTORY_WALK_B("InventoryWalk", "B", "turned the camera while an inventory was open"),

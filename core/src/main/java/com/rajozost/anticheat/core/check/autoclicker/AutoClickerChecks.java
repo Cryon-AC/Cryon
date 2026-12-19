@@ -14,7 +14,8 @@ import java.util.function.Supplier;
 /**
  * AutoClickerA (sustained click rate above a cap), AutoClickerB (click rhythm), AutoClickerC (short bursts) and
  * AutoClickerD (fast, even clicking), AutoClickerE (fast clicking with no outlier gaps), AutoClickerF (E over all
- * sessions), AutoClickerG (steady clicking below 10.5 clicks/s) and AutoClickerH (gaps between fixed bounds).
+ * sessions), AutoClickerG (steady clicking below 10.5 clicks/s), AutoClickerH (gaps between fixed bounds),
+ * AutoClickerI (a clicker held for moments) and AutoClickerJ (slow gaps that stop dead at a fixed longest gap).
  * Counts {@link PlayerContext#clicksThisTick()} per client tick, so lag, packet bursts and frozen clients never change
  * the rate: a client tick is 50 ms of the client's own time. See {@code docs/checks/autoclicker.md}.
  *
@@ -64,6 +65,13 @@ import java.util.function.Supplier;
  * clicks in consecutive ticks (exactly 20 clicks per second) counts, and a second counted run within
  * {@link #RUN_WINDOW_TICKS} fails. A hand reaches such a run at most once in a while; a clicker repeats it with every
  * press. A run that keeps going counts again every {@link #RUN_REPEAT_TICKS} ticks.
+ *
+ * <p>AutoClickerJ catches clickers that add a bounded "drop" to a fast random delay (Vape Extra/Extra+): of the last
+ * {@link #SHELF_INTERVALS} intervals at {@link #SHELF_MIN_CPS}+ clicks per second, a gap of {@code g} ticks at least two
+ * ticks above the most common gap holds {@link #SHELF_MIN}+ intervals and at least {@link #SHELF_RATIO} of the
+ * {@code g - 1} count (a shelf), and not one interval is {@code g + 1} to {@code g + }{@link #CLIFF_TICKS} ticks (a
+ * cliff). A hand's slow gaps are hesitations that thin out tick by tick; a drop drawn between fixed bounds stops dead at
+ * its longest delay. {@code margin} such judgements in a row fail.
  */
 public final class AutoClickerChecks implements PlayerContext.TickListener {
 
@@ -117,6 +125,18 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
     static final double RUN_FAIL_WEIGHT = 2.5D;
     /** AutoClickerI: counted runs remembered (ticks they were counted at). */
     private static final int RUN_EVENTS = 4;
+    /** AutoClickerJ: intervals judged at once (every {@link #EVEN_STEP} new ones) and the lowest mean rate judged. */
+    static final int SHELF_INTERVALS = 200;
+    static final double SHELF_MIN_CPS = 10.0D;
+    /** AutoClickerJ: fewest intervals at the shelf gap, and its least share of the count one tick shorter. */
+    static final int SHELF_MIN = 8;
+    static final double SHELF_RATIO = 0.5D;
+    /** AutoClickerJ: the shelf lies at least this many ticks above the most common gap, between these gaps. */
+    static final int SHELF_ABOVE_MODE = 2;
+    static final int SHELF_FIRST_TICK = 3;
+    static final int SHELF_LAST_TICK = 6;
+    /** AutoClickerJ: ticks above the shelf with not one interval (the cliff). */
+    static final int CLIFF_TICKS = 3;
 
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
@@ -172,6 +192,14 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
     private int lastBoundMax = -1;
     private int boundRun;
     private int maxBoundRun;
+    /** AutoClickerJ: the last {@link #SHELF_INTERVALS} intervals, their histogram and sum, and the run of judgements. */
+    private final byte[] shelfWindow = new byte[SHELF_INTERVALS];
+    private final int[] shelfHistogram = new int[MAX_INTERVAL_TICKS + 1];
+    private int shelfSum;
+    private long shelfIntervals;
+    private int shelfRun;
+    private int maxShelfRun;
+    private int lastShelfTick;
     private long tightIntervals;
     private int tightRun;
     private int maxTightRun;
@@ -189,7 +217,7 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
 
     private final SubCheck[] checks = SubCheck.of(CheckType.AUTOCLICKER_A, CheckType.AUTOCLICKER_B,
             CheckType.AUTOCLICKER_C, CheckType.AUTOCLICKER_D, CheckType.AUTOCLICKER_E, CheckType.AUTOCLICKER_F,
-            CheckType.AUTOCLICKER_G, CheckType.AUTOCLICKER_H, CheckType.AUTOCLICKER_I);
+            CheckType.AUTOCLICKER_G, CheckType.AUTOCLICKER_H, CheckType.AUTOCLICKER_I, CheckType.AUTOCLICKER_J);
 
     public AutoClickerChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
@@ -330,6 +358,11 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         evenIntervals = 0;
         evenSincePause = 0;
         clearTight();
+        shelfIntervals = 0;
+        Arrays.fill(shelfWindow, (byte) 0);
+        Arrays.fill(shelfHistogram, 0);
+        shelfSum = 0;
+        shelfRun = 0;
     }
 
     /** Clears the AutoClickerE window and run (judged only once 100 new intervals are in it). No allocation. */
@@ -366,6 +399,7 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         tightSum += interval;
         tightSquares += interval * interval;
         bound(player, interval);
+        shelf(player, interval);
         tightIntervals++;
         evenIntervals++;
         evenSincePause = Math.min(EVEN_STEP, evenSincePause + 1);
@@ -499,6 +533,78 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         }
     }
 
+    /**
+     * AutoClickerJ: one interval within a series (0..20 ticks); every {@link #EVEN_STEP} once the window is full it is
+     * judged. O(1) per interval, O(21) per judgement, no allocation.
+     */
+    private void shelf(PlayerContext player, int interval) {
+        int slot = (int) (shelfIntervals % SHELF_INTERVALS);
+        if (shelfIntervals >= SHELF_INTERVALS) {
+            shelfHistogram[shelfWindow[slot]]--;
+            shelfSum -= shelfWindow[slot];
+        }
+        shelfWindow[slot] = (byte) interval;
+        shelfHistogram[interval]++;
+        shelfSum += interval;
+        shelfIntervals++;
+        if (shelfIntervals < SHELF_INTERVALS || shelfIntervals % EVEN_STEP != 0) {
+            return;
+        }
+        int shelf = shelfTick();
+        shelfRun = shelf > 0 ? shelfRun + 1 : 0;
+        maxShelfRun = Math.max(maxShelfRun, shelfRun);
+        if (shelf > 0) {
+            lastShelfTick = shelf;
+        }
+        CheckSettings s = config.get().get(CheckType.AUTOCLICKER_J);
+        if (!s.enabled) {
+            return;
+        }
+        if (shelf > 0 && shelfRun >= s.margin) {
+            fail(player, CheckType.AUTOCLICKER_J, s, 1.0D, shelfRun - s.margin + 1, String.format(
+                    "%d of %d click intervals %d ticks (%d at %d), none %d-%d ticks, %d judgements in a row",
+                    shelfHistogram[shelf], SHELF_INTERVALS, shelf, shelfHistogram[shelf - 1], shelf - 1, shelf + 1,
+                    shelf + CLIFF_TICKS, shelfRun));
+        } else {
+            pass(CheckType.AUTOCLICKER_J, s);
+        }
+    }
+
+    /**
+     * AutoClickerJ: the shelf gap of the window (ticks), or 0. Needs a mean rate of {@link #SHELF_MIN_CPS}+; the shelf
+     * is the shortest gap {@code g} from {@link #SHELF_ABOVE_MODE} above the most common gap with at least
+     * {@link #SHELF_MIN} intervals, at least {@link #SHELF_RATIO} of the {@code g - 1} count and none in the
+     * {@link #CLIFF_TICKS} gaps above it.
+     */
+    private int shelfTick() {
+        // Mean interval in ticks is shelfSum / SHELF_INTERVALS; c clicks per second is a mean of 20 / c ticks.
+        if (shelfSum * SHELF_MIN_CPS > 20.0D * SHELF_INTERVALS) {
+            return 0;
+        }
+        int mode = 0;
+        for (int k = 1; k <= MAX_INTERVAL_TICKS; k++) {
+            if (shelfHistogram[k] > shelfHistogram[mode]) {
+                mode = k;
+            }
+        }
+        for (int g = Math.max(SHELF_FIRST_TICK, mode + SHELF_ABOVE_MODE); g <= SHELF_LAST_TICK; g++) {
+            if (shelfHistogram[g] < SHELF_MIN || shelfHistogram[g] < SHELF_RATIO * shelfHistogram[g - 1]) {
+                continue;
+            }
+            boolean cliff = true;
+            for (int k = 1; k <= CLIFF_TICKS; k++) {
+                if (shelfHistogram[g + k] != 0) {
+                    cliff = false;
+                    break;
+                }
+            }
+            if (cliff) {
+                return g;
+            }
+        }
+        return 0;
+    }
+
     /** AutoClickerF: one fast window of this session, judged with all earlier ones every {@link #LONG_TERM_STEP}. */
     private void longTerm(PlayerContext player, boolean nearTight) {
         fastWindows++;
@@ -581,7 +687,8 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         return type == CheckType.AUTOCLICKER_A || type == CheckType.AUTOCLICKER_B || type == CheckType.AUTOCLICKER_C
                 || type == CheckType.AUTOCLICKER_D || type == CheckType.AUTOCLICKER_E
                 || type == CheckType.AUTOCLICKER_F || type == CheckType.AUTOCLICKER_G
-                || type == CheckType.AUTOCLICKER_H || type == CheckType.AUTOCLICKER_I;
+                || type == CheckType.AUTOCLICKER_H || type == CheckType.AUTOCLICKER_I
+                || type == CheckType.AUTOCLICKER_J;
     }
 
     private static void require(CheckType type) {
@@ -653,6 +760,15 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
     /** AutoClickerH: most blocks in a row with the same bounds so far. */
     public int maxBoundRun() {
         return maxBoundRun;
+    }
+
+    /** AutoClickerJ: most shelf-and-cliff judgements in a row so far, and the shelf gap (ticks) of the last one. */
+    public int maxShelfRun() {
+        return maxShelfRun;
+    }
+
+    public int lastShelfTick() {
+        return lastShelfTick;
     }
 
     /** AutoClickerI: longest run of single clicks in consecutive ticks so far (intervals). */
