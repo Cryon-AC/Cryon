@@ -1,0 +1,1302 @@
+package com.rajozost.anticheat.live;
+
+import com.rajozost.anticheat.core.movement.BlockShapes;
+import com.rajozost.anticheat.core.movement.BoxList;
+import com.rajozost.anticheat.core.movement.PlayerPhysics;
+import com.rajozost.anticheat.geometry.Aabb;
+import com.rajozost.anticheat.geometry.Intersections;
+import com.rajozost.anticheat.geometry.LookVector;
+import com.rajozost.anticheat.geometry.Vec3;
+import com.rajozost.anticheat.live.net.Buf;
+import com.rajozost.anticheat.live.net.Connection;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.locks.LockSupport;
+
+/**
+ * A scripted 1.8.9 client: protocol 47 over a real socket, the client's world from the chunk packets, other players
+ * interpolated as {@code EntityOtherPlayerMP}, and its own movement through the core's {@link PlayerPhysics} (the 1.8.9
+ * movement code). It runs the client's frame loop: queued packets at the start of a frame, then the due ticks
+ * ({@code Minecraft.runTick}: pick, clicks, the player's update and its packets, other players), then the frame's mouse
+ * turn ({@code setAngles} with whole mouse counts). Keep-alives are answered on the network thread. Everything the
+ * client does in which order is from {@code docs/reference/client-1.8.9.md}.
+ *
+ * <p>A {@link Script} drives it once per tick through the public input fields: keys, a turn, clicks. Cheat scripts
+ * change what the client does through the cheat fields ({@link #timerSpeed}, {@link #entityReach},
+ * {@link #ignoreVelocity}, {@link #noSlow}, {@link #holdOutgoing}) or send packets by hand.
+ */
+public class Bot {
+
+    /** What a bot does each tick. */
+    public interface Script {
+        /** Once, on the bot's thread, after the first position from the server. */
+        default void start(Bot bot) {
+        }
+
+        /** Every client tick, after the pick and before the clicks and the player's update. */
+        void tick(Bot bot);
+
+        /** After the movement of a tick, before its packets: cheats change the result here. */
+        default void afterMove(Bot bot) {
+        }
+    }
+
+    // ---- 1.8 play packet ids ---------------------------------------------------------------------------------------
+    static final int C_KEEP_ALIVE = 0x00;
+    static final int C_CHAT = 0x01;
+    static final int C_USE_ENTITY = 0x02;
+    static final int C_FLYING = 0x03;
+    static final int C_POSITION = 0x04;
+    static final int C_LOOK = 0x05;
+    static final int C_POSITION_LOOK = 0x06;
+    static final int C_DIGGING = 0x07;
+    static final int C_PLACE = 0x08;
+    static final int C_HELD_ITEM = 0x09;
+    static final int C_ANIMATION = 0x0A;
+    static final int C_ENTITY_ACTION = 0x0B;
+    static final int C_CLOSE_WINDOW = 0x0D;
+    static final int C_CLICK_WINDOW = 0x0E;
+    static final int C_TRANSACTION = 0x0F;
+    static final int C_SETTINGS = 0x15;
+    static final int C_STATUS = 0x16;
+    static final int C_PLUGIN_MESSAGE = 0x17;
+
+    public static final int ACTION_START_SNEAKING = 0;
+    public static final int ACTION_STOP_SNEAKING = 1;
+    public static final int ACTION_START_SPRINTING = 3;
+    public static final int ACTION_STOP_SPRINTING = 4;
+
+    private static final UUID SPRINT_MODIFIER = UUID.fromString("662A6B8D-DA3E-4C1C-8813-96EA6097278D");
+
+    public final String name;
+    public final Random random;
+    private final Script script;
+    private Connection conn;
+    /** Packets per socket read, handed over whole: a frame sees all or none of what arrived together. */
+    private final ConcurrentLinkedQueue<ArrayList<Object[]>> inbox = new ConcurrentLinkedQueue<>();
+    private ArrayList<Object[]> reading = new ArrayList<>();
+    private volatile boolean running;
+    private Thread thread;
+    /** Why the connection ended, or null while it is open. */
+    public volatile String disconnectReason;
+    public final List<String> chat = java.util.Collections.synchronizedList(new ArrayList<String>());
+
+    // ---- client state --------------------------------------------------------------------------------------------
+    public final ClientWorld world = new ClientWorld();
+    public final PlayerPhysics p = new PlayerPhysics();
+    private final Map<Integer, RemotePlayer> players = new HashMap<>();
+    public int entityId;
+    public int gameMode;
+    /** {@code doneLoadingTerrain}: the first S08 arrived. */
+    public volatile boolean spawned;
+    public float yaw;
+    public float pitch;
+    /** {@code rotationYawHead}: the yaw of the last tick's update, which the pick at the start of a tick uses (T6). */
+    private float headYaw;
+    private double lastX = Double.NaN;
+    private double lastY;
+    private double lastZ;
+    private float lastYaw;
+    private float lastPitch;
+    private int positionUpdateTicks;
+    /** {@code isSprinting()}: the client's sprint flag. */
+    public boolean sprinting;
+    private boolean serverSprintState;
+    private boolean serverSneakState;
+    /** The sprint flag at the end of the last update ({@code jumpMovementFactor}). */
+    private boolean sprintAfterMove;
+    /** Whether the movement-speed attribute holds the sprint modifier. */
+    private boolean modSprint;
+    private double speedBase = 0.10000000149011612D;
+    private final List<double[]> speedModifiers = new ArrayList<>();
+    private boolean prevForwardKey;
+    private boolean prevSneakInput;
+    private int sprintToggleTimer;
+    /** Attacks the pick sent, and every swing. */
+    public int attacksSent;
+    public int swings;
+    public int placesSent;
+    public int teleportsReceived;
+    public float health = 20.0F;
+    public int food = 20;
+    public boolean allowFlying;
+    public long ticks;
+    private int respawnIn = -1;
+
+    // inventory: window 0 slots (36-44 hotbar)
+    public final int[][] inventory = new int[45][];
+    public int heldSlot;
+    private int sentHeldSlot;
+    public int openWindow;
+    public int[][] windowSlots;
+    public int windowSize;
+    private short nextAction;
+    /** A screen is open (inventory or a container): keys are up. */
+    public boolean screenOpen;
+    public boolean usingItem;
+    private int leftClickCounter;
+    private int rightClickDelay;
+
+    // ---- the pick of this tick ---------------------------------------------------------------------------------
+    public RemotePlayer hitEntity;
+    public double hitEntityDistance;
+    /** Block hit: x, y, z, face, or {@code hitBlock[0] == Integer.MIN_VALUE} for none. */
+    public final int[] hitBlock = {Integer.MIN_VALUE, 0, 0, 0};
+    public final Vec3 hitVec = new Vec3();
+    public double hitBlockDistance;
+
+    // ---- input, set by the script each tick ---------------------------------------------------------------------
+    public int forward;
+    public int strafe;
+    public boolean jump;
+    public boolean sneakKey;
+    public boolean sprintKey;
+    /** Left clicks in this tick. */
+    public int attackClicks;
+    /** Right-click presses in this tick, and whether the use key is held. */
+    public int usePresses;
+    public boolean useKey;
+    /** Degrees to turn until the next tick, spread over the frames as whole mouse counts. */
+    public float turnYaw;
+    public float turnPitch;
+    private int pendingYawCounts;
+    private int pendingPitchCounts;
+    /** {@code gameSettings.mouseSensitivity} (0.5 = 100 %). */
+    public float sensitivity = 0.5F;
+    public int fps = 60;
+    /** The script runs only while this is on; before, the bot stands still (keys up). */
+    public volatile boolean go;
+
+    // ---- cheats -------------------------------------------------------------------------------------------------
+    /** Client ticks per 50 ms (Timer). */
+    public volatile double timerSpeed = 1.0D;
+    /** The pick's entity reach (Reach). */
+    public double entityReach = 3.0D;
+    /** Ignore own velocity packets (Velocity 0 %). */
+    public boolean ignoreVelocity;
+    /** Keep full speed and sprint while using an item (NoSlow). */
+    public boolean noSlow;
+    /** No slowdown and no sprint stop on a sprint hit (KeepSprint). */
+    public boolean keepSprint;
+    /** Hold every outgoing packet (Blink) until {@link #releaseHeld}. */
+    private boolean holdOutgoing;
+    private final List<Object[]> held = new ArrayList<>();
+
+    public Bot(String name, long seed, Script script) {
+        this.name = name;
+        this.random = new Random(seed);
+        this.script = script;
+        p.onGround = true;
+    }
+
+    // ---- lifecycle ----------------------------------------------------------------------------------------------
+
+    public void connect(String host, int port) throws IOException {
+        conn = Connection.login(host, port, name);
+        running = true;
+        conn.startReading("bot-net-" + name, new Connection.Listener() {
+            @Override
+            public void onPacket(int id, Buf in) {
+                if (id == 0x00) {
+                    // NetHandlerPlayClient.handleKeepAlive runs on the network thread (T10).
+                    send(C_KEEP_ALIVE, new Buf().writeVarInt(in.readVarInt()));
+                } else if (id == 0x40) {
+                    disconnectReason = "kicked: " + in.readString();
+                } else {
+                    reading.add(new Object[] {id, in});
+                }
+            }
+
+            @Override
+            public void onReadDrained() {
+                if (!reading.isEmpty()) {
+                    inbox.add(reading);
+                    reading = new ArrayList<>();
+                }
+            }
+
+            @Override
+            public void onClosed(String reason) {
+                if (disconnectReason == null) {
+                    disconnectReason = reason;
+                }
+                running = false;
+            }
+        });
+        thread = new Thread(this::loop, "bot-" + name);
+        thread.setDaemon(true);
+        thread.start();
+    }
+
+    public boolean connected() {
+        return running && disconnectReason == null;
+    }
+
+    public void disconnect() {
+        running = false;
+        if (conn != null) {
+            conn.close();
+        }
+        if (thread != null) {
+            try {
+                thread.join(2000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
+    // ---- sending ------------------------------------------------------------------------------------------------
+
+    /** Any thread. Held while {@link #holdOutgoing} is on. */
+    public void send(int id, Buf payload) {
+        synchronized (held) {
+            if (holdOutgoing) {
+                held.add(new Object[] {id, payload});
+                return;
+            }
+        }
+        try {
+            conn.send(id, payload);
+        } catch (IOException e) {
+            if (disconnectReason == null) {
+                disconnectReason = "send failed: " + e;
+            }
+            running = false;
+        }
+    }
+
+    /** Blink: from now on every outgoing packet is held. */
+    public void holdOutgoing() {
+        synchronized (held) {
+            holdOutgoing = true;
+        }
+    }
+
+    /** Blink: sends every held packet in one burst and stops holding. */
+    public void releaseHeld() {
+        synchronized (held) {
+            holdOutgoing = false;
+            int n = held.size();
+            int[] ids = new int[n];
+            Buf[] payloads = new Buf[n];
+            for (int i = 0; i < n; i++) {
+                ids[i] = (Integer) held.get(i)[0];
+                payloads[i] = (Buf) held.get(i)[1];
+            }
+            held.clear();
+            try {
+                conn.sendBurst(ids, payloads, n);
+            } catch (IOException e) {
+                running = false;
+            }
+        }
+    }
+
+    public void chatMessage(String message) {
+        send(C_CHAT, new Buf().writeString(message));
+    }
+
+    // ---- frame loop ---------------------------------------------------------------------------------------------
+
+    private void loop() {
+        long nextTick = Long.MIN_VALUE;
+        boolean started = false;
+        while (running) {
+            long frameStart = System.nanoTime();
+            try {
+                processInbox();
+                if (spawned && !world.loaded(floor(p.x), floor(p.z))) {
+                    // The client's chunk has not arrived (join, teleport): no ticks until it has (a frame freeze).
+                    nextTick = Long.MIN_VALUE;
+                } else if (spawned) {
+                    if (!started) {
+                        started = true;
+                        script.start(this);
+                    }
+                    long tickNanos = (long) (50_000_000L / timerSpeed);
+                    if (nextTick == Long.MIN_VALUE || frameStart - nextTick > 1_000_000_000L) {
+                        // Minecraft.Timer: no catch-up after a freeze over 1 s (M6).
+                        nextTick = frameStart;
+                    }
+                    int n = 0;
+                    while (frameStart >= nextTick && n < 10) {
+                        runTick();
+                        nextTick += tickNanos;
+                        n++;
+                    }
+                    mouseFrame();
+                }
+            } catch (RuntimeException e) {
+                disconnectReason = "bot error: " + e;
+                e.printStackTrace();
+                running = false;
+                break;
+            }
+            long frame = 1_000_000_000L / fps;
+            frame += (long) ((random.nextDouble() - 0.5D) * frame * 0.3D);
+            long wait = frameStart + frame - System.nanoTime();
+            if (wait > 0) {
+                LockSupport.parkNanos(wait);
+            }
+        }
+    }
+
+    private void processInbox() {
+        ArrayList<Object[]> read;
+        while ((read = inbox.poll()) != null) {
+            for (Object[] e : read) {
+                handle((Integer) e[0], (Buf) e[1]);
+            }
+        }
+    }
+
+    /** One frame's share of the turn, as whole mouse counts through {@code setAngles}. */
+    private void mouseFrame() {
+        if (screenOpen) {
+            // A screen takes the mouse: the camera does not turn (EntityRenderer: inGameHasFocus).
+            pendingYawCounts = 0;
+            pendingPitchCounts = 0;
+            return;
+        }
+        if (pendingYawCounts == 0 && pendingPitchCounts == 0) {
+            return;
+        }
+        int dx = half(pendingYawCounts);
+        int dy = half(pendingPitchCounts);
+        pendingYawCounts -= dx;
+        pendingPitchCounts -= dy;
+        float f = sensitivity * 0.6F + 0.2F;
+        float f1 = f * f * f * 8.0F;
+        float f2 = (float) dx * f1;
+        float f3 = (float) dy * f1;
+        // Entity.setAngles; dy counts the mouse moving up, which lowers the pitch.
+        yaw = (float) ((double) yaw + (double) f2 * 0.15D);
+        pitch = (float) ((double) pitch - (double) f3 * 0.15D);
+        pitch = Math.max(-90.0F, Math.min(90.0F, pitch));
+    }
+
+    private static int half(int v) {
+        if (v == 0) {
+            return 0;
+        }
+        int h = v / 2;
+        return h != 0 ? h : v;
+    }
+
+    /** Degrees per mouse count at this sensitivity. */
+    public double mouseStep() {
+        float f = sensitivity * 0.6F + 0.2F;
+        float f1 = f * f * f * 8.0F;
+        return (double) f1 * 0.15D;
+    }
+
+    // ---- Minecraft.runTick --------------------------------------------------------------------------------------
+
+    private void runTick() {
+        ticks++;
+        if (rightClickDelay > 0) {
+            rightClickDelay--;
+        }
+        if (respawnIn > 0 && --respawnIn == 0) {
+            send(C_STATUS, new Buf().writeVarInt(0));
+        }
+        // PlayerControllerMP.updateController: a changed hotbar slot is synced at the start of the tick.
+        syncHeldItem();
+        pick();
+        attackClicks = 0;
+        usePresses = 0;
+        if (health > 0.0F && go) {
+            script.tick(this);
+        } else if (!go) {
+            forward = 0;
+            strafe = 0;
+            jump = false;
+            sneakKey = false;
+            sprintKey = false;
+            useKey = false;
+        }
+        // The turn is spread over the frames until the next tick.
+        double step = mouseStep();
+        if (screenOpen) {
+            turnYaw = 0.0F;
+            turnPitch = 0.0F;
+        }
+        pendingYawCounts += (int) Math.round(turnYaw / step);
+        pendingPitchCounts += (int) Math.round(-turnPitch / step);
+        turnYaw = 0.0F;
+        turnPitch = 0.0F;
+        if (leftClickCounter > 0) {
+            leftClickCounter--;
+        }
+        if (!screenOpen && health > 0.0F) {
+            if (usingItem) {
+                if (!useKey) {
+                    stopUsingItem();
+                }
+                // Clicks while an item is in use are dropped.
+            } else {
+                for (int i = 0; i < attackClicks; i++) {
+                    clickMouse();
+                }
+                for (int i = 0; i < usePresses; i++) {
+                    rightClickMouse();
+                }
+            }
+            if (useKey && rightClickDelay == 0 && !usingItem) {
+                rightClickMouse();
+            }
+            // sendClickBlockToController(false): the attack key is up again, so a miss locks only this tick's clicks.
+            leftClickCounter = 0;
+        }
+        if (health > 0.0F) {
+            playerUpdate();
+        }
+        for (RemotePlayer r : players.values()) {
+            r.tick();
+        }
+    }
+
+    /** {@code EntityRenderer.getMouseOver(1.0F)}: the block, then an entity closer than it (T1, T2, T9). */
+    private void pick() {
+        hitEntity = null;
+        hitBlock[0] = Integer.MIN_VALUE;
+        if (!spawned) {
+            return;
+        }
+        double ex = p.x;
+        double ey = p.y + (double) eyeHeight();
+        double ez = p.z;
+        Vec3 look = LookVector.vanilla(headYaw, pitch, new Vec3());
+        double reach = gameMode == 1 ? 5.0D : 4.5D;
+        hitBlockDistance = rayBlocks(ex, ey, ez, look.x, look.y, look.z, reach);
+        double limit = hitBlock[0] == Integer.MIN_VALUE ? reach : hitBlockDistance;
+        Aabb box = new Aabb();
+        RemotePlayer best = null;
+        double bestD = limit;
+        for (RemotePlayer r : players.values()) {
+            box.setPlayer(r.x, r.y, r.z).expand(Aabb.COLLISION_BORDER);
+            double d = Intersections.rayEntryDistance(ex, ey, ez, look.x, look.y, look.z, box);
+            if (d == 0.0D || d < bestD || (best == null && d == 0.0D)) {
+                if (d <= reach) {
+                    best = r;
+                    bestD = d;
+                }
+            }
+        }
+        if (best != null) {
+            double cut = gameMode == 1 ? 6.0D : entityReach;
+            if (bestD > cut) {
+                // A pointed entity beyond 3.0 leaves a miss, not the block behind it.
+                hitBlock[0] = Integer.MIN_VALUE;
+                return;
+            }
+            hitEntity = best;
+            hitEntityDistance = bestD;
+            hitBlock[0] = Integer.MIN_VALUE;
+        }
+    }
+
+    private final BoxList rayBoxes = new BoxList();
+    private final Aabb rayBox = new Aabb();
+
+    /** {@code World.rayTraceBlocks} through collision boxes; fills {@link #hitBlock}, returns the distance. */
+    private double rayBlocks(double ox, double oy, double oz, double dx, double dy, double dz, double reach) {
+        int steps = (int) Math.ceil(reach * 8.0D) + 1;
+        int lx = Integer.MIN_VALUE;
+        int ly = 0;
+        int lz = 0;
+        for (int i = 0; i <= steps; i++) {
+            double t = reach * i / steps;
+            int bx = floor(ox + dx * t);
+            int by = floor(oy + dy * t);
+            int bz = floor(oz + dz * t);
+            for (int ax = Math.min(bx, lx == Integer.MIN_VALUE ? bx : lx); ax <= Math.max(bx, lx == Integer.MIN_VALUE ? bx : lx); ax++) {
+                for (int ay = Math.min(by, lx == Integer.MIN_VALUE ? by : ly); ay <= Math.max(by, lx == Integer.MIN_VALUE ? by : ly); ay++) {
+                    for (int az = Math.min(bz, lx == Integer.MIN_VALUE ? bz : lz); az <= Math.max(bz, lx == Integer.MIN_VALUE ? bz : lz); az++) {
+                        testBlock(ax, ay, az, ox, oy, oz, dx, dy, dz, reach);
+                    }
+                }
+            }
+            if (hitBlock[0] != Integer.MIN_VALUE) {
+                return hitBlockDistance;
+            }
+            lx = bx;
+            ly = by;
+            lz = bz;
+        }
+        return reach;
+    }
+
+    private void testBlock(int x, int y, int z, double ox, double oy, double oz, double dx, double dy, double dz,
+                           double reach) {
+        int state = world.state(x, y, z);
+        if (state == 0) {
+            return;
+        }
+        int id = state >>> 4;
+        if (id >= 8 && id <= 11) {
+            return; // liquids are not picked
+        }
+        rayBoxes.clear();
+        BlockShapes.collect(world, x, y, z, x - 0.001, y - 0.001, z - 0.001, x + 1.001, y + 1.001, z + 1.001, rayBoxes);
+        for (int i = 0; i < rayBoxes.size(); i++) {
+            rayBox.set(rayBoxes.minX(i), rayBoxes.minY(i), rayBoxes.minZ(i), rayBoxes.maxX(i), rayBoxes.maxY(i),
+                    rayBoxes.maxZ(i));
+            if (rayBox.contains(ox, oy, oz)) {
+                continue;
+            }
+            double d = Intersections.rayEntryDistance(ox, oy, oz, dx, dy, dz, rayBox);
+            if (d <= reach && (hitBlock[0] == Integer.MIN_VALUE || d < hitBlockDistance)) {
+                hitBlockDistance = d;
+                hitBlock[0] = x;
+                hitBlock[1] = y;
+                hitBlock[2] = z;
+                double hx = ox + dx * d;
+                double hy = oy + dy * d;
+                double hz = oz + dz * d;
+                hitVec.set(hx, hy, hz);
+                hitBlock[3] = face(rayBox, hx, hy, hz);
+            }
+        }
+    }
+
+    private static int face(Aabb b, double x, double y, double z) {
+        double best = Math.abs(y - b.minY);
+        int face = 0;
+        double[] d = {Math.abs(y - b.maxY), Math.abs(z - b.minZ), Math.abs(z - b.maxZ), Math.abs(x - b.minX),
+                Math.abs(x - b.maxX)};
+        for (int i = 0; i < d.length; i++) {
+            if (d[i] < best) {
+                best = d[i];
+                face = i + 1;
+            }
+        }
+        return face; // 0 down, 1 up, 2 north, 3 south, 4 west, 5 east
+    }
+
+    public float eyeHeight() {
+        float f = 1.62F;
+        if (sneakKey && !screenOpen) {
+            f -= 0.08F;
+        }
+        return f;
+    }
+
+    /** {@code Minecraft.clickMouse}. */
+    private void clickMouse() {
+        if (leftClickCounter > 0) {
+            return;
+        }
+        swing();
+        if (hitEntity != null) {
+            syncHeldItem();
+            send(C_USE_ENTITY, new Buf().writeVarInt(hitEntity.entityId).writeVarInt(1));
+            attacksSent++;
+            // EntityPlayer.attackTargetEntityWithCurrentItem: a sprint hit slows and stops the sprint (V5).
+            if (sprinting && !keepSprint) {
+                p.motionX *= 0.6D;
+                p.motionZ *= 0.6D;
+                setSprinting(false);
+            }
+        } else if (hitBlock[0] != Integer.MIN_VALUE) {
+            // The bots never dig by clicking; a human would start breaking the block here.
+            leftClickCounter = 0;
+        } else if (gameMode != 1) {
+            leftClickCounter = 10;
+        }
+    }
+
+    public void swing() {
+        swings++;
+        send(C_ANIMATION, new Buf());
+    }
+
+    /** A {@code C02} ATTACK on any entity, without the pick (cheats). */
+    public void attack(RemotePlayer r) {
+        send(C_USE_ENTITY, new Buf().writeVarInt(r.entityId).writeVarInt(1));
+    }
+
+    /** {@code Minecraft.rightClickMouse}. */
+    private void rightClickMouse() {
+        rightClickDelay = 4;
+        int[] held = inventory[36 + heldSlot];
+        boolean useItem = true;
+        if (hitEntity != null) {
+            // Not used by the scripts (no right clicks on players).
+            useItem = true;
+        } else if (hitBlock[0] != Integer.MIN_VALUE) {
+            int bx = hitBlock[0];
+            int by = hitBlock[1];
+            int bz = hitBlock[2];
+            float fx = (float) (hitVec.x - bx);
+            float fy = (float) (hitVec.y - by);
+            float fz = (float) (hitVec.z - bz);
+            int clicked = world.state(bx, by, bz) >>> 4;
+            boolean activated = clicked == 54 || clicked == 146 || clicked == 58 || clicked == 61 || clicked == 130;
+            boolean block = held != null && held[0] > 0 && held[0] < 256;
+            syncHeldItem();
+            sendPlace(bx, by, bz, hitBlock[3], held, fx, fy, fz);
+            useItem = false;
+            if (activated) {
+                swing();
+            } else if (block) {
+                // ItemBlock.onItemUse: the client places the block itself (prediction) unless it would hit an entity.
+                int[] o = offset(bx, by, bz, hitBlock[3]);
+                if (canPlace(o[0], o[1], o[2])) {
+                    world.set(o[0], o[1], o[2], (held[0] << 4) | (held[2] & 15));
+                    held[1]--;
+                    if (held[1] <= 0) {
+                        inventory[36 + heldSlot] = null;
+                    }
+                    swing();
+                }
+            }
+        }
+        if (useItem && held != null) {
+            syncHeldItem();
+            send(C_PLACE, new Buf().writeLong(-1L).writeByte(255).writeItem(held[0], held[1], held[2])
+                    .writeByte(0).writeByte(0).writeByte(0));
+            if (isSword(held[0]) || isFood(held[0])) {
+                usingItem = true;
+            }
+        }
+    }
+
+    private boolean canPlace(int x, int y, int z) {
+        if (world.state(x, y, z) != 0) {
+            return false;
+        }
+        Aabb own = new Aabb().setPlayer(p.x, p.y, p.z);
+        if (own.maxX > x && own.minX < x + 1 && own.maxY > y && own.minY < y + 1 && own.maxZ > z && own.minZ < z + 1) {
+            return false;
+        }
+        Aabb other = new Aabb();
+        for (RemotePlayer r : players.values()) {
+            other.setPlayer(r.x, r.y, r.z);
+            if (other.maxX > x && other.minX < x + 1 && other.maxY > y && other.minY < y + 1 && other.maxZ > z
+                    && other.minZ < z + 1) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    public static int[] offset(int x, int y, int z, int face) {
+        switch (face) {
+            case 0:
+                return new int[] {x, y - 1, z};
+            case 1:
+                return new int[] {x, y + 1, z};
+            case 2:
+                return new int[] {x, y, z - 1};
+            case 3:
+                return new int[] {x, y, z + 1};
+            case 4:
+                return new int[] {x - 1, y, z};
+            default:
+                return new int[] {x + 1, y, z};
+        }
+    }
+
+    /** A {@code C08} on a block, as {@code PlayerControllerMP.onPlayerRightClick} sends it. Also for cheats. */
+    public void sendPlace(int x, int y, int z, int face, int[] held, float fx, float fy, float fz) {
+        Buf b = new Buf().writePosition(x, y, z).writeByte(face);
+        if (held == null) {
+            b.writeShort(-1);
+        } else {
+            b.writeItem(held[0], held[1], held[2]);
+        }
+        b.writeByte((int) (fx * 16.0F)).writeByte((int) (fy * 16.0F)).writeByte((int) (fz * 16.0F));
+        placesSent++;
+        send(C_PLACE, b);
+    }
+
+    private void stopUsingItem() {
+        syncHeldItem();
+        send(C_DIGGING, new Buf().writeByte(5).writePosition(0, 0, 0).writeByte(0));
+        usingItem = false;
+    }
+
+    private void syncHeldItem() {
+        if (heldSlot != sentHeldSlot) {
+            sentHeldSlot = heldSlot;
+            send(C_HELD_ITEM, new Buf().writeShort(heldSlot));
+        }
+    }
+
+    /** A hotbar key: the slot is synced by the next click or at the start of the next tick. */
+    public void selectSlot(int slot) {
+        heldSlot = slot;
+    }
+
+    private static boolean isSword(int id) {
+        return id == 267 || id == 268 || id == 272 || id == 276 || id == 283;
+    }
+
+    private static boolean isFood(int id) {
+        return id == 260 || id == 297 || id == 320 || id == 364 || id == 366 || id == 391 || id == 393 || id == 400;
+    }
+
+    private void setSprinting(boolean s) {
+        sprinting = s;
+        // EntityLivingBase.setSprinting: the modifier follows every call.
+        modSprint = s;
+    }
+
+    private float moveSpeed() {
+        double d0 = speedBase;
+        for (double[] m : speedModifiers) {
+            if (m[1] == 0) {
+                d0 += m[0];
+            }
+        }
+        double d1 = d0;
+        for (double[] m : speedModifiers) {
+            if (m[1] == 1) {
+                d1 += d0 * m[0];
+            }
+        }
+        for (double[] m : speedModifiers) {
+            if (m[1] == 2) {
+                d1 *= 1.0D + m[0];
+            }
+        }
+        if (modSprint) {
+            d1 *= 1.0D + 0.30000001192092896D;
+        }
+        return (float) Math.max(0.0D, Math.min(1024.0D, d1));
+    }
+
+    /** {@code EntityPlayerSP.onUpdate}: onLivingUpdate (sprint rules, movement), then onUpdateWalkingPlayer. */
+    private void playerUpdate() {
+        int keyForward = screenOpen ? 0 : forward;
+        int keyStrafe = screenOpen ? 0 : strafe;
+        boolean keyJump = !screenOpen && jump;
+        boolean keySneak = !screenOpen && sneakKey;
+        boolean keySprint = !screenOpen && sprintKey;
+        boolean slowed = usingItem && !noSlow;
+        // MovementInputFromOptions: moveForward (scaled by sneaking), then x0.2 for an item in use.
+        float moveForward = keyForward;
+        if (keySneak) {
+            moveForward = (float) ((double) moveForward * 0.3D);
+        }
+        if (slowed) {
+            moveForward *= 0.2F;
+        }
+        boolean canSprint = (float) food > 6.0F || allowFlying;
+        float f = 0.8F;
+        if (sprintToggleTimer > 0) {
+            sprintToggleTimer--;
+        }
+        boolean wasForward = prevForwardKey;
+        if (p.onGround && !prevSneakInput && !wasForward && moveForward >= f && !sprinting && canSprint && !slowed) {
+            if (sprintToggleTimer <= 0 && !keySprint) {
+                sprintToggleTimer = 7;
+            } else {
+                setSprinting(true);
+            }
+        }
+        if (!sprinting && moveForward >= f && canSprint && !slowed && keySprint) {
+            setSprinting(true);
+        }
+        if (sprinting && (moveForward < f || p.collidedHorizontally || !canSprint)) {
+            setSprinting(false);
+        }
+        if (noSlow && usingItem && keySprint && moveForward >= f && !sprinting) {
+            setSprinting(true);
+        }
+        prevForwardKey = moveForward >= f;
+        prevSneakInput = keySneak;
+        p.yaw = yaw;
+        p.sneaking = keySneak;
+        p.airSprinting = sprintAfterMove;
+        p.sprinting = sprinting;
+        p.moveSpeed = moveSpeed();
+        p.tick(world, keyForward, keyStrafe, keyJump, slowed);
+        if (go) {
+            script.afterMove(this);
+        }
+        sprintAfterMove = sprinting;
+        headYaw = yaw;
+        // onUpdateWalkingPlayer
+        if (sprinting != serverSprintState) {
+            send(C_ENTITY_ACTION, new Buf().writeVarInt(entityId)
+                    .writeVarInt(sprinting ? ACTION_START_SPRINTING : ACTION_STOP_SPRINTING).writeVarInt(0));
+            serverSprintState = sprinting;
+        }
+        if (keySneak != serverSneakState) {
+            send(C_ENTITY_ACTION, new Buf().writeVarInt(entityId)
+                    .writeVarInt(keySneak ? ACTION_START_SNEAKING : ACTION_STOP_SNEAKING).writeVarInt(0));
+            serverSneakState = keySneak;
+        }
+        sendFlying(p.x, p.y, p.z, yaw, pitch, p.onGround);
+    }
+
+    /** The flying packet {@code onUpdateWalkingPlayer} sends (M1, M2); cheats may pass other values. */
+    protected void sendFlying(double x, double y, double z, float yawOut, float pitchOut, boolean ground) {
+        double dx = x - lastX;
+        double dy = y - lastY;
+        double dz = z - lastZ;
+        double dyaw = (double) (yawOut - lastYaw);
+        double dpitch = (double) (pitchOut - lastPitch);
+        boolean pos = Double.isNaN(lastX) || dx * dx + dy * dy + dz * dz > 9.0E-4D || positionUpdateTicks >= 20;
+        boolean look = dyaw != 0.0D || dpitch != 0.0D;
+        if (pos && look) {
+            send(C_POSITION_LOOK, new Buf().writeDouble(x).writeDouble(y).writeDouble(z).writeFloat(yawOut)
+                    .writeFloat(pitchOut).writeBoolean(ground));
+        } else if (pos) {
+            send(C_POSITION, new Buf().writeDouble(x).writeDouble(y).writeDouble(z).writeBoolean(ground));
+        } else if (look) {
+            send(C_LOOK, new Buf().writeFloat(yawOut).writeFloat(pitchOut).writeBoolean(ground));
+        } else {
+            send(C_FLYING, new Buf().writeBoolean(ground));
+        }
+        positionUpdateTicks++;
+        if (pos) {
+            lastX = x;
+            lastY = y;
+            lastZ = z;
+            positionUpdateTicks = 0;
+        }
+        if (look) {
+            lastYaw = yawOut;
+            lastPitch = pitchOut;
+        }
+    }
+
+    // ---- windows ------------------------------------------------------------------------------------------------
+
+    /** Opens the inventory (E): {@code C16} OPEN_INVENTORY_ACHIEVEMENT, keys up. */
+    public void openInventory() {
+        send(C_STATUS, new Buf().writeVarInt(2));
+        screenOpen = true;
+        openWindow = 0;
+    }
+
+    /** Closes the open screen ({@code C0D}). */
+    public void closeScreen() {
+        send(C_CLOSE_WINDOW, new Buf().writeByte(openWindow));
+        screenOpen = false;
+        openWindow = 0;
+        windowSlots = null;
+    }
+
+    /**
+     * Shift-click (mode 1) on a slot of the open window, carrying the stack in it ({@code Container.slotClick} returns
+     * the moved stack); the client moves it into its own inventory.
+     */
+    public void shiftClick(int slot) {
+        int[] item = windowSlots == null ? inventory[slot] : windowSlots[slot];
+        nextAction++;
+        Buf b = new Buf().writeByte(openWindow).writeShort(slot).writeByte(0).writeShort(nextAction).writeByte(1);
+        if (item == null) {
+            b.writeShort(-1);
+        } else {
+            b.writeItem(item[0], item[1], item[2]);
+        }
+        send(C_CLICK_WINDOW, b);
+        if (item != null && windowSlots != null) {
+            windowSlots[slot] = null;
+            for (int s = windowSlots.length - 1; s >= windowSize; s--) {
+                if (windowSlots[s] == null) {
+                    windowSlots[s] = item;
+                    inventory[s - windowSize + 9] = item;
+                    break;
+                }
+            }
+        }
+    }
+
+    // ---- packets ------------------------------------------------------------------------------------------------
+
+    public Collection<RemotePlayer> players() {
+        return players.values();
+    }
+
+    public RemotePlayer player(String playerName) {
+        for (RemotePlayer r : players.values()) {
+            if (playerName.equals(r.name)) {
+                return r;
+            }
+        }
+        return null;
+    }
+
+    private final Map<UUID, String> tabNames = new HashMap<>();
+    private final Map<Integer, UUID> entityUuids = new HashMap<>();
+    private final int[] pos = new int[3];
+
+    private void handle(int id, Buf in) {
+        switch (id) {
+            case 0x01: { // Join Game
+                entityId = in.readInt();
+                gameMode = in.readUnsignedByte() & 7;
+                // NetHandlerPlayClient.handleJoinGame: settings, then the brand.
+                send(C_SETTINGS, new Buf().writeString("en_US").writeByte(8).writeByte(0).writeBoolean(true)
+                        .writeByte(0x7F));
+                send(C_PLUGIN_MESSAGE, new Buf().writeString("MC|Brand").writeString("vanilla"));
+                break;
+            }
+            case 0x02:
+                chat.add(in.readString());
+                break;
+            case 0x06: { // Update Health
+                health = in.readFloat();
+                food = in.readVarInt();
+                if (health <= 0.0F && respawnIn < 0) {
+                    respawnIn = 20;
+                } else if (health > 0.0F) {
+                    respawnIn = -1;
+                }
+                break;
+            }
+            case 0x07: // Respawn
+                world.clear();
+                players.clear();
+                usingItem = false;
+                sprinting = false;
+                modSprint = false;
+                break;
+            case 0x08:
+                teleport(in);
+                break;
+            case 0x09:
+                heldSlot = in.readByte();
+                sentHeldSlot = heldSlot;
+                break;
+            case 0x0C: { // Spawn Player
+                int eid = in.readVarInt();
+                UUID uuid = in.readUuid();
+                RemotePlayer r = new RemotePlayer(eid, in.readInt(), in.readInt(), in.readInt());
+                r.name = tabNames.get(uuid);
+                entityUuids.put(eid, uuid);
+                players.put(eid, r);
+                break;
+            }
+            case 0x12: { // Entity Velocity
+                int eid = in.readVarInt();
+                if (eid == entityId && !ignoreVelocity) {
+                    p.motionX = in.readShort() / 8000.0D;
+                    p.motionY = in.readShort() / 8000.0D;
+                    p.motionZ = in.readShort() / 8000.0D;
+                }
+                break;
+            }
+            case 0x13: { // Destroy Entities
+                int n = in.readVarInt();
+                for (int i = 0; i < n; i++) {
+                    players.remove(in.readVarInt());
+                }
+                break;
+            }
+            case 0x15:
+            case 0x16:
+            case 0x17: {
+                int eid = in.readVarInt();
+                RemotePlayer r = players.get(eid);
+                if (r != null) {
+                    if (id == 0x16) {
+                        r.move(0, 0, 0);
+                    } else {
+                        r.move(in.readByte(), in.readByte(), in.readByte());
+                    }
+                }
+                break;
+            }
+            case 0x18: {
+                int eid = in.readVarInt();
+                RemotePlayer r = players.get(eid);
+                if (r != null) {
+                    r.teleport(in.readInt(), in.readInt(), in.readInt());
+                }
+                break;
+            }
+            case 0x1C: { // Entity Metadata: the server's sprint flag for the own entity (V9)
+                int eid = in.readVarInt();
+                if (eid == entityId) {
+                    int flags = in.readMetadataFlags();
+                    if (flags >= 0) {
+                        sprinting = (flags & 0x08) != 0;
+                    }
+                }
+                break;
+            }
+            case 0x1D: { // Entity Effect
+                int eid = in.readVarInt();
+                int effect = in.readByte();
+                int amp = in.readByte();
+                if (eid == entityId && effect == 8) {
+                    p.jumpBoost = amp + 1;
+                }
+                break;
+            }
+            case 0x1E: {
+                int eid = in.readVarInt();
+                if (eid == entityId && in.readByte() == 8) {
+                    p.jumpBoost = 0;
+                }
+                break;
+            }
+            case 0x20:
+                properties(in);
+                break;
+            case 0x21:
+                world.chunkData(in);
+                break;
+            case 0x22:
+                world.multiBlockChange(in);
+                break;
+            case 0x23:
+                world.blockChange(in);
+                break;
+            case 0x26:
+                world.chunkBulk(in);
+                break;
+            case 0x27: { // Explosion: adds the player's motion (V2)
+                in.skip(16);
+                int n = in.readInt();
+                in.skip(n * 3);
+                if (!ignoreVelocity) {
+                    p.motionX += in.readFloat();
+                    p.motionY += in.readFloat();
+                    p.motionZ += in.readFloat();
+                }
+                break;
+            }
+            case 0x2B: {
+                int reason = in.readUnsignedByte();
+                float value = in.readFloat();
+                if (reason == 3) {
+                    gameMode = (int) value;
+                }
+                break;
+            }
+            case 0x2D: { // Open Window
+                openWindow = in.readUnsignedByte();
+                in.readString();
+                in.readString();
+                windowSize = in.readUnsignedByte();
+                windowSlots = new int[windowSize + 36][];
+                for (int i = 0; i < 36; i++) {
+                    windowSlots[windowSize + i] = inventory[9 + i];
+                }
+                screenOpen = true;
+                nextAction = 0;
+                break;
+            }
+            case 0x2E:
+                in.readUnsignedByte();
+                screenOpen = false;
+                openWindow = 0;
+                windowSlots = null;
+                break;
+            case 0x2F: { // Set Slot
+                int window = in.readByte();
+                int slot = in.readShort();
+                int[] item = in.readItem();
+                int[] v = item[0] < 0 ? null : item;
+                if (window == 0 && slot >= 0 && slot < 45) {
+                    inventory[slot] = v;
+                } else if (window == openWindow && windowSlots != null && slot >= 0 && slot < windowSlots.length) {
+                    windowSlots[slot] = v;
+                    if (slot >= windowSize) {
+                        inventory[slot - windowSize + 9] = v;
+                    }
+                }
+                break;
+            }
+            case 0x30: { // Window Items
+                int window = in.readUnsignedByte();
+                int n = in.readShort();
+                for (int i = 0; i < n; i++) {
+                    int[] item = in.readItem();
+                    int[] v = item[0] < 0 ? null : item;
+                    if (window == 0 && i < 45) {
+                        inventory[i] = v;
+                    } else if (window == openWindow && windowSlots != null && i < windowSlots.length) {
+                        windowSlots[i] = v;
+                    }
+                }
+                break;
+            }
+            case 0x32: { // Confirm Transaction (P2)
+                int window = in.readByte();
+                short action = (short) in.readShort();
+                boolean accepted = in.readBoolean();
+                if (!accepted && (window == 0 || window == openWindow)) {
+                    send(C_TRANSACTION, new Buf().writeByte(window).writeShort(action).writeBoolean(true));
+                }
+                break;
+            }
+            case 0x38: { // Player List Item: names for the spawned players
+                int action = in.readVarInt();
+                int n = in.readVarInt();
+                for (int i = 0; i < n; i++) {
+                    UUID uuid = in.readUuid();
+                    if (action != 0) {
+                        break; // only "add" carries the name first; the rest is not needed
+                    }
+                    String playerName = in.readString();
+                    tabNames.put(uuid, playerName);
+                    int props = in.readVarInt();
+                    for (int k = 0; k < props; k++) {
+                        in.readString();
+                        in.readString();
+                        if (in.readBoolean()) {
+                            in.readString();
+                        }
+                    }
+                    in.readVarInt();
+                    in.readVarInt();
+                    if (in.readBoolean()) {
+                        in.readString();
+                    }
+                }
+                break;
+            }
+            case 0x39: { // Player Abilities
+                int flags = in.readByte();
+                allowFlying = (flags & 0x04) != 0;
+                break;
+            }
+            default:
+                break;
+        }
+    }
+
+    /** {@code NetHandlerPlayClient.handlePlayerPosLook} (M4): moved at once, answered with a C06 on-ground false. */
+    private void teleport(Buf in) {
+        double x = in.readDouble();
+        double y = in.readDouble();
+        double z = in.readDouble();
+        float tyaw = in.readFloat();
+        float tpitch = in.readFloat();
+        int flags = in.readByte();
+        if ((flags & 0x01) != 0) {
+            x += p.x;
+        } else {
+            p.motionX = 0.0D;
+        }
+        if ((flags & 0x02) != 0) {
+            y += p.y;
+        } else {
+            p.motionY = 0.0D;
+        }
+        if ((flags & 0x04) != 0) {
+            z += p.z;
+        } else {
+            p.motionZ = 0.0D;
+        }
+        if ((flags & 0x08) != 0) {
+            tpitch += pitch;
+        }
+        if ((flags & 0x10) != 0) {
+            tyaw += yaw;
+        }
+        teleportsReceived++;
+        p.x = x;
+        p.y = y;
+        p.z = z;
+        yaw = tyaw;
+        pitch = tpitch;
+        pendingYawCounts = 0;
+        pendingPitchCounts = 0;
+        send(C_POSITION_LOOK, new Buf().writeDouble(p.x).writeDouble(p.y).writeDouble(p.z).writeFloat(yaw)
+                .writeFloat(pitch).writeBoolean(false));
+        if (!spawned) {
+            headYaw = yaw;
+            spawned = true;
+        }
+    }
+
+    private void properties(Buf in) {
+        int eid = in.readVarInt();
+        int n = in.readInt();
+        for (int i = 0; i < n; i++) {
+            String key = in.readString();
+            double base = in.readDouble();
+            int mods = in.readVarInt();
+            boolean speed = eid == entityId && key.equals("generic.movementSpeed");
+            if (speed) {
+                speedBase = base;
+                speedModifiers.clear();
+                modSprint = false;
+            }
+            for (int m = 0; m < mods; m++) {
+                UUID uuid = in.readUuid();
+                double amount = in.readDouble();
+                int op = in.readByte();
+                if (speed) {
+                    if (uuid.equals(SPRINT_MODIFIER)) {
+                        modSprint = true;
+                    } else {
+                        speedModifiers.add(new double[] {amount, op});
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- helpers for scripts ------------------------------------------------------------------------------------
+
+    public static int floor(double v) {
+        int i = (int) v;
+        return v < i ? i - 1 : i;
+    }
+
+    /** The yaw and pitch from the eye to a point (degrees, exact). */
+    public float[] rotationTo(double x, double y, double z) {
+        double dx = x - p.x;
+        double dy = y - (p.y + eyeHeight());
+        double dz = z - p.z;
+        double h = Math.sqrt(dx * dx + dz * dz);
+        float ty = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0D);
+        float tp = (float) -Math.toDegrees(Math.atan2(dy, h));
+        return new float[] {ty, tp};
+    }
+
+    /** The shortest signed yaw difference to {@code target}. */
+    public static float wrap(float d) {
+        d %= 360.0F;
+        if (d >= 180.0F) {
+            d -= 360.0F;
+        }
+        if (d < -180.0F) {
+            d += 360.0F;
+        }
+        return d;
+    }
+
+    public int countItem(int id) {
+        int n = 0;
+        for (int[] s : inventory) {
+            if (s != null && s[0] == id) {
+                n += s[1];
+            }
+        }
+        return n;
+    }
+
+    public int hotbarSlotOf(int id) {
+        for (int i = 0; i < 9; i++) {
+            int[] s = inventory[36 + i];
+            if (s != null && s[0] == id) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    public boolean onGround() {
+        return p.onGround;
+    }
+}

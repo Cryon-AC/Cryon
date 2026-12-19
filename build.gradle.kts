@@ -40,6 +40,9 @@ subprojects {
 
     tasks.withType<Test>().configureEach {
         useJUnitPlatform()
+        // Tests always run: their results and reports depend on env switches (SERVER_LOAD, LIVE_TEST) the build cache
+        // cannot see. Compilation is still served from the cache (gradle.properties).
+        outputs.cacheIf { false }
         // Load measurements (ServerLoadTest, CorpusBench) without JaCoCo: its probes are shared per class, so every
         // thread writing them would measure cache contention instead of the checks (and the serial cost is inflated).
         if (System.getenv("SERVER_LOAD") == "1" || System.getenv("CORPUS_BENCH") == "1") {
@@ -60,7 +63,7 @@ jacoco {
     toolVersion = "0.8.12"
 }
 
-val coverageProjects = subprojects.filter { it.name != "platform-proxy" }
+val coverageProjects = subprojects.filter { it.name != "platform-proxy" && it.name != "live-test" }
 
 val jacocoReport by tasks.registering(JacocoReport::class) {
     description = "Aggregated JaCoCo coverage report for all modules' tests."

@@ -49,8 +49,8 @@ Reports per scenario: packet CPU per server tick (the network threads; trace dec
 no-op sink), main-thread drain time per server tick (p50/p99/max), allocation (KB per tick, MB/s, GCs), heap retained per
 player, and a fingerprint of every flag in order: a pure performance change leaves it unchanged. The build fails only
 far above today's cost on a CI runner: main thread over 30 ms per tick, packets over 15 µs per player per tracked player, or heap over
-400 KB + 16 KB per visible player. Not covered: the platform layer (PacketEvents decoding, Bukkit block reads, anti-ESP,
-alerts); `/ac perf` measures those live.
+400 KB + 16 KB per visible player. Not covered here: the platform layer (PacketEvents decoding, Bukkit block reads,
+anti-ESP, alerts); `LivePerfTest` below measures it on a real server.
 
 Measured 2026-12-11 (JDK 21, 4 cores, 600 ticks after 200 warm-up, after the change below):
 
@@ -216,3 +216,25 @@ What was changed:
   sorting 64 numbers every time a check asks for a new round trip.
 - WallB (`PlayerCovers`, `EntityWallChecks`): eye and target boxes and cover boxes are reused; no lambda per hit.
 - KillAura `MouseStep`: reused scratch array.
+
+## Platform layer on a real server (`LivePerfTest`, CI job `Live-test`)
+
+40 bots (fighter/target pairs 16 blocks apart) on PaperSpigot 1.8.8, once on plain Paper and once with PacketEvents +
+plugin; 15 s warm-up, 30 s window, server CPU per thread group from `/proc/<pid>/task` (docs/LIVE-TEST.md). Fails only
+far above today's cost: over 60 % of a core extra (JIT left out) or 5 ms extra per tick on the main thread.
+
+Measured 2026-12-19 (sandbox, 4 cores, bots on the same machine), ms CPU per second:
+
+| Threads | Plain Paper | + PacketEvents + plugin | Extra |
+|---|---:|---:|---:|
+| Server thread | 30 | 73 | +43 |
+| Netty | 199 | 353 | +154 |
+| AntiCheat189 threads | 0 | 16 | +16 |
+| GC | 2 | 7 | +5 |
+| JIT (warm-up) | 51 | 119 | +67 |
+| Total | 287 | 572 | +285 |
+
+Main thread per tick 1.50 → 3.67 ms; RSS 866 → 1032 MB. `/ac perf` in the same window counts 0.71 ms per tick on the
+main thread and 75 ms/s on the network threads: about half the measured extra is outside its timers (PacketEvents'
+own decoding and wrapping, Bukkit events, the per-tick transactions and their encoding). That gap is the next
+optimisation target.

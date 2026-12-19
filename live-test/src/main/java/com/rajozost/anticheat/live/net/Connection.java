@@ -1,0 +1,221 @@
+package com.rajozost.anticheat.live.net;
+
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
+import java.io.Closeable;
+import java.io.DataInputStream;
+import java.io.EOFException;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.util.zip.DataFormatException;
+import java.util.zip.Deflater;
+import java.util.zip.Inflater;
+
+/**
+ * One protocol-47 (1.8.x) connection in offline mode: handshake, login (compression, no encryption), then play packets.
+ * Frames are read on {@link #startReading}'s thread and handed to a {@link Listener}; {@link #send} may be called from
+ * any thread and flushes every packet, as the 1.8.9 client's {@code NetworkManager} does ({@code writeAndFlush}).
+ */
+public final class Connection implements Closeable {
+
+    /** Receives play packets on the reader thread. */
+    public interface Listener {
+        void onPacket(int id, Buf in);
+
+        /** The bytes that arrived together are all decoded (Netty fires one read's packets back to back). */
+        void onReadDrained();
+
+        void onClosed(String reason);
+    }
+
+    public static final int PROTOCOL_1_8 = 47;
+
+    private final Socket socket;
+    private final DataInputStream in;
+    private final OutputStream out;
+    private int threshold = -1;
+    private final Deflater deflater = new Deflater();
+    private final Inflater inflater = new Inflater();
+    private volatile boolean closed;
+    private Thread reader;
+
+    private Connection(Socket socket) throws IOException {
+        this.socket = socket;
+        socket.setTcpNoDelay(true);
+        in = new DataInputStream(new BufferedInputStream(socket.getInputStream(), 1 << 16));
+        out = new BufferedOutputStream(socket.getOutputStream(), 1 << 14);
+    }
+
+    /** Connects and logs in as {@code name}; returns once the server sent Login Success. */
+    public static Connection login(String host, int port, String name) throws IOException {
+        Socket s = new Socket();
+        s.connect(new InetSocketAddress(host, port), 10_000);
+        s.setSoTimeout(30_000);
+        Connection c = new Connection(s);
+        // Handshake (next state 2 = login) and Login Start.
+        c.send(0x00, new Buf().writeVarInt(PROTOCOL_1_8).writeString(host).writeShort(port).writeVarInt(2));
+        c.send(0x00, new Buf().writeString(name));
+        while (true) {
+            Buf p = c.readPacket();
+            int id = p.readVarInt();
+            if (id == 0x03) {
+                c.threshold = p.readVarInt();
+            } else if (id == 0x02) {
+                return c; // Login Success: uuid string, name
+            } else if (id == 0x00) {
+                String reason = p.readString();
+                c.close();
+                throw new IOException("login refused: " + reason);
+            } else if (id == 0x01) {
+                c.close();
+                throw new IOException("server asked for encryption: online-mode must be false");
+            }
+        }
+    }
+
+    /** Reads play packets on a new daemon thread until the connection closes. */
+    public void startReading(String threadName, Listener listener) {
+        try {
+            socket.setSoTimeout(0);
+        } catch (IOException ignored) {
+            // still blocking reads
+        }
+        reader = new Thread(() -> {
+            String reason = "connection closed";
+            try {
+                while (!closed) {
+                    Buf p = readPacket();
+                    int id = p.readVarInt();
+                    listener.onPacket(id, p);
+                    if (in.available() == 0) {
+                        listener.onReadDrained();
+                    }
+                }
+            } catch (EOFException e) {
+                reason = "server closed the connection";
+            } catch (Exception e) {
+                if (!closed) {
+                    reason = e.toString();
+                }
+            }
+            closed = true;
+            listener.onClosed(reason);
+        }, threadName);
+        reader.setDaemon(true);
+        reader.start();
+    }
+
+    private Buf readPacket() throws IOException {
+        int length = readVarInt();
+        byte[] frame = new byte[length];
+        in.readFully(frame);
+        if (threshold < 0) {
+            return Buf.wrap(frame, 0, length);
+        }
+        Buf f = Buf.wrap(frame, 0, length);
+        int dataLength = f.readVarInt();
+        if (dataLength == 0) {
+            return Buf.wrap(frame, f.readerIndex(), length - f.readerIndex());
+        }
+        byte[] raw = new byte[dataLength];
+        synchronized (inflater) {
+            inflater.reset();
+            inflater.setInput(frame, f.readerIndex(), length - f.readerIndex());
+            try {
+                int n = 0;
+                while (n < dataLength) {
+                    int r = inflater.inflate(raw, n, dataLength - n);
+                    if (r == 0 && (inflater.finished() || inflater.needsInput())) {
+                        break;
+                    }
+                    n += r;
+                }
+                if (n != dataLength) {
+                    throw new IOException("bad compressed packet: " + n + " != " + dataLength);
+                }
+            } catch (DataFormatException e) {
+                throw new IOException(e);
+            }
+        }
+        return Buf.wrap(raw, 0, dataLength);
+    }
+
+    private int readVarInt() throws IOException {
+        int value = 0;
+        int shift = 0;
+        while (true) {
+            int b = in.readByte();
+            value |= (b & 0x7F) << shift;
+            if ((b & 0x80) == 0) {
+                return value;
+            }
+            shift += 7;
+            if (shift > 35) {
+                throw new IOException("VarInt too big");
+            }
+        }
+    }
+
+    /** Sends one packet and flushes it. */
+    public void send(int id, Buf payload) throws IOException {
+        synchronized (out) {
+            write(id, payload);
+            out.flush();
+        }
+    }
+
+    /** Sends packets back to back, flushed once (a burst). Each entry: id, then payload. */
+    public void sendBurst(int[] ids, Buf[] payloads, int count) throws IOException {
+        synchronized (out) {
+            for (int i = 0; i < count; i++) {
+                write(ids[i], payloads[i]);
+                out.flush();
+            }
+        }
+    }
+
+    private void write(int id, Buf payload) throws IOException {
+        Buf packet = new Buf(payload.readable() + 5);
+        packet.writeVarInt(id);
+        packet.writeBytes(payload.array(), payload.readerIndex(), payload.readable());
+        Buf frame = new Buf(packet.readable() + 10);
+        if (threshold < 0) {
+            frame.writeVarInt(packet.readable());
+            frame.writeBytes(packet.array(), 0, packet.readable());
+        } else if (packet.readable() < threshold) {
+            Buf body = new Buf(packet.readable() + 1);
+            body.writeVarInt(0);
+            body.writeBytes(packet.array(), 0, packet.readable());
+            frame.writeVarInt(body.readable());
+            frame.writeBytes(body.array(), 0, body.readable());
+        } else {
+            byte[] compressed = new byte[packet.readable() + 64];
+            deflater.reset();
+            deflater.setInput(packet.array(), 0, packet.readable());
+            deflater.finish();
+            int n = deflater.deflate(compressed);
+            Buf body = new Buf(n + 5);
+            body.writeVarInt(packet.readable());
+            body.writeBytes(compressed, 0, n);
+            frame.writeVarInt(body.readable());
+            frame.writeBytes(body.array(), 0, body.readable());
+        }
+        out.write(frame.array(), 0, frame.readable());
+    }
+
+    public boolean isClosed() {
+        return closed;
+    }
+
+    @Override
+    public void close() {
+        closed = true;
+        try {
+            socket.close();
+        } catch (IOException ignored) {
+            // closing anyway
+        }
+    }
+}

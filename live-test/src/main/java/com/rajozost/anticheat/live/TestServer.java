@@ -1,0 +1,281 @@
+package com.rajozost.anticheat.live;
+
+import java.io.BufferedReader;
+import java.io.BufferedWriter;
+import java.io.Closeable;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStreamWriter;
+import java.io.PrintWriter;
+import java.net.HttpURLConnection;
+import java.net.ServerSocket;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+
+/**
+ * A PaperSpigot 1.8.8 server (build 445) with PacketEvents 2.14.0 and the plugin, in its own process: a fresh flat
+ * world in offline mode on a free local port. The server and PacketEvents jars are downloaded once into a cache folder
+ * and checked against their SHA-256. Console commands go to the process's stdin; its output is kept for the test.
+ */
+public final class TestServer implements Closeable {
+
+    public static final String PAPER_URL = "https://fill-data.papermc.io/v1/objects/"
+            + "7ff6d2cec671ef0d95b3723b5c92890118fb882d73b7f8fa0a2cd31d97c55f86/paper-1.8.8-445.jar";
+    public static final String PAPER_SHA256 = "7ff6d2cec671ef0d95b3723b5c92890118fb882d73b7f8fa0a2cd31d97c55f86";
+    public static final String PACKETEVENTS_URL =
+            "https://github.com/retrooper/packetevents/releases/download/v2.14.0/packetevents-spigot-2.14.0.jar";
+    public static final String PACKETEVENTS_SHA256 = "060087c58ec268eae7dd0eb1f17ac3bea1eaadda1693414141ff64e506091bd7";
+
+    public final Path dir;
+    public final int port;
+    private final Path java;
+    private final Path serverJar;
+    private final Path packetEvents;
+    private final Path plugin;
+    private Process process;
+    private BufferedWriter stdin;
+    private final List<String> output = new ArrayList<>();
+    private PrintWriter outputFile;
+
+    public TestServer(Path dir, Path cache, Path java, Path plugin) throws IOException, InterruptedException {
+        this.dir = dir;
+        this.java = java;
+        this.plugin = plugin;
+        Files.createDirectories(cache);
+        Path paperclip = download(PAPER_URL, PAPER_SHA256, cache.resolve("paper-1.8.8-445.jar"));
+        packetEvents = download(PACKETEVENTS_URL, PACKETEVENTS_SHA256, cache.resolve("packetevents-spigot-2.14.0.jar"));
+        serverJar = cache.resolve("cache").resolve("patched_1.8.8.jar");
+        if (!Files.exists(serverJar)) {
+            // Paperclip downloads the vanilla 1.8.8 server from Mojang and patches it once.
+            Process p = new ProcessBuilder(java.toString(), "-Dpaperclip.patchonly=true", "-jar",
+                    paperclip.toString()).directory(cache.toFile()).inheritIO().start();
+            if (!p.waitFor(5, TimeUnit.MINUTES) || p.exitValue() != 0 || !Files.exists(serverJar)) {
+                throw new IOException("paperclip could not patch the server jar");
+            }
+        }
+        try (ServerSocket s = new ServerSocket(0)) {
+            port = s.getLocalPort();
+        }
+    }
+
+    /** Downloads {@code url} to {@code target} unless it is already there with the right hash. */
+    static Path download(String url, String sha256, Path target) throws IOException {
+        if (Files.exists(target) && sha256(target).equals(sha256)) {
+            return target;
+        }
+        Path tmp = target.resolveSibling(target.getFileName() + ".part");
+        URL u = new URL(url);
+        for (int redirects = 0; redirects < 5; redirects++) {
+            HttpURLConnection c = (HttpURLConnection) u.openConnection();
+            c.setInstanceFollowRedirects(false);
+            c.setConnectTimeout(30_000);
+            c.setReadTimeout(60_000);
+            c.setRequestProperty("User-Agent", "anticheat-189-live-test");
+            int code = c.getResponseCode();
+            if (code >= 300 && code < 400) {
+                u = new URL(u, c.getHeaderField("Location"));
+                continue;
+            }
+            if (code != 200) {
+                throw new IOException("HTTP " + code + " for " + u);
+            }
+            try (InputStream in = c.getInputStream()) {
+                Files.copy(in, tmp, StandardCopyOption.REPLACE_EXISTING);
+            }
+            String got = sha256(tmp);
+            if (!got.equals(sha256)) {
+                Files.delete(tmp);
+                throw new IOException("SHA-256 mismatch for " + url + ": " + got);
+            }
+            Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
+            return target;
+        }
+        throw new IOException("too many redirects for " + url);
+    }
+
+    static String sha256(Path file) throws IOException {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            md.update(Files.readAllBytes(file));
+            StringBuilder sb = new StringBuilder();
+            for (byte b : md.digest()) {
+                sb.append(String.format("%02x", b));
+            }
+            return sb.toString();
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IOException(e);
+        }
+    }
+
+    /** Writes a fresh server folder (old world and plugin data removed) and starts the server. */
+    public void start(String extraPluginConfig) throws IOException, InterruptedException {
+        if (Files.exists(dir)) {
+            try (Stream<Path> s = Files.walk(dir)) {
+                s.sorted(Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
+            }
+        }
+        Path plugins = dir.resolve("plugins");
+        Files.createDirectories(plugins.resolve("bStats"));
+        if (plugin != null) {
+            // Without the plugin the server is plain Paper (the baseline the platform layer is measured against).
+            Files.copy(packetEvents, plugins.resolve("packetevents-spigot-2.14.0.jar"));
+            Files.copy(plugin, plugins.resolve(plugin.getFileName()));
+        }
+        write("eula.txt", "eula=true\n");
+        write("server.properties", String.join("\n",
+                "online-mode=false",
+                "server-ip=127.0.0.1",
+                "server-port=" + port,
+                "level-type=FLAT",
+                "generate-structures=false",
+                "spawn-protection=0",
+                "spawn-monsters=false",
+                "spawn-animals=false",
+                "spawn-npcs=false",
+                "difficulty=0",
+                "gamemode=0",
+                "max-players=500",
+                "view-distance=4",
+                "allow-nether=false",
+                "snooper-enabled=false",
+                "announce-player-achievements=false",
+                "network-compression-threshold=256",
+                "allow-flight=true",
+                "motd=AntiCheat189 live test", ""));
+        write("bukkit.yml", "settings:\n  allow-end: false\n  connection-throttle: -1\n"
+                + "ticks-per:\n  autosave: 0\n");
+        write("plugins/bStats/config.yml", "enabled: false\n");
+        if (extraPluginConfig != null) {
+            Files.createDirectories(plugins.resolve("AntiCheat189"));
+            write("plugins/AntiCheat189/config.yml", extraPluginConfig);
+        }
+        outputFile = new PrintWriter(Files.newBufferedWriter(dir.resolve("console.log"), StandardCharsets.UTF_8), true);
+        ProcessBuilder pb = new ProcessBuilder(java.toString(), "-Xms1G", "-Xmx1G", "-XX:+UseG1GC",
+                "-Dfile.encoding=UTF-8", "-jar", serverJar.toString(), "nogui").directory(dir.toFile())
+                .redirectErrorStream(true);
+        pb.environment().remove("_JAVA_OPTIONS");
+        pb.environment().remove("JAVA_TOOL_OPTIONS");
+        process = pb.start();
+        stdin = new BufferedWriter(new OutputStreamWriter(process.getOutputStream(), StandardCharsets.UTF_8));
+        Thread reader = new Thread(() -> {
+            try (BufferedReader r = new BufferedReader(new InputStreamReader(process.getInputStream(),
+                    StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = r.readLine()) != null) {
+                    synchronized (output) {
+                        output.add(line);
+                    }
+                    outputFile.println(line);
+                }
+            } catch (IOException ignored) {
+                // process ended
+            }
+        }, "server-output");
+        reader.setDaemon(true);
+        reader.start();
+        waitFor(Pattern.compile("Done \\(.*\\)! For help"), 180);
+    }
+
+    private void write(String file, String text) throws IOException {
+        Path f = dir.resolve(file);
+        Files.createDirectories(f.getParent());
+        Files.write(f, text.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** Runs a console command. */
+    public synchronized void command(String cmd) throws IOException {
+        stdin.write(cmd);
+        stdin.write('\n');
+        stdin.flush();
+    }
+
+    /** Waits until a line of the server's output matches; returns its index. */
+    public int waitFor(Pattern p, int seconds) throws IOException, InterruptedException {
+        return waitFor(p, seconds, 0);
+    }
+
+    public int waitFor(Pattern p, int seconds, int fromLine) throws IOException, InterruptedException {
+        long end = System.nanoTime() + seconds * 1_000_000_000L;
+        int seen = fromLine;
+        while (System.nanoTime() < end) {
+            synchronized (output) {
+                for (; seen < output.size(); seen++) {
+                    if (p.matcher(output.get(seen)).find()) {
+                        return seen;
+                    }
+                }
+            }
+            if (!process.isAlive()) {
+                throw new IOException("server exited: " + tail(30));
+            }
+            Thread.sleep(50);
+        }
+        throw new IOException("timed out waiting for " + p + ": " + tail(30));
+    }
+
+    public int lines() {
+        synchronized (output) {
+            return output.size();
+        }
+    }
+
+    public List<String> output(int from) {
+        synchronized (output) {
+            return new ArrayList<>(output.subList(Math.min(from, output.size()), output.size()));
+        }
+    }
+
+    public String tail(int n) {
+        synchronized (output) {
+            return String.join("\n", output.subList(Math.max(0, output.size() - n), output.size()));
+        }
+    }
+
+    public long pid() {
+        try {
+            return (Long) Process.class.getMethod("pid").invoke(process);
+        } catch (ReflectiveOperationException e) {
+            return -1L;
+        }
+    }
+
+    public Path dataFolder() {
+        return dir.resolve("plugins").resolve("AntiCheat189");
+    }
+
+    @Override
+    public void close() {
+        if (process == null) {
+            return;
+        }
+        try {
+            if (process.isAlive()) {
+                command("stop");
+                if (!process.waitFor(60, TimeUnit.SECONDS)) {
+                    process.destroyForcibly();
+                }
+            }
+        } catch (IOException | InterruptedException e) {
+            process.destroyForcibly();
+        }
+        if (outputFile != null) {
+            outputFile.close();
+        }
+    }
+
+    public static Path path(String s) {
+        return Paths.get(s);
+    }
+}

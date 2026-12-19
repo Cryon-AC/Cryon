@@ -1,0 +1,364 @@
+package com.rajozost.anticheat.live;
+
+import com.rajozost.anticheat.live.script.Builder;
+import com.rajozost.anticheat.live.script.ChestUser;
+import com.rajozost.anticheat.live.script.Cheats;
+import com.rajozost.anticheat.live.script.Dummy;
+import com.rajozost.anticheat.live.script.Fighter;
+import com.rajozost.anticheat.live.script.Walker;
+import org.junit.jupiter.api.Test;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.regex.Pattern;
+
+import static org.junit.jupiter.api.Assertions.fail;
+
+/**
+ * The live test (docs/LIVE-TEST.md): a real PaperSpigot 1.8.8 server with PacketEvents and the plugin's jar, and
+ * scripted 1.8.9 bots side by side for {@code live.seconds} (default 60). Legit bots walk, sprint, jump, sneak, fight,
+ * build and use a chest: every one must end with 0 violations. Cheat bots each change one thing (reach, timer, NoSlow,
+ * Phase, AirPlace, Scaffold without rotation, Blink, Velocity, KeepSprint, Fly, multi-target aura): every one must be
+ * flagged by a check of its kind. The plugin must not throw, and no bot may be kicked. Every bot is traced from its
+ * join ({@code /ac trace}); the traces, the server log and {@code violations.log} are kept in
+ * {@code live-test/build/live/} (CI uploads them), and {@code live-test-report.md} lists every flag.
+ */
+class LiveServerTest {
+
+    /** One bot: where it starts, what it holds, what it does and which checks must (or must not) flag it. */
+    static final class Role {
+        final String name;
+        final boolean legit;
+        final double x;
+        final double y;
+        final double z;
+        final float yaw;
+        final Bot.Script script;
+        final Set<String> expected = new LinkedHashSet<>();
+        final List<String> setup = new ArrayList<>();
+        Bot bot;
+        /** A check the bot's activity must show (e.g. hits sent), or null. */
+        String activity;
+        java.util.function.IntSupplier activityCount;
+        int activityMin;
+
+        Role(String name, boolean legit, double x, double y, double z, float yaw, Bot.Script script, String... checks) {
+            this.name = name;
+            this.legit = legit;
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.yaw = yaw;
+            this.script = script;
+            expected.addAll(Arrays.asList(checks));
+        }
+
+        Role give(String item, int n) {
+            setup.add("give " + name + " " + item + " " + n);
+            return this;
+        }
+    }
+
+    private static final int GROUND = 4;
+
+    /**
+     * Known false positives on legit bots, open in their own task: shown in the report, not failing the run. Remove an
+     * entry as soon as its fix is merged.
+     */
+    private static final Map<String, String> KNOWN = new java.util.HashMap<>();
+
+    static {
+        KNOWN.put("KnockbackDelayB", "v er tick-start-transaktionen, S12 kommer først fra tracker-delen af ticket: med "
+                + "fuld server og 60 FPS lander v og v+1 i hver sin frame (onset 10-14 ms)");
+    }
+
+    /**
+     * Why a flag on a legit bot does not fail the run, or null. Statistical checks on human input (Aim, AutoClicker:
+     * aim curves, click rhythm) are measured on real traces: a scripted bot is not a human.
+     */
+    static String known(String check) {
+        if (check.matches("(Aim|AutoClicker)[A-Z]")) {
+            return "menneske-heuristik: måles på rigtige traces, ikke på scriptede bots";
+        }
+        return KNOWN.get(check);
+    }
+
+    static List<Role> roles() {
+        List<Role> r = new ArrayList<>();
+        // ---- legit, side by side around (0, 0) ----
+        Fighter fighter = new Fighter("LegitTarget");
+        Role f = new Role("LegitFighter", true, 0.5, GROUND, 0.5, -90.0F, fighter);
+        r.add(f);
+        r.add(new Role("LegitTarget", true, 3.5, GROUND, 0.5, 90.0F, target(3.5, 0.5)));
+        r.add(new Role("LegitWalker", true, 0.5, GROUND, 30.5, 0.0F, new Walker(0.5, 30.5, 9)));
+        Builder builder = new Builder(30.5, 0.5);
+        r.add(new Role("LegitBuilder", true, 30.5, GROUND, 0.5, 0.0F, builder).give("dirt", 64));
+        ChestUser chest = new ChestUser(33, GROUND, 30);
+        Role c = new Role("LegitChest", true, 30.5, GROUND, 30.5, -90.0F, chest);
+        c.setup.add(0, "setblock 33 " + GROUND + " 30 chest 0 replace {Items:[" + chestItems() + "]}");
+        r.add(c);
+        // ---- cheats, each in its own arena (100 blocks apart: out of each other's tracking range) ----
+        r.add(new Role("CheatReach", false, 300.5, GROUND, 0.5, -90.0F, Cheats.reach("ReachDummy"),
+                "ReachA", "ReachB", "HitboxA", "HitboxB", "HitboxC"));
+        r.add(new Role("ReachDummy", true, 304.5, GROUND, 0.5, 90.0F, new Dummy()));
+        r.add(new Role("CheatKeepSprint", false, 300.5, GROUND, 100.5, -90.0F, Cheats.keepSprint("SprintDummy"),
+                "KeepSprintA", "KeepSprintB"));
+        r.add(new Role("SprintDummy", true, 304.5, GROUND, 100.5, 90.0F, target(304.5, 100.5)));
+        r.add(new Role("CheatVelocity", false, 303.5, GROUND, 200.5, 90.0F, Cheats.velocity(),
+                "VelocityA", "VelocityB", "VelocityC", "VelocityD", "VelocityF"));
+        r.add(new Role("VeloHitter", true, 300.5, GROUND, 200.5, -90.0F, new Fighter("CheatVelocity")));
+        r.add(new Role("CheatAura", false, 300.5, GROUND, 300.5, 0.0F, Cheats.multiAura("AuraDummyA", "AuraDummyB"),
+                "KillAuraB", "HitboxA", "KillAuraA"));
+        r.add(new Role("AuraDummyA", true, 302.0, GROUND, 300.5, 90.0F, new Dummy()));
+        r.add(new Role("AuraDummyB", true, 300.5, GROUND, 302.0, 180.0F, new Dummy()));
+        r.add(new Role("CheatTimer", false, 400.5, GROUND, 0.5, 0.0F, Cheats.timer(400.5, 0.5, 1.05D),
+                "TimerA", "TimerB", "TimerC"));
+        r.add(new Role("CheatNoSlow", false, 400.5, GROUND, 100.5, 0.0F, Cheats.noSlow(400.5, 100.5),
+                "NoSlowA", "NoSlowB", "PredictionA").give("iron_sword", 1));
+        r.add(new Role("CheatBlink", false, 400.5, GROUND, 200.5, 0.0F, Cheats.blink(400.5, 200.5, 50, 120),
+                "BlinkA", "BlinkB", "BlinkC", "BlinkD", "BlinkE", "BlinkF", "FakeLagA", "FakeLagB", "FakeLagC"));
+        r.add(new Role("CheatFly", false, 400.5, GROUND, 300.5, 0.0F, Cheats.fly(400.5, 300.5),
+                "FlyA", "FlyB", "PredictionA", "GroundSpoofA", "GroundSpoofB"));
+        Role phase = new Role("CheatPhase", false, 500.5, GROUND, 0.5, -90.0F, Cheats.phase(503, 0.5),
+                "PhaseA", "PhaseB", "PredictionA");
+        phase.setup.add("fill 503 " + GROUND + " -3 503 " + (GROUND + 2) + " 4 stone");
+        r.add(phase);
+        r.add(new Role("CheatAirPlace", false, 500.5, GROUND, 100.5, -90.0F, Cheats.airPlace(), "ScaffoldF")
+                .give("dirt", 64));
+        Role scaffold = new Role("CheatScaffold", false, 500.5, 10, 200.5, 90.0F, Cheats.scaffold(500, 9, 200),
+                "ScaffoldA", "ScaffoldB", "ScaffoldC", "ScaffoldE").give("dirt", 64);
+        scaffold.setup.add(0, "fill 497 9 200 500 9 200 stone");
+        r.add(scaffold);
+        f.activity = "attacks";
+        f.activityCount = () -> f.bot.attacksSent;
+        f.activityMin = 10;
+        Role b = r.get(3);
+        b.activity = "blocks placed";
+        b.activityCount = () -> builder.placements;
+        b.activityMin = 5;
+        c.activity = "stacks taken from the chest";
+        c.activityCount = () -> chest.taken;
+        c.activityMin = 2;
+        return r;
+    }
+
+    private static Walker target(double x, double z) {
+        Walker w = new Walker(x, z, 3);
+        w.inventory = false;
+        return w;
+    }
+
+    private static String chestItems() {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < 27; i++) {
+            if (i > 0) {
+                sb.append(',');
+            }
+            sb.append("{Slot:").append(i).append("b,id:\"minecraft:").append(i % 2 == 0 ? "cobblestone" : "dirt")
+                    .append("\",Count:16b}");
+        }
+        return sb.toString();
+    }
+
+    @Test
+    void live() throws Exception {
+        if (System.getProperty("live.scenario") != null && !"all".equals(System.getProperty("live.scenario"))) {
+            return;
+        }
+        Path dir = Paths.get(System.getProperty("live.dir"));
+        Path cache = Paths.get(System.getProperty("live.cache", dir.resolve("cache").toString()));
+        Path java = Paths.get(System.getProperty("live.java",
+                Paths.get(System.getProperty("java.home"), "bin", "java").toString()));
+        Path plugin = Paths.get(System.getProperty("live.plugin"));
+        long seconds = Long.getLong("live.seconds", 60L);
+        List<Role> roles = roles();
+        String only = System.getProperty("live.only");
+        if (only != null && !only.isEmpty()) {
+            List<String> names = Arrays.asList(only.split(","));
+            roles.removeIf(ro -> !names.contains(ro.name));
+        }
+        List<String> problems = new ArrayList<>();
+        List<String> known = new ArrayList<>();
+        StringBuilder report = new StringBuilder();
+        try (TestServer server = new TestServer(dir.resolve("server"), cache, java, plugin)) {
+            server.start(null);
+            // Every bot is traced from its join (the trace is armed while it is offline).
+            for (Role role : roles) {
+                server.command("ac trace " + role.name);
+            }
+            long seed = 0x5EED;
+            for (Role role : roles) {
+                role.bot = new Bot(role.name, seed++, role.script);
+                role.bot.sensitivity = 0.35F + (float) (role.bot.random.nextInt(6)) * 0.05F;
+                role.bot.fps = Integer.getInteger("live.fps", 60);
+                role.bot.connect("127.0.0.1", server.port);
+                Thread.sleep(120);
+            }
+            waitUntil(() -> roles.stream().allMatch(ro -> ro.bot.spawned || !ro.bot.connected()), 30);
+            for (Role role : roles) {
+                server.command(String.format(Locale.ROOT, "tp %s %.2f %.2f %.2f %.1f 0", role.name, role.x, role.y,
+                        role.z, role.yaw));
+                server.command("effect " + role.name + " 11 100000 255 true");
+            }
+            // Arenas are built once a bot stands in them (the chunks are loaded).
+            Thread.sleep(3000);
+            for (Role role : roles) {
+                for (String cmd : role.setup) {
+                    server.command(cmd);
+                }
+            }
+            Thread.sleep(2000);
+            int from = server.lines();
+            for (Role role : roles) {
+                role.bot.go = true;
+            }
+            long end = System.nanoTime() + seconds * 1_000_000_000L;
+            while (System.nanoTime() < end) {
+                Thread.sleep(250);
+            }
+            for (Role role : roles) {
+                role.bot.go = false;
+            }
+            Thread.sleep(1500);
+            for (Role role : roles) {
+                if (role.bot.disconnectReason != null) {
+                    problems.add(role.name + " lost its connection: " + role.bot.disconnectReason);
+                }
+                role.bot.disconnect();
+            }
+            Thread.sleep(2500);
+            server.close();
+            List<String> errors = pluginErrors(server.output(0));
+            for (String e : errors) {
+                problems.add("server log: " + e);
+            }
+            Violations v = Violations.read(server.dataFolder().resolve("violations.log"));
+            report.append("## Live-test (rigtig Paper 1.8.8-server, ").append(roles.size()).append(" bots, ")
+                    .append(seconds).append(" s)\n\n");
+            report.append("| Bot | Type | Flag | Forventet | Aktivitet | Resultat |\n|---|---|---|---|---|---|\n");
+            for (Role role : roles) {
+                Map<String, Integer> flags = v.byCheck(role.name);
+                String result;
+                if (role.legit) {
+                    Map<String, Integer> unknown = new TreeMap<>(flags);
+                    unknown.keySet().removeIf(c -> known(c) != null);
+                    result = unknown.isEmpty() ? (flags.isEmpty() ? "OK (0 flag)" : "OK (kun kendte fejl)")
+                            : "FEJL: falske flag";
+                    if (!unknown.isEmpty()) {
+                        problems.add(role.name + " (legit) was flagged: " + unknown);
+                    }
+                    for (String c : flags.keySet()) {
+                        if (known(c) != null) {
+                            known.add(role.name + ": " + c + " (" + known(c) + ")");
+                        }
+                    }
+                } else {
+                    boolean caught = false;
+                    for (String c : role.expected) {
+                        caught |= flags.containsKey(c);
+                    }
+                    result = caught ? "OK (fanget)" : "FEJL: ikke fanget";
+                    if (!caught) {
+                        problems.add(role.name + " (cheat) was not caught by " + role.expected + "; flags: " + flags);
+                    }
+                }
+                String activity = "";
+                if (role.activity != null) {
+                    int n = role.activityCount.getAsInt();
+                    activity = n + " " + role.activity;
+                    if (n < role.activityMin) {
+                        problems.add(role.name + " did too little: " + activity + " (at least " + role.activityMin
+                                + ")");
+                        result = "FEJL: for lidt aktivitet";
+                    }
+                }
+                report.append("| ").append(role.name).append(" | ").append(role.legit ? "legit" : "cheat")
+                        .append(" | ").append(flags.isEmpty() ? "-" : flags.toString().replaceAll("[{}]", ""))
+                        .append(" | ").append(role.legit ? "0 flag" : String.join(", ", role.expected))
+                        .append(" | ").append(activity.isEmpty() ? role.bot.ticks + " ticks" : activity)
+                        .append(String.format(Locale.ROOT, ", ender %.1f %.1f %.1f, %d teleports", role.bot.p.x,
+                                role.bot.p.y, role.bot.p.z, role.bot.teleportsReceived))
+                        .append(" | ").append(result).append(" |\n");
+            }
+            if (!known.isEmpty()) {
+                report.append("\n### Flag på legit-bots, der ikke fejler testen\n\n");
+                for (String k : known) {
+                    report.append("- ").append(k.replace("|", "\\|")).append('\n');
+                }
+            }
+            if (!problems.isEmpty()) {
+                report.append("\n### Problemer\n\n");
+                for (String p : problems) {
+                    report.append("- ").append(p.replace("|", "\\|")).append('\n');
+                }
+            }
+            report.append("\nDetaljer: artifact `live-test-build<run>` (violations.log, server-log, traces pr. bot).\n");
+            report.append("\n<details><summary>violations.log</summary>\n\n```\n");
+            for (Violations.Entry e : v.entries) {
+                report.append(e.line).append('\n');
+            }
+            report.append("```\n</details>\n");
+            Files.write(dir.resolve("live-test-report.md"), report.toString().getBytes(StandardCharsets.UTF_8));
+            System.out.println(report);
+            if (from < 0) {
+                fail("unreachable");
+            }
+        } finally {
+            for (Role role : roles) {
+                if (role.bot != null) {
+                    role.bot.disconnect();
+                }
+            }
+        }
+        if (!problems.isEmpty()) {
+            fail(problems.size() + " problem(s):\n" + String.join("\n", problems));
+        }
+    }
+
+    /** Lines of the server log that show the plugin failing: a stack frame of the plugin, or a SEVERE/ERROR line. */
+    static List<String> pluginErrors(List<String> log) {
+        List<String> out = new ArrayList<>();
+        Pattern frame = Pattern.compile("at com\\.rajozost\\.");
+        Pattern severe = Pattern.compile("(ERROR|SEVERE)\\]:");
+        for (int i = 0; i < log.size(); i++) {
+            String line = log.get(i);
+            if (frame.matcher(line).find() || severe.matcher(line).find()) {
+                // The exception line above the first frame says what happened.
+                int start = i;
+                while (start > 0 && log.get(start - 1).trim().startsWith("at ")) {
+                    start--;
+                }
+                out.add((start > 0 ? log.get(start - 1).trim() + " / " : "") + line.trim());
+                if (out.size() >= 10) {
+                    break;
+                }
+            }
+        }
+        return out;
+    }
+
+    interface Check {
+        boolean ok();
+    }
+
+    private static void waitUntil(Check c, int seconds) throws InterruptedException, IOException {
+        long end = System.nanoTime() + seconds * 1_000_000_000L;
+        while (!c.ok()) {
+            if (System.nanoTime() > end) {
+                throw new IOException("timed out");
+            }
+            Thread.sleep(100);
+        }
+    }
+}

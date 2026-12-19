@@ -7,7 +7,8 @@ Læs dette kort i stedet for at læse kernefilerne i fuld længde; find resten m
 ## Byggeramme
 - `spigot-api:1.8.8-R0.1-SNAPSHOT` (compileOnly), PacketEvents 2.14.0 som eget plugin (`depend: [packetevents]`).
 - Java 8-bytecode (`options.release = 8`), server på Java 8, CI på JDK 17. Gradle Kotlin DSL, `./gradlew build`.
-- Moduler (`settings.gradle.kts`): `geometry`, `core`, `replay`, `platform-spigot18`, `proxy-protocol`, `platform-proxy`.
+- Moduler (`settings.gradle.kts`): `geometry`, `core`, `replay`, `platform-spigot18`, `proxy-protocol`, `platform-proxy`,
+  `live-test`.
 
 ## Moduler
 | Modul | Indhold |
@@ -17,6 +18,7 @@ Læs dette kort i stedet for at læse kernefilerne i fuld længde; find resten m
 | `replay/` | Trace-format/writer/reader, `ConnectionEventsTee`, `ReplayRecorder`, `TraceReport`, corpus + alle replay-tests. |
 | `platform-spigot18/` | Bukkit-plugin: PacketEvents-bro, `CheckService`, `/ac`, menu, `config.yml`, viewer. |
 | `proxy-protocol/` | BlinkG-proxyens wire-format + HMAC (`ProbeProtocol`). |
+| `live-test/` | Live-test (`docs/LIVE-TEST.md`): protokol-47-bots (`Bot`, `script/`), `TestServer` (Paper 1.8.8), `LiveServerTest`, `LivePerfTest`. |
 | `platform-proxy/` | `AntiCheat189-Proxy`: BungeeCord (Java 8) + Velocity (source set `velocity`, Java 11; lokalt kun med `-Pvelocity`, API'et ligger på repo.papermc.io). |
 
 Stier: `C = core/src/main/java/com/rajozost/anticheat/core`, `P = platform-spigot18/src/main/java/com/rajozost/anticheat/spigot`.
@@ -123,15 +125,20 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
   `replay/src/test/resources/simulator/baseline.tsv`; fejler ved nye FP eller tabte detektioner. Bevidst ændring
   eller ny trace: `./gradlew :replay:test --tests '*SimulatorTest*' -Dsimulator.update=true` og commit baselinen.
 - `PerfGuardTest`, `ServerLoadTest` (`SERVER_LOAD=1`, 200 spillere, CPU/tick, allokering, heap; `docs/PERFORMANCE.md`).
+- Live-test (`LIVE_TEST=1`, `docs/LIVE-TEST.md`): rigtig Paper 1.8.8 + PacketEvents + plugin, 21 scriptede 1.8.9-bots
+  (legit = 0 flag, hver cheat fanget; kendte falske flag i `LiveServerTest.KNOWN`), og `LivePerfTest` (platformens CPU
+  med/uden plugin, `-Dlive.scenario=perf`).
 - `RegistrationConsistencyTest`: fejler ved check-værdier i `config.yml`, en `RETIRED_DEFAULTS` = nuværende standard,
   eller manglende familie i menuen. `CheckFileValuesTest`: gammel lang config (`src/test/resources/migration/`) → nul
   check-værdier.
 - Dækning: `./gradlew test jacocoReport` → `build/reports/jacoco/`.
 
 ## CI og levering
-- `.github/workflows/build.yml`: `build jacocoReport` → summary (dækning, PerfGuard, simulator) → PR-kommentar med
-  flyttede flag mod `main` → artifact `AntiCheat189-build<run>-<sha7>` (jar `AntiCheat189-0.1.0-build<run>-<sha7>.jar`
-  + `AntiCheat189-Proxy-0.1.0-build<run>-<sha7>.jar`; lokalt `0.1.0-SNAPSHOT`) → `coverage-build<run>` → ServerLoadTest.
+- `.github/workflows/build.yml`, parallelle jobs: Jar (artifact `AntiCheat189-build<run>-<sha7>`: jar
+  `AntiCheat189-0.1.0-build<run>-<sha7>.jar` + `AntiCheat189-Proxy-0.1.0-build<run>-<sha7>.jar`; lokalt
+  `0.1.0-SNAPSHOT`), Unit-tests, Corpus og simulator (summary + PR-kommentar med flyttede flag mod `main`),
+  Testdækning (`coverage-build<run>`), Belastningstest, Live-test (`live-test-build<run>`: rapporter, server-log,
+  violations.log, traces). Kompilering fra Gradles build-cache; tests kører altid.
 - Versionen vises i startup-log (`Build: ...`), `/ac version` og menuen. Installationsvejledninger (dansk) nævner
   den præcise fil; ligger i `/mnt/project-files/builds/<emne>/INSTALLATION.md`.
 - Hver ændring: egen branch fra opdateret `main`, egen PR; merges selv, når buildet er grønt.

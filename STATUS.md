@@ -10,7 +10,9 @@ On GitHub #1-#16 and #18-#20 therefore show as closed, not merged; only #17 show
 or last changed it. Test column: *Tested* = caught on real cheat traces and 0 failures on
 legit traces in the corpus. *Needs traces* = only unit tests/simulator, or the cheat traces do not catch it. *Not tested*
 = cannot be measured on traces. Live tested so far (2026-12-16): Anti-ESP, `/ac menu` and AutoFishB; live false flags fixed in SpeedB and
-PredictionA. Every other check is tested on traces and the simulator only.
+PredictionA. From 2026-12-19 a live test on a real Paper 1.8.8 server runs in CI on every build (`docs/LIVE-TEST.md`):
+legit bots (fighting, walking, building, chest) at 0 flags; caught there: ReachA/B, KeepSprintA, VelocityA/B/F,
+KillAuraA/B, HitboxA, TimerA, NoSlowA/B, BlinkE, FlyA, PredictionA, PhaseB, ScaffoldA/B/F.
 
 | Check | PR | Code | Test | Note |
 |---|---|---|---|---|

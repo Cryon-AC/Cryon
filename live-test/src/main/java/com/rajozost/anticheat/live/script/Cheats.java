@@ -1,0 +1,271 @@
+package com.rajozost.anticheat.live.script;
+
+import com.rajozost.anticheat.live.Bot;
+import com.rajozost.anticheat.live.RemotePlayer;
+
+/** The cheat scripts: each changes one thing a legit script does. */
+public final class Cheats {
+
+    private Cheats() {
+    }
+
+    /** Reach 3.4: the pick finds the target up to 3.4 blocks, and it keeps 3.4-3.7 blocks away. */
+    public static Fighter reach(String target) {
+        Fighter f = new Fighter(target) {
+            @Override
+            public void start(Bot b) {
+                super.start(b);
+                b.entityReach = 3.4D;
+            }
+        };
+        f.keepDistance = 3.75D;
+        f.minDistance = 3.45D;
+        return f;
+    }
+
+    /** KeepSprint: no x0.6 and no sprint stop on a sprint hit. */
+    public static Fighter keepSprint(String target) {
+        Fighter f = new Fighter(target) {
+            @Override
+            public void start(Bot b) {
+                super.start(b);
+                b.keepSprint = true;
+            }
+        };
+        f.keepDistance = 1.8D;
+        return f;
+    }
+
+    /** Timer 1.05: 21 ticks a second. */
+    public static Walker timer(double x, double z, double speed) {
+        return new Walker(x, z, 8) {
+            @Override
+            public void start(Bot b) {
+                super.start(b);
+                b.timerSpeed = speed;
+            }
+        };
+    }
+
+    /** Blink: holds every outgoing packet for {@code holdTicks}, then sends them at once, every {@code everyTicks}. */
+    public static Walker blink(double x, double z, int holdTicks, int everyTicks) {
+        return new Walker(x, z, 8) {
+            private int t;
+
+            @Override
+            public void tick(Bot b) {
+                super.tick(b);
+                int phase = t++ % everyTicks;
+                if (phase == everyTicks - holdTicks) {
+                    b.holdOutgoing();
+                } else if (phase == 0 && t > 1) {
+                    b.releaseHeld();
+                }
+            }
+        };
+    }
+
+    /** NoSlow: blocks with the sword while sprinting at full speed. */
+    public static Walker noSlow(double x, double z) {
+        Walker w = new Walker(x, z, 10) {
+            private int t;
+
+            @Override
+            public void start(Bot b) {
+                super.start(b);
+                b.noSlow = true;
+            }
+
+            @Override
+            public void tick(Bot b) {
+                super.tick(b);
+                int slot = b.hotbarSlotOf(267);
+                if (slot >= 0 && slot != b.heldSlot) {
+                    b.selectSlot(slot);
+                }
+                int phase = t++ % 80;
+                b.useKey = phase >= 30;
+                b.sneakKey = false;
+                b.sprintKey = true;
+                b.forward = 1;
+            }
+        };
+        w.inventory = false;
+        return w;
+    }
+
+    /** Fly: no fall after a jump (hovers until the next jump). */
+    public static Walker fly(double x, double z) {
+        Walker w = new Walker(x, z, 8) {
+            private double y;
+
+            @Override
+            public void tick(Bot b) {
+                super.tick(b);
+                y = b.p.y;
+                b.jump = b.random.nextInt(15) == 0;
+            }
+
+            @Override
+            public void afterMove(Bot b) {
+                if (!b.p.onGround && b.p.motionY < 0.0D && b.p.y < y) {
+                    b.p.y = y;
+                    b.p.motionY = 0.0D;
+                }
+            }
+        };
+        w.inventory = false;
+        return w;
+    }
+
+    /** Velocity 0 %: a target that stands and takes no knockback. */
+    public static Dummy velocity() {
+        return new Dummy() {
+            @Override
+            public void start(Bot b) {
+                super.start(b);
+                b.ignoreVelocity = true;
+            }
+        };
+    }
+
+    /**
+     * Phase (HClip): walks back and forth along x; where the wall at {@code wallX} stops it, the next position is on
+     * the far side of the 1-block wall (one packet through it). Creeping in is no test: the vanilla server already
+     * pulls back any box deeper than 0.0625 in a block.
+     */
+    public static Bot.Script phase(int wallX, double z) {
+        return new Bot.Script() {
+            private Aim aim;
+            private int dir = 1;
+
+            @Override
+            public void start(Bot b) {
+                aim = new Aim(b.random);
+            }
+
+            @Override
+            public void tick(Bot b) {
+                if (dir > 0 && b.p.x > wallX + 4.0D) {
+                    dir = -1;
+                } else if (dir < 0 && b.p.x < wallX - 3.0D) {
+                    dir = 1;
+                }
+                double gz = z - b.p.z;
+                aim.toward(b, dir > 0 ? -90.0F + (float) (gz * 10.0D) : 90.0F - (float) (gz * 10.0D), 5.0F);
+                b.forward = 1;
+                b.strafe = 0;
+                b.sprintKey = false;
+            }
+
+            @Override
+            public void afterMove(Bot b) {
+                if (b.p.collidedHorizontally) {
+                    b.p.x = dir > 0 ? wallX + 1.31D : wallX - 0.31D;
+                    b.p.collidedHorizontally = false;
+                }
+            }
+        };
+    }
+
+    /** AirPlace: every 2 s a block "placed" against an air block beside it (no block there to click). */
+    public static Bot.Script airPlace() {
+        return new Bot.Script() {
+            private Aim aim;
+            private int t;
+            private int n;
+
+            @Override
+            public void start(Bot b) {
+                aim = new Aim(b.random);
+            }
+
+            @Override
+            public void tick(Bot b) {
+                int slot = b.hotbarSlotOf(3);
+                if (slot >= 0 && slot != b.heldSlot) {
+                    b.selectSlot(slot);
+                }
+                int x = Bot.floor(b.p.x) + 2;
+                int y = Bot.floor(b.p.y) + 1;
+                int z = Bot.floor(b.p.z) - 3 + (n % 7);
+                aim.toward(b, x + 0.5D, y + 0.5D, z + 0.5D);
+                b.forward = 0;
+                if (++t % 40 == 0 && b.world.state(x, y, z) == 0 && b.world.state(x, y - 1, z) == 0) {
+                    int[] held = b.inventory[36 + b.heldSlot];
+                    b.sendPlace(x, y, z, 1, held, 0.5F, 1.0F, 0.5F);
+                    b.swing();
+                    n++;
+                }
+            }
+        };
+    }
+
+    /**
+     * Scaffold without rotation: walks backwards along +x on a bridge at {@code y} and places the next block against
+     * the side of the last one while looking straight ahead (never at the block).
+     */
+    public static Bot.Script scaffold(int startX, int y, int z) {
+        return new Bot.Script() {
+            private int lastX = startX;
+            private Aim aim;
+            private int pause;
+
+            @Override
+            public void start(Bot b) {
+                aim = new Aim(b.random);
+            }
+
+            @Override
+            public void tick(Bot b) {
+                int slot = b.hotbarSlotOf(3);
+                if (slot >= 0 && slot != b.heldSlot) {
+                    b.selectSlot(slot);
+                }
+                aim.toward(b, 90.0F + (float) ((z + 0.5D - b.p.z) * 20.0D), 4.0F);
+                if (pause > 0) {
+                    pause--;
+                    b.forward = 0;
+                    return;
+                }
+                b.forward = -1;
+                b.sprintKey = false;
+                if (b.p.x >= lastX + 0.85D && b.world.state(lastX + 1, y, z) == 0) {
+                    int[] held = b.inventory[36 + b.heldSlot];
+                    b.sendPlace(lastX, y, z, 5, held, 1.0F, 0.5F, 0.5F);
+                    b.world.set(lastX + 1, y, z, 3 << 4);
+                    b.swing();
+                    lastX++;
+                    if (b.random.nextInt(6) == 0) {
+                        pause = 10 + b.random.nextInt(20);
+                    }
+                } else if (b.world.state(lastX + 1, y, z) != 0) {
+                    lastX++;
+                }
+            }
+        };
+    }
+
+    /** KillAura: hits both named players in the same tick without turning to either, 3 times a second. */
+    public static Bot.Script multiAura(String a, String c) {
+        return new Bot.Script() {
+            private int t;
+
+            @Override
+            public void tick(Bot b) {
+                b.forward = 0;
+                if (++t % 7 != 0) {
+                    return;
+                }
+                RemotePlayer ra = b.player(a);
+                RemotePlayer rc = b.player(c);
+                if (ra == null || rc == null) {
+                    return;
+                }
+                b.swing();
+                b.attack(ra);
+                b.attack(rc);
+            }
+        };
+    }
+}

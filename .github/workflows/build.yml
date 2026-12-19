@@ -11,13 +11,66 @@ permissions:
   issues: write
   pull-requests: write
 
+# A new push to a PR cancels its older run; main always finishes.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Parallel jobs (docs/LIVE-TEST.md, "CI"): the jar first, the slow test groups side by side. Compilation comes from
+# Gradle's build cache (setup-gradle keeps it, gradle.properties turns it on); tests always run.
+env:
+  # Unique per build: the jar, plugin version (/ac version, startup log) and artifact all carry it.
+  BUILD_NUMBER: ${{ github.run_number }}
+  BUILD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+
 jobs:
-  build:
+  jar:
+    name: Jar
     runs-on: ubuntu-latest
-    env:
-      # Unique per build: the jar, plugin version (/ac version, startup log) and artifact all carry it.
-      BUILD_NUMBER: ${{ github.run_number }}
-      BUILD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew assemble --no-daemon
+      - id: name
+        run: echo "artifact=AntiCheat189-build${BUILD_NUMBER}-${BUILD_SHA::7}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.name.outputs.artifact }}
+          path: |
+            platform-spigot18/build/libs/*.jar
+            platform-proxy/build/libs/*.jar
+
+  unit:
+    name: Unit-tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew test -x :replay:test --no-daemon
+      - name: JaCoCo-data til dækningsjobbet
+        if: always()
+        run: |
+          mkdir -p cov
+          for f in */build/jacoco/test.exec; do [ -f "$f" ] && cp "$f" "cov/${f%%/*}.exec"; done; true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: jacoco-unit
+          path: cov/
+          retention-days: 1
+          if-no-files-found: ignore
+
+  replay:
+    name: Corpus og simulator
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -33,10 +86,7 @@ jobs:
           git fetch --depth=1 origin "${{ github.base_ref }}" \
             && git show FETCH_HEAD:replay/src/test/resources/simulator/baseline.tsv > "$RUNNER_TEMP/base-baseline.tsv" \
             && echo "SIM_BASE=-Dsimulator.base=$RUNNER_TEMP/base-baseline.tsv" >> "$GITHUB_ENV" || true
-      - run: ./gradlew build jacocoReport --no-daemon $SIM_BASE
-      - name: Testdækning (JaCoCo)
-        if: always()
-        run: cat build/reports/jacoco/coverage-summary.md >> "$GITHUB_STEP_SUMMARY" || true
+      - run: ./gradlew :replay:test --no-daemon $SIM_BASE
       - name: Performance (PerfGuardTest)
         if: always()
         run: cat replay/build/perf-guard.txt || true
@@ -60,22 +110,57 @@ jobs:
           else
             gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -F body=@"$f" > /dev/null
           fi
-      - id: name
-        run: echo "artifact=AntiCheat189-build${BUILD_NUMBER}-${BUILD_SHA::7}" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ${{ steps.name.outputs.artifact }}
-          path: |
-            platform-spigot18/build/libs/*.jar
-            platform-proxy/build/libs/*.jar
+      - name: JaCoCo-data til dækningsjobbet
+        if: always()
+        run: mkdir -p cov && cp replay/build/jacoco/test.exec cov/replay.exec || true
       - uses: actions/upload-artifact@v4
         if: always()
+        with:
+          name: jacoco-replay
+          path: cov/
+          retention-days: 1
+          if-no-files-found: ignore
+
+  coverage:
+    name: Testdækning
+    needs: [unit, replay]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: jacoco-*
+          path: cov
+          merge-multiple: true
+      - name: Saml JaCoCo-rapporten
+        run: |
+          for f in cov/*.exec; do m=$(basename "$f" .exec); mkdir -p "$m/build/jacoco"; cp "$f" "$m/build/jacoco/test.exec"; done
+          ./gradlew jacocoReport --no-daemon
+          cat build/reports/jacoco/coverage-summary.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
         with:
           name: coverage-build${{ github.run_number }}
           path: build/reports/jacoco/
           if-no-files-found: ignore
-      # 200 simulated players side by side (corpus traces + 20 or 199 visible players each): CPU per server tick,
-      # allocation and heap; fails only far above today's cost (docs/PERFORMANCE.md). After the jar is uploaded.
+
+  # 200 simulated players side by side (corpus traces + 20 or 199 visible players each): CPU per server tick,
+  # allocation and heap; fails only far above today's cost (docs/PERFORMANCE.md).
+  load:
+    name: Belastningstest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
       - name: Belastningstest (ServerLoadTest, 200 spillere)
         env:
           SERVER_LOAD: '1'
@@ -85,3 +170,46 @@ jobs:
         run: |
           cat replay/build/server-load.txt || true
           { echo '### Belastningstest (ServerLoadTest)'; echo '```'; cat replay/build/server-load.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || true
+
+  # A real PaperSpigot 1.8.8 (Java 8) with PacketEvents and the plugin, scripted 1.8.9 bots: legit bots must stay at
+  # 0 flags, every cheat bot must be caught. Then the platform layer's CPU against plain Paper (docs/LIVE-TEST.md).
+  live:
+    name: Live-test (rigtig server)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: |
+            8
+            17
+      - uses: gradle/actions/setup-gradle@v4
+      # Paper 1.8.8 build 445, its patched jar and PacketEvents 2.14.0 (sha256 checked by TestServer).
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/anticheat-live
+          key: live-paper-1.8.8-445-pe-2.14.0
+      - name: Live-test (21 bots, 60 s)
+        env:
+          LIVE_TEST: '1'
+        run: ./gradlew :live-test:test --no-daemon -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java=$JAVA_HOME_8_X64/bin/java
+      - name: Live-ydelse (B4, 40 bots, med og uden plugin)
+        if: always()
+        env:
+          LIVE_TEST: '1'
+        run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=perf -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java=$JAVA_HOME_8_X64/bin/java
+      - name: Live-rapport
+        if: always()
+        run: cat live-test/build/live/live-test-report.md live-test/build/live/live-perf-report.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-test-build${{ github.run_number }}
+          path: |
+            live-test/build/live/*.md
+            live-test/build/live/server/console.log
+            live-test/build/live/server/plugins/AntiCheat189/violations.log
+            live-test/build/live/server/plugins/AntiCheat189/traces/
+            live-test/build/live/perf-on/console.log
+          if-no-files-found: ignore
