@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.spigot;
 
+import com.rajozost.anticheat.core.profile.OutcomeScore;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.history.HistoryStore;
 import com.rajozost.anticheat.core.history.PlayerHistory;
@@ -185,6 +186,8 @@ public final class HistoryService {
         public final ProfileStore.Rank centre;
         public final ProfileStore.Rank cps;
         public final ProfileStore.Rank knockback;
+        /** F7: the outcome score against players of a similar ping. */
+        public final OutcomeScore outcome;
 
         ProfileView(UUID player, ProfileTotals totals, ProfileStore store) {
             this.player = player;
@@ -194,6 +197,7 @@ public final class HistoryService {
             this.centre = store.rankCentre(player, totals.centreShare());
             this.cps = store.rankCps(player, totals.combatCps());
             this.knockback = store.rankKnockback(player, totals.knockbackShare());
+            this.outcome = store.outcome(player, totals);
         }
     }
 

@@ -5,11 +5,19 @@ import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 
+
 /**
  * Long-term combat profile of one player (staff information, never a check): how far the hits reach and how many
  * left clicks hit. A closet cheat that stays under every limit (reach 3.0 on every hit, an aura that never misses)
  * still moves these shares far from the server's other players, which {@link ProfileStore} compares across sessions.
  * See {@code docs/checks/profile.md}.
+ *
+ * <p>Outcome (F7, from 2026-12-17): what the fights gave, whatever the method. Left clicks in fights against a player
+ * and the attacks among them, sorted by the opponent's distance, speed and the angle off the crosshair (a reach cheat
+ * hits far, an aura hits fast targets and wide angles about as well as close ones). Built for FFA: a click without an
+ * attack is put on the player nearest the crosshair within 6 blocks (the one it was aimed at, whoever was hit last),
+ * and nothing depends on who hit whom first (knockback does not say from whom). Compared with the
+ * player's own close-range accuracy and the server's players at the same ping by {@link OutcomeScore}.
  *
  * <p>One instance per session counts on the network thread; {@link #snapshot()} copies the counters (another thread
  * may read a count one hit behind, which a profile over thousands of hits does not notice). O(1) per packet, no
@@ -41,6 +49,33 @@ public final class CombatProfile implements AttackListener, PlayerContext.TickLi
     private long combatTicks;
     private final long[] aim = new long[AIM_BUCKETS];
     private int ticksSinceAttack = Integer.MAX_VALUE;
+    /** Upper bounds of the outcome distance buckets (blocks, eye to the opponent's centre, horizontal). */
+    public static final double[] OUT_DISTANCE = {2.5D, 3.2D};
+    public static final int DISTANCES = OUT_DISTANCE.length + 1;
+    /** Opponent speed (blocks per tick, horizontal) from which it counts as fast (sprinting or strafing). */
+    public static final double FAST = 0.15D;
+    /** Angle off the crosshair (degrees) from which a click counts as wide; measured at 1.5-6 blocks. */
+    public static final double WIDE = 10.0D;
+    /** Clicks farther than this from the opponent do not count for the outcome (not aimed at it). */
+    static final double OUT_MAX = 6.0D;
+
+    // Outcome counters: index [bucket][0 = clicks, 1 = attacks].
+    private final long[][] byDistance = new long[DISTANCES][2];
+    private final long[][] bySpeed = new long[2][2];
+    private final long[][] byAngle = new long[2][2];
+    private int opponent = Integer.MIN_VALUE;
+    private double opponentX = Double.NaN;
+    private double opponentZ;
+    private double opponentSpeed;
+    private int ticksSincePvp = Integer.MAX_VALUE;
+    // The player nearest the crosshair on a click tick without an attack (FFA), found by forEach without allocation.
+    private double pickSelfX;
+    private double pickSelfZ;
+    private double pickYaw;
+    private double pickBest;
+    private TrackedPlayer picked;
+    private final java.util.function.Consumer<TrackedPlayer> pick = this::consider;
+
     // /ac margins: the longest shortest-ray and nearest point of hits that stayed within reach.
     private volatile double maxRayWithin;
     private volatile double maxPointWithin;
@@ -52,6 +87,14 @@ public final class CombatProfile implements AttackListener, PlayerContext.TickLi
             return;
         }
         ticksSinceAttack = 0;
+        if (!a.mob) {
+            ticksSincePvp = 0;
+            if (a.targetId != opponent) {
+                opponent = a.targetId;
+                opponentX = Double.NaN;
+                opponentSpeed = 0.0D;
+            }
+        }
         if (a.minRayDistance == Double.POSITIVE_INFINITY) {
             return;
         }
@@ -79,6 +122,89 @@ public final class CombatProfile implements AttackListener, PlayerContext.TickLi
         }
         double want = Math.toDegrees(Math.atan2(dz, dx)) - 90.0D;
         aim[aimBucket(Math.abs(Math.IEEEremainder(a.curYaw - want, 360.0D)))]++;
+    }
+
+    /**
+     * One fight tick's clicks, sorted by the distance, speed and angle of the player they were aimed at: the attacked
+     * one when the tick has an attack, otherwise the player nearest the crosshair within {@link #OUT_MAX} blocks.
+     */
+    private void outcome(PlayerContext player, int clicks, int attacks) {
+        if (!player.self().hasPosition()) {
+            return;
+        }
+        TrackedPlayer t = player.entities().get(opponent);
+        boolean known = t != null && t.branchCount() > 0 && !t.degraded();
+        if (known) {
+            double x = t.branchX(0);
+            double z = t.branchZ(0);
+            if (opponentX == opponentX) {
+                double mx = x - opponentX;
+                double mz = z - opponentZ;
+                opponentSpeed = Math.sqrt(mx * mx + mz * mz);
+            }
+            opponentX = x;
+            opponentZ = z;
+        } else {
+            opponentX = Double.NaN;
+        }
+        if (clicks == 0) {
+            return;
+        }
+        if (attacks == 0) {
+            pickSelfX = player.self().x();
+            pickSelfZ = player.self().z();
+            pickYaw = player.self().yaw();
+            pickBest = Double.MAX_VALUE;
+            picked = null;
+            player.entities().forEach(pick);
+            t = picked;
+            picked = null;
+            if (t == null) {
+                return;
+            }
+        } else if (!known) {
+            return;
+        }
+        double dx = t.branchX(0) - player.self().x();
+        double dz = t.branchZ(0) - player.self().z();
+        double d = Math.sqrt(dx * dx + dz * dz);
+        if (d > OUT_MAX) {
+            return;
+        }
+        count(byDistance[d < OUT_DISTANCE[0] ? 0 : d < OUT_DISTANCE[1] ? 1 : 2], clicks, attacks);
+        if (t.entityId() == opponent && opponentX == opponentX) {
+            count(bySpeed[opponentSpeed >= FAST ? 1 : 0], clicks, attacks);
+        }
+        if (d >= AIM_MIN_DISTANCE) {
+            count(byAngle[off(dx, dz, player.self().yaw()) >= WIDE ? 1 : 0], clicks, attacks);
+        }
+    }
+
+    private static double off(double dx, double dz, double yaw) {
+        double want = Math.toDegrees(Math.atan2(dz, dx)) - 90.0D;
+        return Math.abs(Math.IEEEremainder(yaw - want, 360.0D));
+    }
+
+    /** {@link #pick}: keeps the player within {@link #OUT_MAX} blocks nearest the crosshair. */
+    private void consider(TrackedPlayer t) {
+        if (t.mobType() >= 0 || t.branchCount() == 0 || t.degraded()) {
+            return;
+        }
+        double dx = t.branchX(0) - pickSelfX;
+        double dz = t.branchZ(0) - pickSelfZ;
+        if (dx * dx + dz * dz > OUT_MAX * OUT_MAX) {
+            return;
+        }
+        double off = off(dx, dz, pickYaw);
+        if (off < pickBest) {
+            pickBest = off;
+            picked = t;
+        }
+    }
+
+    private static void count(long[] bucket, int clicks, int attacks) {
+        bucket[0] += clicks;
+        bucket[1] += Math.min(clicks, attacks);
     }
 
     static int aimBucket(double degrees) {
@@ -111,6 +237,12 @@ public final class CombatProfile implements AttackListener, PlayerContext.TickLi
         if (ticksSinceAttack < Integer.MAX_VALUE) {
             ticksSinceAttack++;
         }
+        if (ticksSincePvp <= COMBAT_TICKS) {
+            outcome(player, Math.max(player.clicksThisTick(), player.attacksThisTick()), player.attacksThisTick());
+        }
+        if (ticksSincePvp < Integer.MAX_VALUE) {
+            ticksSincePvp++;
+        }
     }
 
     /** {@code /ac margins}: the longest shortest ray of a hit within reach (0 before one). */
@@ -132,6 +264,16 @@ public final class CombatProfile implements AttackListener, PlayerContext.TickLi
         t.combatAttacks = combatAttacks;
         t.combatTicks = combatTicks;
         System.arraycopy(aim, 0, t.aim, 0, AIM_BUCKETS);
+        for (int i = 0; i < DISTANCES; i++) {
+            t.distanceClicks[i] = byDistance[i][0];
+            t.distanceHits[i] = byDistance[i][1];
+        }
+        for (int i = 0; i < 2; i++) {
+            t.speedClicks[i] = bySpeed[i][0];
+            t.speedHits[i] = bySpeed[i][1];
+            t.angleClicks[i] = byAngle[i][0];
+            t.angleHits[i] = byAngle[i][1];
+        }
         t.sessions = 1;
         return t;
     }

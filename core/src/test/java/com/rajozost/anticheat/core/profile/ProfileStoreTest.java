@@ -13,6 +13,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** CombatProfile counting and ProfileStore persistence and ranking. */
 class ProfileStoreTest {
@@ -203,5 +204,56 @@ class ProfileStoreTest {
         assertEquals(20, t.combatAttacks);
         assertEquals(0, t.knockbacks);
         assertEquals(Double.NaN, t.knockbackShare());
+    }
+
+    private static ProfileTotals outcome(String name, long ping, long farHits, long fastHits) {
+        ProfileTotals t = new ProfileTotals();
+        t.name = name;
+        t.sessions = 1;
+        t.pingSessions = 1;
+        t.pingMillisSum = ping;
+        t.distanceClicks[0] = 400;
+        t.distanceHits[0] = 200;
+        t.distanceClicks[2] = 400;
+        t.distanceHits[2] = farHits;
+        t.speedClicks[0] = 400;
+        t.speedHits[0] = 200;
+        t.speedClicks[1] = 400;
+        t.speedHits[1] = fastHits;
+        t.angleClicks[0] = 400;
+        t.angleHits[0] = 200;
+        t.angleClicks[1] = 400;
+        t.angleHits[1] = 40;
+        return t;
+    }
+
+    @Test
+    void outcomeSurvivesSaveAndLoadAndRanksAgainstTheSamePing(@TempDir File dir) throws Exception {
+        File f = new File(dir, "profiles.dat");
+        ProfileStore store = new ProfileStore(f);
+        for (int i = 0; i < 12; i++) {
+            store.add(UUID.randomUUID(), "legit" + i, 1L, outcome("legit" + i, 40, 60 + i, 100 + i));
+        }
+        // Other ping band: never compared with a 40 ms player.
+        for (int i = 0; i < 12; i++) {
+            store.add(UUID.randomUUID(), "far" + i, 1L, outcome("far" + i, 200, 300, 300));
+        }
+        UUID aura = UUID.randomUUID();
+        ProfileTotals cheat = outcome("aura", 40, 190, 195);
+        cheat.angleHits[1] = 150;
+        store.add(aura, "aura", 1L, cheat);
+        store.save();
+        ProfileStore loaded = new ProfileStore(f);
+        assertEquals(25, loaded.load());
+        ProfileTotals t = loaded.find("aura");
+        assertEquals(190, t.distanceHits[2]);
+        assertEquals(150, t.angleHits[1]);
+        assertEquals(0.95D, t.farRatio(), 1e-9);
+        OutcomeScore o = loaded.outcome(aura, t);
+        assertEquals(0, o.band);
+        assertEquals(100, o.percentile[0]);
+        assertEquals(100, o.percentile[1]);
+        assertEquals(12, o.compared[0]);
+        assertEquals(100, o.score);
     }
 }

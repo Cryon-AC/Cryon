@@ -33,6 +33,7 @@ import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
+import com.rajozost.anticheat.core.strictness.AdaptiveStrictness;
 import com.rajozost.anticheat.core.check.combatscore.CombatScoreChecks;
 import com.rajozost.anticheat.core.check.lagscore.LagScoreChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
@@ -125,6 +126,7 @@ public final class Session {
     private volatile GuardCloneService.Clone guardClone;
     /** The player's usual ping in ms from earlier sessions (lag alerts), -1 until known. */
     private volatile long normalPingMillis = -1L;
+    private volatile AdaptiveStrictness strictness;
     /** The latest client settings ({@code C15}) for alt linking: locale, then view, chat and skin packed; null until sent. */
     private volatile String settingsLocale;
     private volatile int settingsPacked = -1;
@@ -461,6 +463,15 @@ public final class Session {
 
     void setGuardClone(GuardCloneService.Clone clone) {
         this.guardClone = clone;
+    }
+
+    /** This player's adaptive strictness (F9), or null before {@code CheckService.attach}. */
+    public AdaptiveStrictness strictness() {
+        return strictness;
+    }
+
+    void setStrictness(AdaptiveStrictness strictness) {
+        this.strictness = strictness;
     }
 
     long normalPingMillis() {

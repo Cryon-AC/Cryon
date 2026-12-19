@@ -445,7 +445,12 @@ public enum CheckType {
     /** Switched to the tool for the block in the tick digging started, 2 digs in a row (AutoTool). */
     AUTOTOOL_A("AutoTool", "A", "switched to the right tool in the tick it started digging, dig after dig"),
     /** Climbed a ladder or vine faster than 1.8.9 climbs (FastLadder). */
-    FASTLADDER_A("FastLadder", "A", "climbed a ladder or vine faster than possible");
+    FASTLADDER_A("FastLadder", "A", "climbed a ladder or vine faster than possible"),
+    /**
+     * Reach, aim, accuracy, clicks and ping each compared with the player's own earlier minutes (CUSUM): two or more
+     * of them shifted towards cheating at the same time (a cheat switched on mid-session).
+     */
+    SHIFT_A("Shift", "A", "several measurements changed at once against the player's own earlier minutes");
 
     private final String family;
     private final String letter;

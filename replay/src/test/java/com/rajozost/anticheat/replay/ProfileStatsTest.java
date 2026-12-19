@@ -41,19 +41,29 @@ class ProfileStatsTest {
         }
         Collections.sort(files);
         try (PrintWriter out = new PrintWriter(System.getProperty("profilestats.out", "profilestats.tsv"), "UTF-8")) {
-            out.println("file\thits\tfar\taimed\taim0\taim1\taim2\taim3\tcentre\tcps\tknockbacks\tkbShare");
+            out.println("file\thits\tfar\taimed\taim0\taim1\taim2\taim3\tcentre\tcps\tknockbacks\tkbShare"
+                    + "\tclicksNear\trateNear\tclicksFar\trateFar\tfarRatio\tclicksFast\tfastRatio\tclicksWide\twideRatio");
             for (File f : files) {
                 try {
                     ProfileTotals t = run(f);
-                    out.printf("%s\t%d\t%.3f\t%d\t%d\t%d\t%d\t%d\t%.3f\t%.2f\t%d\t%.3f%n", f.getName(), t.hits,
+                    out.printf("%s\t%d\t%.3f\t%d\t%d\t%d\t%d\t%d\t%.3f\t%.2f\t%d\t%.3f\t%d\t%.3f\t%d\t%.3f\t%.3f\t%d"
+                                    + "\t%.3f\t%d\t%.3f%n", f.getName(), t.hits,
                             t.farShare(), t.aimed(), t.aim[0], t.aim[1], t.aim[2], t.aim[3], t.centreShare(),
-                            t.combatCps(), t.knockbacks, t.knockbackShare());
+                            t.combatCps(), t.knockbacks, t.knockbackShare(), t.distanceClicks[0], t.distanceRate(0),
+                            t.distanceClicks[2], t.distanceRate(2), ratio(t.distanceRate(2), t.distanceRate(0)),
+                            t.speedClicks[1], ratio(t.speedRate(1), t.speedRate(0)), t.angleClicks[1],
+                            ratio(t.angleRate(1), t.angleRate(0)));
                 } catch (Exception e) {
                     out.println(f.getName() + "\tERROR " + e);
                 }
                 out.flush();
             }
         }
+    }
+
+    /** Ratio without the minimum click counts of the profile (single traces are short). */
+    private static double ratio(double rate, double base) {
+        return rate != rate || base != base || base == 0.0D ? Double.NaN : rate / base;
     }
 
     private static ProfileTotals run(File file) throws Exception {

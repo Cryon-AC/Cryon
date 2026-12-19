@@ -88,6 +88,27 @@ rating:
   # Tell staff when a player's rating rises past 50 %, 80 % and 95 %.
   alerts: true
 
+# Adaptive strictness (docs/checks/adaptive.md): a player's checks tighten in 4 steps as the player looks more
+# suspicious. Suspicion of a check family = the highest of: the cheat rating without that family's own flags (a check
+# is never made stricter by its own failures), the highest rating of earlier sessions (halved every
+# history-half-life-days, at most history-cap) and a confirmed ShiftA (shift-boost, halved every rating half-life).
+# Level = (suspicion - start) / (full - start). At full level the threshold goes `threshold` of the way down to 2.01
+# (two failures confirm, one never does), the decay loses `decay` of itself, and the margins of TimerA (to 15 ms),
+# AutoClickerA (19/s) and AutoClickerD (0.81), the legit maxima measured on the corpus, tighten. A player with
+# clean-sessions+ stored sessions and no confirmed flag starts clean-bonus later. Below `start` (a rating under 25 %,
+# every legit corpus trace) a player has exactly the configured settings.
+adaptive:
+  enabled: true
+  start: 0.25
+  full: 0.80
+  clean-bonus: 0.15
+  clean-sessions: 20
+  threshold: 1.0
+  decay: 0.5
+  history-cap: 0.6
+  history-half-life-days: 7
+  shift-boost: 0.6
+
 mitigation:
   # Server-side hit validation: each attack of a native 1.8.9 client is held until the flying packet that ends its
   # client tick (it carries the tick's rotation; normally under 1 ms later), then raytraced against every position the

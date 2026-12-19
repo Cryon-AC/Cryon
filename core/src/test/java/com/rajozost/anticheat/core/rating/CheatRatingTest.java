@@ -166,4 +166,19 @@ class CheatRatingTest {
         lat.onTransactionSent(id, now);
         assertTrue(lat.stalled(now + 500_000_000L));
     }
+
+    @Test
+    void withoutEachLeavesOutOnlyThatFamily() {
+        CheatRating r = new CheatRating();
+        flags(r, CheckType.REACH_A, 20, Severity.HIGH, 1.0D, 0);
+        flags(r, CheckType.KILLAURA_A, 20, Severity.HIGH, 1.0D, 20 * S);
+        double[] out = new double[CheatRating.families()];
+        double full = r.withoutEach(40 * S, HALF_LIFE, out);
+        assertEquals(r.percent(40 * S, HALF_LIFE), Math.round(full * 100.0D));
+        double noReach = out[CheatRating.family(CheckType.REACH_A)];
+        double noAura = out[CheatRating.family(CheckType.KILLAURA_A)];
+        assertTrue(noReach < full && noReach > 0.5D, "KillAura alone " + noReach);
+        assertTrue(noAura < full && noAura > 0.5D, "Reach alone " + noAura);
+        assertEquals(full, out[CheatRating.family(CheckType.TIMER_A)], 0.0D);
+    }
 }

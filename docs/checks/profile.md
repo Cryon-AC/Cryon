@@ -30,6 +30,26 @@ suspicious; one who always has high ping is not. Sessions without combat are now
 many of them have at most 2 deviating gaps. AutoClickerF judges the share over all sessions (see `autoclicker.md`);
 `/ac profile` shows it red above the limit (from 600 windows).
 
+**Outcome (from 2026-12-19, version 5, F7):** what the fights gave, whatever the method. Fight clicks (40 ticks after a
+hit on a player) and the attacks among them, sorted by the opponent's horizontal distance (<2.5, 2.5-3.2, 3.2+), its
+speed (fast from 0.15 blocks/tick) and the angle off the crosshair (wide from 10°). Built for FFA: a click without an
+attack is put on the player nearest the crosshair within 6 blocks, not on the last one hit; nothing depends on who hit
+first or on combos (in FFA knockback does not say who dealt it). Three ratios, each against the player's own level:
+far / close, fast / slow and wide / narrow hit rate (200+ clicks in both buckets).
+
+`/ac profile` shows the rates and an **outcome score** 0-100: the mean percentile of the ratios among the other stored
+players in the same ping band (under 60, 60-120, 120+ ms; all players when the band has fewer than 10), shown with 2+
+ranked ratios. A hand loses accuracy with distance, speed and angle; a reach cheat or aura does not. Staff
+information, never a check.
+
+Measured per trace (`ProfileStatsTest`, 178 traces; single traces are short, so these are rough):
+
+| Ratio | Legit (14 traces) | Cheats |
+|---|---|---|
+| far / close | 0.08-0.24 (0.73 at 200 ms ping, hence the ping bands) | Hitbox 2x / lag75 0.68-0.79, KillAura 360 1.00, Reach 4.0 0.29 |
+| wide / narrow | 0.19-0.77 | KillAura 2 targets / low angle 0.8-1.37, Reach 3.25-4.09 0.66-1.67 |
+| fast / slow | 0.67-1.28 | 0.25-1.43: does not separate on single traces, kept for the long-term profile |
+
 ## Comparison
 
 `/ac profile` shows the distribution, the share at 2.8+ and the accuracy, and what percentage of the server's other

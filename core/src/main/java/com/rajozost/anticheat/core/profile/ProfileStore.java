@@ -25,12 +25,13 @@ import java.util.UUID;
  * <p>Format (big-endian): magic {@code ACPR}, version, count, then per player UUID, name, last millis, sessions, hits,
  * the reach buckets, combat clicks and combat attacks; from version 2 combat ticks, aim buckets and knockbacks; from
  * version 3 the sessions with a ping and their summed median ping in ms; from version 4 the fast and near-tight click
- * windows (AutoClickerF).
+ * windows (AutoClickerF); from version 5 the timed heals (AutoPotC); from version 6 the outcome counters (F7: fight
+ * clicks and attacks by distance, speed and angle).
  */
 public final class ProfileStore {
 
     static final int MAGIC = 0x41435052; // "ACPR"
-    static final int VERSION = 5;
+    static final int VERSION = 6;
     /** Fewest hits before a player's shares are compared with others. */
     public static final long MIN_HITS = 300L;
     /** Knockbacks a player needs before its knockback share is compared. */
@@ -101,12 +102,45 @@ public final class ProfileStore {
                     t.heals = in.readLong();
                     t.reflexHeals = in.readLong();
                 }
+                if (version >= 6) {
+                    readBuckets(in, t.distanceClicks, t.distanceHits);
+                    readBuckets(in, t.speedClicks, t.speedHits);
+                    readBuckets(in, t.angleClicks, t.angleHits);
+                }
                 put(id, t);
             }
         } catch (EOFException e) {
             throw new IOException("profile file cut short after " + players.size() + " players");
         }
         return players.size();
+    }
+
+    private static void readBuckets(DataInputStream in, long[] clicks, long[] hits) throws IOException {
+        int n = in.readUnsignedByte();
+        for (int b = 0; b < n; b++) {
+            long c = in.readLong();
+            long h = in.readLong();
+            if (b < clicks.length) {
+                clicks[b] = c;
+                hits[b] = h;
+            }
+        }
+    }
+
+    private static void writeBuckets(DataOutputStream out, long[] clicks, long[] hits) throws IOException {
+        out.writeByte(clicks.length);
+        for (int b = 0; b < clicks.length; b++) {
+            out.writeLong(clicks[b]);
+            out.writeLong(hits[b]);
+        }
+    }
+
+    /**
+     * The player's outcome score (F7) against every other stored player of a similar ping ({@link OutcomeScore}).
+     * O(players).
+     */
+    public OutcomeScore outcome(UUID self, ProfileTotals player) {
+        return OutcomeScore.of(self, player, players);
     }
 
     /** Adds one session's counters. */
@@ -293,6 +327,9 @@ public final class ProfileStore {
                 out.writeLong(t.nearTightClickWindows);
                 out.writeLong(t.heals);
                 out.writeLong(t.reflexHeals);
+                writeBuckets(out, t.distanceClicks, t.distanceHits);
+                writeBuckets(out, t.speedClicks, t.speedHits);
+                writeBuckets(out, t.angleClicks, t.angleHits);
             }
         }
         try {

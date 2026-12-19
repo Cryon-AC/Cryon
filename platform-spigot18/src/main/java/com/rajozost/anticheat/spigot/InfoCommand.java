@@ -43,6 +43,8 @@ import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
 import com.rajozost.anticheat.core.check.combatscore.CombatScoreChecks;
+import com.rajozost.anticheat.core.check.shift.ShiftChecks;
+import com.rajozost.anticheat.core.strictness.AdaptiveStrictness;
 import com.rajozost.anticheat.core.check.lagscore.LagScoreChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
@@ -155,7 +157,7 @@ final class InfoCommand {
                     || KnockbackDisplaceChecks.judges(type) || FastBreakChecks.judges(type)
                     || CriticalsChecks.judges(type) || SpeedChecks.judges(type)
                     || FlyChecks.judges(type) || FlyChecks.judgesStep(type) || PingSpoofChecks.judges(type)
-                    || LagScoreChecks.judges(type) || CombatScoreChecks.judges(type) || BadPacketsChecks.judges(type) || FastPlaceChecks.judges(type)
+                    || LagScoreChecks.judges(type) || CombatScoreChecks.judges(type) || ShiftChecks.judges(type) || BadPacketsChecks.judges(type) || FastPlaceChecks.judges(type)
                     || ScaffoldChecks.judges(type) || PhaseChecks.judges(type) || AutoFishChecks.judges(type)
                     || WTapChecks.judges(type) || BlockHitChecks.judges(type) || HitSelectChecks.judges(type) || PredictionChecks.judges(type)
                     || InteractChecks.judges(type) || ClientChecks.judges(type) || NukerChecks.judges(type) || PacketOrderChecks.judges(type) || AutoBlockChecks.judges(type)
@@ -507,6 +509,18 @@ final class InfoCommand {
             sender.sendMessage(ChatColor.GRAY + String.format(" CombatScoreA %d failed / %d flags, highest score of 2+"
                     + " combat groups %.2f (fails over %.2f)", combatScore.check().failures(),
                     combatScore.check().violations(), combatScore.maxScore(), combatScore.limit()));
+        }
+        ShiftChecks shift = session.check(ShiftChecks.class);
+        if (shift != null) {
+            sender.sendMessage(ChatColor.GRAY + String.format(" ShiftA %d failed / %d flags, most measurements shifted"
+                    + " at once %d (fails at 2). Samples, learned level, highest CUSUM: %s", shift.check().failures(),
+                    shift.check().violations(), shift.maxGroups(), shift.summary()));
+        }
+        AdaptiveStrictness adaptive = session.strictness();
+        if (adaptive != null) {
+            sender.sendMessage(ChatColor.GRAY + String.format(" Adaptive strictness: step %d/%d at most (rating %.0f%%,"
+                    + " history %.0f%%%s)", adaptive.maxStep(), AdaptiveStrictness.STEPS, adaptive.rating() * 100.0D,
+                    adaptive.prior() * 100.0D, adaptive.clean() ? ", clean history" : ""));
         }
         PingSpoofChecks pingSpoof = session.check(PingSpoofChecks.class);
         if (pingSpoof != null) {

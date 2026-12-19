@@ -1,8 +1,5 @@
 package com.rajozost.anticheat.core.check;
 
-import java.util.EnumMap;
-import java.util.Map;
-
 /** Immutable settings for every check. Replaced as a whole when the configuration changes. */
 public final class CheckConfig {
 
@@ -52,6 +49,11 @@ public final class CheckConfig {
      * edge of legit); a pass is a judgement with 3+ signals under it.
      */
     public static final CheckSettings COMBATSCORE_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.1D, 0.0D);
+    /**
+     * ShiftA: a failure is 2+ groups shifted within a minute (weight 2), so the second confirms; decay per judged
+     * shift of a single group; margin raises every group's CUSUM limit ({@code h}) above 5 standard deviations.
+     */
+    public static final CheckSettings SHIFT_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.1D, 0.0D);
     public static final CheckSettings BLINK_A_SETTINGS = new CheckSettings(true, false, 2.5D, 0.002D, 0.0D);
 
     /**
@@ -401,18 +403,21 @@ public final class CheckConfig {
      */
     public static final CheckSettings KILLAURA_L_SETTINGS = new CheckSettings(false, true, 2.5D, 0.05D, 0.0D);
 
-    private final Map<CheckType, CheckSettings> settings;
+    private static final CheckType[] TYPES = CheckType.values();
 
-    private CheckConfig(Map<CheckType, CheckSettings> settings) {
+    /** Index = {@link CheckType#ordinal()}. Never changed after construction. */
+    private final CheckSettings[] settings;
+
+    private CheckConfig(CheckSettings[] settings) {
         this.settings = settings;
     }
 
     public static CheckConfig defaults() {
-        Map<CheckType, CheckSettings> map = new EnumMap<>(CheckType.class);
-        for (CheckType t : CheckType.values()) {
-            map.put(t, defaultSettings(t));
+        CheckSettings[] all = new CheckSettings[TYPES.length];
+        for (CheckType t : TYPES) {
+            all[t.ordinal()] = defaultSettings(t);
         }
-        return new CheckConfig(map);
+        return new CheckConfig(all);
     }
 
     /** The built-in settings of a check, used when {@code config.yml} does not override them. */
@@ -432,6 +437,8 @@ public final class CheckConfig {
                 return LAGSCORE_A_SETTINGS;
             case COMBATSCORE_A:
                 return COMBATSCORE_A_SETTINGS;
+            case SHIFT_A:
+                return SHIFT_A_SETTINGS;
             case TIMER_A:
                 return TIMER_A_SETTINGS;
             case TIMER_B:
@@ -645,12 +652,24 @@ public final class CheckConfig {
     }
 
     public CheckSettings get(CheckType type) {
-        return settings.get(type);
+        return settings[type.ordinal()];
     }
 
     public CheckConfig with(CheckType type, CheckSettings value) {
-        Map<CheckType, CheckSettings> map = new EnumMap<>(settings);
-        map.put(type, value);
-        return new CheckConfig(map);
+        CheckSettings[] copy = settings.clone();
+        copy[type.ordinal()] = value;
+        return new CheckConfig(copy);
+    }
+
+    /**
+     * A config whose check {@code t} has {@code variants[stepByType[t.ordinal()]][t.ordinal()]}: one player's adaptive
+     * strictness ({@code com.rajozost.anticheat.core.strictness}). One array, the settings themselves are shared.
+     */
+    public static CheckConfig composed(CheckSettings[][] variants, byte[] stepByType) {
+        CheckSettings[] all = new CheckSettings[TYPES.length];
+        for (int i = 0; i < all.length; i++) {
+            all[i] = variants[stepByType[i]][i];
+        }
+        return new CheckConfig(all);
     }
 }

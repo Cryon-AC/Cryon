@@ -45,6 +45,10 @@ import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
 import com.rajozost.anticheat.core.check.interact.InteractChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.combatscore.CombatScoreChecks;
+import com.rajozost.anticheat.core.check.shift.ShiftChecks;
+import com.rajozost.anticheat.core.strictness.AdaptiveStrictness;
+import com.rajozost.anticheat.core.strictness.StrictnessPolicy;
+import com.rajozost.anticheat.core.strictness.StrictnessSettings;
 import com.rajozost.anticheat.core.check.lagscore.LagScoreChecks;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.movement.BlockShapes;
@@ -89,6 +93,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * replay cleanly and may not fail a timer check, but other failures are allowed as the cheat may explain them.
  */
 class CorpusTest {
+
+    /** Adaptive strictness as shipped; {@code -Dadaptive.off=true} replays without it (research). */
+    static final StrictnessSettings STRICTNESS = Boolean.getBoolean("adaptive.off") ? StrictnessSettings.OFF
+            : StrictnessSettings.DEFAULTS;
 
     @TestFactory
     List<DynamicTest> corpus() throws IOException {
@@ -211,13 +219,18 @@ class CorpusTest {
 
     /** One trace through every replayable check, as the corpus runs it; with a probe, nothing is asserted. */
     static void run(String prefix, String file, IoSupplier source, String label, String expected,
-                    Supplier<CheckConfig> cfg, Probe probe) throws IOException {
+                    Supplier<CheckConfig> serverCfg, Probe probe) throws IOException {
+        // Adaptive strictness as the plugin runs it: every check reads the server config tightened per family by the
+        // rating without that family (updated on each flag and once a second).
+        AdaptiveStrictness adaptive = new AdaptiveStrictness(serverCfg, new StrictnessPolicy(STRICTNESS));
+        Supplier<CheckConfig> cfg = adaptive::config;
         assertTrue(label.equals("legit") || label.equals("cheat") || label.equals("pending"), "label " + label);
         long[] firstFlagAt = {-1};
         long[] firstAlertAt = {-1};
         // The staff cheat rating as the plugin computes it (5 min half-life), fed every flag of every check.
         long halfLife = 300_000_000_000L;
         CheatRating rating = new CheatRating();
+        int[] maxStep = new int[1];
         PlayerContext[] ctxHolder = new PlayerContext[1];
         long[] clock = new long[1];
         int[] peak = new int[1];
@@ -239,6 +252,11 @@ class CorpusTest {
                     v.confirmed, link);
             maxTrust[0] = Math.max(maxTrust[0], trust);
             peak[0] = Math.max(peak[0], rating.record(v.check, v.confirmed, trust, now, halfLife));
+            if (v.check == CheckType.SHIFT_A && v.confirmed) {
+                adaptive.shift(now);
+            }
+            adaptive.update(rating, now, halfLife);
+            maxStep[0] = Math.max(maxStep[0], adaptive.maxStep());
             if (lagScoreHolder[0] != null && LagScoreChecks.counts(v.check)) {
                 lagScoreHolder[0].onViolation(v);
             }
@@ -332,6 +350,7 @@ class CorpusTest {
         VelocityHitChecks velocityHit = new VelocityHitChecks(cfg, rate);
         CombatScoreChecks combatScore = new CombatScoreChecks(cfg, rate);
         combatScoreHolder[0] = combatScore;
+        ShiftChecks shift = new ShiftChecks(cfg, rate);
         BlockHitChecks blockHit = new BlockHitChecks(cfg, rate);
         // Traces carry no deaths, game modes or mobs: every other player counts as cover.
         EntityWallChecks entityWalls = new EntityWallChecks(cfg, rate);
@@ -354,6 +373,13 @@ class CorpusTest {
                 probe.attach(ctx);
             }
             ctx.addTickListener((p, nanos) -> clock[0] = nanos);
+            int[] strictTicks = new int[1];
+            ctx.addTickListener((p, nanos) -> {
+                if (++strictTicks[0] >= 20) {
+                    strictTicks[0] = 0;
+                    adaptive.update(rating, nanos, halfLife);
+                }
+            });
             ctx.addAttackListener((p, a) -> {
                 // A trace started mid-session knows the attacker's position and look only once packets carried them.
                 if (a.status != AttackResult.Status.OK
@@ -539,6 +565,8 @@ class CorpusTest {
             // Last: reads the measurements the checks above offered in the same tick.
             ctx.addAttackListener(combatScore);
             ctx.addTickListener(combatScore);
+            ctx.addAttackListener(shift);
+            ctx.addTickListener(shift);
             ConnectionEventsTee feed = new ConnectionEventsTee(ctx, new CrasherFeed(ctx, crasher) {
                 @Override
                 public void serverAbilities(long nanos, int flags, float flySpeed, float walkSpeed) {
@@ -658,6 +686,9 @@ class CorpusTest {
             } else if (PingSpoofChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d keep-alives)", t.id(), pingSpoof.failures(t),
                         pingSpoof.violations(t), pingSpoof.judged()));
+            } else if (ShiftChecks.judges(t)) {
+                summary.append(String.format(" %s %d/%d (max %d shifted, %s)", t.id(), shift.check().failures(),
+                        shift.check().violations(), shift.maxGroups(), shift.summary()));
             } else if (CombatScoreChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (max %.2f)", t.id(), combatScore.check().failures(),
                         combatScore.check().violations(), combatScore.maxScore()));
@@ -762,6 +793,8 @@ class CorpusTest {
         summary.append(String.format("; rating peak %d%%, end %d%% (%s), most trusted flag %.0f%%, timer speed "
                         + "%.2fx..%.2fx", peak[0], rating.percent(clock[0], halfLife), rating.breakdown(clock[0], halfLife),
                 maxTrust[0] * 100.0D, fastest[1], fastest[0]));
+        summary.append("; strictness step max ").append(maxStep[0]).append('/').append(AdaptiveStrictness.STEPS);
+        summary.append("; shift streams ").append(shift.summary());
         if (probe != null) {
             probe.summary(summary.toString());
             return;
@@ -913,6 +946,7 @@ class CorpusTest {
         }
         if (label.equals("legit")) {
             assertTrue(peak[0] <= 20, "a legit player rated " + peak[0] + "%");
+            assertEquals(0, maxStep[0], "adaptive strictness tightened a legit player's checks");
             assertEquals(0, cancelled[0], "a legit attack would have been cancelled");
             assertEquals(0, validator.refusedReach() + validator.refusedHitbox() + validator.refusedBacktrack()
                     + validator.refusedStalled(),

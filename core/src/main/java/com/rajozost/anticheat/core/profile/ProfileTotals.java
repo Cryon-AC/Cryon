@@ -25,6 +25,16 @@ public final class ProfileTotals {
     /** AutoPotC: heals timed to a health drop, and those within 2 ticks of it. */
     public long heals;
     public long reflexHeals;
+    /**
+     * Outcome (F7, version 6): fight clicks on a player and the attacks among them, by the opponent's distance
+     * ({@link CombatProfile#OUT_DISTANCE}), speed (slow, fast) and the angle off the crosshair (narrow, wide).
+     */
+    public final long[] distanceClicks = new long[CombatProfile.DISTANCES];
+    public final long[] distanceHits = new long[CombatProfile.DISTANCES];
+    public final long[] speedClicks = new long[2];
+    public final long[] speedHits = new long[2];
+    public final long[] angleClicks = new long[2];
+    public final long[] angleHits = new long[2];
 
     public void add(ProfileTotals o) {
         sessions += o.sessions;
@@ -46,7 +56,62 @@ public final class ProfileTotals {
         nearTightClickWindows += o.nearTightClickWindows;
         heals += o.heals;
         reflexHeals += o.reflexHeals;
+        for (int i = 0; i < CombatProfile.DISTANCES; i++) {
+            distanceClicks[i] += o.distanceClicks[i];
+            distanceHits[i] += o.distanceHits[i];
+        }
+        for (int i = 0; i < 2; i++) {
+            speedClicks[i] += o.speedClicks[i];
+            speedHits[i] += o.speedHits[i];
+            angleClicks[i] += o.angleClicks[i];
+            angleHits[i] += o.angleHits[i];
+        }
     }
+
+    private static double rate(long hits, long clicks) {
+        return clicks == 0 ? Double.NaN : Math.min(1.0D, (double) hits / clicks);
+    }
+
+    /** Attacks per fight click with the opponent in a distance bucket (0 close, 1 middle, 2 far); NaN without. */
+    public double distanceRate(int bucket) {
+        return rate(distanceHits[bucket], distanceClicks[bucket]);
+    }
+
+    /** Attacks per fight click on a slow (0) or fast (1) opponent; NaN without. */
+    public double speedRate(int bucket) {
+        return rate(speedHits[bucket], speedClicks[bucket]);
+    }
+
+    /** Attacks per fight click within (0) or beyond (1) 10 degrees of the opponent's centre; NaN without. */
+    public double angleRate(int bucket) {
+        return rate(angleHits[bucket], angleClicks[bucket]);
+    }
+
+    /**
+     * Far hit rate against the player's own close-range one (its level): a hand loses accuracy with distance, a reach
+     * cheat or aura does not. NaN without {@link OutcomeScore#MIN_CLICKS} clicks in both.
+     */
+    public double farRatio() {
+        return ratio(distanceHits[2], distanceClicks[2], distanceHits[0], distanceClicks[0]);
+    }
+
+    /** Hit rate on fast opponents against the player's own on slow ones. */
+    public double fastRatio() {
+        return ratio(speedHits[1], speedClicks[1], speedHits[0], speedClicks[0]);
+    }
+
+    /** Hit rate at wide angles against the player's own at narrow ones. */
+    public double wideRatio() {
+        return ratio(angleHits[1], angleClicks[1], angleHits[0], angleClicks[0]);
+    }
+
+    private static double ratio(long hits, long clicks, long baseHits, long baseClicks) {
+        if (clicks < OutcomeScore.MIN_CLICKS || baseClicks < OutcomeScore.MIN_CLICKS || baseHits == 0) {
+            return Double.NaN;
+        }
+        return ((double) hits / clicks) / ((double) baseHits / baseClicks);
+    }
+
 
     /** Share of fast click windows that were near-tight, 0-1 (NaN without any); AutoClickerF judges it. */
     public double nearTightShare() {

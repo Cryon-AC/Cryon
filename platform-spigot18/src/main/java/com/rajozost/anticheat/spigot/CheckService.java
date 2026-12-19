@@ -18,6 +18,10 @@ import com.rajozost.anticheat.core.check.criticals.CriticalsChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.combatscore.CombatScoreChecks;
+import com.rajozost.anticheat.core.check.shift.ShiftChecks;
+import com.rajozost.anticheat.core.strictness.AdaptiveStrictness;
+import com.rajozost.anticheat.core.strictness.StrictnessPolicy;
+import com.rajozost.anticheat.core.strictness.StrictnessSettings;
 import com.rajozost.anticheat.core.check.lagscore.LagScoreChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
@@ -98,6 +102,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -179,6 +184,8 @@ public final class CheckService implements ViolationSink {
     static final double DEFAULT_RATING_HALF_LIFE_MINUTES = 5.0D;
     /** Cheat rating per player (staff information only), kept across rejoins until it has decayed below 1 %. */
     private final ConcurrentHashMap<UUID, CheatRating> ratings = new ConcurrentHashMap<>();
+    /** Adaptive strictness (F9): the settings and the per-step variants of the current config, shared by all players. */
+    private final StrictnessPolicy strictness = new StrictnessPolicy(StrictnessSettings.DEFAULTS);
     private volatile long ratingHalfLifeNanos = (long) (DEFAULT_RATING_HALF_LIFE_MINUTES * 60e9);
     private volatile boolean ratingAlerts = true;
     /** violations.log lines waiting for the writer thread; beyond this a flood is dropped (counted), never queued. */
@@ -335,7 +342,7 @@ public final class CheckService implements ViolationSink {
             "FakeLag", "Blink", "PingSpoof", "KnockbackDelay", "LagScore"));
 
     private static final Set<CheckType> NO_BAN = EnumSet.of(CheckType.FASTPLACE_A, CheckType.FASTPLACE_C, CheckType.SCAFFOLD_A,
-            CheckType.SCAFFOLD_B, CheckType.SCAFFOLD_C, CheckType.SCAFFOLD_D, CheckType.SCAFFOLD_E, CheckType.SCAFFOLD_F, CheckType.SCAFFOLD_G, CheckType.REACH_C, CheckType.BACKTRACK_E, CheckType.LAGSCORE_A, CheckType.COMBATSCORE_A, CheckType.BLINK_D, CheckType.BLINK_E, CheckType.BLINK_F, CheckType.BLINK_G, CheckType.FAKELAG_C,
+            CheckType.SCAFFOLD_B, CheckType.SCAFFOLD_C, CheckType.SCAFFOLD_D, CheckType.SCAFFOLD_E, CheckType.SCAFFOLD_F, CheckType.SCAFFOLD_G, CheckType.REACH_C, CheckType.BACKTRACK_E, CheckType.LAGSCORE_A, CheckType.COMBATSCORE_A, CheckType.SHIFT_A, CheckType.BLINK_D, CheckType.BLINK_E, CheckType.BLINK_F, CheckType.BLINK_G, CheckType.FAKELAG_C,
             CheckType.KNOCKBACK_DISPLACE_C, CheckType.KILLAURA_E, CheckType.KILLAURA_F, CheckType.BADPACKETS_C, CheckType.BADPACKETS_D,
             CheckType.BADPACKETS_E, CheckType.PHASE_A, CheckType.PHASE_B, CheckType.AUTOFISH_A, CheckType.AUTOFISH_B, CheckType.BADPACKETS_F,
             CheckType.SPEED_C, CheckType.WTAP_A, CheckType.WTAP_C, CheckType.BLOCKHIT_A, CheckType.HITSELECT_A, CheckType.HITSELECT_B, CheckType.PREDICTION_A,
@@ -360,7 +367,7 @@ public final class CheckService implements ViolationSink {
             CheckType.VELOCITY_E, CheckType.VELOCITY_F, CheckType.VELOCITY_G, CheckType.VELOCITY_H, CheckType.CRITICALS_E,
             CheckType.NOSLOW_B, CheckType.SPEED_C, CheckType.JUMP_A, CheckType.SPRINT_A, CheckType.SPRINT_B,
             CheckType.GROUNDSPOOF_A, CheckType.GROUNDSPOOF_B, CheckType.PINGSPOOF_D, CheckType.PINGSPOOF_E,
-            CheckType.PINGSPOOF_F, CheckType.PINGSPOOF_G, CheckType.LAGSCORE_A, CheckType.COMBATSCORE_A,
+            CheckType.PINGSPOOF_F, CheckType.PINGSPOOF_G, CheckType.LAGSCORE_A, CheckType.COMBATSCORE_A, CheckType.SHIFT_A,
             CheckType.BADPACKETS_L, CheckType.BADPACKETS_M, CheckType.BADPACKETS_N, CheckType.BADPACKETS_O,
             CheckType.BADPACKETS_P, CheckType.BADPACKETS_Q, CheckType.BADPACKETS_R, CheckType.BADPACKETS_S,
             CheckType.BADPACKETS_T, CheckType.BADPACKETS_U, CheckType.BADPACKETS_V, CheckType.WTAP_A,
@@ -555,6 +562,7 @@ public final class CheckService implements ViolationSink {
         ratingHalfLifeNanos = (long) (Math.max(0.5D, file.getDouble("rating.half-life-minutes",
                 DEFAULT_RATING_HALF_LIFE_MINUTES)) * 60e9);
         ratingAlerts = file.getBoolean("rating.alerts", true);
+        strictness.setSettings(readStrictness(file));
         autoBan = file.getBoolean("punishment.auto-ban", false);
         cancelImpossibleHits = file.getBoolean("mitigation.cancel-impossible-hits", true);
         validateHits = file.getBoolean("mitigation.validate-hits", true);
@@ -1121,13 +1129,52 @@ public final class CheckService implements ViolationSink {
         return obstacles;
     }
 
+    /** The {@code adaptive:} section; built-in values for missing keys, off on an invalid combination. */
+    private StrictnessSettings readStrictness(FileConfiguration file) {
+        StrictnessSettings d = StrictnessSettings.DEFAULTS;
+        try {
+            return new StrictnessSettings(file.getBoolean("adaptive.enabled", d.enabled),
+                    file.getDouble("adaptive.start", d.start), file.getDouble("adaptive.full", d.full),
+                    file.getDouble("adaptive.clean-bonus", d.cleanBonus),
+                    file.getInt("adaptive.clean-sessions", d.cleanSessions),
+                    file.getDouble("adaptive.threshold", d.threshold), file.getDouble("adaptive.decay", d.decay),
+                    file.getDouble("adaptive.history-cap", d.historyCap),
+                    file.getDouble("adaptive.history-half-life-days", d.historyHalfLifeDays),
+                    file.getDouble("adaptive.shift-boost", d.shiftBoost));
+        } catch (IllegalArgumentException e) {
+            plugin.getLogger().warning("adaptive: " + e.getMessage() + "; adaptive strictness is off");
+            return StrictnessSettings.OFF;
+        }
+    }
+
+    StrictnessSettings strictnessSettings() {
+        return strictness.settings();
+    }
+
     void attach(Session session) {
         // Per session, so a violation reaches its session without a lookup (punish).
         ViolationSink sink = v -> onViolation(session, v);
+        // Adaptive strictness (F9): this player's checks read the server's config tightened per family by the other
+        // families' flags (a volatile read per lookup; a new config only when a step changes). Updated on each flag
+        // (onViolation) and once a second here.
+        AdaptiveStrictness adaptive = new AdaptiveStrictness(this::config, strictness);
+        session.setStrictness(adaptive);
+        Supplier<CheckConfig> cfg = adaptive::config;
+        UUID ratedId = session.context().uuid();
+        int[] strictTicks = new int[1];
+        session.context().addTickListener((p, nanos) -> {
+            if (++strictTicks[0] >= 20) {
+                strictTicks[0] = 0;
+                CheatRating r = ratedId == null ? null : ratings.get(ratedId);
+                if (r != null) {
+                    adaptive.update(r, nanos, ratingHalfLifeNanos);
+                }
+            }
+        });
         // Every client, Via-translated ones too: what they are told about others does not depend on the version.
         session.setSpoofNames(shield.names(), new Pseudonyms(pseudonymKey, session.user().getUUID()));
         // Brand, Forge mod list and plugin channels: every client; a missing brand is judged for 1.8 clients only.
-        session.register(new ClientChecks(this::config, this::clientRules, sink, session.protocol(),
+        session.register(new ClientChecks(cfg, this::clientRules, sink, session.protocol(),
                 session.versionName()));
         if (!session.fullChecks()) {
             // 1.9+ clients (ViaVersion) get only Reach/Hitbox: the 1.8 hitbox and reach are at least as wide
@@ -1135,70 +1182,70 @@ public final class CheckService implements ViolationSink {
             // the model (swing order, tick cadence, clicks, HitboxC's aim interpretations) is 1.8-specific.
             // Other versions give mobs other boxes (1.9+ villagers are taller): their hits on mobs are not judged.
             session.context().setTrackMobs(false);
-            CombatChecks checks = session.keep(new CombatChecks(this::config, sink, false));
+            CombatChecks checks = session.keep(new CombatChecks(cfg, sink, false));
             SteadyTickGate gate = new SteadyTickGate(checks);
             session.context().addAttackListener(gate);
             session.context().addTickListener(gate);
             return;
         }
         // LagScoreA: the lag checks' failures together (fed in onViolation); costs nothing until one fails.
-        session.register(new LagScoreChecks(this::config, sink, session.context()));
-        session.register(new CombatChecks(this::config, sink));
+        session.register(new LagScoreChecks(cfg, sink, session.context()));
+        session.register(new CombatChecks(cfg, sink));
         // Server-side hit validation: the verdict HitHold waits for at the end of the attack's tick.
-        session.register(new HitValidator(this::config));
+        session.register(new HitValidator(cfg));
         // Long-term combat profile (staff information for /ac profile, never a check).
         session.register(new CombatProfile());
         // 1.9+ clients (through ViaVersion) do not send a flying packet every tick.
-        TimerChecks timer = session.register(new TimerChecks(this::config, sink));
+        TimerChecks timer = session.register(new TimerChecks(cfg, sink));
         // TickBase: ticks paused while frames ran (answers), then a full burst and a hit; O(1) per packet.
-        session.register(new TickBaseChecks(this::config, sink));
+        session.register(new TickBaseChecks(cfg, sink));
         // BacktrackF: answer delays against the target's next move (smart Backtrack, any ping); O(1) per packet.
-        session.register(new BacktrackWaitChecks(this::config, sink));
+        session.register(new BacktrackWaitChecks(cfg, sink));
         // BacktrackG: the fastest answer per second while fighting against the calm level, over several fights.
-        session.register(new BacktrackStepChecks(this::config, sink));
-        session.register(new KillAuraChecks(this::config, sink, session.camera()));
-        session.register(new AuraBaitChecks(this::config, sink));
-        session.register(new InventoryChecks(this::config, sink));
+        session.register(new BacktrackStepChecks(cfg, sink));
+        session.register(new KillAuraChecks(cfg, sink, session.camera()));
+        session.register(new AuraBaitChecks(cfg, sink));
+        session.register(new InventoryChecks(cfg, sink));
         // Needs one flying packet per tick and the 1.8.9 position-send rule.
-        session.register(new CriticalsChecks(this::config, sink));
-        session.register(new LagChecks(this::config, sink));
+        session.register(new CriticalsChecks(cfg, sink));
+        session.register(new LagChecks(cfg, sink));
         session.context().addTickListener(session::trackTick);
         // Judged on the main thread by WallService, which may read blocks.
-        session.register(new WallChecks(this::config, sink, session.camera()));
+        session.register(new WallChecks(cfg, sink, session.camera()));
         // Judged at the attack; WallService tells it which players and entities the server knows more about.
-        EntityWallChecks entityWalls = session.register(new EntityWallChecks(this::config, sink, session.camera(),
+        EntityWallChecks entityWalls = session.register(new EntityWallChecks(cfg, sink, session.camera(),
                 obstacles.view(session)));
         // KillAuraL: GuardCloneService shows the clone; hits on it are judged with WallB's cover proof.
-        session.register(new GuardCloneChecks(this::config, sink, entityWalls, obstacles.view(session)));
+        session.register(new GuardCloneChecks(cfg, sink, entityWalls, obstacles.view(session)));
         // Judged on the main thread by WallService, which checks the blocks around the player.
-        session.register(new VelocityChecks(this::config, sink));
+        session.register(new VelocityChecks(cfg, sink));
         // Judged on the main thread by WallService, which checks the blocks around the player and the floor.
-        session.register(new KeepSprintChecks(this::config, sink));
+        session.register(new KeepSprintChecks(cfg, sink));
         // Judged on the main thread by WallService, which checks the blocks around the player and the floor.
-        session.register(new NoSlowChecks(this::config, sink));
+        session.register(new NoSlowChecks(cfg, sink));
         // Judged on the main thread by WallService, which checks for liquids, flight, the floor and (SpeedB) blocks.
-        session.register(new SpeedChecks(this::config, sink));
-        session.register(new KnockbackDelayChecks(this::config, sink));
-        session.register(new KnockbackDisplaceChecks(this::config, sink));
-        session.registerAutoClicker(new AutoClickerChecks(this::config, sink));
+        session.register(new SpeedChecks(cfg, sink));
+        session.register(new KnockbackDelayChecks(cfg, sink));
+        session.register(new KnockbackDisplaceChecks(cfg, sink));
+        session.registerAutoClicker(new AutoClickerChecks(cfg, sink));
         // The platform writes what each START and FINISH dug (InboundBridge, DigTargets).
-        session.register(new FastBreakChecks(this::config, sink));
+        session.register(new FastBreakChecks(cfg, sink));
         // AutoToolA: slot change and fresh dig start in one tick, with the dug item from DigTargets; O(1) per packet.
-        session.register(new AutoToolChecks(this::config, sink));
+        session.register(new AutoToolChecks(cfg, sink));
         // The platform writes where each block click points (InboundBridge); O(1) per click and per tick.
-        session.register(new FastPlaceChecks(this::config, sink));
+        session.register(new FastPlaceChecks(cfg, sink));
         // Eye, look and reach of each block click, judged in the flying packet that ends its tick.
-        session.register(new ScaffoldChecks(this::config, sink));
+        session.register(new ScaffoldChecks(cfg, sink));
         // InteractB-D judged in the flying packet that ends the interaction's tick; InteractA on the main thread by
         // WallService, which may read blocks.
-        session.register(new InteractChecks(this::config, sink, obstacles.view(session)));
+        session.register(new InteractChecks(cfg, sink, obstacles.view(session)));
         // Judged on the main thread by WallService, which checks the blocks around and under the player.
-        session.register(new FlyChecks(this::config, sink));
+        session.register(new FlyChecks(cfg, sink));
         // Judged on the main thread by WallService, which reads the full cubes the client had settled on.
-        session.register(new PhaseChecks(this::config, sink));
+        session.register(new PhaseChecks(cfg, sink));
         // Every tick predicted with the 1.8.9 movement code on the main thread by WallService, against the server's
         // blocks; the network thread only records the tick's facts.
-        PredictionChecks prediction = new PredictionChecks(this::config, sink);
+        PredictionChecks prediction = new PredictionChecks(cfg, sink);
         // NoFall: a fall with a GroundSpoofA failure owes the damage 1.8.9 deals for the real fall, at the predicted
         // landing (main thread, from WallService's drain). Given as fall distance, so the server deals it itself on the
         // next on-ground packet with every vanilla rule (Feather Falling, Jump Boost, slime, the FALL damage event).
@@ -1218,46 +1265,49 @@ public final class CheckService implements ViolationSink {
         });
         session.register(prediction);
         // Order of keep-alive answers against transactions; O(1) per keep-alive answer.
-        session.register(new PingSpoofChecks(this::config, sink));
+        session.register(new PingSpoofChecks(cfg, sink));
         // Order and age of the answers to our own transactions; O(1) per answer and per tick.
-        session.register(new BadPacketsChecks(this::config, sink));
+        session.register(new BadPacketsChecks(cfg, sink));
         // Reaction from a heard bite on the own hook to the reel-in; O(1) per event.
-        session.register(new AutoFishChecks(this::config, sink));
+        session.register(new AutoFishChecks(cfg, sink));
         // Distinct blocks dug per tick; O(1) per dig packet.
-        session.register(new NukerChecks(this::config, sink));
+        session.register(new NukerChecks(cfg, sink));
         // One crosshair pick per tick, arm swing with every dig; O(1) per packet.
-        session.register(new PacketOrderChecks(this::config, sink));
+        session.register(new PacketOrderChecks(cfg, sink));
         // Block/unblock order (C08 while blocking, C07 + C08 in one tick); O(1) per packet.
-        session.register(new AutoBlockChecks(this::config, sink));
+        session.register(new AutoBlockChecks(cfg, sink));
         // First click after a container opened, shift-click bursts; O(1) per packet.
-        session.register(new ChestStealerChecks(this::config, sink));
+        session.register(new ChestStealerChecks(cfg, sink));
         // Crasher: fed by InboundBridge before the server handles a packet, which it drops on a failure (mitigate).
-        session.register(new CrasherChecks(this::config, sink));
-        session.registerAutoPot(new AutoPotChecks(this::config, sink));
-        session.register(new RefillChecks(this::config, sink));
+        session.register(new CrasherChecks(cfg, sink));
+        session.registerAutoPot(new AutoPotChecks(cfg, sink));
+        session.register(new RefillChecks(cfg, sink));
         // FastEat/FastBow/Regen: TimerA's proven extra ticks during eating, drawing or healing (the 1.8 server counts
         // all three per flying packet). Registered after TimerA, which marks the tick; O(1) per tick.
-        session.register(new FastEatChecks(this::config, sink, timer));
-        session.register(new FastBowChecks(this::config, sink, timer));
-        session.register(new RegenChecks(this::config, sink, timer));
+        session.register(new FastEatChecks(cfg, sink, timer));
+        session.register(new FastBowChecks(cfg, sink, timer));
+        session.register(new RegenChecks(cfg, sink, timer));
         // Tower: ticks between blocks placed under the player, one level higher each; O(1) per packet.
-        session.register(new TowerChecks(this::config, sink));
+        session.register(new TowerChecks(cfg, sink));
         // HorseJump: the riding jump power replayed from the C0C jump keys; O(1) per packet.
-        session.register(new HorseJumpChecks(this::config, sink));
+        session.register(new HorseJumpChecks(cfg, sink));
         // AutoRespawn: flying packets from the first death packet (S19/S06) to the respawn C16; O(1) per packet.
-        session.register(new AutoRespawnChecks(this::config, sink));
+        session.register(new AutoRespawnChecks(cfg, sink));
         // Sprint resets after hits: delay and length in client ticks; O(1) per packet.
-        session.register(new WTapChecks(this::config, sink));
+        session.register(new WTapChecks(cfg, sink));
         // Blocking through hits during an own-packet hold, then release and attack in the burst; O(1) per packet.
-        session.register(new BlockHitChecks(this::config, sink));
+        session.register(new BlockHitChecks(cfg, sink));
         // Silence through the hurt-resistance span after landed hits, then a click right when it ends; O(branches)
         // per tick while a sample is open.
-        session.register(new HitSelectChecks(this::config, sink));
+        session.register(new HitSelectChecks(cfg, sink));
         // Hits in the very tick the knockback is applied (x/z x0.6) against the player's own hit rate around it.
-        session.register(new VelocityHitChecks(this::config, sink));
+        session.register(new VelocityHitChecks(cfg, sink));
         // CombatScoreA, registered last: reads the combat measurements the checks above offered in the same tick;
         // O(signals) per new measurement.
-        session.register(new CombatScoreChecks(this::config, sink));
+        session.register(new CombatScoreChecks(cfg, sink));
+        // ShiftA: aim, accuracy, clicks and ping floor against the player's own earlier minutes (CUSUM);
+        // O(1) per packet.
+        session.register(new ShiftChecks(cfg, sink));
     }
 
     // ---- violations (network threads) ------------------------------------------------------------------------------
@@ -1283,6 +1333,13 @@ public final class CheckService implements ViolationSink {
         boolean test = CheckProfile.tier(v.check) == CheckProfile.Tier.TEST;
         int trust = (int) Math.round(CheckProfile.flagTrust(v.check, severity, v.confirmed, linkFactor) * 100.0D);
         int percent = rating.record(v.check, v.confirmed, trust / 100.0D, now, ratingHalfLifeNanos);
+        AdaptiveStrictness adaptive = session == null ? null : session.strictness();
+        if (adaptive != null) {
+            if (v.check == CheckType.SHIFT_A && v.confirmed) {
+                adaptive.shift(now);
+            }
+            adaptive.update(rating, now, ratingHalfLifeNanos);
+        }
         int risen = rating.risenTier(percent);
         String note = severity.label + (timer ? String.format(Locale.ROOT, " %.2fx", speed) : "")
                 + (link == null ? "" : ", net " + link.label) + ", flag " + trust + "% certain"

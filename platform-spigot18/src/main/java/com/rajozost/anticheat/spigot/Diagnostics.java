@@ -1,5 +1,7 @@
 package com.rajozost.anticheat.spigot;
 
+import com.rajozost.anticheat.core.profile.OutcomeScore;
+import com.rajozost.anticheat.core.strictness.AdaptiveStrictness;
 import com.rajozost.anticheat.core.perf.Perf;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
@@ -251,6 +253,18 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     session.setLongTermClicks(t.fastClickWindows, t.nearTightClickWindows);
                     session.setLongTermHeals(t.heals, t.reflexHeals);
                 }
+                long sessions = t == null ? 0L : t.sessions;
+                // Adaptive strictness (F9): the highest earlier rating, and whether the history is long and clean.
+                checks.history().find(id, h -> {
+                    AdaptiveStrictness adaptive = session.strictness();
+                    if (adaptive == null) {
+                        return;
+                    }
+                    boolean clean = sessions >= checks.strictnessSettings().cleanSessions
+                            && (h == null || h.confirmed() == 0L);
+                    adaptive.setHistory(h == null ? 0 : h.peakRating(), h == null ? 0L : h.peakRatingMillis(),
+                            System.currentTimeMillis(), clean);
+                });
             });
         }
     }
@@ -847,11 +861,49 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                             : String.format(", less than %d%% of %d players", 100 - p, view.knockback.players)));
             lines.add(ChatColor.DARK_GRAY + " " + PROFILE_KNOCKBACK_NOTE);
         }
+        outcomeLines(lines, t, view.outcome);
         if (t.hits < ProfileStore.MIN_HITS) {
             lines.add(ChatColor.DARK_GRAY + " Under " + ProfileStore.MIN_HITS + " hits: the numbers are uncertain.");
         }
         lines.add(ChatColor.DARK_GRAY + " Staff only: a hint over many sessions, never proof.");
         return lines;
+    }
+
+    /** F7: what the fights gave (hit rate by distance, speed and angle) against the server. */
+    private static void outcomeLines(List<String> lines, ProfileTotals t, OutcomeScore o) {
+        long clicks = 0;
+        for (long c : t.distanceClicks) {
+            clicks += c;
+        }
+        if (clicks == 0) {
+            return;
+        }
+        StringBuilder b = new StringBuilder(ChatColor.GRAY + " Hit rate by distance:");
+        String[] range = {"<2.5", "2.5-3.2", "3.2+"};
+        for (int i = 0; i < CombatProfile.DISTANCES; i++) {
+            b.append(' ').append(range[i]).append(' ').append(percent(t.distanceRate(i)));
+        }
+        b.append(String.format(", slow/fast target %s/%s, within/beyond 10deg %s/%s", percent(t.speedRate(0)),
+                percent(t.speedRate(1)), percent(t.angleRate(0)), percent(t.angleRate(1))));
+        lines.add(b.toString());
+        if (o == null) {
+            return;
+        }
+        StringBuilder r = new StringBuilder(ChatColor.GRAY + " Outcome score: ");
+        r.append(o.score < 0 ? ChatColor.WHITE + "-" : (o.score >= 95 ? ChatColor.RED : o.score >= 85 ? ChatColor.GOLD
+                : ChatColor.WHITE) + String.valueOf(o.score) + "/100").append(ChatColor.GRAY)
+                .append(o.band < 0 ? " vs all players:" : " vs players at the same ping:");
+        for (int m = 0; m < OutcomeScore.METRICS; m++) {
+            r.append(' ').append(OutcomeScore.NAMES[m]).append(' ')
+                    .append(o.percentile[m] < 0 ? "-" : o.percentile[m] + "%");
+        }
+        lines.add(r.toString());
+        lines.add(ChatColor.DARK_GRAY + " (percentile of each number among the others; a strong player is high in one,"
+                + " a cheat that wins by its method in all. Not a reason to ban on its own.)");
+    }
+
+    private static String percent(double share) {
+        return share != share ? "-" : String.format("%.0f%%", 100.0D * share);
     }
 
     private static ChatColor shareColor(ProfileStore.Rank rank) {

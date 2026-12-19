@@ -50,6 +50,12 @@ public final class VanillaCombatSimulation {
         public double rightClickChance = 0.0;
         /** Reach of right clicks: 3.0 for a vanilla client, larger for an aura AutoBlock range. */
         public double interactReach = 3.0;
+        /** Client tick at which a cheat is switched on mid-session (ShiftA), -1: never. */
+        public long switchTick = -1;
+        /** Reach, aim noise and click chance from {@link #switchTick} on. */
+        public double switchReach = 3.0;
+        public double switchAimNoiseDeg = 2.0;
+        public double switchClickChance = 0.6;
     }
 
     /** One attack the simulated client made, with the distance its own mouse-over measured. */
@@ -272,6 +278,11 @@ public final class VanillaCombatSimulation {
     private void clientTick(long frameTime) {
         currentFrameTime = frameTime;
         clientTick++;
+        if (clientTick == cfg.switchTick) {
+            cfg.reach = cfg.switchReach;
+            cfg.aimNoiseDeg = cfg.switchAimNoiseDeg;
+            cfg.clickChance = cfg.switchClickChance;
+        }
         // Mouse-over at tick start: eye at current position, head yaw from the previous tick, live pitch.
         if (eSpawned) {
             double ex = cPosX, ey = cPosY + eyeHeight(), ez = cPosZ;

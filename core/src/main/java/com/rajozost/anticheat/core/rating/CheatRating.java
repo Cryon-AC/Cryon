@@ -170,11 +170,40 @@ public final class CheatRating {
     }
 
     private int percent() {
+        return (int) Math.round(rate(-1) * 100.0D);
+    }
+
+    /** Number of check families ({@link #family}'s range). */
+    public static int families() {
+        return FAMILY_NAME.length;
+    }
+
+    /** Index of a check's family, 0 to {@link #families()} - 1. */
+    public static int family(CheckType type) {
+        return FAMILY[type.ordinal()];
+    }
+
+    /**
+     * The rating now (0-1) as if each family had no evidence of its own: {@code out[f]} for family {@code f}
+     * ({@link #family}). Adaptive strictness reads it, so a check is made stricter only by other families' flags and
+     * never feeds itself. Returns the full rating (0-1). O(families x families with evidence), no allocation.
+     */
+    public synchronized double withoutEach(long now, long halfLifeNanos, double[] out) {
+        decay(now, halfLifeNanos);
+        double full = rate(-1);
+        for (int f = 0; f < FAMILY_NAME.length; f++) {
+            out[f] = evidence[f * 2] > 0.0D || evidence[f * 2 + 1] > 0.0D ? rate(f) : full;
+        }
+        return full;
+    }
+
+    /** The rating (0-1) with family {@code skip}'s evidence left out (-1: none left out). */
+    private double rate(int skip) {
         double proven = 1.0D;
         double test = 1.0D;
         int strong = 0;
         for (int f = 0; f < evidence.length; f++) {
-            if (evidence[f] > 0.0D) {
+            if (evidence[f] > 0.0D && f / 2 != skip) {
                 double share = share(f);
                 if ((f & 1) == 1) {
                     test *= 1.0D - share;
@@ -188,7 +217,7 @@ public final class CheatRating {
         if (strong < 2) {
             p = Math.min(SINGLE_MAX, p);
         }
-        return (int) Math.round(p * 100.0D);
+        return p;
     }
 
     private void decay(long now, long halfLifeNanos) {

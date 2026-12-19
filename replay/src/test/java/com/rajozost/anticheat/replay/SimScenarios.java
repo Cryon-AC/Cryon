@@ -68,7 +68,7 @@ final class SimScenarios {
      * out.
      */
     private static final String[] COMBAT_SCOPE = {"Reach", "Hitbox", "Timer", "Backtrack", "FakeLag", "Blink",
-            "PingSpoof", "LagScore", "Crasher"};
+            "PingSpoof", "LagScore", "Crasher", "Shift"};
     /**
      * {@link NetworkSimulation}: packet timing over the line (ping, jitter, loss, bursts, freezes, lag cheats, timer)
      * and the hit geometry are exact; the player stands still, ignores knockback and aims by atan2, so movement,
@@ -395,6 +395,19 @@ final class SimScenarios {
                 + " 120 ms", 84, 120, 30, c -> {
                     c.rightClickChance = 0.4;
                     c.interactReach = 3.3;
+                }));
+
+        // ShiftA: 6.7 min of the same fight, and the same with a closet aura (aim noise 2.0 -> 0.4 deg, click chance
+        // 0.6 -> 0.9, reach 3.0 -> 3.1) switched on after 4 min.
+        s.add(combat("sim-legit-combat-long", "legit", "-", "vanilla reach 3.0, 60 ms, 6.7 min", 91, 60, 20,
+                c -> c.ticks = 8000));
+        s.add(combat("sim-shift-closet-aura", "cheat", "ShiftA", "aura switched on after 4 min: aim noise 2.0 -> 0.4,"
+                + " clicks 0.6 -> 0.9, reach 3.0 -> 3.1, 60 ms", 92, 60, 20, c -> {
+                    c.ticks = 8000;
+                    c.switchTick = 4800;
+                    c.switchAimNoiseDeg = 0.4;
+                    c.switchClickChance = 0.9;
+                    c.switchReach = 3.1;
                 }));
 
         // 1.7.10 clients through ViaRewind (protocol 5, no INTERACT_AT): every check judges them.
