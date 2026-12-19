@@ -61,6 +61,12 @@ public final class AttackResult {
      * within {@link #reachLimit}. A client aims with one fixed interpretation, so a legitimate client's hits share a bit.
      */
     public int reachInterpretations;
+    /**
+     * Per interpretation (index {@code AttackGeometry.interpretation(yawSource, trig)}): the shortest ray entry
+     * distance any of its rays has to a legitimate box, infinite if they all miss. The strict reach of a client that
+     * aims with that interpretation only.
+     */
+    public final double[] interpretationRayDistance = new double[AttackGeometry.INTERPRETATIONS];
 
     /** The client's entity reach: {@link #CREATIVE_REACH} if the client may be in creative, else {@link #SURVIVAL_REACH}. */
     public double reachLimit = SURVIVAL_REACH;
@@ -126,6 +132,20 @@ public final class AttackResult {
      */
     public long windowNanos = -1;
 
+    /**
+     * Shortest ray entry distance over the interpretations in {@code mask} (all of them if none is left), or
+     * {@link #minRayDistance} when every ray of those interpretations misses.
+     */
+    public double rayDistanceWithin(int mask) {
+        double best = Double.POSITIVE_INFINITY;
+        for (int i = 0; i < interpretationRayDistance.length; i++) {
+            if ((mask & (1 << i)) != 0 && interpretationRayDistance[i] < best) {
+                best = interpretationRayDistance[i];
+            }
+        }
+        return best == Double.POSITIVE_INFINITY ? minRayDistance : best;
+    }
+
     /** True if the hit is legitimate on the client's held view but not on the fresh one: Backtrack's advantage. */
     public boolean heldAdvantage() {
         return status == Status.OK && minRayDistance <= reachLimit && freshRayDistance == freshRayDistance
@@ -140,6 +160,7 @@ public final class AttackResult {
         requiredExpansion = 0.0D;
         reachExpansion = 0.0D;
         reachInterpretations = 0;
+        java.util.Arrays.fill(interpretationRayDistance, Double.POSITIVE_INFINITY);
         combinations = 0;
         targetCandidates = 0;
         lowResolution = false;

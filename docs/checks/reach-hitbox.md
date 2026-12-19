@@ -1,4 +1,4 @@
-# ReachA, ReachB, ReachC, HitboxA, HitboxB, HitboxC
+# ReachA, ReachB, ReachC, HitboxA, HitboxB, HitboxC, HitboxD
 
 All three read the same `AttackResult` (`core/.../combat/AttackGeometry.java`): for every attack, the most
 favourable legitimate interpretation of where the attacker's 1.8.9 client looked from, where it looked and where it
@@ -290,6 +290,16 @@ beyond reach is confirmed. Alerts only, ban-vl 0.
 spider at 150 ms with jitter 80: 0 failures; AutoBlock range 6.0: ReachC 158, closet range 3.3 at 120 ms: ReachC 71.
 Real traces: 134 right-click packets in 7 traces, all on mobs recorded before mob spawns were traced, so none could
 be judged. Wanted: a legit block-hit trace on players and mobs, and AutoBlock traces with a long block range.
+
+## HitboxD: block-hit point outside the vanilla box (2026-12-19)
+
+A right click's `C02 INTERACT_AT` hit point is where the client's ray met the box it ray-traced, relative to the
+target's client position. On a vanilla client it lies on the player box grown by the 0.1 border (the exit face when
+the eye is inside the box; inside it only for a dead or sleeping target), whatever the lag, because both are
+client-side. Outside it by more than
+1e-5 (float rounding): the client ray-traced a bigger box. Exact, rotation-free and lag-free; judged on block-hits
+only (players, 1.8.9 clients). Simulator: 0 legit failures on 17,872 hit points; +0.01: 18 of 18 fights confirmed.
+Method, numbers and the MisplaceA residual that uses the same hit point: `misplace.md`. Alerts only.
 
 ## Limitations
 

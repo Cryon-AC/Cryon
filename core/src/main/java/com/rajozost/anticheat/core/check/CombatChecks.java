@@ -48,7 +48,8 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
     private static final CheckType[] TYPES = {CheckType.REACH_A, CheckType.REACH_B, CheckType.HITBOX_A,
-            CheckType.HITBOX_B, CheckType.HITBOX_C, CheckType.BACKTRACK_E, CheckType.REACH_C};
+            CheckType.HITBOX_B, CheckType.HITBOX_C, CheckType.BACKTRACK_E, CheckType.REACH_C, CheckType.MISPLACE_A,
+            CheckType.MISPLACE_B, CheckType.HITBOX_D};
     /** Index into {@link #checks} by {@link CheckType#ordinal()}; -1 for a check this class does not judge. */
     private static final int[] INDEX = new int[CheckType.values().length];
 
@@ -107,6 +108,7 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
         // Ray hits only beyond reach, nearest point within: longer reach or a grown box (see class comment).
         boolean ambiguous = rayHits && a.minRayDistance > a.reachLimit && pointExcess <= 0;
         boolean reachShown = evaluatedAttacks - lastReachOnlyAttack <= REACH_EVIDENCE_ATTACKS;
+        boolean interpretations = judgeEdges && !a.mob;
 
         // ReachA: only defined when some legitimate ray hits the box; a miss is HitboxA's evidence.
         if (rayHits && !(ambiguous && !reachShown)) {
@@ -132,7 +134,16 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
                 a.minRayDistance == Double.POSITIVE_INFINITY ? "misses" : String.format("%.3f", a.minRayDistance))
                 : null);
 
-        if (judgeEdges && !a.mob) {
+        // MisplaceB: beyond reach under the player's own aim interpretation (HitboxC's), before this hit narrows it.
+        double ownRay = interpretations ? a.rayDistanceWithin(previousInterpretations & currentInterpretations)
+                : a.minRayDistance;
+        double beyond = rayHits ? Math.max(pointExcess, ownRay - a.reachLimit) : pointExcess;
+        if (judgeEdges) {
+            // Not Via 1.9+: their aim code is not 1.8.9's, and a long memory would add up its small differences.
+            judgeMisplace(player, cfg, a, beyond, ownRay, rayHits);
+        }
+
+        if (interpretations) {
             judgeEdge(player, cfg, a, rayHits, ambiguous, reachShown);
         }
 
@@ -194,6 +205,72 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
             return;
         }
         c.failWeighted(player, s, sink, 1.0D, magnitude, detail);
+    }
+
+    /**
+     * MisplaceB: every hit beyond reach under the player's own aim interpretation adds 1, any other hit takes
+     * {@code decay} (0.002: three within about 500 hits are confirmed). ReachA, HitboxB and HitboxC each see only their
+     * share of these hits and forget them within about 100; a Misplace of a few hundredths of a block makes one only
+     * now and then, when the target was really between 3.0 and 3.0 + its shift away.
+     */
+    private void judgeMisplace(PlayerContext player, CheckConfig cfg, AttackResult a, double beyond, double ownRay,
+                               boolean rayHits) {
+        CheckSettings s = cfg.get(CheckType.MISPLACE_B);
+        if (!s.enabled) {
+            return;
+        }
+        SubCheck c = checks[INDEX[CheckType.MISPLACE_B.ordinal()]];
+        if (!(beyond > s.margin)) {
+            c.pass(s);
+            return;
+        }
+        String detail = String.format("%.3f beyond %.1f%s (ray %s under the player's own aim, nearest point %.3f)",
+                beyond, a.reachLimit, a.mob ? " on a mob" : "",
+                rayHits ? String.format("%.3f", ownRay) : "misses", a.minPointDistance);
+        c.failWeighted(player, s, sink, 1.0D, beyond, detail);
+    }
+
+    /**
+     * MisplaceA and HitboxD: a right click's hit point is the client's own ray-trace result, relative to where it
+     * showed the target. It lies on the vanilla box (grown by the border) around that position and on the click's
+     * look ray, both exactly (float precision). Off every legitimate ray from every legitimate view of the target:
+     * the client showed the target elsewhere. Outside the vanilla box: the client ray-traced a grown one. Native 1.8
+     * clients only (the 1.7 protocol has no hit point; 1.9+ clients aim with other code).
+     */
+    @Override
+    public void onHitPoint(PlayerContext player, com.rajozost.anticheat.core.combat.HitPointResult r) {
+        if (!judgeEdges || r.status != AttackResult.Status.OK || r.spectatorPossible) {
+            return;
+        }
+        judgedHitPoints++;
+        CheckConfig cfg = config.get();
+        judgeHitPoint(player, cfg, CheckType.HITBOX_D, r.outsideBox, r, String.format(
+                "block-hit point %.4f outside the vanilla hitbox (%.4f, %.4f, %.4f)", r.outsideBox, r.hitX, r.hitY,
+                r.hitZ));
+        judgeHitPoint(player, cfg, CheckType.MISPLACE_A, r.rayResidual, r, String.format(
+                "block-hit point %.4f off every look ray to the target%s", r.rayResidual,
+                r.attackerPositionApproximate ? " (eye within 0.03)" : ""));
+    }
+
+    private void judgeHitPoint(PlayerContext player, CheckConfig cfg, CheckType type, double magnitude,
+                               com.rajozost.anticheat.core.combat.HitPointResult r, String detail) {
+        CheckSettings s = cfg.get(type);
+        if (!s.enabled) {
+            return;
+        }
+        SubCheck c = checks[INDEX[type.ordinal()]];
+        if (!(magnitude > s.margin)) {
+            c.pass(s);
+            return;
+        }
+        c.failWeighted(player, s, sink, 1.0D + Math.min(1.0D, magnitude / FULL_WEIGHT_AT), magnitude, detail);
+    }
+
+    private long judgedHitPoints;
+
+    /** Right clicks on players with a hit point that MisplaceA and HitboxD judged. */
+    public long judgedHitPoints() {
+        return judgedHitPoints;
     }
 
     /** Entity of the latest INTERACT_AT and its packet number, so the INTERACT of the same click is not judged twice. */

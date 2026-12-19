@@ -29,7 +29,7 @@ class CombatChecksTest {
     @Test
     void oneFarHitNeverFlags() {
         checks.onAttack(player, hit(5.0, 4.9, 0));
-        assertEquals(2, raised.size(), "ReachA and ReachB report the hit");
+        assertEquals(3, raised.size(), "ReachA, ReachB and MisplaceB report the hit");
         assertTrue(raised.stream().noneMatch(v -> v.confirmed), "but a single hit is never confirmed");
         assertEquals(0, checks.violations(CheckType.REACH_A));
         assertEquals(1, checks.failedAttacks(CheckType.REACH_A));

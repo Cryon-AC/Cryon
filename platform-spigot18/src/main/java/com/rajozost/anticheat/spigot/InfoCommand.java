@@ -173,6 +173,7 @@ final class InfoCommand {
                     combat.failedAttacks(type), combat.violations(type), combat.buffer(type)));
         }
         line.append(" ").append(combat.judgedRightClicks()).append(" right clicks checked (ReachC)");
+        line.append(", ").append(combat.judgedHitPoints()).append(" block-hit points (MisplaceA, HitboxD)");
         sender.sendMessage(ChatColor.GRAY + line.toString());
         TimerChecks timer = session.check(TimerChecks.class);
         if (timer != null) {

@@ -33,6 +33,9 @@ most of it (the lowest RTT may rise by 2 ms per second, so a ping that goes up i
 a 1% timer or a 1-second burst at high ping visible sooner. The lowest RTT starts at 0 at join and rises the same
 2 ms per second: right after join the downlink is full of chunks, so the first round trips can be seconds long while
 the uplink is fast, and taking half of them off the margin flagged legit ticks (fixed 2026-11-28, see "Measured").
+1 ms is added back for timing noise (2026-12-19): a client at 10 fps on localhost runs its ticks 49.95 ms apart plus a
+little scheduling noise, and the live test's tabbed-out 10 fps bot failed TimerA twice by 0.04 and 0.06 ms. In the
+simulator the cost is at most 0.5 s on any first alert.
 
 The vanilla timer (`Minecraft.Timer.updateTimer`) never runs more than one tick per 50 ms of its own clock, except that
 after a stall it runs up to 10 missed ticks in one frame. That frame first processes the queued packets (and answers
@@ -74,6 +77,10 @@ client's floor falls by its speed-up (1% = 9 ms per second).
 - Epoch: starts at join and after every tick gap over 400 ms (a frame over 500 ms may have lost ticks; the step up is
   then forgiven). The anchor is the lowest offset over the epoch's first 3 s; after that it follows every rise of the
   lowest offset over 8 s (the timer dip after a freeze, drift allowance, a missed lost-tick step are not banked).
+- Continuous anchor (2026-12-19): a second anchor that no tick gap resets. It starts when the first epoch anchor is
+  complete and follows rises of the 8 s floor only once the latest gap is 3 s old (a gap empties the windows, so the
+  floor right after it rests on a few samples). Its lead is reduced by every extra tick it already failed. The lead
+  judged is the larger of the two; while an epoch is still anchoring only the continuous one counts.
 - Lead = carried + anchor − lowest offset over the last 3 s − how much the lowest round trip fell below its own
   anchor (same rules). A shorter uplink (congestion clearing) lowers both floors, so it is not a lead; a timer lowers
   only the offset. What an epoch proved (never below 0) is carried into the next one.
@@ -81,12 +88,14 @@ client's floor falls by its speed-up (1% = 9 ms per second).
   most +60 ms; a client adding jitter on purpose buys at most that. Each failure counts one extra tick (−50 ms), so
   every extra tick fails once. Ticks TimerA already failed are not counted at all: TimerC reports only what TimerA
   has not caught yet, never the same tick twice.
-- Fixed memory (four 256-entry ring buffers), no allocation per tick.
+- Frame phase (2026-12-19): each anchor's lead forgives the frame-phase room it may carry beyond the margin (see
+  below): 30 ms at 20 fps or less, nothing at 60 fps or more.
+- Fixed memory (five 256-entry ring buffers, 32 answer gaps), no allocation per tick.
 
 **Measured 2026-12-09.** Legit: 0 TimerC failures on all 295 corpus and project traces; the largest lead on a legit
 trace is 7 ms (`legit-player-02`; `legit-highping-200ms-25min` 2 ms, `legit-delta002-badwifi` 0 ms). Simulator: 0
 failures on all 10 profiles x 3 clock rates x 5 seeds x 10 min; largest lead 41 ms at 300 ms ± 200 ms uniform jitter
-(margin there 20 + 60 ms), 31 ms at 8 fps. Uplink congestion of 300 ms rising and clearing without a tick gap (alone or
+(margin there 20 + 60 ms), 31 ms at 8 fps (2026-12-19 after the frame-phase allowance: 37 and -19 ms). Uplink congestion of 300 ms rising and clearing without a tick gap (alone or
 both ways): 0 failures (`congestionClearingIsNotALead`).
 
 Simulator, TimerA and TimerC together (`slowSpeedUpIsDetectedByTimerC`), timer after 1 min of legit play, worst of 5
@@ -94,22 +103,70 @@ seeds, seconds to first alert / first confirmed, TimerA alone confirmed in brack
 
 | Profile | 0.5% | 1% | 2% | 3% | 5% |
 |---|---|---|---|---|---|
-| 20 ms, 60 fps | 8.3 / 52.4 [52.4] | 3.9 / 17.9 [17.9] | 2.1 / 8.5 [8.5] | 1.5 / 5.7 [5.7] | 0.9 / 3.4 [3.4] |
-| 150 ms ± 80 | 14.1 / 76.1 [76.1] | 6.7 / 18.2 [30.2] | 3.8 / 8.5 [15.4] | 2.5 / 5.5 [10.4] | 1.4 / 3.7 [6.6] |
-| 300 ms ± 200 | 20.4 / 57.8 [106.4] | 13.0 / 23.6 [50.7] | 7.7 / 12.9 [27.6] | 5.2 / 8.3 [18.2] | 3.9 / 4.9 [11.1] |
-| 30 fps, freezes | 136.5 / – [–] | 79.1 / 213.3 [213.3] | 49.9 / 86.7 [86.7] | 17.1 / 21.6 [21.6] | 14.0 / 17.3 [17.3] |
-| 8 fps, freezes, jitter | 66.6 / 158.0 [158.0] | 16.3 / 52.4 [52.4] | 14.6 / 39.3 [39.3] | 20.7 / 25.2 [25.2] | 4.1 / 6.6 [6.6] |
-| long freezes 1-8 s | 53.3 / – [–] | 21.2 / 91.9 [91.9] | 28.9 / 34.9 [34.9] | 11.6 / 15.7 [15.7] | 8.3 / 11.0 [11.0] |
-| uplink stalls | 20.5 / 64.4 [64.4] | 9.4 / 22.6 [22.6] | 3.0 / 12.2 [12.2] | 1.9 / 7.5 [7.5] | 1.2 / 4.5 [4.5] |
-| downlink stalls | 9.4 / 64.4 [64.4] | 4.4 / 23.4 [23.4] | 2.7 / 11.0 [11.0] | 1.9 / 7.5 [7.5] | 1.0 / 4.4 [4.4] |
-| server lag spikes | 8.7 / 54.9 [54.9] | 4.5 / 18.9 [18.9] | 2.4 / 9.2 [9.2] | 1.7 / 6.1 [6.1] | 1.1 / 3.6 [3.6] |
-| death screens, everything | 88.3 / – [–] | 52.9 / 226.7 [226.7] | 15.0 / 116.4 [116.4] | 11.4 / 34.4 [37.1] | 9.6 / 15.9 [17.6] |
+| 20 ms, 60 fps | 10.4 / 52.4 [52.4] | 4.7 / 17.9 [17.9] | 2.4 / 8.5 [8.5] | 1.7 / 5.7 [5.7] | 1.2 / 3.4 [3.4] |
+| 150 ms ± 80 | 16.1 / 76.1 [76.1] | 6.9 / 18.2 [29.7] | 4.0 / 8.8 [15.4] | 2.5 / 5.5 [10.4] | 1.4 / 3.7 [6.3] |
+| 300 ms ± 200 | 26.5 / 45.9 [105.4] | 13.7 / 24.8 [50.6] | 7.7 / 13.2 [26.5] | 5.6 / 8.3 [18.9] | 3.6 / 5.4 [10.7] |
+| 30 fps, freezes | 138.9 / – [–] | 79.1 / 213.3 [213.3] | 49.9 / 86.7 [86.7] | 17.1 / 21.6 [21.6] | 14.0 / 17.3 [17.3] |
+| 8 fps, freezes, jitter | 65.8 / 155.7 [155.7] | 38.4 / 49.6 [49.6] | 7.0 / 38.2 [38.2] | 5.3 / 23.9 [23.9] | 4.1 / 6.7 [6.7] |
+| long freezes 1-8 s | 109.5 / – [–] | 21.2 / 91.9 [91.9] | 28.9 / 34.9 [34.9] | 11.6 / 15.7 [15.7] | 8.3 / 11.0 [11.0] |
+| uplink stalls | 10.4 / 63.3 [63.3] | 5.3 / 22.6 [22.6] | 2.5 / 12.2 [12.2] | 1.9 / 7.5 [7.5] | 1.2 / 4.5 [4.5] |
+| downlink stalls | 10.4 / 62.8 [62.8] | 4.4 / 23.4 [23.4] | 2.2 / 11.0 [11.0] | 1.9 / 7.5 [7.5] | 1.0 / 4.5 [4.5] |
+| server lag spikes | 13.8 / 54.9 [54.9] | 4.4 / 18.9 [18.9] | 2.4 / 9.2 [9.2] | 1.6 / 6.1 [6.1] | 1.1 / 3.6 [3.6] |
+| death screens, everything | 131.6 / – [–] | 39.0 / 225.4 [225.4] | 15.0 / 115.7 [115.7] | 11.4 / 37.1 [37.1] | 9.6 / 16.5 [17.7] |
 
 First alerts come about twice as early everywhere; confirmation is faster at high ping and jitter (1% at 300 ms:
 50.7 -> 23.6 s; 2% at 150 ms: 15.4 -> 8.5 s). At low ping TimerA confirms the same ticks first (TimerC skips them). A
 1% timer gains one extra tick per 5 s, so confirming 3 of them takes ~15 s whatever the model. Frequent freezes still
-hide a slow timer: each gap over 400 ms starts a new epoch, and the vanilla timer dip after a freeze over 1 s raises
-the floor for several seconds.
+slow it down: the vanilla timer dip after a freeze over 1 s raises the floor for several seconds. Table updated
+2026-12-19 (continuous anchor): uplink stalls 0.5 % 20.5 -> 9.4 s and 1 % 9.4 -> 5.3 s to the first alert, death
+screens 1 % 52.9 -> 39.5 s; death screens 3 %/5 % confirm 2.7 s/0.6 s later (34.4 -> 37.1, 15.9 -> 16.5). Table
+measured again 2026-12-19 with the frame-phase allowance and the simulator's shared same-moment delay (see below).
+
+**Short gaps (2026-12-19).** Before the continuous anchor a client with a tick gap over 400 ms every < 3 s (a short
+Blink, or a timer that holds its packets now and then) was never judged by TimerC: every gap started a new epoch
+whose 3 s anchor phase never ended. `TimerChecksTest.shortGapsDoNotHideATimerFromTimerC` (450 ms hold every 2.5 s):
+before: no TimerC failure at all; now 1 % at 20 ms first alert 3.8 s / confirmed 17.3 s, at 150 ms 7.0 / 18.2 s,
+2 % 2.1 / 4.5 s (with the frame-phase allowance: 1 % 5.0 / 17.3 s and 8.6 / 20.5 s, 2 % 2.3 / 8.3 s). The same holds without a timer: 0 failures on all legit profiles. Real traces (352: corpus, archive,
+project traces): TimerC failures exactly as before (only timer and FakeLag cheat traces), largest legit lead 7 ms.
+
+**Frame phase: alt-tab and FPS caps (2026-12-19).** The live test's tabbed-out bot (10 fps, `Display.sync`) failed
+TimerC once ("ticks 40 ms ahead of schedule over 23 s", main build 801 and PR #334); `main`'s TimerC did the same in
+the simulator. At a steady frame rate every tick runs the same time late behind its slot (the phase, up to one frame
+interval, at most a tick), and the offset floor carries it. A frame slightly late runs one extra tick almost on time
+(a dip of the floor by up to the phase), and a frame two intervals late restarts the schedule with a new phase. So the
+floor can fall by up to the phase room once, which looked like a timer. The room is `gcd(frame interval, 50 ms)` in
+practice: 50 ms at 20, 10 or 5 fps, 25 at 40 fps, 16.7 at 60, 30 or 15 fps, so only 20 fps and below exceed the 20 ms
+margin.
+
+The room is measured from the transaction answers: a 1.8.9 client answers at the start of a frame, before that
+frame's ticks, so an answer from a frame that ran no tick arrives at least one frame interval before the next tick.
+The room is the shortest of the latest 32 such answer-to-tick gaps over 15 ms; after 2 s (and 10 answers) without any,
+it is a whole tick: every frame runs a tick (20 fps or less), or the frames are phase-locked to the server's ticks
+(unknown, so the safe side). A 1.7 client answers inside the tick, so it always gets a whole tick. Each anchor forgives
+the highest room over the time its floor came from (the epoch's first 3 s plus 2 s, or the 8 s before a rise plus
+2 s) minus the margin. A timer gains that once on the continuous anchor (it never rises again under a timer); an epoch
+carries its lead after the allowance, since a legitimate phase can move again after every gap.
+
+`TimerChecksTest.steadyLowFpsWithHitchesIsNotATimer` (10/20/30 fps steady, 20 ms and 150 ± 40 ms, hitches 0.3/s up to
+600 ms, 8 seeds x 5 min): before 1-2 TimerC failures on several seeds (lead up to 47 ms), now 0 (largest lead after the
+allowance 10 ms). `tabbingOutAndBackIsNotATimer` (60/144 fps, tabbed out to 10/20 fps for 2-30 s every 45 s, 6 seeds x
+10 min): 0 failures (16 ms). On real traces the room is 15-25 ms for most players (high frame rate), 25-45 ms on a few
+(lag cheats holding answers, a few slower clients). The simulator now gives packets sent in the same moment (a frame's
+answers and ticks) one network delay, as TCP does; with the old per-packet jitter an answer and the tick behind it
+could be torn apart by up to the jitter. Cost on the tables above (main's check with the new simulator -> now, first
+alert): 20 ms 60 fps 0.5 % 8.3 -> 10.4 s, 1 % 3.9 -> 4.7 s; 300 ± 200 ms 1 % 11.4 / 22.6 -> 13.7 / 24.8 s; long
+freezes and death screens 0.5 % 53 -> 110 s and 89 -> 132 s; every other confirmation unchanged. Real traces:
+`timer-vape-1.01-200ms` 4 -> 3 TimerC failures (TimerA 11 unchanged), `fakelag-vape-latency300` 1 -> 0,
+`sim-bypass-tickbase-charge` 1 -> 0 (TimerA 25 unchanged). Red team (timer, tickbase): holes unchanged.
+
+**Pulse and balance timers (2026-12-19, review).** Balance banking (lag first, spend later) is closed by the clock
+clamp: a tick only counts against the transaction clock it could have seen, and catch-up is granted only in the frame
+that answered the transactions. What is left is TimerA's irreducible headroom, about 50 ms + RTT/2 + jitter (about 4
+ticks at 150 ± 80 ms), which a pulse timer can spend once per slow phase. `pulseTimersFailEveryFastPhase` (lowest of 5
+seeds, extra ticks / TimerA failures / TimerB failures): 2x for 1 s then frozen 1 s: 1,800 / 1,309 / 0; 1.5x 2 s then
+0.5x 2 s: 900 / 696 / 632; 1.5x 0.5 s then 0.95x 4.5 s: 180 / 53 / 0; 3x 0.25 s then 0.33x 0.75 s: 1,800 / 841 /
+462. Every fast phase beyond the headroom fails TimerA; TimerB catches most slow phases. Tick-skip (pause, then a
+burst on a hit) is TickBaseA/B's; held packets are the Blink family's.
 
 Real traces: `timer-vape-1.01-200ms` 4 TimerC failures (beside TimerA's 11), `timer-drip-5.0-steps-200ms` 4,
 `timer-vape-slow-to-10` 2. Three FakeLag traces fail once or twice (`fakelag-drip-static200`, `fakelag-vape-latency300`,

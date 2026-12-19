@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core;
 import com.rajozost.anticheat.core.combat.AttackGeometry;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
+import com.rajozost.anticheat.core.combat.HitPointResult;
 import com.rajozost.anticheat.core.latency.CalmJitter;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.perf.Perf;
@@ -19,6 +20,8 @@ final class AttackQueue {
 
     /** Attacks one client tick may hold; more are dropped ({@link #droppedAttacks()}). */
     static final int MAX_PENDING_ATTACKS = 16;
+    /** Right clicks with a hit point on a player one client tick may hold; more are not judged. */
+    static final int MAX_PENDING_HIT_POINTS = 4;
     /** Points of a fresh view; a view that needs more is not judged. */
     private static final int MAX_FRESH_POINTS = 24;
     private static final long TICK_NANOS = 50_000_000L;
@@ -50,6 +53,12 @@ final class AttackQueue {
     private final int[] pendingFreshCount = new int[MAX_PENDING_ATTACKS];
     private final double[] pendingFresh = new double[MAX_PENDING_ATTACKS * MAX_FRESH_POINTS * 4];
     private int pendingCount;
+    // Right clicks on players with a hit point (INTERACT_AT) waiting for the end of their tick.
+    private final HitPointResult hitPointResult = new HitPointResult();
+    private final int[] hitTargets = new int[MAX_PENDING_HIT_POINTS];
+    private final long[] hitNanos = new long[MAX_PENDING_HIT_POINTS];
+    private final float[] hitPoints = new float[MAX_PENDING_HIT_POINTS * 3];
+    private int hitCount;
     private long droppedAttacks;
     /** Attacks seen so far. */
     private long attackSerial;
@@ -96,8 +105,25 @@ final class AttackQueue {
         pendingCount++;
     }
 
+    /**
+     * Queues a right click on a player with its hit point ({@code C02 INTERACT_AT}) until the flying packet that ends
+     * its tick, when the rotation it was aimed with is known. Clicks on anything but a tracked player are ignored.
+     */
+    void enqueueHitPoint(long nanos, int entityId, float x, float y, float z) {
+        if (hitCount == MAX_PENDING_HIT_POINTS || entities.get(entityId) == null) {
+            return;
+        }
+        hitTargets[hitCount] = entityId;
+        hitNanos[hitCount] = nanos;
+        hitPoints[hitCount * 3] = x;
+        hitPoints[hitCount * 3 + 1] = y;
+        hitPoints[hitCount * 3 + 2] = z;
+        hitCount++;
+    }
+
     /** Drops the pending attacks unresolved (a respawn). */
     void discard() {
+        hitCount = 0;
         pendingCount = 0;
         attacksSettledThrough = attackSerial;
     }
@@ -228,6 +254,56 @@ final class AttackQueue {
         }
         pendingCount = 0;
         attacksSettledThrough = attackSerial;
+        if (hitCount > 0) {
+            resolveHitPoints(curYaw, curPitch);
+        }
+    }
+
+    /**
+     * Judges the queued right clicks' hit points against the client's view of the target before this tick (entities
+     * move after it) and the rotations of the tick, as an attack ({@link #resolve}), and hands them to the
+     * {@link PlayerContext.InteractListener}s.
+     */
+    private void resolveHitPoints(float curYaw, float curPitch) {
+        HitPointResult r = hitPointResult;
+        for (int i = 0; i < hitCount; i++) {
+            r.reset();
+            int id = hitTargets[i];
+            float x = hitPoints[i * 3];
+            float y = hitPoints[i * 3 + 1];
+            float z = hitPoints[i * 3 + 2];
+            r.targetId = id;
+            r.arrivalNanos = hitNanos[i];
+            r.hitX = x;
+            r.hitY = y;
+            r.hitZ = z;
+            r.spectatorPossible = gameMode.possibly(GameModeTracker.SPECTATOR);
+            TrackedPlayer target = entities.get(id);
+            if (target == null) {
+                r.status = AttackResult.Status.UNKNOWN_TARGET;
+            } else if (!target.spawnedOnClient(latency.ackedSequence())) {
+                r.status = AttackResult.Status.NOT_ON_CLIENT;
+            } else if (!self.hasPosition() || !self.hasLook() || owner.pendingTeleports() > 0) {
+                r.status = AttackResult.Status.NO_ATTACKER_STATE;
+            } else if (target.degraded()) {
+                r.status = AttackResult.Status.DEGRADED;
+            } else if (owner.anyRiding(id)) {
+                r.status = AttackResult.Status.VEHICLE;
+            } else if (owner.cameraAwayThisTick()) {
+                r.status = AttackResult.Status.CAMERA;
+            } else {
+                r.attackerPositionApproximate = !self.positionExact();
+                r.targetCandidates = target.branchCount();
+                r.outsideBox = AttackGeometry.hitPointOutsidePlayerBox(x, y, z);
+                r.rayResidual = geometry.hitPointRayResidual(self.baseX(), self.baseY(), self.baseZ(),
+                        self.positionExact(), self.sneaking(), self.eyeHeightUncertain(), self.yaw(), self.pitch(),
+                        curYaw, curPitch, self.tickYaw(), self.tickPitch(), target, x, y, z);
+            }
+            for (PlayerContext.InteractListener listener : listeners.interact) {
+                listener.onHitPoint(owner, r);
+            }
+        }
+        hitCount = 0;
     }
 
     /**

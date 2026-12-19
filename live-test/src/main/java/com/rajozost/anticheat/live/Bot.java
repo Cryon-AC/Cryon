@@ -160,6 +160,28 @@ public class Bot {
     public final int[] hitBlock = {Integer.MIN_VALUE, 0, 0, 0};
     public final Vec3 hitVec = new Vec3();
     public double hitBlockDistance;
+    /** Entity hit: where the pick's ray entered its box, and the position the box was around (as shown). */
+    /** Distance along {@code look} from a point inside {@code box} to where the ray leaves it. */
+    private static double exitDistance(double ex, double ey, double ez, Vec3 look, Aabb box) {
+        double t = Double.POSITIVE_INFINITY;
+        if (look.x != 0.0D) {
+            t = Math.min(t, ((look.x > 0.0D ? box.maxX : box.minX) - ex) / look.x);
+        }
+        if (look.y != 0.0D) {
+            t = Math.min(t, ((look.y > 0.0D ? box.maxY : box.minY) - ey) / look.y);
+        }
+        if (look.z != 0.0D) {
+            t = Math.min(t, ((look.z > 0.0D ? box.maxZ : box.minZ) - ez) / look.z);
+        }
+        return t;
+    }
+
+    public final Vec3 entityHitVec = new Vec3();
+    private double hitShownX;
+    private double hitShownY;
+    private double hitShownZ;
+    /** Right clicks on players sent ({@code C02 INTERACT_AT} + {@code INTERACT}). */
+    public int entityClicks;
 
     // ---- input, set by the script each tick ---------------------------------------------------------------------
     public int forward;
@@ -193,6 +215,8 @@ public class Bot {
     public volatile double timerSpeed = 1.0D;
     /** The pick's entity reach (Reach). */
     public double entityReach = 3.0D;
+    /** Shows every other player this much closer, horizontally (Misplace): the pick and hit points use it. */
+    public double misplace;
     /** Ignore own velocity packets (Velocity 0 %). */
     public boolean ignoreVelocity;
     /** Keep full speed and sprint while using an item (NoSlow). */
@@ -517,12 +541,31 @@ public class Bot {
         RemotePlayer best = null;
         double bestD = limit;
         for (RemotePlayer r : players.values()) {
-            box.setPlayer(r.x, r.y, r.z).expand(Aabb.COLLISION_BORDER);
+            double sx = r.x;
+            double sz = r.z;
+            if (misplace > 0.0D) {
+                double dx = r.x - p.x;
+                double dz = r.z - p.z;
+                double dist = Math.sqrt(dx * dx + dz * dz);
+                double shift = Math.min(misplace, dist * 0.5D);
+                if (dist > 1.0e-6D) {
+                    sx -= dx / dist * shift;
+                    sz -= dz / dist * shift;
+                }
+            }
+            box.setPlayer(sx, r.y, sz).expand(Aabb.COLLISION_BORDER);
             double d = Intersections.rayEntryDistance(ex, ey, ez, look.x, look.y, look.z, box);
             if (d == 0.0D || d < bestD || (best == null && d == 0.0D)) {
                 if (d <= reach) {
                     best = r;
                     bestD = d;
+                    hitShownX = sx;
+                    hitShownY = r.y;
+                    hitShownZ = sz;
+                    // Eye inside the box: calculateIntercept from inside finds the exit face, so the hit point is
+                    // still on the box surface (never the eye).
+                    double t = d == 0.0D ? exitDistance(ex, ey, ez, look, box) : d;
+                    entityHitVec.set(ex + look.x * t, ey + look.y * t, ez + look.z * t);
                 }
             }
         }
@@ -665,7 +708,16 @@ public class Bot {
         int[] held = inventory[36 + heldSlot];
         boolean useItem = true;
         if (hitEntity != null) {
-            // Not used by the scripts (no right clicks on players).
+            // PlayerControllerMP.isPlayerRightClickingOnEntity: the hit point relative to the entity as shown, then
+            // interactWithEntitySendPacket; a player is not interactable, so the held item is used too.
+            syncHeldItem();
+            float fx = (float) (entityHitVec.x - hitShownX);
+            float fy = (float) (entityHitVec.y - hitShownY);
+            float fz = (float) (entityHitVec.z - hitShownZ);
+            send(C_USE_ENTITY, new Buf().writeVarInt(hitEntity.entityId).writeVarInt(2).writeFloat(fx).writeFloat(fy)
+                    .writeFloat(fz));
+            send(C_USE_ENTITY, new Buf().writeVarInt(hitEntity.entityId).writeVarInt(0));
+            entityClicks++;
             useItem = true;
         } else if (hitBlock[0] != Integer.MIN_VALUE) {
             int bx = hitBlock[0];

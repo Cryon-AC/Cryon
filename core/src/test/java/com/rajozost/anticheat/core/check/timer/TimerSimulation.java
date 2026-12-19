@@ -15,7 +15,8 @@ import java.util.Random;
  *       and then runs the ticks {@code Minecraft.Timer} grants: elapsed time (none after a frame gap over 1 s)
  *       times {@code timeSyncAdjustment}, clamped to 1 s, times {@code timerSpeed} and 20, whole ticks taken, at
  *       most 10 per frame; one flying packet per tick;</li>
- *   <li>both directions are TCP streams: per-packet delay plus jitter, never reordered, with optional stalls that
+ *   <li>both directions are TCP streams: per-packet delay plus jitter (shared by packets sent in the same moment),
+ *       never reordered, with optional stalls that
  *       hold every packet until the stall ends (packets then arrive in one clump).</li>
  * </ul>
  * {@code timerSpeed} above 1 is a timer cheat; a legitimate client with a fast clock is a speed of, say, 1.0005.
@@ -46,6 +47,30 @@ final class TimerSimulation {
         double tickPausePerSecond = 0;
         double tickPauseMinMs = 1000;
         double tickPauseMaxMs = 8000;
+        /**
+         * Cheat only, from {@code cheatFromMs} on: the client holds every outgoing packet for {@code cheatHoldMs}
+         * every {@code cheatHoldEveryMs} (a short Blink), so the server sees a tick gap without lost ticks.
+         */
+        double cheatHoldEveryMs = 0;
+        double cheatHoldMs = 0;
+        /**
+         * Cheat only, from {@code cheatFromMs} on: pulse timer. {@code pulseFastMs} at the cheat speed, then
+         * {@code pulseSlowMs} at {@code pulseSlowSpeed} (0 = no ticks while the game keeps running), repeated.
+         */
+        double pulseFastMs = 0;
+        double pulseSlowMs = 0;
+        double pulseSlowSpeed = 1.0D;
+        /**
+         * Frames on a fixed schedule ({@code Display.sync}, an FPS cap such as an unfocused limit) instead of jittered
+         * frame times. A freeze is then a frame that takes long: within two frame times the schedule keeps its phase,
+         * after that it restarts from the frame's end ({@code nextFrame = max(nextFrame + interval, now)}).
+         */
+        boolean steadyFrames;
+        /** Tabbed out (frames at {@code tabOutFps}) for a random length in the range, every this many ms (0: never). */
+        double tabOutEveryMs = 0;
+        double tabOutMinMs;
+        double tabOutMaxMs;
+        double tabOutFps = 10;
 
         Profile named(String n) {
             name = n;
@@ -84,7 +109,10 @@ final class TimerSimulation {
     // Stall windows, generated up front: [start, end) pairs in ms.
     private final List<double[]> uplinkStalls = new ArrayList<>();
     private final List<double[]> downlinkStalls = new ArrayList<>();
+    private final List<double[]> tabOuts = new ArrayList<>();
     private double lastUplink;
+    private double lastUplinkSent = Double.NaN;
+    private double lastUplinkDelay;
 
     TimerSimulation(Profile profile, long seed) {
         this.p = profile;
@@ -98,6 +126,14 @@ final class TimerSimulation {
     long run(double durationMs, double timerSpeed, double cheatFromMs, ConnectionEvents sink) {
         stalls(uplinkStalls, p.uplinkStallPerSecond, durationMs);
         stalls(downlinkStalls, p.downlinkStallPerSecond, durationMs);
+        for (double h = p.tabOutEveryMs; p.tabOutEveryMs > 0 && h < durationMs; h += p.tabOutEveryMs) {
+            tabOuts.add(new double[]{h, h + p.tabOutMinMs + rnd.nextDouble() * (p.tabOutMaxMs - p.tabOutMinMs)});
+        }
+        if (p.cheatHoldEveryMs > 0) {
+            for (double h = cheatFromMs + p.cheatHoldEveryMs; h < durationMs; h += p.cheatHoldEveryMs) {
+                uplinkStalls.add(new double[]{h, h + p.cheatHoldMs});
+            }
+        }
 
         // Server: transaction writes and their arrival at the client.
         List<double[]> downlink = new ArrayList<>(); // {arrival, id}
@@ -126,12 +162,17 @@ final class TimerSimulation {
         double partial = 0;
         int next = 0;
         double pauseUntil = -1;
+        double nextFrame = t;
         while (t < durationMs) {
             while (next < downlink.size() && downlink.get(next)[0] <= t) {
                 uplink(t, CLIENT_TX, (short) downlink.get(next)[1]);
                 next++;
             }
             double speed = t >= cheatFromMs ? timerSpeed : 1.0D;
+            if (t >= cheatFromMs && p.pulseFastMs > 0
+                    && (t - cheatFromMs) % (p.pulseFastMs + p.pulseSlowMs) >= p.pulseFastMs) {
+                speed = p.pulseSlowSpeed;
+            }
             // Minecraft.Timer.updateTimer, with the system and high-resolution clocks equal. A frame more than 1 s
             // after the previous one gets no time at all, and the next clock sync (which then spans the freeze)
             // pulls timeSyncAdjustment down, so the client runs slow for some seconds after a long freeze.
@@ -160,14 +201,31 @@ final class TimerSimulation {
                     ticks++;
                 }
             }
-            double frame = 1000.0D / p.fps * (1.0D + (rnd.nextDouble() * 2 - 1) * p.fpsJitter);
+            double fps = p.fps;
+            for (double[] w : tabOuts) {
+                if (t >= w[0] && t < w[1]) {
+                    fps = p.tabOutFps;
+                }
+            }
+            double frame = 1000.0D / fps * (p.steadyFrames ? 1.0D
+                    : 1.0D + (rnd.nextDouble() * 2 - 1) * p.fpsJitter);
+            double work = 0.0D;
             if (rnd.nextDouble() < p.freezePerSecond * frame / 1000.0D) {
-                frame = p.freezeMinMs + rnd.nextDouble() * (p.freezeMaxMs - p.freezeMinMs);
+                work = p.freezeMinMs + rnd.nextDouble() * (p.freezeMaxMs - p.freezeMinMs);
+                frame = work;
             }
             if (t >= pauseUntil && rnd.nextDouble() < p.tickPausePerSecond * frame / 1000.0D) {
                 pauseUntil = t + p.tickPauseMinMs + rnd.nextDouble() * (p.tickPauseMaxMs - p.tickPauseMinMs);
             }
-            t += frame;
+            if (p.steadyFrames) {
+                // Display.sync: sleep until the frame's slot, then the next slot is one interval later, or now when
+                // the frame ran past it (the schedule restarts with a new phase).
+                double now = Math.max(t + work, nextFrame);
+                nextFrame = Math.max(nextFrame + 1000.0D / fps, now);
+                t = now;
+            } else {
+                t += frame;
+            }
         }
 
         events.sort((a, b) -> a.t != b.t ? Double.compare(a.t, b.t) : Long.compare(a.order, b.order));
@@ -189,7 +247,14 @@ final class TimerSimulation {
     }
 
     private void uplink(double sentAt, int type, short id) {
-        double arrive = Math.max(lastUplink, sentAt + oneWay());
+        double delay = oneWay();
+        if (sentAt == lastUplinkSent) {
+            // Packets written in the same moment (a frame's answers and its ticks) travel back to back.
+            delay = lastUplinkDelay;
+        }
+        lastUplinkSent = sentAt;
+        lastUplinkDelay = delay;
+        double arrive = Math.max(lastUplink, sentAt + delay);
         arrive = stalled(uplinkStalls, arrive);
         lastUplink = arrive;
         add(arrive, type, id);

@@ -23,6 +23,29 @@ public final class Cheats {
         return f;
     }
 
+    /**
+     * Misplace 0.1: every other player is shown 0.1 block closer (the pick, the hits and the block-hit points use
+     * the moved box); block-hits now and then, like {@link #blockHitter}.
+     */
+    public static Fighter misplace(String target) {
+        Fighter f = new Fighter(target) {
+            @Override
+            public void start(Bot b) {
+                super.start(b);
+                b.misplace = 0.1D;
+            }
+        };
+        f.rightClickChance = 0.15D;
+        return f;
+    }
+
+    /** Legit: a fighter that also block-hits (right clicks the target now and then, empty hand). */
+    public static Fighter blockHitter(String target) {
+        Fighter f = new Fighter(target);
+        f.rightClickChance = 0.15D;
+        return f;
+    }
+
     /** KeepSprint: no x0.6 and no sprint stop on a sprint hit. */
     public static Fighter keepSprint(String target) {
         Fighter f = new Fighter(target) {

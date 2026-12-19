@@ -455,7 +455,21 @@ public enum CheckType {
      * Reach, aim, accuracy, clicks and ping each compared with the player's own earlier minutes (CUSUM): two or more
      * of them shifted towards cheating at the same time (a cheat switched on mid-session).
      */
-    SHIFT_A("Shift", "A", "several measurements changed at once against the player's own earlier minutes");
+    SHIFT_A("Shift", "A", "several measurements changed at once against the player's own earlier minutes"),
+    /**
+     * A right click's hit point ({@code C02 INTERACT_AT}, relative to where the client showed the target) is on no
+     * legitimate look ray from any position the client could have shown the target at: the client showed it
+     * somewhere else (Misplace) or aimed along a ray it did not send.
+     */
+    MISPLACE_A("Misplace", "A", "block-hit point shows the target where no legitimate view had it"),
+    /**
+     * Hits beyond reach under the player's own aim interpretation, counted over a long window: the reach a small
+     * Misplace (target drawn a little closer) gives now and then, which ReachA, HitboxB and HitboxC each see too
+     * rarely to confirm.
+     */
+    MISPLACE_B("Misplace", "B", "hits a little beyond reach now and then over a long time (small misplace)"),
+    /** A right click's hit point lies outside the vanilla hitbox around the client's own view of the target. */
+    HITBOX_D("Hitbox", "D", "block-hit point outside the vanilla hitbox (grown hitbox)");
 
     private final String family;
     private final String letter;

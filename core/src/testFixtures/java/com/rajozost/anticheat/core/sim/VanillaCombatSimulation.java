@@ -56,6 +56,8 @@ public final class VanillaCombatSimulation {
         public double switchReach = 3.0;
         public double switchAimNoiseDeg = 2.0;
         public double switchClickChance = 0.6;
+        /** Misplace: the client shows the target this much closer, horizontally (pick, hits and hit points). */
+        public double misplace = 0.0;
         /** Hitbox cheat: the mouse-over ray hits the target box grown by this much on every side (0: vanilla). */
         public double hitboxExpand = 0.0;
         /** Reach cheat: chance that a hit farther than 3.0 is taken (drawn only below 1, so 1 keeps the draws). */
@@ -279,6 +281,21 @@ public final class VanillaCombatSimulation {
         cPitch = clamp(cPitch + (wantPitch - cPitch) * 0.5F, -90F, 90F);
     }
 
+    /** Distance along {@code look} from a point inside {@code box} to where the ray leaves it. */
+    private static double exitDistance(double ex, double ey, double ez, Vec3 look, Aabb box) {
+        double t = Double.POSITIVE_INFINITY;
+        if (look.x != 0.0D) {
+            t = Math.min(t, ((look.x > 0.0D ? box.maxX : box.minX) - ex) / look.x);
+        }
+        if (look.y != 0.0D) {
+            t = Math.min(t, ((look.y > 0.0D ? box.maxY : box.minY) - ey) / look.y);
+        }
+        if (look.z != 0.0D) {
+            t = Math.min(t, ((look.z > 0.0D ? box.maxZ : box.minZ) - ez) / look.z);
+        }
+        return t;
+    }
+
     private void clientTick(long frameTime) {
         currentFrameTime = frameTime;
         clientTick++;
@@ -291,11 +308,23 @@ public final class VanillaCombatSimulation {
         if (eSpawned) {
             double ex = cPosX, ey = cPosY + eyeHeight(), ez = cPosZ;
             Vec3 look = LookVector.vanilla(headYaw, cPitch, new Vec3());
+            // The target as this client shows it (Misplace moves it towards the viewer).
+            double sX = eX;
+            double sZ = eZ;
+            if (cfg.misplace > 0) {
+                double mx = eX - ex, mz = eZ - ez;
+                double md = Math.sqrt(mx * mx + mz * mz);
+                if (md > 1e-6) {
+                    double shift = Math.min(cfg.misplace, md * 0.5);
+                    sX -= mx / md * shift;
+                    sZ -= mz / md * shift;
+                }
+            }
             Aabb box = (cfg.mobType >= 0
-                    ? new Aabb().set(eX - MobSizes.halfWidth(cfg.mobType), eY, eZ - MobSizes.halfWidth(cfg.mobType),
-                    eX + MobSizes.halfWidth(cfg.mobType), eY + MobSizes.height(cfg.mobType),
-                    eZ + MobSizes.halfWidth(cfg.mobType))
-                    : new Aabb().setPlayer(eX, eY, eZ)).expand(Aabb.COLLISION_BORDER + cfg.hitboxExpand);
+                    ? new Aabb().set(sX - MobSizes.halfWidth(cfg.mobType), eY, sZ - MobSizes.halfWidth(cfg.mobType),
+                    sX + MobSizes.halfWidth(cfg.mobType), eY + MobSizes.height(cfg.mobType),
+                    sZ + MobSizes.halfWidth(cfg.mobType))
+                    : new Aabb().setPlayer(sX, eY, sZ)).expand(Aabb.COLLISION_BORDER + cfg.hitboxExpand);
             double d = Intersections.rayEntryDistance(ex, ey, ez, look.x, look.y, look.z, box);
             boolean far = d > 3.0 && d <= cfg.reach && cfg.farHitChance < 1.0;
             if (d <= cfg.reach && d >= cfg.minHitDistance && random.nextDouble() < cfg.clickChance
@@ -306,9 +335,11 @@ public final class VanillaCombatSimulation {
             }
             if (cfg.rightClickChance > 0 && d <= cfg.interactReach && random.nextDouble() < cfg.rightClickChance) {
                 // rightClickMouse: INTERACT_AT with the mouse-over hit point relative to the entity, then INTERACT.
-                float hx = (float) (ex + look.x * d - eX);
-                float hy = (float) (ey + look.y * d - eY);
-                float hz = (float) (ez + look.z * d - eZ);
+                // Eye inside the box: calculateIntercept from inside gives the exit face, never the eye.
+                double t = d == 0.0D ? exitDistance(ex, ey, ez, look, box) : d;
+                float hx = (float) (ex + look.x * t - sX);
+                float hy = (float) (ey + look.y * t - eY);
+                float hz = (float) (ez + look.z * t - sZ);
                 toServerAt(frameTime, (s, n) -> s.clientInteractEntity(n, TARGET_ID, true, hx, hy, hz));
                 toServerAt(frameTime, (s, n) -> s.clientInteractEntity(n, TARGET_ID, false, 0F, 0F, 0F));
             }

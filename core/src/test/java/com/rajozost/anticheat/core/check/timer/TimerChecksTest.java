@@ -25,6 +25,7 @@ class TimerChecksTest {
         double firstFailA = -1, firstConfirmA = -1, firstFailB = -1, firstConfirmB = -1;
         /** First alert / confirmation of TimerA or TimerC, whichever is earlier. */
         double firstFailAC = -1, firstConfirmAC = -1;
+        double firstFailC = -1;
         long maxAheadNanos, maxSlowNanos, maxSkewNanos;
     }
 
@@ -45,6 +46,9 @@ class TimerChecksTest {
                 }
             }
             if (v.check == CheckType.TIMER_C) {
+                if (r.firstFailC < 0) {
+                    r.firstFailC = at;
+                }
                 return;
             }
             if (v.check == CheckType.TIMER_A) {
@@ -234,6 +238,182 @@ class TimerChecksTest {
 
     private static String fmt(double s) {
         return s < 0 ? "-" : String.format("%.1f", s);
+    }
+
+    /**
+     * TimerC used to start from scratch after every tick gap over 400 ms (a frame that long may lose ticks) and judge
+     * nothing for the next 3 s. A timer client that held its packets for 450 ms every 2.5 s (a short Blink, no lost
+     * ticks) was therefore never judged by TimerC. The continuous anchor keeps judging across gaps.
+     */
+    @Test
+    void shortGapsDoNotHideATimerFromTimerC() {
+        StringBuilder out = new StringBuilder("TimerC, timer with a 450 ms hold every 2.5 s, 5 seeds x 4 min: "
+                + "first TimerC alert / first A or C confirmed (worst seed)\n");
+        TimerSimulation.Profile[] profiles = {legitProfiles().get(0), legitProfiles().get(1)};
+        for (TimerSimulation.Profile base : profiles) {
+            TimerSimulation.Profile p = copy(base);
+            p.cheatHoldEveryMs = 2_500;
+            p.cheatHoldMs = 450;
+            out.append(String.format("  %-28s", base));
+            for (double speed : new double[]{1.01D, 1.02D, 1.03D, 1.05D}) {
+                double worstC = 0;
+                double worstConfirm = 0;
+                for (long seed = 1; seed <= 5; seed++) {
+                    Result r = simulate(p, seed, speed, MINUTE, 5 * MINUTE);
+                    worstC = r.firstFailC < 0 || worstC < 0 ? -1 : Math.max(worstC, r.firstFailC);
+                    worstConfirm = r.firstConfirmAC < 0 || worstConfirm < 0 ? -1
+                            : Math.max(worstConfirm, r.firstConfirmAC);
+                    if (speed >= 1.02D) {
+                        assertTrue(r.firstFailC >= 0 && r.firstFailC < 60, base + " " + speed + " seed " + seed
+                                + ": first TimerC " + r.firstFailC);
+                    }
+                }
+                out.append(String.format(" %4.1f%%: %s / %s", (speed - 1) * 100, fmt(worstC), fmt(worstConfirm)));
+            }
+            out.append('\n');
+        }
+        // The same holds without a timer: never a failure.
+        for (TimerSimulation.Profile base : legitProfiles()) {
+            TimerSimulation.Profile p = copy(base);
+            p.cheatHoldEveryMs = 2_500;
+            p.cheatHoldMs = 450;
+            for (long seed = 1; seed <= 3; seed++) {
+                Result r = simulate(p, seed, 1.0D, MINUTE, 5 * MINUTE);
+                assertEquals(0, r.failedA + r.failedB + r.failedC, base + " holds only, seed " + seed);
+            }
+        }
+        System.out.print(out);
+    }
+
+    /**
+     * An FPS cap (Display.sync, e.g. an unfocused limit while tabbed out) puts every tick at the same lateness behind
+     * its slot: the offset floor carries that phase (up to one tick at 20 fps and below). A frame that runs past its
+     * next slot restarts the schedule with a new phase, so the floor can step down by up to one tick at once. Never a
+     * timer.
+     */
+    @Test
+    void steadyLowFpsWithHitchesIsNotATimer() {
+        long worst = Long.MIN_VALUE;
+        for (double fps : new double[]{10, 20, 30}) {
+            for (double ping : new double[]{20, 150}) {
+                TimerSimulation.Profile p = new TimerSimulation.Profile().named(fps + " fps steady, " + ping + " ms");
+                p.fps = fps;
+                p.steadyFrames = true;
+                p.pingMs = ping;
+                p.jitterMs = ping > 100 ? 40 : 2;
+                p.freezePerSecond = 0.3;
+                p.freezeMinMs = 1.0D * 1000.0D / fps;
+                p.freezeMaxMs = 600;
+                for (long seed = 1; seed <= 8; seed++) {
+                    Result r = simulate(p, seed, 1.0D, MINUTE, 5 * MINUTE);
+                    worst = Math.max(worst, r.maxSkewNanos);
+                    assertEquals(0, r.failedA + r.failedB + r.failedC, p + " seed " + seed + ": A " + r.failedA
+                            + " B " + r.failedB + " C " + r.failedC + ", largest TimerC lead "
+                            + r.maxSkewNanos / 1_000_000 + " ms");
+                }
+            }
+        }
+        System.out.printf("steady low fps with hitches: largest TimerC lead %d ms%n", worst / 1_000_000);
+    }
+
+    /**
+     * Tabbing out and back: a steady 60 or 144 fps client drops to 10 or 20 fps for 2-30 s every 45 s. The phase
+     * rises while tabbed out (the anchors follow it) and falls when the client is back: the fall must be forgiven
+     * even though the room measured then is small again.
+     */
+    @Test
+    void tabbingOutAndBackIsNotATimer() {
+        long worst = Long.MIN_VALUE;
+        for (double fps : new double[]{60, 144}) {
+            for (double tabOutFps : new double[]{10, 20}) {
+                for (double ping : new double[]{20, 150}) {
+                    TimerSimulation.Profile p = new TimerSimulation.Profile().named(fps + " fps, tabbed out at "
+                            + tabOutFps + ", " + ping + " ms");
+                    p.fps = fps;
+                    p.steadyFrames = true;
+                    p.tabOutEveryMs = 45_000;
+                    p.tabOutMinMs = 2_000;
+                    p.tabOutMaxMs = 30_000;
+                    p.tabOutFps = tabOutFps;
+                    p.pingMs = ping;
+                    p.jitterMs = ping > 100 ? 40 : 2;
+                    p.freezePerSecond = 0.1;
+                    p.freezeMinMs = 100;
+                    p.freezeMaxMs = 600;
+                    for (long seed = 1; seed <= 6; seed++) {
+                        Result r = simulate(p, seed, 1.0D, MINUTE, 10 * MINUTE);
+                        worst = Math.max(worst, r.maxSkewNanos);
+                        assertEquals(0, r.failedA + r.failedB + r.failedC, p + " seed " + seed + ": A " + r.failedA
+                                + " B " + r.failedB + " C " + r.failedC + ", largest TimerC lead "
+                                + r.maxSkewNanos / 1_000_000 + " ms");
+                    }
+                }
+            }
+        }
+        System.out.printf("tabbing out and back: largest TimerC lead %d ms%n", worst / 1_000_000);
+    }
+
+    /**
+     * Pulse ("balance") timers: fast for a while, then slow or paused (ticks withheld while the game keeps answering)
+     * so the average stays at 20 per second. The slow phase is not banked (the tick clock is clamped to the
+     * transaction clock), so every fast phase fails TimerA for nearly all of its extra ticks.
+     */
+    @Test
+    void pulseTimersFailEveryFastPhase() {
+        double[][] pulses = {
+                // fast ms, slow ms, fast speed, slow speed
+                {1_000, 1_000, 2.0D, 0.0D},
+                {2_000, 2_000, 1.5D, 0.5D},
+                {500, 4_500, 1.5D, 0.95D},
+                {250, 750, 3.0D, 0.33D},
+        };
+        StringBuilder out = new StringBuilder("Pulse timers, 150 ms ping 80 ms jitter, 3 min, 3 seeds: extra ticks "
+                + "in the fast phases / TimerA failures / TimerB failures (lowest seed)\n");
+        for (double[] pulse : pulses) {
+            TimerSimulation.Profile p = copy(legitProfiles().get(1));
+            p.pulseFastMs = pulse[0];
+            p.pulseSlowMs = pulse[1];
+            p.pulseSlowSpeed = pulse[3];
+            long cycles = Math.round(3 * MINUTE / (pulse[0] + pulse[1]));
+            long extra = Math.round(cycles * pulse[0] / 50.0D * (pulse[2] - 1.0D));
+            long lowest = Long.MAX_VALUE;
+            long lowestB = Long.MAX_VALUE;
+            for (long seed = 1; seed <= 3; seed++) {
+                Result r = simulate(p, seed, pulse[2], MINUTE, 4 * MINUTE);
+                lowest = Math.min(lowest, r.failedA);
+                lowestB = Math.min(lowestB, r.failedB);
+                // Each slow phase earns back at most TimerA's headroom (margin + the round trip it cannot split
+                // into its two directions: about 50 + 75 + 80 ms here, 4 ticks) and, after a pause, one or two ticks
+                // of vanilla catch-up; every extra tick beyond that fails.
+                assertTrue(r.failedA >= extra - cycles * 6, String.format("pulse %s seed %d: %d of %d extra ticks "
+                        + "failed", java.util.Arrays.toString(pulse), seed, r.failedA, extra));
+                assertTrue(r.violationsA > 0, "pulse " + java.util.Arrays.toString(pulse) + " not confirmed");
+            }
+            out.append(String.format("  %4.0f ms x%.2f / %4.0f ms x%.2f: %d / %d / %d%n", pulse[0], pulse[2],
+                    pulse[1], pulse[3], extra, lowest, lowestB));
+        }
+        System.out.print(out);
+    }
+
+    private static TimerSimulation.Profile copy(TimerSimulation.Profile base) {
+        TimerSimulation.Profile p = new TimerSimulation.Profile().named(base.name);
+        p.pingMs = base.pingMs;
+        p.jitterMs = base.jitterMs;
+        p.fps = base.fps;
+        p.fpsJitter = base.fpsJitter;
+        p.steadyFrames = base.steadyFrames;
+        p.tabOutEveryMs = base.tabOutEveryMs;
+        p.tabOutMinMs = base.tabOutMinMs;
+        p.tabOutMaxMs = base.tabOutMaxMs;
+        p.tabOutFps = base.tabOutFps;
+        p.freezePerSecond = base.freezePerSecond;
+        p.freezeMinMs = base.freezeMinMs;
+        p.freezeMaxMs = base.freezeMaxMs;
+        p.uplinkStallPerSecond = base.uplinkStallPerSecond;
+        p.downlinkStallPerSecond = base.downlinkStallPerSecond;
+        p.serverLagPerTick = base.serverLagPerTick;
+        p.tickPausePerSecond = base.tickPausePerSecond;
+        return p;
     }
 
     /**

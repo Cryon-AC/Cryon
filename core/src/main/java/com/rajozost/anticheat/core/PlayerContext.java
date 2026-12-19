@@ -484,6 +484,13 @@ public final class PlayerContext implements ConnectionEvents {
      */
     public interface InteractListener {
         void onInteract(PlayerContext player, long nanos, int entityId, boolean at, float x, float y, float z);
+
+        /**
+         * A right click on a player with a hit point ({@code INTERACT_AT}), judged at the end of its client tick (the
+         * flying packet that carries the rotation it was aimed with), before entities move.
+         */
+        default void onHitPoint(PlayerContext player, com.rajozost.anticheat.core.combat.HitPointResult result) {
+        }
     }
 
     public void addInteractListener(InteractListener listener) {
@@ -532,6 +539,9 @@ public final class PlayerContext implements ConnectionEvents {
             deadActionThisTick = WORLD_INTERACT;
         }
         lastInteractExcess = attacks.interactExcessNow(entityId, at, x, y, z);
+        if (at && !legacyClient()) {
+            attacks.enqueueHitPoint(nanos, entityId, x, y, z);
+        }
         for (InteractListener listener : listeners.interact) {
             listener.onInteract(this, nanos, entityId, at, x, y, z);
         }

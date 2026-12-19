@@ -181,6 +181,20 @@ class LiveServerTest {
                 "ScaffoldA", "ScaffoldB", "ScaffoldC", "ScaffoldE").give("dirt", 64);
         scaffold.setup.add(0, "fill 497 9 200 500 9 200 stone");
         r.add(scaffold);
+        Fighter blockHitter = Cheats.blockHitter("BlockHitTarget");
+        Role bh = new Role("LegitBlockHitter", true, -30.5, GROUND, 0.5, -90.0F, blockHitter);
+        r.add(bh);
+        r.add(new Role("BlockHitTarget", true, -27.5, GROUND, 0.5, 90.0F, target(-27.5, 0.5)));
+        Role misplace = new Role("CheatMisplace", false, 600.5, GROUND, 0.5, -90.0F, Cheats.misplace("MisplaceDummy"),
+                "MisplaceA");
+        r.add(misplace);
+        r.add(new Role("MisplaceDummy", true, 603.5, GROUND, 0.5, 90.0F, target(603.5, 0.5)));
+        bh.activity = "block-hits";
+        bh.activityCount = () -> bh.bot.entityClicks;
+        bh.activityMin = 5;
+        misplace.activity = "block-hits";
+        misplace.activityCount = () -> misplace.bot.entityClicks;
+        misplace.activityMin = 5;
         Role pingSpoof = new Role("CheatPingSpoof", false, 500.5, GROUND, 300.5, 0.0F, idle(), "PingSpoofG");
         pingSpoof.transactionDelayMs = 100;
         r.add(pingSpoof);

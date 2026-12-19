@@ -200,6 +200,7 @@ public final class CheckMenu implements Listener {
             new Category("Combat", Material.IRON_SWORD, 0, "Hits, aim, clicks and knockback.", 19,
                     new Tile("Reach", Material.DIAMOND_SWORD, 0, null),
                     new Tile("Hitbox", Material.ARROW, 0, null),
+                    new Tile("Misplace", Material.ENDER_PEARL, 0, null),
                     new Tile("KillAura", Material.BLAZE_ROD, 0, null),
                     new Tile("Aim", Material.EYE_OF_ENDER, 0, null),
                     new Tile("Wall", Material.BRICK, 0, null),
@@ -1379,6 +1380,7 @@ public final class CheckMenu implements Listener {
     static {
         FAMILY_TEXT.put("Reach", "Hits further away than vanilla reach of 3 blocks.");
         FAMILY_TEXT.put("Hitbox", "Hits that only land if the target's hitbox is made bigger.");
+        FAMILY_TEXT.put("Misplace", "The client shows other players closer than they are (small reach a ray can't see).");
         FAMILY_TEXT.put("Aim", "Aim patterns from aimbots and AimAssist: smooth easing, perfect tracking, repeated turns.");
         FAMILY_TEXT.put("KillAura", "Attacks in an order or with rotations a real client does not make.");
         FAMILY_TEXT.put("Wall", "Hits through solid blocks or through another player.");
@@ -1447,6 +1449,10 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.HITBOX_A, "The aim line does not hit the hitbox.");
         CHECK_TEXT.put(CheckType.HITBOX_B, "The aim line only hits within reach if the hitbox is bigger.");
         CHECK_TEXT.put(CheckType.HITBOX_C, "Repeated edge hits that only land with a slightly bigger hitbox.");
+        CHECK_TEXT.put(CheckType.HITBOX_D, "A block-hit's hit point lies outside the vanilla hitbox (bigger hitbox).");
+        CHECK_TEXT.put(CheckType.MISPLACE_A, "A block-hit's hit point is off every aim line to where the target really"
+                + " was: the client showed it moved.");
+        CHECK_TEXT.put(CheckType.MISPLACE_B, "Now and then a hit a little over reach, remembered over hundreds of hits.");
         CHECK_TEXT.put(CheckType.KILLAURA_A, "Attack packets in an order vanilla never sends.");
         CHECK_TEXT.put(CheckType.KILLAURA_B, "Two targets attacked in the same tick.");
         CHECK_TEXT.put(CheckType.KILLAURA_D, "Combat rotation not made by a mouse.");

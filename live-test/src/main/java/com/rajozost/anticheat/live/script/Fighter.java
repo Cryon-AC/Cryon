@@ -31,6 +31,8 @@ public class Fighter implements Bot.Script {
     public double minDistance = 1.4D;
     /** Clicks per second around which the gaps are drawn. */
     public double cps = 9.0D;
+    /** Chance per tick of a right click (block-hit) while the crosshair is on the target. */
+    public double rightClickChance;
 
     public Fighter(String targetName) {
         this.targetName = targetName;
@@ -115,6 +117,9 @@ public class Fighter implements Bot.Script {
             }
             if (b.hitBlock[0] != Integer.MIN_VALUE || (b.hitEntity != null && b.hitEntity != t)) {
                 b.attackClicks = 0; // not into the ground, not at a bystander
+            }
+            if (b.hitEntity == t && rightClickChance > 0 && b.random.nextDouble() < rightClickChance) {
+                b.usePresses++;
             }
         } else {
             nextClickMs = clockMs + gap(b);

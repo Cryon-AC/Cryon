@@ -115,6 +115,77 @@ public final class AttackGeometry {
         return Math.max(0.0D, best);
     }
 
+    /**
+     * MisplaceA: distance from a right click's hit point ({@code C02 INTERACT_AT}, relative to the target's position on
+     * the client) to the nearest legitimate look ray, over every client view of the target (branch), both eye heights
+     * when the sneak state is uncertain and every look candidate of {@link #evaluate}, less the branch radius, the
+     * omission slack and {@link #HIT_POINT_SLACK}; never below 0. {@code getMouseOver} puts the hit point on the ray
+     * from the eye ({@code calculateIntercept} of the segment eye to eye + look x block reach), so for a legitimate
+     * client branch position + hit point lies on one of these rays (in front of the eye). A shown target moved by
+     * {@code d} is off by the part of {@code d} across the ray.
+     */
+    public double hitPointRayResidual(double eyeBaseX, double eyeBaseY, double eyeBaseZ, boolean positionExact,
+                                      boolean sneaking, boolean sneakUncertain,
+                                      float prevYaw, float prevPitch, float curYaw, float curPitch,
+                                      float tickYaw, float tickPitch, TrackedPlayer target,
+                                      float hitX, float hitY, float hitZ) {
+        double slack = (positionExact ? 0.0D : SelfState.OMITTED_POSITION_RADIUS) + reachSlack + HIT_POINT_SLACK;
+        int eyeCount;
+        if (sneakUncertain) {
+            eyeHeights[0] = SelfState.EYE_HEIGHT;
+            eyeHeights[1] = SelfState.EYE_HEIGHT_SNEAKING;
+            eyeCount = 2;
+        } else {
+            eyeHeights[0] = sneaking ? SelfState.EYE_HEIGHT_SNEAKING : SelfState.EYE_HEIGHT;
+            eyeCount = 1;
+        }
+        int lookCount = looks(prevYaw, prevPitch, curYaw, curPitch, tickYaw, tickPitch);
+        double best = Double.POSITIVE_INFINITY;
+        for (int c = 0; c < target.branchCount(); c++) {
+            double hx = target.branchX(c) + hitX - eyeBaseX;
+            double hz = target.branchZ(c) + hitZ - eyeBaseZ;
+            double radius = target.branchRadius(c);
+            for (int e = 0; e < eyeCount; e++) {
+                double hy = target.branchY(c) + hitY - eyeBaseY - eyeHeights[e];
+                for (int l = 0; l < lookCount; l++) {
+                    double lx = lookX[l];
+                    double ly = lookY[l];
+                    double lz = lookZ[l];
+                    double along = hx * lx + hy * ly + hz * lz;
+                    double off;
+                    if (along <= 0.0D) {
+                        off = Math.sqrt(hx * hx + hy * hy + hz * hz);
+                    } else {
+                        // |h x l| / |l|: the look vector is unit only to float precision.
+                        double cx = hy * lz - hz * ly;
+                        double cy = hz * lx - hx * lz;
+                        double cz = hx * ly - hy * lx;
+                        off = Math.sqrt((cx * cx + cy * cy + cz * cz) / (lx * lx + ly * ly + lz * lz));
+                    }
+                    off -= radius + slack;
+                    if (off < best) {
+                        best = off;
+                    }
+                }
+            }
+        }
+        return Math.max(0.0D, best);
+    }
+
+    /**
+     * HitboxD: how far a right click's hit point (relative to the target's position on the client) lies outside a
+     * player's vanilla box grown by the collision border, the box {@code getMouseOver} intersects. The hit point is on
+     * that box's surface (the exit face when the eye is inside it), or inside it when the client shows a smaller box
+     * (a dead or sleeping player), never outside. Rounded to the float the packet carries, less {@link #HIT_POINT_SLACK}; never below 0.
+     */
+    public static double hitPointOutsidePlayerBox(float hitX, float hitY, float hitZ) {
+        double half = Aabb.PLAYER_HALF_WIDTH + Aabb.COLLISION_BORDER;
+        double out = Math.max(Math.abs(hitX) - half, Math.abs(hitZ) - half);
+        out = Math.max(out, Math.max(hitY - (Aabb.PLAYER_HEIGHT + Aabb.COLLISION_BORDER),
+                -Aabb.COLLISION_BORDER - hitY));
+        return Math.max(0.0D, out - HIT_POINT_SLACK);
+    }
+
     /** Float rounding of a right click's relative hit point (a float of a value up to the reach, about 3e-7). */
     public static final double HIT_POINT_SLACK = 1.0e-5D;
 
@@ -198,6 +269,14 @@ public final class AttackGeometry {
                     }
                     if (l == 0 && d < out.vanillaRayDistance) {
                         out.vanillaRayDistance = d;
+                    }
+                    if (d != Intersections.MISS) {
+                        for (int mask = lookMask[l]; mask != 0; mask &= mask - 1) {
+                            int bit = Integer.numberOfTrailingZeros(mask);
+                            if (d < out.interpretationRayDistance[bit]) {
+                                out.interpretationRayDistance[bit] = d;
+                            }
+                        }
                     }
                     if (d <= reachLimit) {
                         out.reachInterpretations |= lookMask[l];

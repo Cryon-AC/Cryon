@@ -397,6 +397,16 @@ public final class CheckConfig {
      * reach; the second is confirmed.
      */
     public static final CheckSettings REACH_C_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 0.0D);
+    /**
+     * MisplaceA and HitboxD: exact per right click (the hit point is the client's own, a float), margin in blocks;
+     * the second failure within about 100 right clicks is confirmed.
+     */
+    public static final CheckSettings HIT_POINT_SETTINGS = new CheckSettings(true, true, 2.01D, 0.01D, 0.0D);
+    /**
+     * MisplaceB: each hit beyond reach under the player's own aim adds 1 (any magnitude above the margin), each other
+     * hit takes 0.002: three within about 500 hits are confirmed. Exact per hit, so the long memory costs nothing.
+     */
+    public static final CheckSettings MISPLACE_B_SETTINGS = new CheckSettings(true, true, 2.01D, 0.002D, 0.0D);
     /** KillAuraJ: exact packet rules, no margin; the second failure is confirmed. */
     public static final CheckSettings KILLAURA_J_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 0.0D);
     /**
@@ -438,6 +448,11 @@ public final class CheckConfig {
                 return REACH_SETTINGS;
             case REACH_C:
                 return REACH_C_SETTINGS;
+            case MISPLACE_A:
+            case HITBOX_D:
+                return HIT_POINT_SETTINGS;
+            case MISPLACE_B:
+                return MISPLACE_B_SETTINGS;
             case BACKTRACK_E:
                 return BACKTRACK_E_SETTINGS;
             case LAGSCORE_A:

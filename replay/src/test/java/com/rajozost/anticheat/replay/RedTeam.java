@@ -508,7 +508,7 @@ final class RedTeam {
     /** {@link MovementSimulation}: the client's physics, keys, knockback and sends are 1.8.9's; it fights nobody. */
     static final String[] MOVEMENT_SCOPE = {"Prediction", "Velocity", "Timer", "GroundSpoof"};
     /** {@code KillAuraSimulation}: mouse steps, camera, mouse-over and click order are 1.8.9's; its hand is a model. */
-    static final String[] AIM_SCOPE = {"Aim", "KillAura", "Reach", "Hitbox"};
+    static final String[] AIM_SCOPE = {"Aim", "KillAura", "Reach", "Hitbox", "Misplace"};
 
     static List<Attack> all() {
         List<Attack> list = new ArrayList<>();
@@ -528,6 +528,17 @@ final class RedTeam {
                     "blokke pr. side", new Param[]{new Param("expand", 0.0, 0.6, false)}, new double[]{0.0},
                     new double[]{0.005}, x -> x[0], SimScenarios.COMBAT_SCOPE, SEEDS,
                     combat(line[0], line[1], (c, x) -> c.hitboxExpand = x[0])));
+            // Misplace: the target shown closer; with block-hits its hit points show it (MisplaceA).
+            for (boolean blockHits : new boolean[]{false, true}) {
+                String id = "misplace" + (blockHits ? "-blockhit-" : "-") + (int) line[0] + "ms";
+                list.add(new Attack(id, "Misplace (målet vist tættere)" + (blockHits ? " med block-hits" : "") + ", "
+                        + (int) line[0] + " ms", "blokke tættere", new Param[]{new Param("shift", 0.0, 0.6, false)},
+                        new double[]{0.0}, new double[]{0.005}, x -> x[0], SimScenarios.COMBAT_SCOPE, SEEDS,
+                        combat(line[0], line[1], (c, x) -> {
+                            c.misplace = x[0];
+                            c.rightClickChance = blockHits ? 0.15 : 0.0;
+                        })));
+            }
         }
         // Timer and TickBase.
         list.add(network("timer", "Timer, konstant hastighed", "% hurtigere", 20,

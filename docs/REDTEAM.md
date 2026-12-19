@@ -72,6 +72,7 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Aim smoothing with a "GCD fix" | **closed** (share 0.023 caught) | | AimK |
 | TickBase Future | **closed** (1 tick caught) | | TimerA |
 | Reach and Hitbox, 40 ms line | **closed** (3.006 / +0.005 caught) | | HitboxB, HitboxC |
+| Misplace (target shown closer), with or without block-hits, 40/150 ms | **closed** (0.005 caught) | | MisplaceB, HitboxC; MisplaceA with block-hits |
 | Timer Pulse | **closed** (any pulse caught) | | TimerA, TimerB |
 
 What it means:
@@ -88,7 +89,7 @@ What it means:
 - **Clickers**: anything that draws its delays at random passes below about 15 CPS (log-normal) or 12 CPS
   (fixed/uniform). As `SIMULATOR.md` says, telling a random clicker from a hand needs per-player statistics.
 - **PingSpoof** under 60 ms, **Backtrack** at 8-51 ms: about one tick of advantage.
-- **Reach, Hitbox, Timer, Timer Pulse, TickBase Future, Velocity, GCD-fixed aim** are closed to rounding.
+- **Reach, Hitbox, Misplace, Timer, Timer Pulse, TickBase Future, Velocity, GCD-fixed aim** are closed to rounding.
 
 ## False flags under server lag
 
