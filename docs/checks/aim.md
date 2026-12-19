@@ -100,6 +100,10 @@ Measured on the same traces with `RotationDumpTest` dumps (combat = an attack wi
 - **Sensitivity from the GCD in combat vs outside** for Vape: identical (it adds whole mouse counts). Built as AimG
   for other clients.
 
+**Fitts' law (2026-12-17, not built).** Throughput of target acquisitions (index of difficulty per second): legit
+6.1-9.1 bit/s, Vape AimAssist 7.1 / 9.8 / 12.8 with only 5-19 acquisitions per trace (the assist keeps the crosshair
+near the player). The pure AimAssist trace sits inside the legit range. Details: `docs/research/motor-coupling.md`.
+
 ## AimH: turns that are a fixed share of the angle left (2026-12-05)
 
 Smoothed aim (aura "smooth" rotations, AimAssist with a speed) turns each tick by a share `k` of the angle left

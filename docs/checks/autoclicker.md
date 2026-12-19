@@ -178,6 +178,12 @@ reach/backtrack traces, see AutoClickerF), so any check that catches Extra/Extra
 traces. AutoClickerF judges it over many sessions. To go further this needs pure hand-click traces at 12-16 CPS from
 several players, so alfa's traces can be relabelled, and more Slinky butterfly traces.
 
+**Click/mouse coupling (2026-12-17).** Whether a hand's click moves or steadies the mouse, and whether click timing
+follows the aim, was measured on 213 traces (`docs/research/motor-coupling.md`): a click does not move a still mouse
+for any hand player, and the one hand signature (the mouse slows in the click tick) shows up only for delta002 and
+Charli. Not built. That study also found no hand trace above 11 CPS: Charli's velocity tests 3 and 6 have the click
+profile of his velocity test1, which used an autoclicker, so the AutoClickerF hand reference below may be a clicker.
+
 ## Next
 
 More human references from different people and click styles (especially fast jitter clicking at 15-18 clicks/s for AutoClickerD), and clicker traces from more clients.
