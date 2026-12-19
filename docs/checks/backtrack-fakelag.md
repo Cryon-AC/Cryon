@@ -422,8 +422,10 @@ threshold 2.5. Pure order and counting, so it works at any floor, also above 80 
 | `FlushChecksTest`: FakeLag 300-600 ms released by the hit, 20/80/150 ms lines, 4 seeds | | | fails every run |
 | Red team FakeLag, 20 / 80 ms line | | | hole 350 → 253 ms / 516 → 253 ms |
 
-The red team's remaining 253 ms is partly the simulation's length: its hole holds only 1-2 % of the time, so a
-2-minute session has too few stalls for 4 hits; the ring has no time limit, so a longer session reaches them.
+The red team's remaining 253 ms is the simulation's length: its hole holds only 1-2 % of the time, so a 2-minute
+session has too few stalls for 4 hits, and the ring has no time limit. The same settings with a fight every 40 s
+(10 seeds): 20 ms line (hold 56-598 ms, recoil 314) caught in 3/10 runs after 2 min, 10/10 after 5 min; 80 ms line
+(535-681 ms, recoil 485) 0/10 after 2 min, 5/10 after 5, 10/10 after 10.
 
 Not caught: a FakeLag that flushes on its own timer (not on the hit) and holds under 150 ms; a FakeLag that releases a
 tick or two after the hit (the attack is then not in the last tick). Known false-positive risks: none measured. In

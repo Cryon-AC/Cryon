@@ -87,7 +87,8 @@ What it means:
   that the floor can go.
 - **FakeLag** that flushes on the player's hit is FakeLagD's (2026-12-19, any floor): the burst after the stall has
   its only attack in its last tick far more often than the player's clicking explains. What passes holds only 1-2 %
-  of the time, so a 2-minute session has too few stalls to count; a longer one gets there.
+  of the time, so a 2-minute session has too few stalls to count: the same settings are caught in 10 of 10 runs
+  after 5 min (20 ms line) and 10 min (80 ms line).
 - **Blink**: until 2026-12-19 the simulator sent the keep-alive answers a Vape blink lets through behind the held
   packets (a Slinky blink by another name); with them ahead, BlinkB proves the blink from 174 ms. A blink that holds
   them too (`blink-slinky`) passes under BlinkD's 500 ms spaced minimum: at that length a full-burst stall is one
