@@ -90,11 +90,6 @@ class LiveServerTest {
      */
     private static final Map<String, String> KNOWN = new java.util.HashMap<>();
 
-    static {
-        KNOWN.put("KnockbackDelayB", "v er tick-start-transaktionen, S12 kommer først fra tracker-delen af ticket: med "
-                + "fuld server og 60 FPS lander v og v+1 i hver sin frame (onset 10-14 ms)");
-    }
-
     static Role find(List<Role> roles, String name) {
         for (Role role : roles) {
             if (role.name.equals(name)) {
@@ -126,10 +121,11 @@ class LiveServerTest {
 
     /**
      * Why a flag on a legit bot does not fail the run, or null. Statistical checks on human input (Aim, AutoClicker:
-     * aim curves, click rhythm) are measured on real traces: a scripted bot is not a human.
+     * aim curves, click rhythm; ScaffoldE: the same 1/16 cell twice, about 1 in 64 per click for the Builder's random
+     * aim point) are measured on real traces: a scripted bot is not a human.
      */
     static String known(String check) {
-        if (check.matches("(Aim|AutoClicker)[A-Z]")) {
+        if (check.matches("(Aim|AutoClicker)[A-Z]|ScaffoldE")) {
             return "menneske-heuristik: måles på rigtige traces, ikke på scriptede bots";
         }
         return KNOWN.get(check);

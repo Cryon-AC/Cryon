@@ -72,14 +72,16 @@ tick into the wall) is no test: vanilla's own check already pulls any box deeper
 The test fails on a legit flag, a cheat not caught, too little activity, a lost connection, or a plugin exception in
 the server log. Flags on legit bots that do not fail it (listed under "Flag på legit-bots, der ikke fejler testen"):
 `KNOWN` in `LiveServerTest`, false flags open in their own task (remove the entry when the fix is merged), and the
-statistical checks on human input (Aim, AutoClicker): a scripted bot is not a human, so those are measured on real
-traces in the corpus.
+statistical checks on human input (Aim, AutoClicker, ScaffoldE): a scripted bot is not a human, so those are
+measured on real traces in the corpus. ScaffoldE logs every click on the same 1/16 cell as the last one after the aim
+moved; with the Builder's random aim point that is about 1 in 64 clicks, so a run of 45-60 blocks has one about every
+second time (confirmation needs five in a row).
 
 ### Found by the live test (2026-12-19)
 
 - KnockbackDelayB on legit bots with 21 players: transaction v is the tick-start one, the own S12 comes from the
   tracker later in the tick, so on a busy server a 60 FPS client answers v and v+1 in different frames (onset 10-14 ms
-  on 40-50 % of knockbacks). 0 with 2 players. In `KNOWN` until fixed.
+  on 40-50 % of knockbacks). 0 with 2 players. Fixed in #328 (a transaction right before the own S12).
 - BadPacketsM at join with a spawn plugin (two `S08` to the same place in one server tick, answered with the same
   `C06`), and BadPacketsD/L when the session missed the spawn plugin's `S08` (it starts in `PlayerJoinEvent`):
   `docs/checks/badpackets.md`. AutoRespawnA on a bot that sent no flying packets while dead (a bot bug).
