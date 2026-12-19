@@ -122,7 +122,7 @@ public final class CheckConfig {
     /** FastLadderA: exact bound; a failure weighs up to 2, the second confirmed. margin = blocks per tick forgiven. */
     public static final CheckSettings FASTLADDER_A_SETTINGS = new CheckSettings(true, true, 3.5D, 0.1D, 0.0D);
 
-    public static final CheckSettings AUTOCLICKER_H_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 5.0D);
+    public static final CheckSettings AUTOCLICKER_H_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 3.0D);
 
     /**
      * PhaseA and PhaseB: the client's own movement can never enter a full cube it was not in, so a failure adds

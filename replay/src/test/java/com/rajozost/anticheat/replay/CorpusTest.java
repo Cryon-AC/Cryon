@@ -85,7 +85,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Replays every real trace in {@code corpus/corpus.tsv} through the core and the default checks. Legit traces must
  * not fail a single attack in any check (any failure is a model bug, never a threshold to raise); cheat traces must
  * raise violations in their expected checks, and fail no attack at all in a Reach/Hitbox check listed as {@code !ID}
- * (the hits must not be blamed on the wrong cheat). Only the timer traces used a timer, so no other trace may fail a timer
+ * (the hits must not be blamed on the wrong cheat). A legit trace listing {@code ~Family} was recorded with that
+ * family's cheat on (an autoclicker in a legit fight): that family may fail it, every other may not. Only the timer traces used a timer, so no other trace may fail a timer
  * check. WallA and WallC (and the hit gate of server-side hit validation) replay only traces with blocks (from
  * 2026-11-17, {@link TraceBlockView}): legit ones may not fail or refuse a single attack. SpeedB is not replayed; WallB
  * is, with every other player counting as cover (traces carry no deaths, game modes or mobs). Traces labelled
@@ -956,7 +957,8 @@ class CorpusTest {
             assertEquals(0, walls.failures() + walls.beamFailures(), "WallA/WallC failed a legit attack");
             assertEquals(0, wallGate[1] + wallGate[2], "the wall gate would have refused a legit hit");
             for (CheckType t : CheckType.values()) {
-                if (t.family().equals("Timer") || t == CheckType.WALL_A || t == CheckType.WALL_C) {
+                if (t.family().equals("Timer") || t == CheckType.WALL_A || t == CheckType.WALL_C
+                        || cheatFamily(expected, t)) {
                     continue;
                 }
                 long failed = CriticalsChecks.judges(t) ? criticals.failures(t)
@@ -1064,6 +1066,19 @@ class CorpusTest {
                 assertTrue(raised > 0, t.id() + " raised no violation");
             }
         }
+    }
+
+    /**
+     * {@code ~Family} in a legit trace's expected column: recorded with that family's cheat on (an autoclicker in an
+     * otherwise legit fight), so that family may fail it and every other family may not.
+     */
+    static boolean cheatFamily(String expected, CheckType t) {
+        for (String id : expected.split(",")) {
+            if (id.length() == t.family().length() + 1 && id.charAt(0) == '~' && id.endsWith(t.family())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     interface IoSupplier {

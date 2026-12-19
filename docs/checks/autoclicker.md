@@ -282,6 +282,29 @@ at least 2 ticks between them and the same pair as the block before extends the 
 always reaches a 3-tick gap. The closest legit trace has 4 blocks (and is alfa's, who used a light clicker). Raise
 `margin` if one shows up. Log and alert only (ban-vl 0).
 
+**Margin 3 (2026-12-19).** The 4 blocks that set the margin at 5 came from `legit-player-02`, recorded with alfa's
+light clicker (see "Labels behind the AutoClicker tuning"). With the seven clicker-recorded legit traces marked
+`~AutoClicker` in `corpus.tsv`, every other legit trace (corpus and archive) has at most 2 equal-bound blocks in a row,
+so 3 (150 intervals) is the strictest margin with 0 legit failures. Simulator, margin 5 → 3:
+
+| Traces | AutoClickerH flags (margin 5 → 3) |
+|---|---|
+| Legit corpus/archive (not clicker-recorded), simulated hands | 0 → 0 |
+| The seven clicker-recorded legit traces (`~AutoClicker`) | 0 → 1-2 on four of them |
+| Vape Extra+ 003 / 004 / 006 | 0 / 4 / 2 → 2 / 6 / 4 (003 **new**) |
+| Slinky butterfly 14 / jitter 14 | 1 / 2 → 3 / 4 |
+| Simulated LiquidBounce log-normal (`sim-bypass-autoclicker-lognormal`) | 0 → 1, **new** |
+| Simulated bounded 60-150 ms / Vape Extra+ drop / fixed 7 and 10 CPS | 2 / 0 / 0 / 0 → 7 / 3 / 1 / 2 |
+| alfa's Drip traces (`backtrack-drip-delay100`, `lagrange-drip-delay300-crashed`, `velocity-drip-legit-alfa`) | 0 / 0 / 1 → 1 / 1 / 4 |
+| hotel's Vape traces (`backtrack-vape-latency100`, `fakelag-vape-dynamic300`, `fakelag-vape-latency300`) | 0 → 4 / 3 / 1 |
+| Vape KillAura (`killaura-vape-lowangle-180ms`, `-2targets`) | 0 → 2 / 1 |
+| Pending: alfa's `fakelag-drip-static200`, Charli `velocity-test1` ("legit, autoclicker used") | 0 → 1 / 1 |
+
+hotel's Vape traces were read as a fast human reference for B (2026-10-22), but E (4 / 3) and I (2 on
+`fakelag-vape-dynamic300`: 11 single clicks in 11 ticks, twice in 20 s) already flagged them, and no hand trace shows
+I's pattern, so Vape's clicker was probably on. **If hotel clicked by hand there, these are false positives**: raise
+`margin` to 5 (margin 4 still flags `backtrack-vape-latency100` and `fakelag-vape-dynamic300` once each).
+
 ## AutoClickerI (clicker held down for moments; 2026-12-16)
 
 A clicker that is only held for half a second at a time (a last hit, a combo) never reaches AutoClickerD's 100
@@ -327,7 +350,7 @@ component.
 | Traces (Java replay, 2026-12-19) | Most judgements in a row | AutoClickerJ |
 |---|---|---|
 | Every legit corpus and archive trace, incl. the ones recorded with a light autoclicker (`legit-player-*`, `legit-pvp-*`) | 0 | 0 |
-| Human references (delta002, Charli `LEGITCPS`, Bravo1 `autoclicker-human-019`, hotel `backtrack-vape-latency100`) | 0 | 0 |
+| Human references (delta002, Charli `LEGITCPS`, Bravo1 `autoclicker-human-019`); hotel's Vape `backtrack-vape-latency100` (clicking not known) | 0 | 0 |
 | Vape Extra+ 003 (18-20 CPS) / 004 (15-20) / 006 (12-16) | 7 / 21 / 14 | 4 / 18 / 11 flags; confirmed after 360 / 250 / 280 intervals (23-31 s) |
 | alfa's `backtrack-drip-delay100` / `-delay250` (his light clicker, shelf at 4) | 5 / 10 | 2 / 7 flags |
 | Synthetic `sim-autoclicker-drop-15-20cps` (50-67 ms, 12 % drops of 75-130 ms) | - | 29 flags |
@@ -346,7 +369,12 @@ Seven legit corpus traces were recorded with an autoclicker on (their notes say 
 (`legit-player-02`: 34 gaps of 3 ticks, 0 of 4-5). They are legit for every other family, but D's margin (0.83,
 `legit-pvp-a-01` 80 of 100) and H's (5 blocks, `legit-player-02` 4) were set so that they pass; E's run of 5 and I's
 9 come from `legit-highping-200ms-25min` (recorded as a Drip timer test) and `legit-sneak-ceiling-02` (16.7 CPS in a
-parkour trace), whose clicking is not known either. The only sure hand references are delta002, Charli `LEGITCPS`,
-The owner's `autoclicker-human-019` and hotel, all below 11 CPS. Tightening D, E, H and I needs these traces marked
-"autoclicker on" for the AutoClicker family and hand traces at 11-16 CPS to replace them.
+parkour trace), whose clicking is not known either. The only sure hand references are delta002, Charli `LEGITCPS` and
+The owner's `autoclicker-human-019`, all below 11 CPS (hotel's Vape traces, see H's margin 3, probably had Vape's clicker on).
+
+Since 2026-12-19 the seven traces list `~AutoClicker` in `corpus.tsv` (a legit trace recorded with that family's cheat
+on): CorpusTest lets the AutoClicker family fail them and no other, and SimulatorTest counts their AutoClicker flags as
+detections, not false flags. That freed H (margin 3). D (`legit-sneak-ceiling-02`, 81 of 100) and I (the same trace)
+stay until its clicking is known; with it marked too, D could go to about 0.74 (`legit-alfa-standing-downlink-lag`, 73)
+and I to 7. Hand traces at 11-16 CPS are still the missing reference for all of them.
 

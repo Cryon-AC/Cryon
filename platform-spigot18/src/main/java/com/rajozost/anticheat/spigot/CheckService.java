@@ -305,6 +305,8 @@ public final class CheckService implements ViolationSink {
             {CheckType.BADPACKETS_O, "decay", 0.25D},
             // config.yml shipped ban-weight 15 next to ban-vl 0 ("no ban yet"); BacktrackD is now in NO_BAN.
             {CheckType.BACKTRACK_D, "ban-weight", 15.0D},
+            // AutoClickerH 2026-12-19: 5 blocks let alfa's light clicker pass in legit traces; now marked, 3 blocks.
+            {CheckType.AUTOCLICKER_H, "margin", 5.0D},
     };
 
     /**

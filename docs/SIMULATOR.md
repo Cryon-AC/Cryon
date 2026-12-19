@@ -13,7 +13,7 @@ state.
 
 | Trace | Fails the build when |
 |---|---|
-| legit / pending (corpus or synthetic) | a check raises more violations than in the baseline: a new false flag |
+| legit / pending (corpus or synthetic) | a check raises more violations than in the baseline: a new false flag (not in a family a legit corpus trace lists as `~Family`: recorded with that cheat on, e.g. `~AutoClicker`) |
 | cheat (corpus or synthetic) | a check that flagged in the baseline raises nothing (lost detection) or less than half (weakened) |
 | synthetic legit | any violation in a check family the generator models, except a documented false positive it names (`known`) |
 | synthetic cheat | an expected check raises nothing |

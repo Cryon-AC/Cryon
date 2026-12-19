@@ -31,7 +31,8 @@ import static org.junit.jupiter.api.Assertions.fail;
  * Replay simulator: every corpus trace and every synthetic pattern ({@link SimScenarios}) through every check, as
  * {@link CorpusTest#run} wires them, compared with the recorded flag counts in {@code simulator/baseline.tsv}.
  * <ul>
- *   <li>Legit and pending traces: a check raising more violations than the baseline is a new false flag.</li>
+ *   <li>Legit and pending traces: a check raising more violations than the baseline is a new false flag, except in a
+ *   family the trace was recorded with ({@code ~Family}, {@link CorpusTest#cheatFamily}).</li>
  *   <li>Cheat traces: a check that flagged in the baseline must still flag, with at least half as many violations
  *   (a lost or weakened detection); a synthetic cheat must raise its expected checks.</li>
  *   <li>A synthetic legit pattern may not raise a single violation in any check it models, except a documented
@@ -71,6 +72,12 @@ class SimulatorTest {
         int count(String id) {
             Integer c = counts.get(id);
             return c == null ? 0 : c;
+        }
+
+        /** A cheat trace, or a legit one recorded with this check's family on ({@code ~Family}). */
+        boolean cheatFor(String id) {
+            CheckType t = CheckType.byId(id);
+            return label.equals("cheat") || t != null && CorpusTest.cheatFamily(expected, t);
         }
     }
 
@@ -179,7 +186,7 @@ class SimulatorTest {
                 }
                 change.append(change.length() == 0 ? "" : " ").append(id).append(' ').append(was).append("→")
                         .append(now);
-                if (!r.label.equals("cheat") && now > was) {
+                if (!r.cheatFor(id) && now > was) {
                     problems.add(id + " new false flag: " + was + " → " + now);
                 } else if (r.label.equals("cheat") && was > 0 && now == 0) {
                     problems.add(id + " lost the detection: " + was + " → 0");
@@ -265,7 +272,7 @@ class SimulatorTest {
                 }
                 change.append(change.length() == 0 ? "" : ", ").append(id).append(' ').append(was).append(" → ")
                         .append(now);
-                worse |= r.label.equals("cheat") ? was > 0 && now * 2 < was : now > was;
+                worse |= r.label.equals("cheat") ? was > 0 && now * 2 < was : now > was && !r.cheatFor(id);
             }
             if (change.length() > 0) {
                 out.add((worse ? "⚠️ " : "") + "`" + r.name + "` (" + r.label + "): " + change);

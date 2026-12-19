@@ -471,14 +471,14 @@ class AutoClickerChecksTest {
     void boundedRandomDelayFailsH() {
         // Uniform 60-170 ms (Vape Extra-like): every block of 50 reaches both 1 and 3 ticks, never 0 or 4+.
         randomDelayClicker(new Random(21), 60, 150, 600);
-        assertTrue(checks.maxBoundRun() >= 5, "run " + checks.maxBoundRun());
+        assertTrue(checks.maxBoundRun() >= 3, "run " + checks.maxBoundRun());
         assertTrue(checks.violations(CheckType.AUTOCLICKER_H) > 0);
     }
 
     @Test
     void handWithPausesPassesH() {
         handClicker(new Random(22), 80, 25, 3_000);
-        assertTrue(checks.maxBoundRun() < 5, "run " + checks.maxBoundRun());
+        assertTrue(checks.maxBoundRun() < 3, "run " + checks.maxBoundRun());
         assertEquals(0, checks.failures(CheckType.AUTOCLICKER_H));
     }
 
