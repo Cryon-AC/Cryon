@@ -48,6 +48,7 @@ decays by 0.4 per tick (0.032, 0.0128, ...), so the eye is between 1.54 and 1.62
 | Face 255 on `ABORT`/release digs; use-in-air at y 255 | ViaRewind rewrites them to the 1.8 values (face 0, y -1): BadPacketsT passes |
 | Digs the block ViaRewind shows (an iron trapdoor as a wooden one) | FastBreak times the 1.7 block (`LegacyBlocks.map`) |
 | Swing before attack, `syncCurrentPlayItem` before attack/dig/use/release, transaction answers to `S32` accepted=false only | Same as 1.8.9 |
+| `handlePlayerPosLook` answers an `S08` with the packet's own yaw/pitch (not `% 360`) and its `onGround`; ViaRewind writes `y + 1.62F` and the client's last `onGround`, so the answer's y is `y + 1.62F - 1.62F` and may be on ground | `TeleportQueue` matches that answer exactly (`legacyAnswerY`); BadPacketsM |
 
 ## Known gaps
 

@@ -93,9 +93,10 @@ is confirmed.
 | BadPacketsE | 21 tick-ending flying packets in a row without a position | `positionUpdateTicks >= 20` forces a position |
 | BadPacketsF | Two sprint or two sneak actions before one tick-ending flying packet (NoStop) | `onUpdateWalkingPlayer` sends at most one of each per tick; 0 on all traces, see `wtap.md` |
 
-Not judged: riding (a `C06` every tick), a tick in which a server teleport or respawn may have applied (a new player
-entity reports from 0/0 and from position 0), an attack on itself while the camera may be on another entity or
-spectator mode is possible, and a pitch already out of range (a server teleport can set one; the next mouse move
+Not judged: riding (a `C06` every tick), a tick in which a server teleport, join or respawn may have applied (a new
+player entity reports from 0/0 and from position 0; the session starts in `PlayerJoinEvent`, so it can miss a spawn
+plugin's `S08` written earlier in that event, whose answer it then sees as a tick), an attack on itself while the
+camera may be on another entity or spectator mode is possible, and a pitch already out of range (a server teleport can set one; the next mouse move
 clamps it). A server `S09` changes the client's slot but not `currentPlayerItem`, so its echo is a change. The first
 `C09` after a join is not judged (traces write a join mid-session).
 
@@ -224,8 +225,8 @@ send it:
 CriticalsA judges the same rule only next to attacks; L judges every tick.
 
 - A teleport answer (`C06` sent from `handlePlayerPosLook`) does not change `lastReportedPos` on the client. It is not
-  a tick-ending packet and is not judged. The history restarts in a tick where a teleport or respawn may have applied
-  (a respawn gives a new player that reports from 0, 0, 0), and while riding (no `onUpdateWalkingPlayer`).
+  a tick-ending packet and is not judged. The history restarts in a tick where a teleport, join or respawn may have
+  applied (a respawn gives a new player that reports from 0, 0, 0), and while riding (no `onUpdateWalkingPlayer`).
 - A tick the client skips because its chunk is not loaded sends nothing and counts nothing, on both sides.
 - The comparison is the same double arithmetic as the client: exact, margin unused. Each failure adds 2 (threshold
   2.5). Alerts only, ban-vl 0.
@@ -256,6 +257,23 @@ protects mitigation.
 Measured on all corpus traces and the 146 project traces: 52 teleports answered, 0 ignored. Wanted: `legit-teleport`
 (`/tp` and `/spawn` 10 times, also with Clumsy lag) and a trace with an AntiSetback/NoTeleport module, if a client has
 one.
+
+### Join with a spawn plugin (2026-12-19)
+
+Reported live: `BadPacketsM` once at join, 27 ms ping. CraftBukkit 1.8.8's `PlayerList.a` fires `PlayerJoinEvent`
+(a spawn plugin teleports there, the `S08` goes out at once) and then sends the join `S08` to the same place and
+rotation in the same server tick, with no transaction of ours between them. The client answers the first, ticks while
+the terrain downloads (a new player in an unloaded chunk falls 0.098 per tick), and answers the second with the same
+`C06`. The old matching took that second answer as a late answer to the first, so the second teleport counted as
+ignored at the next transaction. Now a `C06` that is exactly the pending head's answer (position and rotation) answers
+the head first; a late answer is only taken when it is not also that. No grace: an ignored teleport still fails at the
+first transaction after it.
+
+1.7.10 clients (ViaRewind) answer with the `S08`'s raw rotation and onGround and a rounded y (`docs/CLIENT-1.7.md`);
+they are now matched exactly too.
+
+Live test: a helper plugin teleports at join (`LOWEST`) and holds the join for 150 ms, with rejoin and respawn bots.
+Old code: 6 BadPacketsM on 4 legit and cheat bots. New code: 0, and 0 on the corpus.
 
 ## BadPacketsN: actions while dead (2026-11-22)
 

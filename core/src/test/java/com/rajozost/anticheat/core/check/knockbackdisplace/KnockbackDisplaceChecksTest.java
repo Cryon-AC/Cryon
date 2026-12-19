@@ -57,6 +57,7 @@ class KnockbackDisplaceChecksTest {
             ctx.serverTransaction(0, 0, (short) -2, false);
             ctx.clientTransaction(MS, 0, (short) -1, true);
             ctx.clientTransaction(MS, 0, (short) -2, true);
+            tick(0.0F); // the tick that may hold the join's new player
         }
 
         void tick(float yaw) {

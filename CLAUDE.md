@@ -132,7 +132,7 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
   simulatoren efter den stærkeste, intet check flagger (hulkort); fejler, hvis et hul vokser mod
   `replay/src/test/resources/redteam/holes.tsv`. Bevidst ændring: `-Dredteam.update=true` og commit filen.
 - `PerfGuardTest`, `ServerLoadTest` (`SERVER_LOAD=1`, 200 spillere, CPU/tick, allokering, heap; `docs/PERFORMANCE.md`).
-- Live-test (`LIVE_TEST=1`, `docs/LIVE-TEST.md`): rigtig Paper 1.8.8 + PacketEvents + plugin, 24 scriptede 1.8.9-bots
+- Live-test (`LIVE_TEST=1`, `docs/LIVE-TEST.md`): rigtig Paper 1.8.8 + PacketEvents + plugin, 26 scriptede 1.8.9-bots
   (legit = 0 flag, hver cheat fanget; kendte falske flag i `LiveServerTest.KNOWN`), og `LivePerfTest` (platformens CPU
   med/uden plugin, `-Dlive.scenario=perf`).
 - `RegistrationConsistencyTest`: fejler ved check-værdier i `config.yml`, en `RETIRED_DEFAULTS` = nuværende standard,

@@ -4,7 +4,7 @@ A real PaperSpigot 1.8.8 server (build 445, Java 8) with PacketEvents 2.14.0 and
 bots over protocol 47. Module `live-test/`. Runs as its own CI job (`Live-test (rigtig server)`) on every push and PR.
 
 ```
-LIVE_TEST=1 ./gradlew :live-test:test -Dlive.java=/path/to/java8/bin/java          # 24 bots, 60 s
+LIVE_TEST=1 ./gradlew :live-test:test -Dlive.java=/path/to/java8/bin/java          # 26 bots, 60 s
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=perf -Dlive.java=...          # B4: platform CPU
 ```
 
@@ -34,6 +34,14 @@ S08 (answered with C06 at once), S32 (C0F), keep-alive on the network thread, ch
 other players' 3-step interpolation. Packets that arrived in one socket read are handed to the frame together (as
 Netty fires them). Bots join with Resistance 255 so fights never end.
 
+Like the client, a bot ticks from `JoinGame` on, also while the terrain downloads: `JoinGame` and `Respawn` give a new
+player at 8.5, 65, 8.5 with rotation 0/0, which falls 0.098 a tick in an unloaded chunk. The script starts once the
+bot's chunk is loaded. A dead bot keeps ticking until its death time reaches 20 and respawns after 1.5-3 s.
+
+The server runs a helper plugin (`live-test/src/helper`, `LiveHelper`): it teleports every joining player to a spawn
+at `LOWEST` priority of `PlayerJoinEvent` (like a spawn plugin, before the join's own `S08`), holds the join 150 ms
+(`live.join.delay`) and sets the respawn location.
+
 ## Scenario (`LiveServerTest`)
 
 | Bot | Script | Must |
@@ -55,6 +63,8 @@ Netty fires them). Bots join with Resistance 255 so fights never end.
 | CheatAirPlace | C08 against an air block | ScaffoldF |
 | CheatScaffold | walks backwards placing under itself, no rotation | ScaffoldA-C/E |
 | CheatPingSpoof | answers transactions 100 ms late (`Bot.transactionDelayNanos`), keep-alives at once | PingSpoofG |
+| LegitRejoin | `Dummy`, disconnects and joins again at 20 s and 40 s | 0 flags, 2+ rejoins |
+| LegitRespawn | `Dummy`, killed at 10 s and 30 s | 0 flags, 2+ respawns |
 
 Dummies (ReachDummy, SprintDummy, VeloHitter, AuraDummyA/B) are legit and must stay at 0 too. A creeping phase (0.05 a
 tick into the wall) is no test: vanilla's own check already pulls any box deeper than 0.0625 back.
@@ -70,6 +80,9 @@ traces in the corpus.
 - KnockbackDelayB on legit bots with 21 players: transaction v is the tick-start one, the own S12 comes from the
   tracker later in the tick, so on a busy server a 60 FPS client answers v and v+1 in different frames (onset 10-14 ms
   on 40-50 % of knockbacks). 0 with 2 players. In `KNOWN` until fixed.
+- BadPacketsM at join with a spawn plugin (two `S08` to the same place in one server tick, answered with the same
+  `C06`), and BadPacketsD/L when the session missed the spawn plugin's `S08` (it starts in `PlayerJoinEvent`):
+  `docs/checks/badpackets.md`. AutoRespawnA on a bot that sent no flying packets while dead (a bot bug).
 
 ## Platform CPU (`LivePerfTest`, B4)
 

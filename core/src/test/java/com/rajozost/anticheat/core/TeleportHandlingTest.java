@@ -109,4 +109,82 @@ class TeleportHandlingTest {
         assertEquals(0, ctx.pendingTeleports());
         assertEquals(0, ctx.unansweredTeleports());
     }
+
+    /**
+     * Join with a spawn plugin (BadPacketsM at join, 2026-12-19): the plugin teleports in PlayerJoinEvent, then
+     * PlayerList writes the join S08 to the same place in the same rotation, the same server tick (no transaction
+     * between) but after the chunk map work. The client answered the first, fell in its unloaded chunk (0.098 a tick,
+     * 1.8.9 ticks while the terrain downloads) and answers the second: its answer, not a late one to the first.
+     */
+    @Test
+    void joinTeleportAfterASpawnPluginTeleportToTheSamePlaceIsAnswered() {
+        List<Long> ticks = new ArrayList<>();
+        ctx.addTickListener((p, nanos) -> ticks.add(nanos));
+        ctx.clientFlying(0, true, 8.5, 64.31399998664854, 8.5, false, 0F, 0F, false); // world spawn, terrain loading
+        ctx.serverPlayerPosLook(1, 261.5, 64, -123.5, 290.4F, 3.7F, 0); // the plugin's teleport
+        ctx.clientFlying(2, true, 261.5, 64, -123.5, true, 290.4F, 3.7F, false); // its answer
+        ctx.clientFlying(3, true, 261.5, 64, -123.5, true, 290.4F, 3.7F, false); // next tick (motion zeroed)
+        ctx.clientFlying(4, true, 261.5, 63.90199999809265, -123.5, false, 0F, 0F, false); // falls
+        ctx.serverPlayerPosLook(5, 261.5, 64, -123.5, 290.4F, 3.7F, 0); // the join S08
+        ctx.clientFlying(6, true, 261.5, 64, -123.5, true, 290.4F, 3.7F, false); // its answer
+        ctx.serverTransaction(7, 0, (short) -1, false); // the first transaction, next tick
+        ctx.clientFlying(8, true, 261.5, 64, -123.5, false, 0F, 0F, false); // next tick: C04, rotation unchanged
+        ctx.clientTransaction(9, 0, (short) -1, true);
+        assertEquals(2, ctx.teleportAnswers());
+        assertEquals(4, ticks.size());
+        assertEquals(0, ctx.pendingTeleports());
+        assertEquals(0, ctx.unansweredTeleports());
+    }
+
+    /** A C06 in the earlier teleport's rotation is its late answer even when a teleport to the same place waits. */
+    @Test
+    void lateAnswerInTheEarlierRotationIsNotTheNextTeleportsAnswer() {
+        ctx.serverPlayerPosLook(1, 3, 65, 3, 10F, 5F, 0);
+        ctx.clientFlying(2, true, 3, 65, 3, true, 10F, 5F, false); // taken as the first answer (a tick, really)
+        ctx.clientFlying(3, true, 3.2, 65, 3, false, 0F, 0F, true);
+        ctx.serverPlayerPosLook(4, 3, 65, 3, 80F, 5F, 0);
+        ctx.clientFlying(5, true, 3, 65, 3, true, 10F, 5F, false); // the first one's real answer, late
+        assertEquals(1, ctx.pendingTeleports());
+        ctx.clientFlying(6, true, 3, 65, 3, true, 80F, 5F, false); // the second's answer
+        ctx.serverTransaction(7, 0, (short) -1, false);
+        ctx.clientTransaction(8, 0, (short) -1, true);
+        assertEquals(3, ctx.teleportAnswers());
+        assertEquals(0, ctx.pendingTeleports());
+        assertEquals(0, ctx.unansweredTeleports());
+    }
+
+    /**
+     * 1.7.10 through ViaRewind: the C06 echoes the S08's onGround (ViaRewind writes the client's last one) and its raw
+     * rotation, and its feet y went through {@code y + 1.62F - 1.62F}.
+     */
+    @Test
+    void legacyClientAnswerOnGroundWithRawRotationAndRoundedYIsMatched() {
+        List<float[]> answers = new ArrayList<>();
+        ctx.addTeleportAnswerListener((p, nanos, judged, matched, yaw, pitch, expectedYaw, expectedPitch, flags) ->
+                answers.add(new float[]{matched ? 1 : 0, yaw}));
+        ctx.clientVersion(0, 5);
+        double y = 63.04433091461737;
+        double answerY = y + (double) 1.62F - (double) 1.62F;
+        assertEquals(false, answerY == y, "a y the round trip changes");
+        ctx.clientFlying(1, true, 3, y, 3, false, 0F, 0F, true); // standing
+        ctx.serverPlayerPosLook(2, 9.5, y, 9.5, 400F, 10F, 0);
+        ctx.clientFlying(3, true, 9.5, answerY, 9.5, true, 400F, 10F, true);
+        ctx.serverTransaction(4, 0, (short) -1, false);
+        ctx.clientTransaction(5, 0, (short) -1, true);
+        assertEquals(1, ctx.teleportAnswers());
+        assertEquals(0, ctx.unansweredTeleports());
+        assertEquals(1, answers.size());
+        assertEquals(1F, answers.get(0)[0], "1.7.10 sends the S08's yaw, not yaw % 360");
+    }
+
+    /** A 1.8.9 C06 on the ground at the teleport position is a tick, not the answer (that one says onGround false). */
+    @Test
+    void groundedC06IsNotA189Answer() {
+        ctx.serverPlayerPosLook(1, 9.5, 64, 9.5, 0F, 0F, 0);
+        ctx.clientFlying(2, true, 9.5, 64, 9.5, true, 0F, 0F, true);
+        assertEquals(1, ctx.pendingTeleports());
+        ctx.serverTransaction(3, 0, (short) -1, false);
+        ctx.clientTransaction(4, 0, (short) -1, true);
+        assertEquals(1, ctx.unansweredTeleports());
+    }
 }

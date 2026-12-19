@@ -1,0 +1,4 @@
+name: LiveHelper
+main: com.rajozost.anticheat.live.helper.LiveHelper
+version: 1.0
+description: Live test only - spawn on join, a slow join, respawn at spawn.

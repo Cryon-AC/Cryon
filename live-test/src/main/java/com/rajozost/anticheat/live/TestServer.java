@@ -45,6 +45,8 @@ public final class TestServer implements Closeable {
     private final Path serverJar;
     private final Path packetEvents;
     private final Path plugin;
+    /** LiveHelper (spawn on join, a slow join, respawn at spawn), or null. */
+    private Path helper;
     private Process process;
     private BufferedWriter stdin;
     private final List<String> output = new ArrayList<>();
@@ -120,6 +122,12 @@ public final class TestServer implements Closeable {
         }
     }
 
+    /** Also loads the LiveHelper plugin (a spawn plugin and slow join handlers, as on a real server). */
+    public TestServer helper(Path jar) {
+        this.helper = jar;
+        return this;
+    }
+
     /** Writes a fresh server folder (old world and plugin data removed) and starts the server. */
     public void start(String extraPluginConfig) throws IOException, InterruptedException {
         if (Files.exists(dir)) {
@@ -133,6 +141,9 @@ public final class TestServer implements Closeable {
             // Without the plugin the server is plain Paper (the baseline the platform layer is measured against).
             Files.copy(packetEvents, plugins.resolve("packetevents-spigot-2.14.0.jar"));
             Files.copy(plugin, plugins.resolve(plugin.getFileName()));
+        }
+        if (helper != null) {
+            Files.copy(helper, plugins.resolve(helper.getFileName()));
         }
         write("eula.txt", "eula=true\n");
         write("server.properties", String.join("\n",

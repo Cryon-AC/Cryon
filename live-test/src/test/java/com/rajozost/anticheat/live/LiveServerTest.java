@@ -56,6 +56,7 @@ class LiveServerTest {
         String activity;
         java.util.function.IntSupplier activityCount;
         int activityMin;
+        int rejoins;
 
         Role(String name, boolean legit, double x, double y, double z, float yaw, Bot.Script script, String... checks) {
             this.name = name;
@@ -92,6 +93,35 @@ class LiveServerTest {
     static {
         KNOWN.put("KnockbackDelayB", "v er tick-start-transaktionen, S12 kommer først fra tracker-delen af ticket: med "
                 + "fuld server og 60 FPS lander v og v+1 i hver sin frame (onset 10-14 ms)");
+    }
+
+    static Role find(List<Role> roles, String name) {
+        for (Role role : roles) {
+            if (role.name.equals(name)) {
+                return role;
+            }
+        }
+        return null;
+    }
+
+    /** Disconnects the role's bot and joins again under the same name (a fresh client). */
+    static void rejoin(Role role, int port, long seed) throws Exception {
+        if (role == null) {
+            return;
+        }
+        Bot old = role.bot;
+        old.disconnect();
+        Thread.sleep(1500);
+        Bot bot = new Bot(role.name, seed, new Dummy());
+        bot.sensitivity = old.sensitivity;
+        bot.fps = old.fps;
+        bot.steadyFrames = role.steadyFrames;
+        bot.transactionDelayNanos = role.transactionDelayMs * 1_000_000L;
+        bot.connect("127.0.0.1", port);
+        waitUntil(() -> bot.spawned || !bot.connected(), 15);
+        bot.go = true;
+        role.bot = bot;
+        role.rejoins++;
     }
 
     /**
@@ -158,6 +188,17 @@ class LiveServerTest {
         Role pingSpoof = new Role("CheatPingSpoof", false, 500.5, GROUND, 300.5, 0.0F, idle(), "PingSpoofG");
         pingSpoof.transactionDelayMs = 100;
         r.add(pingSpoof);
+        // ---- join, rejoin and respawn (LiveHelper: spawn-on-join teleport, a slow join, respawn at spawn) ----
+        Role rejoin = new Role("LegitRejoin", true, -100.5, GROUND, 0.5, 0.0F, new Dummy());
+        rejoin.activity = "rejoins";
+        rejoin.activityCount = () -> rejoin.rejoins;
+        rejoin.activityMin = 2;
+        r.add(rejoin);
+        Role respawn = new Role("LegitRespawn", true, -100.5, GROUND, 4.5, 0.0F, new Dummy());
+        respawn.activity = "respawns";
+        respawn.activityCount = () -> respawn.bot.respawns;
+        respawn.activityMin = 2;
+        r.add(respawn);
         f.activity = "attacks";
         f.activityCount = () -> f.bot.attacksSent;
         f.activityMin = 10;
@@ -218,6 +259,10 @@ class LiveServerTest {
         List<String> known = new ArrayList<>();
         StringBuilder report = new StringBuilder();
         try (TestServer server = new TestServer(dir.resolve("server"), cache, java, plugin)) {
+            String helper = System.getProperty("live.helper");
+            if (helper != null) {
+                server.helper(Paths.get(helper));
+            }
             server.start(null);
             // Every bot is traced from its join (the trace is armed while it is offline).
             for (Role role : roles) {
@@ -251,9 +296,24 @@ class LiveServerTest {
             for (Role role : roles) {
                 role.bot.go = true;
             }
-            long end = System.nanoTime() + seconds * 1_000_000_000L;
+            long begin = System.nanoTime();
+            long end = begin + seconds * 1_000_000_000L;
+            // Respawns and rejoins while the others play (the join and respawn S08s, BadPacketsM at join).
+            String[] events = {"kill", "rejoin", "kill", "rejoin"};
+            int next = 0;
             while (System.nanoTime() < end) {
                 Thread.sleep(250);
+                long at = (System.nanoTime() - begin) / 1_000_000_000L;
+                if (next < events.length && at >= 10L * (next + 1) && at + 8 < seconds) {
+                    if (events[next].equals("kill")) {
+                        if (find(roles, "LegitRespawn") != null) {
+                            server.command("kill LegitRespawn");
+                        }
+                    } else {
+                        rejoin(find(roles, "LegitRejoin"), server.port, seed++);
+                    }
+                    next++;
+                }
             }
             for (Role role : roles) {
                 role.bot.go = false;

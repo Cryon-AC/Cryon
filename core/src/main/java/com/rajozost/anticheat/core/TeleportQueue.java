@@ -69,30 +69,35 @@ final class TeleportQueue {
     boolean onFlying(long nanos, boolean hasPos, double x, double y, double z,
                      boolean hasLook, float yaw, float pitch, boolean onGround) {
         boolean teleportAnswer = false;
-        if (answeredSeq >= 0 && hasPos && hasLook && !onGround && lateAnswer(x, y, z, yaw, pitch)) {
+        // The client answers a processed teleport immediately from the packet handler with a C06 at exactly the
+        // teleport position and onGround=false (NetHandlerPlayClient.handlePlayerPosLook). It can only do so after
+        // processing the transaction written before the teleport; the one written after it is answered later. 1.7.10
+        // echoes the S08's onGround instead, which ViaRewind fills with the last one the client sent.
+        boolean answerShape = hasPos && hasLook && (!onGround || owner.legacyClient());
+        boolean atHead = answerShape && count > 0 && latency.ackedSequence() >= seqs[0]
+                && x == xs[0] && z == zs[0] && (y == ys[0] || owner.legacyClient() && y == legacyAnswerY(ys[0]));
+        // The pending teleport comes first when this C06 is also exactly its answer: at join a plugin's teleport and the
+        // join S08 go to the same place within one server tick (no transaction between), the client answers the first
+        // and falls in its unloaded chunk before the second arrives; that answer is not a late one to the first.
+        if (answerShape && answeredSeq >= 0 && lateAnswer(x, y, z, yaw, pitch)
+                && !(atHead && rotationMatches(yaw, pitch))) {
             teleportAnswer = true;
             answeredSeq = -1;
-        } else if (count > 0 && hasPos && hasLook && !onGround) {
-            // The client answers a processed teleport immediately from the packet handler with a C06 at exactly the
-            // teleport position and onGround=false (NetHandlerPlayClient.handlePlayerPosLook). It can only do so after
-            // processing the transaction written before the teleport; the one written after it is answered later.
-            if (latency.ackedSequence() >= seqs[0]
-                    && x == xs[0] && y == ys[0] && z == zs[0]) {
-                if (self.hasPosition() && self.x() == x && self.y() == y && self.z() == z
-                        && !rotationMatches(yaw, pitch)) {
-                    // The client already stood at the teleport position: a tick with no movement and no ground
-                    // (the first tick after its chunk loads at join) sends this same C06 in its current rotation,
-                    // between the frame that processed the transaction before the S08 and the frame that processes
-                    // the S08. The answer follows; judge this one only if none does before the next transaction.
-                    if (!answerDeferred) {
-                        answerDeferred = true;
-                        deferredAnswerNanos = nanos;
-                        deferredAnswerYaw = yaw;
-                        deferredAnswerPitch = pitch;
-                    }
-                } else {
-                    teleportAnswer = true;
+        } else if (atHead) {
+            if (self.hasPosition() && self.x() == x && self.y() == y && self.z() == z
+                    && !rotationMatches(yaw, pitch)) {
+                // The client already stood at the teleport position: a tick with no movement and no ground
+                // (the first tick after its chunk loads at join) sends this same C06 in its current rotation,
+                // between the frame that processed the transaction before the S08 and the frame that processes
+                // the S08. The answer follows; judge this one only if none does before the next transaction.
+                if (!answerDeferred) {
+                    answerDeferred = true;
+                    deferredAnswerNanos = nanos;
+                    deferredAnswerYaw = yaw;
+                    deferredAnswerPitch = pitch;
                 }
+            } else {
+                teleportAnswer = true;
             }
             if (teleportAnswer) {
                 answerDeferred = false;
@@ -179,9 +184,18 @@ final class TeleportQueue {
     }
 
     /**
-     * Records the rotation the client will hold after this S08: {@code Entity.setPositionAndRotation} stores
-     * {@code yaw % 360} and {@code pitch % 360} (absolute axes; a relative axis adds the client's own rotation, which
-     * the server cannot know to the bit).
+     * The feet y a 1.7 client answers a teleport to {@code y} with: ViaRewind writes the eye height {@code y + 1.62F},
+     * and 1.7.10's {@code Entity.setPosition} puts the box at {@code posY - yOffset (1.62F) + ySize (0)}. Not always
+     * {@code y} to the bit.
+     */
+    static double legacyAnswerY(double y) {
+        return y + (double) 1.62F - (double) 1.62F + 0.0D;
+    }
+
+    /**
+     * Records the rotation the client will answer this S08 with: 1.8.9's {@code Entity.setPositionAndRotation} stores
+     * {@code yaw % 360} and {@code pitch % 360} and the C06 sends those; 1.7.10's C06 sends the S08's own values
+     * (absolute axes; a relative axis adds the client's own rotation, which the server cannot know to the bit).
      */
     private void addRotation(int index, float yaw, float pitch, int relativeFlags) {
         int n = rotations[index];
@@ -192,8 +206,9 @@ final class TeleportQueue {
             rotations[index] = -1;
             return;
         }
-        float y = yaw % 360.0F;
-        float p = pitch % 360.0F;
+        boolean legacy = owner.legacyClient();
+        float y = legacy ? yaw : yaw % 360.0F;
+        float p = legacy ? pitch : pitch % 360.0F;
         int base = index * ROTATIONS;
         for (int i = 0; i < n; i++) {
             if (yaws[base + i] == y && pitches[base + i] == p) {

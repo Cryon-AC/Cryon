@@ -34,6 +34,9 @@ class FastBowAimTest {
         ctx.addFlagListener(checks);
         ctx.serverJoinGame(0, 1);
         ctx.serverGameMode(0, 0);
+        // The client has processed the join (its new player's rotation) once it answers a transaction after it.
+        ctx.serverTransaction(0, 0, (short) -1, false);
+        ctx.clientTransaction(0, 0, (short) -1, true);
         for (int i = 0; i < 3; i++) {
             tick();
         }

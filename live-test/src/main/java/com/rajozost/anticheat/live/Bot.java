@@ -97,6 +97,10 @@ public class Bot {
     public int gameMode;
     /** {@code doneLoadingTerrain}: the first S08 arrived. */
     public volatile boolean spawned;
+    /** JoinGame arrived: the client has a player and ticks it. */
+    private boolean inWorld;
+    /** The script was started (the first tick in a loaded chunk after the first S08). */
+    private boolean started;
     public float yaw;
     public float pitch;
     /** {@code rotationYawHead}: the yaw of the last tick's update, which the pick at the start of a tick uses (T6). */
@@ -125,11 +129,15 @@ public class Bot {
     public int swings;
     public int placesSent;
     public int teleportsReceived;
+    /** Respawn packets ({@code S07}) received. */
+    public volatile int respawns;
     public float health = 20.0F;
     public int food = 20;
     public boolean allowFlying;
     public long ticks;
     private int respawnIn = -1;
+    /** {@code EntityLivingBase.deathTime}: the dead player ticks (no input) until it is removed at 20. */
+    private int deathTime;
 
     // inventory: window 0 slots (36-44 hotbar)
     public final int[][] inventory = new int[45][];
@@ -322,7 +330,6 @@ public class Bot {
     private void loop() {
         long nextTick = Long.MIN_VALUE;
         long nextFrame = Long.MIN_VALUE;
-        boolean started = false;
         while (running) {
             long frameStart = System.nanoTime();
             try {
@@ -331,11 +338,10 @@ public class Bot {
                     long[] tx = delayedTransactions.poll();
                     send(C_TRANSACTION, new Buf().writeByte((int) tx[1]).writeShort((short) tx[2]).writeBoolean(true));
                 }
-                if (spawned && !world.loaded(floor(p.x), floor(p.z))) {
-                    // The client's chunk has not arrived (join, teleport): no ticks until it has (a frame freeze).
-                    nextTick = Long.MIN_VALUE;
-                } else if (spawned) {
-                    if (!started) {
+                // 1.8.9 ticks from JoinGame on, also while the terrain downloads and where its chunk has not arrived
+                // (ChunkProviderClient.chunkExists is always true): the player falls at 0.098 a tick there.
+                if (inWorld) {
+                    if (!started && spawned && world.loaded(floor(p.x), floor(p.z))) {
                         started = true;
                         script.start(this);
                     }
@@ -439,7 +445,7 @@ public class Bot {
         pick();
         attackClicks = 0;
         usePresses = 0;
-        if (health > 0.0F && go) {
+        if (health > 0.0F && go && started) {
             script.tick(this);
         } else if (!go) {
             forward = 0;
@@ -483,6 +489,9 @@ public class Bot {
             leftClickCounter = 0;
         }
         if (health > 0.0F) {
+            playerUpdate();
+        } else if (deathTime < 20) {
+            deathTime++;
             playerUpdate();
         }
         for (RemotePlayer r : players.values()) {
@@ -803,11 +812,13 @@ public class Bot {
 
     /** {@code EntityPlayerSP.onUpdate}: onLivingUpdate (sprint rules, movement), then onUpdateWalkingPlayer. */
     private void playerUpdate() {
-        int keyForward = screenOpen ? 0 : forward;
-        int keyStrafe = screenOpen ? 0 : strafe;
-        boolean keyJump = !screenOpen && jump;
-        boolean keySneak = !screenOpen && sneakKey;
-        boolean keySprint = !screenOpen && sprintKey;
+        // isMovementBlocked: a dead player gets no input.
+        boolean noInput = screenOpen || health <= 0.0F;
+        int keyForward = noInput ? 0 : forward;
+        int keyStrafe = noInput ? 0 : strafe;
+        boolean keyJump = !noInput && jump;
+        boolean keySneak = !noInput && sneakKey;
+        boolean keySprint = !noInput && sprintKey;
         boolean slowed = usingItem && !noSlow;
         // MovementInputFromOptions: moveForward (scaled by sneaking), then x0.2 for an item in use.
         float moveForward = keyForward;
@@ -847,7 +858,12 @@ public class Bot {
         p.sprinting = sprinting;
         p.moveSpeed = moveSpeed();
         p.tick(world, keyForward, keyStrafe, keyJump, slowed);
-        if (go) {
+        if (!world.loaded(floor(p.x), floor(p.z))) {
+            // EntityLivingBase.moveEntityWithHeading: the move found no blocks there; motionY = -0.1 (posY > 0) instead
+            // of gravity, then the drag.
+            p.motionY = (p.y > 0.0D ? -0.1D : 0.0D) * 0.9800000190734863D;
+        }
+        if (go && started) {
             script.afterMove(this);
         }
         sprintAfterMove = sprinting;
@@ -965,6 +981,8 @@ public class Bot {
             case 0x01: { // Join Game
                 entityId = in.readInt();
                 gameMode = in.readUnsignedByte() & 7;
+                newPlayer();
+                inWorld = true;
                 // NetHandlerPlayClient.handleJoinGame: settings, then the brand.
                 send(C_SETTINGS, new Buf().writeString("en_US").writeByte(8).writeByte(0).writeBoolean(true)
                         .writeByte(0x7F));
@@ -978,7 +996,9 @@ public class Bot {
                 health = in.readFloat();
                 food = in.readVarInt();
                 if (health <= 0.0F && respawnIn < 0) {
-                    respawnIn = 20;
+                    // GuiGameOver enables its buttons after 20 ticks; a person clicks Respawn a while after that.
+                    respawnIn = 30 + random.nextInt(31);
+                    deathTime = 0;
                 } else if (health > 0.0F) {
                     respawnIn = -1;
                 }
@@ -990,6 +1010,8 @@ public class Bot {
                 usingItem = false;
                 sprinting = false;
                 modSprint = false;
+                newPlayer();
+                respawns++;
                 break;
             case 0x08:
                 teleport(in);
@@ -1203,6 +1225,35 @@ public class Bot {
     }
 
     /** {@code NetHandlerPlayClient.handlePlayerPosLook} (M4): moved at once, answered with a C06 on-ground false. */
+    /**
+     * A new {@code EntityPlayerSP} (JoinGame, Respawn): {@code setDimensionAndSpawnPlayer} and a new {@code WorldClient}
+     * put the spawn at (8, 64, 8), so it stands at (8.5, 65, 8.5) in rotation 0/0, unmoved, with nothing reported yet.
+     * It ticks there until the S08 arrives.
+     */
+    private void newPlayer() {
+        p.x = 8.5D;
+        p.y = 65.0D;
+        p.z = 8.5D;
+        p.motionX = 0.0D;
+        p.motionY = 0.0D;
+        p.motionZ = 0.0D;
+        p.onGround = false;
+        p.collidedHorizontally = false;
+        p.jumpTicks = 0;
+        yaw = 0.0F;
+        pitch = 0.0F;
+        headYaw = 0.0F;
+        lastX = Double.NaN;
+        lastYaw = 0.0F;
+        lastPitch = 0.0F;
+        positionUpdateTicks = 0;
+        serverSprintState = false;
+        serverSneakState = false;
+        sprintAfterMove = false;
+        pendingYawCounts = 0;
+        pendingPitchCounts = 0;
+    }
+
     private void teleport(Buf in) {
         double x = in.readDouble();
         double y = in.readDouble();
@@ -1225,10 +1276,10 @@ public class Bot {
         } else {
             p.motionZ = 0.0D;
         }
-        if ((flags & 0x08) != 0) {
+        if ((flags & 0x10) != 0) { // X_ROT
             tpitch += pitch;
         }
-        if ((flags & 0x10) != 0) {
+        if ((flags & 0x08) != 0) { // Y_ROT
             tyaw += yaw;
         }
         teleportsReceived++;

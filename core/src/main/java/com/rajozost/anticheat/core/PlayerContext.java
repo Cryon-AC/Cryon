@@ -1116,6 +1116,10 @@ public final class PlayerContext implements ConnectionEvents {
         // join written mid-session: the controller's slot is unknown until the next C09.
         lastSlotPacket = -1;
         cameraEntityId = -1;
+        // A new player (rotation 0/0, reporting from 0, 0, 0). The session starts in PlayerJoinEvent, after JoinGame: an
+        // S08 a spawn plugin wrote earlier in that event is applied (and answered) unseen, before any transaction the
+        // session writes.
+        recordServerRotation();
     }
 
     @Override

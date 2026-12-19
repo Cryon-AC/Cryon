@@ -451,6 +451,33 @@ class BadPacketsChecksTest {
         assertEquals(0, checks.failures(CheckType.BADPACKETS_J));
     }
 
+    /**
+     * A spawn plugin teleports in PlayerJoinEvent before the session exists: the client's answer (C06 at the spot, in
+     * the teleport's rotation) and its next tick (same spot and rotation: the answer does not set lastReported*) look
+     * like two ticks. Neither is a repeat: until the client answers the session's first transaction it may apply
+     * teleports the session never saw. After that the rules hold again.
+     */
+    @Test
+    void unseenJoinTeleportIsNoRepeat() {
+        player.serverJoinGame(0, 7);
+        player.clientFlying(1 * MS, true, 8.5, 64.902, 8.5, false, 0F, 0F, false); // world spawn, terrain loading
+        player.clientFlying(2 * MS, true, -200.5, 4, -200.5, true, 135F, 10F, false); // answer to the unseen S08
+        player.clientFlying(3 * MS, true, -200.5, 4, -200.5, true, 135F, 10F, false); // next tick
+        player.serverPlayerPosLook(4 * MS, -200.5, 4, -200.5, 135F, 10F, 0); // the join S08
+        player.clientFlying(5 * MS, true, -200.5, 3.902, -200.5, false, 0F, 0F, false);
+        player.clientFlying(6 * MS, true, -200.5, 4, -200.5, true, 135F, 10F, false); // its answer
+        player.serverTransaction(7 * MS, 0, (short) -1, false);
+        player.clientTransaction(8 * MS, 0, (short) -1, true);
+        player.clientFlying(9 * MS, true, -200.5, 4, -200.5, false, 0F, 0F, false);
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_D));
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_L));
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_M));
+        player.clientFlying(10 * MS, true, -200.4, 4, -200.5, true, 136F, 10F, false);
+        player.clientFlying(11 * MS, true, -200.4, 4, -200.5, true, 136F, 10F, false); // now a repeat
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_D));
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_L));
+    }
+
     @Test
     void ignoredTeleportFailsM() {
         teleport(-1, 5, 90.0F, 10.0F, 0);
