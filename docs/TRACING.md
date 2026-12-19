@@ -59,6 +59,10 @@ plugins/AntiCheat189/traces/
 
 They are named e.g. `012_Bravo1-20261024-183000.actrace`. Fetch them with your FTP/file manager from the host.
 
+**Automatic upload:** when `upload` is set up in `config.yml` (see `docs/TELEMETRY.md`), every stopped trace is sent
+to the private data repository by itself within a few minutes (`/ac upload` shows it). Then skip steps 6 and 7 and just
+write in the project chat which trace number it was and what happened (legit/cheat, client, module, settings).
+
 ## 6. Rename the file
 
 Put a short explanation in front of the name, so Claude knows what happened:

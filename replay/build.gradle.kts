@@ -24,3 +24,15 @@ tasks.register<Test>("traceSummary") {
     testLogging { showStandardStreams = true }
     outputs.upToDateWhen { false }
 }
+
+// F6: thresholds from live telemetry (docs/TELEMETRY.md):
+// ./gradlew :replay:thresholds -Dtelemetry=<folder|file.tsv> [-Dtelemetry.rate=1e-4] [-Dtelemetry.out=<file>]
+tasks.register<JavaExec>("thresholds") {
+    description = "Fits the legit tail of every telemetry metric and writes the level at a chosen false-positive rate."
+    val main = project.the<SourceSetContainer>()["main"]
+    classpath = main.runtimeClasspath
+    mainClass.set("com.rajozost.anticheat.replay.telemetry.ThresholdReport")
+    listOf("telemetry", "telemetry.rate", "telemetry.out").forEach { k ->
+        System.getProperty(k)?.let { systemProperty(k, it) }
+    }
+}

@@ -152,6 +152,7 @@ public final class CheckService implements ViolationSink {
     private volatile ReplaySettings replaySettings = ReplaySettings.DEFAULTS;
     /** Auto-replay, set by the plugin; null until then (and in tests). */
     private volatile ReplayService replays;
+    private volatile TelemetryService telemetry;
     private volatile boolean blinkSetback = true;
     private volatile Punishments punishments = Punishments.defaults();
     private volatile boolean swordBlockFix = true;
@@ -888,6 +889,11 @@ public final class CheckService implements ViolationSink {
         this.replays = replays;
     }
 
+    /** Live telemetry ({@code telemetry.*}); every failure is counted there. */
+    void setTelemetry(TelemetryService telemetry) {
+        this.telemetry = telemetry;
+    }
+
     public boolean setback() {
         return setback;
     }
@@ -1298,6 +1304,10 @@ public final class CheckService implements ViolationSink {
         failedCount.incrementAndGet(v.check.ordinal());
         if (v.confirmed) {
             confirmedCount.incrementAndGet(v.check.ordinal());
+        }
+        TelemetryService t = telemetry;
+        if (t != null) {
+            t.onViolation(session, v);
         }
         if (risen > 0 && ratingAlerts) {
             String reasons = rating.breakdown(now, ratingHalfLifeNanos);

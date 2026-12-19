@@ -75,6 +75,12 @@ Nye checks: `core/src/main/java/com/rajozost/anticheat/core/check/<familie>/<Fam
 - Tilbage til Claude: omdøb filen (`legit`/`cheat`, klient, settings), zip og upload i projekt-chatten. Se
   `docs/TRACING.md`. Claude sorterer dem i `/mnt/project-files/traces/` og lægger brugbare i corpus, resten i
   `replay/src/test/resources/archive/` (`archive.tsv`), så alle indsamlede traces køres af `SimulatorTest` på hver PR.
+- Automatisk upload (fra 2026-12-16, `upload.*`, `docs/TELEMETRY.md`): færdige traces, replays (også test-mode) og
+  telemetri-dage sendes gzippet til det private repo `rajozost/anticheat-189-data` (`<server>/traces/...`). The owner
+  skriver blot i chatten, hvad en trace var.
+- Telemetri (`docs/TELEMETRY.md`): `plugins/AntiCheat189/telemetry/<dag>.tsv` pr. check fejl, flag, flag pr. 1.000
+  spillerminutter, andel flaggede sessioner og halen af legit-maksima; `./gradlew :replay:thresholds
+  -Dtelemetry=<mappe>` foreslår grænser ved et valgt FP-niveau (F6).
 - Staff-afspiller: `platform-spigot18/src/main/resources/viewer/viewer.html` (én offline HTML-side, 3D, tidslinje,
   reach-linjer, klientens syn af målet). `/ac view <nr>` / `/ac view trace <nr>` skriver en side med tracen indeni til
   `plugins/AntiCheat189/viewer/`. Ny record-type: tilføj den i viewerens `REC`-tabel og parser (`TraceViewerTest`

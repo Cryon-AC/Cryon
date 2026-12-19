@@ -68,6 +68,19 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         this.statusProbe = probe;
     }
 
+    private TelemetryService telemetry;
+    private UploadService upload;
+
+    /** {@code /ac telemetry} and {@code /ac upload}. */
+    void setTelemetry(TelemetryService telemetry, UploadService upload) {
+        this.telemetry = telemetry;
+        this.upload = upload;
+    }
+
+    TraceCommand traceCommand() {
+        return traceCommand;
+    }
+
     /** {@code /ac net} reads how each player's connection is classified. */
     /** The decoy probes {@code /ac probe} can force. */
     void setDecoys(AuraBaitService aura, FishBaitService fish, VelocityProbe velocity) {
@@ -271,7 +284,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             + "/ac replays [player|keep <nr>], /ac view <replay nr>|trace <nr>, /ac test [on|off|list [player]|zip|clear], "
             + "/ac toggle <check>, /ac alerts, /ac reload, /ac version, /ac or /ac menu, /ac preset ClaudeConfig, "
             + "/ac banwave [run|cancel <player>|add <player> [reason]|clear|on|off], /ac discord [test|on|off], "
-            + "/ac perf [reset|detail [seconds]], /ac net [player]";
+            + "/ac perf [reset|detail [seconds]], /ac net [player], /ac telemetry, /ac upload [now]";
     private static final int LOOKUP_DEFAULT = 10;
     private static final int PERF_DETAIL_DEFAULT = 30;
     private static final int PERF_DETAIL_MAX = 300;
@@ -490,6 +503,12 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             case "net":
                 net(sender, args);
                 return true;
+            case "telemetry":
+                telemetry(sender);
+                return true;
+            case "upload":
+                upload(sender, args);
+                return true;
             default:
                 break;
         }
@@ -549,6 +568,9 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         if (args.length == 2 && args[0].equalsIgnoreCase("margins")) {
             return startingWith(args[1], java.util.Collections.singletonList("reset"));
         }
+        if (args.length == 2 && args[0].equalsIgnoreCase("upload")) {
+            return startingWith(args[1], java.util.Collections.singletonList("now"));
+        }
         if (args.length == 2 && args[0].equalsIgnoreCase("perf")) {
             return startingWith(args[1], java.util.Arrays.asList("reset", "detail"));
         }
@@ -596,6 +618,56 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             }
         }
         return out;
+    }
+
+    /** {@code /ac telemetry}: today's counts so far, the checks with the most flags first. */
+    private void telemetry(CommandSender to) {
+        TelemetryService t = telemetry;
+        if (t == null) {
+            to.sendMessage(ChatColor.GRAY + "Telemetry is off (telemetry.enabled in config.yml, needs a restart).");
+            return;
+        }
+        com.rajozost.anticheat.core.telemetry.TelemetryDay d = t.snapshot();
+        to.sendMessage(ChatColor.GOLD + "Telemetry " + d.day + ChatColor.GRAY + ": " + d.sessions
+                + " sessions ended, " + t.online() + " online, " + Math.round(d.minutes) + " player minutes ("
+                + t.dir().getName() + "/" + d.day + TelemetryService.SUFFIX + ")");
+        List<java.util.Map.Entry<String, com.rajozost.anticheat.core.telemetry.TelemetryDay.CheckStats>> rows =
+                new ArrayList<>(d.checks().entrySet());
+        rows.sort((a, b) -> a.getValue().flags != b.getValue().flags
+                ? Long.compare(b.getValue().flags, a.getValue().flags)
+                : Long.compare(b.getValue().failures, a.getValue().failures));
+        int shown = 0;
+        for (java.util.Map.Entry<String, com.rajozost.anticheat.core.telemetry.TelemetryDay.CheckStats> e : rows) {
+            if (shown++ >= 12) {
+                to.sendMessage(ChatColor.DARK_GRAY + " ... " + (rows.size() - 12) + " more checks in the file");
+                break;
+            }
+            com.rajozost.anticheat.core.telemetry.TelemetryDay.CheckStats c = e.getValue();
+            double per = d.flagsPerThousandMinutes(e.getKey());
+            double share = d.flaggedShare(e.getKey());
+            double max = c.unflagged.max();
+            to.sendMessage((c.flags > 0 ? ChatColor.YELLOW : ChatColor.GRAY) + String.format(Locale.ROOT,
+                    " %-16s %d failures, %d flags (%s per 1000 min), %s of sessions flagged, max unflagged %s",
+                    e.getKey(), c.failures, c.flags, Double.isNaN(per) ? "-" : String.format(Locale.ROOT, "%.2f", per),
+                    Double.isNaN(share) ? "-" : String.format(Locale.ROOT, "%.1f%%", 100.0D * share),
+                    Double.isNaN(max) ? "-" : number(max)));
+        }
+        UploadService u = upload;
+        to.sendMessage(ChatColor.GRAY + "Upload: " + (u == null ? "not started" : u.status()));
+    }
+
+    /** {@code /ac upload [now]}: the uploader's state; {@code now} scans at once. */
+    private void upload(CommandSender to, String[] args) {
+        UploadService u = upload;
+        if (u == null) {
+            to.sendMessage(ChatColor.GRAY + "Upload: not started");
+            return;
+        }
+        if (args.length >= 2 && args[1].equalsIgnoreCase("now")) {
+            u.scanNow();
+            to.sendMessage(ChatColor.GRAY + "Upload: scanning now.");
+        }
+        to.sendMessage(ChatColor.GRAY + "Upload: " + u.status());
     }
 
     /**

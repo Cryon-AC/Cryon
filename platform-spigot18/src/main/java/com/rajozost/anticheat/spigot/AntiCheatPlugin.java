@@ -33,6 +33,8 @@ public final class AntiCheatPlugin extends JavaPlugin {
     private PacketListenerCommon statusListener;
     private VelocityProbe velocityProbe;
     private MarginService margins;
+    private TelemetryService telemetry;
+    private UploadService upload;
     private GuardCloneService guardClones;
 
     @Override
@@ -111,6 +113,17 @@ public final class AntiCheatPlugin extends JavaPlugin {
         diagnostics.setDecoys(auraBaits, fishBaits, velocityProbe);
         diagnostics.setGuardClones(guardClones);
         diagnostics.setStatusProbe(statusProbe);
+        // Telemetry (A3) counts every session from the first join; the uploader (A2) sends finished files to GitHub.
+        if (getConfig().getBoolean("telemetry.enabled", true)) {
+            telemetry = new TelemetryService(this, sessions, new File(getDataFolder(), "telemetry"));
+            telemetry.configure(getConfig().getInt("telemetry.keep-days", 90));
+            telemetry.start();
+            checks.setTelemetry(telemetry);
+            margins.setTelemetry(telemetry);
+        }
+        upload = new UploadService(this, getDataFolder(), diagnostics.traceCommand(), replays, telemetry);
+        upload.start();
+        diagnostics.setTelemetry(telemetry, upload);
         PluginCommand command = getCommand("ac");
         if (command != null) {
             command.setExecutor(diagnostics);
@@ -174,6 +187,13 @@ public final class AntiCheatPlugin extends JavaPlugin {
         }
         if (margins != null) {
             margins.stop();
+        }
+        if (upload != null) {
+            upload.stop();
+        }
+        if (telemetry != null) {
+            checks.setTelemetry(null);
+            telemetry.stop();
         }
         if (diagnostics != null) {
             diagnostics.closeAll();

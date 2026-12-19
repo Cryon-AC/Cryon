@@ -127,6 +127,8 @@ Every command needs `anticheat.admin` (default: op). Plain `/ac` opens the menu.
 | `/ac perf [reset\|detail [seconds]]` | CPU and memory the anticheat uses, in total or per check. |
 | `/ac margins [reset]` | The closest any legit player came to each limit. |
 | `/ac net [player]` | How each connection is classified and whether kernel TCP data can be read (BlinkG, PingSpoof). |
+| `/ac telemetry` | Today's live telemetry: failures, flags per 1,000 player minutes, share of sessions flagged ([`docs/TELEMETRY.md`](docs/TELEMETRY.md)). |
+| `/ac upload [now]` | Automatic upload of traces, replays and telemetry to a private GitHub repository; `now` scans at once. |
 
 | Permission | Default | Meaning |
 |---|---|---|

@@ -38,6 +38,10 @@ final class MarginService {
     private final MarginBoard board = new MarginBoard();
     private BukkitTask task;
     private volatile boolean dirty;
+    /** Each ended session's highest legit values also go to the day's telemetry (null when telemetry is off). */
+    private volatile TelemetryService telemetry;
+    /** Metric name -> {check, unit, limit} as last defined (replaced whole, read from any thread). */
+    private volatile java.util.Map<String, Object[]> defined = java.util.Collections.emptyMap();
 
     MarginService(Plugin plugin, SessionRegistry sessions, CheckService checks, File file) {
         this.plugin = plugin;
@@ -62,13 +66,18 @@ final class MarginService {
         task = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, PERIOD_TICKS, PERIOD_TICKS);
     }
 
+    void setTelemetry(TelemetryService telemetry) {
+        this.telemetry = telemetry;
+    }
+
+    /** Sessions still online end here: no remove event follows a shutdown. */
     void stop() {
         if (task != null) {
             task.cancel();
             task = null;
         }
         for (Session s : sessions.all()) {
-            offer(s, false);
+            offer(s, true);
         }
         save();
     }
@@ -87,6 +96,11 @@ final class MarginService {
         board.define("ping.excess", "PingSpoofC", "ms", c.get(CheckType.PINGSPOOF_C).margin);
         board.define("ping.hold", "PingSpoofD", "ms", c.get(CheckType.PINGSPOOF_D).margin);
         board.define("movefix.window", "KillAuraH", "of 16", MoveFixTracker.NEED);
+        java.util.Map<String, Object[]> next = new java.util.HashMap<>();
+        for (MarginBoard.Entry e : board.entries()) {
+            next.put(e.metric, new Object[]{e.check, e.unit, e.limit});
+        }
+        defined = next;
     }
 
     private void tick() {
@@ -148,6 +162,11 @@ final class MarginService {
         board.offer(metric, value, name, now);
         if (ended && value > 0.0D) {
             board.counted(metric);
+            TelemetryService t = telemetry;
+            Object[] d = t == null ? null : defined.get(metric);
+            if (d != null) {
+                t.sessionMetric(metric, (String) d[0], (String) d[1], (Double) d[2], value);
+            }
         }
         dirty = true;
     }

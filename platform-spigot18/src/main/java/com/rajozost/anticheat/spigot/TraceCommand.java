@@ -33,6 +33,8 @@ final class TraceCommand {
     private final File traceDir;
     private final Map<UUID, TraceWriter> traces = new ConcurrentHashMap<>();
     private final Map<UUID, TraceStats> traceStats = new ConcurrentHashMap<>();
+    /** File name of each running trace until its writer is closed (the uploader leaves these alone). */
+    private final Map<UUID, String> openFiles = new ConcurrentHashMap<>();
     /** Main thread: the blocks written so far for each traced player. */
     private final Map<UUID, TraceBlocks> traceBlocks = new java.util.HashMap<>();
     private org.bukkit.scheduler.BukkitTask blockTask;
@@ -78,12 +80,16 @@ final class TraceCommand {
         if (running == null) {
             return;
         }
+        String fileName = openFiles.get(id);
         ChannelHelper.runInEventLoop(session.user().getChannel(), () -> {
             session.setTraceSink(null);
             try {
                 running.close();
             } catch (IOException e) {
                 plugin.getLogger().warning("Closing trace failed: " + e);
+            }
+            if (fileName != null) {
+                openFiles.remove(id, fileName);
             }
         });
         plugin.getLogger().info("Trace stopped for " + session.context().name() + " (left the server)"
@@ -97,6 +103,7 @@ final class TraceCommand {
         TraceWriter running = traces.remove(id);
         TraceStats stats = traceStats.remove(id);
         if (running != null) {
+            String fileName = openFiles.get(id);
             // Swap back and close on the network thread so no event is written after close.
             ChannelHelper.runInEventLoop(channel, () -> {
                 session.setTraceSink(null);
@@ -104,6 +111,9 @@ final class TraceCommand {
                     running.close();
                 } catch (IOException e) {
                     plugin.getLogger().warning("Closing trace failed: " + e);
+                }
+                if (fileName != null) {
+                    openFiles.remove(id, fileName);
                 }
             });
             sender.sendMessage(ChatColor.GRAY + "Trace stopped for " + session.context().name()
@@ -129,6 +139,7 @@ final class TraceCommand {
         try {
             TraceWriter writer = new TraceWriter(new BufferedOutputStream(new FileOutputStream(file), 1 << 16),
                     session.context().name(), id, "recorded by " + sender.getName());
+            openFiles.put(id, file.getName());
             traces.put(id, writer);
             TraceStats counts = new TraceStats();
             traceStats.put(id, counts);
@@ -255,6 +266,15 @@ final class TraceCommand {
     }
 
 
+    File dir() {
+        return traceDir;
+    }
+
+    /** True while the trace in this file is still being written. */
+    boolean isOpen(String fileName) {
+        return openFiles.containsValue(fileName);
+    }
+
     void closeAll() {
         for (TraceWriter writer : traces.values()) {
             try {
@@ -265,6 +285,7 @@ final class TraceCommand {
         }
         traces.clear();
         traceStats.clear();
+        openFiles.clear();
         traceBlocks.clear();
         if (blockTask != null) {
             blockTask.cancel();

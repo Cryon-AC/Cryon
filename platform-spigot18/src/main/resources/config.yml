@@ -361,6 +361,34 @@ discord:
   batch-seconds: 10
   # Auto-bans, ban-wave queueing and each ban wave.
   bans: true
+# Telemetry: per check and day the failures, flags, flags per 1,000 player minutes, the share of sessions flagged and
+# the highest values from sessions that were never flagged (plus each session's highest legit value of every
+# /ac margins metric). One small file per day in plugins/AntiCheat189/telemetry/<yyyy-MM-dd>.tsv, saved every 5 minutes;
+# /ac telemetry shows today. Costs one counter per failure. enabled needs a restart.
+telemetry:
+  enabled: true
+  # Day files older than this are deleted.
+  keep-days: 90
+# Upload: finished traces, auto-replays, test-mode replays and finished telemetry days are sent to a private GitHub
+# repository (gzipped, each file once; remembered in upload-index.txt), from their own thread every
+# interval-minutes. token: a fine-grained personal access token with access to that one repository only and
+# "Contents: Read and write" (or the environment variable ANTICHEAT189_GITHUB_TOKEN). Keep it secret. Files land in
+# <server-name>/traces/, <server-name>/replays/(kept|test)/ and <server-name>/telemetry/. /ac upload [now] shows the
+# state (and scans at once). Changes apply within a minute of /ac reload.
+upload:
+  enabled: false
+  repository: "rajozost/anticheat-189-data"
+  token: ""
+  # Branch to commit to; empty = the repository's default branch.
+  branch: ""
+  server-name: "server"
+  traces: true
+  replays: true
+  test-replays: true
+  telemetry: true
+  # Larger files (after gzip) are skipped.
+  max-file-mb: 40
+  interval-minutes: 5
 # One-time config migrations already applied (set by the plugin; leave as is).
 migrations:
   knockback-displace-off: true
