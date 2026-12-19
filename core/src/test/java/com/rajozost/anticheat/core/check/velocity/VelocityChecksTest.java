@@ -48,9 +48,15 @@ class VelocityChecksTest {
         long failedA;
         long failedB;
         long failedF;
+        long failedH;
         int confirmedA;
         int confirmedB;
         int confirmedF;
+        int confirmedH;
+        int confirmedC;
+        /** Knockbacks VelocityH judged in the air ticks after, and those it found cut. */
+        long afterJudged;
+        long afterCuts;
         int hits;
         final List<String> details = new ArrayList<>();
     }
@@ -89,6 +95,15 @@ class VelocityChecksTest {
     /** @param maxBurst most knockbacks in one server tick (FFA: several attackers, rods, arrows at once) */
     static Result simulate(long seed, int seconds, double horizontal, double vertical, int downMs, int jitterMs,
                            int kbKeys, int maxBurst) {
+        return simulate(seed, seconds, horizontal, vertical, downMs, jitterMs, kbKeys, maxBurst, 1.0D);
+    }
+
+    /**
+     * @param shave what the cheat keeps of the horizontal motion in every airborne tick up to 10 ticks after a
+     *              knockback (1 = vanilla; LiquidBounce AACPush divides by 1.014)
+     */
+    static Result simulate(long seed, int seconds, double horizontal, double vertical, int downMs, int jitterMs,
+                           int kbKeys, int maxBurst, double shave) {
         Random rnd = new Random(seed);
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
         Result r = new Result();
@@ -97,6 +112,8 @@ class VelocityChecksTest {
                 r.failedA++;
             } else if (v.check == CheckType.VELOCITY_F) {
                 r.failedF++;
+            } else if (v.check == CheckType.VELOCITY_H) {
+                r.failedH++;
             } else {
                 r.failedB++;
             }
@@ -169,6 +186,7 @@ class VelocityChecksTest {
         int next = 0;
         boolean sprinting = false;
         boolean sneaking = false;
+        int shaveTicks = 0;
         for (long ct = 17 * MS; ct < end; ct += 50 * MS) {
             List<Runnable> out = new ArrayList<>();
             boolean kbTick = false;
@@ -189,6 +207,15 @@ class VelocityChecksTest {
                 }
             }
             // ---- one tick (EntityLivingBase.onLivingUpdate, simplified to flat open ground) ----
+            if (kbTick) {
+                shaveTicks = 10;
+            } else if (shaveTicks > 0) {
+                shaveTicks--;
+                if (!onGround) {
+                    mx *= shave;
+                    mz *= shave;
+                }
+            }
             yaw += (float) (rnd.nextGaussian() * 20);
             if (kbTick && kbKeys != KEYS_RANDOM) {
                 // Facing the attacker: the knockback points backwards, along a key direction (within a few degrees).
@@ -300,6 +327,10 @@ class VelocityChecksTest {
         r.confirmedA = checks.violations(CheckType.VELOCITY_A);
         r.confirmedB = checks.violations(CheckType.VELOCITY_B);
         r.confirmedF = checks.violations(CheckType.VELOCITY_F);
+        r.confirmedH = checks.violations(CheckType.VELOCITY_H);
+        r.confirmedC = checks.violations(CheckType.VELOCITY_C);
+        r.afterJudged = checks.afterJudged();
+        r.afterCuts = checks.afterCuts();
         return r;
     }
 
@@ -310,7 +341,7 @@ class VelocityChecksTest {
             for (long seed = 1; seed <= 30; seed++) {
                 Result r = simulate(seed, 120, 1.0D, 1.0D, n[0], n[1]);
                 assertTrue(r.judged > 100, "too few velocities judged: " + r.judged);
-                assertEquals(0, r.failedA + r.failedB + r.failedF, "net " + n[0] + "+" + n[1] + " seed " + seed + ": "
+                assertEquals(0, r.failedA + r.failedB + r.failedF + r.failedH, "net " + n[0] + "+" + n[1] + " seed " + seed + ": "
                         + r.details);
             }
         }
@@ -363,7 +394,7 @@ class VelocityChecksTest {
         for (int mode : modes) {
             for (long seed = 1; seed <= 20; seed++) {
                 Result r = simulate(seed, 120, 1.0D, 1.0D, 60, 80, mode);
-                assertEquals(0, r.failedA + r.failedB + r.failedF, "mode " + mode + " seed " + seed + ": " + r.details);
+                assertEquals(0, r.failedA + r.failedB + r.failedF + r.failedH, "mode " + mode + " seed " + seed + ": " + r.details);
             }
         }
     }
@@ -380,11 +411,42 @@ class VelocityChecksTest {
                 for (int mode = KEYS_RANDOM; mode <= KEYS_NONE; mode++) {
                     // Up to 8 at once on the worst line: more velocities in flight than the check keeps.
                     Result r = simulate(seed, 120, 1.0D, 1.0D, n[0], n[1], mode, n[0] >= 150 ? 8 : 3);
-                    assertEquals(0, r.failedA + r.failedB + r.failedF, "net " + n[0] + "+" + n[1] + " mode " + mode
+                    assertEquals(0, r.failedA + r.failedB + r.failedF + r.failedH, "net " + n[0] + "+" + n[1] + " mode " + mode
                             + " seed " + seed + ": " + r.details);
                 }
             }
         }
+    }
+
+    /**
+     * VelocityH: the first tick taken in full, then a little shaved off the motion in every air tick after it, which
+     * VelocityC's bound (one air input of any length up to 0.026) lets pass.
+     */
+    @Test
+    void airShavingIsConfirmed() {
+        double[] keep = {0.995D, 1.0D / 1.014D, 0.98D, 0.95D};
+        for (int mode = KEYS_RANDOM; mode <= KEYS_NONE; mode++) {
+            for (double k : keep) {
+                Result r = simulate(11, 60, 1.0D, 1.0D, 40, 30, mode, 1, k);
+                System.out.printf("mode %d keeps %.4f per air tick: %d hits, VelocityB/C %d failed, B %d / C %d "
+                                + "confirmed, VelocityH %d of %d cut, %d failed / %d confirmed%n", mode, k, r.hits,
+                        r.failedB, r.confirmedB, r.confirmedC, r.afterCuts, r.afterJudged, r.failedH, r.confirmedH);
+                assertTrue(r.confirmedH > 0, "mode " + mode + " keep " + k + " not confirmed");
+            }
+        }
+    }
+
+    @Test
+    void legitimateAirTicksAreAllJudgedExactly() {
+        long judged = 0;
+        for (long seed = 1; seed <= 10; seed++) {
+            for (int mode = KEYS_RANDOM; mode <= KEYS_NONE; mode++) {
+                Result r = simulate(seed, 120, 1.0D, 1.0D, 60, 80, mode);
+                assertEquals(0, r.afterCuts, "seed " + seed + " mode " + mode + ": " + r.details);
+                judged += r.afterJudged;
+            }
+        }
+        assertTrue(judged > 1000, "too few knockbacks judged in the air: " + judged);
     }
 
     @Test

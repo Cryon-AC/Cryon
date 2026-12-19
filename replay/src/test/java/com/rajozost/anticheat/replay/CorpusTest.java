@@ -580,7 +580,10 @@ class CorpusTest {
         StringBuilder summary = new StringBuilder(prefix + String.format("%-28s %-5s %4d attacks (%d not evaluated):",
                 file, label, checks.evaluatedAttacks(), notOk[0]));
         for (CheckType t : CheckType.values()) {
-            if (VelocityChecks.judges(t)) {
+            if (t == CheckType.VELOCITY_H) {
+                summary.append(String.format(" %s %d/%d (%d of %d cut)", t.id(), velocity.failures(t),
+                        velocity.violations(t), velocity.afterCuts(), velocity.afterJudged()));
+            } else if (VelocityChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d", t.id(), velocity.failures(t), velocity.violations(t)));
             } else if (t.family().equals("Timer")) {
                 summary.append(String.format(" %s %d/%d", t.id(), timer.failedTicks(t), timer.violations(t)));

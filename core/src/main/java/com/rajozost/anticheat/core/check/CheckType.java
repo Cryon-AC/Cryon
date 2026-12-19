@@ -114,6 +114,11 @@ public enum CheckType {
      * own hit rate in the ticks before allows: attack-reduce velocity modules.
      */
     VELOCITY_G("Velocity", "G", "hit exactly in the knockback tick again and again (attack-reduce velocity)"),
+    /**
+     * In the air ticks after a knockback, a move that no key input of a 1.8.9 length explains (friction, attack
+     * slowdowns and one key exact), again and again: anti-knockback that shaves the motion a little every tick.
+     */
+    VELOCITY_H("Velocity", "H", "shaved its knockback a little in the air again and again (input no key gives)"),
     /** Left clicks averaged over 5 s of client ticks above the configured rate. */
     AUTOCLICKER_A("AutoClicker", "A", "clicks faster than the allowed rate"),
     AUTOCLICKER_B("AutoClicker", "B", "clicks spaced by a program: slow gaps never come in pairs"),

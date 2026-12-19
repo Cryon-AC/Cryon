@@ -46,7 +46,8 @@ public final class CheckProfile {
                 CheckType.KNOCKBACK_DELAY_A, CheckType.KNOCKBACK_DELAY_B);
         clear(2000.0D, CheckType.BLINK_A, CheckType.BLINK_B, CheckType.BADPACKETS_B);
         clear(20.0D, CheckType.FAKELAG_C, CheckType.PINGSPOOF_A);
-        clear(0.2D, CheckType.VELOCITY_A, CheckType.VELOCITY_B, CheckType.VELOCITY_C, CheckType.VELOCITY_F, CheckType.FLY_A,
+        clear(0.2D, CheckType.VELOCITY_A, CheckType.VELOCITY_B, CheckType.VELOCITY_C, CheckType.VELOCITY_F,
+                CheckType.VELOCITY_H, CheckType.FLY_A,
                 CheckType.FLY_B, CheckType.STEP_A, CheckType.STEP_B);
         clear(5.0D, CheckType.AUTOCLICKER_A, CheckType.AUTOCLICKER_C);
         clear(0.1D, CheckType.KEEPSPRINT_A, CheckType.KEEPSPRINT_B);
@@ -65,7 +66,7 @@ public final class CheckProfile {
         lagSensitive(CheckType.TIMER_B, CheckType.TIMER_C, CheckType.BLINK_A, CheckType.FAKELAG_A, CheckType.FAKELAG_B,
                 CheckType.BACKTRACK_B, CheckType.KNOCKBACK_DELAY_A, CheckType.KNOCKBACK_DELAY_B,
                 CheckType.VELOCITY_A, CheckType.VELOCITY_B, CheckType.VELOCITY_C, CheckType.VELOCITY_D,
-                CheckType.VELOCITY_F, CheckType.BADPACKETS_B,
+                CheckType.VELOCITY_F, CheckType.VELOCITY_H, CheckType.BADPACKETS_B,
                 CheckType.CRITICALS_C, CheckType.CRITICALS_D, CheckType.KEEPSPRINT_A, CheckType.KEEPSPRINT_B,
                 // Incoming holds: a bad downlink (Wi-Fi) holds them too (legit-charli/alfa 2026-11-17).
                 CheckType.BACKTRACK_A, CheckType.BACKTRACK_C, CheckType.BACKTRACK_E,

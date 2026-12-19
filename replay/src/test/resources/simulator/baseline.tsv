@@ -116,9 +116,9 @@ killaura-snap-alfa-01.actrace	cheat	AimE=1 AimI=4 AutoClickerD=3 AutoClickerI=3 
 legit-water-fall-alfa-01.actrace	legit	-
 velocity-drip-legit-alfa.actrace	cheat	AimF=2 AutoClickerH=1 CombatScoreA=12 VelocityE=21
 velocity-drip-h0-alfa.actrace	cheat	AimF=1 CombatScoreA=17 VelocityB=89 VelocityF=102
-velocity-drip-h0-delay3-alfa.actrace	cheat	AimF=1 CombatScoreA=24 VelocityC=63
+velocity-drip-h0-delay3-alfa.actrace	cheat	AimF=1 CombatScoreA=24 VelocityC=63 VelocityH=59
 velocity-vape-kite-charli.actrace	cheat	VelocityA=8 VelocityB=75 VelocityF=74
-velocity-vape-h0-ticks3-charli.actrace	cheat	VelocityC=8
+velocity-vape-h0-ticks3-charli.actrace	cheat	VelocityC=8 VelocityH=4
 legit-sneak-ceiling-01.actrace	legit	-
 legit-sneak-ceiling-02.actrace	legit	-
 archive/autoclicker-drip-001_Bravo1-20261021-201517.actrace	cheat	AutoClickerD=17 AutoClickerE=6 AutoClickerI=14

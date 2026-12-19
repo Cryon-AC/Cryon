@@ -327,6 +327,10 @@ final class InfoCommand {
                             + " keys; %d failed / %d flags (buffer %.2f)", velocity.cutJudged(), velocity.cuts(),
                     velocity.failures(CheckType.VELOCITY_F), velocity.violations(CheckType.VELOCITY_F),
                     velocity.buffer(CheckType.VELOCITY_F)));
+            sender.sendMessage(ChatColor.GRAY + String.format(" VelocityH %d knockbacks followed exactly in the air, %d"
+                            + " shaved; %d failed / %d flags (buffer %.2f)", velocity.afterJudged(), velocity.afterCuts(),
+                    velocity.failures(CheckType.VELOCITY_H), velocity.violations(CheckType.VELOCITY_H),
+                    velocity.buffer(CheckType.VELOCITY_H)));
         }
         VelocityHitChecks velocityHit = session.check(VelocityHitChecks.class);
         if (velocityHit != null) {

@@ -252,6 +252,13 @@ public final class CheckConfig {
     public static final CheckSettings VELOCITY_F_SETTINGS = new CheckSettings(true, true, 2.5D, 0.1D, 0.0D);
 
     /**
+     * VelocityH fails a knockback cut in the air ticks after it only while 5 of the last 20 judged were cut; each one
+     * followed exactly takes decay off. Margin is the blocks off every key input still accepted: 0 (the 1e-4 float
+     * slack is in the check). See {@code docs/checks/velocity.md}.
+     */
+    public static final CheckSettings VELOCITY_H_SETTINGS = new CheckSettings(true, true, 2.5D, 0.1D, 0.0D);
+
+    /**
      * VelocityG fails a hit in the knockback tick while that many such hits among the last 40 knockbacks are less
      * likely than 10^-margin under the player's own hit rate in the ticks before them; each knockback tick without a
      * hit takes decay off. See {@code docs/checks/velocity.md}.
@@ -516,6 +523,8 @@ public final class CheckConfig {
                 return VELOCITY_F_SETTINGS;
             case VELOCITY_G:
                 return VELOCITY_G_SETTINGS;
+            case VELOCITY_H:
+                return VELOCITY_H_SETTINGS;
             case FASTBREAK_A:
                 return FASTBREAK_A_SETTINGS;
             case SPEED_A:

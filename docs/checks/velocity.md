@@ -1,4 +1,4 @@
-# Velocity (anti-knockback): VelocityA, VelocityB, VelocityC, VelocityD, VelocityE, VelocityF, VelocityG
+# Velocity (anti-knockback): VelocityA, VelocityB, VelocityC, VelocityD, VelocityE, VelocityF, VelocityG, VelocityH
 
 Code: `core/.../check/velocity/VelocityChecks`, platform half in `platform-spigot18/.../BukkitMotionView` (judged on the
 main thread from `WallService`). Client facts: `docs/reference/client-1.8.9.md` V1-V8.
@@ -280,6 +280,46 @@ is small), and a module that adds its hit in fewer than about half the knockback
 **Known risks**: none seen. A hand whose hits are locked to the opponent's hits within one tick (not possible within
 50 ms) would fail. No attack-reduce trace and no live test yet. Wanted: `velocity-reduce-<client>` (an attack-reduce
 or "hit" velocity mode in a 2-minute duel) and a legit high-CPS duel.
+
+## VelocityH: knockback shaved in the air ticks after (2026-12-19)
+
+VelocityC accepts, in every air tick after a knockback, a residual of **any** length up to 0.026 in **any**
+direction (the strongest air input). An anti-knockback that takes the first tick in full and then shaves a little
+off the motion every tick (LiquidBounce `AACPush`: motion / 1.014 per air tick; "smooth" reduce modes; small turns of
+the motion) stays inside that bound when the player does not hold a key along it, and VelocityF only judges the first
+tick. In the air a 1.8.9 tick is exact: `move = zeroSmall(previous move x 0.91 x 0.6^sprint hits) + one key input`,
+and the key input has only the air lengths of VelocityF's table (0.02 / 0.026 x0.98, sneak x0.3, item x0.2, straight
+or diagonal) along one of the 8 key directions turned by the tick's yaw (`Entity.moveFlying`).
+
+- **Per tick** (the same ticks as VelocityC: this move and the two before started in the air, 10 ticks after a
+  knockback, the box clear of blocks and of boats/minecarts): with all three positions sent, the residual must be
+  0 or one exact key input, within 1e-4 blocks. The client's own float error is under 1e-6; an OptiFine Fast Math sine
+  table (truncated 4096-entry table, 1.5e-3 rad) moves an air input at most 4e-5. Measured legit maximum: 3.74e-5
+  (Charli, echoplayer: Fast Math).
+- **Per knockback**: a knockback counts once, cut at its first tick off every key input. Among the last 20 judged,
+  5+ cut ones fail at each cut (weight 1 + off/0.2, threshold 2.5), every exact one takes `decay` (0.1) off. Margin 0
+  (blocks beyond the 1e-4 slack). Alerts only, ban-vl 0, no mitigation.
+- O(1) per tick: one pass over 8 directions x the input lengths in the ticks VelocityC already follows; no allocation
+  beyond the queued judgement VelocityC already makes.
+
+**Measured** on all 170 traces in `/mnt/project-files/traces` (open air plus the walls the traces show): 1417
+knockbacks followed in the air, cut only on the two tick-delay cheat traces (Drip H 0 Delay 3: 63 of 101 cut, 59
+failures / 58 flags; Vape H 0 Ticks 3 `(test5)028`: 8 of 9, 4 / 3). 0 cut knockbacks on every legit trace, including
+high ping, Clumsy and Fast Math clients. Simulator (`VelocityChecksTest.airShavingIsConfirmed`, 60 s, ~90 knockbacks,
+first tick in full, then the motion kept per air tick):
+
+| Kept per air tick | VelocityC confirmed (random keys / jump reset / no keys) | VelocityH cut knockbacks, confirmed |
+|---|---|---|
+| 0.995 | 0 / 10 / 1 | all judged cut, 80 / 74 / 78 |
+| 1 / 1.014 (AACPush) | 28 / 74 / 17 | all, 80 / 74 / 78 |
+| 0.98 | 43 / 92 / 32 | all, 80 / 74 / 78 |
+| 0.95 | 167 / 179 / 150 | all, 80 / 74 / 78 |
+
+Legit in the simulator (4 networks x 30 seeds, jump resets, released keys, FFA bursts): 0 failures, 0 cut knockbacks.
+
+**Not caught**: a shave that happens to equal an air key input in that tick's key direction (the cheat would have to
+press the opposite key for the client: then it is that key and vanilla), shaving only while VelocityC already cannot
+judge (walls, water), and ticks with an omitted position. Needs a live test with an AntiKB "smooth"/AACPush mode.
 
 ## Many attackers (FFA, teams, 2026-11-30)
 
