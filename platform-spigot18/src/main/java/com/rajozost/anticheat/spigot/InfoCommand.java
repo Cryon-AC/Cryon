@@ -200,6 +200,7 @@ final class InfoCommand {
             }
             double step = aura.mouseStep();
             b.append(step > 0 ? String.format(" mouse step %.5f deg", step) : " mouse step not learned yet");
+            b.append("; ").append(aura.floatProfile());
             AuraBaitChecks bait = session.check(AuraBaitChecks.class);
             if (bait != null) {
                 b.append(String.format("; KillAuraK %d baits shown, %d hits, %d failed (%d behind, %d snap) / %d flags"

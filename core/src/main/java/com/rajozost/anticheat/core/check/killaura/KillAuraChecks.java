@@ -471,6 +471,8 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
                 return overshoot.check();
             case AIM_G:
                 return rotation.shiftCheck();
+            case AIM_K:
+                return rotation.gcdFixCheck();
             default:
                 throw new IllegalArgumentException(type.id() + " is not judged by KillAuraChecks");
         }
@@ -544,6 +546,8 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
                 return overshoot.judged();
             case AIM_G:
                 return rotation.judgedShifts();
+            case AIM_K:
+                return rotation.judgedGcdFix();
             default:
                 throw new IllegalArgumentException(type.id() + " is not judged by KillAuraChecks");
         }
@@ -557,5 +561,10 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     /** The estimated mouse step in degrees, or 0 while unknown. */
     public double mouseStep() {
         return rotation.step();
+    }
+
+    /** The exact sensitivity and the float profile of the player's calm turns (see {@code docs/checks/aim.md}, AimK). */
+    public String floatProfile() {
+        return rotation.floatProfile();
     }
 }

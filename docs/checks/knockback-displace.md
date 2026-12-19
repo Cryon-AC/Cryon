@@ -1,8 +1,10 @@
 # KnockbackDisplace: KnockbackDisplaceA, KnockbackDisplaceB, KnockbackDisplaceC
 
-**Off by default (2026-11-17).** the owner: KnockbackDisplace stays off until it works properly live. A, B and C have
-`enabled: false`; an existing `config.yml` is switched off once (`migrations.knockback-displace-off`), after which an
-owner can turn one on again. `CorpusTest` still measures all three.
+**A and B off by default (2026-11-17), C on again from 2026-12-19.** the owner: KnockbackDisplace stays off until it
+works properly live. A and B have `enabled: false`; an existing `config.yml` was switched off once
+(`migrations.knockback-displace-off`), after which an owner can turn one on again. C cannot fail a legit hitflick (see
+"C on again" below): its old `enabled: false` is a retired default, so it follows the new one. `CorpusTest` still
+measures all three.
 
 Code: `core/.../check/knockbackdisplace/KnockbackDisplaceChecks`; judged on the network thread from `AttackListener`
 and `TickListener`.
@@ -140,6 +142,14 @@ defaults threshold 2.5, decay 0.05, margin 15. Alerts on, mitigate on, ban-vl 0 
 0 failures on every other trace in the corpus and `/mnt/project-files/traces` (132 traces, legit hitflick delta002
 and 200-340 ms Clumsy lag included). Synthetic (`KnockbackDisplaceChecksTest`, 50 % sensitivity): 88 deg added and
 held 2 ticks fails all 30 hits; the same flick made with the mouse fails B but passes C; a smoothed camera disarms C.
+
+### C on again (2026-12-19)
+
+The false flags on the server came from legit hitflicks, which only A and B judge. A hand turns by whole mouse steps:
+on all 178 traces (corpus + archive, ping up to 340 ms, loss) the float of every turn lies within 14 ulps of one
+frame of whole steps (`RotationFloatStatsTest`), under C's tolerance (16 ulps plus the fit error, at least 0.001 deg).
+The simulator (251 traces and patterns, 62 legit) has C flags only on the four Vape HitFlick traces. Alerts on,
+mitigate on, ban-vl 0. A HitFlick with GCD fix still passes C.
 
 ### Known false-positive risks
 

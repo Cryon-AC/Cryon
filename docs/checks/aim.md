@@ -1,4 +1,4 @@
-# AimA-AimJ (aim heuristics and AimAssist)
+# AimA-AimK (aim heuristics, AimAssist and GCD fix)
 
 Heuristics on combat rotations of the kind other anticheats run in their "aim" checks (Vulcan, Karhu, Grim's aim
 processor; ideas only, our own code). A rotation is judged while the player attacked within the last 20 ticks; ticks
@@ -224,3 +224,64 @@ Every cheat sits inside the legit range on each statistic. A Mahalanobis distanc
 between players, sensitivities and pings is larger than the difference an aim cheat makes, so a model of the
 rotation distribution alone cannot judge without a per-player baseline. Only measures tied to the target's motion
 (AimI's error spread, AimJ's reaction time) separate.
+
+## AimK: turns on the float of a GCD fix (2026-12-19)
+
+Code: `MouseFloat` (the exact sensitivity from the floats) and `GcdFixCheck`, run by `RotationCheck`; unit tests
+`GcdFixTest`; research tools `RotationFloatStatsTest` (`-Drotfloat=<dirs>`) and `GcdFixReplayStatsTest`
+(`-Dgcdfix=<dirs>`).
+
+**Idea.** The 1.8.9 client adds `(double) ((float) counts * f1) * 0.15` to the float yaw and pitch once per frame and
+rounds to float after every frame. A GCD fix makes an aura's turn whole mouse steps (so it passes KillAuraD and AimG),
+but adds it once per tick to the last sent angle, in its own arithmetic:
+
+| Formula (`a` = last angle, `k` = steps, `f = sensitivity * 0.6F + 0.2F`) | Seen in |
+|---|---|
+| `a ± k * (f * f * f * 1.2F)`, all float | older LiquidBounce, Tenacity, most skids |
+| `a ± k * ((float) pow(f, 3) * 1.2F)`, all float | LiquidBounce legacy (`getFixedSensitivityAngle`) |
+| `a ± (float) (k * f1 * 0.15D)` / `(float) (a ± k * f1 * 0.15D)` | Rise-style step in double |
+| `a ± (float) (k * fd^3 * 1.2)` / `(float) (a ± k * fd^3 * 1.2)`, `fd` in double | double sensitivity |
+
+For most turns the fix's float is the float one frame of the mouse makes. On "telling" turns (about 10 % of pitch
+turns of 4+ steps, 2 % of yaw turns, under 1 % of small turns; 100-130 per minute of fighting) it is a neighbouring
+float. A mouse lands there only by chance (several frames per tick spread its float over a few ulps; at 20 FPS or
+less it lands on the one-frame float, never on the fix's), an aura with that fix every time.
+
+**Sensitivity.** Found from calm pitch changes: every slider position `k/142` and every two-decimal value from
+options.txt whose single frame of whole counts misses a change by more than 40 ulps is ruled out; after 8 changes the
+one left is locked (0 % and 200 % have `f1` exactly 64 apart: the larger is kept). 3 misses in the last 8 start over.
+Every corpus player sits exactly on a slider position (alfa 30/142 and 20/142, delta002 20, Charli 62, Bravo1 30).
+
+**Rule.** Per formula, telling turns in fights (an attack within 20 ticks) fill windows of 32; a window fails when
+`margin` (0.875, 28 of 32) landed on the formula's float. A formula is judged only once the player's own calm turns
+missed its float 4 times by a few ulps (any calm turn) and at most 75 % of the last 16 telling calm turns landed on
+it: a client that itself turns once per tick in that arithmetic never misses and is never judged. A failure weighs 2,
+threshold 3.5, decay 0.01: a second failed window within 50 passes confirms. Alerts only, ban-vl 0, no mitigation.
+Cost: up to 6 float formulas per axis per tick, no allocation.
+
+**Measured (2026-12-19, corpus + archive, 178 traces):**
+
+| Run | AimK |
+|---|---|
+| Every trace as recorded (legit at 15-340 ms, loss, bad wifi; all cheat traces incl. Vape aura and AimAssist) | 2,073 windows judged in 49 traces, 0 failures. Most turns on a fix's float in one window: 18 of 32 (mean 5.5) |
+| The same traces with every fight turn made by a GCD fix from the real turn (`GcdFixReplayStatsTest`), 34 traces with 1+ minute of fighting | float formulas 28-29 of 34 confirmed (median 47 s after the trace starts), `(float) (a ± k * f1 * 0.15D)` 26, double sensitivity 30 (median 25 s) |
+
+The 4-6 traces not confirmed have under ~10 s of calm (the formula is never armed) or almost no turning in fights
+(velocity tests). Simulated (`GcdFixTest`): a mouse at 20-1000 FPS at three sensitivities 0 failures; every formula
+that differs from vanilla at that sensitivity fails and confirms; a client turning once per tick by a formula is never
+judged; a sensitivity change is found again.
+
+**F8, the client's float profile.** `/ac info` shows the sensitivity found, the share of calm turns of 4+ steps whose
+float is 2+ ulps from one frame (turned over several frames; legit 2-85 %, 0 % only at 20 FPS or less or for a client
+that turns per tick), and how often telling calm turns landed on a fix's float (legit 4-42 %). A client landing on one
+formula every time in calm turns per tick in that arithmetic (a modified client, or an aura that is also active
+outside fights). Shown for staff, not judged on its own.
+
+**Not caught:** fixes that emulate the mouse frame by frame (several angle updates per tick) and aim assists that move
+the real mouse (Vape AimAssist): bit-exact vanilla. `(float) (a ± k * f1 * 0.15D)` at exactly 100 % sensitivity
+(`f1 = 1`: vanilla's float). An aura that also turns the same way in calm closes its own gate. A first fight right
+after joining is judged only after enough calm turns.
+
+**Known risks:** a client mod that turns once per tick in a fix's arithmetic only in fights (none known). FPS drops in
+fights lower a mouse's matches (one frame lands on vanilla's float), they never raise them. Needs a real GCD-fix aura
+trace (LiquidBounce or Rise KillAura with "GCD fix"/"sensitivity fix").

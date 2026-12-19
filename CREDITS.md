@@ -91,6 +91,8 @@ Ideas, detection approaches or packet rules learned from other anticheats and re
   taken.
 - Backtrack research: Grim issue #1080, LiquidBounce issues #5168 and #8115, Slinky's Backtrack documentation,
   AntiFakeLag's Modrinth page (descriptions only).
+- AimK (GCD fix): LiquidBounce legacy `RotationUtils.getFixedSensitivityAngle` (GPL-3.0) and public descriptions of
+  other clients' "sensitivity fix", read to know the arithmetic AimK tells from a mouse's. No code taken.
 - Kauri / Anticheat-base: statistics helpers (std-dev, kurtosis, skewness, GCD of rotations) as a list of features to
   test; tested and rejected for clicks, see `docs/research/other-anticheats.md`.
 

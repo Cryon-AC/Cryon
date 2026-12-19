@@ -65,6 +65,9 @@ final class RotationCheck {
     private final SubCheck check = new SubCheck(CheckType.KILLAURA_D);
     private final SubCheck shift = new SubCheck(CheckType.AIM_G);
     private final MouseStep mouse = new MouseStep();
+    /** The exact sensitivity (C3/F8) and AimK, which judges the floats of every turn against it. */
+    private final MouseFloat mouseFloat = new MouseFloat();
+    private final GcdFixCheck gcdFix = new GcdFixCheck();
     /**
      * AimG: the step of the pitch changes near fights (an attack within {@value #CALM_TICKS} ticks), learnt apart from
      * the calm one. A mouse keeps its sensitivity in a fight; an aim assist that rounds its own turns to a mouse step
@@ -162,6 +165,14 @@ final class RotationCheck {
         boolean pitchFine = Math.abs(fromPitch[slot]) < 90.0D - CLAMP_GUARD
                 && Math.abs(toPitch[slot]) < 90.0D - CLAMP_GUARD;
         boolean pitchUsable = pitchFine && dPitch != 0.0D;
+        if (calm && pitchFine && Math.abs(dPitch) > MouseFloat.MIN_SAMPLE) {
+            mouseFloat.calmPitch(fromPitch[slot], toPitch[slot]);
+        }
+        CheckSettings fix = cfg.get(CheckType.AIM_K);
+        if (pitchFine) {
+            gcdFix.turn(player, fix, sink, mouseFloat, fromPitch[slot], toPitch[slot], true, calm);
+        }
+        gcdFix.turn(player, fix, sink, mouseFloat, fromYaw[slot], toYaw[slot], false, calm);
         if (calm && pitchUsable && Math.abs(dPitch) > 2.0D * MouseStep.PITCH_TOLERANCE) {
             mouse.add(Math.abs(dPitch));
             mouse.update();
@@ -438,6 +449,21 @@ final class RotationCheck {
 
     SubCheck shiftCheck() {
         return shift;
+    }
+
+    /** AimK. */
+    SubCheck gcdFixCheck() {
+        return gcdFix.check();
+    }
+
+    /** AimK: windows of telling fight turns judged. */
+    long judgedGcdFix() {
+        return gcdFix.judged();
+    }
+
+    /** F8: the player's exact sensitivity and how the floats of their calm turns were made. */
+    String floatProfile() {
+        return gcdFix.profile(mouseFloat);
     }
 
     /** AimG: fits of the fight's step compared with the calm step. */

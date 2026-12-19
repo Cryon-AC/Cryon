@@ -238,11 +238,11 @@ public final class CheckConfig {
 
     /**
      * KnockbackDisplaceC: a returned flick (held up to 10 ticks) whose turns are not whole mouse steps; margin is the
-     * smallest flick in degrees. Off by default with A and B since 2026-11-17 (the owner: off until KnockbackDisplace
-     * works properly live). See
+     * smallest flick in degrees. Off with A and B from 2026-11-17 until it was shown live-safe; on again since
+     * 2026-12-19: a hand only turns by whole steps (0 failures on every trace). A and B stay off. See
      * {@code docs/checks/knockback-displace.md}.
      */
-    public static final CheckSettings KNOCKBACK_DISPLACE_C_SETTINGS = new CheckSettings(false, true, 2.5D, 0.05D, 15.0D);
+    public static final CheckSettings KNOCKBACK_DISPLACE_C_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 15.0D);
 
     /**
      * VelocityE judges every knockback on the ground (decay per knockback without a failure). Margin is the most early
@@ -321,6 +321,12 @@ public final class CheckConfig {
     public static final CheckSettings KILLAURA_F_SETTINGS = new CheckSettings(true, true, 3.5D, 0.05D, 0.0D);
     /** AimA-E: a failure weighs 2, a pass takes 0.02, so a second failure within 25 passes is confirmed. */
     public static final CheckSettings AIM_SETTINGS = new CheckSettings(true, true, 3.5D, 0.02D, 0.0D);
+    /**
+     * AimK judges windows of 32 telling fight turns: a failure weighs 2, a passed window takes 0.01, so a second failed
+     * window within 50 passed ones is confirmed (each of the six fixes fills its own windows). Margin is the share of the window on a GCD fix's float that fails (28 of 32; a
+     * mouse lands on it at most 42 % of the time in the corpus).
+     */
+    public static final CheckSettings AIM_K_SETTINGS = new CheckSettings(true, true, 3.5D, 0.01D, 0.875D);
     public static final CheckSettings BLOCKHIT_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.002D, 0.0D);
 
     /** NukerA: exact, a failure weighs 2 so the second Nuker tick within a few judged ticks is confirmed. */
@@ -583,6 +589,8 @@ public final class CheckConfig {
             case AIM_I:
             case AIM_J:
                 return AIM_SETTINGS;
+            case AIM_K:
+                return AIM_K_SETTINGS;
             case NUKER_A:
                 return NUKER_A_SETTINGS;
             case PACKETORDER_A:

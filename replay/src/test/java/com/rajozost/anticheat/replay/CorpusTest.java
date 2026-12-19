@@ -105,7 +105,7 @@ class CorpusTest {
         return corpus("", () -> defaults);
     }
 
-    /** KnockbackDisplace is off by default (until it works live) but still measured on the corpus. */
+    /** KnockbackDisplaceA/B are off by default (until they work live) but still measured on the corpus. */
     static CheckConfig withDisplace(CheckConfig c) {
         for (CheckType t : new CheckType[]{CheckType.KNOCKBACK_DISPLACE_A, CheckType.KNOCKBACK_DISPLACE_B,
                 CheckType.KNOCKBACK_DISPLACE_C}) {

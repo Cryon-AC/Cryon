@@ -34,10 +34,11 @@ class KnockbackDisplaceChecksTest {
     }
 
     @Test
-    void offByDefault() {
+    void aAndBOffByDefaultCOn() {
+        // A and B judge hitflick statistics (legit hitflicks flagged live); C only turns no mouse made (2026-12-19).
         assertTrue(!CheckConfig.defaults().get(CheckType.KNOCKBACK_DISPLACE_A).enabled
                 && !CheckConfig.defaults().get(CheckType.KNOCKBACK_DISPLACE_B).enabled
-                && !CheckConfig.defaults().get(CheckType.KNOCKBACK_DISPLACE_C).enabled);
+                && CheckConfig.defaults().get(CheckType.KNOCKBACK_DISPLACE_C).enabled);
     }
 
     private static final class Client {

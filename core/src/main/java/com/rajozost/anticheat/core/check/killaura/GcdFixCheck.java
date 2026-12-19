@@ -1,0 +1,206 @@
+package com.rajozost.anticheat.core.check.killaura;
+
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CheckSettings;
+import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.SubCheck;
+import com.rajozost.anticheat.core.check.ViolationSink;
+
+import java.util.Arrays;
+
+/**
+ * AimK: turns in fights that land on the float a GCD fix computes, where the mouse's own float is another one.
+ *
+ * <p>A mouse turns the camera frame by frame, rounding the float angle after every frame ({@link MouseFloat}). A GCD
+ * fix ("sensitivity fix") makes an aura's turn a whole number of mouse steps and applies it once per tick from the last
+ * sent angle, so it passes KillAuraD and AimG. Its float is the angle plus the steps, rounded once or twice in its own
+ * way ({@link MouseFloat#formula}). For most turns that is the same float one frame of the mouse makes; for some (a
+ * tenth of the larger pitch turns) it is not. Only those turns tell: on them a mouse lands on the fix's float at
+ * most 42 % of the time in the corpus (several frames per tick spread its float over a few ulps), an aura with that fix
+ * every time.
+ *
+ * <p>For every formula, the telling turns away from calm (an attack within 20 ticks) fill windows of
+ * {@value #WINDOW}; a window with at least {@code margin} of them on the formula's float fails. A formula is judged
+ * once the player's own calm turns have missed its float {@value #CALM_MIN} times (any calm turn, by a few ulps) and at
+ * most {@value #CALM_MAX_SHARE} of the last telling calm turns (up to {@value #CALM_WINDOW}) landed on it. A client
+ * that turns that way itself lands on it every time and is never judged. A failed window starts every formula's window
+ * over, so one turn is never counted twice.
+ */
+final class GcdFixCheck {
+
+    static final int WINDOW = 32;
+    static final int CALM_WINDOW = 16;
+    static final int CALM_MIN = 4;
+    static final double CALM_MAX_SHARE = 0.75D;
+    /** Turns of at least this many counts make up the frames profile. */
+    static final int BIG_TURN = 4;
+
+    private static final int FORMULAS = MouseFloat.FORMULAS;
+    private static final int CALM_MASK = (1 << CALM_WINDOW) - 1;
+
+    private final SubCheck check = new SubCheck(CheckType.AIM_K);
+    private final int[] fight = new int[FORMULAS];
+    private final int[] fightMatches = new int[FORMULAS];
+    private final int[] calmBits = new int[FORMULAS];
+    private final int[] calmCount = new int[FORMULAS];
+    private final long[] calmTelling = new long[FORMULAS];
+    private final long[] calmMatched = new long[FORMULAS];
+    private final int[] calmMisses = new int[FORMULAS];
+    /** Bit per formula the player's own calm turns have shown not to be theirs (kept until the sensitivity changes). */
+    private int armed;
+    private int candidate = -1;
+    private long judged;
+    private long calmTurns;
+    private long calmSpread;
+
+    /**
+     * One axis of one tick's turn. {@code calm}: no attack within 20 ticks either side. The caller leaves out ticks
+     * that are not judged (server rotations, spectating) and pitch near the clamp.
+     */
+    void turn(PlayerContext player, CheckSettings s, ViolationSink sink, MouseFloat mouse, float from, float to,
+              boolean pitch, boolean calm) {
+        int c = mouse.candidate();
+        if (c != candidate) {
+            // Another sensitivity, or none: what was counted belongs to the old one.
+            candidate = c;
+            clear();
+        }
+        if (c < 0 || from == to) {
+            return;
+        }
+        int k = MouseFloat.counts(c, from, to, pitch);
+        if (k == 0) {
+            return;
+        }
+        float frame = MouseFloat.frame(c, from, k, pitch);
+        if (calm && Math.abs(k) >= BIG_TURN) {
+            calmTurns++;
+            if (Math.abs((double) to - (double) frame) >= 2.0D * MouseFloat.ulp(from, to)) {
+                calmSpread++;
+            }
+        }
+        for (int f = 0; f < FORMULAS; f++) {
+            if (!MouseFloat.distinct(c, f)) {
+                continue;
+            }
+            float fixed = MouseFloat.formula(c, f, from, k, pitch);
+            boolean match = fixed == to;
+            if (calm) {
+                calm(f, from, to, fixed, frame, match);
+                continue;
+            }
+            if (fixed == frame) {
+                // The float one frame of the mouse makes too: tells nothing.
+                continue;
+            }
+            fight[f]++;
+            if (match) {
+                fightMatches[f]++;
+            }
+            if (fight[f] == WINDOW && judge(player, s, sink, f)) {
+                return;
+            }
+        }
+    }
+
+    /**
+     * A calm turn arms formula {@code f} once the player's own turns have missed its float {@value #CALM_MIN} times
+     * (any turn: a client that turns by it lands on it every time) or {@value #CALM_MIN} telling turns came in, and at
+     * most {@value #CALM_MAX_SHARE} of the last telling ones landed on it.
+     */
+    private void calm(int f, float from, float to, float fixed, float frame, boolean match) {
+        if (!match && calmMisses[f] < CALM_MIN
+                && Math.abs((double) to - (double) fixed) <= MouseFloat.FIT_ULPS * MouseFloat.ulp(from, to)) {
+            calmMisses[f]++;
+        }
+        if (fixed != frame) {
+            calmBits[f] = ((calmBits[f] << 1) | (match ? 1 : 0)) & CALM_MASK;
+            if (calmCount[f] < CALM_WINDOW) {
+                calmCount[f]++;
+            }
+            calmTelling[f]++;
+            if (match) {
+                calmMatched[f]++;
+            }
+        }
+        boolean share = calmCount[f] < CALM_MIN || Integer.bitCount(calmBits[f]) <= CALM_MAX_SHARE * calmCount[f];
+        if (share && (calmMisses[f] >= CALM_MIN || calmCount[f] >= CALM_MIN)) {
+            armed |= 1 << f;
+        }
+    }
+
+    /** True if the window failed (and every window started over). */
+    private boolean judge(PlayerContext player, CheckSettings s, ViolationSink sink, int f) {
+        int matches = fightMatches[f];
+        fight[f] = 0;
+        fightMatches[f] = 0;
+        if (!s.enabled || (armed & (1 << f)) == 0) {
+            return false;
+        }
+        judged++;
+        if (matches < Math.ceil(s.margin * WINDOW - 1e-9D)) {
+            check.pass(s);
+            return false;
+        }
+        Arrays.fill(fight, 0);
+        Arrays.fill(fightMatches, 0);
+        int calmShare = calmTelling[f] == 0L ? 0 : (int) Math.round(100.0D * calmMatched[f] / calmTelling[f]);
+        check.fail(player, s, sink, (double) matches / WINDOW, String.format(
+                "%d of %d telling turns in fights on the float of a GCD fix (%s), calm turns %d %%; sensitivity %s",
+                matches, WINDOW, MouseFloat.FORMULA_NAMES[f], calmShare, MouseFloat.describe(candidate)));
+        return true;
+    }
+
+    private void clear() {
+        armed = 0;
+        Arrays.fill(fight, 0);
+        Arrays.fill(fightMatches, 0);
+        Arrays.fill(calmBits, 0);
+        Arrays.fill(calmCount, 0);
+        Arrays.fill(calmMisses, 0);
+    }
+
+    SubCheck check() {
+        return check;
+    }
+
+    /** Windows judged. */
+    long judged() {
+        return judged;
+    }
+
+    /**
+     * F8 profile: the sensitivity, the share of calm turns of {@value #BIG_TURN}+ counts whose float is 2+ ulps off one
+     * frame (the mouse turned over several frames), and per formula how often calm telling turns landed on its float.
+     */
+    String profile(MouseFloat mouse) {
+        int c = mouse.candidate();
+        if (c < 0) {
+            return mouse.remaining() > 0 && mouse.remaining() < MouseFloat.candidates()
+                    ? String.format("sensitivity not found yet (%d candidates left)", mouse.remaining())
+                    : "sensitivity not found yet";
+        }
+        StringBuilder b = new StringBuilder("sensitivity ").append(MouseFloat.describe(c));
+        if (calmTurns > 0) {
+            b.append(String.format(", %d %% of %d calm turns over several frames", Math.round(100.0D * calmSpread
+                    / calmTurns), calmTurns));
+        }
+        long telling = 0L;
+        long matched = 0L;
+        int worst = -1;
+        for (int f = 0; f < FORMULAS; f++) {
+            telling += calmTelling[f];
+            matched += calmMatched[f];
+            if (calmTelling[f] > 0 && (worst < 0
+                    || calmMatched[f] * calmTelling[worst] > calmMatched[worst] * calmTelling[f])) {
+                worst = f;
+            }
+        }
+        if (worst >= 0) {
+            b.append(String.format(", calm turns on a GCD fix's float %d %% (most: %s %d %% of %d)",
+                    Math.round(100.0D * matched / telling), MouseFloat.FORMULA_NAMES[worst],
+                    Math.round(100.0D * calmMatched[worst] / calmTelling[worst]), calmTelling[worst]));
+        }
+        return b.toString();
+    }
+}

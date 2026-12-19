@@ -426,6 +426,11 @@ public enum CheckType {
     AIM_I("Aim", "I", "hit the same spot of a moving target every time (aim error spread under 1 degree)"),
     /** Reaction time: over 400 combat ticks the yaw follows the target's own motion at 0-1 ticks, not 3-5 (aim assist). */
     AIM_J("Aim", "J", "aim reacted to the target's moves without a human reaction time (aim assist)"),
+    /**
+     * GCD fix: in fights, 28 of 32 turns whose float tells land on the float of a turn applied once per tick by whole
+     * mouse steps, not on the one a mouse makes frame by frame.
+     */
+    AIM_K("Aim", "K", "aim turned by whole mouse steps once per tick, not frame by frame like a mouse (GCD fix)"),
     PACKETORDER_A("PacketOrder", "A", "clicked an entity and a block, or two different things, in one tick"),
     PACKETORDER_B("PacketOrder", "B", "dug a block without swinging its arm in that tick"),
     /** A C09 neither at the tick start nor directly before its action: slot switched and back (NoSlow/AutoBlock). */
