@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Start a build by hand (Actions tab, "Run workflow"), e.g. when a push or PR got no run.
+  workflow_dispatch:
 
 # The PR comment with the trace-regression report (SimulatorTest) needs to write PR comments.
 permissions:

@@ -190,6 +190,7 @@ sim-legit-net-wifi-bursts	legit	-
 sim-legit-net-freeze	legit	-
 sim-legit-tabbed-out-20fps	legit	-
 sim-legit-tabbed-out-10fps-wifi	legit	-
+sim-legit-tabbed-out-4fps-lan	legit	-
 sim-legit-net-300ms-loss	legit	BacktrackE=5
 sim-legit-net-80ms	legit	-
 sim-legit-net-150ms-bursts	legit	-

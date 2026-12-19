@@ -18,6 +18,8 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
 
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -139,12 +141,16 @@ class LagNetworkSimulationTest {
         list.add(new Scenario("low fps 15 the whole time", c -> c.fps = 15));
         // Tabbed out with an unfocused FPS cap (Lunar, OptiFine): frames on a fixed schedule, locked to the server's
         // ticks, so every transaction waits the same part of a frame (PingSpoofG, the owner 2026-12-19).
-        for (int fps : new int[]{20, 10, 5, 30, 40}) {
+        for (int fps : new int[]{20, 10, 5, 4, 2, 30, 40}) {
             list.add(new Scenario("tabbed out, steady " + fps + " fps the whole time", c -> {
                 c.fps = fps;
                 c.steadyFrames = true;
                 c.fights = new long[0][];
             }));
+        }
+        // On a LAN below ~16 fps most answers wait more than 60 ms for their frame (FakeLagB, live test 2026-12-19).
+        for (int fps : new int[]{10, 4, 2}) {
+            list.add(new Scenario("tabbed out on a LAN, steady " + fps + " fps", c -> lanTabbedOut(c, fps)));
         }
         list.add(new Scenario("steady 20 fps, fighting", c -> {
             c.fps = 20;
@@ -200,6 +206,23 @@ class LagNetworkSimulationTest {
         return list;
     }
 
+    static void lanTabbedOut(Config c, int fps) {
+        c.fps = fps;
+        c.steadyFrames = true;
+        c.fights = new long[0][];
+        c.down.baseMs = 0.2;
+        c.up.baseMs = 0.2;
+        c.down.jitterMs = 0.3;
+        c.up.jitterMs = 0.3;
+    }
+
+    /** FakeLag that holds everything but the keep-alive answers, flushed every {@code ms} (Vape lets them through). */
+    static void fakeLagPassingKeepAlives(Config c, long ms) {
+        c.cheat = Cheat.BLINK;
+        c.cheatMs = ms;
+        c.blinkEveryMs = ms;
+    }
+
     static List<Scenario> cheats() {
         List<Scenario> list = new ArrayList<>();
         for (long d : new long[]{100, 150, 250, 400}) {
@@ -232,6 +255,7 @@ class LagNetworkSimulationTest {
             });
             list.add(d < 200 ? f.notCaught() : f);
         }
+        list.add(new Scenario("FakeLag 300 ms, keep-alives pass", c -> fakeLagPassingKeepAlives(c, 300)));
         for (long d : new long[]{300, 600, 1500, 3000}) {
             Scenario b = new Scenario("Blink " + d + " ms", c -> {
                 c.cheat = Cheat.BLINK;
@@ -268,6 +292,31 @@ class LagNetworkSimulationTest {
                 ctx.addMotionListener(lag);
                 new NetworkSimulation(c, ctx).run();
             }
+        }
+    }
+
+    /**
+     * FakeLagB on a frame-locked client below ~16 fps: its answers pulse like a FakeLag, but its keep-alives are
+     * answered at once and it skips no frame. A FakeLag that lets the keep-alives through still fails on the frames it
+     * skips.
+     */
+    @Test
+    void fakeLagBTellsLowFpsFromHeldPackets() {
+        for (int fps : new int[]{2, 4}) {
+            for (int seed = 1; seed <= SEEDS; seed++) {
+                Config c = new Config();
+                c.seed = seed;
+                lanTabbedOut(c, fps);
+                assertNull(run(c).get(CheckType.FAKELAG_B), fps + " fps, seed " + seed);
+            }
+        }
+        for (int seed = 1; seed <= SEEDS; seed++) {
+            Config c = new Config();
+            c.seed = seed;
+            fakeLagPassingKeepAlives(c, 300);
+            Map<CheckType, Integer> confirmed = new EnumMap<>(CheckType.class);
+            run(c, confirmed);
+            assertNotNull(confirmed.get(CheckType.FAKELAG_B), "FakeLag 300 ms passing keep-alives, seed " + seed);
         }
     }
 
