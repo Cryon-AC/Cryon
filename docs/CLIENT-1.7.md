@@ -38,6 +38,28 @@ decays by 0.4 per tick (0.032, 0.0128, ...), so the eye is between 1.54 and 1.62
 `SelfState.eyeHeightUncertain()` tries both heights for 12 ticks after a sneak change (1.8: the tick of the change).
 1.7 always aims along the current look (no MC-67665); the 1.8 look interpretations include it.
 
+## Aim before the tick's packets (Reach, Hitbox, ReachC, BadPacketsU, Interact)
+
+1.8.9 handles server packets at the start of a frame, before its ticks (`docs/reference/client-1.8.9.md` P1), so a
+tick's `getMouseOver` sees them. 1.7.10's `runTick` runs `getMouseOver` first ("pick") and handles the queued packets
+after it (`PlayerControllerMP.updateController` in "gameMode"), still before the clicks ("mouse") and the flying
+packet ("level"). The packet order is the same (answers before the tick's clicks), but a 1.7 click aims at the world
+of the previous tick-ending flying packet. `PlayerContext.pickAcked()` is that point (the acknowledged sequence at the
+previous tick end) for 1.7 clients:
+
+| Packet handled in the click's tick | 1.7.10 pick saw | Rule |
+|---|---|---|
+| Own `S08` (answered with `C06` before the click) | the eye and rotation before the teleport, never reported | The attack is not judged (`NO_ATTACKER_STATE`, no arrival cancel, no ReachC) |
+| `S13` destroy of the target | the target still in the world | BadPacketsU only counts a destroy acknowledged by the previous tick end |
+| Game mode change (creative to survival) | the old mode (reach 6) | Creative reach and spectator count if possible at the previous tick end (`GameModeTracker.possiblyAtPick`) |
+| Mount/dismount (`S1B`) | the old riding state | Riding counts if possible at the previous tick end |
+
+Other entities' moves only set interpolation targets, applied in the entity update after the clicks in both
+versions, so the target model needs no change. Spawns and destroys of other entities in the tick are lenient on 1.7
+(the model holds the entity longer or sooner than the client). Checked in the decompiled client: `bao.runTick` order
+"pick", "gameMode", "mouse", "level"; `bje.updateController` calls `NetworkManager.processReceivedPackets`; the `S08`
+handler (`bjb`) sets the position and sends the `C06` at once. Tests: `LegacyPickTest`.
+
 ## Packets
 
 | 1.7.10 | Check |

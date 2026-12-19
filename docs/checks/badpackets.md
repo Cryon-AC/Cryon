@@ -451,7 +451,8 @@ player the client no longer has.
 **The proof.** `handleDestroyEntities` removes the entity from the world. Packets are processed before the tick's
 `getMouseOver`, and entity ids are never reused in 1.8. When a transaction written after `S13` is answered and no new
 spawn (`S0C`) has come, no click can hit the player. Only players the plugin has seen spawn are counted. Up to 64
-removed players are remembered at a time. Exact.
+removed players are remembered at a time. Exact. A 1.7.10 client runs `getMouseOver` before it handles the tick's
+packets, so for 1.7 the answer must have come before the previous tick-ending flying packet (`docs/CLIENT-1.7.md`).
 
 **Buffer.** Like P. Alerts only, ban-vl 0.
 

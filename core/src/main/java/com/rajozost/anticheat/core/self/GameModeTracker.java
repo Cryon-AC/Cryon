@@ -20,6 +20,8 @@ public final class GameModeTracker {
     private final int[] pendingModes = new int[CAPACITY];
     private int pendingCount;
     private boolean known;
+    /** Modes possible at the previous tick-ending flying packet, one bit per mode ({@link #possiblyAtPick}). */
+    private int tickMask;
 
     /** A game-mode packet was written after transaction sequence {@code seqBefore}. */
     public void onServerGameMode(int mode, long seqBefore) {
@@ -49,6 +51,33 @@ public final class GameModeTracker {
             }
         }
         return false;
+    }
+
+    /**
+     * As {@link #possibly}, at the moment the client picked what it aims at in its current tick. A 1.8.9 client
+     * handles packets at the start of a frame, before the tick's {@code getMouseOver}, so that is now. A 1.7.10 client
+     * ({@code legacy}) runs {@code getMouseOver} first and handles the tick's packets after it, so a mode it applied
+     * since the previous tick-ending flying packet was not in force yet: the modes possible then count too.
+     */
+    public boolean possiblyAtPick(int mode, boolean legacy) {
+        return possibly(mode) || legacy && (tickMask & bit(mode)) != 0;
+    }
+
+    /** A tick-ending flying packet: remembers the modes possible now for {@link #possiblyAtPick}. */
+    public void endTick() {
+        tickMask = mask();
+    }
+
+    private int mask() {
+        int m = bit(applied);
+        for (int i = 0; i < pendingCount; i++) {
+            m |= bit(pendingModes[i]);
+        }
+        return m;
+    }
+
+    private static int bit(int mode) {
+        return mode >= SURVIVAL && mode <= SPECTATOR ? 1 << mode : 0;
     }
 
     /**

@@ -171,10 +171,11 @@ final class AttackQueue {
 
     /** Resolves every pending attack with the rotation of the flying packet that ended their tick. */
     void resolve(float curYaw, float curPitch) {
+        boolean legacy = owner.legacyClient();
         for (int i = 0; i < pendingCount; i++) {
             AttackResult r = attackResult;
             // 1.8.9 getMouseOver: 6.0 in creative (PlayerControllerMP.extendedReach), otherwise 3.0.
-            double reachLimit = gameMode.possibly(GameModeTracker.CREATIVE)
+            double reachLimit = gameMode.possiblyAtPick(GameModeTracker.CREATIVE, legacy)
                     ? AttackResult.CREATIVE_REACH : AttackResult.SURVIVAL_REACH;
             r.targetId = pendingTargets[i];
             r.serial = pendingSerials[i];
@@ -190,7 +191,8 @@ final class AttackQueue {
                 r.status = AttackResult.Status.UNKNOWN_TARGET;
             } else if (!target.spawnedOnClient(latency.ackedSequence())) {
                 r.status = AttackResult.Status.NOT_ON_CLIENT;
-            } else if (!self.hasPosition() || !self.hasLook() || owner.pendingTeleports() > 0) {
+            } else if (!self.hasPosition() || !self.hasLook() || owner.pendingTeleports() > 0
+                    || owner.teleportedAfterPick(pendingAnswers[i])) {
                 r.status = AttackResult.Status.NO_ATTACKER_STATE;
             } else if (target.degraded()) {
                 r.status = AttackResult.Status.DEGRADED;
@@ -208,7 +210,7 @@ final class AttackQueue {
                 r.clientTick = self.tick();
             }
             r.reachLimit = reachLimit;
-            r.spectatorPossible = gameMode.possibly(GameModeTracker.SPECTATOR);
+            r.spectatorPossible = gameMode.possiblyAtPick(GameModeTracker.SPECTATOR, legacy);
             r.swung = pendingSwung[i];
             r.afterEntityAction = pendingAfterAction[i];
             r.ackedSequenceAtArrival = pendingAcked[i];
@@ -316,11 +318,13 @@ final class AttackQueue {
     double pointExcessNow(int entityId) {
         TrackedPlayer target = entities.get(entityId);
         long acked = latency.ackedSequence();
+        boolean legacy = owner.legacyClient();
         if (target == null || !target.spawnedOnClient(acked) || !self.hasPosition() || owner.pendingTeleports() > 0
-                || target.degraded() || owner.anyRiding(entityId) || gameMode.possibly(GameModeTracker.SPECTATOR)) {
+                || owner.teleportedAfterPick(owner.teleportAnswers()) || target.degraded()
+                || owner.anyRiding(entityId) || gameMode.possiblyAtPick(GameModeTracker.SPECTATOR, legacy)) {
             return Double.NaN;
         }
-        double limit = gameMode.possibly(GameModeTracker.CREATIVE)
+        double limit = gameMode.possiblyAtPick(GameModeTracker.CREATIVE, legacy)
                 ? AttackResult.CREATIVE_REACH : AttackResult.SURVIVAL_REACH;
         return geometry.minPointDistance(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(), target)
                 - limit;
@@ -337,11 +341,13 @@ final class AttackQueue {
             target = mobs.get(entityId);
         }
         long acked = latency.ackedSequence();
+        boolean legacy = owner.legacyClient();
         if (target == null || !target.spawnedOnClient(acked) || !self.hasPosition() || owner.pendingTeleports() > 0
-                || target.degraded() || owner.anyRiding(entityId) || gameMode.possibly(GameModeTracker.SPECTATOR)) {
+                || owner.teleportedAfterPick(owner.teleportAnswers()) || target.degraded()
+                || owner.anyRiding(entityId) || gameMode.possiblyAtPick(GameModeTracker.SPECTATOR, legacy)) {
             return Double.NaN;
         }
-        double limit = gameMode.possibly(GameModeTracker.CREATIVE)
+        double limit = gameMode.possiblyAtPick(GameModeTracker.CREATIVE, legacy)
                 ? AttackResult.CREATIVE_REACH : AttackResult.SURVIVAL_REACH;
         double distance = at
                 ? geometry.minHitPointDistance(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(), target,

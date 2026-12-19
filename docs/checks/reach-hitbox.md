@@ -309,7 +309,10 @@ Method, numbers and the MisplaceA residual that uses the same hit point: `mispla
   at all, by design.
 - Global backtrack / fake lag that delays transactions too makes the client's view genuinely older; the hit then
   looks legitimate here. That is BacktrackA/B's job (Phase 4).
-- Clients joining through ViaVersion/ViaRewind (not protocol 47: 1.7, 1.9+) get ReachA/B and HitboxA/B only, with
+- 1.7 clients (ViaRewind) get every check like 1.8.9 since 2026-12-13, with the 1.7.10 rules in `docs/CLIENT-1.7.md`
+  (eye height, aim before the tick's packets). 1.7.10's look is the live yaw with the vanilla sine table, one of the
+  1.8.9 interpretations, so HitboxC's fixed-interpretation rule holds for it too.
+- Clients joining through ViaVersion (1.9+) get ReachA/B and HitboxA/B only, with
   the 1.8 model, behind `SteadyTickGate`: an attack is judged only if the client sent a flying packet for each of the
   last 20 ticks (1.9+ clients skip idle ticks, and the entity model advances one tick per flying packet). The 1.8 box
   (0.1 border) and reach are at least as wide as a 1.9+ client's, so the model is lenient for them. 1.14+ clients

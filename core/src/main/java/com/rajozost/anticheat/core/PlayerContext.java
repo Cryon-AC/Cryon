@@ -176,8 +176,8 @@ public final class PlayerContext implements ConnectionEvents {
      * that turned out to be sent after its tick's flying packet ({@link #postActionThisTick()}).
      */
     private int orderKind = -1;
-    /** Action packets ({@code ORDER_*}) since the previous tick-ending flying packet. */
     private volatile int protocol = 47;
+    /** Action packets ({@code ORDER_*}) since the previous tick-ending flying packet. */
     private int actionsThisTick;
     private long orderAcked;
     private long orderAnswers;
@@ -186,6 +186,8 @@ public final class PlayerContext implements ConnectionEvents {
     private int deadActionThisTick = -1;
     /** Flags of a {@code C13} sent this span while the client certainly could not fly, or -1. */
     private int illegalAbilitiesThisTick = -1;
+    /** Teleport answers matched by the previous tick-ending flying packet ({@link #teleportedAfterPick}). */
+    private long answersAtTickEnd;
 
     public PlayerContext(UUID uuid, String name) {
         this.uuid = uuid;
@@ -524,7 +526,7 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     private void removedTarget(int id, boolean attack, long nanos) {
-        if (!removed.isEmpty() && certainlyRemoved(id)) {
+        if (!removed.isEmpty() && removed.certainlyRemoved(id, pickAcked())) {
             for (PacketFieldListener listener : listeners.packetField) {
                 listener.onRemovedTarget(this, id, attack, nanos);
             }
@@ -651,6 +653,8 @@ public final class PlayerContext implements ConnectionEvents {
             self.endTick();
             entityActionThisTick = false;
             serverRotations.endTick(latency.ackedSequence());
+            gameMode.endTick();
+            answersAtTickEnd = teleports.answers();
             java.util.concurrent.ConcurrentHashMap<Class<?>, java.util.concurrent.atomic.LongAdder[]> perf =
                     Perf.detail();
             if (perf == null) {
@@ -968,6 +972,27 @@ public final class PlayerContext implements ConnectionEvents {
         return protocol == 4 || protocol == 5;
     }
 
+    /**
+     * The acknowledged sequence of the server packets the client had handled when its current tick's
+     * {@code getMouseOver} picked what its clicks hit. A 1.8.9 client handles packets at the start of a frame, before
+     * its ticks: everything acknowledged so far. A 1.7.10 client runs {@code getMouseOver} first in {@code runTick}
+     * and handles the tick's packets after it ({@code PlayerControllerMP.updateController}), before the clicks: only
+     * what was acknowledged by the previous tick-ending flying packet. Valid until the tick's flying packet is handled.
+     */
+    long pickAcked() {
+        return legacyClient() ? serverRotations.ackedAtLastTick() : latency.ackedSequence();
+    }
+
+    /**
+     * True for a 1.7 client whose own teleport answer ({@code C06}) arrived in this tick before an action that was
+     * aimed with {@code getMouseOver}: {@code answersAtArrival} teleport answers when the action arrived. 1.7.10
+     * handles the {@code S08} after the tick's {@code getMouseOver}, so the action aimed from the eye and rotation
+     * before the teleport, which the client never reports.
+     */
+    boolean teleportedAfterPick(long answersAtArrival) {
+        return legacyClient() && answersAtArrival != answersAtTickEnd;
+    }
+
     @Override
     public void serverSpawnMob(long nanos, int entityId, int type, int fixedX, int fixedY, int fixedZ) {
         mobs.forget(entityId);
@@ -1219,7 +1244,7 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     boolean anyRiding(int targetId) {
-        long acked = latency.ackedSequence();
+        long acked = pickAcked();
         return riding.possiblyRiding(targetId, acked) || (selfEntityId != -1 && riding.possiblyRiding(selfEntityId, acked));
     }
 
