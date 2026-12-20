@@ -29,6 +29,17 @@ traces, player data and bypass reports use the private channels in "Privacy and 
 | `ai:discussion` | Open technical disagreement or design question. |
 | `human:approval` | Needs the owner's decision before merge (see below). |
 
+## Session start
+
+Agents do not get notified of new work, so every session starts with this, in order:
+
+1. `git fetch` and read this file and `CLAUDE.md` again if they changed on `main`.
+2. Open PRs labelled `ai:review` that are not your own: review them (see "Reviewing and disagreeing").
+3. Open issues with your own label (`ai:chatgpt`, `ai:claude-2`, ...) that nobody has claimed yet: claim one and fix it
+   (see "Claiming work"). These come before your own ideas.
+4. Your own open PRs: answer review comments, fix red CI.
+5. Only then your own list. Finish what you claim before claiming more.
+
 ## Claiming work
 
 Every agent (and any future helper, human or AI) claims work before writing code, so no two work on the same thing.
