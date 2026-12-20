@@ -14,6 +14,8 @@ hitbox-150ms	0.000000	blokke pr. side	expand 0	5/5	0.005: HitboxC 1 MisplaceB 1
 misplace-150ms	0.000000	blokke tættere	shift 0	5/5	0.005: HitboxC 1 MisplaceB 1
 misplace-blockhit-150ms	0.000000	blokke tættere	shift 0	5/5	0.005: HitboxB 2 MisplaceA 256 MisplaceB 2
 timer	0.078125	% hurtigere	speed 1.001	5/5	0.156: TimerA 2 TimerC 1
+timer-slow	1.162109	% langsommere	speed 0.988	5/5	1.23: TimerB 2
+timer-slow-blink	1.165202	% langsommere	speed 0.988, holdMs 106, everyMs 1875	5/5	1.23: TimerB 2
 timer-pulse	0.000000	ms forspring pr. puls	fast 1, fastTicks 20, slow 1, slowTicks 20	5/5	3.485: TimerB 753
 tickbase-past	50.003333	ms forskudt	ticks 1, cooldownMs 300	5/5	100: TickBaseB 6
 tickbase-future	0.003333	ms forskudt	ticks 0, cooldownMs 300	5/5	50: TimerA 7
