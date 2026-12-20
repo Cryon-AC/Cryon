@@ -69,8 +69,8 @@ Ticks right after a miss can get another name, because the engine keeps followin
 
 ## Prediction
 
-Per client tick the predictor tries every combination of: keys (9), jump, item in use (when one may be), up to two
-sprinting-hit slowdowns (x0.6, when the tick had attacks), a pending velocity (when it may have arrived), the sprint
+Per client tick the predictor tries every combination of: keys (9), jump, item in use (when one may be), hit
+slowdowns (x0.6, when the tick had attacks: one per attack with a Knockback item, else at most one), a pending velocity (when it may have arrived), the sprint
 modifier the server's `S20` left (until the client sets sprint itself), the sine table, the on-ground of the start
 (only while not settled), Depth Strider 0-3 (only in water when the boots are unknown). It stops at the first one that
 lands on the sent position (1E-9), ordered so that the last keys come first: about 8-15 simulations per tick in
@@ -125,6 +125,7 @@ server (attributes, effects, respawn). Every case has a simulated legit client w
 | Jump Boost amplifier `max(0, a + 1)` | signed (128-255 negative) | "no jump" plugins (Jump Boost 128/250) with sprint jumps |
 | Depth Strider from the boots, the server's armor at once | the highest on any armor piece; every level tried for 40 ticks after a change | enchanted helmets; armor swaps in water |
 | At most 2 hit slowdowns per tick | 8 | a Knockback sword clicked 3+ times in one tick |
+| 0-8 slowdowns tried for every tick with 8 attacks | 0-1 unless a Knockback item was on the hotbar at an attack in the last 200 ticks (`attackTargetEntityWithCurrentItem`: only knockback `i > 0` slows, the first stops the sprint) | an attack flood multiplying the search by 9 (performance, no detection change) |
 | Ladder meta 6-15 read as north | `EnumFacing.getFront(meta % 6)` | invalid metas from world editors |
 | SpeedA/SpeedC/VelocityB: Speed from `S1D`, walk speed unknown | the same `ClientSpeed` bound | plugin walk speeds no longer flag |
 

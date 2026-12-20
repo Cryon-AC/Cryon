@@ -61,6 +61,8 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
     private static final long OUTSIDE_NANOS = 10_000_000_000L;
     /** Depth Strider of the armor, read once per drain ({@code -1} unread). */
     private int strider = -1;
+    /** Per drain: 1 if a hotbar item has Knockback, 0 if none, -1 not read yet. */
+    private int knockback = -1;
     private boolean aloneKnown;
     /** Boats and minecarts this far from the player (the moves drained plus their size) may block its move. */
     private static final double ALONE_REACH = 8.0D;
@@ -87,6 +89,8 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
     private int parkedUsed;
     /** Boxes of the boats and minecarts near the player, grown by their margin. Read once per drain. */
     private final BoxSet obstacles = new BoxSet();
+    /** Filled by {@code getLocation(Location)} instead of a new Location per drain. */
+    private final Location here = new Location(null, 0, 0, 0);
 
     private final PistonCells pistons;
 
@@ -103,7 +107,7 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
         this.world = player.getWorld();
         this.sync = sync;
         this.now = now;
-        Location l = player.getLocation();
+        Location l = player.getLocation(here);
         walled = border.walled(world, l.getX(), l.getZ(), now);
         if (!walled) {
             outsideBorder.put(self, now);
@@ -123,6 +127,7 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
         haste = Integer.MIN_VALUE;
         aloneKnown = false;
         strider = -1;
+        knockback = -1;
     }
 
     @Override
@@ -183,7 +188,7 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
                 } else {
                     continue;
                 }
-                Location l = e.getLocation();
+                Location l = e.getLocation(here);
                 org.bukkit.util.Vector v = e.getVelocity();
                 double speed = Math.sqrt(v.getX() * v.getX() + v.getY() * v.getY() + v.getZ() * v.getZ());
                 double m = (parked(e.getEntityId(), l) ? PARKED_MARGIN : OBSTACLE_MARGIN)
@@ -234,6 +239,22 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
             return false;
         }
         return now - parkedSince[slot] >= PARKED_NANOS;
+    }
+
+    @Override
+    public boolean knockbackItem() {
+        if (knockback < 0) {
+            knockback = 0;
+            org.bukkit.inventory.PlayerInventory inventory = player.getInventory();
+            for (int slot = 0; slot < 9; slot++) {
+                ItemStack item = inventory.getItem(slot);
+                if (item != null && item.getEnchantmentLevel(Enchantment.KNOCKBACK) > 0) {
+                    knockback = 1;
+                    break;
+                }
+            }
+        }
+        return knockback == 1;
     }
 
     @Override
