@@ -168,9 +168,16 @@ def last_post():
     """Start of the latest run that really posted (marked by its devlog-posted artifact), so nothing is posted twice."""
     try:
         arts = gh("/repos/%s/actions/artifacts?name=devlog-posted&per_page=1" % REPO)["artifacts"]
-        if not arts:
-            return None
-        run = gh("/repos/%s/actions/runs/%d" % (REPO, arts[0]["workflow_run"]["id"]))
+        if arts:
+            run = gh("/repos/%s/actions/runs/%d" % (REPO, arts[0]["workflow_run"]["id"]))
+        else:
+            # Before the first marker: the latest successful run that was not a dry run.
+            runs = gh("/repos/%s/actions/workflows/devlog.yml/runs?status=success&per_page=20" % REPO)["workflow_runs"]
+            runs = [r for r in runs if str(r["id"]) != os.environ.get("GITHUB_RUN_ID", "")
+                    and r["event"] != "push" and "dry run" not in (r.get("display_title") or "")]
+            if not runs:
+                return None
+            run = runs[0]
         return dt.datetime.strptime(run["run_started_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc)
     except (urllib.error.HTTPError, KeyError, TypeError):
         return None
