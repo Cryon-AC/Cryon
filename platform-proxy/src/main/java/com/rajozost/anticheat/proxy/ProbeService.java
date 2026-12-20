@@ -60,6 +60,11 @@ public final class ProbeService {
         default long backendRttMicros() {
             return -1L;
         }
+
+        /** The client's own protocol number at the proxy (ViaVersion on the proxy hides it from the backend). */
+        default int protocol() {
+            return ProbeProtocol.INVALID;
+        }
     }
 
     static final int TICK_MS = 25;
@@ -147,6 +152,26 @@ public final class ProbeService {
         int port = asker.localPort();
         pending.putIfAbsent(asker.player(), new Pending(asker, nonce, System.nanoTime(), keys,
                 port > 0 ? String.format(":%04X", port) : null));
+    }
+
+    /**
+     * Network thread: the backend asks which version the client really joined the proxy with; answered at once. Not
+     * answered when the proxy does not know it.
+     */
+    public void askVersion(Asker asker, long nonce) {
+        int protocol = asker.protocol();
+        if (protocol < 0) {
+            return;
+        }
+        byte[] reply;
+        synchronized (mac) {
+            reply = ProbeProtocol.versionReply(mac, asker.player(), nonce, protocol);
+        }
+        try {
+            asker.answer(reply);
+        } catch (RuntimeException e) {
+            // The player left or switched servers meanwhile.
+        }
     }
 
     /**

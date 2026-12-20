@@ -97,7 +97,9 @@ public interface ConnectionEvents {
 
     /**
      * The protocol the client joined with, when it is not 1.8's 47 (ViaRewind: 4 or 5 for 1.7). Before every other
-     * record of a session or trace; a trace without it is a 1.8 client (recorded from 2026-12-13).
+     * record of a session or trace; a trace without it is a 1.8 client (recorded from 2026-12-13). Behind a proxy with
+     * ViaVersion on it, once more when the proxy names the client's own version a moment after the join (from
+     * 2026-12-20); the checks follow it from that packet on.
      */
     default void clientVersion(long nanos, int protocol) {
     }

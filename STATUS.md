@@ -167,7 +167,7 @@ KillAuraA/B, HitboxA, TimerA, NoSlowA/B, BlinkE, FlyA, PredictionA, PhaseB, Scaf
 | BadPacketsG | #95 | Merged | Needs traces | Still sprinting at the end of the tick while blocking with a sword (1.8.9 stops the sprint in the same tick; only C09/window clicks the next tick excuse it). Exact. 0 failures on 191 traces (250 sword/bow uses). Catches NoSlow that keeps the sprint. Alerts, ban-vl 0. |
 | BadPacketsH | #95 | Merged | Needs traces | Hit, swing, digging or a click in the world with a window proven open (C16/click after the last S2E). Exact. 0 failures on 191 traces (1,738 ticks with an open window). Inventory KillAura/AutoArmor. Alerts, ban-vl 0. |
 | ClientA-D | #119 | Merged | Needs live test | Brand (`MC\|Brand`) with a forbidden name (A), a forbidden Forge mod from the mod list via an FML probe (B), a forbidden plugin channel (C), the brand does not fit the client (D: vanilla with Forge channels, Forge brand without, two brands, missing). The client's own word: an indication, not proof. Alerts only, ban-vl 0. Unit tests; traces have no plugin messages. |
-| ClientE | #144 | Merged | Needs live test | Joined with a version other than 1.8 through Via (only Reach/Hitbox judge it), once per join. `client-version.kick` (on by default from 2026-12-16; old `false` migrated once) kicks 1.9+ clients (1.7 and unknown versions pass) and closes the hole where a version switcher (ViaMCP) escapes the checks. Unit tests. Alerts, ban-vl 0. |
+| ClientE | #144 | Merged | Needs live test | Joined with a version other than 1.8 through Via (only Reach/Hitbox judge it), once per join. `client-version.kick` (on by default from 2026-12-16; old `false` migrated once) kicks 1.9+ clients (1.7 passes) and closes the hole where a version switcher (ViaMCP) escapes the checks. From 2026-12-20 also unknown versions (reported, kicked by `client-version.kick-unknown`), and with ViaVersion on the proxy the version comes from the proxy (ViaVersion's player details or AntiCheat189-Proxy's signed answer), violations held until then. Unit tests. Alerts, ban-vl 0. |
 | ClientF | #144 | Merged | Needs live test | The Forge version in the mod list belongs to another version than the protocol (1.8.9 Forge sent in as 1.7/1.9+ via ViaMCP). Unit tests. Alerts, ban-vl 0. |
 | ClientG-I | #234 | Merged | Needs live test | Hidden/faked clients: the settings packet (C15) not from 1.8.9 or missing (G: locale, view distance 2-32, skin bit 7), a borrowed Lunar brand without Lunar's channel (H), a combined score of A-H (I, one alert per session, also to Discord). Unit tests. Alerts, ban-vl 0. |
 | NukerA | #124 | Merged | Needs traces | START/FINISH on 2+ different blocks in one tick (1.8.9 only digs the selected block). Exact. 0 failures on 257 traces (1,700+ dig ticks incl. FastMine/Haste/Eff V). No Nuker traces. Alerts, ban-vl 0. |
@@ -223,7 +223,9 @@ KillAuraA/B, HitboxA, TimerA, NoSlowA/B, BlinkE, FlyA, PredictionA, PhaseB, Scaf
 (`docs/CLIENT-1.7.md`). 11 synthetic 1.7 patterns in the simulator (0 false flags in scope). Needs legit 1.7.10 traces.
 
 **1.9+ clients (ViaVersion):** only get ReachA/B and HitboxA/B (behind `SteadyTickGate`). All other checks are skipped
-for them. Foxtrotplayer trace (1.9+, 2026-10-26): ReachA 213 flags. Needs legit 1.9+ traces.
+for them. Foxtrotplayer trace (1.9+, 2026-10-26): ReachA 213 flags. Needs legit 1.9+ traces. From 2026-12-20 the
+version is also known with ViaVersion on the proxy (`docs/checks/client.md`); version branches for every check are
+planned in phases (version model, combat, movement, the rest, live test per version).
 
 Not checks, but in `main`:
 

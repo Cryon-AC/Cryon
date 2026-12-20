@@ -1455,6 +1455,21 @@ public final class CheckService implements ViolationSink {
         if (!plugin.isEnabled()) {
             return;
         }
+        // Behind a proxy the client's real version may still be on its way (ClientVersions): held until then.
+        if (session != null && !session.admit(v)) {
+            return;
+        }
+        judge(session, v);
+    }
+
+    /** A violation held while the version was unknown, now judged (network thread). */
+    void judgeHeld(Session session, Violation v) {
+        if (plugin.isEnabled()) {
+            judge(session, v);
+        }
+    }
+
+    private void judge(Session session, Violation v) {
         // Rating first: the log, the history and the alert all show it. O(families), no blocking.
         long now = System.nanoTime();
         CheatRating rating = rating(v.player);

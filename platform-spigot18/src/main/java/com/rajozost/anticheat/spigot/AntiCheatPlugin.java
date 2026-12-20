@@ -60,7 +60,12 @@ public final class AntiCheatPlugin extends JavaPlugin {
         replays = new ReplayService(this, sessions, checks, new File(getDataFolder(), "replays"));
         replays.start(mainTick);
         checks.alts().start(sessions);
+        // Each client's own version, also behind a proxy with ViaVersion on it; before the first session.
+        VersionGate versionGate = new VersionGate(this, sessions);
+        ClientVersions versions = new ClientVersions(this, checks, versionGate);
+        sessions.onCreate(versions::onCreate);
         InboundBridge inboundBridge = new InboundBridge(sessions, checks);
+        inboundBridge.setVersions(versions);
         inbound = PacketEvents.getAPI().getEventManager()
                 .registerListener(inboundBridge, PacketListenerPriority.LOWEST);
         // Last, so every other plugin has seen an attack before it is held for its verdict.
@@ -83,6 +88,11 @@ public final class AntiCheatPlugin extends JavaPlugin {
         tcpProbe = new TcpQueueProbe(this, sessions, checks);
         tcpProbe.start();
         inboundBridge.setProxyProbe(tcpProbe.proxy());
+        if (tcpProbe.proxy() != null) {
+            tcpProbe.proxy().setVersions(versions);
+            versions.setProbe(tcpProbe.proxy());
+        }
+        versions.logSetup();
         statusProbe = new StatusPingProbe(this, sessions, checks);
         statusProbe.start();
         if (statusProbe.active()) {
@@ -100,7 +110,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
         guardClones = new GuardCloneService(this, sessions, checks);
         getServer().getPluginManager().registerEvents(guardClones, this);
         guardClones.start();
-        getServer().getPluginManager().registerEvents(new VersionGate(this, sessions), this);
+        getServer().getPluginManager().registerEvents(versionGate, this);
 
         File traceDir = new File(getDataFolder(), "traces");
         menu = new CheckMenu(this, checks);

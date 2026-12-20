@@ -61,6 +61,8 @@ public final class BungeeProbePlugin extends Plugin implements Listener {
             service.ask(new Asker(player, server), ProbeProtocol.nonce(event.getData()));
         } else if (ProbeProtocol.isRttRequest(event.getData())) {
             service.askRtt(new Asker(player, server), ProbeProtocol.nonce(event.getData()));
+        } else if (ProbeProtocol.isVersionRequest(event.getData())) {
+            service.askVersion(new Asker(player, server), ProbeProtocol.nonce(event.getData()));
         }
     }
 
@@ -109,6 +111,11 @@ public final class BungeeProbePlugin extends Plugin implements Listener {
         @Override
         public long backendRttMicros() {
             return TcpRtt.micros(server, null);
+        }
+
+        @Override
+        public int protocol() {
+            return player.getPendingConnection().getVersion();
         }
     }
 }
