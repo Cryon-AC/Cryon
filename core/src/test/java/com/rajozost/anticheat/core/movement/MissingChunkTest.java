@@ -1,0 +1,134 @@
+package com.rajozost.anticheat.core.movement;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.Test;
+
+/**
+ * A 1.8.9 client in a chunk column it has not been sent (join, a far teleport) holds an empty chunk: all air, and
+ * {@code EntityLivingBase.moveEntityWithHeading} sets {@code motionY} to -0.1 (0 at or below y 0) instead of
+ * subtracting gravity. A legit sink there is judged with no failure; hovering or falling with gravity fails.
+ */
+class MissingChunkTest {
+
+    /** {@code motionY *= 0.9800000190734863D} (a float written as a double). */
+    private static final double DRAG = 0.9800000190734863D;
+
+    /** All air; the column at block x 16..31 is missing on the client. */
+    private static final BlockStates WORLD = new BlockStates() {
+        @Override
+        public int state(int x, int y, int z) {
+            return 0;
+        }
+
+        @Override
+        public boolean columnLoaded(int x, int z) {
+            return x >> 4 != 1;
+        }
+    };
+
+    @Test
+    void theClientSinksAtAFixedSpeedInAMissingColumn() {
+        PlayerPhysics p = new PlayerPhysics();
+        p.x = 20.5;
+        p.y = 80.0;
+        p.z = 0.5;
+        p.tick(WORLD, 0, 0, false, false);
+        assertEquals(-0.1 * DRAG, p.motionY, 1e-12);
+        p.tick(WORLD, 0, 0, false, false);
+        assertEquals(80.0 - 0.1 * DRAG, p.y, 1e-12);
+        assertEquals(-0.1 * DRAG, p.motionY, 1e-12);
+        // At or below 0: no motion.
+        p.y = -0.5;
+        p.tick(WORLD, 0, 0, false, false);
+        assertEquals(0.0, p.motionY, 0.0);
+        // The loaded column next to it: gravity.
+        p.x = 10.5;
+        p.y = 80.0;
+        p.motionY = 0.0;
+        p.tick(WORLD, 0, 0, false, false);
+        assertEquals(-0.08 * DRAG, p.motionY, 1e-12);
+    }
+
+    @Test
+    void theColumnIsTheTruncatedPositionsAsOnTheClient() {
+        // (int) -0.5 is 0: column 0, loaded, although the block is in column -1.
+        BlockStates world = new BlockStates() {
+            @Override
+            public int state(int x, int y, int z) {
+                return 0;
+            }
+
+            @Override
+            public boolean columnLoaded(int x, int z) {
+                return x >> 4 == 0;
+            }
+        };
+        PlayerPhysics p = new PlayerPhysics();
+        p.x = -0.5;
+        p.y = 80.0;
+        p.z = 0.5;
+        p.tick(world, 0, 0, false, false);
+        assertEquals(-0.08 * DRAG, p.motionY, 1e-12);
+        p.x = -1.5;
+        p.motionY = 0.0;
+        p.tick(world, 0, 0, false, false);
+        assertEquals(-0.1 * DRAG, p.motionY, 1e-12);
+    }
+
+    private static int[] fall(double startX, boolean hover, boolean gravity) {
+        PlayerPhysics p = new PlayerPhysics();
+        p.x = startX;
+        p.y = 80.0;
+        p.z = 0.5;
+        BlockStates client = gravity ? (x, y, z) -> 0 : WORLD;
+        MovementPredictor predictor = new MovementPredictor();
+        MovementPredictor.Tick t = new MovementPredictor.Tick();
+        int judged = 0;
+        int failed = 0;
+        for (int i = 0; i < 40; i++) {
+            if (hover) {
+                p.y = 80.0;
+                p.motionY = 0.0;
+            } else {
+                p.tick(client, 0, 0, false, false);
+            }
+            t.unknown = false;
+            t.reset = false;
+            t.noJudge = false;
+            t.velocity = 0;
+            t.exact = true;
+            t.x = p.x;
+            t.y = p.y;
+            t.z = p.z;
+            t.yaw = 0.0F;
+            t.onGround = false;
+            t.sprinting = false;
+            t.sneaking = false;
+            t.itemUse = 0;
+            t.attacks = 0;
+            predictor.tick(WORLD, t);
+            if (predictor.judged()) {
+                judged++;
+                if (predictor.offset() > predictor.tolerance()) {
+                    failed++;
+                }
+            }
+        }
+        return new int[] {judged, failed};
+    }
+
+    @Test
+    void aLegitSinkIsJudgedWithoutFailure() {
+        int[] r = fall(20.5, false, false);
+        assertTrue(r[0] > 30, "judged " + r[0]);
+        assertEquals(0, r[1]);
+    }
+
+    @Test
+    void hoveringOrFallingWithGravityInAMissingColumnFails() {
+        assertTrue(fall(20.5, true, false)[1] > 0);
+        assertTrue(fall(20.5, false, true)[1] > 0);
+    }
+}

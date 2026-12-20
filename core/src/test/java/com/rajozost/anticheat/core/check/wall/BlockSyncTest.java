@@ -805,6 +805,19 @@ class BlockSyncTest {
     }
 
     @Test
+    void aLegacyClientOpensAnIronTrapdoorItSeesAsAWoodenOne() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        sync.legacyClient(true);
+        act(3, 64, 5, BlockSync.ACTIVATE_HERE, 7, LATER, 2);
+        assertEquals(167 << 4 | 4, sync.clientState(3, 64, 5, 167 << 4, 7, LATER + 1, LATER + 1));
+        sync.blockSent(3, 64, 5, 167 << 4, 8, LATER + S / 20, 2);
+        assertEquals(167 << 4, sync.clientState(3, 64, 5, 167 << 4, 9, LATER + S / 10, LATER + 1));
+        sync.legacyClient(false);
+        act(4, 64, 5, BlockSync.ACTIVATE_HERE, 7, LATER, 2);
+        assertEquals(167 << 4, sync.clientState(4, 64, 5, 167 << 4, 7, LATER + 1, LATER + 1));
+    }
+
+    @Test
     void trapdoorsAndGatesToggleWhereClicked() {
         sync.chunkLoaded(0, 0, 1, 0);
         act(3, 64, 5, BlockSync.ACTIVATE_HERE, 7, LATER, 2);

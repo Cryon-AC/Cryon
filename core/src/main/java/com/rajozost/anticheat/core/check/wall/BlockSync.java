@@ -1234,7 +1234,7 @@ public final class BlockSync {
             // Only clicks and their echoes: only onBlockActivated may have changed it on the client.
             int s0 = b[ACT_PRIOR] >= 0 ? (int) b[ACT_PRIOR] : world;
             int act = b[ACT_HERE] == 0 && b[ACT_ABOVE] == 0 || s0 == 0 ? ClickEffects.KEEPS
-                    : ClickEffects.activation(s0, b[ACT_HERE] > 0, b[ACT_ABOVE] > 0);
+                    : activation(s0, b[ACT_HERE] > 0, b[ACT_ABOVE] > 0);
             if (act == ClickEffects.TOGGLES || act == ClickEffects.EATS) {
                 return activatedState(b, flags, s0, world, act, ackedSequence, tickNanos);
             }
@@ -1276,6 +1276,19 @@ public final class BlockSync {
             return world;
         }
         return world | OR_AIR;
+    }
+
+    /** The client is 1.7 (ViaRewind): it sees an iron trapdoor as a wooden one and opens it by hand. */
+    private volatile boolean legacy;
+
+    /** Whether the client is 1.7 ({@code PlayerContext.legacyClient}); may change once its version is known. */
+    public void legacyClient(boolean legacy) {
+        this.legacy = legacy;
+    }
+
+    /** {@link ClickEffects#activation} on the block the client sees. */
+    private int activation(int state, boolean here, boolean above) {
+        return ClickEffects.activation(legacy && state >>> 4 == 167 ? 96 << 4 | (state & 15) : state, here, above);
     }
 
     /** True if the last {@link #clientState} found the block not settled: its answer may depend on the tick's time. */
@@ -1419,7 +1432,7 @@ public final class BlockSync {
                 return 0;
             }
             return (flags & ACT_ONLY) != 0 && prior >= 0
-                    && ClickEffects.activation(prior, b[ACT_HERE] > 0, b[ACT_ABOVE] > 0) == ClickEffects.KEEPS ? 0 : -1;
+                    && activation(prior, b[ACT_HERE] > 0, b[ACT_ABOVE] > 0) == ClickEffects.KEEPS ? 0 : -1;
         }
         if ((flags & ~(SENT_AIR | SENT_SOLID)) != 0 || (flags & SENT_AIR) != 0 && (flags & SENT_SOLID) != 0
                 || (flags & SENT_AIR) != 0 && world != 0
