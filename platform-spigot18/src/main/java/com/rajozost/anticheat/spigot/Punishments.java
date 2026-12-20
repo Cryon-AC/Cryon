@@ -28,16 +28,23 @@ public final class Punishments {
 
     private static final int CHECKS = CheckType.values().length;
 
-    private final boolean[] mitigate;
+    /** The default {@code checks.<id>.setback-vl}: the first confirmed violation sets back. */
+    public static final int DEFAULT_SETBACK_VL = 1;
 
-    private Punishments(boolean[] mitigate) {
+    private final boolean[] mitigate;
+    private final int[] setbackVl;
+
+    private Punishments(boolean[] mitigate, int[] setbackVl) {
         this.mitigate = mitigate;
+        this.setbackVl = setbackVl;
     }
 
     public static Punishments defaults() {
         boolean[] mitigate = new boolean[CHECKS];
         Arrays.fill(mitigate, true);
-        return new Punishments(mitigate);
+        int[] setbackVl = new int[CHECKS];
+        Arrays.fill(setbackVl, DEFAULT_SETBACK_VL);
+        return new Punishments(mitigate, setbackVl);
     }
 
     public static Kind kind(CheckType type) {
@@ -151,7 +158,22 @@ public final class Punishments {
     public Punishments withMitigate(CheckType type, boolean value) {
         boolean[] next = mitigate.clone();
         next[type.ordinal()] = value;
-        return new Punishments(next);
+        return new Punishments(next, setbackVl);
+    }
+
+    /**
+     * {@code checks.<id>.setback-vl}: the confirmed violation of a {@link Kind#SETBACK} check (counted this session)
+     * from which each one sets back; 1 = every one. PredictionA with {@code mitigation.setback-first-fail} sets back
+     * on every failure regardless.
+     */
+    public int setbackVl(CheckType type) {
+        return setbackVl[type.ordinal()];
+    }
+
+    public Punishments withSetbackVl(CheckType type, int value) {
+        int[] next = setbackVl.clone();
+        next[type.ordinal()] = Math.max(1, value);
+        return new Punishments(mitigate, next);
     }
 
 }

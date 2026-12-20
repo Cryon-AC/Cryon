@@ -66,6 +66,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
+import com.rajozost.anticheat.core.punish.SetbackGovernor;
 
 /**
  * The main-thread half of WallA and InteractA (and the server facts WallB needs, see {@link PlayerObstacles}; and of VelocityA/B, see {@link #drainVelocity}): every tick it judges the attacks each session's {@link WallChecks} captured, with
@@ -97,6 +99,7 @@ final class WallService implements Listener {
     private final ParallelDrain.Job drainJob = this::drainItem;
     private final WorldStates worldStates = new WorldStates();
     private final BooleanSupplier validateHits;
+    private final Supplier<SetbackRules> setbackRules;
     /** Main thread scratch for {@link #guard}. */
     private final Location here = new Location(null, 0, 0, 0);
     /** Main thread: the target of a Blink setback (Bukkit copies it on teleport). */
@@ -110,8 +113,9 @@ final class WallService implements Listener {
     private static final long BED_GRACE_NANOS = 2_000_000_000L;
 
     WallService(JavaPlugin plugin, SessionRegistry sessions, PlayerObstacles obstacles, BooleanSupplier validateHits,
-                ParallelDrain pool, FailureLog failures) {
+                Supplier<SetbackRules> setbackRules, ParallelDrain pool, FailureLog failures) {
         this.plugin = plugin;
+        this.setbackRules = setbackRules;
         this.failures = failures;
         this.sessions = sessions;
         this.obstacles = obstacles;
@@ -448,13 +452,17 @@ final class WallService implements Listener {
             if (!player.isDead() && !player.isInsideVehicle()
                     && !player.hasPermission(CheckService.BYPASS_PERMISSION)) {
                 session.takeSetback(); // the usual setback would only reach where the blink ended
+                if (!mayTeleport(session, player, now)) {
+                    return;
+                }
                 player.getLocation(here);
                 back.setYaw(here.getYaw());
                 back.setPitch(here.getPitch());
                 player.setFallDistance(0.0F);
-                player.teleport(back, PlayerTeleportEvent.TeleportCause.UNKNOWN);
+                if (player.teleport(back, PlayerTeleportEvent.TeleportCause.UNKNOWN)) {
+                    setbackSent(session, player, back.getX(), back.getY(), back.getZ(), now);
+                }
                 session.setSafe(back.getWorld(), back.getX(), back.getY(), back.getZ());
-                session.countSetback();
                 return;
             }
         }
@@ -462,21 +470,24 @@ final class WallService implements Listener {
             PredictionChecks prediction = session.check(PredictionChecks.class);
             if (prediction != null && prediction.holdsSetback()) {
                 // PredictionA's target: where the closest 1.8.9 input ends the first failed tick, with its motion.
-                // Taken once; until the client answers it, more failures (its held-back ticks) send nothing.
-                if (prediction.takeSetbackTarget(setbackTarget) && !player.isDead() && !player.isInsideVehicle()
-                        && !player.hasPermission(CheckService.BYPASS_PERMISSION)) {
-                    predictionSetback(session, player);
+                // Taken once; until the client answers it, more failures (its held-back ticks) send nothing. Held
+                // back by the loop limit, the target stays held (until an answer or SETBACK_HOLD_TICKS).
+                if (!player.isDead() && !player.isInsideVehicle()
+                        && !player.hasPermission(CheckService.BYPASS_PERMISSION)
+                        && mayTeleport(session, player, now) && prediction.takeSetbackTarget(setbackTarget)) {
+                    predictionSetback(session, player, now);
                 }
                 return;
             }
             Location to = new Location(null, 0, 0, 0);
             if (!player.isDead() && !player.isInsideVehicle() && session.safe(player.getWorld(), to)
-                    && !player.hasPermission(CheckService.BYPASS_PERMISSION)) {
+                    && !player.hasPermission(CheckService.BYPASS_PERMISSION) && mayTeleport(session, player, now)) {
                 player.getLocation(here);
                 to.setYaw(here.getYaw());
                 to.setPitch(here.getPitch());
-                player.teleport(to, PlayerTeleportEvent.TeleportCause.UNKNOWN);
-                session.countSetback();
+                if (player.teleport(to, PlayerTeleportEvent.TeleportCause.UNKNOWN)) {
+                    setbackSent(session, player, to.getX(), to.getY(), to.getZ(), now);
+                }
             }
             return;
         }
@@ -488,6 +499,74 @@ final class WallService implements Listener {
         session.setSafe(here.getWorld(), here.getX(), here.getY(), here.getZ());
     }
 
+    /**
+     * The setback loop limit ({@link com.rajozost.anticheat.core.punish.SetbackGovernor}): false while the client has
+     * not answered {@code mitigation.setback-loop.max-unanswered} setbacks in the window, until it answers a teleport.
+     * Holding back is safe: the 1.8.8 server ignores every move that does not match its last teleport until the client
+     * answers it. Logged once per stall.
+     */
+    private boolean mayTeleport(Session session, Player player, long now) {
+        SetbackRules rules = setbackRules.get();
+        SetbackGovernor.Decision d = session.setbackGovernor.decide(now, rules.maxUnanswered, rules.windowNanos);
+        if (d == SetbackGovernor.Decision.STALL && (session.setbackStallLogged == Long.MIN_VALUE
+                || now - session.setbackStallLogged >= STALL_LOG_NANOS)) {
+            session.setbackStallLogged = now;
+            plugin.getLogger().info("Setbacks for " + player.getName() + " paused: " + rules.maxUnanswered
+                    + " sent without a teleport answer (lag or an ignored teleport); they resume at the next answer.");
+        }
+        return d == SetbackGovernor.Decision.SEND;
+    }
+
+    private static final long STALL_LOG_NANOS = 60_000_000_000L;
+
+    /** After a setback teleport went out: counts it for the loop limit and the stats, and resyncs the blocks. */
+    private void setbackSent(Session session, Player player, double x, double y, double z, long now) {
+        session.setbackGovernor.sent(now);
+        session.countSetback();
+        if (setbackRules.get().resyncBlocks) {
+            resyncBlocks(player, x, y, z);
+        }
+    }
+
+    /**
+     * Sends the world's own blocks in the 3x3x3 around the target's feet (the floor layer, the feet and the head-low
+     * layer), so a block the client had out of sync (a ghost block it stood on, a block it broke that the server kept)
+     * cannot cause the next failure and setback. 27 {@code S23} at most, only on a setback; chunks not loaded are
+     * skipped. Main thread.
+     */
+    @SuppressWarnings("deprecation") // Bukkit 1.8 names blocks by id and data, as the S23 sends them
+    private void resyncBlocks(Player player, double x, double y, double z) {
+        World world = player.getWorld();
+        int bx = Location.locToBlock(x);
+        int by = Location.locToBlock(y);
+        int bz = Location.locToBlock(z);
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                int cx = bx + dx;
+                int cz = bz + dz;
+                if (!world.isChunkLoaded(cx >> 4, cz >> 4)) {
+                    continue;
+                }
+                for (int dy = -1; dy <= 1; dy++) {
+                    int cy = by + dy;
+                    if (cy < 0 || cy > 255) {
+                        continue;
+                    }
+                    Block block = world.getBlockAt(cx, cy, cz);
+                    resync.setWorld(world);
+                    resync.setX(cx);
+                    resync.setY(cy);
+                    resync.setZ(cz);
+                    player.sendBlockChange(resync, block.getType(), block.getData());
+                }
+            }
+        }
+        resync.setWorld(null);
+    }
+
+    /** Main thread scratch for {@link #resyncBlocks}. */
+    private final Location resync = new Location(null, 0, 0, 0);
+
     /** x, y, z, motion x, y, z of a PredictionA setback (main thread). */
     private final double[] setbackTarget = new double[6];
 
@@ -496,7 +575,7 @@ final class WallService implements Listener {
      * {@code S12} sets it, both handled before the client's next tick), so a fall keeps falling and knockback the
      * client refused is taken. The {@code S12} goes through PacketEvents, so every check sees it as server velocity.
      */
-    private void predictionSetback(Session session, Player player) {
+    private void predictionSetback(Session session, Player player, long now) {
         player.getLocation(here);
         Location to = new Location(player.getWorld(), setbackTarget[0], setbackTarget[1], setbackTarget[2],
                 here.getYaw(), here.getPitch());
@@ -509,7 +588,7 @@ final class WallService implements Listener {
         if (mx != 0.0D || my != 0.0D || mz != 0.0D) {
             session.sendSelfVelocity(mx, my, mz);
         }
-        session.countSetback();
+        setbackSent(session, player, setbackTarget[0], setbackTarget[1], setbackTarget[2], now);
     }
 
     // ---- teleports -------------------------------------------------------------------------------------------------
