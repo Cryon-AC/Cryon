@@ -957,7 +957,7 @@ final class RedTeam {
                 "ms knockback strakt", new Param[]{new Param("speed", 0.2, 1.0, false),
                         new Param("ticks", 1, 20, true), new Param("catchUp", 1.0, 3.0, false)},
                 new double[]{1.0, 1, 1.0}, new double[]{0.005, 1, 0.01},
-                x -> x[1] * 50.0 * (1.0 / x[0] - 1.0), MOVEMENT_SCOPE, (sim, x) -> {
+                x -> x[1] * 50.0 * (1.0 / x[0] - 1.0), VELOCITY_DELAY_SCOPE, (sim, x) -> {
                     sim.kbTimerSpeed = x[0];
                     sim.kbTimerTicks = (int) x[1];
                     sim.kbTimerCatchUp = x[2];

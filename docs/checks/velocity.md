@@ -387,7 +387,7 @@ too), and what passes now:
 | Cut behind a sneak tap in the knockback tick | without PredictionA: no flag from A/B/C/F | 0 % | PredictionA, VelocityD; B/F on a full floor |
 | Jump reset with random jumps | every knockback reset | 20 % of knockbacks reset | VelocityI |
 | Knockback Delay, rare long holds | 1 s on 4 % (39 ms per knockback) | 1 s on 0.8 % (7.7 ms) | KnockbackDelayC |
-| Timer slow after the hit | 97 ms stretched | 93 ms | TimerA |
+| Timer slow after the hit | 97 ms stretched | 7.8 ms (93 ms before KnockbackDelayD) | KnockbackDelayD, TimerA |
 
 ## Many attackers (FFA, teams, 2026-11-30)
 
