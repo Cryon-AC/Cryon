@@ -88,6 +88,10 @@ found and fixed, both at a wall the player touches (`ClimbAndVoidTest.ladderSent
 - `MovementPredictor.search` stopped at the first input that landed exactly unless the tick started on a ladder. The
   lift (`isCollidedHorizontally && isOnLadder`) tests the ladder after the move: a tick that falls back onto the top
   of a ladder climbs only with the keys against the wall, so it must tie the inputs too (FastLadder, 0.24 off).
+  The same bug flagged a legit player live (LowHop, 0.047 off: a jump that ends in a ladder's cell beside a wall, the
+  ladder starting a block above the floor, climbs from the next tick only with keys into the wall). Scenario
+  `ladder-above-floor` (added 2026-12-20) reproduces that flag exactly without the fix (16 failures in 7,200 ticks) and
+  has 0 with it; corpus trace `legit-ladder-jump-corner-echo-01`.
 
 ## Ray shapes (WallD)
 
