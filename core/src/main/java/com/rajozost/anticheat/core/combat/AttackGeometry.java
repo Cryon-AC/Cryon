@@ -308,6 +308,52 @@ public final class AttackGeometry {
         out.reachExpansion = bestReachExpansion == Double.POSITIVE_INFINITY ? 0.0D : bestReachExpansion;
     }
 
+    /**
+     * True if every look the client may have picked with in this tick ({@link #evaluate}'s candidates, every trig
+     * implementation) enters {@code target}'s box within {@code reachLimit} from every eye height, on every target
+     * candidate: the tick's mouse-over then certainly had the target, unless a block or a nearer entity stood in front.
+     * The opposite leniency of {@link #evaluate}: each box is shrunk by its candidate's radius and
+     * {@link #NUMERIC_SLACK}, and the reach by the slack. The eye must be exact (no omitted position). No allocation.
+     */
+    public boolean certainlyPicked(double eyeBaseX, double eyeBaseY, double eyeBaseZ,
+                                   boolean sneaking, boolean sneakUncertain,
+                                   float prevYaw, float prevPitch, float curYaw, float curPitch,
+                                   float tickYaw, float tickPitch, TrackedPlayer target, double reachLimit) {
+        int candidates = target.branchCount();
+        if (candidates == 0) {
+            return false;
+        }
+        int eyeCount;
+        if (sneakUncertain) {
+            eyeHeights[0] = SelfState.EYE_HEIGHT;
+            eyeHeights[1] = SelfState.EYE_HEIGHT_SNEAKING;
+            eyeCount = 2;
+        } else {
+            eyeHeights[0] = sneaking ? SelfState.EYE_HEIGHT_SNEAKING : SelfState.EYE_HEIGHT;
+            eyeCount = 1;
+        }
+        int lookCount = looks(prevYaw, prevPitch, curYaw, curPitch, tickYaw, tickPitch);
+        double reach = reachLimit - NUMERIC_SLACK;
+        for (int c = 0; c < candidates; c++) {
+            double inset = target.branchRadius(c) + NUMERIC_SLACK;
+            if (inset >= target.halfWidth() + Aabb.COLLISION_BORDER) {
+                return false;
+            }
+            target.branchBox(c, box).expand(Aabb.COLLISION_BORDER - inset);
+            for (int e = 0; e < eyeCount; e++) {
+                double ey = eyeBaseY + eyeHeights[e];
+                for (int l = 0; l < lookCount; l++) {
+                    double d = Intersections.rayEntryDistance(eyeBaseX, ey, eyeBaseZ, lookX[l], lookY[l], lookZ[l],
+                            box);
+                    if (!(d <= reach)) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
     /** Fills {@code out} with the distinct candidates first, second, third; returns how many. */
     private static int rotations(float first, float second, float third, float[] out) {
         out[0] = first;

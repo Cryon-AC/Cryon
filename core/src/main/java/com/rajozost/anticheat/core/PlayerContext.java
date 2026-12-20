@@ -72,6 +72,9 @@ public final class PlayerContext implements ConnectionEvents {
     private final RidingTracker riding = new RidingTracker();
     private int selfEntityId = -1;
     private double lastAttackPointExcess = Double.NaN;
+    /** The player whose pick a click of the next tick is tested against ({@link #probePick}), or -1. */
+    private int pickProbe = -1;
+    private boolean clickPickedProbe;
     private double lastInteractExcess = Double.NaN;
     private final CombatEvidence evidence = new CombatEvidence();
     private final ContextListeners listeners = new ContextListeners();
@@ -654,6 +657,9 @@ public final class PlayerContext implements ConnectionEvents {
             // been spent looking through another entity if such a camera packet was not certainly processed then.
             cameraAwayThisTick = cameraAwaySeq != Long.MIN_VALUE && cameraAwaySeq >= serverRotations.ackedAtLastTick();
             tickHadLook = hasLook;
+            // A click without a dig: did the tick's mouse-over certainly hold the probed player (HitSelectA)?
+            clickPickedProbe = pickProbe >= 0 && clicksThisTick > 0 && ticksSinceDig > 0
+                    && attacks.certainlyPicked(pickProbe, hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch());
             attacks.resolve(hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch());
             double viewerX = self.hasPosition() ? self.x() : Double.NaN;
             double viewerZ = self.hasPosition() ? self.z() : Double.NaN;
@@ -1801,6 +1807,24 @@ public final class PlayerContext implements ConnectionEvents {
 
     public boolean cameraAwayThisTick() {
         return cameraAwayThisTick;
+    }
+
+    /**
+     * Asks whether the next tick's left click, if it has one without a dig, was made while the tick's mouse-over
+     * certainly held player {@code entityId} ({@link #clickPickedProbe}); -1 stops asking. A vanilla client then sends
+     * {@code C02} on it with the swing. Costs one geometry test per such click.
+     */
+    public void probePick(int entityId) {
+        pickProbe = entityId;
+    }
+
+    /**
+     * Valid during {@link TickListener} callbacks: this tick had a left click without a dig, and every legitimate look of
+     * the tick entered the probed player's box within 3.0 ({@link #probePick}; never with an omitted position, a
+     * teleport, riding, spectator or another camera).
+     */
+    public boolean clickPickedProbe() {
+        return clickPickedProbe;
     }
 
     /** Valid during {@link TickListener} callbacks: left clicks of this tick, without digging and placing swings. */

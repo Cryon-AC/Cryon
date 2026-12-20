@@ -378,6 +378,26 @@ final class AttackQueue {
     }
 
     /**
+     * True if the mouse-over of the tick this flying packet ends ({@code curYaw}/{@code curPitch} its rotation) certainly
+     * held player {@code entityId}: every legitimate look enters its box within 3.0 ({@link AttackGeometry#certainlyPicked}).
+     * False whenever that is not sure (no exact eye, a teleport, riding, spectator or another camera, a degraded or
+     * unspawned target). Call before the flying packet moves the attacker or the entities.
+     */
+    boolean certainlyPicked(int entityId, float curYaw, float curPitch) {
+        TrackedPlayer target = entities.get(entityId);
+        boolean legacy = owner.legacyClient();
+        if (target == null || target.degraded() || !target.spawnedOnClient(latency.ackedSequence())
+                || !self.hasPosition() || !self.hasLook() || !self.positionExact() || owner.pendingTeleports() > 0
+                || owner.teleportedAfterPick(owner.teleportAnswers()) || owner.anyRiding(entityId)
+                || owner.cameraAwayThisTick() || gameMode.possiblyAtPick(GameModeTracker.SPECTATOR, legacy)) {
+            return false;
+        }
+        return geometry.certainlyPicked(self.baseX(), self.baseY(), self.baseZ(), self.sneaking(),
+                self.eyeHeightUncertain(), self.yaw(), self.pitch(), curYaw, curPitch, self.tickYaw(),
+                self.tickPitch(), target, AttackResult.SURVIVAL_REACH);
+    }
+
+    /**
      * How far a right click on {@code entityId} lies beyond the entity reach, judged when it arrives, or NaN when that
      * cannot be judged (the same cases as {@link #pointExcessNow}; players and tracked mobs). An INTERACT_AT is judged
      * on its hit point, an INTERACT on the nearest point of the box grown by the collision border.
