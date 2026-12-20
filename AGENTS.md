@@ -44,7 +44,8 @@ Every agent (and any future helper, human or AI) claims work before writing code
    closed; close the issue or comment "released" if you drop the work. A claim with no commit or comment for
    7 days may be taken over after a comment in the issue.
 5. Each agent runs at most four implementation threads at once.
-4. Branch from an up-to-date `main`: `claude/<topic>` or `chatgpt/<topic>`. One check or one fix per branch and PR.
+6. Branch from an up-to-date `main`: `claude/<topic>`, `chatgpt/<topic>`, `claude-2/<topic>` (new helpers:
+   `<name>/<topic>`). One check or one fix per branch and PR.
    Never push to the other agent's branch; propose changes as a review comment or a follow-up PR.
 
 ## Pull requests
@@ -53,7 +54,7 @@ Fill in the PR template, plus a short handoff block:
 
 ```
 Handoff
-- Owner: ai:claude | ai:chatgpt
+- Owner: ai:claude | ai:chatgpt | ai:claude-2 | ai:<name>
 - Scope: files/modules touched
 - Evidence: tests run locally (exact Gradle task), CI run, traces/simulator/red-team deltas
 - Limitations: known gaps, false positives, what was not tested
