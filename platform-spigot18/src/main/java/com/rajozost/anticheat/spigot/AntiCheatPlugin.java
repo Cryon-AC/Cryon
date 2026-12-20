@@ -37,6 +37,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
     private boolean refused;
     private UploadService upload;
     private GuardCloneService guardClones;
+    private ReportService reports;
 
     @Override
     public void onEnable() {
@@ -139,6 +140,15 @@ public final class AntiCheatPlugin extends JavaPlugin {
             command.setExecutor(diagnostics);
             command.setTabCompleter(diagnostics);
         }
+        // /cryon report: testers send the last minutes of their own trace (pseudonymized).
+        reports = new ReportService(this, sessions, checks.pseudonymKey(), new File(getDataFolder(), "reports"));
+        checks.setReports(reports);
+        reports.start();
+        PluginCommand cryon = getCommand("cryon");
+        if (cryon != null) {
+            cryon.setExecutor(reports);
+            cryon.setTabCompleter(reports);
+        }
         mainTick.start();
         StringBuilder active = new StringBuilder();
         StringBuilder off = new StringBuilder();
@@ -228,6 +238,10 @@ public final class AntiCheatPlugin extends JavaPlugin {
         }
         if (upload != null) {
             upload.stop();
+        }
+        if (reports != null) {
+            checks.setReports(null);
+            reports.stop();
         }
         if (telemetry != null) {
             checks.setTelemetry(null);

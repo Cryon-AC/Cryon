@@ -3,6 +3,9 @@
 A **trace** is a recording of everything one player sends and receives. Claude can replay it and see exactly what the
 check would have done. You do not need to know Java or GitHub.
 
+Testers with the permission `cryon.report` can also send the last minutes of their own trace themselves with
+`/cryon report [reason]` ([REPORT.md](REPORT.md)).
+
 ## 1. Get the newest plugin file
 
 1. Go to <https://github.com/RajoZOst/anticheat-189/actions>.
