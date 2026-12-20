@@ -405,10 +405,13 @@ public final class CheckConfig {
     public static final CheckSettings TICKBASE_B_SETTINGS = new CheckSettings(true, true, 3.0D, 0.002D, 0.0D);
     public static final CheckSettings BACKTRACK_F_SETTINGS = new CheckSettings(true, true, 2.5D, 0.002D, 0.0D);
 
-    /** KillAuraG: margin = degrees allowed between the return and the rotation before the jump; the second is confirmed. */
     /** KillAuraH: a failure is already 11 of 16 fitting key changes; the third in a row confirms. */
     public static final CheckSettings KILLAURA_H_SETTINGS = new CheckSettings(true, true, 2.5D, 0.1D, 0.0D);
-    public static final CheckSettings KILLAURA_G_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 2.0D);
+    /**
+     * KillAuraG: margin = degrees allowed between the return and the rotation before the jump (5 since 2026-12-20; the
+     * closest legit return is 11.6); the second is confirmed.
+     */
+    public static final CheckSettings KILLAURA_G_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 5.0D);
     /**
      * KillAuraI judges every click next to a player (fails at most every 10): margin is the fewest times the crosshair
      * left the player within the 50 clicks for a window without a miss to fail (legit at most 2).

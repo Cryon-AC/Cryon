@@ -73,6 +73,18 @@ class SilentAimTest {
         assertEquals(1, failures(), raised.toString());
     }
 
+    /** Review 2026-12-20: a return within 2-5 degrees of the camera (an aura that eases back) fails too. */
+    @Test
+    void returnWithinFiveDegreesFails() {
+        for (int i = 0; i < 2; i++) {
+            tick(-30.0F);
+            attack();
+            tick(ON_TARGET + 3.0F);
+            tick(-34.5F);
+        }
+        assertEquals(2, failures(), raised.toString());
+    }
+
     @Test
     void hitFlickAwayAndMouseFlicksPass() {
         for (int i = 0; i < 20; i++) {
@@ -88,8 +100,8 @@ class SilentAimTest {
             tick(ON_TARGET + 2.0F);
             tick(-30.0F);
             attack();
-            tick(ON_TARGET);          // flick onto it and back, but not within 2 degrees
-            tick(-45.0F);
+            tick(ON_TARGET);          // flick onto it and back, but not within 5 degrees (12, as close as 11.6 legit)
+            tick(-42.0F);
         }
         assertEquals(0, failures(), raised.toString());
         assertTrue(checks.judged(CheckType.KILLAURA_G) >= 40);

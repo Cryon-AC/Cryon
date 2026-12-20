@@ -315,6 +315,8 @@ public final class CheckService implements ViolationSink {
             {CheckType.AUTOCLICKER_H, "margin", 5.0D},
             // ScaffoldE 2026-12-19: the first repeat of a cell is chance and no longer fails; same confirming click.
             {CheckType.SCAFFOLD_E, "threshold", 4.5D},
+            // KillAuraG 2026-12-20 (review): a return within 5 degrees fails (closest legit return 11.6).
+            {CheckType.KILLAURA_G, "margin", 2.0D},
     };
 
     /**

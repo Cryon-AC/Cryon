@@ -276,11 +276,14 @@ final class AttackQueue {
                 r.freshPointDistance = r.minPointDistance;
             } else if (fresh > 0 && (r.status == AttackResult.Status.OK || r.status == AttackResult.Status.HELD)) {
                 int offset = i * MAX_FRESH_POINTS * 4;
-                r.freshRayDistance = geometry.rayDistanceToPoints(self.x(), self.y(), self.z(), self.positionExact(),
+                // The eye evaluate() uses: after a teleport answer and a tick without position it is the reported one
+                // (review 2026-12-20: x()/y()/z() put it up to 0.03 outside the allowed ball).
+                r.freshRayDistance = geometry.rayDistanceToPoints(self.baseX(), self.baseY(), self.baseZ(),
+                        self.positionExact(),
                         self.sneaking(), self.eyeHeightUncertain(),
                         self.yaw(), self.pitch(), curYaw, curPitch, self.tickYaw(), self.tickPitch(),
                         pendingFresh, offset, fresh, target.halfWidth(), target.height());
-                r.freshPointDistance = geometry.pointDistanceToPoints(self.x(), self.y(), self.z(),
+                r.freshPointDistance = geometry.pointDistanceToPoints(self.baseX(), self.baseY(), self.baseZ(),
                         self.positionExact(), pendingFresh, offset, fresh, target.halfWidth(), target.height());
             }
             java.util.concurrent.ConcurrentHashMap<Class<?>, java.util.concurrent.atomic.LongAdder[]> perf =
