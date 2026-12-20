@@ -371,6 +371,12 @@ final class InfoCommand {
                     knockbackDelay.lowestLongLog(), knockbackDelay.failures(CheckType.KNOCKBACK_DELAY_C),
                     knockbackDelay.violations(CheckType.KNOCKBACK_DELAY_C),
                     knockbackDelay.buffer(CheckType.KNOCKBACK_DELAY_C)));
+            sender.sendMessage(ChatColor.GRAY + String.format(" KnockbackDelayD %d of the last 100 held with ticks "
+                            + "stopped, lowest chance 10^%.1f; %d failed / %d flags (buffer %.2f)",
+                    knockbackDelay.frozenHeld(), knockbackDelay.lowestFrozenLog(),
+                    knockbackDelay.failures(CheckType.KNOCKBACK_DELAY_D),
+                    knockbackDelay.violations(CheckType.KNOCKBACK_DELAY_D),
+                    knockbackDelay.buffer(CheckType.KNOCKBACK_DELAY_D)));
         }
         KnockbackDisplaceChecks knockbackDisplace = session.check(KnockbackDisplaceChecks.class);
         if (knockbackDisplace != null) {

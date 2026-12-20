@@ -1526,6 +1526,8 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.KNOCKBACK_DELAY_B, "Held back its knockback slightly, every time.");
         CHECK_TEXT.put(CheckType.KNOCKBACK_DELAY_C, "Holds back its knockback now and then, far more often than its "
                 + "connection lags (rare long holds).");
+        CHECK_TEXT.put(CheckType.KNOCKBACK_DELAY_D, "Froze and held back its knockback far more often than its "
+                + "connection lags (holds hidden behind stopped ticks).");
         CHECK_TEXT.put(CheckType.KNOCKBACK_DISPLACE_A, "Turned yaw away only for the hit.");
         CHECK_TEXT.put(CheckType.KNOCKBACK_DISPLACE_B, "Kept yaw turned away until the hit.");
         CHECK_TEXT.put(CheckType.KNOCKBACK_DISPLACE_C, "Yaw turned away for the hit at an angle no mouse made.");
