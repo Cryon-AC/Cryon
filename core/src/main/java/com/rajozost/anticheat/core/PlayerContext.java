@@ -148,6 +148,11 @@ public final class PlayerContext implements ConnectionEvents {
     private final WindowState window = new WindowState();
     /** Sequence written before the last packet that moved the player from the server (velocity, explosion, S08). */
     private long serverMotionSeq = Long.MIN_VALUE;
+    /**
+     * Teleport answers after which the client's terrain screen is closed ({@link #terrainScreenMayBeOpen()}). The
+     * session starts after JoinGame, so the screen may be open until the first answer.
+     */
+    private long terrainClosedAt = 1L;
     private final LifeState life = new LifeState();
     private long attacksWithoutSwing;
     /** A C0A arrived and nothing has broken the vanilla C0A, (C09,) C02 order since (flying, C0B, C07, C08, a C02). */
@@ -1299,6 +1304,7 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void serverRespawn(long nanos) {
         life.respawn(latency.sentSequence());
+        terrainClosedAt = teleports.answers() + teleports.pending() + 1L;
         window.serverClose(latency.sentSequence());
         serverMotionSeq = latency.sentSequence();
         // The client keeps its old world and player entity until it processes the S07: attacks in flight resolve
@@ -1332,6 +1338,7 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void serverJoinGame(long nanos, int entityId) {
         life.join(latency.sentSequence());
+        terrainClosedAt = teleports.answers() + teleports.pending() + 1L;
         selfEntityId = entityId;
         // handleJoinGame makes a new PlayerControllerMP (currentPlayerItem 0), but traces and late registrations see a
         // join written mid-session: the controller's slot is unknown until the next C09.
@@ -2026,6 +2033,16 @@ public final class PlayerContext implements ConnectionEvents {
     /** Teleports the client processed without the exact vanilla answer (a protocol anomaly). */
     public long unansweredTeleports() {
         return teleports.unanswered();
+    }
+
+    /**
+     * True while the client may show its terrain screen ({@code GuiDownloadTerrain}): opened by JoinGame and by a
+     * Respawn into another dimension, closed by {@code handlePlayerPosLook} when it handles the first S08 after it (the
+     * answer to that S08 comes from the same handler). While it is open, 1.8.9 and 1.7.10 send a {@code C00} with id 0
+     * every 20 ticks ({@code updateScreen}), an id the server never wrote.
+     */
+    public boolean terrainScreenMayBeOpen() {
+        return teleports.answers() < terrainClosedAt;
     }
 
     /** Teleports sent but not yet answered by the client. */
