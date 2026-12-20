@@ -34,7 +34,9 @@ class PredictionSetbackTest {
     private String firstFailure;
     private boolean setbackAsked;
     private boolean sprintSent;
-    private final PredictionChecks checks = new PredictionChecks(CheckConfig::defaults, v -> {
+    /** Built once: {@code CheckConfig.defaults()} builds a new config per call (the plugin holds one). */
+    private static final CheckConfig CONFIG = CheckConfig.defaults();
+    private final PredictionChecks checks = new PredictionChecks(() -> CONFIG, v -> {
         if (v.check == CheckType.PREDICTION_A) {
             if (failures++ == 0) {
                 firstFailure = v.detail;
@@ -56,6 +58,12 @@ class PredictionSetbackTest {
     int cheatFrom;
     int setbackCount;
     double maxY;
+    /** Main-thread cost of PredictionA's drains in this run (the server's side): time, bytes allocated, calls. */
+    long drainNanos;
+    long drainAlloc;
+    long drains;
+    private static final com.sun.management.ThreadMXBean ALLOC =
+            (com.sun.management.ThreadMXBean) java.lang.management.ManagementFactory.getThreadMXBean();
     /** Highest setback target: where the server put the client. */
     double maxTargetY = Double.NEGATIVE_INFINITY;
 
@@ -64,7 +72,14 @@ class PredictionSetbackTest {
         ctx.addMotionListener(checks);
         ctx.addItemUseListener(checks);
         ctx.addHealthListener(checks);
-        ctx.addTickListener((pc, n) -> checks.drain(world));
+        ctx.addTickListener((pc, n) -> {
+            long a0 = ALLOC.getThreadAllocatedBytes(Thread.currentThread().getId());
+            long t0 = System.nanoTime();
+            checks.drain(world);
+            drainNanos += System.nanoTime() - t0;
+            drainAlloc += ALLOC.getThreadAllocatedBytes(Thread.currentThread().getId()) - a0;
+            drains++;
+        });
         ctx.serverJoinGame(0L, 1);
         client.x = 0.5;
         client.y = 0.0;
