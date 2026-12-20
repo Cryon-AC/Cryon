@@ -1,7 +1,9 @@
 # CLAUDE.md
 
 Server-side anticheat til PaperSpigot 1.8.8 med 1.8.9-klienter (protokol 47) og 1.7.10 via ViaRewind (protokol 4/5,
-1.7.10's regler, `docs/CLIENT-1.7.md`). 1.9+ via ViaVersion får kun Reach/Hitbox (`Session.fullChecks()`). GPL-3.0.
+1.7.10's regler, `docs/CLIENT-1.7.md`). 1.9+ via ViaVersion får kun Reach/Hitbox (`Session.fullChecks()`; Via på
+proxyen: `C/check/LateViaCombat`), med versionens egen geometri (`C/version/Protocols`, `AttackGeometry.setVersion`;
+fakta fra dekompilerede klienter i `docs/CLIENT-1.9.md`). GPL-3.0.
 Versionen: PacketEvents (Via på serveren) eller proxyen (`P/ClientVersions`: `vv:proxy_details`/AntiCheat189-Proxy;
 violations holdes til da). Protokolnumre og navne: `C/version/Protocols`.
 Læs dette kort i stedet for at læse kernefilerne i fuld længde; find resten med `rg` og læs kun linjeintervaller.
@@ -157,7 +159,9 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
 - Hver ændring: egen branch fra opdateret `main`, egen PR; merges selv, når buildet er grønt.
 
 ## Regler
-- Kun 1.8.9-protokol og -fysik; ingen logik fra nyere versioner. Undtagelse: 1.7-klienter følger 1.7.10-koden.
+- 1.8.9-protokol og -fysik som udgangspunkt. 1.7-klienter følger 1.7.10-koden; 1.9+-klienter (Via) følger deres
+  egen versions kode som versionsgrene i samme motor (`C/version/Protocols`, `docs/CLIENT-1.9.md`), aldrig ved at slå
+  checks fra.
 - Performance: ingen allokering pr. tick/pakke i hot paths, bounded buffere, billig matematik, aldrig blokering af
   main- eller netty-tråd.
 - Kopieret kode fra GPL-kompatible anticheats (fx Grim) er ok som base: kun den oprindelige copyright-linje i filen,

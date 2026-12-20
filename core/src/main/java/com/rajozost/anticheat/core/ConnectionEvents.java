@@ -376,6 +376,32 @@ public interface ConnectionEvents {
     default void serverSelfFlags(long nanos, int flags) {
     }
 
+    /**
+     * Watcher index 0, the flag byte (2 sneaking, 8 sprinting, 16 eating/blocking), of another tracked player: from its
+     * {@code S0C} spawn when not 0, and from each {@code S1C} that carries it (from 2026-12-20). A 1.14+ client gives a
+     * sneaking player the crouching pose, 1.5 high ({@code Protocols.othersCrouch}).
+     */
+    default void serverEntityFlags(long nanos, int entityId, int flags) {
+    }
+
+    /**
+     * Not a packet, a fact of the connection like {@link #clientVersion}, right after it: the translator ends each tick
+     * of this (1.21.2+) client with a flying packet when the tick sent none (ViaVersion 5.13+ on this server turns
+     * {@code CLIENT_TICK_END} into one), so a flying packet ends every tick as for 1.8 (from 2026-12-20).
+     */
+    default void clientTickEnd(long nanos) {
+    }
+
+    /**
+     * A {@code C06} a 1.21+ client did not send: ViaVersion writes the last position with the rotation of the use-item
+     * packet right before that {@code C08} ({@code BlockItemPacketRewriter1_21}, {@code fix-1_21-placement-rotation}).
+     * Told apart by the C08 that follows it at once (from 2026-12-20). Not a tick: the client's own flying packet
+     * of that tick follows, unless the tick sent none, in which case ViaVersion counts this one as its movement and
+     * ends the tick without another.
+     */
+    default void clientUseRotation(long nanos, double x, double y, double z, float yaw, float pitch, boolean onGround) {
+    }
+
     default void serverMovementSpeed(long nanos, double base, long[] uuidMost, long[] uuidLeast, double[] amounts,
                                      int[] operations) {
     }

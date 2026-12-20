@@ -1,5 +1,7 @@
 package com.rajozost.anticheat.core.version;
 
+import com.rajozost.anticheat.geometry.LookVector;
+
 import java.util.Arrays;
 
 /**
@@ -14,10 +16,14 @@ public final class Protocols {
     public static final int V1_7_6 = 5;
     public static final int V1_8 = 47;
     public static final int V1_9 = 107;
+    public static final int V1_11 = 315;
     public static final int V1_13 = 393;
     public static final int V1_14 = 477;
     public static final int V1_17 = 755;
+    public static final int V1_18_2 = 758;
+    public static final int V1_21 = 767;
     public static final int V1_21_2 = 768;
+    public static final int V1_21_11 = 774;
 
     private static final int[] NUMBERS = {
             4, 5, 47, 107, 108, 109, 110, 210, 315, 316, 335, 338, 340, 393, 401, 404, 477, 480, 485, 490, 498, 573,
@@ -54,5 +60,86 @@ public final class Protocols {
     /** 1.9 or newer (ViaVersion), including numbers newer than any listed. */
     public static boolean newerThan18(int protocol) {
         return protocol > V1_8;
+    }
+
+    // Client facts per release, read from the decompiled vanilla clients (docs/CLIENT-1.9.md). An unknown number
+    // (-1) counts as 1.8: such a client is not judged by these.
+
+    /**
+     * The pick ray hits a player's box grown by this: {@code getCollisionBorderSize()} 0.1F up to 1.8, 0 from 1.9
+     * ({@code Entity.getPickRadius()}).
+     */
+    public static double pickBorder(int protocol) {
+        return newerThan18(protocol) ? 0.0D : (double) 0.1F;
+    }
+
+    /** Eye height while sneaking: 1.62F - 0.08F up to 1.13.2, the crouching pose's 1.27F from 1.14. */
+    public static double sneakEyeHeight(int protocol) {
+        return protocol >= V1_14 ? (double) 1.27F : (double) (1.62F - 0.08F);
+    }
+
+    /** 1.13+: sprinting in water swims, with the swimming pose's eye height 0.4F. */
+    public static boolean swims(int protocol) {
+        return protocol >= V1_13;
+    }
+
+    /** 1.14+: shift while flying keeps the standing pose ({@code isShiftKeyDown() && !abilities.flying}). */
+    public static boolean flyingShiftStands(int protocol) {
+        return protocol >= V1_14;
+    }
+
+    /**
+     * 1.14+: another player whose sneak flag is set has the crouching pose, a 1.5-high box. The client takes the pose
+     * from the server ({@code RemotePlayer} does not compute it); ViaVersion adds it to the {@code S1C} that carries
+     * the flag ({@code EntityPacketRewriter1_14.recalculatePlayerPose}), so it applies when that packet is processed.
+     */
+    public static boolean othersCrouch(int protocol) {
+        return protocol >= V1_14;
+    }
+
+    /**
+     * Up to 1.10 the pick aims with the head yaw, one tick behind ({@code EntityLivingBase.getLook(1.0F)}, MC-67665),
+     * and the current pitch; from 1.11 the client's own player picks with its current rotation.
+     */
+    public static boolean picksWithHeadYaw(int protocol) {
+        return protocol < V1_11;
+    }
+
+    /** The {@link LookVector} formula of the client's look vector. */
+    public static int lookFormula(int protocol) {
+        return protocol >= V1_21_11 ? LookVector.FORMULA_DOUBLE_INDEX
+                : protocol >= V1_13 ? LookVector.FORMULA_MODERN : LookVector.FORMULA_LEGACY;
+    }
+
+    /** Smallest move the client reports: {@code sqrt(9.0E-4) = 0.03} up to 1.18.1, {@code 2.0E-4} from 1.18.2. */
+    public static double movementThreshold(int protocol) {
+        return protocol >= V1_18_2 ? 2.0E-4D : 0.03D;
+    }
+
+    /** The client's own test, on the squared move: {@code > 9.0E-4}, from 1.18.2 {@code > Mth.square(2.0E-4)}. */
+    public static double movementThresholdSquared(int protocol) {
+        return protocol >= V1_18_2 ? 2.0E-4D * 2.0E-4D : 9.0E-4D;
+    }
+
+    /**
+     * 1.21+: the use-item packet carries the rotation, and ViaVersion ({@code fix-1_21-placement-rotation}, on by
+     * default) writes a flying packet with the last position and that rotation right before it on older servers.
+     */
+    public static boolean useCarriesRotation(int protocol) {
+        return protocol >= V1_21;
+    }
+
+    /** 1.21.2+: every tick ends with {@code CLIENT_TICK_END} (also a tick that sent no movement). */
+    public static boolean sendsTickEnd(int protocol) {
+        return protocol >= V1_21_2;
+    }
+
+    /**
+     * 1.9+: a tick without movement or rotation sends no packet, so a flying packet does not end every tick. Not when
+     * the translator turns the tick end into a flying packet for such a tick ({@code tickEnd}: ViaVersion 5.13+ on
+     * this server for a 1.21.2+ client, {@code PlayerContext.clientTickEnd}).
+     */
+    public static boolean skipsTicks(int protocol, boolean tickEnd) {
+        return newerThan18(protocol) && !(tickEnd && sendsTickEnd(protocol));
     }
 }

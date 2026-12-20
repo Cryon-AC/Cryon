@@ -3,6 +3,7 @@ package com.rajozost.anticheat.geometry;
 /**
  * Look direction from yaw/pitch, reproducing the 1.8.9 client's {@code Entity.getVectorForRotation(pitch, yaw)}:
  * float arithmetic, the vanilla sine table and the same constant ({@code 0.017453292F}) for degrees to radians.
+ * Newer clients (ViaVersion) build it with another formula: {@link #variant(int, int, float, float, Vec3)}.
  */
 public final class LookVector {
 
@@ -44,6 +45,58 @@ public final class LookVector {
                 return precise(yaw, pitch, out);
             default:
                 return modernFastMath(yaw, pitch, out);
+        }
+    }
+
+    /** {@code getVectorForRotation} of 1.7-1.12.2: the formulas above. */
+    public static final int FORMULA_LEGACY = 0;
+    /** {@code Entity.calculateViewVector} of 1.13-1.21.10: no half turn, pitch not negated, float table index. */
+    public static final int FORMULA_MODERN = 1;
+    /** 1.21.11+: {@link #FORMULA_MODERN} with the vanilla table indexed in double ({@link DoubleIndexMath}). */
+    public static final int FORMULA_DOUBLE_INDEX = 2;
+
+    /** {@link #variant(int, float, float, Vec3)} for the release's formula. */
+    public static Vec3 variant(int formula, int trig, float yaw, float pitch, Vec3 out) {
+        return formula == FORMULA_LEGACY ? variant(trig, yaw, pitch, out) : modern(formula, trig, yaw, pitch, out);
+    }
+
+    /**
+     * {@code Entity.calculateViewVector(xRot, yRot)} of 1.13+: {@code (sin(-yaw) cos(pitch), -sin(pitch),
+     * cos(-yaw) cos(pitch))}, the angles in float radians, through the given trig implementation.
+     */
+    public static Vec3 modern(int formula, int trig, float yaw, float pitch, Vec3 out) {
+        float x = pitch * DEG_TO_RAD;
+        float y = -yaw * DEG_TO_RAD;
+        float cos = cos(formula, trig, y);
+        float sin = sin(formula, trig, y);
+        float cos1 = cos(formula, trig, x);
+        float sin1 = sin(formula, trig, x);
+        return out.set((double) (sin * cos1), (double) (-sin1), (double) (cos * cos1));
+    }
+
+    private static float sin(int formula, int trig, float value) {
+        switch (trig) {
+            case 0:
+                return formula == FORMULA_DOUBLE_INDEX ? DoubleIndexMath.sin(value) : VanillaMath.sin(value);
+            case 1:
+                return FastMath.sin(value);
+            case 2:
+                return (float) Math.sin(value);
+            default:
+                return ModernFastMath.sin(value);
+        }
+    }
+
+    private static float cos(int formula, int trig, float value) {
+        switch (trig) {
+            case 0:
+                return formula == FORMULA_DOUBLE_INDEX ? DoubleIndexMath.cos(value) : VanillaMath.cos(value);
+            case 1:
+                return FastMath.cos(value);
+            case 2:
+                return (float) Math.cos(value);
+            default:
+                return ModernFastMath.cos(value);
         }
     }
 

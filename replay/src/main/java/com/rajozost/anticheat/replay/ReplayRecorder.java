@@ -272,6 +272,9 @@ public final class ReplayRecorder implements ConnectionEvents {
         if (ctx.protocol() != 47) {
             w.clientVersion(now, ctx.protocol());
         }
+        if (ctx.tickEndReported()) {
+            w.clientTickEnd(now);
+        }
         if (ctx.selfFlagsReported()) {
             w.serverSelfFlags(now, -1);
         }
@@ -302,6 +305,9 @@ public final class ReplayRecorder implements ConnectionEvents {
         }
         ctx.entities().forEach(p -> {
             w.serverSpawnPlayer(now, p.entityId(), p.serverFixedX(), p.serverFixedY(), p.serverFixedZ());
+            if (p.flags() != 0) {
+                w.serverEntityFlags(now, p.entityId(), p.flags());
+            }
             if (ctx.riding().riding(p.entityId())) {
                 w.serverAttachEntity(now, p.entityId(), 0);
             }
@@ -742,6 +748,33 @@ public final class ReplayRecorder implements ConnectionEvents {
             return;
         }
         writer.serverSelfFlags(nanos, flags);
+        end(nanos);
+    }
+
+    @Override
+    public void clientUseRotation(long nanos, double x, double y, double z, float yaw, float pitch, boolean onGround) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.clientUseRotation(nanos, x, y, z, yaw, pitch, onGround);
+        end(nanos);
+    }
+
+    @Override
+    public void clientTickEnd(long nanos) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.clientTickEnd(nanos);
+        end(nanos);
+    }
+
+    @Override
+    public void serverEntityFlags(long nanos, int entityId, int flags) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverEntityFlags(nanos, entityId, flags);
         end(nanos);
     }
 

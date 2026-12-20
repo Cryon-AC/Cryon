@@ -159,6 +159,9 @@ final class TraceCommand {
                 PlayerContext ctx = session.context();
                 if (ctx.protocol() != 47) {
                     writer.clientVersion(now, ctx.protocol());
+                    if (ctx.tickEndReported()) {
+                        writer.clientTickEnd(now);
+                    }
                 }
                 // The S1C echoes of the own flags are reported from here on (WTapC).
                 writer.serverSelfFlags(now, -1);
@@ -182,6 +185,9 @@ final class TraceCommand {
                 ctx.entities().forEach(p -> {
                     writer.serverSpawnPlayer(now, p.entityId(), p.serverFixedX(), p.serverFixedY(),
                             p.serverFixedZ());
+                    if (p.flags() != 0) {
+                        writer.serverEntityFlags(now, p.entityId(), p.flags());
+                    }
                     if (ctx.riding().riding(p.entityId())) {
                         // The vehicle id itself is not needed to replay; any id other than -1 means riding.
                         writer.serverAttachEntity(now, p.entityId(), 0);

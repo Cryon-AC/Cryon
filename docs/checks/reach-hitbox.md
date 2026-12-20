@@ -355,11 +355,20 @@ Method, numbers and the MisplaceA residual that uses the same hit point: `mispla
 - 1.7 clients (ViaRewind) get every check like 1.8.9 since 2026-12-13, with the 1.7.10 rules in `docs/CLIENT-1.7.md`
   (eye height, aim before the tick's packets). 1.7.10's look is the live yaw with the vanilla sine table, one of the
   1.8.9 interpretations, so HitboxC's fixed-interpretation rule holds for it too.
-- Clients joining through ViaVersion (1.9+) get ReachA/B and HitboxA/B only, with
-  the 1.8 model, behind `SteadyTickGate`: an attack is judged only if the client sent a flying packet for each of the
-  last 20 ticks (1.9+ clients skip idle ticks, and the entity model advances one tick per flying packet). The 1.8 box
-  (0.1 border) and reach are at least as wide as a 1.9+ client's, so the model is lenient for them. 1.14+ clients
-  sneak with a 1.27 eye instead of 1.54; not modelled. No impossible-hit cancelling for them. Measured: the
+- Clients joining through ViaVersion (1.9+) get ReachA/B and HitboxA/B only, with their release's geometry
+  (`AttackGeometry.setVersion`, facts and sources in `docs/CLIENT-1.9.md`, from 2026-12-20): no pick border from 1.9,
+  the crouching eye 1.27 from 1.14 (standing too while it may fly), the swimming eye 0.4 for a 1.13+ client that may
+  sprint, the current rotation only from 1.11 (head yaw up to 1.10), the 1.13+ look formula and the 1.21.11+ double
+  table index, an omitted position within 0.0002 from 1.18.2, and a sneaking target 1.5 high from 1.14 (once its flag
+  is certainly processed). 1.9-1.21.1 skip idle ticks: their eye is never
+  exact, the previous tick's whole rotation is a further look, and an attack is judged only behind `SteadyTickGate`
+  (a flying packet for each of the last 20 ticks; the entity model advances one tick per flying packet). 1.21.2+ end
+  every tick with a flying packet when ViaVersion 5.13+ on this server turns `CLIENT_TICK_END` into one, and are then
+  judged without the gate and with an exact eye; with an older ViaVersion (or on the proxy) like 1.9-1.21.1.
+  ViaVersion's rotation packet before a 1.21+ use-item packet judges the tick's pending attacks with its rotation and,
+  when it may have been an idle tick's only packet, lets the entities be a tick on or not (`optionalTick`).
+  With ViaVersion on the proxy the same rules apply once the proxy names the version (`LateViaCombat`, idle until
+  then; attacks in the first ≤2 s before that are not judged). No impossible-hit cancelling for them. Measured: the
   Foxtrotplayer trace (1.9+ client, 2026-10-26) passes 503 of 529 attacks through the gate, ReachA 214 failed /
   213 flags (max ray 4.76), ReachB 210/209. No legit 1.7 or 1.9+ trace yet; the legit 1.8 corpus through the gate
   fails nothing.

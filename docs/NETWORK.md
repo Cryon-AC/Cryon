@@ -18,10 +18,12 @@ Everywhere: BlinkA-F, FakeLagA-C, BacktrackA-G, PingSpoofA/B/G, LagScoreA.
 ## ViaVersion belongs on the server, not the proxy
 
 Behind BungeeCord or Velocity, install ViaVersion (and ViaRewind for 1.7) on the 1.8.8 server. If Via runs only on the
-proxy, the proxy translates every client to protocol 47 before the server sees it: 1.9+ clients then get PredictionA,
-Timer, BadPackets and every other 1.8.9 check (their movement and packet cadence differ, so they flag), 1.7 clients
-are judged by 1.8.9's rules instead of 1.7.10's, and `client-version.kick` cannot kick anyone. With `bungeecord: true`
-in spigot.yml and no ViaVersion on the server, the plugin logs a warning at startup.
+proxy, the proxy translates every client to protocol 47 before the server sees it, and the version is known only
+when the proxy names it (ViaVersion's `send-player-details` on Velocity, or AntiCheat189-Proxy; up to 2 s after the
+join, `docs/checks/client.md`). Until then a client's flags wait; then 1.7 gets 1.7.10's rules and 1.9+ is kicked by
+`client-version.kick` or, with `kick: false`, judged by the Client checks and ReachA/B, HitboxA/B only. If the proxy
+never names it, every client is judged as 1.8.9. With `bungeecord: true` in spigot.yml and no ViaVersion on the
+server, the plugin logs a warning at startup.
 
 ## Why classic TCPShield cannot be made as good
 
