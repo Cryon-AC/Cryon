@@ -232,7 +232,7 @@ goes, and the fastest answer finds the gaps.
 
 **Where it does not judge.** Players who join with "Direct Connect" or from Lunar's launcher (no ping from Minecraft).
 Behind BungeeCord/Velocity (the proxy answers the server list). After 180 s (the measurement gets old), so a cheat that
-is only turned on later is BacktrackD's/PingSpoofC's business.
+is only turned on later is BacktrackG's/PingSpoofC's business.
 
 **Known false positive risks.** The player switches network between the server list and join (e.g. Wi-Fi to a mobile
 hotspot within 2 minutes). Or a line that is loaded for the *whole* first minute after join without a single calm second
