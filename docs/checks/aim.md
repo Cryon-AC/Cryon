@@ -467,26 +467,8 @@ with a confirmed Aim/KillAura violation (`AimSmoothingShapesTest`):
 | eased, 4-tick path, smooth noise 2.4 degrees | 0 | 4 |
 | momentum, share 1, momentum 0.24, smooth noise | 4 | 17 (AimM, KillAuraI) |
 | share 0.88, smooth noise, 4 counts | 2 | 19 (AimM) |
-| share 0.3, smooth noise 2 degrees, 2 counts | 0 | 0 |
-| share 0.5, smooth noise 3 degrees (correlation 0.9) | 0 | 1 |
 
-**Not caught: a share of the angle to an aim point that wanders smoothly over the hitbox.** With noise correlated
-`rho` from tick to tick, AimM's fit finds share `s(1 - rho)` and momentum `rho(1 - s)`, so its score is `s - rho`:
-negative for any share under the correlation. This is the simulated hand's own model (a lag of about 90 ms towards an
-aim point that wanders with a 500 ms time constant, correlation 0.905 a tick), so nothing fitted to the turns and the
-error alone can tell the two apart. What is left to tell them apart is the reaction to the target's moves (AimJ) and
-the spread of the hit spots (AimI); neither fires on it in the simulator. Wanted: a real assist with a wandering aim
-point ("random aim point", "aim noise") recorded against a strafing player.
-
-**Fix attempt (2026-12-20, not built).** The reaction to the target's moves was the remaining lead. In
-`AimReactionTest`'s generator (target strafing with random speed changes) AimJ passes an assist that turns at once but
-closes only 20-50 % of the angle per tick, with or without the wander (`slowAssistReactingAtOnceIsNotCaught`): its
-correlation decays over lags 0-5 like an exponential filter, so the lead stays under the limit. A least-squares fit of
-the turn on lags 0-6 of the target's own motion plus the last turn reads the assist's instant gain exactly (lags 0+1 =
-0.18-0.87 for gains 0.2-0.8, any wander) and hands delayed 3-5 ticks at -0.08 to 0.07. On the corpus it does not
-separate: legit windows reach 0.66 (`legit-pvp-a-01`), 0.54 and 0.49 (lag traces), Vape AimAssist 0.45 (angle 25)
-and 1.67 (adaptive). Real hands carry weight at lags 0-1 (prediction, own strafe), so a limit above legit would sit
-above the assist's gain. Needs per-player baselines or more aim-cheat traces.
+**Open:** AimM/AimJ: a smoothed assist towards a wandering aim point is not yet separated from a hand; research notes are private.
 
 **AimD at high sensitivity (false flag, fixed).** At 150-200 % sensitivity one mouse step is 0.33-0.61 degree, so
 AimD's "turns of half a degree" are one or two counts, and a hand tracking a target turns by the same few counts tick
