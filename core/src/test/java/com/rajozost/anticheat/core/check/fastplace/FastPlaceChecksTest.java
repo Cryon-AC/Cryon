@@ -270,4 +270,92 @@ class FastPlaceChecksTest {
         assertEquals(0, checks.judged());
         assertTrue(violations.isEmpty());
     }
+
+    @Test
+    void noPrematureCadenceFailureOnMultiPressThresholdTick() {
+        // The last tick of each run has a second press: the qualifying single-click cadence never reaches STREAK.
+        for (int r = 0; r < 8; r++) {
+            for (int i = 0; i < FastPlaceChecks.STREAK; i++) {
+                place();
+                tick();
+            }
+            click(0, 64, 0, 1, 8, 16, 8);
+            click(0, 64, 0, 1, 8, 16, 8);
+            tick();
+            for (int i = 0; i < 4; i++) {
+                tick();
+            }
+        }
+        assertEquals(0, checks.failures(CheckType.FASTPLACE_A));
+        assertEquals(0, checks.violations(CheckType.FASTPLACE_A));
+    }
+
+    @Test
+    void noPrematureSlowCadenceFailureOnMultiPressThresholdTick() {
+        for (int gap : new int[] {2, 3}) {
+            int streak = gap == 2 ? FastPlaceChecks.STREAK_2 : FastPlaceChecks.STREAK_3;
+            for (int r = 0; r < 4; r++) {
+                for (int i = 0; i < streak; i++) {
+                    place();
+                    for (int k = 0; k < gap; k++) {
+                        tick();
+                    }
+                }
+                click(0, 64, 0, 1, 8, 16, 8);
+                click(0, 64, 0, 1, 8, 16, 8);
+                tick();
+                for (int k = 0; k < 4; k++) {
+                    tick();
+                }
+            }
+        }
+        assertEquals(0, checks.failures(CheckType.FASTPLACE_C));
+        assertEquals(0, checks.violations(CheckType.FASTPLACE_C));
+    }
+
+    @Test
+    void singlePressThresholdTickStillFailsWhenItEnds() {
+        for (int i = 0; i < FastPlaceChecks.STREAK; i++) {
+            place();
+            tick();
+        }
+        place();
+        assertEquals(0, checks.failures(CheckType.FASTPLACE_A));
+        tick();
+        assertEquals(1, checks.failures(CheckType.FASTPLACE_A));
+    }
+
+    @Test
+    void nonPlacingUseOnThresholdTickInvalidatesCadence() {
+        for (int r = 0; r < 8; r++) {
+            for (int i = 0; i < FastPlaceChecks.STREAK; i++) {
+                place();
+                tick();
+            }
+            place();
+            use(ConnectionEvents.USE_BLOCK);
+            tick();
+            for (int i = 0; i < 4; i++) {
+                tick();
+            }
+        }
+        assertEquals(0, checks.failures(CheckType.FASTPLACE_A));
+    }
+
+    @Test
+    void cameraSpanAtThresholdIsNotCadenceEvidence() {
+        player.serverJoinGame(t, 1);
+        for (int i = 0; i < FastPlaceChecks.STREAK; i++) {
+            place();
+            tick();
+        }
+        player.serverCamera(t, 7);
+        place();
+        t += 200 * MS;
+        player.serverCamera(t, 1);
+        player.serverTransaction(t, 0, (short) -1, false);
+        player.clientTransaction(t, 0, (short) -1, true);
+        tick();
+        assertEquals(0, checks.failures(CheckType.FASTPLACE_A));
+    }
 }
