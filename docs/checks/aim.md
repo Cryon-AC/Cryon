@@ -451,3 +451,32 @@ the hitbox instead of the centre (its error to the centre is not what it correct
 **Known risk:** a player whose hand has no momentum in fights at all and corrects fast (none of 51 traces comes within
 0.35 of the limit); clients under 20 FPS are judged only in stretches with a frame before every tick (the simulated
 hand at 15-18 FPS stays under 0.06).
+
+## Red team: smoothing shapes and sensitivity (2026-12-20, issue #43)
+
+`KillAuraSimulation.SmoothShape` adds three shapes to the share-of-the-angle assist, and two kinds of noise, all played
+out over the frames (bit-exact mouse arithmetic): `LINEAR` (a capped constant speed), `EASED` (a cubic ease-in-out
+path to the moving target over `1/share` ticks, then planned again), `MOMENTUM` (a share plus part of the last turn),
+`smoothNoiseCorr` (noise correlated from tick to tick: a smooth wander of the aim point) and `smoothNoiseCounts`
+(whole counts added at random). Red team: `aim-smoothing-linear`, `-eased`, `-momentum`, `-jitter`. Sessions of 20
+with a confirmed Aim/KillAura violation (`AimSmoothingShapesTest`):
+
+| Setting | 2 min | 10 min |
+|---|---|---|
+| linear, 5.5 degrees a tick, smooth noise | 5 | 18 (AimM) |
+| eased, 4-tick path, smooth noise 2.4 degrees | 0 | 4 |
+| momentum, share 1, momentum 0.24, smooth noise | 4 | 17 (AimM, KillAuraI) |
+| share 0.88, smooth noise, 4 counts | 2 | 19 (AimM) |
+
+**Open:** AimM/AimJ: a smoothed assist towards a wandering aim point is not yet separated from a hand; research notes are private.
+
+**AimD at high sensitivity (false flag, fixed).** At 150-200 % sensitivity one mouse step is 0.33-0.61 degree, so
+AimD's "turns of half a degree" are one or two counts, and a hand tracking a target turns by the same few counts tick
+after tick: `AimSensitivityTest` (legit hand, 10 sensitivities x 5 frame rates, 3-minute long fights) confirmed AimD
+up to 498 times per profile at 200 %, 139-297 at 180 %, 10-51 at 150 %. Since 2026-12-20, once KillAuraD's learnt
+step is 0.25 degree or more (about 130 % and up) AimD counts only turns of 8 steps or more; below that nothing changed
+(every corpus player is at 87 % or lower, the simulator baseline and the red-team holes are unchanged). Left at high
+sensitivity: AimD 2-13 confirmed with cinematic camera in fights or 20 FPS, more with a zoom that scales the mouse in
+fights; AimH also rises with sensitivity on the simulated hand (its slack is one mouse step), but that hand is
+exponential by construction (AimH's own pattern), so it needs a real trace. Wanted: a legit trace at 150-200 %
+sensitivity.

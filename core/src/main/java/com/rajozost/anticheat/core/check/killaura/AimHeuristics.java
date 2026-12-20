@@ -20,8 +20,8 @@ import com.rajozost.anticheat.core.tracking.TrackedPlayer;
  *       row.</li>
  *   <li>AimC: the yaw follows the attacked player's horizontal angle within {@value #TRACK_TOLERANCE} degrees while that
  *       angle moves at least {@value #TRACK_MIN} degree per tick, {@value #RUN} ticks in a row.</li>
- *   <li>AimD: {@value #REPEAT_LIMIT} of the last {@value #REPEAT_WINDOW} combat yaw turns of half a degree or more are the
- *       exact same float.</li>
+ *   <li>AimD: {@value #REPEAT_LIMIT} of the last {@value #REPEAT_WINDOW} combat yaw turns of half a degree or more
+ *       (at high sensitivity {@value #REPEAT_MIN_STEPS} mouse steps or more) are the exact same float.</li>
  *   <li>AimH: {@value #PROP_RUN} yaw turns in a row are one share {@code k} of the angle left to the attacked player's
  *       centre (each within one mouse step, angle at least {@value #PROP_MIN_ERROR} degrees, k between
  *       {@value #PROP_MIN_SHARE} and {@value #PROP_MAX_SHARE}): smoothing that moves k % of the remaining angle per
@@ -43,6 +43,13 @@ final class AimHeuristics {
     static final double TRACK_MIN = 1.0D;
     static final double TRACK_TOLERANCE = 0.05D;
     static final double REPEAT_MIN = 0.5D;
+    /**
+     * High sensitivity (a learnt mouse step of {@value #REPEAT_COARSE_STEP} degree or more, about 130 % and up): AimD
+     * counts only turns of {@value #REPEAT_MIN_STEPS} steps or more. At 150-200 % one step is 0.33-0.61 degree, and a
+     * hand tracking a target turns by the same few counts tick after tick (exact repeats of a whole-step float).
+     */
+    static final double REPEAT_COARSE_STEP = 0.25D;
+    static final double REPEAT_MIN_STEPS = 8.0D;
     static final int REPEAT_WINDOW = 20;
     /** Humans: at most 4 equal turns in 20. */
     static final int REPEAT_LIMIT = 6;
@@ -139,7 +146,7 @@ final class AimHeuristics {
         judged++;
         push(dYaw);
         easing(player, cfg.get(CheckType.AIM_A), cfg.get(CheckType.AIM_B), sink);
-        repeated(player, cfg.get(CheckType.AIM_D), dYaw, sink);
+        repeated(player, cfg.get(CheckType.AIM_D), dYaw, mouseStep, sink);
 
         TrackedPlayer t = target >= 0 ? player.entities().get(target) : null;
         if (t == null || t.branchCount() == 0 || t.degraded()) {
@@ -285,8 +292,8 @@ final class AimHeuristics {
         }
     }
 
-    private void repeated(PlayerContext player, CheckSettings s, double dYaw, ViolationSink sink) {
-        if (Math.abs(dYaw) < REPEAT_MIN) {
+    private void repeated(PlayerContext player, CheckSettings s, double dYaw, double step, ViolationSink sink) {
+        if (Math.abs(dYaw) < (step >= REPEAT_COARSE_STEP ? REPEAT_MIN_STEPS * step : REPEAT_MIN)) {
             return;
         }
         int same = 1;

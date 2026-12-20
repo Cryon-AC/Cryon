@@ -563,6 +563,48 @@ final class RedTeam {
     /** {@code KillAuraSimulation}: mouse steps, camera, mouse-over and click order are 1.8.9's; its hand is a model. */
     /** Velocity attacks that hold packets: KnockbackDelay judges them too. */
     static final String[] VELOCITY_DELAY_SCOPE = {"Prediction", "Velocity", "Timer", "GroundSpoof", "KnockbackDelay"};
+    /**
+     * An aim smoothing attack of one {@link KillAuraSimulation.SmoothShape}, played out over the frames. Parameters in
+     * order: the strength (share or degrees per tick), then any of momentum, noiseDeg, noiseCorr, noiseCounts by name.
+     */
+    private static Attack smoothShape(String id, String cheat, String unit, KillAuraSimulation.SmoothShape shape,
+                                      Param[] params, double[] resolution) {
+        Attack a = new Attack(id, cheat, unit, params, new double[params.length], resolution, x -> x[0], AIM_SCOPE,
+                SEEDS, (x, seed, sink) -> {
+                    KillAuraSimulation.Profile p = new KillAuraSimulation.Profile();
+                    if (x[0] > 0) {
+                        p.aura = KillAuraSimulation.Aura.SMOOTH;
+                        p.smoothShape = shape;
+                        p.smoothMin = x[0];
+                        p.smoothMax = x[0];
+                        p.smoothMouseCounts = true;
+                        p.smoothFrames = true;
+                        for (int i = 1; i < params.length; i++) {
+                            switch (params[i].name) {
+                                case "momentum":
+                                    p.smoothMomentum = x[i];
+                                    break;
+                                case "noiseDeg":
+                                    p.smoothNoiseDeg = x[i];
+                                    break;
+                                case "noiseCorr":
+                                    p.smoothNoiseCorr = x[i];
+                                    break;
+                                case "noiseCounts":
+                                    p.smoothNoiseCounts = (int) Math.round(x[i]);
+                                    break;
+                                default:
+                                    throw new IllegalArgumentException(params[i].name);
+                            }
+                        }
+                    }
+                    new KillAuraSimulation(p, seed).run(sink);
+                    return null;
+                });
+        a.floor = true;
+        return a;
+    }
+
     static final String[] AIM_SCOPE = {"Aim", "KillAura", "Reach", "Hitbox", "Misplace"};
 
     /**
@@ -935,6 +977,25 @@ final class RedTeam {
             aim.floor = true;
             list.add(aim);
         }
+        // Aim smoothing shapes other than a share of the angle (2026-12-20, red team item 3), all played out over the
+        // frames (bit-exact mouse arithmetic): a capped constant speed, an eased (Bezier) path, a share plus momentum,
+        // and a share with correlated noise and whole-count noise. Strength = x[0] (degrees per tick for linear).
+        list.add(smoothShape("aim-smoothing-linear", "Aim-smoothing med fast hastighed (lineær), over alle frames",
+                "grader pr. tick", KillAuraSimulation.SmoothShape.LINEAR, new Param[]{new Param("speedDeg", 0.0, 30.0,
+                        false), new Param("noiseDeg", 0.0, 3.0, false), new Param("noiseCorr", 0.0, 0.95, false)},
+                new double[]{0.1, 0.05, 0.05}));
+        list.add(smoothShape("aim-smoothing-eased", "Aim-smoothing ad en blød kurve (Bezier ease-in/out), over alle frames",
+                "andel af vinklen pr. tick", KillAuraSimulation.SmoothShape.EASED, new Param[]{new Param("share", 0.0,
+                        1.0, false), new Param("noiseDeg", 0.0, 3.0, false), new Param("noiseCorr", 0.0, 0.95, false)},
+                new double[]{0.01, 0.05, 0.05}));
+        list.add(smoothShape("aim-smoothing-momentum", "Aim-smoothing med momentum (andel + sidste drej), over alle frames",
+                "andel af vinklen pr. tick", KillAuraSimulation.SmoothShape.MOMENTUM, new Param[]{new Param("share", 0.0,
+                        1.0, false), new Param("momentum", 0.0, 0.9, false), new Param("noiseDeg", 0.0, 3.0, false),
+                        new Param("noiseCorr", 0.0, 0.95, false)}, new double[]{0.01, 0.02, 0.05, 0.05}));
+        list.add(smoothShape("aim-smoothing-jitter", "Aim-smoothing med glidende støj og tilfældige musetællinger",
+                "andel af vinklen pr. tick", KillAuraSimulation.SmoothShape.SHARE, new Param[]{new Param("share", 0.0,
+                        1.0, false), new Param("noiseDeg", 0.0, 3.0, false), new Param("noiseCorr", 0.0, 0.95, false),
+                        new Param("noiseCounts", 0, 8, true)}, new double[]{0.01, 0.05, 0.05, 1}));
         // Server lag: a legit player while the server's main thread stalls or runs slow. Any flag is a false one.
         list.add(serverLag("serverlag-stall", "Serverlag: main thread står stille hvert 10. s (GC, langsomt tick)",
                 "ms stop", new Param("stallMs", 0, 5000, true), new double[]{0}, new double[]{10},
