@@ -60,7 +60,14 @@ public final class KillAuraSimulation {
          * the target, drawn from [{@code smoothMin}, {@code smoothMax}], plus gaussian noise of {@code smoothNoiseDeg},
          * in whole mouse steps; the hand is off the mouse in fights and the clicks hit what the crosshair hits.
          */
-        SMOOTH
+        SMOOTH,
+        /**
+         * Switch aura over two players: attacks the front player and the second one in turn, {@code switchTicks} fight
+         * ticks each, with the target's rotation in the flying packet only (silent, like {@link #ROTATE_SILENT}) or,
+         * with {@code switchVisible}, on the camera too. The second player stands {@code secondYawDeg} from the front
+         * one (behind when unset). Rotations are rounded to whole mouse steps with {@code switchGcd}.
+         */
+        SWITCH
     }
 
     public static final class Profile {
@@ -105,6 +112,12 @@ public final class KillAuraSimulation {
          * an assist that adds to the mouse delta of every frame does, instead of turning them in one frame.
          */
         public boolean smoothFrames;
+        /** SWITCH: fight ticks on one target before switching to the other. */
+        public int switchTicks = 4;
+        public boolean switchVisible;
+        public boolean switchGcd;
+        /** Yaw of the second player as seen from the start, in degrees from the front one (NaN: behind, as before). */
+        public double secondYawDeg = Double.NaN;
 
         public Profile named(String n) {
             name = n;
@@ -291,6 +304,9 @@ public final class KillAuraSimulation {
     private double auraTurnAt;
     private int auraDoneX;
     private int auraDoneY;
+    // SWITCH: the player attacked now (0 front, 1 second) and the fight ticks left on it.
+    private int switchTarget;
+    private int switchLeft;
 
     private final Aabb box = new Aabb();
     private final Vec3 look = new Vec3();
@@ -311,6 +327,10 @@ public final class KillAuraSimulation {
         boolean aligned = p.aura == Aura.MULTI_ALIGNED;
         serverPositions[0] = new double[]{0.0D, 64.0D, aligned ? 1.6D : 2.2D};
         serverPositions[1] = new double[]{0.0D, 64.0D, aligned ? 2.5D : -2.2D};
+        if (!Double.isNaN(p.secondYawDeg)) {
+            double a = Math.toRadians(p.secondYawDeg);
+            serverPositions[1] = new double[]{-2.2D * Math.sin(a), 64.0D, 2.2D * Math.cos(a)};
+        }
         schedule();
         server();
         client();
@@ -610,12 +630,31 @@ public final class KillAuraSimulation {
 
         float sendYaw = yaw;
         float sendPitch = pitch;
+        if (p.aura == Aura.SWITCH && fight && --switchLeft <= 0) {
+            switchLeft = p.switchTicks;
+            switchTarget = view[1 - switchTarget] != null ? 1 - switchTarget : 0;
+        }
         boolean rotating = fight && view[0] != null && (p.aura == Aura.ROTATE_VISIBLE || p.aura == Aura.ROTATE_SILENT
-                || p.aura == Aura.ROTATE_GCD || p.aura == Aura.SMOOTH);
+                || p.aura == Aura.ROTATE_GCD || p.aura == Aura.SMOOTH || p.aura == Aura.SWITCH);
         if (rotating) {
             stats.rotatedTicks++;
-            float[] aim = aim();
-            if (p.aura == Aura.ROTATE_SILENT) {
+            float[] aim = aim(p.aura == Aura.SWITCH ? switchTarget : 0);
+            if (p.aura == Aura.SWITCH) {
+                float f = sensitivity * 0.6F + 0.2F;
+                float gcd = f * f * f * 1.2F;
+                float dYaw = aim[0] - yaw;
+                float dPitch = aim[1] - pitch;
+                if (p.switchGcd) {
+                    dYaw -= dYaw % gcd;
+                    dPitch -= dPitch % gcd;
+                }
+                sendYaw = yaw + dYaw;
+                sendPitch = Math.max(-90.0F, Math.min(90.0F, pitch + dPitch));
+                if (p.switchVisible) {
+                    yaw = sendYaw;
+                    pitch = sendPitch;
+                }
+            } else if (p.aura == Aura.ROTATE_SILENT) {
                 sendYaw = aim[0];
                 sendPitch = aim[1];
             } else if (p.aura == Aura.SMOOTH) {
@@ -657,9 +696,10 @@ public final class KillAuraSimulation {
             }
         }
         if (p.aura != Aura.POST) {
+            int target = p.aura == Aura.SWITCH && switchTarget == 1 ? BACK_ID : FRONT_ID;
             for (int i = 0; i < auraClicks; i++) {
                 swing();
-                attack(FRONT_ID);
+                attack(target);
             }
         }
         if (sprinting != serverSprintState) {
@@ -782,7 +822,12 @@ public final class KillAuraSimulation {
 
     /** The rotation that looks at the front player's body, as an aura computes it (with a little randomisation). */
     private float[] aim() {
-        double[] target = view[0];
+        return aim(0);
+    }
+
+    /** The rotation that looks at player {@code i}'s body (0 front, 1 the second one). */
+    private float[] aim(int i) {
+        double[] target = view[i];
         double dx = target[0] - x;
         double dy = target[1] + 1.2D - (y + EYE);
         double dz = target[2] - z;

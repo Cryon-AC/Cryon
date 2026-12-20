@@ -380,6 +380,20 @@ class BadPacketsChecksTest {
     }
 
     @Test
+    void clickThatCannotMoveTheSwordKeepsTheBlockForG() {
+        // Review 2026-12-20: any window click counted as a silent end of the block.
+        player.clientHeldItemChange(0, 0);
+        player.clientEntityAction(0, ConnectionEvents.ACTION_START_SPRINTING);
+        tick(true, true, 0F, 0F);
+        block();
+        tick(true, false, 0F, 0F);
+        player.clientWindowClick(0, 7, 12, 0, 0); // a window the server never opened
+        tick(true, false, 0F, 0F);
+        tick(true, false, 0F, 0F);
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_G));
+    }
+
+    @Test
     void attackWithInventoryOpenFailsH() {
         tick(true, true, 0F, 0F);
         player.clientSwing(0);
