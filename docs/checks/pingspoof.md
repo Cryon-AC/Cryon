@@ -398,3 +398,50 @@ ms. Simulator: `sim-legit-net-knockback`, `-bad` (150 ms, jitter 40, 3 % loss, b
 **Known false positive risks.** A client mod that applies `S12` off the game thread (it would fail VelocityA/B too).
 Works the same behind TCPShield, BungeeCord and Velocity: only the order inside the player's own stream counts. Alerts
 only, ban-vl 0.
+
+## External review of PingSpoofChecks (2026-12-20)
+
+A file-only review listed 17 findings. Each one was checked against the code and, for client behaviour, against the
+decompiled 1.8.9 client.
+
+**Fixed.**
+- **PingSpoofB.** It had no `pass`, so a single stray id stayed in the buffer for the rest of the session. Every
+  matched keep-alive answer now passes (decay 0.05; a stray id fades in about 80 s of keep-alives).
+- **Found while checking B.** The vanilla client makes up keep-alive answers itself. `GuiDownloadTerrain.updateScreen`
+  sends `C00` with id 0 every 20 ticks while the terrain screen is open. JoinGame opens the screen, and so does a
+  Respawn into another dimension. `handlePlayerPosLook` closes it at the first `S08` after that, and the `C06` answer
+  is sent from the same handler. If that screen stayed open for a second or more, B failed. Id 0 is now not judged
+  while `PlayerContext.terrainScreenMayBeOpen()`. That holds from JoinGame (and from the session start, which comes
+  after it) or any Respawn until the answer to the first teleport written after it. Any other id, or id 0 after that
+  answer, still fails.
+- **PingSpoofE/F.** A server too slow to reach 600 answers in 60 s judged every missed step at once, with the same
+  fastest answer (60, 90 and 120 s on the first answer after 149 s). Each judgement now comes 30 s after the last one.
+- **PingSpoofG** scanned its 30-second ring on every transaction answer until the window had 200 answers. It now
+  scans at most once a second.
+- **PingSpoofC.** The alert said "s in a row", but it counts samples. Samples skipped while the client does not answer
+  do not break the run. That is on purpose: a cheat could otherwise reset it with a short stall every 19 s.
+
+**Not changed, and why.**
+- *A retransmitted keep-alive answer counts as an overtake (1).* TCP delivers the stream in order. A lost segment
+  holds back every byte after it until it is retransmitted, so the server always reads `C00` ahead of the transaction
+  answers the client sent after it. This also holds behind TCPShield and BungeeCord/Velocity, where every hop is TCP.
+  0 failures on 9,659 keep-alive answers in 224 traces, including Clumsy loss.
+- *Lunar/Badlion or 1.7 answer keep-alives in the game frame (8).* A client that handles both in its game thread
+  handles them in the order they came, so it never overtakes. 1.7.10 handles every packet in `runTick`, in order.
+- *E/F stop after 180 s (3).* They compare against a ping taken before the join. Later in a session the network's own
+  minimum can rise (a standing queue when someone else on the line streams, or a route change). Without kernel data
+  that cannot be told apart from a constant hold, so judging after minute 3 would flag legit players. A delay switched
+  on later is caught by PingSpoofC/D with kernel data. A delay on `C0F` only is caught by PingSpoofG and PingSpoofH.
+- *E/F's reference is one sample (5).* It is the smallest server-list ping in 2 minutes. A sample can only be larger
+  than the floor, which can hide a cheat but never flags. An IP change ends the TCP connection.
+- *The overflow latch kills four checks (6).* `LatencyTracker` clears it once every transaction kept after the drop is
+  answered. It only sets after about 50 s of unanswered transactions.
+- *No reset on respawn (4).* Latency does not depend on the world. A respawn does not forge G's skipped-frame proof:
+  the client stops ticks until its chunk loads, but every frame still answers its transactions first.
+- *G's frame allowance, global skip flag, D's frozen skips, G's 5 keep-alive seconds (10, 11, 12, 17).* These are as
+  designed and documented above. The allowance is the longest a vanilla transaction can wait: one server tick, or the
+  mean spacing on a slower server. A low percentile would flag frame-locked clients.
+- *Two eager `String.format` (15).* Java's `?:` evaluates one branch only. It formats only when it reports.
+- *G's bookkeeping while disabled (16).* A few array writes per answer. They also feed `/ac info`.
+- *Proxy clock against backend clock (13).* `ProxyQueueProbe` passes the backend's own send time and `System.nanoTime()`
+  when the answer comes, so there is one clock.

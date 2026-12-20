@@ -87,6 +87,52 @@ class PingSpoofChecksTest {
         assertEquals(1, checks.violations(CheckType.PINGSPOOF_B));
     }
 
+    @Test
+    void terrainScreenKeepAlivesAreNotMadeUp() {
+        player.serverKeepAlive(MS, 1);
+        player.clientKeepAlive(20 * MS, 1);
+        // A world change: the client shows GuiDownloadTerrain until it handles the S08, sending C00(0) every second.
+        player.serverRespawn(30 * MS);
+        player.clientKeepAlive(1_030 * MS, 0);
+        player.clientKeepAlive(2_030 * MS, 0);
+        player.serverPlayerPosLook(2_100 * MS, 3, 65, 3, 0F, 0F, 0);
+        player.clientKeepAlive(2_110 * MS, 0); // sent before the client handled the S08
+        player.clientFlying(2_120 * MS, true, 3, 65, 3, true, 0F, 0F, false); // the S08's answer closes the screen
+        assertEquals(0, checks.failures(CheckType.PINGSPOOF_B));
+        player.clientKeepAlive(3_120 * MS, 0);
+        player.clientKeepAlive(4_120 * MS, 0);
+        assertEquals(2, checks.failures(CheckType.PINGSPOOF_B));
+        assertEquals(1, checks.violations(CheckType.PINGSPOOF_B));
+    }
+
+    @Test
+    void terrainScreenAfterTheJoinIsOpenUntilTheFirstTeleportAnswer() {
+        player.serverKeepAlive(MS, 1);
+        player.clientKeepAlive(20 * MS, 1);
+        player.clientKeepAlive(1_000 * MS, 0);
+        assertEquals(0, checks.failures(CheckType.PINGSPOOF_B));
+        player.serverPlayerPosLook(1_100 * MS, 0.5, 64, 0.5, 0F, 0F, 0);
+        player.clientFlying(1_150 * MS, true, 0.5, 64, 0.5, true, 0F, 0F, false);
+        player.clientKeepAlive(2_150 * MS, 0);
+        assertEquals(1, checks.failures(CheckType.PINGSPOOF_B));
+    }
+
+    @Test
+    void matchedKeepAlivesTakeAStrayUnknownIdOffPingSpoofB() {
+        player.serverKeepAlive(MS, 1);
+        player.clientKeepAlive(20 * MS, 1);
+        player.clientKeepAlive(40 * MS, 777); // one stray id (a proxy that re-sent an answer)
+        long t = 2_000 * MS;
+        for (int i = 2; i < 60; i++) {
+            player.serverKeepAlive(t, i);
+            player.clientKeepAlive(t + 20 * MS, i);
+            t += 2_000 * MS;
+        }
+        player.clientKeepAlive(t, 778); // another, two minutes later
+        assertEquals(2, checks.failures(CheckType.PINGSPOOF_B));
+        assertEquals(0, checks.violations(CheckType.PINGSPOOF_B));
+    }
+
     /**
      * {@code seconds} of play: a transaction every tick answered after {@code network} ms plus a frame wait of 0-16 ms
      * plus {@code held} ms the client holds it, and one kernel sample a second reading {@code kernel} ms.
@@ -289,6 +335,21 @@ class PingSpoofChecksTest {
         assertEquals(5, checks.failures(CheckType.PINGSPOOF_E));
         assertTrue(checks.violations(CheckType.PINGSPOOF_E) > 0);
         assertTrue(checks.statusExcessNanos() > 190 * MS);
+    }
+
+    @Test
+    void answersCountedLateGiveOneJudgementPerStepE() {
+        player.statusPing(0, 32 * MS, 20_000 * MS);
+        // A server at 4 TPS: 600 answers only after 149 s. Before, the 60, 90 and 120 s judgements came at once with
+        // the same fastest answer; now one at 149 s and the next 30 s later.
+        long t = 10_000 * MS;
+        for (int i = 0; i < 200 * 4; i++) {
+            transaction(t);
+            answerTransaction(t + 230 * MS);
+            t += 250 * MS;
+        }
+        assertEquals(179, checks.statusJudgedSeconds());
+        assertEquals(2, checks.failures(CheckType.PINGSPOOF_E));
     }
 
     @Test
