@@ -315,6 +315,46 @@ class BlockSyncTest {
         assertEquals(WEB | BlockSync.OR_AIR, sync.clientState(3, 64, 5, WEB, survival, 7, LATER + S, LATER + 3));
     }
 
+    private static final int SANDSTONE = 179 << 4;
+
+    @Test
+    void aMinedBlockIsThereUntilTheFinishAfterTheServerBrokeIt() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        BlockSync.StartBreaks survival = state -> com.rajozost.anticheat.core.movement.BlockHardness
+                .mayBreakAtStart(state >> 4, -1);
+        long finish = LATER + S / 2;
+        // Walking along a tunnel wall while mining the block in it: START, FINISH half a second later, the server
+        // breaks it and sends air. A tick judged after that, from before the FINISH, still had the wall.
+        sync.blockDug(3, 64, 5, false, SANDSTONE, 7, LATER, 2);
+        sync.blockDug(3, 64, 5, true, SANDSTONE, 7, finish, 2);
+        sync.blockSent(3, 64, 5, 0, 8, finish + S / 20, 7);
+        assertEquals(SANDSTONE, sync.clientState(3, 64, 5, 0, survival, 8, LATER + S, LATER - 1));
+        assertEquals(SANDSTONE, sync.clientState(3, 64, 5, 0, survival, 8, LATER + S, LATER + S / 4));
+        assertEquals(0, sync.clientState(3, 64, 5, 0, survival, 8, LATER + S, finish + 1));
+        // Not drained yet when the server handles the FINISH: the world's block before it, the block or air after.
+        sync.blockDug(4, 64, 5, false, SANDSTONE, 7, LATER, 2);
+        sync.blockDug(4, 64, 5, true, SANDSTONE, 7, finish, 2);
+        assertEquals(SANDSTONE, sync.clientState(4, 64, 5, SANDSTONE, survival, 7, LATER + S, LATER + S / 4));
+        assertEquals(SANDSTONE | BlockSync.OR_AIR,
+                sync.clientState(4, 64, 5, SANDSTONE, survival, 7, LATER + S, finish + 1));
+        // The state was not read, or two reads differ (a race with the main thread): not known before the break.
+        sync.blockDug(5, 64, 5, false, 7, LATER, 2);
+        sync.blockDug(5, 64, 5, true, 7, finish, 2);
+        sync.blockDug(6, 64, 5, false, SANDSTONE, 7, LATER, 2);
+        sync.blockDug(6, 64, 5, true, STONE, 7, finish, 2);
+        for (int x = 5; x <= 6; x++) {
+            sync.blockSent(x, 64, 5, 0, 8, finish + S / 20, 7);
+            assertEquals(-1, sync.clientState(x, 64, 5, 0, survival, 8, LATER + S, LATER + S / 4));
+            assertEquals(0, sync.clientState(x, 64, 5, 0, survival, 8, LATER + S, finish + 1));
+        }
+        // Tall grass breaks at the START (no FINISH): air from it on, the grass before it.
+        int grass = 31 << 4 | 1;
+        sync.blockDug(7, 64, 5, false, grass, 7, LATER, 2);
+        sync.blockSent(7, 64, 5, 0, 8, LATER + S / 20, 7);
+        assertEquals(grass, sync.clientState(7, 64, 5, 0, survival, 8, LATER + S, LATER - 1));
+        assertEquals(0, sync.clientState(7, 64, 5, 0, survival, 8, LATER + S, LATER + 1));
+    }
+
     private static final int STONE = 1 << 4;
     private static final int DOOR = 64 << 4;
 

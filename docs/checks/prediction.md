@@ -144,8 +144,14 @@ the packet arrives until the server's answer has been processed, whatever checks
   - before its first dig (by the flying packet's arrival time): the world's state, if nothing was sent since;
   - from the dig on, with the world holding a block and no air sent: that block or air (`OR_AIR`). Every input is
     tried with the block, and if none lands exactly, again with air; the closer one counts and the prediction follows
-    it;
-  - from the dig on, with the world holding air and no block sent: air.
+    it. From 2026-12-20 (#106) only the block before the first FINISH if no restore was sent (the client never digs
+    at air, so an earlier START did not break it at once);
+  - from the dig on, with the world holding air and no block sent: air. From 2026-12-20 (#106) air only from the
+    client's break on (the first FINISH; without one, the first dig: an instant break); before it the block the world
+    held as the digs arrived (`DigTargets`, read on the network thread before the main thread handles the dig; two
+    reads that differ, or none, make it unknown). Before, a tunnel wall the player walked along while mining it was
+    air from the START on once the server had broken the block before the drain (3 ticks behind): a live false
+    PredictionA Speed flag (keys 0/0, 0.021 off) and `MinedWallTest` (5 failures before the fix).
 
   Anything else (a click, a different block sent, air sent while the world holds a block again, another player's
   break, a ghost) leaves the block unknown, as before. Two such blocks in one tick are tried all-block and all-air
