@@ -30,10 +30,10 @@ written in GitHub (issue, PR, review comment), never only in a chat.
 
 Every agent (and any future helper, human or AI) claims work before writing code, so no two work on the same thing.
 
-1. **Look first.** List open issues and PRs with any `ai:*` label, plus open PRs without one. If one already covers
+1. **Look first.** List all open claims: issues and PRs with any `ai:*` label or an assignee, plus open PRs. If one already covers
    the check, module or files you need, it is taken.
 2. **Claim.** Open an issue (or use the existing unclaimed one), put your own label on it (`ai:claude`,
-   `ai:chatgpt`, or a new `ai:<name>` for a new helper) and comment: the goal, the module, the files you expect to
+   `ai:chatgpt`, a new `ai:<name>` for a new AI helper; a human helper assigns themselves) and comment: the goal, the module, the files you expect to
    touch, and your branch name. Only then start.
 3. **Never take over claimed work.** If you need to touch claimed files, or disagree with the approach, comment in
    that issue and wait for the owner of the claim, or ask the project owner (`human:approval`).
