@@ -63,6 +63,20 @@ class BeamGeometryTest {
         fill(-30, 55, -5, -20, 59, 5);
     }
 
+    /** Bounded layers per axis, as WallGeometry's: a far claimed eye costs no more than a near one. */
+    @Test
+    void farEyesCostBoundedWork() {
+        long start = System.nanoTime();
+        double[] target = {-0.4, 63.9, -0.4, 0.4, 65.9, 0.4};
+        for (double far : new double[]{1.0e4, 2.9e7, -2.9e7, 1.0e300}) {
+            double[] eye = {far, 65.6, 0.0, far + 0.002, 65.62, 0.002};
+            double[] dir = {far > 0 ? -1.0D : 1.0D, 0.0D, 0.0D};
+            org.junit.jupiter.api.Assertions.assertEquals(WallGeometry.NONE,
+                    BeamGeometry.blockingPlane(eye, target, dir, (x, y, z, acked) -> false, 0L));
+        }
+        org.junit.jupiter.api.Assertions.assertTrue(System.nanoTime() - start < 2_000_000_000L);
+    }
+
     @Test
     void aimingDownThroughTheWallTopIsProven() {
         ownerWall();

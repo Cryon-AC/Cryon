@@ -49,6 +49,35 @@ class WallGeometryTest {
         return p == WallGeometry.NONE ? "none" : WallGeometry.describe(p);
     }
 
+    /**
+     * The layers tried per axis are bounded (found by the packet fuzzer, docs/FUZZ.md): before, an eye far from the
+     * target (a position the client claims) walked every block layer in between, per part and axis, on the main
+     * thread. A wall right in front is still found, one beyond the bound is not looked for.
+     */
+    @Test
+    void farTargetsCostBoundedWorkAndNearWallsStillProve() {
+        int[] calls = new int[1];
+        BlockView counting = (x, y, z, acked) -> {
+            calls[0]++;
+            return solid.contains(key(x, y, z));
+        };
+        long start = System.nanoTime();
+        double[] eye = eye(0.5, 64, 0.5);
+        for (double far : new double[]{1.0e4, 2.9e7, -2.9e7, 1.0e300, -1.0e300}) {
+            assertEquals(WallGeometry.NONE, WallGeometry.blockingPlane(eye, player(far, 64, far), counting, 0L));
+            assertEquals(WallGeometry.NONE, WallGeometry.blockingPlane(player(far, 64, far), eye, counting, 0L));
+            assertNull(WallGeometry.prove(eye, player(far, 64, 0.5),
+                    (e, part) -> WallGeometry.blockingPlane(e, part, counting, 0L), true));
+        }
+        assertTrue(System.nanoTime() - start < 2_000_000_000L, "bounded per call");
+        fill(2, 0, -3, 2, 255, 3);
+        assertEquals("x=2 (+)", plane(eye, player(3.5, 64, 0.5)));
+        // Beyond the bound: the wall at x = 20 is not looked for (no flag; Reach judges a hit from there).
+        solid.clear();
+        fill(20, 62, -3, 20, 68, 3);
+        assertEquals("none", plane(eye, player(21.5, 64, 0.5)));
+    }
+
     @Test
     void fullWallBetweenBlocks() {
         fill(2, 62, -3, 2, 68, 3);

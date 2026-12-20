@@ -1,0 +1,1846 @@
+package com.rajozost.anticheat.replay;
+
+import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.movement.BlockStates;
+import com.rajozost.anticheat.core.movement.PlayerPhysics;
+import com.rajozost.anticheat.geometry.Aabb;
+import com.rajozost.anticheat.geometry.Intersections;
+import com.rajozost.anticheat.geometry.LookVector;
+import com.rajozost.anticheat.geometry.Vec3;
+
+import java.util.Random;
+
+/**
+ * Seed-based packet fuzzer (docs/FUZZ.md): one connection of a 1.8.9 client (protocol 47) on a small recorded world,
+ * written as {@link ConnectionEvents} in wire order with the server's arrival times. Everything comes from one
+ * {@link Random} per seed, so a seed always writes the same stream.
+ *
+ * <p>{@link Mode#VANILLA}: what an unmodified 1.8.9 client can send. Each client tick follows {@code Minecraft.runTick}
+ * ({@code docs/reference/client-1.8.9.md}): the transaction answers of the packets that arrived (P1, P2), the pending
+ * hotbar sync ({@code C09}), the clicks ({@code C0A} before {@code C02}, T4; right clicks {@code C02 INTERACT_AT +
+ * INTERACT + C08} on an entity, T10; {@code C08} on a block then {@code C0A}; {@code C07} digging with a swing per
+ * tick), the flight toggle ({@code C13}), sprint and sneak ({@code C0B}, M3), then the flying packet (M1, M2). The
+ * movement is {@link PlayerPhysics}; the mouse turns in whole sensitivity steps (M5); clicks use the mouse-over of the
+ * tick start (T3, T6, T9) with the 3.0 entity cut (T1) and the 10-tick miss lock; block breaking takes the client's
+ * own dig time; right clicks wait 4 ticks. The server ticks every 50 ms (a transaction each tick, a keep-alive every 40,
+ * the other player's moves, now and then a teleport or knockback); ping, jitter, short TCP stalls and frame hitches
+ * come from the seed. Keep-alives are answered from the network thread (T10).
+ *
+ * <p>{@link Mode#CHAOS}: the same client, with protocol-valid noise mixed in: every field any value the 1.8 wire can
+ * carry (slots, entity ids, faces, cursor bytes, actions, window ids, NaN and huge coordinates), packets out of order,
+ * duplicated or missing, bursts and freezes, and random server packets for a bounded pool of entities. Nothing a
+ * check says about it matters; it must not throw and must not grow without bound.
+ */
+final class PacketFuzzer {
+
+    enum Mode { VANILLA, CHAOS }
+
+    /** Packet kinds counted in {@link #counts} (coverage of the requested packet types). */
+    static final String[] KINDS = {"C03", "C04", "C05", "C06", "C0F", "C00", "C02 attack", "C02 interact", "C08 block",
+            "C08 use", "C07", "C09", "C13", "C0A", "C0B", "C0E", "C0D", "C16", "S08", "S12", "chaos"};
+    static final int K_FLYING = 0;
+    static final int K_POS = 1;
+    static final int K_LOOK = 2;
+    static final int K_POS_LOOK = 3;
+    static final int K_TX = 4;
+    static final int K_KEEPALIVE = 5;
+    static final int K_ATTACK = 6;
+    static final int K_INTERACT = 7;
+    static final int K_PLACE = 8;
+    static final int K_USE = 9;
+    static final int K_DIG = 10;
+    static final int K_HELD = 11;
+    static final int K_ABILITIES = 12;
+    static final int K_SWING = 13;
+    static final int K_ACTION = 14;
+    static final int K_CLICK = 15;
+    static final int K_CLOSE = 16;
+    static final int K_STATUS = 17;
+    static final int K_TELEPORT = 18;
+    static final int K_VELOCITY = 19;
+    static final int K_CHAOS = 20;
+
+    static final int SELF = 1;
+    static final int TARGET = 2;
+    private static final long TICK = 50_000_000L;
+    private static final long MS = 1_000_000L;
+    private static final int STONE = 1 << 4;
+    private static final int DIRT_ID = 3;
+    private static final int DIRT = DIRT_ID << 4;
+    private static final int SWORD = 267;
+    private static final int COBBLE = 4;
+    private static final int FLYING = 2;
+    private static final int ALLOW = 4;
+    /** The recorded world: a stone floor (top at y 64) over x, z in [-R, R), air above up to y 70. */
+    private static final int R = 24;
+    /** The client turns back towards the spawn beyond this distance. */
+    private static final double ROAM = 14.0D;
+    private static final int MAX_PLACED = 48;
+    private static final double BLOCK_REACH = 4.5D;
+    private static final double ENTITY_REACH = 3.0D;
+
+    private static final int I_WALK = 0;
+    private static final int I_FIGHT = 1;
+    private static final int I_BUILD = 2;
+    private static final int I_DIG = 3;
+    private static final int I_BLOCK = 4;
+    private static final int I_INVENTORY = 5;
+    private static final int I_FLY = 6;
+
+    final long seed;
+    final Mode mode;
+    final int ticks;
+    final int[] counts = new int[KINDS.length];
+
+    private final Random r;
+    private ConnectionEvents sink;
+
+    // ---- the network: client packets on their way to the server (arrival order = send order, TCP) ----
+    private static final int QUEUE = 1 << 12;
+    private final long[] upAt = new long[QUEUE];
+    private final Object[] upPacket = new Object[QUEUE];
+    private int upHead;
+    private int upSize;
+    private long upLast;
+    private long stallUntil;
+    // Server packets on their way to the client.
+    private final long[] downAt = new long[QUEUE];
+    private final int[] downKind = new int[QUEUE];
+    private final long[] downA = new long[QUEUE];
+    private final double[] downB = new double[QUEUE];
+    private final double[] downC = new double[QUEUE];
+    private final double[] downD = new double[QUEUE];
+    private int downHead;
+    private int downSize;
+    private long downLast;
+    private long downStallUntil;
+    private static final int D_TX = 0;
+    private static final int D_KEEPALIVE = 1;
+    private static final int D_MOVE = 2;
+    private static final int D_TELEPORT_ENTITY = 3;
+    private static final int D_SPAWN = 4;
+    private static final int D_DESTROY = 5;
+    private static final int D_POSLOOK = 6;
+    private static final int D_VELOCITY = 7;
+    private long upBase;
+    private long upJitter;
+    private long downBase;
+    private long downJitter;
+
+    // ---- the server ----
+    private long serverNext;
+    private int serverTicks;
+    private short tx = -1;
+    private int keepAliveId;
+    /** The other player on the server, in 1/32 block; spawned or not. */
+    private int sx;
+    private int sy;
+    private int sz;
+    private boolean targetSpawned;
+    private double wantAngle;
+    private double wantDistance = 2.2D;
+
+    // ---- the client ----
+    private final World world = new World();
+    private final PlayerPhysics p = new PlayerPhysics();
+    private float yaw;
+    private float pitch;
+    /** {@code rotationYawHead} at tick start: the yaw sent at the end of the previous tick (T6). */
+    private float headYaw;
+    private float sentYaw;
+    private float sentPitch;
+    private double sentX = Double.NaN;
+    private double sentY;
+    private double sentZ;
+    private int sinceSent;
+    private boolean sentSprint;
+    private boolean sentSneak;
+    private float mouseStep;
+    /** The other player as the client sees it (P3: three interpolation steps towards the server position). */
+    private boolean cTarget;
+    private double cServerX;
+    private double cServerY;
+    private double cServerZ;
+    private double tX;
+    private double tY;
+    private double tZ;
+    private double tgtX;
+    private double tgtY;
+    private double tgtZ;
+    private int tInc;
+    private int slot;
+    private int syncedSlot;
+    private int intent = I_WALK;
+    private int intentLeft = 40;
+    private int forward;
+    private int strafe;
+    private boolean jumpKey;
+    private boolean sneakKey;
+    private boolean sprintKey = true;
+    private boolean hitStopped;
+    private boolean wTap;
+    private int leftLock;
+    private int rightDelay;
+    private int nextClick;
+    private float clickMean;
+    private boolean using;
+    private int useLeft;
+    private boolean digging;
+    private boolean digKey;
+    private int digX;
+    private int digY;
+    private int digZ;
+    private float digDamage;
+    private int blockHitDelay;
+    private boolean screen;
+    private int screenLeft;
+    private int clickAction;
+    private int nextWindowClick;
+    private int windowStep;
+    private boolean allowFlying;
+    private int flyLeft;
+    private float aimNoiseYaw;
+    private float aimNoisePitch;
+    private final int[] placedX = new int[MAX_PLACED];
+    private final int[] placedY = new int[MAX_PLACED];
+    private final int[] placedZ = new int[MAX_PLACED];
+    private int placed;
+    private final Vec3 look = new Vec3();
+    private final Aabb box = new Aabb();
+    private final Hit hit = new Hit();
+
+    PacketFuzzer(long seed, Mode mode, int ticks) {
+        this.seed = seed;
+        this.mode = mode;
+        this.ticks = ticks;
+        this.r = new Random(seed * 0x9E3779B97F4A7C15L + mode.ordinal());
+    }
+
+    /** Writes the whole connection to {@code out}. */
+    void run(ConnectionEvents out) {
+        this.sink = out;
+        long t = 1_000_000_000L;
+        upBase = (5 + r.nextInt(140)) * MS;
+        downBase = (5 + r.nextInt(140)) * MS;
+        upJitter = r.nextInt(25) * MS;
+        downJitter = r.nextInt(25) * MS;
+        int fps = 30 + r.nextInt(211);
+        long frame = 1_000_000_000L / fps;
+        // M5: sensitivity 20-180 % (0.0-1.0 on the slider is 0-200 %).
+        float sens = 0.1F + r.nextFloat() * 0.8F;
+        float f = sens * 0.6F + 0.2F;
+        mouseStep = f * f * f * 8.0F;
+        clickMean = 20.0F / (5.0F + r.nextFloat() * 6.0F);
+        allowFlying = r.nextInt(3) == 0;
+
+        join(t);
+        // The first frame after the join's S08 arrived (no tick of the player before it).
+        long clientStart = t + downBase + downJitter + MS;
+        serverNext = t + TICK;
+        long frameAt = clientStart;
+        int done = 0;
+        while (done < ticks) {
+            // Minecraft.runGameLoop: the packets that arrived, then the ticks that are due (Minecraft.Timer: whole
+            // 50 ms steps since the start, at most 10 in one frame), then the frame.
+            serverUntil(frameAt);
+            processDown(frameAt);
+            long behind = (frameAt - clientStart) / TICK + 1 - done;
+            if (behind > 10) {
+                // Ticks beyond 10 are dropped, not caught up.
+                clientStart += (behind - 10) * TICK;
+                behind = 10;
+            }
+            int due = (int) behind;
+            for (int k = 0; k < due && done < ticks; k++) {
+                clientTick(frameAt, done++);
+            }
+            // A frame now and then takes far longer (a chunk loads, the GC): the ticks behind catch up in one frame.
+            frameAt += r.nextInt(3000) == 0 ? (100 + r.nextInt(400)) * MS : frame + (long) (r.nextGaussian() * frame
+                    * 0.05D);
+        }
+        serverUntil(clientStart + (ticks + 20L) * TICK);
+        flushUp(Long.MAX_VALUE);
+    }
+
+    // =====================================================================================================
+    // Join and the server
+    // =====================================================================================================
+
+    private void join(long t) {
+        sink.clientVersion(t, 47);
+        sink.serverJoinGame(t, SELF);
+        sink.serverSelfFlags(t, -1);
+        sink.serverGameMode(t, ConnectionEvents.GAME_MODE_SURVIVAL);
+        sink.serverHealth(t, 20.0F, 20);
+        if (allowFlying) {
+            sink.serverAbilities(t, ALLOW, 0.05F, 0.1F);
+        }
+        for (int x = -R - 2; x < R + 2; x++) {
+            for (int z = -R - 2; z < R + 2; z++) {
+                for (int y = 62; y <= 70; y++) {
+                    sink.traceBlock(t, x, y, z, world.state(x, y, z));
+                }
+            }
+        }
+        p.x = 0.5D;
+        p.y = 64.0D;
+        p.z = 0.5D;
+        p.onGround = true;
+        yaw = r.nextFloat() * 360.0F - 180.0F;
+        pitch = 0.0F;
+        headYaw = yaw;
+        // The join's S08: answered with a C06 at exactly that position (M4).
+        sink.serverPlayerPosLook(t, p.x, p.y, p.z, yaw, pitch, 0);
+        count(K_TELEPORT);
+        down(t, D_POSLOOK, 0, p.x, p.y, p.z, yaw);
+        spawnTarget(t);
+    }
+
+    private void spawnTarget(long t) {
+        sx = (int) Math.floor((p.x + 2.0D) * 32.0D);
+        sy = 64 * 32;
+        sz = (int) Math.floor(p.z * 32.0D);
+        sink.serverSpawnPlayer(t, TARGET, sx, sy, sz);
+        targetSpawned = true;
+        down(t, D_SPAWN, 0, sx, sy, sz, 0);
+    }
+
+    /** The server's ticks up to {@code until}, each after the client packets that reached it. */
+    private void serverUntil(long until) {
+        while (serverNext <= until) {
+            long t = serverNext;
+            flushUp(t);
+            serverTick(t);
+            serverNext += TICK;
+        }
+        flushUp(until);
+    }
+
+    private void serverTick(long t) {
+        serverTicks++;
+        // The plugin's Pinger: a transaction at the start of every tick.
+        sink.serverTransaction(t, 0, tx, false);
+        down(t, D_TX, tx, 0, 0, 0, 0);
+        tx = (short) (tx == -30_000 ? -1 : tx - 1);
+        if (serverTicks % 40 == 0) {
+            keepAliveId = r.nextInt();
+            sink.serverKeepAlive(t + 1, keepAliveId);
+            down(t + 1, D_KEEPALIVE, keepAliveId, 0, 0, 0, 0);
+        }
+        if (targetSpawned && r.nextInt(3000) == 0) {
+            // Out of tracking range and back (EntityTracker): destroyed, spawned again later.
+            sink.serverDestroyEntities(t + 2, new int[]{TARGET});
+            targetSpawned = false;
+            down(t + 2, D_DESTROY, 0, 0, 0, 0, 0);
+        } else if (!targetSpawned && r.nextInt(60) == 0) {
+            spawnTarget(t + 2);
+        } else if (targetSpawned) {
+            moveTarget(t + 2);
+        }
+        if (mode == Mode.VANILLA && r.nextInt(2500) == 0) {
+            // A plugin's teleport (/spawn, a warp): a few blocks away, absolute.
+            double nx = Math.floor(p.x) + 0.5D + r.nextInt(5) - 2;
+            double nz = Math.floor(p.z) + 0.5D + r.nextInt(5) - 2;
+            if (Math.abs(nx) < ROAM && Math.abs(nz) < ROAM && world.free(nx, 64.0D, nz)) {
+                float ny = r.nextFloat() * 360.0F - 180.0F;
+                sink.serverPlayerPosLook(t + 3, nx, 64.0D, nz, ny, 0.0F, 0);
+                count(K_TELEPORT);
+                down(t + 3, D_POSLOOK, 0, nx, 64.0D, nz, ny);
+            }
+        }
+        if (mode == Mode.VANILLA && r.nextInt(400) == 0) {
+            // The other player hits us: an S12 (the client takes it as it comes, V1), bracketed by transactions as the
+            // plugin's OutboundBridge writes them.
+            double a = r.nextDouble() * Math.PI * 2.0D;
+            int vx = (int) (Math.sin(a) * 0.4D * 8000.0D);
+            int vz = (int) (Math.cos(a) * 0.4D * 8000.0D);
+            int vy = p.onGround ? 3200 : (int) (r.nextDouble() * 3000.0D);
+            sink.serverTransaction(t + 4, 0, tx, false);
+            down(t + 4, D_TX, tx, 0, 0, 0, 0);
+            tx = (short) (tx == -30_000 ? -1 : tx - 1);
+            sink.serverEntityVelocity(t + 4, SELF, vx, vy, vz);
+            count(K_VELOCITY);
+            down(t + 4, D_VELOCITY, 0, vx, vy, vz, 0);
+            sink.serverTransaction(t + 4, 0, tx, false);
+            down(t + 4, D_TX, tx, 0, 0, 0, 0);
+            tx = (short) (tx == -30_000 ? -1 : tx - 1);
+        }
+        if (mode == Mode.CHAOS && r.nextInt(4) == 0) {
+            chaosServer(t + 5);
+        }
+    }
+
+    /** The other player walks around ours at 1.5-3.5 blocks, at most a sprint per tick (relative moves). */
+    private void moveTarget(long t) {
+        if (r.nextInt(40) == 0) {
+            wantAngle = r.nextDouble() * Math.PI * 2.0D;
+            wantDistance = 1.5D + r.nextDouble() * 2.0D;
+        }
+        wantAngle += r.nextGaussian() * 0.05D;
+        double gx = p.x + Math.sin(wantAngle) * wantDistance;
+        double gz = p.z + Math.cos(wantAngle) * wantDistance;
+        double cx = sx / 32.0D;
+        double cz = sz / 32.0D;
+        double dx = gx - cx;
+        double dz = gz - cz;
+        double len = Math.sqrt(dx * dx + dz * dz);
+        double step = Math.min(len, 0.28D);
+        if (len < 0.02D) {
+            return;
+        }
+        int mx = (int) Math.round(dx / len * step * 32.0D);
+        int mz = (int) Math.round(dz / len * step * 32.0D);
+        if (mx == 0 && mz == 0) {
+            return;
+        }
+        if (r.nextInt(300) == 0) {
+            sx += mx;
+            sz += mz;
+            sink.serverEntityTeleport(t, TARGET, sx, sy, sz, true);
+            down(t, D_TELEPORT_ENTITY, 0, sx, sy, sz, 0);
+            return;
+        }
+        sx += mx;
+        sz += mz;
+        sink.serverEntityRelativeMove(t, TARGET, mx, 0, mz, true);
+        down(t, D_MOVE, 0, mx, 0, mz, 0);
+    }
+
+    // =====================================================================================================
+    // The client
+    // =====================================================================================================
+
+    /**
+     * The packets that reached the client by {@code frame}: keep-alives answered on arrival from the network thread,
+     * the rest queued to the main thread and handled at the start of the frame (P1).
+     */
+    private void processDown(long frame) {
+        for (int i = 0, j = downHead; i < downSize && downAt[j] <= frame; i++, j = (j + 1) & (QUEUE - 1)) {
+            if (downKind[j] == D_KEEPALIVE) {
+                long a = downA[j];
+                sendAt(Math.max(downAt[j], upSentLast), Pk.keepAlive(mode == Mode.CHAOS && r.nextInt(20) == 0
+                        ? r.nextInt() : a));
+            }
+        }
+        long at = frame;
+        int answers = 0;
+        while (downSize > 0 && downAt[downHead] <= frame) {
+            int kind = downKind[downHead];
+            long a = downA[downHead];
+            double b = downB[downHead];
+            double c = downC[downHead];
+            double d = downD[downHead];
+            long arrived = downAt[downHead];
+            float qYaw = downYawQ[downHead];
+            downHead = (downHead + 1) & (QUEUE - 1);
+            downSize--;
+            switch (kind) {
+                case D_TX:
+                    if (mode == Mode.CHAOS && r.nextInt(40) == 0) {
+                        // Left out, answered twice or answered with another id.
+                        int k = r.nextInt(3);
+                        if (k == 0) {
+                            break;
+                        }
+                        if (k == 1) {
+                            send(at, Pk.tx(0, (short) a, true));
+                        } else {
+                            send(at, Pk.tx(r.nextInt(256) - 128, (short) r.nextInt(), r.nextBoolean()));
+                            break;
+                        }
+                    }
+                    send(at, Pk.tx(0, (short) a, true));
+                    answers++;
+                    break;
+                case D_KEEPALIVE:
+                    // handleKeepAlive runs on the network thread: answered above, on arrival (T10).
+                    break;
+                case D_MOVE:
+                    cServerX += b;
+                    cServerY += c;
+                    cServerZ += d;
+                    interpolateTo(cServerX / 32.0D, cServerY / 32.0D, cServerZ / 32.0D);
+                    break;
+                case D_TELEPORT_ENTITY:
+                    cServerX = b;
+                    cServerY = c;
+                    cServerZ = d;
+                    double nx = b / 32.0D;
+                    double ny = c / 32.0D + 0.015625D;
+                    double nz = d / 32.0D;
+                    // P5: within 1/32 (x, z) and 1/64 (y) the current position stays the target.
+                    if (Math.abs(tX - nx) < 0.03125D && Math.abs(tY - ny) < 0.015625D && Math.abs(tZ - nz) < 0.03125D) {
+                        interpolateTo(tX, tY, tZ);
+                    } else {
+                        interpolateTo(nx, ny, nz);
+                    }
+                    break;
+                case D_SPAWN:
+                    cTarget = true;
+                    cServerX = b;
+                    cServerY = c;
+                    cServerZ = d;
+                    tX = tgtX = b / 32.0D;
+                    tY = tgtY = c / 32.0D;
+                    tZ = tgtZ = d / 32.0D;
+                    tInc = 0;
+                    break;
+                case D_DESTROY:
+                    cTarget = false;
+                    break;
+                case D_POSLOOK:
+                    // handlePlayerPosLook: position, no motion, rotation, and the C06 at once (M4); the last reported
+                    // position stays, so the tick's own flying packet carries the position again.
+                    p.x = b;
+                    p.y = c;
+                    p.z = d;
+                    p.motionX = 0.0D;
+                    p.motionY = 0.0D;
+                    p.motionZ = 0.0D;
+                    yaw = qYaw;
+                    pitch = 0.0F;
+                    headYaw = yaw;
+                    send(at, Pk.flying(true, p.x, p.y, p.z, true, yaw, pitch, false));
+                    break;
+                case D_VELOCITY:
+                    p.motionX = b / 8000.0D;
+                    p.motionY = c / 8000.0D;
+                    p.motionZ = d / 8000.0D;
+                    break;
+                default:
+                    break;
+            }
+        }
+        if (answers > 0 && mode == Mode.CHAOS && r.nextInt(30) == 0) {
+            send(at, Pk.flying(false, 0, 0, 0, false, 0, 0, p.onGround));
+        }
+    }
+
+    private void clientTick(long ct, int index) {
+        long at = ct;
+        if (leftLock > 0) {
+            leftLock--;
+        }
+        if (rightDelay > 0) {
+            rightDelay--;
+        }
+        if (mode == Mode.CHAOS && r.nextInt(3) == 0) {
+            chaosClient(at);
+        }
+        chooseIntent(at);
+        // PlayerControllerMP.updateController: the slot chosen last tick goes out now.
+        sync(at);
+        steer();
+        boolean sneakBefore = p.sneaking;
+        float eye = sneakBefore ? 1.54F : 1.62F;
+        double ex = p.x;
+        double ey = p.y + eye;
+        double ez = p.z;
+        int hitsThisTick = 0;
+        boolean releasedUse = false;
+        if (using && (--useLeft <= 0 || screen || intent != I_BLOCK)) {
+            // onStoppedUsingItem: the sword let go (C07 status 5 at the origin, face down).
+            using = false;
+            releasedUse = true;
+            dig(at, ConnectionEvents.DIG_RELEASE_USE_ITEM, 0, 0, 0, 0, false);
+        }
+        if (!screen && !using && !releasedUse) {
+            mouseOver(ex, ey, ez, headYaw, pitch);
+            if (intent == I_FIGHT && slot == 0 && --nextClick <= 0) {
+                nextClick = Math.max(1, Math.round(clickMean + (float) r.nextGaussian() * clickMean * 0.35F));
+                if (leftLock <= 0) {
+                    // clickMouse: the swing, then the attack (T4) after the slot sync.
+                    send(at, Pk.swing());
+                    if (hit.type == Hit.BLOCK) {
+                        // A short click on the floor: clickBlock, and the key is up again by the tick
+                        // (sendClickBlockToController(false) aborts it).
+                        clickBlock(at);
+                        digging = false;
+                        dig(at, ConnectionEvents.DIG_ABORT, digX, digY, digZ, 0, false);
+                    } else if (hit.type == Hit.ENTITY) {
+                        sync(at);
+                        send(at, Pk.attack(TARGET));
+                        if (p.sprinting && hitsThisTick == 0) {
+                            // V5: a knockback hit slows and stops the sprint; with the sprint key down it starts
+                            // again in the same tick (no C0B).
+                            p.motionX *= 0.6D;
+                            p.motionZ *= 0.6D;
+                            hitStopped = true;
+                        }
+                        hitsThisTick++;
+                    } else {
+                        leftLock = 10;
+                    }
+                }
+            }
+            if (intent == I_DIG) {
+                digTick(at);
+            } else if (digKey) {
+                releaseDigKey(at);
+            }
+            if (rightDelay <= 0 && (intent == I_BUILD && slot == 1 || intent == I_BLOCK && slot == 0)) {
+                rightClick(at);
+            }
+        } else if (digKey) {
+            releaseDigKey(at);
+        }
+        if (screen) {
+            windowTick(at);
+        }
+        move(at);
+        // The other player's interpolation step, after ours (it joined later, so it is later in the entity list).
+        if (tInc > 0) {
+            tX += (tgtX - tX) / tInc;
+            tY += (tgtY - tY) / tInc;
+            tZ += (tgtZ - tZ) / tInc;
+            tInc--;
+        }
+        headYaw = yaw;
+    }
+
+    private void interpolateTo(double x, double y, double z) {
+        tgtX = x;
+        tgtY = y;
+        tgtZ = z;
+        tInc = 3;
+    }
+
+    private void chooseIntent(long at) {
+        if (screen) {
+            return;
+        }
+        if (--intentLeft > 0) {
+            return;
+        }
+        int pick = r.nextInt(100);
+        int next;
+        if (pick < 25) {
+            next = I_WALK;
+        } else if (pick < 50) {
+            next = cTarget ? I_FIGHT : I_WALK;
+        } else if (pick < 65) {
+            next = placed < MAX_PLACED ? I_BUILD : I_DIG;
+        } else if (pick < 77) {
+            next = placed > 0 ? I_DIG : I_BUILD;
+        } else if (pick < 87) {
+            next = I_BLOCK;
+        } else if (pick < 94) {
+            next = I_INVENTORY;
+        } else {
+            next = allowFlying ? I_FLY : I_WALK;
+        }
+        intent = next;
+        intentLeft = 40 + r.nextInt(160);
+        int want = slot;
+        switch (next) {
+            case I_FIGHT:
+            case I_BLOCK:
+                want = 0;
+                break;
+            case I_BUILD:
+                want = 1;
+                break;
+            case I_DIG:
+                want = 2;
+                break;
+            case I_INVENTORY:
+                screen = true;
+                screenLeft = 30 + r.nextInt(60);
+                nextWindowClick = 8 + r.nextInt(12);
+                windowStep = 0;
+                // Minecraft.runTick, the inventory key: C16 status 2, then the screen (keys released).
+                send(at, Pk.status(ConnectionEvents.STATUS_OPEN_INVENTORY));
+                break;
+            case I_FLY:
+                flyLeft = 40 + r.nextInt(80);
+                break;
+            default:
+                if (r.nextInt(3) == 0) {
+                    want = r.nextInt(9);
+                }
+                break;
+        }
+        // A hotbar key (or the wheel): synced at the next updateController or click.
+        slot = want;
+    }
+
+    private void sync(long at) {
+        if (slot != syncedSlot) {
+            syncedSlot = slot;
+            send(at, Pk.held(slot));
+        }
+    }
+
+    /** Keys and mouse for this tick. */
+    private void steer() {
+        if (screen) {
+            forward = 0;
+            strafe = 0;
+            jumpKey = false;
+            sneakKey = false;
+            return;
+        }
+        double gx = 0;
+        double gz = 0;
+        boolean goal = false;
+        float wantYaw = yaw;
+        float wantPitch = pitch;
+        double dist = Math.sqrt(p.x * p.x + p.z * p.z);
+        if (dist > ROAM) {
+            gx = -p.x;
+            gz = -p.z;
+            goal = true;
+        }
+        if (r.nextInt(8) == 0) {
+            forward = r.nextInt(4) == 0 ? r.nextInt(3) - 1 : 1;
+            strafe = r.nextInt(3) - 1;
+        }
+        if (r.nextInt(12) == 0) {
+            jumpKey = r.nextInt(4) == 0;
+        }
+        if (r.nextInt(60) == 0) {
+            sneakKey = !sneakKey && r.nextInt(3) == 0;
+        }
+        if (r.nextInt(200) == 0) {
+            sprintKey = r.nextInt(4) > 0;
+        }
+        if (forward > 0 && r.nextInt(30) == 0) {
+            // A W-tap: forward let go for this tick.
+            wTap = true;
+        }
+        if (r.nextInt(50) == 0) {
+            aimNoiseYaw = (float) r.nextGaussian() * 6.0F;
+            aimNoisePitch = (float) r.nextGaussian() * 3.0F;
+        }
+        switch (intent) {
+            case I_FIGHT:
+                if (cTarget) {
+                    double dx = tX - p.x;
+                    double dz = tZ - p.z;
+                    double dy = tY + 0.9D - (p.y + 1.62D);
+                    wantYaw = (float) Math.toDegrees(Math.atan2(-dx, dz)) + aimNoiseYaw * 0.3F;
+                    wantPitch = (float) -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)))
+                            + aimNoisePitch * 0.3F;
+                    if (!goal && dx * dx + dz * dz > 6.0D) {
+                        forward = 1;
+                    }
+                }
+                break;
+            case I_BUILD:
+                wantPitch = 55.0F + aimNoisePitch * 3.0F;
+                wantYaw = yaw + aimNoiseYaw * 0.5F;
+                if (r.nextInt(3) == 0) {
+                    forward = 0;
+                    strafe = 0;
+                }
+                break;
+            case I_DIG:
+                if (placed > 0) {
+                    int k = nearestPlaced();
+                    double dx = placedX[k] + 0.5D - p.x;
+                    double dz = placedZ[k] + 0.5D - p.z;
+                    double dy = placedY[k] + 0.5D - (p.y + 1.62D);
+                    wantYaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+                    wantPitch = (float) -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+                    double h = dx * dx + dz * dz;
+                    forward = h > 9.0D ? 1 : h < 1.5D ? -1 : 0;
+                    strafe = 0;
+                    if (digging) {
+                        forward = 0;
+                    }
+                }
+                break;
+            case I_BLOCK:
+                wantPitch = -10.0F + aimNoisePitch;
+                wantYaw = yaw + aimNoiseYaw;
+                break;
+            case I_FLY:
+                wantPitch = 5.0F + aimNoisePitch;
+                wantYaw = yaw + aimNoiseYaw;
+                break;
+            default:
+                wantYaw = yaw + aimNoiseYaw;
+                wantPitch = 5.0F + aimNoisePitch * 2.0F;
+                break;
+        }
+        if (goal) {
+            wantYaw = (float) Math.toDegrees(Math.atan2(-gx, gz));
+            forward = 1;
+        }
+        // M5: whole mouse counts per tick, a share of the way with a cap.
+        float stepDeg = mouseStep * 0.15F;
+        float dyaw = wantYaw - yaw;
+        dyaw -= 360.0F * Math.round(dyaw / 360.0F);
+        float dpitch = wantPitch - pitch;
+        double gain = 0.25D + r.nextDouble() * 0.35D;
+        // A hand has a top speed, never the same twice.
+        double maxYaw = 12.0D + r.nextDouble() * 18.0D;
+        double maxPitch = 6.0D + r.nextDouble() * 10.0D;
+        int cx = (int) Math.round(clamp(dyaw * gain, -maxYaw, maxYaw) / stepDeg);
+        int cy = (int) Math.round(clamp(dpitch * gain, -maxPitch, maxPitch) / stepDeg);
+        // A hand's tremor and overshoot, in whole counts.
+        cx += (int) Math.round(r.nextGaussian() * 1.5D);
+        if (r.nextInt(3) == 0) {
+            cy += (int) Math.round(r.nextGaussian());
+        }
+        turn(cx, cy);
+    }
+
+    /** Entity.setAngles with the mouse counts of the frames before this tick. */
+    private void turn(int countsX, int countsY) {
+        float fx = (float) countsX * mouseStep;
+        float fy = (float) countsY * mouseStep;
+        yaw = (float) ((double) yaw + (double) fx * 0.15D);
+        pitch = (float) ((double) pitch + (double) fy * 0.15D);
+        if (pitch < -90.0F) {
+            pitch = -90.0F;
+        }
+        if (pitch > 90.0F) {
+            pitch = 90.0F;
+        }
+    }
+
+    private static double clamp(double v, double lo, double hi) {
+        return v < lo ? lo : v > hi ? hi : v;
+    }
+
+    private int nearestPlaced() {
+        int best = 0;
+        double bestD = Double.MAX_VALUE;
+        for (int i = 0; i < placed; i++) {
+            double dx = placedX[i] + 0.5D - p.x;
+            double dz = placedZ[i] + 0.5D - p.z;
+            double d = dx * dx + dz * dz;
+            if (d < bestD) {
+                bestD = d;
+                best = i;
+            }
+        }
+        return best;
+    }
+
+    /**
+     * The attack key on a block (PlayerControllerMP 1.8.9): a fresh press swings and {@code clickBlock}s (START, no
+     * break delay check); every tick the key is held {@code onPlayerDamageBlock} first spends {@code blockHitDelay},
+     * then adds the relative hardness (START tick included) or starts the block now under the crosshair, and swings;
+     * at 1 it sends FINISH and waits 5 held ticks. Letting go aborts ({@code resetBlockRemoving}).
+     */
+    private void digTick(long at) {
+        boolean fresh = false;
+        if (!digKey) {
+            if (leftLock > 0 || r.nextInt(4) != 0 || hit.type != Hit.BLOCK) {
+                return; // the key not pressed yet
+            }
+            digKey = true;
+            fresh = true;
+        } else if (r.nextInt(80) == 0) {
+            releaseDigKey(at);
+            return;
+        }
+        if (fresh) {
+            // clickMouse: the swing, then clickBlock on the block under the crosshair.
+            send(at, Pk.swing());
+            if (hit.type == Hit.BLOCK) {
+                clickBlock(at);
+            } else {
+                leftLock = 10;
+            }
+        }
+        // sendClickBlockToController(true)
+        if (hit.type != Hit.BLOCK) {
+            if (digging) {
+                digging = false;
+                dig(at, ConnectionEvents.DIG_ABORT, digX, digY, digZ, 0, false);
+            }
+            return;
+        }
+        sync(at);
+        if (blockHitDelay > 0) {
+            blockHitDelay--;
+        } else if (digging && hit.x == digX && hit.y == digY && hit.z == digZ) {
+            int state = world.state(digX, digY, digZ);
+            if (state == 0) {
+                digging = false;
+                return;
+            }
+            // getPlayerRelativeBlockHardness: hand (or sword) on dirt 1 / 0.5 / 30, on stone 1 / 1.5 / 100 (no
+            // harvest), a fifth off the ground (onGround of the last move).
+            float strength = p.onGround ? 1.0F : 1.0F / 5.0F;
+            digDamage += state == DIRT ? strength / 0.5F / 30.0F : strength / 1.5F / 100.0F;
+            if (digDamage >= 1.0F) {
+                digging = false;
+                dig(at, ConnectionEvents.DIG_FINISH, digX, digY, digZ, hit.face, true);
+                removePlaced(digX, digY, digZ);
+                world.set(digX, digY, digZ, 0);
+                send(at, Pk.block(digX, digY, digZ, 0));
+                digDamage = 0.0F;
+                blockHitDelay = 5;
+            }
+        } else {
+            clickBlock(at);
+        }
+        send(at, Pk.swing());
+    }
+
+    /** clickBlock: aborts the block it was on, starts this one (no damage yet). */
+    private void clickBlock(long at) {
+        if (digging && hit.x == digX && hit.y == digY && hit.z == digZ) {
+            return;
+        }
+        if (digging) {
+            dig(at, ConnectionEvents.DIG_ABORT, digX, digY, digZ, hit.face, false);
+        }
+        sync(at);
+        digging = true;
+        digX = hit.x;
+        digY = hit.y;
+        digZ = hit.z;
+        digDamage = 0.0F;
+        dig(at, ConnectionEvents.DIG_START, digX, digY, digZ, hit.face, true);
+    }
+
+    /** The attack key let go: resetBlockRemoving. */
+    private void releaseDigKey(long at) {
+        digKey = false;
+        if (digging) {
+            digging = false;
+            dig(at, ConnectionEvents.DIG_ABORT, digX, digY, digZ, 0, false);
+        }
+    }
+
+    /** A C07 with the platform's dig target for START and FINISH (the held item; dirt under it). */
+    private void dig(long at, int action, int x, int y, int z, int face, boolean target) {
+        Pk k = Pk.dig(action, x, y, z, face, target);
+        k.blockId = world.state(x, y, z) >>> 4;
+        k.itemId = slot == 0 ? SWORD : slot == 1 ? DIRT_ID : 0;
+        send(at, k);
+    }
+
+    private void removePlaced(int x, int y, int z) {
+        for (int i = 0; i < placed; i++) {
+            if (placedX[i] == x && placedY[i] == y && placedZ[i] == z) {
+                placed--;
+                placedX[i] = placedX[placed];
+                placedY[i] = placedY[placed];
+                placedZ[i] = placedZ[placed];
+                return;
+            }
+        }
+    }
+
+    /** rightClickMouse (T10, T11): a block placed, or the sword raised. */
+    private void rightClick(long at) {
+        if (intent == I_BUILD) {
+            if (hit.type != Hit.BLOCK || placed >= MAX_PLACED || r.nextInt(3) == 0) {
+                return;
+            }
+            int nx = hit.x + FACE_X[hit.face];
+            int ny = hit.y + FACE_Y[hit.face];
+            int nz = hit.z + FACE_Z[hit.face];
+            if (ny > 65 || world.state(nx, ny, nz) != 0 || boxTouches(p.x, p.y, p.z, nx, ny, nz)
+                    || (cTarget && boxTouches(tX, tY, tZ, nx, ny, nz))
+                    || targetSpawned && boxTouches(sx / 32.0D, sy / 32.0D, sz / 32.0D, nx, ny, nz)) {
+                return;
+            }
+            rightDelay = 4;
+            sync(at);
+            int cx = (int) ((float) (hit.hx - hit.x) * 16.0F);
+            int cy = (int) ((float) (hit.hy - hit.y) * 16.0F);
+            int cz = (int) ((float) (hit.hz - hit.z) * 16.0F);
+            send(at, Pk.place(hit.x, hit.y, hit.z, hit.face, cx, cy, cz, DIRT_ID));
+            world.set(nx, ny, nz, DIRT);
+            placedX[placed] = nx;
+            placedY[placed] = ny;
+            placedZ[placed] = nz;
+            placed++;
+            send(at, Pk.block(nx, ny, nz, DIRT));
+            send(at, Pk.swing());
+            return;
+        }
+        // The sword: on an entity INTERACT_AT + INTERACT, on a block that C08, then the use (C08 255).
+        if (r.nextInt(5) != 0) {
+            return;
+        }
+        rightDelay = 4;
+        if (hit.type == Hit.ENTITY) {
+            sync(at);
+            send(at, Pk.interact(TARGET, true, (float) (hit.hx - tX), (float) (hit.hy - tY), (float) (hit.hz - tZ)));
+            send(at, Pk.interact(TARGET, false, Float.NaN, Float.NaN, Float.NaN));
+        } else if (hit.type == Hit.BLOCK) {
+            sync(at);
+            int cx = (int) ((float) (hit.hx - hit.x) * 16.0F);
+            int cy = (int) ((float) (hit.hy - hit.y) * 16.0F);
+            int cz = (int) ((float) (hit.hz - hit.z) * 16.0F);
+            send(at, Pk.place(hit.x, hit.y, hit.z, hit.face, cx, cy, cz, SWORD));
+        }
+        sync(at);
+        send(at, Pk.use(SWORD, ConnectionEvents.USE_BLOCK));
+        using = true;
+        useLeft = 5 + r.nextInt(35);
+    }
+
+    private static final int[] FACE_X = {0, 0, 0, 0, -1, 1};
+    private static final int[] FACE_Y = {-1, 1, 0, 0, 0, 0};
+    private static final int[] FACE_Z = {0, 0, -1, 1, 0, 0};
+
+    private static boolean boxTouches(double x, double y, double z, int bx, int by, int bz) {
+        double w = PlayerPhysics.HALF_WIDTH;
+        return x + w > bx && x - w < bx + 1 && y + PlayerPhysics.HEIGHT > by && y < by + 1
+                && z + w > bz && z - w < bz + 1;
+    }
+
+    /** The inventory screen: a few clicks moving cobblestone between two storage slots, then closed. */
+    private void windowTick(long at) {
+        if (--screenLeft <= 0) {
+            screen = false;
+            intentLeft = 0;
+            send(at, Pk.close(0));
+            return;
+        }
+        if (--nextWindowClick > 0) {
+            return;
+        }
+        nextWindowClick = 6 + r.nextInt(14);
+        int slotNo;
+        int item;
+        switch (windowStep % 4) {
+            case 0:
+                slotNo = 9;
+                item = COBBLE;
+                break;
+            case 1:
+                slotNo = 10;
+                item = -1;
+                break;
+            case 2:
+                slotNo = 10;
+                item = COBBLE;
+                break;
+            default:
+                slotNo = 9;
+                item = -1;
+                break;
+        }
+        windowStep++;
+        clickAction++;
+        send(at, Pk.click(0, slotNo, 0, 0, clickAction, item));
+    }
+
+    /** The player's own update: flight toggle, physics, sprint and sneak actions, then the flying packet. */
+    private void move(long at) {
+        boolean wall = p.collidedHorizontally;
+        int keyForward = wTap ? 0 : forward;
+        wTap = false;
+        int keyStrafe = strafe;
+        boolean keyJump = jumpKey;
+        boolean keySneak = sneakKey;
+        boolean jumpBefore = p.flying && keyJump;
+        if (intent == I_FLY && allowFlying && !screen) {
+            if (!p.flying && !p.onGround && p.motionY < 0.2D && flyLeft > 0) {
+                // A double tap of jump in the air (onLivingUpdate): flying, C13 before the move.
+                p.flying = true;
+                send(at, Pk.abilities(FLYING | ALLOW));
+            }
+            if (!p.flying) {
+                keyJump = true;
+            } else {
+                keyJump = --flyLeft > 20 && r.nextInt(3) > 0;
+                keySneak = false;
+                if (flyLeft <= 0) {
+                    p.flying = false;
+                    send(at, Pk.abilities(ALLOW));
+                    intentLeft = 0;
+                }
+            }
+        }
+        boolean slowed = using;
+        // EntityPlayerSP.onLivingUpdate: a sprint goes on while moveForward >= 0.8 (W, no sneak, no item in use) and
+        // no wall was hit; a new one starts only with the sprint key down. A knockback hit this tick stopped it.
+        boolean keep = keyForward > 0 && !keySneak && !wall && !slowed;
+        boolean sprint = keep && (p.sprinting && !hitStopped || sprintKey);
+        hitStopped = false;
+        p.yaw = yaw;
+        p.airSprinting = p.sprinting;
+        p.sprinting = sprint;
+        p.sneaking = keySneak;
+        p.moveSpeed = (float) (0.10000000149011612D * (sprint ? 1.3000000119209290D : 1.0D));
+        p.tick(world, keyForward, keyStrafe, keyJump, slowed);
+        if (p.flying && p.onGround) {
+            // Landing stops the flight (onLivingUpdate after the move).
+            p.flying = false;
+            send(at, Pk.abilities(ALLOW));
+        }
+        if (jumpBefore && !p.flying) {
+            jumpKey = false;
+        }
+        // onUpdateWalkingPlayer: sprint, sneak, then the flying packet (M2, M3).
+        if (sprint != sentSprint) {
+            sentSprint = sprint;
+            send(at, Pk.action(sprint ? ConnectionEvents.ACTION_START_SPRINTING
+                    : ConnectionEvents.ACTION_STOP_SPRINTING));
+        }
+        if (keySneak != sentSneak) {
+            sentSneak = keySneak;
+            send(at, Pk.action(keySneak ? ConnectionEvents.ACTION_START_SNEAKING
+                    : ConnectionEvents.ACTION_STOP_SNEAKING));
+        }
+        sinceSent++;
+        double dx = p.x - sentX;
+        double dy = p.y - sentY;
+        double dz = p.z - sentZ;
+        boolean hasPos = Double.isNaN(sentX) || dx * dx + dy * dy + dz * dz > 9.0E-4D || sinceSent >= 20;
+        boolean hasLook = yaw != sentYaw || pitch != sentPitch;
+        if (hasPos) {
+            sentX = p.x;
+            sentY = p.y;
+            sentZ = p.z;
+            sinceSent = 0;
+        }
+        if (hasLook) {
+            sentYaw = yaw;
+            sentPitch = pitch;
+        }
+        send(at, Pk.flying(hasPos, p.x, p.y, p.z, hasLook, yaw, pitch, p.onGround));
+    }
+
+    // =====================================================================================================
+    // The mouse-over (EntityRenderer.getMouseOver at partial ticks 1.0)
+    // =====================================================================================================
+
+    static final class Hit {
+        static final int MISS = 0;
+        static final int BLOCK = 1;
+        static final int ENTITY = 2;
+        int type;
+        int x;
+        int y;
+        int z;
+        int face;
+        double hx;
+        double hy;
+        double hz;
+    }
+
+    private void mouseOver(double ex, double ey, double ez, float lookYaw, float lookPitch) {
+        LookVector.vanilla(lookYaw, lookPitch, look);
+        hit.type = Hit.MISS;
+        double blockDist = raycast(ex, ey, ez, look.x, look.y, look.z, BLOCK_REACH);
+        if (cTarget) {
+            double w = PlayerPhysics.HALF_WIDTH + Aabb.COLLISION_BORDER;
+            box.set(tX - w, tY - Aabb.COLLISION_BORDER, tZ - w, tX + w, tY + PlayerPhysics.HEIGHT + Aabb.COLLISION_BORDER,
+                    tZ + w);
+            double d = Intersections.rayEntryDistance(ex, ey, ez, look.x, look.y, look.z, box);
+            if (d < blockDist && d <= BLOCK_REACH) {
+                if (d > ENTITY_REACH) {
+                    hit.type = Hit.MISS;
+                    return;
+                }
+                if (d == 0.0D) {
+                    return; // inside the box: not modelled
+                }
+                hit.type = Hit.ENTITY;
+                hit.hx = ex + look.x * d;
+                hit.hy = ey + look.y * d;
+                hit.hz = ez + look.z * d;
+            }
+        }
+    }
+
+    /** First solid cell along the ray within {@code reach}; fills {@link #hit} as a block hit. */
+    private double raycast(double ox, double oy, double oz, double dx, double dy, double dz, double reach) {
+        int x = PlayerPhysics.floor(ox);
+        int y = PlayerPhysics.floor(oy);
+        int z = PlayerPhysics.floor(oz);
+        int stepX = dx > 0 ? 1 : dx < 0 ? -1 : 0;
+        int stepY = dy > 0 ? 1 : dy < 0 ? -1 : 0;
+        int stepZ = dz > 0 ? 1 : dz < 0 ? -1 : 0;
+        double tMaxX = stepX == 0 ? Double.MAX_VALUE : ((stepX > 0 ? x + 1 - ox : ox - x) / Math.abs(dx));
+        double tMaxY = stepY == 0 ? Double.MAX_VALUE : ((stepY > 0 ? y + 1 - oy : oy - y) / Math.abs(dy));
+        double tMaxZ = stepZ == 0 ? Double.MAX_VALUE : ((stepZ > 0 ? z + 1 - oz : oz - z) / Math.abs(dz));
+        double tDeltaX = stepX == 0 ? Double.MAX_VALUE : 1.0D / Math.abs(dx);
+        double tDeltaY = stepY == 0 ? Double.MAX_VALUE : 1.0D / Math.abs(dy);
+        double tDeltaZ = stepZ == 0 ? Double.MAX_VALUE : 1.0D / Math.abs(dz);
+        double t = 0;
+        int face = -1;
+        for (int i = 0; i < 16 && t <= reach; i++) {
+            if (face >= 0 && world.state(x, y, z) != 0) {
+                hit.type = Hit.BLOCK;
+                hit.x = x;
+                hit.y = y;
+                hit.z = z;
+                hit.face = face;
+                hit.hx = ox + dx * t;
+                hit.hy = oy + dy * t;
+                hit.hz = oz + dz * t;
+                return t;
+            }
+            if (tMaxX < tMaxY && tMaxX < tMaxZ) {
+                x += stepX;
+                t = tMaxX;
+                tMaxX += tDeltaX;
+                face = stepX > 0 ? 4 : 5;
+            } else if (tMaxY < tMaxZ) {
+                y += stepY;
+                t = tMaxY;
+                tMaxY += tDeltaY;
+                face = stepY > 0 ? 0 : 1;
+            } else {
+                z += stepZ;
+                t = tMaxZ;
+                tMaxZ += tDeltaZ;
+                face = stepZ > 0 ? 2 : 3;
+            }
+        }
+        return Double.POSITIVE_INFINITY;
+    }
+
+    // =====================================================================================================
+    // Chaos: protocol-valid noise
+    // =====================================================================================================
+
+    private void chaosClient(long at) {
+        int n = 1 + r.nextInt(r.nextInt(8) == 0 ? 40 : 4);
+        for (int i = 0; i < n; i++) {
+            count(K_CHAOS);
+            switch (r.nextInt(15)) {
+                case 0:
+                    send(at, Pk.flying(r.nextBoolean(), coord(p.x), r.nextInt(10) == 0 ? coord(p.y) : p.y + r.nextGaussian(),
+                            coord(p.z), r.nextBoolean(), angle(), angle(), r.nextBoolean()));
+                    break;
+                case 1:
+                    send(at, Pk.tx(r.nextInt(4) == 0 ? r.nextInt(256) - 128 : 0, (short) (r.nextBoolean() ? tx + r.nextInt(5)
+                            : r.nextInt()), r.nextBoolean()));
+                    break;
+                case 2:
+                    send(at, Pk.keepAlive(r.nextBoolean() ? keepAliveId : r.nextInt()));
+                    break;
+                case 3:
+                    send(at, Pk.attack(entityId()));
+                    break;
+                case 4:
+                    send(at, Pk.interact(entityId(), r.nextBoolean(), chaosFloat(), chaosFloat(), chaosFloat()));
+                    break;
+                case 5: {
+                    int face = r.nextInt(4) == 0 ? r.nextInt(256) : r.nextBoolean() ? 255 : r.nextInt(6);
+                    if (face == 255) {
+                        send(at, Pk.use(r.nextInt(2300) - 1, r.nextInt(6) - 1));
+                    } else {
+                        send(at, Pk.place(blockCoord(p.x), r.nextInt(4096) - 2048, blockCoord(p.z), face, r.nextInt(256),
+                                r.nextInt(256), r.nextInt(256), r.nextInt(2300)));
+                    }
+                    break;
+                }
+                case 6: {
+                    Pk d = Pk.dig(r.nextInt(7), blockCoord(p.x), r.nextInt(4096) - 2048, blockCoord(p.z),
+                            r.nextInt(8) == 0 ? 255 : r.nextInt(6), true);
+                    d.blockId = r.nextInt(8) == 0 ? -1 : r.nextInt(256);
+                    d.itemId = r.nextInt(2300);
+                    d.efficiency = r.nextInt(8) == 0 ? r.nextInt(32768) : r.nextInt(6);
+                    send(at, d);
+                    break;
+                }
+                case 7:
+                    send(at, Pk.held(r.nextInt(4) == 0 ? (short) r.nextInt() : r.nextInt(9)));
+                    break;
+                case 8:
+                    send(at, Pk.abilities(r.nextInt(256)));
+                    break;
+                case 9:
+                    for (int k = r.nextInt(50); k >= 0; k--) {
+                        send(at, Pk.swing());
+                    }
+                    break;
+                case 10: {
+                    Pk a = Pk.action(r.nextInt(7));
+                    a.b = r.nextBoolean() ? SELF : entityId();
+                    a.c = r.nextInt(101);
+                    send(at, a);
+                    break;
+                }
+                case 11:
+                    send(at, Pk.click(r.nextInt(256) - 128, (short) r.nextInt(), r.nextInt(11), r.nextInt(7),
+                            (short) r.nextInt(), r.nextInt(2300) - 1));
+                    break;
+                case 12:
+                    send(at, r.nextBoolean() ? Pk.close(r.nextInt(256) - 128) : Pk.status(r.nextInt(3)));
+                    break;
+                case 13: {
+                    Pk s = new Pk(Pk.STEER);
+                    s.f1 = chaosFloat();
+                    s.f2 = chaosFloat();
+                    s.b = r.nextInt(4);
+                    send(at, s);
+                    break;
+                }
+                default:
+                    // Time: a burst (the next ticks' packets at once) or a freeze of the line.
+                    if (r.nextBoolean()) {
+                        stallUntil = at + (100 + r.nextInt(r.nextInt(10) == 0 ? 30_000 : 2_000)) * MS;
+                    } else {
+                        upLast += r.nextInt(3) * MS;
+                    }
+                    break;
+            }
+        }
+    }
+
+    private void chaosServer(long t) {
+        count(K_CHAOS);
+        int id = 2 + r.nextInt(32);
+        switch (r.nextInt(16)) {
+            case 0:
+                sink.serverSpawnPlayer(t, id, r.nextInt(20_000) - 10_000, r.nextInt(8192), r.nextInt(20_000) - 10_000);
+                break;
+            case 1:
+                sink.serverSpawnMob(t, id, r.nextInt(256), r.nextInt(20_000) - 10_000, r.nextInt(8192),
+                        r.nextInt(20_000) - 10_000);
+                break;
+            case 2:
+                sink.serverEntityRelativeMove(t, id, r.nextInt(256) - 128, r.nextInt(256) - 128, r.nextInt(256) - 128,
+                        r.nextBoolean());
+                break;
+            case 3:
+                sink.serverEntityTeleport(t, id, r.nextInt(), r.nextInt(), r.nextInt(), r.nextBoolean());
+                break;
+            case 4: {
+                int[] ids = new int[r.nextInt(5)];
+                for (int i = 0; i < ids.length; i++) {
+                    ids[i] = r.nextInt(5) == 0 ? r.nextInt() : 2 + r.nextInt(32);
+                }
+                sink.serverDestroyEntities(t, ids);
+                if (contains(ids, TARGET)) {
+                    targetSpawned = false;
+                    down(t, D_DESTROY, 0, 0, 0, 0, 0);
+                }
+                break;
+            }
+            case 5: {
+                double nx = p.x + r.nextGaussian() * 4.0D;
+                double nz = p.z + r.nextGaussian() * 4.0D;
+                float ny = angle();
+                int flags = r.nextInt(32);
+                sink.serverPlayerPosLook(t, nx, 64.0D, nz, ny, 0.0F, flags);
+                count(K_TELEPORT);
+                if (flags == 0 && Math.abs(nx) < ROAM && Math.abs(nz) < ROAM) {
+                    down(t, D_POSLOOK, 0, nx, 64.0D, nz, Float.isFinite(ny) ? ny : 0.0F);
+                }
+                break;
+            }
+            case 6:
+                sink.serverEntityVelocity(t, r.nextBoolean() ? SELF : id, (short) r.nextInt(), (short) r.nextInt(),
+                        (short) r.nextInt());
+                break;
+            case 7:
+                sink.serverExplosion(t, chaosFloat(), chaosFloat(), chaosFloat());
+                break;
+            case 8:
+                sink.serverGameMode(t, r.nextInt(5) - 1);
+                break;
+            case 9: {
+                int k = r.nextInt(4);
+                if (k == 0) {
+                    sink.serverHealth(t, chaosFloat(), r.nextInt(25));
+                } else if (k == 1) {
+                    sink.serverSelfDeath(t);
+                } else if (k == 2) {
+                    sink.serverRespawn(t);
+                } else {
+                    sink.serverHealth(t, 20.0F, 20);
+                }
+                break;
+            }
+            case 10:
+                if (r.nextBoolean()) {
+                    sink.serverOpenWindow(t, r.nextInt(256) - 128);
+                } else {
+                    sink.serverCloseWindow(t, r.nextInt(256) - 128);
+                }
+                break;
+            case 11:
+                sink.serverHeldItemChange(t, r.nextInt(12) - 1);
+                break;
+            case 12:
+                if (r.nextBoolean()) {
+                    sink.serverEntityEffect(t, r.nextBoolean() ? SELF : id, r.nextInt(30), r.nextInt(256) - 128);
+                } else {
+                    sink.serverRemoveEntityEffect(t, r.nextBoolean() ? SELF : id, r.nextInt(30));
+                }
+                break;
+            case 13:
+                sink.serverAbilities(t, r.nextInt(16), chaosFloat(), chaosFloat());
+                break;
+            case 14:
+                if (r.nextBoolean()) {
+                    sink.serverAttachEntity(t, r.nextBoolean() ? SELF : id, r.nextBoolean() ? -1 : id);
+                } else {
+                    sink.serverCamera(t, r.nextBoolean() ? SELF : id);
+                }
+                break;
+            default:
+                if (r.nextBoolean()) {
+                    sink.serverSetSlot(t, r.nextInt(256) - 128, (short) r.nextInt());
+                } else {
+                    sink.serverWindowItems(t, r.nextInt(256) - 128);
+                }
+                break;
+        }
+    }
+
+    private static boolean contains(int[] a, int v) {
+        for (int x : a) {
+            if (x == v) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private int entityId() {
+        switch (r.nextInt(6)) {
+            case 0:
+                return SELF;
+            case 1:
+                return TARGET;
+            case 2:
+                return r.nextInt();
+            case 3:
+                return -1 - r.nextInt(10);
+            case 4:
+                return Integer.MAX_VALUE;
+            default:
+                return 2 + r.nextInt(32);
+        }
+    }
+
+    /** A coordinate the wire can carry: near, far, the world border, huge, NaN or infinite (rare). */
+    private double coord(double near) {
+        switch (r.nextInt(12)) {
+            case 0:
+                return near + r.nextGaussian() * 50.0D;
+            case 1:
+                return (r.nextBoolean() ? 1 : -1) * 3.0E7D * r.nextDouble();
+            case 2:
+                return r.nextInt(40) == 0 ? Double.NaN : (r.nextBoolean() ? 1.0E300 : -1.0E300);
+            case 3:
+                return r.nextInt(40) == 0 ? Double.POSITIVE_INFINITY : near + 1.0E-9D;
+            default:
+                return near + r.nextGaussian() * 0.5D;
+        }
+    }
+
+    private float angle() {
+        switch (r.nextInt(10)) {
+            case 0:
+                return r.nextInt(40) == 0 ? Float.NaN : (float) (r.nextGaussian() * 1.0E9D);
+            case 1:
+                return r.nextFloat() * 2000.0F - 1000.0F;
+            default:
+                return r.nextFloat() * 360.0F - 180.0F;
+        }
+    }
+
+    private float chaosFloat() {
+        switch (r.nextInt(8)) {
+            case 0:
+                return Float.NaN;
+            case 1:
+                return r.nextBoolean() ? Float.MAX_VALUE : -Float.MAX_VALUE;
+            case 2:
+                return r.nextInt(20) == 0 ? Float.POSITIVE_INFINITY : 0.0F;
+            default:
+                return (float) (r.nextGaussian() * 2.0D);
+        }
+    }
+
+    /** A block coordinate on the 1.8 wire (26 bits) near the player, or anywhere. */
+    private int blockCoord(double near) {
+        return r.nextInt(4) == 0 ? r.nextInt(1 << 26) - (1 << 25) : PlayerPhysics.floor(near) + r.nextInt(13) - 6;
+    }
+
+    // =====================================================================================================
+    // The wire
+    // =====================================================================================================
+
+    /** One client packet (and the platform's records around it), written when it reaches the server. */
+    static final class Pk {
+        static final int FLY = 0;
+        static final int TX = 1;
+        static final int KEEPALIVE = 2;
+        static final int ATTACK = 3;
+        static final int INTERACT = 4;
+        static final int PLACE = 5;
+        static final int USE = 6;
+        static final int DIG = 7;
+        static final int HELD = 8;
+        static final int ABILITIES = 9;
+        static final int SWING = 10;
+        static final int ACTION = 11;
+        static final int CLICK = 12;
+        static final int CLOSE = 13;
+        static final int STATUS = 14;
+        static final int STEER = 15;
+        static final int BLOCK = 16;
+
+        final int type;
+        boolean b1;
+        boolean b2;
+        boolean b3;
+        double x;
+        double y;
+        double z;
+        float f1;
+        float f2;
+        float f3;
+        long a;
+        int b;
+        int c;
+        int d;
+        int e;
+        int g;
+        int blockId;
+        int itemId;
+        int efficiency;
+
+        Pk(int type) {
+            this.type = type;
+        }
+
+        static Pk flying(boolean hasPos, double x, double y, double z, boolean hasLook, float yaw, float pitch,
+                         boolean onGround) {
+            Pk k = new Pk(FLY);
+            k.b1 = hasPos;
+            k.x = hasPos ? x : 0;
+            k.y = hasPos ? y : 0;
+            k.z = hasPos ? z : 0;
+            k.b2 = hasLook;
+            k.f1 = hasLook ? yaw : 0.0F;
+            k.f2 = hasLook ? pitch : 0.0F;
+            k.b3 = onGround;
+            return k;
+        }
+
+        static Pk tx(int window, short id, boolean accepted) {
+            Pk k = new Pk(TX);
+            k.b = window;
+            k.a = id;
+            k.b1 = accepted;
+            return k;
+        }
+
+        static Pk keepAlive(long id) {
+            Pk k = new Pk(KEEPALIVE);
+            k.a = id;
+            return k;
+        }
+
+        static Pk attack(int id) {
+            Pk k = new Pk(ATTACK);
+            k.b = id;
+            return k;
+        }
+
+        static Pk interact(int id, boolean at, float x, float y, float z) {
+            Pk k = new Pk(INTERACT);
+            k.b = id;
+            k.b1 = at;
+            k.f1 = x;
+            k.f2 = y;
+            k.f3 = z;
+            return k;
+        }
+
+        static Pk place(int x, int y, int z, int face, int cx, int cy, int cz, int item) {
+            Pk k = new Pk(PLACE);
+            k.b = x;
+            k.c = y;
+            k.d = z;
+            k.e = face;
+            k.g = (cx & 0xFF) << 16 | (cy & 0xFF) << 8 | (cz & 0xFF);
+            k.itemId = item;
+            return k;
+        }
+
+        static Pk use(int item, int kind) {
+            Pk k = new Pk(USE);
+            k.itemId = item;
+            k.b = kind;
+            return k;
+        }
+
+        static Pk dig(int action, int x, int y, int z, int face, boolean target) {
+            Pk k = new Pk(DIG);
+            k.a = action;
+            k.b = x;
+            k.c = y;
+            k.d = z;
+            k.e = face;
+            k.b1 = target;
+            k.blockId = DIRT_ID;
+            return k;
+        }
+
+        static Pk held(int slot) {
+            Pk k = new Pk(HELD);
+            k.b = slot;
+            return k;
+        }
+
+        static Pk abilities(int flags) {
+            Pk k = new Pk(ABILITIES);
+            k.b = flags;
+            return k;
+        }
+
+        static Pk swing() {
+            return new Pk(SWING);
+        }
+
+        static Pk action(int action) {
+            Pk k = new Pk(ACTION);
+            k.a = action;
+            k.b = SELF;
+            return k;
+        }
+
+        static Pk click(int window, int slot, int button, int mode, int action, int item) {
+            Pk k = new Pk(CLICK);
+            k.b = window;
+            k.c = slot;
+            k.d = button;
+            k.e = mode;
+            k.g = action;
+            k.itemId = item;
+            return k;
+        }
+
+        static Pk close(int window) {
+            Pk k = new Pk(CLOSE);
+            k.b = window;
+            return k;
+        }
+
+        static Pk status(int action) {
+            Pk k = new Pk(STATUS);
+            k.b = action;
+            return k;
+        }
+
+        /** Not a packet: the server's block change after a placement, written right after it. */
+        static Pk block(int x, int y, int z, int state) {
+            Pk k = new Pk(BLOCK);
+            k.b = x;
+            k.c = y;
+            k.d = z;
+            k.e = state;
+            return k;
+        }
+    }
+
+    private long upSentLast;
+
+    private void send(long sentAt, Pk k) {
+        sendAt(sentAt, k);
+    }
+
+    private void sendAt(long sentAt, Pk k) {
+        upSentLast = Math.max(upSentLast, sentAt);
+        long arrive = Math.max(sentAt + upBase + (upJitter > 0 ? (long) (r.nextDouble() * upJitter) : 0L), upLast + 1);
+        if (mode == Mode.VANILLA && arrive > stallUntil && r.nextInt(20_000) == 0) {
+            // A lost segment (TCP resend): the packets behind it arrive together.
+            stallUntil = arrive + (200 + r.nextInt(600)) * MS;
+        }
+        arrive = Math.max(arrive, stallUntil);
+        upLast = arrive;
+        if (upSize == QUEUE) {
+            // Full: hand the oldest over (it is long due).
+            write(upPacket[upHead], upAt[upHead]);
+            upHead = (upHead + 1) & (QUEUE - 1);
+            upSize--;
+        }
+        int i = (upHead + upSize) & (QUEUE - 1);
+        upAt[i] = arrive;
+        upPacket[i] = k;
+        upSize++;
+    }
+
+    private void flushUp(long until) {
+        while (upSize > 0 && upAt[upHead] <= until) {
+            write(upPacket[upHead], upAt[upHead]);
+            upPacket[upHead] = null;
+            upHead = (upHead + 1) & (QUEUE - 1);
+            upSize--;
+        }
+    }
+
+    private long written;
+
+    private void write(Object o, long at) {
+        Pk k = (Pk) o;
+        long t = Math.max(at, written);
+        written = t;
+        switch (k.type) {
+            case Pk.FLY:
+                sink.clientFlying(t, k.b1, k.x, k.y, k.z, k.b2, k.f1, k.f2, k.b3);
+                count(k.b1 ? (k.b2 ? K_POS_LOOK : K_POS) : (k.b2 ? K_LOOK : K_FLYING));
+                break;
+            case Pk.TX:
+                sink.clientTransaction(t, k.b, (short) k.a, k.b1);
+                count(K_TX);
+                break;
+            case Pk.KEEPALIVE:
+                sink.clientKeepAlive(t, k.a);
+                count(K_KEEPALIVE);
+                break;
+            case Pk.ATTACK:
+                sink.clientAttack(t, k.b);
+                count(K_ATTACK);
+                break;
+            case Pk.INTERACT:
+                sink.clientInteractEntity(t, k.b, k.b1, k.f1, k.f2, k.f3);
+                count(K_INTERACT);
+                break;
+            case Pk.PLACE:
+                sink.clientRawFields(t, ConnectionEvents.RAW_PLACE, k.e, k.b, k.c, k.d, k.g);
+                sink.clientBlockPlace(t, k.e);
+                sink.placeTarget(t, k.b, k.c, k.d, k.g >>> 16 & 0xFF, k.g >>> 8 & 0xFF, k.g & 0xFF);
+                count(K_PLACE);
+                break;
+            case Pk.USE:
+                sink.clientRawFields(t, ConnectionEvents.RAW_PLACE, ConnectionEvents.PLACE_FACE_USE_ITEM, -1, -1, -1, 0);
+                sink.traceUsedItem(t, k.itemId, 0);
+                sink.traceItemUse(t, k.b);
+                sink.clientBlockPlace(t, ConnectionEvents.PLACE_FACE_USE_ITEM);
+                count(K_USE);
+                break;
+            case Pk.DIG:
+                sink.clientRawFields(t, ConnectionEvents.RAW_DIG, (int) k.a, k.b, k.c, k.d, k.e);
+                sink.clientDigging(t, (int) k.a);
+                if (k.b1 && (k.a == ConnectionEvents.DIG_START || k.a == ConnectionEvents.DIG_FINISH)) {
+                    sink.digTarget(t, k.b, k.c, k.d, k.blockId, k.itemId, k.efficiency);
+                }
+                count(K_DIG);
+                break;
+            case Pk.HELD:
+                sink.clientHeldItemChange(t, k.b);
+                count(K_HELD);
+                break;
+            case Pk.ABILITIES:
+                sink.clientAbilities(t, k.b);
+                count(K_ABILITIES);
+                break;
+            case Pk.SWING:
+                sink.clientSwing(t);
+                count(K_SWING);
+                break;
+            case Pk.ACTION:
+                sink.clientRawFields(t, ConnectionEvents.RAW_ENTITY_ACTION, (int) k.a, k.b, k.c, 0, 0);
+                if (k.a == 5) {
+                    sink.clientRidingJump(t, k.c);
+                } else if (k.a != 2) {
+                    sink.clientEntityAction(t, (int) k.a);
+                }
+                count(K_ACTION);
+                break;
+            case Pk.CLICK:
+                sink.clientClickAction(t, k.g);
+                sink.clientClickedItem(t, k.itemId);
+                sink.clientWindowClick(t, k.b, k.c, k.d, k.e);
+                count(K_CLICK);
+                break;
+            case Pk.CLOSE:
+                sink.clientCloseWindow(t, k.b);
+                count(K_CLOSE);
+                break;
+            case Pk.STATUS:
+                sink.clientStatus(t, k.b);
+                count(K_STATUS);
+                break;
+            case Pk.STEER:
+                sink.clientSteerVehicle(t, k.f1, k.f2, (k.b & 1) != 0, (k.b & 2) != 0);
+                break;
+            case Pk.BLOCK:
+                sink.traceBlock(t, k.b, k.c, k.d, k.e);
+                break;
+            default:
+                throw new IllegalStateException("packet " + k.type);
+        }
+    }
+
+    /** A server packet on its way to the client. */
+    private void down(long t, int kind, long a, double b, double c, double d, float yawArg) {
+        long arrive = Math.max(t + downBase + (downJitter > 0 ? (long) (r.nextDouble() * downJitter) : 0L),
+                downLast + 1);
+        if (mode == Mode.VANILLA && arrive > downStallUntil && r.nextInt(20_000) == 0) {
+            // A lost segment on the way down: the client gets everything behind it together, late.
+            downStallUntil = arrive + (200 + r.nextInt(600)) * MS;
+        }
+        arrive = Math.max(arrive, downStallUntil);
+        downLast = arrive;
+        if (downSize == QUEUE) {
+            if (mode == Mode.VANILLA) {
+                throw new IllegalStateException("downlink queue full: a TCP stream drops nothing");
+            }
+            downHead = (downHead + 1) & (QUEUE - 1);
+            downSize--;
+        }
+        int i = (downHead + downSize) & (QUEUE - 1);
+        downAt[i] = arrive;
+        downKind[i] = kind;
+        downA[i] = a;
+        downB[i] = b;
+        downC[i] = c;
+        downD[i] = d;
+        if (kind == D_POSLOOK) {
+            downYawQ[i] = yawArg;
+        }
+        downSize++;
+    }
+
+    private final float[] downYawQ = new float[QUEUE];
+
+    private void count(int kind) {
+        counts[kind]++;
+    }
+
+    // =====================================================================================================
+    // The world
+    // =====================================================================================================
+
+    /** A stone floor with the blocks the client placed; air above. */
+    static final class World implements BlockStates {
+        private final java.util.HashMap<Long, Integer> changed = new java.util.HashMap<>();
+
+        @Override
+        public int state(int x, int y, int z) {
+            Integer c = changed.get(key(x, y, z));
+            if (c != null) {
+                return c;
+            }
+            return y <= 63 ? STONE : 0;
+        }
+
+        void set(int x, int y, int z, int state) {
+            changed.put(key(x, y, z), state);
+        }
+
+        boolean free(double x, double y, double z) {
+            int bx = PlayerPhysics.floor(x);
+            int by = PlayerPhysics.floor(y);
+            int bz = PlayerPhysics.floor(z);
+            for (int i = -1; i <= 1; i++) {
+                for (int k = -1; k <= 1; k++) {
+                    for (int j = 0; j <= 1; j++) {
+                        if (state(bx + i, by + j, bz + k) != 0) {
+                            return false;
+                        }
+                    }
+                }
+            }
+            return true;
+        }
+
+        private static long key(int x, int y, int z) {
+            return ((long) x & 0x3FFFFFFL) << 38 | ((long) z & 0x3FFFFFFL) << 12 | ((long) y & 0xFFFL);
+        }
+    }
+}

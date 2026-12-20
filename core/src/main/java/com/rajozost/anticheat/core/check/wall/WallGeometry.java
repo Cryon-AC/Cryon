@@ -22,6 +22,12 @@ import java.util.Arrays;
  */
 final class WallGeometry {
 
+    /**
+     * Most block layers tried per axis between the eye and the target: a hit lands within reach (6 blocks at most in
+     * creative), so a wall further out is never needed, and the work per attack stays bounded whatever position the
+     * client claims (a far-away claimed eye looped over every layer up to the target on the main thread).
+     */
+    static final long MAX_LAYERS = 16;
     /** Largest number of blocks checked on one plane; bigger rectangles are not proven. */
     static final int MAX_LAYER_BLOCKS = 64;
     /** Largest number of parts tried per target box (each try is one {@link Blocker} call). */
@@ -124,9 +130,10 @@ final class WallGeometry {
     static long blockingPlane(double[] eye, double[] target, BlockView blocks, long ackedSequence) {
         for (int axis = 0; axis < 3; axis++) {
             // Eye before the layer, target after its near face (positive direction).
-            int first = (int) Math.ceil(eye[axis + 3]);
-            int last = (int) Math.floor(target[axis]);
-            for (int layer = first; layer <= last; layer++) {
+            long from = (long) Math.ceil(eye[axis + 3]);
+            long span = Math.min((long) Math.floor(target[axis]) - from, MAX_LAYERS);
+            for (long i = 0; i <= span; i++) {
+                int layer = (int) (from + i);
                 if (layer <= target[axis] && layerSolid(eye, target, axis, layer, layer, blocks, ackedSequence)) {
                     return encode(axis, true, false, layer);
                 }
@@ -136,9 +143,10 @@ final class WallGeometry {
                 }
             }
             // Eye after the layer, target before its near face (negative direction).
-            first = (int) Math.floor(eye[axis]) - 1;
-            last = (int) Math.ceil(target[axis + 3]) - 1;
-            for (int layer = first; layer >= last; layer--) {
+            from = (long) Math.floor(eye[axis]) - 1L;
+            span = Math.min(from - ((long) Math.ceil(target[axis + 3]) - 1L), MAX_LAYERS);
+            for (long i = 0; i <= span; i++) {
+                int layer = (int) (from - i);
                 if (layer + 1 >= target[axis + 3]
                         && layerSolid(eye, target, axis, layer + 1, layer, blocks, ackedSequence)) {
                     return encode(axis, false, false, layer);
@@ -238,7 +246,8 @@ final class WallGeometry {
      */
     static boolean cellsSolid(int axis, int layer, int b0, int b1, int c0, int c1, BlockView blocks,
                               long ackedSequence) {
-        if ((long) (b1 - b0 + 1) * (c1 - c0 + 1) > MAX_LAYER_BLOCKS) {
+        // In long: saturated coordinates (a huge claimed position) must not overflow into a small count.
+        if (((long) b1 - b0 + 1L) * ((long) c1 - c0 + 1L) > MAX_LAYER_BLOCKS) {
             return false;
         }
         int x = 0;

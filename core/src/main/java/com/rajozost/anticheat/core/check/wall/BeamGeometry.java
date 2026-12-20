@@ -27,9 +27,11 @@ final class BeamGeometry {
     static long blockingPlane(double[] eye, double[] target, double[] dir, BlockView blocks, long ackedSequence) {
         for (int axis = 0; axis < 3; axis++) {
             if (dir[axis] > 0.0D) {
-                int first = (int) Math.ceil(eye[axis + 3]);
-                int last = (int) Math.floor(target[axis]);
-                for (int layer = first; layer <= last; layer++) {
+                // At most WallGeometry.MAX_LAYERS layers: bounded work for any claimed eye.
+                long from = (long) Math.ceil(eye[axis + 3]);
+                long span = Math.min((long) Math.floor(target[axis]) - from, WallGeometry.MAX_LAYERS);
+                for (long i = 0; i <= span; i++) {
+                    int layer = (int) (from + i);
                     long face = WallGeometry.encode(axis, true, false, layer);
                     if (layer <= target[axis] && holds(eye, target, dir, face, blocks, ackedSequence)) {
                         return face;
@@ -41,9 +43,10 @@ final class BeamGeometry {
                     }
                 }
             } else if (dir[axis] < 0.0D) {
-                int first = (int) Math.floor(eye[axis]) - 1;
-                int last = (int) Math.ceil(target[axis + 3]) - 1;
-                for (int layer = first; layer >= last; layer--) {
+                long from = (long) Math.floor(eye[axis]) - 1L;
+                long span = Math.min(from - ((long) Math.ceil(target[axis + 3]) - 1L), WallGeometry.MAX_LAYERS);
+                for (long i = 0; i <= span; i++) {
+                    int layer = (int) (from - i);
                     long face = WallGeometry.encode(axis, false, false, layer);
                     if (layer + 1 >= target[axis + 3] && holds(eye, target, dir, face, blocks, ackedSequence)) {
                         return face;
