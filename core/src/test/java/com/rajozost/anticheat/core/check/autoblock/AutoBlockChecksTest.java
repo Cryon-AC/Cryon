@@ -116,8 +116,8 @@ class AutoBlockChecksTest {
         tick();
         block();
         tick();
-        // A window click may move the stack in hand.
-        ctx.clientWindowClick(t, 0, 36, 0, 0);
+        // A window click on the slot in hand may move the stack in hand.
+        ctx.clientWindowClick(t, 0, 36 + ctx.heldSlot(), 0, 0);
         tick();
         block();
         tick();
@@ -150,5 +150,36 @@ class AutoBlockChecksTest {
         assertTrue(raised.get(0).detail.contains("released its item (C07) and then"), raised.get(0).detail);
         assertTrue(raised.get(2).detail.contains("and then released"), raised.get(2).detail);
         assertEquals(0, count(CheckType.AUTOBLOCK_A));
+    }
+
+    @Test
+    void reblockAfterAClickThatCannotMoveTheSwordFails() {
+        ctx.clientHeldItemChange(t, 0);
+        block();
+        tick();
+        ctx.clientWindowClick(t, 0, 12, 0, 0); // main inventory: the sword stays in hand (review 2026-12-20)
+        ctx.clientCloseWindow(t, 0);
+        attack(7);
+        block();
+        tick();
+        assertEquals(1, count(CheckType.AUTOBLOCK_A), raised.toString());
+    }
+
+    @Test
+    void reblockBeforeTheDurabilityUpdateIsProcessedFails() {
+        block();
+        tick();
+        ctx.serverTransaction(t, 0, (short) -7, false);
+        ctx.serverSetSlot(t, 0, 36); // the hit's durability update; the client has not answered -7 yet
+        attack(7);
+        block();
+        tick();
+        assertEquals(1, count(CheckType.AUTOBLOCK_A), raised.toString());
+        ctx.clientTransaction(t, 0, (short) -7, true);
+        tick();
+        attack(7);
+        block();
+        tick();
+        assertEquals(1, count(CheckType.AUTOBLOCK_A), raised.toString());
     }
 }

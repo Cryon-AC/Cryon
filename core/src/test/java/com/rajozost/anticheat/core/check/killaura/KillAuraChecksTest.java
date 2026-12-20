@@ -200,8 +200,8 @@ class KillAuraChecksTest {
                 "KillAura, auras, %d seeds x 2 min: failed / judged; seconds from the first fight's start to the "
                         + "first alert / first confirmed (worst seed)%n", SEEDS));
         for (Aura aura : Aura.values()) {
-            if (aura == Aura.NONE) {
-                continue;
+            if (aura == Aura.NONE || aura == Aura.SWITCH) {
+                continue; // SWITCH is judged by the rotation checks (SwitchAuraTest), not one of A, B, D
             }
             CheckType expected = expectedCheck(aura);
             long failed = 0;

@@ -11,6 +11,8 @@ final class WindowState {
     /** The open window is proven open on the client: it sent C16 for it or clicked in it. */
     private boolean proven;
     private int clicksThisTick;
+    /** Clicks this tick that may have moved the stack in hand ({@link #click}'s {@code hand}). */
+    private int handClicksThisTick;
     /** The 1.8 item id the current {@code C0E} carries (-1 empty), {@link PlayerContext#NO_ITEM} when none was sent. */
     private int clickedItem = PlayerContext.NO_ITEM;
     private int clickAction = PlayerContext.NO_ACTION;
@@ -27,8 +29,14 @@ final class WindowState {
     /** Window proofs (C16, clicks) that arrived this tick. */
     private int proofsThisTick;
 
-    /** A {@code C0E} for {@code windowId}: proves that window open. */
-    void click(int windowId, long acked) {
+    /**
+     * A {@code C0E} for {@code windowId}: proves that window open. {@code hand}: the click may have moved the stack in
+     * hand (see {@link PlayerContext#handClicksThisTick()}).
+     */
+    void click(int windowId, long acked, boolean hand) {
+        if (hand) {
+            handClicksThisTick++;
+        }
         if (windowId != openWindow) {
             // A click proves the window is open on the client, also when the server never opened it (own inventory
             // without C16) or the S2D was not seen.
@@ -97,6 +105,7 @@ final class WindowState {
     /** After the tick listeners ran. */
     void endTick() {
         clicksThisTick = 0;
+        handClicksThisTick = 0;
         worldActionsThisTick = 0;
         proofsThisTick = 0;
     }
@@ -111,6 +120,10 @@ final class WindowState {
 
     int clicksThisTick() {
         return clicksThisTick;
+    }
+
+    int handClicksThisTick() {
+        return handClicksThisTick;
     }
 
     int clickedItem() {

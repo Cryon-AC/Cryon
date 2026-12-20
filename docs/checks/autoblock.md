@@ -24,9 +24,13 @@ item is in use.
 
 **A.** So no `C08` can come while the client is still using an item from an earlier tick. "Surely still using": a
 sword block or bow draw (`traceItemUse` kind) started in an earlier tick, and since then no release, no slot change
-(`C09` to another slot), no window click, not creative (the client swaps the stack in hand itself), and no server
-packet that may have replaced the stack in hand (`S2F`/`S30` on the held slot, `S09`, respawn), counted from when the
-server sent it: a use sent before the client processed such a packet is not tracked. Several `C08`s in one tick are
+(`C09` to another slot), no window click on the slot in hand (slot 36 + held slot in window 0, or a number-key swap
+with it; any other click cannot move a stack of one, review 2026-12-20), not creative (the client swaps the stack in
+hand itself), and no server packet that may have replaced the stack in hand (`S2F`/`S30` on the held slot, `S09`,
+respawn) that the client may have processed: until it answered the transaction written before that packet the use
+surely goes on (review 2026-12-20: it was dropped when the packet was written, so the durability update after each hit
+hid a re-block for a round trip). A use sent before the client processed such a packet is not tracked, and a `C08`
+while a use surely goes on does not replace it. Several `C08`s in one tick are
 fine (buffered presses, block click + use). Food and potions are not tracked (they end without a packet).
 
 **B.** After a release the use key is up, so nothing right-clicks later in that tick; a `C08` starts a use only after

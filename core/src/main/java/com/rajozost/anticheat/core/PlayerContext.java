@@ -50,6 +50,8 @@ public final class PlayerContext implements ConnectionEvents {
     private static final int DIG_RELEASE_USE_ITEM = 5;
     /** Window slots of the hotbar in the player's own inventory window (window 0). */
     private static final int HOTBAR_FIRST_SLOT = 36;
+    /** {@code C0E} mode 2: swap the hovered slot with the hotbar slot {@code button} (number keys). */
+    private static final int CLICK_MODE_SWAP = 2;
     private static final int HOTBAR_LAST_SLOT = 44;
     /** C08 face of an item use without a block; it does not swing. */
     private static final int USE_ITEM_FACE = 255;
@@ -1522,7 +1524,7 @@ public final class PlayerContext implements ConnectionEvents {
     public void clientWindowClick(long nanos, int windowId, int slot, int button, int mode) {
         clientPackets++;
         orderAction(ORDER_WINDOW_CLICK);
-        window.click(windowId, latency.ackedSequence());
+        window.click(windowId, latency.ackedSequence(), movesHand(windowId, slot, button, mode));
         for (WindowListener listener : listeners.window) {
             try {
                 listener.onWindowClick(this, windowId, slot, button, mode, nanos);
@@ -1778,6 +1780,30 @@ public final class PlayerContext implements ConnectionEvents {
 
     public int windowClicksThisTick() {
         return window.clicksThisTick();
+    }
+
+    /**
+     * Window clicks this tick that may have moved a sword or bow in hand, which ends its use on the client without a
+     * packet (KillAuraE/J, AutoBlockA, BadPacketsG). Only clicks in the own inventory (window 0) on the hotbar slot in
+     * hand, or a number-key swap ({@code mode} 2) with that slot, can: a sword or bow is a stack of one, so no shift
+     * click, drag or double click elsewhere can merge into it or collect it, and any other window was opened with an
+     * {@code S30} that already ended the use on the client before it could click there. A click on any other slot or
+     * in a window the server never opened (which it ignores) moved nothing; until 2026-12-20 (review) every click
+     * counted, so one ignored click per block made the use invisible to these checks.
+     */
+    public int handClicksThisTick() {
+        return window.handClicksThisTick();
+    }
+
+    /** The click may move the stack in the held hotbar slot (any hotbar slot while the held slot is unknown). */
+    private boolean movesHand(int windowId, int slot, int button, int mode) {
+        if (windowId != 0) {
+            return false;
+        }
+        if (heldSlot < 0) {
+            return mode == CLICK_MODE_SWAP || slot >= HOTBAR_FIRST_SLOT && slot <= HOTBAR_LAST_SLOT;
+        }
+        return slot == HOTBAR_FIRST_SLOT + heldSlot || mode == CLICK_MODE_SWAP && button == heldSlot;
     }
 
     /**

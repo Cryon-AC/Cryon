@@ -44,7 +44,7 @@ import java.util.function.Supplier;
  * ({@code C07 RELEASE_USE_ITEM}) and drops every attack click of that tick; otherwise it handles the attack clicks
  * first and the use clicks ({@code C08}) after them. So an attack fails if a release came in its tick (before or after
  * it), a {@code C08} came before it in its tick, or a sword block or bow draw started in an earlier tick is surely still
- * going: no release, slot change or drop since, no window click, and no server packet that may have replaced the stack
+ * going: no release, slot change or drop since, no window click that may have moved the stack in hand, and no server packet that may have replaced the stack
  * in hand ({@code S2F}, {@code S30}, {@code S09}, death; also one the client may have processed only after it sent the
  * use). Food and potions end without a packet and are not judged (AutoBlock). In creative mode only the first two are
  * judged: the client may replace the stack in hand on its own, which ends the use without a packet.
@@ -134,6 +134,14 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     private long useTick;
     /** Transaction written before the last server packet that may end the client's item use. */
     private long serverEndSeq = Long.MIN_VALUE;
+    /**
+     * Transaction written before the first server packet that ends the current use (an {@code S2F} for the sword's
+     * durability after a hit, {@code S30}, {@code S09}, death), or {@link Long#MAX_VALUE}. That packet ends the use only
+     * once the client processes it: until it answered this transaction it has not, so the use surely still goes on.
+     * Until 2026-12-20 (review) the use was dropped when the server wrote the packet, so every hit with a breakable
+     * sword made the next attacks within one round trip unjudged.
+     */
+    private long useEndSeq = Long.MAX_VALUE;
     private boolean releaseThisTick;
     private boolean useThisTick;
     private int eCount;
@@ -230,7 +238,8 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
 
     /** A sword block or bow draw started in an earlier tick surely still goes on (KillAuraE, KillAuraJ). */
     private boolean surelyUsing(PlayerContext player) {
-        return useKind != ConnectionEvents.USE_NONE && useTick < tickIndex && player.windowClicksThisTick() == 0
+        return useKind != ConnectionEvents.USE_NONE && useTick < tickIndex && player.handClicksThisTick() == 0
+                && player.latency().ackedSequence() < useEndSeq
                 && !player.gameMode().possibly(GameModeTracker.CREATIVE);
     }
 
@@ -292,15 +301,24 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         useThisTick = true;
         boolean judged = kind == ConnectionEvents.USE_BLOCK || kind == ConnectionEvents.USE_BOW;
         // Sent before the client processed a server packet that ends the use: that packet ends this one.
-        useKind = judged && player.latency().ackedSequence() > serverEndSeq ? kind : ConnectionEvents.USE_NONE;
+        boolean tracked = judged && player.latency().ackedSequence() > serverEndSeq;
+        if (!tracked && surelyUsing(player)) {
+            return; // a C08 while an earlier use surely goes on (AutoBlockA) does not end that use
+        }
+        useKind = tracked ? kind : ConnectionEvents.USE_NONE;
         useTick = tickIndex;
+        useEndSeq = Long.MAX_VALUE;
     }
 
     @Override
     public void onItemUseEnd(PlayerContext player, boolean fromServer) {
-        useKind = ConnectionEvents.USE_NONE;
-        if (fromServer) {
-            serverEndSeq = player.latency().sentSequence();
+        if (!fromServer) {
+            useKind = ConnectionEvents.USE_NONE;
+            return;
+        }
+        serverEndSeq = player.latency().sentSequence();
+        if (useKind != ConnectionEvents.USE_NONE && useEndSeq == Long.MAX_VALUE) {
+            useEndSeq = serverEndSeq;
         }
     }
 
@@ -333,8 +351,9 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
             judgeInteracts(player, cfg.get(CheckType.KILLAURA_J), unknown || spectator);
         }
         jCount = 0;
-        if (player.windowClicksThisTick() > 0) {
-            // A click in a window may move the stack in hand away, which ends the use without a packet.
+        if (player.handClicksThisTick() > 0 || player.latency().ackedSequence() >= useEndSeq) {
+            // A click on the slot in hand may move the stack away, which ends the use without a packet; so does the
+            // server packet that replaced it once the client may have processed it.
             useKind = ConnectionEvents.USE_NONE;
         }
         eCount = 0;
