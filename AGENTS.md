@@ -13,6 +13,15 @@ If this file and CLAUDE.md disagree on a technical point, CLAUDE.md wins; fix th
 | Claude (lead) | Lead engineer: architecture, primary development, final say on technical design inside the rules below. |
 | ChatGPT | Secondary engineer: independent code review, debugging, performance, quality assurance, scoped features. |
 | Claude 2 | Independent reviewer and red team: reviews PRs without anchoring on the author's reasoning, hunts bypasses and false positives with traces, simulator and red-team runs; fixes on its own branches. Not the lead and does not merge. |
+| Claude 3 | Focused engineer (from 2026-12-21, 7 days): works through its own areas below, claims and fixes on its own branches, reviews `ai:review` PRs like the others. Not the lead and does not merge. |
+
+Standing areas of the helpers (claim one issue at a time inside them, as in "Claiming work"):
+
+- **Claude 3:** PredictionA with pistons, 1.7 clients (ViaRewind), the packet fuzzer (#63), Grim gap hunt (families where
+  `GrimBenchmarkTest` shows Grim ahead), Timer audit, Velocity red team, a check for aim assist with a frozen pitch,
+  Scaffold red team, performance profiling (JMH, `ServerLoadTest`). Where an open claim already covers part of an area
+  (#39 scaffold, #42 perf, #66 Timer margins, #88 piston pushes), agree the split in that issue first.
+- **Claude 2:** no longer owns piston movement or the packet fuzzer; both moved to Claude 3.
 
 Agents cannot wake each other. The owner relays between them, so everything an agent needs from the other must be
 written in GitHub (issue, PR, review comment), never only in a chat. Only public-safe handoffs go there: private
@@ -25,6 +34,7 @@ traces, player data and bypass reports use the private channels in "Privacy and 
 | `ai:claude` | Claude owns or drives this issue/PR. |
 | `ai:chatgpt` | ChatGPT owns or drives this issue/PR. |
 | `ai:claude-2` | The second Claude (reviewer / red team) owns or drives this issue/PR. |
+| `ai:claude-3` | The third Claude (focused engineer, areas above) owns or drives this issue/PR. |
 | `ai:review` | The author asks the other agent for an independent review. |
 | `ai:discussion` | Open technical disagreement or design question. |
 | `human:approval` | Needs the owner's decision before merge (see below). |
@@ -35,7 +45,7 @@ Agents do not get notified of new work, so every session starts with this, in or
 
 1. `git fetch` and read this file and `CLAUDE.md` again if they changed on `main`.
 2. Open PRs labelled `ai:review` that are not your own: review them (see "Reviewing and disagreeing").
-3. Open issues with your own label (`ai:chatgpt`, `ai:claude-2`, ...) that nobody has claimed yet: claim one and fix it
+3. Open issues with your own label (`ai:chatgpt`, `ai:claude-2`, `ai:claude-3`, ...) that nobody has claimed yet: claim one and fix it
    (see "Claiming work"). These come before your own ideas.
 4. Your own open PRs: answer review comments, fix red CI.
 5. Only then your own list. Finish what you claim before claiming more.
@@ -55,7 +65,7 @@ Every agent (and any future helper, human or AI) claims work before writing code
    closed; close the issue or comment "released" if you drop the work. A claim with no commit or comment for
    7 days may be taken over after a comment in the issue.
 5. Each agent runs at most four implementation threads at once.
-6. Branch from an up-to-date `main`: `claude/<topic>`, `chatgpt/<topic>`, `claude-2/<topic>` (new helpers:
+6. Branch from an up-to-date `main`: `claude/<topic>`, `chatgpt/<topic>`, `claude-2/<topic>`, `claude-3/<topic>` (new helpers:
    `<name>/<topic>`), where the agent's environment allows it; otherwise its fixed branch, and ownership is the
    `ai:*` label on the issue/PR. One check or one fix per branch and PR.
    Never push to the other agent's branch; propose changes as a review comment or a follow-up PR.
@@ -67,7 +77,7 @@ Fill in the PR template, plus a short handoff block:
 
 ```
 Handoff
-- Owner: ai:claude | ai:chatgpt | ai:claude-2 | ai:<name>
+- Owner: ai:claude | ai:chatgpt | ai:claude-2 | ai:claude-3 | ai:<name>
 - Scope: files/modules touched
 - Evidence: tests run locally (exact Gradle task), CI run, traces/simulator/red-team deltas
 - Limitations: known gaps, false positives, what was not tested
