@@ -419,4 +419,4 @@ migrations:
   prediction-a-setback: true
   cancel-hits-on: true
   guard-clone-max-clones: true
-  retired-defaults: 48
+  retired-defaults: 49
