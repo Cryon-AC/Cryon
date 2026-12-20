@@ -515,10 +515,11 @@ final class InboundBridge implements PacketListener {
             sink.clientRawFields(now, ConnectionEvents.RAW_DIG, action.getId(ServerVersion.V_1_8_8), digPos.getX(),
                     digPos.getY(), digPos.getZ(), dig.getBlockFaceId());
             sink.clientDigging(now, action.getId(ServerVersion.V_1_8_8));
+            int state = -1;
             if (action == DiggingAction.START_DIGGING || action == DiggingAction.FINISHED_DIGGING) {
                 Object player = event.getPlayer();
                 if (player instanceof org.bukkit.entity.Player) {
-                    int state = DigTargets.write(sink, now, (org.bukkit.entity.Player) player,
+                    state = DigTargets.write(sink, now, (org.bukkit.entity.Player) player,
                             session.context().heldSlot(), dig.getBlockPosition());
                     if (state >= 0 && ScaffoldChecks.unpickable(state >>> 4)
                             && session.check(NukerChecks.class) != null) {
@@ -538,7 +539,7 @@ final class InboundBridge implements PacketListener {
                 // standing in it, then restored).
                 Vector3i p = dig.getBlockPosition();
                 session.blockSync().blockDug(p.getX(), p.getY(), p.getZ(),
-                        action == DiggingAction.FINISHED_DIGGING,
+                        action == DiggingAction.FINISHED_DIGGING, state,
                         session.context().latency().sentSequence(), now, session.context().latency().ackedSequence());
             }
         }

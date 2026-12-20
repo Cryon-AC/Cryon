@@ -163,7 +163,14 @@ public final class BlockSync {
     private static final int LAST_ACT = 15;
     /** The sequence of the first block change written after the first of those clicks, -1 if none yet. */
     private static final int ACT_ECHO = 16;
-    private static final int RECORD = 17;
+    /** When the first dig that finished ({@code C07} FINISH, {@link #BROKE}) arrived. */
+    private static final int FIRST_BREAK = 17;
+    /**
+     * The state the server's world held at the block as each dig arrived (read before the main thread handled it),
+     * -1 if not read, air, or two reads differ: the block the client dug at while it still held it.
+     */
+    private static final int DIG_STATE = 18;
+    private static final int RECORD = 19;
     /** Every change since the block was last settled is the client's own digging or the server's answer to it. */
     private static final long DIG_ONLY = 1;
     /** Air was sent for the block (the server let the dig through, or an explosion removed it). */
@@ -435,17 +442,32 @@ public final class BlockSync {
      */
     public synchronized void blockDug(int x, int y, int z, boolean finished, long sequence, long nanos,
             long ackedNow) {
+        blockDug(x, y, z, finished, -1, sequence, nanos, ackedNow);
+    }
+
+    /**
+     * As {@link #blockDug(int, int, int, boolean, long, long, long)}; {@code state} is the state the server's world
+     * held at the block as the dig arrived ({@code id << 4 | data}, read before the main thread handled it), -1 if not
+     * read: once the server has broken the block, {@link #clientState} knows what the client held before its break.
+     */
+    public synchronized void blockDug(int x, int y, int z, boolean finished, int state, long sequence, long nanos,
+            long ackedNow) {
         long[] b = blocks.get(blockKey(x, y, z));
         boolean fresh = b == null || settled(b, ackedNow, nanos);
         b = mark(x, y, z, sequence, nanos, ackedNow);
         if (fresh) {
             b[FLAGS] = DIG_ONLY;
             b[FIRST_DIG] = nanos;
+            b[DIG_STATE] = state > 0 ? state : -1;
+        } else if (state >= 0 && state != b[DIG_STATE]) {
+            // A read that raced the main thread, or the block changed: not known.
+            b[DIG_STATE] = -1;
         }
         // A click record knows only the world's state: the dig may have broken it.
         b[FLAGS] &= ~(CLICK_ONLY | PLACE_ONLY | ACT_ONLY);
-        if (finished) {
+        if (finished && (b[FLAGS] & BROKE) == 0) {
             b[FLAGS] |= BROKE;
+            b[FIRST_BREAK] = nanos;
         }
     }
 
@@ -1184,12 +1206,14 @@ public final class BlockSync {
      * given the state {@code world} the server's world holds at {@code now}: {@code world} if it was settled (as
      * {@link #stable}), -1 if not known, or, while only the client's own digging changed it, what that leaves:
      * <ul>
-     * <li>world air, nothing else sent: air from the first dig on (the client predicts the break; the server let it
-     * through), not known before it (the block it broke is gone);</li>
+     * <li>world air, nothing else sent: air from the client's break on (the first FINISH, or the first dig if none
+     * finished: a start that broke it at once; the server let it through); before it the block the world held as the
+     * digs arrived (not known if that was not read);</li>
      * <li>world not air, no air sent and nothing else sent: before the first dig the world's state, from it on the
      * world's state {@link #OR_AIR} (broken on the client and maybe not yet restored, the WorldGuard cobweb); but only
-     * the world's state if no dig finished and the block cannot break at the start ({@code startBreaks} false: a
-     * cobweb never does in survival, so a NoWeb that keeps starting digs at it is still judged in it).</li>
+     * the world's state before the first FINISH if no restore was sent, or if the block cannot break at the start
+     * ({@code startBreaks} false: a cobweb never does in survival, so a NoWeb that keeps starting digs at it is still
+     * judged in it).</li>
      * </ul>
      */
     public synchronized int clientState(int x, int y, int z, int world, long ackedSequence, long now, long tickNanos) {
@@ -1260,8 +1284,20 @@ public final class BlockSync {
             return -1;
         }
         boolean afterDig = tickNanos - b[FIRST_DIG] >= 0;
+        // The client breaks a block itself at the FINISH of its dig (PlayerControllerMP.onPlayerDamageBlock, before
+        // the tick's move), or at a START that breaks it at once (clickBlock).
+        boolean broken = (flags & BROKE) != 0 && tickNanos - b[FIRST_BREAK] >= 0;
         if (world == 0) {
-            return (flags & SENT_SOLID) == 0 && afterDig ? 0 : -1;
+            if ((flags & SENT_SOLID) != 0) {
+                return -1;
+            }
+            if (broken || afterDig && (flags & BROKE) == 0) {
+                return 0;
+            }
+            // Not yet broken on the client: the block it dug at, as the world held it when the dig arrived. A dig that
+            // finished had not broken it at an earlier START either (the client never digs at air).
+            int dug = (int) b[DIG_STATE];
+            return dug > 0 ? dug : -1;
         }
         if ((flags & SENT_AIR) != 0 || (flags & SENT_MIXED) != 0
                 || ((flags & SENT_SOLID) != 0 && b[SENT_STATE] != world)) {
@@ -1271,8 +1307,10 @@ public final class BlockSync {
             // A restore sent before the tick may have replaced another state the client held: only sure if none was.
             return (flags & SENT_SOLID) == 0 ? world : -1;
         }
-        if ((flags & BROKE) == 0 && startBreaks != null && !startBreaks.mayBreakAtStart(world)) {
-            // Only starts and cancels: the client still holds the block (a restore sent the same state back).
+        if (!broken && ((flags & BROKE) != 0 && (flags & SENT_SOLID) == 0
+                || startBreaks != null && !startBreaks.mayBreakAtStart(world))) {
+            // Before the first FINISH: the client still holds the block (a restore sent the same state back); a START
+            // broke it at once only if it can, and not before a later FINISH unless a restore brought it back.
             return world;
         }
         return world | OR_AIR;
