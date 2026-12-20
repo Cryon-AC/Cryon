@@ -71,7 +71,11 @@ class CheckFileValuesTest {
         expected.add("ReachA.alerts = false");
         expected.add("TimerA.ban-vl = 7");
         assertEquals(expected, left(file));
-        assertTrue(log.get(0).startsWith("config.yml: checks.ReachB.threshold was the old default 2.5"), log.get(0));
+        // The long config still lists BacktrackD (retired): its removal is logged too.
+        assertTrue(log.contains("config.yml: checks.BacktrackD removed, that check no longer exists (STATUS.md)"),
+                log.toString());
+        assertTrue(log.stream().anyMatch(l -> l.startsWith("config.yml: checks.ReachB.threshold was the old default 2.5")),
+                log.toString());
     }
 
     /** A retired default is removed once; an owner who sets the old value again afterwards keeps it. */
