@@ -210,4 +210,32 @@ class JumpTimingTest {
         }
         System.out.print(table);
     }
+
+    /**
+     * A module that resets only a share of the knockbacks: the knockbacks it leaves alone pay no failure back while the
+     * window is significant (no pass then). Below about 30 % (or with random jumps) the window is not significant: a
+     * human's anticipation is allowed {@link VelocityChecks#I_PEAK} times the rate of the tick before.
+     */
+    @Test
+    void lowRateJumpResetModulesAreConfirmed() {
+        StringBuilder table = new StringBuilder();
+        for (double chance : new double[]{0.25D, 0.3D, 0.35D, 0.5D}) {
+            for (double noise : new double[]{0.0D, 0.05D}) {
+                int confirmedI = 0;
+                int significant = 0;
+                for (int seed = 0; seed < 20; seed++) {
+                    long[] res = run(seed, module(chance, noise));
+                    confirmedI += res[1] > 0 ? 1 : 0;
+                    significant += res[5] < -600L ? 1 : 0;
+                }
+                table.append(String.format("chance %.2f, noise %.2f: VelocityI %d/20 (significant in %d)%n", chance,
+                        noise, confirmedI, significant));
+                // Once a window is significant, every reset in it fails and nothing in between passes.
+                if (chance >= 0.35D && noise == 0.0D) {
+                    assertEquals(20, confirmedI, table.toString());
+                }
+            }
+        }
+        System.out.print(table);
+    }
 }

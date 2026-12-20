@@ -215,7 +215,9 @@ public final class VelocityHitChecks implements PlayerContext.TickListener, Play
             check.fail(player, s, sink, -log / 10.0D, String.format("hit in the knockback tick %d of the last %d "
                     + "knockbacks, %.0f%% of the ticks before them (1 in 10^%.1f by chance), %d hit%s this time",
                     hitsInWindow, count, 100.0D * rate, -log, now, now == 1 ? "" : "s"));
-        } else if (!hit) {
+        } else if (!hit && log >= -s.margin) {
+            // No pass while the window is significant: a module that hits a share of the knockback ticks only
+            // cannot pay its failures back with the knockbacks it leaves alone.
             check.pass(s);
         }
     }

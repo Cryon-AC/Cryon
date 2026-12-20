@@ -48,6 +48,14 @@ ticks later (Vape `Ticks`, Drip `Delay Ticks`). Judged only when the space aroun
 `EntityLivingBase.jump` sets `motionY` to 0.42 (+0.1 per jump boost level), so it replaces a higher knockback
 (0.435 is common with KB plugins). VelocityA accepts exactly that motion when the player was on the ground.
 
+A sprint jump also adds 0.2 along the yaw, which VelocityB/F accept only when the tick's height is a jump. With both
+axes clear nothing stepped up, so the height is the plain move: only the jump motion (or less, under a ceiling) is a
+jump, never the knockback's own height above it. One axis judged alone (the other blocked) may have stepped up a
+block, which hides the jump's height: there any height from 0.42 still allows it. Before 2026-12-20 every height of
+0.42 or more counted as a jump, and a sprint hit on the ground sends 0.46 up (0.36 + 0.1), the test server's plugin
+0.435: on those knockbacks a cheat could take 0.2 off along its look without jumping (`phantomSprintJumpIsConfirmed`:
+0 failures before, VelocityB 9 failed / 5 confirmed after; red team `velocity-phantomjump`).
+
 ## When it does not judge
 
 VelocityB keeps every tick the velocity may have arrived in (up to 8) and judges, per tick, the axes whose sweep was
@@ -388,6 +396,51 @@ too), and what passes now:
 | Jump reset with random jumps | every knockback reset | 20 % of knockbacks reset | VelocityI |
 | Knockback Delay, rare long holds | 1 s on 4 % (39 ms per knockback) | 1 s on 0.8 % (7.7 ms) | KnockbackDelayC |
 | Timer slow after the hit | 97 ms stretched | 7.8 ms (93 ms before KnockbackDelayD) | KnockbackDelayD, TimerA |
+| Sprint jump's 0.2 without a jump on high knockbacks | 7.3 % of the horizontal knockback (PredictionA caught it, B did not) | 0 % | PredictionA, VelocityB/F/D |
+| Cut on HCF knockback, burning, self-punch | - | 0 % | PredictionA, VelocityB/D/F |
+
+## Knockback the server really sends (2026-12-20)
+
+Every check judges the `S12` the server sent, never a vanilla knockback. The only fixed numbers are the 0.1 below which
+an axis is not judged, the jump motions (a knockback whose vertical equals one within 0.01 is left out of VelocityE/I,
+now for every jump boost level the client may have, not only 0-2) and a sprint jump's 0.2. In the 175 traces of
+`/mnt/project-files/traces` the test server's knockback plugin sends 0.435 up on the ground (263 of 1708 ground
+knockbacks), 0.35 and 0.385 in other cases; vanilla's 0.36 shows 146 times.
+
+- Fire, lava, cactus, falls: `attackEntityFrom` marks the velocity changed for every damage but drowning, so the
+  tracker sends the server's own motion of the player, no knockback: (0, -0.0784, 0) on the ground (89 in the
+  traces), after an arrow the server's decayed motion (`EntityPlayerMP` runs `moveEntityWithHeading` without input).
+  The client takes it like any other: an axis under 0.1 is not judged, VelocityE/G/I count only knockbacks with 0.1
+  horizontal, KnockbackDelay 0.1 either way, PredictionA/VelocityD set the motion exactly. Nothing is exempt while
+  burning; during the hurt resistance a fire tick starts, a hit sends only its sprint part (0.5 along the attacker's
+  look, 0.1 up), judged as sent. In lava B/F do not judge (a liquid in the sweep), VelocityD does.
+- A Punch bow shot at oneself: shooter = target gives the knockback a random direction, Punch adds 0.6 per level along
+  the arrow and 0.1 up, and the server keeps that motion (a melee hit's is taken back after its `S12`). One `S12` like
+  any other.
+- Legit, `KnockbackProfilesTest` (red team attacks at their vanilla setting, 5 seeds, every movement, velocity and
+  knockback-delay check, no floor): a duel with sprint hits from the front, and an HCF fight (0.35 away / 0.435 up,
+  half sprint hits, burning the whole time, a Punch II arrow at itself every 6 s): 0 flags. The simulator's world now
+  records its stone border too; before, a large knockback into it looked cut (VelocityB/C/F/H at vanilla), and one
+  VelocityB flag of that kind was half of `velocity-timer`'s catch at 94 ms before KnockbackDelayD.
+
+## External review (2026-12-20)
+
+A file-only review of `VelocityChecks`, checked against the code:
+
+| Finding | Verdict |
+|---|---|
+| E/G never placed with one answer per tick | False: the `S12` is bracketed by a transaction right before it (same flush) and one right after; both answers come in one frame, so the knockback's tick is placed (`JumpTimingTest`, real traces). |
+| A candidate with both axes blocked makes B unknown | By design: that tick may be the real one (a wall stopped it). With the brackets the window is one tick; VelocityD judges at walls. |
+| An explosion blinds a whole round trip | False: only while the acknowledged transaction is the explosion's; VelocityD judges explosions. |
+| Passes pay back a low-rate module's failures | Real in the code, no measured effect: a window is only significant at rates where failures outweigh the decay (`lowRateJumpResetModulesAreConfirmed`, same before and after). E/G/I now give no pass while the window fails. |
+| Negative vertical knockback | False: VelocityA is one-sided (too little up); VelocityD judges falls. |
+| Candidate eviction by the miss on both axes | Real, small: now by the lower single-axis miss, since a blocked axis leaves the other judged alone. |
+| Replaced velocities, 16 in flight, jump + step, item end, death | False or by design (documented above). |
+| False positives from jitter, loss, low FPS, 1.7, Fast Math | False: the window is between two answers, TCP keeps order, packets run before ticks, ViaRewind sends 1.8 positions, VelocityH's 1e-4 is above Fast Math's 3.7e-5. |
+| Root per direction and magnitude, six calls per tick | Real: one pass gives both axes and each alone, the key directions once per tick, squared distances with one root per result (bit-identical). |
+| VelocityE rescans its 50 outcomes | Real: counted as they enter and leave. |
+| `cuts()` when VelocityF is off | False: it also finds the clear axes and sneak floors VelocityB needs. |
+| Unused `sweep()`, ignored `returned.offer` | Removed; the ring is never full (the network thread empties it before every verdict). |
 
 ## Own attacks in the knockback tick (2026-12-20, review)
 
