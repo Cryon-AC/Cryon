@@ -686,17 +686,98 @@ final class RedTeam {
                 }));
         list.add(network("clicker-fixed", "Autoclicker, fast delay med jitter", "CPS", 20,
                 new Param[]{new Param("cps", 4, 20, false), new Param("jitterMs", 0, 80, false)},
-                new double[]{4, 40}, new double[]{0.1, 2}, x -> x[0], (c, x) -> {
+                new double[]{4, 40}, new double[]{0.1, 2}, x -> x[0] <= 4 ? 0 : x[0], (c, x) -> {
+                    if (x[0] <= 4) {
+                        return; // vanilla: the simulator's hand
+                    }
                     c.clicker = NetworkSimulation.Clicker.FIXED;
                     c.cpsMin = x[0];
                     c.clickJitterMs = Math.min(x[1], 1000.0 / x[0] - 10);
                 }));
         list.add(network("clicker-bounded", "Autoclicker, ligefordelt delay (min-max)", "CPS i snit", 20,
                 new Param[]{new Param("minDelayMs", 45, 250, false), new Param("rangeMs", 0, 200, false)},
-                new double[]{250, 0}, new double[]{1, 2}, x -> 1000.0 / (x[0] + x[1] / 2.0), (c, x) -> {
+                new double[]{250, 0}, new double[]{1, 2},
+                x -> x[0] >= 250 && x[1] == 0 ? 0 : 1000.0 / (x[0] + x[1] / 2.0), (c, x) -> {
+                    if (x[0] >= 250 && x[1] == 0) {
+                        return; // vanilla: the simulator's hand
+                    }
                     c.clicker = NetworkSimulation.Clicker.BOUNDED;
                     c.cpsMax = 1000.0 / x[0];
                     c.cpsMin = 1000.0 / (x[0] + x[1]);
+                }));
+        // Clickers built to pass as a hand (docs/checks/autoclicker.md, "Red team").
+        list.add(network("clicker-humanized", "Autoclicker, humaniseret (log-normal, drift, nølen, I-serier brudt)",
+                "CPS i snit", 20, new Param[]{new Param("cps", 6, 24, false), new Param("sigma", 0.05, 0.9, false),
+                        new Param("hesitation", 0.0, 0.3, false)},
+                new double[]{6, 0.45, 0.05}, new double[]{0.1, 0.025, 0.01}, x -> x[0], (c, x) -> {
+                    c.clicker = NetworkSimulation.Clicker.HUMANIZED;
+                    c.cpsMin = x[0] - 1.5;
+                    c.cpsMax = x[0] + 1.5;
+                    c.clickSigma = x[1];
+                    c.hesitationChance = x[2];
+                }));
+        list.add(network("clicker-playback", "Optagede håndklik (delta002) afspillet hurtigere", "CPS i snit", 20,
+                new Param[]{new Param("speed", 1.0, 3.0, false)}, new double[]{1.0}, new double[]{0.01},
+                x -> HandClicks.cps() * x[0], (c, x) -> {
+                    c.clicker = NetworkSimulation.Clicker.PLAYBACK;
+                    c.playbackTicks = HandClicks.ticks();
+                    c.playbackSpeed = x[0];
+                }));
+        list.add(network("clicker-butterfly", "Butterfly-emulering (to fingre, par af klik)", "CPS i snit", 20,
+                new Param[]{new Param("cps", 8, 30, false), new Param("pairMs", 2, 40, false),
+                        new Param("sigma", 0.02, 0.5, false)},
+                new double[]{8, 30, 0.5}, new double[]{0.1, 1, 0.01}, x -> x[0], (c, x) -> {
+                    c.clicker = NetworkSimulation.Clicker.BUTTERFLY;
+                    c.cpsMin = x[0];
+                    c.pairMs = x[1];
+                    c.clickSigma = x[2];
+                }));
+        list.add(network("clicker-drag", "Drag-click-emulering (drag, pause, drag)", "CPS i snit i kamp", 20,
+                new Param[]{new Param("dragCps", 15, 60, false), new Param("dragMs", 200, 3000, true),
+                        new Param("gapMs", 100, 3000, true)},
+                new double[]{15, 1000, 3000}, new double[]{0.25, 25, 25},
+                x -> x[0] <= 15 ? 0 : x[0] * x[1] / (x[1] + x[2]), (c, x) -> {
+                    if (x[0] <= 15) {
+                        return; // vanilla: the simulator's hand
+                    }
+                    c.clicker = NetworkSimulation.Clicker.DRAG;
+                    c.dragCps = x[0];
+                    c.dragMs = x[1];
+                    c.dragGapMs = x[2];
+                }));
+        list.add(network("clicker-burst", "Autoclicker i ryk (tændt 2-10 s, slukket 0,5-6 s)", "CPS i rykkene", 20,
+                new Param[]{new Param("cps", 8, 24, false), new Param("spread", 0.0, 0.8, false),
+                        new Param("onMs", 2000, 10000, true), new Param("offMs", 500, 6000, true)},
+                new double[]{8, 0.3, 2000, 6000}, new double[]{0.1, 0.02, 100, 100}, x -> x[0], (c, x) -> {
+                    c.clicker = NetworkSimulation.Clicker.BURST;
+                    double mean = 1000.0 / x[0];
+                    c.cpsMax = 1000.0 / (mean * (1.0 - x[1]));
+                    c.cpsMin = 1000.0 / (mean * (1.0 + x[1]));
+                    c.burstOnMs = x[2];
+                    c.burstOffMs = x[3];
+                }));
+        list.add(network("clicker-ticks", "Autoclicker i klienten, der trækker hele tick-mellemrum (0, 1, 2, 3+)",
+                "CPS i snit", 20, new Param[]{new Param("p0", 0.0, 0.4, false), new Param("p2", 0.0, 0.6, false),
+                        new Param("pTail", 0.0, 0.3, false)},
+                new double[]{0.0, 0.6, 0.3}, new double[]{0.005, 0.005, 0.005}, RedTeam::tickClickerCps, (c, x) -> {
+                    c.clicker = NetworkSimulation.Clicker.TICKS;
+                    c.tickP0 = x[0];
+                    c.tickP2 = x[1];
+                    c.tickPTail = x[2];
+                }));
+        list.add(network("clicker-ticks-capped", "Som clicker-ticks med længere hale og CPS-loft lige under AutoClickerA"
+                + " (21/s over 1 og 3 s)", "CPS i snit", 20, new Param[]{new Param("p0", 0.0, 0.5, false),
+                        new Param("p2", 0.0, 0.6, false), new Param("pTail", 0.0, 0.3, false),
+                        new Param("tailMean", 0.5, 6.0, false)},
+                new double[]{0.0, 0.6, 0.3, 1.5}, new double[]{0.005, 0.005, 0.005, 0.05},
+                x -> Math.min(21.0, tickClickerCps(x)), (c, x) -> {
+                    c.clicker = NetworkSimulation.Clicker.TICKS;
+                    c.tickP0 = x[0];
+                    c.tickP2 = x[1];
+                    c.tickPTail = x[2];
+                    c.tickTailMean = x[3];
+                    c.tickCap20 = 21;
+                    c.tickCap60 = 63;
                 }));
         for (boolean counts : new boolean[]{false, true}) {
             // Aim: smoothing in the KillAura simulation (1.8.9 mouse steps, render and tick order, fights in front).
@@ -810,6 +891,21 @@ final class RedTeam {
     }
 
     /** A cheat in {@link NetworkSimulation} on a line of {@code pingMs} round trip (jitter as the simulator's lines). */
+    /**
+     * The mean rate of the TICKS clicker's gap draw (run caps and limiter aside), clicks per second: {p0, p2, pTail}
+     * and the tail's mean as a 4th value (1.5 without it).
+     */
+    static double tickClickerCps(double[] x) {
+        double p0 = Math.min(1.0, x[0]);
+        double p2 = Math.min(x[1], 1.0 - p0);
+        double tail = Math.min(x[2], 1.0 - p0 - p2);
+        double p1 = 1.0 - p0 - p2 - tail;
+        double tailMean = x.length > 3 ? x[3] : 1.5;
+        // The floor of an exponential with mean m ticks: 1 / (e^(1/m) - 1).
+        double mean = p1 + 2.0 * p2 + tail * (3.0 + 1.0 / (Math.exp(1.0 / tailMean) - 1.0));
+        return mean <= 0 ? 0.0 : 20.0 / mean;
+    }
+
     private static Attack network(String id, String cheat, String unit, int pingMs, Param[] params, double[] vanilla,
                                   double[] resolution, ToDoubleFunction<double[]> advantage,
                                   BiConsumer<NetworkSimulation.Config, double[]> tweak) {

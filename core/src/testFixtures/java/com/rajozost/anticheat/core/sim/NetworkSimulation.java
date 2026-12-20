@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
 
@@ -136,7 +137,44 @@ public final class NetworkSimulation {
          * BOUNDED plus, with {@code dropChance}, a drop of {@code dropMinMs}-{@code dropMaxMs} ms added to the delay
          * (Vape Extra/Extra+ "drops").
          */
-        DROP
+        DROP,
+        /**
+         * A clicker built to look human: log-normal delays ({@code clickSigma}) around a CPS drawn per combo from
+         * [{@code cpsMin}, {@code cpsMax}] that drifts from click to click, a hesitation of an exponential
+         * {@code hesitationMs} on {@code hesitationChance} of the clicks, at most 2 per tick. It runs in the client, so
+         * it sees the ticks: a run of single clicks in consecutive ticks ends after a cap drawn per run from
+         * {@code runCapMin}-{@code runCapMax} ticks (the click waits one tick), under AutoClickerI's run.
+         */
+        HUMANIZED,
+        /**
+         * Recorded hand clicks played back: {@code playbackTicks} (the tick of each recorded click, -1 between
+         * recordings) get a random point within their tick and run {@code playbackSpeed} times as fast, looped.
+         */
+        PLAYBACK,
+        /**
+         * Butterfly emulation: strokes every {@code 2000 / cpsMin} ms (normal spread {@code clickSigma} of the period),
+         * each a press of one finger and, {@code pairMs} later (30 % spread), of the other; at most 3 per tick.
+         */
+        BUTTERFLY,
+        /**
+         * Drag-click emulation: drags of {@code dragMs} at {@code dragCps} (25 % spread per click, up to 4 per tick)
+         * with gaps of 0.5-1.5 x {@code dragGapMs} between them.
+         */
+        DRAG,
+        /**
+         * Burst and pause: BOUNDED delays, switched on for {@code burstOnMs} and off for 0.5-1.5 x {@code burstOffMs}
+         * in turn (a clicker held for a combo, released between combos).
+         */
+        BURST,
+        /**
+         * A clicker in the client that draws whole tick gaps: 0 (another click in the same tick) with
+         * {@code tickP0}, 2 with {@code tickP2}, 3 plus a geometric tail (mean {@code tickTailMean} more) with
+         * {@code tickPTail}, otherwise 1; a run of single clicks in consecutive ticks ends after a cap drawn per run from
+         * {@code runCapMin}-{@code runCapMax} ticks (0 or 2 instead of 1). The best a program can do against per-window
+         * statistics at tick resolution. With {@code tickCap20}/{@code tickCap60} it never clicks more than that in any
+         * 20 or 60 ticks (a CPS limiter under AutoClickerA).
+         */
+        TICKS
     }
 
     public static final class Config {
@@ -213,6 +251,31 @@ public final class NetworkSimulation {
         public double dropMaxMs = 110;
         /** LOGNORMAL clicker: spread of the log-normal press intervals. */
         public double clickSigma = 0.45D;
+        /** HUMANIZED clicker: share of clicks with a hesitation, its mean (exponential), the run cap per run (ticks). */
+        public double hesitationChance = 0.05D;
+        public double hesitationMs = 100;
+        public int runCapMin = 5;
+        public int runCapMax = 9;
+        /** PLAYBACK clicker: the recorded click ticks (-1 between recordings) and the playback speed. */
+        public int[] playbackTicks = new int[0];
+        public double playbackSpeed = 1.0D;
+        /** BUTTERFLY clicker: ms from one finger's press to the other's. */
+        public double pairMs = 25;
+        /** DRAG clicker. */
+        public double dragCps = 30;
+        public double dragMs = 800;
+        public double dragGapMs = 600;
+        /** BURST clicker. */
+        public double burstOnMs = 3000;
+        public double burstOffMs = 3000;
+        /** TICKS clicker: shares of 0-, 2- and 3+-tick gaps (the rest 1), and the tail's mean beyond 3 ticks. */
+        public double tickP0 = 0.05D;
+        public double tickP2 = 0.3D;
+        public double tickPTail = 0.05D;
+        public double tickTailMean = 1.5D;
+        /** TICKS clicker: most clicks in any 20 ticks and in any 60 (a CPS limiter under AutoClickerA), 0 for none. */
+        public int tickCap20;
+        public int tickCap60;
         /** Server lag: ms per server tick (50: 20 TPS). */
         public double serverTickMs = 50;
         /** Server lag: windows [from, to) ms in which the main thread is stalled (GC, a slow tick): no server writes. */
@@ -849,6 +912,9 @@ public final class NetworkSimulation {
 
     /** Presses this tick consumes (at most 2), planned in ms by a log-normal timing. */
     private int presses(long t, boolean wanted) {
+        if (cfg.clicker.ordinal() >= Clicker.HUMANIZED.ordinal()) {
+            return plannedPresses(t, wanted);
+        }
         if (!wanted) {
             if (idleSince < 0) {
                 idleSince = t;
@@ -882,6 +948,289 @@ public final class NetworkSimulation {
             }
         }
         return n;
+    }
+
+    // Clickers of the AutoClicker red team (HUMANIZED, PLAYBACK, BUTTERFLY, DRAG, BURST): planned press times, ms.
+    private final ArrayDeque<Double> plan = new ArrayDeque<>();
+    /** The last planned press (ms), or -1 before a combo. */
+    private double planEnd = -1;
+    /** HUMANIZED: consecutive ticks with one click, this run's cap, presses held for the next tick. */
+    private int singleTicks;
+    private int runCap;
+    private int deferred;
+    /** PLAYBACK: the recorded intervals (ms at speed 1, NaN between recordings) and the next one. */
+    private double[] playbackMs;
+    private int playbackIndex;
+    /** DRAG: end of the current drag; BURST: end of the current on phase. */
+    private double phaseEnd;
+
+    private int plannedPresses(long t, boolean wanted) {
+        if (cfg.clicker == Clicker.TICKS) {
+            return tickPresses(t, wanted);
+        }
+        if (!wanted) {
+            if (idleSince < 0) {
+                idleSince = t;
+            }
+            if (t - idleSince > 250) {
+                plan.clear();
+                planEnd = -1;
+                deferred = 0;
+                singleTicks = 0;
+            }
+            return 0;
+        }
+        idleSince = -1;
+        if (planEnd < 0) {
+            startCombo(t);
+        }
+        while (planEnd <= t + 50) {
+            planMore();
+        }
+        int n = 0;
+        while (!plan.isEmpty() && plan.peekFirst() <= t) {
+            plan.pollFirst();
+            n++;
+        }
+        if (cfg.clicker != Clicker.HUMANIZED) {
+            return n;
+        }
+        n = Math.min(2, n + deferred);
+        deferred = 0;
+        if (n == 1 && singleTicks >= runCap) {
+            // Would make the run one tick longer than this run's cap: the click waits for the next tick.
+            deferred = 1;
+            n = 0;
+        }
+        if (n == 1) {
+            singleTicks++;
+        } else {
+            singleTicks = 0;
+            runCap = cfg.runCapMin + cheatRandom.nextInt(cfg.runCapMax - cfg.runCapMin + 1);
+        }
+        return n;
+    }
+
+    private void startCombo(long t) {
+        planEnd = t;
+        plan.addLast((double) t);
+        switch (cfg.clicker) {
+            case HUMANIZED:
+                comboCps = cfg.cpsMin + cheatRandom.nextDouble() * (cfg.cpsMax - cfg.cpsMin);
+                runCap = cfg.runCapMin + cheatRandom.nextInt(cfg.runCapMax - cfg.runCapMin + 1);
+                singleTicks = 0;
+                break;
+            case PLAYBACK:
+                if (playbackMs == null) {
+                    playbackMs = recordedIntervals(cfg.playbackTicks);
+                }
+                break;
+            case BUTTERFLY:
+                plan.addLast(t + pairDelay());
+                planEnd = plan.peekLast();
+                break;
+            case DRAG:
+                phaseEnd = t + cfg.dragMs;
+                break;
+            case BURST:
+                phaseEnd = t + cfg.burstOnMs;
+                break;
+            default:
+                break;
+        }
+    }
+
+    /** Plans the next press (two for a butterfly stroke) after {@link #planEnd}. */
+    private void planMore() {
+        double next;
+        switch (cfg.clicker) {
+            case HUMANIZED: {
+                if (cfg.cpsMax > cfg.cpsMin) {
+                    comboCps = Math.max(cfg.cpsMin, Math.min(cfg.cpsMax,
+                            comboCps * Math.exp(0.03D * cheatRandom.nextGaussian())));
+                }
+                double sigma = cfg.clickSigma;
+                double base = Math.max(10.0D, 1000.0D / comboCps - cfg.hesitationChance * cfg.hesitationMs);
+                double delay = Math.max(10.0D, Math.exp(Math.log(base) - sigma * sigma / 2
+                        + sigma * cheatRandom.nextGaussian()));
+                if (cheatRandom.nextDouble() < cfg.hesitationChance) {
+                    delay += -cfg.hesitationMs * Math.log(1.0D - cheatRandom.nextDouble());
+                }
+                next = planEnd + Math.min(1000.0D, delay);
+                break;
+            }
+            case PLAYBACK: {
+                double ms = Double.NaN;
+                for (int k = 0; k < playbackMs.length && Double.isNaN(ms); k++) {
+                    ms = playbackMs[playbackIndex];
+                    playbackIndex = (playbackIndex + 1) % playbackMs.length;
+                }
+                next = planEnd + (Double.isNaN(ms) ? 100.0D : ms) / cfg.playbackSpeed;
+                break;
+            }
+            case BUTTERFLY: {
+                double period = 2000.0D / cfg.cpsMin;
+                double stroke = planEnd - lastPairDelay + Math.max(lastPairDelay + 5.0D,
+                        period * (1.0D + cfg.clickSigma * cheatRandom.nextGaussian()));
+                plan.addLast(stroke);
+                lastPairDelay = pairDelay();
+                next = stroke + lastPairDelay;
+                break;
+            }
+            case DRAG:
+                next = planEnd + Math.max(5.0D, 1000.0D / cfg.dragCps * (1.0D + 0.25D * cheatRandom.nextGaussian()));
+                if (next > phaseEnd) {
+                    next = phaseEnd + cfg.dragGapMs * (0.5D + cheatRandom.nextDouble());
+                    phaseEnd = next + cfg.dragMs;
+                }
+                break;
+            case BURST:
+                next = planEnd + 1000.0D / cfg.cpsMax
+                        + cheatRandom.nextDouble() * (1000.0D / cfg.cpsMin - 1000.0D / cfg.cpsMax);
+                if (next > phaseEnd) {
+                    next = phaseEnd + cfg.burstOffMs * (0.5D + cheatRandom.nextDouble());
+                    phaseEnd = next + cfg.burstOnMs;
+                }
+                break;
+            default:
+                throw new IllegalStateException(cfg.clicker.name());
+        }
+        plan.addLast(next);
+        planEnd = next;
+    }
+
+    /** TICKS: ticks to wait before the next click tick (-1 before a combo) and the gap before this one. */
+    private int ticksToClick = -1;
+    private int prevGap;
+    /** TICKS: clicks of the last 60 ticks (the limiter) and the tick count. */
+    private final int[] clickRing = new int[60];
+    private long tickIndex;
+
+    private int tickPresses(long t, boolean wanted) {
+        if (!wanted) {
+            if (idleSince < 0) {
+                idleSince = t;
+            }
+            if (t - idleSince > 250) {
+                ticksToClick = -1;
+            }
+            return 0;
+        }
+        idleSince = -1;
+        if (ticksToClick < 0) {
+            ticksToClick = 0;
+            singleTicks = 0;
+            prevGap = 0;
+            runCap = cfg.runCapMin + cheatRandom.nextInt(cfg.runCapMax - cfg.runCapMin + 1);
+        }
+        tickIndex++;
+        clickRing[(int) (tickIndex % clickRing.length)] = 0;
+        if (ticksToClick > 0) {
+            ticksToClick--;
+            return 0;
+        }
+        int n = 1;
+        int g = tickGap();
+        while (g == 0 && n < 4) {
+            n++;
+            g = tickGap();
+        }
+        g = Math.max(1, g);
+        if (cfg.tickCap20 > 0) {
+            // The limiter: as many clicks as the caps leave, the rest of the tick's clicks dropped.
+            int last20 = 0;
+            int last60 = 0;
+            for (int k = 1; k < 60; k++) {
+                int c = clickRing[(int) ((tickIndex - k + clickRing.length) % clickRing.length)];
+                last60 += c;
+                if (k < 20) {
+                    last20 += c;
+                }
+            }
+            n = Math.min(n, Math.min(cfg.tickCap20 - last20, cfg.tickCap60 - last60));
+            if (n <= 0) {
+                ticksToClick = 0;
+                singleTicks = 0;
+                prevGap = 2;
+                return 0;
+            }
+        }
+        clickRing[(int) (tickIndex % clickRing.length)] = n;
+        singleTicks = n == 1 ? (prevGap == 1 ? singleTicks + 1 : 1) : 0;
+        if (g == 1 && n == 1 && singleTicks >= runCap) {
+            // One more single click in the next tick would make the run longer than this run's cap.
+            g = 2;
+        }
+        if (n != 1 || g != 1) {
+            runCap = cfg.runCapMin + cheatRandom.nextInt(cfg.runCapMax - cfg.runCapMin + 1);
+        }
+        prevGap = g;
+        ticksToClick = g - 1;
+        return n;
+    }
+
+    private int tickGap() {
+        double r = cheatRandom.nextDouble();
+        if (r < cfg.tickP0) {
+            return 0;
+        }
+        r -= cfg.tickP0;
+        if (r < cfg.tickP2) {
+            return 2;
+        }
+        r -= cfg.tickP2;
+        if (r < cfg.tickPTail) {
+            return Math.min(20, 3 + (int) (-cfg.tickTailMean * Math.log(1.0D - cheatRandom.nextDouble())));
+        }
+        return 1;
+    }
+
+    /** BUTTERFLY: the other finger's press after the first, and the last one drawn. */
+    private double lastPairDelay;
+
+    private double pairDelay() {
+        lastPairDelay = Math.max(1.0D, cfg.pairMs * (1.0D + 0.3D * cheatRandom.nextGaussian()));
+        return lastPairDelay;
+    }
+
+    /**
+     * PLAYBACK: intervals between the recorded clicks in ms, each click at a random point of its tick (clicks of one
+     * tick in order); NaN between recordings and across pauses of more than 20 ticks.
+     */
+    private double[] recordedIntervals(int[] ticks) {
+        double[] ms = new double[Math.max(1, ticks.length)];
+        Arrays.fill(ms, Double.NaN);
+        double last = Double.NaN;
+        int lastTick = -1;
+        double[] within = new double[8];
+        for (int i = 0; i < ticks.length; ) {
+            int tick = ticks[i];
+            int j = i;
+            while (j < ticks.length && ticks[j] == tick) {
+                j++;
+            }
+            if (tick < 0) {
+                last = Double.NaN;
+                lastTick = -1;
+                i = j;
+                continue;
+            }
+            int k = Math.min(within.length, j - i);
+            for (int c = 0; c < k; c++) {
+                within[c] = cheatRandom.nextDouble();
+            }
+            Arrays.sort(within, 0, k);
+            for (int c = 0; c < k; c++) {
+                double at = (tick + within[c]) * 50.0D;
+                if (!Double.isNaN(last) && tick - lastTick <= 20) {
+                    ms[i + c] = at - last;
+                }
+                last = at;
+            }
+            lastTick = tick;
+            i = j;
+        }
+        return ms;
     }
 
     // Timer and TickBase cheats: the vanilla timer at a speed the cheat sets, plus shifted ticks.

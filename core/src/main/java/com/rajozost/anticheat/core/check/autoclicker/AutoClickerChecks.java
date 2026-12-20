@@ -99,7 +99,11 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
     /** AutoClickerD: click intervals judged at once, and how many new ones between two judgements. */
     static final int EVEN_INTERVALS = 100;
     static final int EVEN_STEP = 10;
-    /** A pause this long (ticks) clears the AutoClickerE window and its run of tight judgements. */
+    /**
+     * After a pause this long (ticks) AutoClickerE judges only intervals after it (its run starts over) and
+     * AutoClickerD waits for {@link #EVEN_STEP} new ones. AutoClickerG and AutoClickerH keep their windows and runs:
+     * a clicker switched on for combos of a few seconds with breaks between them is judged as one stream.
+     */
     static final int PAUSE_RESET_TICKS = 60;
     /**
      * A pause this long (ticks) also clears the AutoClickerB and AutoClickerD windows. They keep their intervals over
@@ -125,6 +129,13 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
     /** AutoClickerH: intervals per block, and the fewest ticks between a block's shortest and longest interval. */
     static final int BOUND_BLOCK = 50;
     static final int BOUND_MIN_SPREAD = 2;
+    /**
+     * AutoClickerH: a longest gap above {@link #BOUND_TAIL_TICKS} ticks is a bound only when the block reaches it at
+     * least {@link #BOUND_TAIL_MIN} times; fewer, it is a hand's hesitation (the thin tail of a smooth distribution),
+     * and the block is not judged. A drawn delay reaches its upper bound again and again.
+     */
+    static final int BOUND_TAIL_TICKS = 4;
+    static final int BOUND_TAIL_MIN = 3;
     /** AutoClickerI: ticks within which a second counted run fails, and ticks of one run that count once more. */
     static final int RUN_WINDOW_TICKS = 400;
     static final int RUN_REPEAT_TICKS = 20;
@@ -200,6 +211,8 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
     private int boundCount;
     private int boundMin = Integer.MAX_VALUE;
     private int boundMax;
+    /** AutoClickerH: how often the open block reached its longest interval. */
+    private int boundMaxCount;
     private int lastBoundMin = -1;
     private int lastBoundMax = -1;
     private int boundRun;
@@ -216,6 +229,8 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
     private int maxShelfRun;
     private int lastShelfTick;
     private long tightIntervals;
+    /** AutoClickerE: intervals since the last pause of {@link #PAUSE_RESET_TICKS}+ (its window is judged at 100). */
+    private long tightSincePause;
     private int tightRun;
     private int maxTightRun;
 
@@ -267,8 +282,9 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
                 if (pause >= SERIES_EXPIRY_TICKS) {
                     clearSeries();
                 } else if (pause >= PAUSE_RESET_TICKS) {
-                    clearTight();
                     evenSincePause = 0;
+                    tightSincePause = 0;
+                    tightRun = 0;
                 }
                 rhythm(player, -1);
             }
@@ -397,9 +413,10 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         shelfRun = 0;
     }
 
-    /** Clears the AutoClickerE window and run (judged only once 100 new intervals are in it). No allocation. */
+    /** Clears the AutoClickerE/G window and runs and the AutoClickerH blocks. No allocation. */
     private void clearTight() {
         tightIntervals = 0;
+        tightSincePause = 0;
         Arrays.fill(tightWindow, (byte) 0);
         Arrays.fill(tightHistogram, 0);
         tightSum = 0;
@@ -409,6 +426,7 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         boundCount = 0;
         boundMin = Integer.MAX_VALUE;
         boundMax = 0;
+        boundMaxCount = 0;
         lastBoundMin = -1;
         lastBoundMax = -1;
         boundRun = 0;
@@ -433,9 +451,13 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         bound(player, interval);
         shelf(player, interval);
         tightIntervals++;
+        tightSincePause++;
         evenIntervals++;
         evenSincePause = Math.min(EVEN_STEP, evenSincePause + 1);
         if (tightIntervals >= EVEN_INTERVALS && tightIntervals % EVEN_STEP == 0) {
+            steady(player);
+        }
+        if (tightSincePause >= EVEN_INTERVALS && tightSincePause % EVEN_STEP == 0) {
             tight(player);
         }
         if (evenIntervals < EVEN_INTERVALS || evenIntervals % EVEN_STEP != 0 || evenSincePause < EVEN_STEP) {
@@ -484,7 +506,6 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         if (fast) {
             longTerm(player, outliers <= NEAR_TIGHT_OUTLIERS);
         }
-        steady(player);
         if (!s.enabled) {
             return;
         }
@@ -499,7 +520,7 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
     }
 
     /**
-     * AutoClickerG, with every AutoClickerE judgement: at {@link #STEADY_MIN_CPS}-{@link #STEADY_MAX_CPS} clicks/s the
+     * AutoClickerG, every {@link #EVEN_STEP} intervals once the window is full (also across pauses): at {@link #STEADY_MIN_CPS}-{@link #STEADY_MAX_CPS} clicks/s the
      * variance of the 100 intervals minus {@code f(1 - f)}, the least any whole-tick intervals with that mean have.
      * O(1): sum and sum of squares are kept as intervals come and go.
      */
@@ -538,7 +559,12 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
             boundStartNanos = lastClickNanos;
         }
         boundMin = Math.min(boundMin, interval);
-        boundMax = Math.max(boundMax, interval);
+        if (interval > boundMax) {
+            boundMax = interval;
+            boundMaxCount = 1;
+        } else if (interval == boundMax) {
+            boundMaxCount++;
+        }
         if (++boundCount < BOUND_BLOCK) {
             return;
         }
@@ -552,11 +578,14 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
             boundCount = 0;
             boundMin = Integer.MAX_VALUE;
             boundMax = 0;
+            boundMaxCount = 0;
             return;
         }
-        boolean same = boundMax - boundMin >= BOUND_MIN_SPREAD && boundMin == lastBoundMin
-                && boundMax == lastBoundMax;
-        if (boundMax - boundMin < BOUND_MIN_SPREAD) {
+        // A spread of 0-1 is D and E's case; a long gap reached once is a hesitation, not a bound.
+        boolean bounded = boundMax - boundMin >= BOUND_MIN_SPREAD
+                && (boundMax <= BOUND_TAIL_TICKS || boundMaxCount >= BOUND_TAIL_MIN);
+        boolean same = bounded && boundMin == lastBoundMin && boundMax == lastBoundMax;
+        if (!bounded) {
             boundRun = 0;
         } else {
             boundRun = same ? boundRun + 1 : 1;
@@ -567,6 +596,7 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         boundCount = 0;
         boundMin = Integer.MAX_VALUE;
         boundMax = 0;
+        boundMaxCount = 0;
         CheckSettings s = config.get().get(CheckType.AUTOCLICKER_H);
         if (!s.enabled) {
             return;
