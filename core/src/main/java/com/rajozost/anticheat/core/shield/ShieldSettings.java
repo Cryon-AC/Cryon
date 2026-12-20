@@ -3,10 +3,15 @@ package com.rajozost.anticheat.core.shield;
 /** Immutable on/off state of every {@link ShieldOption}; swapped as a whole, so network threads read it lock-free. */
 public final class ShieldSettings {
 
-    private final boolean[] values;
+    /** The name every other player's entity is sent under when {@link ShieldOption#NAMES} is on. */
+    public static final String DEFAULT_FAKE_NAME = "ANTICHEAT";
 
-    private ShieldSettings(boolean[] values) {
+    private final boolean[] values;
+    private final String fakeName;
+
+    private ShieldSettings(boolean[] values, String fakeName) {
         this.values = values;
+        this.fakeName = fakeName;
     }
 
     public static ShieldSettings defaults() {
@@ -14,7 +19,7 @@ public final class ShieldSettings {
         for (ShieldOption option : ShieldOption.values()) {
             values[option.ordinal()] = option.defaultValue();
         }
-        return new ShieldSettings(values);
+        return new ShieldSettings(values, DEFAULT_FAKE_NAME);
     }
 
     public boolean get(ShieldOption option) {
@@ -24,7 +29,20 @@ public final class ShieldSettings {
     public ShieldSettings with(ShieldOption option, boolean value) {
         boolean[] next = values.clone();
         next[option.ordinal()] = value;
-        return new ShieldSettings(next);
+        return new ShieldSettings(next, fakeName);
+    }
+
+    /** A valid player name (1-16 of A-Z, a-z, 0-9, _) or the default. */
+    public ShieldSettings withFakeName(String name) {
+        return new ShieldSettings(values, validName(name) ? name : DEFAULT_FAKE_NAME);
+    }
+
+    static boolean validName(String name) {
+        return name != null && name.matches("[A-Za-z0-9_]{1,16}");
+    }
+
+    public String fakeName() {
+        return fakeName;
     }
 
     public boolean health() {
@@ -43,16 +61,12 @@ public final class ShieldSettings {
         return get(ShieldOption.NAMES);
     }
 
-    public boolean showRealNameInTab() {
-        return get(ShieldOption.SHOW_REAL_NAME_IN_TAB);
-    }
-
     @Override
     public String toString() {
         StringBuilder b = new StringBuilder();
         for (ShieldOption option : ShieldOption.values()) {
             b.append(b.length() == 0 ? "" : " ").append(option.key()).append('=').append(get(option));
         }
-        return b.toString();
+        return b.append(" fake-name=").append(fakeName).toString();
     }
 }

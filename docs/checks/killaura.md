@@ -594,8 +594,8 @@ packet per server packet about the guard, 64 segment tests per candidate box whe
 
 **Limits.** An aura that prefers distance or angle picks the guard (0.5 closer, same direction): no detection, no
 failure. One whose range ends between the guard and the clone also hits the guard. An aura that ray traces hits the
-guard. With Anti-ESP `names` on, a borrowed guard's name in the clone's team is the real name, not this viewer's
-pseudonym, so the tag may show. A tab plugin that sets prefixes with its own packets (not Bukkit teams) loses the
+guard. With Anti-ESP `names` on, the clone carries the guard's real name while players are sent under the shared fake
+name, so an aura that compares names can tell the clone from the guard. A tab plugin that sets prefixes with its own packets (not Bukkit teams) loses the
 borrowed guard's prefix for the attacker while the clone stands.
 
 **Known false positives:** none possible from the rule: a proven hit needs the clone behind the guard on every line

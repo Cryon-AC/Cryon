@@ -67,7 +67,7 @@ import com.rajozost.anticheat.core.check.velocity.VelocityHitChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.shield.PlayerEntities;
-import com.rajozost.anticheat.core.shield.Pseudonyms;
+import com.rajozost.anticheat.core.shield.NameTags;
 import com.rajozost.anticheat.replay.ConnectionEventsTee;
 import com.rajozost.anticheat.replay.ReplayRecorder;
 
@@ -168,7 +168,7 @@ public final class Session {
     private final AtomicLong marks = new AtomicLong();
     private volatile long markDone;
     private final PlayerEntities playerEntities = new PlayerEntities();
-    private volatile Pseudonyms pseudonyms;
+    private final NameTags nameTags = new NameTags();
     private volatile boolean spoofNames;
     // Punishment (CheckService.punish): confirmed violations per CheckType ordinal this session, and what they set off
     // (auto-ban counters live in CheckService's BanTracker per UUID, across rejoins).
@@ -792,21 +792,20 @@ public final class Session {
         return playerEntities;
     }
 
-    /** The names this client sees other players under; network thread only (anti-ESP). */
-    Pseudonyms pseudonyms() {
-        return pseudonyms;
+    /** Teams, real names and name stands of other players as this client sees them; network thread only (anti-ESP). */
+    NameTags nameTags() {
+        return nameTags;
     }
 
     /**
-     * Whether this client sees pseudonyms instead of other players' names. Fixed when the connection logs in, so
-     * one client never mixes real names and pseudonyms (its teams and scores would stop matching).
+     * Whether this client gets other players under the shared fake name. Fixed when the connection logs in, so one
+     * client never mixes real and fake profile names.
      */
     boolean spoofNames() {
         return spoofNames;
     }
 
-    void setSpoofNames(boolean value, Pseudonyms pseudonyms) {
-        this.pseudonyms = pseudonyms;
+    void setSpoofNames(boolean value) {
         this.spoofNames = value;
     }
 

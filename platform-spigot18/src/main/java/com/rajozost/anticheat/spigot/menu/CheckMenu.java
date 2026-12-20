@@ -842,9 +842,8 @@ public final class CheckMenu implements Listener {
                     ? "on" : "off") + ")");
             if (option == ShieldOption.NAMES) {
                 extra.add(ChatColor.RED + "Applies to players who join afterwards.");
-                extra.add(ChatColor.RED + "Legit players also see pseudonyms.");
-            } else if (option == ShieldOption.SHOW_REAL_NAME_IN_TAB) {
-                extra.add(ChatColor.RED + "Makes name spoofing bypassable.");
+                extra.add(ChatColor.GRAY + "Cheats see " + checks.shield().fakeName() + " on everyone;");
+                extra.add(ChatColor.GRAY + "legit players see the real name.");
             }
             extra.add("");
             extra.add(bullet("Click to turn " + (on ? "off" : "on")));
@@ -1722,8 +1721,6 @@ public final class CheckMenu implements Listener {
                 return "Equipment";
             case NAMES:
                 return "Names";
-            case SHOW_REAL_NAME_IN_TAB:
-                return "Real names in tab";
             default:
                 return option.key();
         }
@@ -1738,9 +1735,7 @@ public final class CheckMenu implements Listener {
             case EQUIPMENT:
                 return "Strip durability and enchants from others' equipment (the glint stays).";
             case NAMES:
-                return "Replace other players' names with pseudonyms.";
-            case SHOW_REAL_NAME_IN_TAB:
-                return "Show real names in the tab list.";
+                return "Nametags and Teams modules see one shared fake name on everyone.";
             default:
                 return option.description() + ".";
         }

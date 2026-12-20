@@ -11,11 +11,12 @@ public enum ShieldOption {
     /** Other players' potion effects are not sent, and their potion particle color (7, 8) is cleared. */
     EFFECTS("effects", true, "Hide other players' potion effects"),
     /** Other players' armor and held item lose durability, enchantments (the glint stays), names and lore. */
-    EQUIPMENT("equipment", true, "Strip durability and enchantments of others' gear"),
-    /** Other players get a per-viewer pseudonym instead of their name (applies to viewers who join afterwards). */
-    NAMES("names", false, "Replace other players' names with pseudonyms"),
-    /** With {@link #NAMES}: the tab list shows the real name. Makes the spoof bypassable through the UUID. */
-    SHOW_REAL_NAME_IN_TAB("show-real-name-in-tab", false, "Show real names in the tab list");
+    EQUIPMENT("equipment", false, "Strip durability and enchantments of others' gear"),
+    /**
+     * Other players' entities all carry one shared name ({@code anti-esp.fake-name}); the real name is shown over
+     * them by an armor stand and in the tab list (see {@link NameTags}). Applies to viewers who join afterwards.
+     */
+    NAMES("names", true, "One shared fake name for Nametags and Teams modules");
 
     private final String key;
     private final boolean defaultValue;

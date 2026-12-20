@@ -604,7 +604,7 @@ final class GuardCloneService implements Listener {
         c.restoreTeam = c.identity == Identity.BORROW && original != null ? original.getName() : null;
     }
 
-    private static WrapperPlayServerTeams.ScoreBoardTeamInfo teamInfo(String prefix, String suffix) {
+    static WrapperPlayServerTeams.ScoreBoardTeamInfo teamInfo(String prefix, String suffix) {
         try {
             Constructor<?> k = teamInfoConstructor;
             if (k == null) {

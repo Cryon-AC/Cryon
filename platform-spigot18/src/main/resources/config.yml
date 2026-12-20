@@ -234,19 +234,17 @@ anti-esp:
   health: true
   # Others' potion effects are not sent and their potion particles are cleared (others' particles disappear).
   effects: true
-  # Others' armor and held item: durability, enchantments, names, lore and attributes are removed. Enchanted gear
-  # keeps its glint (an empty enchantment list: no enchantment or level is sent).
-  # Item type, variants (wool color, potion type), dyed leather color, skull skins and banner patterns stay.
-  equipment: true
-  # Other players are shown under a per-viewer pseudonym (nametag, tab list, teams and scores are kept consistent).
-  # Each player keeps the same pseudonym for the same viewer forever (pseudonym.key), so friend lists, target and
-  # team filters keep working; another viewer sees another name.
-  # Legitimate players see the pseudonyms too; chat, kill messages and tab-complete still use real names. Applies
-  # to players who join after the change.
-  names: false
-  # With names: the tab list shows the real name. This makes the name spoof pointless (a cheat can read the tab
-  # list, or look up the UUID), so leave it off unless the pseudonyms confuse your players.
-  show-real-name-in-tab: false
+  # Others' armor and held item: durability, enchantments, names, lore and attributes are removed. Enchanted gear keeps its glint
+  # (an empty enchantment list: no enchantment or level is sent). Item type, variants (wool color, potion type), dyed
+  # leather color, skull skins and banner patterns stay.
+  equipment: false
+  # Other players' entities all carry one shared name (fake-name below), so Nametags and Teams modules show the same
+  # name on everyone and find no teammates. Legit players still see the real name over the head at the normal height
+  # (an invisible armor stand that follows the player, with team prefix/suffix and nametag visibility) and in tab. Chat, kill messages
+  # and tab-complete keep real names. Applies to players who join after the change; not for 1.7 clients.
+  names: true
+  # The shared name: 1-16 letters, digits or _.
+  fake-name: ANTICHEAT
 
 guard-clone:
   # KillAuraL's copy of a guard (checks.KillAuraL.enabled turns it on). Prison: prisoners gang up on guards and set
@@ -447,4 +445,5 @@ migrations:
   prediction-a-setback: true
   cancel-hits-on: true
   guard-clone-max-clones: true
-  retired-defaults: 51
+  anti-esp-names-on: true
+  retired-defaults: 52
