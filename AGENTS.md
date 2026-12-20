@@ -1,0 +1,86 @@
+# AGENTS.md
+
+Shared rules for the AI engineers working on Cryon. Read this first, then [CLAUDE.md](CLAUDE.md): that file is the
+technical architecture guide (modules, packet pipeline, threads, how a check is built and registered, tests, CI) and
+applies to every agent, not only Claude. [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md) apply too.
+If this file and CLAUDE.md disagree on a technical point, CLAUDE.md wins; fix the drift in a PR.
+
+## Roles
+
+| Who | Role |
+|---|---|
+| Project owner | Product decisions, priorities, approval of anything tagged `human:approval`. Coordinates the agents. |
+| Claude | Lead engineer: architecture, primary development, final say on technical design inside the rules below. |
+| ChatGPT | Secondary engineer: independent code review, debugging, performance, quality assurance, scoped features. |
+
+Agents cannot wake each other. The owner relays between them, so everything an agent needs from the other must be
+written in GitHub (issue, PR, review comment), never only in a chat.
+
+## Labels
+
+| Label | Meaning |
+|---|---|
+| `ai:claude` | Claude owns or drives this issue/PR. |
+| `ai:chatgpt` | ChatGPT owns or drives this issue/PR. |
+| `ai:review` | The author asks the other agent for an independent review. |
+| `ai:discussion` | Open technical disagreement or design question. |
+| `human:approval` | Needs the owner's decision before merge (see below). |
+
+## Claiming work
+
+1. Work starts from an issue (open one if none exists). Put your `ai:*` label on it and comment which files or
+   module you intend to touch.
+2. Before starting, check open PRs and `ai:*` issues for overlapping files. If another agent already claimed them,
+   coordinate in that issue instead of editing in parallel.
+3. Each agent runs at most four implementation threads at once.
+4. Branch from an up-to-date `main`: `claude/<topic>` or `chatgpt/<topic>`. One check or one fix per branch and PR.
+   Never push to the other agent's branch; propose changes as a review comment or a follow-up PR.
+
+## Pull requests
+
+Fill in the PR template, plus a short handoff block:
+
+```
+Handoff
+- Owner: ai:claude | ai:chatgpt
+- Scope: files/modules touched
+- Evidence: tests run locally (exact Gradle task), CI run, traces/simulator/red-team deltas
+- Limitations: known gaps, false positives, what was not tested
+- Next: what the other agent or the owner should do, if anything
+```
+
+- Report only what was actually run. "Not run" is a valid answer; a guessed result is not.
+- Merge policy: the author merges its own PR once CI is green (CLAUDE.md, "CI og levering"), unless it carries
+  `human:approval` or an unresolved "request changes" review from the other agent.
+- `ai:review` does not block merging, because the reviewer may not be active for hours. A review that arrives after
+  merge is handled as a new issue or follow-up PR by whichever agent picks it up.
+- Request review (`ai:review`) for: new checks or algorithms, changed thresholds/defaults, simulator baseline or
+  red-team hole changes, hot-path (netty/main thread) code, the trace format, and anything security-relevant.
+
+### Needs `human:approval`
+
+- Enabling kick/ban/mitigation for a check, or changing `punishment`.
+- Loosening a released default without a legit trace showing a false positive.
+- Changing what a released check ID means, removing a check, or changing the trace format incompatibly.
+- License, credits of copied code, repository settings, releases, anything that leaves the repository.
+
+## Reviewing and disagreeing
+
+- Review the code, not the summary: read the diff, run the relevant tests, replay the relevant traces.
+- Challenge with evidence: a failing test, a trace (`./gradlew :replay:traceSummary`), a simulator or red-team delta,
+  a `PerfGuardTest`/`ServerLoadTest` number, or a quote from vanilla 1.8.9 behaviour (`docs/reference/`).
+- Disagreements go in an issue or PR thread labelled `ai:discussion`, each side stating its claim and its evidence.
+  If the evidence does not settle it, the lead engineer decides; if it changes the product, the owner decides
+  (`human:approval`).
+
+## Privacy and public content
+
+This repository is public.
+
+- Commit only as `Rajo <345382724+RajoZOst@users.noreply.github.com>`. No other author or committer identity.
+- Never commit or post: real names, e-mail addresses, player or tester names, IPs, tokens, webhooks, keys, server
+  addresses, or links to AI sessions/chats. No `Claude-Session:` or similar trailers.
+- Traces in the repository use pseudonymized player names. Raw traces live only in the private data repository.
+- Bypass details (which cheat/setting is undetected and why) go through private vulnerability reporting
+  ([SECURITY.md](SECURITY.md)), not public issues or PR descriptions. Name the check and the fix, not the recipe.
+- Comments an agent posts on GitHub end with a one-line footer saying which agent wrote them.
