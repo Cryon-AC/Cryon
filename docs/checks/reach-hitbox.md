@@ -373,8 +373,10 @@ player and the other families buffer their failures quietly (`SubCheck.failQuiet
 - A block-hit's hit point says it exactly: on the vanilla box and a look ray (longer ray, or a clean click: no hitbox,
   no misplace) is Reach; outside the box is Hitbox (grown) or Reach (moved, ReachD); off every ray is Misplace. It
   owns the next 100 attacks and hit points.
-- Without one, attacks decide as before: Reach while a nearest-point-beyond-reach hit is recent (20 attacks) or while
-  Reach is catching and no ray missed the box; Hitbox otherwise. Misplace has no attack-only evidence.
+- Without one, attacks decide as before: Reach while a nearest-point-beyond-reach hit is recent (20 attacks), or while
+  Reach is catching, at least 15 % of the player's long hits (about the last 16) were reach-only and no ray missed the
+  box; Hitbox otherwise. A reach cheat's reach-only hits come in bursts at the edge of its range (Vape 3.25: more than
+  its ambiguous ones); a grown box makes them only on its corners. Misplace has no attack-only evidence.
 - A failure of another family than the owner, while the owner does not catch yet, is held (at most 20 attacks or
   5 s, 32 reports) and then reported only if the owner still catches nothing: no detection is lost, a quiet check
   confirms at once when it has to report on its own. Hitbox and Misplace reports of an attack no evidence names yet
@@ -383,7 +385,20 @@ player and the other families buffer their failures quietly (`SubCheck.failQuiet
 
 Measured (simulator, 3 fights of 2 min each per row, 40 and 150 ms; reports per check, all of them, confirmed or not):
 
-RESULTS_TABLE
+| Cheat (40 ms) | Before (main) | Now |
+|---|---|---|
+| Reach 3.14, block-hits | ReachA 60, ReachB 44, ReachC 35, HitboxB 89, HitboxC 155, MisplaceB 153 | ReachA 149, ReachB 44, ReachC 35, MisplaceB 3 (unconfirmed) |
+| Box moved 0.14 (Drip Lite reach), block-hits | ReachA 59, ReachB 44, HitboxB 75, HitboxC 270, HitboxD 838, MisplaceB 142, KillAuraJ 954 | ReachA 134, ReachB 44, ReachD 835 |
+| Hitbox 0.1, block-hits | HitboxB 81, HitboxC 203, HitboxD 875, KillAuraJ 875, MisplaceB 120, ReachA 29, ReachB 22 | HitboxB 88, HitboxC 203, HitboxD 870 |
+| Misplace 0.1, block-hits | MisplaceA 864, MisplaceB 118, HitboxB 84, HitboxC 513, ReachA 16, ReachB 11, ReachC 28 | MisplaceA 864, MisplaceB 115, ReachA 6, ReachC 3 |
+| Reach 3.3, no block-hits | ReachA 302, ReachB 226, HitboxB 51, HitboxC 200, MisplaceB 361 | ReachA 348, ReachB 226, HitboxB 2, MisplaceB 2 |
+| Reach 3.14, no block-hits | ReachA 54, ReachB 43, HitboxB 83, HitboxC 58, MisplaceB 140 | ReachA 93, ReachB 43, HitboxB 42, HitboxC 8, MisplaceB 5 |
+| Hitbox 0.1, no block-hits | HitboxB 78, HitboxC 127, MisplaceB 108, ReachA 21, ReachB 14 | HitboxB 71, HitboxC 121, MisplaceB 7, ReachA 26, ReachB 14 |
+| Legit, block-hits on 40 % of ticks (40 and 150 ms) | 0 | 0 |
+
+At 150 ms the block-hit rows are the same (Reach 3.14: ReachA 107, ReachB 29, ReachC 31, MisplaceB 2 unconfirmed; box
+moved 0.14: ReachA 119, ReachB 35, ReachD 797); without block-hits small values are split as before. Red team: no hole
+grew; Grim benchmark: no family fell behind.
 
 Real traces: Vape Reach 3.25 lag 75 now reports ReachA and ReachB only (corpus asserts `-HitboxA,-HitboxB,-HitboxC,
 -MisplaceB`); every cheat trace that lost a cross-family check (MisplaceB on reach and KillAura traces, HitboxB/C on

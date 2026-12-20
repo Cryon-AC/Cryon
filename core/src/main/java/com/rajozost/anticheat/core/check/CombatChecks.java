@@ -11,7 +11,8 @@ import java.util.Arrays;
 import java.util.function.Supplier;
 
 /**
- * ReachA, ReachB, ReachC, HitboxA, HitboxB and BacktrackE for one player. Runs on the player's network thread as an {@link AttackListener}.
+ * ReachA-D, HitboxA-D, MisplaceA/B and BacktrackE for one player. Runs on the player's network thread as an
+ * {@link AttackListener}. One cheat is reported in one family ({@link CombatAttribution}): the others buffer quietly.
  *
  * <p>All four use {@link AttackResult}, which already holds the most favourable legitimate interpretation of the
  * attack, so a legitimate client fails none of them; any legitimate failure is a model bug, not a threshold to raise.
@@ -66,10 +67,9 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
     /** Which cheat explains this player's hits, so it alerts in one family ({@link CombatAttribution}). */
     private final CombatAttribution attribution = new CombatAttribution();
     /**
-     * True during an attack that neither a block-hit point nor a recent hit only longer reach explains names: Hitbox
-     * owns it by default, but a reach cheat's first ambiguous hits look the same, so their Hitbox and Misplace reports
-     * wait ({@link #hold}) until a reach-only hit takes them (they are dropped: Reach reports the cheat) or
-     * {@link #REACH_EVIDENCE_ATTACKS} attacks pass without one (they are reported).
+     * True during an attack that neither a block-hit point nor reach or miss evidence names: Hitbox owns it by default,
+     * but a reach cheat's first ambiguous hits look the same, so their Hitbox and Misplace reports wait ({@link #hold})
+     * and are released to the owner the player's hits have by then (a catching Reach keeps them quiet).
      */
     private boolean undecided;
     private static final int MAX_HELD_REPORTS = 32;
@@ -161,6 +161,11 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
         // Ray hits only beyond reach, nearest point within: longer reach or a grown box (see class comment). A recent
         // block-hit point says which; without one, a recent hit only longer reach explains.
         boolean ambiguous = rayHits && a.minRayDistance > a.reachLimit && pointExcess <= 0;
+        if (pointExcess > 0) {
+            reachOnlyShare += (1.0D - reachOnlyShare) * SHARE_RATE;
+        } else if (ambiguous) {
+            reachOnlyShare -= reachOnlyShare * SHARE_RATE;
+        }
         // A miss with the nearest point within reach: no longer ray explains it.
         if (a.requiredExpansion > cfg.get(CheckType.HITBOX_A).margin && pointExcess <= 0) {
             lastMissAttack = evaluatedAttacks;
@@ -231,13 +236,22 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
     }
 
     /**
-     * Reach keeps the ambiguous hits while a hit only it explains is recent, or while it is catching the cheat and no
-     * miss says otherwise (a reach cheat's reach-only hits come in bursts, at the edge of its range).
+     * Reach keeps the ambiguous hits while a hit only it explains is recent, or while it is catching the cheat, makes
+     * such hits often ({@link #REACH_ONLY_SHARE} of its long ones) and no miss says otherwise. A reach cheat's
+     * reach-only hits come in bursts at the edge of its range (Vape 3.25: more than its ambiguous ones); a grown box
+     * makes them only on its corners, a few of its long hits.
      */
     private boolean reachShown() {
         return evaluatedAttacks - lastReachOnlyAttack <= REACH_EVIDENCE_ATTACKS
-                || attribution.catching(CombatAttribution.REACH) && !missShown();
+                || attribution.catching(CombatAttribution.REACH) && reachOnlyShare >= REACH_ONLY_SHARE && !missShown();
     }
+
+    /** Smoothing of {@link #reachOnlyShare}: about the last 16 long hits. */
+    private static final double SHARE_RATE = 1.0D / 16.0D;
+    /** Share of reach-only hits among the long ones from which Reach keeps the ambiguous ones while catching. */
+    static final double REACH_ONLY_SHARE = 0.15D;
+    /** Moving share of hits only longer reach explains among those beyond reach (reach-only or ambiguous). */
+    private double reachOnlyShare;
 
     /** Releases reports held for {@link #HOLD_NANOS}, so a fight's last hits are reported when no attack follows. */
     @Override

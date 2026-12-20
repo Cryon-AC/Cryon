@@ -174,12 +174,27 @@ class CombatChecksTest {
             checks.onAttack(player, hit(2.5, 2.4, 0));
         }
         checks.onAttack(player, grazing(3.1, 2.95, 0.05));
-        assertEquals(3, checks.failedAttacks(CheckType.REACH_A), "ReachA confirmed: it keeps them while it catches");
+        assertEquals(2, checks.failedAttacks(CheckType.REACH_A), "the reach evidence has expired");
+        assertEquals(1, checks.failedAttacks(CheckType.HITBOX_B));
+    }
+
+    /** A confirmed reach cheat whose long hits are often reach-only keeps its ambiguous ones while it catches. */
+    @Test
+    void reachKeepsLongRaysWhileItCatchesAndOftenShowsReach() {
+        for (int i = 0; i < 3; i++) {
+            checks.onAttack(player, grazing(3.2, 3.1, 0.15));
+        }
+        for (int i = 0; i < CombatChecks.REACH_EVIDENCE_ATTACKS; i++) {
+            checks.onAttack(player, hit(2.5, 2.4, 0));
+        }
+        checks.onAttack(player, grazing(3.1, 2.95, 0.05));
+        assertEquals(4, checks.failedAttacks(CheckType.REACH_A));
+        assertEquals(0, checks.failedAttacks(CheckType.HITBOX_B));
         for (int i = 0; i < CombatAttribution.CATCHING_EVENTS; i++) {
             checks.onAttack(player, hit(2.5, 2.4, 0));
         }
         checks.onAttack(player, grazing(3.1, 2.95, 0.05));
-        assertEquals(3, checks.failedAttacks(CheckType.REACH_A), "the reach evidence has expired");
+        assertEquals(4, checks.failedAttacks(CheckType.REACH_A), "no longer catching");
         assertEquals(1, checks.failedAttacks(CheckType.HITBOX_B));
     }
 
