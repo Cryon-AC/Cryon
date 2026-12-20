@@ -14,7 +14,14 @@ bug and becomes a regression trace, never a reason to raise a threshold.**
 
 Reach limit: 3.0, or 6.0 while the client may be in creative (`GameModeTracker`, transaction-bracketed).
 Attacks are skipped (no buffer change) when the attack could not be evaluated (unknown target, target not yet on the
-client, attacker state unknown or teleport pending, degraded tracking) or the client may be in spectator mode.
+client, attacker state unknown, degraded tracking) or the client may be in spectator mode. A pending teleport alone no
+longer skips it (2026-12-20, external review): the client answers an `S08` the moment it handles it, before any later
+attack (TCP order), so an attack while the answer is still on its way was aimed from the position the client reported.
+When the client holds its answers longer than its window allows (the spawn or the teleport was sent before what a
+client answering within the BacktrackE window had answered), the attack is `HELD`: only BacktrackE judges it, on the
+fresh view (what a client within the window shows), and hit validation refuses it when it lands only beyond that.
+Before, holding the spawn's transaction (`NOT_ON_CLIENT`) or the teleport's `C06` (`NO_ATTACKER_STATE`) kept every
+such hit unjudged.
 ReachA only judges attacks where some ray hits; a full miss is HitboxA evidence. ReachB is weaker but independent of
 rotations, so it survives rotation-model mistakes.
 
@@ -249,8 +256,10 @@ dragon (parts), and mobs with client-side movement (ghast, bat, squid, guardian,
 (`S0E`). At most 96 mobs per player are tracked (`PlayerContext.MAX_MOBS`); beyond that new ones are not judged.
 Via clients (1.7, 1.9+) do not track mobs: 1.9+ gives some mobs other boxes (villager 1.95 high).
 
-Not judged for mobs: HitboxC (aim interpretations, players only), BacktrackE (no fresh view of mobs) and the
-arrival-time cancel; the tick-end hit validation does refuse impossible hits on mobs. Alerts name the mob
+Not judged for mobs: HitboxC (aim interpretations, players only) and the arrival-time cancel. BacktrackE judges
+mobs since 2026-12-20 (external review: the fresh view is the same branch model, with the mob's box; red team
+Backtrack on a zombie 500+ ms -> 294 ms, simulator 400 ms on a zombie: most hits refused, legit 0), and so do
+BacktrackA-D/F/G (their timing does not depend on the target); the tick-end hit validation does refuse impossible hits on mobs. Alerts name the mob
 ("... on a Zombie"). Traces record mob spawns from now on (record 62); older traces have none, so the corpus is
 unchanged.
 
@@ -329,3 +338,6 @@ Method, numbers and the MisplaceA residual that uses the same hit point: `mispla
   rotation is an extra candidate for that tick.
 - Riding: attacks are not judged while the attacker or the target may be riding a vehicle (`S1B`, status `VEHICLE`),
   because the rider's position then comes from a vehicle the model does not track. Grim exempts the same cases.
+  Known gap (external review, 2026-12-20): a client that withholds the answer to an unmount keeps `VEHICLE` (and so
+  every hit unjudged) while it holds, up to 1 s beyond its floor (then `STALLED` refuses every unjudged hit); the
+  riding tracker has no vehicle id or position to judge from yet. Rare in PvP (needs a vehicle or horse nearby).

@@ -50,8 +50,9 @@ import java.util.function.Supplier;
  * been on another entity ({@link CameraWatch}; it aims from that entity's eyes then), and attacks within
  * {@link #GRACE_NANOS} of a respawn, join or world change (the client builds a new world, and the platform reads the
  * player's current one). A teleport within the world needs no grace: {@link BlockSync} counts a chunk the client has
- * not processed, or got less than its window ago, as no wall, and an attack while a teleport is unanswered has no
- * attacker state. A server-set rotation needs none either: WallA holds for every rotation, and WallC tries the rotation
+ * not processed, or got less than its window ago, as no wall, and an attack while a teleport is unanswered was aimed
+ * from where the client reported itself (it answers the teleport before any later attack), or is left to BacktrackE
+ * when the answer is held back. A server-set rotation needs none either: WallA holds for every rotation, and WallC tries the rotation
  * before a teleport answer as HitboxA does.
  *
  * <p>WallC judges the attacks WallA passes (or all, with WallA off) with the look directions the client may have aimed

@@ -157,7 +157,9 @@ final class AttackQueue {
                 ? PlayerContext.unknownWindowNanos : Math.min(PlayerContext.maxCalmAllowanceNanos, calm));
         if (floor > PlayerContext.highFloorNanos) {
             // A slow line: holds grow with the round trip, and more so while its own calm jitter is unknown.
-            window = Math.max(window, calm < 0 ? PlayerContext.maxCalmAllowanceNanos
+            window = Math.max(window, calm < 0 ? Math.min(PlayerContext.maxCalmAllowanceNanos,
+                    PlayerContext.unknownWindowNanos + (long) ((floor - PlayerContext.highFloorNanos)
+                            * PlayerContext.highFloorUnknownWindowPerFloor))
                     : (long) (floor * PlayerContext.highFloorWindowPerFloor));
         }
         long cutoff = nanos - floor - window;
