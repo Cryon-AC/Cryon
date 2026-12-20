@@ -133,6 +133,9 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
 - `RedTeamTest` (`./gradlew :replay:redTeam`, eget CI-job, `docs/REDTEAM.md`): søger hver snydetypes indstillinger mod
   simulatoren efter den stærkeste, intet check flagger (hulkort); fejler, hvis et hul vokser mod
   `replay/src/test/resources/redteam/holes.tsv`. Bevidst ændring: `-Dredteam.update=true` og commit filen.
+- `GrimBenchmarkTest` (`./gradlew :replay:grimBenchmark`, eget CI-job, `docs/GRIM-BENCHMARK.md`): samme traces og
+  red team-angreb mod vores checks og en port af Grims (`replay/src/test/.../grim/`, kun testkode); fanget, tid,
+  falske pr. familie; fejler, hvis en familie falder bag Grim mod `grim/baseline.tsv`. Bevidst ændring: `-Dgrim.update=true`.
 - `PerfGuardTest`, `ServerLoadTest` (`SERVER_LOAD=1`, 200 spillere, CPU/tick, allokering, heap; `docs/PERFORMANCE.md`).
 - Live-test (`LIVE_TEST=1`, `docs/LIVE-TEST.md`): rigtig Paper 1.8.8 + PacketEvents + plugin, 26 scriptede 1.8.9-bots
   (legit = 0 flag, hver cheat fanget; kendte falske flag i `LiveServerTest.KNOWN`), og `LivePerfTest` (platformens CPU

@@ -189,6 +189,28 @@ jobs:
         if: always()
         run: cat replay/build/redteam/hulkort.md >> "$GITHUB_STEP_SUMMARY" || true
 
+  # Cryon against GrimAC (docs/GRIM-BENCHMARK.md): the same traces and red-team attacks through our checks and a port
+  # of Grim's; fails when a family falls behind Grim or our own numbers get worse than grim/baseline.tsv.
+  grim:
+    name: Grim-benchmark
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew :replay:grimBenchmark --no-daemon
+      - name: Grim-rapport
+        if: always()
+        run: cat replay/build/grim-benchmark/report.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: grim-benchmark-build${{ github.run_number }}
+          path: replay/build/grim-benchmark/
+
   # A real PaperSpigot 1.8.8 (Java 8) with PacketEvents and the plugin, scripted 1.8.9 bots: legit bots must stay at
   # 0 flags, every cheat bot must be caught. Then the platform layer's CPU against plain Paper (docs/LIVE-TEST.md).
   live:

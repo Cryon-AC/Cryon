@@ -234,9 +234,25 @@ final class RedTeam {
     private TreeMap<String, Integer> floorSearch;
     private TreeMap<String, Integer> floorConfirm;
 
+    /**
+     * What judges a setting's trace instead of our checks (the Grim reference model in {@code GrimBenchmarkTest}):
+     * violations per check of the trace, empty when it passes.
+     */
+    interface Judge {
+        Map<String, Integer> flags(Attack a, byte[] trace) throws IOException;
+    }
+
+    /** Null: our checks, as {@link SimulatorTest} replays them. */
+    private final Judge judge;
+
     RedTeam(CheckConfig cfg, int budget) {
+        this(cfg, budget, null);
+    }
+
+    RedTeam(CheckConfig cfg, int budget, Judge judge) {
         this.cfg = cfg;
         this.budget = budget;
+        this.judge = judge;
     }
 
     // ---- search ---------------------------------------------------------------------------------------------------
@@ -451,15 +467,21 @@ final class RedTeam {
             double[][] held = new double[1][];
             byte[] trace = trace(a.id, out -> held[0] = a.generator.write(x, seed, out));
             e.measure(held[0]);
-            SimulatorTest.Result r = SimulatorTest.replay(a.id, "cheat", "-", "-", a.scope, cfg,
-                    () -> new ByteArrayInputStream(trace));
-            if (a.prediction) {
-                predictionFlags(a, x, seed, r.counts);
+            Map<String, Integer> counts;
+            if (judge != null) {
+                counts = judge.flags(a, trace);
+            } else {
+                SimulatorTest.Result r = SimulatorTest.replay(a.id, "cheat", "-", "-", a.scope, cfg,
+                        () -> new ByteArrayInputStream(trace));
+                if (a.prediction) {
+                    predictionFlags(a, x, seed, r.counts);
+                }
+                counts = r.counts;
             }
-            if (r.counts.isEmpty()) {
+            if (counts.isEmpty()) {
                 e.seedsPassed++;
             } else {
-                r.counts.forEach((id, n) -> e.flags.merge(id, n, Integer::sum));
+                counts.forEach((id, n) -> e.flags.merge(id, n, Integer::sum));
                 if (!all) {
                     break;
                 }
