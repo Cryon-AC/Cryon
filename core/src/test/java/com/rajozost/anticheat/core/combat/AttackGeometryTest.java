@@ -36,4 +36,58 @@ class AttackGeometryTest {
         assertTrue(evaluate(0.0F, -60.0F, 0.0F, 0.0F).minRayDistance <= AttackResult.SURVIVAL_REACH); // vanilla
         assertTrue(evaluate(90.0F, 0.0F, 0.0F, 0.0F).minRayDistance <= AttackResult.SURVIVAL_REACH); // delay fix
     }
+
+    /**
+     * Review 2026-12-20 (S1): the arrival-time and hit-point distances took the nearer of both eye heights even when the
+     * sneak state was known. A target 3 blocks ahead and a block lower: the standing eye (1.62) is 0.02 farther from
+     * its top edge than the sneaking one (1.54).
+     */
+    @Test
+    void pointDistancesUseTheSneakStatesEye() {
+        TrackedPlayer below = new TrackedPlayer(2, 0, -32, 96, 0);
+        AttackGeometry g = new AttackGeometry();
+        double standing = g.minPointDistance(0.0D, 0.0D, 0.0D, true, false, false, below);
+        double sneaking = g.minPointDistance(0.0D, 0.0D, 0.0D, true, true, false, below);
+        double either = g.minPointDistance(0.0D, 0.0D, 0.0D, true, false, true, below);
+        assertEquals(Math.hypot(2.6D, 1.62D - 0.9D), standing, 1.0e-3D);
+        assertEquals(Math.hypot(2.6D, 1.54D - 0.9D), sneaking, 1.0e-3D);
+        assertEquals(sneaking, either, 1.0e-12D);
+        assertTrue(standing - sneaking > 0.015D);
+        // The hit point on the top front edge of that box.
+        double hitStanding = g.minHitPointDistance(0.0D, 0.0D, 0.0D, true, false, false, below, 0.0F, 1.9F, -0.4F);
+        double hitSneaking = g.minHitPointDistance(0.0D, 0.0D, 0.0D, true, true, false, below, 0.0F, 1.9F, -0.4F);
+        assertTrue(hitStanding - hitSneaking > 0.015D, hitStanding + " vs " + hitSneaking);
+    }
+
+    /** Review 2026-12-20 (S2): no client computes a hit point that is not a number; it is never within reach. */
+    @Test
+    void nonFiniteHitPointsAreInfinitelyFar() {
+        AttackGeometry g = new AttackGeometry();
+        assertEquals(Double.POSITIVE_INFINITY,
+                g.minHitPointDistance(0.0D, 0.0D, 0.0D, true, false, false, target(), Float.NaN, 1.0F, 0.0F));
+        assertEquals(Double.POSITIVE_INFINITY, AttackGeometry.hitPointOutsidePlayerBox(0.0F, Float.NaN, 0.0F));
+        assertEquals(Double.POSITIVE_INFINITY,
+                AttackGeometry.hitPointOutsidePlayerBox(Float.POSITIVE_INFINITY, 1.0F, 0.0F));
+    }
+
+    /** The look vectors of the last rotations are reused: a second attack's rotations never see the first's. */
+    @Test
+    void reusedLooksMatchAFreshGeometry() {
+        AttackGeometry shared = new AttackGeometry();
+        float[][] rotations = {{0.0F, 0.0F, 0.0F, 0.0F}, {90.0F, 0.0F, 0.0F, -60.0F}, {0.0F, 0.0F, 0.0F, 0.0F},
+                {-0.0F, 0.0F, 0.0F, 0.0F}, {12.5F, 3.0F, 14.0F, 2.5F}};
+        for (float[] rot : rotations) {
+            AttackResult reused = new AttackResult();
+            AttackResult fresh = new AttackResult();
+            shared.evaluate(0.0D, 0.0D, 0.0D, true, false, false, rot[0], rot[1], rot[2], rot[3], rot[0], rot[1],
+                    target(), AttackResult.SURVIVAL_REACH, reused);
+            new AttackGeometry().evaluate(0.0D, 0.0D, 0.0D, true, false, false, rot[0], rot[1], rot[2], rot[3],
+                    rot[0], rot[1], target(), AttackResult.SURVIVAL_REACH, fresh);
+            assertEquals(fresh.minRayDistance, reused.minRayDistance);
+            assertEquals(fresh.vanillaRayDistance, reused.vanillaRayDistance);
+            assertEquals(fresh.requiredExpansion, reused.requiredExpansion);
+            assertEquals(fresh.reachInterpretations, reused.reachInterpretations);
+            assertEquals(fresh.combinations, reused.combinations);
+        }
+    }
 }
