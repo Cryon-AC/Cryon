@@ -24,6 +24,9 @@ import java.util.function.Supplier;
  *
  * <p>Every transaction written in combat (within 1 s of a hit on the target) is paired with the first move of the
  * last attacked player written after it: farther or closer than the move before (horizontal distance to the player).
+ * The move chain is kept for each of the last {@value #TARGETS} attacked players, so hitting two opponents in turn
+ * does not restart it (review 2026-12-20: it did on every switch). A move beyond 6 blocks is not paired but keeps
+ * the chain's direction: restarting there cost pairs on real traces and cannot make a legit difference anyway.
  * Its answer's delay over the floor (capped at 500 ms) is compared between "next move farther" and "next move closer",
  * separately for the direction of the move before (the target's motion carries on, so the strata keep the current
  * direction out of the comparison). Welch t per stratum, combined (Stouffer), over an exponentially weighted window
@@ -31,7 +34,7 @@ import java.util.function.Supplier;
  * difference of at least {@value #MIN_DIFF_MS} ms, from the {@value #WARMUP_PAIRS}th pair on; at most once per
  * {@value #FAIL_SPACING} pairs.
  *
- * <p>O(1) per packet, no allocation: a ring of the last {@value #RING} transactions.
+ * <p>O(1) per packet, no allocation: a ring of the last {@value #RING} transactions and {@value #TARGETS} targets.
  */
 public final class BacktrackWaitChecks implements PlayerContext.TransactionListener, PlayerContext.EntityMoveListener,
         AttackListener {
@@ -44,6 +47,10 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
     static final int WARMUP_PAIRS = 400;
     static final int FAIL_SPACING = 200;
     private static final int RING = 128;
+    /** Attacked players whose move chain is kept. */
+    static final int TARGETS = 4;
+    /** 6 blocks, squared: moves farther away are not paired. */
+    private static final double MAX_DISTANCE_SQ = 36.0D;
     private static final long MS = 1_000_000L;
     private static final long COMBAT_NANOS = 1000L * MS;
     private static final long CAP_NANOS = 500L * MS;
@@ -63,9 +70,13 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
 
     private int target = -1;
     private long lastAttack = Long.MIN_VALUE;
-    private long lastMoveSeq = -1;
-    private byte lastDir = NONE;
-    private double lastDistance = -1.0D;
+    // Per kept target: its id (-1 free), last attack on it, and its move chain (squared distance, direction, the
+    // sequence before its last move).
+    private final int[] chainId = new int[TARGETS];
+    private final long[] chainAttack = new long[TARGETS];
+    private final long[] chainMoveSeq = new long[TARGETS];
+    private final byte[] chainDir = new byte[TARGETS];
+    private final double[] chainDistanceSq = new double[TARGETS];
 
     // Weighted sums per stratum [previous direction][next direction], direction 0 = farther, 1 = closer.
     private final double[][] n = new double[2][2];
@@ -80,6 +91,16 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
         this.config = config;
         this.sink = sink;
         java.util.Arrays.fill(slotSeq, -1L);
+        java.util.Arrays.fill(chainId, -1);
+    }
+
+    private int chain(int entityId) {
+        for (int c = 0; c < TARGETS; c++) {
+            if (chainId[c] == entityId) {
+                return c;
+            }
+        }
+        return -1;
     }
 
     /**
@@ -96,18 +117,29 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
         if (attack.status == AttackResult.Status.UNKNOWN_TARGET) {
             return;
         }
-        if (attack.targetId != target) {
-            target = attack.targetId;
-            lastMoveSeq = -1;
-            lastDir = NONE;
-            lastDistance = -1.0D;
-        }
+        target = attack.targetId;
         lastAttack = attack.arrivalNanos;
+        int c = chain(target);
+        if (c < 0) {
+            // A new target takes the chain attacked longest ago, from scratch.
+            c = 0;
+            for (int i = 1; i < TARGETS; i++) {
+                if (chainId[i] == -1 || (chainId[c] != -1 && chainAttack[i] < chainAttack[c])) {
+                    c = i;
+                }
+            }
+            chainId[c] = target;
+            chainMoveSeq[c] = -1;
+            chainDir[c] = NONE;
+            chainDistanceSq[c] = -1.0D;
+        }
+        chainAttack[c] = lastAttack;
     }
 
     @Override
     public void onEntityMove(PlayerContext player, int entityId, long seqBefore, long nanos) {
-        if (entityId != target || !player.self().hasPosition()) {
+        int c = chain(entityId);
+        if (c < 0 || !player.self().hasPosition()) {
             return;
         }
         TrackedPlayer t = player.entities().get(entityId);
@@ -116,21 +148,21 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
         }
         double dx = t.serverX() - player.self().x();
         double dz = t.serverZ() - player.self().z();
-        double distance = Math.sqrt(dx * dx + dz * dz);
-        double before = lastDistance;
-        lastDistance = distance;
-        if (before < 0.0D || distance == before || distance > 6.0D) {
+        double distanceSq = dx * dx + dz * dz;
+        double before = chainDistanceSq[c];
+        chainDistanceSq[c] = distanceSq;
+        if (before < 0.0D || distanceSq == before || distanceSq > MAX_DISTANCE_SQ) {
             return;
         }
-        byte dir = distance < before ? (byte) 1 : (byte) 0;
-        byte prev = lastDir;
-        lastDir = dir;
-        long from = lastMoveSeq;
+        byte dir = distanceSq < before ? (byte) 1 : (byte) 0;
+        byte prev = chainDir[c];
+        chainDir[c] = dir;
+        long from = chainMoveSeq[c];
         if (seqBefore == from) {
             return; // only the first move after a transaction counts
         }
-        lastMoveSeq = seqBefore;
-        if (prev == NONE || from < 0 || nanos - lastAttack > COMBAT_NANOS) {
+        chainMoveSeq[c] = seqBefore;
+        if (entityId != target || prev == NONE || from < 0 || nanos - lastAttack > COMBAT_NANOS) {
             return;
         }
         for (long seq = Math.max(from + 1, seqBefore - RING + 1); seq <= seqBefore; seq++) {

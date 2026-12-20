@@ -33,6 +33,11 @@ class BacktrackWaitChecksTest {
      * while the next move goes away are held until a move that comes closer arrives (at most 150 ms).
      */
     private List<Violation> run(long floorMs, int jitterMs, boolean cheat, long seed) {
+        return run(floorMs, jitterMs, cheat, seed, false);
+    }
+
+    /** With {@code twin}, a second player moves exactly with the target and every other attack names it. */
+    private List<Violation> run(long floorMs, int jitterMs, boolean cheat, long seed, boolean twin) {
         Random r = new Random(seed);
         events.clear();
         int ticks = 1200;
@@ -83,6 +88,10 @@ class BacktrackWaitChecksTest {
         ctx.serverPlayerPosLook(0, 0.5, 64, 0.5, -90F, 0F, 0);
         ctx.clientFlying(1, true, 0.5, 64, 0.5, true, -90F, 0F, false);
         ctx.serverSpawnPlayer(2, TARGET, 80, 64 * 32, 16);
+        if (twin) {
+            ctx.serverSpawnPlayer(2, TARGET + 1, 80, 64 * 32, 16);
+        }
+        boolean toTwin = false;
         for (long[] e : events) {
             switch ((int) e[1]) {
                 case WRITE_TX:
@@ -90,6 +99,9 @@ class BacktrackWaitChecksTest {
                     break;
                 case WRITE_MOVE:
                     ctx.serverEntityRelativeMove(e[0], TARGET, (int) e[2], 0, 0, true);
+                    if (twin) {
+                        ctx.serverEntityRelativeMove(e[0], TARGET + 1, (int) e[2], 0, 0, true);
+                    }
                     break;
                 case ANSWER:
                     ctx.clientTransaction(e[0], 0, (short) (-1 - e[2]), true);
@@ -98,7 +110,7 @@ class BacktrackWaitChecksTest {
                     ctx.clientFlying(e[0], true, 0.5, 64, 0.5, true, -90F, 0F, true);
                     break;
                 default:
-                    ctx.clientAttack(e[0], TARGET);
+                    ctx.clientAttack(e[0], twin && (toTwin = !toTwin) ? TARGET + 1 : TARGET);
                     break;
             }
         }
@@ -112,6 +124,22 @@ class BacktrackWaitChecksTest {
             List<Violation> v = run(floor, 20, true, floor);
             assertTrue(v.size() >= 2, floor + " ms: " + v.size());
             assertTrue(v.get(v.size() - 1).confirmed, floor + " ms");
+        }
+    }
+
+    /**
+     * Review 2026-12-20: hitting two opponents in turn restarted the move chain on every switch, so few pairs were
+     * made. Also shows that the second failure confirms (decay 0.002 per pair, a failure every 200 pairs adds 2).
+     */
+    @Test
+    void smartBacktrackOnTwoOpponentsFails() {
+        for (long floor : new long[]{20, 80, 200}) {
+            List<Violation> v = run(floor, 20, true, floor, true);
+            assertTrue(v.size() >= 2, floor + " ms: " + v.size());
+            assertTrue(v.get(v.size() - 1).confirmed, floor + " ms");
+        }
+        for (int seed = 0; seed < 10; seed++) {
+            assertEquals(0, run(80, 120, false, seed, true).size(), "legit, two opponents, seed " + seed);
         }
     }
 
