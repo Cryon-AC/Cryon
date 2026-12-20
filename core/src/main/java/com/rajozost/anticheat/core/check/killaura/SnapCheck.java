@@ -12,10 +12,12 @@ import java.util.function.Consumer;
 
 /**
  * KillAuraF: a snap onto a player. In one tick the yaw turns by at least {@value #MIN_TURN} degrees and ends within
- * {@value #LANDING} degrees of the horizontal direction to a player's centre, the next tick turns by at most
- * {@value #SETTLE} degree, and the player attacks in one of the two ticks. An aura that rotates computes its yaw with
- * {@code atan2} towards the target's position and sends it in one tick; a mouse flick of 15+ degrees is spread over
- * several ticks (it speeds up and slows down) and ends degrees off the centre.
+ * {@value #LANDING} degrees of the horizontal direction to a player's centre, the camera stays on it (each next tick
+ * turns by at most {@value #SETTLE} degree, or lands within {@value #LANDING} degrees of the same player's centre
+ * again), and the player attacks in the snap tick or one of the next {@value #MAX_WAIT} it stays on. An aura that
+ * rotates computes its yaw with {@code atan2} towards the target's position and sends it in one tick, and keeps doing
+ * so while it tracks; a mouse flick of 15+ degrees is spread over several ticks (it speeds up and slows down) and ends
+ * degrees off the centre.
  *
  * <p>Judged per turn of {@value #MIN_TURN}+ degrees with a player {@value #MIN_DISTANCE}-{@value #MAX_DISTANCE} blocks
  * away horizontally: a pass, or one failure. The landing is measured from both eye positions of the tick (before and
@@ -31,6 +33,8 @@ final class SnapCheck implements Consumer<TrackedPlayer> {
     static final double SETTLE = 1.0D;
     /** Largest horizontal angle between the yaw after the turn and a player's centre, in degrees. */
     static final double LANDING = 0.15D;
+    /** Ticks after the snap that may bring the attack while the camera stays on the player. */
+    static final int MAX_WAIT = 3;
     static final double MIN_DISTANCE = 1.0D;
     static final double MAX_DISTANCE = 6.0D;
 
@@ -42,8 +46,9 @@ final class SnapCheck implements Consumer<TrackedPlayer> {
     private double prevX;
     private double prevZ;
 
-    // A turn waiting for the next tick.
+    // A turn waiting for the next ticks: ticks since it.
     private boolean pending;
+    private int pendingTicks;
     private boolean pendingAttack;
     private double pendingTurn;
     private double pendingError;
@@ -80,14 +85,24 @@ final class SnapCheck implements Consumer<TrackedPlayer> {
         double dPitch = (double) pitch - (double) prevPitch;
         CheckSettings s = cfg.get(CheckType.KILLAURA_F);
         if (pending) {
+            pendingTicks++;
+            double settle = Math.sqrt(dYaw * dYaw + dPitch * dPitch);
+            boolean landed = s.enabled && pendingError <= LANDING - s.margin;
+            boolean onIt = landed && (settle <= SETTLE || lands(player, yaw, x, z, LANDING - s.margin));
+            pendingAttack |= attacked;
+            if (onIt && !pendingAttack && pendingTicks < MAX_WAIT) {
+                // Still on the player, no attack yet: wait for it.
+                remember(true, yaw, pitch, x, z);
+                return;
+            }
             pending = false;
             judged++;
             if (s.enabled) {
-                double settle = Math.sqrt(dYaw * dYaw + dPitch * dPitch);
-                if (settle <= SETTLE && (pendingAttack || attacked) && pendingError <= LANDING - s.margin) {
+                if (onIt && pendingAttack) {
                     check.fail(player, s, sink, 1.0D, String.format(
-                            "turned %.1f deg in one tick onto #%d (%.3f deg off its centre at %.1f blocks), then %.2f"
-                                    + " deg", pendingTurn, pendingTarget, pendingError, pendingDistance, settle));
+                            "turned %.1f deg in one tick onto #%d (%.3f deg off its centre at %.1f blocks), then stayed"
+                                    + " on it for the attack (%d tick%s, last %.2f deg)", pendingTurn, pendingTarget,
+                            pendingError, pendingDistance, pendingTicks, pendingTicks == 1 ? "" : "s", settle));
                 } else {
                     check.pass(s);
                 }
@@ -105,6 +120,7 @@ final class SnapCheck implements Consumer<TrackedPlayer> {
             player.entities().forEach(this);
             if (bestTarget >= 0) {
                 pending = true;
+                pendingTicks = 0;
                 pendingAttack = attacked;
                 pendingTurn = dYaw;
                 pendingError = bestError;
@@ -113,6 +129,24 @@ final class SnapCheck implements Consumer<TrackedPlayer> {
             }
         }
         remember(true, yaw, pitch, x, z);
+    }
+
+    /** True if {@code yaw} lands within {@code window} degrees of the pending target's centre again. */
+    private boolean lands(PlayerContext player, float yaw, double x, double z, double window) {
+        TrackedPlayer target = player.entities().get(pendingTarget);
+        if (target == null) {
+            return false;
+        }
+        scanYaw = yaw;
+        eyeX0 = prevX;
+        eyeZ0 = prevZ;
+        eyeX1 = x;
+        eyeZ1 = z;
+        scanAcked = player.latency().ackedSequence();
+        bestError = Double.POSITIVE_INFINITY;
+        bestTarget = -1;
+        accept(target);
+        return bestError <= window;
     }
 
     private void remember(boolean known, float yaw, float pitch, double x, double z) {

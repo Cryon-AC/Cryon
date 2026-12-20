@@ -443,6 +443,11 @@ public enum CheckType {
      * mouse steps, not on the one a mouse makes frame by frame.
      */
     AIM_K("Aim", "K", "aim turned by whole mouse steps once per tick, not frame by frame like a mouse (GCD fix)"),
+    /**
+     * One frame per tick: in fights, 96 telling turns in a row land on the float one frame of their whole mouse counts
+     * makes, while the player's calm turns are spread over several frames (smoothing in whole mouse steps, no GCD fix).
+     */
+    AIM_L("Aim", "L", "aim turned by whole mouse steps in one frame per tick in fights, not frame by frame (smoothing)"),
     PACKETORDER_A("PacketOrder", "A", "clicked an entity and a block, or two different things, in one tick"),
     PACKETORDER_B("PacketOrder", "B", "dug a block without swinging its arm in that tick"),
     /** A C09 neither at the tick start nor directly before its action: slot switched and back (NoSlow/AutoBlock). */
@@ -452,6 +457,8 @@ public enum CheckType {
     /** A C07 release and a C08 block/use click in one tick, either order; runTick does only one of the two. */
     AUTOBLOCK_B("AutoBlock", "B", "unblocked and blocked in the same tick"),
     PINGSPOOF_G("PingSpoof", "G", "transaction answers held back while keep-alives pass (only C0F delayed)"),
+    /** A tick that moved by a knockback arrived before the answer to the transaction written ahead of the S12. */
+    PINGSPOOF_H("PingSpoof", "H", "moved by a knockback before answering the transaction sent ahead of it"),
     /** Backtrack, FakeLag, Blink and PingSpoof failures of 2+ checks that add up to more than one confirmed check. */
     LAGSCORE_A("LagScore", "A", "several lag checks failed just below their limits together"),
     /**

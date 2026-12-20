@@ -206,20 +206,15 @@ class WallChecksTest {
         ctx.serverTransaction(now, 0, id, false);
         attack();
         drain(now + WallChecks.SETTLE_NANOS);
-        assertEquals(0, checks.judged(), "teleport not answered yet: no attacker state");
+        // Not answered yet, so not handled yet (the C06 would come first): judged from where the client reported itself.
+        assertEquals(1, checks.judged());
         ctx.clientFlying(now += MS, true, 0.5, 64, 0.5, true, -90F, 0F, false);
         ctx.clientTransaction(now += MS, 0, id, true);
         attack();
         attack();
         drain(now + WallChecks.SETTLE_NANOS);
-        assertEquals(2, checks.judged());
-        assertEquals(2, checks.failures());
-        // The unanswered one keeps the gate open for its window, then the gate judges again.
-        assertEquals(WallChecks.GATE_ALLOW, gate(TARGET));
-        for (int i = 0; i < 11; i++) {
-            tick();
-        }
-        attack();
+        assertEquals(3, checks.judged());
+        assertEquals(3, checks.failures());
         assertEquals(WallChecks.GATE_WALL, gate(TARGET));
     }
 

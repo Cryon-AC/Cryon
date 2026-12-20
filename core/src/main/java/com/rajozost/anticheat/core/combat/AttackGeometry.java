@@ -399,6 +399,17 @@ public final class AttackGeometry {
                                       boolean sneaking, boolean sneakUncertain,
                                       float prevYaw, float prevPitch, float curYaw, float curPitch,
                                       float tickYaw, float tickPitch, double[] points, int offset, int count) {
+        return rayDistanceToPoints(eyeBaseX, eyeBaseY, eyeBaseZ, positionExact, sneaking, sneakUncertain, prevYaw,
+                prevPitch, curYaw, curPitch, tickYaw, tickPitch, points, offset, count, Aabb.PLAYER_HALF_WIDTH,
+                Aabb.PLAYER_HEIGHT);
+    }
+
+    /** As above, for a target whose box has this half width and height (a mob's, {@code MobSizes}). */
+    public double rayDistanceToPoints(double eyeBaseX, double eyeBaseY, double eyeBaseZ, boolean positionExact,
+                                      boolean sneaking, boolean sneakUncertain,
+                                      float prevYaw, float prevPitch, float curYaw, float curPitch,
+                                      float tickYaw, float tickPitch, double[] points, int offset, int count,
+                                      double halfWidth, double height) {
         double expansion = Aabb.COLLISION_BORDER + (positionExact ? 0.0D : SelfState.OMITTED_POSITION_RADIUS)
                 + reachSlack;
         int lookCount = looks(prevYaw, prevPitch, curYaw, curPitch, tickYaw, tickPitch);
@@ -410,7 +421,8 @@ public final class AttackGeometry {
             for (int l = 0; l < lookCount; l++) {
                 for (int i = 0; i < count; i++) {
                     int o = offset + 4 * i;
-                    box.setPlayer(points[o], points[o + 1], points[o + 2]).expand(expansion + points[o + 3]);
+                    box.set(points[o] - halfWidth, points[o + 1], points[o + 2] - halfWidth, points[o] + halfWidth,
+                            points[o + 1] + height, points[o + 2] + halfWidth).expand(expansion + points[o + 3]);
                     double d = Intersections.rayEntryDistance(eyeBaseX, ey, eyeBaseZ, lookX[l], lookY[l], lookZ[l],
                             box);
                     if (d < best) {
@@ -425,11 +437,19 @@ public final class AttackGeometry {
     /** Nearest point of the boxes of the given points from either eye height (as {@link #minPointDistance}). */
     public double pointDistanceToPoints(double eyeBaseX, double eyeBaseY, double eyeBaseZ, boolean positionExact,
                                         double[] points, int offset, int count) {
+        return pointDistanceToPoints(eyeBaseX, eyeBaseY, eyeBaseZ, positionExact, points, offset, count,
+                Aabb.PLAYER_HALF_WIDTH, Aabb.PLAYER_HEIGHT);
+    }
+
+    /** As above, for a target whose box has this half width and height. */
+    public double pointDistanceToPoints(double eyeBaseX, double eyeBaseY, double eyeBaseZ, boolean positionExact,
+                                        double[] points, int offset, int count, double halfWidth, double height) {
         double slack = (positionExact ? 0.0D : SelfState.OMITTED_POSITION_RADIUS) + reachSlack;
         double best = Double.POSITIVE_INFINITY;
         for (int i = 0; i < count; i++) {
             int o = offset + 4 * i;
-            tight.setPlayer(points[o], points[o + 1], points[o + 2]).expand(points[o + 3] + Aabb.COLLISION_BORDER);
+            tight.set(points[o] - halfWidth, points[o + 1], points[o + 2] - halfWidth, points[o] + halfWidth,
+                    points[o + 1] + height, points[o + 2] + halfWidth).expand(points[o + 3] + Aabb.COLLISION_BORDER);
             double low = Intersections.pointDistance(eyeBaseX, eyeBaseY + SelfState.EYE_HEIGHT_SNEAKING, eyeBaseZ,
                     tight);
             double high = Intersections.pointDistance(eyeBaseX, eyeBaseY + SelfState.EYE_HEIGHT, eyeBaseZ, tight);

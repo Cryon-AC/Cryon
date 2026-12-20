@@ -1616,6 +1616,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.LAGSCORE_A, "At least two lag checks (Backtrack, FakeLag, Blink, PingSpoof) have failed close to "
                 + "their limit within the same minute. One check alone never counts. Alert only, no ban.");
         CHECK_TEXT.put(CheckType.PINGSPOOF_G, "Transaction answers held back while keep-alives get through: the ping that lag checks and the hit window use is inflated (FakeLag/Backtrack that only delays C0F).");
+        CHECK_TEXT.put(CheckType.PINGSPOOF_H, "Moved by a knockback in a tick sent before the answer to the transaction written ahead of it: ping spoof that holds keep-alive and transaction answers while the ticks go out (impossible for vanilla at any ping).");
         CHECK_TEXT.put(CheckType.PINGSPOOF_F, "The in-game ping is far above the ping measured at login, before the client had a world (constant FakeLag/Backtrack, also on Direct Connect and behind TCPShield).");
         CHECK_TEXT.put(CheckType.PINGSPOOF_D, "Transaction answers held back long after the client's machine had"
                 + " received them, again and again (FakeLag only in fights). Low ping only.");
@@ -1657,6 +1658,8 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.KILLAURA_N, "Turned smoothly (fixed share of the angle) onto a new target and then switched to it (smooth switch aura).");
         CHECK_TEXT.put(CheckType.AIM_K, "In fights the aim kept landing on the exact float a GCD fix computes (whole mouse steps added "
                 + "once per tick), not the one a mouse makes frame by frame. Catches auras that round their turns to the mouse step.");
+        CHECK_TEXT.put(CheckType.AIM_L, "In fights 96 turns in a row landed on the float of one frame of whole mouse steps (one turn per tick), "
+                + "while the player's calm turns are spread over several frames. Catches smoothing auras that turn by whole mouse steps without a GCD fix.");
         CHECK_TEXT.put(CheckType.AIM_G, "The mouse sensitivity in combat differed from out of combat (AimAssist with its own GCD).");
         CHECK_TEXT.put(CheckType.BADPACKETS_I, "Released an item (C07) it was not using (fake unblock, NoSlow spam).");
         CHECK_TEXT.put(CheckType.AUTORESPAWN_A, "Respawn under 20 ticks after death: the death screen's buttons only work after 20 ticks (AutoRespawn).");

@@ -367,6 +367,15 @@ final class SimScenarios {
                     c.cpsMin = 1000.0D / 150;
                     c.cpsMax = 1000.0D / 60;
                 }));
+        s.add(network("sim-autoclicker-bounded-combos", "cheat", "AutoClickerH",
+                "The same kind of clicker (60-140 ms) held for 3 s combos with 2-6 s breaks: no combo fills a block of 50,"
+                        + " so before 2026-12-20 every break started AutoClickerH over", 57, c -> {
+                    c.clicker = NetworkSimulation.Clicker.BURST;
+                    c.cpsMin = 1000.0D / 140;
+                    c.cpsMax = 1000.0D / 60;
+                    c.burstOnMs = 3000;
+                    c.burstOffMs = 4000;
+                }));
         s.add(network("sim-autoclicker-drop-15-20cps", "cheat", "AutoClickerJ",
                 "Clicker drawing 50-67 ms plus a 75-130 ms drop on 12 % of the clicks (Vape Extra+ 15-20 CPS), fights of 60 and 35 s",
                 56, c -> {
@@ -456,6 +465,32 @@ final class SimScenarios {
                     c.switchReach = 3.1;
                 }));
 
+        // PingSpoofH: the client moves by its knockback (vertical part), so the tick that shows it can be placed
+        // against the answer to the transaction written ahead of it.
+        s.add(network("sim-legit-net-knockback", "legit", "-", "takes knockback and moves by it, 20 ms line", 160,
+                c -> c.knockbackMoves = true));
+        s.add(network("sim-legit-net-knockback-bad", "legit", "-", "takes knockback on a 150 ms line, jitter 40, 3 %"
+                + " loss both ways, Wi-Fi bursts, 15 fps", 161, c -> {
+                    c.knockbackMoves = true;
+                    c.down.baseMs = c.up.baseMs = 75;
+                    c.down.jitterMs = c.up.jitterMs = 40;
+                    c.down.loss = c.up.loss = 0.03;
+                    c.down.burstsPerSecond = c.up.burstsPerSecond = 0.5;
+                    c.fps = 15;
+                }));
+        s.add(network("sim-pingspoof-94-knockback", "cheat", "PingSpoofH", "PingSpoof: keep-alives and transactions"
+                + " held 94 ms (the red team's old hole), takes knockback", 162, c -> {
+                    c.knockbackMoves = true;
+                    c.cheat = NetworkSimulation.Cheat.PINGSPOOF;
+                    c.cheatMs = 94;
+                }));
+        s.add(network("sim-transaction-delay-30-knockback", "cheat", "PingSpoofH", "only C0F held 30 ms (under"
+                + " PingSpoofG), takes knockback", 163, c -> {
+                    c.knockbackMoves = true;
+                    c.cheat = NetworkSimulation.Cheat.TRANSACTION_DELAY;
+                    c.cheatMs = 30;
+                }));
+
         // 1.7.10 clients through ViaRewind (protocol 5, no INTERACT_AT): every check judges them.
         List<Scenario> legacy = new ArrayList<>();
         for (Scenario base : s) {
@@ -471,6 +506,8 @@ final class SimScenarios {
                 case "sim-autoblock-range-6":
                 case "sim-backtrack-150":
                 case "sim-timer-1.1":
+                case "sim-legit-net-knockback":
+                case "sim-pingspoof-94-knockback":
                     legacy.add(as17(base));
                     break;
                 default:

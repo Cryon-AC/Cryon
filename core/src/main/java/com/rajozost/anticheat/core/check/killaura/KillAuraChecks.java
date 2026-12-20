@@ -99,6 +99,12 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
 
     // Attacks resolved in the current tick.
     private int count;
+    /**
+     * The first player of the tick's attacks that the client knows (not an unknown id, a mob or a player it has not
+     * spawned), or -1: the target the aim checks follow. An attack on an id nobody has costs a cheat nothing and the
+     * server ignores it, so it must not move their target or break their runs.
+     */
+    private int firstPlayer = -1;
     private final int[] targets = new int[MAX_TICK_ATTACKS];
     private final int[] orderFlags = new int[MAX_TICK_ATTACKS];
     private final boolean[] evaluated = new boolean[MAX_TICK_ATTACKS];
@@ -148,8 +154,13 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
 
     @Override
     public void onAttack(PlayerContext player, AttackResult a) {
-        aim.onAttack(a.targetId);
-        overshoot.onAttack(a.targetId);
+        if (a.status != AttackResult.Status.UNKNOWN_TARGET && a.status != AttackResult.Status.NOT_ON_CLIENT) {
+            aim.onAttack(a.targetId);
+            overshoot.onAttack(a.targetId);
+            if (firstPlayer < 0) {
+                firstPlayer = a.targetId;
+            }
+        }
         multiTick.onAttack(a.targetId, a.swung, a.status == AttackResult.Status.OK);
         if (count == MAX_TICK_ATTACKS) {
             return;
@@ -319,14 +330,13 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         trigger.onTick(player, cfg, unknown || spectator, forced, sink);
         multiTick.onTick(player, cfg, unknown, forced, sink);
         aim.onTick(player, cfg, count > 0, unknown, forced, rotation.step(), sink);
-        overshoot.onTick(player, cfg.get(CheckType.AIM_F), count > 0, unknown, forced, sink);
-        silent.onTick(player, cfg, count > 0 ? targets[0] : -1, unknown, forced, sink);
-        spread.onTick(player, cfg.get(CheckType.AIM_I), count > 0 ? targets[0] : -1, unknown, forced, sink);
-        reaction.onTick(player, cfg.get(CheckType.AIM_J), count > 0 ? targets[0] : -1, unknown || spectator, forced,
-                sink);
-        switchAim.onTick(player, cfg.get(CheckType.KILLAURA_N), count > 0 ? targets[0] : -1, unknown, forced,
-                rotation.step(), sink);
+        overshoot.onTick(player, cfg.get(CheckType.AIM_F), firstPlayer >= 0, unknown, forced, sink);
+        silent.onTick(player, cfg, firstPlayer, unknown, forced, sink);
+        spread.onTick(player, cfg.get(CheckType.AIM_I), firstPlayer, unknown, forced, sink);
+        reaction.onTick(player, cfg.get(CheckType.AIM_J), firstPlayer, unknown || spectator, forced, sink);
+        switchAim.onTick(player, cfg.get(CheckType.KILLAURA_N), firstPlayer, unknown, forced, rotation.step(), sink);
         count = 0;
+        firstPlayer = -1;
     }
 
     private void judgeOrder(PlayerContext player, CheckSettings s, boolean forced) {
@@ -473,6 +483,8 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
                 return rotation.shiftCheck();
             case AIM_K:
                 return rotation.gcdFixCheck();
+            case AIM_L:
+                return rotation.oneFrameCheck();
             default:
                 throw new IllegalArgumentException(type.id() + " is not judged by KillAuraChecks");
         }
@@ -548,6 +560,8 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
                 return rotation.judgedShifts();
             case AIM_K:
                 return rotation.judgedGcdFix();
+            case AIM_L:
+                return rotation.judgedOneFrame();
             default:
                 throw new IllegalArgumentException(type.id() + " is not judged by KillAuraChecks");
         }
@@ -556,6 +570,11 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     /** AimJ: the largest lead of lags 0-1 over 3-5 in any judged window (research), or -Infinity. */
     public double reactionLead() {
         return reaction.maxLead();
+    }
+
+    /** AimL: the longest run of fight turns on the float of one frame (research). */
+    public int longestOneFrameRun() {
+        return rotation.longestOneFrameRun();
     }
 
     /** The estimated mouse step in degrees, or 0 while unknown. */

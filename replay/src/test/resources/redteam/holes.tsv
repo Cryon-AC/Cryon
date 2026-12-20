@@ -18,23 +18,42 @@ timer-pulse	0.000000	ms forspring pr. puls	fast 1, fastTicks 20, slow 1, slowTic
 tickbase-past	50.003333	ms forskudt	ticks 1, cooldownMs 300	5/5	100: TickBaseB 6
 tickbase-future	0.003333	ms forskudt	ticks 0, cooldownMs 300	5/5	50: TimerA 7
 backtrack-20ms	8.000000	ms	holdMs 8	5/5	12: BacktrackG 1
-smart-backtrack-20ms	31.000000	ms i snit pr. slag	maxMs 31, minShare 1, chance 1	5/5	36: BacktrackA 158
+smart-backtrack-20ms	31.000000	ms i snit pr. slag	maxMs 31, minShare 1, chance 1	5/5	32: BacktrackA 1
 selective-backtrack-20ms	48.000000	ms	holdMs 48	5/5	52: HitboxB 2 MisplaceB 2
 fakelag-20ms	253.000000	ms længste faktiske hold	maxMs 598, minShare 0.094, recoilMs 314	2/5	292: FakeLagD 1
 backtrack-80ms	28.000000	ms	holdMs 28	5/5	32: BacktrackA 3
-smart-backtrack-80ms	51.187500	ms i snit pr. slag	maxMs 63, minShare 0.625, chance 1	4/5	52: BacktrackA 41
+smart-backtrack-80ms	51.187500	ms i snit pr. slag	maxMs 63, minShare 0.625, chance 1	5/5	52: BacktrackA 41
 selective-backtrack-80ms	48.000000	ms	holdMs 48	5/5	52: HitboxB 1 MisplaceB 1
 fakelag-80ms	253.000000	ms længste faktiske hold	maxMs 681, minShare 0.785, recoilMs 485	5/5	304: FakeLagD 3
-blink	165.000000	ms	holdMs 165, everyMs 2000	5/5	174: BlinkB 7
-blink-slinky	449.000000	ms	holdMs 449, everyMs 3702	5/5	460: BacktrackE 5
-pingspoof	60.000000	ms	holdMs 60	5/5	63: AutoClickerH 1
+backtrack-filler-20ms	8.000000	ms	holdMs 8	5/5	12: BacktrackG 1
+backtrack-mob-20ms	294.000000	ms	holdMs 294	5/5	298: BacktrackE 1
+backtrack-continuous-20ms	294.000000	ms	holdMs 294	5/5	298: BacktrackE 1
+backtrack-filler-80ms	60.000000	ms	holdMs 60	5/5	63: BacktrackD 1
+backtrack-mob-80ms	302.000000	ms	holdMs 302	5/5	306: BacktrackE 2
+backtrack-continuous-80ms	302.000000	ms	holdMs 302	3/5	306: BacktrackE 2
+backtrack-100ms	60.000000	ms	holdMs 60	5/5	63: BacktrackD 1
+backtrack-continuous-100ms	485.000000	ms	holdMs 485	5/5	489: BacktrackE 1
+ackhold-reach-40ms	0.691459	blokke over 3,0 (længste slag)	reach 3.957, holdMs 173	4/5	0.704: BacktrackE 1
+spawnhold-reach-40ms	0.000000	blokke over 3,0 (længste slag)	reach 3, holdMs 0	5/5	0.019: HitboxB 2 MisplaceB 2
+teleporthold-reach-40ms	0.000000	blokke over 3,0 (længste slag)	reach 3, holdMs 0	5/5	0.051: BacktrackE 1 HitboxB 3 MisplaceB 6 ReachA 3 ReachB 2
+blink	171.000000	ms	holdMs 171, everyMs 2000	5/5	172: BlinkB 3
+blink-slinky	456.000000	ms	holdMs 456, everyMs 4264	5/5	457: BlinkD 1
+pingspoof	0.000000	ms	holdMs 0	5/5	4: PingSpoofH 16
 pingspoof-keepalive	44.000000	ms	holdMs 44	5/5	48: PingSpoofA 1
-pingspoof-transaction	36.000000	ms	holdMs 36	5/5	40: PingSpoofG 11
-clicker-lognormal	13.726948	CPS i snit	cps 13.727, spread 2.278, sigma 0.851	4/5	13.8: AutoClickerH 1
-clicker-fixed	12.294576	CPS	cps 12.295, jitterMs 10.77	5/5	12.4: AutoClickerE 10
-clicker-bounded	12.208973	CPS i snit	minDelayMs 64.183, rangeMs 35.449	4/5	12.2: AutoClickerH 2
+pingspoof-transaction	0.000000	ms	holdMs 0	5/5	4: PingSpoofH 14
+clicker-lognormal	14.383198	CPS i snit	cps 14.383, spread 1.528, sigma 0.878	4/5	14.4: AutoClickerA 1 AutoClickerH 4
+clicker-fixed	12.294576	CPS	cps 12.295, jitterMs 10.77	5/5	12.4: AutoClickerE 2
+clicker-bounded	7.242075	CPS i snit	minDelayMs 62.979, rangeMs 150.206	4/5	7.244: AutoClickerH 1
+clicker-humanized	15.167390	CPS i snit	cps 15.167, sigma 0.483, hesitation 0.087	3/5	15.2: AutoClickerA 2
+clicker-playback	12.512703	CPS i snit	speed 1.172	3/5	12.6: AutoClickerH 1
+clicker-butterfly	13.887693	CPS i snit	cps 13.888, pairMs 16.183, sigma 0.397	4/5	14.1: AutoClickerH 1
+clicker-drag	12.571396	CPS i snit i kamp	dragCps 56.598, dragMs 233, gapMs 816	4/5	12.6: AutoClickerA 1
+clicker-burst	16.000000	CPS i rykkene	cps 16, spread 0.125, onMs 2125, offMs 6000	2/5	16.1: AutoClickerB 4
+clicker-ticks	15.558320	CPS i snit	p0 0.056, p2 0.118, pTail 0.073	4/5	15.6: AutoClickerA 1
+clicker-ticks-capped	15.512855	CPS i snit	p0 0.494, p2 0.172, pTail 0.171, tailMean 2.034	1/5	15.5: AutoClickerH 3
 aim-smoothing	0.015625	andel af vinklen pr. tick	share 0.016, spread 0, noiseDeg 0.094	5/5	0.023: AimK 32 HitboxA 45 HitboxC 366
-aim-smoothing-mouse	0.825658	andel af vinklen pr. tick	share 0.826, spread 0.8, noiseDeg 1.704	5/5	0.841: KillAuraI 9
+aim-smoothing-mouse	0.015625	andel af vinklen pr. tick	share 0.016, spread 0, noiseDeg 0	5/5	0.031: AimD 51
+aim-smoothing-frames	1.000000	andel af vinklen pr. tick	share 1, spread 0.717, noiseDeg 2.876	5/5	-
 serverlag-stall	5000.000000	ms stop	stallMs 5000	5/5	-
 serverlag-stall-catchup	5000.000000	ms stop	stallMs 5000	5/5	-
 serverlag-tps	15.000000	TPS under 20	tps 5	5/5	-

@@ -25,16 +25,24 @@ class BacktrackWindowSimulationTest {
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
         HitValidator validator = new HitValidator(CheckConfig::defaults);
         long[] c = new long[4];
-        ctx.addAttackListener((p, a) -> {
-            int v = HitValidator.verdict(CheckConfig.defaults(), a);
-            if (a.status == com.rajozost.anticheat.core.combat.AttackResult.Status.OK) {
-                c[0]++;
+        ctx.addAttackListener(new com.rajozost.anticheat.core.combat.AttackListener() {
+            @Override
+            public void onAttack(PlayerContext p, com.rajozost.anticheat.core.combat.AttackResult a) {
+                int v = HitValidator.verdict(CheckConfig.defaults(), a);
+                if (a.status == com.rajozost.anticheat.core.combat.AttackResult.Status.OK) {
+                    c[0]++;
+                }
+                if (v == HitValidator.BACKTRACK || v == HitValidator.STALLED) {
+                    c[1]++;
+                    c[3] += v == HitValidator.STALLED ? 1 : 0;
+                } else if (v != HitValidator.ALLOW) {
+                    c[2]++;
+                }
             }
-            if (v == HitValidator.BACKTRACK || v == HitValidator.STALLED) {
-                c[1]++;
-                c[3] += v == HitValidator.STALLED ? 1 : 0;
-            } else if (v != HitValidator.ALLOW) {
-                c[2]++;
+
+            @Override
+            public boolean acceptsMobs() {
+                return true; // judged like the validator, which judges mobs
             }
         });
         ctx.addAttackListener(validator);
@@ -193,6 +201,36 @@ class BacktrackWindowSimulationTest {
             }
             if (s.name.startsWith("Backtrack")) {
                 assertTrue(c[1] * 2 > c[0], s.name + ": " + c[1] + "/" + c[0]);
+            }
+        }
+    }
+
+    /**
+     * Review 2026-12-20: a mob target had no fresh view (Backtrack on mobs was never refused), and filler attacks on
+     * an unknown id kept the calm baseline at 0 (200 ms window). Both now refuse a 400 ms Backtrack; legit stays clean.
+     */
+    @Test
+    void backtrackOnMobsAndWithFillerAttacksIsRefused() {
+        for (int variant = 0; variant < 2; variant++) {
+            for (boolean cheat : new boolean[]{false, true}) {
+                Config c = new Config();
+                if (variant == 0) {
+                    c.mobType = 54;
+                } else {
+                    c.fillerAttackMs = 900;
+                }
+                if (cheat) {
+                    c.cheat = NetworkSimulation.Cheat.BACKTRACK;
+                    c.cheatMs = 400;
+                }
+                long[] r = run(c);
+                String name = (variant == 0 ? "mob" : "filler") + (cheat ? " Backtrack 400 ms" : " legit");
+                assertTrue(r[0] > 200, name + ": too few hits judged (" + r[0] + ")");
+                if (cheat) {
+                    assertTrue(r[1] * 2 > r[0], name + ": " + r[1] + "/" + r[0]);
+                } else {
+                    assertEquals(0, r[1] + r[2], name + ": a legit hit was refused");
+                }
             }
         }
     }

@@ -14,14 +14,24 @@ public final class AttackResult {
         UNKNOWN_TARGET,
         /** The client had not yet processed the target's spawn, or had already processed its removal. */
         NOT_ON_CLIENT,
-        /** The attacker's own position or rotation is not known yet (just joined, teleport pending). */
+        /**
+         * The attacker's own position or rotation is not known yet (just joined, a relative teleport, a 1.7 client's
+         * teleport between its pick and its click).
+         */
         NO_ATTACKER_STATE,
         /** The client may have been looking through another entity (S43) during the attack's span. */
         CAMERA,
         /** The target's reconstructed state lost updates because the client fell far behind. */
         DEGRADED,
         /** The attacker or the target may be riding a vehicle (positions then come from the untracked vehicle). */
-        VEHICLE
+        VEHICLE,
+        /**
+         * The client acts on server packets it has not acknowledged although a client answering within the fresh view's
+         * window would have (since 2026-12-20, review): it attacks a target whose spawn it has not answered, or while an
+         * S08 it has not answered waits. Its acknowledgements say nothing about its view, so only the fresh view
+         * ({@link #freshRayDistance}, the branches when it has no points of its own) judges the hit: BacktrackE.
+         */
+        HELD
     }
 
     /** {@code EntityRenderer.getMouseOver}: entities farther than this along the ray are not hit. */

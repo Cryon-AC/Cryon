@@ -63,6 +63,7 @@ public final class CheckProfile {
         clear(300.0D, CheckType.PINGSPOOF_D);
         clear(160.0D, CheckType.PINGSPOOF_E, CheckType.PINGSPOOF_F);
         clear(120.0D, CheckType.PINGSPOOF_G);
+        clear(100.0D, CheckType.PINGSPOOF_H);
         // A connection that stalls or bursts can make these fail without a cheat; the rest either do not depend on
         // timing or prove the connection worked while the packets were held (BlinkB/C/D, FakeLagC, BacktrackA/C).
         lagSensitive(CheckType.TIMER_B, CheckType.TIMER_C, CheckType.BLINK_A, CheckType.FAKELAG_A, CheckType.FAKELAG_B,

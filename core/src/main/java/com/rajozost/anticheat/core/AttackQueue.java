@@ -22,7 +22,7 @@ final class AttackQueue {
     static final int MAX_PENDING_ATTACKS = 16;
     /** Right clicks with a hit point on a player one client tick may hold; more are not judged. */
     static final int MAX_PENDING_HIT_POINTS = 4;
-    /** Points of a fresh view; a view that needs more is not judged. */
+    /** Points of a fresh view; a view that needs more is coarsened ({@link TrackedPlayer#freshView}). */
     private static final int MAX_FRESH_POINTS = 24;
     private static final long TICK_NANOS = 50_000_000L;
 
@@ -51,6 +51,11 @@ final class AttackQueue {
     private final long[] pendingFloor = new long[MAX_PENDING_ATTACKS];
     private final long[] pendingWindow = new long[MAX_PENDING_ATTACKS];
     private final int[] pendingFreshCount = new int[MAX_PENDING_ATTACKS];
+    /**
+     * Per pending attack: the newest own transaction a client answering within the fresh view's window had answered
+     * when the attack arrived, or -1 when there is no window (no floor yet).
+     */
+    private final long[] pendingFreshSeq = new long[MAX_PENDING_ATTACKS];
     private final double[] pendingFresh = new double[MAX_PENDING_ATTACKS * MAX_FRESH_POINTS * 4];
     private int pendingCount;
     // Right clicks on players with a hit point (INTERACT_AT) waiting for the end of their tick.
@@ -79,7 +84,6 @@ final class AttackQueue {
     /** A {@code C02} attack arrived: numbers it. */
     void onArrival(long nanos) {
         attackSerial++;
-        calmJitter.onAttack(nanos);
     }
 
     /** An own transaction was answered with this round trip. */
@@ -101,6 +105,11 @@ final class AttackQueue {
         pendingAnswers[pendingCount] = teleportAnswers;
         pendingSerials[pendingCount] = attackSerial;
         pendingStalled[pendingCount] = owner.answersStalled(nanos);
+        // Only an attack on something the client was sent makes a second a fighting one: an attack on an id the server
+        // never spawned for it (the server ignores it) would keep every second "fighting" and the calm jitter unknown.
+        if (entities.get(entityId) != null || mobs.get(entityId) != null) {
+            calmJitter.onAttack(nanos);
+        }
         freshView(nanos, entityId, pendingCount);
         pendingCount++;
     }
@@ -135,6 +144,7 @@ final class AttackQueue {
     private void freshView(long nanos, int entityId, int slot) {
         pendingFreshCount[slot] = 0;
         pendingWindow[slot] = -1;
+        pendingFreshSeq[slot] = -1;
         long floor = latency.floorNanos(nanos);
         pendingFloor[slot] = floor;
         if (floor < 0) {
@@ -142,31 +152,34 @@ final class AttackQueue {
             return;
         }
         pendingHeld[slot] = Math.max(0L, latency.oldestPendingAgeNanos(nanos) - floor - TICK_NANOS);
-        TrackedPlayer target = entities.get(entityId);
-        if (target == null || target.degraded()) {
-            return;
-        }
         long calm = calmJitter.allowanceNanos(nanos, floor);
-        boolean slowLine = floor > PlayerContext.highFloorNanos;
-        if (slowLine && calm < 0) {
-            return;
-        }
         long window = Math.max(PlayerContext.freshToleranceNanos, calm < 0
                 ? PlayerContext.unknownWindowNanos : Math.min(PlayerContext.maxCalmAllowanceNanos, calm));
-        if (slowLine) {
-            window = Math.max(window, (long) (floor * PlayerContext.highFloorWindowPerFloor));
+        if (floor > PlayerContext.highFloorNanos) {
+            // A slow line: holds grow with the round trip, and more so while its own calm jitter is unknown.
+            window = Math.max(window, calm < 0 ? Math.min(PlayerContext.maxCalmAllowanceNanos,
+                    PlayerContext.unknownWindowNanos + (long) ((floor - PlayerContext.highFloorNanos)
+                            * PlayerContext.highFloorUnknownWindowPerFloor))
+                    : (long) (floor * PlayerContext.highFloorWindowPerFloor));
         }
         long cutoff = nanos - floor - window;
         long acked = latency.ackedSequence();
         long freshSeq = latency.sequenceSentBy(cutoff);
+        pendingFreshSeq[slot] = freshSeq;
+        TrackedPlayer target = entities.get(entityId);
+        if (target == null) {
+            target = mobs.get(entityId);
+        }
+        if (target == null || target.degraded()) {
+            return;
+        }
+        pendingWindow[slot] = window;
         if (freshSeq <= acked) {
             return;
         }
         long oldSeq = latency.sequenceSentBy(cutoff - PlayerContext.interpolationNanos);
-        int n = target.freshView(freshSeq, oldSeq, oldSeq <= acked, pendingFresh,
+        pendingFreshCount[slot] = target.freshView(freshSeq, oldSeq, oldSeq <= acked, pendingFresh,
                 slot * MAX_FRESH_POINTS * 4, MAX_FRESH_POINTS);
-        pendingFreshCount[slot] = n;
-        pendingWindow[slot] = window;
     }
 
     /** Resolves every pending attack with the rotation of the flying packet that ended their tick. */
@@ -191,15 +204,23 @@ final class AttackQueue {
                 target = mobs.get(pendingTargets[i]);
                 r.mob = target != null;
             }
+            long freshSeq = pendingFreshSeq[i];
             if (target == null) {
                 r.status = AttackResult.Status.UNKNOWN_TARGET;
             } else if (!target.spawnedOnClient(latency.ackedSequence())) {
-                r.status = AttackResult.Status.NOT_ON_CLIENT;
-            } else if (!self.hasPosition() || !self.hasLook() || owner.pendingTeleports() > 0
-                    || owner.teleportedAfterPick(pendingAnswers[i])) {
+                // The client attacks it, so it shows it: if even a client answering within the window had answered
+                // the spawn, this one holds its answers (review 2026-12-20: they kept every such hit unjudged).
+                r.status = freshSeq >= 0 && target.spawnedOnClient(freshSeq) && self.hasPosition() && self.hasLook()
+                        && !target.degraded() ? AttackResult.Status.HELD : AttackResult.Status.NOT_ON_CLIENT;
+            } else if (!self.hasPosition() || !self.hasLook() || owner.teleportedAfterPick(pendingAnswers[i])) {
                 r.status = AttackResult.Status.NO_ATTACKER_STATE;
             } else if (target.degraded()) {
                 r.status = AttackResult.Status.DEGRADED;
+            } else if (owner.pendingTeleports() > 0 && freshSeq >= 0 && owner.oldestTeleportSeq() < freshSeq) {
+                // A client answers an S08 the moment it handles it, before any later attack (TCP order): an attack
+                // while one waits was aimed from where the client reported itself. One that waits longer than a client
+                // answering within the window would let it is held back (its C06 with the transactions after it).
+                r.status = AttackResult.Status.HELD;
             } else if (owner.anyRiding(pendingTargets[i])) {
                 r.status = AttackResult.Status.VEHICLE;
             } else if (owner.cameraAwayThisTick()) {
@@ -217,6 +238,20 @@ final class AttackQueue {
                 r.arrivalNanos = pendingNanos[i];
                 r.clientTick = self.tick();
             }
+            if (r.status == AttackResult.Status.HELD) {
+                // Judged on the fresh view only (below); with none, a client within the window shows the branches.
+                evaluated = null;
+                if (pendingFreshCount[i] == 0) {
+                    geometry.evaluate(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(),
+                            self.sneaking(), self.eyeHeightUncertain(), self.yaw(), self.pitch(), curYaw, curPitch,
+                            self.tickYaw(), self.tickPitch(), target, reachLimit, r);
+                    r.status = AttackResult.Status.HELD;
+                    r.targetId = pendingTargets[i];
+                    r.serial = pendingSerials[i];
+                    r.arrivalNanos = pendingNanos[i];
+                    r.clientTick = self.tick();
+                }
+            }
             r.reachLimit = reachLimit;
             r.spectatorPossible = gameMode.possiblyAtPick(GameModeTracker.SPECTATOR, legacy);
             r.swung = pendingSwung[i];
@@ -230,14 +265,18 @@ final class AttackQueue {
             r.freshRayDistance = Double.NaN;
             r.freshPointDistance = Double.NaN;
             int fresh = pendingFreshCount[i];
-            if (fresh > 0 && r.status == AttackResult.Status.OK) {
+            if (r.status == AttackResult.Status.HELD && fresh == 0) {
+                // A client within the window shows what the branches show (evaluated above): the hit is judged on them.
+                r.freshRayDistance = r.minRayDistance;
+                r.freshPointDistance = r.minPointDistance;
+            } else if (fresh > 0 && (r.status == AttackResult.Status.OK || r.status == AttackResult.Status.HELD)) {
                 int offset = i * MAX_FRESH_POINTS * 4;
                 r.freshRayDistance = geometry.rayDistanceToPoints(self.x(), self.y(), self.z(), self.positionExact(),
                         self.sneaking(), self.eyeHeightUncertain(),
                         self.yaw(), self.pitch(), curYaw, curPitch, self.tickYaw(), self.tickPitch(),
-                        pendingFresh, offset, fresh);
+                        pendingFresh, offset, fresh, target.halfWidth(), target.height());
                 r.freshPointDistance = geometry.pointDistanceToPoints(self.x(), self.y(), self.z(),
-                        self.positionExact(), pendingFresh, offset, fresh);
+                        self.positionExact(), pendingFresh, offset, fresh, target.halfWidth(), target.height());
             }
             java.util.concurrent.ConcurrentHashMap<Class<?>, java.util.concurrent.atomic.LongAdder[]> perf =
                     Perf.detail();

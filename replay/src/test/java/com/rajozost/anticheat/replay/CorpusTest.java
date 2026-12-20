@@ -41,6 +41,7 @@ import com.rajozost.anticheat.core.check.horsejump.HorseJumpChecks;
 import com.rajozost.anticheat.core.check.autorespawn.AutoRespawnChecks;
 import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
+import com.rajozost.anticheat.core.check.pingspoof.KnockbackOrderChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
 import com.rajozost.anticheat.core.check.interact.InteractChecks;
@@ -349,6 +350,7 @@ class CorpusTest {
         // Open air on a plain floor, as for NoSlow; FlyB needs the blocks under the feet, so it never judges here.
         FlyChecks fly = new FlyChecks(cfg, rate);
         PingSpoofChecks pingSpoof = new PingSpoofChecks(cfg, rate);
+        KnockbackOrderChecks knockbackOrder = new KnockbackOrderChecks(cfg, rate);
         BadPacketsChecks badPackets = new BadPacketsChecks(cfg, rate);
         HorseJumpChecks horseJump = new HorseJumpChecks(cfg, rate);
         AutoRespawnChecks autoRespawn = new AutoRespawnChecks(cfg, rate);
@@ -512,6 +514,7 @@ class CorpusTest {
             ctx.addTickListener(entityWalls);
             ctx.addTickListener(fly);
             ctx.addListeners(pingSpoof);
+            ctx.addListeners(knockbackOrder);
             ctx.addTransactionListener(badPackets);
             ctx.addTickListener(badPackets);
             ctx.addFlagListener(badPackets);
@@ -711,6 +714,10 @@ class CorpusTest {
                 summary.append(String.format(Locale.ROOT, " %s %d/%d (%d windows, largest gap %.1f ms)", t.id(),
                         pingSpoof.failures(t), pingSpoof.violations(t), pingSpoof.gapJudged(),
                         pingSpoof.gapJudged() == 0 ? 0.0D : pingSpoof.maxGapNanos() / 1e6));
+            } else if (KnockbackOrderChecks.judges(t)) {
+                summary.append(String.format(" %s %d/%d (%d knockbacks read, %d ahead of the answer)", t.id(),
+                        knockbackOrder.failures(), knockbackOrder.violations(), knockbackOrder.judged(),
+                        knockbackOrder.ahead()));
             } else if (PingSpoofChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d keep-alives)", t.id(), pingSpoof.failures(t),
                         pingSpoof.violations(t), pingSpoof.judged()));
@@ -848,6 +855,7 @@ class CorpusTest {
         assertEquals(0, pingSpoof.failures(CheckType.PINGSPOOF_B), "PingSpoofB failed a trace without ping spoof");
         assertEquals(0, pingSpoof.failures(CheckType.PINGSPOOF_E), "PingSpoofE failed a trace");
         assertEquals(0, pingSpoof.failures(CheckType.PINGSPOOF_F), "PingSpoofF failed a trace");
+        assertEquals(0, knockbackOrder.failures(), "PingSpoofH failed a trace");
         // Fastest transaction vs fastest keep-alive: at most 8.7 ms apart on every trace, cheats included.
         assertEquals(0, pingSpoof.failures(CheckType.PINGSPOOF_G), "PingSpoofG failed a trace");
         // No trace used FastPlace or Scaffold; FastPlaceB is exact (one pick per tick).
@@ -887,6 +895,8 @@ class CorpusTest {
         assertEquals(0, killAura.failures(CheckType.KILLAURA_M), "KillAuraM failed a trace");
         // No trace has a smoothed switch aura; legit switches (and every other) pass.
         assertEquals(0, killAura.failures(CheckType.KILLAURA_N), "KillAuraN failed a trace");
+        // No trace turns once per tick in fights (longest run on one frame between attacks 22; limit 300).
+        assertEquals(0, killAura.failures(CheckType.AIM_L), "AimL failed a trace");
         if (label.equals("legit")) {
             // Legit aim error spread over 20 hits is at least 1.45 degrees (limit 1.0).
             assertEquals(0, killAura.failures(CheckType.AIM_I), "AimI failed a legit trace");
@@ -1008,6 +1018,7 @@ class CorpusTest {
                         : InteractChecks.judges(t) ? interact.failures(t)
                         : FlyChecks.judgesStep(t) ? fly.stepFailures(t)
                         : FlyChecks.judges(t) ? fly.failures(t)
+                        : KnockbackOrderChecks.judges(t) ? knockbackOrder.failures()
                         : PingSpoofChecks.judges(t) ? pingSpoof.failures(t)
                         : LagScoreChecks.judges(t) ? lagScoreHolder[0].failures()
                         : BadPacketsChecks.judges(t) ? badPackets.failures(t)
@@ -1068,6 +1079,7 @@ class CorpusTest {
                         : InteractChecks.judges(t) ? interact.violations(t)
                         : FlyChecks.judgesStep(t) ? fly.stepViolations(t)
                         : FlyChecks.judges(t) ? fly.violations(t)
+                        : KnockbackOrderChecks.judges(t) ? knockbackOrder.violations()
                         : PingSpoofChecks.judges(t) ? pingSpoof.violations(t)
                         : LagScoreChecks.judges(t) ? lagScoreHolder[0].violations()
                         : BadPacketsChecks.judges(t) ? badPackets.violations(t)

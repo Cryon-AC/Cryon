@@ -6,7 +6,7 @@ its generator models, the setting that reaches it, and what catches the next ste
 to find a bypass, the red team finds it first and says how much advantage is left.
 
 ```
-./gradlew :replay:redTeam                                  # all 45 attacks, about 5 min
+./gradlew :replay:redTeam                                  # all 64 attacks, about 6 min
 ./gradlew :replay:redTeam -Dredteam.match='fakelag.*'      # some of them
 ./gradlew :replay:redTeam -Dredteam.update=true            # rewrite the baseline after an intended change
 ```
@@ -21,7 +21,9 @@ and appends the table to the job summary.
   smoothing, moved from the core tests to `testFixtures`), `MovementSimulation` (velocity). New knobs, all defaulting
   to the old behaviour (the simulator baseline is unchanged): `VanillaCombatSimulation.hitboxExpand` and
   `farHitChance`, `NetworkSimulation.clickSigma` and `holds()` (what a lag cheat actually held),
-  `KillAuraSimulation.Aura.SMOOTH` (`smoothMin`/`smoothMax`/`smoothNoiseDeg`/`smoothMouseCounts`), `NetworkSimulation.serverTickMs` / `serverStalls` / `serverCatchUp` (server lag), `MovementSimulation.velocityHorizontal`
+  `KillAuraSimulation.Aura.SMOOTH` (`smoothMin`/`smoothMax`/`smoothNoiseDeg`/`smoothMouseCounts`/`smoothFrames`), the clickers
+  `NetworkSimulation.Clicker.HUMANIZED`, `PLAYBACK` (recorded hand clicks, `HandClicks`), `BUTTERFLY`, `DRAG`, `BURST`
+  and `TICKS` (whole tick gaps, optional CPS limiter), `NetworkSimulation.serverTickMs` / `serverStalls` / `serverCatchUp` (server lag), `MovementSimulation.velocityHorizontal`
   / `velocityVertical`, and for the velocity duel (2026-12-20) `velocityChance` / `velocityGroundOnly` /
   `velocitySneakTap`, `kbHoldMs` / `kbHoldChance`, `jumpResetChance` / `jumpNoise`, `kbTimerSpeed` / `kbTimerTicks` /
   `kbTimerCatchUp`, `hitMin` / `hitRange` and `bracketKnockback` (a transaction right before and after each `S12`, as
@@ -49,28 +51,40 @@ and appends the table to the job summary.
 weaker) or a vanilla setting is flagged. A hole that shrinks passes and shows in the table. After a check change that
 moves a hole on purpose, rewrite it with `-Dredteam.update=true` and commit it with the change.
 
-## Hole map, 2026-12-19 (after FakeLagD and the simulator's Blink fix)
+## Hole map, 2026-12-20 (after FakeLagD, AimL, the AutoClicker red team and the Reach/Backtrack review)
 
 Ordered by how much is left. "Next step" is the smallest stronger setting the search saw caught.
 
 | Cheat | Max advantage without a flag | Setting | Next step caught by |
 |---|---|---|---|
-| Aim smoothing through whole mouse counts | **83 % of the angle per tick** | share 0.43-1.0 per tick, 1.7° noise | KillAuraI |
-| Blink that holds the keep-alive answers too (Slinky) | **449 ms** every 3.7 s | | BacktrackE |
+| Aim smoothing through whole mouse counts spread over every frame (AimAssist style, new 2026-12-20) | **any share (100 % of the angle per tick)** | share 0.64-1.0 per tick, 2.9° noise | - |
+| Blink that holds the keep-alive answers too (Slinky) | **456 ms** every 4.3 s (449 before 2026-12-20) | | BlinkD |
 | FakeLag (random holds, pause after hits), 80 ms line | **253 ms hold** (516 before FakeLagD) | hold 534-681 ms, recoil 485 ms, 1 % held | FakeLagD |
 | FakeLag, 20 ms line | **253 ms hold** (2 of 5 new seeds; 350 before FakeLagD) | hold 56-598 ms, recoil 314 ms, 2 % held | FakeLagD |
-| Blink that lets the keep-alive answers through (Vape) | **165 ms** every 2 s (461 before the simulator fix) | | BlinkB |
-| Autoclicker, log-normal ("Human") | **13.7 CPS** (4 of 5 new seeds; 15 before #333) | spread 2.3 CPS per combo, sigma 0.85 | AutoClickerH |
+| Blink that lets the keep-alive answers through (Vape) | **171 ms** every 2 s (165 before 2026-12-20, 461 before the simulator fix) | | BlinkB |
+| Autoclicker in combos (on 2-10 s, off 0.5-6 s) | **16.0 CPS** (2 of 5 new seeds; 17.4 before 2026-12-20) | 62.5 ms ± 12 %, on 2.1 s, off 6 s | AutoClickerB |
+| Autoclicker drawing whole tick gaps like a hand (in the client) | **15.6 CPS** | 6 % double, 12 % 2-tick, 7 % 3+ | AutoClickerA |
+| Same, CPS limiter under AutoClickerA, longer tail | **15.5 CPS** (1 of 5 new seeds) | 49 % double, 17 % 2-tick, 17 % 3+ | AutoClickerH |
+| Autoclicker, humanized (log-normal, drift, hesitations, I's runs broken) | **15.2 CPS** (3 of 5 new seeds) | sigma 0.48, 9 % hesitations | AutoClickerA |
+| Autoclicker, log-normal ("Human") | **14.4 CPS** (4 of 5 new seeds; 13.7 before 2026-12-20, 15 before #333) | spread 1.5 CPS per combo, sigma 0.88 | AutoClickerA, AutoClickerH |
+| Butterfly emulation (two-finger pairs) | **13.9 CPS** | second press 16 ms after the first, sigma 0.4 | AutoClickerH |
+| Drag-click emulation | **12.6 CPS** over the fight | drags of 0.23 s at 56 CPS, 0.8 s apart | AutoClickerA |
+| Recorded hand clicks (delta002) played faster | **12.5 CPS** (x1.17; 3 of 5 new seeds) | | AutoClickerH |
 | Autoclicker, fixed delay | **12.3 CPS** | 81 ms ± 10.8 ms | AutoClickerE |
-| Autoclicker, uniform delay | **12.2 CPS** | 64-100 ms | AutoClickerH |
-| PingSpoof (keep-alives + transactions) | **60 ms** | | AutoClickerH |
+| Autoclicker, uniform delay | **7.2 CPS** (12.2 before 2026-12-20) | 63-213 ms | AutoClickerH |
 | Smart Backtrack, 80 ms line | **51 ms** per hit | hold 39-63 ms, every hit | BacktrackA |
 | Selective Backtrack (target's moves away), 20/80 ms | **48 ms** | | HitboxB |
 | TickBase Past | **1 tick (50 ms)** | | TickBaseB |
 | PingSpoof PingOnly (keep-alives) | **44 ms** | | PingSpoofA |
-| PingSpoof, transactions only | **36 ms** | | PingSpoofG |
 | Smart Backtrack, 20 ms line | **31 ms** per hit | | BacktrackA |
 | Backtrack (all incoming held in fights), 80 ms / 20 ms | **28 ms / 8 ms** | | BacktrackA / BacktrackG |
+| Backtrack, fighting the whole session (no calm second), 100 / 80 / 20 ms | **485 / 302 / 294 ms** (≥ 500 at 80-100 ms before 2026-12-20) | | BacktrackE |
+| Backtrack on a mob (zombie), fighting the whole session, 80 / 20 ms | **302 / 294 ms** (≥ 500 before 2026-12-20) | | BacktrackE |
+| Backtrack with filler attacks on a never-spawned id, 80 / 20 ms | **60 / 8 ms** (294 at 80 ms before 2026-12-20) | | BacktrackD / BacktrackG |
+| Backtrack, 100 ms line | **60 ms** | | BacktrackD |
+| Ack-only hold (answers held, view fresh), reach where a lagging client would still hit, 40 ms | **0.69 blocks** on the longest hit (9 % of hits over 3.0, hold 173 ms) | reach 3.96 | BacktrackE |
+| Spawn answer held, reach meanwhile, 40 ms | **closed** (0.019 caught; unjudged before 2026-12-20) | | HitboxB |
+| Teleport answer (`C06`) held, reach meanwhile, 40 ms | **closed** (0.051 caught; unjudged before 2026-12-20) | | BacktrackE, HitboxB, ReachA |
 | Reach, 150 ms line | 0.006 blocks (2-5 of 5 new seeds) | reach 3.006 | HitboxB |
 | Timer, constant | 0.08 % | speed 1.001 | TimerA |
 | Velocity (horizontal, vertical or both) | 0.4 % knockback removed | | VelocityA/B/F |
@@ -79,10 +93,13 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Knockback Delay, rare long holds | **7.7 ms** per knockback (1 s on 0.8 % of them; 39 ms, 1 s on 4 %, before KnockbackDelayC) | holdMs 1000, chance 0.008 | KnockbackDelayC |
 | Velocity on part of the hits (Chance), only on the ground, behind a sneak tap in the knockback tick | **closed** (0.4-0.8 % caught) | | PredictionA, VelocityB/D |
 | Aim smoothing with a "GCD fix" | **closed** (share 0.023 caught) | | AimK |
+| Aim smoothing through whole mouse counts, once per tick | **closed** (share 0.031 caught; 83 % passed before AimL) | | AimD, AimL |
 | TickBase Future | **closed** (1 tick caught) | | TimerA |
 | Reach and Hitbox, 40 ms line | **closed** (3.006 / +0.005 caught) | | HitboxB, HitboxC |
 | Misplace (target shown closer), with or without block-hits, 40/150 ms | **closed** (0.005 caught) | | MisplaceB, HitboxC; MisplaceA with block-hits |
 | Timer Pulse | **closed** (any pulse caught) | | TimerA, TimerB |
+| PingSpoof (keep-alives + transactions) | **closed** (4 ms caught; 94 ms before PingSpoofH, 2026-12-20) | | PingSpoofH |
+| PingSpoof, transactions only | **closed** (4 ms caught; 36 ms before PingSpoofH) | | PingSpoofH |
 | Phase after a stop against a wall (first position after the left-out ones) | **0.66 blocks** (≥ 1.5 before 2026-12-20; caught on 5 new seeds) | burst 0.656 | PredictionA |
 | Speed with every other position left out | **2.1 %** | speed 1.021 | VelocityB, VelocityF |
 | Sneaking at full speed (sneak reported 70 % of the time) | **closed** | | PredictionA |
@@ -97,12 +114,17 @@ What it means:
   any rate: VelocityI catches it from 20 % reset knockbacks. Knockback Delay that holds a second on a few knockbacks
   passed A/B (3 of 10): KnockbackDelayC catches it down to about 1 knockback in 100. What is left is a timer that
   slows 5 ticks after the hit (93 ms), inside TimerA's balance.
-- **Aim smoothing through mouse counts is the biggest hole.** An aura that turns a drawn share of the angle per tick
-  and sends it as whole mouse counts through `setAngles` (what the hand does) passes every Aim check; only a
-  near-instant lock (share 0.83+) raises KillAuraI. The same aura with the usual "GCD fix" (`d - d % gcd`) is caught
-  at once by AimK. Next: a check on the *distribution* of turn shares near a target (a hand's share depends on the
-  angle left and the reaction time; a drawn share does not), and the KillAura simulation's hand made human enough
-  that the floor can go.
+- **Aim smoothing through mouse counts** was the biggest hole until AimL (2026-12-20): an aura that turns a drawn
+  share of the angle per tick and sends it as whole mouse counts through `setAngles` once per tick passed every Aim
+  check up to a share of 0.83. It lands on the float one frame of its counts makes on every turn, where a mouse above
+  20 FPS lands an ulp or more off it on most turns; AimD and AimL now catch it from a share of 0.031 (AimL confirms
+  shares of 0.2-0.83 within 40-80 s of a run; since its review margin of 300 turns between attacks it no longer fires
+  at the floor itself), like AimK catches the same aura with a "GCD fix". The red team now also tries the assist that spreads the same counts evenly over the
+  frames of the tick (`aim-smoothing-frames`, what Vape AimAssist does): bit-exact vanilla, and in this simulation
+  nothing catches it at any share. Its target stands still (AimJ needs a target that moves) and a run lasts 2 minutes
+  (AimF judges after 150 slow approaches, 3-5 minutes of fighting), so the checks that judge such an assist on real
+  traces (AimF, AimI, AimJ, KillAuraI) have nothing to work with here. Next: a moving target and longer runs in
+  `KillAuraSimulation`, and the hand made human enough that the floor can go.
 - **FakeLag** that flushes on the player's hit is FakeLagD's (2026-12-19, any floor): the burst after the stall has
   its only attack in its last tick far more often than the player's clicking explains. What passes holds only 1-2 %
   of the time, so a 2-minute session has too few stalls to count: the same settings are caught in 10 of 10 runs
@@ -112,10 +134,27 @@ What it means:
   them too (`blink-slinky`) passes under BlinkD's 500 ms spaced minimum: at that length a full-burst stall is one
   retransmission timeout plus the floor (legit up to 345 ms on normal servers, 517-607 ms on a small test server).
   Caught when it repeats its length (BlinkD) or is released by the hit (FakeLagD).
-- **Clickers**: anything that draws its delays at random passes below about 15 CPS (log-normal) or 12 CPS
-  (fixed/uniform). As `SIMULATOR.md` says, telling a random clicker from a hand needs per-player statistics.
-- **PingSpoof** under 60 ms, **Backtrack** at 8-51 ms: about one tick of advantage.
-- **Reach, Hitbox, Misplace, Timer, Timer Pulse, TickBase Future, Velocity, GCD-fixed aim** are closed to rounding.
+- **Clickers** (2026-12-20, `docs/checks/autoclicker.md` "Red team"): eight clickers built to look human. The best
+  (in-client tick draws, humanized delays, combos) pass at 15-16 CPS; AutoClickerA under adaptive strictness, B and H
+  stop the next step. G and H no longer start over after 3 s without clicks, which closed the combo clicker at 17.4
+  and bounded clickers above 7 CPS; E still does (one legit trace of unknown clicking). At tick resolution a program
+  that draws a hand's gaps is a hand: as `SIMULATOR.md` says, going further needs per-player statistics and hand
+  references at 15-20 CPS.
+- **PingSpoof** (2026-12-20): the 94 ms hole (the 60 ms before it was AutoClickerH on the simulator's hand clicks,
+  not a PingSpoof check) is closed by PingSpoofH: a tick that moved by a knockback before the answer to the
+  transaction written ahead of the `S12` (`docs/checks/pingspoof.md`). The attacks now move by their knockback
+  (`knockbackMoves`). Holding only keep-alives passes at 44 ms (PingSpoofA at 48); it does not move the transaction
+  floor the hit validation and the lag checks use. **Backtrack** at 8-51 ms: about one tick of advantage.
+- **Reach/Backtrack review (2026-12-20).** A client that fights without a calm second keeps its calm jitter unknown,
+  so BacktrackE allows its benefit-of-the-doubt window (200 ms, on a floor over 80 ms growing 8.5 ms per ms up to
+  1 s) plus the 100 ms interpolation path: 294-302 ms, 485 ms at 100 ms. Held without a break it becomes the floor
+  after 30 s (ping, not Backtrack). The ack-only hold (Design 1: answers held, everything else fresh) is ping spoofing
+  as far as the transactions can tell: the server must allow the reach a client that late would have. What limits it
+  is the window (0.70 is caught by BacktrackE), PingSpoofC/D (kernel round trip, platform only: not in the simulator)
+  and PingSpoofG. Holding the answer to a spawn or a teleport no longer hides hits: they are `HELD` and judged on the
+  fresh view.
+- **Reach, Hitbox, Misplace, Timer, Timer Pulse, TickBase Future, Velocity, GCD-fixed aim, once-per-tick aim in
+  mouse counts** are closed to rounding.
 - **Movement** (2026-12-20): the movement attacks run PredictionA too (`Attack.prediction`). A Phase through the first
   position after a stop against a wall passed at any length on main (a non-strict tick a block clipped was not
   judged); now the ground ceiling catches anything that goes through a whole block.

@@ -90,7 +90,8 @@ public final class PlayerContext implements ConnectionEvents {
     public static long freshToleranceNanos = 30_000_000L;
     /**
      * Most a player's own calm jitter ({@link CalmJitter}) may widen the fresh view's cutoff beyond the floor, so a
-     * client that holds packets while calm cannot open the window further.
+     * client that holds packets while calm cannot open the window further. Also the most a slow line's window grows
+     * while its calm jitter is unknown ({@link #highFloorUnknownWindowPerFloor}).
      */
     public static long maxCalmAllowanceNanos = 1_000_000_000L;
     /**
@@ -101,11 +102,20 @@ public final class PlayerContext implements ConnectionEvents {
     public static long unknownWindowNanos = 200_000_000L;
     /**
      * A floor above this is a slow line (or Clumsy), where holds grow with the round trip (TCP resends a lost segment
-     * after a round trip plus its variance). Its fresh view needs the player's own calm jitter (no benefit of the doubt
-     * while it is unknown) and a window of at least {@link #highFloorWindowPerFloor} times the floor. Until 2026-12-06
-     * BacktrackE did not judge such lines at all.
+     * after a round trip plus its variance). Its window is at least {@link #highFloorWindowPerFloor} times the floor,
+     * and while its calm jitter is unknown it grows from {@link #unknownWindowNanos} with the floor
+     * ({@link #highFloorUnknownWindowPerFloor}). Until 2026-12-06 BacktrackE did not judge such lines at all, until
+     * 2026-12-20 not before their calm jitter was known.
      */
     public static final long highFloorNanos = 80_000_000L;
+    /**
+     * A slow line's window while its calm jitter is unknown: {@link #unknownWindowNanos} plus this per unit of floor
+     * above {@link #highFloorNanos}, at most {@link #maxCalmAllowanceNanos}. Continuous at 80 ms, so a constant delay
+     * just over it gains nothing (review 2026-12-20: there was no fresh view at all, every hold of a client fighting
+     * from the start on a floor over 80 ms passed). Legit Clumsy lag 75 with 3 % drop (floor 163 ms) holds up to 871 ms
+     * in its first fights (window 905 ms); twice the floor refused 19 of its hits, five times one.
+     */
+    public static double highFloorUnknownWindowPerFloor = 8.5D;
     /**
      * Least window on a slow line, per unit of floor. Smallest that keeps every legit trace: 0.25 refuses one hit of
      * delta002 on Clumsy lag 75 (floor 160 ms, calm jitter 48 ms, held 98 ms).
@@ -1824,5 +1834,10 @@ public final class PlayerContext implements ConnectionEvents {
     /** Teleports sent but not yet answered by the client. */
     public int pendingTeleports() {
         return teleports.pending();
+    }
+
+    /** The own transaction written before the oldest teleport the client has not answered (-1: none). */
+    long oldestTeleportSeq() {
+        return teleports.oldestSeq();
     }
 }

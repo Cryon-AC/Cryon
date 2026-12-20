@@ -62,6 +62,29 @@ public final class VanillaCombatSimulation {
         public double hitboxExpand = 0.0;
         /** Reach cheat: chance that a hit farther than 3.0 is taken (drawn only below 1, so 1 keeps the draws). */
         public double farHitChance = 1.0;
+        /**
+         * Ack-only hold: from client tick {@link #ackHoldFromTick} on, every transaction answer is written this long
+         * after the client handled it. The client still handles (and shows) everything on time, so the server thinks
+         * it shows the target where it was this long ago.
+         */
+        public long ackHoldMs;
+        public long ackHoldFromTick = 600;
+        /**
+         * With a hold: a hit farther than 3.0 is only taken when the same ray also enters, within 3.0, the box this
+         * client showed {@link #ackHoldMs} earlier (where the server thinks it is shown), as a cheat that knows its
+         * own hold aims its reach.
+         */
+        public boolean smartReach;
+        /** Every this many server ticks the target is destroyed and spawned again where it is (respawn); 0: never. */
+        public int respawnEveryTicks;
+        /** Every this many server ticks the server teleports the attacker to where it stands (S08); 0: never. */
+        public int teleportEveryTicks;
+        /**
+         * After handling a respawn or a teleport, the client withholds every transaction answer (and the teleport's
+         * {@code C06}) this long and takes hits within {@link #holdReach} meanwhile.
+         */
+        public long eventHoldMs;
+        public double holdReach = 3.0;
     }
 
     /** One attack the simulated client made, with the distance its own mouse-over measured. */
@@ -135,33 +158,90 @@ public final class VanillaCombatSimulation {
         return attacks;
     }
 
+    private static final int SELF_ID = 1;
+    // Answers the client withholds, in order: release time, and the answer.
+    private final ArrayDeque<long[]> heldTimes = new ArrayDeque<>();
+    private final ArrayDeque<WireEvent> heldAnswers = new ArrayDeque<>();
+    private long heldLast;
+    /** The client withholds answers until this time (eventHoldMs after a respawn or teleport). */
+    private long eventHoldUntil = -1;
+    // smartReach: the view of a client that handles every target update ackHoldMs later (the server's model).
+    private final ArrayDeque<double[]> lagUpdates = new ArrayDeque<>();
+    private double lagX, lagY, lagZ, lagTx, lagTy, lagTz;
+    private int lagInc;
+    private boolean lagSpawned;
+
+    /** smartReach: the client handled a target update {x, y, z, teleport-or-spawn (1) or move (0)} now. */
+    private void lagUpdate(double x, double y, double z, boolean jump) {
+        if (cfg.smartReach) {
+            lagUpdates.addLast(new double[]{currentFrameTime + cfg.ackHoldMs * 1_000_000L, x, y, z, jump ? 1 : 0});
+        }
+    }
+
+    private void lagApply(long frameTime) {
+        while (!lagUpdates.isEmpty() && lagUpdates.peekFirst()[0] <= frameTime) {
+            double[] u = lagUpdates.pollFirst();
+            if (u[4] == 1 && !lagSpawned) {
+                lagX = lagTx = u[1];
+                lagY = lagTy = u[2];
+                lagZ = lagTz = u[3];
+                lagInc = 0;
+                lagSpawned = true;
+            } else {
+                lagTx = u[1];
+                lagTy = u[2];
+                lagTz = u[3];
+                lagInc = 3;
+            }
+        }
+    }
+
+    /** The client writes an answer now, or later while it withholds them (in order). */
+    private void answer(WireEvent e) {
+        long release = currentFrameTime;
+        if (cfg.ackHoldMs > 0 && clientTick >= cfg.ackHoldFromTick) {
+            release += cfg.ackHoldMs * 1_000_000L;
+        }
+        if (currentFrameTime < eventHoldUntil) {
+            release = Math.max(release, eventHoldUntil);
+        }
+        release = Math.max(release, heldLast);
+        if (release <= currentFrameTime && heldAnswers.isEmpty()) {
+            toServerAt(currentFrameTime, e);
+            return;
+        }
+        heldLast = release;
+        heldTimes.addLast(new long[]{release});
+        heldAnswers.addLast(e);
+    }
+
+    private void releaseAnswers(long frameTime) {
+        while (!heldTimes.isEmpty() && heldTimes.peekFirst()[0] <= frameTime) {
+            heldTimes.pollFirst();
+            toServerAt(frameTime, heldAnswers.pollFirst());
+        }
+    }
+
+    private boolean eventHolding() {
+        return currentFrameTime < eventHoldUntil;
+    }
+
+    private void startEventHold() {
+        if (cfg.eventHoldMs > 0) {
+            eventHoldUntil = currentFrameTime + cfg.eventHoldMs * 1_000_000L;
+        }
+    }
+
     /** Runs the simulation and replays the server-side wire log into {@code sink}. */
     public void run(ConnectionEvents sink) {
         long serverTime = 0;
         long clientTime = 1_000_000L + (long) (random.nextDouble() * TICK); // client tick phase offset
         long nextClientTick = clientTime;
 
-        // Spawn the target.
-        sentFx = floor32(targetX);
-        sentFy = floor32(targetY);
-        sentFz = floor32(targetZ);
-        final int sx = sentFx, sy = sentFy, sz = sentFz;
-        toClient(serverTime, (s, n) -> {
-            if (cfg.mobType >= 0) {
-                s.serverSpawnMob(n, TARGET_ID, cfg.mobType, sx, sy, sz);
-            } else {
-                s.serverSpawnPlayer(n, TARGET_ID, sx, sy, sz);
-            }
-        }, () -> {
-            eServerX = sx;
-            eServerY = sy;
-            eServerZ = sz;
-            eX = eTx = sx / 32.0;
-            eY = eTy = sy / 32.0;
-            eZ = eTz = sz / 32.0;
-            eInc = 0;
-            eSpawned = true;
-        });
+        if (cfg.teleportEveryTicks > 0) {
+            wire.add(new Timed(serverTime, order++, (s, n) -> s.serverJoinGame(n, SELF_ID)));
+        }
+        spawnTarget(serverTime, false);
 
         short txId = 0;
         int serverTick = 0;
@@ -181,6 +261,8 @@ public final class VanillaCombatSimulation {
                     toClientTimes.pollFirst();
                     toClientActions.pollFirst().run();
                 }
+                releaseAnswers(frameTime);
+                lagApply(frameTime);
                 // Mouse movement during the frame changes live yaw/pitch.
                 aim();
                 while (nextClientTick <= frameTime) {
@@ -196,12 +278,68 @@ public final class VanillaCombatSimulation {
         }
     }
 
+    /** Spawns the target where the server has it (again after a destroy: a respawn). */
+    private void spawnTarget(long now, boolean respawn) {
+        sentFx = floor32(targetX);
+        sentFy = floor32(targetY);
+        sentFz = floor32(targetZ);
+        final int sx = sentFx, sy = sentFy, sz = sentFz;
+        if (respawn) {
+            toClient(now, (s, n) -> s.serverDestroyEntities(n, new int[]{TARGET_ID}), () -> eSpawned = false);
+        }
+        toClient(now, (s, n) -> {
+            if (cfg.mobType >= 0) {
+                s.serverSpawnMob(n, TARGET_ID, cfg.mobType, sx, sy, sz);
+            } else {
+                s.serverSpawnPlayer(n, TARGET_ID, sx, sy, sz);
+            }
+        }, () -> {
+            eServerX = sx;
+            eServerY = sy;
+            eServerZ = sz;
+            eX = eTx = sx / 32.0;
+            eY = eTy = sy / 32.0;
+            eZ = eTz = sz / 32.0;
+            eInc = 0;
+            eSpawned = true;
+            lagUpdate(eX, eY, eZ, true);
+            if (respawn) {
+                startEventHold();
+            }
+        });
+    }
+
+    /** S08 to the attacker at where the server has it (its last sent position): a pearl or a setback. */
+    private void teleportAttacker(long now) {
+        if (Double.isNaN(lastSentX)) {
+            return;
+        }
+        final double x = lastSentX, y = lastSentY, z = lastSentZ;
+        toClient(now, (s, n) -> s.serverPlayerPosLook(n, x, y, z, 0F, 0F, 0), () -> {
+            // NetHandlerPlayClient.handlePlayerPosLook: position and rotation set, C06 answered at once (onGround false).
+            cPosX = x;
+            cPosY = y;
+            cPosZ = z;
+            cYaw = 0F;
+            cPitch = 0F;
+            headYaw = 0F;
+            lastSentX = x;
+            lastSentY = y;
+            lastSentZ = z;
+            lastSentYaw = 0F;
+            lastSentPitch = 0F;
+            positionTicks = 0;
+            startEventHold();
+            answer((s, n) -> s.clientFlying(n, true, x, y, z, true, 0F, 0F, false));
+        });
+    }
+
     private short nextTxId = -1;
 
     private void sendTransaction(long now) {
         final short id = nextTxId;
         nextTxId = nextTxId == Short.MIN_VALUE ? -1 : (short) (nextTxId - 1);
-        toClient(now, (s, n) -> s.serverTransaction(n, 0, id, false), () -> toServerAt(currentFrameTime,
+        toClient(now, (s, n) -> s.serverTransaction(n, 0, id, false), () -> answer(
                 (s, n) -> s.clientTransaction(n, 0, id, true)));
     }
 
@@ -209,6 +347,15 @@ public final class VanillaCombatSimulation {
         // Own transaction at tick start; another right after this tick's entity updates if there were any
         // (the platform adapter sends one after each outbound burst of entity packets).
         sendTransaction(now);
+        if (cfg.teleportEveryTicks > 0 && tick > 0 && tick % cfg.teleportEveryTicks == 0) {
+            teleportAttacker(now);
+        }
+        if (cfg.respawnEveryTicks > 0 && tick > 0 && tick % cfg.respawnEveryTicks == 0) {
+            spawnTarget(now, true);
+            if (cfg.postTransaction) {
+                sendTransaction(now);
+            }
+        }
 
         // Move the target.
         if (tick % 40 == 0) {
@@ -243,6 +390,7 @@ public final class VanillaCombatSimulation {
                         eTz = tz;
                     }
                     eInc = 3;
+                    lagUpdate(eTx, eTy, eTz, false);
                 });
             } else {
                 toClient(now, (s, n) -> s.serverEntityRelativeMove(n, TARGET_ID, ddx, ddy, ddz, true), () -> {
@@ -253,6 +401,7 @@ public final class VanillaCombatSimulation {
                     eTy = eServerY / 32.0;
                     eTz = eServerZ / 32.0;
                     eInc = 3;
+                    lagUpdate(eTx, eTy, eTz, false);
                 });
             }
             sentFx = fx;
@@ -327,7 +476,19 @@ public final class VanillaCombatSimulation {
                     : new Aabb().setPlayer(sX, eY, sZ)).expand(Aabb.COLLISION_BORDER + cfg.hitboxExpand);
             double d = Intersections.rayEntryDistance(ex, ey, ez, look.x, look.y, look.z, box);
             boolean far = d > 3.0 && d <= cfg.reach && cfg.farHitChance < 1.0;
-            if (d <= cfg.reach && d >= cfg.minHitDistance && random.nextDouble() < cfg.clickChance
+            double reach = eventHolding() ? Math.max(cfg.reach, cfg.holdReach) : cfg.reach;
+            boolean allowed = true;
+            if (cfg.smartReach && !(cfg.ackHoldMs > 0 && clientTick >= cfg.ackHoldFromTick)) {
+                reach = Math.min(reach, 3.0);
+            } else if (cfg.smartReach) {
+                // Only hits the server's model allows: the target as a client that handled every update a hold later
+                // shows it (lagX..., interpolated like the real view).
+                Aabb old = new Aabb().setPlayer(lagX, lagY, lagZ).expand(Aabb.COLLISION_BORDER);
+                allowed = lagSpawned
+                        && Intersections.rayEntryDistance(ex, ey, ez, look.x, look.y, look.z, old) <= 3.0
+                        && Intersections.pointDistance(ex, ey, ez, old) <= 3.0;
+            }
+            if (d <= reach && allowed && d >= cfg.minHitDistance && random.nextDouble() < cfg.clickChance
                     && (!far || random.nextDouble() < cfg.farHitChance)) {
                 attacks.add(new TrueAttack(clientTick, d));
                 toServerAt(frameTime, (s, n) -> s.clientSwing(n));
@@ -343,6 +504,12 @@ public final class VanillaCombatSimulation {
                 toServerAt(frameTime, (s, n) -> s.clientInteractEntity(n, TARGET_ID, true, hx, hy, hz));
                 toServerAt(frameTime, (s, n) -> s.clientInteractEntity(n, TARGET_ID, false, 0F, 0F, 0F));
             }
+        }
+        if (lagInc > 0) {
+            lagX += (lagTx - lagX) / lagInc;
+            lagY += (lagTy - lagY) / lagInc;
+            lagZ += (lagTz - lagZ) / lagInc;
+            lagInc--;
         }
         // Entity update: other player interpolation.
         if (eInc > 0) {

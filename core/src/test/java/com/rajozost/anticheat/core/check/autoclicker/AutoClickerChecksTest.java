@@ -349,6 +349,42 @@ class AutoClickerChecksTest {
     }
 
     @Test
+    void boundedClickerInShortCombosIsJudgedAcrossPauses() {
+        // Red team "clicker-burst": uniform 60-150 ms in combos of 40 clicks with 4 s breaks. No combo fills a block
+        // of 50; before 2026-12-20 every 3 s pause started H over, so it was never judged.
+        Random r = new Random(51);
+        for (int combo = 0; combo < 12; combo++) {
+            randomDelayClicker(r, 60, 150, 40);
+            click(new int[]{0}, 80);
+        }
+        assertTrue(checks.maxBoundRun() >= 3, "run " + checks.maxBoundRun());
+        assertTrue(checks.violations(CheckType.AUTOCLICKER_H) > 0);
+    }
+
+    @Test
+    void fixedDelayInShortCombosFailsGAcrossPauses() {
+        // 100 ms with 10 ms of jitter in combos of 50 clicks with 4 s breaks: G's window and run outlast the breaks.
+        Random r = new Random(52);
+        for (int combo = 0; combo < 8; combo++) {
+            randomDelayClicker(r, 90, 110, 50);
+            click(new int[]{0}, 80);
+        }
+        assertTrue(checks.violations(CheckType.AUTOCLICKER_G) > 0, "run " + checks.maxSteadyRun());
+    }
+
+    @Test
+    void tightClickerInShortCombosStillStartsEOverAfterAPause() {
+        // E's run stays a run of continuous clicking: combos of 130 tight intervals with 4 s breaks never reach 5
+        // tight judgements in a row (one legit trace of unknown clicking has 5 across a pause).
+        Random r = new Random(53);
+        for (int combo = 0; combo < 6; combo++) {
+            randomDelayClicker(r, 65, 80, 130);
+            click(new int[]{0}, 80);
+        }
+        assertEquals(0, checks.failures(CheckType.AUTOCLICKER_E));
+    }
+
+    @Test
     void longPauseStillClearsTheWindows() {
         click(new int[]{1}, 60);
         click(new int[]{0}, AutoClickerChecks.SERIES_EXPIRY_TICKS);
@@ -505,6 +541,52 @@ class AutoClickerChecksTest {
         randomDelayClicker(new Random(21), 60, 150, 600);
         assertTrue(checks.boundPaused() > 0);
         assertEquals(0, checks.failures(CheckType.AUTOCLICKER_H));
+    }
+
+    @Test
+    void handHesitationsAreNotBounds() {
+        // A hand at ~7 clicks/s whose slow gaps thin out (100 ms plus an exponential 40 ms): each block's longest gap
+        // (5-9 ticks) is a hesitation reached once or twice, and the same pair of extremes three blocks in a row
+        // is chance. With the gap reached fewer than 3 times the block is not judged.
+        Random r = new Random(54);
+        double t = 0;
+        int lastTick = 0;
+        for (int k = 0; k < 6_000; k++) {
+            t += 100 - 40 * Math.log(1 - r.nextDouble());
+            int tick = (int) (t / 50.0D);
+            click(new int[]{0}, tick - lastTick);
+            ctx.clientSwing(nanos);
+            lastTick = tick;
+        }
+        tick();
+        assertEquals(0, checks.failures(CheckType.AUTOCLICKER_H), "run " + checks.maxBoundRun());
+    }
+
+    @Test
+    void slowBoundedClickerReachesItsLongBoundOften() {
+        // Uniform 100-300 ms: the 6-tick bound is reached several times in every block, so it stays judged.
+        randomDelayClicker(new Random(55), 100, 300, 600);
+        assertTrue(checks.violations(CheckType.AUTOCLICKER_H) > 0, "run " + checks.maxBoundRun());
+    }
+
+    @Test
+    void clicksAfterHittingGrassAreJudged() {
+        // A dig START on tall grass (hardness 0) breaks it at once and sends no ABORT. Before 2026-12-20 it counted
+        // as a running dig, every later swing was a dig swing, and AutoClicker saw no clicks for the rest of the
+        // session (DigClickTest covers the dig state itself).
+        ctx.clientSwing(nanos);
+        ctx.clientDigging(nanos, com.rajozost.anticheat.core.ConnectionEvents.DIG_START);
+        ctx.digTarget(nanos, 1, 63, 1, 31, 0, 0);
+        tick();
+        click(new int[]{0}, 10);
+        long before = checks.clicks();
+        // A clicker held for a moment twice (AutoClickerI) and a click in every tick for 400 ticks (AutoClickerD).
+        click(new int[]{1}, 12);
+        click(new int[]{0}, 20);
+        click(new int[]{1}, 400);
+        assertEquals(412, checks.clicks() - before);
+        assertTrue(checks.violations(CheckType.AUTOCLICKER_I) > 0);
+        assertTrue(checks.violations(CheckType.AUTOCLICKER_D) > 0);
     }
 
     @Test

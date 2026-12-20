@@ -181,6 +181,35 @@ class TrackedPlayerTest {
         }
     }
 
+    /**
+     * Review 2026-12-20: a held downlink with many queued moves used to return -1 (view too large, not judged). Now
+     * every budget gives a view within it that still covers the whole path from the branches to the last target.
+     */
+    @Test
+    void freshViewFitsAnyBudgetAndStillCoversThePath() {
+        for (int max : new int[] {64, 24, 12, 4, 1}) {
+            TrackedPlayer p = new TrackedPlayer(1, 0, 0, 0, 0);
+            p.onRelativeMove(32, 0, 0, 1);
+            p.tick(1);
+            for (int i = 0; i < 30; i++) {
+                p.onRelativeMove(16, 0, 0, 2 + i);
+            }
+            double[] out = new double[4 * max];
+            int n = p.freshView(40, 2, true, out, 0, max);
+            assertTrue(n > 0 && n <= max, "max " + max + " n " + n);
+            for (double x = 0.0D; x <= 16.0D; x += 0.05D) {
+                boolean covered = false;
+                for (int i = 0; i < n && !covered; i++) {
+                    double dx = out[4 * i] - x;
+                    double dy = out[4 * i + 1];
+                    double dz = out[4 * i + 2];
+                    covered = Math.sqrt(dx * dx + dy * dy + dz * dz) <= out[4 * i + 3] + 1e-9D;
+                }
+                assertTrue(covered, "max " + max + " x " + x);
+            }
+        }
+    }
+
     @Test
     void coarseTrackingCoversEveryExactCandidateAndBecomesExactNear() {
         TrackedPlayer exact = new TrackedPlayer(1, 0, 0, 0, 0);

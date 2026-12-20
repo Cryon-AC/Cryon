@@ -54,7 +54,7 @@ public final class HitValidator implements AttackListener {
         java.util.Arrays.fill(serials, -1L);
     }
 
-    /** Hits on mobs are validated like hits on players (Reach/Hitbox rules; BacktrackE has no view of mobs). */
+    /** Hits on mobs are validated like hits on players (Reach/Hitbox rules, and BacktrackE since 2026-12-20). */
     @Override
     public boolean acceptsMobs() {
         return true;
@@ -93,6 +93,10 @@ public final class HitValidator implements AttackListener {
         if (a.answersStalled && cfg.get(CheckType.BACKTRACK_E).enabled
                 && (a.status != AttackResult.Status.OK || a.spectatorPossible || backtrackExcess(a) != backtrackExcess(a))) {
             return STALLED;
+        }
+        if (a.status == AttackResult.Status.HELD && !a.spectatorPossible) {
+            // Acknowledgements held back beyond the window: judged on the fresh view only (BacktrackE).
+            return fails(cfg, CheckType.BACKTRACK_E, backtrackExcess(a)) ? BACKTRACK : ALLOW;
         }
         if (a.status != AttackResult.Status.OK || a.spectatorPossible) {
             return ALLOW;

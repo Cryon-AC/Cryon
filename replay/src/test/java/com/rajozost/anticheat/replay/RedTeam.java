@@ -149,12 +149,18 @@ final class RedTeam {
             measured++;
         }
 
+        /** Reach measured instead of a hold: {max, mean of the hits over 3.0, share of the hits over 3.0}. */
+        boolean reach;
         String effectUnit;
 
-        /** What the cheat actually held, for the hole map. */
+        /** What the cheat actually held (or reached), for the hole map. */
         String effect() {
             if (Double.isNaN(holdMaxMs)) {
                 return "-";
+            }
+            if (reach) {
+                return String.format(Locale.ROOT, "længste slag %.3f over 3,0, snit %.3f, %.0f %% af slagene over 3,0",
+                        holdMaxMs, holdMeanMs, heldShare * 100.0D);
             }
             if (effectUnit != null) {
                 return String.format(Locale.ROOT, "laveste %.0f %s, snit %.0f %s", holdReachedMs, effectUnit,
@@ -436,6 +442,7 @@ final class RedTeam {
         evaluations++;
         Eval e = new Eval(x.clone(), a.advantage.applyAsDouble(x));
         e.effectUnit = a.effectUnit;
+        e.reach = a.unit.startsWith("blokke");
         TreeMap<String, Integer> floor = a.floor ? (seeds == a.seeds ? floorSearch : floorConfirm) : null;
         if (a.floor) {
             all = true;
@@ -558,6 +565,13 @@ final class RedTeam {
     static final String[] VELOCITY_DELAY_SCOPE = {"Prediction", "Velocity", "Timer", "GroundSpoof", "KnockbackDelay"};
     static final String[] AIM_SCOPE = {"Aim", "KillAura", "Reach", "Hitbox", "Misplace"};
 
+    /**
+     * {@link SimScenarios#NETWORK_SCOPE} without the clickers: the simulator's chance clicker is no hand, and over a fight
+     * without pauses AutoClickerH raises its vanilla setting too.
+     */
+    static final String[] LAG_SCOPE = java.util.Arrays.stream(SimScenarios.NETWORK_SCOPE)
+            .filter(f -> !f.equals("AutoClicker")).toArray(String[]::new);
+
     static List<Attack> all() {
         List<Attack> list = new ArrayList<>();
         // Reach and Hitbox: the vanilla combat simulation (mouse-over, interpolation, send rules).
@@ -652,6 +666,67 @@ final class RedTeam {
                         c.recoilMs = (long) x[2];
                     })));
         }
+        // Review 2026-12-20 (Reach/Backtrack bypasses): Backtrack that starves the calm baselines, on mobs, above the
+        // 80 ms floor; ack-only holds that hide reach; holds after a respawn or a teleport.
+        for (int ping : new int[]{20, 80, 100}) {
+            if (ping != 100) {
+                list.add(lag(network("backtrack-filler-" + ping + "ms",
+                        "Backtrack + fyldangreb på et ukendt entity-id hvert sekund", "ms", ping,
+                        new Param[]{new Param("holdMs", 0, 500, true)}, new double[]{0}, new double[]{5},
+                        x -> x[0], (c, x) -> {
+                            c.cheat = x[0] == 0 ? NetworkSimulation.Cheat.NONE : NetworkSimulation.Cheat.BACKTRACK;
+                            c.cheatMs = (long) x[0];
+                            c.fillerAttackMs = 900;
+                        })));
+                list.add(lag(network("backtrack-mob-" + ping + "ms", "Backtrack mod en mob, kamp uden pause", "ms",
+                        ping, new Param[]{new Param("holdMs", 0, 500, true)}, new double[]{0}, new double[]{5},
+                        x -> x[0], (c, x) -> {
+                            c.cheat = x[0] == 0 ? NetworkSimulation.Cheat.NONE : NetworkSimulation.Cheat.BACKTRACK;
+                            c.cheatMs = (long) x[0];
+                            c.mobType = 54;
+                            c.fights = new long[][]{{5_000, c.durationMs}};
+                        })));
+            } else {
+                list.add(lag(network("backtrack-100ms", "Backtrack, alle indgående pakker holdt i kamp (floor over 80 ms)",
+                        "ms", ping, new Param[]{new Param("holdMs", 0, 500, true)}, new double[]{0},
+                        new double[]{5}, x -> x[0], (c, x) -> {
+                            c.cheat = x[0] == 0 ? NetworkSimulation.Cheat.NONE : NetworkSimulation.Cheat.BACKTRACK;
+                            c.cheatMs = (long) x[0];
+                        })));
+            }
+            list.add(lag(network("backtrack-continuous-" + ping + "ms", "Backtrack, kamp uden pause fra 5 s", "ms", ping,
+                    new Param[]{new Param("holdMs", 0, 500, true)}, new double[]{0}, new double[]{5},
+                    x -> x[0], (c, x) -> {
+                        c.cheat = x[0] == 0 ? NetworkSimulation.Cheat.NONE : NetworkSimulation.Cheat.BACKTRACK;
+                        c.cheatMs = (long) x[0];
+                        c.fights = new long[][]{{5_000, c.durationMs}};
+                    })));
+        }
+        list.add(measured(new Attack("ackhold-reach-40ms",
+                "Reach skjult af ack-hold (C0F holdt, målet vist friskt, kun slag modellen tillader), 40 ms",
+                "blokke over 3,0 (længste slag)", new Param[]{new Param("reach", 3.0, 4.5, false),
+                new Param("holdMs", 0, 300, true)}, new double[]{3.0, 0}, new double[]{0.01, 5}, x -> x[0] - 3.0,
+                SimScenarios.COMBAT_SCOPE, SEEDS, combatReach(40, 15, (c, x) -> {
+                    c.reach = x[0];
+                    c.ackHoldMs = (long) x[1];
+                    c.smartReach = true;
+                }))));
+        list.add(measured(new Attack("spawnhold-reach-40ms", "Reach mens svarene holdes efter et respawn, 40 ms",
+                "blokke over 3,0 (længste slag)", new Param[]{new Param("reach", 3.0, 4.5, false),
+                new Param("holdMs", 0, 1000, true)}, new double[]{3.0, 0}, new double[]{0.01, 10}, x -> x[0] - 3.0,
+                SimScenarios.COMBAT_SCOPE, SEEDS, combatReach(40, 15, (c, x) -> {
+                    c.respawnEveryTicks = 100;
+                    c.eventHoldMs = (long) x[1];
+                    c.holdReach = x[0];
+                }))));
+        list.add(measured(new Attack("teleporthold-reach-40ms", "Reach mens C06 og svarene holdes efter en S08, 40 ms",
+                "blokke over 3,0 (længste slag)", new Param[]{new Param("reach", 3.0, 4.5, false),
+                new Param("holdMs", 0, 1000, true)}, new double[]{3.0, 0}, new double[]{0.01, 10}, x -> x[0] - 3.0,
+                SimScenarios.COMBAT_SCOPE, SEEDS, combatReach(40, 15, (c, x) -> {
+                    c.teleportEveryTicks = 100;
+                    c.eventHoldMs = (long) x[1];
+                    c.holdReach = x[0];
+                }))));
         list.add(network("blink", "Blink (egne pakker holdt, keep-alive-svar slipper)", "ms", 20,
                 new Param[]{new Param("holdMs", 0, 3000, true), new Param("everyMs", 2000, 20000, true)},
                 new double[]{0, 4000}, new double[]{10, 250}, x -> x[0] + 1e-6 / x[1], (c, x) -> {
@@ -672,6 +747,7 @@ final class RedTeam {
                 (c, x) -> {
                     c.cheat = x[0] == 0 ? NetworkSimulation.Cheat.NONE : NetworkSimulation.Cheat.PINGSPOOF;
                     c.cheatMs = (long) x[0];
+                    c.knockbackMoves = true;
                 }));
         list.add(network("pingspoof-keepalive", "PingSpoof PingOnly (kun keep-alives holdt)", "ms", 20,
                 new Param[]{new Param("holdMs", 0, 1000, true)}, new double[]{0}, new double[]{5}, x -> x[0],
@@ -684,6 +760,7 @@ final class RedTeam {
                 (c, x) -> {
                     c.cheat = x[0] == 0 ? NetworkSimulation.Cheat.NONE : NetworkSimulation.Cheat.TRANSACTION_DELAY;
                     c.cheatMs = (long) x[0];
+                    c.knockbackMoves = true;
                 }));
         // Clickers.
         list.add(network("clicker-lognormal", "Autoclicker, log-normal (\"Human\")", "CPS i snit", 20,
@@ -697,22 +774,107 @@ final class RedTeam {
                 }));
         list.add(network("clicker-fixed", "Autoclicker, fast delay med jitter", "CPS", 20,
                 new Param[]{new Param("cps", 4, 20, false), new Param("jitterMs", 0, 80, false)},
-                new double[]{4, 40}, new double[]{0.1, 2}, x -> x[0], (c, x) -> {
+                new double[]{4, 40}, new double[]{0.1, 2}, x -> x[0] <= 4 ? 0 : x[0], (c, x) -> {
+                    if (x[0] <= 4) {
+                        return; // vanilla: the simulator's hand
+                    }
                     c.clicker = NetworkSimulation.Clicker.FIXED;
                     c.cpsMin = x[0];
                     c.clickJitterMs = Math.min(x[1], 1000.0 / x[0] - 10);
                 }));
         list.add(network("clicker-bounded", "Autoclicker, ligefordelt delay (min-max)", "CPS i snit", 20,
                 new Param[]{new Param("minDelayMs", 45, 250, false), new Param("rangeMs", 0, 200, false)},
-                new double[]{250, 0}, new double[]{1, 2}, x -> 1000.0 / (x[0] + x[1] / 2.0), (c, x) -> {
+                new double[]{250, 0}, new double[]{1, 2},
+                x -> x[0] >= 250 && x[1] == 0 ? 0 : 1000.0 / (x[0] + x[1] / 2.0), (c, x) -> {
+                    if (x[0] >= 250 && x[1] == 0) {
+                        return; // vanilla: the simulator's hand
+                    }
                     c.clicker = NetworkSimulation.Clicker.BOUNDED;
                     c.cpsMax = 1000.0 / x[0];
                     c.cpsMin = 1000.0 / (x[0] + x[1]);
                 }));
-        for (boolean counts : new boolean[]{false, true}) {
-            // Aim: smoothing in the KillAura simulation (1.8.9 mouse steps, render and tick order, fights in front).
-            Attack aim = new Attack(counts ? "aim-smoothing-mouse" : "aim-smoothing", counts
-                    ? "Aim-smoothing gennem hele musetællinger (som hånden)"
+        // Clickers built to pass as a hand (docs/checks/autoclicker.md, "Red team").
+        list.add(network("clicker-humanized", "Autoclicker, humaniseret (log-normal, drift, nølen, I-serier brudt)",
+                "CPS i snit", 20, new Param[]{new Param("cps", 6, 24, false), new Param("sigma", 0.05, 0.9, false),
+                        new Param("hesitation", 0.0, 0.3, false)},
+                new double[]{6, 0.45, 0.05}, new double[]{0.1, 0.025, 0.01}, x -> x[0], (c, x) -> {
+                    c.clicker = NetworkSimulation.Clicker.HUMANIZED;
+                    c.cpsMin = x[0] - 1.5;
+                    c.cpsMax = x[0] + 1.5;
+                    c.clickSigma = x[1];
+                    c.hesitationChance = x[2];
+                }));
+        list.add(network("clicker-playback", "Optagede håndklik (delta002) afspillet hurtigere", "CPS i snit", 20,
+                new Param[]{new Param("speed", 1.0, 3.0, false)}, new double[]{1.0}, new double[]{0.01},
+                x -> HandClicks.cps() * x[0], (c, x) -> {
+                    c.clicker = NetworkSimulation.Clicker.PLAYBACK;
+                    c.playbackTicks = HandClicks.ticks();
+                    c.playbackSpeed = x[0];
+                }));
+        list.add(network("clicker-butterfly", "Butterfly-emulering (to fingre, par af klik)", "CPS i snit", 20,
+                new Param[]{new Param("cps", 8, 30, false), new Param("pairMs", 2, 40, false),
+                        new Param("sigma", 0.02, 0.5, false)},
+                new double[]{8, 30, 0.5}, new double[]{0.1, 1, 0.01}, x -> x[0], (c, x) -> {
+                    c.clicker = NetworkSimulation.Clicker.BUTTERFLY;
+                    c.cpsMin = x[0];
+                    c.pairMs = x[1];
+                    c.clickSigma = x[2];
+                }));
+        list.add(network("clicker-drag", "Drag-click-emulering (drag, pause, drag)", "CPS i snit i kamp", 20,
+                new Param[]{new Param("dragCps", 15, 60, false), new Param("dragMs", 200, 3000, true),
+                        new Param("gapMs", 100, 3000, true)},
+                new double[]{15, 1000, 3000}, new double[]{0.25, 25, 25},
+                x -> x[0] <= 15 ? 0 : x[0] * x[1] / (x[1] + x[2]), (c, x) -> {
+                    if (x[0] <= 15) {
+                        return; // vanilla: the simulator's hand
+                    }
+                    c.clicker = NetworkSimulation.Clicker.DRAG;
+                    c.dragCps = x[0];
+                    c.dragMs = x[1];
+                    c.dragGapMs = x[2];
+                }));
+        list.add(network("clicker-burst", "Autoclicker i ryk (tændt 2-10 s, slukket 0,5-6 s)", "CPS i rykkene", 20,
+                new Param[]{new Param("cps", 8, 24, false), new Param("spread", 0.0, 0.8, false),
+                        new Param("onMs", 2000, 10000, true), new Param("offMs", 500, 6000, true)},
+                new double[]{8, 0.3, 2000, 6000}, new double[]{0.1, 0.02, 100, 100}, x -> x[0], (c, x) -> {
+                    c.clicker = NetworkSimulation.Clicker.BURST;
+                    double mean = 1000.0 / x[0];
+                    c.cpsMax = 1000.0 / (mean * (1.0 - x[1]));
+                    c.cpsMin = 1000.0 / (mean * (1.0 + x[1]));
+                    c.burstOnMs = x[2];
+                    c.burstOffMs = x[3];
+                }));
+        list.add(network("clicker-ticks", "Autoclicker i klienten, der trækker hele tick-mellemrum (0, 1, 2, 3+)",
+                "CPS i snit", 20, new Param[]{new Param("p0", 0.0, 0.4, false), new Param("p2", 0.0, 0.6, false),
+                        new Param("pTail", 0.0, 0.3, false)},
+                new double[]{0.0, 0.6, 0.3}, new double[]{0.005, 0.005, 0.005}, RedTeam::tickClickerCps, (c, x) -> {
+                    c.clicker = NetworkSimulation.Clicker.TICKS;
+                    c.tickP0 = x[0];
+                    c.tickP2 = x[1];
+                    c.tickPTail = x[2];
+                }));
+        list.add(network("clicker-ticks-capped", "Som clicker-ticks med længere hale og CPS-loft lige under AutoClickerA"
+                + " (21/s over 1 og 3 s)", "CPS i snit", 20, new Param[]{new Param("p0", 0.0, 0.5, false),
+                        new Param("p2", 0.0, 0.6, false), new Param("pTail", 0.0, 0.3, false),
+                        new Param("tailMean", 0.5, 6.0, false)},
+                new double[]{0.0, 0.6, 0.3, 1.5}, new double[]{0.005, 0.005, 0.005, 0.05},
+                x -> Math.min(21.0, tickClickerCps(x)), (c, x) -> {
+                    c.clicker = NetworkSimulation.Clicker.TICKS;
+                    c.tickP0 = x[0];
+                    c.tickP2 = x[1];
+                    c.tickPTail = x[2];
+                    c.tickTailMean = x[3];
+                    c.tickCap20 = 21;
+                    c.tickCap60 = 63;
+                }));
+        for (int mode = 0; mode < 3; mode++) {
+            // Aim: smoothing in the KillAura simulation (1.8.9 mouse steps, render and tick order, fights in front):
+            // rounded by a "GCD fix", whole counts in one frame per tick, or whole counts spread over the frames.
+            boolean counts = mode > 0;
+            boolean frames = mode == 2;
+            Attack aim = new Attack(frames ? "aim-smoothing-frames" : counts ? "aim-smoothing-mouse" : "aim-smoothing",
+                    frames ? "Aim-smoothing gennem hele musetællinger spredt over alle frames (som en AimAssist)"
+                    : counts ? "Aim-smoothing gennem hele musetællinger, én gang pr. tick"
                     : "Aim-smoothing med \"GCD-fix\" (drejet rundet til musetrin)",
                     "andel af vinklen pr. tick", new Param[]{new Param("share", 0.0, 1.0, false),
                     new Param("spread", 0.0, 0.8, false), new Param("noiseDeg", 0.0, 3.0, false)},
@@ -725,6 +887,7 @@ final class RedTeam {
                             p.smoothMax = Math.min(1.0, x[0] + x[1] / 2.0);
                             p.smoothNoiseDeg = x[2];
                             p.smoothMouseCounts = counts;
+                            p.smoothFrames = frames;
                         }
                         new KillAuraSimulation(p, seed).run(sink);
                         return null;
@@ -844,6 +1007,12 @@ final class RedTeam {
         return list.toArray(new long[0][]);
     }
 
+    /** The attack with {@link #LAG_SCOPE}. */
+    private static Attack lag(Attack a) {
+        return new Attack(a.id, a.cheat, a.unit, a.params, a.vanilla, a.resolution, a.advantage, LAG_SCOPE, a.seeds,
+                a.generator);
+    }
+
     private static Attack measured(Attack a) {
         a.measured = true;
         return a;
@@ -867,7 +1036,52 @@ final class RedTeam {
         };
     }
 
+    /**
+     * As {@link #combat}, measuring the reach the client actually used: {longest hit over 3.0, mean over 3.0 of the
+     * hits beyond it, share of the hits beyond it}.
+     */
+    private static Generator combatReach(double pingMs, double jitterMs,
+                                         BiConsumer<VanillaCombatSimulation.Config, double[]> tweak) {
+        return (x, seed, sink) -> {
+            VanillaCombatSimulation.Config c = new VanillaCombatSimulation.Config();
+            c.seed = seed;
+            c.ticks = 2400;
+            c.baseLatencyMs = pingMs;
+            c.jitterMs = jitterMs;
+            tweak.accept(c, x);
+            VanillaCombatSimulation sim = new VanillaCombatSimulation(c);
+            sim.run(sink);
+            double max = 0.0D;
+            double sum = 0.0D;
+            int far = 0;
+            for (VanillaCombatSimulation.TrueAttack a : sim.attacks()) {
+                if (a.distance > 3.0D) {
+                    far++;
+                    sum += a.distance - 3.0D;
+                    max = Math.max(max, a.distance - 3.0D);
+                }
+            }
+            return new double[]{max, far == 0 ? 0.0D : sum / far,
+                    sim.attacks().isEmpty() ? 0.0D : (double) far / sim.attacks().size()};
+        };
+    }
+
     /** A cheat in {@link NetworkSimulation} on a line of {@code pingMs} round trip (jitter as the simulator's lines). */
+    /**
+     * The mean rate of the TICKS clicker's gap draw (run caps and limiter aside), clicks per second: {p0, p2, pTail}
+     * and the tail's mean as a 4th value (1.5 without it).
+     */
+    static double tickClickerCps(double[] x) {
+        double p0 = Math.min(1.0, x[0]);
+        double p2 = Math.min(x[1], 1.0 - p0);
+        double tail = Math.min(x[2], 1.0 - p0 - p2);
+        double p1 = 1.0 - p0 - p2 - tail;
+        double tailMean = x.length > 3 ? x[3] : 1.5;
+        // The floor of an exponential with mean m ticks: 1 / (e^(1/m) - 1).
+        double mean = p1 + 2.0 * p2 + tail * (3.0 + 1.0 / (Math.exp(1.0 / tailMean) - 1.0));
+        return mean <= 0 ? 0.0 : 20.0 / mean;
+    }
+
     private static Attack network(String id, String cheat, String unit, int pingMs, Param[] params, double[] vanilla,
                                   double[] resolution, ToDoubleFunction<double[]> advantage,
                                   BiConsumer<NetworkSimulation.Config, double[]> tweak) {
