@@ -153,6 +153,7 @@ public final class CheckService implements ViolationSink {
     private volatile long cancelHitsNanos = TimeUnit.MILLISECONDS.toNanos(DEFAULT_CANCEL_HITS_MS);
     private volatile boolean setback = true;
     private volatile boolean setbackFirstFail = true;
+    private volatile SetbackRules setbackRules = SetbackRules.DEFAULT;
     private volatile boolean timerDrop = true;
     private volatile boolean velocityProbe;
     private volatile long velocityProbeIntervalSeconds = 60L;
@@ -614,7 +615,9 @@ public final class CheckService implements ViolationSink {
         for (CheckType type : CheckType.values()) {
             String path = "checks." + type.id() + ".";
             nextPunishments = nextPunishments.withMitigate(type, file.getBoolean(path + "mitigate",
-                    (Boolean) CheckFileValues.defaultValue(type, "mitigate")));
+                    (Boolean) CheckFileValues.defaultValue(type, "mitigate")))
+                    .withSetbackVl(type, file.getInt(path + "setback-vl",
+                            (Integer) CheckFileValues.defaultValue(type, "setback-vl")));
             nextRules = nextRules
                     .withBanVl(type, file.getInt(path + "ban-vl", (Integer) CheckFileValues.defaultValue(type, "ban-vl")))
                     .withWeight(type, file.getDouble(path + "ban-weight",
@@ -640,6 +643,7 @@ public final class CheckService implements ViolationSink {
                 DEFAULT_CANCEL_HITS_MS)));
         setback = file.getBoolean("mitigation.setback", true);
         setbackFirstFail = file.getBoolean("mitigation.setback-first-fail", true);
+        setbackRules = SetbackRules.read(file);
         timerDrop = file.getBoolean("mitigation.timer-drop", true);
         velocityProbe = file.getBoolean("velocity-probe.enabled", false);
         velocityProbeIntervalSeconds = Math.max(10L, file.getLong("velocity-probe.interval-seconds", 60L));
@@ -1099,6 +1103,11 @@ public final class CheckService implements ViolationSink {
     /** PredictionA sets back on every failure, not only a confirmed one (it is exact: legit traces never fail it). */
     public boolean setbackFirstFail() {
         return setbackFirstFail;
+    }
+
+    /** {@code mitigation.setback-loop.*} and {@code mitigation.setback-resync-blocks}; any thread. */
+    SetbackRules setbackRules() {
+        return setbackRules;
     }
 
     public void setSetbackFirstFail(boolean value, String actor) {
@@ -1729,8 +1738,10 @@ public final class CheckService implements ViolationSink {
         }
         Punishments p = punishments;
         // PredictionA is exact (a legit tick lands within 1E-5; unsure ticks are not judged), so with
-        // setback-first-fail every failure sets back, before the cheat gains a second tick.
+        // setback-first-fail every failure sets back, before the cheat gains a second tick. Otherwise from the
+        // check's setback-vl-th confirmed violation this session (1 = every one; this one is counted below).
         if (kind == Punishments.Kind.SETBACK && setback && !blinkBack && p.mitigate(v.check) && (v.confirmed
+                && session.confirmed(v.check) + 1 >= p.setbackVl(v.check)
                 || setbackFirstFail && v.check == CheckType.PREDICTION_A)) {
             session.requestSetback();
         }

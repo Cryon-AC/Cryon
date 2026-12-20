@@ -11,6 +11,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWi
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CameraWatch;
+import com.rajozost.anticheat.core.punish.SetbackGovernor;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.HitValidator;
@@ -198,6 +199,12 @@ public final class Session {
     private double blinkBackZ;
     private final AtomicBoolean blinkBackPending = new AtomicBoolean();
     private final AtomicInteger setbacks = new AtomicInteger();
+    /** Setback loop limit ({@code WallService.guard}); fed with every teleport answer on the network thread. */
+    final SetbackGovernor setbackGovernor = new SetbackGovernor();
+    /** Main thread: when a paused setback loop was last logged ({@link WallService}), at most once a minute. */
+    long setbackStallLogged = Long.MIN_VALUE;
+    /** Network thread: the context's teleport answers at the last {@link #noteTeleportAnswers}. */
+    private long seenTeleportAnswers;
     // Last position no movement check failed at (main thread only; safeWorld null until the first one).
     private World safeWorld;
     private double safeX;
@@ -544,6 +551,15 @@ public final class Session {
 
     void countSetback() {
         setbacks.incrementAndGet();
+    }
+
+    /** Network thread, after every flying packet: tells the setback governor of each new teleport answer. O(1). */
+    void noteTeleportAnswers() {
+        long answers = context.teleportAnswers();
+        if (answers != seenTeleportAnswers) {
+            seenTeleportAnswers = answers;
+            setbackGovernor.answered();
+        }
     }
 
     /** Setbacks done after confirmed movement cheating. */

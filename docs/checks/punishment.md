@@ -9,6 +9,7 @@ check).
 | Key | Default | Effect |
 |---|---|---|
 | `mitigate` | `true` | Combat checks: the player's hits are dropped for `mitigation.cancel-hits-ms`. Movement checks: setback. |
+| `setback-vl` | `1` | Setback checks: set back from this confirmed violation of the check (this session) on. |
 | `ban-vl` | `20` | Simple mode: confirmed violations (or all flags with `punishment.simple.count-flags`) of the check before a ban. 0 = never. |
 | `ban-weight` | `25`/`15`/`0` | Advanced mode: points per confirmed violation. 25 for exact checks (Reach, HitboxA, KillAuraA/B, CriticalsA/B, FlyA, PingSpoof, BadPacketsA, FastPlaceB, TimerA), 0 for log-only/no ban (KnockbackDisplace, BlinkA, Step, FastPlaceA, Scaffold), otherwise 15. |
 
@@ -25,6 +26,8 @@ KeepSprint, KnockbackDelay/Displace, PingSpoof, BadPackets): cancel hits.
 | `mitigation.cps-cap` | `false` | CPS limit: a hit that is click number `cps-cap-limit`+1 or more within the last second of client time (20 client ticks, so lag and packet bursts never raise the count) is dropped, and the player gets "Your hits do not count above N CPS - click below N CPS" in chat (at most every 3 s). Not a check: no flag. 1.8 clients only. Hits legit players who click faster than the limit (legit corpus max 18.6 clicks/s over 5 s) - that is the point. |
 | `mitigation.cps-cap-limit` | `17` | The limit (5-40). Menu: Settings → CPS limit (click on/off, right-click +1, shift-click -1). |
 | `mitigation.setback` | `true` | Turn setback on/off for all checks. |
+| `mitigation.setback-loop.max-unanswered` / `.window-seconds` | `3` / `5` | Setback loop limit (see Setback). |
+| `mitigation.setback-resync-blocks` | `true` | Resend the blocks around a setback target. |
 | `punishment.auto-ban` | `false` | Auto-ban on/off. |
 | `punishment.mode` | `simple` | `simple` or `advanced` (see below). |
 | `punishment.simple.count-flags` | `false` | `true`: every flag (every alert) counts towards `ban-vl`, not only confirmed ones. |
@@ -93,6 +96,15 @@ string in a bounded queue (40 alerts, 32 ban messages; overflow is counted and m
 - Setback: teleport to the safe position with the player's current yaw/pitch (S08 with absolute coordinates resets the
   client's motion). Only in the same world; without a safe position nothing happens.
 - One reused `Location` per tick; a setback allocates one.
+- `checks.<id>.setback-vl` (default `1`): a setback check sets back from its n-th confirmed violation this session on;
+  1 = every confirmed one (as before). PredictionA with `mitigation.setback-first-fail` sets back on every failure.
+- Loop limit (`mitigation.setback-loop`, `SetbackGovernor`): at most `max-unanswered` (3) setbacks the client has not
+  answered within `window-seconds` (5); then none until it answers a teleport (any, also a server one), logged at most
+  once a minute. A lag storm never turns into a teleport per tick, and holding back is safe: the 1.8.8 server ignores
+  the client's moves until it answers its last teleport (`PlayerConnection.checkMovement`).
+- Block resync (`mitigation.setback-resync-blocks`, on): after each setback the 3x3x3 blocks around the target's feet are
+  sent again from the world (27 `S23` at most, loaded chunks only), so a block the client had out of sync cannot cause
+  the next failure.
 
 ## Known false positives and testing
 
