@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -178,6 +179,9 @@ class ShapedGeometryTest {
                     p[a] = target[a] + v * (target[a + 3] - target[a]);
                 }
                 assertTrue(stoppedBefore(e, p, target, boxes), "round " + round + " sample " + sample);
+                // The search's shortcut: a proven line is never clear.
+                assertFalse(WallGeometry.clear(e[0], e[1], e[2], p[0], p[1], p[2], shaped(), 0L),
+                        "round " + round + " sample " + sample);
             }
         }
         System.out.println("shaped rubble: proven " + proven + ", with a plane at a shape's near face " + byShapedPlane);
@@ -233,10 +237,13 @@ class ShapedGeometryTest {
                     e[a] = eye[a] + u * (eye[a + 3] - eye[a]);
                     p[a] = e[a] + dir[a] * 8.0D;
                 }
-                if (Double.isNaN(ShapedWorld.entry(e, p, target))) {
+                double t = ShapedWorld.entry(e, p, target);
+                if (Double.isNaN(t)) {
                     continue;
                 }
                 assertTrue(stoppedBefore(e, p, target, boxes), "round " + round + " sample " + sample);
+                assertFalse(WallGeometry.clear(e[0], e[1], e[2], e[0] + (p[0] - e[0]) * t, e[1] + (p[1] - e[1]) * t,
+                        e[2] + (p[2] - e[2]) * t, view, 0L), "round " + round + " sample " + sample);
             }
         }
         System.out.println("shaped rubble along the look: proven " + proven);

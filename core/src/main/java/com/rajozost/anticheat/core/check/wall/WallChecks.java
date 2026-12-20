@@ -512,12 +512,13 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
             judged++;
             check.pass(s);
         }
-        if (sc.enabled && beamJudge(sc, q, cached) == BEAM_PROVEN) {
+        double[] eye = sc.enabled || sd.enabled ? beamEye(q) : null;
+        if (sc.enabled && beamJudge(sc, q, cached, eye) == BEAM_PROVEN) {
             // WallC's failure covers WallD.
             return;
         }
         if (sd.enabled) {
-            shapeJudge(sd, q);
+            shapeJudge(sd, q, eye);
         }
     }
 
@@ -525,7 +526,7 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
      * WallD: WallA's and WallC's proofs again, with the blocks' ray shapes counted too ({@link BlockCache#shapes}).
      * The full cubes' answers stay cached from WallA and WallC.
      */
-    private void shapeJudge(CheckSettings sd, Query q) {
+    private void shapeJudge(CheckSettings sd, Query q, double[] eye) {
         BlockView shaped = cache.shapes(true);
         if (!shaped.shapes()) {
             return;
@@ -537,7 +538,6 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
             }
             return;
         }
-        double[] eye = beamEye(q);
         beamDirs.clear();
         beamProofList.clear();
         if (beamProofs(q, eye, shaped, beamDirs, beamProofList) == BEAM_PROVEN) {
@@ -553,13 +553,18 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
 
     /** WallA's walls for every target candidate, or null if some candidate is not hidden. */
     private static WallGeometry.Proof[] wallProofs(Query q, BlockView cached) {
-        WallGeometry.Proof[] proofs = new WallGeometry.Proof[q.targets.length];
-        for (int c = 0; c < proofs.length; c++) {
-            double[] target = q.targets[c];
+        for (double[] target : q.targets) {
             if (q.creative && WallGeometry.maxDistance(q.eye, target) >= CREATIVE_BLOCK_REACH) {
                 // The client's block trace may have ended before the wall.
                 return null;
             }
+            if (openLine(q.eye, target, cached, q.ackedSequence)) {
+                return null;
+            }
+        }
+        WallGeometry.Proof[] proofs = new WallGeometry.Proof[q.targets.length];
+        for (int c = 0; c < proofs.length; c++) {
+            double[] target = q.targets[c];
             proofs[c] = WallGeometry.prove(q.eye, target,
                     (eye, part) -> WallGeometry.blockingPlane(eye, part, cached, q.ackedSequence), true);
             if (proofs[c] == null) {
@@ -570,11 +575,28 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
     }
 
     /**
+     * True if a line from the eye box's centre to the target's middle or near its top meets nothing the proofs count
+     * ({@link WallGeometry#clear}): then no proof exists, and the search is skipped. Most attacks see their target.
+     */
+    private static boolean openLine(double[] eye, double[] target, BlockView blocks, long ackedSequence) {
+        double ex = (eye[0] + eye[3]) * 0.5D;
+        double ey = (eye[1] + eye[4]) * 0.5D;
+        double ez = (eye[2] + eye[5]) * 0.5D;
+        double tx = (target[0] + target[3]) * 0.5D;
+        double tz = (target[2] + target[5]) * 0.5D;
+        return WallGeometry.clear(ex, ey, ez, tx, (target[1] + target[4]) * 0.5D, tz, blocks, ackedSequence)
+                || WallGeometry.clear(ex, ey, ez, tx, target[1] + OPEN_LINE_TOP * (target[4] - target[1]), tz, blocks,
+                ackedSequence);
+    }
+
+    /** Where {@link #openLine}'s second line meets the target, as a share of its height. */
+    private static final double OPEN_LINE_TOP = 0.9D;
+
+    /**
      * WallC: every look direction and target candidate whose rays reach the target within reach needs its own proof.
      * Not judged if no ray reaches the target (ReachA/HitboxA's attack).
      */
-    private int beamJudge(CheckSettings sc, Query q, BlockView cached) {
-        double[] eye = beamEye(q);
+    private int beamJudge(CheckSettings sc, Query q, BlockView cached, double[] eye) {
         beamDirs.clear();
         beamProofList.clear();
         int r = beamProofs(q, eye, cached, beamDirs, beamProofList);
@@ -631,6 +653,9 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
                 if (q.creative && WallGeometry.maxDistance(eye, target) >= CREATIVE_BLOCK_REACH) {
                     return BEAM_OPEN;
                 }
+                if (openRay(eye, target, dir, q.reach + AttackGeometry.NUMERIC_SLACK, cached, q.ackedSequence)) {
+                    return BEAM_OPEN;
+                }
                 WallGeometry.Proof proof = WallGeometry.prove(eye, target,
                         (e, part) -> BeamGeometry.blockingPlane(e, part, dir, cached, q.ackedSequence), true);
                 if (proof == null) {
@@ -641,6 +666,21 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
             }
         }
         return dirs.isEmpty() ? BEAM_NOT_AIMED : BEAM_PROVEN;
+    }
+
+    /**
+     * True if the ray along {@code dir} from the eye box's centre enters {@code target} within {@code reach} and meets
+     * nothing the proofs count on the way ({@link WallGeometry#clear}): then no beam proof exists.
+     */
+    private boolean openRay(double[] eye, double[] target, double[] dir, double reach, BlockView blocks,
+                            long ackedSequence) {
+        double ex = (eye[0] + eye[3]) * 0.5D;
+        double ey = (eye[1] + eye[4]) * 0.5D;
+        double ez = (eye[2] + eye[5]) * 0.5D;
+        beamBox.set(target[0], target[1], target[2], target[3], target[4], target[5]);
+        double t = Intersections.rayEntryDistance(ex, ey, ez, dir[0], dir[1], dir[2], beamBox);
+        return t <= reach && WallGeometry.clear(ex, ey, ez, ex + dir[0] * t, ey + dir[1] * t, ez + dir[2] * t, blocks,
+                ackedSequence);
     }
 
     /** True if some ray along {@code dir} from {@code eye} enters {@code target} within {@code reach}. */

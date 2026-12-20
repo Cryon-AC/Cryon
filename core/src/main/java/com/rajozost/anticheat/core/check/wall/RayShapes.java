@@ -436,6 +436,20 @@ public final class RayShapes {
         return false;
     }
 
+    /** True if the segment {@code o + t * d}, t in [0, 1] (block-local), meets a box of {@code shape}. */
+    static boolean meets(int shape, double ox, double oy, double oz, double dx, double dy, double dz) {
+        if (shape <= NONE || shape >= SHAPES.length) {
+            return false;
+        }
+        double[] boxes = SHAPES[shape];
+        for (int i = 0; i < boxes.length; i += 6) {
+            if (WallGeometry.meets(ox, oy, oz, dx, dy, dz, boxes, i)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** A plane at a box's near face may come back from {@code layer + depth - layer} this far off. */
     private static final double DEPTH_ROUNDING = 1.0e-9D;
 

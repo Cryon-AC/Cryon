@@ -304,6 +304,76 @@ final class WallGeometry {
         return ((long) layer << 11) | ((long) depthIndex << 5) | ((long) kind << 3) | (positive ? 0x4 : 0) | axis;
     }
 
+    /** Grows boxes for {@link #clear}: a line that only touches one still meets it. */
+    private static final double TOUCH = 1.0e-7D;
+    /** Most cells {@link #clear} looks at; a longer line is not known to be clear. */
+    static final int MAX_CLEAR_CELLS = 256;
+    private static final double[] CUBE = {0.0D, 0.0D, 0.0D, 1.0D, 1.0D, 1.0D};
+
+    /**
+     * True if the segment from {@code (x0, y0, z0)} to {@code (x1, y1, z1)} meets no solid block and, with a view that
+     * counts shapes, no box of a ray shape. Every line a proof covers meets one (it crosses a plane inside a solid
+     * block or entered a shape's box before it), so a clear line from an eye point to a target point means there is no
+     * proof: the checks skip the search.
+     */
+    static boolean clear(double x0, double y0, double z0, double x1, double y1, double z1, BlockView blocks,
+                         long ackedSequence) {
+        int ax = (int) Math.floor(Math.min(x0, x1) - TOUCH);
+        int ay = (int) Math.floor(Math.min(y0, y1) - TOUCH);
+        int az = (int) Math.floor(Math.min(z0, z1) - TOUCH);
+        int bx = (int) Math.floor(Math.max(x0, x1) + TOUCH);
+        int by = (int) Math.floor(Math.max(y0, y1) + TOUCH);
+        int bz = (int) Math.floor(Math.max(z0, z1) + TOUCH);
+        if ((long) (bx - ax + 1) * (by - ay + 1) * (bz - az + 1) > MAX_CLEAR_CELLS) {
+            return false;
+        }
+        double dx = x1 - x0;
+        double dy = y1 - y0;
+        double dz = z1 - z0;
+        boolean shapes = blocks.shapes();
+        for (int x = ax; x <= bx; x++) {
+            for (int y = ay; y <= by; y++) {
+                for (int z = az; z <= bz; z++) {
+                    if (blocks.solid(x, y, z, ackedSequence)) {
+                        if (meets(x0 - x, y0 - y, z0 - z, dx, dy, dz, CUBE, 0)) {
+                            return false;
+                        }
+                    } else if (shapes && RayShapes.meets(blocks.rayShape(x, y, z, ackedSequence), x0 - x, y0 - y,
+                            z0 - z, dx, dy, dz)) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
+    /** True if the segment {@code o + t * d}, t in [0, 1], meets box {@code i} of {@code boxes} grown by TOUCH. */
+    static boolean meets(double ox, double oy, double oz, double dx, double dy, double dz, double[] boxes, int i) {
+        double t0 = 0.0D;
+        double t1 = 1.0D;
+        for (int a = 0; a < 3; a++) {
+            double o = a == 0 ? ox : a == 1 ? oy : oz;
+            double d = a == 0 ? dx : a == 1 ? dy : dz;
+            double lo = boxes[i + a] - TOUCH;
+            double hi = boxes[i + a + 3] + TOUCH;
+            if (d == 0.0D) {
+                if (o < lo || o > hi) {
+                    return false;
+                }
+                continue;
+            }
+            double ta = (lo - o) / d;
+            double tb = (hi - o) / d;
+            t0 = Math.max(t0, Math.min(ta, tb));
+            t1 = Math.min(t1, Math.max(ta, tb));
+            if (t0 > t1) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /** Largest distance between a point of box {@code a} and a point of box {@code b}. */
     static double maxDistance(double[] a, double[] b) {
         double sum = 0.0D;

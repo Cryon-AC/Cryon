@@ -236,6 +236,11 @@ sim-autoclicker-fixed-7cps	cheat	AutoClickerG=23 AutoClickerH=3
 sim-autoclicker-bounded-60-150ms	cheat	AutoClickerH=9
 sim-autoclicker-bounded-combos	cheat	AutoClickerH=4
 sim-autoclicker-drop-15-20cps	cheat	AutoClickerH=3 AutoClickerJ=29
+sim-legit-fence-and-grass-300ms	legit	-
+sim-legit-slabs-and-panes-80ms	legit	-
+sim-wall-aura-fence-wall	cheat	WallD=454
+sim-wall-aura-pane-wall-200ms	cheat	WallD=405
+sim-wall-aura-stairs-and-web	cheat	WallD=417
 sim-legit-wide-strafe	legit	-
 sim-legit-wide-strafe-edge	legit	-
 sim-legit-wide-strafe-80ms	legit	-
