@@ -298,10 +298,17 @@ public final class NetworkSimulation {
          * learn a calm baseline.
          */
         public long fillerAttackMs;
+        /**
+         * A second player (id 8) stands and moves exactly where the target does, and every other attack goes to it: a
+         * fight against two opponents, as far as which id each hit names (the client's view and aim stay the target's).
+         */
+        public boolean twinTarget;
     }
 
     private static final int SELF = 1;
     private static final int TARGET = 7;
+    /** {@link Config#twinTarget}. */
+    private static final int TWIN = 8;
     /** An entity id the server never spawned ({@link Config#fillerAttackMs}). */
     private static final int FILLER = 4321;
     private static final long MS = 1_000_000L;
@@ -484,6 +491,9 @@ public final class NetworkSimulation {
     private boolean fighting(long t) {
         return inside(cfg.fights, t);
     }
+
+    /** {@link Config#twinTarget}: the last attack went to the twin. */
+    private boolean twinNext;
 
     private long delay(Link link, boolean downlink) {
         long d = Math.round(link.baseMs + random.nextDouble() * link.jitterMs);
@@ -740,6 +750,9 @@ public final class NetworkSimulation {
             } else {
                 sink.serverSpawnPlayer(cfg.offsetNanos, TARGET, 0, 64 * 32, targetZ);
             }
+            if (cfg.twinTarget) {
+                sink.serverSpawnPlayer(cfg.offsetNanos, TWIN, 0, 64 * 32, targetZ);
+            }
         }
         short txId = -1;
         long keepAliveId = 1;
@@ -761,6 +774,9 @@ public final class NetworkSimulation {
                     int fixed = (int) Math.floor(x * 32.0D);
                     if (fixed != serverTargetX) {
                         sink.serverEntityRelativeMove(nanos, TARGET, fixed - serverTargetX, 0, 0, true);
+                        if (cfg.twinTarget) {
+                            sink.serverEntityRelativeMove(nanos, TWIN, fixed - serverTargetX, 0, 0, true);
+                        }
                         serverTargetX = fixed;
                         downQueue.add(new long[]{downArrival(t), MOVE, fixed});
                     }
@@ -791,7 +807,7 @@ public final class NetworkSimulation {
                         break;
                     case ATTACK:
                         sink.clientSwing(nanos);
-                        sink.clientAttack(nanos, TARGET);
+                        sink.clientAttack(nanos, cfg.twinTarget && (twinNext = !twinNext) ? TWIN : TARGET);
                         break;
                     case SWING:
                         sink.clientSwing(nanos);

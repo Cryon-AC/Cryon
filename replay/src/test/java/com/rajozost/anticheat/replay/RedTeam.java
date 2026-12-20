@@ -702,6 +702,33 @@ final class RedTeam {
                         c.fights = new long[][]{{5_000, c.durationMs}};
                     })));
         }
+        // Review 2026-12-20 (BacktrackF/G): Smart Backtrack over 80 ms against one or two opponents, Backtrack in short
+        // fights. (A client that freezes 160 ms every second while fighting, to blind BacktrackG, is flagged by FakeLagA
+        // and TickBaseA without any Backtrack: no attack.)
+        for (boolean twin : new boolean[]{false, true}) {
+            list.add(network("smart-backtrack-" + (twin ? "twin-" : "") + "150ms", "Smart Backtrack (efter egne slag,"
+                            + " chance, flush tættere)" + (twin ? ", slag skiftevis på to modstandere" : ""),
+                    "ms i snit pr. slag", 150, new Param[]{new Param("maxMs", 0, 500, true),
+                            new Param("minShare", 0.0, 1.0, false), new Param("chance", 0.05, 1.0, false)},
+                    new double[]{0, 1.0, 1.0}, new double[]{5, 0.05, 0.05},
+                    x -> x[2] * x[0] * (1.0 + x[1]) / 2.0, (c, x) -> {
+                        c.cheat = x[0] == 0 ? NetworkSimulation.Cheat.NONE : NetworkSimulation.Cheat.SMART_BACKTRACK;
+                        c.cheatMs = (long) x[0];
+                        c.cheatMinMs = Math.max(1, Math.round(x[0] * x[1]));
+                        c.cheatChance = x[2];
+                        c.twinTarget = twin;
+                    }));
+        }
+        list.add(lag(network("backtrack-shortfights-20ms", "Backtrack, korte kampe (2 s hvert 10. s)", "ms", 20,
+                new Param[]{new Param("holdMs", 0, 500, true)}, new double[]{0}, new double[]{5},
+                x -> x[0], (c, x) -> {
+                    c.cheat = x[0] == 0 ? NetworkSimulation.Cheat.NONE : NetworkSimulation.Cheat.BACKTRACK;
+                    c.cheatMs = (long) x[0];
+                    c.fights = new long[11][];
+                    for (int i = 0; i < c.fights.length; i++) {
+                        c.fights[i] = new long[]{10_000 + i * 10_000L, 12_000 + i * 10_000L};
+                    }
+                })));
         list.add(measured(new Attack("ackhold-reach-40ms",
                 "Reach skjult af ack-hold (C0F holdt, målet vist friskt, kun slag modellen tillader), 40 ms",
                 "blokke over 3,0 (længste slag)", new Param[]{new Param("reach", 3.0, 4.5, false),

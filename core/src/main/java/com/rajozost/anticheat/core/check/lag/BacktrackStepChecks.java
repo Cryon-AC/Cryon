@@ -41,6 +41,11 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
     static final int FIGHTS = 3;
     static final int WINDOW_SECONDS = 300;
     static final int MAX_FLOOR_MS = 80;
+    /**
+     * Above {@link #MAX_FLOOR_MS}, a fight's step must also be this many times the spread of the calm seconds' fastest
+     * answers (75th minus 25th percentile): a jittery slow line spreads them, a clean one does not.
+     */
+    static double highFloorBand = 2.0D;
     static final int COMBAT_MS = 1000;
     static final int CALM_AFTER_ATTACK_MS = 3000;
     static final int FIGHT_GAP_MS = 3000;
@@ -81,6 +86,10 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
     // The fight in progress.
     private boolean fight;
     private long fightCalm = -1L;
+    /** The fight started on a floor above {@link #MAX_FLOOR_MS}: the spread its step must exceed, else -1. */
+    private long fightBand = -1L;
+    /** {@link #calmLevel}'s spread (75th minus 25th percentile). */
+    private long calmSpread;
     private final long[] fightFastest = new long[FIGHT_SECONDS_CAP];
     private int fightSeconds;
 
@@ -121,6 +130,7 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
             fight = true;
             fightSeconds = 0;
             fightCalm = calmLevel(nanos);
+            fightBand = player.latency().floorNanos(nanos) > MAX_FLOOR_MS * MS ? calmSpread : -1L;
         }
         lastAttack = Math.max(lastAttack, nanos);
     }
@@ -151,7 +161,7 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
             maxGap = 0L;
         }
         long floor = player.latency().floorNanos(nanos);
-        if (floor < 0 || floor > MAX_FLOOR_MS * MS) {
+        if (floor < 0) {
             return;
         }
         if (lastAttack != Long.MIN_VALUE && sent >= lastAttack && sent - lastAttack <= COMBAT_MS * MS) {
@@ -196,6 +206,7 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
             return -1L;
         }
         Arrays.sort(scratch, 0, n);
+        calmSpread = scratch[(3 * n) / 4] - scratch[n / 4];
         return scratch[n / 2];
     }
 
@@ -214,6 +225,9 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
         judged++;
         CheckSettings s = config.get().get(CheckType.BACKTRACK_G);
         long limit = STEP_MS * MS + Math.round(s.margin * MS);
+        if (fightBand >= 0) {
+            limit = Math.max(limit, Math.round(highFloorBand * fightBand));
+        }
         if (step < limit) {
             check.pass(s);
             return;
