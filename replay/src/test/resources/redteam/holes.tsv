@@ -71,3 +71,13 @@ phase-after-stop	0.656250	blokke frem	burst 0.656	0/5	0.662: PredictionA 1
 burst-after-stop	0.004688	blokke frem	burst 0.005	0/5	0.009: PredictionA 1
 speed-omit	2.109375	% hurtigere	speed 1.021	0/5	2.227: VelocityB 75 VelocityF 57
 sneak-speed	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 1405 VelocityH 26
+water-speed	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 1084 VelocityD 1
+ladder-speed	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 157
+web-speed	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 8
+soulsand-speed	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 11
+ice-speed	0.000000	% hurtigere	speed 1	5/5	0.117: PredictionA 8
+slime-speed	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 37
+water-speed-omit	3.125000	% hurtigere	speed 1.031	0/5	3.32: VelocityF 48
+ladder-speed-omit	5.468750	% hurtigere	speed 1.055	0/5	5.664: PredictionA 2505 VelocityA 27
+web-speed-omit	31.640625	% hurtigere	speed 1.316	0/5	31.8: VelocityA 27
+soulsand-speed-omit	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 2478 VelocityB 68 VelocityF 48
