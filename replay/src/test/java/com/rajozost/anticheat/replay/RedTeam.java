@@ -76,6 +76,8 @@ final class RedTeam {
          * a FakeLag whose holds the own hits flush never holds what it is set to.
          */
         boolean measured;
+        /** A measured advantage that is not a hold: its unit in the hole map's "actual" column (null: a hold). */
+        String effectUnit;
         /**
          * The generator's vanilla setting already raises some checks (its human model is not human enough for them):
          * a setting passes when no check raises more than {@link #FLOOR_SLACK} above what the vanilla setting raised on
@@ -149,6 +151,7 @@ final class RedTeam {
 
         /** Reach measured instead of a hold: {max, mean of the hits over 3.0, share of the hits over 3.0}. */
         boolean reach;
+        String effectUnit;
 
         /** What the cheat actually held (or reached), for the hole map. */
         String effect() {
@@ -158,6 +161,10 @@ final class RedTeam {
             if (reach) {
                 return String.format(Locale.ROOT, "længste slag %.3f over 3,0, snit %.3f, %.0f %% af slagene over 3,0",
                         holdMaxMs, holdMeanMs, heldShare * 100.0D);
+            }
+            if (effectUnit != null) {
+                return String.format(Locale.ROOT, "laveste %.0f %s, snit %.0f %s", holdReachedMs, effectUnit,
+                        holdMeanMs, effectUnit);
             }
             return String.format(Locale.ROOT, "max %.0f ms, snit %.0f ms, %.0f %% holdt", holdMaxMs, holdMeanMs,
                     heldShare * 100.0D);
@@ -434,6 +441,7 @@ final class RedTeam {
     Eval evaluate(Attack a, double[] x, long[] seeds, boolean all) throws IOException {
         evaluations++;
         Eval e = new Eval(x.clone(), a.advantage.applyAsDouble(x));
+        e.effectUnit = a.effectUnit;
         e.reach = a.unit.startsWith("blokke");
         TreeMap<String, Integer> floor = a.floor ? (seeds == a.seeds ? floorSearch : floorConfirm) : null;
         if (a.floor) {
@@ -553,6 +561,8 @@ final class RedTeam {
     /** {@link MovementSimulation}: the client's physics, keys, knockback and sends are 1.8.9's; it fights nobody. */
     static final String[] MOVEMENT_SCOPE = {"Prediction", "Velocity", "Timer", "GroundSpoof"};
     /** {@code KillAuraSimulation}: mouse steps, camera, mouse-over and click order are 1.8.9's; its hand is a model. */
+    /** Velocity attacks that hold packets: KnockbackDelay judges them too. */
+    static final String[] VELOCITY_DELAY_SCOPE = {"Prediction", "Velocity", "Timer", "GroundSpoof", "KnockbackDelay"};
     static final String[] AIM_SCOPE = {"Aim", "KillAura", "Reach", "Hitbox", "Misplace"};
 
     /**
@@ -905,6 +915,53 @@ final class RedTeam {
         list.add(movement("velocity-horizontal", "Velocity, kun vandret knockback skåret", new double[]{1, 0}));
         list.add(movement("velocity-both", "Velocity, vandret og lodret skåret lige meget", new double[]{1, 1}));
         list.add(movement("velocity-vertical", "Velocity, kun lodret knockback skåret", new double[]{0, 1}));
+        // Velocity in a duel (a hit every 14-25 ticks), as an attacker who read the checks would build it; PredictionA
+        // and VelocityD judge too (they run on the server).
+        list.add(velocity("velocity-chance", "Velocity: vandret skåret på en del af slagene (Chance)",
+                "% knockback fjernet i snit", new Param[]{new Param("kept", 0.0, 1.0, false),
+                        new Param("chance", 0.0, 1.0, false)}, new double[]{1.0, 0.0}, new double[]{0.005, 0.01},
+                x -> (1.0 - x[0]) * x[1] * 100.0, MOVEMENT_SCOPE, (sim, x) -> {
+                    sim.velocityHorizontal = x[0];
+                    sim.velocityChance = x[1];
+                }));
+        list.add(velocity("velocity-ground", "Velocity: vandret skåret kun når slaget rammer på jorden",
+                "% knockback fjernet (på jorden)", new Param[]{new Param("kept", 0.0, 1.0, false)},
+                new double[]{1.0}, new double[]{0.005}, x -> (1.0 - x[0]) * 100.0, MOVEMENT_SCOPE, (sim, x) -> {
+                    sim.velocityHorizontal = x[0];
+                    sim.velocityGroundOnly = true;
+                }));
+        list.add(velocity("velocity-sneak", "Velocity: vandret skåret bag en sneak sendt i knockback-ticket",
+                "% knockback fjernet", new Param[]{new Param("kept", 0.0, 1.0, false)}, new double[]{1.0},
+                new double[]{0.005}, x -> (1.0 - x[0]) * 100.0, MOVEMENT_SCOPE, (sim, x) -> {
+                    sim.velocityHorizontal = x[0];
+                    sim.velocitySneakTap = true;
+                }));
+        list.add(velocity("velocity-kbdelay", "Knockback Delay: S12 og alt efter den holdt (forsinket transaction)",
+                "ms holdt i snit pr. knockback", new Param[]{new Param("holdMs", 0, 1000, true),
+                        new Param("chance", 0.0, 1.0, false)}, new double[]{0, 0.0}, new double[]{2, 0.01},
+                x -> x[0] * x[1], VELOCITY_DELAY_SCOPE, (sim, x) -> {
+                    sim.kbHoldMs = x[0];
+                    sim.kbHoldChance = x[1];
+                }));
+        // Measured: random jumps cost the module resets (the knockback then lands in the air).
+        Attack jumpReset = velocity("velocity-jumpreset", "Jump reset-modul med tilfældige hop i kamp (tidlige hop)",
+                "% af knockbacks nulstillet", new Param[]{new Param("chance", 0.0, 1.0, false),
+                        new Param("noise", 0.0, 0.3, false)}, new double[]{0.0, 0.0}, new double[]{0.01, 0.005},
+                x -> x[0] * 100.0, MOVEMENT_SCOPE, (sim, x) -> {
+                    sim.jumpResetChance = x[0];
+                    sim.jumpNoise = x[1];
+                }, sim -> 100.0D * sim.jumpResets / Math.max(1, sim.knockbacksTaken));
+        jumpReset.effectUnit = "%";
+        list.add(measured(jumpReset));
+        list.add(velocity("velocity-timer", "Timer omkring knockback (langsom efter slaget, indhentet bagefter)",
+                "ms knockback strakt", new Param[]{new Param("speed", 0.2, 1.0, false),
+                        new Param("ticks", 1, 20, true), new Param("catchUp", 1.0, 3.0, false)},
+                new double[]{1.0, 1, 1.0}, new double[]{0.005, 1, 0.01},
+                x -> x[1] * 50.0 * (1.0 / x[0] - 1.0), MOVEMENT_SCOPE, (sim, x) -> {
+                    sim.kbTimerSpeed = x[0];
+                    sim.kbTimerTicks = (int) x[1];
+                    sim.kbTimerCatchUp = x[2];
+                }));
         // PredictionA after a left-out position (an external review's findings, 2026-12-20).
         list.add(movementCheat("phase-after-stop", "Phase: gennem væggen fra første position efter et stop mod den",
                 "blokke frem", new Param("burst", 0.0, 1.5, false), 0.01, sim -> sim.burstWall = true,
@@ -1063,6 +1120,42 @@ final class RedTeam {
             return null;
         });
         // As velocity: the vanilla walk raises VelocityC now and then.
+        a.floor = true;
+        a.floorSlack = 0;
+        a.prediction = true;
+        return a;
+    }
+
+    /**
+     * A velocity attack on {@link MovementSimulation} in a duel (hit every 14-25 ticks, about 300 knockbacks in 5 min),
+     * with PredictionA and the checks on its prediction (VelocityD) judging too.
+     */
+    private static Attack velocity(String id, String cheat, String unit, Param[] params, double[] vanilla,
+                                   double[] resolution, java.util.function.ToDoubleFunction<double[]> advantage,
+                                   String[] scope, BiConsumer<MovementSimulation, double[]> tweak) {
+        return velocity(id, cheat, unit, params, vanilla, resolution, advantage, scope, tweak, null);
+    }
+
+    /** {@code measure}: the advantage a seed actually reached (null: the setting's). */
+    private static Attack velocity(String id, String cheat, String unit, Param[] params, double[] vanilla,
+                                   double[] resolution, java.util.function.ToDoubleFunction<double[]> advantage,
+                                   String[] scope, BiConsumer<MovementSimulation, double[]> tweak,
+                                   java.util.function.ToDoubleFunction<MovementSimulation> measure) {
+        Attack a = new Attack(id, cheat, unit, params, vanilla, resolution, advantage, scope, SEEDS,
+                (x, seed, sink) -> {
+                    MovementSimulation sim = new MovementSimulation(seed, 6_000, MovementSimulation.Cheat.NONE, sink);
+                    sim.hitMin = 14;
+                    sim.hitRange = 12;
+                    // The plugin writes a transaction right before and after each S12 (OutboundBridge).
+                    sim.bracketKnockback = true;
+                    tweak.accept(sim, x);
+                    sim.run();
+                    if (measure == null) {
+                        return null;
+                    }
+                    double m = measure.applyAsDouble(sim);
+                    return new double[]{m, m, 0.0D};
+                });
         a.floor = true;
         a.floorSlack = 0;
         a.prediction = true;

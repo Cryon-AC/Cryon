@@ -1,7 +1,12 @@
-# Velocity (anti-knockback): VelocityA, VelocityB, VelocityC, VelocityD, VelocityE, VelocityF, VelocityG, VelocityH
+# Velocity (anti-knockback): VelocityA, VelocityB, VelocityC, VelocityD, VelocityE, VelocityF, VelocityG, VelocityH, VelocityI
 
 Code: `core/.../check/velocity/VelocityChecks`, platform half in `platform-spigot18/.../BukkitMotionView` (judged on the
 main thread from `WallService`). Client facts: `docs/reference/client-1.8.9.md` V1-V8.
+
+Threads: the network thread hands judgements to the main thread through a lock-free single-producer ring
+(`core/.../util/SpscRing`) and gets them back through a second one; judgements and velocities are pooled, details are
+formatted only on a failure. 0.5 B allocated per knockback (`VelocityAllocationTest`); before 2026-12-20 about 3.8 KB
+and a `synchronized` queue shared with the main thread.
 
 ## Idea
 
@@ -60,7 +65,14 @@ the tick closest on both axes, which with ping and a wall on one axis could be t
   - Walls, ceilings, liquids, cobwebs, ladders, vines, snow layers, carpets and anything else with a collision box or
     a movement effect count; fences and walls in the layer below too. Blocks must also be settled on the client
     (`BlockSync`) and unchanged recently. Unclear boxes are neither a pass nor a failure.
-- Sneaking on the ground (edge clamping), flying or allowed to fly, riding, creative or spectator, pending teleports.
+- Sneaking on the ground: `moveEntity` clamps x and z while the box moved 1 down would touch nothing (edge). From
+  2026-12-20 the horizontal axes are judged when the layer under the feet is a full, settled cube under every box the
+  sweep can reach (`MotionView.solidFloor`, no clamping possible there) and both positions were sent; such a
+  knockback counts only as a failure (VelocityB, VelocityF), never as a pass, so judging it cannot wear down what the
+  others build up. Elsewhere unjudged; before, every sneaking ground tick was, so a sneak tap in the knockback tick
+  hid a cut from B/F (red team `velocity-sneak`, caught without PredictionA too: `sneakTapCutsAreConfirmedOnAFullFloor`,
+  95 % kept: VelocityB 90, VelocityF 92 confirmed; legit sneaking on a full floor: 0 failures).
+- Flying or allowed to fly, riding, creative or spectator, pending teleports.
 - Explosions (`S27` adds to a motion the check does not know): velocities around one are not judged.
 - The death: from the transaction before `S19` status 3 / `S06` health 0 until one after the respawn (`EntityPlayer.onDeath` sets the motion to 0.1 up and 0.1 sideways, input is blocked, the box is 0.2); VelocityC stops following the knockback there.
 
@@ -177,7 +189,7 @@ human was confirmed once in 300 runs, so the default is 0.
 close (most resets by hand: 7 of 48, with 7 early). No legit trace from a player who practices jump resetting exists
 yet. A module that sometimes jumps 1-3 ticks early on purpose, or resets fewer than 18 of 50, passes. Wanted:
 `velocity-legit-jumpreset` (a good PvP player jump-resetting on purpose for 2 minutes) and Raven/Slinky/Vape
-JumpReset modules.
+JumpReset modules. A module that also jumps at random in fights is VelocityI's (2026-12-20).
 
 ## VelocityF: closet anti-knockback behind an input no key gives (2026-11-30)
 
@@ -320,6 +332,62 @@ Legit in the simulator (4 networks x 30 seeds, jump resets, released keys, FFA b
 **Not caught**: a shave that happens to equal an air key input in that tick's key direction (the cheat would have to
 press the opposite key for the client: then it is that key and vanilla), shaving only while VelocityC already cannot
 judge (walls, water), and ticks with an omitted position. Needs a live test with an AntiKB "smooth"/AACPush mode.
+
+## VelocityI: a jump in the knockback tick far more often than in the tick before (2026-12-20)
+
+VelocityE is silenced by one early jump in its 50-knockback window, so a jump-reset module that also jumps at random in
+fights passes it at any reset rate (red team `velocity-jumpreset`: every knockback reset, 9.6 % random jumps, no
+flag). A hand jumps in the knockback tick only by anticipating the hit, and anticipation that hits the tick misses it
+by one about as often; a module adds a spike in exactly the tick the client applies `S12`.
+
+- **Observed** per knockback VelocityE places (same window, usable ticks, exact positions): a jump in the knockback
+  tick when the player was standing (on the ground after both moves before it), and a jump in the tick before when
+  it was standing before that. A held jump key leaves the ground the tick after landing, so bunny hops count in
+  neither (with them the share before reached 15-30 % in `MovementSimulation` and hid a module resetting every
+  knockback). The last 100 placed knockbacks are kept in two byte rings.
+- **Judged** at each exact reset with 20+ ground observations in the knockback tick and 10+ in the tick before: the
+  share before, `p = (k+1)/(n+2)`, plus two standard errors, times 4 (`I_PEAK`: a very good resetter with 60 % in the
+  tick, 20 % early and 20 % late has 3.75), is the most the knockback tick may have. A binomial tail below
+  `10^-margin` (6) fails, weight 1, threshold 2.5; each knockback tick standing without a jump takes `decay` (0.25)
+  off. Alerts only, ban-vl 0.
+- O(1) per knockback plus one pass over the 100 entries at a reset; no allocation.
+
+**Measured** (`JumpTimingTest`: 300 knockbacks 14-25 ticks apart on flat ground, 20 seeds per row; the module resets
+every knockback it gets on the ground and jumps at random in the ticks between):
+
+| Random jumps per fight tick | Knockbacks reset | VelocityI confirmed | VelocityE confirmed |
+|---|---|---|---|
+| 0 | 100 % | 20/20 | 20/20 |
+| 0.02 | 86 % | 20/20 | 12/20 |
+| 0.05 | 68 % | 20/20 | 0/20 |
+| 0.08 | 56 % | 20/20 | 0/20 |
+| 0.12 | 42 % | 18/20 | 0/20 |
+| 0.20 | 28 % | 1/20 | 0/20 |
+
+Hands: a near-perfect resetter (60 % / 20 % / 20 %) and one aiming with -3..+3 ticks of error (300 seeds each), bunny
+hops with the key held 10 / 33 / 70 % of the time and a resetter who also hops (100 seeds each): 0 failures, lowest
+tail 10^0 (the test fails below 10^-2). Red team (`velocity-jumpreset`, `MovementSimulation` duel with its random
+walker, inventory and bunny hops): see "Red team" below. Traces (175, `ScoreboardTest`): 0 on every legit trace;
+Drip Lite Legit (`velocity-driplite-legit-c76-zombie`, a jump-reset module, VelocityE 11 / 9) 2 failures, not
+confirmed in its 76 s; Drip Legit (`velocity-drip-legit-alfa`) 0 (VelocityE's).
+
+**Known risks:** a module that resets under about 40 % of its knockbacks behind 12 %+ random jumps passes, as does one
+that jumps in the tick before as often as in the knockback tick (which gives up the reset on those knockbacks). Wanted:
+a legit trace from a player who jump-resets on purpose.
+
+## Red team (2026-12-20)
+
+Attacks built from these checks (`docs/REDTEAM.md`, `MovementSimulation` duel, PredictionA and VelocityD judging
+too), and what passes now:
+
+| Attack | Before | Now | Caught by |
+|---|---|---|---|
+| Cut on part of the hits (Chance) | 0 (caught by PredictionA/B/D) | 0 % | PredictionA, VelocityB/D |
+| Cut only when hit on the ground | 0 | 0 % | PredictionA, VelocityB/D |
+| Cut behind a sneak tap in the knockback tick | without PredictionA: no flag from A/B/C/F | 0 % | PredictionA, VelocityD; B/F on a full floor |
+| Jump reset with random jumps | every knockback reset | 20 % of knockbacks reset | VelocityI |
+| Knockback Delay, rare long holds | 1 s on 4 % (39 ms per knockback) | 1 s on 0.8 % (7.7 ms) | KnockbackDelayC |
+| Timer slow after the hit | 97 ms stretched | 93 ms | TimerA |
 
 ## Many attackers (FFA, teams, 2026-11-30)
 

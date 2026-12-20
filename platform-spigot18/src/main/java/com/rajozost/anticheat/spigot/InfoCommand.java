@@ -341,6 +341,10 @@ final class InfoCommand {
                             + " shaved; %d failed / %d flags (buffer %.2f)", velocity.afterJudged(), velocity.afterCuts(),
                     velocity.failures(CheckType.VELOCITY_H), velocity.violations(CheckType.VELOCITY_H),
                     velocity.buffer(CheckType.VELOCITY_H)));
+            sender.sendMessage(ChatColor.GRAY + String.format(" VelocityI %d ground ticks in the window, lowest chance "
+                            + "10^%.1f; %d failed / %d flags (buffer %.2f)", velocity.jumpTimingTicks(),
+                    velocity.jumpTimingLowestLog(), velocity.failures(CheckType.VELOCITY_I),
+                    velocity.violations(CheckType.VELOCITY_I), velocity.buffer(CheckType.VELOCITY_I)));
         }
         VelocityHitChecks velocityHit = session.check(VelocityHitChecks.class);
         if (velocityHit != null) {
@@ -362,6 +366,11 @@ final class InfoCommand {
                     knockbackDelay.failures(CheckType.KNOCKBACK_DELAY_B),
                     knockbackDelay.violations(CheckType.KNOCKBACK_DELAY_B),
                     knockbackDelay.buffer(CheckType.KNOCKBACK_DELAY_B)));
+            sender.sendMessage(ChatColor.GRAY + String.format(" KnockbackDelayC %d of the last 100 held, lowest chance "
+                            + "10^%.1f; %d failed / %d flags (buffer %.2f)", knockbackDelay.longHeld(),
+                    knockbackDelay.lowestLongLog(), knockbackDelay.failures(CheckType.KNOCKBACK_DELAY_C),
+                    knockbackDelay.violations(CheckType.KNOCKBACK_DELAY_C),
+                    knockbackDelay.buffer(CheckType.KNOCKBACK_DELAY_C)));
         }
         KnockbackDisplaceChecks knockbackDisplace = session.check(KnockbackDisplaceChecks.class);
         if (knockbackDisplace != null) {

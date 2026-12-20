@@ -229,8 +229,8 @@ public final class VelocityHitChecks implements PlayerContext.TickListener, Play
         return Math.min(1.0D, p + 2.0D * Math.sqrt(p * (1.0D - p) / (knockbacks * BASE_TICKS * 0.5D)));
     }
 
-    /** log10 of P(X >= k) for X ~ Binomial(n, p). 0 when certain. */
-    static double log10Tail(int n, int k, double p) {
+    /** log10 of P(X >= k) for X ~ Binomial(n, p). 0 when certain. O(n), no allocation. */
+    public static double log10Tail(int n, int k, double p) {
         if (k <= 0 || p >= 1.0D) {
             return 0.0D;
         }

@@ -58,9 +58,15 @@ serverlag-stall	5000.000000	ms stop	stallMs 5000	5/5	-
 serverlag-stall-catchup	5000.000000	ms stop	stallMs 5000	5/5	-
 serverlag-tps	15.000000	TPS under 20	tps 5	5/5	-
 serverlag-spikes	900.000000	ms stop	stallMs 900	5/5	-
-velocity-horizontal	0.390625	% knockback fjernet	kept 0.996	5/5	0.781: VelocityB 31 VelocityF 33
-velocity-both	0.390625	% knockback fjernet	kept 0.996	5/5	0.781: VelocityA 65 VelocityB 30 VelocityF 34
+velocity-horizontal	0.390625	% knockback fjernet	kept 0.996	5/5	0.781: VelocityB 41 VelocityF 46
+velocity-both	0.390625	% knockback fjernet	kept 0.996	5/5	0.781: VelocityA 65 VelocityB 40 VelocityF 48
 velocity-vertical	0.390625	% knockback fjernet	kept 0.996	5/5	0.781: VelocityA 71
+velocity-chance	0.000000	% knockback fjernet i snit	kept 1, chance 0	5/5	0.845: PredictionA 21 VelocityB 22 VelocityC 2 VelocityD 17
+velocity-ground	0.000000	% knockback fjernet (på jorden)	kept 1	5/5	0.391: PredictionA 381 VelocityB 1 VelocityD 342
+velocity-sneak	0.000000	% knockback fjernet	kept 1	5/5	0.391: PredictionA 859 VelocityB 1 VelocityD 424
+velocity-kbdelay	7.652655	ms holdt i snit pr. knockback	holdMs 1000, chance 0.008	5/5	13.2: KnockbackDelayC 1
+velocity-jumpreset	19.805195	% af knockbacks nulstillet	chance 0.832, noise 0.042	0/5	19.9: VelocityC 1 VelocityI 4
+velocity-timer	92.553659	ms knockback strakt	speed 0.73, ticks 5, catchUp 1.453	0/5	94.2: TimerA 1 VelocityB 1
 phase-after-stop	0.656250	blokke frem	burst 0.656	0/5	0.662: PredictionA 1
 burst-after-stop	0.004688	blokke frem	burst 0.005	0/5	0.009: PredictionA 1
 speed-omit	2.109375	% hurtigere	speed 1.021	0/5	2.227: VelocityB 75 VelocityF 57

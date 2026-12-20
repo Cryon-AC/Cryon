@@ -222,6 +222,10 @@ What was changed:
   sorting 64 numbers every time a check asks for a new round trip.
 - WallB (`PlayerCovers`, `EntityWallChecks`): eye and target boxes and cover boxes are reused; no lambda per hit.
 - KillAura `MouseStep`: reused scratch array.
+- VelocityChecks (2026-12-20): knockbacks in flight, candidate boxes and judgements are pooled, and judgements go to
+  the main thread and back through two lock-free single-producer rings (`SpscRing`) instead of a `synchronized`
+  queue: about 3.8 KB allocated per knockback on the network thread before, 0.5 B after (`VelocityAllocationTest`,
+  5,000 knockbacks with and without the checks). `PerfGuardTest` `alloc.checks` 249 → 239 B/tick (JDK 21).
 
 ## Platform layer on a real server (`LivePerfTest`, CI job `Live-test`)
 

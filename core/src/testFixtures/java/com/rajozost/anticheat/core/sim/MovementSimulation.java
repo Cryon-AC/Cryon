@@ -99,6 +99,45 @@ public final class MovementSimulation {
     /** Velocity cheat: share of the knockback's horizontal and vertical motion the client takes (1: vanilla). */
     public double velocityHorizontal = 1.0D;
     public double velocityVertical = 1.0D;
+    /**
+     * Velocity cheat (red team, decided with its own random numbers so the vanilla walk is unchanged): the share above
+     * is taken only on this share of the knockbacks ("Chance"), only when the knockback finds the client on the ground
+     * ("only ground"), and with a sneak sent for the knockback tick alone without sneaking (the checks cannot judge an
+     * edge-sneaking player's horizontal move).
+     */
+    public double velocityChance = 1.0D;
+    public boolean velocityGroundOnly;
+    public boolean velocitySneakTap;
+    /** Knockback Delay: holds the {@code S12} and everything after it this long, on this share of the knockbacks. */
+    public double kbHoldMs;
+    public double kbHoldChance = 1.0D;
+    /**
+     * Jump reset module: jumps (W held, sprinting) in the tick the knockback arrives when on the ground, on this share
+     * of them; {@link #jumpNoise}: presses jump at random in this share of the ground ticks in a fight (the 30 ticks
+     * after a knockback), so that some resets come early.
+     */
+    public double jumpResetChance;
+    public double jumpNoise;
+    /**
+     * A transaction right before and right after each hit's {@code S12} in the same flush, as the plugin's
+     * {@code OutboundBridge} writes them (VelocityE/I place the knockback's tick by them). Off: only the server tick's
+     * transaction, as the simulator baseline was recorded.
+     */
+    public boolean bracketKnockback;
+    /** Knockbacks taken, those the client was on the ground for, and those it jump-reset. */
+    public int knockbacksTaken;
+    public int groundKnockbacks;
+    public int jumpResets;
+    /**
+     * Timer around knockback: the {@link #kbTimerTicks} ticks after a knockback run at {@link #kbTimerSpeed} (below 1:
+     * slow), then the time lost is made up at {@link #kbTimerCatchUp} (0: never).
+     */
+    public double kbTimerSpeed = 1.0D;
+    public int kbTimerTicks;
+    public double kbTimerCatchUp;
+    /** Ticks between two hits on the client: {@link #hitMin} plus up to {@link #hitRange} (a duel: about 12-24). */
+    public int hitMin = 80;
+    public int hitRange = 120;
     /** Sneak cheat: the ground move while sneaking scaled by this (1: vanilla). */
     public double sneakSpeed = 1.0D;
     /** Sneak cheat: sneaks for this share of the time (0: the random walk's own). */
@@ -139,10 +178,13 @@ public final class MovementSimulation {
         this.hub = hub;
         this.hungry = hub && seed % 2 == 0;
         this.r = new Random(seed);
+        this.cr = new Random(seed * 31L + 17L);
         build(new Random(seed * 7 + 3));
     }
 
     private final boolean hub;
+    /** The cheat's own random numbers (red team knobs). */
+    private final Random cr;
     private final boolean hungry;
     /** Double jumps the client made (hub), and ticks it flew. */
     public int doubleJumps;
@@ -290,7 +332,13 @@ public final class MovementSimulation {
         long nextServer = nanos + TICK;
         long lastArrival = nanos;
         long stallUntil = 0;
-        int nextHit = 80 + r.nextInt(120);
+        int nextHit = hitMin + r.nextInt(hitRange);
+        double holdUntil = 0;
+        boolean holdDecided = false;
+        boolean sneakTap = false;
+        int sinceKnockback = Integer.MAX_VALUE / 2;
+        int slowLeft = 0;
+        double timeDebt = 0;
         boolean blocking = false;
         int blockLeft = 0;
         int goal = 0;
@@ -298,7 +346,19 @@ public final class MovementSimulation {
         int screenLeft = 0;
         int nextScreen = 60 + r.nextInt(80);
         for (int i = 0; i < ticks; i++) {
-            clientT += step;
+            double tickStep = step;
+            if (slowLeft > 0) {
+                slowLeft--;
+                tickStep = TICK / kbTimerSpeed;
+                timeDebt += tickStep - TICK;
+            } else if (timeDebt > 0 && kbTimerCatchUp > 1.0D) {
+                tickStep = Math.max(TICK / kbTimerCatchUp, TICK - timeDebt);
+                timeDebt -= TICK - tickStep;
+            }
+            clientT += tickStep;
+            boolean resetNow = false;
+            sneakTap = false;
+            sinceKnockback++;
             long now = (long) clientT;
             // What the client sends this tick reaches the server then; the server's ticks up to it run first.
             if (now >= stallUntil && r.nextInt(1500) == 0) {
@@ -310,7 +370,15 @@ public final class MovementSimulation {
             nextServer = serverUntil(nextServer, at, half);
             // Minecraft.runTick: the packets that arrived are processed before the player's update (a transaction is
             // answered at once, a velocity sets the motion).
-            while (qSize > 0 && qTick[qHead] <= now) {
+            while (qSize > 0 && qTick[qHead] <= now && now >= holdUntil) {
+                if (qKind[qHead] == KIND_VELOCITY && kbHoldMs > 0.0D && !holdDecided) {
+                    holdDecided = true;
+                    if (kbHoldChance >= 1.0D || cr.nextDouble() < kbHoldChance) {
+                        // Knockback Delay: the S12 and every packet after it wait (transactions too).
+                        holdUntil = now + kbHoldMs * 1_000_000.0D;
+                        break;
+                    }
+                }
                 if (qKind[qHead] == KIND_TX) {
                     sink.clientTransaction(at, 0, (short) qA[qHead], true);
                 } else if (qKind[qHead] == KIND_EFFECT) {
@@ -350,9 +418,25 @@ public final class MovementSimulation {
                     modAmp = qB[qHead];
                     modSlow = qC[qHead];
                 } else if (cheat != Cheat.VELOCITY) {
-                    p.motionX = qA[qHead] / 8000.0D * velocityHorizontal;
-                    p.motionY = qB[qHead] / 8000.0D * velocityVertical;
-                    p.motionZ = qC[qHead] / 8000.0D * velocityHorizontal;
+                    holdDecided = false;
+                    boolean cut = (velocityHorizontal != 1.0D || velocityVertical != 1.0D)
+                            && (velocityChance >= 1.0D || cr.nextDouble() < velocityChance)
+                            && (!velocityGroundOnly || p.onGround);
+                    p.motionX = qA[qHead] / 8000.0D * (cut ? velocityHorizontal : 1.0D);
+                    p.motionY = qB[qHead] / 8000.0D * (cut ? velocityVertical : 1.0D);
+                    p.motionZ = qC[qHead] / 8000.0D * (cut ? velocityHorizontal : 1.0D);
+                    sneakTap |= cut && velocitySneakTap;
+                    knockbacksTaken++;
+                    if (p.onGround) {
+                        groundKnockbacks++;
+                        if (jumpResetChance > 0.0D && cr.nextDouble() < jumpResetChance) {
+                            resetNow = true;
+                        }
+                    }
+                    sinceKnockback = 0;
+                    if (kbTimerTicks > 0 && kbTimerSpeed != 1.0D) {
+                        slowLeft = kbTimerTicks;
+                    }
                 }
                 qHead = (qHead + 1) % QUEUE;
                 qSize--;
@@ -390,6 +474,14 @@ public final class MovementSimulation {
             int keyForward = forward;
             int keyStrafe = strafe;
             boolean keyJump = jump;
+            if (resetNow) {
+                // The module: W, sprint and a jump in the knockback tick.
+                keyForward = 1;
+                keyStrafe = 0;
+                keyJump = true;
+            } else if (jumpNoise > 0.0D && sinceKnockback < 30 && p.onGround && cr.nextDouble() < jumpNoise) {
+                keyJump = true;
+            }
             boolean keySneak = sneak;
             if (pauseEvery > 0 && i % pauseEvery < 4) {
                 keyForward = 0;
@@ -510,6 +602,9 @@ public final class MovementSimulation {
                 p.motionY = 0.42D;
             }
             p.tick(world, keyForward, keyStrafe, keyJump, slowed);
+            if (resetNow && p.y - by > 0.41D) {
+                jumpResets++;
+            }
             if (p.flying && p.onGround) {
                 // EntityPlayerSP.onLivingUpdate after the move: landing stops the flight.
                 p.flying = false;
@@ -608,10 +703,11 @@ public final class MovementSimulation {
                 srvSprint = sprint;
                 s20Dirty = true;
             }
-            if (keySneak != sentSneak) {
-                sink.clientEntityAction(at, keySneak ? ConnectionEvents.ACTION_START_SNEAKING
+            boolean sendSneak = keySneak || sneakTap;
+            if (sendSneak != sentSneak) {
+                sink.clientEntityAction(at, sendSneak ? ConnectionEvents.ACTION_START_SNEAKING
                         : ConnectionEvents.ACTION_STOP_SNEAKING);
-                sentSneak = keySneak;
+                sentSneak = sendSneak;
             }
             sinceSent++;
             double dx = p.x - sentX;
@@ -687,16 +783,29 @@ public final class MovementSimulation {
             }
             if (--nextHit <= 0) {
                 // A hit from a random side: the server's knockback (0.4 away, 0.4 up, half the motion kept).
-                nextHit = 80 + r.nextInt(120);
+                nextHit = hitMin + r.nextInt(hitRange);
                 double a = r.nextDouble() * Math.PI * 2.0D;
                 int velX = (int) ((p.motionX / 2.0D + Math.cos(a) * 0.4D) * 8000.0D);
                 int velY = (int) (Math.min(0.4D, p.motionY / 2.0D + 0.4D) * 8000.0D);
                 int velZ = (int) ((p.motionZ / 2.0D + Math.sin(a) * 0.4D) * 8000.0D);
                 nextServer = serverUntil(nextServer, at + 2, half);
+                if (bracketKnockback) {
+                    bracket(at + 2, half);
+                }
                 sink.serverEntityVelocity(at + 2, SELF, velX, velY, velZ);
                 lastDelivery = queue(KIND_VELOCITY, Math.max(lastDelivery, at + 2 + half), velX, velY, velZ);
+                if (bracketKnockback) {
+                    bracket(at + 2, half);
+                }
             }
         }
+    }
+
+    /** One transaction in the knockback's flush: delivered with it, no jitter of its own. */
+    private void bracket(long at, long half) {
+        sink.serverTransaction(at, 0, tx, false);
+        lastDelivery = queue(KIND_TX, Math.max(lastDelivery, at + half), tx, 0, 0);
+        tx = (short) (tx == -30_000 ? -1 : tx - 1);
     }
 
     private static final int QUEUE = 64;

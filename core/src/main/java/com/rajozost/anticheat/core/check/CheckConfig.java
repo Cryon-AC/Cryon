@@ -223,6 +223,12 @@ public final class CheckConfig {
     public static final CheckSettings KNOCKBACK_DELAY_B_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 0.0D);
 
     /**
+     * KnockbackDelayC fails a held knockback while that many held ones among the last 100 are less likely than
+     * 10^-margin under the connection's own rate of holds; a held one that is not takes decay off.
+     */
+    public static final CheckSettings KNOCKBACK_DELAY_C_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 6.0D);
+
+    /**
      * KnockbackDisplaceA judges every hit: decay is per passed hit, margin is the smallest flick in degrees that
      * fails. See {@code docs/checks/knockback-displace.md}.
      */
@@ -274,6 +280,13 @@ public final class CheckConfig {
      * hit takes decay off. See {@code docs/checks/velocity.md}.
      */
     public static final CheckSettings VELOCITY_G_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 6.0D);
+
+    /**
+     * VelocityI fails a jump in the knockback tick while that many such jumps among the last 100 knockbacks are less
+     * likely than 10^-margin under the jump rate in the tick before them (x4, the sharpest anticipation allowed); each
+     * knockback tick standing without a jump takes decay off. See {@code docs/checks/velocity.md}.
+     */
+    public static final CheckSettings VELOCITY_I_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 6.0D);
 
     /**
      * SpeedA and SpeedB judge every calm client tick: decay is per passed tick, margin is the blocks beyond the vanilla
@@ -565,6 +578,8 @@ public final class CheckConfig {
                 return KNOCKBACK_DELAY_A_SETTINGS;
             case KNOCKBACK_DELAY_B:
                 return KNOCKBACK_DELAY_B_SETTINGS;
+            case KNOCKBACK_DELAY_C:
+                return KNOCKBACK_DELAY_C_SETTINGS;
             case KNOCKBACK_DISPLACE_A:
                 return KNOCKBACK_DISPLACE_A_SETTINGS;
             case KNOCKBACK_DISPLACE_B:
@@ -579,6 +594,8 @@ public final class CheckConfig {
                 return VELOCITY_G_SETTINGS;
             case VELOCITY_H:
                 return VELOCITY_H_SETTINGS;
+            case VELOCITY_I:
+                return VELOCITY_I_SETTINGS;
             case FASTBREAK_A:
                 return FASTBREAK_A_SETTINGS;
             case SPEED_A:

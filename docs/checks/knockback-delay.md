@@ -1,4 +1,4 @@
-# KnockbackDelay: KnockbackDelayA, KnockbackDelayB
+# KnockbackDelay: KnockbackDelayA, KnockbackDelayB, KnockbackDelayC
 
 Code: `core/.../check/knockbackdelay/KnockbackDelayChecks`; judged on the network thread from
 `PlayerContext.MotionListener` (own `S12`), `TransactionListener` and `TickListener`.
@@ -38,6 +38,27 @@ A hold of a few ms is inside one knockback's jitter, but not in ten: a vanilla o
 held one the delay every time. A knockback is **slowed** when its onset is above 8 ms + `margin` with smooth ticks (the
 onset longer than the longest tick gap by 8 ms beyond one tick). It **fails** when at least 4 of the last 10
 knockbacks were slowed and that share is at least 2x the connection's own rate of such onsets. Same buffer rules and defaults as KnockbackDelayA.
+
+## KnockbackDelayC: rare long holds (2026-12-20)
+
+A and B need 3 (4) of the last 10 knockbacks held, so a cheat that holds a second on one knockback in 25 never fails
+them (red team `velocity-kbdelay`: `holdMs 1000, chance 0.039`, 39 ms per knockback on average, no flag). A knockback
+is **held long** when its onset is above 100 ms with smooth ticks (as A, 21 ms beyond the longest tick gap): beyond
+the jitter of neighbouring answers, so on a legit line only a stall (a lost segment, Wi-Fi) reaches it. The same
+holds are counted on every other answer pair (decayed over ~3,000 pairs, prior 1 in 200); that rate bounds how often
+lag can hold a knockback's pair, whose two answers go out milliseconds apart (the other pairs ~40 ms apart).
+
+- **Judged** at each long hold: that many among the last 100 knockbacks has a binomial tail below `10^-margin` (6)
+  under the connection's rate. Weight `1 + min(1, onset / 200 ms)`, threshold 2.5, a long hold that is not unlikely
+  takes `decay` (0.25) off. Alerts only, ban-vl 0. One pass over 100 entries per long hold, no allocation.
+- With a clean connection after a few minutes (rate about 1 in 3,000 pairs) 4 long holds in 100 knockbacks fail; with
+  the prior alone (the first ~10 s) about 7.
+
+**Measured:** `KnockbackDelayChecksTest`: 1 s holds on 4 % and 8 % of the knockbacks (5 minutes, 10 seeds each) all
+confirmed; a lossy line (200-1,200 ms stalls every 5-40 s, 20 seeds) and the random-hold line of the other tests: 0
+failures, lowest tail 10^-3 or higher. Traces (175, `ScoreboardTest`): Slinky 200 ms 22 / 21, Slinky 500 ms 23 / 22,
+Vape 200-250 19 / 18, Vape 25-75 1 / 0; 0 on every legit trace. Red team: what is left is a second's hold on about 1
+knockback in 125 (`holdMs 1000, chance 0.008`, 7.7 ms per knockback), which two stalls in five minutes explain.
 
 ## Buffer
 
@@ -134,7 +155,8 @@ and v+1 in different frames. Now v goes out in the velocity's own flush. Live te
 
 ## Not detected
 
-- Holds under ~8 ms (KnockbackDelayB), or short holds on fewer than 4 of 10 knockbacks (Chance under ~40 %).
+- Holds under ~8 ms (KnockbackDelayB), or short holds (under 100 ms) on fewer than 4 of 10 knockbacks (Chance under
+  ~40 %). Holds of 100 ms and more on a few knockbacks are KnockbackDelayC's, down to about 1 in 100.
 - A client that holds packets all the time (constant delay looks like ping).
 
 ## Still needed
