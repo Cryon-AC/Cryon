@@ -255,6 +255,11 @@ public final class MovementSimulation {
     public double itemSprint;
     /** Ticks with the item in use and the sprint kept on (itemSprint). */
     public int itemSprintTicks;
+    /** Sprint while sneaking, toggled: the sprint reported on and off every tick, the modifier kept (red team). */
+    public boolean sneakSprintToggle;
+    private boolean toggling;
+    /** Ticks of sneakSprintToggle. */
+    public int toggleTicks;
     /** Ticks sneaking with the sprint kept on (sneakSprint). */
     public int sneakSprintTicks;
     /** Ticks a vertical motion cheat applied in. */
@@ -560,7 +565,7 @@ public final class MovementSimulation {
                     clientAllow = (qA[qHead] & ALLOW) != 0;
                 } else if (qKind[qHead] == KIND_S20) {
                     // NetHandlerPlayClient.handleEntityProperties: the modifiers become the server's, sprint included.
-                    modSprint = qA[qHead] == 1;
+                    modSprint = qA[qHead] == 1 || toggling;
                     modAmp = qB[qHead];
                     modSlow = qC[qHead];
                 } else if (cheat != Cheat.VELOCITY) {
@@ -708,6 +713,16 @@ public final class MovementSimulation {
                 sprint = true;
                 sneakSprintTicks++;
             }
+            if (sneakSprintToggle && keySneak && keyForward > 0 && !wall && !slowed && fed
+                    && (p.sprinting || toggling)) {
+                // Reports the sprint on and off every tick while sneaking and keeps the modifier: the S20 echo of each
+                // change leaves the client's modifier open to either value for the server.
+                toggling = true;
+                sprint = !p.sprinting;
+                toggleTicks++;
+            } else {
+                toggling = false;
+            }
             if (itemSprint > 0.0D && slowed && keyForward > 0 && !keySneak && !wall && fed && p.sprinting
                     && cr.nextDouble() < itemSprint) {
                 sprint = true;
@@ -746,6 +761,9 @@ public final class MovementSimulation {
             if (sprint != p.airSprinting) {
                 // EntityLivingBase.setSprinting adds or removes the sprint modifier only on a change.
                 modSprint = sprint;
+            }
+            if (toggling) {
+                modSprint = true;
             }
             p.moveSpeed = moveSpeed();
             // jumpTicks carries over: holding the jump key waits 10 ticks between jumps (EntityLivingBase.onLivingUpdate).
