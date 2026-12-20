@@ -11,9 +11,10 @@ import java.util.UUID;
 /**
  * Vanilla's player ({@code EntityHuman}, the client's {@code EntityPlayer}) with the few lines of the 1.8.9
  * {@code EntityPlayerSP} that touch movement and are not in the server jar: the keys become the move inputs
- * ({@code MovementInputFromOptions}: sneak x0.3), an item in use x0.2, flying up and down by the keys, and
- * {@code isServerWorld} true so the client player runs its own movement. {@code pushOutOfBlocks} is left out: the
- * scenarios never put the player inside a full cube (the model marks those ticks uncertain).
+ * ({@code MovementInputFromOptions}: sneak x0.3), an item in use x0.2, the sprint (started by the sprint key, kept when
+ * it is let go, stopped below 0.8 forward, by a wall or after 600 ticks; food is always full), flying up and down by
+ * the keys, and {@code isServerWorld} true so the client player runs its own movement. {@code pushOutOfBlocks} is left
+ * out: the scenarios never put the player inside a full cube (the model marks those ticks uncertain).
  */
 final class VanillaPlayer extends EntityHuman {
 
@@ -33,6 +34,8 @@ final class VanillaPlayer extends EntityHuman {
     boolean jumpKey;
     boolean sneakKey;
     boolean usingItem;
+    boolean sprintKey;
+    private int sprintTicksLeft;
     private float moveStrafe;
     private float moveForward;
 
@@ -60,6 +63,9 @@ final class VanillaPlayer extends EntityHuman {
     /** {@code EntityPlayerSP.onLivingUpdate} (Spigot's mapping names {@code onLivingUpdate} this way). */
     @Override
     public void recalcPosition() {
+        if (sprintTicksLeft > 0 && --sprintTicksLeft == 0) {
+            setSprinting(false);
+        }
         moveStrafe = strafeKey;
         moveForward = forwardKey;
         if (sneakKey) {
@@ -69,6 +75,13 @@ final class VanillaPlayer extends EntityHuman {
         if (usingItem) {
             moveStrafe *= 0.2F;
             moveForward *= 0.2F;
+        }
+        // The sprint key (no double tap); the food is full, so only the forward input, an item and a wall decide.
+        if (!isSprinting() && moveForward >= 0.8F && !usingItem && sprintKey) {
+            setSprinting(true);
+        }
+        if (isSprinting() && (moveForward < 0.8F || positionChanged)) {
+            setSprinting(false);
         }
         if (abilities.isFlying) {
             if (sneakKey) {
@@ -88,6 +101,13 @@ final class VanillaPlayer extends EntityHuman {
         aZ = moveStrafe;
         ba = moveForward;
         aY = jumpKey;
+    }
+
+    /** {@code EntityPlayerSP.setSprinting}: a sprint lasts 600 ticks unless restarted. */
+    @Override
+    public void setSprinting(boolean sprinting) {
+        super.setSprinting(sprinting);
+        sprintTicksLeft = sprinting ? 600 : 0;
     }
 
     boolean inWater() {

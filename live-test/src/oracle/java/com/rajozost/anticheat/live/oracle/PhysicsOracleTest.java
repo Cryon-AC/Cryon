@@ -139,36 +139,8 @@ class PhysicsOracleTest {
         Random r = new Random(s.name.hashCode() * 31L + seed);
         VanillaWorld world = new VanillaWorld();
         States states = new States();
-        s.layout.build((x, y, z, id, data) -> {
-            int st = world.set(x, y, z, id, data);
-            if (st >= 0) {
-                states.set.put(States.key(x, y, z), st);
-            }
-        }, r);
-
-        VanillaPlayer v = new VanillaPlayer(world);
+        VanillaPlayer v = setUp(s, r, world, states);
         Scenario.Keys keys = s.new Keys(r);
-        v.setPositionRotation(s.startX, s.startY, s.startZ, 0.0F, 0.0F);
-        v.motX = 0.0D;
-        v.motY = 0.0D;
-        v.motZ = 0.0D;
-        v.onGround = false;
-        v.abilities.isFlying = s.flying;
-        // The client learns its speed from S20, not from the effect (addEffect changes attributes only on a server).
-        if (s.speed >= 0) {
-            MobEffectList.FASTER_MOVEMENT.b(v, v.getAttributeMap(), s.speed);
-        }
-        if (s.slowness >= 0) {
-            MobEffectList.SLOWER_MOVEMENT.b(v, v.getAttributeMap(), s.slowness);
-        }
-        if (s.jumpBoost >= 0) {
-            v.addEffect(new MobEffect(MobEffectList.JUMP.id, 1_000_000, s.jumpBoost));
-        }
-        if (s.depthStrider > 0) {
-            ItemStack boots = new ItemStack(Items.DIAMOND_BOOTS);
-            boots.addEnchantment(Enchantment.DEPTH_STRIDER, s.depthStrider);
-            v.inventory.armor[0] = boots;
-        }
 
         PlayerPhysics p = new PlayerPhysics();
         p.x = v.locX;
@@ -188,25 +160,25 @@ class PhysicsOracleTest {
             v.jumpKey = in.jump;
             v.sneakKey = in.sneak;
             v.usingItem = in.using;
-            v.setSprinting(in.sprint);
-
-            p.yaw = in.yaw;
-            p.sprinting = in.sprint;
-            p.airSprinting = lastSprint;
-            p.sneaking = in.sneak;
-            p.moveSpeed = (float) v.getAttributeInstance(GenericAttributes.MOVEMENT_SPEED).getValue();
-            if (sabotage != null) {
-                sabotage.accept(p);
-            }
+            v.sprintKey = in.sprint;
             String before = state(v);
             double y0 = v.locY;
             double motY0 = v.motY;
             boolean ground0 = v.onGround;
 
             v.tick();
-            cover(result.covered, world, v, in, y0, motY0, ground0, p);
+            // The sprint the client's onLivingUpdate decided before its move, and the speed it gave.
+            p.yaw = in.yaw;
+            p.sprinting = v.isSprinting();
+            p.airSprinting = lastSprint;
+            p.sneaking = in.sneak;
+            p.moveSpeed = (float) v.getAttributeInstance(GenericAttributes.MOVEMENT_SPEED).getValue();
+            if (sabotage != null) {
+                sabotage.accept(p);
+            }
             p.tick(states, in.forward, in.strafe, in.jump, in.using);
-            lastSprint = in.sprint;
+            cover(result.covered, world, v, in, y0, motY0, ground0, p);
+            lastSprint = v.isSprinting();
 
             result.ticks++;
             double dPos = Math.max(Math.abs(v.locX - p.x), Math.max(Math.abs(v.locY - p.y), Math.abs(v.locZ - p.z)));
@@ -258,6 +230,42 @@ class PhysicsOracleTest {
                 (int) Math.floor(v.locX), (int) Math.floor(v.locY), (int) Math.floor(v.locZ))).getBlock()
                 == net.minecraft.server.Blocks.SOUL_SAND ? 1 : 0;
         c[i] += !v.onGround && !v.inWater() && !v.ab() && !v.k_() ? 1 : 0;
+    }
+
+    /**
+     * Builds the scenario's blocks into both worlds and places vanilla's player at the start, at rest, with the
+     * scenario's flight, speed attributes (as the client applies {@code S20}: addEffect changes attributes only on a
+     * server), Jump Boost and Depth Strider boots. Draws the layout from {@code r} first, then the keys may follow.
+     */
+    static VanillaPlayer setUp(Scenario s, Random r, VanillaWorld world, States states) {
+        s.layout.build((x, y, z, id, data) -> {
+            int st = world.set(x, y, z, id, data);
+            if (st >= 0) {
+                states.set.put(States.key(x, y, z), st);
+            }
+        }, r);
+        VanillaPlayer v = new VanillaPlayer(world);
+        v.setPositionRotation(s.startX, s.startY, s.startZ, 0.0F, 0.0F);
+        v.motX = 0.0D;
+        v.motY = 0.0D;
+        v.motZ = 0.0D;
+        v.onGround = false;
+        v.abilities.isFlying = s.flying;
+        if (s.speed >= 0) {
+            MobEffectList.FASTER_MOVEMENT.b(v, v.getAttributeMap(), s.speed);
+        }
+        if (s.slowness >= 0) {
+            MobEffectList.SLOWER_MOVEMENT.b(v, v.getAttributeMap(), s.slowness);
+        }
+        if (s.jumpBoost >= 0) {
+            v.addEffect(new MobEffect(MobEffectList.JUMP.id, 1_000_000, s.jumpBoost));
+        }
+        if (s.depthStrider > 0) {
+            ItemStack boots = new ItemStack(Items.DIAMOND_BOOTS);
+            boots.addEnchantment(Enchantment.DEPTH_STRIDER, s.depthStrider);
+            v.inventory.armor[0] = boots;
+        }
+        return v;
     }
 
     /** Puts the model on vanilla's state after a difference. */

@@ -903,6 +903,15 @@ public final class PlayerPhysics {
         return id == 65 || id == 106;
     }
 
+    /**
+     * {@code isOnLadder} where the move ended (a block not known counts): with {@code isCollidedHorizontally} it lifts
+     * the player (0.2) after the move, also when the move started off the ladder.
+     */
+    boolean mayEndOnLadder(BlockStates w) {
+        int s = w.state(floor(x), floor(y), floor(z));
+        return s == BlockStates.UNKNOWN || s >>> 4 == 65 || s >>> 4 == 106;
+    }
+
     private static boolean water(int id) {
         return id == 8 || id == 9;
     }

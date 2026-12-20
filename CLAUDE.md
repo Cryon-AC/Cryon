@@ -144,7 +144,9 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
   falske pr. familie; fejler, hvis en familie falder bag Grim mod `grim/baseline.tsv`. Bevidst ændring: `-Dgrim.update=true`.
 - Fysik-orakel (`./gradlew :live-test:oracleTest`, CI: live-test-jobbet, `docs/PHYSICS-ORACLE.md`): Mojangs vanilla
   1.8.8-bevægelseskode (omdøbt med Spigots BuildData, kører i test-JVM'en, committes aldrig) mod `PlayerPhysics` på
-  alle overflader, tick for tick (1E-9). Nyt fysik-fund: scenarie i `live-test/src/oracle/.../Scenario.java`.
+  alle overflader, tick for tick (1E-9), og som legit 1.8.9-klient end-to-end gennem PredictionA, dens slægtninge og
+  Timer (`VanillaClientTest`: 0 fejl, 0 flag; en 3 % hurtigere klient skal fanges). Nyt fysik-fund: scenarie i
+  `live-test/src/oracle/.../Scenario.java`.
 - `PerfGuardTest`, `ServerLoadTest` (`SERVER_LOAD=1`, 200 spillere, CPU/tick, allokering, heap; `docs/PERFORMANCE.md`).
 - Live-test (`LIVE_TEST=1`, `docs/LIVE-TEST.md`): rigtig Paper 1.8.8 + PacketEvents + plugin, 26 scriptede 1.8.9-bots
   (legit = 0 flag, hver cheat fanget; kendte falske flag i `LiveServerTest.KNOWN`), og `LivePerfTest` (platformens CPU

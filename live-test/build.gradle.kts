@@ -83,7 +83,7 @@ tasks.register<Test>("oracleTest") {
     // Vanilla's log4j writes logs/latest.log into the working directory.
     workingDir = layout.buildDirectory.dir("oracle").get().asFile.also { it.mkdirs() }
     systemProperty("oracle.report", layout.buildDirectory.file("oracle/physics-oracle-report.md").get().asFile.absolutePath)
-    listOf("oracle.only", "oracle.seeds", "oracle.ticks").forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
+    listOf("oracle.only", "oracle.seeds", "oracle.ticks", "oracle.debug").forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
     outputs.upToDateWhen { false }
     testLogging { showStandardStreams = true }
     extensions.configure<JacocoTaskExtension> { isEnabled = false }

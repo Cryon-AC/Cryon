@@ -8,8 +8,9 @@ own 1.8.8 movement code. Before, every test of it was circular: the simulator's 
 ./gradlew :live-test:oracleTest [-Dlive.cache=<dir>] [-Doracle.only=water] [-Doracle.seeds=12] [-Doracle.ticks=600]
 ```
 
-Report: `live-test/build/oracle/physics-oracle-report.md` (also in the CI summary and the `live-test-build<run>`
-artifact). CI runs it in the live-test job (`Fysik-orakel`).
+Reports: `live-test/build/oracle/physics-oracle-report.md` and `vanilla-client-report.md` (also in the CI summary and
+the `live-test-build<run>` artifact). CI runs both in the live-test job (`Fysik-orakel`). `-Doracle.debug=true` adds
+the last ticks before each flag of the vanilla client (keys, vanilla's state, what was sent).
 
 ## How
 
@@ -55,15 +56,39 @@ One difference found and fixed: `Entity.moveEntity` calls the walking `onEntityC
 `canTriggerWalking`, which `EntityPlayer` answers with `!capabilities.isFlying`. A flying player that touched slime
 was slowed to 0.4x by the model (`FlightPhysicsTest.flyingOverSlimeIsNotSlowedByIt`).
 
+## A vanilla client through PredictionA
+
+`VanillaClientTest` plays the same scenarios with vanilla's movement as a legit 1.8.9 client end to end: each tick it
+sends what `EntityPlayerSP.onUpdateWalkingPlayer` sends (sprint and sneak actions on a change, then the flying packet:
+the position only after a move over 0.03 or every 20 ticks, the look on a change) into a `PlayerContext` with
+PredictionA and its relatives (SprintA/B, WTapC, NoSlowB, InventoryWalkC, JumpA, GroundSpoof, CriticalsE, VelocityD,
+KillAuraH, FastLadderA) and the Timer checks, judged against the same blocks. The server side is answered before the
+first tick (join, game mode, health, abilities, the S20 attribute with Speed/Slowness, the S1D Jump Boost, the join
+teleport). `VanillaPlayer` keeps the client's sprint rules (the sprint key, stop below 0.8 forward, on a wall hit, after
+600 ticks of a sprint the server started), so the sprint checks see a real client's sprint.
+
+Any PredictionA failure (below the buffer too) or flag of any check fails the scenario. `boostedClientIsFlagged`: the
+same client with its horizontal motion x 1.03 before each tick must be flagged on stone, ice, in water and on a ladder.
+
+Results (2026-12-20, 12 seeds x 600 ticks, 208,800 ticks): 29/29 scenarios with 0 PredictionA failures and 0 flags; 88% of the ticks
+judged, 82% strictly (1E-5). The 3% faster client fails on 51-97% of its judged ticks. Two predictor bugs found and
+fixed, both at a wall the player touches (`ClimbAndVoidTest.ladderSentAnUlpIntoTheWallIsExplained`):
+
+- The client derives its position from its bounding box, which is an ulp off the box rebuilt from the sent position.
+  The followed tick's correction (the difference added to the motion) then pushed an ulp into the wall, a collision
+  that made a ladder climb (motion 0.2) the client never made: the next ticks predicted a climb while the client slid
+  down (FastFall, 0.16-0.27 off). An axis that landed to within 1E-9 is no longer corrected.
+- `MovementPredictor.search` stopped at the first input that landed exactly unless the tick started on a ladder. The
+  lift (`isCollidedHorizontally && isOnLadder`) tests the ladder after the move: a tick that falls back onto the top
+  of a ladder climbs only with the keys against the wall, so it must tie the inputs too (FastLadder, 0.24 off).
+
 ## Not covered
 
 - `EntityPlayerSP.pushOutOfBlocks` (client-only code; the model marks those ticks uncertain, PredictionA does not
   judge them). The scenarios never start inside a full cube.
 - Chests and anvils: they collide with the shared bounds of the last one the client ray-traced
   (`BlockStates.sharedBounds`), which depends on rendering; the model tries every variant.
-- What the predictor adds around the physics: which keys, sprint and item states it tries, attribute and effect
-  timing (S20, S1D), knockback, teleports, the 0.03 position omission. The simulator and the replay tests cover those;
-  with the oracle, the simulator's legit client (`MovementSimulation`, also `PlayerPhysics`) is now vanilla's movement
-  on these surfaces.
+- In the vanilla client: latency (attributes, effects, velocity and teleports arriving between ticks), knockback,
+  items in use, attacks, blocks changing. The simulator and the replay tests cover those.
 - 1.7.10 clients (`legacy`): a 1.7.10 server jar would need its own mappings.
 - Riding, boats and minecarts (not judged by PredictionA).
