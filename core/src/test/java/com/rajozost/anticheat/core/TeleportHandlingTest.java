@@ -187,4 +187,86 @@ class TeleportHandlingTest {
         ctx.clientTransaction(4, 0, (short) -1, true);
         assertEquals(1, ctx.unansweredTeleports());
     }
+
+    // ---- setback state machine (#78): a setback is an S08 like any other, matched in write order ----
+
+    /** A setback, then the server's own teleport (/tp, pearl) before the client answered: both answered in order. */
+    @Test
+    void serverTeleportBetweenASetbackAndItsAnswer() {
+        List<Long> ticks = new ArrayList<>();
+        ctx.addTickListener((p, nanos) -> ticks.add(nanos));
+        ctx.serverTransaction(0, 0, (short) -1, false);
+        ctx.serverPlayerPosLook(1, 3, 65, 3, 0F, 0F, 0); // setback
+        ctx.serverTransaction(1, 0, (short) -2, false);
+        ctx.serverPlayerPosLook(2, 40, 70, 40, 0F, 0F, 0); // /tp
+        ctx.serverTransaction(2, 0, (short) -3, false);
+        // Held-back ticks the client sent before it processed anything: moves, not answers.
+        ctx.clientFlying(3, true, 9, 65, 9, false, 0F, 0F, true);
+        ctx.clientFlying(4, true, 9.3, 65, 9, false, 0F, 0F, true);
+        assertEquals(2, ctx.pendingTeleports());
+        ctx.clientTransaction(5, 0, (short) -1, true);
+        ctx.clientFlying(6, true, 3, 65, 3, true, 0F, 0F, false); // setback answer
+        ctx.clientTransaction(7, 0, (short) -2, true);
+        ctx.clientFlying(8, true, 40, 70, 40, true, 0F, 0F, false); // /tp answer
+        ctx.clientTransaction(9, 0, (short) -3, true);
+        ctx.clientFlying(10, true, 40.1, 70, 40, false, 0F, 0F, true);
+        assertEquals(0, ctx.pendingTeleports());
+        assertEquals(0, ctx.unansweredTeleports());
+        assertEquals(2, ctx.teleportAnswers());
+        assertEquals(40.0, ctx.teleportAnswerX(), 0.0);
+        assertEquals(3, ticks.size());
+    }
+
+    /** Only the newer of two setbacks answered (an AntiSetback that skips one): neither counts as answered. */
+    @Test
+    void answerToTheNewerTeleportOnlyIsNotAnAnswer() {
+        ctx.serverTransaction(0, 0, (short) -1, false);
+        ctx.serverPlayerPosLook(1, 3, 65, 3, 0F, 0F, 0);
+        ctx.serverTransaction(1, 0, (short) -2, false);
+        ctx.serverPlayerPosLook(2, 5, 65, 5, 0F, 0F, 0);
+        ctx.serverTransaction(2, 0, (short) -3, false);
+        ctx.clientTransaction(3, 0, (short) -1, true);
+        ctx.clientFlying(4, true, 5, 65, 5, true, 0F, 0F, false); // the second's position, first still pending
+        ctx.clientTransaction(5, 0, (short) -2, true);
+        ctx.clientTransaction(6, 0, (short) -3, true);
+        assertEquals(0, ctx.teleportAnswers());
+        assertEquals(0, ctx.pendingTeleports());
+        assertEquals(2, ctx.unansweredTeleports());
+    }
+
+    /** A setback the client never answered, then the next one to the same place: that one is answered. */
+    @Test
+    void lostAnswerThenANewSetback() {
+        ctx.serverTransaction(0, 0, (short) -1, false);
+        ctx.serverPlayerPosLook(1, 3, 65, 3, 0F, 0F, 0);
+        ctx.serverTransaction(1, 0, (short) -2, false);
+        ctx.clientTransaction(2, 0, (short) -1, true);
+        ctx.clientFlying(3, true, 9, 65, 9, true, 0F, 0F, true); // no answer
+        ctx.clientTransaction(4, 0, (short) -2, true);
+        assertEquals(1, ctx.unansweredTeleports());
+        assertEquals(0, ctx.pendingTeleports());
+        ctx.serverPlayerPosLook(5, 3, 65, 3, 0F, 0F, 0);
+        ctx.serverTransaction(5, 0, (short) -3, false);
+        ctx.clientFlying(6, true, 3, 65, 3, true, 0F, 0F, false);
+        ctx.clientTransaction(7, 0, (short) -3, true);
+        assertEquals(1, ctx.teleportAnswers());
+        assertEquals(0, ctx.pendingTeleports());
+        assertEquals(1, ctx.unansweredTeleports());
+    }
+
+    /** A C06 at the setback position before the client processed the transaction ahead of it is not the answer. */
+    @Test
+    void answerShapedMoveBeforeTheTransactionAheadIsNotTheAnswer() {
+        ctx.serverTransaction(0, 0, (short) -1, false);
+        ctx.serverPlayerPosLook(1, 3, 65, 3, 0F, 0F, 0);
+        ctx.serverTransaction(1, 0, (short) -2, false);
+        ctx.clientFlying(2, true, 3, 65, 3, true, 0F, 0F, false); // forged early, the S08 cannot be processed yet
+        assertEquals(0, ctx.teleportAnswers());
+        assertEquals(1, ctx.pendingTeleports());
+        ctx.clientTransaction(3, 0, (short) -1, true);
+        ctx.clientFlying(4, true, 3, 65, 3, true, 0F, 0F, false);
+        ctx.clientTransaction(5, 0, (short) -2, true);
+        assertEquals(1, ctx.teleportAnswers());
+        assertEquals(0, ctx.pendingTeleports());
+    }
 }

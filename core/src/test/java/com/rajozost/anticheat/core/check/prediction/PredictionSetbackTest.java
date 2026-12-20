@@ -23,7 +23,7 @@ import org.junit.jupiter.api.Test;
  */
 class PredictionSetbackTest {
 
-    enum Cheat { NONE, SPEED, FLY, ANTI_KB, HIGH_JUMP }
+    enum Cheat { NONE, SPEED, FLY, ANTI_KB, HIGH_JUMP, SPEED_SMALL, BHOP, LOW_GRAVITY, STEP }
 
     interface Packet {
         void apply(PlayerPhysics c);
@@ -52,8 +52,12 @@ class PredictionSetbackTest {
     int delay;
     Cheat cheat = Cheat.NONE;
     boolean setbacks = true;
+    /** The cheat is on from this tick: before it the prediction settles on a legit start. */
+    int cheatFrom;
     int setbackCount;
     double maxY;
+    /** Highest setback target: where the server put the client. */
+    double maxTargetY = Double.NEGATIVE_INFINITY;
 
     PredictionSetbackTest() {
         ctx.addTickListener(checks);
@@ -108,6 +112,7 @@ class PredictionSetbackTest {
             setbackAsked = false;
             if (setbacks && checks.takeSetbackTarget(target)) {
                 setbackCount++;
+                maxTargetY = Math.max(maxTargetY, target[1]);
                 teleport(target[0], target[1], target[2]);
                 // S12 after S08: the client applies the motion the teleport cleared (the anti-KB cheat ignores it
                 // too, as it ignores every S12 for itself).
@@ -128,7 +133,9 @@ class PredictionSetbackTest {
     void run(int ticks, long seed, int knockbackEvery, boolean walk) {
         Random r = new Random(seed);
         boolean jump = false;
+        Cheat chosen = cheat;
         for (int i = 0; i < ticks; i++) {
+            cheat = i >= cheatFrom ? chosen : Cheat.NONE;
             serverTick(i, knockbackEvery);
             while (!inFlight.isEmpty() && (int) inFlight.peekFirst()[0] <= tick) {
                 ((Packet) inFlight.removeFirst()[1]).apply(client);
@@ -141,7 +148,7 @@ class PredictionSetbackTest {
             client.airSprinting = client.sprinting;
             client.sprinting = sprint;
             client.sneaking = false;
-            client.moveSpeed = (float) (sprint ? 0.1D * 1.3D : 0.1D) * (cheat == Cheat.SPEED ? 1.3F : 1.0F);
+            client.moveSpeed = (float) (sprint ? 0.1D * 1.3D : 0.1D) * (cheat == Cheat.SPEED ? 1.3F : cheat == Cheat.SPEED_SMALL ? 1.03F : 1.0F);
             client.jumpBoost = 0;
             client.jumpTicks = 0;
             if (sprint != sprintSent) {
@@ -157,11 +164,23 @@ class PredictionSetbackTest {
             if (cheat == Cheat.HIGH_JUMP && wasGround && !client.onGround && client.motionY > 0.0D) {
                 client.y += 0.3D; // higher jump
             }
+            if (cheat == Cheat.BHOP && wasGround && !client.onGround && client.motionY > 0.0D) {
+                double rad = Math.toRadians(client.yaw);
+                client.motionX -= Math.sin(rad) * 0.1D; // extra push on every jump
+                client.motionZ += Math.cos(rad) * 0.1D;
+            }
+            if (cheat == Cheat.LOW_GRAVITY && !client.onGround) {
+                client.motionY += 0.03D; // falls slower, jumps float
+            }
+            if (cheat == Cheat.STEP && wasGround && client.onGround && i % 25 == 0) {
+                client.y += 0.6D; // steps up a block that is not there
+            }
             maxY = Math.max(maxY, client.y);
             ctx.clientFlying(nanos, true, client.x, client.y, client.z, true, client.yaw, 0.0F, client.onGround);
             nanos += 50_000_000L;
             tick++;
         }
+        cheat = chosen;
     }
 
     double distance() {
@@ -242,9 +261,82 @@ class PredictionSetbackTest {
             double legitX = legit.client.x;
             double freeX = free.client.x;
             assertTrue(legitX > freeX + 3.0D, "knockback moves a legit client: " + legitX + " vs " + freeX);
-            // The setback puts the client where the knockback took it: most of the legit push is kept.
-            assertTrue(cheat.client.x - freeX >= 0.35D * (legitX - freeX), "delay " + d + ": cheat x "
+            // The setback puts the client where the knockback took it: a large share of the legit push is kept. Each
+            // round trip pulls it one tick further, so the share falls with the delay. At 4 ticks (200 ms) it is 0.31
+            // on this seed (0.32 mean over 12 seeds) since #78: the answer to a setback is judged strictly, so the
+            // chain of setbacks runs on through the knockback's tail (before, the loose first ticks ended it early,
+            // 0.38 mean, but also let a cheat keep up to 0.01 a tick after every setback).
+            double share = d >= 4 ? 0.3D : 0.35D;
+            assertTrue(cheat.client.x - freeX >= share * (legitX - freeX), "delay " + d + ": cheat x "
                     + cheat.client.x + ", legit " + legitX + ", without setbacks " + freeX);
+        }
+    }
+
+    /**
+     * #78: every movement cheat this harness can play ends no further and no higher than a legit client with the same
+     * keys (net 0 blocks ahead after the setbacks), at 0-4 ticks of delay, and works without setbacks.
+     */
+    @Test
+    void movementCheatsEndNoFurtherThanLegit() {
+        for (Cheat c : new Cheat[]{Cheat.SPEED_SMALL, Cheat.BHOP, Cheat.LOW_GRAVITY, Cheat.STEP}) {
+            for (int d = 0; d <= 4; d++) {
+                PredictionSetbackTest legit = new PredictionSetbackTest();
+                legit.delay = d;
+                legit.run(600, 500 + d, 0, false);
+                PredictionSetbackTest cheat = new PredictionSetbackTest();
+                cheat.delay = d;
+                cheat.cheat = c;
+                cheat.cheatFrom = 40;
+                cheat.run(600, 500 + d, 0, false);
+                PredictionSetbackTest free = new PredictionSetbackTest();
+                free.delay = d;
+                free.cheat = c;
+                free.cheatFrom = 40;
+                free.setbacks = false;
+                free.run(600, 500 + d, 0, false);
+                assertTrue(free.failures > 0, c + " delay " + d + ": the cheat is not caught at all");
+                assertTrue(cheat.setbackCount > 0, c + " delay " + d + " setbacks " + cheat.setbackCount);
+                // A step up a block that is not there gains height only with a jump right after it.
+                assertTrue(c == Cheat.STEP || free.distance() > legit.distance() + 0.1D
+                        || free.maxY > legit.maxY + 0.1D, c + ": the cheat works without setbacks");
+                assertTrue(cheat.distance() <= legit.distance() + 1E-6, c + " delay " + d + ": cheat "
+                        + cheat.distance() + " legit " + legit.distance());
+                // The server never puts it above a legit jump. The client's own held-back ticks may be: it plays on
+                // for its delay before the setback reaches it, and one that stood on the ground when an S08 put it in
+                // the air can jump there (1.8.9 keeps onGround over a teleport), which fails again.
+                assertTrue(cheat.maxTargetY <= legit.maxY + 1E-6, c + " delay " + d + ": target y "
+                        + cheat.maxTargetY + " legit " + legit.maxY);
+            }
+        }
+    }
+
+    /**
+     * #78: a knockback written while a setback is in flight reaches the client before the setback's S08, which zeroes
+     * it. The S12 after the setback carries it, so an anti-knockback client in a chain of setbacks (each one caused by
+     * ignoring the S12 after the last) still has to take every knockback.
+     */
+    @Test
+    void knockbackDuringASetbackIsNotLost() {
+        for (int d = 4; d <= 5; d++) {
+            // Knockback at ticks 50 and 150: the first starts a chain of setbacks that is still running at the second.
+            PredictionSetbackTest before = new PredictionSetbackTest();
+            before.delay = d;
+            before.cheat = Cheat.ANTI_KB;
+            before.run(150, 404, 100, true);
+            PredictionSetbackTest after = new PredictionSetbackTest();
+            after.delay = d;
+            after.cheat = Cheat.ANTI_KB;
+            after.run(240, 404, 100, true);
+            PredictionSetbackTest legitBefore = new PredictionSetbackTest();
+            legitBefore.delay = d;
+            legitBefore.run(150, 404, 100, true);
+            PredictionSetbackTest legitAfter = new PredictionSetbackTest();
+            legitAfter.delay = d;
+            legitAfter.run(240, 404, 100, true);
+            double legitPush = legitAfter.client.x - legitBefore.client.x;
+            double cheatPush = after.client.x - before.client.x;
+            // Without the S12 carrying it: 0.01 of 2.19 at 4 ticks.
+            assertTrue(cheatPush >= 0.3D * legitPush, "delay " + d + ": pushed " + cheatPush + ", legit " + legitPush);
         }
     }
 }
