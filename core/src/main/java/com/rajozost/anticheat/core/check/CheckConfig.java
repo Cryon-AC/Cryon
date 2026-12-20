@@ -349,9 +349,9 @@ public final class CheckConfig {
      */
     public static final CheckSettings AIM_K_SETTINGS = new CheckSettings(true, true, 3.5D, 0.01D, 0.875D);
     /**
-     * AimL: margin is the run of fight turns on the one-frame float that fails (96; legit at most 19, 45 in a fight
-     * at about 20 FPS). A failure weighs 2, a turn off the one-frame float takes 0.01: a second failed run within 50
-     * such turns is confirmed.
+     * AimL: margin is the run of fight turns on the one-frame float that fails (300; each turn off it takes 100 off the
+     * run; legit at most 22 between attacks, 171-243 in simulated fights at a steady 22 FPS). A failure weighs 2, a turn
+     * off the one-frame float takes 0.01: a second failed run within 50 such turns is confirmed.
      */
     public static final CheckSettings AIM_L_SETTINGS = new CheckSettings(true, true, 3.5D, 0.01D, 300.0D);
     public static final CheckSettings BLOCKHIT_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.002D, 0.0D);
