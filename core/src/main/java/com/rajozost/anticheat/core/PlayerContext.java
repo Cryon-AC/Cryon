@@ -1047,13 +1047,16 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void serverEntityRelativeMove(long nanos, int entityId, int deltaX, int deltaY, int deltaZ, boolean onGround) {
-        entities.onRelativeMove(entityId, deltaX, deltaY, deltaZ, latency.sentSequence());
+        TrackedPlayer player = entities.onRelativeMove(entityId, deltaX, deltaY, deltaZ, latency.sentSequence());
         mobs.onRelativeMove(entityId, deltaX, deltaY, deltaZ, latency.sentSequence());
-        entityMoved(entityId, nanos);
+        if (player != null) {
+            entityMoved(entityId, nanos);
+        }
     }
 
+    /** A tracked player moved. */
     private void entityMoved(int entityId, long nanos) {
-        if (listeners.entityMove.isEmpty() || entities.get(entityId) == null) {
+        if (listeners.entityMove.isEmpty()) {
             return;
         }
         long seq = latency.sentSequence();
@@ -1065,19 +1068,22 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void serverEntityTeleport(long nanos, int entityId, int fixedX, int fixedY, int fixedZ, boolean onGround) {
-        entities.onTeleport(entityId, fixedX, fixedY, fixedZ, latency.sentSequence());
+        TrackedPlayer player = entities.onTeleport(entityId, fixedX, fixedY, fixedZ, latency.sentSequence());
         mobs.onTeleport(entityId, fixedX, fixedY, fixedZ, latency.sentSequence());
-        entityMoved(entityId, nanos);
+        if (player != null) {
+            entityMoved(entityId, nanos);
+        }
     }
 
     @Override
     public void serverDestroyEntities(long nanos, int[] entityIds) {
         long seq = latency.sentSequence();
         for (int id : entityIds) {
-            if (entities.get(id) != null) {
+            TrackedPlayer player = entities.get(id);
+            if (player != null) {
                 removed.add(id, seq);
+                player.onDestroy(seq);
             }
-            entities.onDestroy(id, seq);
             mobs.onDestroy(id, seq);
         }
     }

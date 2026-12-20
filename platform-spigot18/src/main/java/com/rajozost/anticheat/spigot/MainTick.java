@@ -6,7 +6,6 @@ import org.bukkit.Bukkit;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitTask;
 
-import java.util.logging.Level;
 
 /**
  * The plugin's work on the main thread every server tick, in one scheduler task and a fixed order ({@link Perf.Part}:
@@ -18,14 +17,15 @@ public final class MainTick {
 
     private final Plugin plugin;
     private final ParallelDrain pool;
+    private final FailureLog failures;
     private Runnable[] tasks = new Runnable[0];
     private Perf.Part[] parts = new Perf.Part[0];
     private BukkitTask task;
 
     MainTick(Plugin plugin, int drainThreads) {
         this.plugin = plugin;
-        this.pool = new ParallelDrain(drainThreads, "AntiCheat189-drain",
-                t -> plugin.getLogger().log(Level.SEVERE, "Drain failed", t));
+        this.failures = new FailureLog(plugin.getLogger());
+        this.pool = new ParallelDrain(drainThreads, "AntiCheat189-drain", t -> failures.failed("Drain", t));
     }
 
     /** The worker threads (and the main thread as lane 0) for work that reads the world while the main thread waits. */
@@ -72,7 +72,7 @@ public final class MainTick {
             try {
                 t[i].run();
             } catch (Throwable e) {
-                plugin.getLogger().log(Level.SEVERE, "Main-thread work (" + p[i].label + ") failed", e);
+                failures.failed("Main-thread work (" + p[i].label + ")", e);
             } finally {
                 Perf.recordMain(p[i], System.nanoTime() - t0);
             }
