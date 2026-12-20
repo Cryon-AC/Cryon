@@ -85,6 +85,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private static final int FLY_SPEED_UNSURE = 1 << 12;
     /** One other attribute or Jump Boost may hold in this tick: both are tried (MovementPredictor.Tick#effectAlt). */
     private static final int EFFECT_ALT = 1 << 13;
+    /** With EFFECT_ALT: the attribute and Jump Boost are each unsure, the 4 combinations are tried (Tick#effectMix). */
+    private static final int EFFECT_MIX = 1 << 18;
     /** NoSlowB: the client surely uses its item in this tick (see {@link #surelyUsing}). */
     private static final int ITEM_SURE = 1 << 14;
     /** InventoryWalkC: a proven window was on the client's screen for the whole tick (as InventoryWalkB decides it). */
@@ -573,9 +575,12 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             altWalk = speed.unsureValue(false);
             altSprint = speed.unsureValue(true);
         }
-        if (effectUnsure && speedUnsure || speedUnsure && (Float.isNaN(altWalk) || Float.isNaN(altSprint))) {
-            // Several possibilities at once: followed, not judged.
+        if (speedUnsure && (Float.isNaN(altWalk) || Float.isNaN(altSprint))) {
+            // Several attribute snapshots may each be the last handled: followed, not judged.
             flags |= EFFECT_UNSURE;
+        } else if (effectUnsure && speedUnsure) {
+            // An S20 and an S1D both maybe handled (in either order, so each alone too): every combination.
+            flags |= EFFECT_ALT | EFFECT_MIX;
         } else if (effectUnsure || speedUnsure) {
             flags |= EFFECT_ALT;
         }
@@ -1233,6 +1238,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         t.speedEither = (flags & SPEED_EITHER) != 0;
         t.jumpBoost = qJump[i];
         t.effectAlt = (flags & EFFECT_ALT) != 0;
+        t.effectMix = (flags & EFFECT_MIX) != 0;
         t.altWalkSpeed = qAltWalk[i];
         t.altSprintSpeed = qAltSprint[i];
         t.altJumpBoost = qAltJump[i];
