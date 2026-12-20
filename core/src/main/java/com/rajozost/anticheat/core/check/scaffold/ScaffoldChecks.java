@@ -47,7 +47,8 @@ import java.util.function.Supplier;
  *       its cursor byte along that face's axis is 0 or 16. A and B build the face from the cursor and cannot see it.</li>
  *   <li><b>ScaffoldE</b>: a click lands on the same 1/16 cell of the same face as the previous click although the
  *       previous look, cast from the new eye, misses that cell by {@value #ANCHOR_SHIFT} or more, for the second
- *       time in a row (aim computed to a fixed point of the block: centre, corner, edge; one repeat is chance).</li>
+ *       time in a row (aim computed to a fixed point of the block: centre, corner, edge; one repeat is chance). Only
+ *       clicks on the cube's face (cursor 0 or 16 along its axis): a smaller shape's face lies elsewhere.</li>
  * </ul>
  * Slack: 0.03 when the last flying packet omitted the position, plus 0.01 for float rounding and non-vanilla trig.
  * Judged in the flying packet that ends the click's tick (its rotation is needed); nothing is judged while the
@@ -393,6 +394,12 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
      * human lands on a new cell; aim computed to a fixed point of the block (centre, corner, edge) lands on the same.
      */
     private void judgeAnchor(PlayerContext player, int i, long now, CheckSettings s) {
+        if (!onCubeFace(i)) {
+            // A smaller shape (ladder, slab, chest, ...): its face is not the cube's plane cellMiss measures on.
+            anchorValid = false;
+            anchorRun = 0;
+            return;
+        }
         boolean chained = anchorValid && anchorFace == faces[i] && now - anchorTick <= ANCHOR_GAP
                 && eyeHigh[i] == eyeLow[i];
         float lastYaw = anchorYaw;
@@ -429,6 +436,16 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
         fail(player, E, s, shift, 1.0D, String.format("hit cell %d,%d,%d of %s face again at %d,%d,%d (%d clicks in a "
                 + "row); the last look lands %.2f away from here", cursorX[i], cursorY[i], cursorZ[i],
                 faceName(faces[i]), blockX[i], blockY[i], blockZ[i], anchorRun + 1, shift + slack[i] + s.margin));
+    }
+
+    /**
+     * The click's cursor lies on the block cube's face it names ({@code (int) (f * 16)} along the face's axis is 0 for
+     * down, north and west, 16 for up, south and east), as for every full block.
+     */
+    private boolean onCubeFace(int i) {
+        int face = faces[i];
+        int along = face >> 1 == 0 ? cursorY[i] : face >> 1 == 1 ? cursorZ[i] : cursorX[i];
+        return along == ((face & 1) == 0 ? 0 : 16);
     }
 
     /**

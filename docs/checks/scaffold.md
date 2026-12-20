@@ -103,6 +103,11 @@ the aim has a chance of a few percent per click; five in a row is the confirmati
 unconfirmed failure (buffer 1.00 of 4.5). That is chance (about 1 in 64 per click pair, ~10-30 % per run for the bot),
 not computed aim. A single repeat no longer fails; two repeats in a row (about 1 in 4,000) do.
 
+**Fixed 2026-12-20 (live test, legit player).** Standing still and clicking the west face of a ladder over and over
+(cursor x 14/16) failed twice: the previous look was measured on the cube's plane (x 0) instead of the ladder's face,
+so it "missed" the cell by 0.48. Only clicks on the cube's face (cursor 0 or 16 along the face's axis, every full
+block) are judged now; a click on a smaller shape also breaks the chain.
+
 **Not caught.** Aim to the nearest edge point while moving along the edge (the cell changes along the edge), and
 computed aim with random offsets of 1/16 or more. Needs Scaffold traces to measure (B17).
 
