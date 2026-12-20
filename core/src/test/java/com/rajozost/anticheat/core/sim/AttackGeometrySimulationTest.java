@@ -107,7 +107,7 @@ class AttackGeometrySimulationTest {
     }
 
     /**
-     * Newer clients through ViaVersion that end every tick with a flying packet (1.21.2+: 1.21.4, 1.21.11 with the
+     * Newer clients through ViaVersion 5.13+ that end every tick with a flying packet (1.21.2+: 1.21.4, 1.21.11 with the
      * double table index): a legitimate one is never out of reach or off its box on its own geometry, and one that
      * hits the box grown by 1.8's 0.1 border (what the 1.8 model would allow it) is caught.
      */
@@ -118,6 +118,7 @@ class AttackGeometrySimulationTest {
             for (double[] net : NETWORK_PROFILES) {
                 VanillaCombatSimulation.Config cfg = new VanillaCombatSimulation.Config();
                 cfg.protocol = protocol;
+                cfg.tickEnd = true;
                 cfg.seed = 31 * protocol + (long) net[0];
                 cfg.baseLatencyMs = net[0];
                 cfg.jitterMs = net[1];
@@ -134,6 +135,7 @@ class AttackGeometrySimulationTest {
 
                 cfg = new VanillaCombatSimulation.Config();
                 cfg.protocol = protocol;
+                cfg.tickEnd = true;
                 cfg.seed = 17 * protocol + (long) net[0];
                 cfg.baseLatencyMs = net[0];
                 cfg.jitterMs = net[1];
@@ -161,12 +163,13 @@ class AttackGeometrySimulationTest {
     }
 
     /**
-     * 1.12.2 and 1.18.2 skip idle ticks: behind {@link SteadyTickGate}, as the plugin attaches them, a legitimate
-     * client's judged hits are never out of reach or off its box.
+     * 1.12.2, 1.18.2 and 1.21.4 without the tick-end flying packet (ViaVersion before 5.13) skip idle ticks: behind
+     * {@link SteadyTickGate}, as the plugin attaches them, a legitimate client's judged hits are never out of reach or
+     * off its box.
      */
     @Test
     void tickSkippingClientsBehindTheGateFailNothing() {
-        for (int protocol : new int[]{340, 758}) {
+        for (int protocol : new int[]{340, 758, 769}) {
             int passed = 0;
             for (double[] net : NETWORK_PROFILES) {
                 VanillaCombatSimulation.Config cfg = new VanillaCombatSimulation.Config();

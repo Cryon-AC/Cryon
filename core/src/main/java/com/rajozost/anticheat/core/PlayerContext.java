@@ -160,6 +160,7 @@ public final class PlayerContext implements ConnectionEvents {
     /** Attack packets since the previous tick-ending flying. */
     private int attacksThisTick;
     private int hiddenAttacksThisTick;
+    private boolean tickEnd;
     private boolean selfFlagsReported;
     /**
      * {@code PlayerControllerMP.isHittingBlock}: set by a START, cleared by ABORT and FINISH. clickBlock leaves it as it
@@ -1111,8 +1112,24 @@ public final class PlayerContext implements ConnectionEvents {
     public void clientVersion(long nanos, int protocol) {
         this.protocol = protocol;
         self.setLegacyEye(legacyClient());
-        attacks.setVersion(protocol);
+        attacks.setVersion(protocol, tickEnd);
         entities.setPoses(Protocols.othersCrouch(protocol));
+    }
+
+    @Override
+    public void clientTickEnd(long nanos) {
+        tickEnd = true;
+        attacks.setVersion(protocol, true);
+    }
+
+    /** {@link #clientTickEnd} was reported: the translator ends each tick with a flying packet. */
+    public boolean tickEndReported() {
+        return tickEnd;
+    }
+
+    /** A tick may end without a flying packet ({@link Protocols#skipsTicks}): 1.9+ unless {@link #clientTickEnd}. */
+    public boolean skipsTicks() {
+        return Protocols.skipsTicks(protocol, tickEnd);
     }
 
     @Override

@@ -120,11 +120,17 @@ public final class Protocols {
         return protocol >= V1_18_2 ? 2.0E-4D * 2.0E-4D : 9.0E-4D;
     }
 
+    /** 1.21.2+: every tick ends with {@code CLIENT_TICK_END} (also a tick that sent no movement). */
+    public static boolean sendsTickEnd(int protocol) {
+        return protocol >= V1_21_2;
+    }
+
     /**
-     * 1.9-1.21.1: a tick without movement or rotation sends no packet, so a flying packet no longer ends every tick.
-     * 1.21.2+ end each tick with {@code CLIENT_TICK_END}, which ViaVersion turns into a flying packet on a 1.8 server.
+     * 1.9+: a tick without movement or rotation sends no packet, so a flying packet does not end every tick. Not when
+     * the translator turns the tick end into a flying packet for such a tick ({@code tickEnd}: ViaVersion 5.13+ on
+     * this server for a 1.21.2+ client, {@code PlayerContext.clientTickEnd}).
      */
-    public static boolean skipsTicks(int protocol) {
-        return newerThan18(protocol) && protocol < V1_21_2;
+    public static boolean skipsTicks(int protocol, boolean tickEnd) {
+        return newerThan18(protocol) && !(tickEnd && sendsTickEnd(protocol));
     }
 }

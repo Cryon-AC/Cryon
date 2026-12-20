@@ -175,9 +175,9 @@ final class AttackQueue {
                 slot * MAX_FRESH_POINTS * 4, MAX_FRESH_POINTS);
     }
 
-    /** The client's release ({@link AttackGeometry#setVersion}). */
-    void setVersion(int protocol) {
-        geometry.setVersion(protocol);
+    /** The client's release and whether each of its ticks ends with a flying packet ({@link AttackGeometry#setVersion}). */
+    void setVersion(int protocol, boolean tickEnd) {
+        geometry.setVersion(protocol, tickEnd);
     }
 
     /**

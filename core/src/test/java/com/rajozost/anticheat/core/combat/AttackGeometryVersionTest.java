@@ -24,7 +24,7 @@ class AttackGeometryVersionTest {
     private static AttackResult evaluate(int protocol, int x, int y, int z, boolean sneaking, boolean exact,
                                          float prevYaw, float prevPitch, float curYaw, float curPitch) {
         AttackGeometry geometry = new AttackGeometry();
-        geometry.setVersion(protocol);
+        geometry.setVersion(protocol, true);
         geometry.setPose(false, false);
         AttackResult r = new AttackResult();
         geometry.evaluate(0.0D, 0.0D, 0.0D, exact, sneaking, false, prevYaw, prevPitch, curYaw, curPitch, prevYaw,
@@ -78,7 +78,7 @@ class AttackGeometryVersionTest {
     void swimmingAndFlyingPoses() {
         TrackedPlayer below = new TrackedPlayer(2, 0, -64, 80, 0); // top at -0.2
         AttackGeometry geometry = new AttackGeometry();
-        geometry.setVersion(V1_21_4);
+        geometry.setVersion(V1_21_4, true);
         geometry.setPose(false, false);
         double standing = geometry.minPointDistance(0.0D, 0.0D, 0.0D, true, below);
         geometry.setPose(true, false);
@@ -87,14 +87,14 @@ class AttackGeometryVersionTest {
         assertTrue(swimming < standing);
 
         // 1.12.2 cannot swim: sprinting changes nothing.
-        geometry.setVersion(V1_12_2);
+        geometry.setVersion(V1_12_2, true);
         geometry.setPose(true, false);
         double sprinting = geometry.minPointDistance(0.0D, 0.0D, 0.0D, true, below);
         assertEquals(standing(geometry, below), sprinting, 0.0D);
 
         AttackResult crouched = new AttackResult();
         AttackResult flying = new AttackResult();
-        geometry.setVersion(V1_21_4);
+        geometry.setVersion(V1_21_4, true);
         geometry.setPose(false, false);
         geometry.evaluate(0.0D, 0.0D, 0.0D, true, true, false, 0F, 0F, 0F, 0F, 0F, 0F,
                 new TrackedPlayer(2, 0, 64, 80, 0), AttackResult.SURVIVAL_REACH, crouched);

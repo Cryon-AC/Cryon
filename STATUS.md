@@ -227,8 +227,10 @@ KillAuraA/B, HitboxA, TimerA, NoSlowA/B, BlinkE, FlyA, PredictionA, PhaseB, Scaf
 trace (1.9+, 2026-10-26): ReachA 213 flags. Needs legit 1.9+ traces. From 2026-12-20 the version is also known with
 ViaVersion on the proxy (`docs/checks/client.md`), and Reach/Hitbox use each release's own geometry (border, eye
 heights per pose, look formula and rotation, move threshold; read from the decompiled clients, `docs/CLIENT-1.9.md`);
-1.9-1.21.1 behind `SteadyTickGate`, 1.21.2+ without it. Version branches for the other checks follow in phases
-(combat timing, movement, the rest, live test per version).
+1.9-1.21.1 behind `SteadyTickGate`, 1.21.2+ without it when ViaVersion 5.13+ on the server ends their ticks with a
+flying packet, which also gives them TimerA/B/C (only flags, no tick dropping). Sneaking targets are 1.5 high for
+1.14+. Version branches for the other checks follow in phases (packet order and clicks, movement, live test per
+version); 1.21.x first.
 
 Not checks, but in `main`:
 

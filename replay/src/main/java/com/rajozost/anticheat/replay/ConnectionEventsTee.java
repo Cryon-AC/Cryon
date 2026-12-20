@@ -178,6 +178,12 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void clientTickEnd(long nanos) {
+        first.clientTickEnd(nanos);
+        second.clientTickEnd(nanos);
+    }
+
+    @Override
     public void serverEntityFlags(long nanos, int entityId, int flags) {
         first.serverEntityFlags(nanos, entityId, flags);
         second.serverEntityFlags(nanos, entityId, flags);

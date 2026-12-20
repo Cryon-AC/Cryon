@@ -218,6 +218,9 @@ public final class TraceReader {
             case TraceFormat.SERVER_SELF_FLAGS:
                 sink.serverSelfFlags(nanos, in.readShort());
                 break;
+            case TraceFormat.CLIENT_TICK_END:
+                sink.clientTickEnd(nanos);
+                break;
             case TraceFormat.SERVER_ENTITY_FLAGS:
                 sink.serverEntityFlags(nanos, in.readInt(), in.readShort());
                 break;

@@ -95,14 +95,17 @@ public final class AttackGeometry {
     private boolean swimPossible;
     private boolean standPossible;
 
-    /** Uses the facts of the client's release ({@link Protocols}); 47 (1.8) and the 1.7 ones restore the defaults. */
-    public void setVersion(int protocol) {
+    /**
+     * Uses the facts of the client's release ({@link Protocols}); 47 (1.8) and the 1.7 ones restore the defaults.
+     * {@code tickEnd}: each tick ends with a flying packet ({@link Protocols#skipsTicks}).
+     */
+    public void setVersion(int protocol, boolean tickEnd) {
         border = Protocols.pickBorder(protocol);
         sneakEye = Protocols.sneakEyeHeight(protocol);
         omittedRadius = Protocols.movementThreshold(protocol);
         lookFormula = Protocols.lookFormula(protocol);
         headYaw = Protocols.picksWithHeadYaw(protocol);
-        skipsTicks = Protocols.skipsTicks(protocol);
+        skipsTicks = Protocols.skipsTicks(protocol, tickEnd);
         swims = Protocols.swims(protocol);
         flyingShiftStands = Protocols.flyingShiftStands(protocol);
     }
@@ -122,8 +125,8 @@ public final class AttackGeometry {
     }
 
     /**
-     * Whether the eye is exactly the reported position: never for 1.9-1.21.1 clients, which send no packet for an idle
-     * tick, so the eye may have moved by less than the omission threshold since.
+     * Whether the eye is exactly the reported position: never for a client that sends no packet for an idle tick
+     * ({@link Protocols#skipsTicks}), so the eye may have moved by less than the omission threshold since.
      */
     public boolean exact(boolean positionExact) {
         return positionExact && !skipsTicks;

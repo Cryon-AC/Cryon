@@ -42,9 +42,14 @@ a one-block gap (the 1.8 server sets a 1.8-high player back out of blocks).
   Bukkit server with the default it ticks the player directly, which no packet shows. So for these releases the eye is
   never taken as exact (always within the move threshold), an attack may have been aimed with the previous tick's
   whole rotation (a tick with no flying packet after it), and Reach/Hitbox sit behind `SteadyTickGate`.
-- **1.21.2+ end every tick** with `CLIENT_TICK_END`; ViaVersion turns it into a status-only flying packet when the
-  tick sent no movement (`Protocol1_21To1_21_2`, servers ≤1.8; its idle task skips 1.21.2+). One flying packet per
-  tick, as 1.8: no gate.
+- **1.21.2+ end every tick** with `CLIENT_TICK_END` (`Minecraft.tick`, after the level tick). ViaVersion 5.13.0
+  (2026-12-11, #5108, `MovementTracker.endClientTick`) turns it into a status-only flying packet when the tick sent no
+  movement (`Protocol1_21To1_21_2`, servers ≤1.8; its idle task skips 1.21.2+ from then on). One flying packet per
+  tick, as 1.8: no gate, exact eye, Timer. Before 5.13 these clients skip idle ticks like 1.9-1.21.1. The plugin
+  detects the method at startup (log line `Client versions: this server's ViaVersion ...`) and reports it per session
+  (`ConnectionEvents.clientTickEnd`, trace record 68); a proxy's ViaVersion is never assumed to do it. A teleport
+  answer counts as the movement of its tick (`markMovementReceived`): after a teleport to the last sent position the
+  tick has no flying packet of its own. From 5.13.1 (#5178) a dead player's flying packets stop after 20 ticks.
 - Attack speed is set to 20 for the own player (no cooldown), swing packets lose their hand and a 1.9+ client swings
   after the attack, `ACCEPT_TELEPORTATION` is dropped (the C06 answer passes), 1.17+ ping/pong become transactions.
   These matter for the checks of the next phases (clicks, packet order, teleports).

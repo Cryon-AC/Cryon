@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.perf.Perf;
 import com.rajozost.anticheat.spigot.menu.CheckMenu;
 import org.bukkit.command.PluginCommand;
+import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
@@ -51,6 +52,16 @@ public final class AntiCheatPlugin extends JavaPlugin {
             return;
         }
         warnUnknownVersions();
+        Plugin via = getServer().getPluginManager().getPlugin("ViaVersion");
+        boolean tickEnd = viaTickEnd(via);
+        sessions.viaTickEnd(tickEnd);
+        if (via != null) {
+            getLogger().info(tickEnd
+                    ? "Client versions: this server's ViaVersion ends every 1.21.2+ client tick with a flying packet:"
+                    + " Timer judges those clients."
+                    : "Client versions: this server's ViaVersion (before 5.13) skips idle ticks of 1.21.2+ clients,"
+                    + " as of 1.9-1.21.1: no Timer for them. Update ViaVersion to 5.13 or newer.");
+        }
         checks.load();
         checks.history().start();
         checks.startServices();
@@ -150,6 +161,24 @@ public final class AntiCheatPlugin extends JavaPlugin {
                 + "Auto-ban: " + checks.autoBan() + ", cancel hits: " + checks.cancelHits() + ", setback: "
                 + checks.setback() + ", timer drop: " + checks.timerDrop() + ", velocity probe: " + checks.velocityProbe() + ", auto-replay: " + checks.replayEnabled()
                 + ". Anti-ESP: " + checks.shield() + ". Sword block fix: " + checks.swordBlockFix() + ".");
+    }
+
+    /**
+     * ViaVersion 5.13+ (its {@code MovementTracker.endClientTick}, added with the change) turns each 1.21.2+ client's
+     * {@code CLIENT_TICK_END} into a flying packet on a 1.8 server when the tick sent none, so a flying packet ends
+     * every tick of those clients as for 1.8. Older versions skip idle ticks as for 1.9-1.21.1.
+     */
+    static boolean viaTickEnd(Plugin via) {
+        if (via == null) {
+            return false;
+        }
+        try {
+            Class.forName("com.viaversion.viaversion.protocols.v1_8to1_9.storage.MovementTracker", false,
+                    via.getClass().getClassLoader()).getMethod("endClientTick");
+            return true;
+        } catch (ReflectiveOperationException | LinkageError e) {
+            return false;
+        }
     }
 
     /**

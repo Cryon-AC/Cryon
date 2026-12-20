@@ -254,9 +254,10 @@ final class InboundBridge implements PacketListener {
                 ForgeProbe.send(event.getUser());
             }
             TimerChecks timer = session.check(TimerChecks.class);
-            if (timer != null && timer.takeExcessTick() && checks.timerDrop()) {
+            if (timer != null && timer.takeExcessTick() && checks.timerDrop() && session.fullChecks()) {
                 // A tick beyond real time (TimerA): the server never runs it, so timer gives no extra movement, eating,
-                // regeneration or bow ticks. Judged and recorded above like any other.
+                // regeneration or bow ticks. Judged and recorded above like any other. Not for Via clients (only
+                // flagged there).
                 event.setCancelled(true);
                 session.countDroppedTick();
             }

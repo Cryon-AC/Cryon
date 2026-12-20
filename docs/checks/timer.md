@@ -388,6 +388,17 @@ Teleport answers are never ticks and never dropped.
 - Corpus: unchanged, TimerA has 0 legit failures, so no legit packet is ever dropped. Not live-tested yet.
 - `/ac info <player>` shows the number of dropped packets.
 
+## 1.21.2+ clients through ViaVersion (from 2026-12-20)
+
+Judged by the same model when ViaVersion 5.13+ runs on this server: it turns each tick's `CLIENT_TICK_END` into a
+status-only flying packet when the tick sent no movement, so a flying packet ends every tick as for 1.8
+(`docs/CLIENT-1.9.md`). Older ViaVersion, ViaVersion on the proxy and 1.9-1.21.1 skip idle ticks and are not judged
+(TimerB would read every idle tick as a slow client). Difference: ViaVersion counts a teleport answer as its tick's
+movement, so after a teleport to the last sent position (a freeze plugin teleporting every tick) that tick has no
+flying packet of its own; each teleport answer of such a client gives TimerB one tick back
+(`TimerTickEndTest`: an answer every 2nd tick, 0 failures with it, over 100 without). Only flags: their ticks are not
+dropped (`timer-drop`), until a live test with 1.21 clients.
+
 ## Limitations
 
 - Detection time is roughly `(ping / 2 + margin) / (speed-up − 0.1%)`: a 1% timer needs 15–70 s, more at high ping or low

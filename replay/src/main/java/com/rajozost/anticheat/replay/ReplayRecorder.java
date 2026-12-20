@@ -272,6 +272,9 @@ public final class ReplayRecorder implements ConnectionEvents {
         if (ctx.protocol() != 47) {
             w.clientVersion(now, ctx.protocol());
         }
+        if (ctx.tickEndReported()) {
+            w.clientTickEnd(now);
+        }
         if (ctx.selfFlagsReported()) {
             w.serverSelfFlags(now, -1);
         }
@@ -745,6 +748,15 @@ public final class ReplayRecorder implements ConnectionEvents {
             return;
         }
         writer.serverSelfFlags(nanos, flags);
+        end(nanos);
+    }
+
+    @Override
+    public void clientTickEnd(long nanos) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.clientTickEnd(nanos);
         end(nanos);
     }
 

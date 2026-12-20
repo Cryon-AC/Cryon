@@ -67,11 +67,12 @@ class ProtocolsTest {
         assertEquals(0.03D, Protocols.movementThreshold(47));
         assertEquals(0.03D, Protocols.movementThreshold(757));
         assertEquals(2.0E-4D, Protocols.movementThreshold(758));
-        assertFalse(Protocols.skipsTicks(47));
-        assertFalse(Protocols.skipsTicks(5));
-        assertTrue(Protocols.skipsTicks(107));
-        assertTrue(Protocols.skipsTicks(767));
-        assertFalse(Protocols.skipsTicks(768));
-        assertFalse(Protocols.skipsTicks(Protocols.UNKNOWN));
+        assertFalse(Protocols.skipsTicks(47, false));
+        assertFalse(Protocols.skipsTicks(5, false));
+        assertTrue(Protocols.skipsTicks(107, true));
+        assertTrue(Protocols.skipsTicks(767, true));
+        assertFalse(Protocols.skipsTicks(768, true));
+        assertTrue(Protocols.skipsTicks(768, false));
+        assertFalse(Protocols.skipsTicks(Protocols.UNKNOWN, false));
     }
 }

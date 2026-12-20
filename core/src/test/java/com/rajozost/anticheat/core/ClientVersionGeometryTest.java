@@ -27,7 +27,14 @@ class ClientVersionGeometryTest {
 
     /** Attacker at the origin facing +x (yaw -90), target feet at {@code fixedX}/32 and {@code fixedY}/32 up. */
     private void start(int protocol, int fixedX, int fixedY) {
+        start(protocol, true, fixedX, fixedY);
+    }
+
+    private void start(int protocol, boolean tickEnd, int fixedX, int fixedY) {
         ctx.clientVersion(0, protocol);
+        if (tickEnd) {
+            ctx.clientTickEnd(0);
+        }
         ctx.addAttackListener((p, a) -> {
             AttackResult copy = new AttackResult();
             copy.status = a.status;
@@ -73,6 +80,14 @@ class ClientVersionGeometryTest {
     void reachOfA1214ClientHasNoBorder() {
         start(769, 107, 0);
         assertEquals(3.04375D, attack().minRayDistance, 1.0e-5D);
+    }
+
+    /** Without the translator's tick-end flying packet (ViaVersion before 5.13) the eye is within the move threshold. */
+    @Test
+    void withoutTickEndTheEyeIsNotExact() {
+        start(769, false, 107, 0);
+        assertTrue(ctx.skipsTicks());
+        assertEquals(3.04375D - 2.0E-4D, attack().minRayDistance, 1.0e-5D);
     }
 
     /**

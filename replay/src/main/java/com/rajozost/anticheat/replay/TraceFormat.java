@@ -123,6 +123,12 @@ public final class TraceFormat {
      */
     public static final byte SERVER_ENTITY_FLAGS = 67;
 
+    /**
+     * No payload: the translator ends each tick of this 1.21.2+ client with a flying packet (ViaVersion 5.13+ on the
+     * server); right after {@link #CLIENT_VERSION} (from 2026-12-20). See {@code ConnectionEvents.clientTickEnd}.
+     */
+    public static final byte CLIENT_TICK_END = 68;
+
     private TraceFormat() {
     }
 }

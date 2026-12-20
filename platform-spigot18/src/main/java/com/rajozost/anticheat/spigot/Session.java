@@ -21,6 +21,7 @@ import com.rajozost.anticheat.core.check.criticals.CriticalsChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
+import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
 import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
@@ -199,7 +200,11 @@ public final class Session {
     private double safeY;
     private double safeZ;
 
-    Session(User user) {
+    /**
+     * @param viaTickEnd ViaVersion on this server ends each 1.21.2+ client tick with a flying packet (5.13+,
+     *                   {@code AntiCheatPlugin.viaTickEnd})
+     */
+    Session(User user, boolean viaTickEnd) {
         this.user = user;
         this.context = new PlayerContext(user.getUUID(), user.getName());
         this.sink = context;
@@ -211,6 +216,9 @@ public final class Session {
         if (protocol != ClientVersion.V_1_8.getProtocolVersion()) {
             // Before any packet: the checks read it (1.7 movement, eye, INTERACT); a trace writes it first.
             context.clientVersion(System.nanoTime(), protocol);
+            if (viaTickEnd && Protocols.sendsTickEnd(protocol)) {
+                context.clientTickEnd(System.nanoTime());
+            }
         }
         // OutboundBridge reports the server's echoes of the own flag byte (S1C index 0) from the first packet on.
         context.serverSelfFlags(System.nanoTime(), -1);

@@ -58,8 +58,14 @@ import java.util.function.Supplier;
  * TimerA must wait until the extra ticks are ahead of the arrival time, about half a round trip plus its margin. The
  * lowest arrival offset against a 20 per second schedule shows the drift much sooner, because the uplink delay floor
  * is steady; see {@link #skew}. Measures what TimerA has not caught yet: ticks TimerA failed are not counted.
+ *
+ * <h2>1.21.2+ through ViaVersion</h2>
+ * Judged only when each tick ends with a flying packet ({@code PlayerContext.clientTickEnd}). ViaVersion sends it for
+ * a tick that sent no movement, and a teleport answer counts as that tick's movement: the tick after an answer may
+ * have no flying packet of its own (a teleport to the last sent position). Each answer therefore gives TimerB back one
+ * tick. See {@code docs/checks/timer.md}.
  */
-public final class TimerChecks implements PlayerContext.TickListener {
+public final class TimerChecks implements PlayerContext.TickListener, PlayerContext.TeleportAnswerListener {
 
     static final long TICK_NANOS = 50_000_000L;
     /** Ten catch-up ticks plus the fraction the vanilla timer carries over. */
@@ -257,6 +263,14 @@ public final class TimerChecks implements PlayerContext.TickListener {
     public TimerChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
         this.sink = sink;
+    }
+
+    @Override
+    public void onTeleportAnswer(PlayerContext player, long nanos, boolean judged, boolean matched, float yaw,
+                                 float pitch, float expectedYaw, float expectedPitch, int relativeFlags) {
+        if (player.tickEndReported() && !player.skipsTicks()) {
+            slowBalance = Math.max(SLOW_FLOOR_NANOS, slowBalance - TICK_NANOS);
+        }
     }
 
     @Override

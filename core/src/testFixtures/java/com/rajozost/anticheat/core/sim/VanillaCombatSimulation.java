@@ -88,10 +88,12 @@ public final class VanillaCombatSimulation {
         public double holdReach = 3.0;
         /**
          * The client's release ({@code Protocols}): its pick border, sneaking eye, look formula and pick yaw, and move
-         * threshold. 1.9-1.21.1 send no flying packet for a tick without movement or rotation (ViaVersion on a Bukkit
-         * server ticks them directly); 1.21.2+ send one every tick, as 1.8.
+         * threshold. 1.9+ send no flying packet for a tick without movement or rotation (ViaVersion on a Bukkit
+         * server ticks them directly) unless {@link #tickEnd}.
          */
         public int protocol = 47;
+        /** The translator ends each tick with a flying packet ({@code ConnectionEvents.clientTickEnd}; 1.21.2+). */
+        public boolean tickEnd;
     }
 
     /** One attack the simulated client made, with the distance its own mouse-over measured. */
@@ -248,6 +250,9 @@ public final class VanillaCombatSimulation {
         if (cfg.protocol != 47) {
             final int protocol = cfg.protocol;
             wire.add(new Timed(serverTime, order++, (s, n) -> s.clientVersion(n, protocol)));
+            if (cfg.tickEnd) {
+                wire.add(new Timed(serverTime, order++, (s, n) -> s.clientTickEnd(n)));
+            }
         }
         if (cfg.teleportEveryTicks > 0) {
             wire.add(new Timed(serverTime, order++, (s, n) -> s.serverJoinGame(n, SELF_ID)));
@@ -552,7 +557,7 @@ public final class VanillaCombatSimulation {
         final double px = cPosX, py = cPosY, pz = cPosZ;
         final float yaw = cYaw, pitch = cPitch;
         final boolean fPos = sendPos, fLook = sendLook;
-        if (sendPos || sendLook || !Protocols.skipsTicks(cfg.protocol)) {
+        if (sendPos || sendLook || !Protocols.skipsTicks(cfg.protocol, cfg.tickEnd)) {
             toServerAt(frameTime, (s, n) -> s.clientFlying(n, fPos, px, py, pz, fLook, yaw, pitch, true));
         }
         positionTicks++;

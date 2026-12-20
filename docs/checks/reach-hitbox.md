@@ -345,7 +345,8 @@ Method, numbers and the MisplaceA residual that uses the same hit point: `mispla
   is certainly processed). 1.9-1.21.1 skip idle ticks: their eye is never
   exact, the previous tick's whole rotation is a further look, and an attack is judged only behind `SteadyTickGate`
   (a flying packet for each of the last 20 ticks; the entity model advances one tick per flying packet). 1.21.2+ end
-  every tick with a flying packet (ViaVersion turns `CLIENT_TICK_END` into one) and are judged without the gate.
+  every tick with a flying packet when ViaVersion 5.13+ on this server turns `CLIENT_TICK_END` into one, and are then
+  judged without the gate and with an exact eye; with an older ViaVersion (or on the proxy) like 1.9-1.21.1.
   With ViaVersion on the proxy the same rules apply once the proxy names the version (`LateViaCombat`, idle until
   then; attacks in the first ≤2 s before that are not judged). No impossible-hit cancelling for them. Measured: the
   Foxtrotplayer trace (1.9+ client, 2026-10-26) passes 503 of 529 attacks through the gate, ReachA 214 failed /

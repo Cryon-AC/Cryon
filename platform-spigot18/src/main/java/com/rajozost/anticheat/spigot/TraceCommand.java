@@ -159,6 +159,9 @@ final class TraceCommand {
                 PlayerContext ctx = session.context();
                 if (ctx.protocol() != 47) {
                     writer.clientVersion(now, ctx.protocol());
+                    if (ctx.tickEndReported()) {
+                        writer.clientTickEnd(now);
+                    }
                 }
                 // The S1C echoes of the own flags are reported from here on (WTapC).
                 writer.serverSelfFlags(now, -1);

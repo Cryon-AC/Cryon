@@ -13,8 +13,8 @@ class LateViaCombatTest {
     private static final long TICK = 50_000_000L;
 
     /**
-     * Idle while the client counts as 1.8; once the proxy names 1.9+, 1.21.2+ attacks go straight through and
-     * 1.9-1.21.1 attacks only after 20 steady ticks (the gate).
+     * Idle while the client counts as 1.8; once the proxy names 1.9+, attacks of a client that may skip idle ticks go
+     * through only after 20 steady ticks (the gate), and straight through once each tick ends with a flying packet.
      */
     @Test
     void routesOnlyMisjudgedClientsByTheirRelease() {
@@ -31,16 +31,17 @@ class LateViaCombatTest {
         active[0] = true;
         ctx.clientVersion(0, 769);
         route.onAttack(ctx, attack);
-        assertEquals(1, judged[0]);
-
-        ctx.clientVersion(0, 340);
-        route.onAttack(ctx, attack);
-        assertEquals(1, judged[0], "1.12.2 waits for 20 steady ticks");
+        assertEquals(0, judged[0], "the proxy's ViaVersion is not known to end ticks: 20 steady ticks first");
         for (int i = 1; i <= 20; i++) {
             route.onClientTick(ctx, i * TICK);
         }
         attack.arrivalNanos = 20 * TICK + TICK / 2;
         route.onAttack(ctx, attack);
-        assertEquals(2, judged[0]);
+        assertEquals(1, judged[0]);
+
+        ctx.clientTickEnd(0);
+        attack.arrivalNanos = 40 * TICK;
+        route.onAttack(ctx, attack);
+        assertEquals(2, judged[0], "each tick ends with a flying packet: no gate");
     }
 }
