@@ -5,8 +5,8 @@ Modes:
   daily    PRs merged into main since the last real daily post (max 48 h), or DEVLOG_DATE's 22:00 UTC day.
   release  PRs merged between the previous tag and DEVLOG_TAG.
 
-The webhook comes only from DISCORD_DEVLOG_WEBHOOK and is never printed. With DRY_RUN=1 (or no
-webhook) the payload is printed instead of sent.
+The webhook comes only from DISCORD_DEVLOG_WEBHOOK and is never printed. With DRY_RUN=1 the
+payload is printed instead of sent; without the secret a real run fails.
 """
 import datetime as dt
 import json
@@ -165,17 +165,27 @@ def merged_in_release(tag):
 
 
 def last_post():
-    """Start time of the latest successful run that really posted (not a dry run), so no PR is posted twice."""
-    run_id = os.environ.get("GITHUB_RUN_ID", "")
+    """Start of the latest run that really posted (marked by its devlog-posted artifact), so nothing is posted twice."""
     try:
-        runs = gh("/repos/%s/actions/workflows/devlog.yml/runs?status=success&per_page=50" % REPO)["workflow_runs"]
-    except (urllib.error.HTTPError, KeyError):
-        return None
-    for run in runs:
-        if str(run["id"]) == run_id or "dry run" in (run.get("display_title") or "") or run["event"] == "push":
-            continue
+        arts = gh("/repos/%s/actions/artifacts?name=devlog-posted&per_page=1" % REPO)["artifacts"]
+        if arts:
+            run = gh("/repos/%s/actions/runs/%d" % (REPO, arts[0]["workflow_run"]["id"]))
+        else:
+            # Before the first marker: the latest successful run that was not a dry run.
+            runs = gh("/repos/%s/actions/workflows/devlog.yml/runs?status=success&per_page=20" % REPO)["workflow_runs"]
+            runs = [r for r in runs if str(r["id"]) != os.environ.get("GITHUB_RUN_ID", "")
+                    and r["event"] != "push" and "dry run" not in (r.get("display_title") or "")]
+            if not runs:
+                return None
+            run = runs[0]
         return dt.datetime.strptime(run["run_started_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc)
-    return None
+    except (urllib.error.HTTPError, KeyError, TypeError):
+        return None
+
+
+def mark_posted():
+    with open("devlog-posted.txt", "w") as f:
+        f.write("posted\n")
 
 
 def render(prs, day, release=None):
@@ -219,12 +229,12 @@ def send(text):
     embeds[-1]["footer"] = {"text": "Cryon", "icon_url": LOGO}
     payloads = [{"username": "Cryon", "avatar_url": LOGO, "allowed_mentions": {"parse": []},
                  "embeds": embeds[i:i + 10]} for i in range(0, len(embeds), 10)]
-    hook = os.environ.get("DISCORD_DEVLOG_WEBHOOK", "")
-    if os.environ.get("DRY_RUN", "").lower() in ("1", "true", "yes") or not hook:
+    if dry_run():
         print("[dry run] payload not sent:")
         for p in payloads:
             print(json.dumps(p, ensure_ascii=False, indent=2))
         return
+    hook = os.environ.get("DISCORD_DEVLOG_WEBHOOK", "")
     for p in payloads:
         req = urllib.request.Request(hook, data=json.dumps(p).encode("utf-8"), method="POST",
                                      headers={"Content-Type": "application/json", "User-Agent": "cryon-devlog"})
@@ -234,9 +244,17 @@ def send(text):
         except urllib.error.HTTPError as e:
             print("Discord rejected the post: HTTP %d" % e.code)
             sys.exit(1)
+    mark_posted()
+
+
+def dry_run():
+    return os.environ.get("DRY_RUN", "").lower() in ("1", "true", "yes")
 
 
 def main():
+    if not dry_run() and not os.environ.get("DISCORD_DEVLOG_WEBHOOK", ""):
+        print("DISCORD_DEVLOG_WEBHOOK is not set as a repository Actions secret; nothing sent.")
+        sys.exit(1)
     mode = os.environ.get("DEVLOG_MODE", "daily")
     if mode == "release":
         tag = os.environ["DEVLOG_TAG"]
@@ -257,6 +275,8 @@ def main():
         text = render(prs, (end - dt.timedelta(seconds=1)).astimezone(LOCAL))
     if text is None:
         print("nothing to post")
+        if not dry_run() and mode != "release":
+            mark_posted()
         return
     send(text)
 
