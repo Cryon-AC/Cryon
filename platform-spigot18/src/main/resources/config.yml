@@ -239,8 +239,8 @@ anti-esp:
   # leather color, skull skins and banner patterns stay.
   equipment: false
   # Other players' entities all carry one shared name (fake-name below), so Nametags and Teams modules show the same
-  # name on everyone and find no teammates. Legit players still see the real name over the head (an invisible armor
-  # stand riding the player, with team prefix/suffix and nametag visibility) and in the tab list. Chat, kill messages
+  # name on everyone and find no teammates. Legit players still see the real name over the head at the normal height
+  # (an invisible armor stand that follows the player, with team prefix/suffix and nametag visibility) and in tab. Chat, kill messages
   # and tab-complete keep real names. Applies to players who join after the change; not for 1.7 clients.
   names: true
   # The shared name: 1-16 letters, digits or _.

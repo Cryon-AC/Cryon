@@ -65,7 +65,7 @@ class NameTagsTest {
     @Test
     void refreshReportsOnlyChanges() {
         NameTags t = new NameTags();
-        NameTags.Tag tag = t.spawned(42, "Alice", 0);
+        NameTags.Tag tag = t.spawned(42, "Alice", 0, 0, 64 * 32, 0);
         assertTrue(t.refresh(tag, "Viewer"));
         assertEquals("Alice", tag.sentLabel());
         assertTrue(tag.sentShown());
@@ -74,9 +74,11 @@ class NameTagsTest {
         // Sprinting (0x08) is not mirrored; sneaking is.
         t.flags(tag, 0x08);
         assertFalse(t.refresh(tag, "Viewer"));
+        assertEquals(58, tag.standOffset());
         t.flags(tag, NameTags.FLAG_SNEAKING);
         assertTrue(t.refresh(tag, "Viewer"));
         assertEquals(NameTags.FLAG_INVISIBLE | NameTags.FLAG_SNEAKING, tag.sentFlags());
+        assertEquals(54, tag.standOffset());
         t.flags(tag, NameTags.FLAG_INVISIBLE);
         assertTrue(t.refresh(tag, "Viewer"));
         assertFalse(tag.sentShown());
@@ -89,12 +91,12 @@ class NameTagsTest {
     @Test
     void standIdsAreNegativeAndGoWithThePlayer() {
         NameTags t = new NameTags();
-        NameTags.Tag tag = t.spawned(42, "Alice", 0);
+        NameTags.Tag tag = t.spawned(42, "Alice", 0, 0, 64 * 32, 0);
         assertTrue(tag.standId < 0);
         assertEquals(NameTags.standId(42), tag.standId);
         assertEquals(tag, t.destroyed(42));
         assertNull(t.tag(42));
-        t.spawned(43, "Bob", 0);
+        t.spawned(43, "Bob", 0, 0, 0, 0);
         t.entitiesCleared();
         assertNull(t.tag(43));
     }
@@ -124,6 +126,17 @@ class NameTagsTest {
         t.clear();
         assertEquals("Alice", t.label("Alice"));
         assertEquals("Alice", t.realName(ALICE));
+    }
+
+    @Test
+    void hideTeamOncePerScoreboard() {
+        NameTags t = new NameTags();
+        assertTrue(t.hideTeamToSend());
+        assertFalse(t.hideTeamToSend());
+        t.entitiesCleared();
+        assertFalse(t.hideTeamToSend());
+        t.clear();
+        assertTrue(t.hideTeamToSend());
     }
 
     @Test

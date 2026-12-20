@@ -12,10 +12,11 @@ import java.util.UUID;
 /**
  * Anti-Nametags for one viewer. Every other player's profile reaches the client under one shared name
  * ({@link ShieldSettings#fakeName()}), so a Nametags or Teams module that reads the entity's name sees the same name
- * on everyone. The real name is shown by an invisible marker armor stand riding the player (a ridden entity's own
- * nametag is not drawn by vanilla), labelled like vanilla would label the player: team prefix, name, suffix, hidden by
- * the team's nametag visibility, invisibility and shown dimmed while sneaking. The tab list gets the same label as the
- * entry's display name.
+ * on everyone; that name is in a team whose nametag visibility is {@code never}, so vanilla does not draw it. The real
+ * name is shown by an invisible marker armor stand that follows the player packet for packet, placed so its label is
+ * where vanilla draws a player's ({@link #LABEL_OFFSET}), labelled like vanilla would label the player: team prefix,
+ * name, suffix, hidden by the team's nametag visibility and invisibility, dimmed and lowered while sneaking. The tab
+ * list gets the same label as the entry's display name.
  *
  * <p>This class keeps what the label depends on: the scoreboard teams the client was sent (read, never rewritten),
  * the real names behind the tab entries, and one {@link Tag} per spawned player. Owned by the viewer's network thread.
@@ -25,8 +26,18 @@ public final class NameTags {
     /** Metadata index 0 bits (1.8): sneaking and invisible. */
     public static final int FLAG_SNEAKING = 0x02;
     public static final int FLAG_INVISIBLE = 0x20;
-    /** Armor stand flags (metadata index 10): small (label half as high), no base plate, marker (no hitbox). */
-    public static final int STAND_FLAGS = 0x01 | 0x08 | 0x10;
+    /**
+     * Armor stand flags (metadata index 10): no gravity (the client never moves it by itself), no base plate, marker
+     * (no hitbox; the 1.8.9 client sizes a marker 0 x 0, so its label is drawn 0.5 above its feet).
+     */
+    public static final int STAND_FLAGS = 0x02 | 0x08 | 0x10;
+    /**
+     * Stand height above the player's feet, in 1/32: vanilla draws a player's label at height 1.8 + 0.5, a marker's
+     * at 0.5, so 1.8 (57.6, rounded up: 0.4 mm higher than vanilla).
+     */
+    public static final int LABEL_OFFSET = 58;
+    /** A sneaking player is rendered 0.125 lower (1/32), label included ({@code RenderPlayer.doRender}). */
+    public static final int SNEAK_DROP = 4;
 
     /** Vanilla nametag visibility of a team (1.8 ids). */
     public enum Visibility {
@@ -51,6 +62,14 @@ public final class NameTags {
         public final int entityId;
         public final int standId;
         public final String realName;
+        /** The player's position as the client's {@code serverPos} has it (1/32), from spawn, moves and teleports. */
+        public int x;
+        public int y;
+        public int z;
+        /** The player rides a vehicle: the stand rides the player meanwhile (the server stops moving the player). */
+        public boolean riding;
+        /** Platform state of the stand (its reusable move packet). */
+        public Object handle;
         int flags;
         String sentLabel;
         boolean sentShown;
@@ -74,6 +93,11 @@ public final class NameTags {
         public int sentFlags() {
             return sentFlags;
         }
+
+        /** The stand's height above the player's position (1/32) for the flags last sent. */
+        public int standOffset() {
+            return LABEL_OFFSET - ((sentFlags & FLAG_SNEAKING) != 0 ? SNEAK_DROP : 0);
+        }
     }
 
     private static final class Team {
@@ -90,6 +114,7 @@ public final class NameTags {
     private final Map<UUID, String> tabLabels = new HashMap<>();
     private final Set<UUID> serverDisplayNames = new HashSet<>();
     private final IntObjectMap<Tag> tags = new IntObjectMap<>(64);
+    private boolean hideTeamSent;
 
     /** The stand's entity id for a player entity: negative, never used by the server, a pure function of the id. */
     public static int standId(int playerEntityId) {
@@ -161,9 +186,19 @@ public final class NameTags {
 
     /** Join game: the client starts with an empty scoreboard and no entities. */
     public void clear() {
+        hideTeamSent = false;
         teams.clear();
         teamOf.clear();
         tags.clear();
+    }
+
+    /** True once per scoreboard: the caller then sends the team that hides the fake name's own nametag. */
+    public boolean hideTeamToSend() {
+        if (hideTeamSent) {
+            return false;
+        }
+        hideTeamSent = true;
+        return true;
     }
 
     // ---- what vanilla would show ----------------------------------------------------------------------------------
@@ -264,9 +299,12 @@ public final class NameTags {
 
     // ---- stands ----------------------------------------------------------------------------------------------------
 
-    /** A renamed player was spawned (metadata flags from the spawn packet). */
-    public Tag spawned(int entityId, String realName, int flags) {
+    /** A renamed player was spawned at {@code x, y, z} (1/32) with the spawn packet's metadata flags. */
+    public Tag spawned(int entityId, String realName, int flags, int x, int y, int z) {
         Tag t = new Tag(entityId, realName, flags);
+        t.x = x;
+        t.y = y;
+        t.z = z;
         tags.put(entityId, t);
         return t;
     }

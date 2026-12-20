@@ -25,6 +25,9 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerDe
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityEffect;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityEquipment;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityMetadata;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRelativeMove;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRelativeMoveAndRotation;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityTeleport;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerInfo;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerRemoveEntityEffect;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnLivingEntity;
@@ -39,6 +42,7 @@ import com.rajozost.anticheat.core.shield.ShieldSettings;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -56,14 +60,18 @@ import java.util.logging.Logger;
  * is about to send), so a rewrite never reaches another viewer, and the server's packet object is never touched.
  * A packet is only re-encoded when something actually changed.
  *
- * <p>Names: every other connected player's profile is sent under one shared name, and an invisible marker armor
- * stand riding the player carries the real name ({@link NameTags}); stands use negative entity ids and are sent
- * silently after the packet that needs them.
+ * <p>Names: every other connected player's profile is sent under one shared name (in a client-only team that hides
+ * its nametag), and an invisible marker armor stand that gets every move of the player carries the real name at
+ * vanilla's label height ({@link NameTags}); stands use negative entity ids and are sent silently after the packet
+ * that needs them.
  *
  * <p>Only other players are shielded: entity ids spawned as players ({@code S0C}) other than the viewer's own. Mobs
  * and the viewer itself (whose health arrives through {@code S06 UpdateHealth}) are never touched.
  */
 final class EspShield {
+
+    /** The client-only team that hides the fake name's nametag. */
+    static final String HIDE_TEAM = "cryon-names";
 
     private final SessionRegistry sessions;
     private final CheckService checks;
@@ -140,12 +148,17 @@ final class EspShield {
                     int flags = flags(entries);
                     if (flags >= 0) {
                         session.nameTags().flags(tag, flags);
+                        int offset = tag.standOffset();
                         if (session.nameTags().refresh(tag, viewerName(session))) {
                             User user = session.user();
                             int standId = tag.standId;
                             List<EntityData<?>> standMeta = standLabel(tag);
                             event.getTasksAfterSend().add(() -> user.sendPacketSilently(
                                     new WrapperPlayServerEntityMetadata(standId, standMeta)));
+                            if (tag.standOffset() != offset) {
+                                // Sneaking lowers vanilla's label by 0.125: the stand follows.
+                                stand(tag).move(event, 0, tag.standOffset() - offset, 0);
+                            }
                         }
                     }
                 }
@@ -154,6 +167,19 @@ final class EspShield {
                     meta.setEntityMetadata(spoofed);
                     event.markForReEncode(true);
                 }
+            }
+        } else if (type == PacketType.Play.Server.ENTITY_RELATIVE_MOVE
+                || type == PacketType.Play.Server.ENTITY_RELATIVE_MOVE_AND_ROTATION) {
+            if (names) {
+                relativeMove(event, session);
+            }
+        } else if (type == PacketType.Play.Server.ENTITY_TELEPORT) {
+            if (names) {
+                teleport(event, session);
+            }
+        } else if (type == PacketType.Play.Server.ATTACH_ENTITY) {
+            if (names) {
+                attach(event, session);
             }
         } else if (type == PacketType.Play.Server.ENTITY_EFFECT) {
             // OutboundBridge has already decoded effects (the buffer is consumed), so the wrapper is reused here.
@@ -222,18 +248,18 @@ final class EspShield {
             String real = spawn.getUUID() == null ? null : tags.realName(spawn.getUUID());
             if (real != null) {
                 int flags = flags(spawn.getEntityMetadata());
-                NameTags.Tag tag = tags.spawned(id, real, Math.max(0, flags));
-                tags.refresh(tag, viewerName(session));
                 Vector3d at = spawn.getPosition();
+                NameTags.Tag tag = tags.spawned(id, real, Math.max(0, flags), fixed(at.getX()), fixed(at.getY()),
+                        fixed(at.getZ()));
+                tags.refresh(tag, viewerName(session));
                 User user = session.user();
+                tag.handle = new NameStand(user, tag.standId);
                 List<EntityData<?>> meta = standLabel(tag);
                 meta.add(new EntityData<>(10, EntityDataTypes.BYTE, (byte) NameTags.STAND_FLAGS));
-                // After the player: the stand rides it, and an attach to an entity the client lacks is ignored.
-                event.getTasksAfterSend().add(() -> {
-                    user.sendPacketSilently(new WrapperPlayServerSpawnLivingEntity(tag.standId,
-                            new UUID(0L, tag.standId), EntityTypes.ARMOR_STAND, at, 0F, 0F, 0F, Vector3d.zero(), meta));
-                    user.sendPacketSilently(new WrapperPlayServerAttachEntity(tag.standId, id, false));
-                });
+                Vector3d standAt = new Vector3d(tag.x / 32.0D, (tag.y + tag.standOffset()) / 32.0D, tag.z / 32.0D);
+                event.getTasksAfterSend().add(() -> user.sendPacketSilently(new WrapperPlayServerSpawnLivingEntity(
+                        tag.standId, new UUID(0L, tag.standId), EntityTypes.ARMOR_STAND, standAt, 0F, 0F, 0F,
+                        Vector3d.zero(), meta)));
             }
         }
         if (s.health() || s.effects()) {
@@ -269,6 +295,102 @@ final class EspShield {
         }
         destroy.setEntityIds(all);
         event.markForReEncode(true);
+    }
+
+    // ---- the name stand follows its player ------------------------------------------------------------------------
+
+    /**
+     * The stand gets the same relative move as its player, so the client's {@code serverPos} of both stays
+     * {@link NameTags.Tag#standOffset()} apart and both interpolate alike (3 steps, living entities). OutboundBridge
+     * has decoded the packet; its wrapper is read without a copy.
+     */
+    private static void relativeMove(PacketSendEvent event, Session session) {
+        Object used = event.getLastUsedWrapper();
+        int id;
+        double dx;
+        double dy;
+        double dz;
+        if (used instanceof WrapperPlayServerEntityRelativeMove) {
+            WrapperPlayServerEntityRelativeMove m = (WrapperPlayServerEntityRelativeMove) used;
+            id = m.getEntityId();
+            dx = m.getDeltaX();
+            dy = m.getDeltaY();
+            dz = m.getDeltaZ();
+        } else if (used instanceof WrapperPlayServerEntityRelativeMoveAndRotation) {
+            WrapperPlayServerEntityRelativeMoveAndRotation m = (WrapperPlayServerEntityRelativeMoveAndRotation) used;
+            id = m.getEntityId();
+            dx = m.getDeltaX();
+            dy = m.getDeltaY();
+            dz = m.getDeltaZ();
+        } else {
+            return;
+        }
+        NameTags.Tag tag = session.nameTags().tag(id);
+        if (tag == null) {
+            return;
+        }
+        int fx = fixed(dx);
+        int fy = fixed(dy);
+        int fz = fixed(dz);
+        tag.x += fx;
+        tag.y += fy;
+        tag.z += fz;
+        stand(tag).move(event, fx, fy, fz);
+    }
+
+    private static void teleport(PacketSendEvent event, Session session) {
+        Object used = event.getLastUsedWrapper();
+        if (!(used instanceof WrapperPlayServerEntityTeleport)) {
+            return;
+        }
+        WrapperPlayServerEntityTeleport t = (WrapperPlayServerEntityTeleport) used;
+        NameTags.Tag tag = session.nameTags().tag(t.getEntityId());
+        if (tag == null) {
+            return;
+        }
+        Vector3d pos = t.getPosition();
+        tag.x = fixed(pos.getX());
+        tag.y = fixed(pos.getY());
+        tag.z = fixed(pos.getZ());
+        User user = session.user();
+        WrapperPlayServerEntityTeleport standTeleport = new WrapperPlayServerEntityTeleport(tag.standId,
+                new Vector3d(tag.x / 32.0D, (tag.y + tag.standOffset()) / 32.0D, tag.z / 32.0D), 0F, 0F, false);
+        event.getTasksAfterSend().add(() -> user.sendPacketSilently(standTeleport));
+    }
+
+    /**
+     * The server stops moving a player who rides a vehicle (the client places it on the vehicle): the stand rides the
+     * player meanwhile, so the name comes along (about 0.45 lower than vanilla). On the way off, the client puts the
+     * dismounted stand on the player's head, the stand's own height, and the next moves keep both in step.
+     */
+    private static void attach(PacketSendEvent event, Session session) {
+        Object used = event.getLastUsedWrapper();
+        if (!(used instanceof WrapperPlayServerAttachEntity)) {
+            return;
+        }
+        WrapperPlayServerAttachEntity a = (WrapperPlayServerAttachEntity) used;
+        NameTags.Tag tag = a.isLeash() ? null : session.nameTags().tag(a.getAttachedId());
+        if (tag == null) {
+            return;
+        }
+        boolean riding = a.getHoldingId() != -1;
+        if (riding == tag.riding) {
+            return;
+        }
+        tag.riding = riding;
+        User user = session.user();
+        int standId = tag.standId;
+        int vehicle = riding ? tag.entityId : -1;
+        event.getTasksAfterSend().add(() -> user.sendPacketSilently(
+                new WrapperPlayServerAttachEntity(standId, vehicle, false)));
+    }
+
+    private static NameStand stand(NameTags.Tag tag) {
+        return (NameStand) tag.handle;
+    }
+
+    private static int fixed(double blocks) {
+        return (int) Math.round(blocks * 32.0D);
     }
 
     /** Metadata index 0 (sneaking, invisible, ...) of a player, or -1 when the packet does not carry it. */
@@ -429,7 +551,28 @@ final class EspShield {
         }
         if (changed) {
             event.markForReEncode(true);
+            if (add && tags.hideTeamToSend()) {
+                hideFakeName(event, session, fakeName);
+            }
         }
+    }
+
+    /**
+     * Once per scoreboard: a team of the fake name alone, nametag visibility {@code never}, so vanilla does not draw
+     * the fake name over the players (Nametags modules ignore it). Sent after this packet, so after the join.
+     */
+    private void hideFakeName(PacketSendEvent event, Session session, String fakeName) {
+        WrapperPlayServerTeams.ScoreBoardTeamInfo info = GuardCloneService.teamInfo("", "");
+        if (info == null) {
+            if (!failureLogged) {
+                failureLogged = true;
+                logger.warning("Anti-ESP: cannot build a team with this PacketEvents; the fake name shows over players");
+            }
+            return;
+        }
+        User user = session.user();
+        event.getTasksAfterSend().add(() -> user.sendPacketSilently(new WrapperPlayServerTeams(HIDE_TEAM,
+                WrapperPlayServerTeams.TeamMode.CREATE, info, Collections.singletonList(fakeName))));
     }
 
     /**

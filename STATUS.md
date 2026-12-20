@@ -241,7 +241,7 @@ Not checks, but in `main`:
 
 | Feature | PR | Code | Test |
 |---|---|---|---|
-| Anti-ESP / anti-Nametags (names: one shared fake name, real name on a riding armor stand, 2026-12-20; equipment off by default) | #14 | Merged | Health/effects live tested; new names need a live test |
+| Anti-ESP / anti-Nametags (names: one shared fake name, real name on an armor stand that follows the player at vanilla height, 2026-12-20; equipment off by default) | #14 | Merged | Health/effects live tested; new names need a live test |
 | `/ac menu` | #3, #5 | Merged | Live tested |
 | Sword block fix | #20 | Merged | Needs traces |
 | Cancel lagged hits (`mitigation.cancel-lagged-hits`, on by default from 2026-12-16) | #55, #310 | Merged | Replay: 0 legit hits dropped in 224 traces; 5-385 hits dropped per Backtrack/FakeLag/LagRange trace. Needs a live test |

@@ -1032,6 +1032,17 @@ public class Bot {
     }
 
     private final Map<UUID, String> tabNames = new HashMap<>();
+    private static final java.util.regex.Pattern TEXT = java.util.regex.Pattern.compile("\"text\":\"((?:[^\"\\\\]|\\\\.)*)\"");
+
+    /** The plain text of a chat component: every "text" value in order, without formatting codes. */
+    static String displayText(String json) {
+        StringBuilder b = new StringBuilder();
+        java.util.regex.Matcher m = TEXT.matcher(json);
+        while (m.find()) {
+            b.append(m.group(1));
+        }
+        return b.toString().replaceAll("\u00a7.", "");
+    }
     private final Map<Integer, UUID> entityUuids = new HashMap<>();
     private final int[] pos = new int[3];
 
@@ -1268,7 +1279,11 @@ public class Bot {
                     in.readVarInt();
                     in.readVarInt();
                     if (in.readBoolean()) {
-                        in.readString();
+                        // Anti-ESP names: the profile carries the shared fake name, the display name the real one.
+                        String shown = displayText(in.readString());
+                        if (!shown.isEmpty()) {
+                            tabNames.put(uuid, shown);
+                        }
                     }
                 }
                 break;
