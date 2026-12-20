@@ -199,10 +199,11 @@ public final class CheckConfig {
 
     /**
      * KeepSprintA judges sprinting hits: decay is per passed hit, margin is the blocks of kept motion beyond the
-     * vanilla slowdown that still pass. See {@code docs/checks/keepsprint.md}.
+     * vanilla slowdown that still pass. See {@code docs/checks/keepsprint.md}. KeepSprintB: margin 0 like A since
+     * 2026-12-20 (was 0.02): vanilla slows by exactly 0.6, the only tolerance left is the position rounding.
      */
     public static final CheckSettings KEEPSPRINT_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 0.0D);
-    public static final CheckSettings KEEPSPRINT_B_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 0.02D);
+    public static final CheckSettings KEEPSPRINT_B_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 0.0D);
 
     /**
      * NoSlowA judges ticks with an item in use: decay is per passed tick, margin is the blocks of input beyond the
@@ -333,10 +334,11 @@ public final class CheckConfig {
     public static final CheckSettings WTAP_C_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 0.0D);
 
     /**
-     * HitSelectA: margin is the on-time samples (of 20, none early) from which a sample fails; legit maximum 16. A failure
+     * HitSelectA: margin is the on-time samples (of 20, none early) from which a sample fails; legit maximum 16, so 17
+     * (2026-12-20, was 18). A failure
      * adds 1 every 5th sample, a sample that does not hold removes {@code decay}. See {@code docs/checks/hitselect.md}.
      */
-    public static final CheckSettings HITSELECT_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 18.0D);
+    public static final CheckSettings HITSELECT_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 17.0D);
 
     /** HitSelectB: a fast reaction while 3 of the last 4 were fast adds 1, a slow one removes {@code decay}. */
     public static final CheckSettings HITSELECT_B_SETTINGS = new CheckSettings(true, true, 2.5D, 1.0D, 0.0D);

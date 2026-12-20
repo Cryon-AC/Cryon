@@ -43,8 +43,8 @@ A lower factor is also what a block looks like, so B adds two guards on top of A
   displacement: a wall corner).
 
 An echo of the server's sprint flag can only leave a hit unslowed, never slowed more, so B also judges hits in echo
-windows. Same buffer and defaults as A (threshold 2.5, decay 0.25, margin 0.02); the margin hides factors above about
-x0.4.
+windows. Same buffer and defaults as A (threshold 2.5, decay 0.25, margin 0 since 2026-12-20; the old 0.02 hid factors
+above about x0.4).
 
 ## The sprint echo (why some hits are skipped)
 
@@ -83,7 +83,9 @@ plain ground moves without hits (up to Speed V, forgotten after 60 s without nee
 ## Buffer
 
 Per judged hit: a failure adds `1 + min(1, kept blocks / 0.1)`, a pass removes `decay`. Defaults: threshold 2.5, decay
-0.25, margin 0 blocks for A (2026-10-25, was 0.02) and 0.02 for B. The only tolerance left in A is the position
+0.25, margin 0 blocks for A (2026-10-25, was 0.02) and for B (2026-12-20, was 0.02: the margin audit found the
+strictest clean value at 0 on every legit/pending trace; the only trace 0.02 kept clean was Slinky Retained 50,
+`keepsprint-slinky-trace4`, a cheat labelled pending; vanilla slows by exactly 0.6, `EntityPlayer.attackTargetEntityWithCurrentItem`). The only tolerance left in A is the position
 rounding (`EPSILON` 0.002 plus the radius of omitted positions). Margin 0 with the free-previous-move guard catches
 Vape x0.65 on 41 of 48 judged hits and fails nothing on the corpus; margin 0.02 hid factors below about x0.75, 0.005
 caught x0.65 on 25 of 32.

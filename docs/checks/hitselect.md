@@ -20,14 +20,14 @@ if the tick's mouse-over may have missed the target: the swing is skipped when e
 branch radius within 3 blocks. `HitSelectChecksTest` `fakeClicksIntoTheSpanDoNotHideTheModule`,
 `aSwingThatMayMissIsAnEarlyClick`.
 
-**Verdict.** When the latest 20 samples have not one early and at least `margin` (18) on time, every 5th sample fails
+**Verdict.** When the latest 20 samples have not one early and at least `margin` (17; 18 until 2026-12-20) on time, every 5th sample fails
 (weight 1, threshold 2.5, decay 0.5 per sample that does not hold): confirmed after about 30 landed hits in a row (~15 s
 of combat). Ticks are counted from flying packets, so ping and jitter do not move them.
 
 **Measured (2026-11-23).** 0 failures on 5,188 samples in all project traces and the corpus. Highest legit: 16 of 20
 (`keepsprint-vape-retain1.0-resetoff`, the owner deliberately hitting once per knockback to measure sprint). Hands that
 click almost always hit the dead time (spam clicking: early in 1-2 ticks); hands that time deliberately hit tick 9 or
-13+ now and then. Simulated HitSelect over a 12 CPS clicker and over a hand at 8 CPS: confirmed. No HitSelect trace yet.
+13+ now and then. Simulated HitSelect over a 12 CPS clicker and over a hand at 8 CPS: confirmed. No HitSelect trace yet. 2026-12-20 (margin audit, `docs/research/margin-audit-2026-12-20.md`): margin 18 → 17, one above that legit maximum; at 16 that trace fails once, at 17 nothing on any trace fails.
 
 **Not caught.** The module's "Use server attack time" (waits for the server's S19, so the pause becomes 10 + ping
 ticks) and Criticals mode (waits until falling) give the first click later than tick 12; both are still silent through

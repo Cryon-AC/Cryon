@@ -91,3 +91,19 @@ on `sim-legit-net-300ms-loss`, WTapA 15 / NoSlowA 1 on pending `keepsprint-vape-
 - Legit butterfly and drag clicking, 15-20 CPS, with and without fights (AutoClicker C/G/J, item 1).
 - The traces behind HitSelectA's "highest legit 16 of 20".
 - Legit fights with knockback under ping and loss (KnockbackDelay C/D/E, VelocityI).
+
+## Applied (no new traces available, so vanilla math and the documented legit maxima)
+
+- **KeepSprintB 0.02 → 0**, like KeepSprintA since 2026-10-25. Vanilla slows a sprint hit by exactly 0.6
+  (`EntityPlayer.attackTargetEntityWithCurrentItem`: `motionX *= 0.6`), and the only tolerance A and B need is the
+  position rounding they already allow. The audit's edge at 0.0103 was set by `keepsprint-slinky-trace4` (Slinky
+  Retained 50, a cheat recording labelled pending); with that trace counted as cheat, 0 is clean on every legit and
+  pending trace. Gain: 1 failure on Retained 50 (not confirmed); B's wall guards are unchanged, and walls cut far
+  more than 0.02, so the old margin never covered them.
+- **HitSelectA 18 → 17**: one above the documented legit maximum 16 of 20 (`keepsprint-vape-retain1.0-resetoff`, a
+  hand deliberately hitting once per knockback; the trace is labelled cheat for KeepSprint). Measured with that trace
+  counted as legit: it fails once at 16, nothing fails at 17. No HitSelect cheat trace in CI, so no measured gain:
+  a module that times 17 of 20 on time is now caught where 18 were needed.
+
+Grim (GPL-3.0) has no equivalents of these margins: its combat checks rely on the prediction engine, which applies
+the same exact 0.6.

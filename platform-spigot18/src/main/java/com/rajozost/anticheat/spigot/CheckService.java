@@ -285,6 +285,10 @@ public final class CheckService implements ViolationSink {
             {CheckType.HITBOX_B, "threshold", 2.5D},
             {CheckType.HITBOX_B, "decay", 0.05D},
             {CheckType.KEEPSPRINT_A, "margin", 0.02D},
+            // Margin audit 2026-12-20 (docs/research/margin-audit-2026-12-20.md): B like A at the vanilla 0.6; HitSelectA
+            // one above the legit maximum 16.
+            {CheckType.KEEPSPRINT_B, "margin", 0.02D},
+            {CheckType.HITSELECT_A, "margin", 18.0D},
             {CheckType.NOSLOW_A, "margin", 0.01D},
             {CheckType.FASTBREAK_A, "threshold", 2.5D},
             {CheckType.FASTBREAK_A, "decay", 0.25D},
