@@ -35,6 +35,21 @@ final class VanillaPlayer extends EntityHuman {
     boolean sneakKey;
     boolean usingItem;
     boolean sprintKey;
+    /**
+     * The client's own flight changes ({@code EntityPlayerSP.onLivingUpdate}): with {@code allowFlying} a double tap
+     * of the jump key within 7 ticks toggles it, and landing ends it, each sending {@code C13}. Off in the physics
+     * oracle, which compares a flight held by force.
+     */
+    boolean clientFlight;
+    /**
+     * The {@code C13}s of the last tick, sent before its flying packet: {@code toggled} a double tap (to
+     * {@code toggledTo}), then {@code landedFlying} a landing that ended the flight.
+     */
+    boolean toggled;
+    boolean toggledTo;
+    boolean landedFlying;
+    private boolean lastJumpKey;
+    private int flyToggleTimer;
     private int sprintTicksLeft;
     private float moveStrafe;
     private float moveForward;
@@ -83,6 +98,19 @@ final class VanillaPlayer extends EntityHuman {
         if (isSprinting() && (moveForward < 0.8F || positionChanged)) {
             setSprinting(false);
         }
+        toggled = false;
+        landedFlying = false;
+        if (clientFlight && abilities.canFly && !lastJumpKey && jumpKey) {
+            if (flyToggleTimer == 0) {
+                flyToggleTimer = 7;
+            } else {
+                abilities.isFlying = !abilities.isFlying;
+                toggled = true;
+                toggledTo = abilities.isFlying;
+                flyToggleTimer = 0;
+            }
+        }
+        lastJumpKey = jumpKey;
         if (abilities.isFlying) {
             if (sneakKey) {
                 motY -= (double) (abilities.a() * 3.0F);
@@ -91,7 +119,15 @@ final class VanillaPlayer extends EntityHuman {
                 motY += (double) (abilities.a() * 3.0F);
             }
         }
+        // EntityPlayer.onLivingUpdate counts the double-tap window down first.
+        if (flyToggleTimer > 0) {
+            flyToggleTimer--;
+        }
         super.recalcPosition();
+        if (clientFlight && onGround && abilities.isFlying) {
+            abilities.isFlying = false;
+            landedFlying = true;
+        }
     }
 
     /** {@code EntityPlayerSP.updateEntityActionState}: the inputs of this tick. */

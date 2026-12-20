@@ -537,9 +537,9 @@ walking `onEntityCollidedWithBlock` with `canTriggerWalking` (`!capabilities.isF
 over slime is not slowed to 0.4x (`FlightPhysicsTest.flyingOverSlimeIsNotSlowedByIt`).
 
 The same vanilla movement as a legit 1.8.9 client end to end (`VanillaClientTest`: sprint/sneak actions, flying packets
-with the 0.03 omission, S20/S1D/abilities answered, default config, PredictionA and all its relatives plus Timer): 29/29
-scenarios, 208,800 ticks, 88% judged (82% strictly), 0 PredictionA failures, 0 flags. The same client 3% faster fails
-56-98% of its judged ticks on stone, ice, water and a ladder. Two fixes found by it, both at a touched wall
+with the 0.03 omission, its own `C13` on a double tap or a landing, S20/S1D/abilities answered, default config,
+PredictionA and all its relatives plus Timer): 29/29 scenarios, 208,800 ticks, 89% judged (83% strictly), 0 PredictionA
+failures, 0 flags. The same client 3% faster fails 56-98% of its judged ticks on stone, ice, water and a ladder. Two fixes found by it, both at a touched wall
 (`ClimbAndVoidTest.ladderSentAnUlpIntoTheWallIsExplained`): the followed tick's correction no longer corrects an axis
 that landed within 1E-9 (the client's box-derived position is an ulp off ours, and an ulp of motion into the wall made a
 ladder climb, FastFall 0.16-0.27 off), and the search ties the inputs when the move ends on a ladder, not only when it

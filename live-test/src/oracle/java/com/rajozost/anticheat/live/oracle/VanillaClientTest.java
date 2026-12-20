@@ -48,6 +48,8 @@ class VanillaClientTest {
     static final int SEEDS = Integer.getInteger("oracle.seeds", 12);
     static final int TICKS = Integer.getInteger("oracle.ticks", 600);
     static final String ONLY = System.getProperty("oracle.only", "");
+    /** {@code PredictionChecks.LOOKAHEAD}: ticks sent after the scenario's so that its last ones are judged too. */
+    static final int FLUSH = 3;
     /** With {@code -Doracle.debug=true} a flag lists the last ticks: keys, vanilla's state, what was sent. */
     static final boolean DEBUG = Boolean.getBoolean("oracle.debug");
     static final long TICK = 50_000_000L;
@@ -108,6 +110,8 @@ class VanillaClientTest {
         long judged;
         long strict;
         long failures;
+        long toggles;
+        long landings;
         double maxOffset;
         final Map<CheckType, Integer> flags = new EnumMap<>(CheckType.class);
         final List<String> details = new ArrayList<>();
@@ -130,6 +134,14 @@ class VanillaClientTest {
                     if (!r.flags.isEmpty() || r.failures > 0) {
                         fail(s.name + " flagged " + r.flags + " (PredictionA failures " + r.failures + " of "
                                 + r.judged + " judged): " + r.details);
+                    }
+                    if (s.flying && (r.toggles == 0 || r.landings == 0)) {
+                        fail(s.name + ": the client never changed its flight itself (" + r.toggles + " double taps, "
+                                + r.landings + " landings)");
+                    }
+                    // Nothing judged would pass the above too: the least judged scenario (cobwebs) judges 58 %.
+                    if (r.judged * 2 < r.ticks) {
+                        fail(s.name + ": only " + r.judged + " of " + r.ticks + " ticks judged");
                     }
                 }));
     }
@@ -162,6 +174,7 @@ class VanillaClientTest {
         VanillaWorld vw = new VanillaWorld();
         PhysicsOracleTest.States states = new PhysicsOracleTest.States();
         VanillaPlayer v = PhysicsOracleTest.setUp(s, r, vw, states);
+        v.clientFlight = true;
         Scenario.Keys keys = s.new Keys(r);
         World world = new World(states, s.depthStrider);
 
@@ -228,12 +241,21 @@ class VanillaClientTest {
         int positionTicks = 0;
         boolean sentSprint = false;
         boolean sentSneak = false;
-        for (int t = 0; t < TICKS; t++) {
+        int grounded = 0;
+        // FLUSH more ticks after the scenario's: PredictionA judges a tick once LOOKAHEAD (3) later ones are queued.
+        for (int t = 0; t < TICKS + FLUSH; t++) {
             Scenario.Input in = keys.next(v.locX, v.locZ);
+            boolean jump = in.jump;
+            grounded = s.flying && !v.abilities.isFlying ? grounded + 1 : 0;
+            if (grounded >= 5 && grounded <= 8) {
+                // Landed, a flying player takes off again: a double tap of the jump key (release, press, release,
+                // press within EntityPlayerSP's 7 ticks).
+                jump = grounded == 6 || grounded == 8;
+            }
             v.yaw = in.yaw;
             v.forwardKey = in.forward;
             v.strafeKey = in.strafe;
-            v.jumpKey = in.jump;
+            v.jumpKey = jump;
             v.sneakKey = in.sneak;
             v.usingItem = false;
             v.sprintKey = in.sprint;
@@ -241,6 +263,15 @@ class VanillaClientTest {
             v.motZ *= boost;
             v.tick();
             nanos += TICK;
+            // EntityPlayerSP.sendPlayerAbilities, from onLivingUpdate: before onUpdateWalkingPlayer's packets.
+            if (v.toggled) {
+                ctx.clientAbilities(nanos, ABILITY_ALLOW | (v.toggledTo ? ABILITY_FLYING : 0));
+                result.toggles++;
+            }
+            if (v.landedFlying) {
+                ctx.clientAbilities(nanos, ABILITY_ALLOW);
+                result.landings++;
+            }
             // EntityPlayerSP.onUpdateWalkingPlayer.
             boolean sprint = v.isSprinting();
             if (sprint != sentSprint) {
@@ -282,7 +313,9 @@ class VanillaClientTest {
                 lastYaw = v.yaw;
                 lastPitch = v.pitch;
             }
-            result.ticks++;
+            if (t < TICKS) {
+                result.ticks++;
+            }
         }
         result.judged += prediction.judged();
         result.strict += prediction.strict();
@@ -309,6 +342,12 @@ class VanillaClientTest {
         for (Result r : byName.values()) {
             md.append(String.format(Locale.ROOT, "| %s | %d | %d | %d | %d | %.3g | %s |%n", r.name, r.ticks,
                     r.judged, r.strict, r.failures, r.maxOffset, r.flags.isEmpty() ? "none" : r.flags));
+        }
+        for (Result r : byName.values()) {
+            if (r.toggles + r.landings > 0) {
+                md.append(String.format(Locale.ROOT, "%n%s: the client's own C13, %d double taps and %d landings.%n",
+                        r.name, r.toggles, r.landings));
+            }
         }
         if (!BOOSTED.isEmpty()) {
             md.append("\nThe same client 3% faster (2 seeds):\n\n")

@@ -221,10 +221,11 @@ class PhysicsOracleTest {
         c[i++] += v.positionChanged ? 1 : 0;
         c[i++] += ground0 && v.onGround && v.locY > y0 + 1.0E-9 ? 1 : 0;
         c[i++] += p.edged ? 1 : 0;
-        c[i++] += motY0 < 0.0D && v.motY > 0.0D && !in.jump && !v.inWater() && !v.ab() ? 1 : 0;
         net.minecraft.server.Block below = w.getType(new net.minecraft.server.BlockPosition(
                 (int) Math.floor(v.locX), (int) Math.floor(v.getBoundingBox().b) - 1, (int) Math.floor(v.locZ)))
                 .getBlock();
+        // A slime bounce: falling before, rising after, on slime (a ladder or a wall climb turns the fall too).
+        c[i++] += motY0 < 0.0D && v.motY > 0.0D && !in.jump && below instanceof net.minecraft.server.BlockSlime ? 1 : 0;
         c[i++] += v.onGround && below.frictionFactor != 0.6F ? 1 : 0;
         c[i++] += below == net.minecraft.server.Blocks.SOUL_SAND || w.getType(new net.minecraft.server.BlockPosition(
                 (int) Math.floor(v.locX), (int) Math.floor(v.locY), (int) Math.floor(v.locZ))).getBlock()
@@ -251,6 +252,7 @@ class PhysicsOracleTest {
         v.motZ = 0.0D;
         v.onGround = false;
         v.abilities.isFlying = s.flying;
+        v.abilities.canFly = s.flying;
         if (s.speed >= 0) {
             MobEffectList.FASTER_MOVEMENT.b(v, v.getAttributeMap(), s.speed);
         }

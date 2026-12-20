@@ -44,7 +44,8 @@ creative flight over blocks. Keys change every 1-10 ticks (forward/back, strafe,
 allows it, item use, yaw drift); outside a radius the player walks back to the middle.
 
 The report counts, per scenario, the ticks that exercised water, lava, a ladder, a web, a wall, a step up, a sneak
-edge, a slime bounce, a slippery floor, soul sand and the air, so a scenario that stops reaching its surface shows.
+edge, a slime bounce (falling before, rising after, on slime, without the jump key), a slippery floor, soul sand and the
+air, so a scenario that stops reaching its surface shows.
 
 ## Results (2026-12-20)
 
@@ -65,14 +66,20 @@ PredictionA and its relatives (SprintA/B, WTapC, NoSlowB, InventoryWalkC, JumpA,
 KillAuraH, FastLadderA) and the Timer checks, judged against the same blocks. The server side is answered before the
 first tick (join, game mode, health, abilities, the S20 attribute with Speed/Slowness, the S1D Jump Boost, the join
 teleport). `VanillaPlayer` keeps the client's sprint rules (the sprint key, stop below 0.8 forward, on a wall hit, after
-600 ticks of a sprint the server started), so the sprint checks see a real client's sprint.
+600 ticks of a sprint the server started), so the sprint checks see a real client's sprint. It also changes its flight
+itself as the client does: a double tap of the jump key within 7 ticks toggles it, a landing ends it, each with a
+`C13` before the tick's flying packet (the physics oracle holds the flight by force instead). In the flying scenario a
+player who landed takes off again with a double tap (38 double taps and 32 landings over the 12 seeds).
 
-Any PredictionA failure (below the buffer too) or flag of any check fails the scenario. `boostedClientIsFlagged`: the
-same client with its horizontal motion x 1.03 before each tick must be flagged on stone, ice, in water and on a ladder.
+Any PredictionA failure (below the buffer too) or flag of any check fails the scenario, and so does a scenario that
+judges fewer than half its ticks (cobwebs judge the fewest, 59 %). Three more ticks follow each seed's 600, so that
+PredictionA (which judges a tick once three later ones are queued) judges the last ones too. `boostedClientIsFlagged`:
+the same client with its horizontal motion x 1.03 before each tick must be flagged on stone, ice, in water and on a
+ladder.
 
-Results (2026-12-20, 12 seeds x 600 ticks, 208,800 ticks): 29/29 scenarios with 0 PredictionA failures and 0 flags; 88% of the ticks
-judged, 82% strictly (1E-5). The 3% faster client fails on 56-98% of its judged ticks. Two predictor bugs found and
-fixed, both at a wall the player touches (`ClimbAndVoidTest.ladderSentAnUlpIntoTheWallIsExplained`):
+Results (2026-12-20, 12 seeds x 600 ticks, 208,800 ticks): 29/29 scenarios with 0 PredictionA failures and 0 flags; 89%
+of the ticks judged, 83% strictly (1E-5). The 3% faster client fails on 56-98% of its judged ticks. Two predictor bugs
+found and fixed, both at a wall the player touches (`ClimbAndVoidTest.ladderSentAnUlpIntoTheWallIsExplained`):
 
 - The client derives its position from its bounding box, which is an ulp off the box rebuilt from the sent position.
   The followed tick's correction (the difference added to the motion) then pushed an ulp into the wall, a collision
