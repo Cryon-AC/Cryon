@@ -66,6 +66,9 @@ public final class BlockSync {
     private final int[] clickKinds = new int[CLICK_TARGETS];
     /** Dig targets: the state the server's world held when the dig arrived. */
     private final int[] clickPrior = new int[CLICK_TARGETS];
+    /** Block clicks: {@code face << 24 | cursor x << 16 | y << 8 | z} (ScaffoldH), -1 if not given. */
+    private final int[] clickInfo = new int[CLICK_TARGETS];
+    private final int[] drainedInfo = new int[CLICK_TARGETS];
     private int clickCount;
     private final int[] drainedKinds = new int[CLICK_TARGETS];
     // Main thread copies of the drained clicks.
@@ -361,7 +364,16 @@ public final class BlockSync {
      * waits for {@link #drainClickTargets} on the main thread (at most {@value #CLICK_TARGETS} per drain).
      */
     public synchronized void clickTarget(int x, int y, int z, long nanos, long ackedNow) {
-        target(x, y, z, TARGET_CLICK, -1, nanos, ackedNow);
+        target(x, y, z, TARGET_CLICK, -1, -1, nanos, ackedNow);
+    }
+
+    /**
+     * As {@link #clickTarget(int, int, int, long, long)}, with the click's face and cursor bytes ({@code info}:
+     * {@code face << 24 | cx << 16 | cy << 8 | cz}). Also keeps a click on a block only the client's own placements
+     * changed since it settled ({@link #ownPlacedState}), for {@link ClickJudge#ownClicked}.
+     */
+    public synchronized void clickTarget(int x, int y, int z, int info, long nanos, long ackedNow) {
+        target(x, y, z, TARGET_CLICK, -1, info, nanos, ackedNow);
     }
 
     /** A {@code C08} with a face ({@link #clickTarget}). */
@@ -370,6 +382,8 @@ public final class BlockSync {
     public static final int TARGET_DIG_START = 1;
     /** A {@code C07} FINISH ({@link #digTarget}). */
     public static final int TARGET_DIG_FINISH = 2;
+    /** A {@code C08} with a face on a block the client placed itself ({@link #ownPlacedState}). */
+    private static final int TARGET_OWN = 3;
 
     /**
      * The block a {@code C07} START or FINISH ({@code finish}) dug, before {@link #blockDug} marks it, when the server's
@@ -379,10 +393,10 @@ public final class BlockSync {
      */
     public synchronized void digTarget(int x, int y, int z, boolean finish, int priorState, long nanos,
             long ackedNow) {
-        target(x, y, z, finish ? TARGET_DIG_FINISH : TARGET_DIG_START, priorState, nanos, ackedNow);
+        target(x, y, z, finish ? TARGET_DIG_FINISH : TARGET_DIG_START, priorState, -1, nanos, ackedNow);
     }
 
-    private void target(int x, int y, int z, int kind, int prior, long nanos, long ackedNow) {
+    private void target(int x, int y, int z, int kind, int prior, int info, long nanos, long ackedNow) {
         long[] c = chunks.get(chunkKey(x >> 4, z >> 4));
         if (c == null || c[0] >= ackedNow || nanos - c[1] < WINDOW_NANOS) {
             return;
@@ -392,7 +406,12 @@ public final class BlockSync {
         }
         long[] b = blocks.get(blockKey(x, y, z));
         if (b != null && !settled(b, ackedNow, nanos)) {
-            return;
+            int own = kind == TARGET_CLICK && info >= 0 ? ownPlacedState(b) : -1;
+            if (own < 0) {
+                return;
+            }
+            kind = TARGET_OWN;
+            prior = own;
         }
         if (clickCount == CLICK_TARGETS) {
             return;
@@ -401,7 +420,26 @@ public final class BlockSync {
         clickNanos[clickCount] = nanos;
         clickKinds[clickCount] = kind;
         clickPrior[clickCount] = prior;
+        clickInfo[clickCount] = info;
         clickCount++;
+    }
+
+    /**
+     * The block the client holds where only its own placements changed the block since it last settled, read before
+     * the new click marks it: the server placed one known block there ({@link #placeConfirmed}) over plain air, and
+     * every state sent since is that block. The client placed it itself on its click, or holds air until the echo;
+     * a block click on air is not possible either, so a click there was on that block. -1 if not certain.
+     */
+    private static int ownPlacedState(long[] b) {
+        long flags = b[FLAGS];
+        if ((flags & (PLACE_ONLY | PLACED)) != (PLACE_ONLY | PLACED) || b[PLACE_STATE] <= 0 || b[PRIOR_STATE] != 0
+                || (flags & (SENT_AIR | SENT_MIXED | SENT_MOVING | DIG_ONLY | CLICK_ONLY)) != 0) {
+            return -1;
+        }
+        if ((flags & SENT_SOLID) != 0 && b[SENT_STATE] >>> 4 != b[PLACE_STATE] >>> 4) {
+            return -1;
+        }
+        return (flags & SENT_SOLID) != 0 ? (int) b[SENT_STATE] : (int) b[PLACE_STATE];
     }
 
     /** What {@link #drainClickTargets} reports for each click. */
@@ -411,6 +449,21 @@ public final class BlockSync {
          * screen at the click; called only when that is certain.
          */
         void clicked(int x, int y, int z, int state);
+
+        /**
+         * As {@link #clicked(int, int, int, int)}, with the click's face and cursor ({@code info}, -1 if not given; see
+         * {@link #clickTarget(int, int, int, int, long, long)}).
+         */
+        default void clicked(int x, int y, int z, int state, int info) {
+            clicked(x, y, z, state);
+        }
+
+        /**
+         * The client clicked ({@code info} as above) a block that it placed itself and that held {@code state} on its
+         * screen ({@link #ownPlacedState}); not settled, so only for checks that hold on that block or air.
+         */
+        default void ownClicked(int x, int y, int z, int state, int info) {
+        }
 
         /**
          * The block at {@code x, y, z} that the client dug ({@code C07} START, or FINISH with {@code finish}) held
@@ -446,7 +499,11 @@ public final class BlockSync {
                 long[] b = blocks.get(key);
                 int kind = clickKinds[i];
                 drainedKinds[i] = kind;
-                if (kind == TARGET_CLICK) {
+                drainedInfo[i] = clickInfo[i];
+                if (kind == TARGET_OWN) {
+                    drainedState[i] = clickPrior[i];
+                    drainedSent[i] = -1;
+                } else if (kind == TARGET_CLICK) {
                     drainedState[i] = b == null ? CLICK_UNKNOWN : clickState(b, clickNanos[i]);
                     drainedSent[i] = b == null ? -1 : clickSent(b);
                 } else {
@@ -466,6 +523,14 @@ public final class BlockSync {
             if (known == CLICK_UNKNOWN || ghost(x, y, z) || changes.changed(x, y, z)) {
                 continue;
             }
+            if (drainedKinds[i] == TARGET_OWN) {
+                // The world must still hold the block (the server changed nothing there since but the echo).
+                int now = world.state(x, y, z);
+                if (now >= 0 && now >>> 4 == (int) known >>> 4) {
+                    judge.ownClicked(x, y, z, (int) known, drainedInfo[i]);
+                }
+                continue;
+            }
             if (drainedKinds[i] != TARGET_CLICK) {
                 // The world must still hold the block the dig found: the server changed nothing there since.
                 int now = world.state(x, y, z);
@@ -475,13 +540,13 @@ public final class BlockSync {
                 continue;
             }
             if (known >= 0) {
-                judge.clicked(x, y, z, (int) known);
+                judge.clicked(x, y, z, (int) known, drainedInfo[i]);
                 continue;
             }
             int now = world.state(x, y, z);
             int sent = drainedSent[i];
             if (now >= 0 && (sent < 0 || sent == now)) {
-                judge.clicked(x, y, z, now);
+                judge.clicked(x, y, z, now, drainedInfo[i]);
             }
         }
     }

@@ -23,10 +23,14 @@ import java.util.function.Supplier;
  *   <li><b>PingSpoofA</b>: a keep-alive answered after a transaction written after it. Magnitude: how many such
  *       transactions were answered first.</li>
  *   <li><b>PingSpoofB</b>: a keep-alive answer that matches no keep-alive the server wrote and has not answered yet,
- *       once ids are reliable ({@link LatencyTracker#keepAliveIdsReliable()}).</li>
+ *       once ids are reliable ({@link LatencyTracker#keepAliveIdsReliable()}). Not id 0 while the client's terrain
+ *       screen may be open ({@link PlayerContext#terrainScreenMayBeOpen()}): it sends that one itself. Nothing passes
+ *       it: a vanilla client never sends another unknown id, so two in one session confirm.</li>
  * </ul>
  * Both are exact protocol facts with no timing in them, so a single failure is enough evidence; the buffer still
- * needs two before a failure is confirmed. Every call is O(1) and allocates only when it reports.
+ * needs two before a failure is confirmed. Every call is O(1) and allocates only when it reports. TCP delivers a
+ * stream in order: a lost segment holds back every byte after it until it is retransmitted, so a retransmitted
+ * keep-alive answer still arrives ahead of the transaction answers the client sent after it.
  *
  * <p><b>PingSpoofC</b> (game ping above network ping): the client's kernel acknowledges the proxy's TCP segments the
  * moment they arrive, whatever the game does with them, so the proxy's kernel round trip ({@code tcpi_rtt}, via
@@ -51,9 +55,9 @@ import java.util.function.Supplier;
  * on its network thread at once), taken before the player is in a world, where lag modules hold nothing. It travels
  * the same path as the game, through any TCP proxy in front, so it is the player's ping. A constant FakeLag or Backtrack
  * from the join adds its delay to every transaction answer. From the first answer after the status ping is known, the
- * fastest answer is kept; {@value #E_FIRST_SECONDS} s and {@value #E_MIN_ANSWERS} answers in, and every
- * {@value #E_STEP_SECONDS} s until {@value #E_LAST_SECONDS} s, a fastest answer more than {@code margin} ms above the
- * status ping fails. The fastest of over a thousand answers has no frame wait and no queue left in it (chunk loading
+ * fastest answer is kept; {@value #E_FIRST_SECONDS} s and {@value #E_MIN_ANSWERS} answers in, and then
+ * {@value #E_STEP_SECONDS} s after each judgement until one is at {@value #E_LAST_SECONDS} s or later, a fastest answer
+ * more than {@code margin} ms above the status ping fails. The fastest of over a thousand answers has no frame wait and no queue left in it (chunk loading
  * and downloads come and go), and the status ping is a single sample that only queues can make larger.
  *
  * <p><b>PingSpoofF</b> (game ping above the join ping, no kernel data, no server list): the same rule with another
@@ -132,6 +136,8 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
     private int gLastOvertakes;
     private int gLastSkips;
     private long gLastJudged = Long.MIN_VALUE;
+    /** PingSpoofG: the last second scanned (the minimums may not be met yet; one scan a second at most). */
+    private long gLastScan = Long.MIN_VALUE;
     private long gJudged;
     private long gLastGapNanos = Long.MIN_VALUE;
     private long gMaxGapNanos = Long.MIN_VALUE;
@@ -193,7 +199,8 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
      * arrive just before a frame, so the fastest of each kind is the same round trip (legit traces: at most 3.7 ms
      * apart, also on Clumsy lag and loss). A client that delays only its transaction answers raises the floor every lag
      * check and the hit window use (a free backtrack that also switches the floor-gated checks off above 80 ms) while
-     * its keep-alive ping stays. O(G_SECONDS) every 5 s, no allocation unless it reports.
+     * its keep-alive ping stays. O(G_SECONDS) every 5 s (every second until the window has enough answers), no
+     * allocation unless it reports.
      *
      * <p>A client whose frames are capped to a steady rate (an unfocused FPS limit while tabbed out) is locked to the
      * server's ticks: every transaction arrives at the same point of a frame and waits the same, up to one frame. It
@@ -207,9 +214,10 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
      * alone applies.
      */
     private void gJudge(PlayerContext player, long second) {
-        if (gLastJudged != Long.MIN_VALUE && second - gLastJudged < G_STEP_SECONDS) {
+        if (second == gLastScan || gLastJudged != Long.MIN_VALUE && second - gLastJudged < G_STEP_SECONDS) {
             return;
         }
+        gLastScan = second;
         long tx = Long.MAX_VALUE;
         long ka = Long.MAX_VALUE;
         int txCount = 0;
@@ -288,7 +296,8 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
 
     @Override
     public void onUnknownKeepAlive(PlayerContext player, long id, long nanos) {
-        if (!player.latency().keepAliveIdsReliable()) {
+        if (!player.latency().keepAliveIdsReliable() || id == 0L && player.terrainScreenMayBeOpen()) {
+            // GuiDownloadTerrain.updateScreen sends C00(0) every 20 ticks until the S08 after JoinGame/Respawn.
             return;
         }
         CheckSettings s = config.get().get(CheckType.PINGSPOOF_B);
@@ -328,7 +337,7 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
             return;
         }
         fail(player, 2, s, 1.0D + Math.min(1.0D, (excessMs - s.margin) / C_FULL_WEIGHT_MS), excessMs,
-                String.format("game ping %.0f ms, network ping %.0f ms (+%.0f ms held in the client, %d s in a row)",
+                String.format("game ping %.0f ms, network ping %.0f ms (+%.0f ms held in the client, %d samples in a row)",
                         game / 1e6, (clientRttNanos + Math.max(0L, backendRttNanos)) / 1e6, excessMs, overRun));
     }
 
@@ -436,7 +445,8 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
         if (elapsed < due || eAnswers[r] < E_MIN_ANSWERS) {
             return;
         }
-        eJudgedAt[r] = due;
+        // From now: answers counted late (a slow server) give one judgement, not one per missed step.
+        eJudgedAt[r] = (int) elapsed;
         long excess = eFastest[r] - reference;
         eLastExcessNanos[r] = excess;
         int i = 4 + r;

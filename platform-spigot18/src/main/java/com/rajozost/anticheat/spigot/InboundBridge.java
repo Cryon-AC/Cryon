@@ -448,9 +448,10 @@ final class InboundBridge implements PacketListener {
             }
             Vector3i rawPos = place.getBlockPosition();
             Vector3f rawCursor = place.getCursorPosition();
+            int cursorBytes = (Math.round(rawCursor.getX() * 16.0F) & 0xFF) << 16
+                    | (Math.round(rawCursor.getY() * 16.0F) & 0xFF) << 8 | (Math.round(rawCursor.getZ() * 16.0F) & 0xFF);
             sink.clientRawFields(now, ConnectionEvents.RAW_PLACE, face, rawPos.getX(), rawPos.getY(), rawPos.getZ(),
-                    (Math.round(rawCursor.getX() * 16.0F) & 0xFF) << 16 | (Math.round(rawCursor.getY() * 16.0F) & 0xFF) << 8
-                            | (Math.round(rawCursor.getZ() * 16.0F) & 0xFF));
+                    cursorBytes);
             if (face == ConnectionEvents.PLACE_FACE_USE_ITEM) {
                 // Before the server handles it: the held item (AutoPotC) and what it does when used (NoSlowA).
                 int used = ItemUseKinds.held(event.getPlayer(), session.heldSlot());
@@ -461,7 +462,7 @@ final class InboundBridge implements PacketListener {
             Vector3i clicked = place.getBlockPosition();
             ItemStack placeItem = place.getItemStack().orElse(null);
             ClientBlockChanges.placed(session, event.getPlayer(), clicked.getX(), clicked.getY(), clicked.getZ(), face,
-                    placeItem == null || placeItem.isEmpty() ? 0 : placeItem.getType().getId(ClientVersion.V_1_8), now);
+                    cursorBytes, placeItem == null || placeItem.isEmpty() ? 0 : placeItem.getType().getId(ClientVersion.V_1_8), now);
             if (face != ConnectionEvents.PLACE_FACE_USE_ITEM) {
                 // The 1.8 cursor is three unsigned bytes (1/16 block) that PacketEvents divides by 16 (FastPlaceB).
                 Vector3i pos = place.getBlockPosition();
@@ -479,7 +480,8 @@ final class InboundBridge implements PacketListener {
             sink.clientClickAction(now, click.getActionNumber().orElse(0));
             if (crasher != null && crasher.onWindowClick(session.context(), click.getSlot(), click.getButton(),
                     click.getWindowClickType().ordinal(),
-                    session.context().gameMode().possibly(GameModeTracker.CREATIVE))) {
+                    session.context().gameMode().possibly(GameModeTracker.CREATIVE),
+                    session.windowSlots(click.getWindowId()))) {
                 // CrasherB: a click the client never sends (a wrong button throws on the server's main thread).
                 if (checks.punishments().mitigate(CheckType.CRASHER_B)) {
                     event.setCancelled(true);
@@ -493,6 +495,7 @@ final class InboundBridge implements PacketListener {
                     click.getWindowClickType().ordinal());
         } else if (type == PacketType.Play.Client.CLOSE_WINDOW) {
             sink.clientCloseWindow(now, new WrapperPlayClientCloseWindow(event).getWindowId());
+            session.closeOpenWindow();
         } else if (type == PacketType.Play.Client.CLIENT_SETTINGS) {
             // Alt linking (AltService) and ClientG; a handful per session.
             WrapperPlayClientSettings settings = new WrapperPlayClientSettings(event);

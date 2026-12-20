@@ -148,6 +148,9 @@ public final class Session {
     private volatile long entitiesClearUntil = Long.MIN_VALUE;
     /** Hotbar slot from the client's last C09 or the server's last S09, or -1 before either (network thread). */
     private volatile int heldSlot = -1;
+    /** CrasherB: the window of the server's last S2D and its container's slots, until a close (network thread). */
+    private int openWindowId = -1;
+    private int openWindowSlots;
     /** When the player was last seen in bed (main thread), see {@link #markBed}. */
     private long bedNanos = Long.MIN_VALUE;
     /** The player's fishing hook from the last PlayerFishEvent FISHING, or null (main thread writes, network reads). */
@@ -659,6 +662,25 @@ public final class Session {
 
     void setHeldSlot(int slot) {
         this.heldSlot = slot;
+    }
+
+    /** Network thread: the server opened {@code windowId} with a container of {@code slots} slots (S2D). */
+    void setOpenWindow(int windowId, int slots) {
+        this.openWindowId = windowId;
+        this.openWindowSlots = slots;
+    }
+
+    /** Network thread: the window was closed (S2E or C0D). */
+    void closeOpenWindow() {
+        this.openWindowId = -1;
+    }
+
+    /** Network thread: the slots of window {@code windowId} on the server, as {@link CrasherChecks#onWindowClick} wants. */
+    int windowSlots(int windowId) {
+        if (windowId == 0) {
+            return CrasherChecks.PLAYER_WINDOW_SLOTS;
+        }
+        return windowId == openWindowId ? openWindowSlots : CrasherChecks.ANY_WINDOW;
     }
 
     /** Main thread: the player was in bed at {@code nanos} (the client puts itself on the bed, not by a move). */

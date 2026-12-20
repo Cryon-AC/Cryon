@@ -61,6 +61,12 @@ class VelocityChecksTest {
     static final int KEYS_NONE = 2;
     /** Sneak tap: sneaking starts in the knockback tick (where an edge could stop the move), random keys. */
     static final int KEYS_SNEAK = 3;
+    /**
+     * Phantom sprint jump: no keys and no jump, but the 0.2 a sprint jump adds along the yaw (towards the attacker) is
+     * added anyway whenever the knockback alone lifts the client to the jump height or above (0.435), where the height
+     * cannot tell a jump.
+     */
+    static final int KEYS_PHANTOM_JUMP = 4;
     /** The view the simulation drains with. */
     private static MotionView view = OPEN_AIR;
     /** Swing + C02 on an id the server never spawned, sent in every knockback tick (they slow nothing on the client). */
@@ -260,6 +266,7 @@ class VelocityChecksTest {
             int strafe = rnd.nextInt(3) - 1;
             sprinting = forward == 1 && !sneaking && rnd.nextInt(4) != 0;
             boolean forceJump = false;
+            boolean phantom = false;
             if (kbTick && kbKeys == KEYS_JUMP_RESET) {
                 forward = 1;
                 strafe = 0;
@@ -273,6 +280,11 @@ class VelocityChecksTest {
                 forward = 0;
                 strafe = 0;
                 sprinting = false;
+            } else if (kbTick && kbKeys == KEYS_PHANTOM_JUMP) {
+                forward = 0;
+                strafe = 0;
+                sprinting = false;
+                phantom = onGround && my >= 0.42D;
             } else if (kbTick && kbKeys == KEYS_SNEAK && !sneaking) {
                 sneaking = true;
                 sprinting = false;
@@ -304,12 +316,17 @@ class VelocityChecksTest {
             float f = yaw * (float) Math.PI / 180.0F;
             double sin = VanillaMath.sin(f);
             double cos = VanillaMath.cos(f);
-            if (onGround && (forceJump || (!(kbTick && kbKeys == KEYS_NONE) && rnd.nextInt(8) == 0))) {
+            boolean keysHeld = !(kbTick && (kbKeys == KEYS_NONE || kbKeys == KEYS_PHANTOM_JUMP));
+            if (onGround && (forceJump || (keysHeld && rnd.nextInt(8) == 0))) {
                 my = 0.42F;
                 if (sprinting) {
                     mx -= sin * 0.2F;
                     mz += cos * 0.2F;
                 }
+            }
+            if (phantom) {
+                mx -= sin * 0.2F;
+                mz += cos * 0.2F;
             }
             double accel = onGround ? (sprinting ? 0.13D : 0.1D) : (sprinting ? 0.026D : 0.02D);
             double s = strafe * 0.98D * (sneaking ? 0.3D : 1.0D);
@@ -447,6 +464,19 @@ class VelocityChecksTest {
                 }
             }
         }
+    }
+
+    /**
+     * A sprint jump's 0.2 along the yaw without the jump, on the knockbacks that lift the client to the jump height
+     * themselves (a sprint hit or a custom knockback): with both axes clear the height is the plain move, so only the
+     * jump motion is a jump.
+     */
+    @Test
+    void phantomSprintJumpIsConfirmed() {
+        Result r = simulate(5, 120, 1.0D, 1.0D, 40, 30, KEYS_PHANTOM_JUMP);
+        System.out.printf("phantom sprint jump: %d hits, VelocityB %d failed / %d confirmed, VelocityF %d failed / %d "
+                + "confirmed%n", r.hits, r.failedB, r.confirmedB, r.failedF, r.confirmedF);
+        assertTrue(r.confirmedB > 0, "phantom sprint jump not confirmed: " + r.details);
     }
 
     @Test

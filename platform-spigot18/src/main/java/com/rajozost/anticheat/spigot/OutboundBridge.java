@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.spigot;
 
+import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.perf.Perf;
 import com.github.retrooper.packetevents.event.PacketListener;
@@ -209,11 +210,15 @@ final class OutboundBridge implements PacketListener {
                 schedulePostTransaction(event, session);
             }
         } else if (type == PacketType.Play.Server.OPEN_WINDOW) {
-            sink.serverOpenWindow(now, new WrapperPlayServerOpenWindow(event).getContainerId());
+            WrapperPlayServerOpenWindow open = new WrapperPlayServerOpenWindow(event);
+            sink.serverOpenWindow(now, open.getContainerId());
+            session.setOpenWindow(open.getContainerId(), CrasherChecks.windowSlots(open.getLegacyType(),
+                    open.getLegacySlots()));
             // ChestStealerA times the first click from the answer to this transaction (the client handled the window).
             schedulePostTransaction(event, session);
         } else if (type == PacketType.Play.Server.CLOSE_WINDOW) {
             sink.serverCloseWindow(now, new WrapperPlayServerCloseWindow(event).getWindowId());
+            session.closeOpenWindow();
         } else if (type == PacketType.Play.Server.HELD_ITEM_CHANGE) {
             int slot = new WrapperPlayServerHeldItemChange(event).getSlot();
             session.setHeldSlot(slot);
