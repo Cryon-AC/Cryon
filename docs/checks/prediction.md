@@ -564,3 +564,59 @@ trace's blocks).
 Legit: corpus, `SimulatorTest`, `PredictionTraceTest`, `MovementSimulationTest` (16 legit seeds, hub) and the core
 movement tests unchanged, 0 new failures.
 
+
+## Grim's 1.8 edge cases as a checklist (2026-12-20)
+
+GrimAC (GPL-3.0) was gone through for every branch where its prediction treats 1.7/1.8 clients differently
+(`predictionengine/`, `utils/nmsutil/`, `utils/collisions/CollisionData`, `UncertaintyHandler`). The engine is ours and
+stays ours; Grim was only a list of cases to compare against the 1.8.9 client source. No code was copied.
+
+| Case (Grim) | Ours |
+|---|---|
+| Water: 0.8 / 0.02, Depth Strider, 0.04 jump, climb out 0.3, flow push 0.014 (`PredictionEngineWaterLegacy`, `PlayerBaseTick`) | Same (E1, E2), plus the push after the move out of water |
+| Lava: 0.5, 0.04 jump, no flow push for 1.8 | Same |
+| Ladders and vines: 0.15 clamp, -0.15, sneak stop, 0.2 against a wall; ladder 2 px thick in 1.8; trapdoors not ladders before 1.9 | Same (E4, `BlockShapes.ladder` 0.125) |
+| Slime: bounce unless sneaking, walk slow, the block under a carpet (`floor(posY - 0.2)`) | Same (E5, `PlayerPhysics.move`), with the fence/wall/gate one below |
+| Soul sand 0.875 and x0.4, ice/packed ice 0.98 from `floor(minY) - 1` (ice under soul sand counts) | Same |
+| Cobweb (stuck speed) | Same, plus a start that may be in or out of it |
+| Sneaking at edges (0.05 steps, 1.8 `-1.0`) | Same |
+| Step with the 1.8 second lift variant | Same (E5) |
+| Pistons: 1.8 heads always short, south/west arms on the wrong axes | Same shapes; moving blocks followed through the `S24` |
+| No entity pushing for 1.8 clients | Same (close combat judged) |
+| 0.005 motion cutoff for 1.8 | Same (E1) |
+| Boats near a 1.8 client (client-side boats) | Not judged near boats and minecarts (as Grim) |
+| **Chests and anvils: the 1.8 client's bounds are shared ("glitchy" blocks; Grim gives 0.25 slack and no setback near them)** | **Was missing, now modelled exactly (below)** |
+
+**Chests and anvils.** In 1.7 and 1.8 `BlockChest` and `BlockAnvil` set their shape on the shared `Block` object
+(`setBlockBoundsBasedOnState`) and do not override `getCollisionBoundingBox`, so `World.getCollidingBoundingBoxes`
+gives every chest (and every trapped chest, every anvil) the bounds of the last one the client ray-traced (the
+crosshair every frame, arrows, the selection box) or rendered: alone, or joined to the north, south, west or east for
+chests; the full cube a fresh client starts with, the x or the z axis for anvils. The model used each block's own
+shape, so a player who had looked at a double chest and then walked into a single chest stopped 0.0625 earlier than
+predicted ("Slow"). Now (`BlockStates.sharedBounds`, `MovementPredictor.DigView`) the predictor keeps the bounds the
+last exact tick used for each of the three kinds, and when an input touched one and nothing landed exactly it tries
+every other variant, one kind at a time (two kinds that both differ: a miss is not judged). A variant applies to all
+blocks of the kind at once, as on the client. Cost: only on a miss beside such a block. Strictness: the client can
+only be where one of the variants puts it; a single chest's variants only ever stop earlier than its own, an anvil's
+other axis lets a player 0.125 closer than its own shape (any legit client may hold it). Grim instead gives 0.25
+blocks of slack and no setback within 0.2 blocks of any chest or anvil.
+
+`SharedBoundsTest`: a client with another chest's bounds walking into a single chest, and with each of the three anvil
+bounds walking into an anvil: 0 failures, every tick against the block judged (2 failures each before); walking
+through either still fails. Corpus, `SimulatorTest` and the movement tests unchanged.
+
+**Red team on the branches.** `MovementSimulation.branch`/`branchSpeed` scales the move only where one branch applies
+(in water, up a ladder, in a cobweb, on soul sand, ice or slime), as `RedTeam` attacks `<branch>-speed` and, with every
+other position sent look-only, `<branch>-speed-omit`:
+
+| Attack | Hole | Next step caught by |
+|---|---|---|
+| water, ladder, web, soul sand, ice, slime | **0 %** (0.12-0.2 % faster already fails) | PredictionA |
+| soul sand, every other position left out | **0 %** | PredictionA |
+| water, every other position left out | 3.1 % (0 of 5 new seeds clean) | VelocityF |
+| ladder, every other position left out | 5.5 % (0 of 5 new seeds clean) | PredictionA, VelocityA |
+| cobweb, every other position left out | 31.6 % (0 of 5 new seeds clean) | VelocityA |
+
+The omitted variants are the left-out-position slack (`speed-omit`, 2.1 % on the ground), not the branches: a cobweb
+move is about 0.03 per tick, the size of the slack, so 31 % there is about 0.01 blocks per tick. None of the found
+settings holds on new seeds.

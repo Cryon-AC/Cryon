@@ -52,7 +52,8 @@ import java.util.function.Supplier;
  * (Vape Extra) are never tight five times in a row, but are near-tight in 16-41 % of their windows; a hand in 2-3 %.
  * The counts of earlier sessions come from the long-term profile ({@link #setLongTermClicks}); once
  * {@link #LONG_TERM_MIN_WINDOWS} windows are known, every {@link #LONG_TERM_STEP} new fast windows of this session judge
- * the share against {@code margin}.
+ * the share against {@code margin}. At most {@link #LONG_TERM_MEMORY_WINDOWS} windows are judged: earlier sessions fill
+ * what this session leaves of them at their own share, so hours of clean history do not dilute a clicker.
  *
  * <p>AutoClickerG is AutoClickerE below its rate: at {@link #STEADY_MIN_CPS}-{@link #STEADY_MAX_CPS} clicks per
  * second, the variance of the last 100 intervals above the least that whole ticks allow ({@code f(1 - f)} for a mean
@@ -123,6 +124,11 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
     static final int NEAR_TIGHT_OUTLIERS = 2;
     /** AutoClickerF: fast windows (all sessions) before a judgement; 60 independent windows of 100 intervals. */
     public static final long LONG_TERM_MIN_WINDOWS = 600L;
+    /**
+     * AutoClickerF: most fast windows judged at once (about 200 independent ones). Earlier sessions fill what this
+     * session leaves of it at their own share, so a long clean history cannot hide a clicker switched on later.
+     */
+    public static final long LONG_TERM_MEMORY_WINDOWS = 2000L;
     /** AutoClickerF: new fast windows of this session between two judgements. */
     static final int LONG_TERM_STEP = 50;
     /** AutoClickerG: rate band (clicks per second) of a judged window; above it a hand is as steady at tick level. */
@@ -692,21 +698,29 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         if (nearTight) {
             nearTightWindows++;
         }
-        long total = priorFastWindows + fastWindows;
+        long prior = priorFastWindows;
+        long priorNear = Math.min(priorNearTightWindows, prior);
         // Every LONG_TERM_STEP windows of all sessions, so sessions shorter than the step are judged too.
-        if (total % LONG_TERM_STEP != 0 || total < LONG_TERM_MIN_WINDOWS) {
+        if ((prior + fastWindows) % LONG_TERM_STEP != 0) {
+            return;
+        }
+        // Earlier sessions weigh at most LONG_TERM_MEMORY_WINDOWS less this session's windows, at their own share.
+        long kept = Math.min(prior, Math.max(0L, LONG_TERM_MEMORY_WINDOWS - fastWindows));
+        long total = kept + fastWindows;
+        if (total < LONG_TERM_MIN_WINDOWS) {
             return;
         }
         CheckSettings s = config.get().get(CheckType.AUTOCLICKER_F);
         if (!s.enabled) {
             return;
         }
-        long near = priorNearTightWindows + nearTightWindows;
-        double share = (double) near / total;
+        double near = (kept == prior ? priorNear : (double) priorNear * kept / prior) + nearTightWindows;
+        double share = near / total;
         if (share > s.margin) {
             double weight = 1.0D + Math.min(1.0D, (share - s.margin) / Math.max(1e-9, s.margin));
             fail(player, CheckType.AUTOCLICKER_F, s, weight, share - s.margin, String.format(
-                    "%.0f%% of %d fast click windows (all sessions) have at most %d outlier gaps; this session %d of %d",
+                    "%.0f%% of the last %d fast click windows (all sessions) have at most %d outlier gaps; "
+                            + "this session %d of %d",
                     share * 100.0D, total, NEAR_TIGHT_OUTLIERS, nearTightWindows, fastWindows));
         } else {
             pass(CheckType.AUTOCLICKER_F, s);

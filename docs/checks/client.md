@@ -55,9 +55,10 @@ checks cover the rotations themselves), and anything that requires seeing the cl
 cheats in a legit client send exactly the legit client's packets and are only caught by the behaviour checks.
 
 ## Version (ClientE, ClientF, `client-version.kick`)
-Via clients (1.7 through ViaRewind, 1.9+ through ViaVersion) are only judged by ReachA/B and HitboxA/B, because the
-rest builds on 1.8.9 physics and packets. That is a gap: a cheat client with a built-in version switcher (ViaMCP in e.g.
-Rise, LiquidBounce and Raven forks) can join as 1.7 or 1.9+ and escape all other checks.
+1.9+ clients through ViaVersion are only judged by ReachA/B and HitboxA/B (plus Crasher and Client), because the
+rest builds on 1.8.9 physics and packets; 1.7 clients through ViaRewind get every check with 1.7.10's rules
+([`docs/CLIENT-1.7.md`](../CLIENT-1.7.md)). That is a gap: a cheat client with a built-in version switcher (ViaMCP in
+e.g. Rise, LiquidBounce and Raven forks) can join as 1.9+ and escape all other checks.
 - **ClientE** shows staff every such join (alert + `violations.log`), so they can see who plays around the checks.
 - **ClientF** catches the version switcher on Forge clients: Forge sends its own version in the mod list (10.12/10.13 =
   1.7, 11.14/11.15 = 1.8, 12-14 = 1.9-1.12). A 1.8.9 Forge (11.15) on a 1.7 or 1.9+ connection is a 1.8.9 client

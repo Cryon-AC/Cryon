@@ -984,7 +984,7 @@ final class RedTeam {
                 "ms knockback strakt", new Param[]{new Param("speed", 0.2, 1.0, false),
                         new Param("ticks", 1, 20, true), new Param("catchUp", 1.0, 3.0, false)},
                 new double[]{1.0, 1, 1.0}, new double[]{0.005, 1, 0.01},
-                x -> x[1] * 50.0 * (1.0 / x[0] - 1.0), MOVEMENT_SCOPE, (sim, x) -> {
+                x -> x[1] * 50.0 * (1.0 / x[0] - 1.0), VELOCITY_DELAY_SCOPE, (sim, x) -> {
                     sim.kbTimerSpeed = x[0];
                     sim.kbTimerTicks = (int) x[1];
                     sim.kbTimerCatchUp = x[2];
@@ -1002,6 +1002,22 @@ final class RedTeam {
         list.add(movementCheat("sneak-speed", "Sneak i fuld fart (sneak meldt 70 % af tiden)", "% hurtigere",
                 new Param("speed", 1.0, 3.0, false), 0.002, sim -> sim.sneakShare = 0.7,
                 (sim, x) -> sim.sneakSpeed = x[0]));
+        // The movement branches (Grim's 1.8 edge cases as attacks): the move scaled where only that branch applies.
+        list.add(branchCheat("water-speed", "WaterSpeed: hurtigere vandret i vand", MovementSimulation.BRANCH_WATER, 2.0));
+        list.add(branchCheat("ladder-speed", "FastLadder: hurtigere op ad stigen", MovementSimulation.BRANCH_LADDER, 2.0));
+        list.add(branchCheat("web-speed", "NoWeb: hurtigere i spindelvæv", MovementSimulation.BRANCH_WEB, 5.0));
+        list.add(branchCheat("soulsand-speed", "NoSlow på soul sand", MovementSimulation.BRANCH_SOUL_SAND, 3.0));
+        list.add(branchCheat("ice-speed", "IceSpeed: hurtigere på is", MovementSimulation.BRANCH_ICE, 1.6));
+        list.add(branchCheat("slime-speed", "NoSlow på slime", MovementSimulation.BRANCH_SLIME, 3.0));
+        // The same with every other position sent look-only: the start is only known to within the slack.
+        list.add(branchCheat("water-speed-omit", "WaterSpeed med hver anden position udeladt",
+                MovementSimulation.BRANCH_WATER, 2.0, 2));
+        list.add(branchCheat("ladder-speed-omit", "FastLadder med hver anden position udeladt",
+                MovementSimulation.BRANCH_LADDER, 2.0, 2));
+        list.add(branchCheat("web-speed-omit", "NoWeb med hver anden position udeladt",
+                MovementSimulation.BRANCH_WEB, 5.0, 2));
+        list.add(branchCheat("soulsand-speed-omit", "NoSlow på soul sand med hver anden position udeladt",
+                MovementSimulation.BRANCH_SOUL_SAND, 3.0, 2));
         return list;
     }
 
@@ -1151,6 +1167,19 @@ final class RedTeam {
         a.floorSlack = 0;
         a.prediction = true;
         return a;
+    }
+
+    /** {@link MovementSimulation#branch}: the move in one branch scaled, from 1 (vanilla) to {@code max}. */
+    private static Attack branchCheat(String id, String cheat, int branch, double max) {
+        return branchCheat(id, cheat, branch, max, 0);
+    }
+
+    /** {@code omitEvery}: every this many ticks a moved position is sent look-only (0: never). */
+    private static Attack branchCheat(String id, String cheat, int branch, double max, int omitEvery) {
+        return movementCheat(id, cheat, "% hurtigere", new Param("speed", 1.0, max, false), 0.002, sim -> {
+            sim.branch = branch;
+            sim.omitEvery = omitEvery;
+        }, (sim, x) -> sim.branchSpeed = x[0]);
     }
 
     /**

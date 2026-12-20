@@ -47,6 +47,17 @@ import java.util.function.Supplier;
  * pairs bounds how often lag can hold a knockback's pair (v and v+1 go out milliseconds apart, the other pairs about
  * 40 ms apart). A held one fails when that many among the last {@value #LONG_WINDOW} knockbacks have a binomial tail
  * below {@code 10^-margin} under that rate.
+ *
+ * <h2>KnockbackDelayD: ticks slowed after the knockback</h2>
+ * A timer that slows the ticks right after its knockback and catches up later stays inside TimerA's balance (about
+ * 50 ms plus half the round trip). Each tick's arrival offset is its arrival minus {@value #TICK_NANOS} ns times its
+ * number; a window's lateness is the highest offset among the {@value #LATE_TICKS} ticks after the last tick before
+ * the answer, minus that tick's offset. A knockback's window is <b>late</b> beyond {@value #LATE_MS} ms. The reference
+ * is the same window after the connection's other answers in the same fight (from {@value #LATE_TICKS} to
+ * {@value #LATE_COMBAT_TICKS} ticks after a knockback, never within {@value #LATE_TICKS} ticks before the next), so
+ * frame drops in fights count on both sides. Windows with a gap over {@value #LATE_GAP_MS} ms, a death or respawn, or
+ * a server pause are not counted. It fails when the late ones among the last {@value #LONG_WINDOW} knockbacks have a
+ * binomial tail below {@code 10^-margin} under the reference rate.
  */
 public final class KnockbackDelayChecks implements PlayerContext.MotionListener, PlayerContext.TransactionListener,
         PlayerContext.TickListener {
@@ -71,6 +82,23 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
     static final double PRIOR_HOLDS = 1.0D;
     static final double PRIOR_PAIRS = 200.0D;
     private static final double FULL_WEIGHT_AT_MS = 200.0D;
+    /** KnockbackDelayD: ticks judged after each answer, the lateness that counts, and the gap that voids a window. */
+    static final int LATE_TICKS = 10;
+    static final long LATE_MS = 20L;
+    static final long LATE_GAP_MS = 500L;
+    /** References start only this many ticks after a knockback at most: in the fight, at the fight's frame rate. */
+    static final int LATE_COMBAT_TICKS = 60;
+    /** Reference windows needed before a knockback is judged, and the prior: one late window in twenty. */
+    static final double LATE_MIN_REFS = 100.0D;
+    static final double LATE_PRIOR = 1.0D;
+    static final double LATE_PRIOR_REFS = 20.0D;
+    private static final double LATE_FULL_WEIGHT_AT_MS = 100.0D;
+    /** Arrival offsets of the latest ticks and the windows waiting for their ticks (powers of two). */
+    private static final int LATE_RING = 32;
+    private static final int LATE_PENDING = 32;
+    private static final byte PENDING_REF = 0;
+    private static final byte PENDING_KNOCKBACK = 1;
+    private static final byte PENDING_VOID = 2;
     private static final long MS = 1_000_000L;
     private static final int WATCH_CAPACITY = 16;
     private static final int FLYING_CAPACITY = 128;
@@ -113,6 +141,29 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
     private double lowestLongLog;
     private final SubCheck c = new SubCheck(CheckType.KNOCKBACK_DELAY_C);
 
+    private long lateTick;
+    private final long[] lateOffsets = new long[LATE_RING];
+    private final long[] pendingBase = new long[LATE_PENDING];
+    private final byte[] pendingKind = new byte[LATE_PENDING];
+    private final int[] pendingRespawns = new int[LATE_PENDING];
+    /** Last tick the player may have been dead at (the death screen stops or slows the ticks). */
+    private long lateDeadTick = -1;
+    private int pendingHead;
+    private int pendingSize;
+    private long lastRefBase;
+    private long noRefUntil = Long.MAX_VALUE;
+    private long lastKnockbackBase = Long.MIN_VALUE / 2;
+    private double lateRefs;
+    private double refs;
+    private final boolean[] lateRing = new boolean[LONG_WINDOW];
+    private int lateNext;
+    private int lateCount;
+    private int lateHeld;
+    private long lateJudged;
+    private long maxLateNanos;
+    private double lowestLateLog;
+    private final SubCheck d = new SubCheck(CheckType.KNOCKBACK_DELAY_D);
+
     public KnockbackDelayChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
         this.sink = sink;
@@ -147,6 +198,118 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
         lastFlying = nanos;
         flyings[flyingCount % FLYING_CAPACITY] = nanos;
         flyingCount++;
+        lateTick++;
+        lateOffsets[(int) (lateTick & (LATE_RING - 1))] = nanos - lateTick * TICK_NANOS;
+        if (player.possiblyDead(player.latency().ackedSequence())) {
+            lateDeadTick = lateTick;
+        }
+        while (pendingSize > 0 && pendingBase[pendingHead] + LATE_TICKS <= lateTick) {
+            int k = pendingHead;
+            pendingHead = (pendingHead + 1) & (LATE_PENDING - 1);
+            pendingSize--;
+            // A death or respawn in the window stops the ticks for a reason of the server's.
+            if (pendingKind[k] != PENDING_VOID && lateDeadTick < pendingBase[k]
+                    && pendingRespawns[k] == player.respawns()) {
+                finishLate(player, pendingBase[k], pendingKind[k] == PENDING_KNOCKBACK, nanos);
+            }
+        }
+    }
+
+    /** Starts a lateness window at the last tick before this answer. */
+    private void startLate(PlayerContext player, boolean knockback) {
+        long base = lateTick;
+        if (base == 0) {
+            return;
+        }
+        int last = (pendingHead + pendingSize - 1) & (LATE_PENDING - 1);
+        boolean sameBase = pendingSize > 0 && pendingBase[last] == base;
+        if (knockback) {
+            // References whose window would hold this knockback's ticks are void, and none start until it is over.
+            for (int n = 0; n < pendingSize; n++) {
+                int k = (pendingHead + n) & (LATE_PENDING - 1);
+                if (pendingKind[k] == PENDING_REF && pendingBase[k] >= base - LATE_TICKS) {
+                    pendingKind[k] = PENDING_VOID;
+                }
+            }
+            noRefUntil = base + LATE_TICKS;
+            lastKnockbackBase = base;
+            if (sameBase) {
+                pendingKind[last] = PENDING_KNOCKBACK;
+                return;
+            }
+        } else if (sameBase || base <= noRefUntil || base > lastKnockbackBase + LATE_COMBAT_TICKS
+                || base == lastRefBase) {
+            return;
+        } else {
+            lastRefBase = base;
+        }
+        if (pendingSize == LATE_PENDING) {
+            pendingHead = (pendingHead + 1) & (LATE_PENDING - 1);
+            pendingSize--;
+        }
+        int tail = (pendingHead + pendingSize) & (LATE_PENDING - 1);
+        pendingBase[tail] = base;
+        pendingKind[tail] = knockback ? PENDING_KNOCKBACK : PENDING_REF;
+        pendingRespawns[tail] = player.respawns();
+        pendingSize++;
+    }
+
+    /** The lateness of the {@value #LATE_TICKS} ticks after {@code base}, as a reference or a knockback. */
+    private void finishLate(PlayerContext player, long base, boolean knockback, long nanos) {
+        long origin = lateOffsets[(int) (base & (LATE_RING - 1))];
+        if (player.latency().serverPausedNanos(origin + base * TICK_NANOS, nanos) > 0L) {
+            // The server stood still (GC, a slow tick): it read the ticks late, not the client.
+            return;
+        }
+        long prev = origin;
+        long late = Long.MIN_VALUE;
+        for (long t = base + 1; t <= base + LATE_TICKS; t++) {
+            long o = lateOffsets[(int) (t & (LATE_RING - 1))];
+            if (o - prev + TICK_NANOS > LATE_GAP_MS * MS) {
+                return;
+            }
+            late = Math.max(late, o - origin);
+            prev = o;
+        }
+        boolean isLate = late > LATE_MS * MS;
+        if (!knockback) {
+            double keep = 1.0D - 1.0D / BASELINE_PAIRS;
+            refs = refs * keep + 1.0D;
+            lateRefs = lateRefs * keep + (isLate ? 1.0D : 0.0D);
+            return;
+        }
+        judgeLate(player, config.get().get(CheckType.KNOCKBACK_DELAY_D), isLate, late);
+    }
+
+    private void judgeLate(PlayerContext player, CheckSettings s, boolean late, long lateNanos) {
+        if (refs < LATE_MIN_REFS) {
+            return;
+        }
+        lateJudged++;
+        if (lateCount == LONG_WINDOW) {
+            lateHeld -= lateRing[lateNext] ? 1 : 0;
+        } else {
+            lateCount++;
+        }
+        lateRing[lateNext] = late;
+        lateHeld += late ? 1 : 0;
+        lateNext = (lateNext + 1) % LONG_WINDOW;
+        maxLateNanos = Math.max(maxLateNanos, lateNanos);
+        if (!s.enabled || !late) {
+            return;
+        }
+        double baseline = (lateRefs + LATE_PRIOR) / (refs + LATE_PRIOR_REFS);
+        double log = VelocityHitChecks.log10Tail(lateCount, lateHeld, baseline);
+        lowestLateLog = Math.min(lowestLateLog, log);
+        if (log >= -s.margin) {
+            d.pass(s);
+            return;
+        }
+        double weight = 1.0D + Math.min(1.0D, lateNanos / 1e6 / LATE_FULL_WEIGHT_AT_MS);
+        d.failWeighted(player, s, sink, weight, -log, String.format(
+                "ticks %.0fms behind their schedule after the knockback; %d of the last %d knockbacks this late, "
+                        + "the connection otherwise %.1f%% (chance 10^%.1f)",
+                lateNanos / 1e6, lateHeld, lateCount, 100.0D * baseline, log));
     }
 
     @Override
@@ -162,6 +325,7 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
             System.arraycopy(watched, drop, watched, 0, watchedCount - drop);
             watchedCount -= drop;
         }
+        startLate(player, knockback);
         if (pair) {
             long onset = rttNanos - lastAckRtt;
             CheckSettings s = config.get().get(CheckType.KNOCKBACK_DELAY_A);
@@ -292,7 +456,7 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
     /** True for the checks this class judges. */
     public static boolean judges(CheckType type) {
         return type == CheckType.KNOCKBACK_DELAY_A || type == CheckType.KNOCKBACK_DELAY_B
-                || type == CheckType.KNOCKBACK_DELAY_C;
+                || type == CheckType.KNOCKBACK_DELAY_C || type == CheckType.KNOCKBACK_DELAY_D;
     }
 
     public double buffer() {
@@ -325,7 +489,8 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
     }
 
     private SubCheck sub(CheckType type) {
-        return type == CheckType.KNOCKBACK_DELAY_B ? b : type == CheckType.KNOCKBACK_DELAY_C ? c : a;
+        return type == CheckType.KNOCKBACK_DELAY_B ? b : type == CheckType.KNOCKBACK_DELAY_C ? c
+                : type == CheckType.KNOCKBACK_DELAY_D ? d : a;
     }
 
     /** KnockbackDelayC: held knockbacks among the last {@value #LONG_WINDOW}, and the lowest log10 chance so far. */
@@ -335,6 +500,33 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
 
     public double lowestLongLog() {
         return lowestLongLog;
+    }
+
+    /** KnockbackDelayD: late knockbacks among the last {@value #LONG_WINDOW}, and the lowest log10 chance so far. */
+    public int lateHeld() {
+        return lateHeld;
+    }
+
+    public double lowestLateLog() {
+        return lowestLateLog;
+    }
+
+    /** KnockbackDelayD: knockbacks judged, and the latest ticks after one, in milliseconds. */
+    public long lateJudged() {
+        return lateJudged;
+    }
+
+    public double maxLateMs() {
+        return maxLateNanos / 1e6;
+    }
+
+    /** KnockbackDelayD: the connection's share of late reference windows, and how many there were (decayed). */
+    public double lateBaseline() {
+        return (lateRefs + LATE_PRIOR) / (refs + LATE_PRIOR_REFS);
+    }
+
+    public double lateRefs() {
+        return refs;
     }
 
     /** Knockbacks after which the packets were held {@value #SMALL_ONSET_MS} ms or more (KnockbackDelayB). */

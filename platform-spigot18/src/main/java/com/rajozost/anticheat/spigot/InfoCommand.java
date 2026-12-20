@@ -371,6 +371,14 @@ final class InfoCommand {
                     knockbackDelay.lowestLongLog(), knockbackDelay.failures(CheckType.KNOCKBACK_DELAY_C),
                     knockbackDelay.violations(CheckType.KNOCKBACK_DELAY_C),
                     knockbackDelay.buffer(CheckType.KNOCKBACK_DELAY_C)));
+            sender.sendMessage(ChatColor.GRAY + String.format(" KnockbackDelayD %d knockbacks judged, %d of the last "
+                            + "100 with ticks 20+ ms late (latest %.0f ms), connection otherwise %.1f%% of %.0f windows, "
+                            + "lowest chance 10^%.1f; %d failed / %d flags (buffer %.2f)", knockbackDelay.lateJudged(),
+                    knockbackDelay.lateHeld(), knockbackDelay.maxLateMs(), 100.0D * knockbackDelay.lateBaseline(),
+                    knockbackDelay.lateRefs(), knockbackDelay.lowestLateLog(),
+                    knockbackDelay.failures(CheckType.KNOCKBACK_DELAY_D),
+                    knockbackDelay.violations(CheckType.KNOCKBACK_DELAY_D),
+                    knockbackDelay.buffer(CheckType.KNOCKBACK_DELAY_D)));
         }
         KnockbackDisplaceChecks knockbackDisplace = session.check(KnockbackDisplaceChecks.class);
         if (knockbackDisplace != null) {

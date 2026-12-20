@@ -47,8 +47,9 @@ import java.util.function.Supplier;
  * </ul>
  * Slack: 0.03 when the last flying packet omitted the position, plus 0.01 for float rounding and non-vanilla trig.
  * Judged in the flying packet that ends the click's tick (its rotation is needed); nothing is judged while the
- * player may ride or look through another entity. O(1) per click (at most 18 ray tests), no allocation until a
- * report; at most {@value #MAX_PENDING} clicks per tick are kept.
+ * player may ride or look through another entity. O(1) per click (at most 54 ray tests: 2 eyes, 3 yaws, 3 pitches,
+ * 3 trig variants; a second, measuring pass only on a ScaffoldB failure), no allocation until a report; at most
+ * {@value #MAX_PENDING} clicks per tick are kept.
  */
 public final class ScaffoldChecks implements PlayerContext.PlaceListener, PlayerContext.TickListener {
 
@@ -59,7 +60,7 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
     static final double NUMERIC_SLACK = 0.01D;
     private static final double CUBE = 1.0D / 16.0D;
     private static final double MAX_EXPANSION = 3.0D;
-    private static final double[] FULL_WEIGHT_AT = {0.5D, 0.5D, 1.0D, 0.0D, 0.0D, 0.0D, 0.0D};
+    private static final double[] FULL_WEIGHT_AT = {0.5D, 0.5D, 1.0D, 1.0D, 1.0D, 1.0D, 1.0D};
     private static final CheckType[] TYPES = {CheckType.SCAFFOLD_A, CheckType.SCAFFOLD_B, CheckType.SCAFFOLD_C,
             CheckType.SCAFFOLD_D, CheckType.SCAFFOLD_E, CheckType.SCAFFOLD_F, CheckType.SCAFFOLD_G};
     private static final int D = 3;
@@ -218,6 +219,12 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
         ringYaw[slot] = player.self().yaw();
         ringPitch[slot] = player.self().pitch();
         ringBlind[slot] = player.rotationForcedThisTick() || player.cameraAwayThisTick() || player.selfPossiblyRiding();
+        if (ringBlind[slot]) {
+            // Teleport, respawn, world change, camera or vehicle: E and G never chain a click across it, clicked or not.
+            anchorValid = false;
+            anchorRun = 0;
+            turnValid = false;
+        }
         if (snapCount > 0 && snapTicks[0] + SNAP_WAIT <= now) {
             judgeSnaps(player, now);
         }
@@ -388,7 +395,7 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
         anchorCz = cursorZ[i];
         anchorYaw = hitYaw;
         anchorPitch = hitPitch;
-        if (!chained) {
+        if (!chained || !s.enabled) {
             anchorRun = 0;
             return;
         }
@@ -400,7 +407,7 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
             return; // the old look still lands in or next to this cell: no aim was needed
         }
         anchorsJudged++;
-        if (!same || !s.enabled) {
+        if (!same) {
             anchorRun = 0;
             pass(E, s);
             return;
@@ -627,10 +634,13 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
      */
     public void clickedBlock(PlayerContext player, int x, int y, int z, int state) {
         CheckSettings s = config.get().get(CheckType.SCAFFOLD_F);
-        if (!s.enabled || player.gameMode().possibly(GameModeTracker.SPECTATOR)) {
+        if (player.gameMode().possibly(GameModeTracker.SPECTATOR)) {
             return;
         }
         clicksJudged++;
+        if (!s.enabled) {
+            return;
+        }
         int id = state >>> 4;
         if (!unpickable(id)) {
             checks[F].pass(s);

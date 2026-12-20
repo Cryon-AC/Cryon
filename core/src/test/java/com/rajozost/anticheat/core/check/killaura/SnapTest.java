@@ -67,6 +67,24 @@ class SnapTest {
     }
 
     @Test
+    void snapOntoOnePlayerWhileAttackingAnotherPasses() {
+        // A second player 2 blocks west (yaw 90 faces it) takes the hits; the snap lands on the one in the east.
+        ctx.serverSpawnPlayer(t++, TARGET + 1, -48, 64 * 32, 16);
+        ctx.serverTransaction(t++, 1, (short) -2, false);
+        ctx.clientTransaction(t++, 0, (short) -2, true);
+        for (int i = 0; i < 4; i++) {
+            ctx.clientSwing(t++);
+            ctx.clientAttack(t++, TARGET + 1);
+            tick(ON_TARGET);
+            tick(ON_TARGET + 0.05F);
+            tick(0.0F);
+            tick(0.0F);
+        }
+        assertEquals(0, failures(), raised.toString());
+        assertTrue(checks.judged(CheckType.KILLAURA_F) >= 4, "snaps judged: " + checks.judged(CheckType.KILLAURA_F));
+    }
+
+    @Test
     void mouseFlickOverSeveralTicksPasses() {
         for (int i = 0; i < 20; i++) {
             tick(-30.0F);

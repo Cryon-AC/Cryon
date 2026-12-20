@@ -251,6 +251,10 @@ public final class MovementPredictor {
     /** The longest horizontal move any input tried this tick wanted before blocks shortened it. */
     private double maxFreeH;
     private boolean bestAir;
+    /** {@link DigView#pack} of the chest and anvil bounds the best input used. */
+    private int bestShared;
+    /** Chests and anvils of two kinds touched and no variant landed: not every mix was tried. */
+    private boolean mixedShared;
     private final DigView dig = new DigView();
     // Knockback share (VelocityD): run() scales the applied velocity, or with scaleStart the start's motion.
     private double scaleH = 1.0D;
@@ -434,6 +438,9 @@ public final class MovementPredictor {
         effAlt = false;
         dig.air = false;
         dig.touched = 0;
+        dig.shared = 0;
+        bestShared = dig.pack();
+        mixedShared = false;
         // Flying or not (a C13 that stops the flight, an S39 maybe processed): both are tried, so that two that end in
         // the same place with different motions (a stop in the air with the jump and sneak keys) leave the spread.
         boolean landed = false;
@@ -475,6 +482,33 @@ public final class MovementPredictor {
             }
             start.inWeb = web;
         }
+        if (dig.shared != 0 && this.bestScore > LANDED) {
+            // 1.8 chests and anvils collide with the bounds of the last one the client ray-traced or rendered
+            // (BlockStates#sharedBounds): the other variants, one block kind at a time, while nothing landed exactly.
+            int touched = dig.shared;
+            for (int g = 0; g < DigView.KINDS && this.bestScore > LANDED; g++) {
+                if ((touched & 1 << g) == 0) {
+                    continue;
+                }
+                int keep = dig.bounds[g];
+                for (int v = 0; v < DigView.VARIANTS[g] && this.bestScore > LANDED; v++) {
+                    if (v == keep) {
+                        continue;
+                    }
+                    dig.bounds[g] = v;
+                    for (int f = 0; f < (mayFly && mayWalk ? 2 : 1); f++) {
+                        start.flying = f == 0 ? flyFirst : !flyFirst;
+                        landed |= search(w, t, striderFrom, striderTo, otherGround, stateGround, mayJump);
+                    }
+                }
+                dig.bounds[g] = keep;
+            }
+            if (Integer.bitCount(touched) > 1) {
+                // Two kinds each with another variant: only one kind at a time was tried.
+                mixedShared = this.bestScore > LANDED;
+            }
+            dig.unpack(bestShared);
+        }
         if (trackFlight && flyScore < Double.MAX_VALUE && walkScore < Double.MAX_VALUE) {
             // Flying or not, both possible: the closest of each, if both end as near the client, leave different
             // motions (a flight keeps 0.6 of it, a fall adds gravity), and either may be what the client did.
@@ -485,7 +519,7 @@ public final class MovementPredictor {
         }
         trackFlight = false;
         // Two such blocks may each be either: only the all-or-nothing pairs were tried.
-        boolean mixedDigs = dig.touched > 1;
+        boolean mixedDigs = dig.touched > 1 || mixedShared;
         dig.air = bestAir;
         // The follow-up runs (SprintA, knockback, the chosen tick) use the chosen attribute and Jump Boost.
         effAlt = bestEffAlt;
@@ -893,6 +927,7 @@ public final class MovementPredictor {
                                         bestStartWeb = start.inWeb;
                                         bestStrider = start.depthStrider;
                                         bestAir = dig.air;
+                                        bestShared = dig.pack();
                                         // In a liquid or on a ladder, keys against a wall lift the player only
                                         // after the move: the rest of the inputs are tried for a tie.
                                         if (t.exact ? score <= LANDED && !trial.bumped && !trial.inWater
@@ -1771,9 +1806,40 @@ public final class MovementPredictor {
      * distinct such blocks a search touched (up to 2).
      */
     private static final class DigView implements BlockStates {
+        /** Shared-bounds block kinds: chest, trapped chest, anvil. */
+        static final int KINDS = 3;
+        static final int[] VARIANTS = {BlockShapes.CHEST_VARIANTS, BlockShapes.CHEST_VARIANTS,
+                BlockShapes.ANVIL_VARIANTS};
         BlockStates world;
         boolean air;
         int touched;
+        /**
+         * The bounds the client's chests, trapped chests and anvils have ({@link BlockStates#sharedBounds}): kept from
+         * tick to tick, as the client keeps them until it ray-traces another one.
+         */
+        final int[] bounds = {OWN_BOUNDS, OWN_BOUNDS, OWN_BOUNDS};
+        /** Bit per kind whose shape an input asked for this tick. */
+        int shared;
+
+        @Override
+        public int sharedBounds(int id) {
+            int g = id == 54 ? 0 : id == 146 ? 1 : id == 145 ? 2 : -1;
+            if (g < 0) {
+                return OWN_BOUNDS;
+            }
+            shared |= 1 << g;
+            return bounds[g];
+        }
+
+        int pack() {
+            return (bounds[0] + 1) | (bounds[1] + 1) << 4 | (bounds[2] + 1) << 8;
+        }
+
+        void unpack(int p) {
+            bounds[0] = (p & 15) - 1;
+            bounds[1] = (p >>> 4 & 15) - 1;
+            bounds[2] = (p >>> 8 & 15) - 1;
+        }
         private int firstX;
         private int firstY;
         private int firstZ;

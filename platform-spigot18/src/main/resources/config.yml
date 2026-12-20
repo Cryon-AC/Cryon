@@ -415,3 +415,8 @@ upload:
 migrations:
   knockback-displace-off: true
   short-config: true
+  client-version-kick: true
+  prediction-a-setback: true
+  cancel-hits-on: true
+  guard-clone-max-clones: true
+  retired-defaults: 48

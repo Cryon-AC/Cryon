@@ -259,12 +259,8 @@ public final class BlockShapes {
                 walls(a);
                 return;
             case 145: { // anvil: facing getHorizontal(meta & 3), 1 west / 3 east are the x axis
-                int f = meta & 3;
-                if (f == 1 || f == 3) {
-                    a.box(0, 0, 0.125, 1, 1, 0.875);
-                } else {
-                    a.box(0.125, 0, 0, 0.875, 1, 1);
-                }
+                int v = w.sharedBounds(id);
+                anvilBox(v == BlockStates.OWN_BOUNDS ? anvilVariant(meta) : v, a);
                 return;
             }
             case 151: case 178:
@@ -712,21 +708,48 @@ public final class BlockShapes {
         }
     }
 
+    /** Chest bounds: 0 alone, 1-4 joined to the north, south, west or east ({@code BlockChest.setBlockBoundsBasedOnState}). */
+    public static final int CHEST_VARIANTS = 5;
+    /** Anvil bounds: 0 the full cube {@code Block} starts with (none ray-traced yet), 1 the x axis, 2 the z axis. */
+    public static final int ANVIL_VARIANTS = 3;
+
     private static void chest(BlockStates w, int x, int y, int z, int id, Adder a) {
-        double minX = 0.0625;
-        double minZ = 0.0625;
-        double maxX = 0.9375;
-        double maxZ = 0.9375;
+        int v = w.sharedBounds(id);
+        chestBox(v == BlockStates.OWN_BOUNDS ? chestVariant(w, x, y, z, id, a) : v, a);
+    }
+
+    /** The chest's own bounds: the first neighbour of the same block, north, south, west, east. */
+    private static int chestVariant(BlockStates w, int x, int y, int z, int id, Adder a) {
         if (sameId(w.state(x, y, z - 1), id, a)) {
-            minZ = 0;
+            return 1;
         } else if (sameId(w.state(x, y, z + 1), id, a)) {
-            maxZ = 1;
+            return 2;
         } else if (sameId(w.state(x - 1, y, z), id, a)) {
-            minX = 0;
+            return 3;
         } else if (sameId(w.state(x + 1, y, z), id, a)) {
-            maxX = 1;
+            return 4;
         }
-        a.box(minX, 0, minZ, maxX, 0.875, maxZ);
+        return 0;
+    }
+
+    private static void chestBox(int v, Adder a) {
+        a.box(v == 3 ? 0 : 0.0625, 0, v == 1 ? 0 : 0.0625, v == 4 ? 1 : 0.9375, 0.875, v == 2 ? 1 : 0.9375);
+    }
+
+    /** The anvil's own bounds ({@code BlockAnvil.setBlockBoundsBasedOnState}). */
+    private static int anvilVariant(int meta) {
+        int f = meta & 3;
+        return f == 1 || f == 3 ? 1 : 2;
+    }
+
+    private static void anvilBox(int v, Adder a) {
+        if (v == 1) {
+            a.box(0, 0, 0.125, 1, 1, 0.875);
+        } else if (v == 2) {
+            a.box(0.125, 0, 0, 0.875, 1, 1);
+        } else {
+            a.box(0, 0, 0, 1, 1, 1);
+        }
     }
 
     private static boolean sameId(int state, int id, Adder a) {

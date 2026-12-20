@@ -15,6 +15,14 @@ client answers outside the game (PingSpoofE, PingSpoofF).
 
 Everywhere: BlinkA-F, FakeLagA-C, BacktrackA-G, PingSpoofA/B/G, LagScoreA.
 
+## ViaVersion belongs on the server, not the proxy
+
+Behind BungeeCord or Velocity, install ViaVersion (and ViaRewind for 1.7) on the 1.8.8 server. If Via runs only on the
+proxy, the proxy translates every client to protocol 47 before the server sees it: 1.9+ clients then get PredictionA,
+Timer, BadPackets and every other 1.8.9 check (their movement and packet cadence differ, so they flag), 1.7 clients
+are judged by 1.8.9's rules instead of 1.7.10's, and `client-version.kick` cannot kick anyone. With `bungeecord: true`
+in spigot.yml and no ViaVersion on the server, the plugin logs a warning at startup.
+
 ## Why classic TCPShield cannot be made as good
 
 Classic TCPShield is a reverse proxy: it terminates the player's TCP connection at its edge and opens its own to the

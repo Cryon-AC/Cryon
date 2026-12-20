@@ -67,23 +67,32 @@ final class CheckFileValues {
         }
     }
 
+    /** How many {@code retired} entries have been applied ({@link #migrate}); the list is append-only. */
+    static final String RETIRED_MIGRATION = "migrations.retired-defaults";
+
     /**
-     * Brings the per-check values of an existing config.yml up to date; true if anything changed. Every load: a value
-     * still at a retired default ({@code retired}: {check, key, old default}) is removed, so the new default applies.
+     * Brings the per-check values of an existing config.yml up to date; true if anything changed. Once per entry
+     * ({@link #RETIRED_MIGRATION} counts them): a value still at a retired default ({@code retired}: {check, key,
+     * old default}) is removed, so the new default applies; an owner who sets the old value again afterwards keeps it.
      * Once ({@link #SHORT_CONFIG_MIGRATION}): every value equal to its current default is removed, so a config.yml
      * from before the short file keeps only the owner's own changes and follows later default changes.
      */
     static boolean migrate(ConfigurationSection file, Object[][] retired, Consumer<String> log) {
         boolean changed = false;
-        for (Object[] r : retired) {
+        int applied = Math.max(0, file.getInt(RETIRED_MIGRATION, 0));
+        for (int i = applied; i < retired.length; i++) {
+            Object[] r = retired[i];
             CheckType type = (CheckType) r[0];
             String path = "checks." + type.id() + "." + r[1];
             if (file.isSet(path) && same(file.get(path), r[2])) {
                 set(file, type, (String) r[1], null);
-                changed = true;
                 log.accept("config.yml: " + path + " was the old default " + r[2] + ", now "
-                        + defaultValue(type, (String) r[1]));
+                        + defaultValue(type, (String) r[1]) + " (set it again to keep the old value)");
             }
+        }
+        if (applied < retired.length) {
+            file.set(RETIRED_MIGRATION, retired.length);
+            changed = true;
         }
         if (!file.getBoolean(SHORT_CONFIG_MIGRATION, false)) {
             int removed = 0;
