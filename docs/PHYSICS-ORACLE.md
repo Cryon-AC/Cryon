@@ -89,6 +89,15 @@ found and fixed, both at a wall the player touches (`ClimbAndVoidTest.ladderSent
   lift (`isCollidedHorizontally && isOnLadder`) tests the ladder after the move: a tick that falls back onto the top
   of a ladder climbs only with the keys against the wall, so it must tie the inputs too (FastLadder, 0.24 off).
 
+## Ray shapes (WallD)
+
+`RayShapeOracleTest` (same task and setup) checks `RayShapes`, the boxes WallD counts, against vanilla's
+`World.rayTrace(start, end, false, false, true)` (what `getMouseOver` calls): every state of ids 1-255 with a shape, in
+24 random neighbourhoods (`-Doracle.rayConfigs`), 60 rays each (`-Doracle.rays`), the block's shared bounds disturbed
+before each ray. A ray that enters a box through a face vanilla does not skip must be stopped no later than 1E-4 after
+it. 2026-12-20: 812 states, 436,960 rays, 0 failures; boxes grown by 0.02 are caught for every state. Details:
+`docs/checks/wall.md` (WallD).
+
 ## Not covered
 
 - `EntityPlayerSP.pushOutOfBlocks` (client-only code; the model marks those ticks uncertain, PredictionA does not
