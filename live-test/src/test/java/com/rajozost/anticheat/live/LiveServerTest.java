@@ -197,6 +197,7 @@ class LiveServerTest {
         misplace.activity = "block-hits";
         misplace.activityCount = () -> misplace.bot.entityClicks;
         misplace.activityMin = 5;
+        r.add(new Role("CheatSlotClick", false, 600.5, GROUND, 100.5, 0.0F, Cheats.slotBeyondWindow(), "CrasherB"));
         Role pingSpoof = new Role("CheatPingSpoof", false, 500.5, GROUND, 300.5, 0.0F, idle(), "PingSpoofG");
         pingSpoof.transactionDelayMs = 100;
         r.add(pingSpoof);
@@ -426,11 +427,16 @@ class LiveServerTest {
         }
     }
 
-    /** Lines of the server log that show the plugin failing: a stack frame of the plugin, or a SEVERE/ERROR line. */
+    /**
+     * Lines of the server log that show the plugin failing: a stack frame of the plugin, a SEVERE/ERROR line, or a
+     * packet task that threw on the main thread.
+     */
     static List<String> pluginErrors(List<String> log) {
         List<String> out = new ArrayList<>();
         Pattern frame = Pattern.compile("at com\\.rajozost\\.");
-        Pattern severe = Pattern.compile("(ERROR|SEVERE)\\]:");
+        // FATAL "Error executing task": a packet handler threw on the server's main thread (e.g. a click on a slot
+        // beyond the window that CrasherB let through).
+        Pattern severe = Pattern.compile("(ERROR|SEVERE)\\]:|FATAL\\]: Error executing task");
         for (int i = 0; i < log.size(); i++) {
             String line = log.get(i);
             if (frame.matcher(line).find() || severe.matcher(line).find()) {
