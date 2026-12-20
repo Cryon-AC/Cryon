@@ -311,6 +311,12 @@ by 0.02 is caught for 812 of 812 states.
   over a 1-high fence row and tall grass (300 ms, jitter 40) and over slabs and a 1-high pane row (80 ms): 0 flags.
 - Traces with blocks: corpus 190 attacks (two traces, 0 WallD failures); all 176 traces in the owner's folders 1,025
   attacks judged, 0 WallD failures. No trace yet has a legit fight across fences, panes, slabs or plants.
+- Cheat trace (2026-12-21, corpus `walld-killaura-rose-bush`, 20 ms): KillAura on a player who stands in a rose bush
+  (a 2-high double plant, full-block ray box in both halves) in a corner between full blocks, the attacker one block
+  lower and about 2 blocks away. The attacker tried by hand first and could not hit (the bush stops the ray). 76
+  attacks, 73 fail WallD (confirmed at the second); no other check flags the trace. The 3 that pass are hits vanilla
+  can make: the attacker's eye inside the bush (vanilla's trace leaves the bush through its far face, behind the
+  target's near face), and twice the target's head above the bush top mid-jump.
 - Cost per judged attack (`WallChecks.drain`, JDK 17, one core, with the open-line shortcut above): open line of
   sight 0.9 µs, tall grass and slabs below the eye line 0.8 µs, a 1-high fence the eye looks over 0.7 µs, a proven
   fence wall 4.2 µs (the full search). Block reads: the `BlockCache` answers each cell once per attack; only a door,

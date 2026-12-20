@@ -1125,6 +1125,10 @@ class CorpusTest {
                         : VelocityHitChecks.judges(t) ? velocityHit.violations()
                         : BlockHitChecks.judges(t) ? blockHit.violations()
                         : t == CheckType.WALL_B ? entityWalls.violations()
+                        : t == CheckType.WALL_E ? entityWalls.aimedViolations()
+                        : t == CheckType.WALL_A ? walls.violations()
+                        : t == CheckType.WALL_C ? walls.beamViolations()
+                        : t == CheckType.WALL_D ? walls.shapeViolations()
                         : AutoClickerChecks.judges(t) ? clicker.violations(t) : checks.violations(t);
                 assertTrue(raised > 0, t.id() + " raised no violation");
             }
