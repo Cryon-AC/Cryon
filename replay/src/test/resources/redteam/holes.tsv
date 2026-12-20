@@ -92,3 +92,12 @@ water-speed-omit	3.125000	% hurtigere	speed 1.031	0/5	3.32: VelocityF 48
 ladder-speed-omit	5.468750	% hurtigere	speed 1.055	0/5	5.664: PredictionA 2505 VelocityA 27
 web-speed-omit	31.640625	% hurtigere	speed 1.316	0/5	31.8: VelocityA 27
 soulsand-speed-omit	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 2478 VelocityB 68 VelocityF 48
+noslow-motion	0.000000	% hurtigere	speed 1	5/5	0.195: NoSlowB 1 PredictionA 1269
+air-motion	0.000000	% hurtigere	speed 1	5/5	0.098: FlyA 1 NoSlowA 17 PredictionA 6089 SpeedA 287 SpeedC 19 VelocityD 1 VelocityH 101
+jump-motion	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 381 SpeedA 46 SpeedC 6
+sneak-motion	0.000000	% hurtigere	speed 1	5/5	0.117: NoSlowA 14 PredictionA 321 SpeedA 21 SpeedC 4
+glide-motion	0.000000	% langsommere fald	slow 0	5/5	0.195: FlyA 2778 PredictionA 2810
+highjump-motion	0.000000	blokke/tick ekstra	extra 0	5/5	0: FlyA 55 PredictionA 455
+spider-motion	0.000000	blokke/tick op	climb 0	5/5	0: PredictionA 189 SpeedC 3
+water-lift	0.000000	blokke/tick op	lift 0	5/5	0: PredictionA 1175 SpeedA 19 VelocityD 5
+sneak-sprint	1.953125	% af sneak-ticks i sprint	share 0.02	0/5	2.344: NoSlowA 9 SprintC 2

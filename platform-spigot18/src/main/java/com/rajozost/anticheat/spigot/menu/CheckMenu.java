@@ -1551,6 +1551,8 @@ public final class CheckMenu implements Listener {
                 + " or with 6 or less food.");
         CHECK_TEXT.put(CheckType.SPRINT_B, "Kept sprinting right after hitting a wall, or started "
                 + "a sprint with Blindness.");
+        CHECK_TEXT.put(CheckType.SPRINT_C, "Moved at sprint speed while sneaking (1.8.9 stops the sprint when "
+                + "sneaking).");
         CHECK_TEXT.put(CheckType.JUMP_A, "Jumped in the first tick after landing more than 20 times in a row, within "
                 + "the jump delay (under a ceiling or in corners).");
         CHECK_TEXT.put(CheckType.STEP_A, "Rose more than 0.6 block in one tick without leaving the ground.");

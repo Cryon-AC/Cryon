@@ -537,6 +537,7 @@ public final class CheckConfig {
                 return JUMP_SETTINGS;
             case SPRINT_A:
             case SPRINT_B:
+            case SPRINT_C:
                 return SPRINT_SETTINGS;
             case KILLAURA_H:
                 return KILLAURA_H_SETTINGS;

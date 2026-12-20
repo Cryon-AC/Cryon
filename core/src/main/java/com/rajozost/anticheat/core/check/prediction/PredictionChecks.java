@@ -281,6 +281,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 || type == CheckType.NOSLOW_B
                 || type == CheckType.INVENTORY_WALK_C
                 || type == CheckType.SPRINT_B
+                || type == CheckType.SPRINT_C
                 || type == CheckType.KILLAURA_H
                 || type == CheckType.GROUNDSPOOF_A
                 || type == CheckType.GROUNDSPOOF_B
@@ -708,6 +709,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         CheckSettings kb = config.get().get(CheckType.VELOCITY_D);
         CheckSettings sprintSettings = config.get().get(CheckType.SPRINT_A);
         CheckSettings sprintB = config.get().get(CheckType.SPRINT_B);
+        CheckSettings sprintC = config.get().get(CheckType.SPRINT_C);
         CheckSettings fix = config.get().get(CheckType.KILLAURA_H);
         CheckSettings critE = config.get().get(CheckType.CRITICALS_E);
         CheckSettings noSlowB = config.get().get(CheckType.NOSLOW_B);
@@ -726,7 +728,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             holdTick();
             ladderTick(world, fastLadder);
             if (!s.enabled && !jumpSettings.enabled && !ground && !kb.enabled && !sprintSettings.enabled
-                    && !sprintB.enabled && !fix.enabled && !critE.enabled && !noSlowB.enabled && !invWalk.enabled
+                    && !sprintB.enabled && !sprintC.enabled && !fix.enabled && !critE.enabled && !noSlowB.enabled && !invWalk.enabled
                     && !wtapC.enabled) {
                 predictor.forget();
                 continue;
@@ -749,6 +751,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             }
             if (sprintB.enabled) {
                 sprintBTick(sprintB);
+            }
+            if (sprintC.enabled) {
+                sprintCTick(sprintC);
             }
             if (fix.enabled) {
                 moveFixTick(fix);
@@ -1169,6 +1174,46 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             return;
         }
         sprintB.failWeighted(uuid, name, pingNanos, s, sink, 1.0D, amount, detail);
+    }
+
+    private final SubCheck sprintC = new SubCheck(CheckType.SPRINT_C);
+
+    /**
+     * SprintC: {@code MovementInputFromOptions} scales a sneaking player's input by 0.3, so {@code moveForward < 0.8}
+     * and {@code EntityPlayerSP.onLivingUpdate} stops the sprint before the move (and cannot start it), sending the
+     * stop ahead of the tick's flying packet. A tick reported sprinting and sneaking that only the sprint explains
+     * (the prediction proves no input at walk speed ends there) is not a 1.8.9 client.
+     */
+    private void sprintCTick(CheckSettings s) {
+        MovementPredictor.Tick t = tick;
+        if (t.unknown) {
+            return;
+        }
+        if (!predictor.sneakSprint()) {
+            if (t.sprinting && t.sneaking && predictor.judged()) {
+                sprintC.pass(s);
+            }
+            return;
+        }
+        double amount = predictor.sneakSprintOffset();
+        if (amount <= predictor.tolerance() + s.margin) {
+            return;
+        }
+        String detail = String.format("sprinting while sneaking at %.4f %.4f %.4f; the closest move without the sprint "
+                + "ends %.5f away (tolerance %.5f)", t.x, t.y, t.z, amount, predictor.tolerance());
+        sprintC.failWeighted(uuid, name, pingNanos, s, sink, 1.0D, amount, detail);
+    }
+
+    public long sprintCFailures() {
+        return sprintC.failures();
+    }
+
+    public int sprintCViolations() {
+        return sprintC.violations();
+    }
+
+    public double sprintCBuffer() {
+        return sprintC.buffer();
     }
 
     public long sprintBFailures() {

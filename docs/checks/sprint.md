@@ -1,9 +1,10 @@
-# Sprint (SprintA, SprintB)
+# Sprint (SprintA, SprintB, SprintC)
 
 | Check | Catches | How |
 |---|---|---|
 | SprintA | OmniSprint (sprinting sideways/backwards), sprinting with 6 or less food | The physics engine (PredictionA) and hunger confirmed through transactions |
 | SprintB | Sprint that continues after a wall bump, and sprint start with Blindness | The physics engine proves the wall bump; Blindness confirmed through transactions |
+| SprintC | Sprint while sneaking (sprint speed with the sneak's 0.3 input) | The physics engine proves no input at walk speed explains the tick |
 
 ## Rule (1.8.9 `EntityPlayerSP.onLivingUpdate`)
 Before the movement in every tick the client stops the sprint if `moveForward < 0.8` (no forward key, or sneaking/using
@@ -52,6 +53,31 @@ Same buffer as SprintA (failure +1, passed sprint tick -0.02, confirmed at 3), a
 - A sneaking tick on the ground the engine missed may have been held at an edge the corrected movement does not hit:
   the movement behind it is unknown, so the state is counted as edge-held (not strict, slack 0.15).
 - None of them change a single number on the 255 traces.
+
+## SprintC (2026-12-20, red team)
+`MovementInputFromOptions.updatePlayerMoveState` scales a sneaking player's input by 0.3, so `moveForward` is at most
+0.3 and `EntityPlayerSP.onLivingUpdate` stops the sprint before the move (`moveForward < 0.8`) and cannot start it; the
+`C0B STOP_SPRINTING` goes out before the tick's flying packet, ahead of the `START_SNEAKING`. 1.7.10 has the same order.
+So no 1.8.9 tick is reported sprinting and sneaking at once.
+
+**The hole.** PredictionA tries the reported sprint, and SprintA skips sneaking ticks, so a client that kept reporting
+the sprint while sneaking moved at sprint speed (x1.3 on the sneak's input, and sprint-jumps) and kept the sprint for
+the server (sprint knockback on hits) with no movement check flagging it. Red team `sneak-sprint`: the sprint kept on
+every sneaking tick passed every movement family (`MOVEMENT_FULL_SCOPE`) on all seeds; only NoSlowA saw it when an item
+was in use at the same time.
+
+**Rule.** In a strict tick (tolerance 1E-5) reported sprinting and sneaking, outside flight and without `speedEither`,
+the same tick is run again at walk speed with every other input (keys, jump, item, sprint hit, velocity, sine tables,
+attribute and effect alternatives, Depth Strider, on-ground, either air-sprint state of the tick before). If none ends
+within the tolerance, SprintC fails. A tick where the move does not depend on the sprint (standing still, a wall) is
+never judged, so a stale server-side sprint flag (respawn, world change) cannot fail it.
+
+Same buffer as SprintA (a failure adds 1, a passed sprinting-and-sneaking tick subtracts 0.02, confirmed at 3). Alerts
+only (ban-vl 0, no mitigation).
+
+Measured: simulator (`MovementSimulationTest.sprintWhileSneakingIsSprintC`) 112-181 flags per 5-minute walk with the
+sprint kept while sneaking, 0 PredictionA; legit walks (16 seeds, `legitFailsNothing`) 0. The closest walk-speed move
+ends 0.006-0.009 blocks away per tick (900x the tolerance). Red team `sneak-sprint`: see `docs/REDTEAM.md`.
 
 ## Measured
 - SprintB, simulator: a client sprinting into walls is caught in 256 of 396 sprint ticks right after a wall bump (the
