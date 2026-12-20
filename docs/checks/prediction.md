@@ -558,7 +558,7 @@ Behind a server with latency (`serverEchoesFlagNothing`: 1-2 ticks each way, a t
 echoed and the `S20` sent as `EntityTrackerEntry` does, bow taps with the sprint key back 0-2 ticks after a release) on
 stone, ice and terrain: 0 failures, 0 flags, and 108-152 ticks per scenario moved with the sprint modifier and the flag
 off. Without the echo stop in `ClientSpeed` the same run fails 54 times on stone (Speed 0.00588 with the bow and the
-forward key, the live false flag from a Punch bow fight; archive trace `legit-bow-taps-echo-foxtrot-01`): the release's
+forward key, the live false flag from a Punch bow fight): the release's
 echo (sprint bit off, no `S20` since the server's sprint did not change) reached the client after its next START and a
 tap in that tick stopped the sprint with the modifier kept.
 
