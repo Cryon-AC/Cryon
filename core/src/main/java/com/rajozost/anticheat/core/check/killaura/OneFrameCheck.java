@@ -17,16 +17,22 @@ import com.rajozost.anticheat.core.check.ViolationSink;
  * on the one-frame float every time.
  *
  * <p>Telling turns: one axis of a tick that turned {@value #MIN_COUNTS}+ whole counts of the player's sensitivity and
- * lies within {@link MouseFloat#FIT_ULPS} ulps of one frame of them (a mouse turn). In fights (an attack within 20
- * ticks) {@code margin} of them in a row on the one-frame float fail; one off it passes and starts the run over. Judged
- * only while at least {@value #CALM_MIN_SHARE} of the player's last {@value #CALM_WINDOW} telling calm turns were off it
- * (the client renders well over 20 FPS outside fights): a client at 20 FPS or less turns in one frame per tick anyway
- * and is never judged. Yaw is used only while 4 * {@link MouseFloat#FIT_ULPS} of its ulps are under one step. No
- * allocation.
+ * lies within {@link MouseFloat#FIT_ULPS} ulps of one frame of them (a mouse turn). Between attacks (one within
+ * {@value #BETWEEN_TICKS} ticks before and one within {@value #BETWEEN_TICKS} after) {@code margin} of them in a row on
+ * the one-frame float fail; one off it passes and starts the run over. Turns at the edge of a fight (the hand turning
+ * towards or away from it) neither count nor break the run, so a run goes on over the next fight. Judged only while at
+ * least {@value #CALM_MIN_SHARE} of the player's last {@value #CALM_WINDOW} telling calm turns (no attack within 20
+ * ticks) were off it (the client renders well over 20 FPS outside fights): a client at 20 FPS or less turns in one
+ * frame per tick anyway and is never judged. A client that renders over 25 FPS outside fights and about 21 in them
+ * could reach the margin. The assist must leave the mouse alone: counts it adds on top of a hand that turns too land
+ * off one frame like the hand's. Yaw is used only while 4 * {@link MouseFloat#FIT_ULPS} of its ulps are under one
+ * step. No allocation.
  */
 final class OneFrameCheck {
 
     static final int MIN_COUNTS = 2;
+    /** Ticks to an attack on either side that make a turn part of the fight. */
+    static final int BETWEEN_TICKS = 10;
     static final int CALM_WINDOW = 32;
     /** Telling calm turns needed before the share counts. */
     static final int CALM_MIN = 16;
@@ -47,7 +53,7 @@ final class OneFrameCheck {
      * sensitivity candidate {@code c} (as {@link GcdFixCheck} computes them).
      */
     void turn(PlayerContext player, CheckSettings s, ViolationSink sink, int c, float from, float to, float frame,
-              int k, boolean calm) {
+              int k, boolean calm, boolean between) {
         if (c != candidate) {
             // Another sensitivity: what was counted belongs to the old one.
             candidate = c;
@@ -70,6 +76,9 @@ final class OneFrameCheck {
             if (calmCount < CALM_WINDOW) {
                 calmCount++;
             }
+            return;
+        }
+        if (!between) {
             return;
         }
         boolean armed = armed();
@@ -95,7 +104,7 @@ final class OneFrameCheck {
         }
         judged++;
         check.fail(player, s, sink, 1.0D, String.format(
-                "%d turns in a row in fights on the float of one frame of whole mouse counts (one turn per tick, not "
+                "%d turns in a row between attacks on the float of one frame of whole mouse counts (one turn per tick, not "
                         + "frame by frame), calm turns over several frames %d of %d; sensitivity %s",
                 limit, Long.bitCount(calmBits), calmCount, MouseFloat.describe(c)));
     }

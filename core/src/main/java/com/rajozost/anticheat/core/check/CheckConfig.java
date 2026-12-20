@@ -332,7 +332,7 @@ public final class CheckConfig {
      * at about 20 FPS). A failure weighs 2, a turn off the one-frame float takes 0.01: a second failed run within 50
      * such turns is confirmed.
      */
-    public static final CheckSettings AIM_L_SETTINGS = new CheckSettings(true, true, 3.5D, 0.01D, 96.0D);
+    public static final CheckSettings AIM_L_SETTINGS = new CheckSettings(true, true, 3.5D, 0.01D, 300.0D);
     public static final CheckSettings BLOCKHIT_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.002D, 0.0D);
 
     /** NukerA: exact, a failure weighs 2 so the second Nuker tick within a few judged ticks is confirmed. */

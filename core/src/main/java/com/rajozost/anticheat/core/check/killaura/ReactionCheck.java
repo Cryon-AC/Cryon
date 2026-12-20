@@ -19,7 +19,10 @@ import com.rajozost.anticheat.core.tracking.TrackedPlayer;
  * best of lags 0-1 exceeds the best of lags 3-5 by more than {@value #LIMIT} minus {@code margin}; windows whose lags
  * 0-1 correlate under {@value #MIN_TRACKING} (no tracking at all) are not judged. Measured 2026-12-08: legit at most
  * 0.27, Vape AimAssist 0.38. Server rotations, riding, spectator, an untracked target or a target change break the run
- * of consecutive ticks; the window keeps its sums. No allocation after construction.
+ * of consecutive ticks; the window keeps its sums. A spike (the yaw leaves by {@value #SPIKE}+ degrees and comes back
+ * within a quarter of that after 1-2 ticks: a silent flick or a hit-flick) is replaced by the straight line between its
+ * ends, so turns that tell nothing of tracking cannot swamp the window; ticks are judged {@value #DELAY} ticks late for
+ * that. No allocation after construction.
  */
 final class ReactionCheck {
 
@@ -31,12 +34,20 @@ final class ReactionCheck {
     static final double MIN_TRACKING = 0.3D;
     /** Largest lead of lags 0-1 over lags 3-5 that passes; legit at most 0.27 (sliding windows), Vape AimAssist 0.38. */
     static final double LIMIT = 0.30D;
+    /** Smallest excursion (degrees) of a spike. */
+    static final double SPIKE = 10.0D;
+    /** Ticks a turn waits for a spike to show. */
+    static final int DELAY = 2;
+    private static final int MOTIONS = LAGS + 1 + DELAY;
 
     private final SubCheck check = new SubCheck(CheckType.AIM_J);
-    /** The target's angular motion of the last {@value #LAGS} + 1 ticks, newest at {@code head}. */
-    private final double[] motion = new double[LAGS + 1];
+    /** The target's angular motion of the last {@value #LAGS} + 1 + {@value #DELAY} ticks, newest at {@code head}. */
+    private final double[] motion = new double[MOTIONS];
     private int head;
     private int run;
+    /** The yaw (unwrapped) of the run's last {@value #DELAY} + 2 ticks, oldest first; {@code yaws} of them known. */
+    private final double[] yaw = new double[DELAY + 2];
+    private int yaws;
     private final double[] sumY = new double[LAGS + 1];
     private final double[] sumYY = new double[LAGS + 1];
     private final double[] sumXY = new double[LAGS + 1];
@@ -93,23 +104,30 @@ final class ReactionCheck {
             breakRun();
             return;
         }
-        float yaw = self.yaw();
+        float yawNow = self.yaw();
         if (hasPrevious) {
-            double turn = Math.IEEEremainder((double) yaw - prevYaw, 360.0D);
             double moved = Math.toDegrees(Math.atan2(tz - prevZ, tx - prevX)
                     - Math.atan2(prevTargetZ - prevZ, prevTargetX - prevX));
             moved = Math.IEEEremainder(moved, 360.0D);
-            head = (head + 1) % (LAGS + 1);
+            head = (head + 1) % MOTIONS;
             motion[head] = moved;
-            if (++run > LAGS) {
-                add(turn);
-                if (pairs >= WINDOW) {
-                    judge(player, s, sink);
+            push(yaw[yaws - 1] + Math.IEEEremainder((double) yawNow - prevYaw, 360.0D));
+            if (yaws == yaw.length) {
+                despike();
+                // The turn into the oldest tick but one, DELAY ticks ago.
+                if (++run > LAGS + DELAY) {
+                    add(yaw[1] - yaw[0]);
+                    if (pairs >= WINDOW) {
+                        judge(player, s, sink);
+                    }
                 }
             }
+        } else {
+            yaws = 0;
+            push(yawNow);
         }
         hasPrevious = true;
-        prevYaw = yaw;
+        prevYaw = yawNow;
         prevX = x;
         prevZ = z;
         prevTargetX = tx;
@@ -121,11 +139,39 @@ final class ReactionCheck {
         run = 0;
     }
 
+    /** Appends a yaw, dropping the oldest when full. */
+    private void push(double y) {
+        if (yaws == yaw.length) {
+            System.arraycopy(yaw, 1, yaw, 0, yaws - 1);
+            yaws--;
+        }
+        yaw[yaws++] = y;
+    }
+
+    /**
+     * Straightens a spike starting after {@code yaw[0]}: out by {@value #SPIKE}+ degrees and back within a quarter of
+     * that after one tick, or held (within a quarter) one tick and back after two.
+     */
+    private void despike() {
+        double out = yaw[1] - yaw[0];
+        double size = Math.abs(out);
+        if (size < SPIKE) {
+            return;
+        }
+        double near = size / 4.0D;
+        if (Math.abs(yaw[2] - yaw[0]) <= near) {
+            yaw[1] = (yaw[0] + yaw[2]) / 2.0D;
+        } else if (Math.abs(yaw[2] - yaw[1]) <= near && Math.abs(yaw[3] - yaw[0]) <= near) {
+            yaw[1] = yaw[0] + (yaw[3] - yaw[0]) / 3.0D;
+            yaw[2] = yaw[0] + 2.0D * (yaw[3] - yaw[0]) / 3.0D;
+        }
+    }
+
     private void add(double turn) {
         sumX += turn;
         sumXX += turn * turn;
         for (int k = 0; k <= LAGS; k++) {
-            double m = motion[(head - k + LAGS + 1) % (LAGS + 1)];
+            double m = motion[(head - DELAY - k + 2 * MOTIONS) % MOTIONS];
             sumY[k] += m;
             sumYY[k] += m * m;
             sumXY[k] += turn * m;

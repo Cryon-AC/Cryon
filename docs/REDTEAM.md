@@ -83,8 +83,9 @@ What it means:
 - **Aim smoothing through mouse counts** was the biggest hole until AimL (2026-12-20): an aura that turns a drawn
   share of the angle per tick and sends it as whole mouse counts through `setAngles` once per tick passed every Aim
   check up to a share of 0.83. It lands on the float one frame of its counts makes on every turn, where a mouse above
-  20 FPS lands an ulp or more off it on most turns; AimL now catches it from a share of 0.031, like AimK catches the
-  same aura with a "GCD fix". The red team now also tries the assist that spreads the same counts evenly over the
+  20 FPS lands an ulp or more off it on most turns; AimD and AimL now catch it from a share of 0.031 (AimL confirms
+  shares of 0.2-0.83 within 40-80 s of a run; since its review margin of 300 turns between attacks it no longer fires
+  at the floor itself), like AimK catches the same aura with a "GCD fix". The red team now also tries the assist that spreads the same counts evenly over the
   frames of the tick (`aim-smoothing-frames`, what Vape AimAssist does): bit-exact vanilla, and in this simulation
   nothing catches it at any share. Its target stands still (AimJ needs a target that moves) and a run lasts 2 minutes
   (AimF judges after 150 slow approaches, 3-5 minutes of fighting), so the checks that judge such an assist on real
