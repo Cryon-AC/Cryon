@@ -203,7 +203,7 @@ public final class Session {
     final SetbackGovernor setbackGovernor = new SetbackGovernor();
     /** Main thread: when a paused setback loop was last logged ({@link WallService}), at most once a minute. */
     long setbackStallLogged = Long.MIN_VALUE;
-    /** Network thread: the context's teleport answers at the last {@link #noteTeleportAnswers}. */
+    /** Network thread: teleports the context saw processed (answered or passed) at the last {@link #noteTeleportAnswers}. */
     private long seenTeleportAnswers;
     // Last position no movement check failed at (main thread only; safeWorld null until the first one).
     private World safeWorld;
@@ -553,12 +553,15 @@ public final class Session {
         setbacks.incrementAndGet();
     }
 
-    /** Network thread, after every flying packet: tells the setback governor of each new teleport answer. O(1). */
+    /**
+     * Network thread, after every flying packet: tells the setback governor when the client processed a teleport,
+     * answered or not (an answer skipped must not stop the setbacks, see {@link SetbackGovernor}). O(1).
+     */
     void noteTeleportAnswers() {
-        long answers = context.teleportAnswers();
-        if (answers != seenTeleportAnswers) {
-            seenTeleportAnswers = answers;
-            setbackGovernor.answered();
+        long processed = context.teleportAnswers() + context.unansweredTeleports();
+        if (processed != seenTeleportAnswers) {
+            seenTeleportAnswers = processed;
+            setbackGovernor.processed();
         }
     }
 
