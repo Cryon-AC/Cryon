@@ -26,12 +26,18 @@ import java.util.function.Supplier;
  * attack (fighting) or more than {@value #CALM_AFTER_ATTACK_MS} ms after one (calm), with at least
  * {@value #MIN_ANSWERS} answers. A frozen client delays its answers itself: an answer that arrives while no client tick
  * came for over {@value #SMOOTH_GAP_MS} ms, or that was written before such a gap ended and arrives after it began, is
- * left out (until 2026-12-20 such a gap dropped the whole second, so a short freeze once a second hid every fight). The calm level is the median of the last {@value #CALM_SECONDS} calm seconds (at least
+ * left out (until 2026-12-20 such a gap dropped the whole second, so a short freeze once a second hid every fight).
+ * A second with more answers left out than kept is not filed: a line that stalls that often (lost segments, Clumsy)
+ * lifts even the kept answers while it recovers. The calm level is the median of the last {@value #CALM_SECONDS} calm
+ * seconds (at least
  * {@value #MIN_CALM_SECONDS}, none older than {@value #CALM_MAX_AGE_SECONDS} s) when a fight starts; a fight ends
  * {@value #FIGHT_GAP_MS} ms after its last attack. A fight with at least {@value #MIN_FIGHT_SECONDS} fighting seconds
  * is stepped when the median of their fastest answers is {@value #STEP_MS} ms (+ {@code margin}) above the calm level.
  * Fails when a stepped fight is the {@value #FIGHTS}th of the last {@value #WINDOW_SECONDS} s and at least half of
- * that window's judged fights are stepped; confirmed at once. Only on floors up to {@value #MAX_FLOOR_MS} ms.
+ * that window's judged fights are stepped; confirmed at once. The step must also be {@link #highFloorBand} times the
+ * spread of the calm seconds' fastest answers: a jittery line spreads them, a clean one does not (until 2026-12-20
+ * floors above 80 ms were not judged at all, so a constant delay that lifted the floor over 80 ms hid every Backtrack
+ * from G; the band held only above 80 ms until jitter of 0-150 ms on an 80 ms floor failed a fight).
  *
  * <p>O(1) per answer and tick, O(64 log 64) per fight, no allocation.
  */
@@ -41,7 +47,11 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
     static final int STEP_MS = 10;
     static final int FIGHTS = 3;
     static final int WINDOW_SECONDS = 300;
-    static final int MAX_FLOOR_MS = 80;
+    /**
+     * A fight's step must also be this many times the spread of the calm seconds' fastest answers (75th minus 25th
+     * percentile): a jittery line spreads them, a clean one does not.
+     */
+    static double highFloorBand = 2.0D;
     static final int COMBAT_MS = 1000;
     static final int CALM_AFTER_ATTACK_MS = 3000;
     static final int FIGHT_GAP_MS = 3000;
@@ -75,6 +85,9 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
     private long gapFrom = Long.MIN_VALUE;
     private long gapTo = Long.MIN_VALUE;
     private long droppedAnswers;
+    /** Answers of the second being collected that were left out and kept. */
+    private int secondDropped;
+    private int secondKept;
 
     // The last calm seconds' fastest answers.
     private final long[] calmSecond = new long[CALM_SECONDS];
@@ -85,6 +98,10 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
     // The fight in progress.
     private boolean fight;
     private long fightCalm = -1L;
+    /** The calm spread when the fight started, which {@link #highFloorBand} times its step must exceed. */
+    private long fightBand;
+    /** {@link #calmLevel}'s spread (75th minus 25th percentile). */
+    private long calmSpread;
     private final long[] fightFastest = new long[FIGHT_SECONDS_CAP];
     private int fightSeconds;
 
@@ -125,6 +142,7 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
             fight = true;
             fightSeconds = 0;
             fightCalm = calmLevel(nanos);
+            fightBand = calmSpread;
         }
         lastAttack = Math.max(lastAttack, nanos);
     }
@@ -153,17 +171,21 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
             second = s;
             combatAnswers = 0;
             calmAnswers = 0;
+            secondDropped = 0;
+            secondKept = 0;
         }
         long floor = player.latency().floorNanos(nanos);
-        if (floor < 0 || floor > MAX_FLOOR_MS * MS) {
+        if (floor < 0) {
             return;
         }
         if (lastTick != Long.MIN_VALUE && nanos - lastTick > SMOOTH_GAP_MS * MS
                 || gapTo != Long.MIN_VALUE && sent - gapTo < 0 && nanos - gapFrom >= 0) {
             // Within a tick gap, or waited behind one: the client's own freeze, not the line, may have delayed it.
             droppedAnswers++;
+            secondDropped++;
             return;
         }
+        secondKept++;
         if (lastAttack != Long.MIN_VALUE && sent >= lastAttack && sent - lastAttack <= COMBAT_MS * MS) {
             combatMin = combatAnswers == 0 ? rttNanos : Math.min(combatMin, rttNanos);
             combatAnswers++;
@@ -175,7 +197,7 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
 
     /** Files the second being collected as fighting and/or calm, if it had enough answers. */
     private void closeSecond() {
-        if (second == Long.MIN_VALUE) {
+        if (second == Long.MIN_VALUE || secondDropped > secondKept) {
             return;
         }
         if (calmAnswers >= MIN_ANSWERS) {
@@ -202,6 +224,7 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
             return -1L;
         }
         Arrays.sort(scratch, 0, n);
+        calmSpread = scratch[(3 * n) / 4] - scratch[n / 4];
         return scratch[n / 2];
     }
 
@@ -220,6 +243,7 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
         judged++;
         CheckSettings s = config.get().get(CheckType.BACKTRACK_G);
         long limit = STEP_MS * MS + Math.round(s.margin * MS);
+        limit = Math.max(limit, Math.round(highFloorBand * fightBand));
         if (step < limit) {
             check.pass(s);
             return;
