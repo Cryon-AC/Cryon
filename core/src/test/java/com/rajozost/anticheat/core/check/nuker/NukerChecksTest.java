@@ -142,6 +142,47 @@ class NukerChecksTest {
     }
 
     @Test
+    void nativeProtocolTopLayerRequiresAStart() {
+        dig(ConnectionEvents.DIG_ABORT, 1, 63, 2);
+        tick();
+        dig(ConnectionEvents.DIG_ABORT, 1, 255, 2);
+        tick();
+        assertEquals(1, count(CheckType.NUKER_C));
+    }
+
+    @Test
+    void nativeProtocolTopLayerIsARealCandidate() {
+        dig(ConnectionEvents.DIG_ABORT, 1, 254, 2);
+        tick();
+        dig(ConnectionEvents.DIG_START, 1, 255, 2);
+        tick();
+        dig(ConnectionEvents.DIG_FINISH, 1, 255, 2);
+        tick();
+        assertEquals(0, count(CheckType.NUKER_C));
+        assertEquals(1, checks.wrongJudged());
+    }
+
+    @Test
+    void nativeProtocolDestroyedPositionIsOnlyAnAbortAlias() {
+        dig(ConnectionEvents.DIG_ABORT, 1, 63, 2);
+        tick();
+        dig(ConnectionEvents.DIG_FINISH, 1, -1, 2);
+        tick();
+        assertEquals(1, count(CheckType.NUKER_C));
+    }
+
+    @Test
+    void legacyProtocolRetainsByteSentinel() {
+        ctx.clientVersion(t, 5);
+        dig(ConnectionEvents.DIG_ABORT, 1, 63, 2);
+        tick();
+        dig(ConnectionEvents.DIG_ABORT, 1, 255, 2);
+        tick();
+        assertEquals(0, count(CheckType.NUKER_C));
+        assertEquals(1, checks.wrongJudged());
+    }
+
+    @Test
     void tooManyStartsMakeTheBlockUnknown() {
         dig(ConnectionEvents.DIG_START, 0, 63, 0);
         dig(ConnectionEvents.DIG_ABORT, 0, 63, 0);
