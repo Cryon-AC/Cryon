@@ -1221,6 +1221,7 @@ public final class MovementPredictor {
         boolean sprinting = start.sprinting;
         boolean airSprinting = start.airSprinting;
         start.sprinting = false;
+        search:
         for (int ds = striderFrom; ds <= striderTo; ds++) {
             start.depthStrider = ds;
             for (int g = 0; g <= (otherGround ? 1 : 0); g++) {
@@ -1247,6 +1248,10 @@ public final class MovementPredictor {
                                                 double dy = t.y - trial.y;
                                                 double dz = t.z - trial.z;
                                                 min = Math.min(min, Math.sqrt(dx * dx + dy * dy + dz * dz));
+                                                if (min <= tolerance) {
+                                                    // Explained at walk speed: nothing to judge.
+                                                    break search;
+                                                }
                                             }
                                         }
                                     }

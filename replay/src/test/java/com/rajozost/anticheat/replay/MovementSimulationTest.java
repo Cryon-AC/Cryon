@@ -83,6 +83,19 @@ class MovementSimulationTest {
     }
 
     /**
+     * The same, with the sprint reported on and off every tick and the modifier kept (each change's S20 echo leaves
+     * the modifier open to either value for a moment): PredictionA and SprintC still see it.
+     */
+    @Test
+    void sprintToggledWhileSneakingIsCaught() {
+        for (long seed = 11; seed <= 13; seed++) {
+            Map<CheckType, Integer> flags = run(seed, Cheat.NONE, false, sim -> sim.sneakSprintToggle = true);
+            int seen = flags.getOrDefault(CheckType.SPRINT_C, 0) + flags.getOrDefault(CheckType.PREDICTION_A, 0);
+            assertTrue(seen > 0, "seed " + seed + " toggled sprint while sneaking not flagged: " + flags);
+        }
+    }
+
+    /**
      * Phase after a stop against a wall: pressed into it the client leaves its positions out (under 0.03), and the
      * first position after them went through the wall. Before 2026-12-20 a tick a block clipped while the start was
      * only known to within the slack was not judged at all, so the clip passed; now no start within the slack goes
