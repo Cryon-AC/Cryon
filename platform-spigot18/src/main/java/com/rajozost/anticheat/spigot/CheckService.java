@@ -394,7 +394,7 @@ public final class CheckService implements ViolationSink {
             CheckType.AIM_E, CheckType.AIM_F, CheckType.AIM_G, CheckType.AIM_H, CheckType.AIM_I, CheckType.AIM_J, CheckType.AIM_K, CheckType.AIM_L, CheckType.AIM_M, CheckType.TIMER_C, CheckType.KILLAURA_N, CheckType.BADPACKETS_I, CheckType.BADPACKETS_J, CheckType.BADPACKETS_K, CheckType.BADPACKETS_L, CheckType.BADPACKETS_M, CheckType.BADPACKETS_N, CheckType.BADPACKETS_O, CheckType.BADPACKETS_P, CheckType.BADPACKETS_Q, CheckType.BADPACKETS_R, CheckType.BADPACKETS_S, CheckType.BADPACKETS_T, CheckType.BADPACKETS_U, CheckType.BADPACKETS_V, CheckType.WTAP_B, CheckType.HORSEJUMP_A, CheckType.AUTORESPAWN_A, CheckType.CRASHER_A, CheckType.CRASHER_B,
             CheckType.CRASHER_C, CheckType.CRASHER_D, CheckType.CRASHER_E, CheckType.PACKETORDER_A, CheckType.PACKETORDER_B, CheckType.PACKETORDER_C, CheckType.AUTOBLOCK_A, CheckType.AUTOBLOCK_B,
             CheckType.HITBOX_C, CheckType.NOSLOW_B, CheckType.BACKTRACK_G, CheckType.FAKELAG_D,
-            CheckType.MISPLACE_A, CheckType.MISPLACE_B, CheckType.HITBOX_D, CheckType.WALL_D);
+            CheckType.MISPLACE_A, CheckType.MISPLACE_B, CheckType.HITBOX_D, CheckType.WALL_D, CheckType.WALL_E);
 
     /**
      * No mitigation by default ({@code mitigate: false}): a confirmed violation only alerts and logs. These shipped
@@ -420,7 +420,7 @@ public final class CheckService implements ViolationSink {
             CheckType.TICKBASE_B, CheckType.CLIENT_A, CheckType.CLIENT_B, CheckType.CLIENT_C, CheckType.CLIENT_D,
             CheckType.CLIENT_E, CheckType.CLIENT_F, CheckType.CLIENT_G, CheckType.CLIENT_H, CheckType.CLIENT_I,
             CheckType.AUTOTOOL_A, CheckType.FASTLADDER_A, CheckType.AUTOCLICKER_J, CheckType.AIM_K, CheckType.AIM_L, CheckType.AIM_M,
-            CheckType.MISPLACE_A, CheckType.MISPLACE_B, CheckType.HITBOX_D, CheckType.WALL_D,
+            CheckType.MISPLACE_A, CheckType.MISPLACE_B, CheckType.HITBOX_D, CheckType.WALL_D, CheckType.WALL_E,
             // Alert/log only (STATUS): aim and click statistics, the baits and ReachC/BacktrackE never cancel hits.
             CheckType.AIM_A, CheckType.AIM_B, CheckType.AIM_C, CheckType.AIM_D, CheckType.AIM_E, CheckType.AIM_F,
             CheckType.AIM_G, CheckType.AIM_H, CheckType.AIM_I, CheckType.AIM_J, CheckType.KILLAURA_F,

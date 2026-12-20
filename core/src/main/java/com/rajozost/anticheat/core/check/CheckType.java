@@ -512,7 +512,8 @@ public enum CheckType {
      * WallA's or WallC's proof holds once blocks the 1.8.9 look ray stops on that are not full cubes count too (slabs,
      * stairs, fences, panes, walls, gates, doors, trapdoors, signs, plants, cobwebs), each by its ray shape.
      */
-    WALL_D("Wall", "D", "attack through slabs, stairs, fences, panes, doors, plants or cobwebs");
+    WALL_D("Wall", "D", "attack through slabs, stairs, fences, panes, doors, plants or cobwebs"),
+    WALL_E("Wall", "E", "attack aimed through another player");
 
     private final String family;
     private final String letter;

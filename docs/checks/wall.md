@@ -1,4 +1,4 @@
-# WallA, WallB, WallC and WallD
+# WallA to WallE
 
 A kill aura can attack a player the attacker cannot see, through a wall or from behind cover. A 1.8.9 client cannot:
 its mouse-over picks an entity only if the look ray reaches it before any block (T9 in
@@ -13,6 +13,7 @@ only).
 | WallB | for every box at which the client may have shown the target, every part of it is hidden behind another player's box (that player's position certain enough on the client) | attack | 1 |
 | WallC | WallA passed (or is off), and for every look direction the client may have aimed along and every box of the target, every ray from a possible eye point that reaches the box within reach hits full blocks first; at least one such ray reaches it | attack | 1 |
 | WallD | WallA and WallC passed (or are off), and WallA's or WallC's proof holds once the blocks that stop the 1.8.9 ray without being full cubes count too: slabs, stairs, fences, panes, walls, gates, doors, trapdoors, signs, plants, cobwebs and more (below) | attack | 1 |
+| WallE | WallB passed with another player in between, and for every look direction the client may have aimed along (WallC's) and every box of the target, every ray from a possible eye point that reaches the box within reach enters that player's box first, through its near face; at least one such ray reaches it | attack | 1 |
 
 Every failed attack is reported. The buffer works as for the KillAura checks: a failure adds 2, a judged attack that
 passes removes 0.05, and 2.5 is confirmed, so the second failure within 30 judged attacks confirms.
@@ -412,3 +413,51 @@ front); after it 166 judged / 166 failed, 165 violations. Live: a dead player an
    while the cover strafes and jumps; also kill the cover and hit the target while the cover's body falls. None of this
    may fail WallB.
 3. `/ac info <player>`: WallB judged, eye-in-player count and failures.
+
+# WallE: attack aimed through another player (2026-12-20)
+
+WallB needs the other player to hide the whole target from every eye point. A kill aura in a fight of three or more
+often aims at the target's middle while a player stands half in front of it: part of the target shows beside the
+cover, so WallB passes, but the look ray itself enters the cover first, and the vanilla mouse-over picks the cover.
+WallE judges the look, as WallC does for walls (`PlayerCovers.hiddenAlong`, in `EntityWallChecks` right after WallB):
+
+- Same covers as WallB (the box every candidate position of another player shares, under the same reliability rules)
+  and the same skips (the eye possibly inside a player's box, a mob near the eye, spectator, camera elsewhere).
+- Looks: WallC's directions (yaw of the previous tick, of the attack's tick and before a teleport answer, each with
+  the three pitches, through every trig implementation, Fast Math included). The eye box is WallB's, grown by
+  `1e-6 rad × the farthest eye-to-target distance + 1e-3` as WallC's (still inside the 0.005 by which the eye keeps
+  clear of every player's box).
+- For each direction and target candidate that some ray from the eye box enters within reach, every such ray must cross
+  one cover's near face (on an axis the direction moves along) inside that face, grown by 1E-4, at least 0.001 before
+  the target, part by part (`WallGeometry.prove`). Only the near face counts: vanilla's
+  `AxisAlignedBB.calculateIntercept` skips a face the ray barely moves along (as for WallD's blocks), and along the
+  near face's axis the ray moves at least 0.001.
+- No direction reaches the target: not judged (HitboxA's attack). WallB failed: not judged (one failure per attack).
+
+| Setting | WallE |
+|---|---|
+| threshold | 2.5 |
+| decay (per pass) | 0.05 |
+| margin | not used |
+
+Flag and log only (`NO_BAN`, `NO_MITIGATE`).
+
+## Measured (2026-12-20)
+
+- Unit tests (`EntityWallChecksTest`): the look through the middle of a player half in front of the target fails
+  WallE (WallB passes); aiming at the visible part beside it passes; a cover that may have moved is judged by the part
+  both positions share; looking away from the target is not judged; WallE and WallB each work with the other off.
+- Corpus: `killaura-vape-2targets-angle90-360` (Vape KillAura, two targets) 171 judged, 9 failed (WallE=9 in the
+  simulator baseline, nothing else moved); every other trace 0 failures. All 176 traces in the owner's folders: 193
+  attacks judged, the same 9 failures, 0 on legit traces. Few legit attacks are judged (a fight with a third player
+  close to the line of sight): needs traces of legit fights with 3+ players close together.
+- Cost: only for attacks with another player between the eye and the target that WallB did not prove; at most 27
+  directions, each a part split as WallB's; no allocation besides the proof's parts.
+
+## Live test
+
+1. Three players: attacker, a player half in front of the target (one side of the target visible), target 1-2
+   blocks behind. KillAura on the far player: the attacks fail WallE (not WallB).
+2. Legit control: the same line, hit the target on its visible side while the front player strafes and jumps. No
+   WallE.
+3. `/ac info <player>`: WallE judged and failures.

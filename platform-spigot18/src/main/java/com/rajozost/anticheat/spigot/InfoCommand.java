@@ -844,6 +844,9 @@ final class InfoCommand {
             sender.sendMessage(ChatColor.GRAY + String.format(" WallB %d judged (%d with the eye in a player), "
                             + "%d failed / %d flags (buffer %.2f)", entityWalls.judged(), entityWalls.eyeInside(),
                     entityWalls.failures(), entityWalls.violations(), entityWalls.buffer()));
+            sender.sendMessage(ChatColor.GRAY + String.format(" WallE %d judged, %d failed / %d flags (buffer %.2f)",
+                    entityWalls.aimedJudged(), entityWalls.aimedFailures(), entityWalls.aimedViolations(),
+                    entityWalls.aimedBuffer()));
         }
     }
 
