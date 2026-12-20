@@ -15,8 +15,9 @@ import java.util.function.Supplier;
  * favourable one: every eye, rotation and target candidate): the nearest point of the target is beyond reach (ReachB),
  * every ray that enters the box enters it beyond reach (ReachA, or HitboxB's grown box), or no ray enters it at all
  * (HitboxA). Each rule uses its check's margin and is off while that check is disabled. One failed attack is enough:
- * no buffer, since a legitimate client never fails any of them (corpus: 0 legit failures). Attacks that cannot be
- * evaluated (status other than OK, spectator mode) are allowed.
+ * no buffer, since a legitimate client never fails any of them (corpus: 0 legit failures). A target whose
+ * reconstruction lost updates (DEGRADED) is refused by ReachB alone, on the box of every position the client can show
+ * (since 2026-12-20). Other attacks that cannot be evaluated (status other than OK, spectator mode) are allowed.
  */
 public final class HitValidator implements AttackListener {
 
@@ -97,6 +98,10 @@ public final class HitValidator implements AttackListener {
         if (a.status == AttackResult.Status.HELD && !a.spectatorPossible) {
             // Acknowledgements held back beyond the window: judged on the fresh view only (BacktrackE).
             return fails(cfg, CheckType.BACKTRACK_E, backtrackExcess(a)) ? BACKTRACK : ALLOW;
+        }
+        if (a.status == AttackResult.Status.DEGRADED && !a.spectatorPossible) {
+            // Every box the client can show is beyond reach (review 2026-12-20: degraded targets were always allowed).
+            return fails(cfg, CheckType.REACH_B, a.minPointDistance - a.reachLimit) ? REACH : ALLOW;
         }
         if (a.status != AttackResult.Status.OK || a.spectatorPossible) {
             return ALLOW;

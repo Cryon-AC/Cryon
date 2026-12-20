@@ -93,6 +93,23 @@ public final class AttackGeometry {
     }
 
     /**
+     * As {@link #minPointDistance} for a {@link TrackedPlayer#degraded} target, whose branches no longer hold every
+     * position the client can show: the distance to {@link TrackedPlayer#hullBox} (grown by the border), which does.
+     * NaN if the target is not degraded.
+     */
+    public double hullPointDistance(double eyeBaseX, double eyeBaseY, double eyeBaseZ, boolean positionExact,
+                                    TrackedPlayer target) {
+        if (!target.hullBox(tight)) {
+            return Double.NaN;
+        }
+        tight.expand(Aabb.COLLISION_BORDER);
+        double slack = (positionExact ? 0.0D : SelfState.OMITTED_POSITION_RADIUS) + reachSlack;
+        double low = Intersections.pointDistance(eyeBaseX, eyeBaseY + SelfState.EYE_HEIGHT_SNEAKING, eyeBaseZ, tight);
+        double high = Intersections.pointDistance(eyeBaseX, eyeBaseY + SelfState.EYE_HEIGHT, eyeBaseZ, tight);
+        return Math.max(0.0D, Math.min(low, high) - slack);
+    }
+
+    /**
      * Smallest distance from either eye height to a right click's hit point ({@code C02 INTERACT_AT}, relative to the
      * target's position on the client) over every target candidate, less each candidate's radius, the omission slack,
      * {@link #reachSlack} and {@link #HIT_POINT_SLACK}. The client's mouse-over puts the hit point on its look ray at

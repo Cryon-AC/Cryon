@@ -21,7 +21,11 @@ public final class AttackResult {
         NO_ATTACKER_STATE,
         /** The client may have been looking through another entity (S43) during the attack's span. */
         CAMERA,
-        /** The target's reconstructed state lost updates because the client fell far behind. */
+        /**
+         * The target's reconstructed state lost updates because the client fell far behind. Only
+         * {@link #minPointDistance} is set: the nearest point of the box holding every position the client can show
+         * (NaN while a vehicle or another camera may be involved). ReachB judges it, nothing else.
+         */
         DEGRADED,
         /** The attacker or the target may be riding a vehicle (positions then come from the untracked vehicle). */
         VEHICLE,

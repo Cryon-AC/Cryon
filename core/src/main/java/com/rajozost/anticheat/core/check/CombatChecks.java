@@ -15,7 +15,8 @@ import java.util.function.Supplier;
  * <p>All four use {@link AttackResult}, which already holds the most favourable legitimate interpretation of the
  * attack, so a legitimate client fails none of them; any legitimate failure is a model bug, not a threshold to raise.
  * Attacks that could not be evaluated (status other than OK) and attacks while the client may be in spectator mode
- * are skipped without changing buffers.
+ * are skipped without changing buffers; a degraded target (lost updates) only fails ReachB, when even the box of every
+ * position the client can show is beyond reach (since 2026-12-20).
  *
  * <h2>Reach or hitbox</h2>
  * A hit whose look ray enters the vanilla box only beyond reach, while the box's nearest point is within reach, is
@@ -106,6 +107,18 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
                         a.mob ? "a mob's spawn or a teleport" : "a spawn or a teleport",
                         a.freshRayDistance == Double.POSITIVE_INFINITY ? "misses"
                                 : String.format("ray %.3f", a.freshRayDistance)) : null);
+            }
+            return;
+        }
+        if (a.status == AttackResult.Status.DEGRADED && !a.spectatorPossible) {
+            // Lost updates: only ReachB, on the box of every position the client can show. A coarse bound, so a hit
+            // within it says nothing and leaves the buffer as it is.
+            double excess = a.minPointDistance - a.reachLimit;
+            CheckConfig cfg = config.get();
+            if (excess > cfg.get(CheckType.REACH_B).margin) {
+                judge(player, cfg, CheckType.REACH_B, excess, a, String.format(
+                        "nearest point %.3f > %.1f on every position the client can show (its view lost updates)",
+                        a.minPointDistance, a.reachLimit));
             }
             return;
         }
