@@ -104,6 +104,32 @@ class PacketOrderFactsTest {
     }
 
     @Test
+    void onlyASlotSyncMayStandBetweenSwingAndAttack() {
+        swing();
+        ctx.clientHeldItemChange(t++, 2);
+        attack();
+        tick();
+        swing();
+        ctx.clientDigging(t++, ConnectionEvents.DIG_RELEASE_USE_ITEM);
+        attack();
+        tick();
+        swing();
+        ctx.clientBlockPlace(t++, ConnectionEvents.PLACE_FACE_USE_ITEM);
+        attack();
+        tick();
+        swing();
+        ctx.clientHiddenAttack(t++, 99);
+        attack();
+        tick();
+        assertEquals(4, attacks.size());
+        assertTrue(attacks.get(0).swung, "C0A, C09, C02 (attackEntity syncs the slot)");
+        assertFalse(attacks.get(1).swung, "C0A, C07, C02");
+        assertFalse(attacks.get(2).swung, "C0A, C08, C02");
+        assertFalse(attacks.get(3).swung, "C0A, hidden C02, C02: the swing was the hidden attack's");
+        assertEquals(3, ctx.attacksWithoutSwing());
+    }
+
+    @Test
     void sprintAndSneakChangesComeAfterTheClicks() {
         swing();
         attack();

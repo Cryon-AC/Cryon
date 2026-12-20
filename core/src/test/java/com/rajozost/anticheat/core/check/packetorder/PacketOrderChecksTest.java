@@ -232,6 +232,43 @@ class PacketOrderChecksTest {
     }
 
     @Test
+    void slotSyncOfAHiddenAttackPasses() {
+        // Hotbar key and a click on a guard clone that peeked out: C0A, C09, C02 (hidden from the checks).
+        swing();
+        slot(3);
+        ctx.clientHiddenAttack(t, 99);
+        tick();
+        // The same, then a right click in the tick: C0A, C09, hidden C02, C08.
+        swing();
+        slot(4);
+        ctx.clientHiddenAttack(t, 99);
+        use();
+        tick();
+        assertEquals(0, checks.failures(CheckType.PACKETORDER_C), raised.toString());
+        // A lone slot change after other actions still fails.
+        swing();
+        slot(5);
+        tick();
+        assertEquals(1, checks.failures(CheckType.PACKETORDER_C));
+    }
+
+    @Test
+    void instantBreakDoesNotEndSlotJudging() {
+        // Tall grass breaks at once: no ABORT or FINISH follows its START.
+        swing();
+        ctx.clientDigging(t, ConnectionEvents.DIG_START);
+        ctx.digTarget(t, 1, 64, 1, 31, 0, 0);
+        tick();
+        for (int i = 0; i < 8; i++) {
+            tick();
+        }
+        swing();
+        slot(5);
+        tick();
+        assertEquals(1, checks.failures(CheckType.PACKETORDER_C));
+    }
+
+    @Test
     void heldButtonOnABlockIsNotJudged() {
         // onPlayerDamageBlock syncs without a packet while mining (and 5 ticks after a break).
         swing();

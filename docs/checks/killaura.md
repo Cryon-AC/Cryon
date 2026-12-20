@@ -33,8 +33,8 @@ A 1.8.9 client attacks only from `clickMouse`, which sends the arm swing (`C0A`)
 Clicks are handled at the start of a tick (T3); sprint/sneak changes (`C0B`) follow later in the same tick, just before
 its flying packet (M3), and every tick ends with exactly one flying packet (M1). Transaction and teleport answers are
 sent only from the packet handlers at the start of a frame, before its ticks (P1, P2, M4), so they never fall inside a
-tick. `PlayerContext` records for each attack whether a swing came directly before it (no flying packet, `C0B` or other
-attack in between), whether a `C0B` came earlier in its tick, and the acknowledged transaction and teleport-answer
+tick. `PlayerContext` records for each attack whether a swing came directly before it (only `attackEntity`'s slot sync
+`C09` may stand between; a flying packet, `C0B`, `C07`, `C08` or another attack, also one on a bait, disarms it), whether a `C0B` came earlier in its tick, and the acknowledged transaction and teleport-answer
 counts when it arrived (`PacketOrderFactsTest`). An attack fails if
 
 - no swing came directly before it (no-swing aura, attacks sent from another thread),
