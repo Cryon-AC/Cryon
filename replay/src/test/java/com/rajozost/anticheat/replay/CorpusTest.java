@@ -174,7 +174,26 @@ class CorpusTest {
             public boolean unsupported(double a, double b, double c, double d, double e, double f, long acked) {
                 return base.unsupported(a, b, c, d, e, f, acked);
             }
+
+            @Override
+            public boolean solidFloor(double a, double b, double c, double d, double feetY, long acked) {
+                return blocks.recorded() && fullFloor(blocks, a, b, c, d, feetY);
+            }
         };
+    }
+
+    /** Every recorded cell of the layer under the feet in the area is a full cube (a trace without blocks: false). */
+    private static boolean fullFloor(TraceWorld w, double minX, double minZ, double maxX, double maxZ, double feetY) {
+        int y = (int) Math.floor(feetY - 0.001D);
+        for (int x = (int) Math.floor(minX); x <= (int) Math.floor(maxX); x++) {
+            for (int z = (int) Math.floor(minZ); z <= (int) Math.floor(maxZ); z++) {
+                int s = w.state(x, y, z);
+                if (s == BlockStates.UNKNOWN || !BlockShapes.fullCube(s >>> 4)) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     /**

@@ -210,6 +210,35 @@ final class BukkitMotionView implements MotionView {
     }
 
     /**
+     * The layer under the feet ({@code floor(feetY - 0.001)}: the block a player standing at {@code feetY} stands in or
+     * on) holds a full cube ({@link BukkitBlockView#fullCube}) in every column of the area, settled on the client.
+     */
+    @Override
+    @SuppressWarnings("deprecation") // Bukkit 1.8 still names blocks by id
+    public boolean solidFloor(double minX, double minZ, double maxX, double maxZ, double feetY, long ackedSequence) {
+        if (mayFly()) {
+            return false;
+        }
+        int x0 = floor(minX);
+        int z0 = floor(minZ);
+        int x1 = floor(maxX);
+        int z1 = floor(maxZ);
+        int y = floor(feetY - 0.001D);
+        if (y < 0 || y > 255 || (long) (x1 - x0 + 1) * (z1 - z0 + 1) > MAX_BLOCKS) {
+            return false;
+        }
+        for (int x = x0; x <= x1; x++) {
+            for (int z = z0; z <= z1; z++) {
+                if (!loaded(x, z) || !BukkitBlockView.fullCube(world.getBlockTypeIdAt(x, y, z))
+                        || !settled(x, y, z, ackedSequence)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /**
      * A block whose collision box can have its top at a height in {@code minFeetY..maxFeetY} lies in the layers from
      * {@code floor(minFeetY) - 1} (full blocks, fences and walls reach 1.5 up) to {@code floor(maxFeetY)} (slabs,
      * carpets, snow). Every block there under the feet must be passable and settled, and no boat or minecart (the only

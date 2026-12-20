@@ -126,6 +126,11 @@ final class TraceHints {
             public boolean unsupported(double a, double b, double c, double d, double e, double f, long acked) {
                 return !mayFly(ctx) && base.unsupported(a, b, c, d, e, f, acked);
             }
+
+            @Override
+            public boolean solidFloor(double a, double b, double c, double d, double feetY, long acked) {
+                return !mayFly(ctx) && base.solidFloor(a, b, c, d, feetY, acked);
+            }
         };
     }
 }

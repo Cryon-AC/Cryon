@@ -274,6 +274,13 @@ public final class CheckConfig {
     public static final CheckSettings VELOCITY_G_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 6.0D);
 
     /**
+     * VelocityI fails a jump in the knockback tick while that many such jumps among the last 100 knockbacks are less
+     * likely than 10^-margin under the jump rate in the tick before them (x5, the sharpest anticipation allowed); each
+     * knockback tick on the ground without a jump takes decay off. See {@code docs/checks/velocity.md}.
+     */
+    public static final CheckSettings VELOCITY_I_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 6.0D);
+
+    /**
      * SpeedA and SpeedB judge every calm client tick: decay is per passed tick, margin is the blocks beyond the vanilla
      * input (A) or off the key directions (B) that still pass. See {@code docs/checks/speed.md}.
      */
@@ -569,6 +576,8 @@ public final class CheckConfig {
                 return VELOCITY_G_SETTINGS;
             case VELOCITY_H:
                 return VELOCITY_H_SETTINGS;
+            case VELOCITY_I:
+                return VELOCITY_I_SETTINGS;
             case FASTBREAK_A:
                 return FASTBREAK_A_SETTINGS;
             case SPEED_A:

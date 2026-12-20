@@ -123,6 +123,11 @@ public enum CheckType {
      * slowdowns and one key exact), again and again: anti-knockback that shaves the motion a little every tick.
      */
     VELOCITY_H("Velocity", "H", "shaved its knockback a little in the air again and again (input no key gives)"),
+    /**
+     * Jumps from the ground in the very tick the client applies its knockback far more often than in the tick before
+     * it: a jump-reset module, also one that jumps at random in fights so that VelocityE sees early jumps.
+     */
+    VELOCITY_I("Velocity", "I", "jumped exactly in the knockback tick far more often than a tick early (jump-reset module)"),
     /** Left clicks averaged over 5 s of client ticks above the configured rate. */
     AUTOCLICKER_A("AutoClicker", "A", "clicks faster than the allowed rate"),
     AUTOCLICKER_B("AutoClicker", "B", "clicks spaced by a program: slow gaps never come in pairs"),

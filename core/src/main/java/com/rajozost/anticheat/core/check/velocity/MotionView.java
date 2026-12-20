@@ -50,6 +50,16 @@ public interface MotionView {
     }
 
     /**
+     * True only if a player standing with its feet at {@code feetY} cannot be stopped at an edge by sneaking anywhere in
+     * {@code minX..maxX, minZ..maxZ} ({@code Entity.moveEntity} clamps a sneaking player's x/z only while the box moved
+     * there and one block down touches nothing): every block of the layer under the feet there is certainly a full
+     * cube on the client and settled. When in doubt, false: a sneaking player's horizontal move is then not judged.
+     */
+    default boolean solidFloor(double minX, double minZ, double maxX, double maxZ, double feetY, long ackedSequence) {
+        return false;
+    }
+
+    /**
      * True only if nothing could hold feet anywhere in {@code minX..maxX, minZ..maxZ} at a height in
      * {@code minFeetY..maxFeetY} (FlyB): every block whose collision box could have its top there is certainly
      * passable on the client and settled, no boat or minecart is close, and the player may not fly. When in doubt,

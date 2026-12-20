@@ -108,6 +108,10 @@ class VelocityChecksTest {
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
         Result r = new Result();
         VelocityChecks checks = new VelocityChecks(CheckConfig::defaults, v -> {
+            if (v.check == CheckType.VELOCITY_E || v.check == CheckType.VELOCITY_I) {
+                // Jump timing: KEYS_JUMP_RESET jumps in every knockback tick by construction (a module).
+                return;
+            }
             if (v.check == CheckType.VELOCITY_A) {
                 r.failedA++;
             } else if (v.check == CheckType.VELOCITY_F) {

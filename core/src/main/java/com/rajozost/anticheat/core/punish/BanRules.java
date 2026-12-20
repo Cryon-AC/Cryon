@@ -209,6 +209,7 @@ public final class BanRules {
             case VELOCITY_F:
             case VELOCITY_G:
             case VELOCITY_H:
+            case VELOCITY_I:
             case HORSEJUMP_A:
             case AUTORESPAWN_A:
             case CRASHER_A:
