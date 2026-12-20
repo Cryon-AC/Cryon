@@ -1450,6 +1450,8 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.HITBOX_B, "The aim line only hits within reach if the hitbox is bigger.");
         CHECK_TEXT.put(CheckType.HITBOX_C, "Repeated edge hits that only land with a slightly bigger hitbox.");
         CHECK_TEXT.put(CheckType.HITBOX_D, "A block-hit's hit point lies outside the vanilla hitbox (bigger hitbox).");
+        CHECK_TEXT.put(CheckType.REACH_D, "A block-hit's hit point lies on the target's hitbox moved closer to the player"
+                + " (reach that moves the box, Drip Lite).");
         CHECK_TEXT.put(CheckType.MISPLACE_A, "A block-hit's hit point is off every aim line to where the target really"
                 + " was: the client showed it moved.");
         CHECK_TEXT.put(CheckType.MISPLACE_B, "Now and then a hit a little over reach, remembered over hundreds of hits.");

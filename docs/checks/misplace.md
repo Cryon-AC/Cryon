@@ -1,4 +1,4 @@
-# MisplaceA, MisplaceB (and HitboxD)
+# MisplaceA, MisplaceB (and HitboxD, ReachD)
 
 Misplace (Vape, Drip, Raven and others) moves the client's *shown* position of other players a little towards the
 player, so ordinary hits land from further away. The server never sees the shown position. A shift along the line
@@ -32,7 +32,12 @@ So the client tells the server exactly where its ray met the box it showed, *rel
 - The hit point also lies on the surface of the vanilla player box grown by 0.1: with the eye inside the box,
   `calculateIntercept` gives the exit face (KillAuraJ relies on the same). HitboxD allows the inside too (dead or
   sleeping players show a smaller box). Outside it by more than 1e-5: the client
-  ray-traced a bigger box (HitboxD).
+  ray-traced a bigger box (HitboxD), or a box moved towards the attacker (ReachD, box-moving reach such as Drip
+  Lite's, since 2026-12-20). Which one: `reach-hitbox.md`, "ReachD".
+- Each hit point is reported under one name (2026-12-20, `CombatAttribution`): off every ray MisplaceA (its distance
+  is the move's, so ReachC leaves it), outside the box on a ray HitboxD or ReachD, on the box and a ray but beyond
+  reach ReachC. The verdict also names the owner of the player's attack failures, so a Misplace user's long rays
+  (ReachA, HitboxB/C, MisplaceB) stay quiet while MisplaceA catches it: `reach-hitbox.md`, "One cheat, one family".
 - Resolved like an attack: queued at arrival, judged at the next flying (its rotation), same status rules (unknown
   target, not on the client, no attacker state, degraded tracking, vehicle, camera, spectator: not judged). Players
   only. Skipped for 1.7 clients (the 1.7 protocol has no hit point) and Via 1.9+ clients (other aim code).
@@ -45,7 +50,9 @@ Every attack beyond reach under the aim reading the player's own hits have narro
 all readings when none is known yet, and the nearest point when no ray hits) adds 1; every other hit takes 0.002.
 Threshold 2.01: three such hits within about 500 confirm. ReachA/HitboxB/HitboxC judge the same hits with decay 0.01
 and split them between themselves, so a sparse small misplace never builds up any one of their buffers. Margin 0.
-Judged on mobs too (with all readings); not on Via 1.9+ clients.
+Judged on mobs too (with all readings); not on Via 1.9+ clients. Since 2026-12-20 MisplaceB fails quietly while
+another family owns the player's hits and catches the cheat (a reach cheat's hits beyond 3.0 are Reach's); it reports
+when no one else does, so a fight it confirms is still reported confirmed (`MisplaceChecksTest`).
 
 ## Measured (2026-12-19)
 

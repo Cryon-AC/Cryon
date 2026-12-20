@@ -1,4 +1,4 @@
-# ReachA, ReachB, ReachC, HitboxA, HitboxB, HitboxC, HitboxD
+# ReachA, ReachB, ReachC, ReachD, HitboxA, HitboxB, HitboxC, HitboxD
 
 All three read the same `AttackResult` (`core/.../combat/AttackGeometry.java`): for every attack, the most
 favourable legitimate interpretation of where the attacker's 1.8.9 client looked from, where it looked and where it
@@ -343,6 +343,58 @@ client-side. Outside it by more than
 1e-5 (float rounding): the client ray-traced a bigger box. Exact, rotation-free and lag-free; judged on block-hits
 only (players, 1.8.9 clients). Simulator: 0 legit failures on 17,872 hit points; +0.01: 18 of 18 fights confirmed.
 Method, numbers and the MisplaceA residual that uses the same hit point: `misplace.md`. Alerts only.
+
+## ReachD: block-hit point on a box moved closer (2026-12-20)
+
+Some Reach modules (Drip Lite's, by its hit points) do not lengthen the ray: they move the target's box towards the
+player and keep its position. The block-hit point (relative to that position) then lies outside the vanilla box on the
+attacker's side, on the look ray, which until now failed HitboxD and KillAuraJ (rule 2: "off the box"): one reach
+cheat, three families. `AttackGeometry.hitPointMovedBox` asks whether a move of the box towards the attacker puts the
+point on it: horizontally from the target towards the attacker, or back along the ray through the hit point, each line
+off by up to 0.1 rad plus the view's own uncertainty per block moved (two linear bounds per axis, no allocation). A
+grown box also puts points above, below or behind the box, where no such move reaches.
+
+What tells a grown box from a moved one is the distance outside the box (`CombatAttribution.outsidePoint`): a grown
+box puts every hit point exactly its growth outside, on whichever face the ray enters (float precision, 1e-5); a moved
+box puts it the move times the cosine to that face, which changes as the players move. Two successive outside points
+as far outside on different faces, three on one face, or one point no move explains: HitboxD. Two that differ by more
+than 0.001: ReachD. Until then the first outside points fail both quietly (buffered, not reported); four without
+evidence count as moved. Same settings as HitboxD (threshold 2.01, decay 0.01, margin 0). Alerts only (no ban, no
+mitigation).
+
+## One cheat, one family (2026-12-20)
+
+Longer reach, a grown box (Hitboxes) and a target shown closer (Misplace) make the same attacks fail: a ray or a
+nearest point beyond 3.0, an edge hit. Before, one cheat raised alerts in all three families (Vape Reach 3.25 lag 75:
+ReachA 28, ReachB 24, HitboxB 4, HitboxC 23, MisplaceB 33 confirmed). Now `CombatAttribution` names one owner per
+player and the other families buffer their failures quietly (`SubCheck.failQuietly`) while the owner catches the cheat
+(a reported confirmed failure within the last 200 attacks and hit points):
+
+- A block-hit's hit point says it exactly: on the vanilla box and a look ray (longer ray, or a clean click: no hitbox,
+  no misplace) is Reach; outside the box is Hitbox (grown) or Reach (moved, ReachD); off every ray is Misplace. It
+  owns the next 100 attacks and hit points.
+- Without one, attacks decide as before: Reach while a nearest-point-beyond-reach hit is recent (20 attacks) or while
+  Reach is catching and no ray missed the box; Hitbox otherwise. Misplace has no attack-only evidence.
+- A failure of another family than the owner, while the owner does not catch yet, is held (at most 20 attacks or
+  5 s, 32 reports) and then reported only if the owner still catches nothing: no detection is lost, a quiet check
+  confirms at once when it has to report on its own. Hitbox and Misplace reports of an attack no evidence names yet
+  are held the same way, so a reach cheat's first long rays do not alert as HitboxB.
+- A ray that misses the box (HitboxA) is always reported for a longer-ray owner, which cannot explain it.
+
+Measured (simulator, 3 fights of 2 min each per row, 40 and 150 ms; reports per check, all of them, confirmed or not):
+
+RESULTS_TABLE
+
+Real traces: Vape Reach 3.25 lag 75 now reports ReachA and ReachB only (corpus asserts `-HitboxA,-HitboxB,-HitboxC,
+-MisplaceB`); every cheat trace that lost a cross-family check (MisplaceB on reach and KillAura traces, HitboxB/C on
+reach traces) is still confirmed by its own family; 0 legit failures. New simulator patterns `sim-reach-3.14-blockhit`,
+`sim-reach-movedbox-0.14-blockhit`, `sim-hitbox-0.1-blockhit`, `sim-misplace-0.1-blockhit` assert the other families
+never report (`-ID`).
+
+Limits: without block-hits a small reach (≤ ~3.15), a small hitbox (≤ ~0.1) and a small misplace look the same on every
+hit; such a cheat is still caught, but may be named after another of the three. A large hitbox (≥ ~0.3) makes
+nearest-point-beyond-reach hits and is named Reach until a block-hit shows the grown box. The first hits of a fight,
+before any evidence, can still alert in another family.
 
 ## Limitations
 

@@ -8,6 +8,7 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.combat.AttackGeometry;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.self.GameModeTracker;
@@ -59,10 +60,12 @@ import java.util.function.Supplier;
  * is false), and nothing else in between: the client answers keep-alives from its network thread, so only those can
  * slip between the two. {@code runTick} calls {@code rightClickMouse} only while no item is in use, and not in a tick
  * that releases one. So a right click fails if its INTERACT has no INTERACT_AT on the same entity directly before it,
- * an INTERACT_AT on a player has no INTERACT directly after it, the hit point is not on the player's box
- * ({@link InteractVector}), it came in the tick of a release, or while a sword block or bow draw from an earlier tick
- * is surely still going (as for KillAuraE). Auras' "interact" AutoBlock modes send these packets themselves, often
- * with the target's absolute position or (0, 0, 0) as the hit point, or INTERACT alone.
+ * an INTERACT_AT on a player has no INTERACT directly after it, the hit point is one no ray-traced box gives (inside
+ * the player's box off its surface, far outside it, not a number: {@link InteractVector#madeUp}), it came in the tick of
+ * a release, or while a sword block or bow draw from an earlier tick is surely still going (as for KillAuraE). Auras'
+ * "interact" AutoBlock modes send these packets themselves, often with the target's absolute position or (0, 0, 0) as
+ * the hit point, or INTERACT alone. A hit point just outside the box is the surface of a grown or moved box (Hitboxes,
+ * a box-moving Reach): HitboxD and ReachD judge it, so one cheat is not reported as two (since 2026-12-20).
  */
 public final class KillAuraChecks implements AttackListener, PlayerContext.TickListener,
         PlayerContext.FlagListener, PlayerContext.ItemUseListener, PlayerContext.PlaceListener,
@@ -259,10 +262,12 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
             return;
         }
         int i = jCount++;
-        boolean playerTarget = player.entities().get(entityId) != null;
+        TrackedPlayer target = player.entities().get(entityId);
+        boolean playerTarget = target != null;
         // 1.7 sends no INTERACT_AT (ViaRewind passes its INTERACT on as it is).
         int flags = at || player.legacyClient() ? 0 : J_NO_AT;
-        if (at && playerTarget && !InteractVector.onPlayerBox(x, y, z)) {
+        if (at && playerTarget && InteractVector.madeUp(x, y, z, !player.self().hasPosition()
+                || AttackGeometry.eyeMayBeInMovedBox(player.self().baseX(), player.self().baseZ(), target))) {
             flags |= J_POINT;
         }
         if (releaseThisTick) {

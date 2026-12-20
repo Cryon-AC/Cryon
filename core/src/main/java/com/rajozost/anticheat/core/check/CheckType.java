@@ -507,7 +507,12 @@ public enum CheckType {
      */
     MISPLACE_B("Misplace", "B", "hits a little beyond reach now and then over a long time (small misplace)"),
     /** A right click's hit point lies outside the vanilla hitbox around the client's own view of the target. */
-    HITBOX_D("Hitbox", "D", "block-hit point outside the vanilla hitbox (grown hitbox)");
+    HITBOX_D("Hitbox", "D", "block-hit point outside the vanilla hitbox (grown hitbox)"),
+    /**
+     * A right click's hit point lies on the target's box moved towards the attacker (a Reach module that moves the box
+     * instead of lengthening the ray, Drip Lite), outside the vanilla box, where only such a move or a grown box puts it.
+     */
+    REACH_D("Reach", "D", "block-hit point on the target's box moved towards the player (box-moving reach)");
 
     private final String family;
     private final String letter;

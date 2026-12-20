@@ -255,6 +255,7 @@ class InteractAutoBlockTest {
             float fy = (float) (hit[1] - py);
             float fz = (float) (hit[2] - pz);
             assertTrue(InteractVector.onPlayerBox(fx, fy, fz), fx + " " + fy + " " + fz + " shrunk " + shrunk);
+            assertFalse(InteractVector.madeUp(fx, fy, fz), fx + " " + fy + " " + fz + " shrunk " + shrunk);
             checked++;
         }
         assertTrue(checked > 150_000, "checked " + checked);
@@ -263,6 +264,15 @@ class InteractAutoBlockTest {
         assertFalse(InteractVector.onPlayerBox(0.5F, 1F, 0F));
         assertFalse(InteractVector.onPlayerBox(Float.NaN, 1F, 0.4F));
         assertTrue(InteractVector.onPlayerBox(0.4F, 1.9F, -0.4F));
+        // 2026-12-20: only made-up points are KillAuraJ's; outside the box is a bigger or moved box (HitboxD, ReachD).
+        assertTrue(InteractVector.madeUp(0F, 0F, 0F), "the target's position");
+        assertTrue(InteractVector.madeUp(0F, 1.62F, 0F), "the eye point");
+        assertTrue(InteractVector.madeUp(Float.NaN, 1F, 0.4F));
+        assertTrue(InteractVector.madeUp(3.5F, 1F, 0F), "farther out than any box reaches");
+        assertFalse(InteractVector.madeUp(0.5F, 1F, 0F), "a box grown or moved 0.1");
+        assertFalse(InteractVector.madeUp(0.54F, 1.2F, -0.1F), "Drip Lite reach 3.14: the box moved 0.14 closer");
+        assertFalse(InteractVector.madeUp(0F, 1.62F, 0.1F, true), "the eye inside a box moved towards it");
+        assertTrue(InteractVector.madeUp(Float.NaN, 1F, 0.4F, true));
     }
 
     /** {@code AxisAlignedBB.calculateIntercept} of 1.8.9 in doubles: the closest face point between a and b. */

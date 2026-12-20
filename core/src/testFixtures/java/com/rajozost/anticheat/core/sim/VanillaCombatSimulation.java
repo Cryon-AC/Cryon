@@ -61,6 +61,11 @@ public final class VanillaCombatSimulation {
         public double misplace = 0.0;
         /** Hitbox cheat: the mouse-over ray hits the target box grown by this much on every side (0: vanilla). */
         public double hitboxExpand = 0.0;
+        /**
+         * Box-moving reach (Drip Lite style): the mouse-over ray hits the target's box moved this much horizontally
+         * towards the viewer, while the target keeps its position, so hit points are relative to the unmoved target.
+         */
+        public double boxShift = 0.0;
         /** Reach cheat: chance that a hit farther than 3.0 is taken (drawn only below 1, so 1 keeps the draws). */
         public double farHitChance = 1.0;
         /**
@@ -487,11 +492,22 @@ public final class VanillaCombatSimulation {
                     sZ -= mz / md * shift;
                 }
             }
+            // The box this client ray-traces (a box-moving reach moves only the box, not the position).
+            double bX = sX;
+            double bZ = sZ;
+            if (cfg.boxShift > 0) {
+                double mx = eX - ex, mz = eZ - ez;
+                double md = Math.sqrt(mx * mx + mz * mz);
+                if (md > 1e-6) {
+                    bX -= mx / md * cfg.boxShift;
+                    bZ -= mz / md * cfg.boxShift;
+                }
+            }
             Aabb box = (cfg.mobType >= 0
-                    ? new Aabb().set(sX - MobSizes.halfWidth(cfg.mobType), eY, sZ - MobSizes.halfWidth(cfg.mobType),
-                    sX + MobSizes.halfWidth(cfg.mobType), eY + MobSizes.height(cfg.mobType),
-                    sZ + MobSizes.halfWidth(cfg.mobType))
-                    : new Aabb().setPlayer(sX, eY, sZ)).expand(Protocols.pickBorder(cfg.protocol) + cfg.hitboxExpand);
+                    ? new Aabb().set(bX - MobSizes.halfWidth(cfg.mobType), eY, bZ - MobSizes.halfWidth(cfg.mobType),
+                    bX + MobSizes.halfWidth(cfg.mobType), eY + MobSizes.height(cfg.mobType),
+                    bZ + MobSizes.halfWidth(cfg.mobType))
+                    : new Aabb().setPlayer(bX, eY, bZ)).expand(Protocols.pickBorder(cfg.protocol) + cfg.hitboxExpand);
             double d = Intersections.rayEntryDistance(ex, ey, ez, look.x, look.y, look.z, box);
             boolean far = d > 3.0 && d <= cfg.reach && cfg.farHitChance < 1.0;
             double reach = eventHolding() ? Math.max(cfg.reach, cfg.holdReach) : cfg.reach;

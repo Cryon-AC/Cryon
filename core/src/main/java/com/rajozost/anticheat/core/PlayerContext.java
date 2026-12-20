@@ -82,6 +82,7 @@ public final class PlayerContext implements ConnectionEvents {
     private int pickProbe = -1;
     private boolean clickPickedProbe;
     private double lastInteractExcess = Double.NaN;
+    private boolean lastInteractQueued;
     private final CombatEvidence evidence = new CombatEvidence();
     private final ContextListeners listeners = new ContextListeners();
     private final AttackQueue attacks = new AttackQueue(this, latency, self, entities, mobs, gameMode, listeners);
@@ -601,9 +602,8 @@ public final class PlayerContext implements ConnectionEvents {
             deadActionThisTick = WORLD_INTERACT;
         }
         lastInteractExcess = attacks.interactExcessNow(entityId, at, x, y, z);
-        if (at && !legacyClient()) {
-            attacks.enqueueHitPoint(nanos, entityId, x, y, z);
-        }
+        lastInteractQueued = at && !legacyClient()
+                && attacks.enqueueHitPoint(nanos, entityId, x, y, z, lastInteractExcess);
         for (InteractListener listener : listeners.interact) {
             try {
                 listener.onInteract(this, nanos, entityId, at, x, y, z);
@@ -1954,6 +1954,14 @@ public final class PlayerContext implements ConnectionEvents {
      */
     public double lastInteractExcess() {
         return lastInteractExcess;
+    }
+
+    /**
+     * During {@link InteractListener#onInteract}: whether this right click's hit point was queued, so its geometry (and
+     * its {@link #lastInteractExcess}) reaches {@link InteractListener#onHitPoint} at the end of its tick.
+     */
+    public boolean lastInteractQueued() {
+        return lastInteractQueued;
     }
 
     /**

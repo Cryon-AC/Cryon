@@ -452,6 +452,31 @@ final class SimScenarios {
                     c.interactReach = 3.3;
                 }));
 
+        // One cheat, one family (2026-12-20): a block-hit's hit point names the cheat, so the other families stay quiet
+        // (CombatAttribution); "-ID" = must not report a single attack.
+        s.add(combat("sim-reach-3.14-blockhit", "cheat", "ReachA,ReachC,-HitboxA,-HitboxB,-HitboxC,-HitboxD,-MisplaceA",
+                "reach 3.14 (ray and right clicks), block-hits on 15 % of ticks, 40 ms", 85, 40, 15, c -> {
+                    c.reach = 3.14;
+                    c.interactReach = 3.14;
+                    c.rightClickChance = 0.15;
+                }));
+        s.add(combat("sim-reach-movedbox-0.14-blockhit", "cheat", "ReachA,ReachD,-HitboxA,-HitboxB,-HitboxC,-HitboxD,"
+                + "-MisplaceA,-MisplaceB", "reach by a box moved 0.14 towards the player (Drip Lite), block-hits on 15 %"
+                + " of ticks, 40 ms", 86, 40, 15, c -> {
+                    c.boxShift = 0.14;
+                    c.rightClickChance = 0.15;
+                }));
+        s.add(combat("sim-hitbox-0.1-blockhit", "cheat", "HitboxB,HitboxD,-ReachC,-ReachD,-MisplaceA,-MisplaceB",
+                "hitbox grown 0.1, block-hits on 15 % of ticks, 40 ms", 87, 40, 15, c -> {
+                    c.hitboxExpand = 0.1;
+                    c.rightClickChance = 0.15;
+                }));
+        s.add(combat("sim-misplace-0.1-blockhit", "cheat", "MisplaceA,-HitboxA,-HitboxB,-HitboxD,-ReachD",
+                "target shown 0.1 closer, block-hits on 15 % of ticks, 40 ms", 88, 40, 15, c -> {
+                    c.misplace = 0.1;
+                    c.rightClickChance = 0.15;
+                }));
+
         // ShiftA: 6.7 min of the same fight, and the same with a closet aura (aim noise 2.0 -> 0.4 deg, click chance
         // 0.6 -> 0.9, reach 3.0 -> 3.1) switched on after 4 min.
         s.add(combat("sim-legit-combat-long", "legit", "-", "vanilla reach 3.0, 60 ms, 6.7 min", 91, 60, 20,

@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.combat.AttackGeometry;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.tracking.MobSizes;
+import com.rajozost.anticheat.geometry.Aabb;
 
 import java.util.Arrays;
 import java.util.function.Supplier;
@@ -36,7 +37,7 @@ import java.util.function.Supplier;
  * interpretation, so a legitimate player's hits always share one; the block lets a client that switches (OptiFine fast
  * math toggled) settle again. All legit traces: 0 edge hits of either kind.
  */
-public final class CombatChecks implements AttackListener, PlayerContext.InteractListener {
+public final class CombatChecks implements AttackListener, PlayerContext.InteractListener, PlayerContext.TickListener {
 
     /** Magnitude at which a failed attack gets the full weight of 2. */
     private static final double FULL_WEIGHT_AT = 0.25D;
@@ -50,7 +51,7 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
     private final ViolationSink sink;
     private static final CheckType[] TYPES = {CheckType.REACH_A, CheckType.REACH_B, CheckType.HITBOX_A,
             CheckType.HITBOX_B, CheckType.HITBOX_C, CheckType.BACKTRACK_E, CheckType.REACH_C, CheckType.MISPLACE_A,
-            CheckType.MISPLACE_B, CheckType.HITBOX_D};
+            CheckType.MISPLACE_B, CheckType.HITBOX_D, CheckType.REACH_D};
     /** Index into {@link #checks} by {@link CheckType#ordinal()}; -1 for a check this class does not judge. */
     private static final int[] INDEX = new int[CheckType.values().length];
 
@@ -62,9 +63,31 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
     }
 
     private final SubCheck[] checks = SubCheck.of(TYPES);
+    /** Which cheat explains this player's hits, so it alerts in one family ({@link CombatAttribution}). */
+    private final CombatAttribution attribution = new CombatAttribution();
+    /**
+     * True during an attack that neither a block-hit point nor a recent hit only longer reach explains names: Hitbox
+     * owns it by default, but a reach cheat's first ambiguous hits look the same, so their Hitbox and Misplace reports
+     * wait ({@link #hold}) until a reach-only hit takes them (they are dropped: Reach reports the cheat) or
+     * {@link #REACH_EVIDENCE_ATTACKS} attacks pass without one (they are reported).
+     */
+    private boolean undecided;
+    private static final int MAX_HELD_REPORTS = 32;
+    private final Violation[] heldReports = new Violation[MAX_HELD_REPORTS];
+    private final SubCheck[] heldChecks = new SubCheck[MAX_HELD_REPORTS];
+    private final long[] heldAt = new long[MAX_HELD_REPORTS];
+    private final long[] heldNanos = new long[MAX_HELD_REPORTS];
+    /** Longest a report is held, also when no attack follows (a fight's last hits). */
+    static final long HOLD_NANOS = 5_000_000_000L;
+    /** Time of the latest client tick; 0 before the first. */
+    private long tickNanos;
+    private int heldFirst;
+    private int heldCount;
     private long evaluatedAttacks;
     /** {@link #evaluatedAttacks} at the latest hit whose nearest point was beyond reach; far in the past if none. */
     private long lastReachOnlyAttack = Long.MIN_VALUE / 2;
+    /** {@link #evaluatedAttacks} at the latest miss whose nearest point was within reach; far in the past if none. */
+    private long lastMissAttack = Long.MIN_VALUE / 2;
 
     /** Hits within reach per interpretation block of HitboxC (see class comment). */
     static final int INTERPRETATION_BLOCK = 64;
@@ -100,9 +123,9 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
             // client can have shown, so only BacktrackE judges.
             double held = HitValidator.backtrackExcess(a);
             if (held == held) {
-                judge(player, config.get(), CheckType.BACKTRACK_E, held, a, held > 0 ? String.format(
-                        "hit with its answers held %.0fms over the %.0fms floor (window +%.0fms, %s not answered): "
-                                + "%s on the target's positions within the window",
+                judge(player, config.get(), CheckType.BACKTRACK_E, held, a, CombatAttribution.NONE, held > 0
+                        ? String.format("hit with its answers held %.0fms over the %.0fms floor (window +%.0fms, "
+                                + "%s not answered): %s on the target's positions within the window",
                         a.heldNanos / 1e6, a.floorNanos / 1e6, a.windowNanos / 1e6,
                         a.mob ? "a mob's spawn or a teleport" : "a spawn or a teleport",
                         a.freshRayDistance == Double.POSITIVE_INFINITY ? "misses"
@@ -116,7 +139,8 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
             double excess = a.minPointDistance - a.reachLimit;
             CheckConfig cfg = config.get();
             if (excess > cfg.get(CheckType.REACH_B).margin) {
-                judge(player, cfg, CheckType.REACH_B, excess, a, String.format(
+                // Beyond reach on every position: only longer reach explains it, unless a hit point named the cheat.
+                judge(player, cfg, CheckType.REACH_B, excess, a, attribution.attackOwner(true), String.format(
                         "nearest point %.3f > %.1f on every position the client can show (its view lost updates)",
                         a.minPointDistance, a.reachLimit));
             }
@@ -126,6 +150,7 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
             return;
         }
         evaluatedAttacks++;
+        attribution.event();
         CheckConfig cfg = config.get();
 
         double pointExcess = a.minPointDistance - a.reachLimit;
@@ -133,31 +158,42 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
             lastReachOnlyAttack = evaluatedAttacks;
         }
         boolean rayHits = a.minRayDistance != Double.POSITIVE_INFINITY;
-        // Ray hits only beyond reach, nearest point within: longer reach or a grown box (see class comment).
+        // Ray hits only beyond reach, nearest point within: longer reach or a grown box (see class comment). A recent
+        // block-hit point says which; without one, a recent hit only longer reach explains.
         boolean ambiguous = rayHits && a.minRayDistance > a.reachLimit && pointExcess <= 0;
-        boolean reachShown = evaluatedAttacks - lastReachOnlyAttack <= REACH_EVIDENCE_ATTACKS;
+        // A miss with the nearest point within reach: no longer ray explains it.
+        if (a.requiredExpansion > cfg.get(CheckType.HITBOX_A).margin && pointExcess <= 0) {
+            lastMissAttack = evaluatedAttacks;
+        }
+        boolean missShown = missShown();
+        boolean reachShown = reachShown();
+        int exact = attribution.hitPointOwner();
+        boolean toReach = exact == CombatAttribution.REACH || exact == CombatAttribution.NONE && reachShown;
+        int owner = attribution.attackOwner(reachShown);
+        undecided = exact == CombatAttribution.NONE && !reachShown && !missShown;
+        releaseHeld(evaluatedAttacks - REACH_EVIDENCE_ATTACKS, tickNanos - HOLD_NANOS, owner, !undecided);
         boolean interpretations = judgeEdges && !a.mob;
 
         // ReachA: only defined when some legitimate ray hits the box; a miss is HitboxA's evidence.
-        if (rayHits && !(ambiguous && !reachShown)) {
+        if (rayHits && !(ambiguous && !toReach)) {
             double excess = a.minRayDistance - a.reachLimit;
-            judge(player, cfg, CheckType.REACH_A, excess, a, excess > 0 ? String.format(
+            judge(player, cfg, CheckType.REACH_A, excess, a, owner, excess > 0 ? String.format(
                     "ray %.3f > %.1f (vanilla rotation %.3f)", a.minRayDistance, a.reachLimit,
                     a.vanillaRayDistance) : null);
         }
 
         // HitboxB: judged on hits a ray reaches, unless they are ReachA's; a miss is HitboxA's.
-        if (rayHits && !(ambiguous && reachShown)) {
+        if (rayHits && !(ambiguous && toReach)) {
             double grow = ambiguous ? a.reachExpansion : 0.0D;
-            judge(player, cfg, CheckType.HITBOX_B, grow, a, grow > 0 ? String.format(
+            judge(player, cfg, CheckType.HITBOX_B, grow, a, owner, grow > 0 ? String.format(
                     "hitbox must grow %.3f to be hit within %.1f (ray %.3f, nearest point %.3f)", grow,
                     a.reachLimit, a.minRayDistance, a.minPointDistance) : null);
         }
 
-        judge(player, cfg, CheckType.REACH_B, pointExcess, a, pointExcess > 0 ? String.format(
+        judge(player, cfg, CheckType.REACH_B, pointExcess, a, owner, pointExcess > 0 ? String.format(
                 "nearest point %.3f > %.1f", a.minPointDistance, a.reachLimit) : null);
 
-        judge(player, cfg, CheckType.HITBOX_A, a.requiredExpansion, a, a.requiredExpansion > 0 ? String.format(
+        judge(player, cfg, CheckType.HITBOX_A, a.requiredExpansion, a, owner, a.requiredExpansion > 0 ? String.format(
                 "hitbox must grow %.3f to be hit (ray %s)", a.requiredExpansion,
                 a.minRayDistance == Double.POSITIVE_INFINITY ? "misses" : String.format("%.3f", a.minRayDistance))
                 : null);
@@ -168,17 +204,19 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
         double beyond = rayHits ? Math.max(pointExcess, ownRay - a.reachLimit) : pointExcess;
         if (judgeEdges) {
             // Not Via 1.9+: their aim code is not 1.8.9's, and a long memory would add up its small differences.
-            judgeMisplace(player, cfg, a, beyond, ownRay, rayHits);
+            judgeMisplace(player, cfg, a, beyond, ownRay, rayHits, owner);
         }
 
         if (interpretations) {
-            judgeEdge(player, cfg, a, rayHits, ambiguous, reachShown);
+            judgeEdge(player, cfg, a, rayHits, ambiguous, toReach, owner);
         }
+
+        undecided = false;
 
         // BacktrackE: a hit that connects only on the client's held-back view of the target.
         double held = HitValidator.backtrackExcess(a);
         if (held == held && a.minRayDistance <= a.reachLimit) {
-            judge(player, cfg, CheckType.BACKTRACK_E, held, a, held > 0 ? String.format(
+            judge(player, cfg, CheckType.BACKTRACK_E, held, a, CombatAttribution.NONE, held > 0 ? String.format(
                     "hit where the target was %.0fms+ ago: view held %.0fms over the %.0fms floor (window +%.0fms), "
                             + "ray %.3f on the held view, %s on its positions within the window",
                     (a.windowNanos + a.floorNanos) / 1e6, a.heldNanos / 1e6, a.floorNanos / 1e6, a.windowNanos / 1e6,
@@ -187,12 +225,35 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
         }
     }
 
+    /** A recent miss whose nearest point was within reach: no longer ray explains it. */
+    private boolean missShown() {
+        return evaluatedAttacks - lastMissAttack <= REACH_EVIDENCE_ATTACKS;
+    }
+
+    /**
+     * Reach keeps the ambiguous hits while a hit only it explains is recent, or while it is catching the cheat and no
+     * miss says otherwise (a reach cheat's reach-only hits come in bursts, at the edge of its range).
+     */
+    private boolean reachShown() {
+        return evaluatedAttacks - lastReachOnlyAttack <= REACH_EVIDENCE_ATTACKS
+                || attribution.catching(CombatAttribution.REACH) && !missShown();
+    }
+
+    /** Releases reports held for {@link #HOLD_NANOS}, so a fight's last hits are reported when no attack follows. */
+    @Override
+    public void onClientTick(PlayerContext player, long nanos) {
+        tickNanos = nanos;
+        if (heldCount > 0 && nanos - heldNanos[heldFirst] >= HOLD_NANOS) {
+            releaseHeld(Long.MIN_VALUE, nanos - HOLD_NANOS, attribution.attackOwner(reachShown()), false);
+        }
+    }
+
     /**
      * HitboxC: one edge hit adds 1 to the buffer, any other hit takes {@code decay} off. The buffer, not a fixed
      * window, keeps rare edge hits from adding up over a long session.
      */
     private void judgeEdge(PlayerContext player, CheckConfig cfg, AttackResult a, boolean rayHits, boolean ambiguous,
-                           boolean reachShown) {
+                           boolean reachShown, int hitOwner) {
         String detail = null;
         double magnitude = 0.0D;
         int mask = a.reachInterpretations;
@@ -232,7 +293,7 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
             c.pass(s);
             return;
         }
-        c.failWeighted(player, s, sink, 1.0D, magnitude, detail);
+        fail(player, s, c, hitOwner, 1.0D, magnitude, detail);
     }
 
     /**
@@ -242,7 +303,7 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
      * now and then, when the target was really between 3.0 and 3.0 + its shift away.
      */
     private void judgeMisplace(PlayerContext player, CheckConfig cfg, AttackResult a, double beyond, double ownRay,
-                               boolean rayHits) {
+                               boolean rayHits, int owner) {
         CheckSettings s = cfg.get(CheckType.MISPLACE_B);
         if (!s.enabled) {
             return;
@@ -255,32 +316,73 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
         String detail = String.format("%.3f beyond %.1f%s (ray %s under the player's own aim, nearest point %.3f)",
                 beyond, a.reachLimit, a.mob ? " on a mob" : "",
                 rayHits ? String.format("%.3f", ownRay) : "misses", a.minPointDistance);
-        c.failWeighted(player, s, sink, 1.0D, beyond, detail);
+        fail(player, s, c, owner, 1.0D, beyond, detail);
     }
 
     /**
-     * MisplaceA and HitboxD: a right click's hit point is the client's own ray-trace result, relative to where it
-     * showed the target. It lies on the vanilla box (grown by the border) around that position and on the click's
-     * look ray, both exactly (float precision). Off every legitimate ray from every legitimate view of the target:
-     * the client showed the target elsewhere. Outside the vanilla box: the client ray-traced a grown one. Native 1.8
-     * clients only (the 1.7 protocol has no hit point; 1.9+ clients aim with other code).
+     * MisplaceA, HitboxD, ReachD and ReachC on a right click's hit point: the client's own ray-trace result, relative to
+     * where it showed the target. A vanilla client's lies on the vanilla box (grown by the border) around that position
+     * and on the click's look ray, both exactly (float precision), within reach. Each cheat breaks exactly one of these,
+     * so each point is reported under one name (and names the owner of the player's attacks, {@link CombatAttribution}):
+     * <ul>
+     *   <li>made up (inside the box off its surface, far off it): KillAuraJ's, none of these;</li>
+     *   <li>off every legitimate ray from every legitimate view of the target: the client showed the target elsewhere
+     *   (MisplaceA); its distance is the move's, so ReachC leaves it;</li>
+     *   <li>outside the vanilla box on a ray: a box moved towards the attacker (ReachD, box-moving reach) or a grown one
+     *   (HitboxD). Only a grown box puts a point beside, above or below the box where no move towards the attacker
+     *   reaches; one such point keeps the player's next {@link CombatAttribution#GROWTH_EVIDENCE_HIT_POINTS} outside
+     *   points with HitboxD;</li>
+     *   <li>on the box and a ray but beyond reach: a longer ray (ReachC).</li>
+     * </ul>
+     * Native 1.8 clients only (the 1.7 protocol has no hit point; 1.9+ clients aim with other code). A click that could
+     * not be judged geometrically is judged by ReachC alone, on its distance at arrival.
      */
     @Override
     public void onHitPoint(PlayerContext player, com.rajozost.anticheat.core.combat.HitPointResult r) {
         if (!judgeEdges || r.status != AttackResult.Status.OK || r.spectatorPossible) {
+            judgeReachC(player, r.arrivalReachExcess, true, r.targetId);
             return;
         }
+        if (AttackGeometry.hitPointMadeUp(r.hitX, r.hitY, r.hitZ, Aabb.COLLISION_BORDER, Aabb.PLAYER_HEIGHT)) {
+            return; // KillAuraJ
+        }
         judgedHitPoints++;
+        attribution.event();
         CheckConfig cfg = config.get();
-        judgeHitPoint(player, cfg, CheckType.HITBOX_D, r.outsideBox, r, String.format(
-                "block-hit point %.4f outside the vanilla hitbox (%.4f, %.4f, %.4f)", r.outsideBox, r.hitX, r.hitY,
-                r.hitZ));
-        judgeHitPoint(player, cfg, CheckType.MISPLACE_A, r.rayResidual, r, String.format(
+        boolean offRay = r.rayResidual > cfg.get(CheckType.MISPLACE_A).margin;
+        boolean outside = r.outsideBox > 0.0D;
+        // Outside the box: grown or moved (CombatAttribution.outsidePoint). Off every ray the line to the hit point is
+        // not the client's, so no move explains it.
+        int box = outside ? attribution.outsidePoint(r.outsideBox, AttackGeometry.outsideAxis(r.hitX, r.hitY, r.hitZ,
+                Aabb.COLLISION_BORDER, Aabb.PLAYER_HEIGHT), !offRay && r.movedBox != Double.POSITIVE_INFINITY)
+                : CombatAttribution.NONE;
+        judgeHitPoint(player, cfg, CheckType.HITBOX_D, box != CombatAttribution.REACH ? r.outsideBox : 0.0D,
+                box == CombatAttribution.NONE, r, String.format(
+                "block-hit point %.4f outside the vanilla hitbox (%.4f, %.4f, %.4f)%s", r.outsideBox, r.hitX, r.hitY,
+                r.hitZ, r.movedBox == Double.POSITIVE_INFINITY ? ", where only a bigger box reaches"
+                        : ", the player's hit points showed a bigger box"));
+        judgeHitPoint(player, cfg, CheckType.REACH_D, box != CombatAttribution.HITBOX ? r.outsideBox : 0.0D,
+                box == CombatAttribution.NONE, r, String.format(
+                "block-hit point %.4f outside the vanilla hitbox (%.4f, %.4f, %.4f), on the box moved %.3f towards the"
+                        + " player", r.outsideBox, r.hitX, r.hitY, r.hitZ, r.movedBox));
+        judgeHitPoint(player, cfg, CheckType.MISPLACE_A, r.rayResidual, false, r, String.format(
                 "block-hit point %.4f off every look ray to the target%s", r.rayResidual,
                 r.attackerPositionApproximate ? " (eye within 0.03)" : ""));
+        if (!offRay) {
+            judgeReachC(player, r.arrivalReachExcess, true, r.targetId);
+        }
+        // The owner: a moved target, a grown box, else reach (a box moved closer, a longer ray, or a clean click whose
+        // box and position were vanilla). An outside point not yet told grown or moved names none.
+        int family = offRay ? CombatAttribution.MISPLACE : outside ? box : CombatAttribution.REACH;
+        if (family == CombatAttribution.NONE) {
+            return;
+        }
+        attribution.hitPoint(family, outside);
+        releaseHeld(evaluatedAttacks - REACH_EVIDENCE_ATTACKS, tickNanos - HOLD_NANOS, family, true);
     }
 
-    private void judgeHitPoint(PlayerContext player, CheckConfig cfg, CheckType type, double magnitude,
+    /** One of MisplaceA, HitboxD, ReachD on a hit point; {@code quiet}: a failure is buffered, not reported. */
+    private void judgeHitPoint(PlayerContext player, CheckConfig cfg, CheckType type, double magnitude, boolean quiet,
                                com.rajozost.anticheat.core.combat.HitPointResult r, String detail) {
         CheckSettings s = cfg.get(type);
         if (!s.enabled) {
@@ -291,12 +393,20 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
             c.pass(s);
             return;
         }
-        c.failWeighted(player, s, sink, 1.0D + Math.min(1.0D, magnitude / FULL_WEIGHT_AT), magnitude, detail);
+        double weight = 1.0D + Math.min(1.0D, magnitude / FULL_WEIGHT_AT);
+        if (quiet) {
+            c.failQuietly(s, weight);
+            return;
+        }
+        c.failWeighted(player, s, sink, weight, magnitude, detail);
+        if (c.buffer() >= s.threshold) {
+            attribution.confirmed(CombatAttribution.family(type));
+        }
     }
 
     private long judgedHitPoints;
 
-    /** Right clicks on players with a hit point that MisplaceA and HitboxD judged. */
+    /** Right clicks on players with a hit point that MisplaceA, HitboxD and ReachD judged. */
     public long judgedHitPoints() {
         return judgedHitPoints;
     }
@@ -309,7 +419,8 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
     /**
      * ReachC: a right click on an entity (aura AutoBlock "interact") beyond the entity reach. The client's mouse-over
      * finds the entity only within 3.0 (6.0 in creative) of the eye, and INTERACT_AT carries the hit point on its ray,
-     * so the distance is exact; the server itself accepts right clicks up to 6 blocks.
+     * so the distance is exact; the server itself accepts right clicks up to 6 blocks. A hit point on a player that is
+     * queued for its geometry is judged with it ({@link #onHitPoint}), on its distance at arrival.
      */
     @Override
     public void onInteract(PlayerContext player, long nanos, int entityId, boolean at, float x, float y, float z) {
@@ -317,9 +428,15 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
         boolean pairedInteract = !at && entityId == lastAtEntity && packet == lastAtPacket + 1;
         lastAtEntity = at ? entityId : -1;
         lastAtPacket = packet;
-        double excess = player.lastInteractExcess();
-        if (pairedInteract || excess != excess) {
-            return; // the second packet of a judged click, or not judgeable
+        if (pairedInteract || player.lastInteractQueued()) {
+            return; // the second packet of a judged click, or judged with its hit point
+        }
+        judgeReachC(player, player.lastInteractExcess(), at, entityId);
+    }
+
+    private void judgeReachC(PlayerContext player, double excess, boolean at, int entityId) {
+        if (excess != excess) {
+            return; // not judgeable
         }
         CheckSettings s = config.get().get(CheckType.REACH_C);
         if (!s.enabled) {
@@ -336,13 +453,16 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
                 at ? "hit point" : "INTERACT without hit point",
                 mob == null ? "" : " on a " + MobSizes.name(mob.mobType()));
         c.failWeighted(player, s, sink, 1.0D + Math.min(1.0D, excess / FULL_WEIGHT_AT), excess, detail);
+        if (c.buffer() >= s.threshold) {
+            attribution.confirmed(CombatAttribution.REACH);
+        }
     }
 
     /** A Reach or Hitbox alert names Backtrack too when the client's view was held back at least this long. */
     static final long HELD_NOTE_NANOS = 50_000_000L;
 
     private void judge(PlayerContext player, CheckConfig cfg, CheckType type, double magnitude, AttackResult a,
-                       String detail) {
+                       int owner, String detail) {
         CheckSettings s = cfg.get(type);
         if (!s.enabled) {
             return;
@@ -365,9 +485,76 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
             detail += " on a " + MobSizes.name(mob == null ? -1 : mob.mobType());
         }
         double weight = 1.0D + Math.min(1.0D, magnitude / FULL_WEIGHT_AT);
-        // Every failed attack is reported (owner requirement: each reach hit is shown); only confirmed ones count
-        // as violations for punishment.
+        // Every failed attack is reported (owner requirement: each reach hit is shown) under the name of the cheat that
+        // explains it; only confirmed ones count as violations for punishment.
+        fail(player, s, c, owner, weight, magnitude, detail);
+    }
+
+    /**
+     * Reports a failure, buffers it quietly while the family that owns the hit ({@link CombatAttribution}) is catching
+     * the cheat under its own name, or holds its report ({@link #hold}).
+     */
+    private void fail(PlayerContext player, CheckSettings s, SubCheck c, int owner, double weight, double magnitude,
+                      String detail) {
+        int verdict = attribution.verdict(c.type, owner);
+        if (verdict == CombatAttribution.QUIET) {
+            c.failQuietly(s, weight);
+            return;
+        }
+        int family = CombatAttribution.family(c.type);
+        if (verdict == CombatAttribution.HOLD || undecided && c.type != CheckType.HITBOX_A
+                && (family == CombatAttribution.HITBOX || family == CombatAttribution.MISPLACE)) {
+            hold(c, c.failDeferred(player, s, weight, magnitude, detail), owner);
+            return;
+        }
         c.failWeighted(player, s, sink, weight, magnitude, detail);
+        if (c.buffer() >= s.threshold) {
+            attribution.confirmed(family);
+        }
+    }
+
+    /**
+     * Holds a failure's report (buffer already updated) for up to {@link #REACH_EVIDENCE_ATTACKS} evaluated attacks or
+     * {@link #HOLD_NANOS}: the owner of the player's hits may still be told ({@link #undecided}) or start catching the
+     * cheat itself.
+     */
+    private void hold(SubCheck c, Violation v, int owner) {
+        if (heldCount == MAX_HELD_REPORTS) {
+            releaseHeld(heldAt[heldFirst], Long.MIN_VALUE, owner, false); // full: the oldest goes out now
+        }
+        int i = (heldFirst + heldCount++) % MAX_HELD_REPORTS;
+        heldChecks[i] = c;
+        heldReports[i] = v;
+        heldAt[i] = evaluatedAttacks;
+        heldNanos[i] = tickNanos;
+    }
+
+    /**
+     * Releases held failures, oldest first: those of attacks up to {@code throughAttack} or held up to
+     * {@code throughNanos}, and before them, when the owner is {@code decided}, those it leaves to their own name. A
+     * released failure the owner now catches stays buffered only; any other is reported.
+     */
+    private void releaseHeld(long throughAttack, long throughNanos, int owner, boolean decided) {
+        while (heldCount > 0) {
+            Violation v = heldReports[heldFirst];
+            int verdict = attribution.verdict(v.check, owner);
+            if (heldAt[heldFirst] > throughAttack && heldNanos[heldFirst] > throughNanos
+                    && !(decided && verdict == CombatAttribution.REPORT)) {
+                return;
+            }
+            if (verdict == CombatAttribution.QUIET) {
+                heldChecks[heldFirst].drop(v);
+            } else {
+                heldChecks[heldFirst].report(sink, v);
+                if (v.confirmed) {
+                    attribution.confirmed(CombatAttribution.family(v.check));
+                }
+            }
+            heldReports[heldFirst] = null;
+            heldChecks[heldFirst] = null;
+            heldFirst = (heldFirst + 1) % MAX_HELD_REPORTS;
+            heldCount--;
+        }
     }
 
     public double buffer(CheckType type) {
@@ -379,6 +566,17 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
     public int violations(CheckType type) {
         int i = INDEX[type.ordinal()];
         return i < 0 ? 0 : checks[i].violations();
+    }
+
+    /** Confirmed failures not reported because another family named the cheat ({@link CombatAttribution}). */
+    public int quietConfirmations(CheckType type) {
+        int i = INDEX[type.ordinal()];
+        return i < 0 ? 0 : checks[i].quietConfirmations();
+    }
+
+    /** Failures whose report waits for the owner of the player's hits ({@link #hold}). */
+    public int heldReports() {
+        return heldCount;
     }
 
     /** Attacks that failed this check, whether or not they raised a violation. */
