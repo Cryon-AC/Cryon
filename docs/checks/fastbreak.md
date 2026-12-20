@@ -16,8 +16,11 @@ running ticks faster is TimerA's.
 ```
 f = tool speed on the block (1 for a hand or a wrong tool; sword 1.5 on plants, 15 on web; shears 15/5)
 if f > 1 and Efficiency e > 0:  f += e*e + 1
-f *= 1 + 0.2 * Haste level;  Mining Fatigue: *0.3, *0.09, *0.0027, *8.1E-4
-f /= 5 if not on ground (and in water without Aqua Affinity)
+f *= 1 + 0.2 * Haste level
+1.8.9 Mining Fatigue multiplies f by 0.3, 0.09, 0.0027 or 8.1E-4 (levels I, II, III and IV+)
+1.7.10 Mining Fatigue multiplies f by 1 - 0.2 * level
+f /= 5 if in water without Aqua Affinity
+f /= 5 if not on ground
 damage per tick = f / hardness / (canHarvest ? 30 : 100)
 ```
 
@@ -28,21 +31,28 @@ Each client tick between START and FINISH gets the **most** damage it could have
 - the better of the items held at START and FINISH (a `C09` the main thread processed late), and the server reads the
   item in the slot the client holds in wire order as well as the server's own held item;
 - on the ground if either of the last two flying packets said so; never in water (only makes legit slower);
-- the highest Haste and lowest Mining Fatigue the client may have had: a change counts from when it is written, the
-  old level until a later transaction is answered;
+- the highest possible Haste and lowest possible Mining Fatigue. A tick is credited at its flying packet or FINISH.
+  Both clients process effect changes before clicks. Both old and new levels count until a later transaction is
+  answered. The 1.7 estimate floors negative speed at zero so uncertain Haste cannot subtract progress.
 - the START tick only after a swing in that tick (`clickMouse` swings before `clickBlock`; holding the button sends
   START from `onPlayerDamageBlock`, which deals no damage that tick, and swings after it);
 - after every FINISH, the next 5 ticks deal nothing (`blockHitDelay = 5`), assuming the button was held on a block in
   each of them (the delay only runs down then).
 
-A break **fails** when the damage is below `(1 - 0.001) / (1 + margin)`, i.e. more than `1 + margin` times as fast as
-vanilla. Not judged: creative (possibly, while a game mode change is pending), unknown or unbreakable blocks, blocks
-that break at once, a different block or position at FINISH than at START, FINISH without START.
+The model follows `EntityPlayer.getToolDigEfficiency`, `Block.getPlayerRelativeBlockHardness` and
+`PlayerControllerMP.onPlayerDamageBlock` in order. It adds one float to a float each damage tick. A break **fails**
+below `1 / (1 + margin)`. Only if a faster tool first appears at FINISH does it estimate damage across the earlier
+ticks, retaining the previous 0.001 tolerance for that estimate.
+
+A creative click sends START and sets the held-button delay to five. A fresh click calls `clickBlock` directly.
+Creative has no timed FINISH, so FastBreakA skips it, including pending switches into creative. Survival blocks
+that break at START also have no FINISH. A missing START, an unknown or unbreakable block and a different block
+or position at FINISH produce no verdict.
 
 ## Buffer
 
 A failure adds `1 + min(1, speed - 1)`; a passed break removes `decay`. Defaults (strict): threshold 2.05, decay 0.1,
-margin 0 (exactly vanilla; only the 0.001 float tolerance remains). Two failures flag. Until 2026-10-25 the defaults
+margin 0. Two or three consecutive failures flag, depending on their weight. Until 2026-10-25 the defaults
 were 2.5 / 0.25 / 0.05; a `config.yml` still holding those values is migrated on start. On the corpus the stricter
 defaults fail the same breaks (the passed cheat breaks were exactly vanilla speed) and confirm one break earlier in
 two traces; legit stays at 0 failures. Loosen only if a legit trace shows a false flag.
@@ -59,11 +69,10 @@ two traces; legit stays at 0 failures. Loosen only if a legit trace shows a fals
 | 1x, 0 ms | stone / iron pickaxe | 8 + 5 delay | 8 | fails (from the 2nd block) |
 | 1x, 150 ms | dirt / diamond shovel | 2 + 5 delay | 2 + 3 | fails |
 
-Limits: speed up to x1.05 passes by design. A break delay of 200 ms (4 ticks) with speed 1x looks like a vanilla fresh
-click (a new click damages in its START tick) and passes; 150 ms or less fails. With Efficiency V and Haste II many
-blocks take 1-2 ticks, where a faster speed often rounds to the same tick count.
-
-Vanilla held mining, fresh clicks, mining in the air, Haste removed while digging and a late slot change pass.
+A speed multiplier can round to the same tick count as vanilla. Tests pin the exact tick counts for a hand and
+all five pickaxe tiers, fresh and held clicks, Efficiency V with Haste II, effect changes around FINISH, both
+versions of Mining Fatigue, airborne mining and a late slot change. DigTarget records neither water nor Aqua
+Affinity. The two underwater controls verify that both legal times pass, using the dry speed as an upper bound.
 
 ## Known false positives
 
@@ -89,3 +98,14 @@ Legit (0 failures, 203 breaks): diamond pickaxe on stone, hand and diamond shove
 Haste II switched on and off while mining (43), Clumsy lag (46), Efficiency V (4), jumping (2), slot switch right
 before breaks (14). The lowest damage of a legit break was 1.000 (dirt by hand, exactly vanilla) and 1.067 otherwise:
 the model is tight, and with margin 0 a table error in BreakSpeed shows up as a false flag at once.
+
+
+## Float and effect timing regression (#82)
+
+The 119 corpus and 58 archive traces replayed with defaults and ClaudeConfig give 203 timed legitimate breaks,
+minimum damage 1.0, zero legit or pending failures and 178 failures on 215 FastMine breaks. The archive adds
+no timed breaks. The recorded mining set includes Clumsy lag. Jitter and packet loss are unspecified.
+
+The focused red-team sweep measures whole ticks saved per block across six breaks, alternating fresh and held
+clicks. A hand on stone improved from one tick saved to zero. Efficiency V with Haste II, airborne mining and
+Mining Fatigue I stayed at zero. Each scenario passed its unmodified timing control.
