@@ -507,7 +507,12 @@ public enum CheckType {
      */
     MISPLACE_B("Misplace", "B", "hits a little beyond reach now and then over a long time (small misplace)"),
     /** A right click's hit point lies outside the vanilla hitbox around the client's own view of the target. */
-    HITBOX_D("Hitbox", "D", "block-hit point outside the vanilla hitbox (grown hitbox)");
+    HITBOX_D("Hitbox", "D", "block-hit point outside the vanilla hitbox (grown hitbox)"),
+    /**
+     * WallA's or WallC's proof holds once blocks the 1.8.9 look ray stops on that are not full cubes count too (slabs,
+     * stairs, fences, panes, walls, gates, doors, trapdoors, signs, plants, cobwebs), each by its ray shape.
+     */
+    WALL_D("Wall", "D", "attack through slabs, stairs, fences, panes, doors, plants or cobwebs");
 
     private final String family;
     private final String letter;

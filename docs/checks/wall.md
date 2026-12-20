@@ -1,4 +1,4 @@
-# WallA, WallB and WallC
+# WallA, WallB, WallC and WallD
 
 A kill aura can attack a player the attacker cannot see, through a wall or from behind cover. A 1.8.9 client cannot:
 its mouse-over picks an entity only if the look ray reaches it before any block (T9 in
@@ -12,6 +12,7 @@ only).
 | WallA | for every box at which the client may have shown the target, every part of it is hidden behind a layer of full blocks the client had, from every possible eye point | attack | 1 |
 | WallB | for every box at which the client may have shown the target, every part of it is hidden behind another player's box (that player's position certain enough on the client) | attack | 1 |
 | WallC | WallA passed (or is off), and for every look direction the client may have aimed along and every box of the target, every ray from a possible eye point that reaches the box within reach hits full blocks first; at least one such ray reaches it | attack | 1 |
+| WallD | WallA and WallC passed (or are off), and WallA's or WallC's proof holds once the blocks that stop the 1.8.9 ray without being full cubes count too: slabs, stairs, fences, panes, walls, gates, doors, trapdoors, signs, plants, cobwebs and more (below) | attack | 1 |
 
 Every failed attack is reported. The buffer works as for the KillAura checks: a failure adds 2, a judged attack that
 passes removes 0.05, and 2.5 is confirmed, so the second failure within 30 judged attacks confirms.
@@ -70,13 +71,20 @@ whole target box lies within 5.0 of the eye.
 When in doubt a block is not solid, and the attack passes.
 
 Vanilla 1.8.9 stops the look ray on more than this: on slabs and stairs, and on blocks without collision that the
-crosshair can still select, such as tall grass and flowers. A stricter check could count those later; hitting through
-a fence, a pane or tall grass is not flagged.
+crosshair can still select, such as tall grass and flowers. WallA and WallC leave those out; WallD counts them (see
+"WallD" below).
 
 Performance (2026-10-26): every `solid` answer is cached per attack (`BlockCache`, 512 entries), so target candidates,
 planes, parts and the confirming look ask the server once per block. `BukkitBlockView` reads the block id with
-`World.getBlockTypeIdAt` into a lookup table instead of creating a `Block` per lookup. An open line of sight costs a
-handful of tries (the first unprovable part ends the search).
+`World.getBlockTypeIdAt` into a lookup table instead of creating a `Block` per lookup.
+
+Open line of sight (2026-12-20): before searching, WallA tests the lines from the eye box's centre to the middle and
+near the top of each target box, and WallC (and WallD) the look ray from the eye box's centre to where it enters the
+target (`WallGeometry.clear`). Every line a proof covers meets a solid block or a shape's box, so a line that meets
+none means no proof exists and the search (up to 64 parts) is skipped. Same results (corpus, simulator,
+`ShapedGeometryTest` asserts that no proven line is clear). Measured per judged attack (`WallChecks.drain`, JDK 17,
+one core): open line of sight 8.9 µs → 0.8 µs for WallA + WallC; with a fence or tall grass in front that the eye
+looks over 10.6 µs → 0.7 µs; a solid wall (WallA proven) 0.8 µs → 1.0-1.4 µs (the lines are tested first).
 
 ## When an attack is judged
 
@@ -138,7 +146,7 @@ the attacks whose look ray missed the target (32 of 117 and 248 of 472). WallA s
 
 - Only one layer on a whole-block plane is proven. A target behind a corner, a wall with gaps or a diagonal wall is
   not flagged, nor is a rectangle of more than 64 blocks.
-- Slabs, stairs, panes, fences and blocks without collision are not counted (see above).
+- Slabs, stairs, panes, fences and blocks without collision are not counted by WallA and WallC (WallD counts them).
 - Known false-positive risks: a block the client never had although the server and every packet say it did (a client
   mod that hides blocks, X-ray resource packs do not change the ray); a plugin that changes blocks without an event and
   without packets the confirm drain can see. None seen yet.
@@ -230,6 +238,112 @@ million sampled rays.
 2. Legit control: hit the same player over the wall's top edge and around its corner where you can see them. No WallC.
 3. Send the alert lines and `/ac info <player>` (WallC judged and failed); for a legit failure also `/ac trace` and the
    wall's coordinates.
+
+# WallD: attack through shaped blocks (2026-12-20)
+
+1.8.9's `getMouseOver` calls `World.rayTraceBlocks(eye, eye + look * 4.5, false, false, true)`, which stops on every
+block with `canCollideCheck(state, false)`, in the block's own ray-trace boxes (`Block.collisionRayTrace` with the
+bounds `setBlockBoundsBasedOnState` sets; stairs trace six of eight octants). That is far more than the full cubes WallA
+and WallC count: a kill aura that hits through a fence, a glass pane, a door, a slab or a cobweb sends attacks the
+vanilla client never can. WallD runs WallA's rotation-free proof and WallC's along-the-look proof again with those
+shapes counted, only for attacks WallA and WallC passed, so one attack never fails twice.
+
+## Shapes (`RayShapes`)
+
+One table by state (`id << 4 | data`), checked against Mojang's own code (below). The boxes are the part of each
+block's ray box that holds in every neighbour state the view cannot read; values vanilla computes in float
+(`0.5F - 0.4F`) are moved 1E-6 into the box.
+
+| Blocks | Box |
+|---|---|
+| cobweb, cactus, soul sand, command block, double plants (sunflower, lilac, tall grass/fern 2-high, rose bush, peony) | full block |
+| saplings, tall grass, fern, dead bush, flowers, mushrooms, sugar cane, crops, carrots, potatoes, nether wart, stems | their plant box (stems by growth) |
+| slabs (bottom/top), stairs (base half + step quarter by facing and half), farmland, snow layers, cake (by bites), carpet, pressure plates, repeaters, comparators, daylight sensors, lily pad, enchanting table, dragon egg, flower pot, anvil, bed, redstone wire | their 1.8.9 box |
+| chests (all three) | 0.0625-0.9375, 0.875 high |
+| signs, banners, wall signs, wall banners, ladders, buttons, skulls, vines, nether portal | by facing |
+| fences (wood and nether brick), glass panes (plain and stained), iron bars, cobblestone walls | the post, grown towards each neighbour they connect to; an unreadable neighbour: a fence counts it as not connected (its box only grows), a pane or wall falls back to the part every state shares |
+| fence gates (closed and open), trapdoors (bottom, top, open by facing), doors (both halves read: facing, open, hinge) | their box |
+
+Left out: torches, levers, cocoa, tripwire, rails (vanilla's trace does not always stop in an ascending rail's box),
+pistons and moving blocks, cauldrons, hoppers, brewing stands and end portal frames (they leave their bounds from the
+last collision listing behind, so the ray box depends on unrelated code), slime, beacons, barriers, liquids and fire.
+
+A shape counts only under WallA's sync rules (`BlockSync` stable, no server block event within 3 s); a door also
+needs its other half settled, and a fence, pane or wall reads its four neighbours under the same rule.
+
+## Geometry
+
+WallA's planes (`WallGeometry.blockingPlane`) and WallC's (`BeamGeometry`) get two additions in shape mode:
+
+- **Entry through the near face.** A cell that is not a full cube covers the lines crossing it only if one box of its
+  shape is entered through the box's near face on the plane's axis, within that face (grown by 1E-4): the box's
+  rectangle must hold the crossing rectangle grown by `s * slope`, where `s` is how far the near face lies before the
+  plane and `slope` the steepest line (`WallGeometry.slope`, or the look direction's own slope for WallC). Vanilla's
+  `Vec3.getIntermediateWith*Value` ignores a face when the ray's change along its axis squared is below 1E-7 (3.2E-4
+  blocks), so a ray that grazes into a slab or a stair's top may register the block only where it leaves it. Along the
+  plane's axis the ray moves at least 1E-3 from the plane to the target, so the near face is never skipped.
+- **Planes at the shapes' near faces.** Besides the layer's face and the deep plane, each layer is tried at every near
+  face of the shapes in it (`RayShapes.depth`: 0.375 for fence posts, 0.4375 for panes, 0.5 for slabs, 0.8125 for an
+  open trapdoor, ...), each at least `DEEP_GAP` (1E-3) before the target. The alert names the plane:
+  `x=2 (+) at 0.375`.
+
+## Checked against vanilla (`RayShapeOracleTest`)
+
+`./gradlew :live-test:oracleTest --tests '*RayShapeOracleTest*'` (the physics oracle's setup: Mojang's 1.8.8 server code
+in the test JVM, never committed) places every state of ids 1-255 with a shape in 24 random neighbourhoods (air, the
+blocks fences, panes and walls connect to, any other block, the same block), disturbs the block's shared bounds as the
+client's other code does (collision boxes of this and other states, item bounds), and traces 60 rays per
+neighbourhood from 2.7-4.2 blocks away with `World.rayTrace(start, end, false, false, true)`. Every ray that enters a
+box of the table through a face vanilla does not skip must be stopped no later than 1E-4 after that entry:
+**812 states, 436,960 rays, 0 failures**, latest stop 7.7E-5 after an entry. The comparison can fail: every box grown
+by 0.02 is caught for 812 of 812 states.
+
+## Measured (2026-12-20)
+
+- Unit tests (`WallDTest`, `ShapedGeometryTest`, `RayShapesTest`): a fence row, a pane window, a cobweb wall and a
+  closed door fail WallD only; tall grass the eye looks over, an open line of sight, a fence row's end the attacker
+  aims past, unsynced blocks and a block gone before the confirming drain pass. 1,500 random worlds of shaped rubble:
+  every sampled line or ray of a proven attack enters a box through a face vanilla does not skip, at least 1E-4 before
+  the target (587 proofs rotation-free, 185 of them on a shape's near face; 1,093 along the look).
+- Simulator (`SimScenarios`, world written as trace blocks, target strafing 2.6 blocks away): a 2-high fence wall
+  (20 ms) WallD 454, a 2-high glass pane wall (200 ms, jitter 30) 405, a cobweb over upside-down stairs 417; legit
+  over a 1-high fence row and tall grass (300 ms, jitter 40) and over slabs and a 1-high pane row (80 ms): 0 flags.
+- Traces with blocks: corpus 190 attacks (two traces, 0 WallD failures); all 176 traces in the owner's folders 1,025
+  attacks judged, 0 WallD failures. No trace yet has a legit fight across fences, panes, slabs or plants.
+- Cost per judged attack (`WallChecks.drain`, JDK 17, one core, with the open-line shortcut above): open line of
+  sight 0.9 µs, tall grass and slabs below the eye line 0.8 µs, a 1-high fence the eye looks over 0.7 µs, a proven
+  fence wall 4.2 µs (the full search). Block reads: the `BlockCache` answers each cell once per attack; only a door,
+  a data-dependent shape (slab, stairs, trapdoor, ...) costs a Bukkit `Block` object, the connecting blocks read four
+  neighbour ids.
+
+## Limitations
+
+- One layer per plane, as WallA: a target behind a mix of shaped blocks that only stop every line together (one
+  covering the left half of the rectangle, another the right, in different layers) is proven only if the target can
+  be split so that each part has one layer.
+- A box must hold the whole crossing rectangle of a part on its own; a stair's step and base half, or a fence and the
+  block next to it, cover together only through the split.
+- Rails, torches, levers, cocoa, tripwire and the blocks with shared bounds are never counted (above).
+- The connecting blocks' neighbours, a door's other half and every shape follow WallA's 3 s sync rules.
+
+## Settings
+
+| Setting | WallD |
+|---|---|
+| threshold | 2.5 |
+| decay (per pass) | 0.05 |
+| margin | not used |
+
+Flag and log only: in `NO_BAN` and `NO_MITIGATE`; the hit gate does not use WallD.
+
+## Live test
+
+1. Two players in survival, a 2-high fence (or glass pane) wall between them, the target 1-2 blocks behind it.
+   KillAura (walls on): every hit fails WallD, the second confirms it. Repeat through a cobweb, a closed door, a closed
+   trapdoor wall, slabs stacked as a 2-high wall (bottom and top slabs), and tall grass/sunflowers at eye height.
+2. Legit control: fight across a 1-high fence, over slabs and tall grass, through an open fence gate and an open door,
+   around a fence row's end, standing on stairs. None of this may fail WallD.
+3. `/ac info <player>`: WallD judged and failures.
 
 # WallB: attack through another player
 

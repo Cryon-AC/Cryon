@@ -25,35 +25,92 @@ final class BeamGeometry {
      * {@link WallGeometry#NONE}.
      */
     static long blockingPlane(double[] eye, double[] target, double[] dir, BlockView blocks, long ackedSequence) {
+        // Shaped blocks (WallD): planes also at the near faces of the shapes in each layer, all DEEP_GAP before the
+        // target (see WallGeometry.blockingPlane).
+        boolean shapes = blocks.shapes();
+        double gap = shapes ? WallGeometry.DEEP_GAP : 0.0D;
         for (int axis = 0; axis < 3; axis++) {
             if (dir[axis] > 0.0D) {
                 int first = (int) Math.ceil(eye[axis + 3]);
                 int last = (int) Math.floor(target[axis]);
                 for (int layer = first; layer <= last; layer++) {
-                    long face = WallGeometry.encode(axis, true, false, layer);
-                    if (layer <= target[axis] && holds(eye, target, dir, face, blocks, ackedSequence)) {
+                    long face = WallGeometry.encode(axis, true, WallGeometry.FACE, 0, layer);
+                    if (layer <= target[axis] - gap && holds(eye, target, dir, face, blocks, ackedSequence)) {
                         return face;
                     }
-                    long deep = WallGeometry.encode(axis, true, true, layer);
-                    if (plane(target, deep) > layer + WallGeometry.DEEP_IN
+                    long deep = WallGeometry.encode(axis, true, WallGeometry.DEEP, 0, layer);
+                    if (WallGeometry.planeAt(target, deep) > layer + WallGeometry.DEEP_IN
                             && holds(eye, target, dir, deep, blocks, ackedSequence)) {
                         return deep;
+                    }
+                    if (shapes) {
+                        long code = shapedPlane(eye, target, dir, axis, true, layer, blocks, ackedSequence);
+                        if (code != WallGeometry.NONE) {
+                            return code;
+                        }
                     }
                 }
             } else if (dir[axis] < 0.0D) {
                 int first = (int) Math.floor(eye[axis]) - 1;
                 int last = (int) Math.ceil(target[axis + 3]) - 1;
                 for (int layer = first; layer >= last; layer--) {
-                    long face = WallGeometry.encode(axis, false, false, layer);
-                    if (layer + 1 >= target[axis + 3] && holds(eye, target, dir, face, blocks, ackedSequence)) {
+                    long face = WallGeometry.encode(axis, false, WallGeometry.FACE, 0, layer);
+                    if (layer + 1 >= target[axis + 3] + gap && holds(eye, target, dir, face, blocks, ackedSequence)) {
                         return face;
                     }
-                    long deep = WallGeometry.encode(axis, false, true, layer);
-                    if (plane(target, deep) < layer + 1.0D - WallGeometry.DEEP_IN
+                    long deep = WallGeometry.encode(axis, false, WallGeometry.DEEP, 0, layer);
+                    if (WallGeometry.planeAt(target, deep) < layer + 1.0D - WallGeometry.DEEP_IN
                             && holds(eye, target, dir, deep, blocks, ackedSequence)) {
                         return deep;
                     }
+                    if (shapes) {
+                        long code = shapedPlane(eye, target, dir, axis, false, layer, blocks, ackedSequence);
+                        if (code != WallGeometry.NONE) {
+                            return code;
+                        }
+                    }
                 }
+            }
+        }
+        return WallGeometry.NONE;
+    }
+
+    /** As {@code WallGeometry.shapedPlane}, for rays along {@code dir}. */
+    private static long shapedPlane(double[] eye, double[] target, double[] dir, int axis, boolean positive, int layer,
+                                    BlockView blocks, long ackedSequence) {
+        double near = positive ? layer : layer + 1.0D;
+        double far = positive ? Math.min(layer + 1.0D, target[axis] - WallGeometry.DEEP_GAP)
+                : Math.max(layer, target[axis + 3] + WallGeometry.DEEP_GAP);
+        if (positive ? far <= near : far >= near) {
+            return WallGeometry.NONE;
+        }
+        // Every ray crosses the layer between its crossings of the two planes: the union of both rectangles.
+        double[] rect = new double[4];
+        double[] other = new double[4];
+        boolean atNear = crossing(eye, target, dir, axis, near, rect);
+        boolean atFar = crossing(eye, target, dir, axis, far, other);
+        if (!atNear && !atFar) {
+            return WallGeometry.NONE;
+        }
+        if (!atNear) {
+            System.arraycopy(other, 0, rect, 0, 4);
+        } else if (atFar) {
+            rect[0] = Math.min(rect[0], other[0]);
+            rect[1] = Math.max(rect[1], other[1]);
+            rect[2] = Math.min(rect[2], other[2]);
+            rect[3] = Math.max(rect[3], other[3]);
+        }
+        long mask = WallGeometry.shapeDepths(axis, positive, layer, rect[0], rect[1], rect[2], rect[3], blocks,
+                ackedSequence);
+        for (; mask != 0L; mask &= mask - 1L) {
+            int index = Long.numberOfTrailingZeros(mask);
+            double k = layer + RayShapes.depth(axis, positive, index);
+            if (k == near || (positive ? k > far : k < far)) {
+                continue;
+            }
+            long code = WallGeometry.encode(axis, positive, WallGeometry.SHAPED, index, layer);
+            if (holds(eye, target, dir, code, blocks, ackedSequence)) {
+                return code;
             }
         }
         return WallGeometry.NONE;
@@ -72,30 +129,17 @@ final class BeamGeometry {
     /** True if rays along {@code dir} that reach {@code target} cross {@code code}'s plane inside solid blocks. */
     static boolean holds(double[] eye, double[] target, double[] dir, long code, BlockView blocks,
                          long ackedSequence) {
-        int axis = (int) (code & 0x3);
-        int layer = (int) (code >> 4);
-        double k = plane(target, code);
+        int axis = WallGeometry.axis(code);
+        double k = WallGeometry.planeAt(target, code);
         double[] rect = new double[4];
         if (!crossing(eye, target, dir, axis, k, rect)) {
             return true;
         }
-        int b0 = (int) Math.floor(rect[0] - WallGeometry.EPSILON);
-        int b1 = (int) Math.floor(rect[1] + WallGeometry.EPSILON);
-        int c0 = (int) Math.floor(rect[2] - WallGeometry.EPSILON);
-        int c1 = (int) Math.floor(rect[3] + WallGeometry.EPSILON);
-        return WallGeometry.cellsSolid(axis, layer, b0, b1, c0, c1, blocks, ackedSequence);
-    }
-
-    /** The plane coordinate of {@code code} for this target: the layer's near face, or deep as in WallGeometry. */
-    private static double plane(double[] target, long code) {
-        int axis = (int) (code & 0x3);
-        boolean positive = (code & 0x4) != 0;
-        int layer = (int) (code >> 4);
-        if ((code & 0x8) == 0) {
-            return positive ? layer : layer + 1;
-        }
-        return positive ? Math.min(layer + 1.0D - WallGeometry.DEEP_IN, target[axis] - WallGeometry.DEEP_GAP)
-                : Math.max(layer + WallGeometry.DEEP_IN, target[axis + 3] + WallGeometry.DEEP_GAP);
+        // Every ray runs along dir: its slopes against the plane's axis are those of dir.
+        double slopeB = Math.abs(dir[(axis + 1) % 3] / dir[axis]);
+        double slopeC = Math.abs(dir[(axis + 2) % 3] / dir[axis]);
+        return WallGeometry.cellsSolid(axis, WallGeometry.positive(code), WallGeometry.layer(code), k, rect[0],
+                rect[1], rect[2], rect[3], slopeB, slopeC, blocks, ackedSequence);
     }
 
     /**

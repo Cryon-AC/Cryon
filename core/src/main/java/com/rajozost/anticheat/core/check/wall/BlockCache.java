@@ -15,14 +15,19 @@ public final class BlockCache implements BlockView {
     private final long[] keys = new long[SIZE];
     private final int[] stamps = new int[SIZE];
     private final boolean[] values = new boolean[SIZE];
+    /** {@link BlockView#rayShape} answers, valid where {@link #shapeAsked} is set. */
+    private final int[] shapeValues = new int[SIZE];
+    private final boolean[] shapeAsked = new boolean[SIZE];
     private int stamp;
     private int entries;
     private BlockView view;
     private long lookups;
+    private boolean shapes;
 
-    /** Forgets every answer; later calls ask {@code view}. */
+    /** Forgets every answer; later calls ask {@code view}. Counts full cubes only until {@link #shapes(boolean)}. */
     public BlockCache reset(BlockView view) {
         this.view = view;
+        shapes = false;
         entries = 0;
         if (++stamp == 0) {
             java.util.Arrays.fill(stamps, 0);
@@ -31,27 +36,66 @@ public final class BlockCache implements BlockView {
         return this;
     }
 
+    /**
+     * Lets proofs count the blocks' ray shapes too (WallD) or not; the answers kept so far stay valid either way.
+     * Ray shapes are asked only for blocks that are not solid, and only while this is on.
+     */
+    public BlockCache shapes(boolean on) {
+        shapes = on && view.shapes();
+        return this;
+    }
+
+    @Override
+    public boolean shapes() {
+        return shapes;
+    }
+
     @Override
     public boolean solid(int x, int y, int z, long ackedSequence) {
+        int s = slot(x, y, z, ackedSequence);
+        return s >= 0 ? values[s] : ask(x, y, z, ackedSequence);
+    }
+
+    @Override
+    public int rayShape(int x, int y, int z, long ackedSequence) {
+        if (!shapes) {
+            return RayShapes.NONE;
+        }
+        int s = slot(x, y, z, ackedSequence);
+        if (s < 0) {
+            lookups++;
+            return view.rayShape(x, y, z, ackedSequence);
+        }
+        if (!shapeAsked[s]) {
+            lookups++;
+            shapeValues[s] = values[s] ? RayShapes.NONE : view.rayShape(x, y, z, ackedSequence);
+            shapeAsked[s] = true;
+        }
+        return shapeValues[s];
+    }
+
+    /** The slot holding this block's answers (asking {@link #solid} for a new one), or -1 if the table is full. */
+    private int slot(int x, int y, int z, long ackedSequence) {
         long key = ((long) x & 0x3FFFFFFL) << 38 | ((long) y & 0xFFFL) << 26 | ((long) z & 0x3FFFFFFL);
         int slot = (int) (key ^ (key >>> 29) ^ (key >>> 41)) * 0x9E3779B9 >>> 23;
         for (int i = 0; i < SIZE; i++) {
             int s = (slot + i) & (SIZE - 1);
             if (stamps[s] != stamp) {
-                boolean solid = ask(x, y, z, ackedSequence);
-                if (entries < MAX_ENTRIES) {
-                    keys[s] = key;
-                    values[s] = solid;
-                    stamps[s] = stamp;
-                    entries++;
+                if (entries >= MAX_ENTRIES) {
+                    return -1;
                 }
-                return solid;
+                keys[s] = key;
+                values[s] = ask(x, y, z, ackedSequence);
+                shapeAsked[s] = false;
+                stamps[s] = stamp;
+                entries++;
+                return s;
             }
             if (keys[s] == key) {
-                return values[s];
+                return s;
             }
         }
-        return ask(x, y, z, ackedSequence);
+        return -1;
     }
 
     private boolean ask(int x, int y, int z, long ackedSequence) {

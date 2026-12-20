@@ -2,6 +2,7 @@ package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.check.wall.BlockSync;
 import com.rajozost.anticheat.core.check.wall.BlockView;
+import com.rajozost.anticheat.core.check.wall.RayShapes;
 import org.bukkit.Material;
 import org.bukkit.World;
 
@@ -11,7 +12,8 @@ import java.util.Set;
 /**
  * WallA's view of one player's world, main thread only. A block counts as a wall only if it is a type whose 1.8.9
  * ray-trace box is the whole block in every state, its chunk is loaded on the server, the client had settled on
- * it at the attack ({@link BlockSync}), and no block event touched it recently ({@link WallService}).
+ * it at the attack ({@link BlockSync}), and no block event touched it recently ({@link WallService}). WallD also asks
+ * the {@link RayShapes} of other blocks under the same rules (a door: both halves).
  */
 final class BukkitBlockView implements BlockView {
 
@@ -87,6 +89,59 @@ final class BukkitBlockView implements BlockView {
         if (id < 0 || id >= FULL_CUBE_IDS.length || !FULL_CUBE_IDS[id]) {
             return false;
         }
+        return sync.stable(x, y, z, ackedSequence, now) && !recent.changed(world, x, y, z, now);
+    }
+
+    @Override
+    public boolean shapes() {
+        return true;
+    }
+
+    /**
+     * The block's ray shape. Only blocks with a data-dependent shape cost a {@code Block} object (Bukkit 1.8 has no
+     * other way to read the data); the caller asks once per block and attack ({@code BlockCache}).
+     */
+    @Override
+    @SuppressWarnings("deprecation")
+    public int rayShape(int x, int y, int z, long ackedSequence) {
+        if (y < 0 || y > 255 || !world.isChunkLoaded(x >> 4, z >> 4)) {
+            return RayShapes.NONE;
+        }
+        int id = world.getBlockTypeIdAt(x, y, z);
+        if (!RayShapes.shaped(id)) {
+            return RayShapes.NONE;
+        }
+        int shape;
+        if (RayShapes.door(id)) {
+            int data = world.getBlockAt(x, y, z).getData() & 0xF;
+            int oy = (data & 8) != 0 ? y - 1 : y + 1;
+            if (oy < 0 || oy > 255 || world.getBlockTypeIdAt(x, oy, z) != id || !settled(x, oy, z, ackedSequence)) {
+                return RayShapes.NONE;
+            }
+            shape = RayShapes.door(id << 4 | data, id << 4 | (world.getBlockAt(x, oy, z).getData() & 0xF));
+        } else if (RayShapes.connects(id)) {
+            // Fences, panes and walls reach towards the neighbours they connect to (ids are enough).
+            shape = RayShapes.connected(id << 4, neighbour(x, y, z - 1, ackedSequence),
+                    neighbour(x, y, z + 1, ackedSequence), neighbour(x - 1, y, z, ackedSequence),
+                    neighbour(x + 1, y, z, ackedSequence));
+        } else if (RayShapes.dataMatters(id)) {
+            shape = RayShapes.shape(id << 4 | (world.getBlockAt(x, y, z).getData() & 0xF));
+        } else {
+            shape = RayShapes.shape(id << 4);
+        }
+        return shape != RayShapes.NONE && settled(x, y, z, ackedSequence) ? shape : RayShapes.NONE;
+    }
+
+    /** A neighbour's id as a state ({@code id << 4}), or -1 if the client may hold another block there. */
+    @SuppressWarnings("deprecation")
+    private int neighbour(int x, int y, int z, long ackedSequence) {
+        if (!world.isChunkLoaded(x >> 4, z >> 4) || !settled(x, y, z, ackedSequence)) {
+            return -1;
+        }
+        return world.getBlockTypeIdAt(x, y, z) << 4;
+    }
+
+    private boolean settled(int x, int y, int z, long ackedSequence) {
         return sync.stable(x, y, z, ackedSequence, now) && !recent.changed(world, x, y, z, now);
     }
 }
