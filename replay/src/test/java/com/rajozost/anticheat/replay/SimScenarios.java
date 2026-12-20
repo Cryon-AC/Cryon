@@ -367,6 +367,15 @@ final class SimScenarios {
                     c.cpsMin = 1000.0D / 150;
                     c.cpsMax = 1000.0D / 60;
                 }));
+        s.add(network("sim-autoclicker-bounded-combos", "cheat", "AutoClickerH",
+                "The same kind of clicker (60-140 ms) held for 3 s combos with 2-6 s breaks: no combo fills a block of 50,"
+                        + " so before 2026-12-20 every break started AutoClickerH over", 57, c -> {
+                    c.clicker = NetworkSimulation.Clicker.BURST;
+                    c.cpsMin = 1000.0D / 140;
+                    c.cpsMax = 1000.0D / 60;
+                    c.burstOnMs = 3000;
+                    c.burstOffMs = 4000;
+                }));
         s.add(network("sim-autoclicker-drop-15-20cps", "cheat", "AutoClickerJ",
                 "Clicker drawing 50-67 ms plus a 75-130 ms drop on 12 % of the clicks (Vape Extra+ 15-20 CPS), fights of 60 and 35 s",
                 56, c -> {

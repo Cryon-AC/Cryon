@@ -259,7 +259,8 @@ Read before AutoClickerG and H (licences checked; see `CREDITS.md`): Karhu (MIT,
 ## AutoClickerG (steady clicks at 5-10.5 CPS; 2026-12-15)
 
 E only judges 12.5+ CPS. A clicker on a fixed delay below that (100 ms ± 10 ms, a KillAura with APS 10) passed every
-check: D needs 1-tick gaps, B 1- and 2-tick pairs, E the rate. G uses E's 100-interval window (same cadence, same 3 s
+check: D needs 1-tick gaps, B 1- and 2-tick pairs, E the rate. G uses E's 100-interval window (same cadence; since
+2026-12-20 G keeps window and run through 3 s pauses, see the red team section; before, the same 3 s
 pause reset) and judges, at 5-10.5 CPS, the variance of the intervals minus `f(1-f)`, the least variance any
 whole-tick intervals with that mean can have (mean 2.3 ticks: at best 70 % 2-tick and 30 % 3-tick gaps, variance
 0.21). The excess is the clicker's real jitter at tick resolution, so one margin holds at every rate. At most
@@ -287,7 +288,9 @@ not have is a hand's tail: their longest gap is the same in every block. Per blo
 series, gaps up to 20 ticks, 0 for several clicks in one tick) H keeps the shortest and longest interval. A block with
 at least 2 ticks between them and the same pair as the block before extends the run; `margin` (5) blocks in a row
 (250 intervals) fail, and every further block too: weight 1, threshold 2.5, a passed block removes 0.5. A spread of
-0-1 (only 1- and 2-tick gaps) is D and E's case and resets the run. The 3 s pause resets it like E. O(1) per interval.
+0-1 (only 1- and 2-tick gaps) is D and E's case and resets the run. Until 2026-12-20 the 3 s pause reset it like E; now
+blocks and run outlast pauses up to 30 s, and a longest gap above 4 ticks counts only when the block reaches it 3+ times
+(see "Red team: clickers built to look human"). O(1) per interval.
 
 | Traces | Most equal-bound blocks in a row | AutoClickerH |
 |---|---|---|
@@ -405,3 +408,65 @@ detections, not false flags. That freed H (margin 3). D (`legit-sneak-ceiling-02
 stay until its clicking is known; with it marked too, D could go to about 0.74 (`legit-alfa-standing-downlink-lag`, 73)
 and I to 7. Hand traces at 11-16 CPS are still the missing reference for all of them.
 
+
+## Red team: clickers built to look human (2026-12-20)
+
+An attacker's review of A-J: clickers designed to pass, each a red-team attack (`RedTeam.java`, generators in
+`NetworkSimulation`, `docs/REDTEAM.md`). The owner has accepted that a random-delay clicker at 12-15 CPS may pass; the
+question was what gets further, or looks human cheaply. Hole = highest CPS no AutoClicker check flagged on 5 seeds
+(120 s, three fights of 10-25 s), on main and after this change.
+
+| Attack | What it does | Hole on main | Now | Next step caught by |
+|---|---|---|---|---|
+| `clicker-humanized` | log-normal delays, CPS drifting per click and per combo, exponential hesitations, I's runs broken (in-client) | 13.9 | 15.2 | A (adaptive strictness) |
+| `clicker-playback` | delta002's recorded hand clicks (archive `LEGITCPS`, 10.7 CPS) at random points of their ticks, played faster | 12.2 | 12.5 (x1.17) | H |
+| `clicker-butterfly` | two-finger strokes: a press and a second one 2-40 ms later | (vanilla flagged by H) | 13.9 | H |
+| `clicker-drag` | drags at 15-60 CPS, gaps between them (CPS over the whole fight) | ≥ 12.6 (same setting passes) | 12.6 (56 CPS drags of 0.23 s) | A |
+| `clicker-burst` | bounded delays switched on for 2-10 s, off for 0.5-6 s | **17.4** | **16.0** | B |
+| `clicker-ticks` | in-client: draws whole tick gaps (0, 1, 2, 3+) at the shares a hand has, I's runs broken | 15.3 | 15.6 | A (adaptive strictness) |
+| `clicker-ticks-capped` | the same with a longer tail and a CPS limiter under A (21 per 1 s and 3 s) | - | 15.5 | H |
+| `clicker-bounded` (old) | uniform delay between two bounds | 12.2 | **7.2** | H |
+| `clicker-lognormal` (old) | LiquidBounce "Human" | 13.7 | 14.4 | A, H |
+| `clicker-fixed` (old) | fixed delay with jitter | 12.3 | 12.3 | E |
+
+**Closed: a clicker held only for combos.** E, G and H started over after every 3 s without a click, so a clicker that
+is on for combos shorter than their windows (140 intervals for E, 170 for G, 150 for H) and off for 3 s between them was
+never judged by them: the burst attack reached 17.4 CPS (delays 16-100 ms, H's case) with 4 s combos. Since
+2026-12-20 G and H keep window, blocks and run until a 30 s pause (like B, D and J); a clicker in combos is judged as one
+stream. Bounded clickers are now caught at every rate above 7 CPS (12.2 before), and the burst attack is left with
+tight 16 CPS clicking that only E judges.
+
+**E still starts over after 3 s.** With E kept too, the burst hole falls to 12.4 CPS, but `legit-highping-200ms-25min`
+(alfa, recorded as a Drip timer test, clicking unknown) gets one E failure: 5 tight judgements in a row across a pause
+(4 without). If the owner confirms the Drip clicker was on, the trace becomes `~AutoClicker` and E can keep its window
+too.
+
+**H: a long gap reached once is a hesitation.** With H judging more blocks, the simulator's own hand models (geometric
+clicking, Gaussian hands without hesitations) started to fail it: a block's longest gap at 7-12 ticks is the tail of a
+smooth distribution, and the same pair of extremes three blocks in a row is chance. A drawn delay reaches its upper
+bound again and again. A longest gap above 4 ticks now counts as a bound only when the block reaches it 3+ times.
+Simulated hands over 20,000 clicks (400 blocks, kept across pauses): Gaussian 140 ± 40 ms without hesitations 70
+failures / 29 confirmed → 8 / 0; geometric clicking at 35 % per tick 4 → 0; log-normal 150 ms 6 → 0. Uniform clickers
+(60-150, 100-300, 150-350 ms) stay caught in 34-37 of 40 blocks. Every H failure on a corpus or archive cheat trace has a
+longest gap of 2-4 ticks and is unchanged. `clicker-lognormal` grew 13.7 → 14.4 for the same reason: H had caught it on
+a once-reached long gap, which is how it would have flagged a log-normal hand.
+
+**Corpus, archive and simulator.** No new legit failure. New detections: `killaura-vape-2targets-angle90-360` (H 0 → 3),
+Charli's velocity test 3022 (cheat, H 0 → 2), the simulated fixed 7 and 10 CPS clickers (G 2 → 23 and 8 → 29) and
+bounded clicker (H 7 → 9); new synthetic `sim-autoclicker-bounded-combos` (60-140 ms in 3 s combos, 2-6 s breaks): H 4
+(0 on main). Lost: one H flag on `sim-bypass-autoclicker-lognormal` (the block alignment moved) and on Charli's pending
+`velocity-test1` (H 1 → 0). Red team: the PingSpoof hole of 60 ms was AutoClickerH on the simulator's hand clicking,
+not on the spoof; it is 94 ms (next step HitboxB/MisplaceB), see `docs/REDTEAM.md`.
+
+**Not closed, and why.**
+
+- *A program that draws hand-like tick gaps* (`clicker-ticks`, `clicker-humanized`): 15-16 CPS, stopped by A once
+  adaptive strictness has lowered its cap. At tick resolution an independent draw from a hand's histogram is a hand;
+  only per-player references at 15-20 CPS (butterfly and jitter clicking by hand) could separate them.
+- *Recorded hand clicks played back* (`clicker-playback`): at 1.0x they are the hand's own clicks. Sped up 17 % (12.6
+  CPS) H catches them, which also says a hand like delta002's at 12.6 CPS gets an H failure; no legit trace is that
+  fast.
+- *Butterfly and drag emulation* (13.9 and 12.6 CPS over a fight): the same as a butterfly or drag clicker by hand. E
+  catches repeated drags without a 2-tick gap (a hand drag that even is a known E risk; no legit drag trace exists,
+  `TRACE-LISTE` A5).
+- *Tight clicking in combos* (`clicker-burst`): 16 CPS until E may keep its window (above).

@@ -6,7 +6,7 @@ its generator models, the setting that reaches it, and what catches the next ste
 to find a bypass, the red team finds it first and says how much advantage is left.
 
 ```
-./gradlew :replay:redTeam                                  # all 46 attacks, about 5 min
+./gradlew :replay:redTeam                                  # all 64 attacks, about 6 min
 ./gradlew :replay:redTeam -Dredteam.match='fakelag.*'      # some of them
 ./gradlew :replay:redTeam -Dredteam.update=true            # rewrite the baseline after an intended change
 ```
@@ -21,7 +21,9 @@ and appends the table to the job summary.
   smoothing, moved from the core tests to `testFixtures`), `MovementSimulation` (velocity). New knobs, all defaulting
   to the old behaviour (the simulator baseline is unchanged): `VanillaCombatSimulation.hitboxExpand` and
   `farHitChance`, `NetworkSimulation.clickSigma` and `holds()` (what a lag cheat actually held),
-  `KillAuraSimulation.Aura.SMOOTH` (`smoothMin`/`smoothMax`/`smoothNoiseDeg`/`smoothMouseCounts`/`smoothFrames`), `NetworkSimulation.serverTickMs` / `serverStalls` / `serverCatchUp` (server lag), `MovementSimulation.velocityHorizontal`
+  `KillAuraSimulation.Aura.SMOOTH` (`smoothMin`/`smoothMax`/`smoothNoiseDeg`/`smoothMouseCounts`/`smoothFrames`), the clickers
+  `NetworkSimulation.Clicker.HUMANIZED`, `PLAYBACK` (recorded hand clicks, `HandClicks`), `BUTTERFLY`, `DRAG`, `BURST`
+  and `TICKS` (whole tick gaps, optional CPS limiter), `NetworkSimulation.serverTickMs` / `serverStalls` / `serverCatchUp` (server lag), `MovementSimulation.velocityHorizontal`
   / `velocityVertical`.
 - **Pass**: the setting's trace raises no violation in the attack's scope (the families its generator models, as in
   `SimScenarios`) on all 5 search seeds. The vanilla setting must pass first, otherwise the attack reports a false
@@ -46,21 +48,28 @@ and appends the table to the job summary.
 weaker) or a vanilla setting is flagged. A hole that shrinks passes and shows in the table. After a check change that
 moves a hole on purpose, rewrite it with `-Dredteam.update=true` and commit it with the change.
 
-## Hole map, 2026-12-20 (after AimL and the Reach/Backtrack review)
+## Hole map, 2026-12-20 (after FakeLagD, AimL, the AutoClicker red team and the Reach/Backtrack review)
 
 Ordered by how much is left. "Next step" is the smallest stronger setting the search saw caught.
 
 | Cheat | Max advantage without a flag | Setting | Next step caught by |
 |---|---|---|---|
 | Aim smoothing through whole mouse counts spread over every frame (AimAssist style, new 2026-12-20) | **any share (100 % of the angle per tick)** | share 0.64-1.0 per tick, 2.9° noise | - |
-| Blink that holds the keep-alive answers too (Slinky) | **449 ms** every 3.7 s | | BacktrackE |
+| Blink that holds the keep-alive answers too (Slinky) | **456 ms** every 4.3 s (449 before 2026-12-20) | | BlinkD |
 | FakeLag (random holds, pause after hits), 80 ms line | **253 ms hold** (516 before FakeLagD) | hold 534-681 ms, recoil 485 ms, 1 % held | FakeLagD |
 | FakeLag, 20 ms line | **253 ms hold** (2 of 5 new seeds; 350 before FakeLagD) | hold 56-598 ms, recoil 314 ms, 2 % held | FakeLagD |
-| Blink that lets the keep-alive answers through (Vape) | **165 ms** every 2 s (461 before the simulator fix) | | BlinkB |
-| Autoclicker, log-normal ("Human") | **13.7 CPS** (4 of 5 new seeds; 15 before #333) | spread 2.3 CPS per combo, sigma 0.85 | AutoClickerH |
+| Blink that lets the keep-alive answers through (Vape) | **171 ms** every 2 s (165 before 2026-12-20, 461 before the simulator fix) | | BlinkB |
+| PingSpoof (keep-alives + transactions) | **94 ms** (60 before 2026-12-20: AutoClickerH on the hand's clicks) | | HitboxB, MisplaceB |
+| Autoclicker in combos (on 2-10 s, off 0.5-6 s) | **16.0 CPS** (2 of 5 new seeds; 17.4 before 2026-12-20) | 62.5 ms ± 12 %, on 2.1 s, off 6 s | AutoClickerB |
+| Autoclicker drawing whole tick gaps like a hand (in the client) | **15.6 CPS** | 6 % double, 12 % 2-tick, 7 % 3+ | AutoClickerA |
+| Same, CPS limiter under AutoClickerA, longer tail | **15.5 CPS** (1 of 5 new seeds) | 49 % double, 17 % 2-tick, 17 % 3+ | AutoClickerH |
+| Autoclicker, humanized (log-normal, drift, hesitations, I's runs broken) | **15.2 CPS** (3 of 5 new seeds) | sigma 0.48, 9 % hesitations | AutoClickerA |
+| Autoclicker, log-normal ("Human") | **14.4 CPS** (4 of 5 new seeds; 13.7 before 2026-12-20, 15 before #333) | spread 1.5 CPS per combo, sigma 0.88 | AutoClickerA, AutoClickerH |
+| Butterfly emulation (two-finger pairs) | **13.9 CPS** | second press 16 ms after the first, sigma 0.4 | AutoClickerH |
+| Drag-click emulation | **12.6 CPS** over the fight | drags of 0.23 s at 56 CPS, 0.8 s apart | AutoClickerA |
+| Recorded hand clicks (delta002) played faster | **12.5 CPS** (x1.17; 3 of 5 new seeds) | | AutoClickerH |
 | Autoclicker, fixed delay | **12.3 CPS** | 81 ms ± 10.8 ms | AutoClickerE |
-| Autoclicker, uniform delay | **12.2 CPS** | 64-100 ms | AutoClickerH |
-| PingSpoof (keep-alives + transactions) | **60 ms** | | AutoClickerH |
+| Autoclicker, uniform delay | **7.2 CPS** (12.2 before 2026-12-20) | 63-213 ms | AutoClickerH |
 | Smart Backtrack, 80 ms line | **51 ms** per hit | hold 39-63 ms, every hit | BacktrackA |
 | Selective Backtrack (target's moves away), 20/80 ms | **48 ms** | | HitboxB |
 | TickBase Past | **1 tick (50 ms)** | | TickBaseB |
@@ -111,9 +120,14 @@ What it means:
   them too (`blink-slinky`) passes under BlinkD's 500 ms spaced minimum: at that length a full-burst stall is one
   retransmission timeout plus the floor (legit up to 345 ms on normal servers, 517-607 ms on a small test server).
   Caught when it repeats its length (BlinkD) or is released by the hit (FakeLagD).
-- **Clickers**: anything that draws its delays at random passes below about 15 CPS (log-normal) or 12 CPS
-  (fixed/uniform). As `SIMULATOR.md` says, telling a random clicker from a hand needs per-player statistics.
-- **PingSpoof** under 60 ms, **Backtrack** at 8-51 ms: about one tick of advantage.
+- **Clickers** (2026-12-20, `docs/checks/autoclicker.md` "Red team"): eight clickers built to look human. The best
+  (in-client tick draws, humanized delays, combos) pass at 15-16 CPS; AutoClickerA under adaptive strictness, B and H
+  stop the next step. G and H no longer start over after 3 s without clicks, which closed the combo clicker at 17.4
+  and bounded clickers above 7 CPS; E still does (one legit trace of unknown clicking). At tick resolution a program
+  that draws a hand's gaps is a hand: as `SIMULATOR.md` says, going further needs per-player statistics and hand
+  references at 15-20 CPS.
+- **PingSpoof** under 94 ms (the 60 ms until 2026-12-20 was AutoClickerH failing the simulator's hand clicks, not a
+  PingSpoof check; the hole needs its own look), **Backtrack** at 8-51 ms: about one tick of advantage.
 - **Reach/Backtrack review (2026-12-20).** A client that fights without a calm second keeps its calm jitter unknown,
   so BacktrackE allows its benefit-of-the-doubt window (200 ms, on a floor over 80 ms growing 8.5 ms per ms up to
   1 s) plus the 100 ms interpolation path: 294-302 ms, 485 ms at 100 ms. Held without a break it becomes the floor
