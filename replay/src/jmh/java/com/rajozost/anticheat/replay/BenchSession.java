@@ -11,6 +11,7 @@ import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
 import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
 import com.rajozost.anticheat.core.check.autorespawn.AutoRespawnChecks;
+import com.rajozost.anticheat.core.check.autotool.AutoToolChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
 import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
@@ -188,6 +189,7 @@ final class BenchSession {
                 new KnockbackDisplaceChecks(CFG, out),
                 new AutoClickerChecks(CFG, out),
                 new FastBreakChecks(CFG, out),
+                new AutoToolChecks(CFG, out),
                 new FastPlaceChecks(CFG, out),
                 new ScaffoldChecks(CFG, out),
                 interact,
