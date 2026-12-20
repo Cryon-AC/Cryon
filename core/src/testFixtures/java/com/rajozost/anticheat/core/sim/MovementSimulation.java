@@ -135,6 +135,47 @@ public final class MovementSimulation {
     public double kbTimerSpeed = 1.0D;
     public int kbTimerTicks;
     public double kbTimerCatchUp;
+    /**
+     * The server's knockback ({@code EntityLivingBase.knockBack}: half the motion kept, {@link #kbHorizontal} away,
+     * {@link #kbVertical} up, at most {@link #kbVerticalLimit}); a knockback plugin on a kit or HCF server changes the
+     * three. {@link #kbFromFront}: the attacker stands where the client looks (a duel), so the knockback points back
+     * along its yaw. {@link #kbSprintShare}: share of sprint hits, 0.5 more along the attacker's look and 0.1 up after
+     * the limit ({@code EntityPlayer.attackTargetEntityWithCurrentItem}): 0.46 up on the ground.
+     */
+    public double kbHorizontal = 0.4D;
+    public double kbVertical = 0.4D;
+    public double kbVerticalLimit = 0.4D;
+    public boolean kbFromFront;
+    public double kbSprintShare;
+    /**
+     * Burning: every this many ticks (0: never) a damage tick without an attacker. {@code attackEntityFrom} marks the
+     * velocity changed for every damage but drowning, so the tracker sends the server's own motion of the player
+     * ({@link #serverMotion}), no knockback.
+     */
+    public int fireEvery;
+    /**
+     * A Punch bow shot at itself: every this many ticks (0: never) the arrow lands on the shooter. The knockback has no
+     * direction (shooter = target: a random one, {@code attackEntityFrom}), Punch adds {@link #selfPunchLevel} x 0.6
+     * along the arrow and 0.1 up; the server keeps that motion (only a melee hit's is taken back).
+     */
+    public int selfPunchEvery;
+    public int selfPunchLevel = 2;
+    /** Fire ticks and self-punches sent. */
+    public int fireTicks;
+    public int selfPunches;
+    /**
+     * Velocity cheat: on a knockback that lifts it to the jump height or above on the ground, adds up to this much of a
+     * sprint jump's 0.2 along the yaw without jumping, where it cuts the knockback (0: off).
+     */
+    public double velocityPhantomJump;
+    /** Phantom jump: knockbacks cut and the sum of the shares of their horizontal knockback taken away. */
+    public int phantomCuts;
+    public double phantomRemoved;
+    private final Random kr;
+    private double srvMotionX;
+    private double srvMotionY;
+    private double srvMotionZ;
+    private boolean phantomNow;
     /** Ticks between two hits on the client: {@link #hitMin} plus up to {@link #hitRange} (a duel: about 12-24). */
     public int hitMin = 80;
     public int hitRange = 120;
@@ -179,6 +220,7 @@ public final class MovementSimulation {
         this.hungry = hub && seed % 2 == 0;
         this.r = new Random(seed);
         this.cr = new Random(seed * 31L + 17L);
+        this.kr = new Random(seed * 13L + 5L);
         build(new Random(seed * 7 + 3));
     }
 
@@ -300,8 +342,9 @@ public final class MovementSimulation {
             clientAllow = true;
             srvAllow = true;
         }
-        for (int x = -SIZE; x < SIZE; x++) {
-            for (int z = -SIZE; z < SIZE; z++) {
+        // Two cells of the stone around the world too: a large knockback reaches it.
+        for (int x = -SIZE - 2; x < SIZE + 2; x++) {
+            for (int z = -SIZE - 2; z < SIZE + 2; z++) {
                 // Air too: a cell the trace never named is unknown to the replay.
                 for (int y = MIN_Y - 1; y <= MAX_Y + 4; y++) {
                     sink.traceBlock(nanos, x, y, z, world.state(x, y, z));
@@ -426,6 +469,7 @@ public final class MovementSimulation {
                     p.motionY = qB[qHead] / 8000.0D * (cut ? velocityVertical : 1.0D);
                     p.motionZ = qC[qHead] / 8000.0D * (cut ? velocityHorizontal : 1.0D);
                     sneakTap |= cut && velocitySneakTap;
+                    phantomNow = velocityPhantomJump > 0.0D && p.onGround && p.motionY >= 0.42D;
                     knockbacksTaken++;
                     if (p.onGround) {
                         groundKnockbacks++;
@@ -600,6 +644,21 @@ public final class MovementSimulation {
             }
             if (cheat == Cheat.AIRJUMP && keyJump && !p.onGround && p.motionY < -0.1D) {
                 p.motionY = 0.42D;
+            }
+            if (phantomNow) {
+                phantomNow = false;
+                double a = Math.toRadians(yaw);
+                double fx = -Math.sin(a);
+                double fz = Math.cos(a);
+                double h = Math.sqrt(p.motionX * p.motionX + p.motionZ * p.motionZ);
+                if (h > 0.0D && p.motionX * fx + p.motionZ * fz < 0.0D) {
+                    // Along the yaw, where it cuts the knockback; no jump this tick (the height cannot tell one).
+                    p.motionX += fx * velocityPhantomJump;
+                    p.motionZ += fz * velocityPhantomJump;
+                    keyJump = false;
+                    phantomCuts++;
+                    phantomRemoved += 1.0D - Math.sqrt(p.motionX * p.motionX + p.motionZ * p.motionZ) / h;
+                }
             }
             p.tick(world, keyForward, keyStrafe, keyJump, slowed);
             if (resetNow && p.y - by > 0.41D) {
@@ -781,23 +840,77 @@ public final class MovementSimulation {
                 sink.serverAbilities(at + 2, ALLOW, 0.05F, 0.1F);
                 lastDelivery = queue(KIND_ABILITIES, Math.max(lastDelivery, at + 2 + half), ALLOW, 0, 0);
             }
+            if (fireEvery > 0 || selfPunchEvery > 0) {
+                serverMotion(ground);
+            }
             if (--nextHit <= 0) {
-                // A hit from a random side: the server's knockback (0.4 away, 0.4 up, half the motion kept).
+                // A hit: the server's knockback (0.4 away, 0.4 up, half the motion kept), from a random side.
                 nextHit = hitMin + r.nextInt(hitRange);
                 double a = r.nextDouble() * Math.PI * 2.0D;
-                int velX = (int) ((p.motionX / 2.0D + Math.cos(a) * 0.4D) * 8000.0D);
-                int velY = (int) (Math.min(0.4D, p.motionY / 2.0D + 0.4D) * 8000.0D);
-                int velZ = (int) ((p.motionZ / 2.0D + Math.sin(a) * 0.4D) * 8000.0D);
-                nextServer = serverUntil(nextServer, at + 2, half);
-                if (bracketKnockback) {
-                    bracket(at + 2, half);
+                if (kbFromFront) {
+                    // From the front: back along the yaw, within half a radian.
+                    a = Math.toRadians(yaw) - Math.PI / 2.0D + (a / Math.PI - 1.0D) * 0.5D;
                 }
-                sink.serverEntityVelocity(at + 2, SELF, velX, velY, velZ);
-                lastDelivery = queue(KIND_VELOCITY, Math.max(lastDelivery, at + 2 + half), velX, velY, velZ);
-                if (bracketKnockback) {
-                    bracket(at + 2, half);
+                double vx = p.motionX / 2.0D + Math.cos(a) * kbHorizontal;
+                double vy = Math.min(kbVerticalLimit, p.motionY / 2.0D + kbVertical);
+                double vz = p.motionZ / 2.0D + Math.sin(a) * kbHorizontal;
+                if (kbSprintShare > 0.0D && kr.nextDouble() < kbSprintShare) {
+                    vx += Math.cos(a) * 0.5D;
+                    vy += 0.1D;
+                    vz += Math.sin(a) * 0.5D;
                 }
+                // EntityHuman.attack sends the S12 and takes the server's motion back: srvMotion stays.
+                nextServer = velocity(nextServer, at, half, (int) (vx * 8000.0D), (int) (vy * 8000.0D),
+                        (int) (vz * 8000.0D));
             }
+            if (fireEvery > 0 && i % fireEvery == fireEvery - 1) {
+                fireTicks++;
+                nextServer = velocity(nextServer, at, half, (int) (srvMotionX * 8000.0D),
+                        (int) (srvMotionY * 8000.0D), (int) (srvMotionZ * 8000.0D));
+            }
+            if (selfPunchEvery > 0 && i % selfPunchEvery == selfPunchEvery / 2) {
+                selfPunches++;
+                double a = kr.nextDouble() * Math.PI * 2.0D;
+                double b = kr.nextDouble() * Math.PI * 2.0D;
+                double punch = selfPunchLevel * 0.6D;
+                srvMotionX = srvMotionX / 2.0D - Math.cos(a) * 0.4D + Math.cos(b) * punch;
+                srvMotionY = Math.min(0.4000000059604645D, srvMotionY / 2.0D + 0.4D) + 0.1D;
+                srvMotionZ = srvMotionZ / 2.0D - Math.sin(a) * 0.4D + Math.sin(b) * punch;
+                nextServer = velocity(nextServer, at, half, (int) (srvMotionX * 8000.0D),
+                        (int) (srvMotionY * 8000.0D), (int) (srvMotionZ * 8000.0D));
+            }
+        }
+    }
+
+    /** An {@code S12} for the client (with its transactions when {@link #bracketKnockback}); the next server tick. */
+    private long velocity(long nextServer, long at, long half, int velX, int velY, int velZ) {
+        long next = serverUntil(nextServer, at + 2, half);
+        if (bracketKnockback) {
+            bracket(at + 2, half);
+        }
+        sink.serverEntityVelocity(at + 2, SELF, velX, velY, velZ);
+        lastDelivery = queue(KIND_VELOCITY, Math.max(lastDelivery, at + 2 + half), velX, velY, velZ);
+        if (bracketKnockback) {
+            bracket(at + 2, half);
+        }
+        return next;
+    }
+
+    /**
+     * The server's own motion of the player: {@code EntityPlayerMP} runs {@code moveEntityWithHeading} without input
+     * for every flying packet, so the motion falls by gravity and slows by friction; on the ground the floor stops it
+     * and gravity leaves -0.0784.
+     */
+    private void serverMotion(boolean ground) {
+        double friction = ground ? 0.6D * 0.91D : 0.91D;
+        srvMotionX *= friction;
+        srvMotionZ *= friction;
+        srvMotionY = ground ? -0.0784000015258789D : (srvMotionY - 0.08D) * 0.9800000190734863D;
+        if (Math.abs(srvMotionX) < 0.005D) {
+            srvMotionX = 0.0D;
+        }
+        if (Math.abs(srvMotionZ) < 0.005D) {
+            srvMotionZ = 0.0D;
         }
     }
 
