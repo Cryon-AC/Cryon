@@ -1,0 +1,45 @@
+package com.rajozost.anticheat.core.check;
+
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.combat.AttackListener;
+import com.rajozost.anticheat.core.combat.AttackResult;
+
+import java.util.function.BooleanSupplier;
+
+/**
+ * Reach/Hitbox for a client whose version is named after it joined (ViaVersion on the proxy): it was attached as 1.8,
+ * so this stays idle until {@code active} says it is a 1.9+ client, and then routes its attacks as for a client the
+ * server's own ViaVersion translates: through a {@link SteadyTickGate} while it may skip idle ticks
+ * ({@link PlayerContext#skipsTicks}; the proxy's ViaVersion is not known to end 1.21.2+ ticks with a flying packet),
+ * else straight to the delegate. The geometry follows the version by itself ({@code PlayerContext.clientVersion}).
+ * Mob attacks reach it as unknown targets (1.9+ mobs have other boxes). No allocation.
+ */
+public final class LateViaCombat implements AttackListener, PlayerContext.TickListener {
+
+    private final BooleanSupplier active;
+    private final AttackListener delegate;
+    private final SteadyTickGate gate;
+
+    public LateViaCombat(BooleanSupplier active, AttackListener delegate) {
+        this.active = active;
+        this.delegate = delegate;
+        this.gate = new SteadyTickGate(delegate);
+    }
+
+    @Override
+    public void onClientTick(PlayerContext player, long nanos) {
+        gate.onClientTick(player, nanos);
+    }
+
+    @Override
+    public void onAttack(PlayerContext player, AttackResult attack) {
+        if (!active.getAsBoolean()) {
+            return;
+        }
+        if (player.skipsTicks()) {
+            gate.onAttack(player, attack);
+        } else {
+            delegate.onAttack(player, attack);
+        }
+    }
+}

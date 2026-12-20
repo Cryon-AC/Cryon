@@ -58,8 +58,15 @@ import java.util.function.Supplier;
  * TimerA must wait until the extra ticks are ahead of the arrival time, about half a round trip plus its margin. The
  * lowest arrival offset against a 20 per second schedule shows the drift much sooner, because the uplink delay floor
  * is steady; see {@link #skew}. Measures what TimerA has not caught yet: ticks TimerA failed are not counted.
+ *
+ * <h2>1.21.2+ through ViaVersion</h2>
+ * Judged only when each tick ends with a flying packet ({@code PlayerContext.clientTickEnd}). ViaVersion sends it for
+ * a tick that sent no movement, and a teleport answer counts as that tick's movement: the tick after an answer may
+ * have no flying packet of its own (a teleport to the last sent position). Each answer therefore gives TimerB back one
+ * tick. The same for each flying packet ViaVersion writes before a 1.21+ use-item packet
+ * ({@code PlayerContext.clientUseRotation}), which is not counted as a tick. See {@code docs/checks/timer.md}.
  */
-public final class TimerChecks implements PlayerContext.TickListener {
+public final class TimerChecks implements PlayerContext.TickListener, PlayerContext.TeleportAnswerListener {
 
     static final long TICK_NANOS = 50_000_000L;
     /** Ten catch-up ticks plus the fraction the vanilla timer carries over. */
@@ -193,6 +200,8 @@ public final class TimerChecks implements PlayerContext.TickListener {
     private long grantClock;
     private long minRttNanos;
     private long lastClock;
+    /** {@code PlayerContext.useTicks} already given back to TimerB. */
+    private long seenUseTicks;
     private long slowBalance;
     /** Sliding minimum of {@code slowBalance} over {@link #SLOW_WINDOW_NANOS} (monotonic queue, ring buffer). */
     private final long[] windowNanos = new long[WINDOW_SIZE];
@@ -260,7 +269,20 @@ public final class TimerChecks implements PlayerContext.TickListener {
     }
 
     @Override
+    public void onTeleportAnswer(PlayerContext player, long nanos, boolean judged, boolean matched, float yaw,
+                                 float pitch, float expectedYaw, float expectedPitch, int relativeFlags) {
+        if (player.tickEndReported() && !player.skipsTicks()) {
+            slowBalance = Math.max(SLOW_FLOOR_NANOS, slowBalance - TICK_NANOS);
+        }
+    }
+
+    @Override
     public void onClientTick(PlayerContext player, long nanos) {
+        long uses = player.useTicks();
+        if (uses != seenUseTicks) {
+            slowBalance = Math.max(SLOW_FLOOR_NANOS, slowBalance - (uses - seenUseTicks) * TICK_NANOS);
+            seenUseTicks = uses;
+        }
         excessTick = false;
         long gap = nanos - lastTickNanos;
         lastTickNanos = nanos;

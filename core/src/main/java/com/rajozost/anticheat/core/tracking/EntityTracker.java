@@ -8,6 +8,8 @@ import com.rajozost.anticheat.core.util.IntObjectMap;
 public final class EntityTracker {
 
     private final IntObjectMap<TrackedPlayer> players = new IntObjectMap<>(64);
+    /** The viewer gives sneaking players the crouching pose (1.14+, {@code Protocols.othersCrouch}). */
+    private boolean poses;
     private final int[] removalScratch = new int[64];
     /** Where each entity's next generation of branches is built in turn. */
     private final TrackedPlayer.Generation generation;
@@ -33,7 +35,20 @@ public final class EntityTracker {
     }
 
     public void onSpawn(int entityId, int fixedX, int fixedY, int fixedZ, long seqBefore) {
-        players.put(entityId, new TrackedPlayer(entityId, fixedX, fixedY, fixedZ, seqBefore));
+        TrackedPlayer p = new TrackedPlayer(entityId, fixedX, fixedY, fixedZ, seqBefore);
+        p.setPoses(poses);
+        players.put(entityId, p);
+    }
+
+    /** Whether the viewer's client gives sneaking players the crouching pose; applies to every tracked player. */
+    public void setPoses(boolean on) {
+        poses = on;
+        for (int slot = 0; slot < players.capacity(); slot++) {
+            TrackedPlayer p = players.valueAt(slot);
+            if (p != null) {
+                p.setPoses(on);
+            }
+        }
     }
 
     /** A mob of a {@link MobSizes#tracked} type. */
@@ -101,6 +116,18 @@ public final class EntityTracker {
      * entities more than {@link #COARSE_DISTANCE} away horizontally are tracked coarsely.
      */
     public void tick(long ackedSeq, double viewerX, double viewerZ) {
+        tick(ackedSeq, viewerX, viewerZ, false);
+    }
+
+    /**
+     * As {@link #tick(long, double, double)} for a client that may or may not have ended a tick here: every branch is
+     * kept both as it is and advanced ({@link TrackedPlayer}).
+     */
+    public void optionalTick(long ackedSeq, double viewerX, double viewerZ) {
+        tick(ackedSeq, viewerX, viewerZ, true);
+    }
+
+    private void tick(long ackedSeq, double viewerX, double viewerZ, boolean optional) {
         double coarseSquared = COARSE_DISTANCE * COARSE_DISTANCE;
         int removals = 0;
         for (int slot = 0; slot < players.capacity(); slot++) {
@@ -116,7 +143,7 @@ public final class EntityTracker {
             }
             double dx = p.serverX() - viewerX;
             double dz = p.serverZ() - viewerZ;
-            p.tick(ackedSeq, dx * dx + dz * dz > coarseSquared, generation);
+            p.tick(ackedSeq, dx * dx + dz * dz > coarseSquared, generation, optional);
         }
         for (int i = 0; i < removals; i++) {
             players.remove(removalScratch[i]);

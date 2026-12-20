@@ -99,8 +99,7 @@ final class VersionGate implements Listener {
             kick(player, session, " on the proxy");
         } else {
             plugin.getLogger().warning(player.getName() + " plays " + version(session) + " through ViaVersion on"
-                    + " the proxy: only the Client checks judge it (client-version.kick is off). Install"
-                    + " ViaVersion on this server for ReachA/B and HitboxA/B.");
+                    + " the proxy: only the Client checks and ReachA/B, HitboxA/B judge it (client-version.kick is off).");
         }
     }
 

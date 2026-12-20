@@ -93,7 +93,8 @@ Until one of them answers, at most 2 s after the session's first tick, the sessi
   recorded in traces).
 - 1.9+: the held violations are dropped except ClientA-C (forbidden brand, mod, channel), ClientE names the version,
   and `client-version.kick` kicks it a tick later. With `kick: false` its checks keep running (set up for 1.8) but only
-  the Client checks count, and the log says to install ViaVersion on the server instead.
+  the Client checks count; ReachA/B and HitboxA/B come from a second set (`LateViaCombat`, from 2026-12-20) that is
+  idle until then and judges with the release's geometry, as for ViaVersion on this server (`docs/CLIENT-1.9.md`).
 - Unknown: like 1.9+, kicked by `kick-unknown`.
 
 The startup log names the setup it found (`Client versions: ...`: ViaVersion on this server, behind a proxy, or no

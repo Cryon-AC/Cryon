@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core.combat;
 
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
+import com.rajozost.anticheat.geometry.Aabb;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -65,9 +66,10 @@ class AttackGeometryTest {
         AttackGeometry g = new AttackGeometry();
         assertEquals(Double.POSITIVE_INFINITY,
                 g.minHitPointDistance(0.0D, 0.0D, 0.0D, true, false, false, target(), Float.NaN, 1.0F, 0.0F));
-        assertEquals(Double.POSITIVE_INFINITY, AttackGeometry.hitPointOutsidePlayerBox(0.0F, Float.NaN, 0.0F));
+        assertEquals(Double.POSITIVE_INFINITY, AttackGeometry.hitPointOutsidePlayerBox(0.0F, Float.NaN, 0.0F, 0.1D,
+                Aabb.PLAYER_HEIGHT));
         assertEquals(Double.POSITIVE_INFINITY,
-                AttackGeometry.hitPointOutsidePlayerBox(Float.POSITIVE_INFINITY, 1.0F, 0.0F));
+                AttackGeometry.hitPointOutsidePlayerBox(Float.POSITIVE_INFINITY, 1.0F, 0.0F, 0.1D, Aabb.PLAYER_HEIGHT));
     }
 
     /** The look vectors of the last rotations are reused: a second attack's rotations never see the first's. */

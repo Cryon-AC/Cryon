@@ -22,12 +22,19 @@ public final class SessionRegistry {
     private final List<Consumer<Session>> removeListeners = new CopyOnWriteArrayList<>();
     private final List<Consumer<Session>> createListeners = new CopyOnWriteArrayList<>();
 
+    /** ViaVersion on this server ends each 1.21.2+ client tick with a flying packet (set once at enable). */
+    private volatile boolean viaTickEnd;
+
     SessionRegistry(CheckService checks) {
         this.checks = checks;
     }
 
+    void viaTickEnd(boolean on) {
+        viaTickEnd = on;
+    }
+
     Session create(User user) {
-        Session session = new Session(user);
+        Session session = new Session(user, viaTickEnd);
         checks.attach(session);
         for (Consumer<Session> l : createListeners) {
             l.accept(session);

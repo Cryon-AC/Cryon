@@ -225,10 +225,15 @@ KillAuraA/B, HitboxA, TimerA, NoSlowA/B, BlinkE, FlyA, PredictionA, PhaseB, Scaf
 **1.7 clients (ViaRewind, protocol 4/5):** from 2026-12-13 every check, with the 1.7.10 movement and packet rules
 (`docs/CLIENT-1.7.md`). 11 synthetic 1.7 patterns in the simulator (0 false flags in scope). Needs legit 1.7.10 traces.
 
-**1.9+ clients (ViaVersion):** only get ReachA/B and HitboxA/B (behind `SteadyTickGate`). All other checks are skipped
-for them. Foxtrotplayer trace (1.9+, 2026-10-26): ReachA 213 flags. Needs legit 1.9+ traces. From 2026-12-20 the
-version is also known with ViaVersion on the proxy (`docs/checks/client.md`); version branches for every check are
-planned in phases (version model, combat, movement, the rest, live test per version).
+**1.9+ clients (ViaVersion):** only get ReachA/B and HitboxA/B. All other checks are skipped for them. Foxtrotplayer
+trace (1.9+, 2026-10-26): ReachA 213 flags. Needs legit 1.9+ traces. From 2026-12-20 the version is also known with
+ViaVersion on the proxy (`docs/checks/client.md`), and Reach/Hitbox use each release's own geometry (border, eye
+heights per pose, look formula and rotation, move threshold; read from the decompiled clients, `docs/CLIENT-1.9.md`);
+1.9-1.21.1 behind `SteadyTickGate`, 1.21.2+ without it when ViaVersion 5.13+ on the server ends their ticks with a
+flying packet, which also gives them TimerA/B/C (only flags, no tick dropping). Sneaking targets are 1.5 high for
+1.14+. ViaVersion's rotation packet before a 1.21+ use-item packet is not a tick (attacks before it take its rotation,
+entities may be a tick on). Version branches for the other checks follow in phases (packet order and clicks, movement, live test per
+version); 1.21.x first.
 
 Not checks, but in `main`:
 
