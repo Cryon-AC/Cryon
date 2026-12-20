@@ -61,7 +61,8 @@ Handoff
 - Report only what was actually run. "Not run" is a valid answer; a guessed result is not.
 - Merge authority: Claude merges into `main`. Claude merges its own PRs once CI is green (CLAUDE.md, "CI og
   levering"), unless the PR carries `human:approval` or an unresolved blocking review. Other agents and helpers open
-  PRs from their own branches with `ai:review`; Claude reviews and merges them. Nobody else merges into `main` without
+  PRs from their own branches with `ai:review`; Claude reviews them and merges once CI is green (`human:approval`
+  items still wait for the owner). Nobody else merges into `main` without
   an explicit exception from the owner.
 - A blocking review is a "request changes" review, or a review comment that says it must be fixed before merge
   (the shared account cannot always submit "request changes").
