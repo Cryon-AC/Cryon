@@ -1051,7 +1051,7 @@ Reach/Hitbox).
 the last move) was one for the last attacked player and restarted whenever the player hit someone else, so hitting
 two opponents in turn lost most pairs: red team Smart Backtrack on a 150 ms line 52 ms, against two opponents hit in
 turn (`smart-backtrack-twin-150ms`) 138 ms. Now a chain is kept for each of the last 4 attacked players (every move
-of theirs updates it, a pair is made only on the current target's move): 45-52 ms. Corpus 0 legit; on the real
+of theirs updates it, a pair is made only on the current target's move): 52 ms, as against one opponent. Corpus 0 legit; on the real
 cheat traces F keeps its confirmations (Vape Latency 100 2 → 3 failures, others ±1). Known risk: a downlink whose delay really follows the target's movement, e.g. a server that sends far
 more for a player moving away; none of the traces shows it.
 
@@ -1069,8 +1069,8 @@ combat between them, is the cheat switching on and off.
 **Rule.** Answers are bucketed by the second their transaction was sent: fighting (sent within 1 s after an own hit)
 or calm (more than 3 s after, or before the first hit); a client tick gap over 150 ms drops the answers it may have
 delayed (those to transactions sent before the gap ended and answered after it began, 2026-12-20 review: before, one
-gap dropped its whole second, so a client that froze one tick a second hid the Backtrack); a second with more dropped
-than kept answers is not filed (below). `aFreezeEverySecondDoesNotHideTheBacktrack`, `legitFreezesNeverFail`. A fight starts at a hit after 3 s without one and ends 5 s after
+gap dropped its whole second, so a client that froze one tick a second hid the Backtrack), and nothing is counted while
+the 30 s floor is above 80 ms. `aFreezeEverySecondDoesNotHideTheBacktrack`, `legitFreezesNeverFail`. A fight starts at a hit after 3 s without one and ends 5 s after
 the last hit. Its step is the median of its seconds' minima (at least 3) minus the median of the last 20 calm seconds
 (at least 10, none older than 180 s). A fight with a step of 10 ms (+ `margin`) or more counts; the check fails when 3
 such fights fall within 5 min and they are at least half of the fights judged there. Buffer threshold 2.5, weighted
@@ -1088,43 +1088,17 @@ and 8 fights, no allocation.
 | Real Backtrack traces (Vape 0-100 / Latency 100, Drip LagRange, PeterPleb 40-105) | intermittent holds, short fights | 0 (BacktrackA/C/F catch them) |
 
 Known false positives: a line that gets slower only while fighting (e.g. a router that shapes the player's own
-uploads during fights) in three fights within 5 min; none of the legit traces shows it. Not judged: fights with fewer
-than 3 fighting seconds, play without calm seconds between fights (FFA), and Backtrack only on own hits or only
-while the target moves away (BacktrackA and F).
+uploads during fights) in three fights within 5 min; none of the legit traces shows it. Not judged: floors above
+80 ms, fights with fewer than 3 fighting seconds, play without calm seconds between fights (FFA), and Backtrack only
+on own hits or only while the target moves away (BacktrackA and F).
 
-**Above 80 ms (2026-12-20, external review).** G did not judge floors above 80 ms, so a constant delay that lifted the
-floor over it (or a slow line) hid every Backtrack from it. Dropping the gate alone failed a legit simulator line
-(jitter 0-150 ms each way: TCP's in-order delivery lifts the floor over 80 ms and spreads the per-second minima). Now a
-fight that starts on a floor above 80 ms also needs a step of twice the spread (75th minus 25th percentile) of the calm
-seconds' fastest answers (`highFloorBand`); on a clean slow line that spread is a few ms, on a jittery one tens.
-
-| Simulator (300 s, 7 fights, 3 seeds) | BacktrackG |
-|---|---|
-| Backtrack 30 / 50 ms on a 100 and a 150 ms line (jitter 10) | fails every seed (4-5 of 6-7 fights stepped) |
-| Backtrack 30 ms on a 300 ms line | 1 of 3 seeds (too few judged fights) |
-| Legit 100 / 150 / 300 ms lines: clean, jitter 40, jitter 150, 3 % loss, Wi-Fi bursts, 15 fps | 0 |
-| Corpus (legit-highping-200ms-25min, legit-player-lag150-330ms, legit-lag75-delta002-02 now judge 2 fights each) | 0 stepped |
-
-**Stalled lines and jitter at any floor (2026-12-20).** The per-answer gap drop (review fix above) and judging floors
-over 80 ms (#27) each passed alone; together they failed two legit cases, so `main` went red:
-
-- Simulator jitter 0-150 ms each way: the floor drifts between 57 and 108 ms, so some fights started under 80 ms got no
-  band and stepped 12-19 ms on a calm spread of 14-25 ms (seed 4: 3 of 3 fights). Fix: the band
-  (`highFloorBand` × calm spread) now holds at every floor; on a clean line the spread is a few ms, so the 10 ms step
-  still decides.
-- Corpus `legit-player-lag75-drop3` after the 40 s calm warm-up (Clumsy 75 ms + 3 % drop, floor 163 ms): most answers
-  wait behind tick gaps, and the few kept ones right after each stall are still 25-67 ms above the floor while TCP
-  recovers; the old whole-second drop had hidden them, so 5 of 5 fights stepped (calm spread 8-9 ms). Fix: a second
-  with more dropped than kept answers is not filed. A freeze cheat would have to freeze half of every second, which the
-  freeze checks (FakeLagA, TickBaseA) flag on their own.
-
-| Test | Before | After |
-|---|---|---|
-| Simulator jitter 0-150 ms, 6 seeds | 1 confirmed | 0 |
-| `legit-player-lag75-drop3` after warm-up | 3 failures (5 of 5 fights stepped) | 0 (1 judged) |
-| `aFreezeEverySecondDoesNotHideTheBacktrack`, `highFloorBacktrackFails`, `smallConstantBacktrackFailsEverySeed` | pass | pass |
-| Red team, all 17 Backtrack attacks | holes as in `holes.tsv` | unchanged (`backtrack-20ms` 8 ms, `backtrack-80ms` 4 ms) |
-| Corpus, simulator baseline | | unchanged |
+**Above 80 ms (2026-12-20, external review, tried and reverted).** G does not judge floors above 80 ms, so a constant
+delay that lifts the floor over it (or a slow line) hides a Backtrack from it. Judging them with a step of twice the
+calm spread (75th minus 25th percentile of the calm seconds' fastest answers) caught Backtrack 30/50 ms on 100/150 ms
+lines in the simulator, but failed `legit-player-lag75-drop3` after a calm start: on that lossy line (Clumsy, floor
+about 163 ms in fights) 3 fights had per-second minima 20-62 ms above calm against a calm spread of 7-9 ms. Loss on a
+slow line really lifts the fastest answers of fighting seconds, so the gate is back.
+BacktrackE (refused hits) and BacktrackF (answer order) cover those floors.
 
 **Review of 2026-12-20 (F and G, file-only).** Verified against the code and `CheckConfig`; red-team attacks in
 `docs/REDTEAM.md`:
@@ -1133,7 +1107,7 @@ over 80 ms (#27) each passed alone; together they failed two legit cases, so `ma
 |---|---|
 | F's buffer never fills (decay per pair against a fail every 200 pairs) | wrong: F's decay is 0.002 (`BACKTRACK_F_SETTINGS`), 200 passes take 0.4, a failure adds 2: the second failure confirms (3.6 of 2.5) |
 | G drops fights under 3 s | not a hole in practice: answers count as fighting up to 1 s after the last hit, so a 2 s fight spans about 3 seconds; red team `backtrack-shortfights-20ms` (2 s every 10 s) 8 ms, caught by G as with long fights |
-| G off above an 80 ms floor | real, fixed (above) |
+| G off above an 80 ms floor | real, not closed: lossy slow lines lift fight minima (`legit-player-lag75-drop3` after a calm start: 3 fights stepped 20-62 ms with a calm spread of 7-9 ms), see above |
 | Sustained combat gives G no calm level | real and inherent: a constant delay with no calm second to compare is ping; `backtrack-continuous-*` (BacktrackE) holds 294 ms |
 | Median hides a fight half stepped | by design: a hold only while the target retreats is F's and A's (smart Backtrack 31-52 ms); an upper quartile would count the seconds Wi-Fi lifts |
 | F should compare the answer with the next move's arrival | not possible: the server sees when it wrote the move, not when the client got it; the farther/closer comparison is already the order test |
