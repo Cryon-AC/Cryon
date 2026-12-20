@@ -750,3 +750,13 @@ other position sent look-only, `<branch>-speed-omit`:
 The omitted variants are the left-out-position slack (`speed-omit`, 2.1 % on the ground), not the branches: a cobweb
 move is about 0.03 per tick, the size of the slack, so 31 % there is about 0.01 blocks per tick. None of the found
 settings holds on new seeds.
+
+## Movement audit edge cases (ai:claude-2, 2026-12-20, #41)
+
+Legit (`VanillaMovementTest.edgeCasesNeverFlag`, every movement check incl. SprintC, 6 seeds at 0-250 ms, 0 flags):
+ice jumps under a 2-high ceiling, knockback on ice, soul sand over ice, slime bounces with knockback, cobwebs at feet
+and head height with jumps, fences and walls, knockback at the edges of a raised platform while sneaking, knockback on
+stairs and slabs. Cheat side: the branch attacks (`<branch>-speed`) and the motion attacks (`docs/REDTEAM.md`) run in
+`MovementSimulation`'s world, which has ice, packed ice, soul sand, slime, cobwebs, slabs, stairs, fences, a ladder,
+a pool and head-hitters; all are closed at 0 except the left-out-position slack already listed above. Not covered:
+boats and minecarts (neither simulator spawns entities; ticks touching one stay unjudged by design).
