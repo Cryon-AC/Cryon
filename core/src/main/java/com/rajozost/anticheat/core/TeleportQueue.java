@@ -260,7 +260,11 @@ final class TeleportQueue {
         float expectedYaw = n > 0 ? yaws[0] : Float.NaN;
         float expectedPitch = n > 0 ? pitches[0] : Float.NaN;
         for (TeleportAnswerListener listener : listeners.teleportAnswer) {
-            listener.onTeleportAnswer(owner, nanos, judged, matched, yaw, pitch, expectedYaw, expectedPitch, flags);
+            try {
+                listener.onTeleportAnswer(owner, nanos, judged, matched, yaw, pitch, expectedYaw, expectedPitch, flags);
+            } catch (Throwable failure) {
+                ListenerFailures.failed(listener, failure);
+            }
         }
     }
 

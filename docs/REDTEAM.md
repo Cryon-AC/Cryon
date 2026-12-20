@@ -51,13 +51,12 @@ and appends the table to the job summary.
 weaker) or a vanilla setting is flagged. A hole that shrinks passes and shows in the table. After a check change that
 moves a hole on purpose, rewrite it with `-Dredteam.update=true` and commit it with the change.
 
-## Hole map, 2026-12-20 (after FakeLagD, AimL, KnockbackDelayD, the AutoClicker red team and the Reach/Backtrack review)
+## Hole map, 2026-12-20 (after FakeLagD, AimL, AimM, KnockbackDelayD, the AutoClicker red team and the Reach/Backtrack review)
 
 Ordered by how much is left. "Next step" is the smallest stronger setting the search saw caught.
 
 | Cheat | Max advantage without a flag | Setting | Next step caught by |
 |---|---|---|---|
-| Aim smoothing through whole mouse counts spread over every frame (AimAssist style, new 2026-12-20) | **any share (100 % of the angle per tick)** | share 0.64-1.0 per tick, 2.9° noise | - |
 | Blink that holds the keep-alive answers too (Slinky) | **456 ms** every 4.3 s (449 before 2026-12-20) | | BlinkD |
 | FakeLag (random holds, pause after hits), 80 ms line | **253 ms hold** (516 before FakeLagD) | hold 534-681 ms, recoil 485 ms, 1 % held | FakeLagD |
 | FakeLag, 20 ms line | **253 ms hold** (2 of 5 new seeds; 350 before FakeLagD) | hold 56-598 ms, recoil 314 ms, 2 % held | FakeLagD |
@@ -92,6 +91,7 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Jump reset module with random jumps in fights | **20 % of knockbacks reset** (caught on 5 new seeds; every knockback before VelocityI) | chance 0.83, 4 % random jumps | VelocityI |
 | Knockback Delay, rare long holds | **7.7 ms** per knockback (1 s on 0.8 % of them; 39 ms, 1 s on 4 %, before KnockbackDelayC) | holdMs 1000, chance 0.008 | KnockbackDelayC |
 | Velocity on part of the hits (Chance), only on the ground, behind a sneak tap in the knockback tick | **closed** (0.4-0.8 % caught) | | PredictionA, VelocityB/D |
+| Aim smoothing through whole mouse counts spread over every frame (AimAssist style) | **0.117 of the angle per tick** (caught on the 5 new seeds; any share, 100 %, before AimM) | share 0.10-0.13, 2.1° noise | AimM |
 | Aim smoothing with a "GCD fix" | **closed** (share 0.023 caught) | | AimK |
 | Aim smoothing through whole mouse counts, once per tick | **closed** (share 0.031 caught; 83 % passed before AimL) | | AimD, AimL |
 | TickBase Future | **closed** (1 tick caught) | | TimerA |
@@ -121,12 +121,13 @@ What it means:
   check up to a share of 0.83. It lands on the float one frame of its counts makes on every turn, where a mouse above
   20 FPS lands an ulp or more off it on most turns; AimD and AimL now catch it from a share of 0.031 (AimL confirms
   shares of 0.2-0.83 within 40-80 s of a run; since its review margin of 300 turns between attacks it no longer fires
-  at the floor itself), like AimK catches the same aura with a "GCD fix". The red team now also tries the assist that spreads the same counts evenly over the
-  frames of the tick (`aim-smoothing-frames`, what Vape AimAssist does): bit-exact vanilla, and in this simulation
-  nothing catches it at any share. Its target stands still (AimJ needs a target that moves) and a run lasts 2 minutes
-  (AimF judges after 150 slow approaches, 3-5 minutes of fighting), so the checks that judge such an assist on real
-  traces (AimF, AimI, AimJ, KillAuraI) have nothing to work with here. Next: a moving target and longer runs in
-  `KillAuraSimulation`, and the hand made human enough that the floor can go.
+  at the floor itself), like AimK catches the same aura with a "GCD fix". The assist that spreads the same counts
+  evenly over the frames of the tick (`aim-smoothing-frames`, an AimAssist that adds to every frame's mouse delta) is
+  bit-exact vanilla and passed every check at any share until AimM (2026-12-20): its turn depends on the error to the
+  target alone, a hand's carries on from its last turn. A fit of the turn on both over 300 fight ticks catches it from
+  a share of about 0.12 per tick whatever its noise (confirmed within 70-105 s of a run from 0.25). What is left:
+  an assist that keeps a hand's momentum (the player moving the mouse under it, as the recorded Vape AimAssist does, or
+  smooth noise), or one that holds still every third tick (a 15 FPS client at tick level).
 - **FakeLag** that flushes on the player's hit is FakeLagD's (2026-12-19, any floor): the burst after the stall has
   its only attack in its last tick far more often than the player's clicking explains. What passes holds only 1-2 %
   of the time, so a 2-minute session has too few stalls to count: the same settings are caught in 10 of 10 runs

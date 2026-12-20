@@ -454,6 +454,11 @@ public enum CheckType {
      * makes, while the player's calm turns are spread over several frames (smoothing in whole mouse steps, no GCD fix).
      */
     AIM_L("Aim", "L", "aim turned by whole mouse steps in one frame per tick in fights, not frame by frame (smoothing)"),
+    /**
+     * Smoothing assist: in fights each tick's turn closes a share of the angle left to the target with none of a
+     * hand's momentum (least-squares share minus momentum over 300 fight ticks above 0.15; legit at most -0.20).
+     */
+    AIM_M("Aim", "M", "aim closed a share of the angle to the target each tick without a hand's momentum (smoothing)"),
     PACKETORDER_A("PacketOrder", "A", "clicked an entity and a block, or two different things, in one tick"),
     PACKETORDER_B("PacketOrder", "B", "dug a block without swinging its arm in that tick"),
     /** A C09 neither at the tick start nor directly before its action: slot switched and back (NoSlow/AutoBlock). */

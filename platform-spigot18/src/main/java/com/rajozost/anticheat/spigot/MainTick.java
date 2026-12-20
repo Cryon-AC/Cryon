@@ -26,6 +26,14 @@ public final class MainTick {
         this.plugin = plugin;
         this.failures = new FailureLog(plugin.getLogger());
         this.pool = new ParallelDrain(drainThreads, "AntiCheat189-drain", t -> failures.failed("Drain", t));
+        // A check's listener that throws on a network thread: the packet's other listeners still run.
+        com.rajozost.anticheat.core.ListenerFailures.install((listener, t) ->
+                failures.failed("Check listener " + listener.getClass().getSimpleName(), t));
+    }
+
+    /** Rate-limited log of failures that can repeat every tick or packet. */
+    FailureLog failures() {
+        return failures;
     }
 
     /** The worker threads (and the main thread as lane 0) for work that reads the world while the main thread waits. */
@@ -61,6 +69,7 @@ public final class MainTick {
             task = null;
         }
         pool.stop();
+        com.rajozost.anticheat.core.ListenerFailures.install(null);
     }
 
     private void run() {

@@ -1,10 +1,7 @@
 package com.rajozost.anticheat.core.check.wall;
 
 import com.rajozost.anticheat.core.util.LongIntMap;
-
-import java.util.HashMap;
-import java.util.Iterator;
-import java.util.Map;
+import com.rajozost.anticheat.core.util.LongObjectMap;
 
 /**
  * What one client was sent about blocks, so the platform's {@link BlockView} can tell whether a block was certainly on
@@ -52,9 +49,15 @@ public final class BlockSync {
     private static final int ALL_SECTIONS = 0xFFFF;
 
     // Chunk key -> {sequence, time} of the last chunk data for it (the full chunk that loaded it, or sections since).
-    private final Map<Long, long[]> chunks = new HashMap<>();
+    private final LongObjectMap<long[]> chunks = new LongObjectMap<>();
     // Block key -> record (see SEQ..SENT_STATE) of the last change sent or dug.
-    private final Map<Long, long[]> blocks = new HashMap<>();
+    private final LongObjectMap<long[]> blocks = new LongObjectMap<>();
+    /** Pruned records kept for reuse, so a busy area does not allocate one per change. */
+    static final int SPARE_RECORDS = 1024;
+    private final long[][] spare = new long[SPARE_RECORDS][];
+    private int spareCount;
+    /** Keys a scan found to remove (removal while scanning would move entries past the scan). */
+    private long[] scratchKeys = new long[64];
     /** {@link #clickTarget}: clicks waiting for the main thread. */
     static final int CLICK_TARGETS = 16;
     private final long[] clickKeys = new long[CLICK_TARGETS];
@@ -108,7 +111,9 @@ public final class BlockSync {
     public static final int PISTON_TICKS = 3;
 
     // Main thread only: block key -> state sent that the world did not hold at the reconcile.
-    private final Map<Long, Integer> ghosts = new HashMap<>();
+    private final LongObjectMap<Boolean> ghosts = new LongObjectMap<>();
+    /** {@link #dropGhosts}' keys to remove (main thread). */
+    private long[] ghostScratch = new long[64];
     private volatile boolean ghostsLost;
 
     // Block record: {sequence, nanos, flags, first dig nanos, sent non-air state, last click nanos}.
@@ -127,6 +132,7 @@ public final class BlockSync {
     private static final int PLACE_STATE = 9;
     /** The sequence of the first block change written after the last placing click (its echo), -1 if none yet. */
     private static final int ECHO_SEQ = 10;
+    private static final int RECORD = 11;
     /** Every change since the block was last settled is the client's own digging or the server's answer to it. */
     private static final long DIG_ONLY = 1;
     /** Air was sent for the block (the server let the dig through, or an explosion removed it). */
@@ -159,7 +165,14 @@ public final class BlockSync {
 
     /** A full chunk (ground-up with sections) was written: the client replaces whatever it had there. */
     public synchronized void chunkLoaded(int chunkX, int chunkZ, long sequence, long nanos) {
-        chunks.put(chunkKey(chunkX, chunkZ), new long[]{sequence, nanos});
+        long key = chunkKey(chunkX, chunkZ);
+        long[] c = chunks.get(key);
+        if (c == null) {
+            chunks.put(key, new long[]{sequence, nanos});
+        } else {
+            c[0] = sequence;
+            c[1] = nanos;
+        }
         enqueue(EVENT_CHUNK << 32 | ALL_SECTIONS, chunkKey(chunkX, chunkZ));
     }
 
@@ -531,7 +544,18 @@ public final class BlockSync {
         long key = blockKey(x, y, z);
         long[] b = blocks.get(key);
         if (b == null) {
-            b = new long[]{sequence, nanos, 0, 0, 0, 0, 0, -1, nanos, -1, -1};
+            b = spareCount > 0 ? spare[--spareCount] : new long[RECORD];
+            b[SEQ] = sequence;
+            b[NANOS] = nanos;
+            b[FLAGS] = 0;
+            b[FIRST_DIG] = 0;
+            b[SENT_STATE] = 0;
+            b[LAST_CLICK] = 0;
+            b[LAST_STATE] = 0;
+            b[PRIOR_STATE] = -1;
+            b[START] = nanos;
+            b[PLACE_STATE] = -1;
+            b[ECHO_SEQ] = -1;
             blocks.put(key, b);
         } else if (settled(b, ackedNow, nanos)) {
             b[SEQ] = sequence;
@@ -549,7 +573,7 @@ public final class BlockSync {
             changesSincePrune = 0;
             prune(ackedNow, nanos);
             if (blocks.size() > MAX_BLOCKS) {
-                blocks.clear();
+                clearBlocks();
                 overflowed = true;
                 overflowSequence = sequence;
                 overflowNanos = nanos;
@@ -633,7 +657,7 @@ public final class BlockSync {
     public synchronized void clear() {
         pistonCount = 0;
         chunks.clear();
-        blocks.clear();
+        clearBlocks();
         clickCount = 0;
         overflowed = false;
         changesSincePrune = 0;
@@ -704,7 +728,7 @@ public final class BlockSync {
                 if (world.state(x, y, z) == sent) {
                     ghosts.remove(key);
                 } else if (ghosts.size() < MAX_GHOSTS) {
-                    ghosts.put(key, sent);
+                    ghosts.put(key, Boolean.TRUE);
                 } else {
                     loseSection(sectionOf(key));
                 }
@@ -987,24 +1011,70 @@ public final class BlockSync {
     private void dropGhosts(long chunkKey, int sections) {
         int chunkX = (int) (chunkKey >> 32);
         int chunkZ = (int) chunkKey;
-        for (Iterator<Long> it = ghosts.keySet().iterator(); it.hasNext(); ) {
-            long key = it.next();
-            int x = (int) (key >> 38);
-            int y = (int) (key << 26 >> 52);
-            int z = (int) (key << 38 >> 38);
-            if (x >> 4 == chunkX && z >> 4 == chunkZ && (sections & (1 << (y >> 4))) != 0) {
-                it.remove();
+        int n = 0;
+        if (ghosts.zeroValue() != null && inSections(0L, chunkX, chunkZ, sections)) {
+            ghostScratch[n++] = 0L;
+        }
+        for (int i = 0, cap = ghosts.capacity(); i < cap; i++) {
+            long key = ghosts.keyAt(i);
+            if (ghosts.valueAt(i) != null && inSections(key, chunkX, chunkZ, sections)) {
+                if (n == ghostScratch.length) {
+                    ghostScratch = java.util.Arrays.copyOf(ghostScratch, n * 2);
+                }
+                ghostScratch[n++] = key;
             }
+        }
+        for (int i = 0; i < n; i++) {
+            ghosts.remove(ghostScratch[i]);
         }
     }
 
     private void prune(long ackedNow, long now) {
-        for (Iterator<long[]> it = blocks.values().iterator(); it.hasNext(); ) {
-            long[] b = it.next();
-            if (settled(b, ackedNow, now)) {
-                it.remove();
+        int n = 0;
+        long[] zero = blocks.zeroValue();
+        if (zero != null && settled(zero, ackedNow, now)) {
+            scratchKeys[n++] = 0L;
+        }
+        for (int i = 0, cap = blocks.capacity(); i < cap; i++) {
+            long[] b = blocks.valueAt(i);
+            if (b != null && settled(b, ackedNow, now)) {
+                if (n == scratchKeys.length) {
+                    scratchKeys = java.util.Arrays.copyOf(scratchKeys, n * 2);
+                }
+                scratchKeys[n++] = blocks.keyAt(i);
             }
         }
+        for (int i = 0; i < n; i++) {
+            release(blocks.remove(scratchKeys[i]));
+        }
+    }
+
+    /** Every block record dropped (the records kept for reuse as far as they fit). */
+    private void clearBlocks() {
+        long[] zero = blocks.zeroValue();
+        if (zero != null) {
+            release(zero);
+        }
+        for (int i = 0, cap = blocks.capacity(); i < cap && spareCount < SPARE_RECORDS; i++) {
+            long[] b = blocks.valueAt(i);
+            if (b != null) {
+                release(b);
+            }
+        }
+        blocks.clear(PRUNE_AT * 2);
+    }
+
+    private void release(long[] b) {
+        if (b != null && spareCount < SPARE_RECORDS) {
+            spare[spareCount++] = b;
+        }
+    }
+
+    private static boolean inSections(long key, int chunkX, int chunkZ, int sections) {
+        int x = (int) (key >> 38);
+        int y = (int) (key << 26 >> 52);
+        int z = (int) (key << 38 >> 38);
+        return x >> 4 == chunkX && z >> 4 == chunkZ && (sections & (1 << (y >> 4))) != 0;
     }
 
     private static long chunkKey(int chunkX, int chunkZ) {
