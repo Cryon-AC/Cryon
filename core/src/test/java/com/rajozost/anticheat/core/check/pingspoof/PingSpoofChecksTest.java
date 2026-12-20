@@ -118,19 +118,19 @@ class PingSpoofChecksTest {
     }
 
     @Test
-    void matchedKeepAlivesTakeAStrayUnknownIdOffPingSpoofB() {
+    void unknownIdsAreRememberedForTheWholeSessionB() {
         player.serverKeepAlive(MS, 1);
         player.clientKeepAlive(20 * MS, 1);
-        player.clientKeepAlive(40 * MS, 777); // one stray id (a proxy that re-sent an answer)
+        player.clientKeepAlive(40 * MS, 777); // made up
         long t = 2_000 * MS;
         for (int i = 2; i < 60; i++) {
             player.serverKeepAlive(t, i);
             player.clientKeepAlive(t + 20 * MS, i);
             t += 2_000 * MS;
         }
-        player.clientKeepAlive(t, 778); // another, two minutes later
+        player.clientKeepAlive(t, 778); // another, two minutes of matched answers later
         assertEquals(2, checks.failures(CheckType.PINGSPOOF_B));
-        assertEquals(0, checks.violations(CheckType.PINGSPOOF_B));
+        assertEquals(1, checks.violations(CheckType.PINGSPOOF_B));
     }
 
     /**

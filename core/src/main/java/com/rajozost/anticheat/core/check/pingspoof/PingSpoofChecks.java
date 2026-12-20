@@ -24,8 +24,8 @@ import java.util.function.Supplier;
  *       transactions were answered first.</li>
  *   <li><b>PingSpoofB</b>: a keep-alive answer that matches no keep-alive the server wrote and has not answered yet,
  *       once ids are reliable ({@link LatencyTracker#keepAliveIdsReliable()}). Not id 0 while the client's terrain
- *       screen may be open ({@link PlayerContext#terrainScreenMayBeOpen()}): it sends that one itself. Every matched
- *       answer passes.</li>
+ *       screen may be open ({@link PlayerContext#terrainScreenMayBeOpen()}): it sends that one itself. Nothing passes
+ *       it: a vanilla client never sends another unknown id, so two in one session confirm.</li>
  * </ul>
  * Both are exact protocol facts with no timing in them, so a single failure is enough evidence; the buffer still
  * needs two before a failure is confirmed. Every call is O(1) and allocates only when it reports. TCP delivers a
@@ -274,9 +274,6 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
             gKaMin[slot] = Math.min(gKaMin[slot], rttNanos);
         }
         LatencyTracker latency = player.latency();
-        if (latency.keepAliveIdsReliable()) {
-            pass(1, config.get().get(CheckType.PINGSPOOF_B));
-        }
         long before = latency.lastKeepAliveSequence();
         if (gOvSeq < 0 && before > 0 && !latency.hasOverflowed() && latency.ackedSequence() < before) {
             gOvSeq = before;

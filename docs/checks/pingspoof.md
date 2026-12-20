@@ -405,15 +405,15 @@ A file-only review listed 17 findings. Each one was checked against the code and
 decompiled 1.8.9 client.
 
 **Fixed.**
-- **PingSpoofB.** It had no `pass`, so a single stray id stayed in the buffer for the rest of the session. Every
-  matched keep-alive answer now passes (decay 0.05; a stray id fades in about 80 s of keep-alives).
-- **Found while checking B.** The vanilla client makes up keep-alive answers itself. `GuiDownloadTerrain.updateScreen`
-  sends `C00` with id 0 every 20 ticks while the terrain screen is open. JoinGame opens the screen, and so does a
+- **PingSpoofB, found while checking it.** The vanilla client makes up keep-alive answers itself.
+  `GuiDownloadTerrain.updateScreen` sends `C00` with id 0 every 20 ticks while the terrain screen is open. JoinGame opens the screen, and so does a
   Respawn into another dimension. `handlePlayerPosLook` closes it at the first `S08` after that, and the `C06` answer
   is sent from the same handler. If that screen stayed open for a second or more, B failed. Id 0 is now not judged
   while `PlayerContext.terrainScreenMayBeOpen()`. That holds from JoinGame (and from the session start, which comes
   after it) or any Respawn until the answer to the first teleport written after it. Any other id, or id 0 after that
-  answer, still fails.
+  answer, still fails. The window is deliberately wide: `S07` carries no dimension in our events, so every Respawn
+  opens it, also a death respawn in the same dimension (where the client does not show the screen). It only
+  exempts id 0, and it closes at the respawn's teleport answer.
 - **PingSpoofE/F.** A server too slow to reach 600 answers in 60 s judged every missed step at once, with the same
   fastest answer (60, 90 and 120 s on the first answer after 149 s). Each judgement now comes 30 s after the last one.
 - **PingSpoofG** scanned its 30-second ring on every transaction answer until the window had 200 answers. It now
@@ -422,6 +422,9 @@ decompiled 1.8.9 client.
   do not break the run. That is on purpose: a cheat could otherwise reset it with a short stall every 19 s.
 
 **Not changed, and why.**
+- *PingSpoofB has no `pass` (9).* That is on purpose. A vanilla client never sends an unknown id other than the
+  terrain screen's id 0 (above), and no legit trace has one. So two in one session confirm, however far apart they
+  are. A decay would loosen it without a trace.
 - *A retransmitted keep-alive answer counts as an overtake (1).* TCP delivers the stream in order. A lost segment
   holds back every byte after it until it is retransmitted, so the server always reads `C00` ahead of the transaction
   answers the client sent after it. This also holds behind TCPShield and BungeeCord/Velocity, where every hop is TCP.
