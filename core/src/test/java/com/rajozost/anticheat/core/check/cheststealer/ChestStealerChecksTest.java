@@ -190,4 +190,76 @@ class ChestStealerChecksTest {
         assertEquals(2, count(CheckType.CHESTSTEALER_B));
         assertTrue(raised.stream().filter(v -> v.check == CheckType.CHESTSTEALER_B).skip(1).findFirst().get().confirmed);
     }
+    @Test
+    void firstClickBeforeTheAnswerIsJudgedFromTheOpen() {
+        // The client handled S2D and clicked before it answered the transaction written after it (an answer that
+        // arrives in a later frame, or one held back). The click can be no later than the S2D's send time plus a
+        // round trip, so a click that soon after the S2D is a reaction of at most one tick.
+        for (int i = 0; i < 3; i++) {
+            ctx.clientBlockPlace(t, 2);
+            ctx.placeTarget(t, 0, 64, 2, 8, 8, 0);
+            ctx.serverOpenWindow(t, window);
+            transaction();
+            t += 5 * MS;
+            shift(0);
+            tick();
+            answer();
+            tick();
+            close();
+        }
+        assertEquals(3, count(CheckType.CHESTSTEALER_A), raised.toString());
+        assertTrue(raised.get(2).confirmed);
+    }
+
+    @Test
+    void slowFirstClickBeforeTheAnswerPasses() {
+        // A late answer (the transaction came a frame after the S2D): the hand clicked 200 ms after the open.
+        for (int i = 0; i < 5; i++) {
+            ctx.clientBlockPlace(t, 2);
+            ctx.placeTarget(t, 0, 64, 2, 8, 8, 0);
+            ctx.serverOpenWindow(t, window);
+            transaction();
+            for (int k = 0; k < 4; k++) {
+                tick();
+            }
+            shift(0);
+            answer();
+            tick();
+            close();
+        }
+        assertEquals(0, count(CheckType.CHESTSTEALER_A), raised.toString());
+    }
+
+    private void shift(int slot, int item) {
+        ctx.clientClickedItem(t, item);
+        shift(slot);
+    }
+
+    @Test
+    void doubleClickExcuseNeedsOneItem() {
+        open(4);
+        // A second shift-click on an emptied slot arms the excuse for nothing; the burst then moves different items.
+        shift(3, 4);
+        shift(3, -1);
+        for (int s = 10; s < 16; s++) {
+            shift(s, 264 + s);
+        }
+        tick();
+        assertEquals(1, count(CheckType.CHESTSTEALER_B), raised.toString());
+    }
+
+    @Test
+    void doubleClickBurstOfOneItemIsExcused() {
+        open(4);
+        shift(3, 4);
+        tick();
+        shift(3, -1);
+        tick();
+        // Release: every slot holding cobblestone; a full inventory returns no stack for some of them.
+        for (int s = 0; s < 27; s += 3) {
+            shift(s, s % 9 == 0 ? -1 : 4);
+        }
+        tick();
+        assertEquals(0, count(CheckType.CHESTSTEALER_B), raised.toString());
+    }
 }
