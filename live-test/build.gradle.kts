@@ -38,3 +38,53 @@ tasks.named<Test>("test") {
 tasks.withType<Test>().configureEach {
     extensions.configure<JacocoTaskExtension> { isEnabled = false }
 }
+
+// Physics oracle (docs/PHYSICS-ORACLE.md): Mojang's vanilla 1.8.8 movement code, run in the test JVM against the
+// same blocks and inputs as the core's PlayerPhysics. Opt-in: ./gradlew :live-test:oracleTest [-Dlive.cache=<dir>].
+// The vanilla jar is downloaded (SHA-256 checked) and renamed with Spigot's BuildData mappings; nothing of it is
+// committed or shipped.
+val oracle = sourceSets.create("oracle")
+val specialSource by configurations.creating
+val liveCache = System.getProperty("live.cache") ?: layout.buildDirectory.dir("live/cache").get().asFile.absolutePath
+val vanillaMapped = file("$liveCache/oracle/vanilla-1.8.8-mapped.jar")
+
+dependencies {
+    specialSource("net.md-5:SpecialSource:1.11.4:shaded") { isTransitive = false }
+    "oracleImplementation"(project(":core"))
+    "oracleImplementation"(platform("org.junit:junit-bom:5.10.3"))
+    "oracleImplementation"("org.junit.jupiter:junit-jupiter")
+    "oracleRuntimeOnly"("org.junit.platform:junit-platform-launcher")
+}
+
+val prepareVanilla = tasks.register<JavaExec>("prepareVanilla") {
+    description = "Downloads the vanilla 1.8.8 server and renames it with Spigot's mappings for the physics oracle."
+    classpath = sourceSets["main"].runtimeClasspath + specialSource
+    mainClass.set("com.rajozost.anticheat.live.PrepareVanilla")
+    args(liveCache)
+    outputs.file(vanillaMapped)
+    onlyIf { !vanillaMapped.exists() }
+}
+
+dependencies {
+    "oracleCompileOnly"(files(vanillaMapped) { builtBy(prepareVanilla) })
+    "oracleRuntimeOnly"(files(vanillaMapped) { builtBy(prepareVanilla) })
+}
+
+// Vanilla's own sources would drown the build in warnings; the oracle's code is small.
+tasks.named<JavaCompile>("compileOracleJava") {
+    options.compilerArgs.removeAll(listOf("-Xlint:all"))
+}
+
+tasks.register<Test>("oracleTest") {
+    description = "Physics oracle: vanilla 1.8.8 movement against PlayerPhysics on every surface."
+    group = "verification"
+    testClassesDirs = oracle.output.classesDirs
+    classpath = oracle.runtimeClasspath
+    // Vanilla's log4j writes logs/latest.log into the working directory.
+    workingDir = layout.buildDirectory.dir("oracle").get().asFile.also { it.mkdirs() }
+    systemProperty("oracle.report", layout.buildDirectory.file("oracle/physics-oracle-report.md").get().asFile.absolutePath)
+    listOf("oracle.only", "oracle.seeds", "oracle.ticks").forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
+    outputs.upToDateWhen { false }
+    testLogging { showStandardStreams = true }
+    extensions.configure<JacocoTaskExtension> { isEnabled = false }
+}

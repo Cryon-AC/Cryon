@@ -435,7 +435,8 @@ also explained a 1.8.9 detail live data showed at once: the air acceleration use
   the previous tick's water test, outside the judged box. FlyA's box now also holds where the previous tick started
   (`docs/checks/fly.md`).
 - Traces with blocks (recorded from 2026-11-17) have not been replayed yet: the first ones decide the real-world
-  numbers. Water, lava, ladders, soul sand and ice are modelled but measured only in the simulator.
+  numbers. Water, lava, ladders, soul sand and ice are modelled; from 2026-12-20 the physics oracle proves the model
+  equal to vanilla's movement code on them (below), real traces with them are still few.
 - A plugin that changes the player's movement without a packet the core sees (custom velocity through NMS) would fail
   every tick it acts. Walk speeds and attribute modifiers arrive with `S20` and are modelled (2026-11-24).
 - Chunks the client has not received yet (2026-12-20): `BlockSync` follows the client's columns by transaction
@@ -504,8 +505,36 @@ also explained a 1.8.9 detail live data showed at once: the air acceleration use
   (PredictionA may fail where Timer flags anyway). Water at the border: `isOffsetPositionInLiquid` reads the border
   with the position after the move, which may flip the flag in the middle of a tick; not followed.
 - Measured on real block traces only on flat ground, walls, a ceiling and eating (9 traces). Water, lava, ladders,
-  vines, cobwebs, slime, soul sand, ice, stairs, slabs, fences, doors and trapdoors are exact to the source but not yet
-  measured live: setback stays off by default until legit traces of each have been replayed.
+  vines, cobwebs, slime, soul sand, ice, stairs, slabs, fences, doors and trapdoors are proven equal to vanilla's own
+  movement code by the physics oracle (2026-12-20, below), but not yet measured on real traces: what is left between a
+  legit client and a failure there is the predictor's part (keys, sprint, attribute timing, the 0.03 omission), not
+  the physics.
+
+## Physics oracle (2026-12-20)
+
+`./gradlew :live-test:oracleTest` (`docs/PHYSICS-ORACLE.md`, CI: live-test job) runs Mojang's vanilla 1.8.8 movement
+code (`EntityHuman` in an in-memory client-side `World`, not Paper: Paper's `Entity.move` checks block collisions
+before the move) and `PlayerPhysics` side by side with the same keys and blocks, and compares position, motion and
+onGround after every tick.
+
+| Surface | Proven (0 mismatches above 1E-9) |
+|---|---|
+| Stone, step up full blocks, walls, sneak edges, pillars | yes |
+| Ice, packed ice, slime (walk, bounce, sneak landing), soul sand | yes |
+| Cobwebs | yes |
+| Stairs, slabs, snow layers, carpet, farmland, beds, cake, cauldrons, hoppers, brewing stands, end portal frames, daylight sensors, repeaters, comparators, lily pads, cactus, cocoa, flower pots, dragon egg, ender chest, pistons | yes |
+| Fences, nether fences, cobblestone walls, panes, iron bars, fence gates, doors, trapdoors | yes |
+| Ladders and vines (walls, 1x1 shaft, sneaking) | yes |
+| Still and flowing water, lava, Depth Strider 1 and 3 | yes |
+| Speed, Slowness, Jump Boost (S20 speed, effect jump) | yes |
+| Creative flight over all of the above | yes (one fix: no slime slowdown while flying) |
+| Chests, anvils (shared bounds of the last ray-traced one) | not in the oracle; every variant tried |
+| `EntityPlayerSP.pushOutOfBlocks` | not in the oracle (client-only code); uncertain, not judged |
+
+12 seeds x 600 ticks per scenario in CI (208,800 ticks), 2.32 million ticks locally: 0 mismatches, motion identical in
+every tick, position within 5.4E-13 (vanilla takes it from its box). Fix found by it: `Entity.moveEntity` gates the
+walking `onEntityCollidedWithBlock` with `canTriggerWalking` (`!capabilities.isFlying` for a player), so a flying player
+over slime is not slowed to 0.4x (`FlightPhysicsTest.flyingOverSlimeIsNotSlowedByIt`).
 
 ## Cost
 

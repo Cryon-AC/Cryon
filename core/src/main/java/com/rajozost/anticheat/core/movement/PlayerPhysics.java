@@ -695,8 +695,8 @@ public final class PlayerPhysics {
                 motionY = 0.0D;
             }
         }
-        if (!(onGround && sneaking) && onGround && underId == 165) {
-            // BlockSlime.onEntityCollidedWithBlock (walking on slime).
+        if (!flying && !(onGround && sneaking) && onGround && underId == 165) {
+            // BlockSlime.onEntityCollidedWithBlock (walking on slime), behind canTriggerWalking: not while flying.
             if (Math.abs(motionY) < 0.1D && !sneaking) {
                 double d0 = 0.4D + Math.abs(motionY) * 0.2D;
                 motionX *= d0;

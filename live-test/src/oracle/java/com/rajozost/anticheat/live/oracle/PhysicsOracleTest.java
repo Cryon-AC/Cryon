@@ -1,0 +1,355 @@
+package com.rajozost.anticheat.live.oracle;
+
+import com.rajozost.anticheat.core.movement.BlockStates;
+import com.rajozost.anticheat.core.movement.PlayerPhysics;
+import net.minecraft.server.DispenserRegistry;
+import net.minecraft.server.Enchantment;
+import net.minecraft.server.GenericAttributes;
+import net.minecraft.server.ItemStack;
+import net.minecraft.server.Items;
+import net.minecraft.server.MobEffect;
+import net.minecraft.server.MobEffectList;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.TestFactory;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Random;
+import java.util.stream.Stream;
+
+import static org.junit.jupiter.api.Assertions.fail;
+
+/**
+ * Physics oracle ({@code docs/PHYSICS-ORACLE.md}): every scenario runs the same keys through vanilla 1.8.8's own
+ * movement code ({@link VanillaPlayer} in a {@link VanillaWorld}) and through the core's {@link PlayerPhysics} on the
+ * same blocks, and compares position, motion and onGround after every tick. A difference above {@link #TOLERANCE} on
+ * a tick the model did not mark uncertain is a mismatch; the model is then put back on vanilla's state and goes on, so
+ * one mistake is counted once, not for every tick after it.
+ */
+class PhysicsOracleTest {
+
+    static final double TOLERANCE = 1.0E-9;
+    static final int SEEDS = Integer.getInteger("oracle.seeds", 12);
+    static final int TICKS = Integer.getInteger("oracle.ticks", 600);
+    static final String ONLY = System.getProperty("oracle.only", "");
+
+    /** Scenarios with a known, explained difference (name -> reason); they are reported but do not fail. */
+    static final Map<String, String> KNOWN = new HashMap<>();
+
+    static final String[] FEATURES = {"water", "lava", "ladder", "web", "wall", "step", "edge", "bounce", "slippery",
+            "soul sand", "air"};
+
+    private static final List<Result> RESULTS = Collections.synchronizedList(new ArrayList<>());
+
+    @BeforeAll
+    static void bootstrap() {
+        DispenserRegistry.c();
+    }
+
+    @TestFactory
+    Stream<DynamicTest> scenarios() {
+        return Scenario.all().stream()
+                .filter(s -> ONLY.isEmpty() || s.name.equals(ONLY))
+                .map(s -> DynamicTest.dynamicTest(s.name, () -> {
+                    Result r = new Result(s.name);
+                    for (int seed = 0; seed < SEEDS; seed++) {
+                        run(s, seed, TICKS, r, null);
+                    }
+                    RESULTS.add(r);
+                    if (r.mismatches > 0 && !KNOWN.containsKey(s.name)) {
+                        fail(r.mismatches + " of " + r.ticks + " ticks differ from vanilla, first:\n" + r.first());
+                    }
+                }));
+    }
+
+    /** The core's view of the same blocks: the states as the client is sent them, air elsewhere. */
+    static final class States implements BlockStates {
+        final Map<Long, Integer> set = new HashMap<>();
+
+        static long key(int x, int y, int z) {
+            return ((long) x & 0x3FFFFFF) << 38 | ((long) z & 0x3FFFFFF) << 12 | (long) y & 0xFFF;
+        }
+
+        @Override
+        public int state(int x, int y, int z) {
+            Integer s = set.get(key(x, y, z));
+            return s == null ? 0 : s;
+        }
+    }
+
+    static final class Result {
+        final String name;
+        int ticks;
+        int exact;
+        int mismatches;
+        int uncertain;
+        double maxPos;
+        double maxMotion;
+        /** Ticks that exercised each feature (vanilla's state): {@link #FEATURES}. */
+        final int[] covered = new int[FEATURES.length];
+        final List<String> examples = new ArrayList<>();
+
+        Result(String name) {
+            this.name = name;
+        }
+
+        String first() {
+            return examples.isEmpty() ? "" : examples.get(0);
+        }
+    }
+
+    /**
+     * The oracle must be able to fail: a model with a walk speed 1E-6 too high, an ice slipperiness one float step
+     * off, or no web slowdown has to be caught on the scenarios that exercise them.
+     */
+    @TestFactory
+    Stream<DynamicTest> wrongModelsAreCaught() {
+        Map<String, java.util.function.Consumer<PlayerPhysics>> wrong = new LinkedHashMap<>();
+        wrong.put("stone", p -> p.moveSpeed += 1.0E-6F);
+        wrong.put("flying", p -> p.flySpeed = Math.nextUp(p.flySpeed));
+        wrong.put("slime", p -> p.jumpBoost = 1);
+        wrong.put("ladder-shaft", p -> p.sneaking = !p.sneaking);
+        return wrong.entrySet().stream().map(e -> DynamicTest.dynamicTest(e.getKey(), () -> {
+            Scenario s = Scenario.all().stream().filter(x -> x.name.equals(e.getKey())).findFirst()
+                    .orElseThrow(IllegalStateException::new);
+            Result r = new Result(s.name);
+            for (int seed = 0; seed < 2; seed++) {
+                run(s, seed, 600, r, e.getValue());
+            }
+            if (r.mismatches == 0) {
+                fail("a wrong model passed " + s.name);
+            }
+        }));
+    }
+
+    static void run(Scenario s, int seed, int ticks, Result result,
+                    java.util.function.Consumer<PlayerPhysics> sabotage) {
+        Random r = new Random(s.name.hashCode() * 31L + seed);
+        VanillaWorld world = new VanillaWorld();
+        States states = new States();
+        s.layout.build((x, y, z, id, data) -> {
+            int st = world.set(x, y, z, id, data);
+            if (st >= 0) {
+                states.set.put(States.key(x, y, z), st);
+            }
+        }, r);
+
+        VanillaPlayer v = new VanillaPlayer(world);
+        Scenario.Keys keys = s.new Keys(r);
+        v.setPositionRotation(s.startX, s.startY, s.startZ, 0.0F, 0.0F);
+        v.motX = 0.0D;
+        v.motY = 0.0D;
+        v.motZ = 0.0D;
+        v.onGround = false;
+        v.abilities.isFlying = s.flying;
+        // The client learns its speed from S20, not from the effect (addEffect changes attributes only on a server).
+        if (s.speed >= 0) {
+            MobEffectList.FASTER_MOVEMENT.b(v, v.getAttributeMap(), s.speed);
+        }
+        if (s.slowness >= 0) {
+            MobEffectList.SLOWER_MOVEMENT.b(v, v.getAttributeMap(), s.slowness);
+        }
+        if (s.jumpBoost >= 0) {
+            v.addEffect(new MobEffect(MobEffectList.JUMP.id, 1_000_000, s.jumpBoost));
+        }
+        if (s.depthStrider > 0) {
+            ItemStack boots = new ItemStack(Items.DIAMOND_BOOTS);
+            boots.addEnchantment(Enchantment.DEPTH_STRIDER, s.depthStrider);
+            v.inventory.armor[0] = boots;
+        }
+
+        PlayerPhysics p = new PlayerPhysics();
+        p.x = v.locX;
+        p.y = v.locY;
+        p.z = v.locZ;
+        p.flying = s.flying;
+        p.flySpeed = v.abilities.a();
+        p.jumpBoost = s.jumpBoost >= 0 ? s.jumpBoost + 1 : 0;
+        p.depthStrider = s.depthStrider;
+        boolean lastSprint = false;
+        StringBuilder trail = new StringBuilder();
+        for (int t = 0; t < ticks; t++) {
+            Scenario.Input in = keys.next(v.locX, v.locZ);
+            v.yaw = in.yaw;
+            v.forwardKey = in.forward;
+            v.strafeKey = in.strafe;
+            v.jumpKey = in.jump;
+            v.sneakKey = in.sneak;
+            v.usingItem = in.using;
+            v.setSprinting(in.sprint);
+
+            p.yaw = in.yaw;
+            p.sprinting = in.sprint;
+            p.airSprinting = lastSprint;
+            p.sneaking = in.sneak;
+            p.moveSpeed = (float) v.getAttributeInstance(GenericAttributes.MOVEMENT_SPEED).getValue();
+            if (sabotage != null) {
+                sabotage.accept(p);
+            }
+            String before = state(v);
+            double y0 = v.locY;
+            double motY0 = v.motY;
+            boolean ground0 = v.onGround;
+
+            v.tick();
+            cover(result.covered, world, v, in, y0, motY0, ground0, p);
+            p.tick(states, in.forward, in.strafe, in.jump, in.using);
+            lastSprint = in.sprint;
+
+            result.ticks++;
+            double dPos = Math.max(Math.abs(v.locX - p.x), Math.max(Math.abs(v.locY - p.y), Math.abs(v.locZ - p.z)));
+            double dMot = Math.max(Math.abs(v.motX - p.motionX),
+                    Math.max(Math.abs(v.motY - p.motionY), Math.abs(v.motZ - p.motionZ)));
+            boolean same = dPos <= TOLERANCE && dMot <= TOLERANCE && v.onGround == p.onGround;
+            if (p.uncertain) {
+                result.uncertain++;
+            } else {
+                result.maxPos = Math.max(result.maxPos, dPos);
+                result.maxMotion = Math.max(result.maxMotion, dMot);
+                if (dPos == 0.0D && dMot == 0.0D && v.onGround == p.onGround) {
+                    result.exact++;
+                }
+                if (!same) {
+                    result.mismatches++;
+                    if (result.examples.size() < 5) {
+                        result.examples.add(String.format(Locale.ROOT,
+                                "seed %d tick %d, %s%n  before  %s%n  vanilla %s%n  model   %s%n  blocks  %s%n  last    %s",
+                                seed, t, in, before, state(v), state(p), around(world, states, v), trail));
+                    }
+                }
+            }
+            if (!same) {
+                resync(p, v);
+            }
+            trail.setLength(0);
+            trail.append(in);
+        }
+    }
+
+    /** Counts which features vanilla's tick exercised ({@link #FEATURES}). */
+    static void cover(int[] c, VanillaWorld w, VanillaPlayer v, Scenario.Input in, double y0, double motY0,
+                      boolean ground0, PlayerPhysics p) {
+        int i = 0;
+        c[i++] += v.inWater() ? 1 : 0;
+        c[i++] += v.ab() ? 1 : 0;
+        c[i++] += v.k_() ? 1 : 0;
+        c[i++] += v.inWeb() ? 1 : 0;
+        c[i++] += v.positionChanged ? 1 : 0;
+        c[i++] += ground0 && v.onGround && v.locY > y0 + 1.0E-9 ? 1 : 0;
+        c[i++] += p.edged ? 1 : 0;
+        c[i++] += motY0 < 0.0D && v.motY > 0.0D && !in.jump && !v.inWater() && !v.ab() ? 1 : 0;
+        net.minecraft.server.Block below = w.getType(new net.minecraft.server.BlockPosition(
+                (int) Math.floor(v.locX), (int) Math.floor(v.getBoundingBox().b) - 1, (int) Math.floor(v.locZ)))
+                .getBlock();
+        c[i++] += v.onGround && below.frictionFactor != 0.6F ? 1 : 0;
+        c[i++] += below == net.minecraft.server.Blocks.SOUL_SAND || w.getType(new net.minecraft.server.BlockPosition(
+                (int) Math.floor(v.locX), (int) Math.floor(v.locY), (int) Math.floor(v.locZ))).getBlock()
+                == net.minecraft.server.Blocks.SOUL_SAND ? 1 : 0;
+        c[i] += !v.onGround && !v.inWater() && !v.ab() && !v.k_() ? 1 : 0;
+    }
+
+    /** Puts the model on vanilla's state after a difference. */
+    static void resync(PlayerPhysics p, VanillaPlayer v) {
+        p.x = v.locX;
+        p.y = v.locY;
+        p.z = v.locZ;
+        p.motionX = v.motX;
+        p.motionY = v.motY;
+        p.motionZ = v.motZ;
+        p.onGround = v.onGround;
+        p.collidedHorizontally = v.positionChanged;
+        p.inWeb = v.inWeb();
+        p.jumpTicks = v.jumpTicks();
+        p.inWater = v.inWater();
+    }
+
+    static String state(VanillaPlayer v) {
+        return String.format(Locale.ROOT, "pos %s %s %s mot %s %s %s ground %b web %b water %b",
+                v.locX, v.locY, v.locZ, v.motX, v.motY, v.motZ, v.onGround, v.inWeb(), v.inWater());
+    }
+
+    static String state(PlayerPhysics p) {
+        return String.format(Locale.ROOT, "pos %s %s %s mot %s %s %s ground %b web %b water %b lava %b ladder %b",
+                p.x, p.y, p.z, p.motionX, p.motionY, p.motionZ, p.onGround, p.inWeb, p.inWater, p.inLava, p.onLadder);
+    }
+
+    /** The non-air blocks within one block of the player's box, as {@code x,y,z=id:data}. */
+    static String around(VanillaWorld w, States s, VanillaPlayer v) {
+        StringBuilder sb = new StringBuilder();
+        int x0 = (int) Math.floor(v.locX - 1.3);
+        int y0 = (int) Math.floor(v.locY - 1.0);
+        int z0 = (int) Math.floor(v.locZ - 1.3);
+        for (int x = x0; x <= x0 + 3; x++) {
+            for (int y = y0; y <= y0 + 3; y++) {
+                for (int z = z0; z <= z0 + 3; z++) {
+                    int st = s.state(x, y, z);
+                    if (st != 0) {
+                        sb.append(x).append(',').append(y).append(',').append(z).append('=')
+                                .append(st >> 4).append(':').append(st & 15).append(' ');
+                    }
+                }
+            }
+        }
+        return sb.toString();
+    }
+
+    @AfterAll
+    static void report() throws IOException {
+        Map<String, Result> byName = new LinkedHashMap<>();
+        for (Scenario s : Scenario.all()) {
+            for (Result r : RESULTS) {
+                if (r.name.equals(s.name)) {
+                    byName.put(s.name, r);
+                }
+            }
+        }
+        StringBuilder md = new StringBuilder();
+        md.append("# Physics oracle\n\n")
+                .append(String.format(Locale.ROOT, "Vanilla 1.8.8 movement vs `PlayerPhysics`, %d seeds x %d ticks "
+                        + "per scenario, tolerance %.0e.%n%n", SEEDS, TICKS, TOLERANCE))
+                .append("| Scenario | Ticks | Exact | Mismatches | Uncertain | Max pos error | Max motion error "
+                        + "| Ticks that exercised |\n")
+                .append("|---|---:|---:|---:|---:|---:|---:|---|\n");
+        for (Result r : byName.values()) {
+            StringBuilder cov = new StringBuilder();
+            for (int i = 0; i < FEATURES.length; i++) {
+                if (r.covered[i] > 0) {
+                    cov.append(cov.length() == 0 ? "" : ", ").append(FEATURES[i]).append(' ').append(r.covered[i]);
+                }
+            }
+            md.append(String.format(Locale.ROOT, "| %s%s | %d | %d | %d | %d | %.3g | %.3g | %s |%n", r.name,
+                    KNOWN.containsKey(r.name) ? " (known)" : "", r.ticks, r.exact, r.mismatches, r.uncertain,
+                    r.maxPos, r.maxMotion, cov));
+        }
+        for (Result r : byName.values()) {
+            if (!r.examples.isEmpty()) {
+                md.append("\n## ").append(r.name).append('\n');
+                if (KNOWN.containsKey(r.name)) {
+                    md.append('\n').append(KNOWN.get(r.name)).append('\n');
+                }
+                for (String e : r.examples) {
+                    md.append("\n```\n").append(e).append("\n```\n");
+                }
+            }
+        }
+        System.out.println(md);
+        String out = System.getProperty("oracle.report");
+        if (out != null) {
+            Path f = Paths.get(out);
+            Files.createDirectories(f.getParent());
+            Files.write(f, md.toString().getBytes(StandardCharsets.UTF_8));
+        }
+    }
+}
