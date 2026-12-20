@@ -1660,6 +1660,8 @@ public final class CheckMenu implements Listener {
                 + "once per tick), not the one a mouse makes frame by frame. Catches auras that round their turns to the mouse step.");
         CHECK_TEXT.put(CheckType.AIM_L, "In fights 96 turns in a row landed on the float of one frame of whole mouse steps (one turn per tick), "
                 + "while the player's calm turns are spread over several frames. Catches smoothing auras that turn by whole mouse steps without a GCD fix.");
+        CHECK_TEXT.put(CheckType.AIM_M, "Over 15 seconds of fighting each turn closed a share of the angle left to the target without "
+                + "carrying on from the last turn like a hand does. Catches smoothing aim assists, also when spread over every frame.");
         CHECK_TEXT.put(CheckType.AIM_G, "The mouse sensitivity in combat differed from out of combat (AimAssist with its own GCD).");
         CHECK_TEXT.put(CheckType.BADPACKETS_I, "Released an item (C07) it was not using (fake unblock, NoSlow spam).");
         CHECK_TEXT.put(CheckType.AUTORESPAWN_A, "Respawn under 20 ticks after death: the death screen's buttons only work after 20 ticks (AutoRespawn).");

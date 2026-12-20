@@ -94,6 +94,7 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     private final SilentAimCheck silent = new SilentAimCheck();
     private final AimSpreadCheck spread = new AimSpreadCheck();
     private final ReactionCheck reaction = new ReactionCheck();
+    private final CorrectionCheck correction = new CorrectionCheck();
     private final SwitchAimCheck switchAim = new SwitchAimCheck();
     private final CameraWatch camera;
 
@@ -334,6 +335,7 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         silent.onTick(player, cfg, firstPlayer, unknown, forced, sink);
         spread.onTick(player, cfg.get(CheckType.AIM_I), firstPlayer, unknown, forced, sink);
         reaction.onTick(player, cfg.get(CheckType.AIM_J), firstPlayer, unknown || spectator, forced, sink);
+        correction.onTick(player, cfg.get(CheckType.AIM_M), firstPlayer, unknown || spectator, forced, sink);
         switchAim.onTick(player, cfg.get(CheckType.KILLAURA_N), firstPlayer, unknown, forced, rotation.step(), sink);
         count = 0;
         firstPlayer = -1;
@@ -470,6 +472,8 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
                 return spread.check();
             case AIM_J:
                 return reaction.check();
+            case AIM_M:
+                return correction.check();
             case AIM_A:
             case AIM_B:
             case AIM_C:
@@ -546,6 +550,8 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
                 return spread.judged();
             case AIM_J:
                 return reaction.judged();
+            case AIM_M:
+                return correction.judged();
             case AIM_A:
             case AIM_B:
             case AIM_C:
@@ -570,6 +576,11 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     /** AimJ: the largest lead of lags 0-1 over 3-5 in any judged window (research), or -Infinity. */
     public double reactionLead() {
         return reaction.maxLead();
+    }
+
+    /** AimM: the largest share minus momentum of any judged window (research), or -Infinity. */
+    public double correctionScore() {
+        return correction.maxScore();
     }
 
     /** AimL: the longest run of fight turns on the float of one frame (research). */
