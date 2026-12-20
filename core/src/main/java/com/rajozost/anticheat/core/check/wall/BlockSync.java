@@ -1297,6 +1297,7 @@ public final class BlockSync {
      * <li>after the last click, before it can have handled any echo: {@code s0} flipped once per click
      * ({@link ClickEffects#toggled}); a cake {@code s0} or one slice less (only the client knows whether it could
      * eat);</li>
+     * <li>after one toggling click whose echoes all carry the toggled shape: that;</li>
      * <li>otherwise either of the two.</li>
      * </ul>
      * Not known if the world or a state sent is neither of the two, or for two clicks on a cake.
@@ -1328,6 +1329,11 @@ public final class BlockSync {
         }
         if (afterAll && act == ClickEffects.TOGGLES && (b[ACT_ECHO] < 0 || ackedSequence < b[ACT_ECHO])) {
             return (clicks & 1) == 0 ? s0 : t0;
+        }
+        if (afterAll && act == ClickEffects.TOGGLES && clicks == 1 && (flags & (SENT_AIR | SENT_MIXED)) == 0
+                && ClickEffects.sameShape((int) b[SENT_STATE], t0)) {
+            // One click, every echo since carries what it set: whichever the client handled, that shape.
+            return t0;
         }
         return BlockStates.either(t0, s0);
     }
@@ -1378,6 +1384,16 @@ public final class BlockSync {
      */
     public synchronized int otherChange(int x, int y, int z, int world, long changeNanos, long ackedSequence,
             long now) {
+        return otherChange(x, y, z, world, -1, changeNanos, ackedSequence, now);
+    }
+
+    /**
+     * As {@link #otherChange(int, int, int, int, long, long, long)}, with the state the block held before the change
+     * ({@code prior}, -1 if not known): clicks before it that ran {@code onBlockActivated} only leave the old state
+     * if they could not change {@code prior} on the client ({@link ClickEffects#activation}).
+     */
+    public synchronized int otherChange(int x, int y, int z, int world, int prior, long changeNanos,
+            long ackedSequence, long now) {
         long[] c = chunks.get(chunkKey(x >> 4, z >> 4));
         if (c == null || c[0] >= ackedSequence) {
             return -1;
@@ -1396,8 +1412,14 @@ public final class BlockSync {
         long flags = b[FLAGS];
         if (b[NANOS] - changeNanos < 0) {
             // Only clicks that set nothing or their echoes before the change: the client held the old state.
-            return (flags & ~(CLICK_ONLY | CLICKED | ACT_ONLY | SENT_AIR | SENT_SOLID)) == 0
-                    && b[ACT_HERE] == 0 && b[ACT_ABOVE] == 0 ? 0 : -1;
+            if ((flags & ~(CLICK_ONLY | CLICKED | ACT_ONLY | SENT_AIR | SENT_SOLID)) != 0) {
+                return -1;
+            }
+            if (b[ACT_HERE] == 0 && b[ACT_ABOVE] == 0) {
+                return 0;
+            }
+            return (flags & ACT_ONLY) != 0 && prior >= 0
+                    && ClickEffects.activation(prior, b[ACT_HERE] > 0, b[ACT_ABOVE] > 0) == ClickEffects.KEEPS ? 0 : -1;
         }
         if ((flags & ~(SENT_AIR | SENT_SOLID)) != 0 || (flags & SENT_AIR) != 0 && (flags & SENT_SOLID) != 0
                 || (flags & SENT_AIR) != 0 && world != 0

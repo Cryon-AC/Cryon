@@ -340,7 +340,7 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
             if (prior < 0) {
                 return UNKNOWN;
             }
-            int sent = sync.otherChange(x, y, z, state, recent.changedAt(world, x, y, z), acked, now);
+            int sent = sync.otherChange(x, y, z, state, prior, recent.changedAt(world, x, y, z), acked, now);
             return sent < 0 ? UNKNOWN : sent > 0 ? state : BlockStates.either(state, prior);
         }
         // The world's state, or what only this player's own digs, placements and clicks left on its client
