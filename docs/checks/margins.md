@@ -31,3 +31,13 @@ resets (e.g. after a config change).
   number; it shows in `violations.log` instead.
 - Cheaters below the limit (closet) count too. A red value means "look at this player", not necessarily that the limit
   is too tight.
+
+## Offline audit (`MarginAuditTest`)
+
+`/ac margins` shows the live side. The offline side: `./gradlew :replay:test --tests '*MarginAuditTest*'
+-Dmargins.audit=true [-Dmargins.audit.match=<regex on the check id>] [-Dmargins.audit.shard=i/n]
+[-Dmargins.audit.out=<path without extension>]` moves every non-zero default margin towards strict, one check at a
+time, over corpus, archive and simulator patterns, and writes the strictest value with no new legit/pending failure
+and the cheat failures it gains (`build/margin-audit.md` / `.tsv`, about 5 min per shard of 10 checks; shards run in
+separate JVMs, parallel replays in one JVM are slower). Not in CI. Last run and its reading:
+`docs/research/margin-audit-2026-12-20.md`.
