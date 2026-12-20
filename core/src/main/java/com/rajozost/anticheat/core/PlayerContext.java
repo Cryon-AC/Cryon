@@ -1584,6 +1584,14 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     /**
+     * A {@code C0E} before the one being dispatched was dropped after its action record (CrasherB), so the client's
+     * counter of some window moved without a dispatched click; only valid inside {@link WindowListener#onWindowClick}.
+     */
+    public boolean clickDropped() {
+        return window.clickDropped();
+    }
+
+    /**
      * The 1.8 item id the {@code C0E} being dispatched carries (-1 for an empty slot), or {@link #NO_ITEM}; only valid
      * inside {@link WindowListener#onWindowClick}.
      */

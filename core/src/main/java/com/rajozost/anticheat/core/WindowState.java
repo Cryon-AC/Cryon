@@ -16,6 +16,8 @@ final class WindowState {
     /** The 1.8 item id the current {@code C0E} carries (-1 empty), {@link PlayerContext#NO_ITEM} when none was sent. */
     private int clickedItem = PlayerContext.NO_ITEM;
     private int clickAction = PlayerContext.NO_ACTION;
+    /** A {@code C0E} before the current one was dropped (CrasherB) after its action record: the client counted it. */
+    private boolean clickDropped;
     /**
      * Acked sequence when the open window was last proven (C16 or a click), and the sequence written before the last
      * server close ({@code S2E}) or respawn. A proof sent before the client processed that close (a click already in
@@ -52,6 +54,7 @@ final class WindowState {
     void clickDispatched() {
         clickedItem = PlayerContext.NO_ITEM;
         clickAction = PlayerContext.NO_ACTION;
+        clickDropped = false;
     }
 
     void clickedItem(int itemId) {
@@ -59,6 +62,9 @@ final class WindowState {
     }
 
     void clickAction(int actionNumber) {
+        if (clickAction != PlayerContext.NO_ACTION) {
+            clickDropped = true;
+        }
         clickAction = (short) actionNumber;
     }
 
@@ -132,6 +138,10 @@ final class WindowState {
 
     int clickAction() {
         return clickAction;
+    }
+
+    boolean clickDropped() {
+        return clickDropped;
     }
 
     int worldActionsThisTick() {

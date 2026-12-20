@@ -407,6 +407,8 @@ container's next number is also allowed. The counter wraps at 32767 as in the cl
 
 **Not judged.**
 - The first click after a join or a trace start. It just teaches the counter.
+- The click after one CrasherB dropped (2026-12-20): the client counted the dropped click in a window not known here, so
+  the next click teaches the counter again (before this a CrasherB flag was always followed by a false BadPacketsS).
 - A window whose `S2D` was not seen.
 - When creative is possible: `GuiContainerCreative` clicks window 0 with its own container's counter.
 
