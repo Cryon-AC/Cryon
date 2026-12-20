@@ -25,7 +25,7 @@ class SetbackGovernorTest {
         // A cheat that answers every setback at once: each one goes out, however many.
         for (int i = 0; i < 200; i++) {
             send(i * 50 * MS);
-            g.answered();
+            g.processed();
         }
         assertEquals(0, g.stalls());
         assertEquals(0, g.held());
@@ -44,7 +44,7 @@ class SetbackGovernorTest {
         assertEquals(1, g.stalls());
         assertEquals(3, g.held());
         // The client answers (the first setback, late): it is processing teleports again.
-        g.answered();
+        g.processed();
         send(20_050 * MS);
         assertFalse(g.stalled());
         assertEquals(1, g.unanswered());
@@ -54,7 +54,7 @@ class SetbackGovernorTest {
     void anAnswerToAServerTeleportAlsoCounts() {
         send(0);
         send(50 * MS);
-        g.answered(); // the answer to a /tp or respawn written before the setbacks: the client is alive
+        g.processed(); // the answer to a /tp or respawn written before the setbacks: the client is alive
         send(100 * MS);
         send(150 * MS);
         send(200 * MS);
@@ -85,7 +85,7 @@ class SetbackGovernorTest {
         assertEquals(Decision.SEND, g.decide(0, 0, WINDOW));
         g.sent(0);
         assertEquals(Decision.STALL, g.decide(1, 0, WINDOW));
-        g.answered();
+        g.processed();
         for (int i = 0; i < SetbackGovernor.MAX_LIMIT; i++) {
             assertEquals(Decision.SEND, g.decide(10 + i, 1_000, WINDOW), "setback " + i);
             g.sent(10 + i);
