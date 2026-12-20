@@ -88,9 +88,9 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
     private static final int MAX_QUEUED = 64;
     private static final double EYE_SLACK = 1.0e-3D;
     /** Grows WallC's eye box for float error beyond the look direction's angular tolerance. */
-    private static final double BEAM_SLACK = 1.0e-3D;
+    static final double BEAM_SLACK = 1.0e-3D;
     /** Angular difference between accurate sine implementations rounded to float (a few float ulps), rounded up. */
-    private static final double TRIG_ROUNDING_RAD = 1.0e-6D;
+    static final double TRIG_ROUNDING_RAD = 1.0e-6D;
 
     /** An attack whose wall stood on one drain, waiting for the drain that confirms it. Main thread only. */
     private static final class Pending {

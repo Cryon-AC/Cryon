@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.wall;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CameraWatch;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
 import org.junit.jupiter.api.Test;
@@ -28,7 +29,7 @@ class EntityWallChecksTest {
 
     private final PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
     private final List<Violation> raised = new ArrayList<>();
-    private final CheckConfig config = CheckConfig.defaults();
+    private CheckConfig config = CheckConfig.defaults();
     private final Set<Integer> unreliable = new HashSet<>();
     private boolean mobNearEye;
     private final EntityWallChecks checks = new EntityWallChecks(() -> config, raised::add, new CameraWatch(),
@@ -45,6 +46,7 @@ class EntityWallChecksTest {
             });
     private long now;
     private short nextTransaction = -1;
+    private float yaw = -90F;
 
     EntityWallChecksTest() {
         ctx.addAttackListener(checks);
@@ -68,7 +70,23 @@ class EntityWallChecksTest {
     }
 
     private void tick() {
-        ctx.clientFlying(now += 50 * MS, true, 0.5, 64, 0.5, true, -90F, 0F, true);
+        ctx.clientFlying(now += 50 * MS, true, 0.5, 64, 0.5, true, yaw, 0F, true);
+    }
+
+    /** Turns to look at (x, z) at pitch 0 and holds it for two ticks. */
+    private void lookAt(double x, double z) {
+        yaw = (float) -Math.toDegrees(Math.atan2(x - 0.5, z - 0.5));
+        tick();
+        tick();
+    }
+
+    private boolean raisedFor(CheckType type) {
+        for (Violation v : raised) {
+            if (v.check == type) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void attack(int target) {
@@ -116,8 +134,54 @@ class EntityWallChecksTest {
     void halfCoveredTargetPasses() {
         // Half a player width to the side: part of the target stays visible.
         moveCover(1.75, 0.2);
+        lookAt(3.5, 0.9);
         attack(TARGET);
-        assertTrue(raised.isEmpty());
+        assertTrue(raised.isEmpty(), raised.toString());
+        // WallE judged it: the look reaches the visible part beside the cover.
+        assertEquals(1, checks.aimedJudged());
+    }
+
+    @Test
+    void aimingThroughTheHalfCoveringPlayerFailsWallE() {
+        // As above, but the look runs through the cover's middle: vanilla's mouse-over picks the cover.
+        moveCover(1.75, 0.2);
+        attack(TARGET);
+        attack(TARGET);
+        assertEquals(0, checks.failures());
+        assertEquals(2, checks.aimedJudged());
+        assertEquals(2, checks.aimedFailures());
+        assertEquals(CheckType.WALL_E, raised.get(0).check);
+        assertTrue(raised.get(0).detail.contains("aimed through player #8"), raised.get(0).detail);
+        assertTrue(raised.get(1).confirmed);
+    }
+
+    @Test
+    void lookingAwayFromTheTargetIsNotWallEs() {
+        // No look ray reaches the target: HitboxA's attack.
+        moveCover(1.75, 0.2);
+        lookAt(3.5, 3.0);
+        attack(TARGET);
+        assertEquals(0, checks.aimedJudged());
+        assertTrue(raised.isEmpty(), raised.toString());
+    }
+
+    @Test
+    void wallEOffJudgesNothingAndWallBStillDoes() {
+        config = config.with(CheckType.WALL_E, new CheckSettings(false, true, 2.5D, 0.05D, 0.0D));
+        moveCover(1.75, 0.2);
+        attack(TARGET);
+        assertEquals(0, checks.aimedJudged());
+        assertEquals(1, checks.judged());
+        assertTrue(raised.isEmpty(), raised.toString());
+    }
+
+    @Test
+    void wallBOffStillJudgesWallE() {
+        config = config.with(CheckType.WALL_B, new CheckSettings(false, true, 2.5D, 0.05D, 0.0D));
+        moveCover(1.75, 0.2);
+        attack(TARGET);
+        assertEquals(0, checks.judged());
+        assertEquals(1, checks.aimedFailures());
     }
 
     @Test
@@ -186,7 +250,9 @@ class EntityWallChecksTest {
         ctx.serverEntityRelativeMove(now, COVER, 0, 0, 32, true);
         tick();
         attack(TARGET);
-        assertTrue(raised.isEmpty());
+        assertTrue(!raisedFor(CheckType.WALL_B), raised.toString());
+        // What both positions share still holds the straight look: WallE.
+        assertEquals(1, checks.aimedFailures());
     }
 
     @Test

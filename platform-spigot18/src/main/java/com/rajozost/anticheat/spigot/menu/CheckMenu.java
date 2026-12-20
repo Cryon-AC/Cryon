@@ -1462,6 +1462,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.WALL_B, "Attack through another player.");
         CHECK_TEXT.put(CheckType.WALL_C, "Aimed through a solid wall, even though a small part of the target could be seen.");
         CHECK_TEXT.put(CheckType.WALL_D, "Attack through slabs, stairs, fences, panes, doors, plants or cobwebs, which stop a vanilla hit too.");
+        CHECK_TEXT.put(CheckType.WALL_E, "Attack aimed through another player: the look ray reaches that player first, so a vanilla hit lands on them.");
         CHECK_TEXT.put(CheckType.TIMER_A, "The client ticks faster than 20 per second.");
         CHECK_TEXT.put(CheckType.TIMER_B, "The client ticks slower than 20 per second.");
         CHECK_TEXT.put(CheckType.TIMER_C, "The client's ticks keep arriving earlier than schedule over many seconds,"
