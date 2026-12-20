@@ -29,7 +29,8 @@ class CombatChecksTest {
     @Test
     void oneFarHitNeverFlags() {
         checks.onAttack(player, hit(5.0, 4.9, 0));
-        assertEquals(3, raised.size(), "ReachA, ReachB and MisplaceB report the hit");
+        assertEquals(2, raised.size(), "ReachA and ReachB report the hit");
+        assertEquals(1, checks.heldReports(), "MisplaceB's report waits: the hit is Reach's");
         assertTrue(raised.stream().noneMatch(v -> v.confirmed), "but a single hit is never confirmed");
         assertEquals(0, checks.violations(CheckType.REACH_A));
         assertEquals(1, checks.failedAttacks(CheckType.REACH_A));
@@ -124,6 +125,30 @@ class CombatChecksTest {
         return a;
     }
 
+    /** Clean hits until the reports held for an undecided owner are out ({@code CombatChecks.hold}). */
+    private void releaseHeld(CombatChecks c) {
+        for (int i = 0; i <= CombatChecks.REACH_EVIDENCE_ATTACKS; i++) {
+            c.onAttack(player, hit(2.5, 2.4, 0));
+        }
+        assertEquals(0, c.heldReports());
+    }
+
+    /** Review 2026-12-20: a reach cheat's first ambiguous hits are held, then left to Reach once a reach-only hit comes. */
+    @Test
+    void heldHitboxReportsOfAReachCheatAreLeftToReach() {
+        for (int i = 0; i < 3; i++) {
+            checks.onAttack(player, grazing(3.1, 2.95, 0.05));
+        }
+        assertEquals(3, checks.heldReports());
+        for (int i = 0; i < 3; i++) {
+            checks.onAttack(player, grazing(3.2, 3.1, 0.15)); // nearest point beyond reach: only Reach explains it
+        }
+        releaseHeld(checks);
+        assertTrue(checks.violations(CheckType.REACH_B) > 0);
+        assertTrue(raised.stream().noneMatch(v -> v.check.family().equals("Hitbox")), raised.toString());
+        assertTrue(checks.quietConfirmations(CheckType.HITBOX_B) + checks.failedAttacks(CheckType.HITBOX_B) > 0);
+    }
+
     @Test
     void longRayWithNearPointIsHitboxBWithoutReachEvidence() {
         // Hitboxes 0.07: the ray enters the vanilla box at 3.05, but the box's nearest point is within 3.0.
@@ -133,7 +158,10 @@ class CombatChecksTest {
         assertEquals(0, checks.failedAttacks(CheckType.REACH_A));
         assertEquals(0, checks.failedAttacks(CheckType.REACH_B));
         assertEquals(5, checks.failedAttacks(CheckType.HITBOX_B));
+        assertTrue(raised.isEmpty(), "a reach cheat's first long rays look the same: the reports wait");
+        releaseHeld(checks);
         assertTrue(checks.violations(CheckType.HITBOX_B) > 0);
+        assertTrue(raised.stream().allMatch(v -> v.check == CheckType.HITBOX_B), raised.toString());
     }
 
     @Test
@@ -147,6 +175,26 @@ class CombatChecksTest {
         }
         checks.onAttack(player, grazing(3.1, 2.95, 0.05));
         assertEquals(2, checks.failedAttacks(CheckType.REACH_A), "the reach evidence has expired");
+        assertEquals(1, checks.failedAttacks(CheckType.HITBOX_B));
+    }
+
+    /** A confirmed reach cheat whose long hits are often reach-only keeps its ambiguous ones while it catches. */
+    @Test
+    void reachKeepsLongRaysWhileItCatchesAndOftenShowsReach() {
+        for (int i = 0; i < 3; i++) {
+            checks.onAttack(player, grazing(3.2, 3.1, 0.15));
+        }
+        for (int i = 0; i < CombatChecks.REACH_EVIDENCE_ATTACKS; i++) {
+            checks.onAttack(player, hit(2.5, 2.4, 0));
+        }
+        checks.onAttack(player, grazing(3.1, 2.95, 0.05));
+        assertEquals(4, checks.failedAttacks(CheckType.REACH_A));
+        assertEquals(0, checks.failedAttacks(CheckType.HITBOX_B));
+        for (int i = 0; i < CombatAttribution.CATCHING_EVENTS; i++) {
+            checks.onAttack(player, hit(2.5, 2.4, 0));
+        }
+        checks.onAttack(player, grazing(3.1, 2.95, 0.05));
+        assertEquals(4, checks.failedAttacks(CheckType.REACH_A), "no longer catching");
         assertEquals(1, checks.failedAttacks(CheckType.HITBOX_B));
     }
 
@@ -174,6 +222,7 @@ class CombatChecksTest {
         assertEquals(2, checks.failedAttacks(CheckType.HITBOX_C));
         assertEquals(0, checks.violations(CheckType.HITBOX_C));
         checks.onAttack(player, aimed(0x0F));
+        releaseHeld(checks);
         assertEquals(1, checks.violations(CheckType.HITBOX_C), "the third edge hit confirms");
         assertTrue(raised.stream().allMatch(v -> v.check == CheckType.HITBOX_C));
     }
@@ -201,6 +250,7 @@ class CombatChecksTest {
         for (int i = 0; i < 3; i++) {
             c.onAttack(player, hit(Double.POSITIVE_INFINITY, 2.0, 0.03));
         }
+        releaseHeld(c);
         assertEquals(0, c.failedAttacks(CheckType.HITBOX_A));
         assertEquals(3, c.failedAttacks(CheckType.HITBOX_C));
         assertEquals(1, c.violations(CheckType.HITBOX_C));

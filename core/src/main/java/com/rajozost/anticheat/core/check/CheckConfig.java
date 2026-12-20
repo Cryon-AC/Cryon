@@ -447,7 +447,7 @@ public final class CheckConfig {
      */
     public static final CheckSettings REACH_C_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 0.0D);
     /**
-     * MisplaceA and HitboxD: exact per right click (the hit point is the client's own, a float), margin in blocks;
+     * MisplaceA, HitboxD and ReachD: exact per right click (the hit point is the client's own, a float), margin in blocks;
      * the second failure within about 100 right clicks is confirmed.
      */
     public static final CheckSettings HIT_POINT_SETTINGS = new CheckSettings(true, true, 2.01D, 0.01D, 0.0D);
@@ -499,6 +499,7 @@ public final class CheckConfig {
                 return REACH_C_SETTINGS;
             case MISPLACE_A:
             case HITBOX_D:
+            case REACH_D:
                 return HIT_POINT_SETTINGS;
             case MISPLACE_B:
                 return MISPLACE_B_SETTINGS;

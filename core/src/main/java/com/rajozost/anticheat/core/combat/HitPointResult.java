@@ -19,6 +19,16 @@ public final class HitPointResult {
     public double rayResidual;
     /** {@link AttackGeometry#hitPointOutsidePlayerBox}: 0 when the hit point is within the vanilla grown box. */
     public double outsideBox;
+    /**
+     * {@link AttackGeometry#hitPointMovedBox} when {@link #outsideBox} is over 0: how far a box moved towards the
+     * attacker puts the hit point on it; infinite when only a grown box does. 0 otherwise.
+     */
+    public double movedBox;
+    /**
+     * ReachC's distance beyond reach, judged when the click arrived ({@code AttackQueue.interactExcessNow}); NaN when it
+     * could not be judged then.
+     */
+    public double arrivalReachExcess = Double.NaN;
     /** True if the attacker's last movement packet omitted its position (the eye is within 0.03 of it). */
     public boolean attackerPositionApproximate;
     /** Number of client views of the target (branches) tried. */
@@ -30,6 +40,8 @@ public final class HitPointResult {
         status = AttackResult.Status.OK;
         rayResidual = 0.0D;
         outsideBox = 0.0D;
+        movedBox = 0.0D;
+        arrivalReachExcess = Double.NaN;
         attackerPositionApproximate = false;
         targetCandidates = 0;
         spectatorPossible = false;

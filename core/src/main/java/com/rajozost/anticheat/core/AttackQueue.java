@@ -62,6 +62,7 @@ final class AttackQueue {
     private final HitPointResult hitPointResult = new HitPointResult();
     private final int[] hitTargets = new int[MAX_PENDING_HIT_POINTS];
     private final long[] hitNanos = new long[MAX_PENDING_HIT_POINTS];
+    private final double[] hitArrivalExcess = new double[MAX_PENDING_HIT_POINTS];
     private final float[] hitPoints = new float[MAX_PENDING_HIT_POINTS * 3];
     private int hitCount;
     private long droppedAttacks;
@@ -117,17 +118,21 @@ final class AttackQueue {
     /**
      * Queues a right click on a player with its hit point ({@code C02 INTERACT_AT}) until the flying packet that ends
      * its tick, when the rotation it was aimed with is known. Clicks on anything but a tracked player are ignored.
+     * {@code arrivalExcess}: ReachC's distance beyond reach at arrival ({@link #interactExcessNow}), judged with the hit
+     * point. Returns whether it was queued.
      */
-    void enqueueHitPoint(long nanos, int entityId, float x, float y, float z) {
+    boolean enqueueHitPoint(long nanos, int entityId, float x, float y, float z, double arrivalExcess) {
         if (hitCount == MAX_PENDING_HIT_POINTS || entities.get(entityId) == null) {
-            return;
+            return false;
         }
         hitTargets[hitCount] = entityId;
         hitNanos[hitCount] = nanos;
+        hitArrivalExcess[hitCount] = arrivalExcess;
         hitPoints[hitCount * 3] = x;
         hitPoints[hitCount * 3 + 1] = y;
         hitPoints[hitCount * 3 + 2] = z;
         hitCount++;
+        return true;
     }
 
     /**
@@ -348,6 +353,7 @@ final class AttackQueue {
             float z = hitPoints[i * 3 + 2];
             r.targetId = id;
             r.arrivalNanos = hitNanos[i];
+            r.arrivalReachExcess = hitArrivalExcess[i];
             r.hitX = x;
             r.hitY = y;
             r.hitZ = z;
@@ -370,6 +376,10 @@ final class AttackQueue {
                 r.attackerPositionApproximate = !geometry.exact(self.positionExact());
                 r.targetCandidates = target.branchCount();
                 r.outsideBox = AttackGeometry.hitPointOutsidePlayerBox(x, y, z, geometry.border(), target.height());
+                if (r.outsideBox > 0.0D) {
+                    r.movedBox = geometry.hitPointMovedBox(self.baseX(), self.baseY(), self.baseZ(),
+                            self.positionExact(), self.sneaking(), self.eyeHeightUncertain(), target, x, y, z);
+                }
                 r.rayResidual = geometry.hitPointRayResidual(self.baseX(), self.baseY(), self.baseZ(),
                         self.positionExact(), self.sneaking(), self.eyeHeightUncertain(), self.yaw(), self.pitch(),
                         curYaw, curPitch, self.tickYaw(), self.tickPitch(), target, x, y, z);

@@ -302,6 +302,185 @@ public final class AttackGeometry {
 
     /** Float rounding of a right click's relative hit point (a float of a value up to the reach, about 3e-7). */
     public static final double HIT_POINT_SLACK = 1.0e-5D;
+    /** Float rounding of a face value of the box (0.30000001192 + 0.10000000149 rounds to 0.4f) is far below this. */
+    private static final double SURFACE_EPSILON = 1.0e-4D;
+
+    /**
+     * A right click's hit point (relative to the target's position on the client) that no ray-traced box gives: not a
+     * finite number, inside the vanilla box grown by {@code border} without lying on its surface or on the shrunk box of
+     * a dying or sleeping player ({@code EntityPlayer.onDeath}, {@code trySleep}: 0.2 x 0.2), or so far outside it that
+     * no grown or moved box reaches ({@link #MAX_MOVE}). Auras' "interact" AutoBlock sends such points: (0, 0, 0), the
+     * target's absolute position. Every other point is the surface of some box a client traced, the vanilla one or a
+     * grown or moved one (HitboxD, ReachD).
+     */
+    public static boolean hitPointMadeUp(float hitX, float hitY, float hitZ, double border, double height) {
+        if (!(Float.isFinite(hitX) && Float.isFinite(hitY) && Float.isFinite(hitZ))) {
+            return true;
+        }
+        double out = hitPointOutsidePlayerBox(hitX, hitY, hitZ, border, height);
+        if (out > 0.0D) {
+            return out > MAX_MOVE;
+        }
+        return !onSurface(hitX, hitY, hitZ, Aabb.PLAYER_HALF_WIDTH + border, -border, height + border)
+                && !onSurface(hitX, hitY, hitZ, DEAD_HALF_WIDTH + border, -border, DEAD_HEIGHT + border);
+    }
+
+    /**
+     * Whether the attacker stands close enough to some client view of the target that its eye may be inside the target's
+     * box moved towards it by up to {@link #MAX_INSIDE_MOVE}: the client's ray then leaves that box through its far face,
+     * which lies inside the vanilla box ({@link #hitPointMadeUp} cannot tell such a point from a made-up one).
+     */
+    public static boolean eyeMayBeInMovedBox(double attackerX, double attackerZ, TrackedPlayer target) {
+        double reach = Aabb.PLAYER_HALF_WIDTH + Aabb.COLLISION_BORDER + MAX_INSIDE_MOVE;
+        for (int c = 0; c < target.branchCount(); c++) {
+            double dx = Math.abs(attackerX - target.branchX(c));
+            double dz = Math.abs(attackerZ - target.branchZ(c));
+            if (Math.max(dx, dz) - target.branchRadius(c) < reach) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The farthest a box-moving reach is taken to move the box (reach 4.5). */
+    static final double MAX_INSIDE_MOVE = 1.5D;
+
+    /** Half width and height of a dying or sleeping player's box ({@code setSize(0.2F, 0.2F)}). */
+    private static final double DEAD_HALF_WIDTH = (double) (0.2F / 2.0F);
+    private static final double DEAD_HEIGHT = (double) 0.2F;
+
+    private static boolean onSurface(double x, double y, double z, double half, double low, double high) {
+        if (!(Math.abs(x) <= half + SURFACE_EPSILON && Math.abs(z) <= half + SURFACE_EPSILON
+                && y >= low - SURFACE_EPSILON && y <= high + SURFACE_EPSILON)) {
+            return false;
+        }
+        return Math.abs(Math.abs(x) - half) <= SURFACE_EPSILON || Math.abs(Math.abs(z) - half) <= SURFACE_EPSILON
+                || Math.abs(y - low) <= SURFACE_EPSILON || Math.abs(y - high) <= SURFACE_EPSILON;
+    }
+
+    /**
+     * Direction slack of {@link #hitPointMovedBox} in radians, on top of the views' own uncertainty: a client may move the
+     * box along a line from a slightly different position (its interpolated one, the previous tick's: up to about a
+     * sprinting tick, 0.3 blocks at 3 blocks).
+     */
+    static final double MOVE_DIRECTION_SLACK = 0.1D;
+    /** Farther than this a box is not moved: such a hit point is made up ({@code KillAuraJ}). */
+    public static final double MAX_MOVE = 3.0D;
+
+    /**
+     * Reach by a moved box, for a right click's hit point outside the vanilla box ({@link #hitPointOutsidePlayerBox}):
+     * how far the client's box can have been moved towards the attacker for the hit point (relative to the target's
+     * position on the client, which such a client keeps) to lie on it, over every client view of the target and both eye
+     * heights when the sneak state is uncertain. Towards the attacker is one of two lines: horizontally from the target
+     * towards the attacker (as Misplace moves the whole target), or back along the ray from the eye through the hit point
+     * (the box shown closer along the look). Either may be off by {@link #MOVE_DIRECTION_SLACK} plus the view's own
+     * uncertainty per block moved ({@link #movedEntry}). A Reach module that moves the box (Drip Lite) leaves every hit
+     * point on such a move; a grown box (Hitboxes) also puts points above, below or behind the vanilla box, where none
+     * reaches. Returns the move (0 for a point on the vanilla box), {@link Double#POSITIVE_INFINITY} when no move explains
+     * the point or the move is over {@link #MAX_MOVE}.
+     */
+    public double hitPointMovedBox(double eyeBaseX, double eyeBaseY, double eyeBaseZ, boolean positionExact,
+                                   boolean sneaking, boolean sneakUncertain, TrackedPlayer target,
+                                   float hitX, float hitY, float hitZ) {
+        if (!(Float.isFinite(hitX) && Float.isFinite(hitY) && Float.isFinite(hitZ))) {
+            return Double.POSITIVE_INFINITY;
+        }
+        double out = hitPointOutsidePlayerBox(hitX, hitY, hitZ, border, target.height());
+        if (out <= 0.0D) {
+            return 0.0D;
+        }
+        int eyeCount = eyes(sneaking, sneakUncertain);
+        double omitted = omission(positionExact);
+        double half = Aabb.PLAYER_HALF_WIDTH + border + HIT_POINT_SLACK;
+        double bottom = -border - HIT_POINT_SLACK;
+        double top = target.height() + border + HIT_POINT_SLACK;
+        double best = Double.POSITIVE_INFINITY;
+        for (int c = 0; c < target.branchCount(); c++) {
+            double ax = eyeBaseX - target.branchX(c);
+            double az = eyeBaseZ - target.branchZ(c);
+            double flat = Math.sqrt(ax * ax + az * az);
+            double angle = MOVE_DIRECTION_SLACK + (target.branchRadius(c) + omitted) / Math.max(1.0D, flat);
+            if (flat > 1.0e-6D) {
+                // Horizontally away from the attacker: the box moved towards it.
+                best = Math.min(best, movedEntry(hitX, hitY, hitZ, -ax / flat, 0.0D, -az / flat, angle, 0.0D,
+                        half, bottom, top));
+            }
+            for (int e = 0; e < eyeCount; e++) {
+                // On along the ray from the eye through the hit point: the box shown closer along the look.
+                double rx = hitX - ax;
+                double ry = hitY - (eyeBaseY + eyeHeights[e] - target.branchY(c));
+                double rz = hitZ - az;
+                double length = Math.sqrt(rx * rx + ry * ry + rz * rz);
+                if (length > 1.0e-6D) {
+                    best = Math.min(best, movedEntry(hitX, hitY, hitZ, rx / length, ry / length, rz / length, angle,
+                            angle, half, bottom, top));
+                }
+            }
+        }
+        return best > MAX_MOVE ? Double.POSITIVE_INFINITY : best;
+    }
+
+    /**
+     * The shortest move {@code m >= 0} along the unit {@code (dx, dy, dz)} that takes the point into the box
+     * {@code [-half, half] x [bottom, top] x [-half, half]} when the line may be off by {@code angle} per block moved
+     * horizontally and {@code angleY} vertically: {@code p + m d} within the box grown by {@code m angle}. Per axis two
+     * linear bounds on {@code m}; infinite when they leave none.
+     */
+    static double movedEntry(double px, double py, double pz, double dx, double dy, double dz, double angle,
+                             double angleY, double half, double bottom, double top) {
+        double low = Math.max(minMove(px, dx, angle, -half, half), Math.max(minMove(py, dy, angleY, bottom, top),
+                minMove(pz, dz, angle, -half, half)));
+        double high = Math.min(maxMove(px, dx, angle, -half, half), Math.min(maxMove(py, dy, angleY, bottom, top),
+                maxMove(pz, dz, angle, -half, half)));
+        return low <= high ? low : Double.POSITIVE_INFINITY;
+    }
+
+    /** Lower bound of {@link #movedEntry} on one axis: {@code p + m (d - a) <= max}, {@code p + m (d + a) >= min}. */
+    private static double minMove(double p, double d, double a, double min, double max) {
+        double m = 0.0D;
+        double k = d - a;
+        if (k < 0.0D) {
+            m = Math.max(m, (max - p) / k);
+        } else if (k == 0.0D && p > max) {
+            return Double.POSITIVE_INFINITY;
+        }
+        k = d + a;
+        if (k > 0.0D) {
+            m = Math.max(m, (min - p) / k);
+        } else if (k == 0.0D && p < min) {
+            return Double.POSITIVE_INFINITY;
+        }
+        return m;
+    }
+
+    /** Upper bound of {@link #movedEntry} on one axis (see {@link #minMove}). */
+    private static double maxMove(double p, double d, double a, double min, double max) {
+        double m = MAX_MOVE;
+        double k = d - a;
+        if (k > 0.0D) {
+            m = Math.min(m, (max - p) / k);
+        }
+        k = d + a;
+        if (k < 0.0D) {
+            m = Math.min(m, (min - p) / k);
+        }
+        return m;
+    }
+
+    /**
+     * The face of the vanilla box (0: x, 1: y, 2: z) a right click's hit point lies farthest beyond, for
+     * {@link #hitPointOutsidePlayerBox}; -1 for a point that is not finite.
+     */
+    public static int outsideAxis(float hitX, float hitY, float hitZ, double border, double height) {
+        if (!(Float.isFinite(hitX) && Float.isFinite(hitY) && Float.isFinite(hitZ))) {
+            return -1;
+        }
+        double half = Aabb.PLAYER_HALF_WIDTH + border;
+        double x = Math.abs(hitX) - half;
+        double y = Math.max(hitY - (height + border), -border - hitY);
+        double z = Math.abs(hitZ) - half;
+        return x >= y && x >= z ? 0 : y >= z ? 1 : 2;
+    }
 
     /**
      * Fills {@code out} for an attack on {@code target}.

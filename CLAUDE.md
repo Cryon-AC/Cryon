@@ -80,7 +80,7 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
 
 ## Et check
 - Placering: `C/check/<familie>/<Familie>Checks.java`, tests i `core/src/test/java/.../check/<familie>/`.
-  Reach/Hitbox/Misplace: `C/check/CombatChecks.java` + `HitValidator` (block-hit-trefpunkter: `AttackQueue.enqueueHitPoint` → `InteractListener.onHitPoint`). Dokument: `docs/checks/<familie>.md`.
+  Reach/Hitbox/Misplace: `C/check/CombatChecks.java` + `HitValidator` (block-hit-trefpunkter: `AttackQueue.enqueueHitPoint` → `InteractListener.onHitPoint`); ét snyd flagger i én familie (`C/check/CombatAttribution`, de andre buffer stille). Dokument: `docs/checks/<familie>.md`.
 - ID = familie + bogstav (`ReachA`, `TimerB`). Et udgivet ID skifter aldrig betydning; ny algoritme = nyt bogstav.
 - Skabelon (fx `C/check/timer/TimerChecks.java`):
   ```java

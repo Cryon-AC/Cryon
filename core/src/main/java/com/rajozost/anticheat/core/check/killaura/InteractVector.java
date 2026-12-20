@@ -1,5 +1,8 @@
 package com.rajozost.anticheat.core.check.killaura;
 
+import com.rajozost.anticheat.core.combat.AttackGeometry;
+import com.rajozost.anticheat.geometry.Aabb;
+
 /**
  * Where a 1.8.9 client's {@code C02 INTERACT_AT} hit point can lie on another player.
  *
@@ -19,6 +22,28 @@ final class InteractVector {
     static final double EPSILON = 1.0E-4D;
 
     private InteractVector() {
+    }
+
+    /**
+     * True if no ray-traced box gives {@code (x, y, z)}: inside the box off its surface, far outside it, or not a number
+     * ({@link AttackGeometry#hitPointMadeUp}). A point outside the box that a grown or moved box gives is a Hitboxes or a
+     * box-moving Reach module, judged with the geometry by HitboxD and ReachD.
+     */
+    static boolean madeUp(float x, float y, float z) {
+        return AttackGeometry.hitPointMadeUp(x, y, z, Aabb.COLLISION_BORDER, Aabb.PLAYER_HEIGHT);
+    }
+
+    /**
+     * As {@link #madeUp}, but a point inside the box counts only when the attacker stands too far away for its eye to be
+     * inside the box moved towards it ({@code near} false, {@link AttackGeometry#eyeMayBeInMovedBox}): a box-moving reach
+     * then leaves the box through its far face, inside the vanilla box.
+     */
+    static boolean madeUp(float x, float y, float z, boolean near) {
+        if (!madeUp(x, y, z)) {
+            return false;
+        }
+        return !near || !(Float.isFinite(x) && Float.isFinite(y) && Float.isFinite(z))
+                || AttackGeometry.hitPointOutsidePlayerBox(x, y, z, Aabb.COLLISION_BORDER, Aabb.PLAYER_HEIGHT) > 0.0D;
     }
 
     /** True if {@code (x, y, z)} lies on the surface of a living or a shrunk (dying, sleeping) player's box. */

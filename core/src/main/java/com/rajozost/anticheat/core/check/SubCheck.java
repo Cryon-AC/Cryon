@@ -7,8 +7,8 @@ import java.util.UUID;
 /**
  * Buffer and counters of one check for one player, with the rules of {@link CheckSettings}: a failure adds its weight
  * ({@code 1 + min(1, magnitude / 0.25)} unless the check gives its own), the buffer is capped at
- * {@code 2 * threshold}, a pass removes {@code decay}, every failure is reported and it is confirmed once the buffer
- * reaches the threshold. Every check keeps its buffers here, so the rules live in one place. Not thread-safe; each
+ * {@code 2 * threshold}, a pass removes {@code decay}, every failure is reported (unless it fails quietly) and it is
+ * confirmed once the buffer reaches the threshold. Every check keeps its buffers here, so the rules live in one place. Not thread-safe; each
  * instance is used by one thread.
  */
 public final class SubCheck {
@@ -20,6 +20,7 @@ public final class SubCheck {
     private double buffer;
     private int violations;
     private long failures;
+    private int quietConfirmations;
 
     public SubCheck(CheckType type) {
         this.type = type;
@@ -70,12 +71,60 @@ public final class SubCheck {
                 pingNanos));
     }
 
+    /**
+     * A failure another check already reports under its own name (the same hit, the cheat that explains it): the buffer
+     * and the failure count move as for {@link #failWeighted}, nothing is reported and no violation is counted, so the
+     * check confirms at once if it has to report on its own later. Returns whether the buffer is at the threshold.
+     */
+    public boolean failQuietly(CheckSettings s, double weight) {
+        failures++;
+        buffer = Math.min(2.0D * s.threshold, buffer + weight);
+        if (buffer >= s.threshold) {
+            quietConfirmations++;
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * A failure whose report waits until it is clear which check names the cheat: the buffer and the failure count move
+     * as for {@link #failWeighted}; the report is returned, for {@link #report} or to be dropped (then it was another
+     * check's to report, as {@link #failQuietly}).
+     */
+    public Violation failDeferred(PlayerContext player, CheckSettings s, double weight, double magnitude,
+                                  String detail) {
+        failures++;
+        buffer = Math.min(2.0D * s.threshold, buffer + weight);
+        return new Violation(type, player.uuid(), player.name(), (int) failures, buffer >= s.threshold, buffer,
+                magnitude, detail, player.latency().medianRttNanos());
+    }
+
+    /** Reports a failure {@link #failDeferred} held back. */
+    public void report(ViolationSink sink, Violation v) {
+        if (v.confirmed) {
+            violations++;
+        }
+        sink.onViolation(v);
+    }
+
+    /** Drops a failure {@link #failDeferred} held back: another check reported the cheat ({@link #failQuietly}). */
+    public void drop(Violation v) {
+        if (v.confirmed) {
+            quietConfirmations++;
+        }
+    }
+
     public double buffer() {
         return buffer;
     }
 
     public int violations() {
         return violations;
+    }
+
+    /** Failures that left the buffer at the threshold but were not reported (another check named the cheat). */
+    public int quietConfirmations() {
+        return quietConfirmations;
     }
 
     public long failures() {

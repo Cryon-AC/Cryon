@@ -92,4 +92,23 @@ class AttackGeometryTest {
             assertEquals(fresh.combinations, reused.combinations);
         }
     }
+
+    /** 2026-12-20: a box moved towards the attacker (Drip Lite reach) explains a point outside it on that side only. */
+    @Test
+    void movedEntryFindsTheMoveTowardsTheAttacker() {
+        double half = 0.4 + 1e-5;
+        // Attacker at +x: the point moved away from it (-x) re-enters the vanilla box after 0.14.
+        assertEquals(0.14, AttackGeometry.movedEntry(0.54, 1.0, 0.1, -1, 0, 0, 0.0, 0.0, half, -0.1, 1.9), 1e-4);
+        // Above the top: no horizontal move reaches it.
+        assertEquals(Double.POSITIVE_INFINITY,
+                AttackGeometry.movedEntry(0.2, 1.95, 0.0, -1, 0, 0, 0.1, 0.0, half, -0.1, 1.9));
+        // Beside the box, at right angles to the move: only the direction slack reaches it, after out / slack.
+        assertEquals(0.3, AttackGeometry.movedEntry(0.0, 1.0, 0.43, -1, 0, 0, 0.1, 0.0, half, -0.1, 1.9), 1e-3);
+        // Behind the box (the side away from the attacker): never.
+        assertEquals(Double.POSITIVE_INFINITY,
+                AttackGeometry.movedEntry(-0.5, 1.0, 0.0, -1, 0, 0, 0.1, 0.0, half, -0.1, 1.9));
+        assertEquals(0, AttackGeometry.outsideAxis(0.5F, 1.0F, 0.1F, 0.1, 1.8));
+        assertEquals(1, AttackGeometry.outsideAxis(0.1F, 1.95F, 0.1F, 0.1, 1.8));
+        assertEquals(2, AttackGeometry.outsideAxis(0.1F, 1.0F, -0.45F, 0.1, 1.8));
+    }
 }

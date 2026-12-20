@@ -420,7 +420,12 @@ before the `C08` block, so the server sees an entity right click, but they build
 2. The hit point is where the look ray met the player's box grown by the collision border, so it lies **on the
    surface** of the box x, z in [-0.4, 0.4], y in [-0.1, 1.9] (relative to the player), or of the shrunk box of a dying or
    sleeping player (x, z in [-0.2, 0.2], y in [-0.1, 0.3]). Exact up to float rounding (tolerance 1e-4). The rule
-   needs no model of where the client saw the player: the point is relative to it.
+   needs no model of where the client saw the player: the point is relative to it. Since 2026-12-20 only a **made-up**
+   point fails it: not a finite number, inside the box off both surfaces, or farther outside than any box reaches
+   (3.0). A point outside the box on some box's surface is a ray-traced bigger box (HitboxD) or a box moved closer
+   (Reach module, ReachD), judged there: a reach cheat with block-hits raised KillAuraJ on every block-hit (build 147).
+   An interior point is not made up either while the attacker's eye may be inside a box moved towards it (its ray
+   leaves through the far face, inside the vanilla box).
 3. `rightClickMouse` is not called while an item is in use, nor in a tick that releases one (the same rule as
    KillAuraE for attacks). Two right clicks in one tick after a `C08` are vanilla (two presses of the use key).
 

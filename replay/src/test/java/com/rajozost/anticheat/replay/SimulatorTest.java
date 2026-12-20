@@ -34,7 +34,7 @@ import static org.junit.jupiter.api.Assertions.fail;
  *   <li>Legit and pending traces: a check raising more violations than the baseline is a new false flag, except in a
  *   family the trace was recorded with ({@code ~Family}, {@link CorpusTest#cheatFamily}).</li>
  *   <li>Cheat traces: a check that flagged in the baseline must still flag, with at least half as many violations
- *   (a lost or weakened detection); a synthetic cheat must raise its expected checks.</li>
+ *   (a lost or weakened detection); a synthetic cheat must raise its expected checks and never one marked {@code -ID} (another family's).</li>
  *   <li>A synthetic legit pattern may not raise a single violation in any check it models, except a documented
  *   false positive it names ({@code known}).</li>
  * </ul>
@@ -163,6 +163,14 @@ class SimulatorTest {
             if (r.label.equals("cheat")) {
                 for (String id : r.expected.split(",")) {
                     if (id.equals("-")) {
+                        continue;
+                    }
+                    if (id.startsWith("-")) {
+                        // Another family's check: it may fail quietly, never report (CombatAttribution).
+                        assertNotNull(CheckType.byId(id.substring(1)), r.name + ": unknown check " + id);
+                        if (r.count(id.substring(1)) > 0) {
+                            problems.add(id.substring(1) + " reported it, but the cheat is another family's");
+                        }
                         continue;
                     }
                     assertNotNull(CheckType.byId(id), r.name + ": unknown check " + id);

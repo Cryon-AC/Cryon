@@ -288,8 +288,10 @@ class CorpusTest {
             }
         };
         CombatChecks[] holder = new CombatChecks[1];
+        int[] combatReports = new int[CheckType.values().length];
         CombatChecks checks = new CombatChecks(cfg, v -> {
             rate.onViolation(v);
+            combatReports[v.check.ordinal()]++;
             if (firstAlertAt[0] < 0) {
                 firstAlertAt[0] = holder[0].evaluatedAttacks();
             }
@@ -1064,6 +1066,14 @@ class CorpusTest {
                     CheckType t = CheckType.byId(id.substring(1));
                     assertNotNull(t, id);
                     assertEquals(0, checks.failedAttacks(t), t.id() + " failed, but the cheat is another one");
+                    continue;
+                }
+                if (id.startsWith("-")) {
+                    // A Reach/Hitbox/Misplace check that must not report the cheat: it may fail quietly while the
+                    // family that explains the hits reports them (CombatAttribution).
+                    CheckType t = CheckType.byId(id.substring(1));
+                    assertNotNull(t, id);
+                    assertEquals(0, combatReports[t.ordinal()], t.id() + " reported, but the cheat is another one");
                     continue;
                 }
                 CheckType t = CheckType.byId(id);
