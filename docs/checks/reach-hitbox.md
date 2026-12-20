@@ -341,7 +341,8 @@ Method, numbers and the MisplaceA residual that uses the same hit point: `mispla
   (`AttackGeometry.setVersion`, facts and sources in `docs/CLIENT-1.9.md`, from 2026-12-20): no pick border from 1.9,
   the crouching eye 1.27 from 1.14 (standing too while it may fly), the swimming eye 0.4 for a 1.13+ client that may
   sprint, the current rotation only from 1.11 (head yaw up to 1.10), the 1.13+ look formula and the 1.21.11+ double
-  table index, and an omitted position within 0.0002 from 1.18.2. 1.9-1.21.1 skip idle ticks: their eye is never
+  table index, an omitted position within 0.0002 from 1.18.2, and a sneaking target 1.5 high from 1.14 (once its flag
+  is certainly processed). 1.9-1.21.1 skip idle ticks: their eye is never
   exact, the previous tick's whole rotation is a further look, and an attack is judged only behind `SteadyTickGate`
   (a flying packet for each of the last 20 ticks; the entity model advances one tick per flying packet). 1.21.2+ end
   every tick with a flying packet (ViaVersion turns `CLIENT_TICK_END` into one) and are judged without the gate.

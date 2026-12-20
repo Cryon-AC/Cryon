@@ -88,6 +88,15 @@ public final class Protocols {
     }
 
     /**
+     * 1.14+: another player whose sneak flag is set has the crouching pose, a 1.5-high box. The client takes the pose
+     * from the server ({@code RemotePlayer} does not compute it); ViaVersion adds it to the {@code S1C} that carries
+     * the flag ({@code EntityPacketRewriter1_14.recalculatePlayerPose}), so it applies when that packet is processed.
+     */
+    public static boolean othersCrouch(int protocol) {
+        return protocol >= V1_14;
+    }
+
+    /**
      * Up to 1.10 the pick aims with the head yaw, one tick behind ({@code EntityLivingBase.getLook(1.0F)}, MC-67665),
      * and the current pitch; from 1.11 the client's own player picks with its current rotation.
      */

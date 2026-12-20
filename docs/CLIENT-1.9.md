@@ -48,8 +48,11 @@ a one-block gap (the 1.8 server sets a 1.8-high player back out of blocks).
 - Attack speed is set to 20 for the own player (no cooldown), swing packets lose their hand and a 1.9+ client swings
   after the attack, `ACCEPT_TELEPORTATION` is dropped (the C06 answer passes), 1.17+ ping/pong become transactions.
   These matter for the checks of the next phases (clicks, packet order, teleports).
-- Other players' sneaking: ViaVersion sets their pose to crouching for 1.14+ clients, which then show a 1.5-high box.
-  Not modelled yet (the full 1.8-high box is used: lenient).
+- Other players' sneaking: a 1.14+ client takes another player's pose from the server (`RemotePlayer` does not compute
+  it), and ViaVersion adds the crouching pose to the `S1C` that sets the sneak flag (`recalculatePlayerPose`), so the
+  box is 0.6 by 1.5 (`Player.POSES`) from the moment that packet is processed (`refreshDimensions`). Modelled from
+  2026-12-20: the flag byte of every tracked player is recorded (`serverEntityFlags`, trace record 67) and a 1.14+
+  viewer's target is 1.5 high once a later transaction is answered; while a change waits for it, 1.8 (the larger box).
 
 ViaVersion on the proxy: the server sees protocol 47 and learns the version from the proxy (`docs/checks/client.md`).
 From then on the same Reach/Hitbox rules apply (`LateViaCombat`); the proxy's idle task fills skipped ticks less

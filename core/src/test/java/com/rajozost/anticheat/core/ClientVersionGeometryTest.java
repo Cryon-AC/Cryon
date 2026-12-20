@@ -92,4 +92,35 @@ class ClientVersionGeometryTest {
         double swimming = attack().minPointDistance;
         assertTrue(swimming < standing - 0.5D, standing + " -> " + swimming);
     }
+
+    /**
+     * A sneaking target is 1.5 high for a 1.14+ viewer once the flag is certainly processed (the eye at 1.62 looks over
+     * it), 1.8 high while the change waits for its transaction, and always for a 1.8 viewer.
+     */
+    @Test
+    void sneakingTargetIsLowerForModernViewers() {
+        start(769, 64, 0);
+        ctx.clientEntityAction(now++, STOP_SPRINTING);
+        tick();
+        assertEquals(1.7D, attack().minRayDistance, 1.0e-5D);
+        ctx.serverEntityFlags(now++, TARGET, 2);
+        tick();
+        assertEquals(1.7D, attack().minRayDistance, 1.0e-5D);
+        sync();
+        tick();
+        assertEquals(Double.POSITIVE_INFINITY, attack().minRayDistance);
+        ctx.serverEntityFlags(now++, TARGET, 0);
+        assertEquals(1.7D, attack().minRayDistance, 1.0e-5D);
+    }
+
+    @Test
+    void sneakingTargetKeepsItsBoxForOldViewers() {
+        start(47, 64, 0);
+        ctx.clientEntityAction(now++, STOP_SPRINTING);
+        ctx.serverEntityFlags(now++, TARGET, 2);
+        sync();
+        tick();
+        tick();
+        assertEquals(1.6D, attack().minRayDistance, 1.0e-5D);
+    }
 }

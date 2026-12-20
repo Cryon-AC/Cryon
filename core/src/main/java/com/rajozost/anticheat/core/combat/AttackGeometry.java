@@ -271,14 +271,15 @@ public final class AttackGeometry {
 
     /**
      * HitboxD: how far a right click's hit point (relative to the target's position on the client) lies outside a
-     * player's vanilla box grown by the pick border ({@link #border()}), the box {@code getMouseOver} intersects. The hit point is on
-     * that box's surface (the exit face when the eye is inside it), or inside it when the client shows a smaller box
-     * (a dead or sleeping player), never outside. Rounded to the float the packet carries, less {@link #HIT_POINT_SLACK}; never below 0.
+     * player's vanilla box ({@code height}: the crouching one for a 1.14+ viewer, {@code TrackedPlayer.height}) grown by
+     * the pick border ({@link #border()}), the box {@code getMouseOver} intersects. The hit point is on that box's surface
+     * (the exit face when the eye is inside it), or inside it when the client shows a smaller box (a dead or sleeping
+     * player), never outside. Rounded to the float the packet carries, less {@link #HIT_POINT_SLACK}; never below 0.
      */
-    public static double hitPointOutsidePlayerBox(float hitX, float hitY, float hitZ, double border) {
+    public static double hitPointOutsidePlayerBox(float hitX, float hitY, float hitZ, double border, double height) {
         double half = Aabb.PLAYER_HALF_WIDTH + border;
         double out = Math.max(Math.abs(hitX) - half, Math.abs(hitZ) - half);
-        out = Math.max(out, Math.max(hitY - (Aabb.PLAYER_HEIGHT + border), -border - hitY));
+        out = Math.max(out, Math.max(hitY - (height + border), -border - hitY));
         return Math.max(0.0D, out - HIT_POINT_SLACK);
     }
 

@@ -64,6 +64,24 @@ class TraceRoundTripTest {
     }
 
     @Test
+    void entityFlagsRecordRoundTrips() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (TraceWriter writer = new TraceWriter(bytes, "flags", uuid, "")) {
+            writer.serverEntityFlags(1L, 42, 2);
+            writer.serverEntityFlags(2L, 42, 0xAA);
+        }
+        List<String> seen = new ArrayList<>();
+        new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
+            @Override
+            public void serverEntityFlags(long nanos, int entityId, int flags) {
+                seen.add(nanos + " " + entityId + " " + flags);
+            }
+        });
+        assertEquals(java.util.Arrays.asList("1 42 2", "2 42 170"), seen);
+    }
+
+    @Test
     void fishSignalRecordsRoundTrip() throws Exception {
         UUID uuid = UUID.randomUUID();
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();

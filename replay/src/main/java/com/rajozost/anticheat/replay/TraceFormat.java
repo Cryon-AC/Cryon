@@ -117,6 +117,12 @@ public final class TraceFormat {
      */
     public static final byte SERVER_SELF_FLAGS = 66;
 
+    /**
+     * {@code int entityId, short flags}: watcher index 0 of another tracked player, from its spawn (when not 0) and
+     * each {@code S1C} carrying it (from 2026-12-20; 1.14+ viewers show a sneaking player crouched).
+     */
+    public static final byte SERVER_ENTITY_FLAGS = 67;
+
     private TraceFormat() {
     }
 }

@@ -8,6 +8,8 @@ import com.rajozost.anticheat.core.util.IntObjectMap;
 public final class EntityTracker {
 
     private final IntObjectMap<TrackedPlayer> players = new IntObjectMap<>(64);
+    /** The viewer gives sneaking players the crouching pose (1.14+, {@code Protocols.othersCrouch}). */
+    private boolean poses;
     private final int[] removalScratch = new int[64];
     /** Where each entity's next generation of branches is built in turn. */
     private final TrackedPlayer.Generation generation;
@@ -33,7 +35,20 @@ public final class EntityTracker {
     }
 
     public void onSpawn(int entityId, int fixedX, int fixedY, int fixedZ, long seqBefore) {
-        players.put(entityId, new TrackedPlayer(entityId, fixedX, fixedY, fixedZ, seqBefore));
+        TrackedPlayer p = new TrackedPlayer(entityId, fixedX, fixedY, fixedZ, seqBefore);
+        p.setPoses(poses);
+        players.put(entityId, p);
+    }
+
+    /** Whether the viewer's client gives sneaking players the crouching pose; applies to every tracked player. */
+    public void setPoses(boolean on) {
+        poses = on;
+        for (int slot = 0; slot < players.capacity(); slot++) {
+            TrackedPlayer p = players.valueAt(slot);
+            if (p != null) {
+                p.setPoses(on);
+            }
+        }
     }
 
     /** A mob of a {@link MobSizes#tracked} type. */

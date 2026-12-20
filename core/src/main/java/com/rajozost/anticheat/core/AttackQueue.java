@@ -368,7 +368,7 @@ final class AttackQueue {
                 pose();
                 r.attackerPositionApproximate = !geometry.exact(self.positionExact());
                 r.targetCandidates = target.branchCount();
-                r.outsideBox = AttackGeometry.hitPointOutsidePlayerBox(x, y, z, geometry.border());
+                r.outsideBox = AttackGeometry.hitPointOutsidePlayerBox(x, y, z, geometry.border(), target.height());
                 r.rayResidual = geometry.hitPointRayResidual(self.baseX(), self.baseY(), self.baseZ(),
                         self.positionExact(), self.sneaking(), self.eyeHeightUncertain(), self.yaw(), self.pitch(),
                         curYaw, curPitch, self.tickYaw(), self.tickPitch(), target, x, y, z);

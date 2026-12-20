@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.combat;
 
+import com.rajozost.anticheat.geometry.Aabb;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import org.junit.jupiter.api.Test;
@@ -143,7 +144,9 @@ class AttackGeometryVersionTest {
 
     @Test
     void hitPointOutsideTheReleasesBox() {
-        assertEquals(0.0D, AttackGeometry.hitPointOutsidePlayerBox(0.35F, 1.0F, 0.0F, (double) 0.1F));
-        assertEquals(0.05D, AttackGeometry.hitPointOutsidePlayerBox(0.35F, 1.0F, 0.0F, 0.0D), 1.0e-4D);
+        assertEquals(0.0D, AttackGeometry.hitPointOutsidePlayerBox(0.35F, 1.0F, 0.0F, (double) 0.1F,
+                Aabb.PLAYER_HEIGHT));
+        assertEquals(0.05D, AttackGeometry.hitPointOutsidePlayerBox(0.35F, 1.0F, 0.0F, 0.0D, Aabb.PLAYER_HEIGHT),
+                1.0e-4D);
     }
 }

@@ -14,6 +14,7 @@ import com.rajozost.anticheat.core.tracking.EntityTracker;
 import com.rajozost.anticheat.core.tracking.MobSizes;
 import com.rajozost.anticheat.core.tracking.RidingTracker;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
+import com.rajozost.anticheat.core.version.Protocols;
 
 import java.util.UUID;
 
@@ -1111,6 +1112,15 @@ public final class PlayerContext implements ConnectionEvents {
         this.protocol = protocol;
         self.setLegacyEye(legacyClient());
         attacks.setVersion(protocol);
+        entities.setPoses(Protocols.othersCrouch(protocol));
+    }
+
+    @Override
+    public void serverEntityFlags(long nanos, int entityId, int flags) {
+        TrackedPlayer player = entities.get(entityId);
+        if (player != null) {
+            player.onFlags(flags, latency.sentSequence());
+        }
     }
 
     /** The protocol the client joined with (47 = 1.8.x, 4/5 = 1.7 through ViaRewind). */

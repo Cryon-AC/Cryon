@@ -376,6 +376,14 @@ public interface ConnectionEvents {
     default void serverSelfFlags(long nanos, int flags) {
     }
 
+    /**
+     * Watcher index 0, the flag byte (2 sneaking, 8 sprinting, 16 eating/blocking), of another tracked player: from its
+     * {@code S0C} spawn when not 0, and from each {@code S1C} that carries it (from 2026-12-20). A 1.14+ client gives a
+     * sneaking player the crouching pose, 1.5 high ({@code Protocols.othersCrouch}).
+     */
+    default void serverEntityFlags(long nanos, int entityId, int flags) {
+    }
+
     default void serverMovementSpeed(long nanos, double base, long[] uuidMost, long[] uuidLeast, double[] amounts,
                                      int[] operations) {
     }

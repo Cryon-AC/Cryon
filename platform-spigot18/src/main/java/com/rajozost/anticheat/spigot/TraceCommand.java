@@ -182,6 +182,9 @@ final class TraceCommand {
                 ctx.entities().forEach(p -> {
                     writer.serverSpawnPlayer(now, p.entityId(), p.serverFixedX(), p.serverFixedY(),
                             p.serverFixedZ());
+                    if (p.flags() != 0) {
+                        writer.serverEntityFlags(now, p.entityId(), p.flags());
+                    }
                     if (ctx.riding().riding(p.entityId())) {
                         // The vehicle id itself is not needed to replay; any id other than -1 means riding.
                         writer.serverAttachEntity(now, p.entityId(), 0);
