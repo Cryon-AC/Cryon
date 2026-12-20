@@ -77,6 +77,10 @@ final class SimScenarios {
     static final String[] NETWORK_SCOPE = {"Reach", "Hitbox", "Misplace", "Timer", "Backtrack", "FakeLag", "Blink",
             "PingSpoof", "LagScore", "AutoClicker", "Crasher", "TickBase"};
 
+    /** {@link NetworkSimulation} with blocks between the players ({@code Config.blocks}): the wall checks too. */
+    static final String[] WALL_SCOPE = {"Wall", "Reach", "Hitbox", "Misplace", "Timer", "Backtrack", "FakeLag", "Blink",
+            "PingSpoof", "LagScore", "AutoClicker", "Crasher", "TickBase"};
+
     private SimScenarios() {
     }
 
@@ -387,6 +391,31 @@ final class SimScenarios {
                     c.dropMinMs = 75;
                     c.dropMaxMs = 130;
                 }));
+        // Blocks between the players (WallD): the attacker at z 0, a row of shaped blocks at z 1, the target strafing at
+        // z 2.6. One block high, the look to the target's middle passes over it; two high, every line to the target
+        // crosses it.
+        s.add(walls("sim-legit-fence-and-grass-300ms", "legit", "-", "1-high fence row and tall grass in front of the"
+                + " target, its upper body above them, 300 ms (jitter 40)", 140, c -> {
+            c.blocks = world(new int[]{85 << 4, 0}, 2, 31 << 4 | 1);
+            c.down.baseMs = c.up.baseMs = 150;
+            c.down.jitterMs = c.up.jitterMs = 40;
+        }));
+        s.add(walls("sim-legit-slabs-and-panes-80ms", "legit", "-", "bottom slabs and a 1-high pane row, 80 ms",
+                141, c -> {
+            c.blocks = world(new int[]{102 << 4, 0}, 2, 44 << 4);
+            c.down.baseMs = c.up.baseMs = 40;
+            c.down.jitterMs = c.up.jitterMs = 15;
+        }));
+        s.add(walls("sim-wall-aura-fence-wall", "cheat", "WallD", "hits through a 2-high fence wall, 20 ms", 142,
+                c -> c.blocks = world(new int[]{85 << 4, 85 << 4}, 2, 0)));
+        s.add(walls("sim-wall-aura-pane-wall-200ms", "cheat", "WallD", "hits through a 2-high glass pane wall, 200 ms"
+                + " (jitter 30)", 143, c -> {
+            c.blocks = world(new int[]{102 << 4, 102 << 4}, 2, 0);
+            c.down.baseMs = c.up.baseMs = 100;
+            c.down.jitterMs = c.up.jitterMs = 30;
+        }));
+        s.add(walls("sim-wall-aura-stairs-and-web", "cheat", "WallD", "hits through a cobweb over upside-down stairs,"
+                + " 20 ms", 144, c -> c.blocks = world(new int[]{53 << 4 | 4 | 3, 30 << 4}, 2, 0)));
         s.add(network("sim-legit-wide-strafe", "legit", "-", "target strafes 3 blocks each way (out of reach at the ends), 20 ms",
                 60, c -> c.strafeHalfWidth = 3.0D));
         s.add(network("sim-legit-wide-strafe-edge", "legit", "-", "as above, attacks up to the 3.0 edge", 65, c -> {
@@ -600,6 +629,44 @@ final class SimScenarios {
             c.jitterMs = jitterMs;
             tweak.accept(c);
             new VanillaCombatSimulation(c).run(sink);
+        });
+    }
+
+    /**
+     * A stone floor under both players, a row of {@code row[0]} (and {@code row[1]} on top, 0 for none) across
+     * z = 1 from x -7 to 7, and a row of {@code ground} (0 for none) at z = {@code groundZ}. The air beside the row is
+     * written too, as the plugin knows it: panes and walls connect by their neighbours.
+     */
+    private static int[][] world(int[] row, int groundZ, int ground) {
+        List<int[]> blocks = new ArrayList<>();
+        for (int x = -7; x <= 7; x++) {
+            for (int z = -3; z <= 5; z++) {
+                blocks.add(new int[]{x, 63, z, 1 << 4});
+            }
+            for (int y = 64; y <= 65; y++) {
+                blocks.add(new int[]{x, y, 0, 0});
+                blocks.add(new int[]{x, y, 2, 0});
+                blocks.add(new int[]{x, y, 1, 0});
+            }
+            blocks.add(new int[]{x, 64, 1, row[0]});
+            if (row[1] != 0) {
+                blocks.add(new int[]{x, 65, 1, row[1]});
+            }
+            if (ground != 0) {
+                blocks.add(new int[]{x, 64, groundZ, ground});
+            }
+        }
+        return blocks.toArray(new int[0][]);
+    }
+
+    private static Scenario walls(String name, String label, String expected, String notes, long seed,
+                                  Consumer<NetworkSimulation.Config> tweak) {
+        return new Scenario(name, label, expected, "-", notes, WALL_SCOPE, sink -> {
+            NetworkSimulation.Config c = new NetworkSimulation.Config();
+            c.seed = seed;
+            c.movingTarget = true;
+            tweak.accept(c);
+            new NetworkSimulation(c, sink).run();
         });
     }
 

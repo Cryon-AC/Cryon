@@ -303,6 +303,12 @@ public final class NetworkSimulation {
          * fight against two opponents, as far as which id each hit names (the client's view and aim stay the target's).
          */
         public boolean twinTarget;
+        /**
+         * Blocks around the fight, {@code {x, y, z, state}} each (state {@code id << 4 | data}), written as trace
+         * records at the start (the wall checks replay them). The attacker stands at (0, 64, 0), the target at
+         * z = {@link #targetDistance}.
+         */
+        public int[][] blocks = new int[0][];
     }
 
     private static final int SELF = 1;
@@ -752,6 +758,9 @@ public final class NetworkSimulation {
             }
             if (cfg.twinTarget) {
                 sink.serverSpawnPlayer(cfg.offsetNanos, TWIN, 0, 64 * 32, targetZ);
+            }
+            for (int[] b : cfg.blocks) {
+                sink.traceBlock(cfg.offsetNanos, b[0], b[1], b[2], b[3]);
             }
         }
         short txId = -1;

@@ -512,7 +512,13 @@ public enum CheckType {
      * A right click's hit point lies on the target's box moved towards the attacker (a Reach module that moves the box
      * instead of lengthening the ray, Drip Lite), outside the vanilla box, where only such a move or a grown box puts it.
      */
-    REACH_D("Reach", "D", "block-hit point on the target's box moved towards the player (box-moving reach)");
+    REACH_D("Reach", "D", "block-hit point on the target's box moved towards the player (box-moving reach)"),
+    /**
+     * WallA's or WallC's proof holds once blocks the 1.8.9 look ray stops on that are not full cubes count too (slabs,
+     * stairs, fences, panes, walls, gates, doors, trapdoors, signs, plants, cobwebs), each by its ray shape.
+     */
+    WALL_D("Wall", "D", "attack through slabs, stairs, fences, panes, doors, plants or cobwebs"),
+    WALL_E("Wall", "E", "attack aimed through another player");
 
     private final String family;
     private final String letter;

@@ -14,13 +14,15 @@ import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.geometry.Aabb;
+import com.rajozost.anticheat.geometry.LookVector;
+import com.rajozost.anticheat.geometry.Vec3;
 
 import java.util.ArrayDeque;
 import java.util.Iterator;
 import java.util.function.Supplier;
 
 /**
- * WallB: an attack through another player. 1.8.9's {@code getMouseOver} picks the entity whose box (grown by the
+ * WallB and WallE: an attack through another player. 1.8.9's {@code getMouseOver} picks the entity whose box (grown by the
  * collision border) the look ray enters first; a player standing in front of the target takes every ray that would
  * reach the target behind it, so a vanilla client hits the one in front. A kill aura sends the attack for whatever it
  * targets.
@@ -30,6 +32,12 @@ import java.util.function.Supplier;
  * is the part every candidate position of the other player shares: its boxes grown by the border, shrunk by each
  * candidate's radius and {@link AttackGeometry#NUMERIC_SLACK}. The ray must enter it at least {@link PlayerCovers#GAP} before the
  * target (on equal distances the list order decides). Rotation-free: no look direction can explain the hit.
+ *
+ * <p>WallE, for attacks WallB passed with another player in between: the same covers along the look instead of every
+ * line of sight. For every look the client may have aimed with (WallC's yaws, pitches and trig implementations) and
+ * every target candidate a ray along it reaches, every such ray from the eye box enters one cover through the cover's
+ * near face, at least {@link PlayerCovers#GAP} before the target ({@link PlayerCovers#hiddenAlong}): the vanilla
+ * mouse-over picks that player, whatever part of the target shows beside it.
  *
  * <p>Judged on the network thread at the attack, from packets only, so traces replay it. Not judged:
  * <ul>
@@ -106,6 +114,11 @@ public final class EntityWallChecks implements AttackListener, PlayerContext.Tic
     private final CameraWatch camera;
     private final Occluders occluders;
     private final SubCheck check = new SubCheck(CheckType.WALL_B);
+    private final SubCheck aimedCheck = new SubCheck(CheckType.WALL_E);
+    /** WallE's look directions of one attack (at most 3 yaws x 3 pitches x every trig variant) and its eye box. */
+    private final double[][] dirs = new double[9 * LookVector.TRIG_VARIANTS][3];
+    private final double[] beamEye = new double[6];
+    private final Vec3 look = new Vec3();
     private final Aabb box = new Aabb();
     private final double[] eye = new double[6];
     private final double[][][] targetsBySize = new double[TrackedPlayer.MAX_BRANCHES + 1][][];
@@ -118,6 +131,7 @@ public final class EntityWallChecks implements AttackListener, PlayerContext.Tic
     private volatile long judged;
     private volatile long eyeInside;
     private volatile long stillHeld;
+    private volatile long aimedJudged;
 
     /** For replays and tests: packets only, no camera packets. */
     public EntityWallChecks(Supplier<CheckConfig> config, ViolationSink sink) {
@@ -138,7 +152,7 @@ public final class EntityWallChecks implements AttackListener, PlayerContext.Tic
         lastAttackNanos = a.arrivalNanos;
         CheckSettings s = config.get().get(CheckType.WALL_B);
         if (a.status != AttackResult.Status.OK || a.spectatorPossible || spectatorAtLastTick
-                || camera.awaySince(ackedAtLastTick) || !s.enabled) {
+                || camera.awaySince(ackedAtLastTick) || !(s.enabled || config.get().get(CheckType.WALL_E).enabled)) {
             return;
         }
         TrackedPlayer target = player.entities().get(a.targetId);
@@ -146,7 +160,15 @@ public final class EntityWallChecks implements AttackListener, PlayerContext.Tic
             return;
         }
         SelfState self = player.self();
-        int outcome = evaluate(player, a.targetId, target, WallChecks.eyeBox(self, self.positionExact(), eye));
+        double[][] targets = WallChecks.targetBoxes(target, box, targetsBySize);
+        int outcome = covers.hiddenBehind(player, a.targetId, WallChecks.eyeBox(self, self.positionExact(), eye),
+                targets, occluders, true);
+        if (outcome == PASS) {
+            aimed(player, a, targets);
+        }
+        if (!s.enabled) {
+            return;
+        }
         if (outcome < 0 && outcome != PASS && !self.positionExact()) {
             // The client left its position out (moved less than 0.03). If the next position it sends is exactly the
             // last one, it stood still, and the exact eye decides.
@@ -204,6 +226,62 @@ public final class EntityWallChecks implements AttackListener, PlayerContext.Tic
     }
 
     /**
+     * WallE, for an attack WallB passed with another player in between: every ray along every look the client may
+     * have aimed with ({@code AttackGeometry}'s yaws and pitches, every trig implementation, as WallC) that reaches the
+     * target enters that player's box first, so the vanilla mouse-over picks that player. Uses the covers WallB just
+     * collected for {@link #eye}.
+     */
+    private void aimed(PlayerContext player, AttackResult a, double[][] targets) {
+        CheckSettings s = config.get().get(CheckType.WALL_E);
+        if (!s.enabled) {
+            return;
+        }
+        int n = 0;
+        for (int y = 0; y < 3; y++) {
+            float yaw = y == 0 ? a.prevYaw : y == 1 ? a.curYaw : a.tickYaw;
+            for (int p = 0; p < 3; p++) {
+                float pitch = p == 0 ? a.curPitch : p == 1 ? a.prevPitch : a.tickPitch;
+                for (int trig = 0; trig < LookVector.TRIG_VARIANTS; trig++) {
+                    LookVector.variant(trig, yaw, pitch, look);
+                    boolean known = false;
+                    for (int i = 0; i < n && !known; i++) {
+                        known = dirs[i][0] == look.x && dirs[i][1] == look.y && dirs[i][2] == look.z;
+                    }
+                    if (!known) {
+                        dirs[n][0] = look.x;
+                        dirs[n][1] = look.y;
+                        dirs[n][2] = look.z;
+                        n++;
+                    }
+                }
+            }
+        }
+        // The eye box grown for float rounding between accurate sine implementations, as WallC's.
+        double far = 0.0D;
+        for (double[] t : targets) {
+            far = Math.max(far, WallGeometry.maxDistance(eye, t));
+        }
+        double slack = WallChecks.TRIG_ROUNDING_RAD * far + WallChecks.BEAM_SLACK;
+        for (int i = 0; i < 3; i++) {
+            beamEye[i] = eye[i] - slack;
+            beamEye[i + 3] = eye[i + 3] + slack;
+        }
+        int outcome = covers.hiddenAlong(beamEye, targets, dirs, n, a.reachLimit + AttackGeometry.NUMERIC_SLACK);
+        if (outcome == PlayerCovers.NOT_AIMED) {
+            return;
+        }
+        aimedJudged++;
+        if (outcome == PASS) {
+            aimedCheck.pass(s);
+            return;
+        }
+        lastFailureNanos = a.arrivalNanos;
+        aimedCheck.fail(player, s, sink, 1.0D, String.format(
+                "attack #%d aimed through player #%d: every look ray that reaches it enters that player's box first",
+                a.targetId, outcome));
+    }
+
+    /**
      * The cover's entity id if every line of sight from {@code eye} to every candidate of the target enters another
      * player first, else {@link PlayerCovers#PASS}, {@link PlayerCovers#SKIP} (no player in between, or an entity near
      * the eye) or {@link PlayerCovers#EYE_INSIDE}.
@@ -253,5 +331,22 @@ public final class EntityWallChecks implements AttackListener, PlayerContext.Tic
     /** Attacks not judged because the eye may have been inside a player's box. */
     public long eyeInside() {
         return eyeInside;
+    }
+
+    /** WallE: attacks WallB passed with another player in between and some look ray reaching the target. */
+    public long aimedJudged() {
+        return aimedJudged;
+    }
+
+    public long aimedFailures() {
+        return aimedCheck.failures();
+    }
+
+    public int aimedViolations() {
+        return aimedCheck.violations();
+    }
+
+    public double aimedBuffer() {
+        return aimedCheck.buffer();
     }
 }

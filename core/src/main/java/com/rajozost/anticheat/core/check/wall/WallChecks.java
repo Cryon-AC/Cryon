@@ -61,6 +61,11 @@ import java.util.function.Supplier;
  * peeks over the edge of a wall passes WallA, which considers every rotation, but fails WallC when the client aimed
  * through the wall at it. It is confirmed on a later drain like WallA.
  *
+ * <p>WallD judges the attacks WallA and WallC pass (or all, with them off) with the same two proofs, rotation-free and
+ * along the look, through a view that also counts blocks the 1.8.9 ray stops on although they are not full cubes:
+ * slabs, stairs, fences, panes, walls, gates, doors, trapdoors, signs, plants, cobwebs ({@link RayShapes}). It is
+ * confirmed on a later drain like WallA and does not refuse hits.
+ *
  * <p>Hit gate ({@link #refuseHit}): with server-side hit validation the platform asks, as the server applies a hit,
  * whether WallA's or WallC's proof holds for it right now, and refuses the hit (no damage, no knockback) if so.
  */
@@ -83,24 +88,27 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
     private static final int MAX_QUEUED = 64;
     private static final double EYE_SLACK = 1.0e-3D;
     /** Grows WallC's eye box for float error beyond the look direction's angular tolerance. */
-    private static final double BEAM_SLACK = 1.0e-3D;
+    static final double BEAM_SLACK = 1.0e-3D;
     /** Angular difference between accurate sine implementations rounded to float (a few float ulps), rounded up. */
-    private static final double TRIG_ROUNDING_RAD = 1.0e-6D;
+    static final double TRIG_ROUNDING_RAD = 1.0e-6D;
 
     /** An attack whose wall stood on one drain, waiting for the drain that confirms it. Main thread only. */
     private static final class Pending {
         final Query query;
-        /** WallA: the walls for each target candidate; null for WallC. */
+        /** WallA, WallC or WallD (WallD's proofs count ray shapes: {@link BlockCache#shapes}). */
+        final CheckType type;
+        /** Rotation-free: the walls for each target candidate; null for a proof along the look. */
         final WallGeometry.Proof[] proofs;
-        /** WallC: the look direction of each proof in {@link #beamProofs}; null for WallA. */
+        /** Along the look: the look direction of each proof in {@link #beamProofs}; null for a rotation-free one. */
         final double[][] beamDirs;
         final WallGeometry.Proof[] beamProofs;
-        /** WallC: the eye box the beams start from. */
+        /** Along the look: the eye box the beams start from. */
         final double[] beamEye;
         /** The mark queued on the drain after the first proof, or 0 until then. */
         long mark;
 
-        Pending(Query query, WallGeometry.Proof[] proofs) {
+        Pending(CheckType type, Query query, WallGeometry.Proof[] proofs) {
+            this.type = type;
             this.query = query;
             this.proofs = proofs;
             this.beamDirs = null;
@@ -108,16 +116,13 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
             this.beamEye = null;
         }
 
-        Pending(Query query, double[] beamEye, double[][] beamDirs, WallGeometry.Proof[] beamProofs) {
+        Pending(CheckType type, Query query, double[] beamEye, double[][] beamDirs, WallGeometry.Proof[] beamProofs) {
+            this.type = type;
             this.query = query;
             this.proofs = null;
             this.beamEye = beamEye;
             this.beamDirs = beamDirs;
             this.beamProofs = beamProofs;
-        }
-
-        CheckType type() {
-            return proofs != null ? CheckType.WALL_A : CheckType.WALL_C;
         }
     }
 
@@ -174,6 +179,7 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
     private final CameraWatch camera;
     private final SubCheck check = new SubCheck(CheckType.WALL_A);
     private final SubCheck beamCheck = new SubCheck(CheckType.WALL_C);
+    private final SubCheck shapeCheck = new SubCheck(CheckType.WALL_D);
     private final ConcurrentLinkedQueue<Query> queue = new ConcurrentLinkedQueue<>();
     private final AtomicInteger queued = new AtomicInteger();
     private final ArrayDeque<Pending> proven = new ArrayDeque<>();
@@ -188,6 +194,7 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
     private boolean spectatorAtLastTick;
     private long judged;
     private long beamJudged;
+    private long shapeJudged;
     // Hit gate: network thread writes, main thread reads, both under gateLock.
     private final Object gateLock = new Object();
     private final boolean[] gateUsed = new boolean[GATE_SIZE];
@@ -233,11 +240,12 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
         remember(a.targetId, a.arrivalNanos, q);
     }
 
-    /** The attack's query, or null if WallA and WallC would not judge it. */
+    /** The attack's query, or null if WallA, WallC and WallD would not judge it. */
     private Query capture(PlayerContext player, AttackResult a) {
         if (a.status != AttackResult.Status.OK || a.spectatorPossible || spectatorAtLastTick
                 || camera.awaySince(ackedAtLastTick)
-                || !(config.get().get(CheckType.WALL_A).enabled || config.get().get(CheckType.WALL_C).enabled)) {
+                || !(config.get().get(CheckType.WALL_A).enabled || config.get().get(CheckType.WALL_C).enabled
+                || config.get().get(CheckType.WALL_D).enabled)) {
             return null;
         }
         TrackedPlayer target = player.entities().get(a.targetId);
@@ -376,9 +384,10 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
     public void drain(BlockView blocks, long now, long newWorldNanos, long mark, long markDone) {
         CheckSettings s = config.get().get(CheckType.WALL_A);
         CheckSettings sc = config.get().get(CheckType.WALL_C);
+        CheckSettings sd = config.get().get(CheckType.WALL_D);
         for (Iterator<Pending> it = proven.iterator(); it.hasNext(); ) {
             Pending p = it.next();
-            CheckSettings ps = p.proofs != null ? s : sc;
+            CheckSettings ps = p.type == CheckType.WALL_A ? s : p.type == CheckType.WALL_C ? sc : sd;
             if (p.mark == 0) {
                 // The server handed every block change made before the first proof to the network at the end of that
                 // tick, so before this mark.
@@ -401,7 +410,7 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
             if (near(q.nanos, newWorldNanos)) {
                 continue;
             }
-            judge(s, sc, q, blocks);
+            judge(s, sc, sd, q, blocks);
         }
     }
 
@@ -489,34 +498,73 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
     }
 
     /** First look: passes the attack, or holds it for {@link #confirm} on a later drain. */
-    private void judge(CheckSettings s, CheckSettings sc, Query q, BlockView blocks) {
+    private void judge(CheckSettings s, CheckSettings sc, CheckSettings sd, Query q, BlockView blocks) {
         BlockView cached = cache.reset(blocks);
         if (s.enabled) {
             WallGeometry.Proof[] proofs = wallProofs(q, cached);
             if (proofs != null) {
                 if (proven.size() < MAX_QUEUED) {
-                    proven.add(new Pending(q, proofs));
+                    proven.add(new Pending(CheckType.WALL_A, q, proofs));
                 }
-                // WallA's failure covers WallC.
+                // WallA's failure covers WallC and WallD.
                 return;
             }
             judged++;
             check.pass(s);
         }
-        if (sc.enabled) {
-            beamJudge(sc, q, cached);
+        double[] eye = sc.enabled || sd.enabled ? beamEye(q) : null;
+        if (sc.enabled && beamJudge(sc, q, cached, eye) == BEAM_PROVEN) {
+            // WallC's failure covers WallD.
+            return;
         }
+        if (sd.enabled) {
+            shapeJudge(sd, q, eye);
+        }
+    }
+
+    /**
+     * WallD: WallA's and WallC's proofs again, with the blocks' ray shapes counted too ({@link BlockCache#shapes}).
+     * The full cubes' answers stay cached from WallA and WallC.
+     */
+    private void shapeJudge(CheckSettings sd, Query q, double[] eye) {
+        BlockView shaped = cache.shapes(true);
+        if (!shaped.shapes()) {
+            return;
+        }
+        WallGeometry.Proof[] proofs = wallProofs(q, shaped);
+        if (proofs != null) {
+            if (proven.size() < MAX_QUEUED) {
+                proven.add(new Pending(CheckType.WALL_D, q, proofs));
+            }
+            return;
+        }
+        beamDirs.clear();
+        beamProofList.clear();
+        if (beamProofs(q, eye, shaped, beamDirs, beamProofList) == BEAM_PROVEN) {
+            if (proven.size() < MAX_QUEUED) {
+                proven.add(new Pending(CheckType.WALL_D, q, eye, beamDirs.toArray(new double[0][]),
+                        beamProofList.toArray(new WallGeometry.Proof[0])));
+            }
+            return;
+        }
+        shapeJudged++;
+        shapeCheck.pass(sd);
     }
 
     /** WallA's walls for every target candidate, or null if some candidate is not hidden. */
     private static WallGeometry.Proof[] wallProofs(Query q, BlockView cached) {
-        WallGeometry.Proof[] proofs = new WallGeometry.Proof[q.targets.length];
-        for (int c = 0; c < proofs.length; c++) {
-            double[] target = q.targets[c];
+        for (double[] target : q.targets) {
             if (q.creative && WallGeometry.maxDistance(q.eye, target) >= CREATIVE_BLOCK_REACH) {
                 // The client's block trace may have ended before the wall.
                 return null;
             }
+            if (openLine(q.eye, target, cached, q.ackedSequence)) {
+                return null;
+            }
+        }
+        WallGeometry.Proof[] proofs = new WallGeometry.Proof[q.targets.length];
+        for (int c = 0; c < proofs.length; c++) {
+            double[] target = q.targets[c];
             proofs[c] = WallGeometry.prove(q.eye, target,
                     (eye, part) -> WallGeometry.blockingPlane(eye, part, cached, q.ackedSequence), true);
             if (proofs[c] == null) {
@@ -527,26 +575,44 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
     }
 
     /**
+     * True if a line from the eye box's centre to the target's middle or near its top meets nothing the proofs count
+     * ({@link WallGeometry#clear}): then no proof exists, and the search is skipped. Most attacks see their target.
+     */
+    private static boolean openLine(double[] eye, double[] target, BlockView blocks, long ackedSequence) {
+        double ex = (eye[0] + eye[3]) * 0.5D;
+        double ey = (eye[1] + eye[4]) * 0.5D;
+        double ez = (eye[2] + eye[5]) * 0.5D;
+        double tx = (target[0] + target[3]) * 0.5D;
+        double tz = (target[2] + target[5]) * 0.5D;
+        return WallGeometry.clear(ex, ey, ez, tx, (target[1] + target[4]) * 0.5D, tz, blocks, ackedSequence)
+                || WallGeometry.clear(ex, ey, ez, tx, target[1] + OPEN_LINE_TOP * (target[4] - target[1]), tz, blocks,
+                ackedSequence);
+    }
+
+    /** Where {@link #openLine}'s second line meets the target, as a share of its height. */
+    private static final double OPEN_LINE_TOP = 0.9D;
+
+    /**
      * WallC: every look direction and target candidate whose rays reach the target within reach needs its own proof.
      * Not judged if no ray reaches the target (ReachA/HitboxA's attack).
      */
-    private void beamJudge(CheckSettings sc, Query q, BlockView cached) {
-        double[] eye = beamEye(q);
+    private int beamJudge(CheckSettings sc, Query q, BlockView cached, double[] eye) {
         beamDirs.clear();
         beamProofList.clear();
         int r = beamProofs(q, eye, cached, beamDirs, beamProofList);
         if (r == BEAM_NOT_AIMED) {
-            return;
+            return r;
         }
         if (r == BEAM_OPEN) {
             beamJudged++;
             beamCheck.pass(sc);
-            return;
+            return r;
         }
         if (proven.size() < MAX_QUEUED) {
-            proven.add(new Pending(q, eye, beamDirs.toArray(new double[0][]),
+            proven.add(new Pending(CheckType.WALL_C, q, eye, beamDirs.toArray(new double[0][]),
                     beamProofList.toArray(new WallGeometry.Proof[0])));
         }
+        return r;
     }
 
     private static final int BEAM_NOT_AIMED = 0;
@@ -587,6 +653,9 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
                 if (q.creative && WallGeometry.maxDistance(eye, target) >= CREATIVE_BLOCK_REACH) {
                     return BEAM_OPEN;
                 }
+                if (openRay(eye, target, dir, q.reach + AttackGeometry.NUMERIC_SLACK, cached, q.ackedSequence)) {
+                    return BEAM_OPEN;
+                }
                 WallGeometry.Proof proof = WallGeometry.prove(eye, target,
                         (e, part) -> BeamGeometry.blockingPlane(e, part, dir, cached, q.ackedSequence), true);
                 if (proof == null) {
@@ -597,6 +666,21 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
             }
         }
         return dirs.isEmpty() ? BEAM_NOT_AIMED : BEAM_PROVEN;
+    }
+
+    /**
+     * True if the ray along {@code dir} from the eye box's centre enters {@code target} within {@code reach} and meets
+     * nothing the proofs count on the way ({@link WallGeometry#clear}): then no beam proof exists.
+     */
+    private boolean openRay(double[] eye, double[] target, double[] dir, double reach, BlockView blocks,
+                            long ackedSequence) {
+        double ex = (eye[0] + eye[3]) * 0.5D;
+        double ey = (eye[1] + eye[4]) * 0.5D;
+        double ez = (eye[2] + eye[5]) * 0.5D;
+        beamBox.set(target[0], target[1], target[2], target[3], target[4], target[5]);
+        double t = Intersections.rayEntryDistance(ex, ey, ez, dir[0], dir[1], dir[2], beamBox);
+        return t <= reach && WallGeometry.clear(ex, ey, ez, ex + dir[0] * t, ey + dir[1] * t, ez + dir[2] * t, blocks,
+                ackedSequence);
     }
 
     /** True if some ray along {@code dir} from {@code eye} enters {@code target} within {@code reach}. */
@@ -614,34 +698,42 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
     /** Fails the attack if every wall of its proof still stands, with every block change before the proof known. */
     private void confirm(CheckSettings s, Pending p, BlockView blocks) {
         Query q = p.query;
-        BlockView cached = cache.reset(blocks);
-        if (p.proofs == null) {
+        boolean shaped = p.type == CheckType.WALL_D;
+        BlockView cached = cache.reset(blocks).shapes(shaped);
+        SubCheck sub = shaped ? shapeCheck : p.type == CheckType.WALL_A ? check : beamCheck;
+        String what = shaped ? "blocks the 1.8.9 ray stops on" : "full blocks";
+        if (shaped) {
+            shapeJudged++;
+        } else if (p.proofs == null) {
             beamJudged++;
+        } else {
+            judged++;
+        }
+        if (p.proofs == null) {
             for (int i = 0; i < p.beamProofs.length; i++) {
                 if (!BeamGeometry.holds(p.beamEye, p.beamProofs[i], p.beamDirs[i], cached, q.ackedSequence)) {
-                    beamCheck.pass(s);
+                    sub.pass(s);
                     return;
                 }
             }
             WallGeometry.Proof last = p.beamProofs[p.beamProofs.length - 1];
-            beamCheck.fail(q.player, q.name, q.pingNanos, s, sink, 1.0D, String.format(
-                    "attack #%d through a solid wall along the look: every ray of %d look direction%s that reaches "
-                            + "the target first crosses the full blocks at %s",
-                    q.targetId, p.beamDirs.length, p.beamDirs.length == 1 ? "" : "s",
-                    WallGeometry.describe(last.codes[0])));
+            sub.fail(q.player, q.name, q.pingNanos, s, sink, 1.0D, String.format(
+                    "attack #%d through %s along the look: every ray of %d look direction%s that reaches "
+                            + "the target first crosses the %s at %s",
+                    q.targetId, shaped ? "blocks" : "a solid wall", p.beamDirs.length,
+                    p.beamDirs.length == 1 ? "" : "s", what, WallGeometry.describe(last.codes[0])));
             return;
         }
-        judged++;
         for (WallGeometry.Proof proof : p.proofs) {
             if (!WallGeometry.holds(q.eye, proof, cached, q.ackedSequence)) {
-                check.pass(s);
+                sub.pass(s);
                 return;
             }
         }
         WallGeometry.Proof last = p.proofs[p.proofs.length - 1];
-        check.fail(q.player, q.name, q.pingNanos, s, sink, 1.0D, String.format(
-                "attack #%d through a solid wall: every line of sight crosses the full blocks at %s%s",
-                q.targetId, WallGeometry.describe(last.codes[0]),
+        sub.fail(q.player, q.name, q.pingNanos, s, sink, 1.0D, String.format(
+                "attack #%d through %s: every line of sight crosses the %s at %s%s",
+                q.targetId, shaped ? "blocks" : "a solid wall", what, WallGeometry.describe(last.codes[0]),
                 last.size > 1 ? " and " + (last.size - 1) + " more planes" : ""));
     }
 
@@ -685,5 +777,23 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
 
     public long beamJudged() {
         return beamJudged;
+    }
+
+    // WallD
+
+    public double shapeBuffer() {
+        return shapeCheck.buffer();
+    }
+
+    public int shapeViolations() {
+        return shapeCheck.violations();
+    }
+
+    public long shapeFailures() {
+        return shapeCheck.failures();
+    }
+
+    public long shapeJudged() {
+        return shapeJudged;
     }
 }

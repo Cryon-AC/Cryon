@@ -16,7 +16,7 @@ timer-drip-5.0-to-slow-200ms.actrace	cheat	TimerA=2312 TimerB=47
 timer-drip-mixed-pulses.actrace	cheat	TimerA=479 TimerB=36
 timer-vape-slow-to-10.actrace	cheat	AutoClickerI=1 TimerA=1037 TimerB=154 TimerC=2
 killaura-vape-wall.actrace	cheat	CombatScoreA=2 HitboxA=33 HitboxC=3 KillAuraI=5
-killaura-vape-2targets-angle90-360.actrace	cheat	AutoClickerA=31 AutoClickerH=3 CombatScoreA=5 HitboxA=250 HitboxC=1 KillAuraB=230 KillAuraI=3
+killaura-vape-2targets-angle90-360.actrace	cheat	AutoClickerA=31 AutoClickerH=3 CombatScoreA=5 HitboxA=250 HitboxC=1 KillAuraB=230 KillAuraI=3 WallE=9
 killaura-vape-2targets.actrace	cheat	AutoClickerA=31 CombatScoreA=4 HitboxA=94 HitboxC=1 KillAuraB=24
 killaura-vape-lowangle-180ms.actrace	cheat	AutoClickerH=2 CombatScoreA=8 HitboxA=268 HitboxB=2 HitboxC=58 KillAuraI=4
 killaura-vape-lowangle-16ms.actrace	cheat	CombatScoreA=8 HitboxA=132 HitboxB=17 HitboxC=1 KillAuraI=2
@@ -236,6 +236,11 @@ sim-autoclicker-fixed-7cps	cheat	AutoClickerG=23 AutoClickerH=3
 sim-autoclicker-bounded-60-150ms	cheat	AutoClickerH=9
 sim-autoclicker-bounded-combos	cheat	AutoClickerH=4
 sim-autoclicker-drop-15-20cps	cheat	AutoClickerH=3 AutoClickerJ=29
+sim-legit-fence-and-grass-300ms	legit	-
+sim-legit-slabs-and-panes-80ms	legit	-
+sim-wall-aura-fence-wall	cheat	WallD=454
+sim-wall-aura-pane-wall-200ms	cheat	WallD=405
+sim-wall-aura-stairs-and-web	cheat	WallD=417
 sim-legit-wide-strafe	legit	-
 sim-legit-wide-strafe-edge	legit	-
 sim-legit-wide-strafe-80ms	legit	-

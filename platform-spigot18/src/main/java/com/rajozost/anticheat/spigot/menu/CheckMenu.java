@@ -1383,7 +1383,7 @@ public final class CheckMenu implements Listener {
         FAMILY_TEXT.put("Misplace", "The client shows other players closer than they are (small reach a ray can't see).");
         FAMILY_TEXT.put("Aim", "Aim patterns from aimbots and AimAssist: smooth easing, perfect tracking, repeated turns.");
         FAMILY_TEXT.put("KillAura", "Attacks in an order or with rotations a real client does not make.");
-        FAMILY_TEXT.put("Wall", "Hits through solid blocks or through another player.");
+        FAMILY_TEXT.put("Wall", "Hits through blocks or through another player.");
         FAMILY_TEXT.put("Timer", "The client ticks faster or slower than 20 times per second.");
         FAMILY_TEXT.put("Backtrack", "Incoming packets are held back to hit targets at old positions.");
         FAMILY_TEXT.put("FakeLag", "Own packets are held back during combat.");
@@ -1463,6 +1463,8 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.WALL_A, "Attack through a solid wall.");
         CHECK_TEXT.put(CheckType.WALL_B, "Attack through another player.");
         CHECK_TEXT.put(CheckType.WALL_C, "Aimed through a solid wall, even though a small part of the target could be seen.");
+        CHECK_TEXT.put(CheckType.WALL_D, "Attack through slabs, stairs, fences, panes, doors, plants or cobwebs, which stop a vanilla hit too.");
+        CHECK_TEXT.put(CheckType.WALL_E, "Attack aimed through another player: the look ray reaches that player first, so a vanilla hit lands on them.");
         CHECK_TEXT.put(CheckType.TIMER_A, "The client ticks faster than 20 per second.");
         CHECK_TEXT.put(CheckType.TIMER_B, "The client ticks slower than 20 per second.");
         CHECK_TEXT.put(CheckType.TIMER_C, "The client's ticks keep arriving earlier than schedule over many seconds,"

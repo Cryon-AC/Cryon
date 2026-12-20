@@ -2,6 +2,7 @@ package com.rajozost.anticheat.replay;
 
 import com.rajozost.anticheat.core.check.wall.BlockSync;
 import com.rajozost.anticheat.core.check.wall.BlockView;
+import com.rajozost.anticheat.core.check.wall.RayShapes;
 
 /**
  * WallA's blocks from a trace with blocks (2026-11-17 on), as the plugin's {@code BukkitBlockView} counts them: a full
@@ -50,6 +51,42 @@ final class TraceBlockView implements BlockView {
         if (state <= 0 || !FULL[(state >> 4) & 0xFFF]) {
             return false;
         }
+        return settled(x, y, z);
+    }
+
+    @Override
+    public boolean shapes() {
+        return true;
+    }
+
+    /** WallD's shapes as the plugin's {@code BukkitBlockView} reads them, under the same recording rule. */
+    @Override
+    public int rayShape(int x, int y, int z, long ackedSequence) {
+        int state = blocks.state(x, y, z);
+        if (state <= 0) {
+            return RayShapes.NONE;
+        }
+        int shape;
+        if (RayShapes.door(state >>> 4)) {
+            int oy = (state & 8) != 0 ? y - 1 : y + 1;
+            int other = blocks.state(x, oy, z);
+            shape = other > 0 && settled(x, oy, z) ? RayShapes.door(state, other) : RayShapes.NONE;
+        } else if (RayShapes.connects(state >>> 4)) {
+            shape = RayShapes.connected(state, neighbour(x, y, z - 1), neighbour(x, y, z + 1), neighbour(x - 1, y, z),
+                    neighbour(x + 1, y, z));
+        } else {
+            shape = RayShapes.shape(state);
+        }
+        return shape != RayShapes.NONE && settled(x, y, z) ? shape : RayShapes.NONE;
+    }
+
+    /** A recorded, settled neighbour's state; -1 otherwise (a cell the trace did not record may hold anything). */
+    private int neighbour(int x, int y, int z) {
+        int state = blocks.state(x, y, z);
+        return state >= 0 && settled(x, y, z) ? state : -1;
+    }
+
+    private boolean settled(int x, int y, int z) {
         int ms = written.get(key(x, y, z), Integer.MIN_VALUE);
         return ms != Integer.MIN_VALUE && (now - origin) / 1_000_000L - ms >= BlockSync.WINDOW_NANOS / 1_000_000L;
     }

@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.combat.AttackGeometry;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.geometry.Aabb;
+import com.rajozost.anticheat.geometry.Intersections;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -27,11 +28,18 @@ public final class PlayerCovers {
     public static final int PASS = -1;
     public static final int SKIP = -2;
     public static final int EYE_INSIDE = -3;
+    /** Outcome of {@link #hiddenAlong}: no look ray reaches a target candidate (HitboxA's attack, not WallE's). */
+    public static final int NOT_AIMED = -4;
 
     private final Aabb box = new Aabb();
     private final List<double[]> covers = new ArrayList<>();
     private final List<TrackedPlayer> coverPlayers = new ArrayList<>();
     private final WallGeometry.Blocker blocker = this::cover;
+    private final WallGeometry.Blocker beamBlocker = this::beamCover;
+    /** The look direction {@link #beamCover} works along (set by {@link #hiddenAlong}). */
+    private double[] beamDir;
+    private final double[] rect = new double[4];
+    private final Aabb reachBox = new Aabb();
     /** Reused cover boxes: {@link #covers} holds the first ones of a call. Grows to the most players seen at once. */
     private final List<double[]> corePool = new ArrayList<>();
     private final double[] span = new double[6];
@@ -76,6 +84,89 @@ public final class PlayerCovers {
             coverIndex = (int) proof.codes[0];
         }
         return coverPlayers.get(coverIndex).entityId();
+    }
+
+    /**
+     * WallE: the entity id of a player that takes every look ray first, else {@link #PASS} or {@link #NOT_AIMED}. For
+     * each of the first {@code dirCount} look directions and each box of {@code targets} that a ray along it from
+     * {@code eye} enters within {@code reach}, every such ray must enter one cover through the cover's near face on
+     * some axis, at least {@link #GAP} before the target. Uses the covers of the last {@link #hiddenBehind} call, so
+     * call it right after that returned {@link #PASS}; {@code eye} is that call's eye grown by the look's rounding
+     * slack (less than {@link AttackGeometry#NUMERIC_SLACK}, by which the eye kept clear of every player's box).
+     */
+    public int hiddenAlong(double[] eye, double[][] targets, double[][] dirs, int dirCount, double reach) {
+        int coverIndex = -1;
+        try {
+            for (int i = 0; i < dirCount; i++) {
+                beamDir = dirs[i];
+                for (double[] t : targets) {
+                    if (!reaches(eye, t, beamDir, reach)) {
+                        continue;
+                    }
+                    WallGeometry.Proof proof = WallGeometry.prove(eye, t, beamBlocker, false);
+                    if (proof == null) {
+                        return PASS;
+                    }
+                    coverIndex = (int) proof.codes[0];
+                }
+            }
+        } finally {
+            beamDir = null;
+        }
+        return coverIndex < 0 ? NOT_AIMED : coverPlayers.get(coverIndex).entityId();
+    }
+
+    /** True if some ray along {@code dir} from {@code eye} enters {@code target} within {@code reach}. */
+    private boolean reaches(double[] eye, double[] target, double[] dir, double reach) {
+        // From the eye box's centre into the target grown by the eye box's half size (their Minkowski sum).
+        double hx = (eye[3] - eye[0]) * 0.5D;
+        double hy = (eye[4] - eye[1]) * 0.5D;
+        double hz = (eye[5] - eye[2]) * 0.5D;
+        reachBox.set(target[0] - hx, target[1] - hy, target[2] - hz, target[3] + hx, target[4] + hy,
+                target[5] + hz);
+        return Intersections.rayEntryDistance(eye[0] + hx, eye[1] + hy, eye[2] + hz, dir[0], dir[1], dir[2],
+                reachBox) <= reach;
+    }
+
+    /**
+     * Index of a cover whose near face every ray along {@link #beamDir} from {@code eye} that reaches {@code part}
+     * enters inside, at least {@link #GAP} before the part, or {@link WallGeometry#NONE}. Only the near face counts:
+     * vanilla's {@code AxisAlignedBB.calculateIntercept} skips a face the ray barely moves along, so a ray grazing in
+     * through a side may register the cover only where it leaves it; along the face's axis the ray moves at least
+     * {@link #GAP}.
+     */
+    private long beamCover(double[] eye, double[] part) {
+        double[] dir = beamDir;
+        for (int i = 0; i < covers.size(); i++) {
+            double[] o = covers.get(i);
+            for (int axis = 0; axis < 3; axis++) {
+                double k;
+                if (dir[axis] > 0.0D) {
+                    k = o[axis];
+                    if (eye[axis + 3] > k || k > part[axis] - GAP) {
+                        continue;
+                    }
+                } else if (dir[axis] < 0.0D) {
+                    k = o[axis + 3];
+                    if (eye[axis] < k || k < part[axis + 3] + GAP) {
+                        continue;
+                    }
+                } else {
+                    continue;
+                }
+                if (!BeamGeometry.crossing(eye, part, dir, axis, k, rect)) {
+                    // No ray along dir reaches this part at all.
+                    return i;
+                }
+                int b = (axis + 1) % 3;
+                int c = (axis + 2) % 3;
+                if (rect[0] - WallGeometry.EPSILON >= o[b] && rect[1] + WallGeometry.EPSILON <= o[b + 3]
+                        && rect[2] - WallGeometry.EPSILON >= o[c] && rect[3] + WallGeometry.EPSILON <= o[c + 3]) {
+                    return i;
+                }
+            }
+        }
+        return WallGeometry.NONE;
     }
 
     /**

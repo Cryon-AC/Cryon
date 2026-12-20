@@ -817,13 +817,18 @@ class CorpusTest {
             } else if (t == CheckType.WALL_B) {
                 summary.append(String.format(" %s %d/%d (%d judged, %d eye in a player)", t.id(),
                         entityWalls.failures(), entityWalls.violations(), entityWalls.judged(), entityWalls.eyeInside()));
-            } else if (t != CheckType.WALL_A && t != CheckType.KILLAURA_K && t != CheckType.KILLAURA_L) { // K/L: no trace holds a bait or clone
+            } else if (t == CheckType.WALL_E) {
+                summary.append(String.format(" %s %d/%d (%d judged)", t.id(), entityWalls.aimedFailures(),
+                        entityWalls.aimedViolations(), entityWalls.aimedJudged()));
+            } else if (t != CheckType.WALL_A && t != CheckType.WALL_D // in the walls summary below
+                    && t != CheckType.KILLAURA_K && t != CheckType.KILLAURA_L) { // K/L: no trace holds a bait or clone
                 summary.append(String.format(" %s %d/%d", t.id(), checks.failedAttacks(t), checks.violations(t)));
             }
         }
         summary.append(String.format("; walls (blocks recorded): %d judged, %d failed WallA; %d aimed, %d failed "
-                        + "WallC; wall gate %d hits, refused wall %d, aim %d", walls.judged(), walls.failures(),
-                walls.beamJudged(), walls.beamFailures(), wallGate[0], wallGate[1], wallGate[2]));
+                        + "WallC; %d through shapes judged, %d failed WallD; wall gate %d hits, refused wall %d, aim %d",
+                walls.judged(), walls.failures(), walls.beamJudged(), walls.beamFailures(), walls.shapeJudged(),
+                walls.shapeFailures(), wallGate[0], wallGate[1], wallGate[2]));
         summary.append("; cancelled at arrival ").append(cancelled[0]).append(", lagged hits ").append(laggedHits[0])
                 .append(", stalled hits ").append(stalledHits[0]);
         summary.append(", validated hits refused reach ").append(validator.refusedReach()).append(" hitbox ")
@@ -1000,10 +1005,11 @@ class CorpusTest {
             assertEquals(0, laggedHits[0], "a legit attack would have been cancelled as a lagged hit");
             assertEquals(0, stalledHits[0], "a legit attack would have been cancelled while its answers stalled");
             assertEquals(0, walls.failures() + walls.beamFailures(), "WallA/WallC failed a legit attack");
+            assertEquals(0, walls.shapeFailures(), "WallD failed a legit attack");
             assertEquals(0, wallGate[1] + wallGate[2], "the wall gate would have refused a legit hit");
             for (CheckType t : CheckType.values()) {
                 if (t.family().equals("Timer") || t == CheckType.WALL_A || t == CheckType.WALL_C
-                        || cheatFamily(expected, t)) {
+                        || t == CheckType.WALL_D || cheatFamily(expected, t)) {
                     continue;
                 }
                 long failed = CriticalsChecks.judges(t) ? criticals.failures(t)
