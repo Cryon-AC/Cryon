@@ -90,7 +90,10 @@ public final class PlayerContext implements ConnectionEvents {
     public static long freshToleranceNanos = 30_000_000L;
     /**
      * Most a player's own calm jitter ({@link CalmJitter}) may widen the fresh view's cutoff beyond the floor, so a
-     * client that holds packets while calm cannot open the window further.
+     * client that holds packets while calm cannot open the window further. Also the window of a slow line
+     * ({@link #highFloorNanos}) while its calm jitter is not known yet: until 2026-12-20 such a line had no fresh view
+     * at all, so a constant delay just over 80 ms hid every hold from BacktrackE (review). Legit Clumsy lag 75 with 3 %
+     * drop (floor 163 ms) holds up to 871 ms in its first fights; twice the floor refused 19 of its hits, five times one.
      */
     public static long maxCalmAllowanceNanos = 1_000_000_000L;
     /**
@@ -1824,5 +1827,10 @@ public final class PlayerContext implements ConnectionEvents {
     /** Teleports sent but not yet answered by the client. */
     public int pendingTeleports() {
         return teleports.pending();
+    }
+
+    /** The own transaction written before the oldest teleport the client has not answered (-1: none). */
+    long oldestTeleportSeq() {
+        return teleports.oldestSeq();
     }
 }

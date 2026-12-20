@@ -536,15 +536,20 @@ public final class TrackedPlayer {
     /**
      * Writes where this entity could be on a client that had processed every update written before own transaction
      * {@code freshSeq} (but none after it): a client whose downlink is not held. Points are x, y, z, radius in
-     * {@code out} from {@code offset}; returns how many points were written, 0 when that client would see nothing
-     * the current branches do not (no update before {@code freshSeq} is still queued), or -1 when more than
-     * {@code max} points would be needed.
+     * {@code out} from {@code offset}; returns how many points were written, or 0 when that client would see nothing
+     * the current branches do not (no update before {@code freshSeq} is still queued).
      *
      * <p>The entity interpolates towards each new target over 3 ticks, so a fresh client may show it anywhere between
      * the targets written in its last ~200 ms. Updates with {@code seqBefore >= oldSeq} are those; the last one before
      * them is the start of the path. With {@code withBranches} (the fresh client may still be interpolating from
      * where this client shows it now), the current branches are points too. Consecutive points are joined by
-     * two samples whose radius spans the segment, so a box between them is covered. O(queue), no allocation.
+     * two samples whose radius spans the segment, so a box between them is covered.
+     *
+     * <p>Never more than {@code max} points, and never fewer than the view needs: when the exact points do not fit,
+     * the branches become one ball around them, then each segment one sample at its middle (radius half its length),
+     * and at last everything one ball. Coarser only ever means more positions, so a hit is never refused for it, and
+     * a view that is too large is still judged (until 2026-12-20 it was not judged at all, review). O(queue), no
+     * allocation.
      */
     public int freshView(long freshSeq, long oldSeq, boolean withBranches, double[] out, int offset, int max) {
         long end = queueHead;
@@ -565,71 +570,85 @@ public final class TrackedPlayer {
         if (start > queueHead) {
             start--; // where the path towards the first recent target began
         }
-        int n = 0;
-        double lx = Double.NaN;
-        double ly = 0;
-        double lz = 0;
-        // Spread of the start of the first segment: the branches' distance from their centre (with their radius).
+        boolean branches = withBranches && branchCount > 0;
+        // The branches' centre and how far any of them (with its radius) lies from it.
+        double cx = 0.0D;
+        double cy = 0.0D;
+        double cz = 0.0D;
         double spread = 0.0D;
-        if (withBranches) {
+        if (branches) {
             for (int b = 0; b < branchCount; b++) {
-                if (n == max) {
-                    return -1;
-                }
-                int o = offset + 4 * n++;
                 int so = b * STRIDE;
-                out[o] = state[so + X];
-                out[o + 1] = state[so + Y];
-                out[o + 2] = state[so + Z];
-                out[o + 3] = state[so + R];
+                cx += state[so + X];
+                cy += state[so + Y];
+                cz += state[so + Z];
             }
-            if (branchCount > 0) {
-                // The path towards the first target starts at whichever branch the fresh client shows: sample it from
-                // the branches' centre, each sample grown by how far a branch can be from it.
-                double cx = 0.0D;
-                double cy = 0.0D;
-                double cz = 0.0D;
+            cx /= branchCount;
+            cy /= branchCount;
+            cz /= branchCount;
+            for (int b = 0; b < branchCount; b++) {
+                int so = b * STRIDE;
+                double dx = state[so + X] - cx;
+                double dy = state[so + Y] - cy;
+                double dz = state[so + Z] - cz;
+                spread = Math.max(spread, Math.sqrt(dx * dx + dy * dy + dz * dz) + state[so + R]);
+            }
+        }
+        // Points each level of detail needs: updates (endpoints), and per move from a known start its samples.
+        int updates = (int) (end - start);
+        int moves = 0;
+        for (long i = start; i < end; i++) {
+            if (kinds[(int) i & queueMask] == KIND_MOVE && (branches || i > start)) {
+                moves++;
+            }
+        }
+        boolean ballBranches = branches && branchCount + updates + 2 * moves > max;
+        int branchPoints = branches ? (ballBranches ? 1 : branchCount) : 0;
+        int samples = branchPoints + updates + 2 * moves <= max ? 2 : 1;
+        if (branchPoints + updates + samples * moves > max) {
+            return hull(start, end, branches, cx, cy, cz, spread, out, offset);
+        }
+        int n = 0;
+        if (branches) {
+            if (ballBranches) {
+                int o = offset + 4 * n++;
+                out[o] = cx;
+                out[o + 1] = cy;
+                out[o + 2] = cz;
+                out[o + 3] = spread;
+            } else {
                 for (int b = 0; b < branchCount; b++) {
+                    int o = offset + 4 * n++;
                     int so = b * STRIDE;
-                    cx += state[so + X];
-                    cy += state[so + Y];
-                    cz += state[so + Z];
-                }
-                lx = cx / branchCount;
-                ly = cy / branchCount;
-                lz = cz / branchCount;
-                for (int b = 0; b < branchCount; b++) {
-                    int so = b * STRIDE;
-                    double dx = state[so + X] - lx;
-                    double dy = state[so + Y] - ly;
-                    double dz = state[so + Z] - lz;
-                    spread = Math.max(spread, Math.sqrt(dx * dx + dy * dy + dz * dz) + state[so + R]);
+                    out[o] = state[so + X];
+                    out[o + 1] = state[so + Y];
+                    out[o + 2] = state[so + Z];
+                    out[o + 3] = state[so + R];
                 }
             }
         }
+        // The path towards the first target starts at whichever branch the fresh client shows: sampled from the
+        // branches' centre, each sample grown by how far a branch can be from it.
+        double lx = branches ? cx : Double.NaN;
+        double ly = cy;
+        double lz = cz;
         for (long i = start; i < end; i++) {
             int slot = (int) i & queueMask;
             double x = targetX[slot] / 32.0D;
             double y = targetY[slot] / 32.0D;
             double z = targetZ[slot] / 32.0D;
             if (lx == lx && kinds[slot] == KIND_MOVE) {
-                for (int k = 1; k <= 2; k++) {
-                    if (n == max) {
-                        return -1;
-                    }
-                    // Samples at a quarter and three quarters, each covering a quarter of the segment either way:
-                    // together every point from one end to the other.
-                    double t = (2 * k - 1) / 4.0D;
+                double length = Math.sqrt((x - lx) * (x - lx) + (y - ly) * (y - ly) + (z - lz) * (z - lz));
+                for (int k = 1; k <= samples; k++) {
+                    // Two samples: at a quarter and three quarters, each covering a quarter of the segment either way.
+                    // One: the middle, covering half of it either way. Together every point from one end to the other.
+                    double t = samples == 2 ? (2 * k - 1) / 4.0D : 0.5D;
                     int o = offset + 4 * n++;
                     out[o] = lx + (x - lx) * t;
                     out[o + 1] = ly + (y - ly) * t;
                     out[o + 2] = lz + (z - lz) * t;
-                    out[o + 3] = Math.sqrt((x - lx) * (x - lx) + (y - ly) * (y - ly) + (z - lz) * (z - lz)) / 4.0D
-                            + spread;
+                    out[o + 3] = length / (2.0D * samples) + spread;
                 }
-            }
-            if (n == max) {
-                return -1;
             }
             int o = offset + 4 * n++;
             out[o] = x;
@@ -642,6 +661,55 @@ public final class TrackedPlayer {
             spread = 0.0D;
         }
         return n;
+    }
+
+    /** {@link #freshView}'s last resort: one ball around the branches and every target of the path. */
+    private int hull(long start, long end, boolean branches, double cx, double cy, double cz, double spread,
+                     double[] out, int offset) {
+        double minX = Double.POSITIVE_INFINITY;
+        double minY = Double.POSITIVE_INFINITY;
+        double minZ = Double.POSITIVE_INFINITY;
+        double maxX = Double.NEGATIVE_INFINITY;
+        double maxY = Double.NEGATIVE_INFINITY;
+        double maxZ = Double.NEGATIVE_INFINITY;
+        if (branches) {
+            minX = cx - spread;
+            minY = cy - spread;
+            minZ = cz - spread;
+            maxX = cx + spread;
+            maxY = cy + spread;
+            maxZ = cz + spread;
+        }
+        for (long i = start; i < end; i++) {
+            int slot = (int) i & queueMask;
+            double x = targetX[slot] / 32.0D;
+            double y = targetY[slot] / 32.0D;
+            double z = targetZ[slot] / 32.0D;
+            minX = Math.min(minX, x);
+            minY = Math.min(minY, y);
+            minZ = Math.min(minZ, z);
+            maxX = Math.max(maxX, x);
+            maxY = Math.max(maxY, y);
+            maxZ = Math.max(maxZ, z);
+        }
+        double dx = maxX - minX;
+        double dy = maxY - minY;
+        double dz = maxZ - minZ;
+        out[offset] = (minX + maxX) / 2.0D;
+        out[offset + 1] = (minY + maxY) / 2.0D;
+        out[offset + 2] = (minZ + maxZ) / 2.0D;
+        out[offset + 3] = Math.sqrt(dx * dx + dy * dy + dz * dz) / 2.0D;
+        return 1;
+    }
+
+    /** Half width of the box ({@code Entity.setPosition}): 0.3 for a player, the mob's own otherwise. */
+    public double halfWidth() {
+        return halfWidth;
+    }
+
+    /** Height of the box. */
+    public double height() {
+        return height;
     }
 
     /** Number of candidate client-side states for the current tick. */

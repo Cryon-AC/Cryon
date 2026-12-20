@@ -132,6 +132,8 @@ class LagChecksTest {
             ctx.addTickListener(checks);
             ctx.addTransactionListener(checks);
             ctx.addKeepAliveListener(checks);
+            // The player fights another player the client was sent (an attack on an unknown id is not a fight).
+            ctx.serverSpawnPlayer(0L, 7, 0, 64 * 32, 64);
             for (long[] e : events) {
                 long nanos = e[0] * MS;
                 switch ((int) e[2]) {
