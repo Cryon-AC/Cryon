@@ -1079,7 +1079,7 @@ public final class MovementPredictor {
                                         // lift tests it after the move), keys against a wall lift the player only
                                         // after the move: the rest of the inputs are tried for a tie.
                                         if (t.exact ? score <= LANDED && !trial.bumped && !trial.inWater
-                                                && !trial.inLava && !trial.onLadder && !trial.mayEndOnLadder(w)
+                                                && !trial.inLava && !trial.onLadder && !trial.endsOnLadder(w)
                                                 : score == 0.0D) {
                                             // The rest is not tried: ties kept so far may not be all of them.
                                             tieOverflow |= tieEndCount > 0;

@@ -904,12 +904,12 @@ public final class PlayerPhysics {
     }
 
     /**
-     * {@code isOnLadder} where the move ended (a block not known counts): with {@code isCollidedHorizontally} it lifts
-     * the player (0.2) after the move, also when the move started off the ladder.
+     * {@code isOnLadder} where the move ended: with {@code isCollidedHorizontally} it lifts the player (0.2) after the
+     * move, also when the move started off the ladder. A block not known is none (as at the start).
      */
-    boolean mayEndOnLadder(BlockStates w) {
-        int s = w.state(floor(x), floor(y), floor(z));
-        return s == BlockStates.UNKNOWN || s >>> 4 == 65 || s >>> 4 == 106;
+    boolean endsOnLadder(BlockStates w) {
+        int id = w.state(floor(x), floor(y), floor(z)) >> 4;
+        return id == 65 || id == 106;
     }
 
     private static boolean water(int id) {
