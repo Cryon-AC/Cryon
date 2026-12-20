@@ -92,8 +92,12 @@ Not judged:
 - attacks since the previous flying packet while the client's camera may have been on another entity (spectating, or
   an `S43` from a plugin; `CameraWatch`, see the KillAuraA section of `killaura.md`): the client then aims from that
   entity's eyes and sends no flying packets (M1),
-- attacks within 3 s of a server teleport, respawn, join or world change (chunks around the new position may still be on
-  their way),
+- attacks within 3 s of a respawn, join or world change (the client builds a new world; the server's view reads the
+  world the player is in now). Since 2026-12-20 a teleport within the world (ender pearl, plugin teleport, setback) and
+  a server-set rotation get no grace: before, each gave 3 s without WallA, WallC and the hit gate, which a cheat could
+  renew with pearls or provoked setbacks. `BlockSync` already counts every chunk the client has not processed, or got
+  less than 3 s ago, as no wall; an attack while a teleport is unanswered has no attacker state; WallA holds for every
+  rotation, and WallC tries the rotation before a teleport answer as HitboxA does,
 - attacks the shared attack geometry could not evaluate: a target that is not a player the client knows, an attacker
   whose position is not known yet, a client far behind, or riding,
 - in creative, a target box that is not wholly within 5.0 of the eye,
@@ -118,7 +122,8 @@ the attacks whose look ray missed the target (32 of 117 and 248 of 472). WallA s
 ## Live test
 
 1. Build a wall of stone, dirt, planks or wool, at least 2 blocks high and wide enough to cover the other player. Wait
-   3 s after building it and after joining, teleporting or respawning.
+   3 s after building it and after joining, respawning or changing world (and 3 s after a teleport into chunks the
+   client did not have).
 2. Both players in survival, 2-3 blocks apart on each side of the wall. Vape KillAura through the wall: every attack
    should fail WallA, and the second confirms it.
 3. Legit control on the same spot: fight around the wall's edges and over its top, peek and strafe around a corner,
@@ -135,7 +140,8 @@ the attacks whose look ray missed the target (32 of 117 and 248 of 472). WallA s
 - Known false-positive risks: a block the client never had although the server and every packet say it did (a client
   mod that hides blocks, X-ray resource packs do not change the ray); a plugin that changes blocks without an event and
   without packets the confirm drain can see. None seen yet.
-- Blocks changed within the last 3 s, and attacks within 3 s of a teleport, are not judged.
+- Blocks changed within the last 3 s, chunks sent within the last 3 s, and attacks within 3 s of a respawn, join or
+  world change, are not judged.
 - Non-player targets (mobs, NPCs) are not judged.
 
 ## Hit gate: hits through walls are refused (2026-12-04)
@@ -151,7 +157,9 @@ the hit; the gate decides as the server applies the hit.
   that target in the last 500 ms is judged with the same `BukkitBlockView`. The hit is cancelled (no damage, no
   knockback, no sprint reset) only if each of them is proven: WallA's walls hide the whole target from every eye point,
   or (WallA passed) every ray along every look the client may have aimed with that reaches the target hits full blocks
-  first (WallC). One attack that is open, not judgeable, near a teleport (3 s), or no attack at all, lets the hit land.
+  first (WallC). One attack that is open, not judgeable, near a respawn, join or world change (3 s), or no attack at
+  all, lets the hit land. The ring holds the last 64 attacks (32 before 2026-12-20); if it overwrote one that arrived
+  within the 500 ms, the hit lands too (the server may be applying that one; before, the attacks left could refuse it).
 - Unlike WallA/WallC's alerts there is no confirming drain a tick later. What that drain guards against: a plugin that
   sets a block without an event while the block packet is not yet recorded on the network thread. Blocks the server
   sent the client after its last answered transaction never count, nor blocks changed in the last 3 s by an event,

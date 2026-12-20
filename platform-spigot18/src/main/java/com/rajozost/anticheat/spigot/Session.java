@@ -154,6 +154,7 @@ public final class Session {
     private final BlockSync blockSync = new BlockSync();
     private final CameraWatch camera = new CameraWatch();
     private volatile long serverTeleportNanos = WallChecks.NEVER;
+    private volatile long serverNewWorldNanos = WallChecks.NEVER;
     private final AtomicLong marks = new AtomicLong();
     private volatile long markDone;
     private final PlayerEntities playerEntities = new PlayerEntities();
@@ -626,6 +627,19 @@ public final class Session {
     }
 
     void markServerTeleport(long nanos) {
+        this.serverTeleportNanos = nanos;
+    }
+
+    /**
+     * Time of the player's last respawn, join or world change as the server saw it (main thread): the client builds a
+     * new world, and the platform reads blocks from the one the player is in now.
+     */
+    long serverNewWorldNanos() {
+        return serverNewWorldNanos;
+    }
+
+    void markServerNewWorld(long nanos) {
+        this.serverNewWorldNanos = nanos;
         this.serverTeleportNanos = nanos;
     }
 
