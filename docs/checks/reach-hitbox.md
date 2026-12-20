@@ -116,6 +116,24 @@ variant alone also gives 0 legit failures (max 2.9975). Cheat traces gain failur
   player entity). `RespawnTest`. A same-dimension respawn keeps the client's entities (`WorldClient.removeAllEntities`
   only drops dead ones); the server spawns them again right after, so the gap is the few ticks between.
 
+## Second review: hit validation and geometry (2026-12-20)
+
+- **Eye heights.** The arrival-time point distance (cancel at arrival), the right-click distances (ReachC) and the
+  fresh-view point distance (BacktrackE) took the nearer of both eye heights even with a known sneak state; up to
+  0.08 blocks for a target below the eye. They now use the sneak state's eye (both only while it may have changed),
+  like the rays and ReachB already did. Simulator: ReachC 158 -> 160 on `sim-autoblock-range-6`, nothing else moved.
+- **Hit points that are not numbers** (`INTERACT_AT`; no client computes one) are infinitely far for ReachC and
+  infinitely outside the box for HitboxD (KillAuraJ and MisplaceA already failed them). NaN or infinite rotations never
+  reach the checks: CrasherD drops those flying packets first.
+- **Look vectors** are kept for the last rotations: one attack asked for the same 12-16 vectors up to four times
+  (evaluation, fresh view, hit point, HitSelectA's pick probe). The look arrays are sized from the trig variant count.
+- Checked and not changed: the verdict table is written and read on the connection's network thread (the hit hold
+  releases right after the flying packet that resolved its attacks), and a hold carries at most 16 attacks against 64
+  slots; `requiredExpansionRounded` returns its maximum (3 blocks), never infinity, so a wild miss fails HitboxA; the
+  hit-point checks only run for players (mobs never reach the player box); ReachA and HitboxB are two checks with their
+  own margins, and a hit either refuses fails one of them; STALLED refusing unjudgeable attacks of a client that
+  stopped answering for a second is the rule's purpose.
+
 ## Uncertainty per hit (2026-12-08)
 
 Every hit is already judged on its own possible distance with margin 0: the target from the transaction-bracketed
