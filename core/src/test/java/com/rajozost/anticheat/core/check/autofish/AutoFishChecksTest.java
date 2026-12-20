@@ -21,6 +21,9 @@ class AutoFishChecksTest {
     private static final long MS = 1_000_000L;
     private static final CheckConfig CONFIG = CheckConfig.defaults().with(CheckType.AUTOFISH_B,
             CheckConfig.AUTOFISH_B_SETTINGS.withEnabled(true));
+    /** AutoFishB switched off by the owner (on by default since 2026-12-20). */
+    private static final CheckConfig B_OFF = CheckConfig.defaults().with(CheckType.AUTOFISH_B,
+            CheckConfig.AUTOFISH_B_SETTINGS.withEnabled(false));
 
     private final PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
     private final List<Violation> raised = new ArrayList<>();
@@ -283,8 +286,13 @@ class AutoFishChecksTest {
     }
 
     @Test
-    void offByDefault() {
-        AutoFishChecks off = new AutoFishChecks(CheckConfig::defaults, raised::add);
+    void onByDefault() {
+        assertTrue(CheckConfig.defaults().get(CheckType.AUTOFISH_B).enabled);
+    }
+
+    @Test
+    void offWhenDisabled() {
+        AutoFishChecks off = new AutoFishChecks(() -> B_OFF, raised::add);
         ctx.addTickListener(off);
         ctx.addTransactionListener(off);
         ctx.addItemUseListener(off);
@@ -300,7 +308,7 @@ class AutoFishChecksTest {
 
     @Test
     void forcedBaitReportsEvenWhenOff() {
-        AutoFishChecks off = new AutoFishChecks(CheckConfig::defaults, raised::add);
+        AutoFishChecks off = new AutoFishChecks(() -> B_OFF, raised::add);
         ctx.addTickListener(off);
         ctx.addTransactionListener(off);
         ctx.addItemUseListener(off);
