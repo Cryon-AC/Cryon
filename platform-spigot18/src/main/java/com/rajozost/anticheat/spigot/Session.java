@@ -60,6 +60,7 @@ import com.rajozost.anticheat.core.check.hitselect.HitSelectChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
 import com.rajozost.anticheat.core.check.interact.InteractChecks;
 import com.rajozost.anticheat.core.check.client.ClientChecks;
+import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityHitChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
@@ -72,6 +73,8 @@ import com.rajozost.anticheat.replay.ReplayRecorder;
 import org.bukkit.Location;
 import org.bukkit.World;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -95,8 +98,9 @@ public final class Session {
 
     private final User user;
     private final PlayerContext context;
-    private final boolean nativeClient;
-    private final boolean fullChecks;
+    // The client's version; set at login, and once more when a proxy names the real one (network thread).
+    private volatile boolean nativeClient;
+    private volatile boolean fullChecks;
     private final AtomicInteger transactionCounter = new AtomicInteger();
     static final int CANARY_MIN_TICKS = 40;
     static final int CANARY_MAX_TICKS = 120;
@@ -213,8 +217,10 @@ public final class Session {
         this.fullChecks = nativeClient || context.legacyClient();
     }
 
-    private final int protocol;
-    private final String versionName;
+    private volatile int protocol;
+    private volatile String versionName;
+    /** Where the version came from, for {@code /ac info}. */
+    private volatile String versionSource = "the login (PacketEvents)";
 
     /** The protocol the client joined with (47 = 1.8.x), or -1 when unknown. */
     public int protocol() {
@@ -224,6 +230,57 @@ public final class Session {
     /** The client's version as text ("1.7.10"), or null when unknown. */
     public String versionName() {
         return versionName;
+    }
+
+    String versionSource() {
+        return versionSource;
+    }
+
+    // ---- Behind a proxy: the version the proxy names after the join (ClientVersions) ---------------------------
+
+    private final VersionHold versionHold = new VersionHold();
+    /** VersionGate kicked (or let in and logged) this client: once, whether at the join or when the proxy named it. */
+    final AtomicBoolean versionGated = new AtomicBoolean();
+    // Network thread only.
+    long versionPendingSince;
+    boolean versionAsked;
+    long versionNonce;
+    boolean versionSigned;
+
+    /** Network thread, before the first packet: wait for the proxy's word on the version. */
+    void holdForVersion() {
+        versionHold.hold();
+    }
+
+    boolean versionPending() {
+        return versionHold.pending();
+    }
+
+    boolean versionMisjudged() {
+        return versionHold.misjudged();
+    }
+
+    /** Any thread (CheckService.onViolation): false if {@code v} must not be judged now ({@link VersionHold}). */
+    boolean admit(Violation v) {
+        return versionHold.admit(v);
+    }
+
+    /**
+     * Network thread: the version is known. Sets it (a change goes through the sink, so traces record it), leaves the
+     * pending state and returns the held violations that may now be judged (never null).
+     *
+     * @param judged false for a client the server cannot judge (1.9+ behind a proxy-side ViaVersion)
+     */
+    List<Violation> settleVersion(int protocol, String name, String source, boolean judged) {
+        if (protocol != this.protocol) {
+            this.protocol = protocol;
+            this.versionName = name;
+            this.versionSource = source;
+            this.nativeClient = protocol == ClientVersion.V_1_8.getProtocolVersion();
+            sink.clientVersion(System.nanoTime(), protocol);
+            this.fullChecks = judged;
+        }
+        return versionHold.settle(judged);
     }
 
     public User user() {

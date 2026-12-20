@@ -18,8 +18,9 @@ import com.rajozost.anticheat.core.check.ViolationSink;
  *
  * <p>Telling turns: one axis of a tick that turned {@value #MIN_COUNTS}+ whole counts of the player's sensitivity and
  * lies within {@link MouseFloat#FIT_ULPS} ulps of one frame of them (a mouse turn). Between attacks (one within
- * {@value #BETWEEN_TICKS} ticks before and one within {@value #BETWEEN_TICKS} after) {@code margin} of them in a row on
- * the one-frame float fail; one off it passes and starts the run over. Turns at the edge of a fight (the hand turning
+ * {@value #BETWEEN_TICKS} ticks before and one within {@value #BETWEEN_TICKS} after) each one on the one-frame float
+ * adds 1 to the run and each one off it passes and takes {@value #OFF_FRAME_COST} off (not below 0); a run of
+ * {@code margin} fails. Turns at the edge of a fight (the hand turning
  * towards or away from it) neither count nor break the run, so a run goes on over the next fight. Judged only while at
  * least {@value #CALM_MIN_SHARE} of the player's last {@value #CALM_WINDOW} telling calm turns (no attack within 20
  * ticks) were off it (the client renders well over 20 FPS outside fights): a client at 20 FPS or less turns in one
@@ -37,6 +38,11 @@ final class OneFrameCheck {
     /** Telling calm turns needed before the share counts. */
     static final int CALM_MIN = 16;
     static final double CALM_MIN_SHARE = 0.25D;
+    /**
+     * What one fight turn off the one-frame float takes off the run (review 2026-12-20: it used to end it, so one
+     * off-frame turn per 299 kept an aura under the margin). An aura now needs about one in {@value #OFF_FRAME_COST}.
+     */
+    static final int OFF_FRAME_COST = 100;
     private static final long CALM_MASK = (1L << CALM_WINDOW) - 1L;
 
     private final SubCheck check = new SubCheck(CheckType.AIM_L);
@@ -83,7 +89,7 @@ final class OneFrameCheck {
         }
         boolean armed = armed();
         if (!oneFrame) {
-            run = 0;
+            run = Math.max(0, run - OFF_FRAME_COST);
             if (armed && s.enabled) {
                 judged++;
                 check.pass(s);

@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.knockbackdelay;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.sim.MovementSimulation;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -10,6 +11,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Random;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -33,6 +35,11 @@ class KnockbackDelayChecksTest {
         /** The whole client stands still in [a, b): no ticks, no answers. */
         final List<long[]> hitches = new ArrayList<>();
         final List<Long> knockbacks = new ArrayList<>();
+        /**
+         * As the platform does: a transaction right before each knockback, in its flush (modelled 1 ms before it, so a
+         * hold or hitch can start at the knockback itself). Off: the tick's transaction is the one before.
+         */
+        boolean sameFlush;
 
         Wire(long downMs, long upMs) {
             this.downMs = downMs;
@@ -62,6 +69,9 @@ class KnockbackDelayChecksTest {
             }
             for (long k : knockbacks) {
                 written.add(new long[]{k, 1});
+                if (sameFlush) {
+                    written.add(new long[]{k - 1, 0});
+                }
             }
             written.sort(Comparator.comparingLong(w -> w[0] * 2 + w[1]));
             short id = -1;
@@ -177,6 +187,51 @@ class KnockbackDelayChecksTest {
             assertEquals(0, checks.failures(), "seed " + seed + ": " + failures);
             assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_B), "seed " + seed + ": " + failures);
             assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_C), "seed " + seed + ": " + failures);
+            assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_E), "seed " + seed + ": " + failures);
+            assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_D), "seed " + seed + ": " + failures);
+        }
+    }
+
+    /** A {@link MovementSimulation} duel (a hit every 14-25 ticks, a transaction right before and after each S12). */
+    private static KnockbackDelayChecks duel(long seed, int ticks, Consumer<MovementSimulation> tweak) {
+        PlayerContext ctx = new PlayerContext(new UUID(0, seed), "sim");
+        KnockbackDelayChecks checks = new KnockbackDelayChecks(CheckConfig::defaults, v -> { });
+        ctx.addListeners(checks);
+        MovementSimulation sim = new MovementSimulation(seed, ticks, MovementSimulation.Cheat.NONE, ctx);
+        sim.hitMin = 14;
+        sim.hitRange = 12;
+        sim.bracketKnockback = true;
+        tweak.accept(sim);
+        sim.run();
+        return checks;
+    }
+
+    @Test
+    void ticksSlowedAfterTheKnockbackFailKnockbackDelayD() {
+        // {speed, slow ticks, catch-up}: 92 ms stretched (TimerA's headroom, the old red-team hole), 25 ms, 11 ms.
+        double[][] settings = {{0.73D, 5, 1.45D}, {0.8D, 2, 1.3D}, {0.9D, 2, 1.2D}};
+        for (double[] x : settings) {
+            for (long seed = 1; seed <= 5; seed++) {
+                KnockbackDelayChecks checks = duel(seed, 6_000, sim -> {
+                    sim.kbTimerSpeed = x[0];
+                    sim.kbTimerTicks = (int) x[1];
+                    sim.kbTimerCatchUp = x[2];
+                });
+                assertTrue(checks.violations(CheckType.KNOCKBACK_DELAY_D) > 0, "speed " + x[0] + " x " + x[1]
+                        + " seed " + seed + ": " + checks.lateHeld() + " late of " + checks.lateJudged() + ", 10^"
+                        + checks.lowestLateLog() + ", reference " + checks.lateBaseline());
+            }
+        }
+    }
+
+    @Test
+    void legitDuelsDoNotFailKnockbackDelayD() {
+        for (long seed = 1; seed <= 20; seed++) {
+            KnockbackDelayChecks checks = duel(seed, 6_000, sim -> { });
+            assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_D), "seed " + seed + ": " + checks.lateHeld()
+                    + " late of " + checks.lateJudged() + ", reference " + checks.lateBaseline());
+            assertTrue(checks.lateJudged() > 50, "seed " + seed + ": " + checks.lateJudged() + " judged");
+            assertTrue(checks.lowestLateLog() > -4.0D, "seed " + seed + ": 10^" + checks.lowestLateLog());
         }
     }
 
@@ -222,17 +277,91 @@ class KnockbackDelayChecksTest {
     void frozenClientWhenHitDoesNotFail() {
         Random rnd = new Random(5);
         Wire w = new Wire(20, 20);
+        w.sameFlush = true;
         knockbacks(w, 40_000, rnd);
         for (long k : w.knockbacks) {
-            // A frame hitch right when the knockback arrives delays answers and ticks alike.
-            long arrive = k + w.downMs;
+            // A frame hitch right when the knockback arrives delays answers and ticks alike; the transaction before
+            // the knockback is in the same flush, so in the same frame.
+            long arrive = k - 1 + w.downMs;
             w.hitches.add(new long[]{arrive, arrive + 250});
         }
         List<String> failures = new ArrayList<>();
         KnockbackDelayChecks checks = w.run(40_000, failures);
         assertEquals(0, checks.failures(), failures.toString());
         assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_B), failures.toString());
+        assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_E), failures.toString());
         assertTrue(checks.judged() > 40);
+    }
+
+    /**
+     * Review 2026-12-20: a hold behind stopped ticks was a knockback "not held" and took A's and B's decay off, so a
+     * client that also froze its ticks for each hold passed every knockback. Such frozen holds now never pass, and
+     * KnockbackDelayE judges them against the connection's own rate of them on its other answer pairs.
+     */
+    @Test
+    void holdsBehindStoppedTicksFailKnockbackDelayE() {
+        for (long delay : new long[]{150, 400}) {
+            for (double share : new double[]{1.0D, 0.3D}) {
+                Random rnd = new Random(delay);
+                Wire w = new Wire(30, 30);
+                w.sameFlush = true;
+                knockbacks(w, 60_000, rnd);
+                for (long k : w.knockbacks) {
+                    if (rnd.nextDouble() < share) {
+                        long arrive = k + w.downMs;
+                        w.inboundHolds.add(new long[]{arrive, arrive + delay});
+                        w.hitches.add(new long[]{arrive, arrive + delay});
+                    }
+                }
+                List<String> failures = new ArrayList<>();
+                KnockbackDelayChecks checks = w.run(60_000, failures);
+                assertTrue(checks.violations(CheckType.KNOCKBACK_DELAY_E) > 0, delay + " ms on " + share + ": "
+                        + checks.frozenHeld() + " frozen of " + checks.judged() + ", 10^" + checks.lowestFrozenLog());
+            }
+        }
+    }
+
+    @Test
+    void frozenHoldsDoNotHideSmoothOnes() {
+        // Every other knockback held with smooth ticks, the rest behind a freeze: A still confirms.
+        Random rnd = new Random(8);
+        Wire w = new Wire(30, 30);
+        w.sameFlush = true;
+        knockbacks(w, 60_000, rnd);
+        boolean frozen = false;
+        for (long k : w.knockbacks) {
+            long arrive = k + w.downMs;
+            w.inboundHolds.add(new long[]{arrive, arrive + 250});
+            if (frozen) {
+                w.hitches.add(new long[]{arrive, arrive + 250});
+            }
+            frozen = !frozen;
+        }
+        List<String> failures = new ArrayList<>();
+        KnockbackDelayChecks checks = w.run(60_000, failures);
+        assertTrue(checks.violations() > 0, checks.delayed() + " held of " + checks.judged());
+    }
+
+    @Test
+    void hitchesAtAnyTimeDoNotFailKnockbackDelayE() {
+        for (int seed = 0; seed < 20; seed++) {
+            Random rnd = new Random(200 + seed);
+            Wire w = new Wire(40, 40);
+            w.sameFlush = true;
+            knockbacks(w, 300_000, rnd);
+            // A low-end client: a frame hitch of 100-500 ms every 0.5-4 s, and lost answers now and then.
+            for (long t = rnd.nextInt(2_000); t < 300_000; t += 500 + rnd.nextInt(3_500)) {
+                w.hitches.add(new long[]{t, t + 100 + rnd.nextInt(400)});
+            }
+            for (long t = rnd.nextInt(5_000); t < 300_000; t += 2_000 + rnd.nextInt(10_000)) {
+                w.inboundHolds.add(new long[]{t, t + 200 + rnd.nextInt(600)});
+            }
+            List<String> failures = new ArrayList<>();
+            KnockbackDelayChecks checks = w.run(300_000, failures);
+            assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_E), "seed " + seed + ": " + failures);
+            assertEquals(0, checks.failures(), "seed " + seed + ": " + failures);
+            assertTrue(checks.lowestFrozenLog() > -3.0D, "seed " + seed + ": 10^" + checks.lowestFrozenLog());
+        }
     }
 
     @Test

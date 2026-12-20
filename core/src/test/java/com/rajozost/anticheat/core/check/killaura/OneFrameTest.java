@@ -32,6 +32,9 @@ class OneFrameTest {
         private long t = 10;
         private float yaw = 37.25F;
         private float pitch = 4.0F;
+        /** Every this many ticks, a swing and C02 on an id the server never spawned (0: never). */
+        private int bogusEvery;
+        private long ticks;
 
         private Sim(long seed) {
             random = new Random(seed);
@@ -46,6 +49,10 @@ class OneFrameTest {
         }
 
         private void send(boolean attack) {
+            if (bogusEvery > 0 && ++ticks % bogusEvery == 0) {
+                ctx.clientSwing(t++);
+                ctx.clientAttack(t++, 4242);
+            }
             if (attack) {
                 ctx.clientSwing(t++);
                 ctx.clientAttack(t++, TARGET);
@@ -138,6 +145,26 @@ class OneFrameTest {
         for (int k : new int[]{0, 30, 71, 120, 142}) {
             float sensitivity = (float) k / 142.0F;
             Sim test = new Sim(97L + k);
+            test.calm(sensitivity, 144, 600);
+            for (int round = 0; round < 3; round++) {
+                test.auraFight(sensitivity, 200);
+                test.calm(sensitivity, 144, 100);
+            }
+            assertTrue(test.checks.violations(CheckType.AIM_L) >= 1, "slider " + k + ": "
+                    + test.checks.failures(CheckType.AIM_L) + " failures, " + test.checks.floatProfile());
+        }
+    }
+
+    /**
+     * Review 2026-12-20: a C02 on an id the server never spawned, every 15 ticks from join, made every turn a fight
+     * turn, so the sensitivity was never learnt and AimL (also KillAuraD, AimG, AimK) never judged.
+     */
+    @Test
+    void attacksOnUnknownIdsDoNotHideTheSensitivity() {
+        for (int k : new int[]{0, 71, 142}) {
+            float sensitivity = (float) k / 142.0F;
+            Sim test = new Sim(197L + k);
+            test.bogusEvery = 15;
             test.calm(sensitivity, 144, 600);
             for (int round = 0; round < 3; round++) {
                 test.auraFight(sensitivity, 200);

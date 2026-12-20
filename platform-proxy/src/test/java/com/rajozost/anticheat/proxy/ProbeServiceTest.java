@@ -216,4 +216,23 @@ class ProbeServiceTest {
         assertTrue(ProbeProtocol.validSecret(first));
         assertEquals(first, ProbeConfig.secret(dir.resolve("cfg"), s -> { }));
     }
+
+    @Test
+    void versionQuestionIsAnsweredWithTheClientsOwnProtocol() throws IOException {
+        ProbeService service = service("", "");
+        FakeAsker modern = new FakeAsker(client(), 25577) {
+            @Override
+            public int protocol() {
+                return 769;
+            }
+        };
+        service.askVersion(modern, 9L);
+        assertEquals(1, modern.answers.size());
+        assertEquals(769, ProbeProtocol.verifyVersionReply(ProbeProtocol.mac(SECRET), modern.id, 9L,
+                modern.answers.get(0)));
+        // A proxy that does not know the version stays silent: the backend waits and then judges the connection.
+        FakeAsker unknown = new FakeAsker(client(), 25577);
+        service.askVersion(unknown, 10L);
+        assertTrue(unknown.answers.isEmpty());
+    }
 }

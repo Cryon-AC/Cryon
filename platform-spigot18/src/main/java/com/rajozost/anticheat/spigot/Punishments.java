@@ -122,6 +122,8 @@ public final class Punishments {
             case VELOCITY_H:
             case VELOCITY_I:
             case KNOCKBACK_DELAY_C:
+            case KNOCKBACK_DELAY_D:
+            case KNOCKBACK_DELAY_E:
             case CRASHER_A:
             case CRASHER_B:
             case CRASHER_C:

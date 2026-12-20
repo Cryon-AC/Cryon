@@ -97,7 +97,10 @@ public final class TraceFormat {
     public static final byte CLIENT_HIDDEN_ATTACK = 61;
     /** {@code int entityId, short type, int x, y, z}: {@code S0F} spawn of a mob, 1.8 type id (from 2026-12-11). */
     public static final byte SERVER_SPAWN_MOB = 62;
-    /** {@code short protocol}: the client's protocol when it is not 47 (1.7 = 4/5); first record (from 2026-12-13). */
+    /**
+     * {@code short protocol}: the client's protocol when it is not 47 (1.7 = 4/5); first record (from 2026-12-13), and
+     * again when a proxy names the real version after the join (from 2026-12-20).
+     */
     public static final byte CLIENT_VERSION = 63;
     /**
      * Trace-only record (not a packet): {@code utf check, byte confirmed, int count, float magnitude, int pingMillis,

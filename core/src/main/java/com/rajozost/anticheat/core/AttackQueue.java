@@ -130,13 +130,6 @@ final class AttackQueue {
         hitCount++;
     }
 
-    /** Drops the pending attacks unresolved (a respawn). */
-    void discard() {
-        hitCount = 0;
-        pendingCount = 0;
-        attacksSettledThrough = attackSerial;
-    }
-
     /**
      * Records how far the client's view was held back when attack {@code slot} arrived, and where a client with the
      * connection's floor round trip would have shown the target (see {@link AttackResult#freshRayDistance}).
@@ -215,7 +208,12 @@ final class AttackQueue {
             } else if (!self.hasPosition() || !self.hasLook() || owner.teleportedAfterPick(pendingAnswers[i])) {
                 r.status = AttackResult.Status.NO_ATTACKER_STATE;
             } else if (target.degraded()) {
+                // Only the nearest point of every box the client can show is known (ReachB); NaN while the eye or the
+                // target may be on a vehicle or the camera elsewhere (review 2026-12-20: degraded hits went unjudged).
                 r.status = AttackResult.Status.DEGRADED;
+                r.minPointDistance = owner.anyRiding(pendingTargets[i]) || owner.cameraAwayThisTick() ? Double.NaN
+                        : geometry.hullPointDistance(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(),
+                        target);
             } else if (owner.pendingTeleports() > 0 && freshSeq >= 0 && owner.oldestTeleportSeq() < freshSeq) {
                 // A client answers an S08 the moment it handles it, before any later attack (TCP order): an attack
                 // while one waits was aimed from where the client reported itself. One that waits longer than a client
@@ -271,11 +269,14 @@ final class AttackQueue {
                 r.freshPointDistance = r.minPointDistance;
             } else if (fresh > 0 && (r.status == AttackResult.Status.OK || r.status == AttackResult.Status.HELD)) {
                 int offset = i * MAX_FRESH_POINTS * 4;
-                r.freshRayDistance = geometry.rayDistanceToPoints(self.x(), self.y(), self.z(), self.positionExact(),
+                // The eye evaluate() uses: after a teleport answer and a tick without position it is the reported one
+                // (review 2026-12-20: x()/y()/z() put it up to 0.03 outside the allowed ball).
+                r.freshRayDistance = geometry.rayDistanceToPoints(self.baseX(), self.baseY(), self.baseZ(),
+                        self.positionExact(),
                         self.sneaking(), self.eyeHeightUncertain(),
                         self.yaw(), self.pitch(), curYaw, curPitch, self.tickYaw(), self.tickPitch(),
                         pendingFresh, offset, fresh, target.halfWidth(), target.height());
-                r.freshPointDistance = geometry.pointDistanceToPoints(self.x(), self.y(), self.z(),
+                r.freshPointDistance = geometry.pointDistanceToPoints(self.baseX(), self.baseY(), self.baseZ(),
                         self.positionExact(), pendingFresh, offset, fresh, target.halfWidth(), target.height());
             }
             java.util.concurrent.ConcurrentHashMap<Class<?>, java.util.concurrent.atomic.LongAdder[]> perf =
@@ -379,14 +380,38 @@ final class AttackQueue {
         long acked = latency.ackedSequence();
         boolean legacy = owner.legacyClient();
         if (target == null || !target.spawnedOnClient(acked) || !self.hasPosition() || owner.pendingTeleports() > 0
-                || owner.teleportedAfterPick(owner.teleportAnswers()) || target.degraded()
+                || owner.teleportedAfterPick(owner.teleportAnswers())
                 || owner.anyRiding(entityId) || gameMode.possiblyAtPick(GameModeTracker.SPECTATOR, legacy)) {
             return Double.NaN;
         }
         double limit = gameMode.possiblyAtPick(GameModeTracker.CREATIVE, legacy)
                 ? AttackResult.CREATIVE_REACH : AttackResult.SURVIVAL_REACH;
+        if (target.degraded()) {
+            return geometry.hullPointDistance(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(), target)
+                    - limit;
+        }
         return geometry.minPointDistance(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(), target)
                 - limit;
+    }
+
+    /**
+     * True if the mouse-over of the tick this flying packet ends ({@code curYaw}/{@code curPitch} its rotation) certainly
+     * held player {@code entityId}: every legitimate look enters its box within 3.0 ({@link AttackGeometry#certainlyPicked}).
+     * False whenever that is not sure (no exact eye, a teleport, riding, spectator or another camera, a degraded or
+     * unspawned target). Call before the flying packet moves the attacker or the entities.
+     */
+    boolean certainlyPicked(int entityId, float curYaw, float curPitch) {
+        TrackedPlayer target = entities.get(entityId);
+        boolean legacy = owner.legacyClient();
+        if (target == null || target.degraded() || !target.spawnedOnClient(latency.ackedSequence())
+                || !self.hasPosition() || !self.hasLook() || !self.positionExact() || owner.pendingTeleports() > 0
+                || owner.teleportedAfterPick(owner.teleportAnswers()) || owner.anyRiding(entityId)
+                || owner.cameraAwayThisTick() || gameMode.possiblyAtPick(GameModeTracker.SPECTATOR, legacy)) {
+            return false;
+        }
+        return geometry.certainlyPicked(self.baseX(), self.baseY(), self.baseZ(), self.sneaking(),
+                self.eyeHeightUncertain(), self.yaw(), self.pitch(), curYaw, curPitch, self.tickYaw(),
+                self.tickPitch(), target, AttackResult.SURVIVAL_REACH);
     }
 
     /**

@@ -72,4 +72,29 @@ class ProbeProtocolTest {
         reply[14]++;
         assertEquals(ProbeProtocol.INVALID, ProbeProtocol.verifyRttReply(mac, PLAYER, 99L, reply));
     }
+
+    @Test
+    void versionReplyCarriesTheClientProtocolAndCannotBeTamperedWith() {
+        byte[] req = ProbeProtocol.versionRequest(7L);
+        assertTrue(ProbeProtocol.isVersionRequest(req));
+        assertFalse(ProbeProtocol.isRequest(req));
+        assertFalse(ProbeProtocol.isRttRequest(req));
+        assertEquals(7L, ProbeProtocol.nonce(req));
+        Mac proxy = ProbeProtocol.mac(SECRET);
+        Mac backend = ProbeProtocol.mac(SECRET);
+        byte[] reply = ProbeProtocol.versionReply(proxy, PLAYER, 7L, 769);
+        assertTrue(ProbeProtocol.isVersionReply(reply));
+        assertFalse(ProbeProtocol.isReply(reply));
+        assertFalse(ProbeProtocol.isRttReply(reply));
+        assertEquals(769, ProbeProtocol.verifyVersionReply(backend, PLAYER, 7L, reply));
+        assertEquals(ProbeProtocol.INVALID, ProbeProtocol.verifyVersionReply(backend, PLAYER, 8L, reply));
+        assertEquals(ProbeProtocol.INVALID, ProbeProtocol.verifyVersionReply(backend, UUID.randomUUID(), 7L, reply));
+        // A client that claims 1.8 for itself cannot sign it.
+        byte[] forged = reply.clone();
+        forged[13] = 47;
+        forged[12] = 0;
+        assertEquals(ProbeProtocol.INVALID, ProbeProtocol.verifyVersionReply(backend, PLAYER, 7L, forged));
+        assertEquals(ProbeProtocol.INVALID,
+                ProbeProtocol.verifyVersionReply(ProbeProtocol.mac(SECRET + "x"), PLAYER, 7L, reply));
+    }
 }

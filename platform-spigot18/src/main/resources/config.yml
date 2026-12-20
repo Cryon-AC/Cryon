@@ -70,6 +70,12 @@ client-version:
   # version switcher (ViaMCP) would otherwise escape every other check. 1.8.x and 1.7 (ViaRewind) always pass, and so
   # do players with anticheat.bypass. false = let 1.9+ clients in (ClientE still reports each of them).
   kick: true
+  # Kick clients whose version PacketEvents does not know (a snapshot, a number it has no entry for): no check is built
+  # for them. false = let them in (ClientE reports each; only ReachA/B and HitboxA/B judge them).
+  # With ViaVersion on the proxy instead of here, the proxy names the version a moment after the join (ViaVersion's
+  # player details on Velocity, or AntiCheat189-Proxy with blinkg-proxy.secret); the kick follows then. The startup log
+  # says which setup was found.
+  kick-unknown: true
   # Shown to the kicked player. & = colour code, \n = new line, %version% = the version they joined with.
   kick-message: "&cThis server only allows Minecraft 1.8.9 and 1.7.10.\n&7You joined with %version%. Switch version and join again."
 
@@ -415,3 +421,8 @@ upload:
 migrations:
   knockback-displace-off: true
   short-config: true
+  client-version-kick: true
+  prediction-a-setback: true
+  cancel-hits-on: true
+  guard-clone-max-clones: true
+  retired-defaults: 49

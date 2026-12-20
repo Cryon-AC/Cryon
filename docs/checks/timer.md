@@ -159,6 +159,40 @@ freezes and death screens 0.5 % 53 -> 110 s and 89 -> 132 s; every other confirm
 `timer-vape-1.01-200ms` 4 -> 3 TimerC failures (TimerA 11 unchanged), `fakelag-vape-latency300` 1 -> 0,
 `sim-bypass-tickbase-charge` 1 -> 0 (TimerA 25 unchanged). Red team (timer, tickbase): holes unchanged.
 
+**External review (2026-12-20).** Twelve findings on `TimerChecks`, each checked against the code, the simulator and
+the red team:
+- Unset epoch anchor handed to the continuous anchor (§1): cannot happen. An epoch opens at a tick that comes over
+  400 ms after the previous one, and a tick more than about 50 ms after the previous one never fails TimerA (`tickTime`
+  is at most the previous arrival plus the margin), so that tick sets the anchor. The handover now also waits for a set
+  anchor. The same holds for "a tick after a gap that fails TimerA skips the epoch break" (§11).
+- 30 s of full TimerB margin after join (§2): needed. The 1.8.9 timer runs slow after the loading frame
+  (`timeSyncAdjustment`); with the full margin for 10 or 20 s instead, or the calm margin at once, legit simulator
+  clients fail TimerB (150 ± 80 ms, 30 fps with freezes, ideal). Cost: a slow timer switched on at join is caught
+  after 12 s at −10 % (3 s after a calm minute). New red team attack `timer-slow` (from join, 120 s): 1.16 % slower is
+  the strongest unflagged setting, 1.23 % is caught.
+- Dip escalation by repeated gaps (§3): a gap counts only over 800 ms, and a hold that long is caught by BlinkB (red
+  team `blink`: 171 ms every 2 s is the largest unflagged hold). New attack `timer-slow-blink` (a slow timer behind
+  holds of any length and period): 1.17 %, the same as without holds. A pause in which the frames stop loses its ticks
+  in vanilla as well, so it is credited at most 150 ms whatever the dip.
+- Spread margin (§4): by design, a margin on the lead (not per tick) of at most 60 ms, bought with that much jitter.
+- High frame rates (§5): the room is an upper bound from answer-to-tick gaps. A fast client whose ticks are
+  phase-locked to the server's transactions, with the answers under 15 ms before the tick, gets a whole tick: at most
+  30 ms of lead, once. On real traces the room is 15-25 ms for most players. Falling back to older gaps (the suggested
+  fix) brings back the alt-tab false flag (those gaps are from the frame rate before tabbing out), and the packet
+  timing of a 20 fps client and a phase-locked fast one is the same. A 1.7 client answers inside the tick and gets a
+  whole tick on purpose.
+- No reset on death, respawn or teleport (§6): the checks model the client's clock, which none of those touch (a dead
+  player keeps ticking, a teleport answer is not a tick), and a catch-up grant already ends with its frame. A reset
+  would let a cheater clear TimerB/C evidence by respawning.
+- One `grantClock` for 32 grants (§7): a grant is only made when the frame changes, after all older ones are settled,
+  so at most one is live. `takeExcessTick` (§12): single writer, read right after its flying packet on the network
+  thread; other readers use `excessThisTick`.
+- 1 % slow band and 0.1 % drift allowance (§8): by design (the vanilla clock sync wobbles); confirmed by `timer-slow`.
+- The first tick gap was measured from 0 when the ticks before the first answer were skipped (§9): fixed, harmless
+  before (the first tick only starts the checks). `Math.pow` runs only while a freeze allowance absorbs, `String.format`
+  only on failed ticks (§10).
+Corpus, simulator baseline and the timer/TickBase red team lines unchanged.
+
 **Pulse and balance timers (2026-12-19, review).** Balance banking (lag first, spend later) is closed by the clock
 clamp: a tick only counts against the transaction clock it could have seen, and catch-up is granted only in the frame
 that answered the transactions. What is left is TimerA's irreducible headroom, about 50 ms + RTT/2 + jitter (about 4

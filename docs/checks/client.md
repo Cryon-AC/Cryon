@@ -55,9 +55,10 @@ checks cover the rotations themselves), and anything that requires seeing the cl
 cheats in a legit client send exactly the legit client's packets and are only caught by the behaviour checks.
 
 ## Version (ClientE, ClientF, `client-version.kick`)
-Via clients (1.7 through ViaRewind, 1.9+ through ViaVersion) are only judged by ReachA/B and HitboxA/B, because the
-rest builds on 1.8.9 physics and packets. That is a gap: a cheat client with a built-in version switcher (ViaMCP in e.g.
-Rise, LiquidBounce and Raven forks) can join as 1.7 or 1.9+ and escape all other checks.
+1.9+ clients through ViaVersion are only judged by ReachA/B and HitboxA/B (plus Crasher and Client), because the
+rest builds on 1.8.9 physics and packets; 1.7 clients through ViaRewind get every check with 1.7.10's rules
+([`docs/CLIENT-1.7.md`](../CLIENT-1.7.md)). That is a gap: a cheat client with a built-in version switcher (ViaMCP in
+e.g. Rise, LiquidBounce and Raven forks) can join as 1.9+ and escape all other checks.
 - **ClientE** shows staff every such join (alert + `violations.log`), so they can see who plays around the checks.
 - **ClientF** catches the version switcher on Forge clients: Forge sends its own version in the mod list (10.12/10.13 =
   1.7, 11.14/11.15 = 1.8, 12-14 = 1.9-1.12). A 1.8.9 Forge (11.15) on a 1.7 or 1.9+ connection is a 1.8.9 client
@@ -68,8 +69,40 @@ Rise, LiquidBounce and Raven forks) can join as 1.7 or 1.9+ and escape all other
   exempt). 1.8.x, 1.7 (ViaRewind, every check judges it) and clients whose version PacketEvents does not know pass.
   That closes the version-switcher gap for 1.9+. An existing `config.yml` with `kick: false` (the old default) is set
   to `true` once (`migrations.client-version-kick`); set it to `false` afterwards to let 1.9+ in, and ClientE still
-  reports each of them. With ViaVersion on the proxy instead of the backend, the backend sees protocol 47 and cannot
-  tell the version; ClientF still catches a Forge version switcher.
+  reports each of them.
+- **`client-version.kick-unknown`** (default on from 2026-12-20): kicks a client whose version PacketEvents does not
+  know (protocol -1: a snapshot, a number it has no entry for); no check is built for it. ClientE reports it either way
+  ("joined with an unknown version"); let in, only ReachA/B and HitboxA/B judge it.
+
+### ViaVersion on the proxy (from 2026-12-20)
+With ViaVersion on BungeeCord/Velocity instead of this server, the server only sees the proxy's 1.8 connection
+(protocol 47 for everyone), so a 1.21 client would be judged by the 1.8.9 rules. `ClientVersions` asks the proxy:
+- **ViaVersion's player details** (`vv:proxy_details`): ViaVersion on Velocity sends them to the backend after each
+  server join (`send-player-details: true`, the default), a JSON object with the client's `version` (protocol) and
+  `versionName` (`ViaDetails`). Read only behind a proxy (`bungeecord: true` in spigot.yml), only while the version is
+  pending; not passed to the Client checks (it is the proxy's word, not the client's).
+- **AntiCheat189-Proxy** (`blinkg-proxy.secret` set): the backend asks once per session, the proxy answers with the
+  client's protocol at the proxy (`Player.getProtocolVersion()` / `getPendingConnection().getVersion()`), signed
+  with the shared secret (`ProbeProtocol` types 5/6). This answer wins: behind a proxy without ViaVersion a client
+  could write `vv:proxy_details` itself, and the log says so when the two differ.
+
+Until one of them answers, at most 2 s after the session's first tick, the session's violations are held (at most 64,
+`VersionHold`). Then:
+- 1.8 (or no answer): the held violations are judged as they would have been.
+- 1.7 (ViaRewind on the proxy): judged too; every check uses 1.7.10's rules from then on (`PlayerContext.clientVersion`,
+  recorded in traces).
+- 1.9+: the held violations are dropped except ClientA-C (forbidden brand, mod, channel), ClientE names the version,
+  and `client-version.kick` kicks it a tick later. With `kick: false` its checks keep running (set up for 1.8) but only
+  the Client checks count, and the log says to install ViaVersion on the server instead.
+- Unknown: like 1.9+, kicked by `kick-unknown`.
+
+The startup log names the setup it found (`Client versions: ...`: ViaVersion on this server, behind a proxy, or no
+ViaVersion), and the first client the proxy's ViaVersion names. `/ac info <player>` shows the version and where it
+came from (the login, ViaVersion on the proxy, AntiCheat189-Proxy).
+
+Known gaps: with ViaVersion on the proxy, `send-player-details: false` and no AntiCheat189-Proxy, the server cannot
+learn the version and judges every client as 1.8. ViaVersion 5 has no BungeeCord build; on BungeeCord only
+AntiCheat189-Proxy names the version.
 
 Known false positives: ClientE is not cheating in itself (a legit 1.7 or 1.20 player also gives ClientE); hence alert
 only and ban-vl 0. ClientF requires a mod list from another version than the connection, which a legit client does not

@@ -45,6 +45,15 @@ class HitSelectChecksTest {
         ctx.clientFlying(t++, true, 0.5, 64, 0.5, true, -90.0F, 0F, true);
     }
 
+    /** A swing (and a C02 on {@code attackId} unless -1) in a tick that ends looking along {@code yaw}. */
+    private void swingTick(int attackId, float yaw) {
+        ctx.clientSwing(t++);
+        if (attackId != -1) {
+            ctx.clientAttack(t++, attackId);
+        }
+        ctx.clientFlying(t++, true, 0.5, 64, 0.5, true, yaw, 0F, true);
+    }
+
     /** Next click interval of a clicker at about {@code cps}, 1-tick granularity. */
     private static int interval(Random r, double cps) {
         return Math.max(1, (int) Math.round(20.0D / cps + r.nextGaussian() * 0.8D));
@@ -52,6 +61,18 @@ class HitSelectChecksTest {
 
     /** HitSelect over a clicker: clicks inside the 9 ticks after a landed hit are cancelled whole (no swing). */
     private void cheat(Random r, double cps, int ticks) {
+        cheat(r, cps, ticks, FAKE_NONE);
+    }
+
+    private static final int FAKE_NONE = 0;
+    /** The module swings alone in tick 5 after each landed hit, looking at the target. */
+    private static final int FAKE_SWING = 1;
+    /** The module swings and attacks an id the server never spawned in tick 5. */
+    private static final int FAKE_UNKNOWN_ID = 2;
+    /** Not a module: a hand that swings into the span while looking away from the target (a miss). */
+    private static final int MISS_LOOKING_AWAY = 3;
+
+    private void cheat(Random r, double cps, int ticks, int fake) {
         int nextClick = 0;
         int sinceLanded = 100;
         for (int i = 0; i < ticks; i++) {
@@ -64,8 +85,33 @@ class HitSelectChecksTest {
             if (click) {
                 sinceLanded = 0;
             }
+            if (!click && sinceLanded == 5 && fake != FAKE_NONE) {
+                swingTick(fake == FAKE_UNKNOWN_ID ? 4242 : -1, fake == MISS_LOOKING_AWAY ? 90.0F : -90.0F);
+                continue;
+            }
             tick(click);
         }
+    }
+
+    /**
+     * Review 2026-12-20: one fake click per landed hit turned HitSelectA off for good. A swing alone while the target is
+     * certainly under the crosshair, or an attack on an id the client was never sent, is no early click.
+     */
+    @Test
+    void fakeClicksIntoTheSpanDoNotHideTheModule() {
+        for (int fake : new int[]{FAKE_SWING, FAKE_UNKNOWN_ID}) {
+            HitSelectChecksTest test = new HitSelectChecksTest();
+            test.cheat(new Random(1), 12.0D, 1200, fake);
+            assertTrue(test.checks.failures() >= 3, "fake " + fake + ": " + test.raised);
+            assertTrue(test.raised.get(test.raised.size() - 1).confirmed, "fake " + fake);
+        }
+    }
+
+    @Test
+    void aSwingThatMayMissIsAnEarlyClick() {
+        cheat(new Random(1), 12.0D, 1200, MISS_LOOKING_AWAY);
+        assertTrue(checks.samples() > 50);
+        assertEquals(0, checks.failures(), raised.toString());
     }
 
     @Test

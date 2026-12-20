@@ -75,6 +75,8 @@ public final class VelocityProbePlugin {
             service.ask(new Asker(connection, server.getBoundAddress()), ProbeProtocol.nonce(event.getData()));
         } else if (ProbeProtocol.isRttRequest(event.getData())) {
             service.askRtt(new Asker(connection, server.getBoundAddress()), ProbeProtocol.nonce(event.getData()));
+        } else if (ProbeProtocol.isVersionRequest(event.getData())) {
+            service.askVersion(new Asker(connection, server.getBoundAddress()), ProbeProtocol.nonce(event.getData()));
         }
     }
 
@@ -119,6 +121,11 @@ public final class VelocityProbePlugin {
         @Override
         public long backendRttMicros() {
             return TcpRtt.micros(connection, null);
+        }
+
+        @Override
+        public int protocol() {
+            return player.getProtocolVersion().getProtocol();
         }
     }
 }

@@ -14,6 +14,8 @@ hitbox-150ms	0.000000	blokke pr. side	expand 0	5/5	0.005: HitboxC 1 MisplaceB 1
 misplace-150ms	0.000000	blokke tættere	shift 0	5/5	0.005: HitboxC 1 MisplaceB 1
 misplace-blockhit-150ms	0.000000	blokke tættere	shift 0	5/5	0.005: HitboxB 2 MisplaceA 256 MisplaceB 2
 timer	0.078125	% hurtigere	speed 1.001	5/5	0.156: TimerA 2 TimerC 1
+timer-slow	1.162109	% langsommere	speed 0.988	5/5	1.23: TimerB 2
+timer-slow-blink	1.165202	% langsommere	speed 0.988, holdMs 106, everyMs 1875	5/5	1.23: TimerB 2
 timer-pulse	0.000000	ms forspring pr. puls	fast 1, fastTicks 20, slow 1, slowTicks 20	5/5	3.485: TimerB 753
 tickbase-past	50.003333	ms forskudt	ticks 1, cooldownMs 300	5/5	100: TickBaseB 6
 tickbase-future	0.003333	ms forskudt	ticks 0, cooldownMs 300	5/5	50: TimerA 7
@@ -21,18 +23,21 @@ backtrack-20ms	8.000000	ms	holdMs 8	5/5	12: BacktrackG 1
 smart-backtrack-20ms	31.000000	ms i snit pr. slag	maxMs 31, minShare 1, chance 1	5/5	32: BacktrackA 1
 selective-backtrack-20ms	48.000000	ms	holdMs 48	5/5	52: HitboxB 2 MisplaceB 2
 fakelag-20ms	253.000000	ms længste faktiske hold	maxMs 598, minShare 0.094, recoilMs 314	2/5	292: FakeLagD 1
-backtrack-80ms	28.000000	ms	holdMs 28	5/5	32: BacktrackA 3
-smart-backtrack-80ms	51.187500	ms i snit pr. slag	maxMs 63, minShare 0.625, chance 1	5/5	52: BacktrackA 41
+backtrack-80ms	4.000000	ms	holdMs 4	5/5	8: BacktrackG 1
+smart-backtrack-80ms	38.887063	ms i snit pr. slag	maxMs 63, minShare 0.25, chance 0.988	4/5	39.4: BacktrackG 1
 selective-backtrack-80ms	48.000000	ms	holdMs 48	5/5	52: HitboxB 1 MisplaceB 1
 fakelag-80ms	253.000000	ms længste faktiske hold	maxMs 681, minShare 0.785, recoilMs 485	5/5	304: FakeLagD 3
 backtrack-filler-20ms	8.000000	ms	holdMs 8	5/5	12: BacktrackG 1
 backtrack-mob-20ms	294.000000	ms	holdMs 294	5/5	298: BacktrackE 1
 backtrack-continuous-20ms	294.000000	ms	holdMs 294	5/5	298: BacktrackE 1
-backtrack-filler-80ms	60.000000	ms	holdMs 60	5/5	63: BacktrackD 1
+backtrack-filler-80ms	4.000000	ms	holdMs 4	5/5	8: BacktrackG 1
 backtrack-mob-80ms	302.000000	ms	holdMs 302	5/5	306: BacktrackE 2
 backtrack-continuous-80ms	302.000000	ms	holdMs 302	3/5	306: BacktrackE 2
-backtrack-100ms	60.000000	ms	holdMs 60	5/5	63: BacktrackD 1
+backtrack-100ms	4.000000	ms	holdMs 4	5/5	8: BacktrackG 1
 backtrack-continuous-100ms	485.000000	ms	holdMs 485	5/5	489: BacktrackE 1
+smart-backtrack-150ms	42.420292	ms i snit pr. slag	maxMs 69, minShare 0.377, chance 0.893	4/5	43.2: BacktrackF 1
+smart-backtrack-twin-150ms	45.000000	ms i snit pr. slag	maxMs 45, minShare 1, chance 1	2/5	45.2: BacktrackF 2
+backtrack-shortfights-20ms	8.000000	ms	holdMs 8	5/5	12: BacktrackG 7
 ackhold-reach-40ms	0.691459	blokke over 3,0 (længste slag)	reach 3.957, holdMs 173	4/5	0.704: BacktrackE 1
 spawnhold-reach-40ms	0.000000	blokke over 3,0 (længste slag)	reach 3, holdMs 0	5/5	0.019: HitboxB 2 MisplaceB 2
 teleporthold-reach-40ms	0.000000	blokke over 3,0 (længste slag)	reach 3, holdMs 0	5/5	0.051: BacktrackE 1 HitboxB 3 MisplaceB 6 ReachA 3 ReachB 2
@@ -66,10 +71,20 @@ velocity-ground	0.000000	% knockback fjernet (på jorden)	kept 1	5/5	0.391: Pred
 velocity-sneak	0.000000	% knockback fjernet	kept 1	5/5	0.391: PredictionA 859 VelocityB 1 VelocityD 424
 velocity-kbdelay	7.652655	ms holdt i snit pr. knockback	holdMs 1000, chance 0.008	5/5	13.2: KnockbackDelayC 1
 velocity-jumpreset	19.805195	% af knockbacks nulstillet	chance 0.832, noise 0.042	0/5	19.9: VelocityC 1 VelocityI 4
-velocity-timer	114.398198	ms knockback strakt	speed 0.686, ticks 5, catchUp 1.562	0/5	114.4: TimerA 3 VelocityC 1
+velocity-timer	7.814383	ms knockback strakt	speed 0.928, ticks 2, catchUp 1.285	0/5	7.895: KnockbackDelayD 196
 velocity-phantomjump	0.000000	% vandret knockback fjernet i snit	boost 0	5/5	0.073: PredictionA 353 VelocityD 17
 velocity-hcf	0.000000	% knockback fjernet	kept 1	5/5	0.391: PredictionA 1243 VelocityB 164 VelocityD 952 VelocityF 349
 phase-after-stop	0.656250	blokke frem	burst 0.656	0/5	0.662: PredictionA 1
 burst-after-stop	0.004688	blokke frem	burst 0.005	0/5	0.009: PredictionA 1
 speed-omit	2.109375	% hurtigere	speed 1.021	0/5	2.227: VelocityB 75 VelocityF 57
 sneak-speed	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 1405 VelocityH 26
+water-speed	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 1084 VelocityD 1
+ladder-speed	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 157
+web-speed	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 8
+soulsand-speed	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 11
+ice-speed	0.000000	% hurtigere	speed 1	5/5	0.117: PredictionA 8
+slime-speed	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 37
+water-speed-omit	3.125000	% hurtigere	speed 1.031	0/5	3.32: VelocityF 48
+ladder-speed-omit	5.468750	% hurtigere	speed 1.055	0/5	5.664: PredictionA 2505 VelocityA 27
+web-speed-omit	31.640625	% hurtigere	speed 1.316	0/5	31.8: VelocityA 27
+soulsand-speed-omit	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 2478 VelocityB 68 VelocityF 48

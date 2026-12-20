@@ -606,6 +606,19 @@ final class RedTeam {
         list.add(network("timer", "Timer, konstant hastighed", "% hurtigere", 20,
                 new Param[]{new Param("speed", 1.0, 1.2, false)}, new double[]{1.0}, new double[]{0.001},
                 x -> (x[0] - 1.0) * 100.0, (c, x) -> c.timerSpeed = x[0]));
+        list.add(network("timer-slow", "Timer, langsom (konstant)", "% langsommere", 20,
+                new Param[]{new Param("speed", 0.3, 1.0, false)}, new double[]{1.0}, new double[]{0.001},
+                x -> (1.0 - x[0]) * 100.0, (c, x) -> c.timerSpeed = x[0]));
+        // A slow timer behind short holds: every hold over 800 ms is a possible freeze that TimerB forgives.
+        list.add(network("timer-slow-blink", "Timer, langsom bag korte Blink-hold", "% langsommere", 20,
+                new Param[]{new Param("speed", 0.3, 1.0, false), new Param("holdMs", 0, 1500, true),
+                        new Param("everyMs", 1000, 5000, true)}, new double[]{1.0, 0, 4000},
+                new double[]{0.001, 10, 250}, x -> (1.0 - x[0]) * 100.0, (c, x) -> {
+                    c.timerSpeed = x[0];
+                    c.cheat = x[1] == 0 ? NetworkSimulation.Cheat.NONE : NetworkSimulation.Cheat.BLINK;
+                    c.cheatMs = (long) x[1];
+                    c.blinkEveryMs = Math.max((long) x[2], (long) x[1] + 50);
+                }));
         list.add(network("timer-pulse", "Timer Pulse (langsom/hurtig på skift)", "ms forspring pr. puls", 20,
                 new Param[]{new Param("fast", 1.0, 3.0, false), new Param("fastTicks", 1, 40, true),
                         new Param("slow", 0.3, 1.0, false), new Param("slowTicks", 1, 80, true)},
@@ -702,6 +715,33 @@ final class RedTeam {
                         c.fights = new long[][]{{5_000, c.durationMs}};
                     })));
         }
+        // Review 2026-12-20 (BacktrackF/G): Smart Backtrack over 80 ms against one or two opponents, Backtrack in short
+        // fights. (A client that freezes 160 ms every second while fighting, to blind BacktrackG, is flagged by FakeLagA
+        // and TickBaseA without any Backtrack: no attack.)
+        for (boolean twin : new boolean[]{false, true}) {
+            list.add(network("smart-backtrack-" + (twin ? "twin-" : "") + "150ms", "Smart Backtrack (efter egne slag,"
+                            + " chance, flush tættere)" + (twin ? ", slag skiftevis på to modstandere" : ""),
+                    "ms i snit pr. slag", 150, new Param[]{new Param("maxMs", 0, 500, true),
+                            new Param("minShare", 0.0, 1.0, false), new Param("chance", 0.05, 1.0, false)},
+                    new double[]{0, 1.0, 1.0}, new double[]{5, 0.05, 0.05},
+                    x -> x[2] * x[0] * (1.0 + x[1]) / 2.0, (c, x) -> {
+                        c.cheat = x[0] == 0 ? NetworkSimulation.Cheat.NONE : NetworkSimulation.Cheat.SMART_BACKTRACK;
+                        c.cheatMs = (long) x[0];
+                        c.cheatMinMs = Math.max(1, Math.round(x[0] * x[1]));
+                        c.cheatChance = x[2];
+                        c.twinTarget = twin;
+                    }));
+        }
+        list.add(lag(network("backtrack-shortfights-20ms", "Backtrack, korte kampe (2 s hvert 10. s)", "ms", 20,
+                new Param[]{new Param("holdMs", 0, 500, true)}, new double[]{0}, new double[]{5},
+                x -> x[0], (c, x) -> {
+                    c.cheat = x[0] == 0 ? NetworkSimulation.Cheat.NONE : NetworkSimulation.Cheat.BACKTRACK;
+                    c.cheatMs = (long) x[0];
+                    c.fights = new long[11][];
+                    for (int i = 0; i < c.fights.length; i++) {
+                        c.fights[i] = new long[]{10_000 + i * 10_000L, 12_000 + i * 10_000L};
+                    }
+                })));
         list.add(measured(new Attack("ackhold-reach-40ms",
                 "Reach skjult af ack-hold (C0F holdt, målet vist friskt, kun slag modellen tillader), 40 ms",
                 "blokke over 3,0 (længste slag)", new Param[]{new Param("reach", 3.0, 4.5, false),
@@ -957,7 +997,7 @@ final class RedTeam {
                 "ms knockback strakt", new Param[]{new Param("speed", 0.2, 1.0, false),
                         new Param("ticks", 1, 20, true), new Param("catchUp", 1.0, 3.0, false)},
                 new double[]{1.0, 1, 1.0}, new double[]{0.005, 1, 0.01},
-                x -> x[1] * 50.0 * (1.0 / x[0] - 1.0), MOVEMENT_SCOPE, (sim, x) -> {
+                x -> x[1] * 50.0 * (1.0 / x[0] - 1.0), VELOCITY_DELAY_SCOPE, (sim, x) -> {
                     sim.kbTimerSpeed = x[0];
                     sim.kbTimerTicks = (int) x[1];
                     sim.kbTimerCatchUp = x[2];
@@ -994,6 +1034,22 @@ final class RedTeam {
         list.add(movementCheat("sneak-speed", "Sneak i fuld fart (sneak meldt 70 % af tiden)", "% hurtigere",
                 new Param("speed", 1.0, 3.0, false), 0.002, sim -> sim.sneakShare = 0.7,
                 (sim, x) -> sim.sneakSpeed = x[0]));
+        // The movement branches (Grim's 1.8 edge cases as attacks): the move scaled where only that branch applies.
+        list.add(branchCheat("water-speed", "WaterSpeed: hurtigere vandret i vand", MovementSimulation.BRANCH_WATER, 2.0));
+        list.add(branchCheat("ladder-speed", "FastLadder: hurtigere op ad stigen", MovementSimulation.BRANCH_LADDER, 2.0));
+        list.add(branchCheat("web-speed", "NoWeb: hurtigere i spindelvæv", MovementSimulation.BRANCH_WEB, 5.0));
+        list.add(branchCheat("soulsand-speed", "NoSlow på soul sand", MovementSimulation.BRANCH_SOUL_SAND, 3.0));
+        list.add(branchCheat("ice-speed", "IceSpeed: hurtigere på is", MovementSimulation.BRANCH_ICE, 1.6));
+        list.add(branchCheat("slime-speed", "NoSlow på slime", MovementSimulation.BRANCH_SLIME, 3.0));
+        // The same with every other position sent look-only: the start is only known to within the slack.
+        list.add(branchCheat("water-speed-omit", "WaterSpeed med hver anden position udeladt",
+                MovementSimulation.BRANCH_WATER, 2.0, 2));
+        list.add(branchCheat("ladder-speed-omit", "FastLadder med hver anden position udeladt",
+                MovementSimulation.BRANCH_LADDER, 2.0, 2));
+        list.add(branchCheat("web-speed-omit", "NoWeb med hver anden position udeladt",
+                MovementSimulation.BRANCH_WEB, 5.0, 2));
+        list.add(branchCheat("soulsand-speed-omit", "NoSlow på soul sand med hver anden position udeladt",
+                MovementSimulation.BRANCH_SOUL_SAND, 3.0, 2));
         return list;
     }
 
@@ -1143,6 +1199,19 @@ final class RedTeam {
         a.floorSlack = 0;
         a.prediction = true;
         return a;
+    }
+
+    /** {@link MovementSimulation#branch}: the move in one branch scaled, from 1 (vanilla) to {@code max}. */
+    private static Attack branchCheat(String id, String cheat, int branch, double max) {
+        return branchCheat(id, cheat, branch, max, 0);
+    }
+
+    /** {@code omitEvery}: every this many ticks a moved position is sent look-only (0: never). */
+    private static Attack branchCheat(String id, String cheat, int branch, double max, int omitEvery) {
+        return movementCheat(id, cheat, "% hurtigere", new Param("speed", 1.0, max, false), 0.002, sim -> {
+            sim.branch = branch;
+            sim.omitEvery = omitEvery;
+        }, (sim, x) -> sim.branchSpeed = x[0]);
     }
 
     /**

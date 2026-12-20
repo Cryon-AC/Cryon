@@ -185,6 +185,24 @@ public final class MovementSimulation {
     public double sneakShare;
     /** Speed cheat: the ground move scaled by this every tick (1: vanilla). */
     public double groundSpeed = 1.0D;
+    /** Branch cheat: where {@link #branchSpeed} applies (0: nowhere; {@code BRANCH_*}). */
+    public int branch;
+    /** Branch cheat: the move in {@link #branch} scaled by this (1: vanilla); vertical up a ladder, else horizontal. */
+    public double branchSpeed = 1.0D;
+    /** Ticks the branch cheat applied in. */
+    public int branchTicks;
+    /** In water (the tick's start). */
+    public static final int BRANCH_WATER = 1;
+    /** Climbing a ladder (up only). */
+    public static final int BRANCH_LADDER = 2;
+    /** Started the tick in a cobweb. */
+    public static final int BRANCH_WEB = 3;
+    /** On the ground on soul sand. */
+    public static final int BRANCH_SOUL_SAND = 4;
+    /** On the ground on ice or packed ice. */
+    public static final int BRANCH_ICE = 5;
+    /** On the ground on slime. */
+    public static final int BRANCH_SLIME = 6;
     /** Omission cheat: every this many ticks a moved position is sent look-only (0: never). */
     public int omitEvery;
     /** Burst cheat: stops the keys for 4 ticks every this many (0: never), so that the client leaves positions out. */
@@ -639,6 +657,7 @@ public final class MovementSimulation {
             double bx = p.x;
             double by = p.y;
             double bz = p.z;
+            boolean webBefore = p.inWeb;
             if (cheat == Cheat.NOWEB) {
                 p.inWeb = false;
             }
@@ -744,6 +763,29 @@ public final class MovementSimulation {
                     p.x = nx;
                     p.z = nz;
                     bursts++;
+                }
+            }
+            if (branch != 0 && branchSpeed != 1.0D) {
+                int under = world.state(fl(bx), fl(by - 0.20000000298023224D), fl(bz)) >>> 4;
+                boolean on = p.onGround;
+                boolean in;
+                switch (branch) {
+                    case BRANCH_WATER: in = p.inWater; break;
+                    case BRANCH_LADDER: in = p.onLadder && p.y > by; break;
+                    case BRANCH_WEB: in = webBefore; break;
+                    case BRANCH_SOUL_SAND: in = on && under == 88; break;
+                    case BRANCH_ICE: in = on && (under == 79 || under == 174); break;
+                    case BRANCH_SLIME: in = on && under == 165; break;
+                    default: in = false;
+                }
+                if (in) {
+                    branchTicks++;
+                    if (branch == BRANCH_LADDER) {
+                        p.y = by + (p.y - by) * branchSpeed;
+                    } else {
+                        p.x = bx + (p.x - bx) * branchSpeed;
+                        p.z = bz + (p.z - bz) * branchSpeed;
+                    }
                 }
             }
             if (sneakSpeed != 1.0D && p.onGround && keySneak) {

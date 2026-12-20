@@ -54,7 +54,7 @@ and appends the table to the job summary.
 weaker) or a vanilla setting is flagged. A hole that shrinks passes and shows in the table. After a check change that
 moves a hole on purpose, rewrite it with `-Dredteam.update=true` and commit it with the change.
 
-## Hole map, 2026-12-20 (after FakeLagD, AimL, AimM, the AutoClicker red team and the Reach/Backtrack review)
+## Hole map, 2026-12-20 (after FakeLagD, AimL, AimM, KnockbackDelayD, the AutoClicker red team and the Reach/Backtrack and F/G reviews)
 
 Ordered by how much is left. "Next step" is the smallest stronger setting the search saw caught.
 
@@ -74,23 +74,29 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Recorded hand clicks (delta002) played faster | **12.5 CPS** (x1.17; 3 of 5 new seeds) | | AutoClickerH |
 | Autoclicker, fixed delay | **12.3 CPS** | 81 ms ± 10.8 ms | AutoClickerE |
 | Autoclicker, uniform delay | **7.2 CPS** (12.2 before 2026-12-20) | 63-213 ms | AutoClickerH |
-| Smart Backtrack, 80 ms line | **51 ms** per hit | hold 39-63 ms, every hit | BacktrackA |
+| Smart Backtrack, 80 ms line | **39 ms** per hit (51 before G judged floors over 80 ms) | hold 16-63 ms, 99 % of hits | BacktrackG |
+| Smart Backtrack, 150 ms line | **42 ms** per hit | hold 26-69 ms, 89 % of hits | BacktrackF |
+| Smart Backtrack, 150 ms line, two opponents hit in turn | **45 ms** per hit (138 before F kept a chain per target) | | BacktrackF |
 | Selective Backtrack (target's moves away), 20/80 ms | **48 ms** | | HitboxB |
 | TickBase Past | **1 tick (50 ms)** | | TickBaseB |
 | PingSpoof PingOnly (keep-alives) | **44 ms** | | PingSpoofA |
 | Smart Backtrack, 20 ms line | **31 ms** per hit | | BacktrackA |
-| Backtrack (all incoming held in fights), 80 ms / 20 ms | **28 ms / 8 ms** | | BacktrackA / BacktrackG |
+| Backtrack (all incoming held in fights), 80 ms / 20 ms | **4 ms / 8 ms** (28 at 80 ms before G judged floors over 80 ms) | | BacktrackG |
+| Backtrack in short fights (2 s every 10 s), 20 ms | **8 ms** | | BacktrackG |
 | Backtrack, fighting the whole session (no calm second), 100 / 80 / 20 ms | **485 / 302 / 294 ms** (≥ 500 at 80-100 ms before 2026-12-20) | | BacktrackE |
+| Movement branches (2026-12-20): faster in water, up a ladder, in a cobweb, on soul sand, ice or slime | **0 %** (0.2 % faster fails; with every other position left out 3-32 %, none holding on new seeds, `docs/checks/prediction.md`) | | PredictionA |
 | Backtrack on a mob (zombie), fighting the whole session, 80 / 20 ms | **302 / 294 ms** (≥ 500 before 2026-12-20) | | BacktrackE |
-| Backtrack with filler attacks on a never-spawned id, 80 / 20 ms | **60 / 8 ms** (294 at 80 ms before 2026-12-20) | | BacktrackD / BacktrackG |
-| Backtrack, 100 ms line | **60 ms** | | BacktrackD |
+| Backtrack with filler attacks on a never-spawned id, 80 / 20 ms | **4 / 8 ms** (294 at 80 ms before 2026-12-20) | | BacktrackG |
+| Backtrack, 100 ms line | **4 ms** (60 before G judged floors over 80 ms) | | BacktrackG |
 | Ack-only hold (answers held, view fresh), reach where a lagging client would still hit, 40 ms | **0.69 blocks** on the longest hit (9 % of hits over 3.0, hold 173 ms) | reach 3.96 | BacktrackE |
 | Spawn answer held, reach meanwhile, 40 ms | **closed** (0.019 caught; unjudged before 2026-12-20) | | HitboxB |
 | Teleport answer (`C06`) held, reach meanwhile, 40 ms | **closed** (0.051 caught; unjudged before 2026-12-20) | | BacktrackE, HitboxB, ReachA |
 | Reach, 150 ms line | 0.006 blocks (2-5 of 5 new seeds) | reach 3.006 | HitboxB |
 | Timer, constant | 0.08 % | speed 1.001 | TimerA |
+| Timer, slow (from join) | 1.16 % slower | speed 0.988 | TimerB |
+| Timer, slow behind short Blink holds | 1.17 % slower (holds over 800 ms, which TimerB forgives as freezes, are caught) | speed 0.988, hold 106 ms every 1.9 s | TimerB, BlinkB |
 | Velocity (horizontal, vertical or both) | 0.4 % knockback removed | | VelocityA/B/F |
-| Timer around knockback (slow after the hit, caught up after) | **114 ms** of knockback stretched (caught on 5 new seeds; the 93 ms before was one VelocityB flag from a knockback into the simulator's unrecorded border) | speed 0.69 for 5 ticks, catch-up 1.56 | TimerA |
+| Timer around knockback (slow after the hit, caught up after) | **7.8 ms** of knockback stretched (caught on 5 new seeds; 93 ms before KnockbackDelayD, 2026-12-20) | speed 0.928 for 2 ticks, catch-up 1.29 | KnockbackDelayD |
 | Sprint jump's 0.2 without a jump on knockbacks 0.42+ up (sprint hits, KB plugins) | **closed** (7.3 % of the horizontal knockback; PredictionA caught it, VelocityB did not) | | PredictionA, VelocityB/D/F |
 | Velocity on HCF knockback, burning, Punch II at itself | **closed** (0.4 % caught) | | PredictionA, VelocityB/D/F |
 | Jump reset module with random jumps in fights | **20 % of knockbacks reset** (caught on 5 new seeds; every knockback before VelocityI) | chance 0.83, 4 % random jumps | VelocityI |
@@ -117,10 +123,12 @@ What it means:
   Without PredictionA a sneak tap in the knockback tick hid a ground cut from VelocityA/B/F (sneaking ground ticks were
   never judged); now judged on a proven full floor. A jump-reset module that also jumps at random passed VelocityE at
   any rate: VelocityI catches it from 20 % reset knockbacks. Knockback Delay that holds a second on a few knockbacks
-  passed A/B (3 of 10): KnockbackDelayC catches it down to about 1 knockback in 100. A sprint jump's 0.2 taken
-  without the jump on knockbacks that reach the jump height themselves (sprint hits, KB plugins) passed VelocityB;
-  now only the jump motion counts as a jump. What is left is a timer that slows 5 ticks after the hit (114 ms),
-  inside TimerA's balance.
+  passed A/B (3 of 10): KnockbackDelayC catches it down to about 1 knockback in 100. A timer that slowed 5 ticks
+  after the hit (93 ms stretched) stayed inside TimerA's balance until KnockbackDelayD (2026-12-20), which compares
+  the ticks after each knockback with the ticks after the connection's other answers in the same fight: 7.8 ms is
+  left (one or two ticks slowed by about 7 %).
+  A sprint jump's 0.2 taken without the jump on knockbacks that reach the jump height themselves (sprint hits,
+  KB plugins) passed VelocityB; now only the jump motion counts as a jump.
 - **Aim smoothing through mouse counts** was the biggest hole until AimL (2026-12-20): an aura that turns a drawn
   share of the angle per tick and sends it as whole mouse counts through `setAngles` once per tick passed every Aim
   check up to a share of 0.83. It lands on the float one frame of its counts makes on every turn, where a mouse above
@@ -141,7 +149,10 @@ What it means:
   packets (a Slinky blink by another name); with them ahead, BlinkB proves the blink from 174 ms. A blink that holds
   them too (`blink-slinky`) passes under BlinkD's 500 ms spaced minimum: at that length a full-burst stall is one
   retransmission timeout plus the floor (legit up to 345 ms on normal servers, 517-607 ms on a small test server).
-  Caught when it repeats its length (BlinkD) or is released by the hit (FakeLagD).
+  Caught when it repeats its length (BlinkD) or is released by the hit (FakeLagD). Checked again 2026-12-20: a
+  spaced minimum of 420 ms (gain: 456 → about 420) is within reach of one Windows retransmission (300 ms minimum
+  timeout + the round trip + the server's delayed ACK + up to a tick), and the traces have no legit loss at a low
+  floor to show otherwise, so it stays at 500 until a real packet-loss trace at low ping exists.
 - **Clickers** (2026-12-20, `docs/checks/autoclicker.md` "Red team"): eight clickers built to look human. The best
   (in-client tick draws, humanized delays, combos) pass at 15-16 CPS; AutoClickerA under adaptive strictness, B and H
   stop the next step. G and H no longer start over after 3 s without clicks, which closed the combo clicker at 17.4
@@ -152,7 +163,7 @@ What it means:
   not a PingSpoof check) is closed by PingSpoofH: a tick that moved by a knockback before the answer to the
   transaction written ahead of the `S12` (`docs/checks/pingspoof.md`). The attacks now move by their knockback
   (`knockbackMoves`). Holding only keep-alives passes at 44 ms (PingSpoofA at 48); it does not move the transaction
-  floor the hit validation and the lag checks use. **Backtrack** at 8-51 ms: about one tick of advantage.
+  floor the hit validation and the lag checks use. **Backtrack** at 4-45 ms: about one tick of advantage (BacktrackG judges floors over 80 ms and BacktrackF keeps a move chain per opponent since the F/G review, 2026-12-20).
 - **Reach/Backtrack review (2026-12-20).** A client that fights without a calm second keeps its calm jitter unknown,
   so BacktrackE allows its benefit-of-the-doubt window (200 ms, on a floor over 80 ms growing 8.5 ms per ms up to
   1 s) plus the 100 ms interpolation path: 294-302 ms, 485 ms at 100 ms. Held without a break it becomes the floor

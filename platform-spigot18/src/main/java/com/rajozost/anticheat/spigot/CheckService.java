@@ -269,11 +269,12 @@ public final class CheckService implements ViolationSink {
             "&cDenne server kr\u00e6ver Minecraft 1.8.9.", "&cThis server requires Minecraft 1.7.10 or 1.8.9."};
 
     /**
-     * Defaults changed after release ({check, key, old default}). config.yml leaves out what the owner did not change
+     * Defaults changed after release ({check, key, old default}). Append only: each entry runs once
+     * ({@link CheckFileValues#RETIRED_MIGRATION} counts them, and the shipped config.yml holds the length). config.yml leaves out what the owner did not change
      * ({@link CheckFileValues}), so a new default reaches those servers by itself; this list removes an old default
      * that a config.yml from before the short file (or the menu, which wrote every key until then) still holds.
      */
-    private static final Object[][] RETIRED_DEFAULTS = {
+    static final Object[][] RETIRED_DEFAULTS = {
             // Reach/Hitbox 2026-12-04: exact model, two failed hits confirm, a failure is remembered ~100 hits.
             {CheckType.REACH_A, "threshold", 2.5D},
             {CheckType.REACH_A, "decay", 0.05D},
@@ -315,6 +316,25 @@ public final class CheckService implements ViolationSink {
             {CheckType.AUTOCLICKER_H, "margin", 5.0D},
             // ScaffoldE 2026-12-19: the first repeat of a cell is chance and no longer fails; same confirming click.
             {CheckType.SCAFFOLD_E, "threshold", 4.5D},
+            // 2026-12-20: alert/log-only checks (STATUS) no longer cancel hits on a confirmed flag.
+            {CheckType.AIM_A, "mitigate", true},
+            {CheckType.AIM_B, "mitigate", true},
+            {CheckType.AIM_C, "mitigate", true},
+            {CheckType.AIM_D, "mitigate", true},
+            {CheckType.AIM_E, "mitigate", true},
+            {CheckType.AIM_F, "mitigate", true},
+            {CheckType.AIM_G, "mitigate", true},
+            {CheckType.AIM_H, "mitigate", true},
+            {CheckType.AIM_I, "mitigate", true},
+            {CheckType.AIM_J, "mitigate", true},
+            {CheckType.KILLAURA_F, "mitigate", true},
+            {CheckType.AUTOCLICKER_D, "mitigate", true},
+            {CheckType.BACKTRACK_E, "mitigate", true},
+            {CheckType.REACH_C, "mitigate", true},
+            {CheckType.KILLAURA_K, "mitigate", true},
+            {CheckType.KILLAURA_L, "mitigate", true},
+            // KillAuraG 2026-12-20 (review): a return within 5 degrees fails (closest legit return 11.6).
+            {CheckType.KILLAURA_G, "margin", 2.0D},
     };
 
     /**
@@ -363,7 +383,7 @@ public final class CheckService implements ViolationSink {
             CheckType.NUKER_A, CheckType.NUKER_B, CheckType.NUKER_C, CheckType.CHESTSTEALER_A, CheckType.CHESTSTEALER_B,
             CheckType.AUTOPOT_A, CheckType.AUTOPOT_B, CheckType.AUTOPOT_C, CheckType.REFILL_A, CheckType.REFILL_B,
             CheckType.FASTEAT_A, CheckType.FASTBOW_A, CheckType.FASTBOW_B, CheckType.REGEN_A, CheckType.TOWER_A, CheckType.TICKBASE_A, CheckType.TICKBASE_B, CheckType.BACKTRACK_F,
-            CheckType.VELOCITY_D, CheckType.VELOCITY_F, CheckType.VELOCITY_G, CheckType.VELOCITY_H, CheckType.VELOCITY_I, CheckType.KNOCKBACK_DELAY_C, CheckType.KILLAURA_G, CheckType.AIM_A, CheckType.AIM_B, CheckType.AIM_C, CheckType.AIM_D,
+            CheckType.VELOCITY_D, CheckType.VELOCITY_F, CheckType.VELOCITY_G, CheckType.VELOCITY_H, CheckType.VELOCITY_I, CheckType.KNOCKBACK_DELAY_C, CheckType.KNOCKBACK_DELAY_D, CheckType.KNOCKBACK_DELAY_E, CheckType.KILLAURA_G, CheckType.AIM_A, CheckType.AIM_B, CheckType.AIM_C, CheckType.AIM_D,
             CheckType.AIM_E, CheckType.AIM_F, CheckType.AIM_G, CheckType.AIM_H, CheckType.AIM_I, CheckType.AIM_J, CheckType.AIM_K, CheckType.AIM_L, CheckType.AIM_M, CheckType.TIMER_C, CheckType.KILLAURA_N, CheckType.BADPACKETS_I, CheckType.BADPACKETS_J, CheckType.BADPACKETS_K, CheckType.BADPACKETS_L, CheckType.BADPACKETS_M, CheckType.BADPACKETS_N, CheckType.BADPACKETS_O, CheckType.BADPACKETS_P, CheckType.BADPACKETS_Q, CheckType.BADPACKETS_R, CheckType.BADPACKETS_S, CheckType.BADPACKETS_T, CheckType.BADPACKETS_U, CheckType.BADPACKETS_V, CheckType.WTAP_B, CheckType.HORSEJUMP_A, CheckType.AUTORESPAWN_A, CheckType.CRASHER_A, CheckType.CRASHER_B,
             CheckType.CRASHER_C, CheckType.CRASHER_D, CheckType.CRASHER_E, CheckType.PACKETORDER_A, CheckType.PACKETORDER_B, CheckType.PACKETORDER_C, CheckType.AUTOBLOCK_A, CheckType.AUTOBLOCK_B,
             CheckType.HITBOX_C, CheckType.NOSLOW_B, CheckType.BACKTRACK_D, CheckType.BACKTRACK_G, CheckType.FAKELAG_D,
@@ -376,7 +396,7 @@ public final class CheckService implements ViolationSink {
     private static final Set<CheckType> NO_MITIGATE = EnumSet.of(
             CheckType.HITBOX_C, CheckType.KILLAURA_H, CheckType.BACKTRACK_F, CheckType.BACKTRACK_G, CheckType.FAKELAG_D,
             CheckType.VELOCITY_D,
-            CheckType.VELOCITY_E, CheckType.VELOCITY_F, CheckType.VELOCITY_G, CheckType.VELOCITY_H, CheckType.VELOCITY_I, CheckType.KNOCKBACK_DELAY_C,
+            CheckType.VELOCITY_E, CheckType.VELOCITY_F, CheckType.VELOCITY_G, CheckType.VELOCITY_H, CheckType.VELOCITY_I, CheckType.KNOCKBACK_DELAY_C, CheckType.KNOCKBACK_DELAY_D, CheckType.KNOCKBACK_DELAY_E,
             CheckType.CRITICALS_E,
             CheckType.NOSLOW_B, CheckType.SPEED_C, CheckType.JUMP_A, CheckType.SPRINT_A, CheckType.SPRINT_B,
             CheckType.GROUNDSPOOF_A, CheckType.GROUNDSPOOF_B, CheckType.PINGSPOOF_D, CheckType.PINGSPOOF_E,
@@ -393,7 +413,12 @@ public final class CheckService implements ViolationSink {
             CheckType.TICKBASE_B, CheckType.CLIENT_A, CheckType.CLIENT_B, CheckType.CLIENT_C, CheckType.CLIENT_D,
             CheckType.CLIENT_E, CheckType.CLIENT_F, CheckType.CLIENT_G, CheckType.CLIENT_H, CheckType.CLIENT_I,
             CheckType.AUTOTOOL_A, CheckType.FASTLADDER_A, CheckType.AUTOCLICKER_J, CheckType.AIM_K, CheckType.AIM_L, CheckType.AIM_M,
-            CheckType.MISPLACE_A, CheckType.MISPLACE_B, CheckType.HITBOX_D);
+            CheckType.MISPLACE_A, CheckType.MISPLACE_B, CheckType.HITBOX_D,
+            // Alert/log only (STATUS): aim and click statistics, the baits and ReachC/BacktrackE never cancel hits.
+            CheckType.AIM_A, CheckType.AIM_B, CheckType.AIM_C, CheckType.AIM_D, CheckType.AIM_E, CheckType.AIM_F,
+            CheckType.AIM_G, CheckType.AIM_H, CheckType.AIM_I, CheckType.AIM_J, CheckType.KILLAURA_F,
+            CheckType.AUTOCLICKER_D, CheckType.BACKTRACK_E, CheckType.REACH_C, CheckType.KILLAURA_K,
+            CheckType.KILLAURA_L);
 
     /** Mitigation unless the check is log only or in {@link #NO_MITIGATE}. */
     static boolean defaultMitigate(CheckType type) {
@@ -414,9 +439,45 @@ public final class CheckService implements ViolationSink {
         CheckFileValues.set(file, type, "margin", value.margin);
     }
 
-    void load() {
+    /** True while config.yml does not parse: nothing is saved, so the owner's file is never overwritten. */
+    private volatile boolean configBroken;
+    /** True once a config.yml has been read without errors. */
+    private boolean configLoaded;
+
+    /** True while config.yml does not parse (see {@link #load}). */
+    boolean configBroken() {
+        return configBroken;
+    }
+
+    /**
+     * Reads config.yml and applies it; false if the file does not parse. A broken file is copied to
+     * {@code config.yml.broken-<time>} and never saved over: after a good load the last good settings stay in use,
+     * on the first load the built-in defaults run (in memory only) until the file is fixed and reloaded.
+     */
+    boolean load() {
         plugin.saveDefaultConfig();
-        plugin.reloadConfig();
+        File target = new File(plugin.getDataFolder(), "config.yml");
+        String error = parseError(target);
+        if (error != null) {
+            configBroken = true;
+            File copy = new File(plugin.getDataFolder(), "config.yml.broken-" + new java.text.SimpleDateFormat(
+                    "yyyyMMdd-HHmmss").format(new java.util.Date()));
+            try {
+                Files.copy(target.toPath(), copy.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            } catch (IOException e) {
+                copy = null;
+            }
+            plugin.getLogger().severe("config.yml cannot be read (" + error + "). It is NOT changed or saved"
+                    + (copy != null ? "; a copy is in " + copy.getName() : "") + ". "
+                    + (configLoaded ? "The last good settings stay in use." : "Built-in defaults are in use.")
+                    + " Fix the file and run /ac reload.");
+            if (configLoaded) {
+                return false;
+            }
+        } else {
+            configBroken = false;
+            plugin.reloadConfig();
+        }
         FileConfiguration file = plugin.getConfig();
         boolean migrated = false;
         if (!file.getBoolean(DISPLACE_OFF_MIGRATION, false)) {
@@ -603,6 +664,57 @@ public final class CheckService implements ViolationSink {
                 file.getInt("alts.retention-days", AltService.DEFAULT_RETENTION_DAYS),
                 file.getInt("alts.banned-retention-days", AltService.DEFAULT_BANNED_RETENTION_DAYS),
                 file.getBoolean("alts.discord", true));
+        warnUnknownChecks(file);
+        if (!configBroken) {
+            configLoaded = true;
+        }
+        return !configBroken;
+    }
+
+    /** The YAML error in config.yml, or null if it parses. */
+    private static String parseError(File file) {
+        if (!file.isFile()) {
+            return null;
+        }
+        try {
+            new org.bukkit.configuration.file.YamlConfiguration().loadFromString(
+                    new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8));
+            return null;
+        } catch (org.bukkit.configuration.InvalidConfigurationException e) {
+            String m = String.valueOf(e.getMessage());
+            int nl = m.indexOf('\n');
+            return nl > 0 ? m.substring(0, nl) + " ..." : m;
+        } catch (IOException e) {
+            return e.toString();
+        }
+    }
+
+    /** Warns about check IDs and per-check keys under {@code checks:} that do nothing (a typo such as reacha:). */
+    private void warnUnknownChecks(FileConfiguration file) {
+        ConfigurationSection checks = file.getConfigurationSection("checks");
+        if (checks == null) {
+            return;
+        }
+        java.util.Set<String> keys = new java.util.HashSet<>(java.util.Arrays.asList(CheckFileValues.KEYS));
+        for (String id : checks.getKeys(false)) {
+            CheckType type = CheckType.byId(id);
+            if (type == null || !type.id().equals(id)) {
+                plugin.getLogger().warning("config.yml: checks." + id + " is not a check ID"
+                        + (type != null ? " (did you mean " + type.id() + "?)" : "") + "; ignored.");
+                continue;
+            }
+            ConfigurationSection s = checks.getConfigurationSection(id);
+            if (s == null) {
+                plugin.getLogger().warning("config.yml: checks." + id + " is not a section; ignored.");
+                continue;
+            }
+            for (String key : s.getKeys(false)) {
+                if (!keys.contains(key)) {
+                    plugin.getLogger().warning("config.yml: checks." + id + "." + key + " is not a check setting ("
+                            + String.join(", ", CheckFileValues.KEYS) + "); ignored.");
+                }
+            }
+        }
     }
 
     /** Alt linking ({@code /ac alts}). */
@@ -1112,6 +1224,11 @@ public final class CheckService implements ViolationSink {
 
     /** Writes {@code config.yml} through a temporary file and a rename, so a crash never leaves it half-written. */
     private void save() {
+        if (configBroken) {
+            plugin.getLogger().severe("config.yml cannot be read, so this change is NOT saved (it applies until the"
+                    + " next restart). Fix the file and run /ac reload.");
+            return;
+        }
         File target = new File(plugin.getDataFolder(), "config.yml");
         File tmp = new File(plugin.getDataFolder(), "config.yml.tmp");
         try {
@@ -1190,6 +1307,9 @@ public final class CheckService implements ViolationSink {
         // Brand, Forge mod list and plugin channels: every client; a missing brand is judged for 1.8 clients only.
         session.register(new ClientChecks(cfg, this::clientRules, sink, session.protocol(),
                 session.versionName()));
+        // Crasher: fed by InboundBridge before the server handles a packet, which it drops on a failure (mitigate).
+        // Every client: Via translates 1.9+ packets to 1.8 ones before they reach the bridge, and floods are floods.
+        session.register(new CrasherChecks(cfg, sink));
         if (!session.fullChecks()) {
             // 1.9+ clients (ViaVersion) get only Reach/Hitbox: the 1.8 hitbox and reach are at least as wide
             // as theirs, and the gate drops attacks after a tick without flying (1.9+ skip idle ticks). The rest of
@@ -1296,8 +1416,6 @@ public final class CheckService implements ViolationSink {
         session.register(new AutoBlockChecks(cfg, sink));
         // First click after a container opened, shift-click bursts; O(1) per packet.
         session.register(new ChestStealerChecks(cfg, sink));
-        // Crasher: fed by InboundBridge before the server handles a packet, which it drops on a failure (mitigate).
-        session.register(new CrasherChecks(cfg, sink));
         session.registerAutoPot(new AutoPotChecks(cfg, sink));
         session.register(new RefillChecks(cfg, sink));
         // FastEat/FastBow/Regen: TimerA's proven extra ticks during eating, drawing or healing (the 1.8 server counts
@@ -1339,6 +1457,21 @@ public final class CheckService implements ViolationSink {
         if (!plugin.isEnabled()) {
             return;
         }
+        // Behind a proxy the client's real version may still be on its way (ClientVersions): held until then.
+        if (session != null && !session.admit(v)) {
+            return;
+        }
+        judge(session, v);
+    }
+
+    /** A violation held while the version was unknown, now judged (network thread). */
+    void judgeHeld(Session session, Violation v) {
+        if (plugin.isEnabled()) {
+            judge(session, v);
+        }
+    }
+
+    private void judge(Session session, Violation v) {
         // Rating first: the log, the history and the alert all show it. O(families), no blocking.
         long now = System.nanoTime();
         CheatRating rating = rating(v.player);
@@ -1590,7 +1723,7 @@ public final class CheckService implements ViolationSink {
 
     public void setBanWaveEnabled(boolean value, String actor) {
         plugin.getConfig().set("punishment.ban-wave.enabled", value);
-        plugin.saveConfig();
+        save();
         bans.setEnabled(value);
         plugin.getLogger().info(actor + " set ban-wave " + (value ? "on" : "off"));
     }
@@ -1611,7 +1744,7 @@ public final class CheckService implements ViolationSink {
 
     public void setDiscordEnabled(boolean value, String actor) {
         plugin.getConfig().set("discord.enabled", value);
-        plugin.saveConfig();
+        save();
         discord.configure(DiscordWebhook.Settings.read(plugin.getConfig()));
         plugin.getLogger().info(actor + " set discord " + (value ? "on" : "off"));
     }

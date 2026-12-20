@@ -718,6 +718,19 @@ public final class TrackedPlayer {
     }
 
     /** Writes the (unexpanded) hitbox of candidate {@code index} into {@code out}. */
+    /**
+     * While {@link #degraded}: the box every hitbox the client can show lies in (the box of its possible positions,
+     * grown by half the width, and by the height on top), in {@code out}. False, {@code out} unchanged, otherwise.
+     */
+    public boolean hullBox(Aabb out) {
+        if (!degraded || !hullActive || !(hullMinX <= hullMaxX && hullMinY <= hullMaxY && hullMinZ <= hullMaxZ)) {
+            return false;
+        }
+        out.set(hullMinX - halfWidth, hullMinY, hullMinZ - halfWidth, hullMaxX + halfWidth, hullMaxY + height,
+                hullMaxZ + halfWidth);
+        return true;
+    }
+
     public Aabb branchBox(int index, Aabb out) {
         int o = index * STRIDE;
         double x = state[o + X];

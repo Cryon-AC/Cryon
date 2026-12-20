@@ -15,6 +15,14 @@ client answers outside the game (PingSpoofE, PingSpoofF).
 
 Everywhere: BlinkA-F, FakeLagA-C, BacktrackA-G, PingSpoofA/B/G, LagScoreA.
 
+## ViaVersion belongs on the server, not the proxy
+
+Behind BungeeCord or Velocity, install ViaVersion (and ViaRewind for 1.7) on the 1.8.8 server. If Via runs only on the
+proxy, the proxy translates every client to protocol 47 before the server sees it: 1.9+ clients then get PredictionA,
+Timer, BadPackets and every other 1.8.9 check (their movement and packet cadence differ, so they flag), 1.7 clients
+are judged by 1.8.9's rules instead of 1.7.10's, and `client-version.kick` cannot kick anyone. With `bungeecord: true`
+in spigot.yml and no ViaVersion on the server, the plugin logs a warning at startup.
+
 ## Why classic TCPShield cannot be made as good
 
 Classic TCPShield is a reverse proxy: it terminates the player's TCP connection at its edge and opens its own to the
@@ -60,3 +68,12 @@ Backtrack/FakeLag/Blink suite abstains above an 80 ms floor, so a long detour mo
 - The console logs once per start when a player's socket is a TCP proxy with IP forwarding (`TcpQueueProbe.FORWARD_WARNING`).
 - `/ac net` lists every player's path: "the kernel is measured" (direct or Sentry Tunnel), "IP forwarding (TCPShield/HAProxy
   in front): not measured" (classic TCPShield), and a red line with the number of such players.
+
+## ViaVersion on the server or on the proxy (2026-12-20)
+
+Both work. With ViaVersion on this server, PacketEvents knows each client's version at login. With ViaVersion on the
+proxy, this server only sees 1.8; the version then comes from ViaVersion's player details (Velocity,
+`send-player-details: true`, the default) or from AntiCheat189-Proxy's signed answer (`blinkg-proxy.secret`), and a
+client's flags wait up to 2 s after it joins for it. The startup log line `Client versions: ...` names the setup, and
+`Client versions: ViaVersion runs on the proxy (first: ...)` appears when the first 1.9+ client is named by the proxy.
+Details in [`checks/client.md`](checks/client.md).

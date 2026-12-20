@@ -395,7 +395,7 @@ too), and what passes now:
 | Cut behind a sneak tap in the knockback tick | without PredictionA: no flag from A/B/C/F | 0 % | PredictionA, VelocityD; B/F on a full floor |
 | Jump reset with random jumps | every knockback reset | 20 % of knockbacks reset | VelocityI |
 | Knockback Delay, rare long holds | 1 s on 4 % (39 ms per knockback) | 1 s on 0.8 % (7.7 ms) | KnockbackDelayC |
-| Timer slow after the hit | 97 ms stretched | 114 ms (the 93 ms was a simulator artefact, see below) | TimerA |
+| Timer slow after the hit | 97 ms stretched | 7.8 ms (93 ms before KnockbackDelayD) | KnockbackDelayD, TimerA |
 | Sprint jump's 0.2 without a jump on high knockbacks | 7.3 % of the horizontal knockback (PredictionA caught it, B did not) | 0 % | PredictionA, VelocityB/F/D |
 | Cut on HCF knockback, burning, self-punch | - | 0 % | PredictionA, VelocityB/D/F |
 
@@ -420,8 +420,8 @@ knockbacks), 0.35 and 0.385 in other cases; vanilla's 0.36 shows 146 times.
 - Legit, `KnockbackProfilesTest` (red team attacks at their vanilla setting, 5 seeds, every movement, velocity and
   knockback-delay check, no floor): a duel with sprint hits from the front, and an HCF fight (0.35 away / 0.435 up,
   half sprint hits, burning the whole time, a Punch II arrow at itself every 6 s): 0 flags. The simulator's world now
-  records its stone border too; before, a large knockback into it looked cut (VelocityB/C/F/H at vanilla) and one
-  VelocityB flag of that kind made `velocity-timer` look caught at 94 ms.
+  records its stone border too; before, a large knockback into it looked cut (VelocityB/C/F/H at vanilla), and one
+  VelocityB flag of that kind was half of `velocity-timer`'s catch at 94 ms before KnockbackDelayD.
 
 ## External review (2026-12-20)
 
@@ -441,6 +441,14 @@ A file-only review of `VelocityChecks`, checked against the code:
 | VelocityE rescans its 50 outcomes | Real: counted as they enter and leave. |
 | `cuts()` when VelocityF is off | False: it also finds the clear axes and sneak floors VelocityB needs. |
 | Unused `sweep()`, ignored `returned.offer` | Removed; the ring is never full (the network thread empties it before every verdict). |
+
+## Own attacks in the knockback tick (2026-12-20, review)
+
+An own attack slows the client by 0.6 (sprinting) only when `attackEntityFrom` on its side returns true: for an
+`EntityOtherPlayerMP`, not for a mob (false on the client) and not for an id it never spawned. Every `C02` used to
+count (up to 4), so a swing and `C02` on an unknown id four times in the tick excused keeping 13 % of the horizontal
+knockback (0.6^4). Now only attacks on tracked players count (boats and minecarts would count on the client but are
+not tracked: no cut is allowed for them). `attacksOnUnknownIdsExcuseNoCut`.
 
 ## Many attackers (FFA, teams, 2026-11-30)
 

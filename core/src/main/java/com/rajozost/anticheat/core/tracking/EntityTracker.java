@@ -72,6 +72,19 @@ public final class EntityTracker {
     }
 
     /**
+     * Every tracked entity goes with a respawn written after transaction {@code seqBefore}: each stays in the client's
+     * possible view until that respawn is certainly processed, like a destroy (an earlier destroy keeps its own seq).
+     */
+    public void destroyAll(long seqBefore) {
+        for (int slot = 0; slot < players.capacity(); slot++) {
+            TrackedPlayer p = players.valueAt(slot);
+            if (p != null && !p.destroyWritten()) {
+                p.onDestroy(seqBefore);
+            }
+        }
+    }
+
+    /**
      * Horizontal distance beyond which an entity is tracked coarsely ({@link TrackedPlayer#tick(long, boolean)}): four
      * times the longest reach any check uses, so an entity walking or running into reach has spent dozens of exact
      * ticks shrinking its radius to nothing first.

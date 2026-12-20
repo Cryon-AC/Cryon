@@ -81,10 +81,14 @@ final class InfoCommand {
         // Read-only snapshot from the main thread; values are primitives written by the network thread.
         PlayerContext ctx = session.context();
         LatencyTracker lat = ctx.latency();
+        String version = session.versionName() == null ? "protocol " + session.protocol() : session.versionName();
         sender.sendMessage(ChatColor.AQUA + ctx.name() + ChatColor.GRAY + " (client "
-                + (session.nativeClient() ? "1.8.x" : session.fullChecks() ? "1.7 via ViaRewind, all checks"
-                : (session.versionName() == null ? "protocol " + session.protocol()
-                : session.versionName()) + ", via-translated, only Reach/Hitbox") + ")");
+                + (session.versionPending() ? "1.8.x, waiting for the proxy to name the version"
+                : session.nativeClient() ? "1.8.x" : session.versionMisjudged()
+                ? version + " via ViaVersion on the proxy, only the Client checks"
+                : session.fullChecks() ? version + " via ViaRewind, all checks"
+                : version + ", via-translated, only Reach/Hitbox")
+                + "; version from " + session.versionSource() + ")");
         ClientChecks client = session.check(ClientChecks.class);
         if (client != null) {
             // The client's own word (brand, Forge mods, channels): evidence, not proof.
@@ -371,6 +375,20 @@ final class InfoCommand {
                     knockbackDelay.lowestLongLog(), knockbackDelay.failures(CheckType.KNOCKBACK_DELAY_C),
                     knockbackDelay.violations(CheckType.KNOCKBACK_DELAY_C),
                     knockbackDelay.buffer(CheckType.KNOCKBACK_DELAY_C)));
+            sender.sendMessage(ChatColor.GRAY + String.format(" KnockbackDelayD %d knockbacks judged, %d of the last "
+                            + "100 with ticks 20+ ms late (latest %.0f ms), connection otherwise %.1f%% of %.0f windows, "
+                            + "lowest chance 10^%.1f; %d failed / %d flags (buffer %.2f)", knockbackDelay.lateJudged(),
+                    knockbackDelay.lateHeld(), knockbackDelay.maxLateMs(), 100.0D * knockbackDelay.lateBaseline(),
+                    knockbackDelay.lateRefs(), knockbackDelay.lowestLateLog(),
+                    knockbackDelay.failures(CheckType.KNOCKBACK_DELAY_D),
+                    knockbackDelay.violations(CheckType.KNOCKBACK_DELAY_D),
+                    knockbackDelay.buffer(CheckType.KNOCKBACK_DELAY_D)));
+            sender.sendMessage(ChatColor.GRAY + String.format(" KnockbackDelayE %d of the last 100 held with ticks "
+                            + "stopped, lowest chance 10^%.1f; %d failed / %d flags (buffer %.2f)",
+                    knockbackDelay.frozenHeld(), knockbackDelay.lowestFrozenLog(),
+                    knockbackDelay.failures(CheckType.KNOCKBACK_DELAY_E),
+                    knockbackDelay.violations(CheckType.KNOCKBACK_DELAY_E),
+                    knockbackDelay.buffer(CheckType.KNOCKBACK_DELAY_E)));
         }
         KnockbackDisplaceChecks knockbackDisplace = session.check(KnockbackDisplaceChecks.class);
         if (knockbackDisplace != null) {

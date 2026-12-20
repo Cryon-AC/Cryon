@@ -71,6 +71,43 @@ class BacktrackStepChecksTest {
         }
     }
 
+    /** A freeze of 160 ms every {@code everyMs}, all five minutes. */
+    private static long[][] freezes(long everyMs) {
+        long[][] f = new long[(int) (300_000 / everyMs)][];
+        for (int i = 0; i < f.length; i++) {
+            long at = 500 + i * everyMs;
+            f[i] = new long[]{at, at + 160};
+        }
+        return f;
+    }
+
+    /**
+     * Review 2026-12-20: a tick gap over 150 ms dropped the whole second, so a short freeze once a second kept every
+     * fight below 3 seconds. Only the answers the freeze may have delayed are left out now.
+     */
+    @Test
+    void aFreezeEverySecondDoesNotHideTheBacktrack() {
+        for (long seed : SEEDS) {
+            BacktrackStepChecks g = run(seed, 20, c -> {
+                c.cheat = NetworkSimulation.Cheat.BACKTRACK;
+                c.cheatMs = 50;
+                c.freezes = freezes(1_000);
+            });
+            assertTrue(g.failures() > 0, "seed " + seed + ": " + g.steppedFights() + " of " + g.judgedFights()
+                    + " fights stepped, " + g.droppedAnswers() + " answers left out");
+        }
+    }
+
+    @Test
+    void legitFreezesNeverFail() {
+        legit("freeze every second", c -> c.freezes = freezes(1_000));
+        legit("freeze every 3 s", c -> c.freezes = freezes(3_000));
+        legit("freeze every second at 15 fps", c -> {
+            c.freezes = freezes(1_000);
+            c.fps = 15;
+        });
+    }
+
     @Test
     void oneFightIsNotEnough() {
         BacktrackStepChecks g = run(1, 20, c -> {
@@ -82,12 +119,52 @@ class BacktrackStepChecksTest {
         assertEquals(0, g.failures());
     }
 
+    /**
+     * Review 2026-12-20: above an 80 ms floor G was off, so a constant delay that lifted the floor over it hid every
+     * Backtrack from G. Now judged there too, with the step also beyond twice the calm seconds' spread.
+     */
     @Test
-    void highFloorIsNotJudged() {
-        BacktrackStepChecks g = run(1, 150, c -> {
-            c.cheat = NetworkSimulation.Cheat.BACKTRACK;
-            c.cheatMs = 50;
-        });
-        assertEquals(0, g.judgedFights());
+    void highFloorLegitLinesNeverFail() {
+        for (double line : new double[]{100, 150, 300}) {
+            for (long seed : SEEDS) {
+                for (int k = 0; k < 6; k++) {
+                    final int v = k;
+                    BacktrackStepChecks g = run(seed, line, c -> {
+                        if (v == 1) {
+                            c.down.jitterMs = c.up.jitterMs = 40;
+                        } else if (v == 2) {
+                            c.down.jitterMs = c.up.jitterMs = 150;
+                        } else if (v == 3) {
+                            c.down.loss = c.up.loss = 0.03;
+                        } else if (v == 4) {
+                            c.down.burstsPerSecond = c.up.burstsPerSecond = 1;
+                            c.down.burstMaxMs = c.up.burstMaxMs = 500;
+                        } else if (v == 5) {
+                            c.fps = 15;
+                        }
+                    });
+                    assertEquals(0, g.failures(), "variant " + v + " at " + line + " ms, seed " + seed + ": "
+                            + g.steppedFights() + " of " + g.judgedFights() + " fights stepped");
+                }
+            }
+        }
+    }
+
+    @Test
+    void highFloorBacktrackFails() {
+        // At 300 ms only some seeds judge 3 fights in time (2 of 2 stepped on seed 2).
+        for (double line : new double[]{100, 150}) {
+            for (int ms : new int[]{30, 50}) {
+                for (long seed : SEEDS) {
+                    BacktrackStepChecks g = run(seed, line, c -> {
+                        c.down.jitterMs = c.up.jitterMs = 10;
+                        c.cheat = NetworkSimulation.Cheat.BACKTRACK;
+                        c.cheatMs = ms;
+                    });
+                    assertTrue(g.failures() > 0, "Backtrack " + ms + " ms at " + line + " ms, seed " + seed + ": "
+                            + g.steppedFights() + " of " + g.judgedFights() + " fights stepped");
+                }
+            }
+        }
     }
 }

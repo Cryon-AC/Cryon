@@ -262,14 +262,14 @@ public final class TimerChecks implements PlayerContext.TickListener {
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
         excessTick = false;
+        long gap = nanos - lastTickNanos;
+        lastTickNanos = nanos;
         LatencyTracker latency = player.latency();
         if (latency.ackedSequence() == 0) {
             // No answered transaction yet: no lower bound on the client's clock.
             return;
         }
         long ack = latency.lastAckNanos();
-        long gap = nanos - lastTickNanos;
-        lastTickNanos = nanos;
         if (ack != seenAckNanos) {
             frameSample(nanos, nanos - ack, gap);
             seenAckNanos = ack;
@@ -350,7 +350,9 @@ public final class TimerChecks implements PlayerContext.TickListener {
             skewAnchorRtt = Math.min(skewAnchorRtt, rtt);
         }
         if (!skewContinuous) {
-            if (anchoring) {
+            // The first epoch hands its anchor over once it is complete (a tick that opens an epoch never fails
+            // TimerA, so it is set by then; checked anyway, an unset anchor must never become the continuous one).
+            if (anchoring || skewAnchorOffset == Long.MAX_VALUE) {
                 return;
             }
             skewContinuous = true;

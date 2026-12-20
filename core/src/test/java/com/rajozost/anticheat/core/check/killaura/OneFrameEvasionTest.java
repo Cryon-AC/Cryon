@@ -223,6 +223,48 @@ class OneFrameEvasionTest {
     }
 
     /**
+     * Review 2026-12-20: one turn off the one-frame float used to start the run over, so an aura that spread one tick
+     * in 120 over three frames, landing off one frame (about one telling turn in 280), stayed under the margin of 300
+     * forever. The run now only loses {@value OneFrameCheck#OFF_FRAME_COST} per off-frame turn: such an aura needs one
+     * in about 110 (one tick in 40-60 here).
+     */
+    @Test
+    void auraWithARareMouseLikeTickIsConfirmed() {
+        for (int k : new int[]{30, 71, 120}) {
+            float sensitivity = k / 142.0F;
+            float f1 = MouseFloat.f1(sensitivity);
+            Sim s = new Sim(3721L + k);
+            s.calm(sensitivity, 144, 600, false);
+            for (int round = 0; round < 3; round++) {
+                for (int i = 0; i < 600; i++) {
+                    if (s.tick % 120 != 0) {
+                        s.auraTick(sensitivity, i % 4 == 0);
+                        continue;
+                    }
+                    // Three frames, split until the tick lands off what one frame of its counts makes.
+                    int[] c = s.turn(40, 25);
+                    float yaw = s.yaw;
+                    float pitch = s.pitch;
+                    float oneYaw = MouseFloat.yawFrame(yaw, c[0], f1);
+                    float onePitch = MouseFloat.pitchFrame(pitch, c[1], f1);
+                    for (int tries = 0; tries < 50; tries++) {
+                        s.yaw = yaw;
+                        s.pitch = pitch;
+                        s.handFrames(f1, 3, c);
+                        if (s.yaw != oneYaw || s.pitch != onePitch) {
+                            break;
+                        }
+                    }
+                    s.send(i % 4 == 0);
+                }
+                s.calm(sensitivity, 144, 100, false);
+            }
+            assertTrue(s.checks.violations(CheckType.AIM_L) >= 1, "slider " + k + ": "
+                    + s.checks.failures(CheckType.AIM_L) + " failures, longest run " + s.checks.longestOneFrameRun());
+        }
+    }
+
+    /**
      * Limit: a yaw of 36,000 (100 turns added once in calm: same direction, every check sees a turn of 0) makes the yaw
      * float too coarse for AimL, and pitch turns under two counts are never judged.
      */
