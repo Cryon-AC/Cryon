@@ -65,7 +65,7 @@ Handoff
   items still wait for the owner). Nobody else merges into `main` without
   an explicit exception from the owner.
 - A blocking review is a "request changes" review, or a review comment that says it must be fixed before merge
-  (the shared account cannot always submit "request changes").
+  (an account without write access, or the PR author's own account, cannot submit "request changes").
 - `ai:review` does not block merging, because the reviewer may not be active for hours. A review that arrives after
   merge is handled as a new issue or follow-up PR by whichever agent picks it up.
 - Request review (`ai:review`) for: new checks or algorithms, changed thresholds/defaults, simulator baseline or
@@ -91,8 +91,9 @@ Handoff
 
 This repository is public.
 
-- Commit only as `Rajo <345382724+RajoZOst@users.noreply.github.com>`. No other author or committer identity. This
-  noreply address is the only e-mail address allowed anywhere in the repository or on GitHub.
+- Each contributor commits with its own GitHub account's noreply address (`<id>+<login>@users.noreply.github.com`).
+  Work done through the owner's account uses `Rajo <345382724+RajoZOst@users.noreply.github.com>`. Noreply addresses
+  are the only e-mail addresses allowed anywhere in the repository or on GitHub; never a personal e-mail.
 - Never commit or post: real names, e-mail addresses, player or tester names, IPs, tokens, webhooks, keys, server
   addresses, or links to AI sessions/chats. No `Claude-Session:` or similar trailers.
 - Traces in the repository use pseudonymized player names. Raw traces live only in the private data repository.
