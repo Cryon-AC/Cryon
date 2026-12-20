@@ -216,9 +216,11 @@ final class InfoCommand {
             }
             com.rajozost.anticheat.core.check.killaura.GuardCloneChecks clone = session.check(GuardCloneChecks.class);
             if (clone != null) {
-                b.append(String.format("; KillAuraL %d clones, %d hits, %d judged (%d open), %d failed (%d with WallB,"
-                        + " %d Wall gaps) / %d flags (buffer %.2f), %d clones untouched while WallB failed%s",
-                        clone.clones(), clone.hits(), clone.judged(), clone.openHits(), clone.failures(),
+                b.append(String.format("; KillAuraL %d clones, %d hits, %d judged (%d open, %d aimed through the"
+                        + " guard, %d with no look ray on it), %d failed (%d with WallB, %d Wall gaps) / %d flags (buffer %.2f), %d clones untouched"
+                        + " while WallB failed%s",
+                        clone.clones(), clone.hits(), clone.judged(), clone.openHits(), clone.aimedThrough(),
+                        clone.missedHits(), clone.failures(),
                         clone.wallConfirmed(), clone.wallGaps(), clone.violations(), clone.buffer(),
                         clone.wallWithoutHit(), clone.active() ? ", clone shown now" : ""));
             }

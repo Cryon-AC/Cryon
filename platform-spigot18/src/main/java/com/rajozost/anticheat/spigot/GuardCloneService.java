@@ -322,7 +322,7 @@ final class GuardCloneService implements Listener {
                     + (f.flags == 1 ? "" : "s") + ").";
         }
         if (f.proven > 0) {
-            return seen + ". Suspicious, but too few hidden hits for a flag.";
+            return seen + ". Suspicious, but too few proven hits for a flag.";
         }
         if (f.hits > 0) {
             return seen + ". No cheat seen (the clone was only hit where a legit player could too).";
@@ -871,6 +871,8 @@ final class GuardCloneService implements Listener {
                 c.testStartHits = c.checks.hits();
                 c.testStartProven = c.checks.provenHidden();
                 c.testStartOpen = c.checks.openHits();
+                c.testStartAimed = c.checks.aimedThrough();
+                c.testStartMissed = c.checks.missedHits();
                 c.spawnedAt = now;
                 c.testDepth = depth;
             }
@@ -922,6 +924,8 @@ final class GuardCloneService implements Listener {
                 user.sendPacketSilently(new WrapperPlayServerEntityRelativeMove(guardId, dx / 32.0D, 0.0D, dz / 32.0D,
                         true));
                 session.sink().serverEntityRelativeMove(System.nanoTime(), guardId, dx, 0, dz, true);
+                // The clone follows in the same flush, as for a real guard (Clone.onSend).
+                c.checks.guardMoved(session.context());
             });
         }, 1L, 1L);
         return null;
@@ -989,6 +993,8 @@ final class GuardCloneService implements Listener {
         long testStartHits;
         long testStartProven;
         long testStartOpen;
+        long testStartAimed;
+        long testStartMissed;
         long spawnedAt;
         double testDepth;
         long firstCloneHit = Long.MIN_VALUE;
@@ -1077,11 +1083,14 @@ final class GuardCloneService implements Listener {
             user().sendPacketSilently(new WrapperPlayServerEntityMetadata(entityId, meta));
         }
 
-        /** Network thread: a hit on the clone; {@code hidden} when KillAuraL proved it went through the guard. */
-        void noteHit(boolean hidden, long now) {
+        /** Network thread: KillAuraL's verdict on one hit on the clone ({@link GuardCloneChecks#HIDDEN}, ...). */
+        @Override
+        public void hitJudged(int verdict, long now) {
             int n = cloneHits + 1;
             cloneHits = n;
-            if (hidden) {
+            boolean proven = verdict == GuardCloneChecks.HIDDEN || verdict == GuardCloneChecks.AIMED
+                    || verdict == GuardCloneChecks.MISSED;
+            if (proven) {
                 cloneProven++;
             }
             long since = lowSince;
@@ -1093,8 +1102,16 @@ final class GuardCloneService implements Listener {
                 switchTicks = ticks;
             }
             if (testGuardId < 0 && (n == 1 || ticks >= 0)) {
-                String what = hidden ? "through the guard (hidden, KillAuraL judges the hit)"
-                        : "not proven hidden (may be legit, the hit went on to the guard)";
+                String what = verdict == GuardCloneChecks.HIDDEN
+                        ? "through the guard (hidden on every line of sight, KillAuraL judges the hit)"
+                        : verdict == GuardCloneChecks.AIMED
+                        ? "aimed through the guard (every look ray crossed the guard first, KillAuraL judges the hit)"
+                        : verdict == GuardCloneChecks.MISSED
+                        ? "with no look ray reaching it (it stood behind the guard, KillAuraL judges the hit)"
+                        : verdict == GuardCloneChecks.OPEN
+                        ? "where a legit player could too (it peeked out from behind the guard; the hit went on to the"
+                        + " guard)"
+                        : "without a verdict (the look could not be judged; the hit went on to the guard)";
                 String when = ticks >= 0 ? ", " + ticks + " ticks after the clone got lower health than the guard" : "";
                 onMain(() -> service.notice(this, "%2$s hit the clone of %1$s " + what + when));
             }
@@ -1173,6 +1190,9 @@ final class GuardCloneService implements Listener {
                           float cloneHealth) {
             long hits = checks.hits() - testStartHits;
             long proven = checks.provenHidden() - testStartProven;
+            long aimed = checks.aimedThrough() - testStartAimed;
+            long missed = checks.missedHits() - testStartMissed;
+            long open = checks.openHits() - testStartOpen;
             StringBuilder b = new StringBuilder();
             b.append("[AC] Lasthit test on ").append(target).append(" (").append(seconds).append(" s)\n");
             if (spawnedAt == 0L) {
@@ -1181,17 +1201,24 @@ final class GuardCloneService implements Listener {
                 return b.toString();
             }
             b.append(String.format(" Dummy (%s, 20 health): %d hits\n", guardName, testGuardHits));
-            b.append(String.format(" Clone behind the dummy (%s, %.1f health): %d hits, %d proven through the dummy\n",
-                    name, cloneHealth, hits, proven));
+            b.append(String.format(" Clone behind the dummy (%s, %.1f health): %d hits, %d proven through the dummy"
+                            + " (%d hidden on every line of sight, %d aimed through it, %d with no look ray on it), %d a"
+                            + " legit player can make too (the clone peeked out and the look was on it)\n",
+                    name, cloneHealth, hits, proven, proven - aimed - missed, aimed, missed, open));
             b.append(String.format(" Clone: ping %d, skin and armour like the dummy, name tag %s\n", clonePing,
                     team != null ? "hidden" : "visible"));
             b.append(" Conclusion: ");
             if (hits > 0 && proven > 0) {
                 b.append("WORKS. The cheat picked the clone and hit through the dummy. Antibot is bypassed, and"
                         + " KillAuraL would flag.");
+            } else if (hits > 0 && open > 0 && open == hits) {
+                b.append("LEGIT HITS ONLY. The clone was only hit where a vanilla client can hit it too (it peeked out"
+                        + " beside the dummy and the look was on it): no sign of a cheat. Testing a cheat: stand still"
+                        + " in front of the dummy and try again.");
             } else if (hits > 0) {
-                b.append("PARTIAL. The cheat picked the clone (antibot bypassed), but the hits could not be proven hidden."
-                        + " Stand still in front of the dummy and try again.");
+                b.append("PARTIAL. The cheat picked the clone (antibot bypassed), but no hit was proven: each was one"
+                        + " a legit player can make too, or its look could not be judged. Stand still in front of the"
+                        + " dummy and try again.");
             } else if (testGuardHits > 0) {
                 b.append("NOT CAUGHT. The cheat only hit the dummy. Set the aura's sorting to health, or"
                         + " its antibot filtered the clone.");
@@ -1223,16 +1250,20 @@ final class GuardCloneService implements Listener {
                 return;
             }
             User user = user();
+            // A move of the guard: the clone's own move follows in the same flush (the core already has the guard's
+            // new position), so the client interpolates both from the same tick and the clone stays hidden.
             if (type == PacketType.Play.Server.ENTITY_RELATIVE_MOVE) {
                 WrapperPlayServerEntityRelativeMove p = new WrapperPlayServerEntityRelativeMove(event);
                 if (p.getEntityId() == guardEntityId) {
                     checks.guardGround(p.isOnGround());
+                    checks.guardMoved(session.context());
                 }
             } else if (type == PacketType.Play.Server.ENTITY_RELATIVE_MOVE_AND_ROTATION) {
                 WrapperPlayServerEntityRelativeMoveAndRotation p = new WrapperPlayServerEntityRelativeMoveAndRotation(
                         event);
                 if (p.getEntityId() == guardEntityId) {
                     checks.guardLook(p.getYaw(), p.getPitch(), p.isOnGround());
+                    checks.guardMoved(session.context());
                 }
             } else if (type == PacketType.Play.Server.ENTITY_ROTATION) {
                 WrapperPlayServerEntityRotation p = new WrapperPlayServerEntityRotation(event);
@@ -1243,6 +1274,7 @@ final class GuardCloneService implements Listener {
                 WrapperPlayServerEntityTeleport p = new WrapperPlayServerEntityTeleport(event);
                 if (p.getEntityId() == guardEntityId) {
                     checks.guardLook(p.getYaw(), p.getPitch(), p.isOnGround());
+                    checks.guardMoved(session.context());
                 }
             } else if (type == PacketType.Play.Server.ENTITY_HEAD_LOOK) {
                 WrapperPlayServerEntityHeadLook p = new WrapperPlayServerEntityHeadLook(event);

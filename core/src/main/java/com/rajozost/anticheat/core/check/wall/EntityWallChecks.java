@@ -14,8 +14,6 @@ import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.geometry.Aabb;
-import com.rajozost.anticheat.geometry.LookVector;
-import com.rajozost.anticheat.geometry.Vec3;
 
 import java.util.ArrayDeque;
 import java.util.Iterator;
@@ -115,10 +113,8 @@ public final class EntityWallChecks implements AttackListener, PlayerContext.Tic
     private final Occluders occluders;
     private final SubCheck check = new SubCheck(CheckType.WALL_B);
     private final SubCheck aimedCheck = new SubCheck(CheckType.WALL_E);
-    /** WallE's look directions of one attack (at most 3 yaws x 3 pitches x every trig variant) and its eye box. */
-    private final double[][] dirs = new double[9 * LookVector.TRIG_VARIANTS][3];
-    private final double[] beamEye = new double[6];
-    private final Vec3 look = new Vec3();
+    /** WallE's look directions of one attack and its eye box. */
+    private final AttackLooks looks = new AttackLooks();
     private final Aabb box = new Aabb();
     private final double[] eye = new double[6];
     private final double[][][] targetsBySize = new double[TrackedPlayer.MAX_BRANCHES + 1][][];
@@ -236,37 +232,8 @@ public final class EntityWallChecks implements AttackListener, PlayerContext.Tic
         if (!s.enabled) {
             return;
         }
-        int n = 0;
-        for (int y = 0; y < 3; y++) {
-            float yaw = y == 0 ? a.prevYaw : y == 1 ? a.curYaw : a.tickYaw;
-            for (int p = 0; p < 3; p++) {
-                float pitch = p == 0 ? a.curPitch : p == 1 ? a.prevPitch : a.tickPitch;
-                for (int trig = 0; trig < LookVector.TRIG_VARIANTS; trig++) {
-                    LookVector.variant(trig, yaw, pitch, look);
-                    boolean known = false;
-                    for (int i = 0; i < n && !known; i++) {
-                        known = dirs[i][0] == look.x && dirs[i][1] == look.y && dirs[i][2] == look.z;
-                    }
-                    if (!known) {
-                        dirs[n][0] = look.x;
-                        dirs[n][1] = look.y;
-                        dirs[n][2] = look.z;
-                        n++;
-                    }
-                }
-            }
-        }
-        // The eye box grown for float rounding between accurate sine implementations, as WallC's.
-        double far = 0.0D;
-        for (double[] t : targets) {
-            far = Math.max(far, WallGeometry.maxDistance(eye, t));
-        }
-        double slack = WallChecks.TRIG_ROUNDING_RAD * far + WallChecks.BEAM_SLACK;
-        for (int i = 0; i < 3; i++) {
-            beamEye[i] = eye[i] - slack;
-            beamEye[i + 3] = eye[i + 3] + slack;
-        }
-        int outcome = covers.hiddenAlong(beamEye, targets, dirs, n, a.reachLimit + AttackGeometry.NUMERIC_SLACK);
+        looks.fill(a.prevYaw, a.prevPitch, a.curYaw, a.curPitch, a.tickYaw, a.tickPitch);
+        int outcome = looks.coveredAlong(covers, eye, targets, a.reachLimit + AttackGeometry.NUMERIC_SLACK);
         if (outcome == PlayerCovers.NOT_AIMED) {
             return;
         }
