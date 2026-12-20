@@ -46,18 +46,22 @@ public final class EntityTracker {
         players.remove(entityId);
     }
 
-    public void onRelativeMove(int entityId, int dx, int dy, int dz, long seqBefore) {
+    /** Returns the entity, or null if it is not tracked. */
+    public TrackedPlayer onRelativeMove(int entityId, int dx, int dy, int dz, long seqBefore) {
         TrackedPlayer p = players.get(entityId);
         if (p != null) {
             p.onRelativeMove(dx, dy, dz, seqBefore);
         }
+        return p;
     }
 
-    public void onTeleport(int entityId, int fixedX, int fixedY, int fixedZ, long seqBefore) {
+    /** Returns the entity, or null if it is not tracked. */
+    public TrackedPlayer onTeleport(int entityId, int fixedX, int fixedY, int fixedZ, long seqBefore) {
         TrackedPlayer p = players.get(entityId);
         if (p != null) {
             p.onTeleport(fixedX, fixedY, fixedZ, seqBefore);
         }
+        return p;
     }
 
     public void onDestroy(int entityId, long seqBefore) {

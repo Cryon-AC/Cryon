@@ -172,6 +172,10 @@ final class AttackQueue {
     /** Resolves every pending attack with the rotation of the flying packet that ended their tick. */
     void resolve(float curYaw, float curPitch) {
         boolean legacy = owner.legacyClient();
+        // The last target evaluated in this tick and its status: the attacker, the rotations and the target's branches
+        // do not change within the loop, and listeners change no field but the status, so a repeat keeps r's geometry.
+        TrackedPlayer evaluated = null;
+        AttackResult.Status evaluatedStatus = null;
         for (int i = 0; i < pendingCount; i++) {
             AttackResult r = attackResult;
             // 1.8.9 getMouseOver: 6.0 in creative (PlayerControllerMP.extendedReach), otherwise 3.0.
@@ -200,10 +204,14 @@ final class AttackQueue {
                 r.status = AttackResult.Status.VEHICLE;
             } else if (owner.cameraAwayThisTick()) {
                 r.status = AttackResult.Status.CAMERA;
+            } else if (target == evaluated) {
+                r.status = evaluatedStatus;
             } else {
                 geometry.evaluate(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(),
                         self.sneaking(), self.eyeHeightUncertain(),
                         self.yaw(), self.pitch(), curYaw, curPitch, self.tickYaw(), self.tickPitch(), target, reachLimit, r);
+                evaluated = target;
+                evaluatedStatus = r.status;
                 r.targetId = pendingTargets[i];
                 r.serial = pendingSerials[i];
                 r.arrivalNanos = pendingNanos[i];
