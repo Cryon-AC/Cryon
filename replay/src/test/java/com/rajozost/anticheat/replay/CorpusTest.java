@@ -897,6 +897,8 @@ class CorpusTest {
         assertEquals(0, killAura.failures(CheckType.KILLAURA_N), "KillAuraN failed a trace");
         // No trace turns once per tick in fights (longest run on one frame between attacks 22; limit 300).
         assertEquals(0, killAura.failures(CheckType.AIM_L), "AimL failed a trace");
+        // No trace closes the angle to the target without a hand's momentum (largest score -0.20; limit 0.15).
+        assertEquals(0, killAura.failures(CheckType.AIM_M), "AimM failed a trace");
         if (label.equals("legit")) {
             // Legit aim error spread over 20 hits is at least 1.45 degrees (limit 1.0).
             assertEquals(0, killAura.failures(CheckType.AIM_I), "AimI failed a legit trace");

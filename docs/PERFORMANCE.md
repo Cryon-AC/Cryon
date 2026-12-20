@@ -227,6 +227,13 @@ What was changed:
   queue: about 3.8 KB allocated per knockback on the network thread before, 0.5 B after (`VelocityAllocationTest`,
   5,000 knockbacks with and without the checks). `PerfGuardTest` `alloc.checks` 249 → 239 B/tick (JDK 21).
 
+## Review 2026-12-20 (external review, 100-player target)
+
+- **PredictionA worst case**: corpus measured per predicted tick: mean 46 simulations, max 3,456 (`lagrange-drip-delay100-alfa`); 99.9 % under 2,048. The only multiplier a client controls for free is attacks per tick (slowdowns 0..8). 1.8.9 slows only attacks with knockback `i > 0` (Knockback level, +1 while sprinting) and the first stops the sprint, so without a Knockback item on the hotbar (seen at any attack in the last 200 ticks) a tick is searched with 0-1 slowdowns: 8 attacks cost 2x, not 9x (`AttackSlowdownBoundTest`). No simulation budget: a budget that leaves a tick unjudged would let a cheat that forces the full search go unjudged. `/ac info` shows the most simulations one tick took.
+- **BlockSync**: `chunks`, `blocks` and `ghosts` are `LongObjectMap`s (no boxed `Long` per lookup in the per-cell `clientState`); pruned block records are reused (up to 1,024) instead of a `new long[11]` per block change.
+- **Failures**: a check listener that throws on the network thread is reported (rate-limited, `FailureLog`) and the packet's other listeners still run (`ListenerFailures`; tests and replays still throw). One session's drain setup or setback failing no longer skips the other sessions.
+- **Not changed**: packet floods are already capped before the checks by CrasherA (200 a second, burst 2,000: packets beyond it reach no check). Bukkit reads on the drain lanes are by design (the main thread waits in `ParallelDrain`); `getLocation` now fills a lane's `Location`. `getBlockAt(..).getData()` stays for data-dependent blocks (Bukkit 1.8 has no other way to read the data), once per cell per tick.
+
 ## Platform layer on a real server (`LivePerfTest`, CI job `Live-test`)
 
 40 bots (fighter/target pairs 16 blocks apart) on PaperSpigot 1.8.8, once on plain Paper and once with PacketEvents +

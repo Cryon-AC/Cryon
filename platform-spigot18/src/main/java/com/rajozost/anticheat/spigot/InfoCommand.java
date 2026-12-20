@@ -473,9 +473,9 @@ final class InfoCommand {
         PredictionChecks prediction = session.check(PredictionChecks.class);
         if (prediction != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" Prediction %d ticks judged (%d strict), largest legit "
-                            + "offset %.6f, %.1f simulations per tick%s; PredictionA %d failed / %d flags (buffer %.2f, "
+                            + "offset %.6f, %.1f simulations per tick (max %d)%s; PredictionA %d failed / %d flags (buffer %.2f, "
                             + "largest offset %.4f), %d setback targets", prediction.judged(), prediction.strict(), prediction.maxPassed(),
-                    prediction.simulationsPerTick(),
+                    prediction.simulationsPerTick(), prediction.maxSimulations(),
                     prediction.trig() == 0 ? "" : prediction.trig() == 1 ? ", Fast Math" : ", new Fast Math",
                     prediction.failures(), prediction.violations(), prediction.buffer(), prediction.maxOffset(),
                     prediction.setbackTargets()));

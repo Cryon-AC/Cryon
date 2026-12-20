@@ -286,19 +286,27 @@ final class AttackQueue {
             AttackResult.Status mobStatus = r.status;
             if (perf == null) {
                 for (AttackListener listener : listeners.attack) {
-                    if (mobAttack) {
-                        r.status = listener.acceptsMobs() ? mobStatus : AttackResult.Status.UNKNOWN_TARGET;
+                    try {
+                        if (mobAttack) {
+                            r.status = listener.acceptsMobs() ? mobStatus : AttackResult.Status.UNKNOWN_TARGET;
+                        }
+                        listener.onAttack(owner, r);
+                    } catch (Throwable failure) {
+                        ListenerFailures.failed(listener, failure);
                     }
-                    listener.onAttack(owner, r);
                 }
             } else {
                 for (AttackListener listener : listeners.attack) {
-                    if (mobAttack) {
-                        r.status = listener.acceptsMobs() ? mobStatus : AttackResult.Status.UNKNOWN_TARGET;
+                    try {
+                        if (mobAttack) {
+                            r.status = listener.acceptsMobs() ? mobStatus : AttackResult.Status.UNKNOWN_TARGET;
+                        }
+                        long t0 = System.nanoTime();
+                        listener.onAttack(owner, r);
+                        Perf.detail(perf, listener.getClass(), System.nanoTime() - t0);
+                    } catch (Throwable failure) {
+                        ListenerFailures.failed(listener, failure);
                     }
-                    long t0 = System.nanoTime();
-                    listener.onAttack(owner, r);
-                    Perf.detail(perf, listener.getClass(), System.nanoTime() - t0);
                 }
             }
         }
@@ -350,7 +358,11 @@ final class AttackQueue {
                         curYaw, curPitch, self.tickYaw(), self.tickPitch(), target, x, y, z);
             }
             for (PlayerContext.InteractListener listener : listeners.interact) {
-                listener.onHitPoint(owner, r);
+                try {
+                    listener.onHitPoint(owner, r);
+                } catch (Throwable failure) {
+                    ListenerFailures.failed(listener, failure);
+                }
             }
         }
         hitCount = 0;

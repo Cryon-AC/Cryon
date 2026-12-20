@@ -1,4 +1,4 @@
-# AimA-AimL (aim heuristics, AimAssist, GCD fix and one-frame turns)
+# AimA-AimM (aim heuristics, AimAssist, GCD fix, one-frame turns and smoothing without momentum)
 
 Heuristics on combat rotations of the kind other anticheats run in their "aim" checks (Vulcan, Karhu, Grim's aim
 processor; ideas only, our own code). A rotation is judged while the player attacked within the last 20 ticks; ticks
@@ -381,7 +381,7 @@ Red team: `aim-smoothing-mouse` 0.826 -> 0.016 of the angle per tick (caught abo
 as the GCD-fix variant.
 
 **Not caught:** an assist that spreads its counts over the frames of the tick (Vape AimAssist; the red team's
-`aim-smoothing-frames`): bit-exact vanilla, so it is left to AimF, AimI, AimJ and KillAuraI. An assist that adds its
+`aim-smoothing-frames`): bit-exact vanilla, so it is left to AimF, AimI, AimJ, KillAuraI and (from 2026-12-20) AimM. An assist that adds its
 counts once per tick on top of a hand that keeps turning (the hand's frames put the sum off one frame). An aura that
 also turns once per tick in calm closes its own gate (as for AimK). A yaw made huge once in calm (36,000: the yaw float
 gets too coarse to tell frames apart) with pitch turns under 2 counts. Skipping turns on some ticks does not help: each
@@ -390,3 +390,64 @@ tick it turns is still one frame.
 **Known risk:** fights at about 21 FPS or less while calm play runs clearly above 25 FPS (nearly every fight turn is one
 frame). Closest real case: `fakelag-vape-dynamic300` (a fight at about 20 FPS), a run of 47 in fights before the
 review, now under 22 between attacks. A player at 20 FPS everywhere is not judged.
+
+## AimM: a share of the angle closed each tick, without a hand's momentum (2026-12-20)
+
+Code: `CorrectionCheck`, run by `KillAuraChecks`; unit tests `CorrectionTest`; research tool `AimCorrectionStatsTest`
+(`-Daimcorrection=<dirs>`, `-Daimcorrection.sim=true` adds the simulated assist at a grid of shares and noise).
+
+**Idea.** The red team's last open aim hole (2026-12-20): a smoothing assist that plans each tick's turn from the angle
+left to the target (a share of it plus noise) and plays its whole mouse counts out over the frames of the next tick
+(`aim-smoothing-frames`, what an AimAssist that adds to the mouse delta of every frame does). Every turn is bit-exact
+mouse arithmetic, so AimK and AimL cannot see it, and with 2-3 degrees of noise per tick AimD, AimH and AimI pass it at
+any share (100 % of the angle per tick went unflagged). What is left is the controller: the assist's turn depends on
+the error alone, while a hand carries on from its last turn (the arm's inertia) and closes the error slowly. A
+least-squares fit of the yaw turn on both separates them:
+
+`turn(n+1) = share * error(n) + momentum * turn(n) + target motion of ticks n-1, n, n+1 + constant`
+
+`error(n)` is the angle from the yaw to the attacked player's centre at tick n (client view, first branch), the target
+motion terms take out tracking (a hand following a strafing target, or its own strafe). The score is share minus
+momentum.
+
+**Rule.** Between attacks (one at most 10 ticks before and one at most 10 after; ticks are judged 10 ticks late for
+that), with the last attacked player 1-6 blocks away and tracked exactly, a tick joins the fit when the error at the
+tick before was at most 10 degrees (flicks onto the target are left out) and the turns into it and the two ticks before
+it were all there. A tick without a turn (no frame before it at low FPS or in a stutter, or a still hand) only starts a
+new run: the turn after it covers two ticks and the start of a movement looks like a correction without momentum (the
+first version without this failed every simulated client under 20 FPS and several at 400 FPS). Every 300 such ticks
+(about 15-20 s of fighting) the fit is solved: a score above `margin` (0.15) fails. A failure weighs 2, threshold 3.5,
+decay 0.02: a second failed window within 75 passes confirms. A server rotation, riding, spectator, an untracked target
+or a target change breaks the run; the fit keeps its sums. Alerts only, ban-vl 0, no mitigation. Cost per tick: one
+`atan2` and 27 multiply-adds, one 6x6 solve per window, no allocation.
+
+**Measured (2026-12-20, corpus + archive + project traces, 51 traces judged, 75 windows):**
+
+| Traces | Share minus momentum (largest window) | AimM |
+|---|---|---|
+| Every `legit-*` trace and every cheat trace without an aim cheat (alfa, delta002, Charli, Bravo1, 15-340 ms, loss, bad wifi) | -0.20 (`legit-drop4-delta002`), -0.21 (`legit-delta002-badwifi`) | 0 failures |
+| Vape AimAssist (`aimassist-vape-adaptive-closest`, `killaura-vape-angle25-aimassist`) | -0.22 / -0.23 | 0 (the hand keeps moving, the assist adds to it) |
+| `reach-via-foxtrotplayer` (1.9+ client through ViaVersion; aim checks do not run for it) | 0.30 | 2 failures |
+| `KillAuraSimulation` legit hand at every profile (stutters, cinematic camera, zoom, teleports, 400 FPS, 8-25 FPS with a stutter every 2 s, 10 seeds) | 0.05 (18 FPS), -0.31 at 120 FPS | 0 failures |
+| `KillAuraSimulation` assist over the frames, share 0.25-1.0, noise 0-3 degrees | 0.25-0.94 | confirmed in 5/5 seeds within 69-105 s (share 0.3 without noise 4/5) |
+| Same, once per tick and with a GCD fix (share 0.5) | | confirmed in 5/5 |
+
+The share the fit finds is about 0.83 of the assist's own (the counts not yet played out when the next tick starts are
+dropped), so the limit of 0.15 sits at a share of about 0.15-0.2 per tick. Red team: `aim-smoothing-frames` 1.0 ->
+0.117 of the angle per tick (that setting is caught on the 5 new seeds; the next step, 0.125, is caught by AimM).
+
+**Tried and dropped.** The share alone (no momentum term): legit up to 0.48 in 200-tick windows (`legit-player-lag75-
+drop3`, alfa's lagrange test), so the limit would sit at a share of about 0.6. Lag-1 autocorrelation of the turns or of
+the error: legit windows come down to 0.02, the assist at full noise to -0.2 (no separation). Merging a tick without a
+turn into the next turn instead of starting over: catches an assist that holds still every third tick, but a hand at
+12-15 FPS (one frame covering 1-2 ticks) failed every window.
+
+**Not caught:** an assist that keeps the hand's momentum, either because the player keeps moving the mouse and the
+assist adds its pull on top (Vape AimAssist as recorded: -0.22) or because it carries part of its last turn over or
+draws its noise smoothly; an assist that holds still every third tick (at tick level a client at 15 FPS, which is
+judged almost never); shares under about 0.12 per tick; an assist that pulls towards a point that wanders slowly over
+the hitbox instead of the centre (its error to the centre is not what it corrects).
+
+**Known risk:** a player whose hand has no momentum in fights at all and corrects fast (none of 51 traces comes within
+0.35 of the limit); clients under 20 FPS are judged only in stretches with a frame before every tick (the simulated
+hand at 15-18 FPS stays under 0.06).
