@@ -199,6 +199,11 @@ public enum CheckType {
      * on the hit and caught up after).
      */
     KNOCKBACK_DELAY_D("KnockbackDelay", "D", "slowed its own ticks right after its knockback"),
+    /**
+     * Inbound packets held from the own knockback on while the client also stopped ticking, on more of the last 100
+     * knockbacks than the connection's own rate of such frozen holds on its other answer pairs explains.
+     */
+    KNOCKBACK_DELAY_E("KnockbackDelay", "E", "froze and held its own knockback back far more often than it lags"),
     /** The yaw the server knocks the target back with was turned away for just the hit and turned back after. */
     KNOCKBACK_DISPLACE_A("KnockbackDisplace", "A", "turned its yaw away only for the hit"),
     /** As KnockbackDisplaceA, with the turned yaw held for 2-10 ticks before the hit (Vape HitFlick). */

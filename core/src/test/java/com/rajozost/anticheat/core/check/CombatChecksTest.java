@@ -81,15 +81,29 @@ class CombatChecksTest {
     @Test
     void unevaluatedAndSpectatorAttacksAreSkipped() {
         AttackResult unknown = hit(9, 9, 1);
-        unknown.status = AttackResult.Status.DEGRADED;
+        unknown.status = AttackResult.Status.NOT_ON_CLIENT;
+        AttackResult degraded = hit(9, 2.9, 1);
+        degraded.status = AttackResult.Status.DEGRADED;
         AttackResult spectator = hit(9, 9, 1);
         spectator.spectatorPossible = true;
         for (int i = 0; i < 5; i++) {
             checks.onAttack(player, unknown);
+            checks.onAttack(player, degraded);
             checks.onAttack(player, spectator);
         }
         assertEquals(0, checks.evaluatedAttacks());
         assertTrue(raised.isEmpty());
+    }
+
+    /** Review 2026-12-20: a degraded target is judged by ReachB alone, on the box of every position it can be shown at. */
+    @Test
+    void degradedTargetBeyondReachFailsOnlyReachB() {
+        AttackResult degraded = hit(9, 3.4, 1);
+        degraded.status = AttackResult.Status.DEGRADED;
+        checks.onAttack(player, degraded);
+        assertEquals(1, raised.size(), raised.toString());
+        assertEquals(CheckType.REACH_B, raised.get(0).check);
+        assertEquals(0, checks.evaluatedAttacks());
     }
 
     @Test

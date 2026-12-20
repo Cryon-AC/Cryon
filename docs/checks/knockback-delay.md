@@ -1,4 +1,4 @@
-# KnockbackDelay: KnockbackDelayA, KnockbackDelayB, KnockbackDelayC, KnockbackDelayD
+# KnockbackDelay: KnockbackDelayA, KnockbackDelayB, KnockbackDelayC, KnockbackDelayD, KnockbackDelayE
 
 Code: `core/.../check/knockbackdelay/KnockbackDelayChecks`; judged on the network thread from
 `PlayerContext.MotionListener` (own `S12`), `TransactionListener` and `TickListener`.
@@ -85,6 +85,22 @@ caught on 5 of 5 seeds; 20 legit duels 0 failures, lowest tail above 10^-4. 295 
 failures, lowest legit tail 10^-0.83. Red team: 92.6 → 7.8 ms stretched (speed 0.928 for 2 ticks, catch-up 1.285);
 the next step is caught by KnockbackDelayD. What is left is one tick slowed by about 7 %, inside the jitter of a
 tick.
+
+## KnockbackDelayE: holds behind a frozen client (2026-12-20, review)
+
+A hold that also stops the client's flying packets (onset above A's limit, tick gap as long) looked like a frame hitch
+and passed A-C, taking `decay` off their buffers: a cheat that freezes its ticks while it holds (or holds through a
+real hitch) kept A-C at zero. Such a **frozen hold** now never passes A, B or C (no evidence either way) and has its own
+check. The same frozen holds are counted on every other answer pair (decayed over ~3,000 pairs, prior 1 in 200): a
+hitching client freezes at any time, a cheat that freezes to hide its hold does it when it is hit.
+
+- **Judged** at each frozen hold as C: that many among the last 100 knockbacks has a binomial tail below `10^-margin`
+  (6) under the connection's own rate. Weight `1 + min(1, onset / 200 ms)`, threshold 2.5, decay 0.25. Alerts only,
+  ban-vl 0, no mitigation (lag-sensitive in `CheckProfile`). One pass over 100 entries per frozen hold, no allocation.
+
+**Measured:** `KnockbackDelayChecksTest`: holds behind stopped ticks on every knockback confirmed; frozen holds mixed
+with smooth ones still fail A/B on the smooth ones; hitches at random times (the lossy line, frozen clients when hit,
+the random-hold line) 0 failures.
 
 ## Buffer
 
@@ -188,6 +204,7 @@ and v+1 in different frames. Now v goes out in the velocity's own flush. Live te
 - A client that holds packets all the time (constant delay looks like ping).
 - A timer that slows the ticks after the knockback by less than about 8 ms in all (KnockbackDelayD), or one that
   slows after every answer, not only after knockbacks (its reference is late too; TimerA bounds the balance).
+- A frozen hold on a connection that freezes about as often on its other answer pairs (KnockbackDelayE's baseline).
 
 ## Still needed
 

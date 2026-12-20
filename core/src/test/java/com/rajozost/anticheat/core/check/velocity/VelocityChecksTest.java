@@ -63,6 +63,8 @@ class VelocityChecksTest {
     static final int KEYS_SNEAK = 3;
     /** The view the simulation drains with. */
     private static MotionView view = OPEN_AIR;
+    /** Swing + C02 on an id the server never spawned, sent in every knockback tick (they slow nothing on the client). */
+    private static int bogusAttacks;
 
     static final class Result {
         long judged;
@@ -161,6 +163,8 @@ class VelocityChecksTest {
         short[] txId = {-1};
 
         wire.add(new Event(0, order[0]++, () -> ctx.serverJoinGame(0, 7)));
+        // The player the simulated client hits back: only a hit on a player the client has slows it.
+        wire.add(new Event(0, order[0]++, () -> ctx.serverSpawnPlayer(0, 99, 0, 64 * 32, 0)));
         // Server: a tick every 50 ms with a tick-start transaction; knockback now and then, then a transaction.
         long end = seconds * 1000L * MS;
         for (long t = MS; t < end; t += 50 * MS) {
@@ -275,6 +279,10 @@ class VelocityChecksTest {
                 out.add(() -> ctx.clientEntityAction(0, PlayerContext.ACTION_START_SNEAKING));
             }
             int attacks = kbTick && kbKeys != KEYS_RANDOM ? 0 : rnd.nextInt(6) == 0 ? 1 + rnd.nextInt(2) : 0;
+            for (int a = 0; kbTick && a < bogusAttacks; a++) {
+                out.add(() -> ctx.clientSwing(0));
+                out.add(() -> ctx.clientAttack(0, 12345));
+            }
             for (int a = 0; a < attacks; a++) {
                 out.add(() -> ctx.clientSwing(0));
                 out.add(() -> ctx.clientAttack(0, 99));
@@ -392,6 +400,29 @@ class VelocityChecksTest {
             if (c[1] <= 0.5D) {
                 assertTrue(r.confirmedA > 0, "vertical " + c[1] + " not confirmed");
             }
+        }
+    }
+
+    /**
+     * Review 2026-12-20: every C02 used to allow one more x0.6, also on an id the client was never sent. A cut to
+     * 0.6^4 behind four such attacks, or to 0.6 behind one, must still be confirmed.
+     */
+    @Test
+    void attacksOnUnknownIdsExcuseNoCut() {
+        double[][] cheats = {{0.6D * 0.6D * 0.6D * 0.6D, 4}, {0.6D, 1}};
+        try {
+            for (double[] c : cheats) {
+                bogusAttacks = (int) c[1];
+                Result r = simulate(3, 60, c[0], 1.0D, 40, 30);
+                System.out.printf("horizontal %.1f%% behind %d unknown attacks: VelocityB %d failed / %d confirmed%n",
+                        c[0] * 100, bogusAttacks, r.failedB, r.confirmedB);
+                assertTrue(r.confirmedB > 0, "horizontal " + c[0] + " behind " + bogusAttacks + " not confirmed");
+            }
+            bogusAttacks = 4;
+            Result legit = simulate(4, 60, 1.0D, 1.0D, 40, 30);
+            assertEquals(0, legit.failedA + legit.failedB + legit.failedF + legit.failedH, legit.details.toString());
+        } finally {
+            bogusAttacks = 0;
         }
     }
 

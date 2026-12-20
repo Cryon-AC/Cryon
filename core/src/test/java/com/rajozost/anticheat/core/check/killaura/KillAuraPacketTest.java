@@ -23,6 +23,7 @@ class KillAuraPacketTest {
     private static final int FRONT = 7;
     private static final int BEHIND = 8;
     private static final int FRONT_FAR = 9;
+    private static final int MOB = 10;
 
     private final PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
     private final List<Violation> raised = new ArrayList<>();
@@ -41,6 +42,7 @@ class KillAuraPacketTest {
         ctx.serverSpawnPlayer(2, FRONT, 80, 64 * 32, 16);        // x 2.5: 2 blocks in front
         ctx.serverSpawnPlayer(2, BEHIND, -48, 64 * 32, 16);      // x -1.5: 2 blocks behind
         ctx.serverSpawnPlayer(2, FRONT_FAR, 112, 64 * 32, 16);   // x 3.5: in line behind FRONT
+        ctx.serverSpawnMob(2, MOB, 54, 16, 64 * 32, 80);         // a zombie at z 2.5
         ctx.serverTransaction(2, 0, (short) -2, false);
         ctx.clientTransaction(3, 0, (short) -1, true);
         ctx.clientTransaction(3, 0, (short) -2, true);
@@ -159,6 +161,23 @@ class KillAuraPacketTest {
         click(FRONT);
         ctx.clientTransaction(t++, 0, id, true);
         click(BEHIND);
+        tick();
+        assertTrue(of(CheckType.KILLAURA_B).isEmpty(), raised.toString());
+    }
+
+    @Test
+    void aPlayerAndAMobInOneTickFail() {
+        // One mouse-over per tick whatever the targets are (review 2026-12-20: only two evaluated players were judged).
+        click(FRONT);
+        click(MOB);
+        tick();
+        assertEquals(1, of(CheckType.KILLAURA_B).size(), raised.toString());
+    }
+
+    @Test
+    void anIdTheClientWasNeverSentIsNotASecondTarget() {
+        click(FRONT);
+        click(4242);
         tick();
         assertTrue(of(CheckType.KILLAURA_B).isEmpty(), raised.toString());
     }

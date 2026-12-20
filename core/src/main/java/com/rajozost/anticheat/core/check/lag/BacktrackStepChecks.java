@@ -24,8 +24,9 @@ import java.util.function.Supplier;
  *
  * <p>Per second of send time: the fastest answer to a transaction written within {@value #COMBAT_MS} ms after an own
  * attack (fighting) or more than {@value #CALM_AFTER_ATTACK_MS} ms after one (calm), with at least
- * {@value #MIN_ANSWERS} answers and no client tick gap over {@value #SMOOTH_GAP_MS} ms (a frozen client delays its
- * answers itself). The calm level is the median of the last {@value #CALM_SECONDS} calm seconds (at least
+ * {@value #MIN_ANSWERS} answers. A frozen client delays its answers itself: an answer that arrives while no client tick
+ * came for over {@value #SMOOTH_GAP_MS} ms, or that was written before such a gap ended and arrives after it began, is
+ * left out (until 2026-12-20 such a gap dropped the whole second, so a short freeze once a second hid every fight). The calm level is the median of the last {@value #CALM_SECONDS} calm seconds (at least
  * {@value #MIN_CALM_SECONDS}, none older than {@value #CALM_MAX_AGE_SECONDS} s) when a fight starts; a fight ends
  * {@value #FIGHT_GAP_MS} ms after its last attack. A fight with at least {@value #MIN_FIGHT_SECONDS} fighting seconds
  * is stepped when the median of their fastest answers is {@value #STEP_MS} ms (+ {@code margin}) above the calm level.
@@ -64,13 +65,16 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
     private long lastAttack = Long.MIN_VALUE;
     private long lastTick = Long.MIN_VALUE;
 
-    // The second of send time being collected: fastest fighting and calm answer, their counts, largest tick gap.
+    // The second of send time being collected: fastest fighting and calm answer, their counts.
     private long second = Long.MIN_VALUE;
     private long combatMin;
     private int combatAnswers;
     private long calmMin;
     private int calmAnswers;
-    private long maxGap;
+    /** The last client tick gap over {@link #SMOOTH_GAP_MS}: the tick before it and the one that ended it. */
+    private long gapFrom = Long.MIN_VALUE;
+    private long gapTo = Long.MIN_VALUE;
+    private long droppedAnswers;
 
     // The last calm seconds' fastest answers.
     private final long[] calmSecond = new long[CALM_SECONDS];
@@ -127,8 +131,9 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
-        if (lastTick != Long.MIN_VALUE) {
-            maxGap = Math.max(maxGap, nanos - lastTick);
+        if (lastTick != Long.MIN_VALUE && nanos - lastTick > SMOOTH_GAP_MS * MS) {
+            gapFrom = lastTick;
+            gapTo = nanos;
         }
         lastTick = nanos;
         if (fight && nanos - lastAttack > FIGHT_CLOSE_NANOS) {
@@ -144,14 +149,19 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
             if (s < second) {
                 return; // answers come in send order; an older second is already closed
             }
-            closeSecond(nanos);
+            closeSecond();
             second = s;
             combatAnswers = 0;
             calmAnswers = 0;
-            maxGap = 0L;
         }
         long floor = player.latency().floorNanos(nanos);
         if (floor < 0 || floor > MAX_FLOOR_MS * MS) {
+            return;
+        }
+        if (lastTick != Long.MIN_VALUE && nanos - lastTick > SMOOTH_GAP_MS * MS
+                || gapTo != Long.MIN_VALUE && sent - gapTo < 0 && nanos - gapFrom >= 0) {
+            // Within a tick gap, or waited behind one: the client's own freeze, not the line, may have delayed it.
+            droppedAnswers++;
             return;
         }
         if (lastAttack != Long.MIN_VALUE && sent >= lastAttack && sent - lastAttack <= COMBAT_MS * MS) {
@@ -163,13 +173,9 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
         }
     }
 
-    /** Files the second being collected as fighting and/or calm, if it had enough answers and smooth ticks. */
-    private void closeSecond(long nanos) {
+    /** Files the second being collected as fighting and/or calm, if it had enough answers. */
+    private void closeSecond() {
         if (second == Long.MIN_VALUE) {
-            return;
-        }
-        long gap = lastTick == Long.MIN_VALUE ? 0L : Math.max(maxGap, nanos - lastTick);
-        if (gap > SMOOTH_GAP_MS * MS) {
             return;
         }
         if (calmAnswers >= MIN_ANSWERS) {
@@ -251,6 +257,11 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
     /** Of those, fights whose fastest answers stood {@value #STEP_MS} ms+ above the calm level. */
     public int steppedFights() {
         return stepped;
+    }
+
+    /** Answers left out because a client tick gap may have delayed them. */
+    public long droppedAnswers() {
+        return droppedAnswers;
     }
 
     /** The last judged fight's lift over the calm level (nanos); {@link Long#MIN_VALUE} before any. */

@@ -11,6 +11,7 @@ import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.self.GameModeTracker;
+import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 
 import java.util.function.Supplier;
 
@@ -34,8 +35,9 @@ import java.util.function.Supplier;
  *
  * <h2>KillAuraB</h2>
  * Every attack in one tick uses the one mouse-over computed at the start of that tick (T3), so it hits one entity.
- * Two different players attacked between the same two flying packets, with no transaction or teleport answer between
- * the attacks (same frame), fail.
+ * Two different entities the client knows (players, also degraded, held or riding, and tracked mobs it has spawned)
+ * attacked between the same two flying packets, with no transaction or teleport answer between the attacks (same
+ * frame), fail. The rule holds whatever the geometry; until 2026-12-20 (review) only evaluated players were judged.
  *
  * <h2>KillAuraE</h2>
  * {@code Minecraft.runTick} handles clicks at the start of a tick: while an item is in use it may release it
@@ -101,6 +103,12 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     // Attacks resolved in the current tick.
     private int count;
     /**
+     * An attack of the current tick hit an entity the client was sent (a tracked player or mob). Only these make the
+     * tick a fighting one for the rotation checks: one C02 on an id the server never spawned every 20 ticks kept every
+     * turn from being calm, so the mouse step and sensitivity were never learnt (review 2026-12-20).
+     */
+    private boolean knownAttack;
+    /**
      * The first player of the tick's attacks that the client knows (not an unknown id, a mob or a player it has not
      * spawned), or -1: the target the aim checks follow. An attack on an id nobody has costs a cheat nothing and the
      * server ignores it, so it must not move their target or break their runs.
@@ -108,7 +116,8 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     private int firstPlayer = -1;
     private final int[] targets = new int[MAX_TICK_ATTACKS];
     private final int[] orderFlags = new int[MAX_TICK_ATTACKS];
-    private final boolean[] evaluated = new boolean[MAX_TICK_ATTACKS];
+    /** The client knows the target (KillAuraB): any status but an unknown id or one it has not spawned. */
+    private final boolean[] known = new boolean[MAX_TICK_ATTACKS];
     private final long[] ackedAtArrival = new long[MAX_TICK_ATTACKS];
     private final long[] answersAtArrival = new long[MAX_TICK_ATTACKS];
 
@@ -163,12 +172,18 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
             }
         }
         multiTick.onAttack(a.targetId, a.swung, a.status == AttackResult.Status.OK);
+        TrackedPlayer mob = a.status == AttackResult.Status.UNKNOWN_TARGET ? player.mobs().get(a.targetId) : null;
+        if (mob != null || player.entities().get(a.targetId) != null) {
+            knownAttack = true;
+        }
         if (count == MAX_TICK_ATTACKS) {
             return;
         }
         int i = count++;
         targets[i] = a.targetId;
-        evaluated[i] = a.status == AttackResult.Status.OK;
+        // KillAuraB holds whatever the geometry (degraded, held, a vehicle, a mob): one mouse-over per tick.
+        known[i] = a.status != AttackResult.Status.UNKNOWN_TARGET && a.status != AttackResult.Status.NOT_ON_CLIENT
+                || mob != null && mob.spawnedOnClient(player.latency().ackedSequence());
         ackedAtArrival[i] = a.ackedSequenceAtArrival;
         answersAtArrival[i] = a.teleportAnswersAtArrival;
         int flags = 0;
@@ -326,11 +341,12 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         releaseThisTick = false;
         useThisTick = false;
         tickIndex++;
-        rotation.onTick(player, cfg, sink, count > 0, unknown, forced);
+        rotation.onTick(player, cfg, sink, knownAttack, unknown, forced);
+        // SnapCheck only counts an attack on the player it snapped onto (a tracked one).
         snap.onTick(player, cfg, targets, count, unknown, forced, sink);
         trigger.onTick(player, cfg, unknown || spectator, forced, sink);
         multiTick.onTick(player, cfg, unknown, forced, sink);
-        aim.onTick(player, cfg, count > 0, unknown, forced, rotation.step(), sink);
+        aim.onTick(player, cfg, knownAttack, unknown, forced, rotation.step(), sink);
         overshoot.onTick(player, cfg.get(CheckType.AIM_F), firstPlayer >= 0, unknown, forced, sink);
         silent.onTick(player, cfg, firstPlayer, unknown, forced, sink);
         spread.onTick(player, cfg.get(CheckType.AIM_I), firstPlayer, unknown, forced, sink);
@@ -338,6 +354,7 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         correction.onTick(player, cfg.get(CheckType.AIM_M), firstPlayer, unknown || spectator, forced, sink);
         switchAim.onTick(player, cfg.get(CheckType.KILLAURA_N), firstPlayer, unknown, forced, rotation.step(), sink);
         count = 0;
+        knownAttack = false;
         firstPlayer = -1;
     }
 
@@ -435,7 +452,7 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         judgedTicks++;
         for (int i = 0; i < count; i++) {
             for (int j = i + 1; j < count; j++) {
-                if (targets[i] != targets[j] && evaluated[i] && evaluated[j]
+                if (targets[i] != targets[j] && known[i] && known[j]
                         && ackedAtArrival[i] == ackedAtArrival[j] && answersAtArrival[i] == answersAtArrival[j]) {
                     multi.fail(player, s, sink, 1.0D, String.format(
                             "attacked #%d and #%d in one tick (%d attacks)", targets[i], targets[j], count));

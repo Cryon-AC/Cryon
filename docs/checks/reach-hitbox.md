@@ -100,6 +100,22 @@ variant alone also gives 0 legit failures (max 2.9975). Cheat traces gain failur
   the client's ticks; BacktrackE on a floor above 80 ms judges only with a known calm jitter and a window of at least
   half the floor (see backtrack-fakelag.md).
 
+## Review (2026-12-20)
+
+- **Degraded targets.** A target whose reconstruction lost updates (`DEGRADED`) was allowed unjudged however far away.
+  The box of every position the client can show from that moment is already kept (`TrackedPlayer.hullBox`); ReachB
+  now judges the nearest point of it, grown by half the player's width and height and the 0.1 border, from both eye
+  heights (sneaking unknown) with the omitted-position ball: beyond reach + ReachB's margin it fails ReachB (fail
+  only, no pass) and hit validation refuses the hit. ReachA and the Hitbox checks still skip it (no exact ray).
+  `DegradedTargetTest`, `CombatChecksTest` `degradedTargetBeyondReachFailsOnlyReachB`.
+- **Respawn.** An `S07` cleared every tracked entity, the own state and the pending attacks when it was written, so
+  attacks the client sent before processing it were never judged (hit validation let them through unknown). Now every
+  entity is destroyed at the transaction before the `S07` (kept until the client certainly processed it, like an
+  `S13`), pending attacks resolve as usual, and the own state (position, look, sneak, sprint) is reset only when a
+  transaction written after the `S07` is answered, or the answer to an `S08` written after it arrives (from the new
+  player entity). `RespawnTest`. A same-dimension respawn keeps the client's entities (`WorldClient.removeAllEntities`
+  only drops dead ones); the server spawns them again right after, so the gap is the few ticks between.
+
 ## Uncertainty per hit (2026-12-08)
 
 Every hit is already judged on its own possible distance with margin 0: the target from the transaction-bracketed

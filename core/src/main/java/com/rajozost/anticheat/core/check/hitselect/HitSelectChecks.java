@@ -34,6 +34,11 @@ import java.util.function.Supplier;
  * Client ticks are counted from tick-ending flying packets, so ping and jitter do not move them. O(lag branches) per
  * tick while a sample is open, no allocation unless it reports.
  *
+ * <p>Clicks a module can fake (review 2026-12-20): an attack on an id the client was never sent is no click on a
+ * target, and a swing without an attack in ticks 1-9 is no early click when every legitimate look of its tick held
+ * the target within 3.0 ({@link PlayerContext#clickPickedProbe}): {@code clickMouse} then sends {@code C02} on it. A
+ * swing that may have missed, or with a dig (a block in front), still counts.
+ *
  * <p>HitSelectB ("wait for first hit"): the player stood next to another player for {@value #FIRST_SILENT} ticks or
  * more without a click and without using an item, was hit (own {@code S12}, processed by the client when it answered
  * the transaction after it), and clicked within {@value #FIRST_REACT} ticks of that. A hand that waits reacts to the
@@ -93,9 +98,12 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
     private final int[] targetIds = new int[TARGETS];
     private final long[] landedTicks = new long[TARGETS];
     private int targetNext;
-    /** Attacks of the span this tick closes, in order. */
+    /** Attacks of the span this tick closes on entities the client was sent, in order. */
     private final int[] attacked = new int[8];
     private int attackedCount;
+    private int knownAttacks;
+    /** Early clicks not counted: a swing alone while the target was certainly under the crosshair. */
+    private long skippedSwings;
 
     private boolean sampleOpen;
     private int sampleTarget;
@@ -119,9 +127,18 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
         java.util.Arrays.fill(targetIds, Integer.MIN_VALUE);
     }
 
+    /**
+     * An attack on an id the server never spawned for the client (it ignores it) is no click on a target: one per landed
+     * hit used to count as early and kept HitSelectA from judging (review 2026-12-20).
+     */
     @Override
     public void onFlagPacket(PlayerContext player, PlayerContext.FlagCause cause, int target) {
-        if (cause == PlayerContext.FlagCause.ATTACK && attackedCount < attacked.length) {
+        if (cause != PlayerContext.FlagCause.ATTACK
+                || player.entities().get(target) == null && player.mobs().get(target) == null) {
+            return;
+        }
+        knownAttacks++;
+        if (attackedCount < attacked.length) {
             attacked[attackedCount++] = target;
         }
     }
@@ -131,12 +148,18 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
         tick++;
         boolean usable = player.self().hasPosition() && !player.selfPossiblyRiding()
                 && player.cameraEntityId() < 0;
-        boolean clicked = player.clicksThisTick() > 0 || player.attacksThisTick() > 0;
+        boolean clicked = player.clicksThisTick() > 0 || knownAttacks > 0;
         if (sampleOpen) {
             long age = tick - sampleStart;
+            // clickMouse sends C02 on what the mouse-over holds: a swing alone while every legitimate look held the
+            // target is no vanilla click (a fake one to look like a hand clicking into the span).
+            boolean fake = clicked && knownAttacks == 0 && age < RESIST_TICKS && player.clickPickedProbe();
+            if (fake) {
+                skippedSwings++;
+            }
             if (!usable) {
                 sampleOpen = false;
-            } else if (clicked) {
+            } else if (clicked && !fake) {
                 record(player, age);
                 sampleOpen = false;
             } else if (age < RESIST_TICKS && !certainlyInReach(player, sampleTarget)) {
@@ -164,6 +187,9 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
             }
         }
         attackedCount = 0;
+        knownAttacks = 0;
+        // The next tick's click is tested against the target while it could still be an early one.
+        player.probePick(sampleOpen && tick + 1 - sampleStart < RESIST_TICKS ? sampleTarget : -1);
         firstHit(player, usable, clicked);
     }
 
@@ -373,6 +399,11 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
     /** Landed hits judged (a click after them with the target in reach). */
     public long samples() {
         return samples;
+    }
+
+    /** Swings alone in ticks 1-9 not counted as early: the target was certainly under the crosshair. */
+    public long skippedSwings() {
+        return skippedSwings;
     }
 
     /** Most on-time samples in a window of {@value #WINDOW} without an early click. */

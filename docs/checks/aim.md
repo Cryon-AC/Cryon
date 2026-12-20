@@ -340,8 +340,8 @@ the one-frame float every time.
 
 **Rule.** A telling turn is one axis of a tick that turned 2+ whole counts of the found sensitivity and lies within 40
 ulps of one frame of them (a mouse turn); yaw only while 160 of its ulps are under one step. Between attacks (one within
-10 ticks before and one within 10 ticks after) `margin` (300) telling turns in a row on the one-frame float fail; one
-off it passes (decay 0.01) and starts the run over. Turns at the edge of a fight (the hand turning towards or away from
+10 ticks before and one within 10 ticks after) a run of `margin` (300) on the one-frame float fails: each telling turn
+on it adds 1, one off it passes (decay 0.01) and takes 100 off the run (floor 0). Turns at the edge of a fight (the hand turning towards or away from
 it) and ticks without a turn neither break nor lengthen a run, so a run goes on over the next fight. Judged only while
 at least 25 % of the last 32 telling calm turns (no attack within 20 ticks; 16 seen at least) were off the one-frame
 float: a client at 20 FPS or less turns in one frame anyway and is never judged. A failure weighs 2, threshold 3.5: a
@@ -353,6 +353,12 @@ ran at 60 FPS failed (one tick in ten or twenty has two frames: 1-3 % of the tur
 turns between attacks, `OneFrameEvasionTest` holds 22-30 FPS fights for 10 minutes at 0 violations; once-per-tick
 counts are still confirmed within 3 fights of 20 s at every sensitivity. Longest run between attacks on all corpus,
 archive and project traces: 22.
+
+**Leaky run (2026-12-20, review).** One off-frame turn used to start the run over, so an aura that spread one tick's
+counts over a few frames every ~280 turns never reached 300. Now an off turn costs 100: legit runs at a steady 22 FPS
+(1-3 % off) reach 171-243 instead of 171-205 (`OneFrameEvasionTest`, 0 violations); an aura needs an off turn every
+~110 turns to stay under (`auraWithARareMouseLikeTickIsConfirmed`: one every 120 ticks is confirmed). Every 40 ticks
+still evades; that is AimF/AimI/AimJ's.
 
 **Measured (2026-12-20, corpus + project traces; per-turn dump of 214 distinct traces, then `KillAuraChecks` on 294
 trace runs):**

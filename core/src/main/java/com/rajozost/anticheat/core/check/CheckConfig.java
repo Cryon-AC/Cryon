@@ -236,6 +236,12 @@ public final class CheckConfig {
     public static final CheckSettings KNOCKBACK_DELAY_D_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 6.0D);
 
     /**
+     * KnockbackDelayE: as KnockbackDelayC, for holds with the client's ticks stopped (frozen holds) against the
+     * connection's own rate of them on its other answer pairs.
+     */
+    public static final CheckSettings KNOCKBACK_DELAY_E_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 6.0D);
+
+    /**
      * KnockbackDisplaceA judges every hit: decay is per passed hit, margin is the smallest flick in degrees that
      * fails. See {@code docs/checks/knockback-displace.md}.
      */
@@ -350,9 +356,9 @@ public final class CheckConfig {
      */
     public static final CheckSettings AIM_K_SETTINGS = new CheckSettings(true, true, 3.5D, 0.01D, 0.875D);
     /**
-     * AimL: margin is the run of fight turns on the one-frame float that fails (96; legit at most 19, 45 in a fight
-     * at about 20 FPS). A failure weighs 2, a turn off the one-frame float takes 0.01: a second failed run within 50
-     * such turns is confirmed.
+     * AimL: margin is the run of fight turns on the one-frame float that fails (300; each turn off it takes 100 off the
+     * run; legit at most 22 between attacks, 171-243 in simulated fights at a steady 22 FPS). A failure weighs 2, a turn
+     * off the one-frame float takes 0.01: a second failed run within 50 such turns is confirmed.
      */
     public static final CheckSettings AIM_L_SETTINGS = new CheckSettings(true, true, 3.5D, 0.01D, 300.0D);
     /**
@@ -411,10 +417,13 @@ public final class CheckConfig {
     public static final CheckSettings TICKBASE_B_SETTINGS = new CheckSettings(true, true, 3.0D, 0.002D, 0.0D);
     public static final CheckSettings BACKTRACK_F_SETTINGS = new CheckSettings(true, true, 2.5D, 0.002D, 0.0D);
 
-    /** KillAuraG: margin = degrees allowed between the return and the rotation before the jump; the second is confirmed. */
     /** KillAuraH: a failure is already 11 of 16 fitting key changes; the third in a row confirms. */
     public static final CheckSettings KILLAURA_H_SETTINGS = new CheckSettings(true, true, 2.5D, 0.1D, 0.0D);
-    public static final CheckSettings KILLAURA_G_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 2.0D);
+    /**
+     * KillAuraG: margin = degrees allowed between the return and the rotation before the jump (5 since 2026-12-20; the
+     * closest legit return is 11.6); the second is confirmed.
+     */
+    public static final CheckSettings KILLAURA_G_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 5.0D);
     /**
      * KillAuraI judges every click next to a player (fails at most every 10): margin is the fewest times the crosshair
      * left the player within the 50 clicks for a window without a miss to fail (legit at most 2).
@@ -594,6 +603,8 @@ public final class CheckConfig {
                 return KNOCKBACK_DELAY_C_SETTINGS;
             case KNOCKBACK_DELAY_D:
                 return KNOCKBACK_DELAY_D_SETTINGS;
+            case KNOCKBACK_DELAY_E:
+                return KNOCKBACK_DELAY_E_SETTINGS;
             case KNOCKBACK_DISPLACE_A:
                 return KNOCKBACK_DISPLACE_A_SETTINGS;
             case KNOCKBACK_DISPLACE_B:

@@ -43,8 +43,16 @@ class HitValidatorTest {
     @Test
     void unevaluatedAttacksPass() {
         AttackResult a = hit(5.0, 5.0, 1, 1);
-        a.status = AttackResult.Status.DEGRADED;
+        a.status = AttackResult.Status.NOT_ON_CLIENT;
         assertEquals(HitValidator.ALLOW, HitValidator.verdict(CheckConfig.defaults(), a));
+        a.status = AttackResult.Status.DEGRADED;
+        a.minPointDistance = Double.NaN;
+        assertEquals(HitValidator.ALLOW, HitValidator.verdict(CheckConfig.defaults(), a));
+        a.minPointDistance = 2.9D;
+        assertEquals(HitValidator.ALLOW, HitValidator.verdict(CheckConfig.defaults(), a));
+        a.minPointDistance = 3.3D;
+        assertEquals(HitValidator.REACH, HitValidator.verdict(CheckConfig.defaults(), a),
+                "a degraded target beyond reach on every position it can be shown at (review 2026-12-20)");
         a.status = AttackResult.Status.OK;
         a.spectatorPossible = true;
         assertEquals(HitValidator.ALLOW, HitValidator.verdict(CheckConfig.defaults(), a));

@@ -332,9 +332,17 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
                 player.latency().sentSequence());
     }
 
+    /**
+     * Only a hit on a player slows the attacker: {@code EntityOtherPlayerMP.attackEntityFrom} returns true, a mob's
+     * returns false on the client, and an id the server never spawned for it cannot be attacked at all. Each such C02
+     * allowed one more x0.6, so four on an unknown id hid 87 % of a knockback (review 2026-12-20). Boats and minecarts
+     * also slow the client but are not tracked: they count 0, as in VelocityHitChecks and KeepSprintChecks.
+     */
     @Override
     public void onAttack(PlayerContext player, AttackResult attack) {
-        attacksThisTick++;
+        if (player.entities().get(attack.targetId) != null) {
+            attacksThisTick++;
+        }
     }
 
     @Override
