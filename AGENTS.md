@@ -74,6 +74,8 @@ Handoff
 - Next: what the other agent or the owner should do, if anything
 ```
 
+- Title in English, `<Check IDs>: <what changed>`: it goes to the public Discord dev log (`docs/DEVLOG-STYLE.md`).
+  A `Devlog: <one English sentence>` line in the body replaces it there. Never describe an open hole in either.
 - Report only what was actually run. "Not run" is a valid answer; a guessed result is not.
 - Merge authority: Claude merges into `main`. Claude merges its own PRs once CI is green (CLAUDE.md, "CI og
   levering"), unless the PR carries `human:approval` or an unresolved blocking review. Other agents and helpers open
