@@ -88,6 +88,29 @@ def clean(text):
     return text if len(text) <= 100 else text[:97].rsplit(" ", 1)[0] + "…"
 
 
+DANISH = re.compile(r"[æøåÆØÅ]|\b(og|ikke|ved|til|med|uden|efter|eller|som|der|fra|nye?|kun|fund|rettelser|"
+                    r"lukket|luk|hul(ler)?|falske|tilbage|igen|mod|over|under|hurtigere|ingen)\b", re.I)
+DEVLOG_LINE = re.compile(r"^\s*devlog:\s*(.+)$", re.I | re.M)
+CHECK_ID = re.compile(r"\b([A-Z][a-z]+(?:[A-Z][a-z]+)*[A-Z](?:/[A-Z])*)\b")
+
+
+def english_line(title, body):
+    """The post is public and in English: a 'Devlog: ...' line in the PR body wins, then an English title;
+    a Danish title becomes '<check IDs>: detection update' (or a generic line without IDs)."""
+    m = DEVLOG_LINE.search(body)
+    if m and not DANISH.search(m.group(1)):
+        return clean(m.group(1))
+    if not DANISH.search(title):
+        return clean(title)
+    ids = []
+    for word in CHECK_ID.findall(title):
+        if word not in ids and not any("/" in i and i.startswith(word[:-1]) for i in ids):
+            ids.append(word)
+    if ids:
+        return clean(", ".join(ids[:4]) + ": detection update")
+    return "Internal improvements"
+
+
 def is_maintenance(pr, files):
     labels = {l["name"].lower() for l in pr.get("labels", [])}
     if labels & MAINT_LABELS or MAINT_TITLE.match(pr["title"]):
@@ -112,7 +135,7 @@ def classify(pr, fams):
         return "other", "Security hardening (details withheld for now)"
     if is_maintenance(pr, files):
         return None, None
-    line = clean(title) + link
+    line = english_line(title, body) + link
     if MODERN.search(title):
         return "modern", line
     head = title.split(":", 1)[0]
