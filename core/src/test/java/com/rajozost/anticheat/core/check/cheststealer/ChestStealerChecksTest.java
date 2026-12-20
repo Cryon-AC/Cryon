@@ -262,4 +262,61 @@ class ChestStealerChecksTest {
         tick();
         assertEquals(0, count(CheckType.CHESTSTEALER_B), raised.toString());
     }
+    @Test
+    void delayedStealerAtOneSlotPerTickFailsC() {
+        // A stealer with a human start delay and one shift-click per tick: A and B pass, 20 new slots a second.
+        for (int w = 0; w < 2; w++) {
+            open(4);
+            for (int s = 1; s < 27; s++) {
+                shift(s, 264);
+                tick();
+            }
+            close();
+        }
+        assertEquals(0, count(CheckType.CHESTSTEALER_A), raised.toString());
+        assertEquals(0, count(CheckType.CHESTSTEALER_B), raised.toString());
+        assertEquals(2, count(CheckType.CHESTSTEALER_C), raised.toString());
+        assertTrue(raised.stream().filter(v -> v.check == CheckType.CHESTSTEALER_C).skip(1).findFirst().get().confirmed);
+    }
+
+    @Test
+    void fastHandLootingPassesC() {
+        // A fast hand: a new slot about every 1.5 ticks (13 a second), butterfly repeats on the same slot free.
+        for (int w = 0; w < 5; w++) {
+            open(4);
+            for (int s = 1; s < 27; s += 2) {
+                shift(s, 264);
+                shift(s, -1);
+                tick();
+                shift(s + 1, 264);
+                tick();
+                tick();
+            }
+            close();
+        }
+        assertEquals(0, count(CheckType.CHESTSTEALER_C), raised.toString());
+        assertEquals(5, checks.rateWindowsJudged());
+    }
+
+    @Test
+    void dragsAndDoubleClickBurstsAreNotCountedByC() {
+        open(4);
+        for (int r = 0; r < 3; r++) {
+            // Drag a stack over a row: one mode-5 packet per slot.
+            ctx.clientWindowClick(t, window, -999, 0, 5);
+            for (int s = 0; s < 9; s++) {
+                ctx.clientWindowClick(t, window, 27 + s, 1, 5);
+            }
+            ctx.clientWindowClick(t, window, -999, 2, 5);
+            tick();
+        }
+        // Shift double-click: the release moves every cobblestone stack at once.
+        shift(3, 4);
+        shift(3, -1);
+        for (int s = 0; s < 27; s += 2) {
+            shift(s, 4);
+        }
+        tick();
+        assertEquals(0, count(CheckType.CHESTSTEALER_C), raised.toString());
+    }
 }

@@ -735,10 +735,12 @@ final class InfoCommand {
         ChestStealerChecks stealer = session.check(ChestStealerChecks.class);
         if (stealer != null) {
             sender.sendMessage(ChatColor.GRAY + String.format(" ChestStealerA %d windows, %d failed / %d flags;"
-                    + " ChestStealerB %d click ticks, %d failed / %d flags", stealer.windowsJudged(),
+                    + " ChestStealerB %d click ticks, %d failed / %d flags; ChestStealerC %d windows, %d failed / %d flags",
+                    stealer.windowsJudged(),
                     stealer.failures(CheckType.CHESTSTEALER_A), stealer.violations(CheckType.CHESTSTEALER_A),
                     stealer.burstTicksJudged(), stealer.failures(CheckType.CHESTSTEALER_B),
-                    stealer.violations(CheckType.CHESTSTEALER_B)));
+                    stealer.violations(CheckType.CHESTSTEALER_B), stealer.rateWindowsJudged(),
+                    stealer.failures(CheckType.CHESTSTEALER_C), stealer.violations(CheckType.CHESTSTEALER_C)));
         }
         CrasherChecks crasher = session.check(CrasherChecks.class);
         if (crasher != null) {

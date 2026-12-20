@@ -46,6 +46,31 @@ to the 4.
 
 **Buffer.** A failure weighs 2, threshold 3.5: the second burst is confirmed.
 
+## ChestStealerC: click rate (provisional, 2026-12-20)
+
+**Rule.** More than 15 aimed clicks on a new slot within 20 client ticks (one second), in any window (chests and
+the own inventory). Counted: pick up, shift-click, number key and drop key on a slot (`mode` 0, 1, 2, 4), only when
+the slot differs from the previous click's. Free: repeats on one slot (butterfly presses move nothing new), drags
+(`mode` 5, one packet per painted slot), double-click collects (`mode` 6), middle clicks, clicks outside the window;
+a shift double-click burst that ChestStealerB excuses counts as 2. Not in creative. `margin` adds clicks to the 15.
+
+**Why 15.** No legit trace of fast looting exists yet. The limit is NoCheatPlus' `inventory.fastclick.limit.normal`
+(15 clicks per second, GPL-3.0, credited in `CREDITS.md`), a default NCP has shipped on large servers for years and
+which counts every click, repeats included; ours counts fewer, so a click stream NCP lets through passes here too.
+A stealer with a human start delay and one click per tick moves 20 slots a second; A (first click) and B (4+ per
+tick) miss it.
+
+**Buffer.** One failure per window, weight 2, threshold 3.5: the second fast window is confirmed. A window closed
+after 8+ counted clicks without failing removes `decay` (0.5). Counted in client ticks, so lag that bunches packets
+does not raise the count.
+
+**Tests.** `ChestStealerChecksTest.delayedStealerAtOneSlotPerTickFailsC` (26 slots at one per tick: C fails both
+windows, A and B pass), `fastHandLootingPassesC` (13 new slots a second with butterfly repeats), `dragsAndDoubleClickBurstsAreNotCountedByC`.
+Corpus (238) and simulator: no change. The live test's chest bot clicks 150-450 ms apart.
+
+**Tighten or loosen with traces:** a legit trace of the fastest looting (SkyWars, soup refill) decides whether 15
+can go down; a legit flag decides whether it must go up.
+
 ## False positives and traces
 
 None known. None of the 257 traces has a chest opened (no `S2D`), so ChestStealerA is only unit tested

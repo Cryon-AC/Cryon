@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.self.GameModeTracker;
 
 import java.util.function.Supplier;
 
@@ -38,6 +39,17 @@ import java.util.function.Supplier;
  *       only when every click in it that carries a stack carries the same item: the release moves only slots that
  *       can merge with the stack the first press took ({@code Container.canAddItemToSlot}). A second shift-click on a
  *       slot the first one emptied costs nothing, so without this a stealer could excuse any burst.</li>
+ *   <li><b>ChestStealerC</b> (rate, provisional, 2026-12-20): more than {@value #RATE_LIMIT} clicks on a new slot
+ *       within {@value #RATE_TICKS} client ticks (one second), in any window. Counted are clicks a hand aims with the
+ *       mouse: pick up, shift-click, number key and drop key on a slot (modes 0, 1, 2, 4); a click on the slot the
+ *       previous one hit is free (butterfly repeats move nothing new), and so are drags (mode 5, one packet per slot
+ *       painted) and double-click collects (mode 6). A shift double-click burst ChestStealerB excuses counts as two
+ *       clicks. The limit is NoCheatPlus' {@code inventory.fastclick.limit.normal} (15 per second, GPL-3.0, see
+ *       {@code CREDITS.md}), which counts every click; this one counts fewer. Counted in client ticks, so lag that
+ *       bunches the packets changes nothing. One failure per window (weight 2), the second window is confirmed; a
+ *       window closed after 8+ counted clicks without failing removes {@code decay}. Provisional: no legit trace of fast
+ *       looting yet. Catches stealers, Refill and InvManager with a start delay and one click per tick (20 per
+ *       second), which A and B miss.</li>
  * </ul>
  * O(1) per packet, no allocation unless it reports.
  */
@@ -56,6 +68,11 @@ public final class ChestStealerChecks implements PlayerContext.WindowListener, P
     static final int PRE_ANSWER_FAST_MS = 50;
     private static final long MS = 1_000_000L;
     private static final int MODE_SHIFT = 1;
+    /** ChestStealerC: most aimed clicks on a new slot in {@link #RATE_TICKS} client ticks (NoCheatPlus' normal limit). */
+    static final int RATE_LIMIT = 15;
+    static final int RATE_TICKS = 20;
+    /** ChestStealerC: a window with this many counted clicks and no failure removes decay. */
+    static final int RATE_PASS_CLICKS = 8;
     private static final int OUTSIDE = -999;
     private static final int NO_STACK = -1;
 
@@ -63,6 +80,7 @@ public final class ChestStealerChecks implements PlayerContext.WindowListener, P
     private final ViolationSink sink;
     private final SubCheck reaction = new SubCheck(CheckType.CHESTSTEALER_A);
     private final SubCheck burst = new SubCheck(CheckType.CHESTSTEALER_B);
+    private final SubCheck rate = new SubCheck(CheckType.CHESTSTEALER_C);
 
     // ChestStealerA
     private int window = -1;
@@ -89,6 +107,17 @@ public final class ChestStealerChecks implements PlayerContext.WindowListener, P
     private boolean burstMixed;
     private long burstTicksJudged;
 
+    // ChestStealerC: counted clicks per client tick over the last RATE_TICKS ticks.
+    private final int[] rateRing = new int[RATE_TICKS];
+    private int rateIndex;
+    private int rateSum;
+    private int rateThisTick;
+    private int rateWindow = Integer.MIN_VALUE;
+    private int rateLastSlot = OUTSIDE;
+    private int rateWindowClicks;
+    private boolean rateFailed;
+    private long rateWindowsJudged;
+
     public ChestStealerChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
         this.sink = sink;
@@ -108,6 +137,7 @@ public final class ChestStealerChecks implements PlayerContext.WindowListener, P
         boolean fromBlock = lastBlockClickNanos != Long.MIN_VALUE
                 && nanos - lastBlockClickNanos <= OPEN_AFTER_CLICK_MS * MS;
         lastBlockClickNanos = Long.MIN_VALUE;
+        endRateWindow();
         if (!fromBlock) {
             // NPC, command or item menu: not a container block, not judged.
             window = -1;
@@ -131,7 +161,13 @@ public final class ChestStealerChecks implements PlayerContext.WindowListener, P
     }
 
     @Override
+    public void onOpenInventory(PlayerContext player, long nanos) {
+        endRateWindow();
+    }
+
+    @Override
     public void onWindowClose(PlayerContext player, boolean fromServer) {
+        endRateWindow();
         window = -1;
         openSeq = -1;
         ticksSinceOpen = -1;
@@ -150,6 +186,7 @@ public final class ChestStealerChecks implements PlayerContext.WindowListener, P
             openSeq = -1;
             ticksSinceOpen = -1;
         }
+        countRate(player, windowId, slot, mode);
         if (mode != MODE_SHIFT || slot == OUTSIDE || slot < 0) {
             return;
         }
@@ -174,6 +211,57 @@ public final class ChestStealerChecks implements PlayerContext.WindowListener, P
         if (slotCount < slots.length) {
             slots[slotCount++] = slot;
         }
+    }
+
+    /** ChestStealerC: a click a hand aims at a slot it did not hit last. */
+    private void countRate(PlayerContext player, int windowId, int slot, int mode) {
+        if (windowId != rateWindow) {
+            endRateWindow();
+            rateWindow = windowId;
+        }
+        if (slot < 0 || mode > 4 || mode == 3 || player.gameMode().possibly(GameModeTracker.CREATIVE)) {
+            return;
+        }
+        if (slot != rateLastSlot) {
+            rateThisTick++;
+        }
+        rateLastSlot = slot;
+    }
+
+    /** ChestStealerC: the window the counted clicks were in is done. */
+    private void endRateWindow() {
+        if (rateWindowClicks >= RATE_PASS_CLICKS && !rateFailed) {
+            CheckSettings s = config.get().get(CheckType.CHESTSTEALER_C);
+            if (s.enabled) {
+                rateWindowsJudged++;
+                rate.pass(s);
+            }
+        }
+        rateWindow = Integer.MIN_VALUE;
+        rateLastSlot = OUTSIDE;
+        rateWindowClicks = 0;
+        rateFailed = false;
+    }
+
+    private void judgeRate(PlayerContext player, boolean burstExcused) {
+        int counted = burstExcused ? Math.min(2, rateThisTick) : rateThisTick;
+        rateThisTick = 0;
+        rateSum += counted - rateRing[rateIndex];
+        rateRing[rateIndex] = counted;
+        rateIndex = (rateIndex + 1) % RATE_TICKS;
+        rateWindowClicks += counted;
+        if (counted == 0 || rateFailed) {
+            return;
+        }
+        CheckSettings s = config.get().get(CheckType.CHESTSTEALER_C);
+        int limit = RATE_LIMIT + (int) s.margin;
+        if (!s.enabled || rateSum <= limit) {
+            return;
+        }
+        rateFailed = true;
+        rateWindowsJudged++;
+        rate.fail(player, s, sink, rateSum - limit, String.format("clicked %d different slots in %d ticks in %s",
+                rateSum, RATE_TICKS, rateWindow == 0 ? "the inventory" : "window " + rateWindow));
     }
 
     private void judgeReaction(PlayerContext player, int ticks, long elapsedNanos) {
@@ -229,6 +317,10 @@ public final class ChestStealerChecks implements PlayerContext.WindowListener, P
             excused = !mixed;
         }
         tick++;
+        if (player.cameraAwayThisTick()) {
+            rateThisTick = 0;
+        }
+        judgeRate(player, excused);
         if (count == 0 || player.cameraAwayThisTick()) {
             return;
         }
@@ -249,7 +341,8 @@ public final class ChestStealerChecks implements PlayerContext.WindowListener, P
     // ---- results ---------------------------------------------------------------------------------------------------
 
     public static boolean judges(CheckType type) {
-        return type == CheckType.CHESTSTEALER_A || type == CheckType.CHESTSTEALER_B;
+        return type == CheckType.CHESTSTEALER_A || type == CheckType.CHESTSTEALER_B
+                || type == CheckType.CHESTSTEALER_C;
     }
 
     public long windowsJudged() {
@@ -258,6 +351,11 @@ public final class ChestStealerChecks implements PlayerContext.WindowListener, P
 
     public long burstTicksJudged() {
         return burstTicksJudged;
+    }
+
+    /** ChestStealerC: windows with a failure or with enough counted clicks to pass. */
+    public long rateWindowsJudged() {
+        return rateWindowsJudged;
     }
 
     public long failures(CheckType type) {
@@ -273,6 +371,6 @@ public final class ChestStealerChecks implements PlayerContext.WindowListener, P
     }
 
     private SubCheck sub(CheckType type) {
-        return type == CheckType.CHESTSTEALER_A ? reaction : burst;
+        return type == CheckType.CHESTSTEALER_A ? reaction : type == CheckType.CHESTSTEALER_B ? burst : rate;
     }
 }

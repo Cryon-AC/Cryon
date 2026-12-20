@@ -380,6 +380,8 @@ public final class CheckConfig {
     public static final CheckSettings CHESTSTEALER_A_SETTINGS = new CheckSettings(true, true, 2.5D, 1.0D, 0.0D);
     /** ChestStealerB: margin adds slots to the 4 that fail; a failure weighs 2, the second is confirmed. */
     public static final CheckSettings CHESTSTEALER_B_SETTINGS = new CheckSettings(true, true, 3.5D, 0.1D, 0.0D);
+    /** ChestStealerC: margin adds clicks to the 15 per second; one failure per window weighs 2, the second is confirmed. */
+    public static final CheckSettings CHESTSTEALER_C_SETTINGS = new CheckSettings(true, true, 3.5D, 0.5D, 0.0D);
     /** AutoPotA: a use and a slot change/drop in one tick is impossible for vanilla; a failure weighs 2, the second is confirmed. */
     public static final CheckSettings AUTOPOT_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 0.0D);
     /** AutoPotB: margin = degrees allowed between the return and the old rotation; a failure weighs 2, the second is confirmed. */
@@ -682,6 +684,8 @@ public final class CheckConfig {
                 return CHESTSTEALER_A_SETTINGS;
             case CHESTSTEALER_B:
                 return CHESTSTEALER_B_SETTINGS;
+            case CHESTSTEALER_C:
+                return CHESTSTEALER_C_SETTINGS;
             case AUTOPOT_A:
                 return AUTOPOT_A_SETTINGS;
             case AUTOPOT_B:
