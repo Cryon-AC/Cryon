@@ -235,6 +235,14 @@ so a stored share never alerts on its own. O(1) per window, no allocation; the s
 No single trace reaches 600 fast windows, so the corpus never judges it (0 legit failures); it fires only across
 sessions on a live server. Not caught: Vape Extra settings with frequent 3-4 tick gaps (003/004/006), Slinky butterfly.
 
+**Bounded memory (2026-12-20).** The share was over every window of every session, so a long clean history diluted
+a clicker switched on later: 20,000 earlier windows at a hand's 2.5 % held a Vape Extra-like clicker (all windows
+near-tight) under 4 % for its first 500 windows. Now at most `LONG_TERM_MEMORY_WINDOWS` (2,000, about 200 independent
+windows) are judged: this session's windows, and earlier sessions filling the rest at their own stored share. From
+that history the clicker is confirmed within 500 windows (`longCleanHistoryDoesNotDiluteAClicker`); a hand with 7.5 %
+over 20,000 earlier windows and 3,000 in the session still passes. A new player is judged exactly as before (no earlier
+windows: the same totals). The profile still stores the full counts.
+
 **Known false-positive risk.** Only Charli has hand traces at 12.5+ CPS (51 windows). A human jitter clicker who clicks
 13+ CPS with almost no double clicks or pauses for many sessions is untested; raise `margin` if one shows up. alfa's
 "legit" traces use a light autoclicker, so on a live server AutoClickerF would flag him after enough sessions: that is the
@@ -470,3 +478,27 @@ not on the spoof; it is 94 ms (next step HitboxB/MisplaceB), see `docs/REDTEAM.m
   catches repeated drags without a 2-tick gap (a hand drag that even is a known E risk; no legit drag trace exists,
   `TRACE-LISTE` A5).
 - *Tight clicking in combos* (`clicker-burst`): 16 CPS until E may keep its window (above).
+
+## External review (2026-12-20)
+
+An outside review of `AutoClickerChecks.java` (that file and `CLAUDE.md` only) listed 27 findings. Checked against the
+code, the packet bridge, the corpus and the red team:
+
+| Finding | Verdict |
+|---|---|
+| F long-term share over the whole history (dilution) | **Fixed**: bounded memory above |
+| E starts over after a 3 s pause (combo clickers) | Known: closes the combo hole at 12.4 CPS, but fails `legit-highping-200ms-25min` (a Drip test, clicking unknown, 21.3 CPS over 3 s). Waits for the owner's answer on that trace |
+| Packet loss merges two client ticks; clients that skip idle C03 | No: TCP loses nothing, clicks are counted per flying packet (not per arrival), and a 1.8.9 client sends a C03 every tick (`onUpdateWalkingPlayer`); 1.9+ gets no AutoClicker checks |
+| Two swings per click (1.7 animations, swing re-send) | Not seen: such a client would put a gap of 0 on every click, which no legit trace has |
+| 1.7 holding the button swings every tick | No: 1.7.10 swings on a held button only on a block, which is a dig swing (`docs/CLIENT-1.7.md`) |
+| Creative digging inflates A/C | No: dig swings are excluded for `DIG_SWING_TICKS` (6, blockHitDelay 5 + 1) after every START |
+| Client stalls, respawn and world changes corrupt H's blocks | No: a stall puts the buffered clicks in one tick (gap 0), which changes the block's bounds and breaks H's run; no click comes during a loading or death screen, so the gap is a pause or an outlier |
+| H blocks and G window outlast pauses / 21-59 tick gaps | Intended (2026-12-20 red team): it is what judges combo clickers; resetting would reopen the 17.4 CPS hole |
+| H flags a hand at 5-7 CPS (min/max are stable order statistics) | No in data: every legit trace's block maxima vary (5-20 ticks, hesitations); only the `~AutoClicker` traces repeat bounds. A Gaussian hand without a single hesitation can fail H in a Monte Carlo, but no hand trace looks like that |
+| E flags drag or butterfly at 20+ CPS (gap 0 inside the band) | Not shown: 140 intervals at 20+ CPS without one empty tick; above 22 CPS A flags drag anyway. Needs a legit drag/butterfly trace |
+| B fails a hand whose rate drifts | No: 2-tick gaps followed by 3+ are not counted, and the slow part pairs 2-tick gaps more, not less (`handSlowingFromEighteenToEightClicksPerSecondPassesB`) |
+| I's run ends on a double click; first run passes; A needs 3 s after join | Intended; a clicker breaking I's run with doubles or skips is the red team's `clicker-ticks` (15.6 CPS hole) |
+| Millisecond intervals, 1.8 click-delay model, ping gating | No: clicks run in `runTick` and are only seen per tick (arrival times are network jitter); the miss penalty does not hold back clicks (measured above: 74-100 % of legit clicks after an air click come within its 10 ticks); counting per client tick needs no ping gating |
+| SubCheck array indexed by ordinal distance | Kept (O(1)); `judgedChecksAreTheTenConsecutiveTypes` guards the order |
+| Per-tick config lookups, `String.format` on failures, footprint | No: `CheckConfig.get` is an array index; formatting only on a failure; about 1.2 kB per player |
+
