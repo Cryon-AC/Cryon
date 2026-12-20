@@ -24,12 +24,20 @@ import java.util.function.Supplier;
  *       ({@code C08} with a face: a chest, furnace, hopper ...) is judged. A plugin menu opened from an NPC
  *       ({@code C02} interact), a command or an item in the air comes with no block click, and the server may open
  *       it at once after the click that led to it, so a fast first click there is no proof (the owner, 2026-11-22: false
- *       flag on an NPC menu).</li>
+ *       flag on an NPC menu). A first click that arrives before the client answered the transaction written after the
+ *       {@code S2D} (that answer came a frame later, or the client held it back) is judged from the {@code S2D}'s send
+ *       time instead: the client cannot have handled the window before it was sent plus a one-way trip, so the time
+ *       from the send to the click, less the fastest round trip of the last 30 s ({@code floorNanos}), is the
+ *       longest the reaction can have been. At most {@value #PRE_ANSWER_FAST_MS} ms fails like a fast first click; a
+ *       longer bound proves nothing and is not judged.</li>
  *   <li><b>ChestStealerB</b> (burst): {@value #BURST_SLOTS} or more shift-clicks ({@code mode 1}) on different slots in
  *       one client tick. A hand moves the mouse between slots; butterfly clicking gives at most two presses in a tick.
  *       The one vanilla burst is shift + double-click ({@code GuiContainer.mouseReleased}: every slot holding the same
  *       item in the same inventory, in one frame, when the second press of a double click on one slot is released).
- *       Two shift-clicks on one slot within {@value #DOUBLE_CLICK_TICKS} ticks therefore excuse the next burst.</li>
+ *       Two shift-clicks on one slot within {@value #DOUBLE_CLICK_TICKS} ticks therefore excuse the next burst, but
+ *       only when every click in it that carries a stack carries the same item: the release moves only slots that
+ *       can merge with the stack the first press took ({@code Container.canAddItemToSlot}). A second shift-click on a
+ *       slot the first one emptied costs nothing, so without this a stealer could excuse any burst.</li>
  * </ul>
  * O(1) per packet, no allocation unless it reports.
  */
@@ -44,9 +52,12 @@ public final class ChestStealerChecks implements PlayerContext.WindowListener, P
     static final int DOUBLE_CLICK_TICKS = 6;
     /** A container block opens in the server tick that handles the click; a second covers a lagging server. */
     static final int OPEN_AFTER_CLICK_MS = 1000;
+    /** ChestStealerA before the answer: the longest reaction the S2D's send time allows, in ms. One client tick. */
+    static final int PRE_ANSWER_FAST_MS = 50;
     private static final long MS = 1_000_000L;
     private static final int MODE_SHIFT = 1;
     private static final int OUTSIDE = -999;
+    private static final int NO_STACK = -1;
 
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
@@ -60,6 +71,8 @@ public final class ChestStealerChecks implements PlayerContext.WindowListener, P
     /** Client ticks since the client handled the window, or -1 when not yet handled / already judged. */
     private int ticksSinceOpen = -1;
     private long openNanos;
+    /** When the S2D of {@link #window} was written. */
+    private long openSentNanos;
     private long windowsJudged;
     private long lastBlockClickNanos = Long.MIN_VALUE;
 
@@ -71,6 +84,9 @@ public final class ChestStealerChecks implements PlayerContext.WindowListener, P
     private long lastShiftTick = Long.MIN_VALUE;
     /** A double click on one slot was seen; its release may send one burst. */
     private boolean doubleClickArmed;
+    /** The item of this tick's shift-clicks that carry a stack ({@link #NO_STACK} for none yet), and whether two differ. */
+    private int burstItem = NO_STACK;
+    private boolean burstMixed;
     private long burstTicksJudged;
 
     public ChestStealerChecks(Supplier<CheckConfig> config, ViolationSink sink) {
@@ -101,6 +117,7 @@ public final class ChestStealerChecks implements PlayerContext.WindowListener, P
         }
         window = windowId;
         openSeq = player.latency().sentSequence();
+        openSentNanos = nanos;
         ticksSinceOpen = -1;
     }
 
@@ -125,15 +142,24 @@ public final class ChestStealerChecks implements PlayerContext.WindowListener, P
         if (windowId == window && window > 0) {
             if (ticksSinceOpen >= 0) {
                 judgeReaction(player, ticksSinceOpen, nanos - openNanos);
+            } else if (openSeq >= 0) {
+                judgeBeforeAnswer(player, nanos);
             }
-            // Only the first click of a window is a reaction; a click before the client was proven to have handled
-            // the window (its answer may come a frame later) is not judged.
+            // Only the first click of a window is a reaction.
             window = -1;
             openSeq = -1;
             ticksSinceOpen = -1;
         }
         if (mode != MODE_SHIFT || slot == OUTSIDE || slot < 0) {
             return;
+        }
+        int item = player.clickedItem();
+        if (item != PlayerContext.NO_ITEM && item != NO_STACK) {
+            if (burstItem == NO_STACK) {
+                burstItem = item;
+            } else if (item != burstItem) {
+                burstMixed = true;
+            }
         }
         if (button == 0 && slot == lastShiftSlot && tick - lastShiftTick <= DOUBLE_CLICK_TICKS) {
             doubleClickArmed = true;
@@ -164,16 +190,43 @@ public final class ChestStealerChecks implements PlayerContext.WindowListener, P
         }
     }
 
+    /**
+     * The first click came before the client answered the transaction written after the S2D. The client handled the
+     * S2D no earlier than its send time plus the trip down, and the click took the trip up: the time from the send to
+     * the click, less the fastest round trip, bounds the reaction from above.
+     */
+    private void judgeBeforeAnswer(PlayerContext player, long nanos) {
+        long floor = player.latency().floorNanos(nanos);
+        if (floor < 0) {
+            return;
+        }
+        long bound = nanos - openSentNanos - floor;
+        if (bound > PRE_ANSWER_FAST_MS * MS) {
+            return;
+        }
+        CheckSettings s = config.get().get(CheckType.CHESTSTEALER_A);
+        if (!s.enabled) {
+            return;
+        }
+        windowsJudged++;
+        reaction.fail(player, s, sink, 0.0D, String.format("first click at most %.0f ms after the window opened,"
+                + " before the client answered past it", Math.max(0L, bound) / 1e6));
+    }
+
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
         int count = slotCount;
         slotCount = 0;
+        boolean mixed = burstMixed;
+        burstItem = NO_STACK;
+        burstMixed = false;
         if (ticksSinceOpen >= 0 && ++ticksSinceOpen > 200) {
             ticksSinceOpen = -1;
         }
-        boolean excused = doubleClickArmed && count >= 2;
-        if (excused) {
+        boolean excused = false;
+        if (doubleClickArmed && count >= 2) {
             doubleClickArmed = false;
+            excused = !mixed;
         }
         tick++;
         if (count == 0 || player.cameraAwayThisTick()) {
