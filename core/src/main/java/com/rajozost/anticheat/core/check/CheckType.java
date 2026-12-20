@@ -324,6 +324,8 @@ public enum CheckType {
      */
     SPRINT_A("Sprint", "A", "sprinted without the forward key or while hungry (OmniSprint)"),
     SPRINT_B("Sprint", "B", "kept sprinting after hitting a wall or started sprinting while blind"),
+    /** Moved at sprint speed while sneaking: 1.8.9 stops the sprint before the move when the sneak key scales the input. */
+    SPRINT_C("Sprint", "C", "sprinted while sneaking"),
     /** Joined with another protocol than 1.8's through ViaVersion/ViaRewind; only Reach/Hitbox judge it. */
     CLIENT_E("Client", "E", "joined with a version only Reach/Hitbox judge (1.9+)"),
     /** The Forge version in the mod list belongs to another Minecraft version than the protocol (ViaMCP spoof). */

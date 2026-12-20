@@ -582,6 +582,9 @@ final class RedTeam {
     static final int SEED_COUNT = SEEDS.length;
     /** {@link MovementSimulation}: the client's physics, keys, knockback and sends are 1.8.9's; it fights nobody. */
     static final String[] MOVEMENT_SCOPE = {"Prediction", "Velocity", "Timer", "GroundSpoof"};
+    /** Every movement family, for the motion cheats: a hole must pass FlyA, SpeedA/B, StepA/B, NoSlowA, SprintA/B too. */
+    static final String[] MOVEMENT_FULL_SCOPE = {"Prediction", "Velocity", "Timer", "GroundSpoof", "Fly", "Speed",
+            "Step", "Phase", "NoSlow", "Sprint", "Jump", "FastLadder", "InventoryWalk"};
     /** {@code KillAuraSimulation}: mouse steps, camera, mouse-over and click order are 1.8.9's; its hand is a model. */
     /** Velocity attacks that hold packets: KnockbackDelay judges them too. */
     static final String[] VELOCITY_DELAY_SCOPE = {"Prediction", "Velocity", "Timer", "GroundSpoof", "KnockbackDelay"};
@@ -1133,6 +1136,39 @@ final class RedTeam {
                 MovementSimulation.BRANCH_WEB, 5.0, 2));
         list.add(branchCheat("soulsand-speed-omit", "NoSlow på soul sand med hver anden position udeladt",
                 MovementSimulation.BRANCH_SOUL_SAND, 3.0, 2));
+
+        // Movement cheats as motion (ai:claude-2 red team, 2026-12-20): the motion before the move changed where only
+        // one branch applies, judged by every movement family (MOVEMENT_FULL_SCOPE), not only PredictionA's.
+        list.add(motionCheat("noslow-motion", "NoSlow: item i brug (sværd, mad, bue) i højere fart", "% hurtigere",
+                new Param("speed", 1.0, 5.0, false), 0.002, x -> (x[0] - 1.0) * 100.0, (sim, x) -> {
+                    sim.motionBranch = MovementSimulation.MOTION_USING;
+                    sim.motionScale = x[0];
+                }));
+        list.add(motionCheat("air-motion", "AirSpeed/Strafe: hurtigere i luften", "% hurtigere",
+                new Param("speed", 1.0, 1.5, false), 0.001, x -> (x[0] - 1.0) * 100.0, (sim, x) -> {
+                    sim.motionBranch = MovementSimulation.MOTION_AIR;
+                    sim.motionScale = x[0];
+                }));
+        list.add(motionCheat("jump-motion", "Bhop: hurtigere i hoppets første tick", "% hurtigere",
+                new Param("speed", 1.0, 2.0, false), 0.002, x -> (x[0] - 1.0) * 100.0, (sim, x) -> {
+                    sim.motionBranch = MovementSimulation.MOTION_JUMP;
+                    sim.motionScale = x[0];
+                }));
+        list.add(motionCheat("sneak-motion", "Sneak i højere fart (motion)", "% hurtigere",
+                new Param("speed", 1.0, 3.4, false), 0.002, x -> (x[0] - 1.0) * 100.0, (sim, x) -> {
+                    sim.motionBranch = MovementSimulation.MOTION_SNEAK;
+                    sim.motionScale = x[0];
+                }));
+        list.add(motionCheat("glide-motion", "Glide: langsommere fald", "% langsommere fald",
+                new Param("slow", 0.0, 1.0, false), 0.002, x -> x[0] * 100.0, (sim, x) -> sim.fallSlow = x[0]));
+        list.add(motionCheat("highjump-motion", "HighJump: mere fart op i hoppet", "blokke/tick ekstra",
+                new Param("extra", 0.0, 0.2, false), 0.0005, x -> x[0], (sim, x) -> sim.jumpExtra = x[0]));
+        list.add(motionCheat("spider-motion", "Spider: op ad en væg", "blokke/tick op",
+                new Param("climb", 0.0, 0.2, false), 0.0005, x -> x[0], (sim, x) -> sim.wallClimb = x[0]));
+        list.add(motionCheat("water-lift", "Jesus/Dolphin: løft i vand", "blokke/tick op",
+                new Param("lift", 0.0, 0.1, false), 0.0002, x -> x[0], (sim, x) -> sim.waterLift = x[0]));
+        list.add(motionCheat("sneak-sprint", "Sprint mens man sniger", "% af sneak-ticks i sprint",
+                new Param("share", 0.0, 1.0, false), 0.005, x -> x[0] * 100.0, (sim, x) -> sim.sneakSprint = x[0]));
         return list;
     }
 
@@ -1278,6 +1314,23 @@ final class RedTeam {
             return null;
         });
         // As velocity: the vanilla walk raises VelocityC now and then.
+        a.floor = true;
+        a.floorSlack = 0;
+        a.prediction = true;
+        return a;
+    }
+
+    /** A {@link MovementSimulation} motion cheat with one setting, judged by {@link #MOVEMENT_FULL_SCOPE}. */
+    private static Attack motionCheat(String id, String cheat, String unit, Param p, double resolution,
+                                      ToDoubleFunction<double[]> advantage,
+                                      BiConsumer<MovementSimulation, double[]> tweak) {
+        Attack a = new Attack(id, cheat, unit, new Param[]{p}, new double[]{p.min}, new double[]{resolution},
+                advantage, MOVEMENT_FULL_SCOPE, SEEDS, (x, seed, sink) -> {
+            MovementSimulation sim = new MovementSimulation(seed, 6_000, MovementSimulation.Cheat.NONE, sink);
+            tweak.accept(sim, x);
+            sim.run();
+            return null;
+        });
         a.floor = true;
         a.floorSlack = 0;
         a.prediction = true;
