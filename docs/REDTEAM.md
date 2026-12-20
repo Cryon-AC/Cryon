@@ -22,7 +22,10 @@ and appends the table to the job summary.
   to the old behaviour (the simulator baseline is unchanged): `VanillaCombatSimulation.hitboxExpand` and
   `farHitChance`, `NetworkSimulation.clickSigma` and `holds()` (what a lag cheat actually held),
   `KillAuraSimulation.Aura.SMOOTH` (`smoothMin`/`smoothMax`/`smoothNoiseDeg`/`smoothMouseCounts`), `NetworkSimulation.serverTickMs` / `serverStalls` / `serverCatchUp` (server lag), `MovementSimulation.velocityHorizontal`
-  / `velocityVertical`.
+  / `velocityVertical`, and for the velocity duel (2026-12-20) `velocityChance` / `velocityGroundOnly` /
+  `velocitySneakTap`, `kbHoldMs` / `kbHoldChance`, `jumpResetChance` / `jumpNoise`, `kbTimerSpeed` / `kbTimerTicks` /
+  `kbTimerCatchUp`, `hitMin` / `hitRange` and `bracketKnockback` (a transaction right before and after each `S12`, as
+  `OutboundBridge` writes them; without it VelocityE/I could place almost no knockback).
 - **Pass**: the setting's trace raises no violation in the attack's scope (the families its generator models, as in
   `SimScenarios`) on all 5 search seeds. The vanilla setting must pass first, otherwise the attack reports a false
   positive. 5 other seeds confirm the hole ("nye seeds rene"); a hole that holds on fewer of them is seed luck at the
@@ -71,6 +74,10 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Reach, 150 ms line | 0.006 blocks (2-5 of 5 new seeds) | reach 3.006 | HitboxB |
 | Timer, constant | 0.08 % | speed 1.001 | TimerA |
 | Velocity (horizontal, vertical or both) | 0.4 % knockback removed | | VelocityA/B/F |
+| Timer around knockback (slow after the hit, caught up after) | **93 ms** of knockback stretched (caught on 5 new seeds) | speed 0.73 for 5 ticks, catch-up 1.45 | TimerA |
+| Jump reset module with random jumps in fights | **20 % of knockbacks reset** (caught on 5 new seeds; every knockback before VelocityI) | chance 0.83, 4 % random jumps | VelocityI |
+| Knockback Delay, rare long holds | **7.7 ms** per knockback (1 s on 0.8 % of them; 39 ms, 1 s on 4 %, before KnockbackDelayC) | holdMs 1000, chance 0.008 | KnockbackDelayC |
+| Velocity on part of the hits (Chance), only on the ground, behind a sneak tap in the knockback tick | **closed** (0.4-0.8 % caught) | | PredictionA, VelocityB/D |
 | Aim smoothing with a "GCD fix" | **closed** (share 0.023 caught) | | AimK |
 | TickBase Future | **closed** (1 tick caught) | | TimerA |
 | Reach and Hitbox, 40 ms line | **closed** (3.006 / +0.005 caught) | | HitboxB, HitboxC |
@@ -83,6 +90,13 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 
 What it means:
 
+- **Velocity in a duel** (2026-12-20, `MovementSimulation` with a hit every 14-25 ticks, PredictionA and VelocityD
+  judging too): partial reduction on some hits, only on the ground or behind a sneak tap is caught from 0.4-0.8 %.
+  Without PredictionA a sneak tap in the knockback tick hid a ground cut from VelocityA/B/F (sneaking ground ticks were
+  never judged); now judged on a proven full floor. A jump-reset module that also jumps at random passed VelocityE at
+  any rate: VelocityI catches it from 20 % reset knockbacks. Knockback Delay that holds a second on a few knockbacks
+  passed A/B (3 of 10): KnockbackDelayC catches it down to about 1 knockback in 100. What is left is a timer that
+  slows 5 ticks after the hit (93 ms), inside TimerA's balance.
 - **Aim smoothing through mouse counts is the biggest hole.** An aura that turns a drawn share of the angle per tick
   and sends it as whole mouse counts through `setAngles` (what the hand does) passes every Aim check; only a
   near-instant lock (share 0.83+) raises KillAuraI. The same aura with the usual "GCD fix" (`d - d % gcd`) is caught

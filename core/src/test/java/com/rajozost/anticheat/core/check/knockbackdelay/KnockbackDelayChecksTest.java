@@ -176,6 +176,45 @@ class KnockbackDelayChecksTest {
             KnockbackDelayChecks checks = w.run(120_000, failures);
             assertEquals(0, checks.failures(), "seed " + seed + ": " + failures);
             assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_B), "seed " + seed + ": " + failures);
+            assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_C), "seed " + seed + ": " + failures);
+        }
+    }
+
+    @Test
+    void rareLongHoldsFailKnockbackDelayC() {
+        for (double chance : new double[]{0.04D, 0.08D}) {
+            for (int seed = 0; seed < 10; seed++) {
+                Random rnd = new Random(seed);
+                Wire w = new Wire(30, 30);
+                knockbacks(w, 300_000, rnd);
+                for (long k : w.knockbacks) {
+                    if (rnd.nextDouble() < chance) {
+                        long arrive = k + w.downMs;
+                        w.inboundHolds.add(new long[]{arrive, arrive + 1_000});
+                    }
+                }
+                List<String> failures = new ArrayList<>();
+                KnockbackDelayChecks checks = w.run(300_000, failures);
+                assertTrue(checks.violations(CheckType.KNOCKBACK_DELAY_C) > 0, "chance " + chance + " seed " + seed
+                        + ": " + checks.delayed() + " held of " + checks.judged());
+            }
+        }
+    }
+
+    @Test
+    void lossyConnectionsDoNotFailKnockbackDelayC() {
+        for (int seed = 0; seed < 20; seed++) {
+            Random rnd = new Random(100 + seed);
+            Wire w = new Wire(60, 60);
+            knockbacks(w, 300_000, rnd);
+            // Retransmissions: an inbound hold of 200-1,200 ms every 5-40 s, at any time, for 5 minutes.
+            for (long t = rnd.nextInt(5_000); t < 300_000; t += 5_000 + rnd.nextInt(35_000)) {
+                w.inboundHolds.add(new long[]{t, t + 200 + rnd.nextInt(1_000)});
+            }
+            List<String> failures = new ArrayList<>();
+            KnockbackDelayChecks checks = w.run(300_000, failures);
+            assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_C), "seed " + seed + ": " + failures);
+            assertTrue(checks.lowestLongLog() > -3.0D, "seed " + seed + ": 10^" + checks.lowestLongLog());
         }
     }
 
@@ -205,6 +244,7 @@ class KnockbackDelayChecksTest {
         KnockbackDelayChecks checks = w.run(30_000, failures);
         assertEquals(0, checks.delayed());
         assertEquals(0, checks.slowed());
+        assertEquals(0, checks.longHeld());
         assertTrue(checks.judged() > 30);
     }
 }

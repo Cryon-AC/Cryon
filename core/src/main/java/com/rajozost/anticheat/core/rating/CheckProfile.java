@@ -67,7 +67,7 @@ public final class CheckProfile {
         // timing or prove the connection worked while the packets were held (BlinkB/C/D, FakeLagC, BacktrackA/C).
         lagSensitive(CheckType.TIMER_B, CheckType.TIMER_C, CheckType.BLINK_A, CheckType.FAKELAG_A, CheckType.FAKELAG_B,
                 CheckType.BACKTRACK_B, CheckType.KNOCKBACK_DELAY_A, CheckType.KNOCKBACK_DELAY_B,
-                CheckType.VELOCITY_A, CheckType.VELOCITY_B, CheckType.VELOCITY_C, CheckType.VELOCITY_D,
+                CheckType.KNOCKBACK_DELAY_C, CheckType.VELOCITY_A, CheckType.VELOCITY_B, CheckType.VELOCITY_C, CheckType.VELOCITY_D,
                 CheckType.VELOCITY_F, CheckType.VELOCITY_H, CheckType.BADPACKETS_B,
                 CheckType.CRITICALS_C, CheckType.CRITICALS_D, CheckType.KEEPSPRINT_A, CheckType.KEEPSPRINT_B,
                 // Incoming holds: a bad downlink (Wi-Fi) holds them too (legit-charli/alfa 2026-11-17).

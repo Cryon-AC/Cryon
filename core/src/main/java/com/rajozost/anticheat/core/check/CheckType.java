@@ -188,6 +188,11 @@ public enum CheckType {
     KNOCKBACK_DELAY_A("KnockbackDelay", "A", "held its own knockback back"),
     /** Inbound packets held 15+ ms from the own knockback on, on nearly every knockback (short Knockback Delay). */
     KNOCKBACK_DELAY_B("KnockbackDelay", "B", "held its own knockback back a little, every time"),
+    /**
+     * Inbound packets held 100+ ms from the own knockback on, with smooth ticks, on more of the last 100 knockbacks than
+     * the connection's own rate of such holds explains: rare long holds that never make 3 of 10.
+     */
+    KNOCKBACK_DELAY_C("KnockbackDelay", "C", "held its own knockback back far more often than its connection lags"),
     /** The yaw the server knocks the target back with was turned away for just the hit and turned back after. */
     KNOCKBACK_DISPLACE_A("KnockbackDisplace", "A", "turned its yaw away only for the hit"),
     /** As KnockbackDisplaceA, with the turned yaw held for 2-10 ticks before the hit (Vape HitFlick). */
