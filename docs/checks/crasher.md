@@ -19,7 +19,12 @@ fails and is dropped (neither the checks nor the server see it).
 
 `GuiContainer` sends modes 0/1/4 with buttons 0-1, mode 2 with a hotbar index 0-8, mode 3 (pick block) with a mouse
 button 0-15, mode 5 with the drag stages 0-2, 4-6, 8-10, mode 6 with button 0. Slots are 0-89 (a double chest with the
-inventory) or -999 outside the window, which only modes 0, 4 and 5 use. A mode-2 click with button 9+ throws an
+inventory) or -999 outside the window, which only modes 0, 4 and 5 use. A slot must also lie inside the window the click names (2026-12-20): 45 slots for the
+player's inventory (window 0), and for the window of the server's last `S2D` its slot count + 36 (crafting table 46,
+enchanting table 38, anvil 39: the server opens those with a count of 0). The 1.8.8 server looks every clicked slot up
+in `Container.getSlot` (`ArrayList.get`), so a slot at or beyond the container's size throws on the main thread in every
+mode, exactly like the mode-2 button; before this the whole 0-89 range passed in every window. A window id the session
+did not see opened is judged on the 0-89 range only (the server ignores a click on a window that is not open). A mode-2 click with button 9+ throws an
 `ArrayIndexOutOfBoundsException` on the 1.8.8 main thread, which is how click crashers lag it (each throw is logged with
 a stack trace). Exact. Not judged in creative (the creative inventory clicks on its own terms).
 Measured: every window click in all traces (modes 1/0, 2/1, 2/2, 4/0, 4/1; slots 5-42) passes.
@@ -32,7 +37,9 @@ Measured: every window click in all traces (modes 1/0, 2/1, 2/2, 4/0, 4/1; slots
   handshake sends a few dozen at once).
 - The book itself is read with PacketEvents (1.8 item format, at most 32,767 bytes, the server's own payload limit):
   more than 50 pages, a page over 256 characters or a title over 16 characters fails (`GuiScreenBook` limits).
-  A payload that is not a readable item is left to the server.
+  A payload PacketEvents cannot read fails too (2026-12-20): the client writes books with the server's own serializer,
+  so a legit edit always reads, while the 1.8.8 reader accepts one more level of NBT nesting than PacketEvents (513
+  against 512), which let a book of any length through unjudged.
 
 Traces carry no plugin messages or signs, so C is covered by `CrasherChecksTest` only.
 

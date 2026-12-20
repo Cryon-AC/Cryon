@@ -460,7 +460,8 @@ final class InboundBridge implements PacketListener {
             sink.clientClickAction(now, click.getActionNumber().orElse(0));
             if (crasher != null && crasher.onWindowClick(session.context(), click.getSlot(), click.getButton(),
                     click.getWindowClickType().ordinal(),
-                    session.context().gameMode().possibly(GameModeTracker.CREATIVE))) {
+                    session.context().gameMode().possibly(GameModeTracker.CREATIVE),
+                    session.windowSlots(click.getWindowId()))) {
                 // CrasherB: a click the client never sends (a wrong button throws on the server's main thread).
                 if (checks.punishments().mitigate(CheckType.CRASHER_B)) {
                     event.setCancelled(true);
@@ -474,6 +475,7 @@ final class InboundBridge implements PacketListener {
                     click.getWindowClickType().ordinal());
         } else if (type == PacketType.Play.Client.CLOSE_WINDOW) {
             sink.clientCloseWindow(now, new WrapperPlayClientCloseWindow(event).getWindowId());
+            session.closeOpenWindow();
         } else if (type == PacketType.Play.Client.CLIENT_SETTINGS) {
             // Alt linking (AltService) and ClientG; a handful per session.
             WrapperPlayClientSettings settings = new WrapperPlayClientSettings(event);
