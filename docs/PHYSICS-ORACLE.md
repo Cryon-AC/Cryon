@@ -71,7 +71,7 @@ Any PredictionA failure (below the buffer too) or flag of any check fails the sc
 same client with its horizontal motion x 1.03 before each tick must be flagged on stone, ice, in water and on a ladder.
 
 Results (2026-12-20, 12 seeds x 600 ticks, 208,800 ticks): 29/29 scenarios with 0 PredictionA failures and 0 flags; 88% of the ticks
-judged, 82% strictly (1E-5). The 3% faster client fails on 51-97% of its judged ticks. Two predictor bugs found and
+judged, 82% strictly (1E-5). The 3% faster client fails on 56-98% of its judged ticks. Two predictor bugs found and
 fixed, both at a wall the player touches (`ClimbAndVoidTest.ladderSentAnUlpIntoTheWallIsExplained`):
 
 - The client derives its position from its bounding box, which is an ulp off the box rebuilt from the sent position.
