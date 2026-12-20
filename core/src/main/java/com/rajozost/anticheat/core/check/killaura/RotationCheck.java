@@ -149,6 +149,11 @@ final class RotationCheck {
             dropRun();
             return;
         }
+        double dYaw = (double) toYaw[slot] - (double) fromYaw[slot];
+        double dPitch = (double) toPitch[slot] - (double) fromPitch[slot];
+        if (dYaw == 0.0D && dPitch == 0.0D) {
+            return;
+        }
         boolean combat = false;
         boolean calm = true;
         boolean before = false;
@@ -163,11 +168,6 @@ final class RotationCheck {
             }
         }
         boolean between = before && after;
-        double dYaw = (double) toYaw[slot] - (double) fromYaw[slot];
-        double dPitch = (double) toPitch[slot] - (double) fromPitch[slot];
-        if (dYaw == 0.0D && dPitch == 0.0D) {
-            return;
-        }
         boolean pitchFine = Math.abs(fromPitch[slot]) < 90.0D - CLAMP_GUARD
                 && Math.abs(toPitch[slot]) < 90.0D - CLAMP_GUARD;
         boolean pitchUsable = pitchFine && dPitch != 0.0D;
