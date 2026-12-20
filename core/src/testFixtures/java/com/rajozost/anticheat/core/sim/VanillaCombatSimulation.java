@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.sim;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.tracking.MobSizes;
+import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.Aabb;
 import com.rajozost.anticheat.geometry.Intersections;
 import com.rajozost.anticheat.geometry.LookVector;
@@ -85,6 +86,12 @@ public final class VanillaCombatSimulation {
          */
         public long eventHoldMs;
         public double holdReach = 3.0;
+        /**
+         * The client's release ({@code Protocols}): its pick border, sneaking eye, look formula and pick yaw, and move
+         * threshold. 1.9-1.21.1 send no flying packet for a tick without movement or rotation (ViaVersion on a Bukkit
+         * server ticks them directly); 1.21.2+ send one every tick, as 1.8.
+         */
+        public int protocol = 47;
     }
 
     /** One attack the simulated client made, with the distance its own mouse-over measured. */
@@ -238,6 +245,10 @@ public final class VanillaCombatSimulation {
         long clientTime = 1_000_000L + (long) (random.nextDouble() * TICK); // client tick phase offset
         long nextClientTick = clientTime;
 
+        if (cfg.protocol != 47) {
+            final int protocol = cfg.protocol;
+            wire.add(new Timed(serverTime, order++, (s, n) -> s.clientVersion(n, protocol)));
+        }
         if (cfg.teleportEveryTicks > 0) {
             wire.add(new Timed(serverTime, order++, (s, n) -> s.serverJoinGame(n, SELF_ID)));
         }
@@ -453,10 +464,12 @@ public final class VanillaCombatSimulation {
             cfg.aimNoiseDeg = cfg.switchAimNoiseDeg;
             cfg.clickChance = cfg.switchClickChance;
         }
-        // Mouse-over at tick start: eye at current position, head yaw from the previous tick, live pitch.
+        // Mouse-over at tick start: eye at current position, head yaw from the previous tick (up to 1.10; the live yaw
+        // from 1.11), live pitch.
         if (eSpawned) {
             double ex = cPosX, ey = cPosY + eyeHeight(), ez = cPosZ;
-            Vec3 look = LookVector.vanilla(headYaw, cPitch, new Vec3());
+            Vec3 look = LookVector.variant(Protocols.lookFormula(cfg.protocol), 0,
+                    Protocols.picksWithHeadYaw(cfg.protocol) ? headYaw : cYaw, cPitch, new Vec3());
             // The target as this client shows it (Misplace moves it towards the viewer).
             double sX = eX;
             double sZ = eZ;
@@ -473,7 +486,7 @@ public final class VanillaCombatSimulation {
                     ? new Aabb().set(sX - MobSizes.halfWidth(cfg.mobType), eY, sZ - MobSizes.halfWidth(cfg.mobType),
                     sX + MobSizes.halfWidth(cfg.mobType), eY + MobSizes.height(cfg.mobType),
                     sZ + MobSizes.halfWidth(cfg.mobType))
-                    : new Aabb().setPlayer(sX, eY, sZ)).expand(Aabb.COLLISION_BORDER + cfg.hitboxExpand);
+                    : new Aabb().setPlayer(sX, eY, sZ)).expand(Protocols.pickBorder(cfg.protocol) + cfg.hitboxExpand);
             double d = Intersections.rayEntryDistance(ex, ey, ez, look.x, look.y, look.z, box);
             boolean far = d > 3.0 && d <= cfg.reach && cfg.farHitChance < 1.0;
             double reach = eventHolding() ? Math.max(cfg.reach, cfg.holdReach) : cfg.reach;
@@ -483,7 +496,7 @@ public final class VanillaCombatSimulation {
             } else if (cfg.smartReach) {
                 // Only hits the server's model allows: the target as a client that handled every update a hold later
                 // shows it (lagX..., interpolated like the real view).
-                Aabb old = new Aabb().setPlayer(lagX, lagY, lagZ).expand(Aabb.COLLISION_BORDER);
+                Aabb old = new Aabb().setPlayer(lagX, lagY, lagZ).expand(Protocols.pickBorder(cfg.protocol));
                 allowed = lagSpawned
                         && Intersections.rayEntryDistance(ex, ey, ez, look.x, look.y, look.z, old) <= 3.0
                         && Intersections.pointDistance(ex, ey, ez, old) <= 3.0;
@@ -532,12 +545,16 @@ public final class VanillaCombatSimulation {
         headYaw = cYaw;
         // onUpdateWalkingPlayer send rules.
         double mx = cPosX - lastSentX, my = cPosY - lastSentY, mz = cPosZ - lastSentZ;
-        boolean sendPos = Double.isNaN(lastSentX) || mx * mx + my * my + mz * mz > 9.0E-4 || positionTicks >= 20;
+        boolean sendPos = Double.isNaN(lastSentX)
+                || mx * mx + my * my + mz * mz > Protocols.movementThresholdSquared(cfg.protocol)
+                || positionTicks >= 20;
         boolean sendLook = cYaw != lastSentYaw || cPitch != lastSentPitch;
         final double px = cPosX, py = cPosY, pz = cPosZ;
         final float yaw = cYaw, pitch = cPitch;
         final boolean fPos = sendPos, fLook = sendLook;
-        toServerAt(frameTime, (s, n) -> s.clientFlying(n, fPos, px, py, pz, fLook, yaw, pitch, true));
+        if (sendPos || sendLook || !Protocols.skipsTicks(cfg.protocol)) {
+            toServerAt(frameTime, (s, n) -> s.clientFlying(n, fPos, px, py, pz, fLook, yaw, pitch, true));
+        }
         positionTicks++;
         if (sendPos) {
             lastSentX = cPosX;
@@ -552,7 +569,7 @@ public final class VanillaCombatSimulation {
     }
 
     private double eyeHeight() {
-        return sneaking ? (double) (1.62F - 0.08F) : (double) 1.62F;
+        return sneaking ? Protocols.sneakEyeHeight(cfg.protocol) : (double) 1.62F;
     }
 
     private void toClient(long now, WireEvent serverWrite, Runnable clientAction) {

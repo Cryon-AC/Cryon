@@ -1,0 +1,60 @@
+# Clients 1.9 and newer (ViaVersion)
+
+The server is 1.8.8. Newer clients join through ViaVersion, which translates their packets to 1.8 ones. Their own
+behaviour (hitbox, eye, aim, ticks) is still that of their release, so every check that judges them models that
+release. This file lists the facts per release that the checks use, where each one was read, and what ViaVersion
+changes on the way. Code: `core/.../version/Protocols.java` (one method per fact), `AttackGeometry.setVersion`.
+
+## Sources
+
+- **Vanilla clients, decompiled** (Mojang's own jars, `piston-data.mojang.com`, Vineflower): 1.9.4, 1.10.2, 1.11,
+  1.11.2, 1.12, 1.12.1, 1.12.2, 1.13.2, 1.14.4, 1.15.2, 1.16.5, 1.17.1, 1.18.2, 1.19.4, 1.20.4, 1.21.1, 1.21.4, 1.21.8,
+  1.21.9, 1.21.10, 1.21.11, 26.1. Classes were found by their constants (the move threshold in `LocalPlayer`, the
+  sine scale in `Mth`, NBT keys in `Entity`), so obfuscated names did not matter. 26.1 ships unobfuscated.
+- **Paper 1.21.4** (`fill.papermc.io`, Mojang names): `Player`, `Entity`, `LivingEntity`, `ProjectileUtil`, `Mth`.
+- **ViaVersion** source (GPL-3.0): what reaches a 1.8 server (below).
+- **GrimAC** (GPL-3.0): its list of per-version eye heights and the 0.03/0.0002 movement threshold, checked against
+  the clients above. No code copied (`CREDITS.md`).
+
+## Facts per release
+
+| Fact | Releases | Value | Where |
+|---|---|---|---|
+| Pick border | ≤1.8 / 1.9+ | 0.1 / 0 | 1.8 `getCollisionBorderSize`; 1.9+ `Entity.getPickRadius()` returns 0, `ProjectileUtil.getEntityHitResult` inflates by it |
+| Standing eye | all | `(double) 1.62F` | `Player.STANDING_DIMENSIONS.withEyeHeight(1.62F)` |
+| Sneaking eye | ≤1.13.2 / 1.14+ | `1.62F - 0.08F` / `1.27F` | 1.14+ crouching pose, `withEyeHeight(1.27F)` |
+| Crouching while flying | 1.14+ | standing pose | `updatePlayerPose`: `isShiftKeyDown() && !abilities.flying` |
+| Swimming eye | 1.13+ | `0.4F` | swimming pose; swimming needs sprinting in water |
+| Pick yaw | ≤1.10 / 1.11+ | head yaw (previous tick) / current | 1.9-1.10 `EntityLivingBase.getLook(1.0F)` uses `rotationYawHead` (MC-67665); 1.11+ `LocalPlayer` overrides it (`getViewYRot`: current yaw unless riding) |
+| Look formula | ≤1.12.2 / 1.13+ | `getVectorForRotation` / `calculateViewVector` | 1.13+: `(sin(-yaw) cos(pitch), -sin(pitch), cos(-yaw) cos(pitch))`, no half turn |
+| Sine table index | ≤1.21.10 / 1.21.11+ | `(int)(a * 10430.378F)` / `(long)(a * 10430.378350470453)` | `Mth.sin(float)` became `Mth.sin(double)` in 1.21.11 |
+| Move threshold | ≤1.18.1 / 1.18.2+ | 0.03 / 0.0002 | `sendPosition`: `> 9.0E-4` (squared) became `> Mth.square(2.0E-4)` |
+| Pick timing | all checked | start of the tick, partial tick 1.0 | `Minecraft.tick`: `gameRenderer.pick(1.0F)`, then keybinds (attacks), then the level tick (movement packet) |
+| Entity reach | all | 3.0 survival | 1.21.4 `GameRenderer.pick`: hit closer than `entityInteractionRange()` (3.0) |
+
+Facts that cannot happen on a 1.8.8 server and are not modelled: elytra (no item), riptide (no trident), crawling in
+a one-block gap (the 1.8 server sets a 1.8-high player back out of blocks).
+
+## What ViaVersion does on a 1.8 server
+
+- **1.9-1.21.1 skip idle ticks**: a tick without movement or rotation sends nothing. ViaVersion fills it with a
+  status-only flying packet from a 50 ms task when it runs on a proxy (or with `nms-player-ticking: false`); on a
+  Bukkit server with the default it ticks the player directly, which no packet shows. So for these releases the eye is
+  never taken as exact (always within the move threshold), an attack may have been aimed with the previous tick's
+  whole rotation (a tick with no flying packet after it), and Reach/Hitbox sit behind `SteadyTickGate`.
+- **1.21.2+ end every tick** with `CLIENT_TICK_END`; ViaVersion turns it into a status-only flying packet when the
+  tick sent no movement (`Protocol1_21To1_21_2`, servers ≤1.8; its idle task skips 1.21.2+). One flying packet per
+  tick, as 1.8: no gate.
+- Attack speed is set to 20 for the own player (no cooldown), swing packets lose their hand and a 1.9+ client swings
+  after the attack, `ACCEPT_TELEPORTATION` is dropped (the C06 answer passes), 1.17+ ping/pong become transactions.
+  These matter for the checks of the next phases (clicks, packet order, teleports).
+- Other players' sneaking: ViaVersion sets their pose to crouching for 1.14+ clients, which then show a 1.5-high box.
+  Not modelled yet (the full 1.8-high box is used: lenient).
+
+## Known gaps
+
+- A 1.14+ player under a ceiling 1.74 to 1.8 above its feet stays crouched (eye 1.27) without the shift key; the server
+  does not know the world here, so such a hit is judged with the standing eye. Rare; it can only fail a hit on a
+  target lower than the eye.
+- The swimming eye is allowed whenever a 1.13+ client may sprint (sprinting, sprint just stopped, or not yet known):
+  the server does not know if it is in water. It only shortens distances to targets below the eye.

@@ -106,6 +106,11 @@ public final class Protocols {
         return protocol >= V1_18_2 ? 2.0E-4D : 0.03D;
     }
 
+    /** The client's own test, on the squared move: {@code > 9.0E-4}, from 1.18.2 {@code > Mth.square(2.0E-4)}. */
+    public static double movementThresholdSquared(int protocol) {
+        return protocol >= V1_18_2 ? 2.0E-4D * 2.0E-4D : 9.0E-4D;
+    }
+
     /**
      * 1.9-1.21.1: a tick without movement or rotation sends no packet, so a flying packet no longer ends every tick.
      * 1.21.2+ end each tick with {@code CLIENT_TICK_END}, which ViaVersion turns into a flying packet on a 1.8 server.

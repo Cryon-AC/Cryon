@@ -52,6 +52,7 @@ Ideas, detection approaches or packet rules learned from other anticheats and re
 | ScaffoldG | `scaffolding/DuplicateRotPlace.java` | Idea only, no code copied: the same rotation change for every placed block. Ours compares yaw and pitch to float precision in a click chain. |
 | CrasherE | `chat/` checks | Idea only, no code copied: limit chat and tab-complete. Own token buckets for chat/commands and tab-complete. |
 | Platform | — | Using PacketEvents alongside ProtocolLib, as Grim does. |
+| Reach/Hitbox for 1.9+ clients (`AttackGeometry.setVersion`, `Protocols`) | `GrimPlayer.getPossibleEyeHeights`, `getMovementThreshold`, `checks/impl/combat/Reach.java` | Idea and checklist only, no code copied: per-version eye heights (1.27 crouching from 1.14, 0.4 swimming), no 0.1 border from 1.9, the 0.03/0.0002 move threshold. Each fact was checked against the decompiled vanilla clients (`docs/CLIENT-1.9.md`). Grim tries all three eye heights for every 1.9+ hit and the head yaw for every 1.8+ client; ours uses the pose the client can be in, the current rotation only from 1.11, and the 1.13+ look formula and 1.21.11+ sine index, which Grim does not model. |
 | 1.7 clients (`LegacyBlocks`, `PlayerPhysics.legacy`, `SelfState.eyeHeightUncertain`, KillAuraJ) | `ClientVersion.V_1_7_10` branches (`Collisions` step, `CollisionData` cake/carpet, `MultiActionsB/E`, `PacketOrderC`) | The list of places where a 1.7 client behaves differently. Each was checked against the decompiled 1.7.10 client and written from that (the 0.5 step with its `ySize` sneak gate and full-height step down, the 1.7 cake and carpet boxes, no `INTERACT_AT`); ViaRewind's own mappings for the blocks it replaces. See `docs/CLIENT-1.7.md`. |
 
 ### NoCheatPlus ([Updated-NoCheatPlus](https://github.com/Updated-NoCheatPlus/NoCheatPlus), GPL-3.0)
@@ -120,6 +121,9 @@ The movement engine (`core/.../movement/`), the Interact checks (`EntityRenderer
 and many exact packet rules model the behaviour of the Minecraft 1.8.9 client (Mojang) so that a legitimate client is
 reproduced to rounding. Method and class names in comments (MCP names such as `onUpdateWalkingPlayer`) refer to that
 client for readers. Minecraft is a trademark of Mojang/Microsoft; this project is not affiliated with them.
+
+The behaviour of newer clients (1.9-26.1, `docs/CLIENT-1.9.md`) was read from Mojang's own client jars, decompiled
+for reading only (Vineflower); no Minecraft code is in this project.
 
 ## Dependencies (not bundled)
 
