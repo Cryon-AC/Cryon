@@ -1,0 +1,70 @@
+package com.rajozost.anticheat.core.check.prediction;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.Locale;
+
+import org.junit.jupiter.api.Test;
+
+/**
+ * #78 load: 100 players for 60 s at 2 ticks of delay, 10 of them cheating (speed, low gravity, anti-knockback, BHop,
+ * step) and set back on every failure, against the same 100 all legit. Measures PredictionA's main-thread drains (the
+ * server's cost: prediction, setback target, the strict answer) per server tick and the bytes they allocate. The
+ * Bukkit teleport and the block resync are not in it (a setback costs one teleport and at most 27 {@code S23}).
+ */
+class SetbackLoadTest {
+
+    private static final int PLAYERS = 100;
+    private static final int TICKS = 1200;
+    private static final PredictionSetbackTest.Cheat[] CHEATS = {PredictionSetbackTest.Cheat.SPEED,
+            PredictionSetbackTest.Cheat.LOW_GRAVITY, PredictionSetbackTest.Cheat.ANTI_KB,
+            PredictionSetbackTest.Cheat.BHOP, PredictionSetbackTest.Cheat.STEP};
+
+    private static long[] run(boolean cheaters) {
+        long nanos = 0;
+        long alloc = 0;
+        long setbacks = 0;
+        long legitSetbacks = 0;
+        for (int p = 0; p < PLAYERS; p++) {
+            PredictionSetbackTest t = new PredictionSetbackTest();
+            t.delay = 2;
+            boolean cheat = cheaters && p % 10 == 0;
+            if (cheat) {
+                t.cheat = CHEATS[(p / 10) % CHEATS.length];
+                t.cheatFrom = 40;
+            }
+            t.run(TICKS, 7_000 + p, p % 3 == 0 ? 60 : 0, p % 2 == 0);
+            nanos += t.drainNanos;
+            alloc += t.drainAlloc;
+            setbacks += t.setbackCount;
+            if (!cheat) {
+                legitSetbacks += t.setbackCount;
+            }
+        }
+        return new long[]{nanos, alloc, setbacks, legitSetbacks};
+    }
+
+    @Test
+    void tenPercentCheatersCostNoMeasurableTickTime() {
+        run(true); // warm-up
+        run(false);
+        long[] legit = run(false);
+        long[] mixed = run(true);
+        double legitMs = legit[0] / 1e6D / TICKS;
+        double mixedMs = mixed[0] / 1e6D / TICKS;
+        System.out.printf(Locale.ROOT, "SetbackLoadTest: %d players, %d ticks: all legit %.3f ms/tick, 10 %% cheating "
+                        + "%.3f ms/tick (%d setbacks), allocated %d / %d bytes%n", PLAYERS, TICKS, legitMs, mixedMs,
+                mixed[2], legit[1], mixed[1]);
+        assertEquals(0, legit[2], "legit players set back");
+        assertEquals(0, mixed[3], "legit players set back next to cheaters");
+        assertTrue(mixed[2] > 100, "setbacks " + mixed[2]);
+        // A server tick is 50 ms; the whole check side of 100 players stays far below 1 ms of it, and 10 cheaters with
+        // their setbacks add at most a fraction of a millisecond (ceiling with room for a slow CI runner).
+        assertTrue(mixedMs - legitMs < 1.0D, "cheaters add " + (mixedMs - legitMs) + " ms per tick");
+        assertTrue(mixedMs < 5.0D, mixedMs + " ms per tick");
+        // Legit ticks allocate next to nothing (PerfGuardTest's alloc.prediction: about 8 B/tick). A cheater's extra
+        // bytes are its failures' alert texts (String.format per failure, as for every check), not the setbacks.
+        assertTrue(legit[1] < 32L * PLAYERS * TICKS, "legit allocated " + legit[1] + " bytes");
+    }
+}
