@@ -24,8 +24,25 @@ class VelocityChecksTest {
 
     private static final long MS = 1_000_000L;
     private static final double GROUND = 64.0D;
-    /** Open air over a plain floor (default slipperiness). */
+    /** Open air over a plain, full floor (default slipperiness, no edge anywhere). */
     private static final MotionView OPEN_AIR = new MotionView() {
+        @Override
+        public boolean clear(double a, double b, double c, double d, double e, double f, long acked) {
+            return true;
+        }
+
+        @Override
+        public boolean plainFloor(double x, double y, double z, long acked) {
+            return true;
+        }
+
+        @Override
+        public boolean solidFloor(double minX, double minZ, double maxX, double maxZ, double feetY, long acked) {
+            return true;
+        }
+    };
+    /** The same without a proven floor: sneaking on the ground is not judged (as before 2026-12-20). */
+    private static final MotionView NO_FLOOR = new MotionView() {
         @Override
         public boolean clear(double a, double b, double c, double d, double e, double f, long acked) {
             return true;
@@ -42,6 +59,10 @@ class VelocityChecksTest {
     static final int KEYS_JUMP_RESET = 1;
     /** No keys: a cut hides best behind an input the client did not make. */
     static final int KEYS_NONE = 2;
+    /** Sneak tap: sneaking starts in the knockback tick (where an edge could stop the move), random keys. */
+    static final int KEYS_SNEAK = 3;
+    /** The view the simulation drains with. */
+    private static MotionView view = OPEN_AIR;
 
     static final class Result {
         long judged;
@@ -128,7 +149,8 @@ class VelocityChecksTest {
         ctx.addTickListener(checks);
         ctx.addAttackListener(checks);
         ctx.addMotionListener(checks);
-        ctx.addTickListener((p, n) -> checks.drain(OPEN_AIR));
+        MotionView drainView = view;
+        ctx.addTickListener((p, n) -> checks.drain(drainView));
 
         PriorityQueue<Event> wire = new PriorityQueue<>();
         long[] order = {0};
@@ -247,6 +269,10 @@ class VelocityChecksTest {
                 forward = 0;
                 strafe = 0;
                 sprinting = false;
+            } else if (kbTick && kbKeys == KEYS_SNEAK && !sneaking) {
+                sneaking = true;
+                sprinting = false;
+                out.add(() -> ctx.clientEntityAction(0, PlayerContext.ACTION_START_SNEAKING));
             }
             int attacks = kbTick && kbKeys != KEYS_RANDOM ? 0 : rnd.nextInt(6) == 0 ? 1 + rnd.nextInt(2) : 0;
             for (int a = 0; a < attacks; a++) {
@@ -389,6 +415,30 @@ class VelocityChecksTest {
                     assertTrue(r.confirmedF > 0, "VelocityF: horizontal " + h + " not confirmed");
                 }
             }
+        }
+    }
+
+    @Test
+    void sneakTapCutsAreConfirmedOnAFullFloor() {
+        for (double h : new double[]{0.95D, 0.9D, 0.8D}) {
+            Result r = simulate(5, 60, h, 1.0D, 40, 30, KEYS_SNEAK);
+            System.out.printf("sneak tap, horizontal %.0f%%: %d hits, VelocityB %d / %d, VelocityF %d / %d%n", h * 100,
+                    r.hits, r.failedB, r.confirmedB, r.failedF, r.confirmedF);
+            assertTrue(r.confirmedB + r.confirmedF > 0, "horizontal " + h + " not confirmed");
+            // Without a proven floor the edge may explain the knockback tick: only VelocityF's cuts are gone (the hole
+            // before 2026-12-20; VelocityC still follows the air ticks after).
+            view = NO_FLOOR;
+            try {
+                Result old = simulate(5, 60, h, 1.0D, 40, 30, KEYS_SNEAK);
+                System.out.printf("  without a floor: VelocityB/C %d, VelocityF %d%n", old.failedB, old.failedF);
+                assertTrue(old.failedF < r.failedF, "no floor, horizontal " + h);
+            } finally {
+                view = OPEN_AIR;
+            }
+        }
+        for (int seed = 0; seed < 20; seed++) {
+            Result legit = simulate(seed, 120, 1.0D, 1.0D, 60, 80, KEYS_SNEAK);
+            assertEquals(0, legit.failedA + legit.failedB + legit.failedF + legit.failedH, legit.details.toString());
         }
     }
 

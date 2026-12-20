@@ -118,6 +118,12 @@ public final class MovementSimulation {
      */
     public double jumpResetChance;
     public double jumpNoise;
+    /**
+     * A transaction right before and right after each hit's {@code S12} in the same flush, as the plugin's
+     * {@code OutboundBridge} writes them (VelocityE/I place the knockback's tick by them). Off: only the server tick's
+     * transaction, as the simulator baseline was recorded.
+     */
+    public boolean bracketKnockback;
     /** Knockbacks taken, those the client was on the ground for, and those it jump-reset. */
     public int knockbacksTaken;
     public int groundKnockbacks;
@@ -783,10 +789,23 @@ public final class MovementSimulation {
                 int velY = (int) (Math.min(0.4D, p.motionY / 2.0D + 0.4D) * 8000.0D);
                 int velZ = (int) ((p.motionZ / 2.0D + Math.sin(a) * 0.4D) * 8000.0D);
                 nextServer = serverUntil(nextServer, at + 2, half);
+                if (bracketKnockback) {
+                    bracket(at + 2, half);
+                }
                 sink.serverEntityVelocity(at + 2, SELF, velX, velY, velZ);
                 lastDelivery = queue(KIND_VELOCITY, Math.max(lastDelivery, at + 2 + half), velX, velY, velZ);
+                if (bracketKnockback) {
+                    bracket(at + 2, half);
+                }
             }
         }
+    }
+
+    /** One transaction in the knockback's flush: delivered with it, no jitter of its own. */
+    private void bracket(long at, long half) {
+        sink.serverTransaction(at, 0, tx, false);
+        lastDelivery = queue(KIND_TX, Math.max(lastDelivery, at + half), tx, 0, 0);
+        tx = (short) (tx == -30_000 ? -1 : tx - 1);
     }
 
     private static final int QUEUE = 64;

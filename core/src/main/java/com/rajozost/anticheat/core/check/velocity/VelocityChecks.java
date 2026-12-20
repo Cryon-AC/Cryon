@@ -215,8 +215,9 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
     private long jumpResets;
     private long earlyJumps;
     /**
-     * VelocityI: this tick and the one before, each -1 (not usable, not on the ground before it or a position left
-     * out), 0 (on the ground, no jump) or 1 (an exact jump from the ground); and per placed knockback both.
+     * VelocityI: this tick and the one before, each -1 (not usable, not standing on the ground for the two moves before
+     * it or a position left out), 0 (standing, no jump) or 1 (an exact jump from standing); and per placed knockback
+     * both.
      */
     private byte jumpObsNow = -1;
     private byte jumpObsBefore = -1;
@@ -537,8 +538,10 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
             exactJump = jumped && prevExact && self.positionExact();
         }
         jumpObsBefore = jumpObsNow;
-        jumpObsNow = usable && prevOnGround && prevExact && self.positionExact() ? (byte) (exactJump ? 1 : 0)
-                : (byte) -1;
+        // Standing: on the ground after the last two moves. A held jump key leaves the ground the tick after landing,
+        // so bunny hops never count and cannot raise the share before the knockback tick.
+        jumpObsNow = usable && prevUsable && ppOnGround && prevOnGround && prevExact && self.positionExact()
+                ? (byte) (exactJump ? 1 : 0) : (byte) -1;
         for (int i = 0; i < resetPending; ) {
             if (!usable) {
                 resetUnclear[i] = true;
@@ -694,6 +697,8 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         float cos = VanillaMath.cos(yawRad);
         // Sneaking on the ground stops at edges (Entity.moveEntity): judged only where the floor proves there is none.
         boolean edgeSneak = prevOnGround && (prevSneaking || self.sneaking());
+        // ... and only between two sent positions: a left-out one may hide where the edge stopped it.
+        boolean sneakJudgeable = edgeSneak && prevExact && self.positionExact();
         boolean exactInput = magnitudes(prevOnGround, self.sneaking() || prevSneaking);
 
         Pending last = null;
@@ -773,7 +778,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
                     p.horizontalAttacks = attacks;
                 }
                 p.candidate(miss, missX, missZ, exact, exactX, exactZ, boxX, boxZ, prevOnGround, prevX,
-                        prevY, prevZ, edgeSneak);
+                        prevY, prevZ, edgeSneak, sneakJudgeable);
             }
         }
         if (last == null) {
@@ -799,7 +804,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
                 offer(a);
             }
             if (p.horizontal()) {
-                if (!Double.isNaN(p.taken)) {
+                if (!Double.isNaN(p.taken) && !p.anySneak) {
                     knockbacks++;
                     knockbackTaken += Math.max(0.0D, Math.min(MAX_TAKEN, p.taken));
                 }
@@ -1099,6 +1104,10 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         if (j.axes != null) {
             // VelocityF first: a cut VelocityB's bound lets pass is what it looks for.
             cuts(view, j, cfg);
+            if (j.axes.sneakUnknown) {
+                // An edge may have stopped a sneaking tick: no pass either, so it cannot wear a buffer down.
+                return;
+            }
         }
         if (!s.enabled) {
             return;
@@ -1118,7 +1127,9 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
             return;
         }
         if (j.passed || j.magnitude <= s.margin) {
-            b.pass(s);
+            if (j.axes == null || !j.axes.anySneak) {
+                b.pass(s);
+            }
             return;
         }
         double miss = j.magnitude;
@@ -1146,10 +1157,12 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
             // A block may explain it: neither pass nor fail.
             return;
         }
-        if (miss <= s.margin) {
-            b.pass(s);
-        } else {
+        if (miss > s.margin) {
             b.fail(j, miss, s, sink);
+        } else if (j.axes == null || !j.axes.anySneak) {
+            // A sneaking knockback is judged only to fail: before 2026-12-20 it was not judged, and a pass would now
+            // wear down what the others build up.
+            b.pass(s);
         }
     }
 
@@ -1163,13 +1176,15 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         Pending p = j.axes;
         boolean known = p.candidates > 0;
         double e = Double.MAX_VALUE;
+        p.sneakUnknown = false;
         for (int i = 0; i < p.candidates; i++) {
             boolean x = clear(view, p.candBoxes, i * 12, j.acked);
             boolean z = clear(view, p.candBoxes, i * 12 + 6, j.acked);
-            if (p.candSneak[i] && !sneakFloor(view, p, i, j.acked)) {
+            if (p.candSneak[i] && (!p.candSneakJudgeable[i] || !sneakFloor(view, p, i, j.acked))) {
                 // Sneaking where an edge may have stopped it: neither axis tells.
                 x = false;
                 z = false;
+                p.sneakUnknown = true;
             }
             p.clearX[i] = x;
             p.clearZ[i] = z;
@@ -1193,8 +1208,12 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         if (!known || !fs.enabled) {
             return;
         }
-        cutJudged++;
         boolean cut = e > fs.margin;
+        if (!cut && p.anySneak) {
+            // As VelocityB: a sneaking knockback only counts when cut.
+            return;
+        }
+        cutJudged++;
         if (cutCount == CUT_WINDOW) {
             cutCount--;
             if (cutRing[cutNext]) {
@@ -1406,6 +1425,11 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         final boolean[] candGround = new boolean[MAX_CANDIDATES];
         /** The candidate started sneaking on the ground: judged only on a full floor ({@link MotionView#solidFloor}). */
         final boolean[] candSneak = new boolean[MAX_CANDIDATES];
+        /** The sneaking candidate's positions were both sent. */
+        final boolean[] candSneakJudgeable = new boolean[MAX_CANDIDATES];
+        /** Network thread: a candidate started sneaking on the ground. Main thread: one of them had no full floor. */
+        boolean anySneak;
+        boolean sneakUnknown;
         final double[] candFloor = new double[MAX_CANDIDATES * 3];
         /** Main thread: whether each candidate's x and z sweeps were clear. */
         final boolean[] clearX = new boolean[MAX_CANDIDATES];
@@ -1413,7 +1437,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
 
         void candidate(double both, double x, double z, double exactBoth, double exactX, double exactZ,
                        double[] boxX, double[] boxZ, boolean ground, double fx, double fy, double fz,
-                       boolean sneak) {
+                       boolean sneak, boolean sneakJudgeable) {
             int i = candidates;
             if (i == MAX_CANDIDATES) {
                 // Keep the closest ones on both axes.
@@ -1441,6 +1465,8 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
             System.arraycopy(boxZ, 0, candBoxes, i * 12 + 6, 6);
             candGround[i] = ground;
             candSneak[i] = sneak;
+            candSneakJudgeable[i] = sneakJudgeable;
+            anySneak |= sneak;
             candFloor[i * 3] = fx;
             candFloor[i * 3 + 1] = fy;
             candFloor[i * 3 + 2] = fz;
@@ -1462,6 +1488,8 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
             horizontalH = 0.0D;
             horizontalAttacks = 0;
             candidates = 0;
+            anySneak = false;
+            sneakUnknown = false;
             taken = Double.NaN;
         }
 

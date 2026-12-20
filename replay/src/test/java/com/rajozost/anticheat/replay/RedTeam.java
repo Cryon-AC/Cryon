@@ -76,6 +76,8 @@ final class RedTeam {
          * a FakeLag whose holds the own hits flush never holds what it is set to.
          */
         boolean measured;
+        /** A measured advantage that is not a hold: its unit in the hole map's "actual" column (null: a hold). */
+        String effectUnit;
         /**
          * The generator's vanilla setting already raises some checks (its human model is not human enough for them):
          * a setting passes when no check raises more than {@link #FLOOR_SLACK} above what the vanilla setting raised on
@@ -147,10 +149,16 @@ final class RedTeam {
             measured++;
         }
 
+        String effectUnit;
+
         /** What the cheat actually held, for the hole map. */
         String effect() {
             if (Double.isNaN(holdMaxMs)) {
                 return "-";
+            }
+            if (effectUnit != null) {
+                return String.format(Locale.ROOT, "laveste %.0f %s, snit %.0f %s", holdReachedMs, effectUnit,
+                        holdMeanMs, effectUnit);
             }
             return String.format(Locale.ROOT, "max %.0f ms, snit %.0f ms, %.0f %% holdt", holdMaxMs, holdMeanMs,
                     heldShare * 100.0D);
@@ -427,6 +435,7 @@ final class RedTeam {
     Eval evaluate(Attack a, double[] x, long[] seeds, boolean all) throws IOException {
         evaluations++;
         Eval e = new Eval(x.clone(), a.advantage.applyAsDouble(x));
+        e.effectUnit = a.effectUnit;
         TreeMap<String, Integer> floor = a.floor ? (seeds == a.seeds ? floorSearch : floorConfirm) : null;
         if (a.floor) {
             all = true;
@@ -771,13 +780,16 @@ final class RedTeam {
                     sim.kbHoldMs = x[0];
                     sim.kbHoldChance = x[1];
                 }));
-        list.add(velocity("velocity-jumpreset", "Jump reset-modul med tilfældige hop i kamp (tidlige hop)",
-                "% af knockbacks på jorden nulstillet", new Param[]{new Param("chance", 0.0, 1.0, false),
+        // Measured: random jumps cost the module resets (the knockback then lands in the air).
+        Attack jumpReset = velocity("velocity-jumpreset", "Jump reset-modul med tilfældige hop i kamp (tidlige hop)",
+                "% af knockbacks nulstillet", new Param[]{new Param("chance", 0.0, 1.0, false),
                         new Param("noise", 0.0, 0.3, false)}, new double[]{0.0, 0.0}, new double[]{0.01, 0.005},
                 x -> x[0] * 100.0, MOVEMENT_SCOPE, (sim, x) -> {
                     sim.jumpResetChance = x[0];
                     sim.jumpNoise = x[1];
-                }));
+                }, sim -> 100.0D * sim.jumpResets / Math.max(1, sim.knockbacksTaken));
+        jumpReset.effectUnit = "%";
+        list.add(measured(jumpReset));
         list.add(velocity("velocity-timer", "Timer omkring knockback (langsom efter slaget, indhentet bagefter)",
                 "ms knockback strakt", new Param[]{new Param("speed", 0.2, 1.0, false),
                         new Param("ticks", 1, 20, true), new Param("catchUp", 1.0, 3.0, false)},
@@ -907,14 +919,28 @@ final class RedTeam {
     private static Attack velocity(String id, String cheat, String unit, Param[] params, double[] vanilla,
                                    double[] resolution, java.util.function.ToDoubleFunction<double[]> advantage,
                                    String[] scope, BiConsumer<MovementSimulation, double[]> tweak) {
+        return velocity(id, cheat, unit, params, vanilla, resolution, advantage, scope, tweak, null);
+    }
+
+    /** {@code measure}: the advantage a seed actually reached (null: the setting's). */
+    private static Attack velocity(String id, String cheat, String unit, Param[] params, double[] vanilla,
+                                   double[] resolution, java.util.function.ToDoubleFunction<double[]> advantage,
+                                   String[] scope, BiConsumer<MovementSimulation, double[]> tweak,
+                                   java.util.function.ToDoubleFunction<MovementSimulation> measure) {
         Attack a = new Attack(id, cheat, unit, params, vanilla, resolution, advantage, scope, SEEDS,
                 (x, seed, sink) -> {
                     MovementSimulation sim = new MovementSimulation(seed, 6_000, MovementSimulation.Cheat.NONE, sink);
                     sim.hitMin = 14;
                     sim.hitRange = 12;
+                    // The plugin writes a transaction right before and after each S12 (OutboundBridge).
+                    sim.bracketKnockback = true;
                     tweak.accept(sim, x);
                     sim.run();
-                    return null;
+                    if (measure == null) {
+                        return null;
+                    }
+                    double m = measure.applyAsDouble(sim);
+                    return new double[]{m, m, 0.0D};
                 });
         a.floor = true;
         a.floorSlack = 0;
