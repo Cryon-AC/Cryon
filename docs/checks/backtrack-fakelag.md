@@ -1,4 +1,4 @@
-# BacktrackA, BacktrackB, BacktrackC, BacktrackD, BacktrackE, BacktrackF, BacktrackG, FakeLagA, FakeLagB, FakeLagC, BlinkA, BlinkB, BlinkC, BlinkD, BlinkE, BlinkF, BlinkG
+# BacktrackA, BacktrackB, BacktrackC, BacktrackD, BacktrackE, BacktrackF, BacktrackG, FakeLagA, FakeLagB, FakeLagC, FakeLagD, BlinkA, BlinkB, BlinkC, BlinkD, BlinkE, BlinkF, BlinkG
 
 Both checks live in `core/.../check/lag/LagChecks.java` and judge *hold episodes*, not single packets. They read every
 answer to an own transaction (`PlayerContext.TransactionListener`, with its round trip), every client tick and every
@@ -10,6 +10,7 @@ attack. Only native 1.8.x clients are checked.
 | BacktrackD | Backtrack with a constant delay that is only on while fighting | the fastest round trip of each fighting second stays 60 ms+ above the calm level for 3 s, in 2 separate fights within 5 min |
 | BacktrackG | Small constant Backtrack (20-60 ms) that BacktrackD's 60 ms step does not reach | the median of each fight's per-second fastest round trip is 10 ms+ above the calm median before it, in 3 fights (and half of all judged fights) within 5 min |
 | FakeLagA | FakeLag, LagRange, Blink (client sits on its own packets and releases them in a burst) | the 3rd *outbound* combat hold within 20 s, at 3x the player's calm hold rate |
+| FakeLagD | FakeLag/Blink that flushes on an own attack (LiquidBounce, Vape, Drip LagRange, HitFlick + Blink) | stall after stall ends in a burst whose only attack is in its last tick, far more often than the player's own clicking explains (Poisson tail ≤ 1e-5 over the last 16 stalls) |
 
 ## Model
 
@@ -379,6 +380,57 @@ keep-alives too is plain latency (see below).
 
 Known false-positive risks: none measured. In theory a client mod that answers keep-alives at once but queues its game
 packets for several frames (no known 1.8.9 client does).
+
+## FakeLagD: held until an own attack (2026-12-19)
+
+`core/.../check/lag/FlushChecks.java`. The red team's FakeLag (random holds of up to 0.9 s, released by the player's
+own hit, pause after it) passed every check at 350 ms on a 20 ms line and 516 ms on an 80 ms line: its holds are too
+rare and too varied for FakeLagA's rate and BlinkD's equal lengths, and they hold the keep-alives too (no FakeLagC or
+BlinkB proof).
+
+**Signal.** A FakeLag that flushes on attack holds every own packet and sends the held ticks the moment the player
+attacks, so the burst that ends its stall has one attack, in its last tick. The network does not know what a packet
+holds: a lost uplink segment, a Wi-Fi stall or a late read end on a timer of their own, so the last tick of a legit
+burst is a random tick of the player's own click stream. A frozen client handles the clicks made during the freeze in
+the first tick it catches up, not the last (LWJGL fills the mouse buffer once per frame).
+
+**Null hypothesis.** Only the player's clicking, no model of the line: `q(N)` is the share of fighting ticks (an own
+attack within 60 ticks) that have an attack and none in the `N - 1` ticks before, counted per player over all play,
+with a prior of 200 ticks at the bound `1 / N` and capped there (halved every ~20 min of fighting, so it follows the
+player).
+
+**Fails when** a stall of 100 ms or more ends in a burst (flying packets at most 20 ms apart) of 3+ ticks whose last
+tick is a fighting tick and which brought at least 4 client packets before that tick, and its only attack is in its
+last tick (a *hit*); the hit and `q(N)` go into a ring of the last 16 such stalls, and the ring holds 4+ hits
+(+ `margin`) with a Poisson tail of at most 1e-5 for its expected count `sum q`. Weight `1 + min(1, gap / 500 ms)`,
+threshold 2.5. Pure order and counting, so it works at any floor, also above 80 ms.
+
+- The 4 packets rule out TCP's own release: a lost segment is resent after three duplicate ACKs or when a later
+  segment is SACKed (RACK), so an attack can release a stall only if few packets went out behind the lost one.
+  `aStallTheAttackItselfReleasedIsNotJudged`: without them nothing is judged.
+- Stalls that end in a burst with an attack earlier than the last tick, or none, are judged as misses; a cheat that
+  sometimes flushes on its own timer only lowers its hit share.
+
+| Traces / simulation | Judged stalls | Hits | FakeLagD |
+|---|---|---|---|
+| Vape HitFlick 90 + Blink | 54 | 49 | 40 / 39 |
+| Drip LagRange Delay 100 / 302 | 72 / 38 | 5 / 5 | 0 (mostly 1-2 tick bursts; FakeLagB, BlinkD) |
+| Slinky Blink Out 0.25 s, disable on attack | 12 | 2 | 0 (BlinkD, FakeLagA) |
+| Legit corpus and archive (285 stalls; most: Clumsy lag 75 + drop 3 %: 4 of 168, lag 340 ms: 2 of 86) | 285 | 6 | 0 |
+| Null calibration: 576 simulations, loss 3/5/8 %, pings 10-150 ms, random and fixed 3-10 CPS clickers | 45,118 | 1,798 | 0 (smallest tail 0.012) |
+| `FlushChecksTest`: legit (clean, 3/8 % loss, Wi-Fi bursts, uplink holds 150-600 ms, freezes, 4/15 fps, fixed 3-10 CPS) | | | 0 |
+| `FlushChecksTest`: FakeLag 300-600 ms released by the hit, 20/80/150 ms lines, 4 seeds | | | fails every run |
+| Red team FakeLag, 20 / 80 ms line | | | hole 350 → 253 ms / 516 → 253 ms |
+
+The red team's remaining 253 ms is the simulation's length: its hole holds only 1-2 % of the time, so a 2-minute
+session has too few stalls for 4 hits, and the ring has no time limit. The same settings with a fight every 40 s
+(10 seeds): 20 ms line (hold 56-598 ms, recoil 314) caught in 3/10 runs after 2 min, 10/10 after 5 min; 80 ms line
+(535-681 ms, recoil 485) 0/10 after 2 min, 5/10 after 5, 10/10 after 10.
+
+Not caught: a FakeLag that flushes on its own timer (not on the hit) and holds under 150 ms; a FakeLag that releases a
+tick or two after the hit (the attack is then not in the last tick). Known false-positive risks: none measured. In
+theory a client that writes its attack only after a stall (no known 1.8.9 client). State: two rings of 16, 21 counts;
+O(1) per tick, O(20) per attack, no allocation. New: alerts only, no ban or mitigation.
 
 ## Constant FakeLag (research, 2026-11-16)
 
@@ -835,8 +887,9 @@ ticks). `LagNetworkSimulationTest.matrix()` runs every scenario with 6 seeds and
   while taking hits, 15 fps, freezes, Wi-Fi power save, bad wifi from the first second, everything combined.
 - **Cheats, confirmed in every seed:** Backtrack 100/150/250/400, Backtrack on hit, FakeLag 200/300, Blink 1500,
   Backtrack 200 on bad wifi.
-- Not asserted (known misses): FakeLag 100, Blink 300/600, and bad wifi that only happens while fighting (it is the
-  same signal as a cheat).
+- Not asserted (known misses): FakeLag 100, a blink under 1 s that holds the keep-alives too (from 2026-12-19
+  "all held"; one that lets them through is asserted caught), and bad wifi that only happens while fighting (it is
+  the same signal as a cheat).
 
 Run one scenario with `./gradlew :core:test --tests '*LagNetworkSimulationTest*' -Dsim.debug=<name> -Dsim.seed=<n>`.
 
@@ -898,7 +951,14 @@ every lag cheat caught before is caught again.
 - **Fighting from the join** (no 10 s of calm yet) is no longer judged by A, B or FakeLagA; C, D and the Blink checks
   still run. Slinky Blink In 2.0 s and Vape FakeLag Dynamic 300 are caught there only after the warm-up or by other
   checks (FakeLagC, BadPacketsB).
-- **Simulator misses:** FakeLag 100 ms and Blink under 1 s. BlinkD and FakeLagB can flag (unconfirmed) at 5-8 % loss.
+- **Simulator misses:** FakeLag 100 ms. BlinkD and FakeLagB can flag (unconfirmed) at 5-8 % loss.
+- **Blink that holds everything (Slinky), spaced, under ~450 ms.** Until 2026-12-19 the simulator's Blink let the
+  keep-alive answers through but sent them behind the held packets, so it was a Slinky blink under a Vape name. A Vape
+  blink (keep-alive answers on the wire ahead of the held packets) is now caught by BlinkB from 174 ms (red team hole
+  461 → 165 ms, `sim-blink-vape-300`). A blink that holds the keep-alives too, under BlinkD's 500 ms spaced minimum and
+  more than 3 s apart, passes (red team `blink-slinky`: 449 ms every 3.7 s): a full-burst stall of that length is one
+  retransmission timeout plus the floor, and legit traces have them up to 345 ms on normal servers and 517-607 ms on a
+  small test server. Caught when it is released by the player's hit (FakeLagD) or repeats its length (BlinkD).
 - **Bad wifi only while fighting** is the same signal as a lag cheat and cannot be told apart.
 
 ## Selective Backtrack (target moves only, 2026-12-11)

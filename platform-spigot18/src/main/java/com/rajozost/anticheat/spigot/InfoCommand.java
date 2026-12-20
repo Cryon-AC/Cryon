@@ -33,6 +33,7 @@ import com.rajozost.anticheat.core.check.horsejump.HorseJumpChecks;
 import com.rajozost.anticheat.core.check.autorespawn.AutoRespawnChecks;
 import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
 import com.rajozost.anticheat.core.check.lag.BacktrackStepChecks;
+import com.rajozost.anticheat.core.check.lag.FlushChecks;
 import com.rajozost.anticheat.core.check.lag.BacktrackWaitChecks;
 import com.rajozost.anticheat.core.check.wtap.WTapChecks;
 import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
@@ -163,7 +164,7 @@ final class InfoCommand {
                     || InteractChecks.judges(type) || ClientChecks.judges(type) || NukerChecks.judges(type) || PacketOrderChecks.judges(type) || AutoBlockChecks.judges(type)
                     || ChestStealerChecks.judges(type) || AutoPotChecks.judges(type) || RefillChecks.judges(type)
                     || FastEatChecks.judges(type) || FastBowChecks.judges(type)
-                    || RegenChecks.judges(type) || TowerChecks.judges(type) || TickBaseChecks.judges(type) || BacktrackWaitChecks.judges(type) || BacktrackStepChecks.judges(type)
+                    || RegenChecks.judges(type) || TowerChecks.judges(type) || TickBaseChecks.judges(type) || BacktrackWaitChecks.judges(type) || BacktrackStepChecks.judges(type) || FlushChecks.judges(type)
                     || HorseJumpChecks.judges(type) || AutoToolChecks.judges(type)
                     || AutoRespawnChecks.judges(type)
                     || CrasherChecks.judges(type)) {
@@ -776,6 +777,11 @@ final class InfoCommand {
                     + " %d failed / %d flags", backtrackStep.judgedFights(), backtrackStep.steppedFights(),
                     last == Long.MIN_VALUE ? "-" : String.format("%+.0fms", last / 1e6), backtrackStep.failures(),
                     backtrackStep.violations()));
+        }
+        FlushChecks flush = session.check(FlushChecks.class);
+        if (flush != null) {
+            sender.sendMessage(ChatColor.GRAY + String.format(" FakeLagD %d of %d stalls ended by an own attack,"
+                    + " %d failed / %d flags", flush.hits(), flush.judged(), flush.failures(), flush.violations()));
         }
         TickBaseChecks tickBase = session.check(TickBaseChecks.class);
         if (tickBase != null) {

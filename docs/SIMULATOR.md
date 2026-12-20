@@ -87,6 +87,10 @@ Findings from the first run (2026-12-08):
 - `sim-blink-600`: Blink that holds own packets (keep-alive answers pass) for 0.6 s every 4 s while standing still
   raised no Blink check. 1 s and 2 s are caught (BlinkC/F, BlinkC/E). Fixed the same day: BlinkD judges stalls of
   500 ms+ without the back-to-back chain (60 s window), now 23; `sim-blink-600-every-8s` added (6).
+- 2026-12-19: the simulator's Blink sent the keep-alive answers it let through *behind* the held packets, so every
+  `sim-blink-*` was in fact a Slinky blink (all held). `blinkHoldsKeepAlives` now chooses: on (Slinky) the four
+  `sim-blink-600/1000/2000` scenarios keep their meaning and counts; off (Vape) the answers go on the wire ahead of the
+  held packets, `sim-blink-vape-300` (0.3 s every 4 s) is caught by BlinkB 28 (before the fix nothing).
 
 ## Bypass modes of open-source clients (2026-12-08)
 
@@ -102,7 +106,7 @@ their own generator, so the older scenarios replay unchanged. NetworkSimulation'
 | `smart-backtrack-always` | same, chance 100 % | BacktrackA 202/201 |
 | `smart-backtrack-80ms` | same on an 80 ms line | BacktrackF 5 (nothing before 2026-12-15) |
 | `smart-backtrack-150ms` | same on a 150 ms line, jitter 25 | BacktrackF 3 |
-| `random-fakelag` | FakeLag: 300-600 ms holds, flush + 250 ms pause on own hits, answers held too | FakeLagA 12/11 (0-7 on other seeds; nothing at 80 ms) |
+| `random-fakelag` | FakeLag: 300-600 ms holds, flush + 250 ms pause on own hits, answers held too | FakeLagA 12/11 (0-7 on other seeds; nothing at 80 ms); from 2026-12-19 also FakeLagD 6, at any floor |
 | `pingspoof-500` | PingSpoof: keep-alives and transactions held 500 ms | HitboxA 310/309 (hits on positions the server thinks the client has not seen) |
 | `pingspoof-keepalive-500` | PingSpoof PingOnly | PingSpoofA 478/477 |
 | `transaction-delay-100`, `-60-tick` (2026-12-19) | Only `C0F` held 100 ms (timer) / 60 ms (released in the cheat's tick), keep-alives pass | PingSpoofG 22 each |
@@ -124,7 +128,8 @@ BacktrackA at 20 ms; TickBase Past 3 ticks (TickBaseA) and Future 2-3 ticks (Tim
 
 **Holes left open:**
 
-- Random FakeLag at an 80 ms+ floor: BacktrackA-C and FakeLagA abstain above 80 ms. Smart Backtrack there is
+- Random FakeLag at an 80 ms+ floor: BacktrackA-C and FakeLagA abstain above 80 ms (from 2026-12-19 FakeLagD judges
+  it at any floor when it flushes on the player's hit). Smart Backtrack there is
   BacktrackF's since 2026-12-15: the earlier attempt compared answers while the target *moves* away (confounded in
   the legit combat simulation); BacktrackF compares them by the target's *next* move, stratified by the current one,
   which no network can correlate with.

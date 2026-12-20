@@ -154,6 +154,7 @@ class BacktrackWindowSimulationTest {
             slow(c, 80, 10);
             c.cheat = NetworkSimulation.Cheat.BLINK;
             c.cheatMs = 1500;
+            c.blinkHoldsKeepAlives = true;
         }));
         return list;
     }

@@ -6,7 +6,7 @@ its generator models, the setting that reaches it, and what catches the next ste
 to find a bypass, the red team finds it first and says how much advantage is left.
 
 ```
-./gradlew :replay:redTeam                                  # all 35 attacks, about 2.5 min
+./gradlew :replay:redTeam                                  # all 41 attacks, about 3 min
 ./gradlew :replay:redTeam -Dredteam.match='fakelag.*'      # some of them
 ./gradlew :replay:redTeam -Dredteam.update=true            # rewrite the baseline after an intended change
 ```
@@ -46,16 +46,17 @@ and appends the table to the job summary.
 weaker) or a vanilla setting is flagged. A hole that shrinks passes and shows in the table. After a check change that
 moves a hole on purpose, rewrite it with `-Dredteam.update=true` and commit it with the change.
 
-## Hole map, 2026-12-19 (main after #328)
+## Hole map, 2026-12-19 (after FakeLagD and the simulator's Blink fix)
 
 Ordered by how much is left. "Next step" is the smallest stronger setting the search saw caught.
 
 | Cheat | Max advantage without a flag | Setting | Next step caught by |
 |---|---|---|---|
 | Aim smoothing through whole mouse counts | **83 % of the angle per tick** | share 0.43-1.0 per tick, 1.7° noise | KillAuraI |
-| FakeLag (random holds, pause after hits), 80 ms line | **516 ms hold** (21 % of flying packets held) | hold 316-574 ms, recoil 90 ms | BlinkD |
-| Blink (own packets, keep-alive answers pass) | **461 ms** every 5.1 s | | BlinkD |
-| FakeLag, 20 ms line | **350 ms hold** (4 of 5 new seeds) | hold 621-890 ms, recoil 332 ms | FakeLagA |
+| Blink that holds the keep-alive answers too (Slinky) | **449 ms** every 3.7 s | | BacktrackE |
+| FakeLag (random holds, pause after hits), 80 ms line | **253 ms hold** (516 before FakeLagD) | hold 534-681 ms, recoil 485 ms, 1 % held | FakeLagD |
+| FakeLag, 20 ms line | **253 ms hold** (2 of 5 new seeds; 350 before FakeLagD) | hold 56-598 ms, recoil 314 ms, 2 % held | FakeLagD |
+| Blink that lets the keep-alive answers through (Vape) | **165 ms** every 2 s (461 before the simulator fix) | | BlinkB |
 | Autoclicker, log-normal ("Human") | **13.7 CPS** (4 of 5 new seeds; 15 before #333) | spread 2.3 CPS per combo, sigma 0.85 | AutoClickerH |
 | Autoclicker, fixed delay | **12.3 CPS** | 81 ms ± 10.8 ms | AutoClickerE |
 | Autoclicker, uniform delay | **12.2 CPS** | 64-100 ms | AutoClickerH |
@@ -64,6 +65,7 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Selective Backtrack (target's moves away), 20/80 ms | **48 ms** | | HitboxB |
 | TickBase Past | **1 tick (50 ms)** | | TickBaseB |
 | PingSpoof PingOnly (keep-alives) | **44 ms** | | PingSpoofA |
+| PingSpoof, transactions only | **36 ms** | | PingSpoofG |
 | Smart Backtrack, 20 ms line | **31 ms** per hit | | BacktrackA |
 | Backtrack (all incoming held in fights), 80 ms / 20 ms | **28 ms / 8 ms** | | BacktrackA / BacktrackG |
 | Reach, 150 ms line | 0.006 blocks (2-5 of 5 new seeds) | reach 3.006 | HitboxB |
@@ -83,9 +85,15 @@ What it means:
   at once by AimK. Next: a check on the *distribution* of turn shares near a target (a hand's share depends on the
   angle left and the reaction time; a drawn share does not), and the KillAura simulation's hand made human enough
   that the floor can go.
-- **FakeLag** holds of 0.35-0.5 s pass when the hold is long and the own hits flush it: FakeLagA needs the regular
-  hold-and-flush shape, BlinkD a stall of 500 ms+. At 80 ms the lag checks abstain (known, `SIMULATOR.md`).
-  **Blink** passes just under BlinkD's 500 ms.
+- **FakeLag** that flushes on the player's hit is FakeLagD's (2026-12-19, any floor): the burst after the stall has
+  its only attack in its last tick far more often than the player's clicking explains. What passes holds only 1-2 %
+  of the time, so a 2-minute session has too few stalls to count: the same settings are caught in 10 of 10 runs
+  after 5 min (20 ms line) and 10 min (80 ms line).
+- **Blink**: until 2026-12-19 the simulator sent the keep-alive answers a Vape blink lets through behind the held
+  packets (a Slinky blink by another name); with them ahead, BlinkB proves the blink from 174 ms. A blink that holds
+  them too (`blink-slinky`) passes under BlinkD's 500 ms spaced minimum: at that length a full-burst stall is one
+  retransmission timeout plus the floor (legit up to 345 ms on normal servers, 517-607 ms on a small test server).
+  Caught when it repeats its length (BlinkD) or is released by the hit (FakeLagD).
 - **Clickers**: anything that draws its delays at random passes below about 15 CPS (log-normal) or 12 CPS
   (fixed/uniform). As `SIMULATOR.md` says, telling a random clicker from a hand needs per-player statistics.
 - **PingSpoof** under 60 ms, **Backtrack** at 8-51 ms: about one tick of advantage.

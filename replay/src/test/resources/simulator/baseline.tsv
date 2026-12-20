@@ -65,7 +65,7 @@ knockbackdelay-slinky-25ms.actrace	cheat	KnockbackDelayA=38 KnockbackDelayB=59
 noslow-bow-switch-legit.actrace	legit	-
 hitflick-vape-angle90.actrace	cheat	KnockbackDisplaceB=34 KnockbackDisplaceC=29
 hitflick-vape-angle90-delay200.actrace	cheat	KnockbackDisplaceB=37 KnockbackDisplaceC=36
-hitflick-vape-angle90-blink.actrace	cheat	BacktrackF=4 BlinkD=5 KnockbackDisplaceB=51 KnockbackDisplaceC=16 LagScoreA=3
+hitflick-vape-angle90-blink.actrace	cheat	BacktrackF=4 BlinkD=5 FakeLagD=40 KnockbackDisplaceB=51 KnockbackDisplaceC=16 LagScoreA=5
 hitflick-vape-angle180.actrace	cheat	KnockbackDisplaceB=29 KnockbackDisplaceC=25
 knockbackdelay-vape-200-250.actrace	cheat	KnockbackDelayA=17 KnockbackDelayB=15
 knockbackdelay-vape-25-75.actrace	cheat	KnockbackDelayA=28 KnockbackDelayB=27
@@ -201,10 +201,11 @@ sim-backtrack-30-long	cheat	BacktrackG=5
 sim-backtrack-50-long	cheat	BacktrackA=1 BacktrackG=5 LagScoreA=3
 sim-backtrack-on-hit-300	cheat	BacktrackA=9 BacktrackB=7 BacktrackE=185 LagScoreA=11
 sim-fakelag-300	cheat	BacktrackE=176 BlinkD=184 FakeLagA=194 LagScoreA=13 TimerA=1
-sim-blink-600	cheat	BlinkD=23
-sim-blink-600-every-8s	cheat	BacktrackE=14 BlinkD=6 LagScoreA=6
+sim-blink-600	cheat	BlinkD=22
+sim-blink-600-every-8s	cheat	BacktrackE=10 BlinkD=6 LagScoreA=6
 sim-blink-1000	cheat	BlinkA=1 BlinkC=26 BlinkF=27 LagScoreA=14
-sim-blink-2000	cheat	BacktrackE=74 BlinkA=1 BlinkC=26 BlinkE=28 LagScoreA=15
+sim-blink-2000	cheat	BacktrackE=73 BlinkA=1 BlinkC=26 BlinkE=28 LagScoreA=15
+sim-blink-vape-300	cheat	BlinkB=28
 sim-timer-1.03	cheat	TimerA=71
 sim-timer-1.1	cheat	TimerA=238
 sim-timer-0.8	cheat	TimerB=435
@@ -213,19 +214,19 @@ sim-bypass-smart-backtrack	cheat	BacktrackA=159 BacktrackE=5 BacktrackF=5 LagSco
 sim-bypass-smart-backtrack-always	cheat	BacktrackA=202 BacktrackE=9 BacktrackF=5 FakeLagB=6 LagScoreA=11
 sim-bypass-smart-backtrack-80ms	cheat	BacktrackF=5
 sim-bypass-smart-backtrack-150ms	cheat	BacktrackF=3
-sim-bypass-random-fakelag	cheat	FakeLagA=12
+sim-bypass-random-fakelag	cheat	FakeLagA=12 FakeLagD=6 LagScoreA=4
 sim-bypass-pingspoof-500	cheat	HitboxA=310 HitboxB=1 HitboxC=11 MisplaceB=1
 sim-bypass-pingspoof-keepalive-500	cheat	PingSpoofA=478
 sim-bypass-transaction-delay-100	cheat	HitboxA=3 HitboxB=1 MisplaceB=1 PingSpoofG=22
 sim-bypass-transaction-delay-60-tick	cheat	PingSpoofG=22
 sim-bypass-timer-pulse	cheat	TimerA=425 TimerB=588
-sim-bypass-timer-pulse-balanced	cheat	TimerA=750 TimerB=477
-sim-bypass-timer-pulse-mild	cheat	TimerA=79 TimerB=11
-sim-bypass-tickbase-charge	cheat	TimerA=25
+sim-bypass-timer-pulse-balanced	cheat	TimerA=749 TimerB=477
+sim-bypass-timer-pulse-mild	cheat	TimerA=77 TimerB=11
+sim-bypass-tickbase-charge	cheat	TimerA=25 TimerC=1
 sim-bypass-tickbase-past	cheat	TickBaseA=51
-sim-bypass-tickbase-future	cheat	TimerA=193
+sim-bypass-tickbase-future	cheat	TimerA=191
 sim-bypass-tickbase-past-1	cheat	-
-sim-bypass-tickbase-future-1	cheat	TimerA=38
+sim-bypass-tickbase-future-1	cheat	TimerA=37
 sim-bypass-tickbase-past-2	cheat	TickBaseB=25
 sim-bypass-tickbase-future-2	cheat	TimerA=90
 sim-bypass-timerrange	cheat	TimerA=8 TimerB=14
