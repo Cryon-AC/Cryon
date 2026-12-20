@@ -77,7 +77,6 @@ import com.rajozost.anticheat.core.rating.CheatRating;
 import com.rajozost.anticheat.core.rating.CheckProfile;
 import com.rajozost.anticheat.core.rating.LinkQuality;
 import com.rajozost.anticheat.core.rating.Severity;
-import com.rajozost.anticheat.core.shield.Pseudonyms;
 import com.rajozost.anticheat.core.shield.ShieldOption;
 import com.rajozost.anticheat.core.shield.ShieldSettings;
 import com.rajozost.anticheat.core.perf.Perf;
@@ -220,8 +219,8 @@ public final class CheckService implements ViolationSink {
     }
 
     /**
-     * Anti-ESP's secret for pseudonyms: 32 random bytes, created once and kept, so every viewer sees each player under
-     * the same pseudonym after restarts (friend lists keep working). Deleting the file gives everyone new names.
+     * The secret for report pseudonyms: 32 random bytes, created once and kept, so a tester keeps the same
+     * pseudonym after restarts.
      */
     private byte[] loadPseudonymKey(File file) {
         try {
@@ -240,7 +239,7 @@ public final class CheckService implements ViolationSink {
             Files.write(file.toPath(), key);
             return key;
         } catch (IOException e) {
-            plugin.getLogger().warning("Anti-ESP: " + file + " unusable (" + e + "); pseudonyms change at restart.");
+            plugin.getLogger().warning("Reports: " + file + " unusable (" + e + "); pseudonyms change at restart.");
             byte[] key = new byte[32];
             new java.security.SecureRandom().nextBytes(key);
             return key;
@@ -260,6 +259,9 @@ public final class CheckService implements ViolationSink {
 
     /** Set in config.yml once both hit-cancelling mitigations have been switched on (off until 2026-12-16). */
     static final String CANCEL_HITS_MIGRATION = "migrations.cancel-hits-on";
+
+    /** Set in config.yml once anti-esp names (on), equipment (off) and show-real-name-in-tab (gone) were migrated. */
+    static final String ANTI_ESP_DEFAULTS_MIGRATION = "migrations.anti-esp-names-on";
 
     /** Set in config.yml once client-version.kick has been switched on (it was off until 2026-12-16). */
     static final String VERSION_KICK_MIGRATION = "migrations.client-version-kick";
@@ -342,6 +344,8 @@ public final class CheckService implements ViolationSink {
             // one above the legit maximum 16.
             {CheckType.KEEPSPRINT_B, "margin", 0.02D},
             {CheckType.HITSELECT_A, "margin", 18.0D},
+            // 2026-12-20: AutoFishB (the silent bait) on by default (the owner).
+            {CheckType.AUTOFISH_B, "enabled", false},
     };
 
     /**
@@ -359,7 +363,7 @@ public final class CheckService implements ViolationSink {
      * live-tested yet; BlinkG has no trace at all, its proof is the kernel's TCP table); FakeLagC is new (not
      * live-tested yet); KnockbackDisplaceC is new (not live-tested yet); KillAuraE and BadPacketsC/D/E are new and
      * exact, but no cheat trace has them yet and they are not live-tested; Phase is new (traces carry no
-     * blocks, so only live play can measure it; setback stays on); AutoFishA has no fishing trace yet; AutoFishB (the bait) is new and off by default; BadPacketsF,
+     * blocks, so only live play can measure it; setback stays on); AutoFishA has no fishing trace yet; AutoFishB (the bait) is new; BadPacketsF,
      * SpeedC and WTapA (NoStop/WTap) are not live-tested; BlockHitA has no trace with the cheat yet; BadPacketsG/H are
      * new and exact, but no cheat trace has them yet; Interact is new (no cheat traces, InteractA needs a live
      * test); KillAuraF is new (one aura trace, not live-tested); Client is the client's own word (a brand, mod list or
@@ -545,6 +549,24 @@ public final class CheckService implements ViolationSink {
             file.set(CANCEL_HITS_MIGRATION, true);
             migrated = true;
         }
+        // The owner, 2026-12-20: names (the shared fake name) on and equipment off by default; show-real-name-in-tab
+        // is gone (the real name is always in the tab list now). Once, so an owner who switches them back keeps that.
+        if (!file.getBoolean(ANTI_ESP_DEFAULTS_MIGRATION)) {
+            if (file.isSet("anti-esp.names") && !file.getBoolean("anti-esp.names")) {
+                file.set("anti-esp.names", true);
+                plugin.getLogger().info("config.yml: anti-esp.names was the old default false, now true");
+            }
+            if (file.isSet("anti-esp.equipment") && file.getBoolean("anti-esp.equipment")) {
+                file.set("anti-esp.equipment", false);
+                plugin.getLogger().info("config.yml: anti-esp.equipment was the old default true, now false");
+            }
+            if (file.isSet("anti-esp.show-real-name-in-tab")) {
+                file.set("anti-esp.show-real-name-in-tab", null);
+                plugin.getLogger().info("config.yml: anti-esp.show-real-name-in-tab removed (real names are always in tab)");
+            }
+            file.set(ANTI_ESP_DEFAULTS_MIGRATION, true);
+            migrated = true;
+        }
         // KillAuraL's clone cap was 5 (too few for a Prison mob on one guard); once, the old default becomes 16.
         if (!file.getBoolean(CLONE_CAP_MIGRATION) && file.getConfigurationSection("guard-clone") != null) {
             if (file.getInt("guard-clone.max-clones", -1) == 5) {
@@ -666,6 +688,12 @@ public final class CheckService implements ViolationSink {
         ShieldSettings nextShield = ShieldSettings.defaults();
         for (ShieldOption option : ShieldOption.values()) {
             nextShield = nextShield.with(option, file.getBoolean("anti-esp." + option.key(), option.defaultValue()));
+        }
+        String fakeName = file.getString("anti-esp.fake-name", ShieldSettings.DEFAULT_FAKE_NAME);
+        nextShield = nextShield.withFakeName(fakeName);
+        if (!nextShield.fakeName().equals(fakeName)) {
+            plugin.getLogger().warning("anti-esp.fake-name '" + fakeName + "' is not a valid player name (1-16 of"
+                    + " A-Z, a-z, 0-9, _); using " + nextShield.fakeName());
         }
         shield = nextShield;
         history.configure(file.getBoolean("history.enabled", true), file.getInt("history.retention-days", 30));
@@ -1041,7 +1069,7 @@ public final class CheckService implements ViolationSink {
         }
     }
 
-    /** The server's pseudonym secret (Anti-ESP names, report pseudonyms). */
+    /** The server's pseudonym secret (report pseudonyms). */
     byte[] pseudonymKey() {
         return pseudonymKey;
     }
@@ -1327,7 +1355,7 @@ public final class CheckService implements ViolationSink {
             }
         });
         // Every client, Via-translated ones too: what they are told about others does not depend on the version.
-        session.setSpoofNames(shield.names(), new Pseudonyms(pseudonymKey, session.user().getUUID()));
+        session.setSpoofNames(shield.names());
         // Brand, Forge mod list and plugin channels: every client; a missing brand is judged for 1.8 clients only.
         session.register(new ClientChecks(cfg, this::clientRules, sink, session.protocol(),
                 session.versionName()));

@@ -315,10 +315,10 @@ public final class CheckConfig {
      */
     public static final CheckSettings AUTOFISH_A_SETTINGS = new CheckSettings(true, true, 2.5D, 1.0D, 0.0D);
     /**
-     * AutoFishB: +1 per bait taken, {@code decay} per bait left alone; three in a row is confirmed. Off by default: it
+     * AutoFishB: +1 per bait taken, {@code decay} per bait left alone; three in a row is confirmed. On by default; it
      * writes a fake (silent) bite to the player.
      */
-    public static final CheckSettings AUTOFISH_B_SETTINGS = new CheckSettings(false, true, 2.5D, 1.0D, 0.0D);
+    public static final CheckSettings AUTOFISH_B_SETTINGS = new CheckSettings(true, true, 2.5D, 1.0D, 0.0D);
 
     /**
      * WTapA: a fast reset while 7 of the last 10 were fast adds 1, a slow reset removes {@code decay}. See

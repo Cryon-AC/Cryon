@@ -59,9 +59,9 @@ does not take the bait; AutoFishA can still catch it on the reaction time. A fis
 splash packet and shows a bite itself also bites, and the player clicks on it: that is a helper mod, not vanilla.
 
 **False positives.** None known; only simulated (`AutoFishChecksTest`). No trace contains a bait, so the corpus cannot
-measure it. Off by default (like KillAuraK), alerts and ban-vl 0.
+measure it. On by default (the owner, 2026-12-20), alerts and ban-vl 0.
 
-**Live test.** `/ac menu` → AutoFish → AutoFishB on, fish with and without AutoFish. `/ac info <player>` shows
+**Live test.** Fish with and without AutoFish. `/ac info <player>` shows
 `AutoFishB N baits sent, N judged, N taken`.
 
 **Staff test.** `/ac probe <player> autofish` sends one bait at once (when the hook lies still in water) or 2-5 s after

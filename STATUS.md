@@ -159,7 +159,7 @@ KillAuraA/B, HitboxA, TimerA, NoSlowA/B, BlinkE, FlyA, PredictionA, PhaseB, Scaf
 | BadPacketsD | #87 | Merged | Needs traces | The same rotation or the same slot sent again (the client only sends changes). Exact. 0 failures on all traces. Alerts, ban-vl 0. |
 | BadPacketsE | #87 | Merged | Needs traces | 21+ movement packets in a row without a position (Freecam, C03 packets). Exact. 0 failures on all traces. Alerts, ban-vl 0. |
 | AutoFishA | #91 | Merged | Needs traces | Rod reeled in at most 1 tick (and ≤110 ms) after the client heard the bite (splash at its own hook), three times in a row. Human sound reaction is ≥150 ms. No fishing traces yet. Alerts, ban-vl 0. |
-| AutoFishB | #188 | Merged | Live tested (Vape V4) | Bait: 2-5 s after a cast (at most every 20-40 s), when the hook lies still in water, only the fisher gets a silent fake bite: `random.splash` at volume 0 at the hook (1.8.9 skips sounds at volume 0) and the hook's motion set to (0; -0.06; 0) for one tick and then (0; -1/8000; 0). No human can see or hear it. If the rod is reeled in at most 10 ticks after, it fails (+1); if it is left alone, 1 is subtracted. Three in a row are confirmed. A real bite, slot change or another item cancels. Disabled by default. Alerts, ban-vl 0. Vape V4 AutoFish bites on a one-tick dip from 0.05 (not 0.045); `silent` uses 0.06. |
+| AutoFishB | #188 | Merged | Live tested (Vape V4) | Bait: 2-5 s after a cast (at most every 20-40 s), when the hook lies still in water, only the fisher gets a silent fake bite: `random.splash` at volume 0 at the hook (1.8.9 skips sounds at volume 0) and the hook's motion set to (0; -0.06; 0) for one tick and then (0; -1/8000; 0). No human can see or hear it. If the rod is reeled in at most 10 ticks after, it fails (+1); if it is left alone, 1 is subtracted. Three in a row are confirmed. A real bite, slot change or another item cancels. On by default (2026-12-20). Alerts, ban-vl 0. Vape V4 AutoFish bites on a one-tick dip from 0.05 (not 0.045); `silent` uses 0.06. |
 | BadPacketsF | #91 | Merged | Needs traces | Two sprint or sneak packets in one tick (NoStop). Exact. 0 failures on all traces. Alerts, ban-vl 0. |
 | SpeedC | #91 | Merged | Tested | Sprint speed in a tick the client reported "not sprinting" (NoStop). 0 legit failures (traces + 160 simulator runs); 2 velocity cheat traces flag. Alerts, ban-vl 0. |
 | WTapA | #91 | Merged | Tested | 6 of 10 (7 until 2026-12-04) sprint resets stop ≤1 tick after the hit and start the next tick. Legit max 5/10; Vape Reset sprint 9-10/10 confirmed on 4 traces. Alerts, ban-vl 0. |
@@ -241,7 +241,7 @@ Not checks, but in `main`:
 
 | Feature | PR | Code | Test |
 |---|---|---|---|
-| Anti-ESP / anti-Nametags | #14 | Merged | Live tested, works |
+| Anti-ESP / anti-Nametags (names: one shared fake name, real name on a riding armor stand, 2026-12-20; equipment off by default) | #14 | Merged | Health/effects live tested; new names need a live test |
 | `/ac menu` | #3, #5 | Merged | Live tested |
 | Sword block fix | #20 | Merged | Needs traces |
 | Cancel lagged hits (`mitigation.cancel-lagged-hits`, on by default from 2026-12-16) | #55, #310 | Merged | Replay: 0 legit hits dropped in 224 traces; 5-385 hits dropped per Backtrack/FakeLag/LagRange trace. Needs a live test |
@@ -270,7 +270,7 @@ Found in the release audit of 2026-12-20 and left until detections are done; aut
 - Ban waves execute queued bans even after auto-ban, the trigger check or its `ban-vl`/`ban-weight` is turned off:
   re-check every automatic entry at the wave. Clear `banTrackers` when ban rules change on reload.
 - `/ac unban <player>`: a `/pardon` does not clear the history's ban count (escalation) or the alt "banned" mark.
-- `/ac preset ClaudeConfig`: keeps each check's `enabled` (today it turns on KillAuraK/L and AutoFishB), uses
+- `/ac preset ClaudeConfig`: keeps each check's `enabled` (today it turns on KillAuraK/L), uses
   `CheckFileValues.defaultValue(type, "ban-weight")` so no-ban checks stay at 0, asks for confirmation with auto-ban on,
   and `docs/checks/claudeconfig.md` lists every change.
 - Every check that is not *Tested* in the table above goes into `NO_BAN` (today ~45 checks get `ban-vl` 20 once
