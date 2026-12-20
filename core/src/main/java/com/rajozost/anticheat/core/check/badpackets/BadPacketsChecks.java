@@ -61,7 +61,7 @@ import java.util.function.Supplier;
  *   <li><b>BadPacketsG</b>, sprinting while blocking with a sword: a used item scales {@code moveForward} by 0.2, below
  *       the 0.8 sprinting needs, so the client stops sprinting ({@code C0B STOP_SPRINTING}) in the tick it starts
  *       blocking and cannot start again until it releases. Only a slot change (its {@code C09} is sent at the start of
- *       the next tick) or a window click ends the block without a packet, so a sprinting tick-end while blocking fails
+ *       the next tick) or a click on the slot in hand ends the block without a packet, so a sprinting tick-end while blocking fails
  *       unless the next tick brings one. Swords only: a bow is only drawn with arrows the client may not have yet.
  *       Not judged while riding (no 0.2 scaling). One failure per block. Catches NoSlow modes that keep sprint.</li>
  *   <li><b>BadPacketsH</b>, a world action (attack, arm swing, dig start, block or item click) while a window is
@@ -257,6 +257,12 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     private boolean blockFailed;
     /** Sequence written before the last server packet that ends the use; a C08 sent before it was processed ends. */
     private long serverEndSeq = Long.MIN_VALUE;
+    /**
+     * Sequence written before the first server packet that ends the current block, or {@link Long#MAX_VALUE}: the
+     * block surely goes on until the client answered it (2026-12-20, review: it was dropped when the packet was written,
+     * so the durability update after every hit hid the block for a round trip).
+     */
+    private long blockEndSeq = Long.MAX_VALUE;
     private boolean sprintBlockPending;
     private boolean heldItemThisTick;
     private long judgedBlockTicks;
@@ -410,22 +416,32 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
 
     @Override
     public void onItemUse(PlayerContext player, int kind) {
-        blocking = kind == ConnectionEvents.USE_BLOCK && player.latency().ackedSequence() > serverEndSeq;
+        long acked = player.latency().ackedSequence();
+        boolean tracked = kind == ConnectionEvents.USE_BLOCK && acked > serverEndSeq;
+        if (!tracked && blocking && acked < blockEndSeq) {
+            return; // a C08 while the block surely goes on does not end it
+        }
+        blocking = tracked;
         blockTick = tickIndex;
         blockFailed = false;
+        blockEndSeq = Long.MAX_VALUE;
     }
 
     @Override
     public void onItemUseEnd(PlayerContext player, boolean fromServer) {
-        blocking = false;
-        if (fromServer) {
-            serverEndSeq = player.latency().sentSequence();
+        if (!fromServer) {
+            blocking = false;
+            return;
+        }
+        serverEndSeq = player.latency().sentSequence();
+        if (blocking && blockEndSeq == Long.MAX_VALUE) {
+            blockEndSeq = serverEndSeq;
         }
     }
 
-    /** G: sprinting at a tick end while blocking; judged once the next tick shows no silent end (C09, window click). */
+    /** G: sprinting at a tick end while blocking; judged once the next tick shows no silent end (C09, click in hand). */
     private void judgeSprintBlock(PlayerContext player) {
-        boolean silentEnd = heldItemThisTick || player.windowClicksThisTick() > 0;
+        boolean silentEnd = heldItemThisTick || player.handClicksThisTick() > 0;
         heldItemThisTick = false;
         if (sprintBlockPending) {
             sprintBlockPending = false;
@@ -435,8 +451,9 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
                         + " ticks after the block started)");
             }
         }
-        if (player.windowClicksThisTick() > 0) {
-            // A click in a window may move the sword away, which ends the block without a packet.
+        if (player.handClicksThisTick() > 0 || player.latency().ackedSequence() >= blockEndSeq) {
+            // A click on the slot in hand may move the sword away, which ends the block without a packet; so does the
+            // server packet that replaced it once the client may have processed it.
             blocking = false;
         }
         if (blocking && !player.selfPossiblyRiding() && player.self().sprintKnown()) {

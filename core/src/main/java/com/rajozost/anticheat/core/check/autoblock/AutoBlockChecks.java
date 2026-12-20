@@ -22,7 +22,7 @@ import java.util.function.Supplier;
  * item is in use. So:
  * <ul>
  *   <li><b>AutoBlockA</b>: a {@code C08} (item use or block click) while a sword block or bow draw started in an
- *       earlier tick surely still goes on: no release, slot change, window click, death or server packet that may
+ *       earlier tick surely still goes on: no release, slot change, click on the slot in hand, death or server packet that may
  *       have replaced the stack in hand since (the client then ends the use without a packet). Auras that re-send the
  *       block every tick or after every hit without unblocking ("packet"/"fake" AutoBlock).</li>
  *   <li><b>AutoBlockB</b>: a release and a {@code C08} in the same tick, in either order. After a release the use key
@@ -51,6 +51,14 @@ public final class AutoBlockChecks implements PlayerContext.FlagListener, Player
     private long useTick;
     /** Transaction written before the last server packet that may end the client's item use. */
     private long serverEndSeq = Long.MIN_VALUE;
+    /**
+     * Transaction written before the first server packet that ends the current use (an {@code S2F} for the sword's
+     * durability after a hit, {@code S30}, {@code S09}, death), or {@link Long#MAX_VALUE}. That packet ends the use only
+     * once the client processes it: until it answered this transaction it has not, so the use surely still goes on.
+     * Until 2026-12-20 (review) the use was dropped when the server wrote the packet, so every hit with a breakable
+     * sword made the next attacks within one round trip unjudged.
+     */
+    private long useEndSeq = Long.MAX_VALUE;
 
     // A: C08s of this tick sent while the earlier use surely still went on.
     private int reblocks;
@@ -87,15 +95,24 @@ public final class AutoBlockChecks implements PlayerContext.FlagListener, Player
         click(player);
         boolean held = kind == ConnectionEvents.USE_BLOCK || kind == ConnectionEvents.USE_BOW;
         // Sent before the client processed a server packet that ends the use: that packet ends this one.
-        useKind = held && player.latency().ackedSequence() > serverEndSeq ? kind : ConnectionEvents.USE_NONE;
+        boolean tracked = held && player.latency().ackedSequence() > serverEndSeq;
+        if (!tracked && surelyUsing(player)) {
+            return; // a C08 while an earlier use surely goes on (A) does not end that use
+        }
+        useKind = tracked ? kind : ConnectionEvents.USE_NONE;
         useTick = tickIndex;
+        useEndSeq = Long.MAX_VALUE;
     }
 
     @Override
     public void onItemUseEnd(PlayerContext player, boolean fromServer) {
-        useKind = ConnectionEvents.USE_NONE;
-        if (fromServer) {
-            serverEndSeq = player.latency().sentSequence();
+        if (!fromServer) {
+            useKind = ConnectionEvents.USE_NONE;
+            return;
+        }
+        serverEndSeq = player.latency().sentSequence();
+        if (useKind != ConnectionEvents.USE_NONE && useEndSeq == Long.MAX_VALUE) {
+            useEndSeq = serverEndSeq;
         }
     }
 
@@ -124,7 +141,8 @@ public final class AutoBlockChecks implements PlayerContext.FlagListener, Player
 
     /** A sword block or bow draw started in an earlier tick surely still goes on. */
     private boolean surelyUsing(PlayerContext player) {
-        return useKind != ConnectionEvents.USE_NONE && useTick < tickIndex && player.windowClicksThisTick() == 0
+        return useKind != ConnectionEvents.USE_NONE && useTick < tickIndex && player.handClicksThisTick() == 0
+                && player.latency().ackedSequence() < useEndSeq
                 && !player.gameMode().possibly(GameModeTracker.CREATIVE);
     }
 
@@ -143,8 +161,9 @@ public final class AutoBlockChecks implements PlayerContext.FlagListener, Player
         releaseThisTick = false;
         placeThisTick = false;
         conflict = 0;
-        if (player.windowClicksThisTick() > 0) {
-            // A click in a window may move the stack in hand away, which ends the use without a packet.
+        if (player.handClicksThisTick() > 0 || player.latency().ackedSequence() >= useEndSeq) {
+            // A click on the slot in hand may move the stack away, which ends the use without a packet; so does the
+            // server packet that replaced it once the client may have processed it.
             useKind = ConnectionEvents.USE_NONE;
         }
         tickIndex++;

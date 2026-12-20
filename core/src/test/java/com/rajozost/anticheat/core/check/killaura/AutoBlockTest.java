@@ -158,4 +158,58 @@ class AutoBlockTest {
         tick();
         assertEquals(0, failures());
     }
+
+    @Test
+    void clicksThatCannotMoveTheSwordKeepTheBlock() {
+        // Review 2026-12-20: one click anywhere in a window made the block invisible (any click "may move the sword").
+        ctx.clientHeldItemChange(t++, 0);
+        block();
+        tick();
+        ctx.clientWindowClick(t++, 0, 12, 0, 0); // a slot of the main inventory: the sword stays in hand
+        ctx.clientCloseWindow(t++, 0);
+        attack();
+        tick();
+        ctx.clientWindowClick(t++, 5, 12, 0, 0); // a window the server never opened: it ignores the click
+        ctx.clientCloseWindow(t++, 5);
+        attack();
+        tick();
+        ctx.clientWindowClick(t++, 0, 12, 4, 2); // number key 5 swaps slot 12 with hotbar slot 4, not the hand
+        attack();
+        tick();
+        assertEquals(3, failures(), raised.toString());
+    }
+
+    @Test
+    void clicksOnTheSwordEndTheBlock() {
+        ctx.clientHeldItemChange(t++, 2);
+        block();
+        tick();
+        ctx.clientWindowClick(t++, 0, 38, 0, 0); // picks up the sword in hand (hotbar slot 2)
+        ctx.clientCloseWindow(t++, 0);
+        attack();
+        tick();
+        block();
+        tick();
+        ctx.clientWindowClick(t++, 0, 12, 2, 2); // number key 3: swaps slot 12 with the sword in hand
+        attack();
+        tick();
+        assertEquals(0, failures(), raised.toString());
+    }
+
+    @Test
+    void durabilityUpdateEndsTheBlockOnlyOnceTheClientMayHaveProcessedIt() {
+        // Review 2026-12-20: the S2F after every hit dropped the block when written, a round trip too early.
+        block();
+        tick();
+        short before = nextTransaction--;
+        ctx.serverTransaction(t++, 0, before, false);
+        ctx.serverSetSlot(t++, 0, 36); // the hit's durability update, written after transaction `before`
+        attack();                     // `before` not answered: the S2F is surely not processed, the block goes on
+        tick();
+        assertEquals(1, failures(), raised.toString());
+        ctx.clientTransaction(t++, 0, before, true);
+        attack();                     // may have come in the frame that answered `before`: the block may be over
+        tick();
+        assertEquals(1, failures(), raised.toString());
+    }
 }

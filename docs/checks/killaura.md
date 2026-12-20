@@ -161,11 +161,30 @@ So a 1.8.9 client never sends:
 
 The last needs to know that the use is still going. It starts with a `C08` (face 255) whose item the server knows to
 be a sword or a bow (`traceItemUse`); food and potions also end without a packet when finished, so they are not
-judged. It ends with a release, a slot change, a drop, a window click (moving the stack in hand ends the use without a
-packet) or any server packet that may replace the stack in hand (`S2F`, `S30`, `S09`, death, respawn). The sword
-loses durability on every hit, so a hit is followed by an `S2F`: a block sent before the client processed such a
-packet (it answered no transaction written after it yet) is not judged either, because that packet ends it on the
-client. The sword block fix (`mitigation.sword-block-fix`) also ends blocks with an `S2F`.
+judged. It ends with a release, a slot change, a drop, a window click that may move the stack in hand (moving it
+ends the use without a packet) or any server packet that may replace the stack in hand (`S2F`, `S30`, `S09`, death,
+respawn) once the client may have processed it. The sword loses durability on every hit, so a hit is followed by an
+`S2F`: a block sent before the client processed such a packet (it answered no transaction written after it yet) is not
+judged either, because that packet ends it on the client. The sword block fix (`mitigation.sword-block-fix`) also ends
+blocks with an `S2F`.
+
+**Review (2026-12-20, red team).** Two ways to keep a block invisible, each with a unit test in `AutoBlockTest` that
+failed on the old code, and the same in AutoBlockA, KillAuraJ and BadPacketsG (they share the model):
+
+- *Any window click ended the use.* One click on a slot the sword is not in, or in a window the server never opened
+  (it ignores such a click), made the rest of the block unjudged. A sword or bow is a stack of one, so only a click on
+  the hotbar slot in hand (window 0, slot 36 + held slot) or a number-key swap with that slot (mode 2, button = held
+  slot) can move it; any other window was opened with an `S30`, which ends the use already
+  (`PlayerContext.handClicksThisTick`). Simulated AutoBlock (hold the block, hit every 2-4 ticks, one such click per
+  block): KillAuraE 996 failures without the click, 0 with it; now 996 with it too.
+- *The server's slot update ended the use when it was written.* The durability `S2F` after every hit dropped the block
+  a round trip before the client could have processed it, so with a breakable sword the attacks after the first one
+  were never judged (same simulation at 150 ms: 0 failures). The use now goes on until the client answered the
+  transaction written before that packet (until then it surely has not processed it), and a `C08` while a use surely
+  goes on does not replace it. Same simulation: 7 failures (the hit inside each round trip).
+
+Measured after the change: `CorpusTest` (238) and `SimulatorTest` (corpus, archive, synthetic) unchanged, 0 new
+failures.
 
 Creative mode (2026-11-17): only the two same-tick rules are judged. The creative client replaces the stack in hand
 itself (pick block, creative inventory, `C10`), which ends a block without a packet; alfa in gmc failed KillAuraE x95
@@ -408,7 +427,8 @@ before the `C08` block, so the server sees an entity right click, but they build
 A right click fails when its INTERACT has no INTERACT_AT on the same entity directly before it, an INTERACT_AT on a
 tracked player has no INTERACT directly after it (any packet but a keep-alive between them counts), the hit point is
 off both boxes, it came in the tick of a release, or while a sword block or bow draw from an earlier tick surely goes
-on (KillAuraE's model: not in creative, no window click, no server packet that may have replaced the stack). Known
+on (KillAuraE's model: not in creative, no click that may have moved the stack in hand, no server packet the client may
+have processed that replaced it). Known
 aura habits it catches: the target's absolute position as the hit point (LiquidBounce-style `positionVector`), `(0, 0,
 0)` or the eye point (inside the box), INTERACT alone, or INTERACT_AT alone. An aura that ray-traces its own hit
 point and sends both packets in order, outside a block, passes by construction.
