@@ -103,6 +103,9 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Knockback Delay, rare long holds | **7.7 ms** per knockback (1 s on 0.8 % of them; 39 ms, 1 s on 4 %, before KnockbackDelayC) | holdMs 1000, chance 0.008 | KnockbackDelayC |
 | Velocity on part of the hits (Chance), only on the ground, behind a sneak tap in the knockback tick | **closed** (0.4-0.8 % caught) | | PredictionA, VelocityB/D |
 | Aim smoothing through whole mouse counts spread over every frame (AimAssist style) | **0.117 of the angle per tick** (caught on the 5 new seeds; any share, 100 %, before AimM) | share 0.10-0.13, 2.1° noise | AimM |
+| Aim smoothing at a constant speed (linear), over the frames | **5.5 degrees per tick** (AimM confirms it in 18 of 20 10-minute sessions) | 5.47°/tick, smooth noise | AimM |
+| Aim smoothing along an eased (Bezier) path, over the frames | **0.28 of the angle per tick** (a 4-tick path; 4 of 20 10-minute sessions caught) | | AimM |
+| Aim smoothing with momentum / with smooth noise and random counts | search seeds pass up to a share of 1 / 0.88, the new seeds catch both | | AimM, KillAuraI |
 | Aim smoothing with a "GCD fix" | **closed** (share 0.023 caught) | | AimK |
 | Aim smoothing through whole mouse counts, once per tick | **closed** (share 0.031 caught; 83 % passed before AimL) | | AimD, AimL |
 | TickBase Future | **closed** (1 tick caught) | | TimerA |
